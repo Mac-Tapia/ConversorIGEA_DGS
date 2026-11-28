@@ -1432,6 +1432,50 @@ class ColabTraerRespuesta(Respuesta):
     candidatos: list[dict[str, JsonValue]]
 
 
+class ColabFilaRespuesta(Respuesta):
+    """113:RF-24 a RF-28: una familia con su dataset resuelto por el sistema, o lo que le falta."""
+    familia: str
+    titulo: str
+    listo: bool
+    dataset: str
+    falta: str | None
+    #: 113:RF-26: solo MADRL: los proyectos con red en el gemelo, para elegir uno.
+    proyectos: list[str] | None
+
+
+class ColabCuadernoRespuesta(Respuesta):
+    """113:RF-32: el cuaderno en la revisión de este equipo, o por qué no se abre."""
+    url: str | None
+    motivo: str | None
+
+
+class ColabPanelRespuesta(ColabEstadoRespuesta):
+    """113:RF-24, RF-32: el panel del espacio: lo de siempre, una fila por familia y el enlace del cuaderno."""
+    filas: list[ColabFilaRespuesta]
+    cuaderno: ColabCuadernoRespuesta
+
+
+class ColabFilaPeticion(BaseModel):
+    """113:RF-29, RF-31: la familia y, en MADRL, el proyecto; nunca una ruta. Preparar lleva la confirmación."""
+    model_config = ConfigDict(extra='forbid')
+    familia: str = Field(min_length=1, max_length=64, pattern=r'^[a-z_]+$')
+    proyecto: str | None = Field(default=None, max_length=200)
+    confirmacion: str | None = Field(default=None, max_length=256)
+
+
+class ColabPreviaFilaRespuesta(Respuesta):
+    """113:RF-31: qué sale y qué no, en corto, con la confirmación de un solo uso que gasta el botón."""
+    familia: str
+    titulo: str
+    sale: str
+    no_sale: str
+    anonimizacion: str
+    revision: str
+    en_github: bool
+    cambios_sin_commit: int
+    confirmacion: str
+
+
 class CapexVigenteDato(Respuesta):
     """042:RF-113: el libro CAPEX vigente y de dónde sale."""
     ruta: str

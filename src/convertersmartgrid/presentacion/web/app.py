@@ -58,7 +58,8 @@ from .api_contract import CorreccionesMedidorRespuesta                          
 from .api_contract import CapexVigenteRespuesta  # 042:RF-113
 from .api_contract import CuadroPerdidasRespuesta  # 017:RF-156
 from .api_contract import (ColabEstadoRespuesta, ColabPrepararPeticion, ColabPreviaRespuesta,  # 113
-                           ColabPaqueteRespuesta, ColabTraerRespuesta)
+                           ColabPaqueteRespuesta, ColabTraerRespuesta, ColabPanelRespuesta, ColabFilaPeticion,
+                           ColabPreviaFilaRespuesta)
 from .services import UserError
 from .workspace import (
     BOOL_OPTIONS, DEFAULT_OPTIONS, MAX_WORKERS, SLOTS, EspacioNoUtilizable, Workspace, WorkspaceStore, safe_filename,
@@ -2983,6 +2984,51 @@ def create_app(
             return services.colab_traer()
         except UserError as exc:
             raise HTTPException(409, str(exc)) from exc
+
+    # 113:RF-24 a RF-32 (orden del usuario del 2026-11-28): una fila por familia con su dataset resuelto, sin rutas.
+    # El botón pide la previa con su confirmación de un solo uso y la gasta en el mismo clic (RF-29): la confirmación
+    # sigue siendo del operador y del navegador, nunca de un programa.
+    @app.get('/api/workspaces/{wid}/entrenamiento/colab', response_model=ColabPanelRespuesta)
+    def colab_panel(wid: str) -> dict:
+        """113:RF-24, RF-28, RF-32: las familias con su dataset o lo que les falta, y el enlace del cuaderno."""
+        from . import entrenar_colab
+        return entrenar_colab.estado(ws_or_404(wid))
+
+    def _clave_fila(wid: str, body: ColabFilaPeticion) -> str:
+        return f'{wid}|{body.familia}|{(body.proyecto or "").strip()}'
+
+    @app.post('/api/workspaces/{wid}/entrenamiento/colab/previa', response_model=ColabPreviaFilaRespuesta)
+    def colab_previa_fila(wid: str, body: ColabFilaPeticion, request: Request) -> dict:
+        """113:RF-31: qué sale y qué no, sin subir nada, con la confirmación que gasta «Preparar y subir a Drive»."""
+        from . import entrenar_colab
+        _solo_operador_colab(request)
+        ws = ws_or_404(wid)
+        try:
+            previa = entrenar_colab.previa(ws, body.familia, body.proyecto)
+        except UserError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {**previa, 'confirmacion': confirmaciones_colab.emitir('_colab', 'preparar_fila',
+                                                                      _clave_fila(wid, body))}
+
+    @app.post('/api/workspaces/{wid}/entrenamiento/colab/preparar', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def colab_preparar_fila(wid: str, body: ColabFilaPeticion, request: Request) -> dict:
+        """113:RF-29: con la confirmación de la previa, un trabajo que resuelve el dataset y deja el paquete en Drive."""
+        from . import entrenar_colab
+        _solo_operador_colab(request)
+        ws = ws_or_404(wid)
+        if not body.confirmacion:
+            raise HTTPException(409, 'Falta la confirmación: pulse «Preparar y subir a Drive».')
+        try:
+            entrenar_colab.previa(ws, body.familia, body.proyecto)       # lo que falta se dice antes de encolar
+            confirmaciones_colab.consumir(body.confirmacion, '_colab', 'preparar_fila', _clave_fila(wid, body))
+        except _Rechazo as exc:
+            raise HTTPException(409, str(exc).replace('el envío', 'el paquete')) from exc
+        except UserError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        titulo = entrenar_colab.TITULOS.get(body.familia, body.familia)
+        return submit(ws, 'colab_preparar', f'Colab · {titulo}',
+                      lambda ctx: entrenar_colab.preparar(ws, ctx, body.familia, body.proyecto), lane='asistente')
 
     @app.get('/api/asistente/aceptacion')
     def asistente_aceptacion() -> dict:

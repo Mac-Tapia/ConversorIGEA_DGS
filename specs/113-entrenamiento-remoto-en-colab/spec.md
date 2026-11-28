@@ -90,6 +90,37 @@ modelos (043, 047, 070, 071, 089).
   con cada ruta de objeto de DIgSILENT cambiada por un seudónimo estable de su misma clase, con la sal de RF-18, y con su
   topología y sus valores eléctricos tal cual. (El grafo de LL203 llevaba la estructura del proyecto, los códigos de SED y
   el nombre de un cliente en una barra; el modelo aprende de la red, no de los nombres.)
+- Aclaración de RF-6 (2026-11-28): los nombres de los libros de la distribuidora tampoco salen dentro de los metadatos
+  de cada serie ni en la lista de lo apartado del dataset del pronóstico, y el dataset que sale se sigue abriendo con su
+  huella (antes se quitaba la lista de libros entera y la lectura del dataset en Colab la pedía).
+
+### Desde la web, sin rutas (orden del usuario del 2026-11-28)
+
+El usuario, al ver el panel que pedía escribir la familia y la ruta de un dataset, y el cuaderno que pedía elegir la GPU
+y escribir el paquete: «debería ya estar listo y deberían ya servir esos botones para escoger y ejecutar desde ahí».
+
+- RF-24: EL panel «Entrenar en Colab Pro» de la web mostrará una fila por cada familia que entrena en Colab, con el
+  dataset que el sistema resuelve desde lo que ya tiene el equipo, sin pedir al operador ninguna ruta.
+- RF-25: EL SISTEMA resolverá el dataset del intérprete de órdenes desde el almacén del asistente y el vocabulario del
+  espacio, con la preparación de RF-18 y, en su familia con validación cruzada, la de RF-21.
+- RF-26: EL SISTEMA resolverá el dataset de la política MADRL de obras desde la red que el gemelo capturó del proyecto que
+  el operador elija en una lista de los proyectos con red en el búfer de episodios.
+- RF-27: EL SISTEMA resolverá el dataset del pronóstico desde la medición de cabecera y la tabla de medidores cargadas en
+  el espacio, solo con las curvas de cabecera.
+- RF-28: SI una familia no tiene de dónde resolver su dataset, ENTONCES su fila dirá qué falta y su botón de preparar
+  quedará desactivado.
+- RF-29: CUANDO el operador pulse «Preparar y subir a Drive» en una fila, EL SISTEMA tomará ese clic como la confirmación
+  de un solo uso de RF-4 y preparará el dataset y su paquete en un trabajo en segundo plano, con su avance en el Registro.
+- RF-30: CUANDO termine ese trabajo, EL SISTEMA dirá en la fila el nombre del paquete, cuántos ficheros lleva y qué se
+  anonimizó.
+- RF-31: EL SISTEMA dará en cada fila, antes de subir y sin subir nada, la previa corta de qué sale y qué no sale del
+  equipo.
+- RF-32: EL panel tendrá «Abrir Colab», que abre el cuaderno en la revisión de este equipo cuando está en GitHub (si no,
+  dice que falta subirla), y conservará «Traer los candidatos».
+- RF-33: EL cuaderno pedirá a Colab, al abrirse, una GPU A100 con RAM alta.
+- RF-34: SI `PAQUETE` queda vacío, ENTONCES el cuaderno entrenará uno tras otro, en la misma ejecución, todos los
+  paquetes de Drive que aún tengan una semilla sin candidato, cada uno con el código de la revisión de su paquete; con
+  `PAQUETE` escrito, solo ese, como hasta ahora.
 
 ## Requisitos no funcionales
 

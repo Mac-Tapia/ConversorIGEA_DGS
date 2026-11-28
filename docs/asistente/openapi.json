@@ -2618,6 +2618,40 @@
         "title": "ClienteEvolucionRespuesta",
         "type": "object"
       },
+      "ColabCuadernoRespuesta": {
+        "additionalProperties": false,
+        "description": "113:RF-32: el cuaderno en la revisión de este equipo, o por qué no se abre.",
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "url",
+          "motivo"
+        ],
+        "title": "ColabCuadernoRespuesta",
+        "type": "object"
+      },
       "ColabEstadoRespuesta": {
         "additionalProperties": false,
         "description": "113:RF-4, RF-16: las opciones, la carpeta de Drive, las familias y los paquetes ya preparados.",
@@ -2676,6 +2710,177 @@
           "reentrenar"
         ],
         "title": "ColabEstadoRespuesta",
+        "type": "object"
+      },
+      "ColabFilaPeticion": {
+        "additionalProperties": false,
+        "description": "113:RF-29, RF-31: la familia y, en MADRL, el proyecto; nunca una ruta. Preparar lleva la confirmación.",
+        "properties": {
+          "confirmacion": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmacion"
+          },
+          "familia": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z_]+$",
+            "title": "Familia",
+            "type": "string"
+          },
+          "proyecto": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyecto"
+          }
+        },
+        "required": [
+          "familia"
+        ],
+        "title": "ColabFilaPeticion",
+        "type": "object"
+      },
+      "ColabFilaRespuesta": {
+        "additionalProperties": false,
+        "description": "113:RF-24 a RF-28: una familia con su dataset resuelto por el sistema, o lo que le falta.",
+        "properties": {
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "falta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Falta"
+          },
+          "familia": {
+            "title": "Familia",
+            "type": "string"
+          },
+          "listo": {
+            "title": "Listo",
+            "type": "boolean"
+          },
+          "proyectos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyectos"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "familia",
+          "titulo",
+          "listo",
+          "dataset",
+          "falta",
+          "proyectos"
+        ],
+        "title": "ColabFilaRespuesta",
+        "type": "object"
+      },
+      "ColabPanelRespuesta": {
+        "additionalProperties": false,
+        "description": "113:RF-24, RF-32: el panel del espacio: lo de siempre, una fila por familia y el enlace del cuaderno.",
+        "properties": {
+          "cuaderno": {
+            "$ref": "#/components/schemas/ColabCuadernoRespuesta"
+          },
+          "drive": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drive"
+          },
+          "familias": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Familias",
+            "type": "array"
+          },
+          "filas": {
+            "items": {
+              "$ref": "#/components/schemas/ColabFilaRespuesta"
+            },
+            "title": "Filas",
+            "type": "array"
+          },
+          "opciones": {
+            "items": {
+              "$ref": "#/components/schemas/OpcionEntrenamientoRespuesta"
+            },
+            "title": "Opciones",
+            "type": "array"
+          },
+          "paquetes": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Paquetes",
+            "type": "array"
+          },
+          "reentrenar": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Reentrenar",
+            "type": "array"
+          }
+        },
+        "required": [
+          "opciones",
+          "drive",
+          "familias",
+          "paquetes",
+          "reentrenar",
+          "filas",
+          "cuaderno"
+        ],
+        "title": "ColabPanelRespuesta",
         "type": "object"
       },
       "ColabPaqueteRespuesta": {
@@ -2742,6 +2947,61 @@
           "dataset"
         ],
         "title": "ColabPrepararPeticion",
+        "type": "object"
+      },
+      "ColabPreviaFilaRespuesta": {
+        "additionalProperties": false,
+        "description": "113:RF-31: qué sale y qué no, en corto, con la confirmación de un solo uso que gasta el botón.",
+        "properties": {
+          "anonimizacion": {
+            "title": "Anonimizacion",
+            "type": "string"
+          },
+          "cambios_sin_commit": {
+            "title": "Cambios Sin Commit",
+            "type": "integer"
+          },
+          "confirmacion": {
+            "title": "Confirmacion",
+            "type": "string"
+          },
+          "en_github": {
+            "title": "En Github",
+            "type": "boolean"
+          },
+          "familia": {
+            "title": "Familia",
+            "type": "string"
+          },
+          "no_sale": {
+            "title": "No Sale",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "sale": {
+            "title": "Sale",
+            "type": "string"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "familia",
+          "titulo",
+          "sale",
+          "no_sale",
+          "anonimizacion",
+          "revision",
+          "en_github",
+          "cambios_sin_commit",
+          "confirmacion"
+        ],
+        "title": "ColabPreviaFilaRespuesta",
         "type": "object"
       },
       "ColabPreviaRespuesta": {
@@ -20751,6 +21011,146 @@
           }
         },
         "summary": "Gemelo Temporal"
+      }
+    },
+    "/api/workspaces/{wid}/entrenamiento/colab": {
+      "get": {
+        "description": "113:RF-24, RF-28, RF-32: las familias con su dataset o lo que les falta, y el enlace del cuaderno.",
+        "operationId": "colab_panel_api_workspaces__wid__entrenamiento_colab_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColabPanelRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Colab Panel"
+      }
+    },
+    "/api/workspaces/{wid}/entrenamiento/colab/preparar": {
+      "post": {
+        "description": "113:RF-29: con la confirmación de la previa, un trabajo que resuelve el dataset y deja el paquete en Drive.",
+        "operationId": "colab_preparar_fila_api_workspaces__wid__entrenamiento_colab_preparar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColabFilaPeticion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Colab Preparar Fila"
+      }
+    },
+    "/api/workspaces/{wid}/entrenamiento/colab/previa": {
+      "post": {
+        "description": "113:RF-31: qué sale y qué no, sin subir nada, con la confirmación que gasta «Preparar y subir a Drive».",
+        "operationId": "colab_previa_fila_api_workspaces__wid__entrenamiento_colab_previa_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColabFilaPeticion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColabPreviaFilaRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Colab Previa Fila"
       }
     },
     "/api/workspaces/{wid}/estructura": {

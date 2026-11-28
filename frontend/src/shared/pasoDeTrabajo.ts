@@ -83,6 +83,8 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   asistente: 'asistente', asistente_control: 'asistente', asistente_interpretar: 'asistente',
   asistente_entrenar: 'asistente', asistente_mejora: 'asistente', asistente_indice: 'asistente', asistente_revision: 'asistente',
   agente_proyecto: 'asistente',
+  // 113: «Preparar y subir a Drive» del panel «Entrenar en Colab Pro», dentro del asistente.
+  colab_preparar: 'asistente',
   // 108 T29: la empresa modelo y el Informe Definitivo del VAD se lanzan desde la pestaña «Estudio VAD» (también el
   // asistente usa la ruta de la empresa modelo); su aviso sale allí.
   vad_empresa_modelo: 'vad',

@@ -2414,6 +2414,10 @@ export type CuadroPerdidas = components['schemas']['CuadroPerdidasRespuesta'];
 export type ColabPrevia = components['schemas']['ColabPreviaRespuesta'];
 export type ColabPaquete = components['schemas']['ColabPaqueteRespuesta'];
 export type ColabTraer = components['schemas']['ColabTraerRespuesta'];
+/** 113: el panel del espacio: una fila por familia con su dataset resuelto, y el enlace del cuaderno. */
+export type ColabPanel = components['schemas']['ColabPanelRespuesta'];
+export type ColabFila = components['schemas']['ColabFilaRespuesta'];
+export type ColabPreviaFila = components['schemas']['ColabPreviaFilaRespuesta'];
 /** 114:RF-7, RF-11: el agente MASAC en sombra: propuestas, marcador frente a la regla actual y decisiones. */
 export type AgenteSombraEstado = components['schemas']['AgenteSombraEstadoRespuesta'];
 export type PropuestaAgente = components['schemas']['PropuestaAgenteSombra'];

@@ -9,6 +9,12 @@
 - `src/convertersmartgrid/presentacion/web/` (RF-4, RF-10, RF-11, RF-13): rutas «preparar y abrir Colab», «traer
   candidatos» y aviso de datos nuevos; usan la integración de Drive de la 109 y el registro de modelos de la 043.
 - `tools/entrenamiento_remoto.py` (RF-10, RF-14): lo mismo desde la línea de órdenes, para VS Code.
+- `src/convertersmartgrid/presentacion/web/entrenar_colab.py` (RF-24 a RF-32): las filas del panel con el dataset de
+  cada familia resuelto desde el almacén del asistente, el búfer del gemelo, la cabecera del espacio o el corpus de
+  redacción sellado; la previa corta; y el trabajo que prepara el dataset y el paquete. La confirmación de un solo uso
+  sigue en `app.py`: el botón la pide y la gasta en el mismo clic.
+- `adaptadores/digital_twin/buffer.py` (RF-26): `proyectos_con_red`, los proyectos con una red capturada en el búfer,
+  leyendo de cada uno sus episodios del más reciente hacia atrás hasta el primero con grafo.
 - Puertas: las existentes de cada familia (047/070 asistente, 045/071 PINN y gemelo, 089 pronóstico, 074/114 MASAC).
 
 ## Decisiones
@@ -23,6 +29,11 @@
 - El cuaderno no trae un entrenamiento propio: ejecuta las mismas órdenes de `tools/` que el equipo (RF-16), así que el
   resultado de Colab y el local se comparan y se examinan igual.
 - La evaluación es siempre local, frente a conjuntos sellados que no salen. Descartado: evaluar en Colab.
+- Web sin rutas (RF-24 a RF-32): el dataset se resuelve en el servidor; la petición solo dice la familia y, en MADRL, el
+  proyecto. Descartado: seguir pidiendo la carpeta, que obligaba al operador a saber dónde deja cada guion su salida.
+- Cuaderno en cola (RF-34): cada paquete cambia el código a su revisión y vuelve a importar el módulo de Colab desde ella
+  (se quitan de `sys.modules` los del proyecto), así una cola mezcla paquetes de revisiones distintas sin que uno entrene
+  con el código de otro. Descartado: un núcleo nuevo por paquete, que Colab no permite desde una celda.
 
 ## Pruebas
 

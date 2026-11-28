@@ -15737,7 +15737,7 @@ def _raiz_del_programa() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
-def _git_web(*args: str) -> str:
+def git_web(*args: str) -> str:
     import subprocess
     try:
         return subprocess.run(['git', '-C', str(_raiz_del_programa()), *args], capture_output=True, text=True,
@@ -15752,13 +15752,18 @@ def colab_estado() -> dict:
     drive = er.carpeta_drive()
     paquetes = er.paquetes_de(drive / 'paquetes') if drive is not None else {}
     return {'opciones': er.opciones_de_entrenamiento(drive), 'drive': str(drive) if drive else None,
-            'familias': sorted(er.FAMILIAS), 'reentrenar': er.avisos_de_reentreno(_registro_colab()),
+            'familias': sorted(er.FAMILIAS), 'reentrenar': er.avisos_de_reentreno(registro_colab()),
             'paquetes': [{'huella': h, 'familia': m['familia'], 'revision': m['revision'][:8], 'creado': m['creado'],
                           'ficheros': len(m['ficheros'])} for h, m in sorted(paquetes.items(),
                                                                              key=lambda x: x[1]['creado'])]}
 
 
-def _registro_colab() -> Path:
+def demanda_ruta(ws: Workspace, tipo: str) -> Path:
+    """113:RF-27: el libro o la carpeta de demanda del espacio, para el panel de Colab (``entrenar_colab``)."""
+    return _demanda_ruta(ws, tipo)
+
+
+def registro_colab() -> Path:
     """113:RF-13: el registro local de lo preparado para Colab, en el almacén del asistente."""
     from ...aplicacion import entrenamiento_remoto as er
     from ...aplicacion.asistente import almacen
@@ -15776,9 +15781,9 @@ def colab_previa(familia: str, dataset: str) -> dict:
         previa = er.previa_paquete(dataset, familia=familia)
     except ValueError as exc:
         raise UserError(str(exc)) from exc
-    revision = _git_web('rev-parse', 'HEAD').strip()
-    return {**previa, 'revision': revision, 'en_github': bool(_git_web('branch', '-r', '--contains', revision).strip()),
-            'cambios_sin_commit': er.cambios_sin_commit(_git_web('status', '--porcelain')),
+    revision = git_web('rev-parse', 'HEAD').strip()
+    return {**previa, 'revision': revision, 'en_github': bool(git_web('branch', '-r', '--contains', revision).strip()),
+            'cambios_sin_commit': er.cambios_sin_commit(git_web('status', '--porcelain')),
             'destino': str(drive / 'paquetes')}
 
 
@@ -15787,12 +15792,12 @@ def colab_preparar(familia: str, dataset: str) -> dict:
     from ...aplicacion import entrenamiento_remoto as er
     previa = colab_previa(familia, dataset)
     try:
-        repositorio = er.repositorio_de(_git_web('remote', 'get-url', 'origin'))
+        repositorio = er.repositorio_de(git_web('remote', 'get-url', 'origin'))
         m = er.preparar_paquete(dataset, familia=familia, revision=previa['revision'],
                                 destino=Path(previa['destino']), repositorio=repositorio)
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
-    er.registrar_preparado(_registro_colab(), familia=familia, origen=dataset, ejemplos=er.ejemplos_de(dataset),
+    er.registrar_preparado(registro_colab(), familia=familia, origen=dataset, ejemplos=er.ejemplos_de(dataset),
                            huella=m['huella'])
     return {'paquete': f'{familia}_{m["revision"][:8]}_{m["huella"][:8]}', 'huella': m['huella'],
             'ficheros': len(m['ficheros']), 'colab': er.url_colab(m['revision'], repositorio=repositorio)}
@@ -15807,7 +15812,7 @@ def colab_traer(destino: Path | None = None) -> dict:
     from ...aplicacion.asistente import almacen
     destino = destino or almacen.raiz() / 'colab' / 'traidos'
     return {'candidatos': er.traer_candidatos(drive / 'candidatos', destino,
-                                              revision=_git_web('rev-parse', 'HEAD').strip(),
+                                              revision=git_web('rev-parse', 'HEAD').strip(),
                                               paquetes=er.paquetes_de(drive / 'paquetes'))}
 
 

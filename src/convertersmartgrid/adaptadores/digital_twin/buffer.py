@@ -18,6 +18,7 @@ import time
 import uuid
 from contextlib import closing
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 
 from ...dominio.digital_twin.episode import (
@@ -296,6 +297,27 @@ class BuferEpisodios:
                 time.sleep(0.05 * (intento + 1))
         nuevo.unlink(missing_ok=True)
         raise PermissionError(f'No se pudo reemplazar el índice {self.indice}: lo tiene abierto otro proceso.')
+
+    def proyectos_con_red(self, caso: str = 'sin_proyecto') -> list[str]:
+        """113:RF-26: los proyectos con una red capturada en ``caso``, en orden alfabético.
+
+        La web los ofrece para preparar la política MADRL en Colab; de cada proyecto se leen sus episodios del más
+        reciente hacia atrás hasta el primero que trae el grafo, así un proyecto calibrado cuesta una sola lectura.
+        """
+        with closing(self._conectar()) as con:
+            filas = con.execute('SELECT proyecto, episode_id FROM episodios WHERE caso = ? '
+                                'ORDER BY proyecto, creado DESC, episode_id DESC', (caso,)).fetchall()
+        hallados: list[str] = []
+        for proyecto, grupo in groupby(filas, key=lambda f: f[0]):
+            for _, episode_id in grupo:
+                try:
+                    e = self.leer(episode_id)
+                except (OSError, ValueError):
+                    continue
+                if ((e.topologia or {}).get('grafo') or {}).get('nodos'):
+                    hallados.append(proyecto)
+                    break
+        return hallados
 
     def consultar(self, consulta: Consulta) -> list[Episodio]:
         """Episodios que cumplen todos los filtros, por fecha y huella (RF-8)."""

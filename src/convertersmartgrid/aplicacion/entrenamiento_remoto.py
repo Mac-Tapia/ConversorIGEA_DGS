@@ -115,6 +115,12 @@ _DETALLE_ANONIMIZACION = {
     'grafo': 'topología y valores eléctricos tal cual; cada objeto de DIgSILENT con un seudónimo estable',
 }
 
+
+def detalle_anonimizacion(familia: str) -> str:
+    """113:RF-31: qué se anonimiza en una familia, con las palabras del manifiesto del paquete."""
+    return _DETALLE_ANONIMIZACION[FAMILIAS[familia]['anonimizacion']]
+
+
 #: Dónde se puede entrenar. «local» siempre (113:RF-16).
 LOCAL, COLAB = 'local', 'colab'
 
@@ -205,7 +211,63 @@ def _anonimizar_valor(valor: Any, catalogo) -> Any:
 #: 113:RF-6: campos de los metadatos de un dataset que nunca salen del equipo, en cualquier modo: dicen los libros de la
 #: distribuidora de los que salió (su nombre y su ruta). El ``dataset.json`` de ``pronostico_demanda.py
 #: --guardar-dataset`` los lleva (113 T8, 2026-11-27); las curvas, que son lo que se aprende, sí salen.
-CAMPOS_QUE_NO_SALEN = {'dataset.json': ('libros', 'avisos')}
+CAMPOS_QUE_NO_SALEN = {'dataset.json': ('libros', 'avisos', 'apartados'),
+                       'perfil.json': ('avisos', 'motivos_apartados')}
+#: Aclaración de 113:RF-6 (2026-11-28): lo mismo dentro de cada serie (``objetivos[].fuente`` lleva los libros y el
+#: medidor de los que salió), en lo apartado (``libro:<nombre>`` y sus motivos) y en los avisos del ``perfil.json``.
+#: Quitarlos del todo rompía la lectura en Colab, porque ``abrir_dataset`` pide ``libros`` y ``apartados``; por eso
+#: salen vacíos, y la huella, que es de las curvas, sigue valiendo.
+CAMPOS_DE_SERIE_QUE_NO_SALEN = ('libros', 'avisos', 'medidor')
+
+
+def _metadatos_sin_libros(datos: dict, quitar: Iterable[str]) -> dict:
+    """113:RF-6: el ``dataset.json`` con sus campos de libros vacíos, también por serie; lo demás, tal cual."""
+    limpio = {k: ([] if isinstance(v, list) else None) if k in quitar else v for k, v in datos.items()}
+    if isinstance(limpio.get('objetivos'), list):
+        limpio['objetivos'] = [{**o, 'fuente': {k: v for k, v in o['fuente'].items()
+                                                if k not in CAMPOS_DE_SERIE_QUE_NO_SALEN}}
+                               if isinstance(o, dict) and isinstance(o.get('fuente'), dict) else o
+                               for o in limpio['objetivos']]
+    return limpio
+
+
+#: 113:RF-23: la ruta de un objeto de DIgSILENT en un grafo («ElmTerm:Network Model…\LL203.ElmNet\…_SEPALMAR.ElmTerm»).
+_RUTA_PF = re.compile(r'^((?:Elm|Sta|Typ|Int)[A-Za-z0-9]*):(.+)$')
+#: 113:RF-23: la sal de los seudónimos, la misma del corpus del intérprete (113:RF-18); nunca sale del equipo.
+SAL_COLAB = 'colab/sal_seudonimos.bin'
+
+
+def _sal_colab() -> bytes:
+    import secrets
+
+    from .asistente import almacen
+    ruta = almacen.raiz() / SAL_COLAB
+    if not ruta.is_file():
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_bytes(secrets.token_bytes(32))
+    return ruta.read_bytes()
+
+
+def grafo_sin_nombres(valor: Any, sal: bytes) -> Any:
+    """113:RF-23: el grafo con cada ruta de objeto de DIgSILENT cambiada por un seudónimo estable de su misma clase.
+
+    El 2026-11-28 el grafo de LL203 para MADRL llevaba la estructura del proyecto, los códigos de SED y el nombre de un
+    cliente en una barra (``…_SEPALMAR``); el modelo aprende de la topología y los valores eléctricos, no de los
+    nombres. La misma ruta da siempre el mismo seudónimo, así que la red queda igual de conectada.
+    """
+    import hmac
+
+    def seudo(texto: str) -> str:
+        m = _RUTA_PF.match(texto)
+        if not m:
+            return texto
+        return f'{m.group(1)}:' + hmac.new(sal, texto.encode('utf-8'), hashlib.sha256).hexdigest()[:16]
+
+    if isinstance(valor, dict):
+        return {seudo(k) if isinstance(k, str) else k: grafo_sin_nombres(v, sal) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [grafo_sin_nombres(v, sal) for v in valor]
+    return seudo(valor) if isinstance(valor, str) else valor
 
 #: 113:RF-23: la ruta de un objeto de DIgSILENT en un grafo («ElmTerm:Network Model…\LL203.ElmNet\…_SEPALMAR.ElmTerm»).
 _RUTA_PF = re.compile(r'^((?:Elm|Sta|Typ|Int)[A-Za-z0-9]*):(.+)$')
@@ -255,8 +317,7 @@ def _copiar(origen: Path, destino: Path, modo: str, catalogo) -> None:
         except (OSError, ValueError):
             datos = None
         if isinstance(datos, dict):
-            limpio = {k: v for k, v in datos.items() if k not in quitar}
-            write_json_atomic(destino, limpio)
+            write_json_atomic(destino, _metadatos_sin_libros(datos, quitar))
             return
     if modo == 'grafo' and origen.suffix.lower() == '.json':                       # 113:RF-23
         write_json_atomic(destino, grafo_sin_nombres(json.loads(origen.read_text(encoding='utf-8')), _sal_colab()))

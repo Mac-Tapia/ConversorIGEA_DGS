@@ -565,6 +565,7 @@
     "evolucion_fijas_api.py",
     "agente_sombra.py",
     "agente_sombra_api.py",
+    "entrenar_colab.py",
     "nube_api.py",
     "nube.py",
     "nube_selector.py",
@@ -918,7 +919,8 @@
     "src/features/asistente/MonitorAgente.tsx",
     "src/features/asistente/TarjetaOperador.tsx",
     "src/features/asistente/estadoEquipoAsistente.ts",
-    "src/features/asistente/tarjetaOperadorLogica.ts"
+    "src/features/asistente/tarjetaOperadorLogica.ts",
+    "src/features/asistente/textosColab.ts"
    ]
   },
   {
@@ -1032,6 +1034,7 @@
     "test/nube.test.mjs",
     "test/obrasEstadoActual.test.mjs",
     "test/agenteSombra.test.mjs",
+    "test/entrenarEnColab.test.mjs",
     "test/pideAnual.test.mjs",
     "test/pitPanel.test.mjs",
     "test/relecturaServidor.test.mjs",

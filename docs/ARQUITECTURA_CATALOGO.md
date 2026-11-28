@@ -8,16 +8,16 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 480 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 481 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
 | Herramientas y guiones | `tools/` | 135 |
-| Interfaz | `frontend/src/` | 127 |
-| Pruebas de la interfaz | `frontend/test/` | 69 |
+| Interfaz | `frontend/src/` | 128 |
+| Pruebas de la interfaz | `frontend/test/` | 70 |
 | Pruebas | `tests/` | 696 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 342 |
 
-`web/services.py` tiene 15925 líneas y 515 funciones, pendiente de partir (002).
+`web/services.py` tiene 15930 líneas y 516 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 2 |
 | retirada | 1 |
 
-114 specs con 4255 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+114 specs con 4266 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -37,10 +37,10 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | adaptadores | Ada | 200 |
 | aplicacion | Apl | 137 |
 | dominio | Dom | 73 |
-| presentacion | Pre | 53 |
+| presentacion | Pre | 54 |
 | puertos | Pue | 5 |
 
-468 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+469 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -52,7 +52,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 ### Rutas de la API
 
-183 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+186 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -66,6 +66,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `lote` | espacio | 4 |
 | `jobs` | general | 4 |
 | `catalog` | espacio | 3 |
+| `entrenamiento` | espacio | 3 |
 | `inputs` | espacio | 3 |
 | `obras` | espacio | 3 |
 | `pide` | espacio | 3 |
@@ -787,6 +788,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `evolucion_fijas_api.py` | Pre | 105 | Rutas `…/clientes-fijos/evolucion`, su curva y `/api/archivo`, montadas en la API única. |
 | `agente_sombra.py` | Pre | 114 | Servicio del agente MASAC en sombra: la red del gemelo del proyecto, la primera política en CPU si no hay, la propuesta junto a la escalera, su… |
 | `agente_sombra_api.py` | Pre | 114 | Rutas `…/agente/sombra` (pedir y leer) y `…/agente/sombra/decisiones/{id}` (confirmar o deshacer), montadas en la API única. |
+| `entrenar_colab.py` | Pre | 113 | Panel «Entrenar en Colab Pro» del espacio, sin rutas: cada familia con su dataset resuelto (almacén del asistente, red del gemelo del proyecto… |
 | `nube_api.py` | Pre | 109 | Rutas de la nube (`/api/nube/…`, `…/nube/…` y `/nube/retorno`), con su modelo de respuesta: conectar, importar por la vía de una subida, versiones,… |
 | `nube.py` | Pre | 109 | Vínculos con la nube (`nube/vinculos.json`): aviso de revisión nueva, comparación con la copia vigente y aceptación solo confirmada. |
 | `nube_selector.py` | Pre | 109 | Página del selector de Google Picker y del File Picker v8 de OneDrive, con su propia CSP. |
@@ -1126,13 +1128,14 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | --- | --- | --- | --- |
 | `src/features/asistente/Aprendizaje.tsx` | — | 050 | Consulta de las siete fases del ciclo común, versiones y bloqueos. |
 | `src/features/asistente/Asistente.tsx` | — | 026, 043, 061 | Pestaña «Asistente»: consola de órdenes, plan con datos, pasos, lo que falta, dudas y razonamiento, confirmar y ejecutar, corregir la tarea,… |
-| `src/features/asistente/EntrenarEnColab.tsx` | — | 113 | Panel «Entrenar en Colab Pro»: previa de lo que sube, subida a Drive con confirmación, enlace de Colab y traída de candidatos. |
+| `src/features/asistente/EntrenarEnColab.tsx` | — | 113 | Panel «Entrenar en Colab Pro»: una fila por familia con su dataset resuelto por el servidor (MADRL con su proyecto), «Qué sale», «Preparar y subir a… |
 | `src/features/asistente/EquipoAsistente.tsx` | — | 065 | Roles, permisos y revisión de propuestas en la consola del asistente. |
 | `src/features/asistente/MejorasPendientes.tsx` | — | 026 | Las mejoras que propone el asistente, sin decisión: su motivo, el resultado de su suite en palabras y las tres decisiones del operador, con… |
 | `src/features/asistente/MonitorAgente.tsx` | — | 061, 062 | Monitor del asistente conectado al contexto WebSocket, etapas, operaciones, evidencia real y retención diaria. |
 | `src/features/asistente/TarjetaOperador.tsx` | — | 070 | La tarjeta que el asistente deja en su panel: el correo con «Confirmar y enviar» (y su recibo), publicar, compartir, importar y conectar con las… |
 | `src/features/asistente/estadoEquipoAsistente.ts` | — | 065, 047, 002 | Cliente tipado del estado y las operaciones del equipo del asistente (permisos, acciones y revisiones), sin dependencia de otros flujos. |
 | `src/features/asistente/tarjetaOperadorLogica.ts` | — | 070 | Las cinco tarjetas posibles, cada una de su tarea y con su forma (borrador y firma). |
+| `src/features/asistente/textosColab.ts` | — | 113 | Textos del panel de Colab: botones, previa corta, resultado del paquete y cuándo se puede preparar una fila. |
 
 ### Interfaz: conversión y perfil de la empresa
 
@@ -1241,6 +1244,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/nube.test.mjs` | — | 109 | Pruebas de la tarjeta de cuentas en la nube, del selector, de la importación, de las versiones y de compartir, pintadas con React. |
 | `test/obrasEstadoActual.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/agenteSombra.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/entrenarEnColab.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/pideAnual.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/pitPanel.test.mjs` | — | 107 | Pruebas de la pestaña del PIT sin navegador: matriz de cobertura de las rutas /api/pit (llamada, control y prueba del servidor), los cuatro libros,… |
 | `test/relecturaServidor.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |

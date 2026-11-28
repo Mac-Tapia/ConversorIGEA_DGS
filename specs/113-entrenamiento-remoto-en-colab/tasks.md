@@ -83,3 +83,17 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Hecho cuando: `tests/test_entrenamiento_remoto.py` (113:RF-23) en verde con su rojo por aserción, y el paquete
       `madrl_obras` de LL203 sin ningún nombre (comprobado: ni el cliente de la barra ni la estructura del proyecto) y con
       677 nodos, 680 ramas y 22 zonas como el original. Hecho el 2026-11-28.
+- [x] T14 PRONOSTICO-SIN-LIBROS (28-11). El dataset del pronóstico sale sin nombres de libros y se sigue abriendo
+      con su huella; el grafo de MADRL, con seudónimos estables (lo mismo que la T11). (Aclaración de RF-6, RF-23)
+      Hecho cuando: `test_el_grafo_de_madrl_sale_con_seudonimos_estables` y
+      `test_el_dataset_del_pronostico_sale_sin_libros_y_se_abre_con_su_huella` (113:RF-23, 113:RF-6) en verde con su rojo
+      por aserción.
+- [x] T12 COLAB-DESDE-LA-WEB (28-11). Una fila por familia con su dataset resuelto, su previa y «Preparar y subir a
+      Drive» como trabajo; «Abrir Colab» y «Traer los candidatos». (RF-24 a RF-32)
+      Hecho cuando: las pruebas de API de `tests/test_entrenamiento_remoto.py` (113:RF-24 a RF-32) y
+      `frontend/test/entrenarEnColab.test.mjs` en verde con su rojo por aserción, `tsc`, `npm run build` y
+      `tools/generar_contrato_api.py --check` correctos.
+- [x] T13 CUADERNO-EN-COLA (28-11). El cuaderno pide la A100 al abrirse y, sin `PAQUETE`, entrena en cola los pendientes,
+      cada uno en la revisión de su paquete. (RF-33, RF-34)
+      Hecho cuando: `test_el_cuaderno_pide_la_a100_al_abrirse` y `test_sin_paquete_el_cuaderno_entrena_en_cola_los_pendientes`
+      (113:RF-33, RF-34) en verde con su rojo por aserción. La corrida real en Colab va con la T7.
