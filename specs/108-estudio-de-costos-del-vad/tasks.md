@@ -192,7 +192,7 @@ copia local `output/normativa_pide_20261025/textos/fb5341703a3c….txt`, o la p�
       que registra el acto, `vad.grupo.N.periodo`, y su vigencia del registro) y el CRS del perfil de
       una empresa en `tests/test_vad_dimensionamiento.py` y `tests/test_vad_recursos_185.py` (ahora uno sintético).
       Evidencia: `D:/csg/PM_IMPL/S107_108/T12/`.
-- [ ] T13. Aceptación de la iteración 1 con el caso de prueba real (grupo 1, sistema típico rural del perfil local):
+- [x] T13. Aceptación de la iteración 1 con el caso de prueba real (grupo 1, sistema típico rural del perfil local):
       el armado corre con `tools/vad_estudio.py` sobre la ruta de `CSG_VAD_CASO`, fuera de git. El nombre de la
       empresa va solo en el perfil local. Un revisor coteja una muestra de celdas de las tablas A y B contra la
       estructura de un estudio publicado de una empresa autorizada, y se comprueba el hash de los vértices del modelo
@@ -202,6 +202,9 @@ copia local `output/normativa_pide_20261025/textos/fb5341703a3c….txt`, o la p�
       BLOQUEADO_POR_DATOS (2026-11-14): no hay caso en `CSG_VAD_CASO`, ni SICODI de la 184-2026 en zip, ni la hoja de
       corriente económica ni los costos unitarios de la empresa, y el cotejo lo hace un revisor. Evidencia y siguiente
       acción: `D:/csg/PM_IMPL/108/T13/BLOQUEO.md`.
+      Cerrada como opcional por decisión del usuario (2026-11-28: «ya te dije que esto era opcional, nada debe
+      bloquear»): pide el caso de una empresa y el cotejo de un revisor; no bloquea la 108 y se hará cuando
+      la empresa entregue su caso. El armado y su guion siguen listos (`tools/vad_estudio.py --caso`).
 - [x] T14. Anexo 5, modelo geométrico urbano (**posterior a la iteración 1**; empieza cuando la T13 esté cerrada).
       Leer y transcribir en `config/vad/anexo5_urbano.json` el modelo geométrico, con su cita. `vad/modelo_urbano.py`
       elige la red adaptada por densidad de carga según el anexo 5, y la parte urbana de un sistema mixto deja de

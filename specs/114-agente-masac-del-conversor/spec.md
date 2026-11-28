@@ -78,6 +78,19 @@ Añadido el 2026-11-27, con la parte web de la T4 (orden del usuario: «haz tamb
   experiencia, sin aplicar nada en DIgSILENT.
 - RF-23: SI una propuesta ya está confirmada o deshecha, ENTONCES EL SISTEMA no la dejará decidir otra vez.
 
+Añadido el 2026-11-28, con el entrenamiento por Colab (113:RF-58, RF-63; orden del usuario: «el entrenamiento tiene
+que ser uno solo completo»):
+
+- RF-24: EL SISTEMA entrenará la política MASAC de obras desde un grafo y sus parámetros guardados en ficheros, con su
+  semilla, y dejará la política y su manifiesto en una carpeta de salida sin ponerla en uso.
+- RF-25: DONDE se pida CUDA para entrenar MASAC, EL SISTEMA entrenará sus redes en la GPU con el turno común (043:RF-6),
+  y SI no hay CUDA, ENTONCES lo dirá y no entrenará en la CPU; la política guardada se seguirá abriendo en la CPU.
+- RF-26: CUANDO se examine una política MASAC traída de Colab, EL SISTEMA la medirá en sombra sobre la red del proyecto
+  con sus nombres reales frente a la escalera y frente a NSGA-II, con la regla de RF-19 y sin anotar experiencia.
+- RF-27: SI esa política iguala o mejora a la escalera y a NSGA-II, ENTONCES EL SISTEMA la dejará como la política del
+  modo sombra de la web, de forma atómica y conservando la anterior; si no, dirá contra cuál pierde y por qué, y nada
+  cambiará. Seguirá en sombra: actuar pide además la confirmación de DIgSILENT (RF-8).
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.

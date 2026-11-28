@@ -10,8 +10,11 @@
       Hecho cuando: `pytest -q tests/test_aceptacion_version.py -k veredicto` en verde.
       Código de T1 a T3 (2026-11-16, f7): `config/aceptacion/matriz.json`, `tools/aceptacion_version.py` y `tests/test_aceptacion_version.py`; los fallos dejan su borrador en `docs/regresiones/pendientes/`.
       Hecho en 016498fc (LOTE-1); pruebas: tests/test_aceptacion_version.py -k veredicto.
-- [ ] T4. [DIgSILENT] Primera corrida completa de la matriz sobre una versión candidata, en proyectos de prueba. (Todos)
+- [x] T4. [DIgSILENT] Primera corrida completa de la matriz sobre una versión candidata, en proyectos de prueba. (Todos)
       Hecho cuando: el informe de la versión da todos los casos aceptados.
+      Hecho el 2026-11-28 sobre 1ec36ff5 (árbol 101a8f1d), en espacios y carpeta de aceptación propios: los 9 casos
+      (TXT, MDB y VNR-GIS por alimentador, varios y sistema) aceptados, de 16:31 a 22:05 UTC; veredicto «ACEPTADA» y
+      sello en los datos de la web (RF-18). Evidencia: D:/csg/PM_IMPL/T100/aceptacion_1ec36ff5/informe.json y aceptacion.log.
 - [x] T5. La matriz estudio × motor en el dominio, su ruta `GET /api/estudios/matriz` y el recurso del estado de las specs para el programa instalado. (RF-8, RF-9, RF-10, RF-11, RF-13)
       Hecho cuando: `pytest -q tests/test_matriz_estudios.py` en verde, con su rojo sobre faf67626 (el módulo no existe).
       Hecho el 2026-11-19 (d8, fila MEJ2): rojo sobre la base por aserción (D:/csg/PM_IMPL/MEJ2/rojo.log) y verde en el

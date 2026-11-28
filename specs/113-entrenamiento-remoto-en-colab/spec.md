@@ -122,6 +122,104 @@ y escribir el paquete: «debería ya estar listo y deberían ya servir esos boto
   paquetes de Drive que aún tengan una semilla sin candidato, cada uno con el código de la revisión de su paquete; con
   `PAQUETE` escrito, solo ese, como hasta ahora.
 
+### Estudio completo de cada corrida (orden del usuario del 2026-11-28)
+
+El usuario: «en el cuaderno deben estar todos los modelos de pronósticos, las pruebas estadísticas descriptivas e
+inferenciales, todas las métricas, gráficas, el benchmark y todo lo necesario para precisión, y las pruebas comerciales
+y validaciones».
+
+- RF-35: CUANDO el cuaderno termine su cola, EL SISTEMA dejará en Drive, junto a los candidatos, `informe_colab.json`
+  con las cifras del estudio e `informe_colab.html` con esas cifras y sus gráficas, con la revisión del código que lo
+  calculó y solo los candidatos de los paquetes de esa cola.
+- RF-36: EL SISTEMA calculará el estudio con el mismo módulo del proyecto en Colab y en el equipo, y el equipo podrá
+  recalcularlo con los candidatos traídos y sus paquetes, con las mismas cifras para la misma semilla.
+- RF-37: EL estudio dará de cada dataset su estadística descriptiva: tamaño, particiones, reparto por clase o por serie,
+  faltantes y atípicos (más de 1,5 rangos intercuartílicos fuera de los cuartiles) de cada campo numérico, sin repetir
+  ningún texto del corpus; y de las series, su estacionalidad (autocorrelación a 1 día y a 7 días).
+- RF-38: EL estudio del pronóstico tomará del informe de la competición de la 089 cada modelo, el conjunto, los perfiles
+  y el ingenuo estacional, con todas las medidas de 089:RF-120 y los tiempos de 089:RF-121, sin volver a calcularlas.
+- RF-39: EL estudio del pronóstico dará el intervalo al 95 % de MAE, RMSE, WAPE, sMAPE, sesgo, R² y mejora sobre el
+  perfil de cada método por bootstrap que remuestrea series enteras, con una semilla fija.
+- RF-40: EL estudio del pronóstico contrastará con Diebold–Mariano (corrección de Harvey, Leybourne y Newbold, h = 7
+  días) sobre el error absoluto diario cada modelo frente al perfil elegido y frente al ingenuo estacional, y cada par
+  de modelos, con los valores p ajustados por Holm.
+- RF-41: EL estudio del intérprete dará sobre la selección la exactitud con su intervalo de Wilson, la precisión, la
+  exhaustividad y el F1 de cada clase con el macro-F1, la matriz de confusión, la abstención (clase «ninguna» y órdenes
+  que se traga) y la calibración (error de calibración esperado en diez tramos, Brier y curva de fiabilidad).
+- RF-42: EL estudio del intérprete contrastará con McNemar exacto el candidato elegido con cada otro candidato sobre las
+  mismas filas, con Holm.
+- RF-43: EL estudio de obras (MADRL y MASAC) dará de cada control (el aprendido, la escalera, NSGA-II y, si están, la
+  PPO de la 074 y el azar) si queda en norma, su costo de obras, su tensión mínima, su retorno y la curva de aprendizaje
+  del aprendido; y entre semillas, la media de su costo con su intervalo y Wilcoxon frente a NSGA-II.
+- RF-44: EL estudio de la PINN dará los errores de tensión y de residuo frente a DIgSILENT, en conjunto y por familia,
+  frente a la física y al modelo en uso, como los da su puerta; el del QLoRA, su curva de pérdida por época.
+- RF-45: EL estudio tendrá en PNG, según lo que deje cada familia, las curvas de aprendizaje, los residuos, lo predicho
+  frente a lo real, las comparativas entre modelos y las matrices de confusión; SI falta matplotlib, ENTONCES dejará las
+  cifras sin gráficas y lo dirá en el informe.
+- RF-46: EL estudio tendrá por familia una tabla única de benchmark con cada candidato frente a sus referencias y, DONDE
+  el paquete traiga el modelo en uso (`en_uso.json` en su carpeta `datos`), frente a él; si no lo trae, lo dirá.
+- RF-47: EL estudio dará por candidato un veredicto de uso comercial con las puertas que el equipo exige a su familia
+  (precisión mínima, significancia frente a la línea base, robustez entre semillas: todas pasan) y dirá cuáles solo se
+  pueden medir en el equipo.
+- RF-48: EL veredicto del estudio será informativo: no activará ni moverá nada, y la puerta que activa seguirá en el
+  equipo (RF-11).
+- RF-49: EL cuaderno tendrá una celda final que calcula el estudio de la corrida con ese módulo y lo muestra.
+- RF-50: CUANDO Colab entrene el intérprete, EL SISTEMA dejará de cada candidato lo que predijo en cada fila de la
+  selección (identificador, tarea real, tarea predicha y confianza), sin el texto; y el entrenamiento de MADRL dejará en
+  su resultado la curva de aprendizaje que ya calcula.
+### Sin rutas del equipo (implementador, 2026-11-28)
+
+El corpus de redacción sellado sale byte a byte (RF-5) y cada ejemplo llevaba la ruta absoluta de los fragmentos de los
+que salió: el nombre de la empresa de referencia y la estructura de carpetas del equipo habrían salido con él.
+
+- RF-51: EL SISTEMA no sacará nunca la procedencia local de un corpus sellado (`.procedencia_local.json`, 072:RF-70): el
+  paquete la deja fuera y su manifiesto lo dice.
+- RF-52: SI un corpus de redacción sellado lleva rutas del equipo (sellado antes de 072:RF-69), ENTONCES EL SISTEMA no lo
+  empaquetará y dirá que hay que volver a sellarlo; no lo limpia, porque cambiar sus fuentes cambiaría la huella de cada
+  ejemplo y la del corpus.
+
+### El corpus de redacción entrena en Colab (coordinador, 2026-11-28)
+
+El sellado entero no puede salir: lleva la prueba y la calibración (RF-6) y la custodia de sus fragmentos, que solo
+existe en el equipo. Como el intérprete (RF-18 a RF-20), sale una exportación con lo que entrena.
+
+- RF-53: CUANDO se prepare para Colab un corpus de redacción sellado, EL SISTEMA dejará en una carpeta nueva solo sus
+  particiones de entrenamiento y selección, con un manifiesto propio que lleva la huella de cada fichero y de sus
+  ejemplos, la del sellado del que salen y su prompt, sin rutas, sin la procedencia local y sin el corpus de auditoría.
+- RF-54: EL SISTEMA dejará en cada ejemplo exportado solo la instrucción, la respuesta, su uso, su partición, su grupo,
+  el identificador del ejemplo sellado y el origen de su revisión, sin el nombre del revisor ni la fuente.
+- RF-55: CUANDO `tools/asistente_qlora.py entrenar` reciba esa exportación, EL SISTEMA la auditará por sus huellas y
+  su anonimato y entrenará sin pedir la custodia de los fragmentos.
+- RF-56: CUANDO la puerta local examine un candidato de redacción, EL SISTEMA comprobará la custodia del sellado,
+  examinará con su selección y su prueba, y SI el candidato no se entrenó con ese sellado ni con la exportación para
+  Colab que sale de él, ENTONCES no lo examinará.
+- RF-57: EL panel preparará el paquete del asistente de redacción desde la exportación para Colab del último corpus
+  sellado, y no desde el sellado.
+
+### Un solo entrenamiento completo (orden del usuario del 2026-11-28)
+
+El usuario: «todo lo referido al entrenamiento será cerrado con entrenamiento con Colab» y «el entrenamiento tiene que ser
+uno solo completo».
+
+- RF-58: EL SISTEMA ofrecerá en Colab cada familia que aprende el conversor, de modo que una sola ejecución del cuaderno
+  con `PAQUETE` vacío (RF-34) entrene todos sus paquetes; la GRU temporal del gemelo queda fuera porque lee los libros de
+  medición, que no salen (RF-6), y porque la GRU ya compite en Colab dentro del pronóstico de demanda.
+- RF-59: CUANDO el operador prepare el oráculo PINN para Colab, EL SISTEMA sacará del búfer del gemelo solo los
+  episodios de entrenamiento, validación y calibración del reparto de custodia de siempre, con cada ruta de objeto de sus
+  grafos y de sus tensiones cambiada por el seudónimo de RF-23 y su familia por un seudónimo; la prueba, el proyecto, la
+  sal y el reparto completo se quedarán en el equipo.
+- RF-60: CUANDO Colab entrene la PINN, EL SISTEMA ajustará sus miembros con el mismo código que en el equipo y dejará el
+  candidato en la carpeta de salida, sin medir ninguna prueba, sin registrarlo y sin promover nada; SI el paquete trae una
+  partición de prueba, ENTONCES lo rechazará antes de entrenar.
+- RF-61: CUANDO se examine en el equipo una PINN traída de Colab, EL SISTEMA la pasará por las mismas puertas que una
+  entrenada aquí, con la prueba del búfer local, y solo la promoverá si las pasa; SI un episodio que vio Colab está aquí en
+  otra partición, en la prueba o ya no está, ENTONCES la rechazará con su motivo sin promover nada.
+- RF-62: EL SISTEMA resolverá el dataset de la PINN desde el búfer del gemelo del equipo, y su fila dirá qué falta si el
+  búfer no tiene ninguna red capturada.
+- RF-63: EL SISTEMA resolverá el dataset del agente MASAC (spec 114) desde la red que el gemelo capturó del proyecto
+  elegido, como RF-26, junto con los límites y costos con que lo usa su modo sombra en la web, para que la política que
+  vuelva sirva en esa misma red.
+
 ## Requisitos no funcionales
 
 - Reproducible: misma revisión, mismos datasets y misma semilla dan el mismo candidato (salvo el no determinismo de la GPU,
@@ -138,4 +236,5 @@ y escribir el paquete: «debería ya estar listo y deberían ya servir esos boto
 
 ## Fuera de alcance
 
-Entrenar en otra nube que no sea Colab; subir datos sin la confirmación del operador; activar un modelo sin puertas.
+Entrenar en otra nube que no sea Colab; subir datos sin la confirmación del operador; activar un modelo sin puertas;
+decidir la activación con el veredicto del estudio de Colab (RF-48).

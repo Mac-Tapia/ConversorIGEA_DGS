@@ -277,3 +277,60 @@ def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: 
 def _hueco(huecos, indice: int) -> dict[str, Any]:
     x = huecos[indice]
     return {'tipo': x.tipo, 'elemento': x.elemento} if x is not None else {'tipo': 'nada', 'elemento': ''}
+
+
+#: 114:RF-26: las reglas de hoy con que se examina una política traída de Colab; la de la web es la escalera.
+REGLAS_DE_LA_PUERTA = ('escalera', 'nsga2')
+
+
+def _por_que_pierde(agente: Mapping[str, Any], regla: Mapping[str, Any]) -> str:
+    """Contra qué criterio de 114:RF-19 pierde la política, con los números de los dos."""
+    if not agente.get('en_norma') and regla.get('en_norma'):
+        return 'con la política la red queda fuera de norma, y con la regla en norma'
+    a, b = clave_de_acierto(agente), clave_de_acierto(regla)
+    if a[1] != b[1]:
+        return f'cuesta {_num(a[1])} frente a {_num(b[1])}'
+    return f'deja {_num(a[2])} MW de pérdidas frente a {_num(b[2])}'
+
+
+def examinar_politica(grafo: Mapping[str, Any], p: ParametrosAgente, politica: MASAC, *,
+                      reglas: Iterable[str] = REGLAS_DE_LA_PUERTA, evaluador: Any = None) -> dict[str, Any]:
+    """114:RF-26: la política frente a la escalera y a NSGA-II en la red real, en sombra y sin anotar experiencia.
+
+    Pasa si iguala o mejora a cada regla con la vara de 114:RF-19; si no, dice contra cuál pierde y por qué. No escribe
+    nada: ni en la red ni en el registro de experiencia, que es de las decisiones del operador (114:RF-11).
+    """
+    frente: dict[str, Any] = {}
+    agente: dict[str, Any] = {}
+    for regla in reglas:
+        r = proponer_en_sombra(grafo, p, politica, regla=regla, evaluador=evaluador)
+        agente = r['agente']
+        frente[regla] = {'acierta': r['acierta'], 'regla': r['regla']}
+    motivos = [f'pierde frente a {regla}: {_por_que_pierde(agente, f["regla"])}'
+               for regla, f in frente.items() if f['acierta'] == 'regla']
+    return {'pasa': not motivos, 'agente': agente, 'frente': frente, 'motivos': motivos}
+
+
+def instalar_politica(origen: Path | str, destino: Path | str) -> Path | None:
+    """114:RF-27: deja la política de ``origen`` como la del modo sombra, de forma atómica, conservando la anterior.
+
+    La anterior queda en ``<destino>_anterior`` para volver atrás (113:RF-11); devuelve esa carpeta, o ``None`` si no
+    había ninguna.
+    """
+    import os
+    import shutil
+
+    origen, destino = Path(origen), Path(destino)
+    if not (origen / 'modelo.json').is_file():
+        raise SombraError(f'{origen}: no es una política MASAC guardada')
+    temporal = destino.with_name(f'.{destino.name}_instalando')
+    shutil.rmtree(temporal, ignore_errors=True)
+    shutil.copytree(origen, temporal)
+    anterior = destino.with_name(f'{destino.name}_anterior')
+    guardada = None
+    if destino.exists():
+        shutil.rmtree(anterior, ignore_errors=True)
+        os.replace(destino, anterior)
+        guardada = anterior
+    os.replace(temporal, destino)
+    return guardada

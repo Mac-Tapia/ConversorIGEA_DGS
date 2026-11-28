@@ -72,6 +72,15 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       con las puertas de `oraculo.entrenar` sacadas a una función; no se hizo porque esas puertas solo se prueban en
       CUDA, y la GPU no estaba libre); la GRU temporal (su red es pequeña y cabe en el equipo, lee libros crudos, y la GRU
       de la 089 ya va a Colab dentro de `pronostico_demanda`): se queda fuera con ese motivo; y MASAC (114, borrador).
+      Avance del 2026-11-28 (rama `agente/wt_familias`; orden del usuario: «el entrenamiento tiene que ser uno solo
+      completo»): entran `masac_obras` (T20) y `pinn_gemelo` (T19), cada una con su prueba y su ensayo corto como en
+      Colab (datos sintéticos fuera del repositorio, `preparar_paquete`, la orden de `FAMILIAS` desde `datos`, el
+      candidato sellado y traído sin activarse y su puerta local): la PINN en CUDA con el turno (preparar 1,9 s; ajuste de
+      los tres miembros con `--epocas 1` añadido solo al ensayo, 13,9 s; puerta 10,7 s: no se promueve porque no mejora a la
+      física, que en el ensayo es la propia etiqueta), y MASAC en CPU y en CUDA con `--episodios 2` (puerta: pierde frente
+      a la escalera, nada se instala). Registros en `D:/csg/PM_IMPL/familias_colab/ensayo_*.log`. La GRU temporal queda
+      fuera con su motivo (RF-58). Sigue abierta por la fase con GPU del ensayo del intérprete
+      (`D:/csg/PM_IMPL/T8b_113/ensayo_interprete.py entrenar`) y por los paquetes VNR-GIS públicos (RF-15).
 - [x] T9. Enlace directo a Colab en el cuaderno. (RF-17) Hecho cuando: el cuaderno lleva el enlace «Abrir en Colab» y
       `test_el_cuaderno_tiene_su_enlace_directo_a_colab` lo comprueba; evidencia: esa prueba en verde el 2026-11-27. El
       enlace abre el cuaderno de `main`: funciona en cuanto la rama esté integrada.
@@ -97,3 +106,37 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       cada uno en la revisión de su paquete. (RF-33, RF-34)
       Hecho cuando: `test_el_cuaderno_pide_la_a100_al_abrirse` y `test_sin_paquete_el_cuaderno_entrena_en_cola_los_pendientes`
       (113:RF-33, RF-34) en verde con su rojo por aserción. La corrida real en Colab va con la T7.
+- [x] T15 ESTUDIO-COLAB (28-11). Estudio completo de cada corrida: descriptiva, métricas, contrastes, gráficas,
+      benchmark y veredicto informativo, con el mismo módulo en Colab y en el equipo, y su celda final del cuaderno.
+      (RF-35 a RF-50) Hecho cuando: `tests/test_informe_colab.py` y
+      `test_la_celda_final_del_cuaderno_calcula_y_muestra_el_estudio` (113:RF-35 a RF-50) en verde con su rojo por
+      aserción; evidencia en `D:/csg/PM_IMPL/informe_colab/`. La corrida real en Colab va con la T7.
+- [x] T17 SELLADO-SIN-RUTAS (28-11). El paquete deja fuera la procedencia local del corpus sellado y rechaza, con su
+      motivo, un corpus de redacción sellado con rutas del equipo. (RF-51, RF-52)
+      Hecho cuando: `tests/test_entrenamiento_remoto.py` (113:RF-51, RF-52) en verde con su rojo por aserción: ningún
+      fichero del paquete de un corpus sellado sintético lleva la ruta del equipo ni el nombre de la carpeta de origen.
+      Hecho el 2026-11-28 (agente sellado-sin-rutas, entregado por parche a d8): rojo por aserción en
+      D:/csg/PM_IMPL/sellado_sin_rutas/rojo.log y rojo2.log; verde en verde2.log y, renumerado, verde3_renumerado.log.
+- [x] T18 REDACCION-EN-COLAB (28-11). `asistente_qlora.py preparar-colab` deja la exportación para Colab de un corpus de
+      redacción sellado, `entrenar` la acepta allí sin la custodia, `evaluar` comprueba aquí que el candidato salió de
+      ella y el panel empaqueta la exportación. (RF-53, RF-54, RF-55, RF-56, RF-57)
+      Hecho cuando: `tests/test_entrenamiento_remoto.py` y `tests/test_asistente_qlora.py` (113:RF-53 a RF-57) en verde
+      con su rojo por aserción, sin GPU; la corrida real en Colab va con la T7.
+      Hecho el 2026-11-28 (agente sellado-sin-rutas, entregado por parche a d8): rojo por aserción en
+      D:/csg/PM_IMPL/sellado_sin_rutas/rojo.log y rojo2.log; verde en verde2.log y, renumerado, verde3_renumerado.log.
+- [x] T19 PINN-EN-COLAB (28-11). La PINN del gemelo sale sin la prueba y con seudónimos, Colab ajusta sus miembros con
+      el código de aquí y la puerta local la examina con la prueba del equipo. (RF-59, RF-60, RF-61, RF-62)
+      Hecho cuando: `tests/test_pinn_colab.py` (113:RF-59 a RF-61) y las pruebas de la web de
+      `tests/test_entrenamiento_remoto.py` (113:RF-62) en verde con su rojo por aserción, y el ensayo en CUDA desde un
+      paquete. Hecho el 2026-11-28: `tools/digital_twin_entrenar.py --preparar-colab`, `--solo-entrenar` y
+      `--examinar-colab` (`oraculo.preparar_colab`, `entrenar_colab`, `examinar_colab`); rojo por mutación de cada RF
+      (`D:/csg/PM_IMPL/familias_colab/rojo_mutaciones.log`) y ensayo (`ensayo_pinn.log`).
+- [x] T20 MASAC-EN-COLAB (28-11). El agente MASAC entra en Colab con la red del gemelo y los límites de su modo sombra.
+      (RF-63; 114:RF-24 a RF-27)
+      Hecho cuando: las pruebas 113:RF-63 de `tests/test_entrenamiento_remoto.py` y 114:RF-24 a RF-27 de
+      `tests/test_masac_agente.py` en verde con su rojo por aserción, y el ensayo desde un paquete. Hecho el 2026-11-28
+      (`rojo_mutaciones.log`, `ensayo_masac_cpu.log`, `ensayo_masac_cuda.log` en `D:/csg/PM_IMPL/familias_colab/`).
+- [x] T21 UN-SOLO-ENTRENAMIENTO (28-11). Todas las familias que aprende el conversor en `FAMILIAS`, la GRU temporal
+      fuera con su motivo, y el cuaderno y el panel sin nombrar ninguna. (RF-58)
+      Hecho cuando: `test_un_solo_entrenamiento_completo_cubre_todas_las_familias` (113:RF-58) y la prueba 113:RF-58 de
+      `frontend/test/entrenarEnColab.test.mjs` en verde con su rojo por aserción. Hecho el 2026-11-28.

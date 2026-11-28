@@ -767,8 +767,11 @@ def perdida_de_respuestas(modelo, codificados: list[tuple[list[int], list[int]]]
 
 def medir_redaccion(dataset: Path, adaptador: Path, *, lectores: dict, partes=('seleccion', 'prueba'),
                     generar: bool = True, semilla: int = 11, max_tokens: int = 2048, max_nuevos: int = 256,
-                    muestreo: dict | None = None, log=print) -> dict:
+                    muestreo: dict | None = None, log=print, entrenado_con=None) -> dict:
     """La base NF4 y el candidato con su adaptador sobre las mismas particiones selladas, en CUDA (072:RF-53, RF-55).
+
+    ``entrenado_con``: las huellas de dataset con que el candidato puede haberse entrenado; por defecto, solo la del
+    corpus que se examina. Las da la puerta del corpus de redacción: el sellado y su exportación para Colab (113:RF-56).
 
     Comprueba que el adaptador es un checkpoint completo, de la misma base y entrenado con este corpus y este prompt
     (otro corpus no se examina con este), mide la pérdida por token de cada respuesta con la base y con el adaptador y,
@@ -786,8 +789,9 @@ def medir_redaccion(dataset: Path, adaptador: Path, *, lectores: dict, partes=('
     for parte in partes:
         registros, meta, sistema = ejemplos_de_entrenamiento(dataset, lectores=lectores, parte=parte)
         conjuntos[parte] = (registros, sistema)
-    if (estado['configuracion'].get('dataset_hash'), estado['configuracion'].get('prompt_hash')) != (
-            meta['dataset_hash'], meta['prompt_hash']):
+    admitidas = set(entrenado_con) if entrenado_con else {meta['dataset_hash']}
+    if (estado['configuracion'].get('dataset_hash') not in admitidas
+            or estado['configuracion'].get('prompt_hash') != meta['prompt_hash']):
         raise ValueError('el adaptador no se entrenó con este corpus sellado y este prompt')
     modelo, tok, _ficha = _base_local(base)
     import torch
@@ -817,7 +821,8 @@ def medir_redaccion(dataset: Path, adaptador: Path, *, lectores: dict, partes=('
     torch.cuda.empty_cache()
     return {'perdidas': perdidas, 'salidas': salidas, 'adaptador': str(adaptador.resolve()),
             'checkpoint': {'epoca': estado.get('epoca'), 'loss_media': estado.get('loss_media'),
-                           'artefactos': estado.get('artefactos')},
+                           'artefactos': estado.get('artefactos'),
+                           'dataset_hash': estado['configuracion'].get('dataset_hash')},
             'base': {'id': base['id'], 'revision': base['revision']}, 'device': 'cuda', 'muestreo': muestreo}
 
 

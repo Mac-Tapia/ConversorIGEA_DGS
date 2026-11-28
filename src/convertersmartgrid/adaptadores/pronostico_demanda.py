@@ -49,6 +49,8 @@ from .digital_twin.pronostico import Objetivo
 from ..aplicacion.libros_nuevos import mes_anterior, nombre_de_mes, repite_otro_mes
 from ..dominio.perfil_empresa import PerfilError, centrales_termicas, datos_perfil
 from ..dominio.util import publicar_duradero, cuenta
+# 113:RF-39: las medidas de 089:RF-120 viven en el dominio para que el estudio de Colab las use sin copiarlas.
+from ..dominio.metricas_pronostico import error_de_maxima as _error_de_maxima, metricas_completas
 
 Curva = Sequence[tuple[datetime, float, float | None]]
 
@@ -1086,6 +1088,60 @@ def predecir(metodo: str, t_h: np.ndarray, y_h: np.ndarray, t_f: np.ndarray, exo
     raise ValueError(f'método desconocido: {metodo}')
 
 
+def ingenuo_estacional(t_h: np.ndarray, y_h: np.ndarray, t_f: np.ndarray, dias: int = 7) -> np.ndarray:
+    """Lo de hace ``dias`` días, instante con instante, repitiendo la última semana observada (089:RF-123).
+
+    Es la referencia de libro de cualquier pronóstico con estacionalidad semanal (Hyndman y Athanasopoulos, *Forecasting:
+    Principles and Practice*, 3.ª ed., §5.2): un modelo que no le gana no aporta. Un instante sin su pareja observada
+    queda vacío, no se rellena.
+    """
+    t_h, y_h, t_f = (np.asarray(t_h, dtype='datetime64[ns]'), np.asarray(y_h, dtype=float),
+                     np.asarray(t_f, dtype='datetime64[ns]'))
+    salida = np.full(len(t_f), np.nan)
+    if not len(t_h) or not len(t_f):
+        return salida
+    periodo, ultimo = np.timedelta64(dias, 'D'), t_h[-1]
+    vueltas = np.maximum(1, np.ceil((t_f - ultimo) / periodo).astype(int))
+    fuente = t_f - vueltas * periodo
+    i = np.minimum(np.searchsorted(t_h, fuente), len(t_h) - 1)
+    ok = t_h[i] == fuente
+    salida[ok] = y_h[i[ok]]
+    return salida
+
+
+#: 089:RF-123: el nombre del ingenuo estacional en la competición; informa y no entra en la elección ni en la puerta.
+INGENUO = 'ingenuo_estacional'
+
+
+def guardar_pares_prueba(pares: Mapping[str, Any], ruta: Path | str) -> str:
+    """089:RF-122: lo ocurrido y lo pronosticado de cada método en el origen de prueba, serie a serie, en un ``.npz``.
+
+    El estudio de Colab (113:RF-39, RF-40) los necesita para los intervalos por bootstrap y Diebold–Mariano, que no se
+    pueden sacar de las medidas ya resumidas del informe. Sin pickle: nombres y matrices de ``float32``. Devuelve su huella.
+    """
+    import hashlib
+
+    series = sorted(pares['reales'])
+    largo = max((len(v) for v in pares['reales'].values()), default=0)
+
+    def matriz(por_serie: Mapping[str, np.ndarray]) -> np.ndarray:
+        m = np.full((len(series), largo), np.nan, dtype=np.float32)
+        for k, s in enumerate(series):
+            v = por_serie.get(s)
+            if v is not None:
+                m[k, :len(v)] = np.asarray(v, dtype=np.float32)
+        return m
+
+    datos = {'series': np.array(series, dtype=str), 'origen': np.array(str(pares['origen'])),
+             'paso_min': np.array(15), 'reales': matriz(pares['reales'])}
+    datos.update({f'm:{nombre}': matriz(v) for nombre, v in sorted(pares['modelos'].items())})
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with ruta.open('wb') as f:
+        np.savez_compressed(f, **datos)
+    return hashlib.sha256(ruta.read_bytes()).hexdigest()
+
+
 def escala_estacional(t: np.ndarray, y: np.ndarray, dias: int = 7) -> float | None:
     """Error medio de repetir lo de hace una semana, instante con instante; ``None`` si no hay con qué medirlo o da cero (089:RF-85, RF-86).
 
@@ -1965,62 +2021,6 @@ def fabrica_modelo(nombre: str, **ajustes):
     raise ValueError(f'candidato desconocido: {nombre}')
 
 
-def _error_de_maxima(real: np.ndarray, p: np.ndarray) -> float:
-    ok = np.isfinite(real)
-    if not ok.any() or not np.abs(real[ok]).max():
-        return float('nan')
-    return abs(float(p[ok].max()) - float(real[ok].max())) / float(np.abs(real[ok]).max())
-
-
-def metricas_completas(pares: Sequence[tuple[np.ndarray, np.ndarray]], *, q05: float | None = None, q95: float | None = None,
-                       referencia: Sequence[tuple[np.ndarray, np.ndarray]] | None = None) -> dict[str, float | int | None]:
-    """Todas las medidas de precisión de un modelo contra lo ocurrido, sobre los pares (real, pronóstico) (089:RF-120).
-
-    El operador pidió el 2026-11-23 ver, además del WAPE y del error en la máxima que deciden la puerta, todo lo que dice
-    si el pronóstico es verdadero: el error en la unidad de la serie (MAE, RMSE), el relativo (WAPE, sMAPE, RMSE sobre el
-    desvío), el sesgo en valor y en porcentaje, el R², la mejora sobre la referencia (1 − MAE / MAE de la referencia, en
-    los mismos instantes), el error y el desfase de la máxima, y la banda q05–q95: su cobertura, su ancho relativo y la
-    pérdida pinball de sus dos cuantiles. Ninguna entra en la puerta (RF-63 sigue igual): se informan."""
-    reales, pron, maximas, desfases = [], [], [], []
-    for r, p in pares:
-        r, p = np.asarray(r, dtype=float), np.asarray(p, dtype=float)
-        ok = np.isfinite(r) & np.isfinite(p)
-        if not ok.any():
-            continue
-        reales.append(r[ok])
-        pron.append(p[ok])
-        maximas.append(_error_de_maxima(np.where(ok, r, np.nan), np.where(ok, p, -np.inf)))
-        desfases.append(abs(int(np.argmax(np.where(ok, p, -np.inf))) - int(np.argmax(np.where(ok, r, -np.inf)))) * 0.25)
-    if not reales:
-        return {'n': 0}
-    y, p = np.concatenate(reales), np.concatenate(pron)
-    e = p - y
-    suma, mae = float(np.abs(y).sum()), float(np.abs(e).mean())
-    rmse, desvio = float(np.sqrt(np.mean(e ** 2))), float(y.std())
-    denominador = np.abs(y) + np.abs(p)
-    salida: dict[str, float | int | None] = {
-        'n': int(len(y)), 'mae': mae, 'rmse': rmse, 'wape': float(np.abs(e).sum()) / suma if suma else None,
-        'smape': float(np.mean(np.where(denominador > 0, 2 * np.abs(e) / np.where(denominador > 0, denominador, 1), 0.0))),
-        'rmse_relativo': rmse / desvio if desvio else None, 'sesgo': float(e.mean()),
-        'sesgo_pct': float(e.sum()) / suma if suma else None,
-        'r2': 1 - float(np.sum(e ** 2)) / float(np.sum((y - y.mean()) ** 2)) if desvio else None,
-        'error_maxima_mediana': float(np.median([m for m in maximas if math.isfinite(m)])) if any(math.isfinite(m) for m in maximas) else None,
-        'desfase_maxima_h_mediana': float(np.median(desfases)),
-    }
-    if referencia is not None:
-        er = [np.asarray(pr, dtype=float) - np.asarray(rr, dtype=float) for rr, pr in referencia]
-        er = np.concatenate([x[np.isfinite(x)] for x in er]) if er else np.zeros(0)
-        mae_ref = float(np.abs(er).mean()) if er.size else 0.0
-        salida['mejora_sobre_referencia'] = 1 - mae / mae_ref if mae_ref else None
-    if q05 is not None and q95 is not None:
-        bajo, alto = p + q05, p + q95
-        salida['cobertura'] = float(np.mean((y >= bajo) & (y <= alto)))
-        salida['ancho_banda_relativo'] = float(np.mean(alto - bajo)) / float(np.abs(y).mean()) if np.abs(y).mean() else None
-        pinball = [float(np.mean(np.maximum(q * (y - c), (q - 1) * (y - c)))) for q, c in ((0.05, bajo), (0.95, alto))]
-        salida['pinball_q05'], salida['pinball_q95'] = pinball
-    return salida
-
-
 def _resumir(medidas: Sequence[dict], etiqueta: str = 'wape') -> float:
     error, energia = sum(m['error_abs'] for m in medidas if m['n']), sum(m['energia'] for m in medidas if m['n'])
     return error / energia if energia else float('inf')
@@ -2028,8 +2028,11 @@ def _resumir(medidas: Sequence[dict], etiqueta: str = 'wape') -> float:
 
 def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, horizonte_dias: int = HORIZONTE_DIAS, origenes: int = ORIGENES_MODELOS,
                      exogenas: Exogenas | None = None, semilla: int = 0, fabrica: Callable = fabrica_modelo, ajustes: Mapping | None = None,
-                     log: Callable[[str], None] = lambda _m: None) -> dict:
-    """Compite los candidatos con los perfiles en los mismos orígenes y decide con la puerta fijada (089:RF-56 a RF-67, RF-69)."""
+                     log: Callable[[str], None] = lambda _m: None, pares: dict | None = None) -> dict:
+    """Compite los candidatos con los perfiles en los mismos orígenes y decide con la puerta fijada (089:RF-56 a RF-67, RF-69).
+
+    Con ``pares``, lo llena con lo ocurrido y lo pronosticado en el origen de prueba (089:RF-122), para el estudio de Colab.
+    """
     h = np.timedelta64(horizonte_dias, 'D')
     pasos = horizonte_dias * 96
     ultimo = max(arreglos(o)[0][-1] for o in objetivos if len(o.curva))
@@ -2059,6 +2062,8 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
             r[np.searchsorted(futuro, t[ventana])] = y[ventana]
             reales[(o.nombre, f)] = r
             antes = t <= f
+            if f == fechas[-1]:                       # 089:RF-123: el ingenuo solo se mide en la prueba
+                predicciones.setdefault(INGENUO, {})[(o.nombre, f)] = ingenuo_estacional(t[antes], y[antes], futuro)
             for m in METODOS:
                 inicio_m = time.perf_counter()
                 predicciones.setdefault(m, {})[(o.nombre, f)] = predecir(m, t[antes], y[antes], futuro, exogenas)
@@ -2164,6 +2169,9 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
                       metricas=metricas_de(nombre, q05, q95), tiempos=resumen_de_tiempos(nombre))
     pasan = [n for n, e in estados.items() if e.get('supera_puerta')]
     ganador = min(pasan, key=lambda n: estados[n]['wape_eleccion']) if pasan else None
+    if pares is not None:                                                           # 089:RF-122
+        pares.update(origen=str(prueba)[:19], reales={k[0]: v for k, v in reales.items() if k[1] == prueba},
+                     modelos={m: {k[0]: v for k, v in pm.items() if k[1] == prueba} for m, pm in predicciones.items()})
     return _sin_infinitos({
         'status': 'EVALUADO', 'ganador': ganador, 'puerta_version': PUERTA['version'], 'horizonte_dias': horizonte_dias,
         'motivo': f'{ganador} supera al perfil {perfil}' if ganador else f'ningún modelo supera la puerta: queda el perfil {perfil}',
@@ -2172,6 +2180,9 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
                          'wape_por_horizonte': por_horizonte(m), 'metricas': metricas_de(m),
                          'tiempos': resumen_de_tiempos(m)} for m in METODOS},
         'mejor_perfil': perfil,
+        # 089:RF-123: la referencia de libro, informada con las mismas medidas; no elige ni pasa puerta.
+        'referencias': {INGENUO: {'wape_prueba': _resumir(medidas(INGENUO, [prueba])), 'error_maxima': error_maximas(INGENUO),
+                                  'wape_por_horizonte': por_horizonte(INGENUO), 'metricas': metricas_de(INGENUO)}},
         'orientacion': _resumen_de_orientacion((o.nombre, orientacion_en_origenes(o, fechas)) for o in objetivos),
         'huellas_exogenas': huellas_de_exogenas(exogenas)})
 

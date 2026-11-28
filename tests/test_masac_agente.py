@@ -453,3 +453,127 @@ def test_lo_deshecho_en_el_registro_vuelve_como_castigo(tmp_path):
     misma = next(x for x in segunda['decisiones'] if x['agente'] == d['agente'] and x['accion'] == d['accion'])
     assert misma['recompensa'] < d['recompensa']
     json.dumps(segunda, default=float)
+
+
+# ------------------------------------------------------------------ Colab (2026-11-28: «el entrenamiento tiene que ser
+# uno solo completo»): entrenar desde ficheros y la puerta local de lo que vuelve.
+def _ficheros_de_red(tmp_path):
+    from dataclasses import asdict
+
+    grafo = red_sintetica(7, sistemas=1, sets=1, alimentadores=1, barras=7, carga_mw=0.4)
+    p = _p(max_tomas=0, max_transferencias=0, max_consignas=0, paso_consigna_pu=None)
+    (tmp_path / 'grafo.json').write_text(json.dumps(grafo), encoding='utf-8')
+    (tmp_path / 'parametros.json').write_text(json.dumps(asdict(p)), encoding='utf-8')
+    return grafo, p
+
+
+def _orden_entrenar(tmp_path, *extra):
+    return ['entrenar', '--grafo', str(tmp_path / 'grafo.json'), '--parametros', str(tmp_path / 'parametros.json'),
+            '--semilla', '4', '--salida', str(tmp_path / 'r.json'), *extra]
+
+
+def test_masac_entrena_desde_ficheros_sin_ponerse_en_uso(tmp_path):
+    """114:RF-24 — la orden de Colab: grafo y parámetros en ficheros, su semilla, y la política con su manifiesto en una
+    carpeta de salida; los parámetros guardados son los mismos y nada queda en uso."""
+    from apoyo import cargar_herramienta
+
+    from convertersmartgrid.adaptadores.masac_entorno import parametros_de
+    from convertersmartgrid.adaptadores.masac_politica import cargar_masac
+
+    _grafo, p = _ficheros_de_red(tmp_path)
+    assert parametros_de(json.loads((tmp_path / 'parametros.json').read_text(encoding='utf-8'))) == p
+    masac = cargar_herramienta('masac_agente.py')
+    assert masac.main(_orden_entrenar(tmp_path, '--episodios', '3', '--dispositivo', 'cpu',
+                                      '--modelo-salida', str(tmp_path / 'modelo'))) == 0
+    r = json.loads((tmp_path / 'r.json').read_text(encoding='utf-8'))
+    assert r['entrenado'] is True and r['en_uso'] is False and r['semilla'] == 4 and len(r['curva']) == 3
+    manifiesto = json.loads((tmp_path / 'modelo' / 'modelo.json').read_text(encoding='utf-8'))
+    assert manifiesto['dispositivo_entrenamiento'] == 'cpu' and parametros_de(manifiesto['parametros']) == p
+    assert cargar_masac(tmp_path / 'modelo').dispositivo.type == 'cpu', 'la inferencia, siempre en la CPU'
+
+
+def test_masac_en_cuda_sin_gpu_no_entrena_en_la_cpu(tmp_path, monkeypatch):
+    """114:RF-25 — si se pide CUDA y no la hay, lo dice y no entrena en la CPU en silencio."""
+    import torch
+    from apoyo import cargar_herramienta
+
+    _ficheros_de_red(tmp_path)
+    monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
+    masac = cargar_herramienta('masac_agente.py')
+    assert masac.main(_orden_entrenar(tmp_path, '--episodios', '3', '--dispositivo', 'cuda',
+                                      '--modelo-salida', str(tmp_path / 'modelo'))) == 3
+    assert not (tmp_path / 'modelo').exists()
+    r = json.loads((tmp_path / 'r.json').read_text(encoding='utf-8'))
+    assert r['entrenado'] is False and r['sin_gpu'] is True
+
+
+def test_la_puerta_de_masac_mide_frente_a_la_escalera_y_nsga2_sin_anotar_experiencia(monkeypatch):
+    """114:RF-26 — la política se mide en sombra en la red real frente a la escalera y frente a NSGA-II, con la vara de
+    RF-19, sin registro de experiencia; si pierde contra una, dice contra cuál y por qué."""
+    from convertersmartgrid.adaptadores import masac_sombra
+
+    llamadas = []
+
+    def proponer(grafo, p, politica, **k):
+        llamadas.append(k)
+        regla = {'escalera': {'en_norma': True, 'costo': 30.0, 'perdidas_mw': 0.1},
+                 'nsga2': {'en_norma': True, 'costo': 10.0, 'perdidas_mw': 0.1}}[k['regla']]
+        agente = {'en_norma': True, 'costo': 20.0, 'perdidas_mw': 0.1}
+        return {'agente': agente, 'regla': regla, 'acierta': masac_sombra.quien_acierta(agente, regla)}
+
+    monkeypatch.setattr(masac_sombra, 'proponer_en_sombra', proponer)
+    r = masac_sombra.examinar_politica({}, _p(), object())
+    assert [k['regla'] for k in llamadas] == ['escalera', 'nsga2']
+    assert all(k.get('registro') is None for k in llamadas), 'la puerta no anota experiencia'
+    assert r['pasa'] is False and r['frente']['escalera']['acierta'] == 'agente'
+    assert r['motivos'] == ['pierde frente a nsga2: cuesta 20.00 frente a 10.00']
+
+
+def test_la_puerta_de_masac_con_una_politica_real(tmp_path):
+    """114:RF-26 — con una política entrenada de verdad (en CPU, pocos episodios), la puerta corre entera sobre la red
+    real y da su veredicto frente a las dos reglas sin tocar la red."""
+    from convertersmartgrid.adaptadores.masac_politica import ConfigMASAC, entrenar_masac
+    from convertersmartgrid.adaptadores.masac_sombra import examinar_politica
+
+    grafo, p = _ficheros_de_red(tmp_path)
+    antes = huella_grafo(grafo)
+    politica, _ = entrenar_masac(EntornoAgente(grafo, p), ConfigMASAC(episodios=3, semilla=2))
+    r = examinar_politica(grafo, p, politica)
+    assert set(r['frente']) == {'escalera', 'nsga2'} and isinstance(r['pasa'], bool)
+    assert r['pasa'] is (not r['motivos'])
+    assert huella_grafo(grafo) == antes
+
+
+def test_si_pasa_queda_en_la_web_y_se_guarda_la_anterior(tmp_path, monkeypatch):
+    """114:RF-27 — si iguala o mejora a las dos reglas, queda como la política del modo sombra, de forma atómica y con la
+    anterior guardada; si no pasa, o se entrenó con otros límites, nada cambia."""
+    from apoyo import cargar_herramienta
+
+    from convertersmartgrid.adaptadores import masac_sombra
+
+    _ficheros_de_red(tmp_path)
+    masac = cargar_herramienta('masac_agente.py')
+    assert masac.main(_orden_entrenar(tmp_path, '--episodios', '2', '--modelo-salida', str(tmp_path / 'traida'))) == 0
+    web = tmp_path / 'web' / 'modelo'
+    web.mkdir(parents=True)
+    (web / 'modelo.json').write_text('{"la": "anterior"}', encoding='utf-8')
+    orden = ['examinar', '--modelo', str(tmp_path / 'traida'), '--grafo', str(tmp_path / 'grafo.json'),
+             '--parametros', str(tmp_path / 'parametros.json'), '--instalar', str(web), '--salida', str(tmp_path / 'x.json')]
+    monkeypatch.setattr(masac_sombra, 'examinar_politica',
+                        lambda *_a, **_k: {'pasa': False, 'motivos': ['pierde frente a nsga2: cuesta 20 frente a 10']})
+    assert masac.main(orden) == 4
+    assert json.loads((web / 'modelo.json').read_text(encoding='utf-8')) == {'la': 'anterior'}
+    monkeypatch.setattr(masac_sombra, 'examinar_politica', lambda *_a, **_k: {'pasa': True, 'motivos': []})
+    assert masac.main(orden) == 0
+    assert json.loads((web / 'modelo.json').read_text(encoding='utf-8'))['politica'] == 'masac'
+    assert json.loads((tmp_path / 'web' / 'modelo_anterior' / 'modelo.json').read_text(encoding='utf-8')) == {
+        'la': 'anterior'}
+    r = json.loads((tmp_path / 'x.json').read_text(encoding='utf-8'))
+    assert r['instalada'] is True and r['anterior'].endswith('modelo_anterior')
+    # Con otros límites que los de la red no se mide con la misma vara: se rechaza sin examinarla.
+    otros = json.loads((tmp_path / 'parametros.json').read_text(encoding='utf-8'))
+    otros['obras']['tension_min_pu'] = 0.9
+    (tmp_path / 'otros.json').write_text(json.dumps(otros), encoding='utf-8')
+    orden[orden.index(str(tmp_path / 'parametros.json'))] = str(tmp_path / 'otros.json')
+    assert masac.main(orden) == 4
+    assert 'otros límites' in json.loads((tmp_path / 'x.json').read_text(encoding='utf-8'))['motivos'][0]

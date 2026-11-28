@@ -242,3 +242,76 @@ def test_ajuste_de_ordenes_sin_decision_necesaria_no_pide_la_gpu(tmp_path, sin_g
         assert _herramienta().main(['entrenar', '--dataset', str(dataset), '--salida', str(salida), *extra]) == 2
         informe = json.loads((salida / 'training_manifest.json').read_text(encoding='utf-8'))
         assert 'decidir_ajuste' in json.dumps(informe, ensure_ascii=False)
+
+
+# --- 113:RF-53 a RF-56: el corpus de redacción entrena en Colab desde su exportación ----------------------------------
+
+def _exportacion(tmp_path):
+    from convertersmartgrid.aplicacion.asistente import corpus_redaccion as cr
+    sellado = _corpus_redaccion_sellado(tmp_path)
+    exportar = getattr(cr, 'exportar_para_colab', None)
+    assert callable(exportar), 'no hay exportación del corpus de redacción para Colab'
+    destino = tmp_path / 'para_colab'
+    return sellado, destino, exportar(sellado, destino)
+
+
+def test_113_rf37_rf38_la_exportacion_lleva_solo_entrenamiento_y_seleccion_sin_rutas(tmp_path):
+    """113:RF-53, RF-54 — dos particiones y su manifiesto; sin rutas, procedencia, auditoría, revisor ni fuente."""
+    from convertersmartgrid.aplicacion.asistente import corpus_redaccion as cr
+    sellado, destino, m = _exportacion(tmp_path)
+    assert sorted(p.name for p in destino.iterdir()) == ['dataset_manifest.json', 'entrenamiento.jsonl',
+                                                         'seleccion.jsonl']
+    sello = json.loads((sellado / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    assert m['tipo_corpus'] == 'redaccion_pide_colab' and m['sellado']['dataset_hash'] == sello['dataset_hash']
+    assert m['prompt_hash'] == sello['prompt_hash'] and m['en_el_equipo'] == ['calibracion', 'prueba']
+    raiz = str(tmp_path.resolve())
+    for f in destino.iterdir():
+        texto = f.read_text(encoding='utf-8')
+        for prohibido in (raiz, raiz.replace(os.sep, '/'), json.dumps(raiz)[1:-1], 'revisor de prueba',
+                          'fragments.jsonl'):
+            assert prohibido not in texto.replace('redaccion_pide', ''), f'{f.name} lleva {prohibido}'
+    filas = [json.loads(x) for x in (destino / 'entrenamiento.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert filas and all(set(r) == {'texto', 'respuesta', 'uso', 'particion', 'group_id', 'record_id_sellado',
+                                    'origen'} for r in filas)
+    assert cr.huella_exportacion_colab(sellado) == m['dataset_hash'], 'la exportación no es determinista'
+    with pytest.raises(ValueError, match='existente'):
+        cr.exportar_para_colab(sellado, destino)
+
+
+def test_113_rf39_entrenar_en_colab_sin_la_custodia(tmp_path, sin_gpu, monkeypatch):
+    """113:RF-55 — `preparar-colab` deja la exportación; `entrenar` la audita por sus huellas y entrena sin los
+    fragmentos ni el sellado, que se quedan en el equipo; prueba y calibración no se leen allí."""
+    import contextlib
+    import shutil
+    from convertersmartgrid.aplicacion import trabajadores_ml
+    from convertersmartgrid.aplicacion.asistente import corpus_redaccion as cr, llm_destilacion
+    sellado = _corpus_redaccion_sellado(tmp_path)
+    destino = tmp_path / 'para_colab'
+    assert _herramienta().main(['preparar-colab', '--dataset', str(sellado), '--destino', str(destino)]) == 0
+    colab = tmp_path / 'colab' / 'datos'
+    shutil.copytree(destino, colab)
+    shutil.rmtree(sellado)
+    shutil.rmtree(tmp_path / 'pide')                # ni el sellado ni los fragmentos están en Colab
+    llamadas = []
+
+    def entrenar(ds, salida, **k):
+        registros, meta, _sistema = llm_destilacion.ejemplos_de_entrenamiento(ds, lectores=k['lectores'])
+        llamadas.append((len(registros), meta['dataset_hash'], sorted(k['lectores'])))
+        salida.mkdir(parents=True)
+        return {'checkpoint': str(salida), 'epoca': k['epoca']}
+
+    monkeypatch.setattr(llm_destilacion, 'entrenar_epoca', entrenar)
+    monkeypatch.setattr(trabajadores_ml, 'turno_gpu', lambda _n: contextlib.nullcontext())
+    salida = tmp_path / 'qlora'
+    assert _herramienta().main(['entrenar', '--dataset', str(colab), '--salida', str(salida),
+                                '--experimento-autorizado', '072-T9b']) == 0
+    informe = json.loads((salida / 'training_manifest.json').read_text(encoding='utf-8'))
+    assert informe['auditoria']['tipo_corpus'] == 'redaccion_pide_colab' and informe['promovido'] is False
+    manifiesto = json.loads((colab / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    assert llamadas == [(2, manifiesto['dataset_hash'], ['redaccion_pide_colab'])]
+    with pytest.raises(ValueError, match='se queda en el equipo'):
+        cr.leer_particion_exportada(colab, 'prueba')
+    parte = colab / 'entrenamiento.jsonl'
+    parte.write_text(parte.read_text(encoding='utf-8').replace('‹', '<'), encoding='utf-8')
+    with pytest.raises(ValueError, match='huella'):
+        cr.auditar_exportacion_colab(colab)

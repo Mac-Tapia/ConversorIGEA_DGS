@@ -15,6 +15,14 @@
   sigue en `app.py`: el botón la pide y la gasta en el mismo clic.
 - `adaptadores/digital_twin/buffer.py` (RF-26): `proyectos_con_red`, los proyectos con una red capturada en el búfer,
   leyendo de cada uno sus episodios del más reciente hacia atrás hasta el primero con grafo.
+- `src/convertersmartgrid/aplicacion/informe_colab.py` (RF-35 a RF-49): el estudio de una corrida. Lee lo que dejó la
+  orden de `tools/` de cada candidato y decide su estudio por ese contenido (competición, selección, resultado de obras,
+  informe de la PINN, manifiesto del QLoRA); los contrastes son los de `dominio/evaluacion_harness/estadistica.py`
+  (Wilson, McNemar, Diebold–Mariano, Wilcoxon, Holm y bootstrap agrupado, al que se añade el de varias medidas), las
+  medidas del pronóstico las de `dominio/metricas_pronostico.py` (mudadas sin cambios del adaptador de la 089) y la
+  puerta de obras la de `dominio/puerta_obras.py` (mudada de `madrl_obras`). La llaman la celda final del cuaderno y
+  `tools/entrenamiento_remoto.py informe`.
+- RF-50: `destilacion_integral.predicciones_de` (solo en la vía de Colab) y la curva de `tools/madrl_entrenar.py`.
 - Puertas: las existentes de cada familia (047/070 asistente, 045/071 PINN y gemelo, 089 pronóstico, 074/114 MASAC).
 
 ## Decisiones
@@ -31,6 +39,11 @@
 - La evaluación es siempre local, frente a conjuntos sellados que no salen. Descartado: evaluar en Colab.
 - Web sin rutas (RF-24 a RF-32): el dataset se resuelve en el servidor; la petición solo dice la familia y, en MADRL, el
   proyecto. Descartado: seguir pidiendo la carpeta, que obligaba al operador a saber dónde deja cada guion su salida.
+- Estudio (RF-35 a RF-49): la estadística vive en el proyecto y no en el cuaderno, así el equipo recalcula lo mismo
+  al traer los candidatos. Descartado: escribir el estudio en celdas del cuaderno, que no se probaría ni se repetiría
+  aquí. El bootstrap remuestrea series (o filas del intérprete) enteras con una semilla fija; Diebold–Mariano va sobre
+  el error diario con h = 7 porque los errores de un mismo origen están correlacionados a lo largo de la semana.
+  Descartado: Diebold–Mariano instante a instante, que con 2 880 pasos correlacionados da valores p falsos.
 - Cuaderno en cola (RF-34): cada paquete cambia el código a su revisión y vuelve a importar el módulo de Colab desde ella
   (se quitan de `sys.modules` los del proyecto), así una cola mezcla paquetes de revisiones distintas sin que uno entrene
   con el código de otro. Descartado: un núcleo nuevo por paquete, que Colab no permite desde una celda.

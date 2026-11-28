@@ -314,6 +314,15 @@ class ParametrosAgente:
     costo_paso: float = 0.0
 
 
+def parametros_de(datos: Mapping[str, Any]) -> ParametrosAgente:
+    """114:RF-24: los parámetros guardados en un fichero (``dataclasses.asdict``), los mismos con que propone la web.
+
+    Colab entrena con los que fijó el modo sombra del proyecto, y la puerta los vuelve a leer: una política entrenada
+    con otros límites no se compara con la misma vara.
+    """
+    return ParametrosAgente(**{**dict(datos), 'obras': ParametrosObras(**dict(datos['obras']))})
+
+
 def acciones_por_nivel(p: ParametrosAgente) -> dict[str, int]:
     """Cuántas acciones tiene el actor de cada nivel, contando «no hacer nada»."""
     k = p.obras.candidatos

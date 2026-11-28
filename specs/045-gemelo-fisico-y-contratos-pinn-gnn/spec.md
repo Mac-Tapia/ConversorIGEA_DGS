@@ -48,6 +48,10 @@ Dependencias y relación: 043 y 044; preservar reglas y casos de 025, 032 y 037�
   empresa, y rechazará con su motivo una declaración que no sea de ninguna red, sea de varias o deje todas a prueba. T6 del
   2026-11-21: la red de prueba del perfil (30 nodos) estaba fuera del dominio de todos los candidatos (169–5 147 nodos).
 
+- RF-19: (2026-11-28, con el entrenamiento por Colab de 113:RF-59 a RF-61) EL SISTEMA aplicará las puertas de
+  promoción de la PINN (las de RF-15 a RF-17, 044 y 071) con una sola función, la misma para un candidato ajustado en el
+  equipo y para uno ajustado fuera, de modo que entrenar aquí siga decidiendo lo mismo que antes.
+
 ## Requisitos no funcionales
 
 Python 3.12; datos locales; entrenamiento CUDA exclusivo sin fallback silencioso a

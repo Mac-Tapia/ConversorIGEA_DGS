@@ -103,3 +103,10 @@ Limitaciones de lo cerrado:
       `veredicto.approved` en global y en las 6 familias, el híbrido incluido (`ablaciones.json`, experimento b9792fa957f3;
       `eleccion.brazo` = powerflownet, el de menor error de tensión entre los que pasan las puertas de 044), y las pruebas
       en CUDA dan 60 passed (`pytest_gpu.log`); espejo en Drive verificado por sha256 (596 iguales).
+
+- [x] T7. Las puertas de promoción en una sola función, para lo ajustado aquí y en Colab. (RF-19)
+      Hecho cuando: `tests/test_pinn_colab.py::test_aqui_y_en_colab_las_mismas_puertas` (045:RF-19) en verde con su rojo
+      por aserción, y sin cambio en lo que decide entrenar aquí: `tests/test_calibracion_independiente.py`,
+      `tests/test_digital_twin_auditoria.py`, `tests/test_gemelo_hibrido_acotado.py` y, en CUDA,
+      `tests/test_digital_twin_oraculo.py` en verde. Hecho el 2026-11-28 (`oraculo.examinar_candidato`; registros en
+      `D:/csg/PM_IMPL/familias_colab/`).

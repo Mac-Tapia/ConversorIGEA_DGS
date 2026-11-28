@@ -1035,8 +1035,26 @@ def evaluar_agente(modelo, registros: list[dict], *, ollama=None, por_tarea: int
             'otra_prueba_independiente': False}
 
 
+#: 113:RF-50: carpeta, dentro de la corrida de Colab, de lo que predijo cada candidato en la selección.
+CARPETA_PREDICCIONES = 'predicciones_seleccion'
+
+
+def predicciones_de(modelo, registros: Sequence[dict]) -> list[dict]:
+    """113:RF-50: de cada fila, su identificador, la tarea real, la predicha y su confianza; sin el texto.
+
+    Con esto el estudio de Colab saca la matriz de confusión, el F1 por clase, la abstención, la calibración y McNemar
+    entre candidatos (113:RF-41, RF-42), que no salen de las medidas resumidas de :func:`evaluar_alumno`.
+    """
+    salida = []
+    for r in registros:
+        p = modelo.predecir(r['texto'])
+        salida.append({'id': r.get('record_id'), 'real': r['tarea'], 'predicha': p['tarea'],
+                       'confianza': float(p.get('confianza', 0.0))})
+    return salida
+
+
 def _entrenar_y_elegir(filas: list[dict], meta: dict, politica, particiones: dict, destino: Path, *, cfg, semillas,
-                       log, validacion_cruzada: bool) -> dict:
+                       log, validacion_cruzada: bool, predicciones: bool = False) -> dict:
     """Los candidatos por semilla y método, y el elegido por la selección, sin mirar calibración ni prueba.
 
     Es la parte que puede ir a Colab (113:RF-19): solo lee el entrenamiento y la selección del corpus.
@@ -1104,6 +1122,9 @@ def _entrenar_y_elegir(filas: list[dict], meta: dict, politica, particiones: dic
             _guardar_alumno(modelo, carpeta, {'version': carpeta.name, 'metodo': metodo,
                 'policy_hash': politica.hash, 'dataset_hash': meta['dataset_hash']})
             comprobar_codificador_guardado(carpeta, nombre_cod, revision_cod)                    # 069:RF-34
+            if predicciones:                                                                     # 113:RF-50
+                publicar_duradero(destino / CARPETA_PREDICCIONES / f'{carpeta.name}.json', json.dumps(
+                    predicciones_de(modelo, por_parte['seleccion']), ensure_ascii=False))
             candidatos.append({'semilla': semilla, 'metodo': metodo, 'path': str(carpeta.resolve()),
                                'seleccion': seleccion, 'afinado': modelo.afinado})     # 079:RF-17
             publicar_duradero(destino / 'seleccion.json', json.dumps(candidatos, ensure_ascii=False, indent=2))
@@ -1546,7 +1567,7 @@ def entrenar_para_colab(dataset: Path, destino: Path, *, cfg=None, semillas=(11,
     humanas, prep = _confirmadas_de_colab(dataset, meta) if validacion_cruzada else (None, None)
     politica = PoliticaEvaluacion(modo='agente', semillas=tuple(semillas))
     fase = _entrenar_y_elegir(filas, meta, politica, meta['particiones'], destino, cfg=cfg, semillas=semillas,
-                              log=log, validacion_cruzada=validacion_cruzada)
+                              log=log, validacion_cruzada=validacion_cruzada, predicciones=True)
     elegido = fase['elegido']
     if validacion_cruzada:
         validacion, elegido = _con_confirmadas(fase, humanas, politica, meta, log, preparadas=prep)

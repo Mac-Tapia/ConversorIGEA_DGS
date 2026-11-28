@@ -4,12 +4,16 @@ Uso:
     python tools/entrenamiento_remoto.py opciones
     python tools/entrenamiento_remoto.py preparar --familia asistente_redaccion --dataset CARPETA [--drive CARPETA]
     python tools/entrenamiento_remoto.py traer [--drive CARPETA] [--destino CARPETA]
+    python tools/entrenamiento_remoto.py informe [--candidatos CARPETA] [--paquetes CARPETA] [--salida CARPETA]
 
 `preparar` deja el dataset, con su manifiesto y sin datos crudos ni conjuntos sellados, en la carpeta de Google Drive de
 escritorio (`G:/Mi unidad/ConverterSmartGrid/colab`, o `CSG_DRIVE_COLAB`), y escribe el enlace de Colab del cuaderno en
 la revisión exacta; avisa si hay cambios sin commit o si la revisión no está en GitHub, porque Colab no los vería.
 `traer` copia a local los candidatos que cuadran (revisión, huellas y paquete) sin activarlos y dice la orden de su
 puerta: la misma que examina lo entrenado en este equipo. Nada de esto es necesario para entrenar aquí (113:RF-16).
+`informe` vuelve a calcular aquí, con el mismo módulo que el cuaderno, el estudio completo de los candidatos traídos
+(`informe_colab.html` e `informe_colab.json`: descriptiva, métricas, contrastes, gráficas, benchmark y veredicto
+informativo, 113:RF-35 a RF-48); con la misma semilla da las mismas cifras que en Colab (113:RF-36).
 
 Códigos de salida: 0 hecho; 2 rechazado (paquete prohibido o candidatos que no cuadran); 1 error de uso o de E/S.
 """
@@ -40,6 +44,11 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     tr = sub.add_parser('traer', help='trae de Drive los candidatos que cuadran, sin activarlos')
     tr.add_argument('--drive', type=Path, help='carpeta de Drive para Colab; por defecto la de escritorio')
     tr.add_argument('--destino', type=Path, help='carpeta local; por defecto «colab/traidos» del almacén del asistente')
+    inf = sub.add_parser('informe', help='vuelve a calcular el estudio completo de los candidatos traídos')
+    inf.add_argument('--candidatos', type=Path, help='carpeta de candidatos; por defecto «colab/traidos» del almacén')
+    inf.add_argument('--paquetes', type=Path, help='carpeta de los paquetes; por defecto «paquetes» de Drive')
+    inf.add_argument('--salida', type=Path, help='carpeta del informe; por defecto la de los candidatos')
+    inf.add_argument('--remuestras', type=int, default=1000, help='remuestras del bootstrap (1000 como en Colab)')
     return p.parse_args(argv)
 
 
@@ -50,6 +59,19 @@ def main(argv: list[str] | None = None) -> int:
     drive = getattr(a, 'drive', None) or er.carpeta_drive()
     if a.orden == 'opciones':
         print(json.dumps(er.opciones_de_entrenamiento(drive), ensure_ascii=False, indent=2))
+        return 0
+    if a.orden == 'informe':
+        from convertersmartgrid.aplicacion import informe_colab as ic
+        if a.candidatos is None:
+            from convertersmartgrid.aplicacion.asistente import almacen
+            a.candidatos = almacen.raiz() / 'colab' / 'traidos'
+        paquetes = a.paquetes or (drive / 'paquetes' if drive is not None else None)
+        if paquetes is None:
+            print('Indica --paquetes: sin Drive no se sabe dónde están los paquetes de los candidatos.', file=sys.stderr)
+            return 1
+        rutas = ic.informe_de_carpeta(a.candidatos, paquetes, a.salida or a.candidatos,
+                                      revision_codigo=_git('rev-parse', 'HEAD').strip(), remuestras=a.remuestras)
+        print(json.dumps({k: str(v) for k, v in rutas.items()}, ensure_ascii=False, indent=2))
         return 0
     if drive is None:
         print('Sin carpeta de Google Drive para Colab: entrena en este equipo, o instala Drive para escritorio o '

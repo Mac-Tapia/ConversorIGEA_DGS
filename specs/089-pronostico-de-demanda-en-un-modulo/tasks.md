@@ -61,3 +61,6 @@
 - [ ] T19. Todas las medidas de precisión y los tiempos de aprender y de pronosticar en la evaluación. (RF-120, RF-121)
       Hecho cuando: `pytest -q tests/test_pronostico_metricas_tiempos.py` en verde con su rojo por aserción en la base, y
       el informe de la T7 trae `metricas` y `tiempos` de cada red y de cada perfil.
+- [x] T20. Los pares de prueba de cada método y el ingenuo estacional como referencia informada. (RF-122, RF-123)
+      Hecho cuando: `pytest -q tests/test_informe_colab.py -k 089` en verde con su rojo por aserción en la base, en CPU.
+      Hecho el 2026-11-28 (evidencia en `D:/csg/PM_IMPL/informe_colab/`).

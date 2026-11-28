@@ -99,7 +99,7 @@
   "097": "cumplida",
   "098": "cumplida",
   "099": "cumplida",
-  "100": "implementada",
+  "100": "cumplida",
   "101": "cumplida",
   "102": "aprobada",
   "103": "cumplida",
@@ -107,7 +107,7 @@
   "105": "cumplida",
   "106": "cumplida",
   "107": "cumplida",
-  "108": "aprobada",
+  "108": "cumplida",
   "109": "cumplida",
   "110": "cumplida",
   "111": "cumplida",
@@ -115,6 +115,6 @@
   "113": "aprobada",
   "114": "aprobada"
  },
- "huella_readme": "6f157cf5108eab1078dd48334dc8be6a4438a38b54553378f47335ea3eacdae2",
+ "huella_readme": "72f41f56c8d07761c5e20403d1b3dd22e58576d429889e1f4c1a3aed7f305328",
  "version": 1
 }

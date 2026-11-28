@@ -263,6 +263,17 @@ def test_100_rf21_rf22_la_ruta_valida_con_el_sello_de_su_version_y_no_con_el_de_
 
     sa = _sello_aceptacion()
     sellos = tmp_path / 'sellos'
+    # El sello existe para las versiones nuevas, cuando la 100 ya está cumplida por la corrida de otra revisión; el
+    # 2026-11-28 la 100 se cerró (T4 sobre 1ec36ff5) y con ella todas las celdas salían validadas antes del sello. Aquí
+    # se lee la 100 como abierta para probar justo lo que añade el sello.
+    from convertersmartgrid.presentacion.web import matriz_estudios_api as mapi
+    real = mapi.estados_de_specs
+
+    def con_la_100_abierta(raiz, recurso=mapi.RECURSO):
+        lector, origen = real(raiz, recurso)
+        return (lambda n: 'implementada' if n == '100' else lector(n)), origen
+
+    monkeypatch.setattr(mapi, 'estados_de_specs', con_la_100_abierta)
     monkeypatch.setenv('CSG_ACEPTACION_DATA', str(sellos))
     monkeypatch.setenv('CSG_WEB_FRONTEND', str(tmp_path / 'sin_front'))
     version = sa.version_en_uso(RAIZ)

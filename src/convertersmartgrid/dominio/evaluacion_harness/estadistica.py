@@ -320,3 +320,43 @@ def bootstrap_agrupado(valores: Sequence[float], grupos: Sequence[Hashable], *,
     a = (1 - confianza) / 2
     return {**salida, 'status': 'OK', 'valor': estadistico(x),
             'ic95': [muestras[int(a * (remuestras - 1))], muestras[math.ceil((1 - a) * (remuestras - 1))]]}
+
+
+def bootstrap_agrupado_varios(valores: Sequence[float], grupos: Sequence[Hashable], *,
+                              estadistico: Callable[[Sequence[float]], Mapping[str, float | None]],
+                              remuestras: int = 2000, confianza: float = CONFIANZA, semilla: int = 0,
+                              min_grupos: int = 2) -> dict:
+    """El bootstrap agrupado de :func:`bootstrap_agrupado` para varias medidas a la vez, con las mismas remuestras.
+
+    El estudio de cada corrida de Colab (113:RF-39) da el intervalo de MAE, RMSE, WAPE, sMAPE, sesgo, R² y mejora sobre
+    el perfil; calcularlas por separado repetiría el sorteo una vez por medida y cada cuenta recorre todas las series.
+    ``estadistico`` devuelve un diccionario de medidas; una medida ``None`` o no finita en una remuestra no cuenta para su
+    intervalo. Con una sola medida, el sorteo y el intervalo son los de :func:`bootstrap_agrupado` con la misma semilla.
+    """
+    x = _finitos(valores, 'valores')
+    if len(x) != len(grupos):
+        raise ValueError('cada valor lleva su grupo')
+    por_grupo: dict = defaultdict(list)
+    for v, g in zip(x, grupos):
+        por_grupo[g].append(v)
+    claves = sorted(por_grupo, key=repr)
+    salida = {'prueba': 'bootstrap_agrupado', 'n': len(x), 'grupos': len(claves), 'remuestras': remuestras,
+              'semilla': semilla, 'confianza': confianza}
+    puntual = dict(estadistico(x)) if x else {}
+    if len(claves) < min_grupos:
+        return {**salida, 'status': 'BLOQUEADO_POR_DATOS',
+                'medidas': {k: {'valor': v, 'ic95': None} for k, v in puntual.items()}}
+    rnd = random.Random(semilla)
+    muestras: dict[str, list[float]] = defaultdict(list)
+    for _ in range(remuestras):
+        medidas = estadistico([v for g in rnd.choices(claves, k=len(claves)) for v in por_grupo[g]])
+        for k, v in medidas.items():
+            if v is not None and math.isfinite(v):
+                muestras[k].append(float(v))
+    a = (1 - confianza) / 2
+    resultado = {}
+    for k, v in puntual.items():
+        m = sorted(muestras.get(k, ()))
+        resultado[k] = {'valor': v, 'ic95': ([m[int(a * (len(m) - 1))], m[math.ceil((1 - a) * (len(m) - 1))]]
+                                             if len(m) >= 2 else None), 'remuestras_validas': len(m)}
+    return {**salida, 'status': 'OK', 'medidas': resultado}

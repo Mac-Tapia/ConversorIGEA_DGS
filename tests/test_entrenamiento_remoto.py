@@ -1,12 +1,15 @@
 """Entrenamiento en Colab como opción del local: paquete, vuelta del candidato y aviso de datos nuevos.
 
 Spec 113: 113:RF-4, 113:RF-17, 113:RF-5, 113:RF-6, 113:RF-9, 113:RF-10, 113:RF-11, 113:RF-13, 113:RF-16 y, desde la
-web sin rutas y el cuaderno en cola (2026-11-28), 113:RF-23 a 113:RF-34.
+web sin rutas y el cuaderno en cola (2026-11-28), 113:RF-23 a 113:RF-34, el estudio de la corrida, 113:RF-49,
+y el sellado sin rutas del equipo, 113:RF-51 a 113:RF-52, y un solo entrenamiento completo, 113:RF-58,
+113:RF-62 y 113:RF-63.
 Con nombres sintéticos: ningún dato de la distribuidora entra en el repositorio.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -209,6 +212,8 @@ _FAMILIAS_T8 = {
     'madrl_obras': 'grafo',              # 113:RF-23: con seudónimos estables desde el 2026-11-28
     'interprete_ordenes': 'en_origen',
     'interprete_ordenes_cruzada': 'en_origen',
+    'masac_obras': 'grafo',              # 113:RF-58, RF-63 (114:RF-24): la red del gemelo con seudónimos
+    'pinn_gemelo': 'en_origen',          # 113:RF-58, RF-59: los episodios ya salen con seudónimos
 }
 _RAIZ = Path(__file__).resolve().parents[1]
 
@@ -261,6 +266,30 @@ def test_las_ordenes_son_las_ensayadas():
         'tools/asistente_entrenar.py --solo-entrenar D --afinar --validacion-cruzada --semillas 13 '
         '--descargar-codificador --output-json S/resumen.json')
     assert er.FAMILIAS['interprete_ordenes_cruzada']['puerta'] == er.FAMILIAS['interprete_ordenes']['puerta']
+    # 113:RF-58 (114:RF-24, RF-25): MASAC entrena en CUDA desde la red y los parámetros del paquete.
+    assert er.orden_de_entrenamiento('masac_obras', datos='D', salida='S', semilla=11) == (
+        'tools/masac_agente.py entrenar --grafo D/grafo.json --parametros D/parametros.json --episodios 200 '
+        '--semilla 11 --dispositivo cuda --salida S/resultado.json --modelo-salida S/modelo')
+    assert er.FAMILIAS['masac_obras']['puerta'] == 'tools/masac_agente.py examinar'
+    # 113:RF-59 a RF-61: la PINN ajusta en Colab con su carpeta de modelos aparte; la puerta es la del equipo.
+    assert er.orden_de_entrenamiento('pinn_gemelo', datos='D', salida='S', semilla=12) == (
+        'tools/digital_twin_entrenar.py --solo-entrenar D --salida S/modelo --semilla 12 --output-json S/resumen.json')
+    assert er.FAMILIAS['pinn_gemelo']['puerta'] == 'tools/digital_twin_entrenar.py --examinar-colab'
+
+
+def test_un_solo_entrenamiento_completo_cubre_todas_las_familias():
+    """113:RF-58 — «el entrenamiento tiene que ser uno solo completo»: Colab ofrece cada familia que aprende el conversor
+    (la GRU temporal fuera, con su motivo escrito), y el cuaderno las entrena en cola sin nombrar ninguna, así que una
+    familia nueva entra sola en la misma ejecución."""
+    assert set(er.FAMILIAS) == {'asistente_redaccion', 'interprete_ordenes', 'interprete_ordenes_cruzada',
+                                'pronostico_demanda', 'madrl_obras', 'masac_obras', 'pinn_gemelo'}
+    fuente = (_RAIZ / 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py').read_text(encoding='utf-8')
+    assert 'digital_twin_temporal_entrenar.py' in fuente and 'libros' in fuente, 'la GRU temporal, fuera con su motivo'
+    cuaderno = json.loads((_RAIZ / er.CUADERNO).read_text(encoding='utf-8'))
+    codigo = '\n'.join(''.join(c['source']) for c in cuaderno['cells'] if c['cell_type'] == 'code')
+    for familia in er.FAMILIAS:
+        assert familia not in codigo, f'el cuaderno no nombra familias: {familia}'
+    assert 'er.orden_de_entrenamiento(FAMILIA' in codigo and 'for PAQUETE_EN_CURSO in COLA' in codigo
 
 
 def test_solo_el_qlora_pide_su_experimento_autorizado():
@@ -621,6 +650,95 @@ def test_el_boton_prepara_y_sube_madrl_con_su_confirmacion(web_colab, tmp_path):
     assert otra.status_code == 409, 'la confirmación vale una sola vez'
 
 
+def test_masac_y_la_pinn_tienen_su_fila_con_su_dataset(web_colab):
+    """113:RF-62, RF-63, RF-24, RF-28 — MASAC elige su proyecto entre los que tienen red en el gemelo, como MADRL; la
+    PINN no pide proyecto: usa el búfer entero y, si no tiene ninguna red, dice qué falta."""
+    c, wid = web_colab
+    ruta = f'/api/workspaces/{wid}/entrenamiento/colab'
+    filas = {f['familia']: f for f in c.get(ruta).json()['filas']}
+    assert filas['masac_obras']['listo'] is False and filas['masac_obras']['proyectos'] == []
+    assert filas['pinn_gemelo']['listo'] is False and filas['pinn_gemelo']['proyectos'] is None
+    assert 'gemelo' in filas['pinn_gemelo']['falta']
+    _guardar_red('PRUEBA_COLAB', _grafo_con_nombres())
+    filas = {f['familia']: f for f in c.get(ruta).json()['filas']}
+    assert filas['masac_obras']['listo'] and filas['masac_obras']['proyectos'] == ['PRUEBA_COLAB']
+    assert filas['pinn_gemelo']['listo'] and filas['pinn_gemelo']['proyectos'] is None
+    previa = c.post(ruta + '/previa', json={'familia': 'masac_obras', 'proyecto': 'PRUEBA_COLAB'}).json()
+    assert 'modo sombra' in previa['sale'] and 'sal' in previa['no_sale']
+    assert c.post(ruta + '/previa', json={'familia': 'masac_obras', 'proyecto': 'OTRO'}).status_code == 409
+
+
+def test_el_boton_prepara_masac_con_la_red_y_los_limites_del_modo_sombra(web_colab, tmp_path, monkeypatch):
+    """113:RF-63, RF-23, RF-29 — el paquete de MASAC lleva la red del gemelo con seudónimos y los límites y costos con
+    que la usa el modo sombra de la web, los mismos que relee su puerta local; ningún nombre sale."""
+    from apoyo import esperar_trabajo
+
+    from convertersmartgrid.adaptadores.masac_entorno import parametros_de
+    from convertersmartgrid.dominio import perfil_empresa
+    from convertersmartgrid.presentacion.web import agente_sombra
+
+    monkeypatch.setattr(perfil_empresa, 'bancos_kvar_por_tension', lambda _d: {10.0: 300.0})
+    c, wid = web_colab
+    grafo = _grafo_con_nombres()
+    _guardar_red('PRUEBA_COLAB', grafo)
+    cuerpo = {'familia': 'masac_obras', 'proyecto': 'PRUEBA_COLAB'}
+    ruta = f'/api/workspaces/{wid}/entrenamiento/colab'
+    p = c.post(ruta + '/previa', json=cuerpo).json()
+    job = esperar_trabajo(c, c.post(ruta + '/preparar', json={**cuerpo, 'confirmacion': p['confirmacion']}).json())
+    assert job['status'] == 'done', job
+    hecho = job['result']
+    assert hecho['paquete'].startswith('masac_obras_') and hecho['ficheros'] == 2
+    datos = tmp_path / 'drive' / 'paquetes' / hecho['paquete'] / 'datos'
+    texto = (datos / 'grafo.json').read_text(encoding='utf-8')
+    assert 'CLIENTEFALSO' not in texto and 'PRUEBA_COLAB' not in texto
+    parametros = parametros_de(json.loads((datos / 'parametros.json').read_text(encoding='utf-8')))
+    assert parametros == agente_sombra.parametros_de_red(grafo, None)
+    assert parametros.obras.banco_mvar == pytest.approx(0.3)
+
+
+_PREPARAR_PINN_FALSO = '''
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+Path(sys.argv[0]).with_name('argv.json').write_text(json.dumps(args), encoding='utf-8')
+destino = Path(args[args.index('--preparar-colab') + 1])
+destino.mkdir(parents=True)
+for parte in ('entrenamiento', 'validacion', 'calibracion'):
+    (destino / f'{parte}.jsonl').write_text('{"id": "e"}\\n', encoding='utf-8')
+(destino / 'cfg.json').write_text('{}', encoding='utf-8')
+Path(args[args.index('--output-json') + 1]).write_text(json.dumps({
+    'preparado': True, 'filas': {'entrenamiento': 1, 'validacion': 1, 'calibracion': 1},
+    'prueba_en_el_equipo': 4}), encoding='utf-8')
+'''
+
+
+def test_el_boton_prepara_la_pinn_desde_el_bufer_con_la_orden_de_tools(web_colab, tmp_path, monkeypatch):
+    """113:RF-62, RF-59, RF-29, RF-30 — la PINN se prepara desde el búfer del gemelo con la orden de siempre
+    (``--preparar-colab``), en un trabajo, y su paquete va a Drive sin la prueba."""
+    from apoyo import esperar_trabajo
+
+    from convertersmartgrid.presentacion.web import services
+
+    c, wid = web_colab
+    falso = tmp_path / 'falso' / 'digital_twin_entrenar.py'
+    falso.parent.mkdir()
+    falso.write_text(_PREPARAR_PINN_FALSO, encoding='utf-8')
+    monkeypatch.setattr(services, 'tools_dir', lambda: falso.parent)
+    _guardar_red('PRUEBA_COLAB', _grafo_con_nombres())
+    ruta = f'/api/workspaces/{wid}/entrenamiento/colab'
+    p = c.post(ruta + '/previa', json={'familia': 'pinn_gemelo'}).json()
+    job = esperar_trabajo(c, c.post(ruta + '/preparar', json={'familia': 'pinn_gemelo', 'confirmacion': p['confirmacion']})
+                          .json())
+    assert job['status'] == 'done', job
+    args = json.loads((falso.parent / 'argv.json').read_text(encoding='utf-8'))
+    assert args[0] == '--preparar-colab' and '--output-json' in args
+    hecho = job['result']
+    assert hecho['paquete'].startswith('pinn_gemelo_') and hecho['ficheros'] == 4
+    assert hecho['detalle']['filas'] == {'entrenamiento': 1, 'validacion': 1, 'calibracion': 1}
+    nombres = {f.name for f in (tmp_path / 'drive' / 'paquetes' / hecho['paquete'] / 'datos').iterdir()}
+    assert not any(n.startswith('prueba') for n in nombres)
+
+
 _PREPARAR_FALSO = '''
 import json, sys
 from pathlib import Path
@@ -735,3 +853,125 @@ def test_sin_paquete_el_cuaderno_entrena_en_cola_los_pendientes():
     assert "k == 'convertersmartgrid' or k.startswith('convertersmartgrid.')" in codigo, \
         'cada paquete importa el módulo de su revisión, no el del anterior'
     assert codigo.index("'checkout', '--quiet', '--detach', REVISION") < codigo.index('importlib.import_module(')
+
+
+# ---------------------------------------------------------------- 113:RF-49: el estudio de la corrida en el cuaderno
+
+def test_la_celda_final_del_cuaderno_calcula_y_muestra_el_estudio():
+    """113:RF-35, RF-36, RF-49 — la última celda llama al módulo del proyecto con los paquetes de la cola, deja el
+    informe junto a los candidatos y lo muestra; no calcula nada por su cuenta."""
+    celdas = [c for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells'] if c['cell_type'] == 'code']
+    ultima = ''.join(celdas[-1]['source'])
+    assert "importlib.import_module('convertersmartgrid.aplicacion.informe_colab')" in ultima, \
+        'la última celda no calcula el estudio de la corrida (113:RF-49)'
+    assert "ic.informe_de_carpeta(BASE / 'candidatos', BASE / 'paquetes', BASE / 'candidatos', solo_paquetes=COLA" \
+        in ultima
+    assert "display(HTML(rutas['html'].read_text(encoding='utf-8')))" in ultima
+    assert 'def ' not in ultima and 'np.' not in ultima, 'el estudio vive en el módulo, no en el cuaderno'
+    assert celdas[-1]['outputs'] == [] and celdas[-1]['execution_count'] is None
+
+
+# --- 113:RF-51, RF-52: el corpus sellado sale sin rutas del equipo ---------------------------------------------------
+
+ORIGEN_FICTICIO = 'EMPRESA_FICTICIA_ORIGEN'
+
+
+def _corpus_redaccion_sellado(raiz: Path) -> tuple[Path, Path]:
+    """Un corpus de redacción sintético sellado; su carpeta de origen hace de nombre de empresa (072:RF-20)."""
+    from convertersmartgrid.aplicacion.asistente import corpus_redaccion as cr
+    origen = raiz / ORIGEN_FICTICIO
+    origen.mkdir()
+    textos = ['La caída de tensión de la SET Laguna Azul se evalúa en máxima demanda.',
+              'El estudio considera las alternativas de refuerzo del alimentador.',
+              'Párrafo que aprueba el revisor independiente.']
+    frags = [{'record_id': f'r{i}', 'empresa': 'Empresa de prueba', 'relative_path': f'PIDE X/{i}.docx',
+              'location': 'document', 'periodo': '2026', 'entregable': '4.2', 'text': t} for i, t in enumerate(textos)]
+    (origen / 'fragments.jsonl').write_text(''.join(json.dumps(f, ensure_ascii=False) + '\n' for f in frags),
+                                            encoding='utf-8')
+    for f in frags:
+        cr.registrar_revision(origen / 'revision_redaccion.jsonl', f, revisor='ing. revisor', origen='humano',
+                              aprobado=True, uso='redaccion', fecha='2026-11-28')
+    sellado = raiz / 'sellado'
+    cr.sellar_corpus_redaccion(origen, sellado, catalogo={'instalacion': ['Laguna Azul']})
+    return origen, sellado
+
+
+def _lo_que_puede_salir(sellado: Path, raiz: Path) -> Path:
+    """El sellado sin su partición de prueba, que nunca sale (113:RF-6): así se empaqueta lo demás, tal cual."""
+    import shutil
+    d = raiz / 'para_colab'
+    shutil.copytree(sellado, d, ignore=shutil.ignore_patterns('prueba.jsonl'))
+    return d
+
+
+def _formas(ruta: Path) -> list[str]:
+    texto = str(ruta.resolve())
+    return [texto, texto.replace(os.sep, '/'), json.dumps(texto, ensure_ascii=False)[1:-1]]
+
+
+def test_113_rf35_la_procedencia_local_nunca_sale_y_nada_lleva_rutas_del_equipo(tmp_path):
+    """113:RF-51 — el paquete del corpus sellado deja fuera ``.procedencia_local.json`` y lo dice en su manifiesto;
+    ningún fichero del paquete lleva la ruta del equipo ni el nombre de la carpeta de origen."""
+    _origen, sellado = _corpus_redaccion_sellado(tmp_path)
+    d = _lo_que_puede_salir(sellado, tmp_path)
+    assert (d / '.procedencia_local.json').is_file(), 'el sellado no deja aparte su procedencia local'
+    m = er.preparar_paquete(d, familia='asistente_redaccion', revision=REV, repositorio=REPO,
+                            destino=tmp_path / 'drive', ahora=_ahora)
+    carpeta = tmp_path / 'drive' / f'asistente_redaccion_{REV[:8]}_{m["huella"][:8]}'
+    assert '.procedencia_local.json' not in {f['ruta'] for f in m['ficheros']}
+    assert not (carpeta / 'datos' / '.procedencia_local.json').exists()
+    assert m['locales_fuera'] == ['.procedencia_local.json'], 'el manifiesto no dice lo que se quedó en el equipo'
+    for f in sorted(p for p in carpeta.rglob('*') if p.is_file()):
+        texto = f.read_text(encoding='utf-8')
+        for prohibido in (*_formas(tmp_path), ORIGEN_FICTICIO):
+            assert prohibido not in texto, f'{f.relative_to(carpeta)} lleva {prohibido}'
+    assert er.verificar_paquete(carpeta)['huella'] == m['huella']
+
+
+def test_113_rf36_un_sellado_con_rutas_del_equipo_no_se_empaqueta(tmp_path):
+    """113:RF-52 — un corpus de redacción sellado antes de 072:RF-69 (la ruta en cada fuente) se rechaza con su motivo
+    y sin escribir nada: limpiarlo cambiaría la huella de cada ejemplo."""
+    d = tmp_path / 'antiguo'
+    d.mkdir()
+    ruta = str((tmp_path / ORIGEN_FICTICIO / 'fragments.jsonl').absolute())
+    fuente = {'ruta': ruta, 'sha256': '0' * 64, 'bytes': 1, 'localizador': 'fragments.jsonl'}
+    (d / 'dataset_manifest.json').write_text(json.dumps({'tipo_corpus': 'redaccion_pide', 'schema_version': 2,
+                                                         'fuente_fragmentos': fuente}), encoding='utf-8')
+    (d / 'entrenamiento.jsonl').write_text(json.dumps({'respuesta': 'texto', 'fuentes': [
+        {**fuente, 'localizador': 'fragments.jsonl/record_id=r0'}]}) + '\n', encoding='utf-8')
+    with pytest.raises(er.PaqueteProhibido, match='vuelve a sellar'):
+        er.preparar_paquete(d, familia='asistente_redaccion', revision=REV, repositorio=REPO,
+                            destino=tmp_path / 'drive', ahora=_ahora)
+    assert not (tmp_path / 'drive').exists()
+    previa = er.previa_paquete(d, familia='asistente_redaccion')
+    assert any('vuelve a sellar' in p for p in previa['prohibidos']), 'la previa no lo dice antes de subir'
+
+
+def test_113_rf41_el_panel_empaqueta_la_exportacion_y_no_el_sellado(tmp_path, monkeypatch):
+    """113:RF-57, RF-53 — el botón de la redacción exporta el último sellado para Colab y empaqueta eso: sin prueba,
+    sin procedencia local y sin rutas; el sellado entero no sale."""
+    from convertersmartgrid.presentacion.web import entrenar_colab
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    _origen, sellado = _corpus_redaccion_sellado(tmp_path)
+    almacen = tmp_path / 'asistente' / 'redaccion'
+    almacen.mkdir(parents=True)
+    sellado = sellado.rename(almacen / 'vigente')
+    mensajes = []
+    ctx = type('Ctx', (), {'log': staticmethod(mensajes.append)})()
+    carpeta = tmp_path / 'colab' / 'asistente_redaccion' / 'uno'
+    carpeta.mkdir(parents=True)
+    datos, detalle = entrenar_colab._dataset_redaccion(ctx, carpeta)
+    assert datos == carpeta / 'para_colab'
+    manifiesto = json.loads((datos / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    assert manifiesto['tipo_corpus'] == 'redaccion_pide_colab' and detalle['por_particion']['entrenamiento'] == 3
+    m = er.preparar_paquete(datos, familia='asistente_redaccion', revision=REV, repositorio=REPO,
+                            destino=tmp_path / 'drive', ahora=_ahora)
+    assert {f['ruta'] for f in m['ficheros']} == {'dataset_manifest.json', 'entrenamiento.jsonl', 'seleccion.jsonl'}
+    paquete = tmp_path / 'drive' / f'asistente_redaccion_{REV[:8]}_{m["huella"][:8]}'
+    for f in sorted(p for p in paquete.rglob('*') if p.is_file()):
+        texto = f.read_text(encoding='utf-8')
+        for prohibido in (*_formas(tmp_path), ORIGEN_FICTICIO):
+            assert prohibido not in texto, f'{f.relative_to(paquete)} lleva {prohibido}'
+    with pytest.raises(er.PaqueteProhibido, match='sellado'):
+        er.preparar_paquete(sellado, familia='asistente_redaccion', revision=REV, repositorio=REPO,
+                            destino=tmp_path / 'drive2', ahora=_ahora)

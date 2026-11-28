@@ -364,3 +364,22 @@ otorga aprobación humana ni aceptación nativa, eléctrica o científica.
       tramos (114 grupos) quedan 908 de entrenamiento y 129 en selección, calibración y prueba. No cierra T9b: faltan registrar las 922, el sellado nuevo,
       el ajuste, la publicación y el examen en la cola de GPU (órdenes en el HANDOFF de MEJ31c).
       Hecho el 2026-11-22 (d8, fila MEJ31c): rojo y verde en D:/csg/PM_IMPL/MEJ31c_REDACCION (rojo.log, verde.log).
+- [x] T29. El corpus de redacción sellado sin rutas del equipo (2026-11-28): cada ejemplo y el manifiesto dan la
+      procedencia por su nombre de fichero, su `sha256` y sus `bytes`, las particiones por su nombre, y la ruta local de
+      los fragmentos queda en `.procedencia_local.json`, con la que se comprueba la custodia; los sellados anteriores se
+      siguen leyendo. (RF-69, RF-70, RF-71, RF-72)
+      Hecho cuando: rojo por aserción y verde con `tests/test_corpus_redaccion.py` (072:RF-69 a RF-72), sin GPU y con
+      nombres inventados, y `tests/test_asistente_qlora.py`, `tests/test_evaluacion_redaccion.py`,
+      `tests/test_redaccion_sin_repeticiones.py` y `tests/test_anonimizado_redaccion.py` sin cambios en verde; y el
+      corpus real vuelto a sellar con `tools/corpus_redaccion_pide.py --sellar` sin ninguna ruta del equipo.
+      Hecho el 2026-11-28 (agente sellado-sin-rutas, entregado por parche a d8): rojo por aserción en
+      D:/csg/PM_IMPL/sellado_sin_rutas/rojo.log y rojo2.log; verde en verde2.log y, renumerado, verde3_renumerado.log.
+- [x] T30. El catálogo de nombres del espacio, construido desde sus datos (2026-11-28): `construir_catalogo` y
+      `tools/corpus_redaccion_pide.py --construir-catalogo SALIDA` juntan la empresa del perfil, el vocabulario del
+      asistente, los clientes de los libros y la lista de lugares, con su resumen sin nombres. (RF-73, RF-74, RF-75, RF-76)
+      Hecho cuando: rojo por aserción y verde con `tests/test_corpus_redaccion.py` (072:RF-73 a RF-76), con nombres
+      inventados; y el catálogo real construido fuera del repositorio no oculta menos que el sellado vigente (cada
+      ejemplo con al menos los mismos marcadores).
+      Hecho el 2026-11-28: rojo y verde como la T29; el catálogo real, construido fuera del repositorio, oculta todo
+      lo del sellado vigente y 30 nombres más (D:/csg/PM_IMPL/sellado_sin_rutas/ensayo_catalogo/comparacion.json:
+      menos 0, comunes 1 295, más 30).

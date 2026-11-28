@@ -1,6 +1,6 @@
 # Spec 100 — Aceptación automática por versión, sin tareas pendientes por proyecto
 
-Estado: implementada (2026-11-19: matriz estudio × motor, T5 y T6 cerradas; queda T4, la corrida de aceptación en DIgSILENT) · Fecha: 2026-11-08 · Origen: usuario, 2026-11-08: «no debería quedar como pendiente cada que se ejecute
+Estado: cumplida (2026-11-28: T4 cerrada, la matriz entera aceptada sobre 1ec36ff5) · Fecha: 2026-11-08 · Origen: usuario, 2026-11-08: «no debería quedar como pendiente cada que se ejecute
 el conversor o falte convertirlo; esas cosas no pasan en software comerciales».
 
 ## Contexto y objetivo

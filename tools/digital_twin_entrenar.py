@@ -20,6 +20,17 @@ con los elegidos (spec 027, RF-7). Con ``--ablaciones CONTRATO`` compara física
 físico, híbrido y PowerFlowNet sobre las mismas particiones y no promueve nada (spec 045, RF-8); si el contrato
 declara ``politica.redes_de_prueba`` (prefijos de huella de red), esas redes son la prueba (045:RF-18).
 
+Colab (spec 113, RF-59 a RF-61; orden del usuario del 2026-11-28: «el entrenamiento tiene que ser uno solo completo»):
+
+    python tools/digital_twin_entrenar.py --preparar-colab CARPETA --output-json preparar.json [--raiz búfer]
+    python tools/digital_twin_entrenar.py --solo-entrenar DATOS --salida CARPETA --semilla 11 --output-json resumen.json
+    python tools/digital_twin_entrenar.py --examinar-colab CARPETA --output-json examen.json [--raiz búfer]
+
+``--preparar-colab`` deja en CARPETA, sin GPU, los episodios de entrenamiento, validación y calibración del reparto de
+siempre con seudónimos (la prueba y la sal se quedan aquí); ``--solo-entrenar`` ajusta en Colab desde la carpeta
+``datos`` del paquete y deja el candidato en ``--salida`` sin registrar ni promover; ``--examinar-colab`` es la puerta
+local: las mismas puertas que un candidato de aquí, con la prueba del búfer de este equipo.
+
 Códigos de salida: 0 hecho (entrenado o no hacía falta), 2 sin PyTorch, 3 sin GPU CUDA (el informe lo dice con
 ``sin_gpu`` y su motivo: el gemelo nunca entrena en la CPU), 1 error.
 """
@@ -71,6 +82,20 @@ def _sin_gpu(salida: Path, exc: Exception) -> int:
     return 3
 
 
+def _preparar_colab(bufer, destino: Path, salida: Path) -> int:
+    """113:RF-59: sin GPU ni turno; el informe lleva el reparto completo y se queda aquí, junto al paquete."""
+    from convertersmartgrid.adaptadores.digital_twin import oraculo
+    from convertersmartgrid.aplicacion import entrenamiento_remoto as er
+
+    sal = er.sal_colab()
+    try:
+        r = oraculo.preparar_colab(bufer, destino, seudonimo=lambda v: er.grafo_sin_nombres(v, sal), log=_log)
+    except ValueError as exc:
+        r = {'preparado': False, 'error': str(exc)}
+    salida.write_text(json.dumps(r, ensure_ascii=False, default=str), encoding='utf-8')
+    return 0 if r.get('preparado') else 1
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description='Entrena el oráculo PINN/GNN del gemelo digital en su '
                                             'propio proceso (spec 024)')
@@ -98,14 +123,28 @@ def main(argv=None) -> int:
                         'politica.redes_de_prueba declara las redes de prueba (045:RF-18)')
     p.add_argument('--reabrir-candidato', type=Path, metavar='CARPETA',
                    help='No entrenar: reabrir este candidato y comprobar que predice lo mismo (043:RF-5)')
+    p.add_argument('--preparar-colab', type=Path, metavar='CARPETA',
+                   help='Sin GPU: deja en CARPETA (vacía) los episodios para Colab, con seudónimos y sin la prueba (113:RF-59)')
+    p.add_argument('--solo-entrenar', type=Path, metavar='DATOS',
+                   help='En Colab: ajusta desde la carpeta datos del paquete, sin prueba ni promoción (113:RF-60)')
+    p.add_argument('--salida', type=Path, help='Con --solo-entrenar: carpeta del candidato, aparte del búfer')
+    p.add_argument('--semilla', type=int, help='Con --solo-entrenar: semilla del primer miembro')
+    p.add_argument('--epocas', type=int, help='Con --solo-entrenar: épocas máximas (por defecto, las del paquete)')
+    p.add_argument('--examinar-colab', type=Path, metavar='CARPETA',
+                   help='Puerta local de un candidato de Colab: las puertas de siempre con la prueba de aquí (113:RF-61)')
     args = p.parse_args(argv)
     if args.reabrir_candidato:
         return _reabrir(args.reabrir_candidato)
     if not args.output_json:
         p.error('indique --output-json')
     salida = Path(args.output_json)
+    if args.solo_entrenar and not args.salida:
+        p.error('--solo-entrenar pide --salida')
 
     from convertersmartgrid.adaptadores.digital_twin.buffer import BuferEpisodios
+
+    if args.preparar_colab:
+        return _preparar_colab(BuferEpisodios(args.raiz), args.preparar_colab, salida)
 
     from convertersmartgrid.aplicacion.training_coordinator import SinGPU
 
@@ -127,7 +166,8 @@ def main(argv=None) -> int:
 
     registro = RegistroModelo(almacen.raiz() / 'model_registry')                 # 043:RF-1
     bufer = BuferEpisodios(args.raiz)
-    if not (args.evaluar or args.deriva) or args.curva:
+    colab = bool(args.solo_entrenar or args.examinar_colab)
+    if (not (args.evaluar or args.deriva) or args.curva) and not colab:
         # 026: la GPU de 8 GB la comparte con Ollama, que retiene su modelo tras responder.
         from convertersmartgrid.aplicacion.asistente.ollama import liberar_gpu_para_entrenar
 
@@ -157,6 +197,18 @@ def main(argv=None) -> int:
                     print(m)
                 salida.write_text(json.dumps(r, ensure_ascii=False, default=str), encoding='utf-8')
                 return 0
+            if args.solo_entrenar:
+                # 113:RF-60: en Colab no hay búfer ni registro: el candidato queda en su carpeta de salida.
+                r = oraculo.entrenar_colab(args.solo_entrenar, args.salida, semilla=args.semilla, epocas=args.epocas,
+                                           log=_log)
+                salida.write_text(json.dumps(r, ensure_ascii=False, default=str), encoding='utf-8')
+                return 0
+            if args.examinar_colab:
+                r = oraculo.examinar_colab(bufer, args.examinar_colab, log=_log, registro=registro,
+                                           publicar_individual=not args.sin_publicar)
+                salida.write_text(json.dumps(r, ensure_ascii=False, default=str), encoding='utf-8')
+                _log(f"Examen del candidato de Colab: {'promovido' if r.get('promovido') else r.get('motivo') or r.get('fallos')}")
+                return 0 if r.get('entrenado') or r.get('status') == 'RECHAZADO' else 1
             if args.ablaciones:
                 from convertersmartgrid.adaptadores.digital_twin.benchmark_fisico import (
                     comparar_fisicas,

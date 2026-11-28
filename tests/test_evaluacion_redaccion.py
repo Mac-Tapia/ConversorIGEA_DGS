@@ -299,3 +299,65 @@ def test_ollama_redacta_con_el_prompt_sellado_y_su_semilla():
     [cuerpo] = pedidas
     assert cuerpo['messages'] == [{'role': 'system', 'content': 'SISTEMA'}, {'role': 'user', 'content': 'Redacta.'}]
     assert cuerpo['options']['seed'] == 7 and cuerpo['model'] == 'csg-alumno:prueba'
+
+
+# --- 113:RF-56: la puerta local de un candidato entrenado en Colab ----------------------------------------------------
+
+def test_113_rf40_medir_admite_el_candidato_de_la_exportacion_y_no_otro(tmp_path, sellado, monkeypatch):
+    """113:RF-56 — un adaptador entrenado con la exportación para Colab de este sellado se examina; uno de otra, no."""
+    from convertersmartgrid.aplicacion.asistente import llm_checkpoint, llm_destilacion
+    dataset, _catalogo, meta = sellado
+    huella_colab = getattr(cr, 'huella_exportacion_colab', None)
+    assert callable(huella_colab), 'la puerta no conoce la exportación para Colab del sellado'
+    exportada = huella_colab(dataset)
+    monkeypatch.setattr(llm_destilacion, 'ficha_base', lambda: {'id': 'base/fijada', 'revision': 'a' * 40})
+    estado = {'base': {'id': 'base/fijada', 'revision': 'a' * 40}, 'epoca': 1,
+              'configuracion': {'dataset_hash': exportada, 'prompt_hash': meta['prompt_hash']}}
+    monkeypatch.setattr(llm_checkpoint, 'verificar_checkpoint', lambda carpeta, **k: estado)
+
+    class Cargada(Exception):
+        pass
+
+    def cargar(*_a):
+        raise Cargada
+
+    monkeypatch.setattr(llm_destilacion, '_base_local', cargar)
+    lectores = {cr.TIPO_CORPUS: cr.leer_particion_redaccion}
+    adaptador = _adaptador(tmp_path)
+    with pytest.raises(ValueError, match='no se entrenó con este corpus'):
+        llm_destilacion.medir_redaccion(dataset, adaptador, lectores=lectores)
+    with pytest.raises(Cargada):
+        llm_destilacion.medir_redaccion(dataset, adaptador, lectores=lectores,
+                                        entrenado_con=(meta['dataset_hash'], exportada))
+    estado['configuracion']['dataset_hash'] = 'otra exportación'
+    with pytest.raises(ValueError, match='no se entrenó con este corpus'):
+        llm_destilacion.medir_redaccion(dataset, adaptador, lectores=lectores,
+                                        entrenado_con=(meta['dataset_hash'], exportada))
+
+
+def test_113_rf40_evaluar_comprueba_que_el_candidato_salio_de_la_exportacion(tmp_path, sellado, sin_gpu, monkeypatch):
+    """113:RF-56 — `evaluar` examina con el sellado (custodia, selección y prueba), admite su exportación para Colab y
+    dice con cuál se entrenó; con la exportación como dataset no examina."""
+    dataset, catalogo, meta = sellado
+    huella_colab = getattr(cr, 'huella_exportacion_colab', None)
+    assert callable(huella_colab), 'la puerta no conoce la exportación para Colab del sellado'
+    exportada = huella_colab(dataset)
+    vistos = []
+
+    def medir(ds, adaptador, **k):
+        vistos.append((tuple(k['partes']), tuple(k.get('entrenado_con') or ())))
+        return {**_medida(meta), 'checkpoint': {'epoca': 1, 'dataset_hash': exportada}}
+
+    _poner_medida(monkeypatch, medir)
+    adaptador = _adaptador(tmp_path)
+    rc, informe = _evaluar(tmp_path, dataset, '--adaptador', str(adaptador), '--catalogo', str(catalogo))
+    assert rc == 0, informe.get('motivos') or informe.get('error')
+    assert vistos == [(('seleccion', 'prueba'), (meta['dataset_hash'], exportada))]
+    assert informe['entrenado_con'] == 'exportacion_colab' and informe['exportacion_colab'] == exportada
+    colab = tmp_path / 'para_colab'
+    cr.exportar_para_colab(dataset, colab)
+    salida = tmp_path / 'evaluacion_colab'
+    assert _herramienta().main(['evaluar', '--dataset', str(colab), '--salida', str(salida),
+                                '--adaptador', str(adaptador)]) == 2
+    error = json.loads((salida / 'evaluacion_redaccion.json').read_text(encoding='utf-8'))['error']
+    assert 'sellado' in error

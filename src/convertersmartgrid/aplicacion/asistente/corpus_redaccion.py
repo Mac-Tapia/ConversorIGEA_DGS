@@ -383,6 +383,149 @@ def tipo_corpus(dataset: Path | str) -> str | None:
     return meta.get('tipo_corpus') if isinstance(meta, dict) else None
 
 
+#: 072:RF-70: la ruta local de los fragmentos, aparte del sellado. El corpus sellado sale a Colab byte a byte (113:RF-5)
+#: y el 2026-11-28 cada ejemplo llevaba esa ruta, con el nombre de la empresa de referencia y las carpetas del equipo;
+#: este fichero se queda en el equipo (113:RF-51) y con él se comprueba la custodia.
+ARCHIVO_PROCEDENCIA_LOCAL = '.procedencia_local.json'
+SCHEMA_PROCEDENCIA = 'csg-procedencia-local-v1'
+#: 072:RF-69: lo único que dice de su fuente un ejemplo o el manifiesto de un corpus sellado sin rutas.
+CAMPOS_FUENTE = ('localizador', 'sha256', 'bytes')
+
+
+def _absoluta(texto: Any) -> bool:
+    """Una ruta absoluta de este equipo o de otro (``D:\\…`` también se reconoce fuera de Windows)."""
+    from pathlib import PureWindowsPath
+    return isinstance(texto, str) and (Path(texto).is_absolute() or PureWindowsPath(texto).is_absolute())
+
+
+def leer_procedencia(dataset: Path | str) -> dict | None:
+    """La procedencia local de un corpus sellado (072:RF-70); ``None`` si el sellado no la trae."""
+    ruta = Path(dataset) / ARCHIVO_PROCEDENCIA_LOCAL
+    if not ruta.is_file():
+        return None
+    try:
+        datos = json.loads(ruta.read_text(encoding='utf-8'))
+    except ValueError as exc:
+        raise ValueError(f'la procedencia local del corpus sellado ({ARCHIVO_PROCEDENCIA_LOCAL}) no se lee') from exc
+    return datos if isinstance(datos, dict) else {}
+
+
+def _fuente_local(meta: Mapping, procedencia: Mapping | None) -> dict:
+    """La fuente de los fragmentos con su ruta en este equipo, para comprobar su custodia (072:RF-70 a RF-72)."""
+    fuente = meta.get('fuente_fragmentos') or {}
+    if 'ruta' in fuente:
+        return dict(fuente)              # 072:RF-72: sellado anterior, con la ruta en el manifiesto
+    if procedencia is None:
+        raise ValueError(f'falta la procedencia local del corpus sellado ({ARCHIVO_PROCEDENCIA_LOCAL}): sin ella no se '
+                         'comprueba la custodia de sus fragmentos')
+    local = procedencia.get('fuente_fragmentos') if isinstance(procedencia.get('fuente_fragmentos'), dict) else {}
+    if (procedencia.get('schema') != SCHEMA_PROCEDENCIA or not _absoluta(local.get('ruta'))
+            or {k: local.get(k) for k in CAMPOS_FUENTE} != fuente):
+        raise ValueError('la procedencia local no casa con la fuente del manifiesto del corpus sellado')
+    return dict(local)
+
+
+def rutas_del_equipo(dataset: Path | str) -> list[str]:
+    """113:RF-52: dónde lleva rutas de este equipo un corpus de redacción sellado antes de 072:RF-69; vacío si no.
+
+    Mira el manifiesto (la fuente de los fragmentos y los ficheros de las particiones) y las fuentes de cada ejemplo del
+    corpus de auditoría y de las particiones. Solo para el corpus de redacción: otro tipo de dataset da vacío.
+    """
+    dataset = Path(dataset)
+    if tipo_corpus(dataset) != TIPO_CORPUS:
+        return []
+    meta = json.loads((dataset / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    donde = []
+    if 'ruta' in (meta.get('fuente_fragmentos') or {}):
+        donde.append('dataset_manifest.json: fuente_fragmentos')
+    if any(_absoluta((a or {}).get('ruta')) for a in (meta.get('archivos_particion') or {}).values()):
+        donde.append('dataset_manifest.json: archivos_particion')
+
+    def con_ruta(filas) -> bool:
+        return any(isinstance(r, dict) and any(isinstance(f, dict) and 'ruta' in f for f in r.get('fuentes') or ())
+                   for r in filas)
+
+    auditoria = dataset / 'corpus_auditoria.json'
+    if auditoria.is_file() and con_ruta(json.loads(auditoria.read_text(encoding='utf-8'))):
+        donde.append(auditoria.name + ': fuentes')
+    for parte in sorted(dataset.glob('*.jsonl')):
+        if con_ruta(json.loads(x) for x in parte.read_text(encoding='utf-8').splitlines() if x.strip()):
+            donde.append(parte.name + ': fuentes')
+    return donde
+
+
+# --- 072:RF-73 a RF-76: el catálogo de nombres de un espacio, construido desde sus datos --------------------------------
+
+#: 072:RF-73: las categorías del vocabulario del espacio que nombran lugares, sedes, instalaciones, proyectos o clientes, y
+#: la clase con que se ocultan. Los alimentadores y los subtipos son códigos y tipos, no nombres (los oculta ``_CODIGO``).
+#: El 2026-11-28 el catálogo de 567 nombres con que se selló el corpus no se encontraba; el que quedaba fuera del
+#: proyecto juntaba a mano una lista de lugares, los sistemas del vocabulario y la empresa, y daba 98.
+CLASES_DEL_VOCABULARIO = {'sistema': 'sede', 'zonal': 'sede', 'sede': 'sede', 'lugar': 'sede', 'lugares': 'sede',
+                          'set': 'instalacion', 'instalacion': 'instalacion', 'central': 'instalacion',
+                          'proyecto': 'nombre', 'cliente': 'nombre', 'clientes': 'nombre'}
+
+
+def expandir_patron(patron: str) -> list[str]:
+    """072:RF-76: las formas de un nombre escrito como patrón: «Villa Quim[eé]ra» da «Villa Quimera» y «Villa Quiméra».
+
+    También ``\\.`` es un punto y `` ?`` un espacio, como en las listas de lugares de una revisión.
+    """
+    patron = patron.replace('\\.', '.').replace(' ?', ' ')
+    m = re.search(r'\[([^\]]+)\]', patron)
+    if not m:
+        return [patron]
+    return [v for c in m.group(1) for v in expandir_patron(patron[:m.start()] + c + patron[m.end():])]
+
+
+def construir_catalogo(*, empresa: Iterable[str] = (), vocabulario: Mapping[str, Any] | None = None,
+                       clientes: Iterable[str] = (), lugares: Iterable[str] = ()) -> tuple[dict, dict]:
+    """El catálogo de nombres de un espacio y su resumen sin nombres (072:RF-73 a RF-76).
+
+    ``empresa``: los nombres de la empresa (los del perfil activo o los que se indiquen; sin ninguno no se supone
+    ninguno, P13). ``vocabulario``: el del asistente del espacio (``{categoría: [nombres]}``), del que entran las
+    categorías de :data:`CLASES_DEL_VOCABULARIO`. ``clientes``: los nombres de los libros de clientes. ``lugares``: una
+    lista de lugares, con patrones (:func:`expandir_patron`). Cada nombre entra una vez, con la clase de su primer
+    origen. El resumen dice cuántos hay por clase y por origen, y la huella del catálogo, sin ningún nombre.
+    """
+    from ..evaluacion_modelos import huella
+    catalogo: dict[str, list[str]] = {}
+    por_origen: Counter = Counter()
+    vistos: set[str] = set()
+
+    def anadir(nombre: Any, clase: str, origen: str) -> None:
+        texto = ' '.join(str(nombre or '').split())
+        # Un código o una cifra sola no es un nombre: ya los ocultan ``_CODIGO`` y ``_NUMERO``.
+        if len(texto) < 3 or not re.search(rf'[{_LETRA}]{{3}}', texto) or texto.casefold() in vistos:
+            return
+        vistos.add(texto.casefold())
+        catalogo.setdefault(clase, []).append(texto)
+        por_origen[origen] += 1
+
+    avisos = []
+    empresas = [e for e in empresa if str(e or '').strip()]
+    if not empresas:
+        avisos.append('sin nombre de empresa: ni el perfil ni la orden dan ninguno, y no se supone ninguno')
+    for e in empresas:
+        for variante in (str(e), str(e).replace('_', ' ')):
+            anadir(variante, 'empresa', 'empresa')
+    for categoria, nombres in sorted((vocabulario or {}).items()):
+        clase = CLASES_DEL_VOCABULARIO.get(str(categoria).lower())
+        if clase is None or not isinstance(nombres, (list, tuple)):
+            continue
+        for n in nombres:
+            anadir(n, clase, f'vocabulario:{categoria}')
+    for n in clientes:
+        anadir(n, 'nombre', 'clientes')
+    for patron in lugares:
+        for n in expandir_patron(str(patron).strip()):
+            anadir(n, 'sede', 'lugares')
+    resumen = {'nombres': sum(len(v) for v in catalogo.values()),
+               'por_clase': {k: len(v) for k, v in sorted(catalogo.items())},
+               'por_origen': dict(sorted(por_origen.items())),
+               'huella': huella({k: sorted(v) for k, v in catalogo.items()}), 'avisos': avisos}
+    return catalogo, resumen
+
+
 def _anonimo(texto: str, catalogo) -> str:
     """``sin_cifras`` hasta que no cambie: lo sellado no conserva nada que un segundo paso aún ocultaría."""
     for _ in range(4):
@@ -393,8 +536,12 @@ def _anonimo(texto: str, catalogo) -> str:
     return texto
 
 
-def validar_corpus_redaccion(filas: list[dict], meta: dict) -> None:
-    """Lo que admite el corpus sellado de redacción: aprobado con su origen declarado, anónimo y con su fuente."""
+def validar_corpus_redaccion(filas: list[dict], meta: dict, *, procedencia: Mapping | None = None) -> None:
+    """Lo que admite el corpus sellado de redacción: aprobado con su origen declarado, anónimo y con su fuente.
+
+    ``procedencia``: la de :func:`leer_procedencia`, con la que se comprueba la custodia de un corpus sellado sin rutas
+    (072:RF-70, RF-71); un sellado anterior lleva la ruta en cada fuente y no la necesita (072:RF-72).
+    """
     from ..evaluacion_modelos import huella, texto_canonico
     from .llm_destilacion import PARTICIONES, verificar_fuente
     if (meta.get('tipo_corpus') != TIPO_CORPUS or meta.get('schema_version') != 2
@@ -403,6 +550,7 @@ def validar_corpus_redaccion(filas: list[dict], meta: dict) -> None:
     textos: dict[str, str] = {}
     grupos: dict[str, str] = {}
     fuentes: dict[tuple, dict] = {}
+    sin_ruta: list[dict] = []
     for r in filas:
         if r.get('record_id') != huella({k: v for k, v in r.items() if k != 'record_id'}):
             raise ValueError('registro modificado')
@@ -424,7 +572,14 @@ def validar_corpus_redaccion(filas: list[dict], meta: dict) -> None:
             if tabla.setdefault(clave, r['particion']) != r['particion']:
                 raise ValueError('fuga entre particiones')
         for f in r['fuentes']:
-            fuentes.setdefault((f['ruta'], f['sha256'], f['localizador']), f)
+            if not isinstance(f, dict):
+                raise ValueError('fuente de un ejemplo inválida')
+            if 'ruta' in f:                                         # 072:RF-72: sellado anterior
+                fuentes.setdefault((f['ruta'], f['sha256'], f['localizador']), f)
+            elif set(f) != set(CAMPOS_FUENTE):
+                raise ValueError('la fuente de un ejemplo lleva algo más que su nombre, su sha256 y sus bytes')
+            else:
+                sin_ruta.append(f)
     if meta.get('sin_repetidas') and any(frase_repetida(r['respuesta']) for r in filas):
         raise ValueError('ejemplo con una frase repetida en un corpus sellado sin repetidas')
     if meta.get('sin_encabezado') and any(sin_encabezado(r['respuesta']) != r['respuesta'] for r in filas):
@@ -435,6 +590,14 @@ def validar_corpus_redaccion(filas: list[dict], meta: dict) -> None:
         raise ValueError('el recuento por origen del manifiesto no es el de sus ejemplos')
     for f in fuentes.values():
         verificar_fuente(f)
+    if sin_ruta:
+        # 072:RF-69, RF-70: cada ejemplo nombra su fragmento dentro del fichero de fragmentos del manifiesto; la custodia
+        # de ese fichero se comprueba una vez, con su ruta local, que no sale del equipo.
+        local = _fuente_local(meta, procedencia)
+        if any((f['sha256'], f['bytes']) != (local['sha256'], local['bytes'])
+               or not str(f['localizador']).startswith(local['localizador'] + '/') for f in sin_ruta):
+            raise ValueError('la fuente de un ejemplo no es el fichero de fragmentos del manifiesto')
+        verificar_fuente(local)
 
 
 def sellar_corpus_redaccion(dataset: Path | str, destino: Path | str, *, registro: Path | str | None = None,
@@ -451,7 +614,7 @@ def sellar_corpus_redaccion(dataset: Path | str, destino: Path | str, *, registr
     import tempfile
     from ..evaluacion_modelos import huella, texto_canonico
     from .llm_destilacion import custodiar, sellar_particiones
-    from ...dominio.util import write_json_atomic
+    from ...dominio.util import publicar_duradero, write_json_atomic
     dataset, destino = Path(dataset), Path(destino)
     if destino.exists():
         raise ValueError('destino existente conservado')
@@ -463,7 +626,10 @@ def sellar_corpus_redaccion(dataset: Path | str, destino: Path | str, *, registr
     if not ejemplos:
         raise CorpusRedaccionError('ninguna aprobación vigente con origen declarado (humano o maestro): '
                                    'no se sella nada')
-    fuente = custodiar(ruta_fragmentos, localizador='fragments.jsonl')
+    # 072:RF-69, RF-70: lo sellado nombra su fuente por su fichero, su sha256 y sus bytes; la ruta, solo en la procedencia.
+    procedencia = {'schema': SCHEMA_PROCEDENCIA,
+                   'fuente_fragmentos': custodiar(ruta_fragmentos, localizador='fragments.jsonl')}
+    fuente = {k: procedencia['fuente_fragmentos'][k] for k in CAMPOS_FUENTE}
     unicos, vistos = [], set()
     repetidas = vacias = 0
     for e in ejemplos:
@@ -518,12 +684,19 @@ def sellar_corpus_redaccion(dataset: Path | str, destino: Path | str, *, registr
             'sin_repetidas': True, 'sin_encabezado': True, 'solo_encabezado_omitidos': vacias,
             'documentos': len({e['fuente'] for e, _ in unicos}), 'grupos': len(tamanos),
             'sustituye_a': declarado}
-    validar_corpus_redaccion(filas, meta)
+    validar = functools.partial(validar_corpus_redaccion, procedencia=procedencia)
+    validar(filas, meta)
     with tempfile.TemporaryDirectory() as tmp:
         # 001:RF-5: la escritura atómica única, también en el temporal que lee el sellado.
         write_json_atomic(Path(tmp) / 'corpus.json', filas)
         write_json_atomic(Path(tmp) / 'dataset_manifest.json', meta)
-        return sellar_particiones(Path(tmp), destino, validar=validar_corpus_redaccion, sistema=SISTEMA_REDACCION)
+        sellado = sellar_particiones(Path(tmp), destino, validar=validar, sistema=SISTEMA_REDACCION)
+    # 072:RF-69: cada partición por su nombre, junto al manifiesto (como la reubicación de 047, ``p + '.jsonl'``); sus
+    # huellas son de su contenido y no cambian. La procedencia, antes que el manifiesto que la necesita.
+    sellado['archivos_particion'] = {p: {**a, 'ruta': p + '.jsonl'} for p, a in sellado['archivos_particion'].items()}
+    write_json_atomic(destino / ARCHIVO_PROCEDENCIA_LOCAL, procedencia)
+    publicar_duradero(destino / 'dataset_manifest.json', json.dumps(sellado, ensure_ascii=False, indent=2))
+    return sellado
 
 
 def _sellado_anterior(dataset: Path) -> tuple[dict, list[dict]]:
@@ -548,7 +721,7 @@ def _sellado(dataset: Path) -> tuple[dict, list[dict]]:
     if meta.get('tipo_corpus') != TIPO_CORPUS:
         raise ValueError('no es un corpus de redacción sellado')
     filas = json.loads((dataset / 'corpus_auditoria.json').read_text(encoding='utf-8'))
-    validar_corpus_redaccion(filas, meta)
+    validar_corpus_redaccion(filas, meta, procedencia=leer_procedencia(dataset))      # 072:RF-70
     if meta.get('sistema') not in SISTEMAS_REDACCION or meta.get('prompt_hash') != huella(meta['sistema']):
         raise ValueError('prompt distinto del protocolo sellado')
     return meta, filas
@@ -560,10 +733,16 @@ def _particion(dataset: Path, meta: dict, filas: list[dict], parte: str) -> list
     archivo = (meta.get('archivos_particion') or {}).get(parte)
     if not archivo:
         raise ValueError('partición ausente: ' + parte)
-    verificar_fuente({k: archivo[k] for k in ('ruta', 'sha256', 'bytes', 'localizador')})
-    if Path(archivo['ruta']).resolve() != (dataset / (parte + '.jsonl')).resolve():
+    ruta = Path(archivo['ruta'])
+    if not _absoluta(archivo['ruta']):
+        # 072:RF-69: la partición por su nombre, junto al manifiesto; un sellado anterior la da por su ruta (RF-72).
+        if archivo['ruta'] != parte + '.jsonl':
+            raise ValueError('archivo de otra partición')
+        ruta = dataset / archivo['ruta']
+    verificar_fuente({**{k: archivo[k] for k in ('sha256', 'bytes', 'localizador')}, 'ruta': str(ruta.resolve())})
+    if ruta.resolve() != (dataset / (parte + '.jsonl')).resolve():
         raise ValueError('archivo de otra partición')
-    registros = [json.loads(x) for x in Path(archivo['ruta']).read_text(encoding='utf-8').splitlines() if x.strip()]
+    registros = [json.loads(x) for x in ruta.read_text(encoding='utf-8').splitlines() if x.strip()]
     if (len(registros) != archivo['registros'] or huella(registros) != (meta.get('huellas_particion') or {}).get(parte)
             or registros != [r for r in filas if r['particion'] == parte]):
         raise ValueError('partición distinta de la sellada: ' + parte)
@@ -596,6 +775,153 @@ def auditar_corpus_redaccion(dataset: Path | str) -> dict:
             'escrituras_nativas': 0}
 
 
+# --- 113:RF-53 a RF-56: el corpus de redacción que sale a Colab ---------------------------------------------------------
+
+#: 113:RF-53: el tipo de la carpeta que sale a Colab; ``asistente_qlora.py entrenar`` la lee con su propio lector.
+TIPO_EXPORTACION_COLAB = 'redaccion_pide_colab'
+#: 113:RF-53: lo único que sale; calibración y prueba se quedan en el equipo con la custodia (113:RF-6).
+PARTES_COLAB = ('entrenamiento', 'seleccion')
+#: 113:RF-54: lo que lleva cada ejemplo exportado: ni el revisor ni la fuente, que son del equipo.
+CAMPOS_EXPORTADOS = ('texto', 'respuesta', 'uso', 'particion', 'group_id', 'record_id_sellado', 'origen')
+
+
+def _filas_para_colab(filas: list[dict]) -> dict[str, list[dict]]:
+    """Los ejemplos de entrenamiento y selección de un sellado, con solo lo que entrena (113:RF-54), en su orden."""
+    return {p: [{'texto': r['texto'], 'respuesta': r['respuesta'], 'uso': r['uso'], 'particion': p,
+                 'group_id': r['group_id'], 'record_id_sellado': r['record_id'], 'origen': r['revision']['origen']}
+                for r in filas if r['particion'] == p] for p in PARTES_COLAB}
+
+
+def huella_exportacion_colab(dataset: Path | str) -> str:
+    """La huella de la exportación para Colab que sale de este sellado, sin escribirla (113:RF-56).
+
+    La exportación es determinista: la misma huella dice que un candidato traído de Colab se entrenó con lo que salió
+    de este sellado, y no de otro.
+    """
+    from ..evaluacion_modelos import huella
+    _meta, filas = _sellado(Path(dataset))
+    return huella(_filas_para_colab(filas))
+
+
+def exportar_para_colab(dataset: Path | str, destino: Path | str) -> dict:
+    """113:RF-53, RF-54: la carpeta que sale a Colab desde un corpus de redacción sellado; devuelve su manifiesto.
+
+    El sellado se audita entero en el equipo (custodia incluida, 072:RF-70) y salen solo entrenamiento y selección, con
+    un manifiesto propio: la huella de cada fichero y de sus ejemplos, la del sellado del que sale y su prompt. Sin
+    rutas, sin la procedencia local y sin el corpus de auditoría, que lleva también la prueba. Nada a medias: se escribe
+    junto al destino y se publica con un solo ``rename``.
+    """
+    from ...dominio.util import publicar_duradero
+
+    import os
+    import shutil
+    from ..evaluacion_modelos import huella
+    from .llm_destilacion import PARTICIONES
+    from ...dominio.util import write_json_atomic
+    dataset, destino = Path(dataset), Path(destino)
+    if destino.exists():
+        raise ValueError('destino existente conservado')
+    meta, filas = _sellado(dataset)
+    for parte in PARTICIONES:
+        _particion(dataset, meta, filas, parte)
+    partes = _filas_para_colab(filas)
+    if not partes['entrenamiento']:
+        raise ValueError('el corpus sellado no trae ejemplos de entrenamiento')
+    temporal = destino.with_name(f'.{destino.name}.preparando')
+    shutil.rmtree(temporal, ignore_errors=True)
+    temporal.mkdir(parents=True)
+    try:
+        archivos, huellas = {}, {}
+        for parte, registros in partes.items():
+            ruta = temporal / (parte + '.jsonl')
+            publicar_duradero(ruta, ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in registros))
+            archivos[parte] = {'ruta': ruta.name, 'sha256': hashlib.sha256(ruta.read_bytes()).hexdigest(),
+                               'bytes': ruta.stat().st_size, 'registros': len(registros)}
+            huellas[parte] = huella(registros)
+        manifiesto = {'schema_version': 1, 'tipo_corpus': TIPO_EXPORTACION_COLAB, 'dataset_hash': huella(partes),
+                      'prompt_hash': meta['prompt_hash'], 'sistema': meta['sistema'],
+                      'por_particion': {p: len(r) for p, r in partes.items()}, 'archivos_particion': archivos,
+                      'huellas_particion': huellas,
+                      'sellado': {'tipo_corpus': TIPO_CORPUS, 'dataset_hash': meta['dataset_hash'],
+                                  'prompt_hash': meta['prompt_hash']},
+                      'en_el_equipo': [p for p in PARTICIONES if p not in PARTES_COLAB],
+                      'verdad_electrica': False}
+        write_json_atomic(temporal / 'dataset_manifest.json', manifiesto)      # 001:RF-5
+        _exportacion(temporal)
+        os.replace(temporal, destino)
+    finally:
+        shutil.rmtree(temporal, ignore_errors=True)
+    return manifiesto
+
+
+def _exportacion(dataset: Path) -> tuple[dict, dict[str, list[dict]]]:
+    """El manifiesto y los ejemplos de una exportación para Colab, comprobados por sus huellas y su anonimato (113:RF-55).
+
+    No pide la custodia de los fragmentos: no sale del equipo. La comprueba la puerta local con el sellado (RF-56).
+    """
+    from ..evaluacion_modelos import huella, texto_canonico
+    meta = json.loads((dataset / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    if (meta.get('tipo_corpus') != TIPO_EXPORTACION_COLAB or meta.get('schema_version') != 1
+            or meta.get('verdad_electrica') is not False):
+        raise ValueError('no es una exportación del corpus de redacción para Colab')
+    if meta.get('sistema') not in SISTEMAS_REDACCION or meta.get('prompt_hash') != huella(meta['sistema']):
+        raise ValueError('prompt distinto del protocolo sellado')
+    if set(meta.get('archivos_particion') or {}) != set(PARTES_COLAB):
+        raise ValueError('la exportación para Colab lleva solo entrenamiento y selección')
+    partes: dict[str, list[dict]] = {}
+    for parte in PARTES_COLAB:
+        archivo = meta['archivos_particion'][parte]
+        ruta = dataset / (parte + '.jsonl')
+        if archivo.get('ruta') != ruta.name or not ruta.is_file():
+            raise ValueError('partición ausente: ' + parte)
+        contenido = ruta.read_bytes()
+        if (hashlib.sha256(contenido).hexdigest(), len(contenido)) != (archivo.get('sha256'), archivo.get('bytes')):
+            raise ValueError('huella de la partición modificada: ' + parte)
+        registros = [json.loads(x) for x in contenido.decode('utf-8').splitlines() if x.strip()]
+        if len(registros) != archivo.get('registros') or huella(registros) != (meta.get('huellas_particion') or {}).get(parte):
+            raise ValueError('partición distinta de la exportada: ' + parte)
+        for r in registros:
+            if not isinstance(r, dict) or set(r) != set(CAMPOS_EXPORTADOS) or r['particion'] != parte:
+                raise ValueError('ejemplo exportado con otros campos o de otra partición')
+            if r['uso'] not in USOS or r['texto'] != INSTRUCCIONES[r['uso']] or r['origen'] not in ORIGENES:
+                raise ValueError('uso, instrucción u origen no autorizados')
+            respuesta = r['respuesta']
+            if (not isinstance(respuesta, str) or not respuesta.strip() or re.search(r'\d', respuesta)
+                    or sin_cifras(respuesta) != respuesta):
+                raise ValueError('texto con cifras o nombres sin ocultar')
+        partes[parte] = registros
+    grupos: dict[str, str] = {}
+    textos: dict[str, str] = {}
+    for parte, registros in partes.items():
+        for r in registros:
+            for tabla, clave in ((grupos, r['group_id']), (textos, texto_canonico(r['respuesta']))):
+                if tabla.setdefault(clave, parte) != parte:
+                    raise ValueError('fuga entre particiones')
+    if huella(partes) != meta.get('dataset_hash') or not partes['entrenamiento']:
+        raise ValueError('integridad de la exportación para Colab inválida')
+    return meta, partes
+
+
+def leer_particion_exportada(dataset: Path | str, parte: str) -> tuple[list[dict], dict]:
+    """Los ejemplos de una partición de la exportación para Colab y su manifiesto: lo que entrena allí (113:RF-55)."""
+    if parte not in PARTES_COLAB:
+        raise ValueError(f'la partición {parte} se queda en el equipo: se examina con el sellado')
+    meta, partes = _exportacion(Path(dataset))
+    if not partes[parte]:
+        raise ValueError('partición vacía: ' + parte)
+    return partes[parte], meta
+
+
+def auditar_exportacion_colab(dataset: Path | str) -> dict:
+    """El preflight de la exportación para Colab: huellas, anonimato y el sellado del que sale (113:RF-55)."""
+    meta, partes = _exportacion(Path(dataset))
+    return {'ok': True, 'tipo_corpus': TIPO_EXPORTACION_COLAB, 'dataset_hash': meta['dataset_hash'],
+            'sellado': meta['sellado'], 'por_particion': meta['por_particion'],
+            'ejemplos': sum(len(r) for r in partes.values()),
+            'custodia': 'se comprueba en el equipo con el sellado (113:RF-56)', 'verdad_electrica': False,
+            'resultados_electricos': 0, 'escrituras_nativas': 0}
+
+
 # --- 072:RF-53 a RF-57: las puertas de un modelo de redacción entrenado con este corpus ----------------------------
 
 #: Las particiones selladas que examinan al modelo de redacción: selección y prueba (calibración queda para ajustar).
@@ -615,7 +941,7 @@ def catalogo_sellado(dataset: Path | str, catalogo=None) -> dict[str, list[str]]
     from ..evaluacion_modelos import huella
     from .llm_destilacion import verificar_fuente
     meta, _filas = _sellado(Path(dataset))
-    fuente = meta.get('fuente_fragmentos') or {}
+    fuente = _fuente_local(meta, leer_procedencia(dataset))          # 072:RF-70, RF-72
     verificar_fuente(fuente)
     completo = catalogo_del_corpus(_leer(Path(fuente['ruta'])), catalogo)
     if huella({k: sorted(v) for k, v in completo.items()}) != (meta.get('catalogo') or {}).get('huella'):

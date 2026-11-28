@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Entrena, comprueba y pone en sombra el agente MASAC de obras (spec 114).
 
-Tres órdenes, todas en CPU y sin DIgSILENT:
+Cinco órdenes, sin DIgSILENT:
 
 - ``juguete``: entrena MASAC con semilla fija en una red sintética pequeña (un alimentador) y lo compara con el azar,
   con la escalera, con NSGA-II y con la PPO GATv2 de la 074 en la misma red, medidos todos igual (máxima y valle).
@@ -9,12 +9,21 @@ Tres órdenes, todas en CPU y sin DIgSILENT:
   ``.venv`` (``requirements-madrl.txt``).
 - ``sombra``: propone sobre la red de un JSON junto a la escalera, sin aplicar nada, y lo deja en el registro de
   experiencia con su explicación.
+- ``entrenar``: entrena la política desde un grafo y sus parámetros en ficheros, en CPU o CUDA, y la deja en una
+  carpeta sin ponerla en uso (114:RF-24, RF-25). Es la orden de Colab (113:RF-58): el usuario pidió el 2026-11-28 que
+  «el entrenamiento tiene que ser uno solo completo».
+- ``examinar``: la puerta local de una política traída de Colab, en la red real del proyecto frente a la escalera y a
+  NSGA-II; si pasa y se pide, queda como la política del modo sombra de la web, con la anterior guardada (114:RF-26,
+  RF-27).
 
 Uso:
     python tools/masac_agente.py juguete --semilla 1 --episodios 80 --salida <json> [--modelo-salida <carpeta>]
     python tools/masac_agente.py comprobar-api [--deps <carpeta>]
     python tools/masac_agente.py sombra --grafo <json> --modelo <carpeta> --registro <carpeta> --tension-min 0.95 \
         --tension-max 1.05 --carga-max 100 --banco-mvar 0.3 --costo-banco 10 --costo-maniobra 1 --costo-perdidas-mw 5
+    python tools/masac_agente.py entrenar --grafo <json> --parametros <json> --episodios 200 --semilla 11 \
+        --dispositivo cuda --salida <json> --modelo-salida <carpeta>
+    python tools/masac_agente.py examinar --modelo <carpeta> --grafo <json> --parametros <json> [--instalar-en-la-web]
 """
 from __future__ import annotations
 
@@ -159,8 +168,92 @@ def sombra(args) -> int:
     return 0
 
 
+def entrenar(args) -> int:
+    """114:RF-24, RF-25: la política desde ficheros, sin ponerla en uso; con CUDA, en la GPU y con el turno común."""
+    from contextlib import nullcontext
+    from dataclasses import asdict
+
+    from convertersmartgrid.adaptadores.masac_entorno import EntornoAgente, parametros_de
+    from convertersmartgrid.adaptadores.masac_politica import ConfigMASAC, entrenar_masac, evaluar_masac, guardar_masac
+
+    grafo = json.loads(args.grafo.read_text(encoding='utf-8'))
+    p = parametros_de(json.loads(args.parametros.read_text(encoding='utf-8')))
+    if args.dispositivo == 'cuda':
+        import torch
+
+        if not torch.cuda.is_available():
+            # Como el gemelo (086:RF-129): sin la GPU pedida no se entrena en la CPU en silencio.
+            motivo = 'no hay GPU CUDA: se pidió entrenar MASAC en CUDA y no se entrena en la CPU'
+            print(f'ERROR: {motivo}')
+            if args.salida:
+                args.salida.parent.mkdir(parents=True, exist_ok=True)
+                args.salida.write_text(json.dumps({'entrenado': False, 'sin_gpu': True, 'motivo': motivo},
+                                                  ensure_ascii=False), encoding='utf-8')
+            return 3
+        from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu
+        turno = turno_gpu('masac-obras')
+    else:
+        turno = nullcontext()
+    entorno = EntornoAgente(grafo, p)
+    t0 = time.perf_counter()
+    with turno:                                                  # 043:RF-6: la GPU, con el turno de todos
+        agente, curva = entrenar_masac(entorno, ConfigMASAC(episodios=args.episodios, semilla=args.semilla),
+                                       dispositivo=args.dispositivo)
+        r = evaluar_masac(entorno, agente)
+    segundos = round(time.perf_counter() - t0, 1)
+    guardar_masac(args.modelo_salida, agente, semilla=args.semilla, episodios=args.episodios, parametros=asdict(p),
+                  agentes=len(entorno.possible_agents))
+    salida = {'entrenado': True, 'dispositivo': args.dispositivo, 'episodios': args.episodios, 'semilla': args.semilla,
+              'segundos': segundos, 'agentes': len(entorno.possible_agents), 'evaluacion': r,
+              'curva': [round(x, 3) for x in curva], 'modelo': str(args.modelo_salida), 'en_uso': False}
+    print(f'MASAC: {args.episodios} episodios en {args.dispositivo} ({segundos} s), en norma {r["en_norma"]}, obras '
+          f'{r["costo"]:.1f}, retorno {r["retorno"]:.2f}; la política no se pone en uso.')
+    if args.salida:
+        args.salida.parent.mkdir(parents=True, exist_ok=True)
+        args.salida.write_text(json.dumps(salida, ensure_ascii=False, indent=2, default=float), encoding='utf-8')
+    return 0
+
+
+def examinar(args) -> int:
+    """114:RF-26, RF-27: la política traída de Colab en la red real, frente a la escalera y a NSGA-II."""
+    from dataclasses import asdict
+
+    from convertersmartgrid.adaptadores.masac_entorno import parametros_de
+    from convertersmartgrid.adaptadores.masac_politica import cargar_masac
+    from convertersmartgrid.adaptadores.masac_sombra import SombraError, examinar_politica, instalar_politica
+
+    grafo = json.loads(args.grafo.read_text(encoding='utf-8'))
+    datos = json.loads(args.parametros.read_text(encoding='utf-8'))
+    p = parametros_de(datos)
+    manifiesto = json.loads((args.modelo / 'modelo.json').read_text(encoding='utf-8'))
+    r: dict = {'modelo': str(args.modelo), 'instalada': False}
+    if manifiesto.get('parametros') not in (None, asdict(p)):
+        r.update(pasa=False, motivos=['la política se entrenó con otros límites y costos que los de esta red'])
+    else:
+        try:
+            r.update(examinar_politica(grafo, p, cargar_masac(args.modelo)))
+        except SombraError as exc:
+            r.update(pasa=False, motivos=[str(exc)])
+    if r['pasa'] and (args.instalar or args.instalar_en_la_web):
+        destino = args.instalar
+        if destino is None:
+            from convertersmartgrid.presentacion.web.agente_sombra import raiz_agente
+            destino = raiz_agente() / 'modelo'
+        anterior = instalar_politica(args.modelo, destino)
+        r.update(instalada=True, destino=str(destino), anterior=str(anterior) if anterior else None)
+    for m in r['motivos']:
+        print(m)
+    print('Pasa la puerta en sombra' + (' y queda en la web, en sombra' if r['instalada'] else '') if r['pasa']
+          else 'No pasa la puerta: nada cambia')
+    if args.salida:
+        args.salida.parent.mkdir(parents=True, exist_ok=True)
+        args.salida.write_text(json.dumps(r, ensure_ascii=False, indent=2, default=float), encoding='utf-8')
+    return 0 if r['pasa'] else 4
+
+
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description='Agente MASAC de obras: caso de juguete, API de PettingZoo y modo sombra (spec 114).')
+    p = argparse.ArgumentParser(description='Agente MASAC de obras: caso de juguete, API de PettingZoo, modo sombra, '
+                                            'entrenamiento desde ficheros y su puerta local (spec 114).')
     sub = p.add_subparsers(dest='orden', required=True)
     j = sub.add_parser('juguete', help='MASAC frente al azar, la escalera, NSGA-II y la PPO de la 074, con semilla fija')
     j.add_argument('--semilla', type=int, default=1)
@@ -191,8 +284,26 @@ def main(argv=None) -> int:
     s.add_argument('--paso-consigna', type=float, help='Paso de la consigna de las fuentes en p.u.; sin él, no se ofrece')
     s.add_argument('--protegido', action='append', help='Elemento que el operador cambió: no se ofrece (repetible)')
     s.add_argument('--salida', type=Path)
+    e = sub.add_parser('entrenar', help='Entrena desde un grafo y sus parámetros, sin poner la política en uso')
+    e.add_argument('--grafo', type=Path, required=True, help='JSON con el grafo del oráculo')
+    e.add_argument('--parametros', type=Path, required=True, help='JSON con los límites, costos y huecos de acción')
+    e.add_argument('--episodios', type=int, required=True)
+    e.add_argument('--semilla', type=int, required=True)
+    e.add_argument('--dispositivo', choices=('cpu', 'cuda'), default='cpu',
+                   help='Dónde van las redes; con cuda y sin GPU, no entrena (114:RF-25)')
+    e.add_argument('--salida', type=Path, help='JSON con la evaluación y la curva')
+    e.add_argument('--modelo-salida', type=Path, required=True, help='Carpeta de la política y su manifiesto')
+    x = sub.add_parser('examinar', help='Puerta local: la política frente a la escalera y a NSGA-II en la red real')
+    x.add_argument('--modelo', type=Path, required=True, help='Carpeta de la política traída')
+    x.add_argument('--grafo', type=Path, required=True, help='La red del proyecto con sus nombres reales')
+    x.add_argument('--parametros', type=Path, required=True, help='Los parámetros con que se preparó el paquete')
+    x.add_argument('--instalar', type=Path, help='Si pasa, la deja en esta carpeta, conservando la anterior')
+    x.add_argument('--instalar-en-la-web', action='store_true',
+                   help='Si pasa, la deja como la política del modo sombra de la web')
+    x.add_argument('--salida', type=Path)
     args = p.parse_args(argv)
-    return {'juguete': juguete, 'comprobar-api': comprobar_api, 'sombra': sombra}[args.orden](args)
+    return {'juguete': juguete, 'comprobar-api': comprobar_api, 'sombra': sombra, 'entrenar': entrenar,
+            'examinar': examinar}[args.orden](args)
 
 
 if __name__ == '__main__':

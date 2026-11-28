@@ -1,6 +1,6 @@
 # Spec 089 — Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método
 
-Estado: aprobada (2026-11-23: RF-119 a RF-121, paso de ventanas de un multivariante que no cabe, medidas y tiempos, T18, T19; 2026-11-19: RF-116 a RF-118, trazabilidad de la evaluación, T15 a T17; 2026-11-18: RF-115, objetivos ausentes fuera de la pérdida de la GRU, T14) · Fecha: 2026-11-05
+Estado: aprobada (2026-11-28: RF-122, RF-123, pares de prueba e ingenuo estacional para el estudio de Colab, T20; 2026-11-23: RF-119 a RF-121, paso de ventanas de un multivariante que no cabe, medidas y tiempos, T18, T19; 2026-11-19: RF-116 a RF-118, trazabilidad de la evaluación, T15 a T17; 2026-11-18: RF-115, objetivos ausentes fuera de la pérdida de la GRU, T14) · Fecha: 2026-11-05
 
 ## Contexto y objetivo
 
@@ -200,6 +200,12 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
 - RF-121: EL SISTEMA medirá en cada origen cuánto tarda cada modelo en aprender y cuánto en pronosticar ya entrenado, y
   los perfiles en pronosticar, y los informará por origen, con su mediana y con la del pronóstico por objetivo. Pedido del
   operador del 2026-11-23: en cuánto tiempo pronostica un modelo una vez entrenado.
+- RF-122: (113:RF-39, RF-40; orden del usuario del 2026-11-28) CUANDO compita modelos, EL SISTEMA dejará junto a su
+  informe, en `<informe>_pares.npz`, lo ocurrido y lo pronosticado en el origen de prueba por cada modelo, el conjunto,
+  cada perfil y el ingenuo estacional, serie a serie, y anotará en el informe su nombre y su huella.
+- RF-123: EL SISTEMA informará el ingenuo estacional (lo de hace siete días, instante con instante, repitiendo la última
+  semana observada) como referencia, con las medidas de RF-120 en la prueba; no entrará en la elección, en el conjunto
+  ni en la puerta de RF-63.
 
 ## Fuera de alcance
 

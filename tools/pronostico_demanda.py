@@ -40,15 +40,21 @@ def _modelos(args, dataset, pd_):
     nombres = [x.strip() for x in args.modelos.split(',') if x.strip()]
     objetivos = [o for o in dataset.objetivos if o.clase == args.clase and o.magnitud == args.magnitud and o.curva]
     ajustes = {k: v for k, v in (('pasos', args.pasos), ('lote', args.lote), ('contexto_dias', args.contexto_dias)) if v}
+    pares: dict = {}
     def correr():
         return pd_.backtest_modelos(objetivos, nombres, horizonte_dias=args.horizonte_dias or pd_.HORIZONTE_DIAS, origenes=args.origenes or pd_.ORIGENES_MODELOS,
-                                    exogenas=dataset.exogenas, semilla=args.semilla, ajustes=ajustes, log=lambda m: print(m, flush=True))
+                                    exogenas=dataset.exogenas, semilla=args.semilla, ajustes=ajustes, log=lambda m: print(m, flush=True),
+                                    pares=pares)
     if set(nombres) & set(pd_.REDES):
         exigir_memoria_ml(3., minimo_commit_gib=6.)
         with turno_gpu('pronostico-demanda'):
             resultado = correr()
     else:
         resultado = correr()
+    # 089:RF-122: lo ocurrido y lo pronosticado en la prueba, junto al informe, para el estudio de Colab (113:RF-39).
+    if pares.get('reales'):
+        ruta = args.output_json.with_name(args.output_json.stem + '_pares.npz')
+        resultado['pares_prueba'] = {'fichero': ruta.name, 'sha256': pd_.guardar_pares_prueba(pares, ruta)}
     return {**resultado, 'clase': args.clase, 'magnitud': args.magnitud, 'huella_dataset': dataset.huella, 'ajustes': ajustes}
 
 

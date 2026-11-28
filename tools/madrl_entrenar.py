@@ -119,12 +119,16 @@ def main(argv=None) -> int:
                                  args.costo_terna_km, args.candidatos, args.max_bancos)
     plano = EntornoPlano(EntornoObras(grafo, zonas, parametros))
 
+    curva: list[float] = []
+
     def entrenar():
         if args.politica == 'gatv2':
             from convertersmartgrid.adaptadores.madrl_politica import Entrenamiento, entrenar_ppo
 
-            return entrenar_ppo(plano, Entrenamiento(iteraciones=args.iteraciones, semilla=args.semilla),
-                                dispositivo=args.dispositivo)[0]
+            politica, retornos = entrenar_ppo(plano, Entrenamiento(iteraciones=args.iteraciones, semilla=args.semilla),
+                                              dispositivo=args.dispositivo)
+            curva.extend(retornos)          # 113:RF-50: la curva de aprendizaje queda para el estudio de Colab
+            return politica
         modelo = MaskablePPO('MlpPolicy', _entorno_gym(plano), n_steps=64, batch_size=32, seed=args.semilla,
                              device=args.dispositivo, verbose=0)
         modelo.learn(args.pasos)
@@ -148,6 +152,8 @@ def main(argv=None) -> int:
             accion, _ = modelo.predict(obs, action_masks=plano.mascara(), deterministic=True)
             obs, _r, fin = plano.paso(int(accion))
         aprendido = resultado(plano.e, 'maskable_ppo', args.pasos)
+    if curva:
+        aprendido = {**aprendido, 'curva': [round(float(x), 4) for x in curva]}
     salida = {**comparar_controles(grafo, zonas, parametros), args.politica: aprendido,
               'multiplicadores': plano.e.lagrange.multiplicadores, 'dispositivo': args.dispositivo}
     for clave in ('escalera', 'nsga2', args.politica):

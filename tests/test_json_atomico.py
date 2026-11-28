@@ -42,7 +42,6 @@ EXCEPCIONES: dict[str, tuple[int, str]] = {
     'aplicacion/asistente/transformer.py::guardar_pesos': (1, _VERSION_NUEVA),
     'adaptadores/digital_twin/adaptador_neuralforecast.py::AdaptadorNeuralForecast.guardar':
         (1, 'dentro del TemporaryDirectory que _empaquetar comprime en un zip, su único llamador'),
-    'adaptadores/digital_twin/oraculo.py::entrenar': (1, 'readback.json del candidato, antes de _decidir_promocion'),
     'adaptadores/digital_twin/oraculo.py::guardar': (1, _VERSION_NUEVA),
     'adaptadores/digital_twin/oraculo.py::guardar_y_reabrir': (1, 'readback.json del candidato, que no se promueve aquí'),
     'adaptadores/digital_twin/temporal.py::GemeloGRUMultihorizonte.guardar':

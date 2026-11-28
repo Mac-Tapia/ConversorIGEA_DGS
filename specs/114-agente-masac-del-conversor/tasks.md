@@ -36,6 +36,15 @@
       Hecho cuando: informe de la comparación en los mismos casos, con sus semillas.
 - [ ] T7. [Colab] Entrenamiento de la fase 1 por el circuito de la 113. (RF-6, RF-12)
       Hecho cuando: candidato traído y examinado por sus puertas, con su evidencia aquí.
+      Avance del 2026-11-28: el circuito está (T9) y ensayado en el equipo con una red sintética, en CPU y en CUDA, desde
+      su paquete (`D:/csg/PM_IMPL/familias_colab/ensayo_masac_*.log`); falta la corrida en Colab con la red de un proyecto
+      calibrado y su puerta local.
 - [ ] T8. Fases siguientes (calibración, cargas nuevas, estudios, modelos, RAG, director): cada una con su ampliación de
       esta spec antes de implementarla. (RF-6)
       Hecho cuando: cada fase tiene sus RF y sus tareas en esta spec, aprobados por el usuario, y su puerta superada.
+- [x] T9. Entrenar desde ficheros, en CPU o CUDA, y la puerta local de lo que vuelve de Colab. (RF-24, RF-25, RF-26,
+      RF-27)
+      Hecho cuando: pruebas 114:RF-24 a RF-27 de `tests/test_masac_agente.py` en verde con su rojo por aserción.
+      Hecho el 2026-11-28: `tools/masac_agente.py entrenar` y `examinar` (`masac_sombra.examinar_politica` e
+      `instalar_politica`, `masac_entorno.parametros_de`, MASAC con su dispositivo); rojo por mutación en
+      `D:/csg/PM_IMPL/familias_colab/rojo_mutaciones.log`.

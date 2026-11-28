@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from ..dominio.util import write_json_atomic
-from .asistente.corpus_redaccion import sin_nombres
+from .asistente.corpus_redaccion import ARCHIVO_PROCEDENCIA_LOCAL, rutas_del_equipo, sin_nombres
 
 SCHEMA_PAQUETE = 'csg-paquete-colab-v1'
 SCHEMA_CANDIDATO = 'csg-candidato-colab-v1'
@@ -42,6 +42,9 @@ DRIVE_ESCRITORIO = Path('G:/Mi unidad/ConverterSmartGrid/colab')
 EXTENSIONES_CRUDAS = frozenset({'.txt', '.mdb', '.accdb', '.bak', '.xlsx', '.xlsm', '.xls', '.xlsb', '.dgs', '.pfd'})
 #: 113:RF-6: ni los conjuntos sellados de evaluación; se reconocen por el nombre de su carpeta o fichero.
 _SELLADO = re.compile(r'(?i)(sellad|sealed|^prueba(\.|_|$)|^test(\.|_|$)|holdout)')
+#: 113:RF-51: lo que un dataset guarda solo para este equipo y el paquete deja fuera, diciéndolo: la procedencia local
+#: de un corpus sellado (072:RF-70) lleva la ruta de sus fuentes, con el nombre de la empresa y las carpetas del equipo.
+LOCALES_QUE_NO_SALEN = frozenset({ARCHIVO_PROCEDENCIA_LOCAL})
 
 #: 113:RF-5: qué se anonimiza en cada familia. «texto»: cada cadena de los JSONL pasa por ``sin_nombres`` (072:RF-49);
 #: «en_origen»: el dataset ya se construyó anonimizado y su propio manifiesto lleva la huella de cada fichero, así que se
@@ -49,6 +52,10 @@ _SELLADO = re.compile(r'(?i)(sellad|sealed|^prueba(\.|_|$)|^test(\.|_|$)|holdout
 #: y las curvas son lo que el modelo aprende y van como están. El manifiesto del paquete dice cuál se aplicó.
 FAMILIAS: dict[str, dict[str, Any]] = {
     # 072 T9b: el alumno de redacción del PIDE; su orden y su reanudación (047:RF-84) están comprobadas con su --help.
+    # Sus datos son la exportación para Colab del corpus sellado (``asistente_qlora.py preparar-colab``, 113:RF-53):
+    # solo entrenamiento y selección, sin rutas ni custodia, anonimizados al sellar (``en_origen``). El sellado entero
+    # no sale (lleva la prueba, RF-6); la puerta local examina con él y comprueba que el candidato salió de esa
+    # exportación (RF-56).
     'asistente_redaccion': {'anonimizacion': 'en_origen',
                             'entrenar': 'tools/asistente_qlora.py entrenar --dataset {datos} --salida {salida} '
                                         '--epocas {epocas} --semilla {semilla}',
@@ -102,10 +109,29 @@ FAMILIAS: dict[str, dict[str, Any]] = {
                                                '--validacion-cruzada --semillas {semilla} --descargar-codificador '
                                                '--output-json {salida}/resumen.json',
                                    'puerta': 'tools/asistente_entrenar.py --examinar-colab'},
-    # Fuera todavía (113 T8), cada una con su motivo: la PINN (digital_twin_entrenar.py) escribe sus modelos y su
-    # índice dentro del búfer, que sería el paquete, y su prueba sale del mismo reparto que su entrenamiento; la GRU
-    # temporal (digital_twin_temporal_entrenar.py) lee los libros de medición, que son datos crudos; MASAC (114) está
-    # en borrador y no tiene guion. El motivo de cada una y lo que le falta están en la T8 de la 113.
+    # 113:RF-58 (orden del usuario del 2026-11-28: «el entrenamiento tiene que ser uno solo completo»): el agente
+    # MASAC de obras (114:RF-24 a RF-27), con la red del gemelo del proyecto y los parámetros de su modo sombra en el
+    # paquete (``grafo.json`` y ``parametros.json``, con seudónimos de 113:RF-23). Las redes van en CUDA y el entorno en
+    # la CPU; 200 episodios por semilla frente a los 30 de la primera política de la web, y cada semilla es un
+    # candidato. La puerta local la mide en la red real frente a la escalera y a NSGA-II; si pasa, queda en la web, en
+    # sombra (actuar pide DIgSILENT, 114:RF-8). ``{epocas}`` no aplica. Sin punto de control: cada semilla se rehace.
+    'masac_obras': {'anonimizacion': 'grafo',
+                    'entrenar': 'tools/masac_agente.py entrenar --grafo {datos}/grafo.json '
+                                '--parametros {datos}/parametros.json --episodios 200 --semilla {semilla} '
+                                '--dispositivo cuda --salida {salida}/resultado.json --modelo-salida {salida}/modelo',
+                    'puerta': 'tools/masac_agente.py examinar'},
+    # 113:RF-59 a RF-61: el oráculo PINN del gemelo (045). ``--preparar-colab`` deja aquí el reparto de custodia y saca
+    # entrenamiento, validación y calibración con seudónimos (``en_origen``: ya anonimizado, se copia byte a byte); la
+    # prueba no sale. Colab ajusta con ``--solo-entrenar`` y deja el candidato en ``{salida}/modelo``, fuera de
+    # cualquier búfer; la puerta local lo examina con las puertas de siempre (045:RF-19) y la prueba de aquí. Las épocas
+    # y la parada temprana son las del paquete: ``{epocas}`` no aplica. Sin punto de control: cada semilla se rehace.
+    'pinn_gemelo': {'anonimizacion': 'en_origen',
+                    'entrenar': 'tools/digital_twin_entrenar.py --solo-entrenar {datos} --salida {salida}/modelo '
+                                '--semilla {semilla} --output-json {salida}/resumen.json',
+                    'puerta': 'tools/digital_twin_entrenar.py --examinar-colab'},
+    # Fuera, con su motivo (113:RF-58): la GRU temporal del gemelo (digital_twin_temporal_entrenar.py) lee los libros de
+    # medición, que son datos crudos (RF-6); su red es pequeña y cabe en el equipo, y la GRU ya va a Colab dentro de
+    # ``pronostico_demanda``.
 }
 
 _DETALLE_ANONIMIZACION = {
@@ -198,6 +224,23 @@ def prohibidos(ficheros: Iterable[Path], raiz: Path) -> list[str]:
     return malos
 
 
+def _ficheros_que_salen(origen: Path) -> tuple[list[Path], list[str]]:
+    """Los ficheros del dataset que irían en el paquete y los que se quedan en el equipo por ser locales (113:RF-51)."""
+    todos = sorted(p for p in origen.rglob('*') if p.is_file())
+    fuera = [p.relative_to(origen).as_posix() for p in todos if p.name in LOCALES_QUE_NO_SALEN]
+    return [p for p in todos if p.name not in LOCALES_QUE_NO_SALEN], fuera
+
+
+def _no_sale(ficheros: Iterable[Path], origen: Path) -> list[str]:
+    """113:RF-6 y RF-52: lo prohibido, y un corpus de redacción sellado con rutas del equipo.
+
+    No se limpia: sus fuentes entran en la huella de cada ejemplo y en la del corpus, y quitarlas lo invalidaría.
+    """
+    return prohibidos(ficheros, origen) + [
+        f'{donde}: rutas de este equipo (sellado antes de 072:RF-69); vuelve a sellar el corpus con '
+        'tools/corpus_redaccion_pide.py --sellar' for donde in rutas_del_equipo(origen)]
+
+
 def _anonimizar_valor(valor: Any, catalogo) -> Any:
     if isinstance(valor, str):
         return sin_nombres(valor, catalogo)
@@ -248,42 +291,9 @@ def _sal_colab() -> bytes:
     return ruta.read_bytes()
 
 
-def grafo_sin_nombres(valor: Any, sal: bytes) -> Any:
-    """113:RF-23: el grafo con cada ruta de objeto de DIgSILENT cambiada por un seudónimo estable de su misma clase.
-
-    El 2026-11-28 el grafo de LL203 para MADRL llevaba la estructura del proyecto, los códigos de SED y el nombre de un
-    cliente en una barra (``…_SEPALMAR``); el modelo aprende de la topología y los valores eléctricos, no de los
-    nombres. La misma ruta da siempre el mismo seudónimo, así que la red queda igual de conectada.
-    """
-    import hmac
-
-    def seudo(texto: str) -> str:
-        m = _RUTA_PF.match(texto)
-        if not m:
-            return texto
-        return f'{m.group(1)}:' + hmac.new(sal, texto.encode('utf-8'), hashlib.sha256).hexdigest()[:16]
-
-    if isinstance(valor, dict):
-        return {seudo(k) if isinstance(k, str) else k: grafo_sin_nombres(v, sal) for k, v in valor.items()}
-    if isinstance(valor, list):
-        return [grafo_sin_nombres(v, sal) for v in valor]
-    return seudo(valor) if isinstance(valor, str) else valor
-
-#: 113:RF-23: la ruta de un objeto de DIgSILENT en un grafo («ElmTerm:Network Model…\LL203.ElmNet\…_SEPALMAR.ElmTerm»).
-_RUTA_PF = re.compile(r'^((?:Elm|Sta|Typ|Int)[A-Za-z0-9]*):(.+)$')
-#: 113:RF-23: la sal de los seudónimos, la misma del corpus del intérprete (113:RF-18); nunca sale del equipo.
-SAL_COLAB = 'colab/sal_seudonimos.bin'
-
-
-def _sal_colab() -> bytes:
-    import secrets
-
-    from .asistente import almacen
-    ruta = almacen.raiz() / SAL_COLAB
-    if not ruta.is_file():
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        ruta.write_bytes(secrets.token_bytes(32))
-    return ruta.read_bytes()
+def sal_colab() -> bytes:
+    """113:RF-23, RF-59: la sal de los seudónimos de este equipo, para los guiones que preparan su dataset (la PINN)."""
+    return _sal_colab()
 
 
 def grafo_sin_nombres(valor: Any, sal: bytes) -> Any:
@@ -306,7 +316,6 @@ def grafo_sin_nombres(valor: Any, sal: bytes) -> Any:
     if isinstance(valor, list):
         return [grafo_sin_nombres(v, sal) for v in valor]
     return seudo(valor) if isinstance(valor, str) else valor
-
 
 def _copiar(origen: Path, destino: Path, modo: str, catalogo) -> None:
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -342,10 +351,10 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
         raise ValueError(f'familia desconocida: {familia} (conocidas: {", ".join(sorted(FAMILIAS))})')
     url_colab(revision, repositorio=repositorio)           # valida la revisión y el repositorio
     origen, destino = Path(origen), Path(destino)
-    ficheros = sorted(p for p in origen.rglob('*') if p.is_file())
+    ficheros, locales = _ficheros_que_salen(origen)
     if not ficheros:
         raise ValueError(f'{origen}: el dataset no tiene ficheros')
-    malos = prohibidos(ficheros, origen)
+    malos = _no_sale(ficheros, origen)
     if malos:
         raise PaqueteProhibido('no sale del equipo: ' + '; '.join(malos))
     modo = FAMILIAS[familia]['anonimizacion']
@@ -367,6 +376,7 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
             'creado': ahora().isoformat(timespec='seconds'), 'origen': origen.name,
             'anonimizacion': {'modo': modo, 'detalle': _DETALLE_ANONIMIZACION[modo]},
             'excluidos': 'datos crudos (TXT, MDB, .bak, libros, DGS, PFD) y conjuntos sellados (113:RF-6)',
+            'locales_fuera': locales,                       # 113:RF-51
             'ficheros': lista,
         }
         write_json_atomic(temporal / 'manifiesto.json', manifiesto)
@@ -556,10 +566,10 @@ def previa_paquete(origen: Path | str, *, familia: str) -> dict[str, Any]:
     origen = Path(origen)
     if not origen.is_dir():
         raise ValueError(f'{origen}: no es una carpeta')
-    ficheros = sorted(p for p in origen.rglob('*') if p.is_file())
+    ficheros, _locales = _ficheros_que_salen(origen)
     modo = FAMILIAS[familia]['anonimizacion']
     return {'ficheros': len(ficheros), 'bytes': sum(p.stat().st_size for p in ficheros),
-            'prohibidos': prohibidos(ficheros, origen), 'anonimizacion': _DETALLE_ANONIMIZACION[modo]}
+            'prohibidos': _no_sale(ficheros, origen), 'anonimizacion': _DETALLE_ANONIMIZACION[modo]}
 
 
 class SinGpu(RuntimeError):

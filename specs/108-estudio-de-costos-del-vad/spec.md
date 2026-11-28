@@ -1,6 +1,6 @@
 # Spec 108 — Estudio de costos del VAD con la empresa modelo eficiente
 
-Estado: aprobada · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-18, y orden del usuario del 2026-11-14:
+Estado: cumplida (2026-11-28: todas sus tareas cerradas; la T13, opcional por orden del usuario) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-18, y orden del usuario del 2026-11-14:
 «haz nuevos spec». G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md` y `MATRIZ_PIDE_NORMA_FORMULA_VARIABLE.md`.
 
 ## Contexto y objetivo

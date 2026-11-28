@@ -5,6 +5,9 @@ Uso: python tools/asistente_qlora.py --help
 El corpus de redacción del PIDE sellado (072:RF-50, RF-51) se audita con lo suyo y entrena con su propio prompt.
 `evaluar` examina el modelo de redacción en las particiones selladas de selección y prueba frente a la base NF4 y decide
 aprobado o rechazado (072:RF-53 a RF-57): 0 aprobado, 1 rechazado, 2 error; no promueve ni activa nada.
+`preparar-colab` deja, desde un corpus de redacción sellado, la carpeta que sale a Colab: solo entrenamiento y selección,
+sin rutas ni custodia (113:RF-53, RF-54); `entrenar` la acepta en Colab (RF-55) y `evaluar`, aquí con el sellado,
+comprueba que el candidato salió de esa exportación (RF-56).
 """
 from __future__ import annotations
 import argparse
@@ -32,6 +35,9 @@ def main(argv=None):
     a.add_argument('--experimento-autorizado',help='Id del experimento autorizado en el plan (p. ej. 047-T7)')
     a.add_argument('--reanudar',type=Path,help='punto de control (progreso_NNNNNN) desde el que se retoma su época; '
                    'entrenar_epoca verifica que sean los mismos datos, base y configuración (047:RF-84)')
+    a=sub.add_parser('preparar-colab',help='la exportación para Colab de un corpus de redacción sellado (113:RF-53)')
+    a.add_argument('--dataset',type=Path,required=True,help='corpus de redacción sellado')
+    a.add_argument('--destino',type=Path,required=True,help='carpeta nueva que sale a Colab')
     a=sub.add_parser('preflight')
     a.add_argument('--dataset',type=Path,required=True)
     a.add_argument('--salida',type=Path,required=True)
@@ -47,6 +53,8 @@ def main(argv=None):
     a.add_argument('--informe-ordenes-en-uso',type=Path,help='el mismo informe del intérprete en uso')
     a.add_argument('--semilla',type=int,default=11)
     args=p.parse_args(argv)
+    if args.accion=='preparar-colab':
+        return _preparar_colab(args)
     from convertersmartgrid.aplicacion.trabajadores_ml import escribir_informe,fallo,turno_gpu
     reporte=args.salida/'training_manifest.json'
     if args.salida.exists() and (not args.salida.is_dir() or any(args.salida.iterdir())):
@@ -54,19 +62,29 @@ def main(argv=None):
     args.salida.mkdir(parents=True,exist_ok=True)
     try:
         from convertersmartgrid.aplicacion.asistente.llm_destilacion import auditar_fuentes_corpus,entrenar_epoca,ficha_base
-        from convertersmartgrid.aplicacion.asistente.corpus_redaccion import (TIPO_CORPUS,auditar_corpus_redaccion,
-            leer_particion_redaccion,tipo_corpus)
-        # 072:RF-51: el lector de cada tipo de corpus; sin tipo, el de órdenes de siempre.
-        lectores={TIPO_CORPUS:leer_particion_redaccion}
+        from convertersmartgrid.aplicacion.asistente.corpus_redaccion import (TIPO_CORPUS,TIPO_EXPORTACION_COLAB,
+            auditar_corpus_redaccion,auditar_exportacion_colab,leer_particion_exportada,leer_particion_redaccion,
+            tipo_corpus)
+        # 072:RF-51: el lector de cada tipo de corpus; sin tipo, el de órdenes de siempre. 113:RF-55: la exportación
+        # para Colab, con el suyo.
+        redaccion=(TIPO_CORPUS,TIPO_EXPORTACION_COLAB)
+        lectores=({TIPO_EXPORTACION_COLAB:leer_particion_exportada} if tipo_corpus(args.dataset)==TIPO_EXPORTACION_COLAB
+                  else {TIPO_CORPUS:leer_particion_redaccion})
         if not args.dataset.is_dir():raise ValueError('no existe el corpus generativo sellado')
         if args.accion=='evaluar':
             reporte=args.salida/'evaluacion_redaccion.json'
+            if tipo_corpus(args.dataset)==TIPO_EXPORTACION_COLAB:
+                # 113:RF-56: la puerta se examina con lo sellado, que trae la prueba y la calibración.
+                raise ValueError('evaluar examina con el corpus sellado del equipo, no con la exportación para Colab')
             if tipo_corpus(args.dataset)!=TIPO_CORPUS:
                 raise ValueError('evaluar examina el corpus de redacción del PIDE; el de órdenes se examina con '
                                  'llm_destilar.py evaluar')
         if tipo_corpus(args.dataset)==TIPO_CORPUS:
             # 072:RF-50: el corpus de redacción del PIDE tiene su auditoría; entrenar_epoca usa su prompt sellado.
             auditoria=auditar_corpus_redaccion(args.dataset)
+        elif tipo_corpus(args.dataset)==TIPO_EXPORTACION_COLAB:
+            # 113:RF-55: en Colab, sus huellas y su anonimato; la custodia se queda en el equipo (RF-56).
+            auditoria=auditar_exportacion_colab(args.dataset)
         else:
             # 047:RF-69: el corpus v7 de órdenes se audita con su validador.
             from convertersmartgrid.aplicacion.asistente.corpus_contrato_llm import auditar_v7,es_v7
@@ -86,7 +104,7 @@ def main(argv=None):
                 raise ValueError('modelo o revision distintos de la base NF4 fijada')
             if args.epocas not in (1,2) or args.semilla<0:raise ValueError('presupuesto de una o dos epocas y semilla no negativa')
             decision_ajuste=None
-            if tipo_corpus(args.dataset)!=TIPO_CORPUS:
+            if tipo_corpus(args.dataset) not in redaccion:
                 if args.decision is not None:
                     decision_ajuste=json.loads(args.decision.read_text(encoding='utf-8'))
                 d=(decision_ajuste or {}).get('decision')
@@ -126,6 +144,10 @@ def _evaluar(args,auditoria,turno_gpu):
         raise ValueError('el adaptador no es la carpeta adaptador de un checkpoint')
     catalogo=json.loads(args.catalogo.read_text(encoding='utf-8')) if args.catalogo else None
     catalogo=catalogo_sellado(args.dataset,catalogo)
+    # 113:RF-56: el candidato vale si se entrenó con este sellado o con la exportación para Colab que sale de él.
+    from convertersmartgrid.aplicacion.asistente.corpus_redaccion import huella_exportacion_colab
+    exportacion=huella_exportacion_colab(args.dataset)
+    sellado_hash=json.loads((args.dataset/'dataset_manifest.json').read_text(encoding='utf-8'))['dataset_hash']
     def leer(ruta):
         return json.loads(ruta.read_text(encoding='utf-8')) if ruta else None
     interprete=(puerta_interprete(leer(args.informe_ordenes),leer(args.informe_ordenes_en_uso))
@@ -135,7 +157,7 @@ def _evaluar(args,auditoria,turno_gpu):
         if args.adaptador is not None:
             medida=llm_destilacion.medir_redaccion(args.dataset,args.adaptador,
                 lectores={TIPO_CORPUS:leer_particion_redaccion},partes=PARTES_EVALUACION,
-                generar=not args.modelo_ollama,semilla=args.semilla,
+                generar=not args.modelo_ollama,semilla=args.semilla,entrenado_con=(sellado_hash,exportacion),
                 # 072:RF-59: la misma penalización de repeticiones que lleva el modelo publicado.
                 muestreo={'temperature':DECODIFICACION['temperature'],'top_p':DECODIFICACION['top_p'],
                           'repetition_penalty':DECODIFICACION['repeat_penalty'],
@@ -163,8 +185,23 @@ def _evaluar(args,auditoria,turno_gpu):
     resultado.update(auditoria=auditoria,ollama=ollama,
                      medida={k:medida.get(k) for k in ('adaptador','checkpoint','base','device')} if medida else None,
                      redactado_por='ollama' if ollama else ('adaptador' if medida else None),
-                     catalogo={'nombres':sum(len(v) for v in catalogo.values())},semilla=args.semilla)
+                     catalogo={'nombres':sum(len(v) for v in catalogo.values())},semilla=args.semilla,
+                     exportacion_colab=exportacion,
+                     entrenado_con={sellado_hash:'sellado',exportacion:'exportacion_colab'}.get(
+                         (medida.get('checkpoint') or {}).get('dataset_hash')) if medida else None)
     return resultado
+
+
+def _preparar_colab(args):
+    """113:RF-53: la exportación para Colab; 0 si queda, 2 con el error."""
+    from convertersmartgrid.aplicacion.asistente.corpus_redaccion import exportar_para_colab
+    try:
+        m=exportar_para_colab(args.dataset,args.destino)
+    except (OSError,ValueError) as exc:
+        print(json.dumps({'error':str(exc)},ensure_ascii=False));return 2
+    print(json.dumps({'para_colab':args.destino.name,'dataset_hash':m['dataset_hash'],
+                      'por_particion':m['por_particion'],'sellado':m['sellado']['dataset_hash']},ensure_ascii=False))
+    return 0
 
 
 if __name__=='__main__':raise SystemExit(main())

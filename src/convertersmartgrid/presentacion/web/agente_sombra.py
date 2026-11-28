@@ -76,7 +76,7 @@ def red_del_proyecto(project: str, caso: str, feeders: list[str]) -> dict[str, A
     return subred(grafo, {n for z in elegidas for n in zonas[z]})
 
 
-def _parametros(grafo: dict[str, Any], banco_kvar: float | None):
+def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None):
     """Los límites del perfil (los mismos de los estudios) y el banco del perfil por tensión, o el que pide el operador."""
     from collections import Counter
 
@@ -133,7 +133,7 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
     if caso not in CASOS:
         raise UserError(f'El caso es «sin_proyecto» o «con_proyecto», no «{caso}».')
     grafo = red_del_proyecto(project, caso, feeders)
-    p = _parametros(grafo, banco_kvar)
+    p = parametros_de_red(grafo, banco_kvar)
     politica, entrenada = _politica(EntornoAgente(grafo, p), ctx)
     ctx.progress(1, 1, 'Proponiendo en sombra')
     contexto = {'espacio': ws.id, 'proyecto': project, 'caso': caso, 'feeders': list(feeders)}

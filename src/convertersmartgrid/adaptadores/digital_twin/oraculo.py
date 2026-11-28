@@ -1587,17 +1587,12 @@ def reproducir(bufer: BuferEpisodios, version: str, log: Callable[[str], None] =
             'mismo_commit': man.get('commit') == _commit(), 'misma_gpu': man.get('dispositivo') == gpu}
 
 
-def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: Entrenamiento | None = None,
-             puertas: Puertas | None = None, dorados: Sequence[str] = (),
-             log: Callable[[str], None] = lambda _m: None, sistema: str | None = None,
-             reabrir: Callable[[Path], dict[str, Any]] | None = None, registro=None,
-             publicar_individual: bool = True, retirar_peor_que_fisica: bool = False) -> dict[str, Any]:
-    """Entrena un candidato con una consulta fija del búfer, lo evalúa por particiones de
-    familia y lo promueve si supera las puertas sin empeorar los dorados (RF-12, RF-13,
-    RF-16, RF-17, RF-42). Si ya hay modelo, parte de sus pesos y repite el histórico entero
-    (RF-17, RF-43): ajuste fino, no desde cero."""
-    consulta = consulta or Consulta()
-    puertas = puertas or Puertas()
+def _preparar_ajuste(bufer: BuferEpisodios, consulta: Consulta, cfg: Entrenamiento | None, puertas: Puertas,
+                     sistema: str | None, log: Callable[[str], None]) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Muestras, auditoría y particiones de custodia: lo común a entrenar aquí y a preparar o examinar lo de Colab.
+
+    Devuelve ``(bloqueo, contexto)``: con un bloqueo, el resultado que ``entrenar`` devolvía antes sin ajustar nada.
+    """
     excluidos: dict[str, int] = {}
     muestras, ids = _muestras(bufer, consulta, excluidos)
     for motivo, cuantos in sorted(excluidos.items()):
@@ -1609,7 +1604,7 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
     if not muestras:
         detalle = ''.join(f'; {cuantos} con {motivo}' for motivo, cuantos in sorted(excluidos.items()))
         return {'entrenado': False, 'motivo': f'no hay episodios con grafo y tensiones{detalle}',
-                'excluidos': excluidos}
+                'excluidos': excluidos}, {}
     # 027:RF-29, RF-30: el dataset se audita antes; con valores no finitos no se entrena.
     from .auditoria import auditar_muestras
 
@@ -1620,7 +1615,7 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
     if not auditoria['apto']:
         return {'entrenado': False, 'auditoria': auditoria,
                 'motivo': 'dataset con valores no finitos: ' + ', '.join(
-                    f"{x['episodio']} ({x['campo']})" for x in auditoria['no_finitos'][:10])}
+                    f"{x['episodio']} ({x['campo']})" for x in auditoria['no_finitos'][:10])}, {}
     grupos = separar_calibracion(_grupos(muestras, ids, sistema))
     fallos = fallos_de_particion(grupos)
     for parte in ('entrenamiento', 'validacion', 'calibracion'):
@@ -1643,18 +1638,35 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
     if fallos:
         return {'entrenado': False, 'promovido': False, 'status': 'BLOQUEADO_POR_DATOS',
                 'fallos': fallos, 'motivo': '; '.join(fallos),
-                'particiones': {k: len(v) for k, v in grupos.items()}}
-    particiones_ids = {k: [identidades[id(m)] for m in ms] for k, ms in grupos.items()}
-    particiones_familias = {k: sorted({red_de(m) + ':' + (m.familia or '') for m in ms})
-                           for k, ms in grupos.items()}
+                'particiones': {k: len(v) for k, v in grupos.items()}}, {}
+    return None, {'consulta': consulta, 'excluidos': excluidos, 'muestras': muestras, 'ids': ids, 'grupos': grupos,
+                  **_ids_de_particiones(grupos, identidades)}
+
+
+def _ids_de_particiones(grupos: Mapping[str, Sequence[Muestra]], identidades: Mapping[int, str]) -> dict[str, Any]:
+    return {'identidades': identidades,
+            'particiones_ids': {k: [identidades[id(m)] for m in ms] for k, ms in grupos.items()},
+            'particiones_familias': {k: sorted({red_de(m) + ':' + (m.familia or '') for m in ms})
+                                     for k, ms in grupos.items()}}
+
+
+def _configurar(bufer: BuferEpisodios, cfg: Entrenamiento | None, puertas: Puertas, prep: Mapping[str, Any],
+                sistema: str | None, log: Callable[[str], None], *, elegir: bool = True) -> dict[str, Any]:
+    """El modelo en uso, la configuración del candidato y si hereda sus pesos (RF-17, RF-43).
+
+    Con ``elegir=False`` la configuración es la del candidato tal cual: un candidato ya ajustado (el de Colab, 113:RF-61)
+    no cambia de física ni de modelo de carga al examinarlo.
+    """
+    grupos = prep['grupos']
     actual = cargar(bufer)
-    # Sin configuración, la del modelo en uso; sus pesos solo valen con la misma arquitectura.
-    cfg = cfg or (actual.cfg if actual else Entrenamiento())
-    # Un modelo en uso sobre el barrido radial no fija la física del candidato: la mallada lo sustituye.
-    # 045:RF-15, RF-16: la selección por validación y la predicción respetan el mismo tope de residuo que la puerta.
-    cfg = Entrenamiento(**{**cfg.__dict__, 'fisica': 'mallado', 'residuo_tope': puertas.residuo_max})
-    cfg = Entrenamiento(**{**cfg.__dict__,
-                           'exponente_carga': elegir_exponente(grupos['entrenamiento'], fisica=cfg.fisica)})
+    if elegir:
+        # Sin configuración, la del modelo en uso; sus pesos solo valen con la misma arquitectura.
+        cfg = cfg or (actual.cfg if actual else Entrenamiento())
+        # Un modelo en uso sobre el barrido radial no fija la física del candidato: la mallada lo sustituye.
+        # 045:RF-15, RF-16: la selección por validación y la predicción respetan el mismo tope de residuo que la puerta.
+        cfg = Entrenamiento(**{**cfg.__dict__, 'fisica': 'mallado', 'residuo_tope': puertas.residuo_max})
+        cfg = Entrenamiento(**{**cfg.__dict__,
+                               'exponente_carga': elegir_exponente(grupos['entrenamiento'], fisica=cfg.fisica)})
     log(f'Gemelo: física {cfg.fisica}, modelo de carga S0·|V|^{cfg.exponente_carga:g}')
     politica = politica_pinn(puertas, cfg, sistema)                      # 044:RF-3: sellada antes de ajustar.
     compatible = actual is not None and (actual.cfg.ocultas, actual.cfg.pasos, actual.cfg.fisica, actual.cfg.arquitectura) == \
@@ -1665,11 +1677,16 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
         # También conserva el linaje acumulado: no basta mirar la última época.
         previas = anterior.get('ajuste_acumulado_ids')
         previas_familias = anterior.get('ajuste_acumulado_familias')
-    independiente = (herencia_independiente(previas, particiones_ids)
-                     and herencia_independiente(previas_familias, particiones_familias))
+    independiente = (herencia_independiente(previas, prep['particiones_ids'])
+                     and herencia_independiente(previas_familias, prep['particiones_familias']))
     compatible = compatible and independiente
     if actual is not None and not compatible:
         log('Gemelo: ajuste desde cero; arquitectura o genealogía no acreditan herencia independiente')
+    return {'actual': actual, 'cfg': cfg, 'politica': politica, 'compatible': compatible,
+            'independiente': independiente, 'previas': previas, 'previas_familias': previas_familias}
+
+
+def _dominio(grupos: Mapping[str, Sequence[Muestra]]) -> dict[str, Any]:
     x_all = np.concatenate([m.x for m in grupos['entrenamiento']])
     dominio = {'x_min': x_all.min(axis=0).tolist(), 'x_max': x_all.max(axis=0).tolist(),
                'nodos': [min(len(m.ids) for m in grupos['entrenamiento']),
@@ -1677,9 +1694,15 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
                # 071:RF-1: la de prueba cuenta porque en ella se demuestra el error que abre la puerta.
                'redes': sorted({red_de(m) for ms in grupos.values() for m in ms})}
     dominio['version_grafo'] = VERSION_GRAFO                              # 045:RF-2
+    return dominio
+
+
+def _ajustar_miembros(grupos: Mapping[str, Sequence[Muestra]], cfg: Entrenamiento, actual: OraculoPINN | None,
+                      compatible: bool, log: Callable[[str], None]) -> tuple[list[dict], list[list], list[list]]:
+    """Los ``MIEMBROS`` del conjunto, cada uno con su semilla y su parada temprana en validación (027:RF-5)."""
     estados, curvas, terminos = [], [], []
     for k in range(MIEMBROS):
-        inicial = actual.estados[k] if compatible and k < len(actual.estados) else None
+        inicial = actual.estados[k] if compatible and actual is not None and k < len(actual.estados) else None
         log(f'Gemelo: entrenando el miembro {k + 1} de {MIEMBROS} en {dispositivo()}…')
         curvas.append([])
         terminos.append([])
@@ -1687,7 +1710,48 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
                                         Entrenamiento(**{**cfg.__dict__, 'semilla': cfg.semilla + k}),
                                         inicial, log, validacion=grupos['validacion'],
                                         historial=curvas[-1], terminos=terminos[-1]))
-    candidato = OraculoPINN(estados, cfg, dominio)
+    return estados, curvas, terminos
+
+
+def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: Entrenamiento | None = None,
+             puertas: Puertas | None = None, dorados: Sequence[str] = (),
+             log: Callable[[str], None] = lambda _m: None, sistema: str | None = None,
+             reabrir: Callable[[Path], dict[str, Any]] | None = None, registro=None,
+             publicar_individual: bool = True, retirar_peor_que_fisica: bool = False) -> dict[str, Any]:
+    """Entrena un candidato con una consulta fija del búfer, lo evalúa por particiones de
+    familia y lo promueve si supera las puertas sin empeorar los dorados (RF-12, RF-13,
+    RF-16, RF-17, RF-42). Si ya hay modelo, parte de sus pesos y repite el histórico entero
+    (RF-17, RF-43): ajuste fino, no desde cero."""
+    consulta = consulta or Consulta()
+    puertas = puertas or Puertas()
+    bloqueo, prep = _preparar_ajuste(bufer, consulta, cfg, puertas, sistema, log)
+    if bloqueo is not None:
+        return bloqueo
+    conf = _configurar(bufer, cfg, puertas, prep, sistema, log)
+    estados, curvas, terminos = _ajustar_miembros(prep['grupos'], conf['cfg'], conf['actual'], conf['compatible'], log)
+    candidato = OraculoPINN(estados, conf['cfg'], _dominio(prep['grupos']))
+    return examinar_candidato(bufer, candidato, prep, conf, curvas=curvas, terminos=terminos, puertas=puertas,
+                              dorados=dorados, sistema=sistema, reabrir=reabrir, registro=registro,
+                              publicar_individual=publicar_individual,
+                              retirar_peor_que_fisica=retirar_peor_que_fisica, log=log)
+
+
+def examinar_candidato(bufer: BuferEpisodios, candidato: OraculoPINN, prep: Mapping[str, Any], conf: Mapping[str, Any], *,
+                       curvas: Sequence[Sequence], terminos: Sequence[Sequence], puertas: Puertas,
+                       dorados: Sequence[str] = (), sistema: str | None = None,
+                       reabrir: Callable[[Path], dict[str, Any]] | None = None, registro=None,
+                       publicar_individual: bool = True, retirar_peor_que_fisica: bool = False,
+                       log: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
+    """045:RF-19: las puertas de promoción de un candidato ya ajustado, aquí o en Colab (113:RF-61).
+
+    Calibra el intervalo conforme con la calibración, mide la prueba frente a la física y al modelo en uso, por familia
+    (044:RF-5), lo guarda con su manifiesto, lo reabre en otro proceso y decide la promoción en el registro común. Es lo
+    que ``entrenar`` hacía tras ajustar los miembros, sacado a una función para que lo traído de Colab pase por lo mismo.
+    """
+    consulta, excluidos, muestras, ids, grupos = (prep[k] for k in ('consulta', 'excluidos', 'muestras', 'ids', 'grupos'))
+    particiones_ids, particiones_familias = prep['particiones_ids'], prep['particiones_familias']
+    cfg, actual, compatible, politica = conf['cfg'], conf['actual'], conf['compatible'], conf['politica']
+    previas, previas_familias = conf['previas'], conf['previas_familias']
     # 060:RF-2: calibración apartada también de la selección por parada temprana.
     calibracion = grupos['calibracion']
     candidato.cuantil = calibrar_conforme(candidato, calibracion)
@@ -1708,7 +1772,7 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
                                     for k in ('entrenamiento', 'validacion')},
             'ajuste_acumulado_familias': {k: sorted(set(particiones_familias[k]) |
                 (set(previas_familias[k]) if compatible else set())) for k in ('entrenamiento', 'validacion')},
-            'herencia': {'usada': compatible, 'independencia_acreditada': independiente},
+            'herencia': {'usada': compatible, 'independencia_acreditada': conf['independiente']},
             'residuo_medio': float(np.mean(residuos)), 'mae_dorados': error_dorados,
             'particiones': {k: len(v) for k, v in grupos.items()},
             # 027:RF-5: la mejor época de cada miembro y su curva de validación.
@@ -1716,6 +1780,8 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
                             'epocas': c[-1][0] + 1 if c else None, 'curva': c} for c in curvas],
             'manifiesto': man,
             'conforme': informe_conforme(candidato, calibracion, evaluacion)}
+    if prep.get('origen'):
+        meta['origen'] = prep['origen']                                   # 113:RF-61: de dónde vino el ajuste
     candidato.cobertura_justificada = meta['conforme']['publicable']
     fallos = fallos_de_particion(grupos)                                 # 027:RF-3
     if error is None or error > puertas.mae_v_max:
@@ -1747,8 +1813,8 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
     # 043:RF-5: lo que se comprueba al reabrir; ``guardar`` ya dejó los pesos.
     if evaluacion:
         sonda = _grafo_de_muestra(evaluacion[0])
-        (carpeta / 'readback.json').write_text(json.dumps(
-            {'grafo': sonda, 'v': candidato.predecir(sonda)['v'].tolist()}, ensure_ascii=False, default=float), encoding='utf-8')
+        publicar_duradero(carpeta / 'readback.json', json.dumps(   # 001:RF-5
+            {'grafo': sonda, 'v': candidato.predecir(sonda)['v'].tolist()}, ensure_ascii=False, default=float))
     decidido = _decidir_promocion(bufer, carpeta, {**meta, 'cfg': cfg.__dict__}, fallos,
                                   f'mae {error:.4g}' if error is not None else '', reabrir=reabrir,
                                   registro=registro, publicar_individual=publicar_individual)
@@ -1764,6 +1830,165 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
             'modelo_registro': 'pinn', 'fallos': fallos, 'mae_fisica': error_fisica, 'mae_en_uso': error_actual,
             'evaluacion': meta['evaluacion'], 'conforme': meta['conforme'],
             **{k: meta[k] for k in ('mae_v', 'residuo_medio', 'particiones')}}
+
+
+# ------------------------------------------------------------------ Colab (113:RF-59 a RF-61)
+#: Las particiones que salen a Colab, cada una en su JSONL; la prueba nunca (113:RF-6, RF-59).
+PARTICIONES_COLAB = ('entrenamiento', 'validacion', 'calibracion')
+SCHEMA_COLAB = 'csg-pinn-colab-v1'
+
+
+def preparar_colab(bufer: BuferEpisodios, destino: Path | str, *, seudonimo: Callable[[Any], Any],
+                   consulta: Consulta | None = None, cfg: Entrenamiento | None = None, puertas: Puertas | None = None,
+                   log: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
+    """113:RF-59: los episodios de entrenamiento, validación y calibración del reparto de siempre, para Colab.
+
+    Cada episodio va con su grafo y sus tensiones pasados por ``seudonimo`` (las rutas de objeto de DIgSILENT por el
+    seudónimo estable de 113:RF-23, con la sal que no sale) y con su familia cambiada por un seudónimo; la prueba, el
+    proyecto y el reparto completo se quedan aquí. Su configuración es la que tomaría el entrenamiento local, sin
+    heredar pesos: Colab ajusta desde cero. No usa la GPU.
+    """
+    destino = Path(destino)
+    if destino.exists() and any(destino.iterdir()):
+        raise ValueError(f'{destino}: la carpeta para Colab debe estar vacía')
+    puertas = puertas or Puertas()
+    bloqueo, prep = _preparar_ajuste(bufer, consulta or Consulta(), cfg, puertas, None, log)
+    if bloqueo is not None:
+        return {'preparado': False, **bloqueo}
+    grupos, identidades = prep['grupos'], prep['identidades']
+    # La configuración sin la herencia: la del modelo en uso o la de siempre, con la física y el tope de las puertas.
+    actual = cargar(bufer)
+    base = cfg or (actual.cfg if actual else Entrenamiento())
+    base = Entrenamiento(**{**base.__dict__, 'fisica': 'mallado', 'residuo_tope': puertas.residuo_max})
+    destino.mkdir(parents=True, exist_ok=True)
+    filas = {}
+    for parte in PARTICIONES_COLAB:
+        n = 0
+        with (destino / f'{parte}.jsonl').open('w', encoding='utf-8', newline='\n') as f:
+            for m in grupos[parte]:
+                e = bufer.leer(identidades[id(m)])        # uno a uno: un búfer grande no cabe entero
+                fila = seudonimo({'grafo': e.topologia['grafo'], 'tensiones': e.flujo['tensiones']['valores']})
+                fila.update(id=e.episode_id, familia=seudonimo_familia(m.familia, seudonimo))
+                f.write(json.dumps(fila, ensure_ascii=False, sort_keys=True, default=float) + '\n')
+                n += 1
+        filas[parte] = n
+    publicar_duradero(destino / 'cfg.json', json.dumps(base.__dict__, ensure_ascii=False, sort_keys=True))
+    resumen = {'schema': SCHEMA_COLAB, 'preparado': True, 'filas': filas,
+               'prueba_en_el_equipo': len(grupos['prueba']), 'particiones_ids': prep['particiones_ids']}
+    log(f"Gemelo: para Colab {filas['entrenamiento']}/{filas['validacion']}/{filas['calibracion']} episodios "
+        f"(entrenamiento/validación/calibración); {len(grupos['prueba'])} de prueba se quedan aquí.")
+    return resumen
+
+
+def seudonimo_familia(familia_: str, seudonimo: Callable[[Any], Any]) -> str:
+    """La familia con un seudónimo estable: agrupa igual sin decir de qué proyecto y alimentadores sale (113:RF-59)."""
+    clave = seudonimo({'f': f'IntFamilia:{familia_ or "-"}'})['f']
+    return clave.split(':', 1)[1]
+
+
+def leer_paquete_colab(datos: Path | str) -> tuple[dict[str, list[Muestra]], dict[str, list[str]], Entrenamiento]:
+    """113:RF-60: las particiones del paquete y su configuración; un paquete con prueba se rechaza antes de entrenar."""
+    datos = Path(datos)
+    sobrantes = sorted(p.name for p in datos.glob('*.jsonl') if p.stem not in PARTICIONES_COLAB)
+    if sobrantes:
+        raise ValueError(f'el paquete trae particiones que no salen del equipo: {", ".join(sobrantes)}')
+    grupos: dict[str, list[Muestra]] = {}
+    ids: dict[str, list[str]] = {}
+    for parte in PARTICIONES_COLAB:
+        grupos[parte], ids[parte] = [], []
+        with (datos / f'{parte}.jsonl').open(encoding='utf-8') as f:
+            for linea in f:
+                if linea.strip():
+                    fila = json.loads(linea)
+                    grupos[parte].append(muestra(fila['grafo'], fila['tensiones'], fila.get('familia') or ''))
+                    ids[parte].append(fila['id'])
+        if not grupos[parte]:
+            raise ValueError(f'el paquete no trae episodios de {parte}')
+    cfg = Entrenamiento(**json.loads((datos / 'cfg.json').read_text(encoding='utf-8')))
+    return grupos, ids, cfg
+
+
+def entrenar_colab(datos: Path | str, salida: Path | str, *, semilla: int | None = None, epocas: int | None = None,
+                   log: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
+    """113:RF-60: ajusta los miembros en Colab con el código de siempre y deja el candidato en ``salida``.
+
+    Sin prueba, sin registro y sin promover nada: la puerta es la local (``examinar_colab``). El modelo de carga se elige
+    con el entrenamiento, como aquí; la calibración conforme se mide para el informe y la vuelve a hacer la puerta.
+    """
+    torch = _torch()
+    grupos, ids, cfg = leer_paquete_colab(datos)
+    cambios = {k: v for k, v in (('semilla', semilla), ('epocas', epocas)) if v is not None}
+    cfg = Entrenamiento(**{**cfg.__dict__, **cambios})
+    cfg = Entrenamiento(**{**cfg.__dict__,
+                           'exponente_carga': elegir_exponente(grupos['entrenamiento'], fisica=cfg.fisica)})
+    log(f'Gemelo (Colab): física {cfg.fisica}, modelo de carga S0·|V|^{cfg.exponente_carga:g}')
+    estados, curvas, terminos = _ajustar_miembros(grupos, cfg, None, False, log)
+    candidato = OraculoPINN(estados, cfg, _dominio(grupos))
+    cuantil = calibrar_conforme(candidato, grupos['calibracion'])
+    salida = Path(salida)
+    salida.mkdir(parents=True, exist_ok=True)
+    for i, s in enumerate(estados):
+        torch.save(s, salida / f'miembro_{i}.pt')
+    meta = {'schema': SCHEMA_COLAB, 'origen': 'colab', 'cfg': cfg.__dict__, 'miembros': len(estados),
+            'particiones_ids': ids, 'particiones': {k: len(v) for k, v in ids.items()},
+            'validacion': [{'mejor_epoca': min(c, key=lambda x: x[1])[0] if c else None,
+                            'epocas': c[-1][0] + 1 if c else None, 'curva': c} for c in curvas],
+            'terminos_por_epoca': terminos, 'cuantil_colab': cuantil,
+            'dispositivo': torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+            'torch': torch.__version__}
+    publicar_duradero(salida / 'modelo.json', json.dumps(meta, ensure_ascii=False, indent=2, default=float))
+    log(f"Gemelo (Colab): candidato con {len(estados)} miembros en {salida}; la puerta es la del equipo.")
+    return {k: meta[k] for k in ('origen', 'particiones', 'cuantil_colab', 'dispositivo', 'validacion')}
+
+
+def examinar_colab(bufer: BuferEpisodios, carpeta: Path | str, *, puertas: Puertas | None = None,
+                   dorados: Sequence[str] = (), log: Callable[[str], None] = lambda _m: None,
+                   reabrir: Callable[[Path], dict[str, Any]] | None = None, registro=None,
+                   publicar_individual: bool = True) -> dict[str, Any]:
+    """113:RF-61: la puerta local de una PINN ajustada en Colab, con la prueba del búfer de aquí y sus nombres reales.
+
+    Cada episodio que vio Colab tiene que seguir aquí en la misma partición; el búfer puede haber crecido (los
+    episodios nuevos de prueba también miden). Luego, las mismas puertas que un candidato de aquí (045:RF-19).
+    """
+    torch = _torch()
+    carpeta = Path(carpeta)
+    meta = json.loads((carpeta / 'modelo.json').read_text(encoding='utf-8'))
+    if meta.get('schema') != SCHEMA_COLAB:
+        raise ValueError(f'{carpeta}: no es una PINN ajustada en Colab ({meta.get("schema")})')
+    puertas = puertas or Puertas()
+    bloqueo, prep = _preparar_ajuste(bufer, Consulta(), None, puertas, None, log)
+    if bloqueo is not None:
+        return bloqueo
+    vistos = meta['particiones_ids']
+    local = {k: set(v) for k, v in prep['particiones_ids'].items()}
+    fallos = []
+    for parte in PARTICIONES_COLAB:
+        if parte not in vistos:
+            fallos.append(f'el candidato no dice qué episodios de {parte} vio')
+            continue
+        fuera = [i for i in vistos[parte] if i not in local.get(parte, set())]
+        en_prueba = [i for i in fuera if i in local['prueba']]
+        if en_prueba:
+            fallos.append(f'{_cuenta(len(en_prueba), "episodio", "episodios")} de {parte} de Colab son aquí de prueba')
+        if len(fuera) > len(en_prueba):
+            fallos.append(f'{_cuenta(len(fuera) - len(en_prueba), "episodio", "episodios")} de {parte} de Colab no '
+                          f'están aquí en {parte}')
+    if fallos:
+        log('Gemelo: candidato de Colab rechazado: ' + '; '.join(fallos))
+        return {'entrenado': False, 'promovido': False, 'status': 'RECHAZADO', 'fallos': fallos,
+                'motivo': '; '.join(fallos)}
+    # Las particiones con que se ajustó, y la prueba entera de aquí; los nombres son los reales.
+    por_id = {i: m for m, i in zip(prep['muestras'], prep['ids'], strict=True)}
+    grupos = {parte: [por_id[i] for i in vistos[parte]] for parte in PARTICIONES_COLAB}
+    grupos['prueba'] = list(prep['grupos']['prueba'])
+    prep = {**prep, 'grupos': grupos, **_ids_de_particiones(grupos, prep['identidades']), 'origen': 'colab'}
+    cfg = Entrenamiento(**meta['cfg'])
+    conf = {**_configurar(bufer, cfg, puertas, prep, None, log, elegir=False), 'compatible': False}
+    estados = [torch.load(carpeta / f'miembro_{i}.pt', weights_only=True) for i in range(int(meta['miembros']))]
+    candidato = OraculoPINN(estados, cfg, _dominio(grupos))
+    return examinar_candidato(bufer, candidato, prep, conf, curvas=[v['curva'] for v in meta.get('validacion') or []],
+                              terminos=meta.get('terminos_por_epoca') or [], puertas=puertas, dorados=dorados,
+                              reabrir=reabrir, registro=registro, publicar_individual=publicar_individual, log=log)
 
 
 def evaluar(bufer: BuferEpisodios, consulta: Consulta | None = None) -> dict[str, Any]:

@@ -65,3 +65,14 @@ test('113:RF-30, RF-31: la previa y el resultado, en una línea y en español', 
     'Paquete p en Drive, 2 ficheros; x. Súbela.');
   assert.equal(tituloTrabajo('Pronóstico de demanda'), 'Colab · Pronóstico de demanda');
 });
+
+test('113:RF-58, RF-62, RF-63: el panel no nombra ninguna familia: MASAC y la PINN salen solas de las filas del servidor', () => {
+  const panel = fuente('features/asistente/EntrenarEnColab.tsx');
+  const textos = fuente('features/asistente/textosColab.ts');
+  for (const familia of ['madrl_obras', 'masac_obras', 'pinn_gemelo', 'interprete_ordenes', 'pronostico_demanda']) {
+    assert.doesNotMatch(panel + textos, new RegExp(familia), `sin la familia ${familia} escrita en la web`);
+  }
+  // El desplegable de proyecto lo decide la fila (MADRL y MASAC lo traen; la PINN no).
+  assert.match(panel, /fila\.proyectos !== null && fila\.proyectos\.length > 0/);
+  assert.match(panel, /const elegido = fila\.proyectos === null \? null : proyecto;/);
+});

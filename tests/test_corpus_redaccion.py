@@ -361,3 +361,181 @@ def test_reparto_por_tamano_no_deja_el_documento_mayor_fuera_del_entrenamiento()
     assert all(por.get(p, 0) > 0 for p in ('seleccion', 'calibracion', 'prueba'))
     assert repartir(dict(reversed(list(tamanos.items())))) == parte, 'el reparto depende del orden de llegada'
     assert set(repartir({'a': 3, 'b': 2, 'c': 1}).values()) == {'entrenamiento'}
+
+
+# --- 072:RF-69 a RF-72: el corpus sellado sin rutas del equipo --------------------------------------------------------
+
+#: El nombre de la carpeta de origen hace de nombre de la empresa de referencia (072:RF-20: un caso de prueba).
+ORIGEN_FICTICIO = 'EMPRESA_FICTICIA_ORIGEN'
+
+
+def _formas(ruta: Path) -> list[str]:
+    """Cómo puede aparecer una ruta en un fichero: tal cual, con barras normales o escapada en JSON."""
+    texto = str(ruta.resolve())
+    return [texto, texto.replace(os.sep, '/'), json.dumps(texto, ensure_ascii=False)[1:-1]]
+
+
+def _sellado_sin_rutas(tmp_path):
+    carpeta, _frags = _corpus_sellable(tmp_path)
+    origen = carpeta.rename(tmp_path / ORIGEN_FICTICIO)
+    destino = tmp_path / 'sellado'
+    cr.sellar_corpus_redaccion(origen, destino, catalogo=CATALOGO)
+    return origen, destino
+
+
+def test_072_rf69_el_sellado_no_lleva_rutas_del_equipo(tmp_path):
+    """072:RF-69, RF-70 — la procedencia va por nombre, sha256 y bytes; la ruta local, solo en su fichero aparte."""
+    origen, destino = _sellado_sin_rutas(tmp_path)
+    local = destino / '.procedencia_local.json'
+    for f in sorted(p for p in destino.rglob('*') if p.is_file() and p != local):
+        texto = f.read_text(encoding='utf-8')
+        for prohibido in (*_formas(tmp_path), ORIGEN_FICTICIO):
+            assert prohibido not in texto, f'{f.name} lleva {prohibido}'
+    assert local.is_file(), 'la ruta local de los fragmentos no queda aparte del sellado'
+    meta = json.loads((destino / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    assert set(meta['fuente_fragmentos']) == {'localizador', 'sha256', 'bytes'}
+    assert meta['fuente_fragmentos']['localizador'] == 'fragments.jsonl'
+    assert {p: a['ruta'] for p, a in meta['archivos_particion'].items()} == {
+        p: p + '.jsonl' for p in meta['archivos_particion']}
+    filas = json.loads((destino / 'corpus_auditoria.json').read_text(encoding='utf-8'))
+    assert all(set(f) == {'localizador', 'sha256', 'bytes'} for r in filas for f in r['fuentes'])
+    procedencia = json.loads(local.read_text(encoding='utf-8'))
+    assert procedencia['fuente_fragmentos']['ruta'] == str((origen / 'fragments.jsonl').resolve())
+    # El sellado sigue íntegro y entrenable: auditoría, partición y catálogo, con la custodia por el fichero aparte.
+    assert cr.auditar_corpus_redaccion(destino)['ok'] is True
+    registros, _meta = cr.leer_particion_redaccion(destino, 'entrenamiento')
+    assert registros and cr.catalogo_sellado(destino, CATALOGO)
+
+
+def test_072_rf70_rf71_la_custodia_se_comprueba_con_la_procedencia_local(tmp_path):
+    """072:RF-70, RF-71 — fragmentos cambiados, procedencia ausente o de otro fichero: el sellado no es íntegro."""
+    origen, destino = _sellado_sin_rutas(tmp_path)
+    fragmentos = origen / 'fragments.jsonl'
+    original = fragmentos.read_bytes()
+    fragmentos.write_bytes(original + b'\n')
+    with pytest.raises(ValueError, match='huella'):
+        cr.auditar_corpus_redaccion(destino)
+    fragmentos.write_bytes(original)
+    local = destino / '.procedencia_local.json'
+    assert local.is_file(), 'la ruta local de los fragmentos no queda aparte del sellado'
+    procedencia = local.read_text(encoding='utf-8')
+    otro = tmp_path / 'otro.jsonl'
+    otro.write_text('{}\n', encoding='utf-8')
+    datos = json.loads(procedencia)
+    datos['fuente_fragmentos'] = {**datos['fuente_fragmentos'], 'ruta': str(otro.resolve()), 'sha256': '0' * 64}
+    local.write_text(json.dumps(datos), encoding='utf-8')
+    with pytest.raises(ValueError, match='no casa'):
+        cr.auditar_corpus_redaccion(destino)
+    local.unlink()
+    with pytest.raises(ValueError, match='procedencia local'):
+        cr.auditar_corpus_redaccion(destino)
+    with pytest.raises(ValueError, match='procedencia local'):
+        cr.catalogo_sellado(destino, CATALOGO)
+    local.write_text(procedencia, encoding='utf-8')
+    assert cr.auditar_corpus_redaccion(destino)['ok'] is True
+
+
+def _al_formato_anterior(destino: Path, fragmentos: Path) -> None:
+    """El sellado como lo dejaba el código antes de 072:RF-69: la ruta absoluta en cada fuente y en el manifiesto."""
+    from convertersmartgrid.aplicacion.asistente.llm_destilacion import custodiar
+    from convertersmartgrid.aplicacion.evaluacion_modelos import huella
+    meta = json.loads((destino / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    fuente = custodiar(fragmentos, localizador='fragments.jsonl')
+    filas = json.loads((destino / 'corpus_auditoria.json').read_text(encoding='utf-8'))
+    for r in filas:
+        r['fuentes'] = [{**f, 'ruta': fuente['ruta']} for f in r['fuentes']]
+        r['record_id'] = huella({k: v for k, v in r.items() if k != 'record_id'})
+    meta.update(dataset_hash=huella(filas), fuente_fragmentos=fuente)
+    for parte in meta['archivos_particion']:
+        p = destino / (parte + '.jsonl')
+        registros = [r for r in filas if r['particion'] == parte]
+        p.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in registros), encoding='utf-8')
+        meta['archivos_particion'][parte] = {**custodiar(p, localizador=parte), 'registros': len(registros)}
+        meta['huellas_particion'][parte] = huella(registros)
+    (destino / 'corpus_auditoria.json').write_text(json.dumps(filas, ensure_ascii=False), encoding='utf-8')
+    (destino / 'dataset_manifest.json').write_text(json.dumps(meta, ensure_ascii=False), encoding='utf-8')
+    (destino / '.procedencia_local.json').unlink(missing_ok=True)
+
+
+def test_072_rf72_un_sellado_anterior_con_rutas_se_sigue_leyendo(tmp_path):
+    """072:RF-72 — el sellado con la ruta en cada fuente se lee y su custodia se comprueba como hasta ahora."""
+    origen, destino = _sellado_sin_rutas(tmp_path)
+    _al_formato_anterior(destino, origen / 'fragments.jsonl')
+    assert cr.auditar_corpus_redaccion(destino)['ok'] is True
+    assert cr.leer_particion_redaccion(destino, 'entrenamiento')[0]
+    assert cr.catalogo_sellado(destino, CATALOGO)
+    (origen / 'fragments.jsonl').write_text('{}\n', encoding='utf-8')
+    with pytest.raises(ValueError):
+        cr.auditar_corpus_redaccion(destino)
+
+
+# --- 072:RF-73 a RF-76: el catálogo de nombres del espacio, desde sus datos -------------------------------------------
+
+#: Un vocabulario del asistente inventado (072:RF-20): sus códigos y tipos no son nombres.
+VOCABULARIO = {'sistema': ['Villa Quimera'], 'set': ['Laguna Azul'], 'proyecto': ['Proyecto Inventado Norte'],
+               'alimentadores': ['QX101', 'QX202'], 'subtipo': ['ampliacion']}
+
+
+def test_072_rf73_rf75_el_catalogo_junta_empresa_vocabulario_clientes_y_lugares():
+    """072:RF-73, RF-75 — cada nombre con su clase; los códigos y los tipos fuera; el resumen sin ningún nombre."""
+    construir = getattr(cr, 'construir_catalogo', None)
+    assert callable(construir), 'no hay generador del catálogo de nombres del espacio'
+    catalogo, resumen = construir(empresa=['Electro Ficticia'], vocabulario=VOCABULARIO,
+                                  clientes=['Compañía Inventada S.A.A.', 'compañía inventada s.a.a.'],
+                                  lugares=['Puerto Imaginario'])
+    assert catalogo['empresa'] == ['Electro Ficticia']
+    assert catalogo['sede'] == ['Villa Quimera', 'Puerto Imaginario']
+    assert catalogo['instalacion'] == ['Laguna Azul']
+    assert catalogo['nombre'] == ['Proyecto Inventado Norte', 'Compañía Inventada S.A.A.']
+    todos = {n for v in catalogo.values() for n in v}
+    assert not todos & {'QX101', 'QX202', 'ampliacion'}, 'un código o un tipo no es un nombre'
+    assert resumen['nombres'] == 6 and resumen['por_clase'] == {'empresa': 1, 'instalacion': 1, 'nombre': 2, 'sede': 2}
+    assert resumen['por_origen'] == {'clientes': 1, 'empresa': 1, 'lugares': 1, 'vocabulario:proyecto': 1,
+                                     'vocabulario:set': 1, 'vocabulario:sistema': 1}
+    texto = json.dumps(resumen, ensure_ascii=False)
+    assert not any(n in texto for n in todos), 'el resumen lleva nombres'
+    assert resumen['huella'] == construir(empresa=['Electro Ficticia'], vocabulario=VOCABULARIO,
+                                          clientes=['Compañía Inventada S.A.A.'],
+                                          lugares=['Puerto Imaginario'])[1]['huella']
+    assert sin_cifras('La SET de la zona de Villa Quimera', catalogo=catalogo) == 'La SET de la zona de ‹sede›'
+
+
+def test_072_rf74_sin_empresa_no_se_supone_ninguna():
+    """072:RF-74 — sin empresa en el perfil ni en la orden, ninguna, y el resumen lo dice."""
+    construir = getattr(cr, 'construir_catalogo', None)
+    assert callable(construir), 'no hay generador del catálogo de nombres del espacio'
+    catalogo, resumen = construir(vocabulario=VOCABULARIO)
+    assert 'empresa' not in catalogo
+    assert any('empresa' in a for a in resumen['avisos'])
+
+
+def test_072_rf76_los_lugares_por_patron_dan_todas_sus_formas():
+    """072:RF-76 — «Villa Quim[eé]ra» da sus dos formas; el punto escapado es un punto y `` ?`` un espacio."""
+    expandir = getattr(cr, 'expandir_patron', None)
+    assert callable(expandir), 'los lugares por patrón no se expanden'
+    assert expandir('Villa Quim[eé]ra') == ['Villa Quimera', 'Villa Quiméra']
+    assert expandir(r'Pto\. Imaginari[oa]') == ['Pto. Imaginario', 'Pto. Imaginaria']
+    catalogo, _ = cr.construir_catalogo(empresa=['Electro Ficticia'], lugares=['Villa Quim[eé]ra'])
+    assert catalogo['sede'] == ['Villa Quimera', 'Villa Quiméra']
+
+
+def test_072_rf73_la_herramienta_construye_el_catalogo_y_su_resumen(tmp_path):
+    """072:RF-73, RF-75 — `--construir-catalogo` deja el catálogo que lee `--sellar` y su resumen sin nombres."""
+    vocabulario = tmp_path / 'vocabulario.json'
+    vocabulario.write_text(json.dumps(VOCABULARIO), encoding='utf-8')
+    lugares = tmp_path / 'lugares.txt'
+    lugares.write_text('Puerto Imagin[aá]rio\n', encoding='utf-8')
+    salida = tmp_path / 'fuera' / 'catalogo.json'
+    r = subprocess.run([sys.executable, str(RAIZ / 'tools' / 'corpus_redaccion_pide.py'), '--construir-catalogo',
+                        str(salida), '--vocabulario', str(vocabulario), '--empresa', 'Electro Ficticia',
+                        '--lugares', str(lugares)], capture_output=True, text=True, encoding='utf-8',
+                       env={**os.environ, 'CSG_PERFIL_EMPRESA': str(tmp_path / 'sin_perfil.json')})
+    assert r.returncode == 0, r.stdout + r.stderr
+    catalogo = json.loads(salida.read_text(encoding='utf-8'))
+    assert catalogo['sede'] == ['Villa Quimera', 'Puerto Imaginario', 'Puerto Imaginário']
+    resumen = json.loads((tmp_path / 'fuera' / 'catalogo.json.resumen.json').read_text(encoding='utf-8'))
+    assert resumen['nombres'] == 6 and 'Villa Quimera' not in json.dumps(resumen, ensure_ascii=False)
+    carpeta, _frags = _corpus_sellable(tmp_path)
+    r = _herramienta(carpeta, '--catalogo', str(salida), '--sellar', str(tmp_path / 'sellado'))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'Villa Quimera' not in (tmp_path / 'sellado' / 'entrenamiento.jsonl').read_text(encoding='utf-8')

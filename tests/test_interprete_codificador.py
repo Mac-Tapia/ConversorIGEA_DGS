@@ -681,7 +681,7 @@ def test_la_razon_social_sin_puntos_no_sale():
 
 
 def test_el_interprete_entrena_en_colab_y_se_examina_aqui(falso, monkeypatch):
-    """113:RF-6 / 113:RF-18 / 113:RF-19 / 113:RF-20 — el ensayo de Colab con el codificador falso, desde la carpeta ``datos`` del
+    """113:RF-6 / 113:RF-18 / 113:RF-19 / 113:RF-20 / 113:RF-50 — el ensayo de Colab con el codificador falso, desde la carpeta ``datos`` del
     paquete: lo que sale no trae prueba, calibración, reservados ni nombres; Colab entrena y elige sin registrar; la
     puerta local calibra, mide y registra con el corpus entero, y rechaza otro corpus."""
     assert callable(getattr(di, 'exportar_para_colab', None)), 'el intérprete no tiene su vía de Colab'
@@ -707,6 +707,13 @@ def test_el_interprete_entrena_en_colab_y_se_examina_aqui(falso, monkeypatch):
     r = di.entrenar_para_colab(datos, falso / 'candidato', cfg=cfg, semillas=(11,), log=lambda *_a, **_k: None)
     assert r['status'] == 'PENDIENTE_PUERTA_LOCAL' and not r['promovido'] and '/' not in r['elegido']['path']
     assert not (falso / 'candidato' / 'alumno').exists() and not list((falso / 'candidato').rglob('model_registry'))
+    # 113:RF-50: lo que predijo cada candidato en la selección, sin texto, para el estudio de la corrida.
+    assert hasattr(di, 'CARPETA_PREDICCIONES'), 'Colab no deja lo que predijo cada candidato (113:RF-50)'
+    predichas = sorted((falso / 'candidato' / di.CARPETA_PREDICCIONES).glob('*.json'))
+    assert [p.stem for p in predichas] == sorted(f"{c['metodo']}-{c['semilla']}" for c in r['seleccion'])
+    filas_p = json.loads(predichas[0].read_text(encoding='utf-8'))
+    assert len(filas_p) == sum(x['particion'] == 'seleccion' for x in salen)
+    assert set(filas_p[0]) == {'id', 'real', 'predicha', 'confianza'}
     er.verificar_paquete(datos.parent)                       # entrenar no tocó el paquete
     otro = _corpus_completo(falso / 'otro')
     ajeno = [x for x in filas if x['tarea'] != 'cargar_fuente' or x['quality'] != 'gold_human']

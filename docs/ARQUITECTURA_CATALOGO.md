@@ -8,12 +8,12 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 481 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 484 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
 | Herramientas y guiones | `tools/` | 135 |
 | Interfaz | `frontend/src/` | 128 |
 | Pruebas de la interfaz | `frontend/test/` | 70 |
-| Pruebas | `tests/` | 696 |
+| Pruebas | `tests/` | 698 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 342 |
 
@@ -23,24 +23,24 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 95 |
-| aprobada | 16 |
-| implementada | 2 |
+| cumplida | 97 |
+| aprobada | 15 |
+| implementada | 1 |
 | retirada | 1 |
 
-114 specs con 4266 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+114 specs con 4310 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
 | adaptadores | Ada | 200 |
-| aplicacion | Apl | 137 |
-| dominio | Dom | 73 |
+| aplicacion | Apl | 138 |
+| dominio | Dom | 75 |
 | presentacion | Pre | 54 |
 | puertos | Pue | 5 |
 
-469 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+472 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -423,7 +423,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/set_nueva.py` | Apl | 042 | SET nueva para las cargas que la red existente no atiende: potencia de diseño a la vida útil con la tasa de la 029 y el factor de seguridad, módulo… |
 | `aplicacion/sitio_set.py` | Apl | 084 | Sitio de una SET nueva: distancia al trazado de los alimentadores y a las calles de un fichero local, punto apartado y «sin verificar en plano» si… |
 | `aplicacion/vias.py` | Apl | 016 | Trazado de una línea nueva por la vía pública con un enrutador OSRM (OpenStreetMap): ruta con sus curvas, largo con los accesos, metros fuera de vía… |
-| `adaptadores/madrl_obras.py` | Ada | 074 | Entorno multiagente de obras, sus controles, su fidelidad contra DIgSILENT y la puerta del aprendizaje. |
+| `adaptadores/madrl_obras.py` | Ada | 074 | Entorno multiagente de obras, sus controles, su fidelidad contra DIgSILENT y la puerta del aprendizaje (ahora en `dominio/puerta_obras.py`). |
 | `adaptadores/madrl_politica.py` | Ada | 074 | Política GATv2 compartida entre agentes, con crítico central y PPO, del piloto MADRL. |
 | `adaptadores/madrl_puerta.py` | Ada | 074 | Puerta del aprendizaje en alimentadores no vistos: separación sellada con huella, decisión «pasa» o «archivar» y la orden de confirmación en un… |
 | `adaptadores/masac_entorno.py` | Ada | 114 | Entorno `ParallelEnv` de obras del agente MASAC: agentes en tres niveles (alimentador, SET y sistema eléctrico), observación parcial, acciones de… |
@@ -589,10 +589,13 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/evaluacion_modelos.py` | Apl | 044 | Política previa y validación de cuatro particiones por grupos. |
 | `aplicacion/experimentos.py` | Apl | 043 | Contexto exacto y contratos inmutables de configuración, con SHA-256 canónico. |
 | `adaptadores/upstream_ia.py` | Ada | 043 | Verifica origen, commit, licencia y árbol limpio de repositorios reutilizados. |
-| `dominio/evaluacion_harness/estadistica.py` | Dom | 044, 069, 047 | Estadística común de la evaluación: Wilson, Holm, McNemar exacto, HAC, Diebold-Mariano con HLN, Wilcoxon con biserial, TOST, Bland-Altman, kappa,… |
+| `dominio/evaluacion_harness/estadistica.py` | Dom | 044, 069, 047, 113 | Estadística común de la evaluación: Wilson, Holm, McNemar exacto, HAC, Diebold-Mariano con HLN, Wilcoxon con biserial, TOST, Bland-Altman, kappa,… |
 | `aplicacion/evaluacion_harness/informe_final.py` | Apl | 044 | Informe único `docs/EVALUACION_FINAL_1.0.json`: rev, árbol limpio, huellas, IC, prueba, Holm y negativos. |
 | `aplicacion/conjuntos_aprendizaje.py` | Apl | 050, 002 | Lectura verificada del conjunto activo para inferencia, separada de la preparación. |
 | `aplicacion/entrenamiento_remoto.py` | Apl | 113 | Paquete de un dataset para Colab (huellas, anonimización por familia, sin crudos ni sellados), perfil de Colab Pro por GPU, verificación y vuelta del… |
+| `aplicacion/informe_colab.py` | Apl | 113 | Estudio completo de cada corrida en Colab, el mismo en el equipo: descriptiva de cada dataset, métricas y tiempos de la 089 con sus intervalos por… |
+| `dominio/metricas_pronostico.py` | Dom | 089, 113 | Las medidas de precisión de un pronóstico (MAE, RMSE, WAPE, sMAPE, sesgo, R², máxima, mejora y banda), mudadas del adaptador de la 089 para que las… |
+| `dominio/puerta_obras.py` | Dom | 074, 113 | La puerta del aprendizaje de obras (100 % en norma y costo no peor que la referencia), mudada de `madrl_obras` para que la aplique también el estudio… |
 | `dominio/contratos_aprendizaje.py` | Dom | 050, 002 | Identidad, procedencia y tipos puros de muestras y familias. |
 | `adaptadores/productores_aprendizaje.py` | Ada | 050, 002 | Composición real y diferida por familia, con lectores/validadores existentes. |
 | `puertos/puertos_muestras.py` | Pue | 050, 002 | Puerto de productores inyectado en la preparación del ciclo. |

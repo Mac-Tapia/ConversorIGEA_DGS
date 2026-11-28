@@ -310,6 +310,29 @@ los dos entregables.
   fragmentos, y repartirá cada tramo entero como un documento más, para que selección, calibración y prueba lleguen
   cerca de su décima parte. Con menos de cuatro documentos no parte nada; con un sellado anterior (RF-62), los
   documentos siguen enteros.
+- RF-69: (implementador, 2026-11-28: el corpus sellado se empaqueta para Colab copiado byte a byte, 113:RF-5, y cada
+  ejemplo llevaba la ruta absoluta de los fragmentos, con el nombre de la empresa de referencia y las carpetas del
+  equipo) EL SISTEMA dará en el corpus de redacción sellado la procedencia de cada ejemplo y la de los fragmentos solo
+  con su nombre de fichero (`localizador`), su `sha256` y sus `bytes`, y cada partición por su nombre de fichero, sin
+  ninguna ruta del equipo.
+- RF-70: AL sellar el corpus de redacción, EL SISTEMA dejará la ruta local de los fragmentos en un fichero aparte dentro
+  del sellado (`.procedencia_local.json`) y comprobará con él la custodia de la fuente, por su `sha256` y sus `bytes`,
+  cada vez que lea el sellado.
+- RF-71: SI un corpus de redacción sellado sin rutas no trae su procedencia local, o esta no casa con la fuente del
+  manifiesto, ENTONCES EL SISTEMA no lo dará por íntegro y dirá cuál de las dos cosas pasa.
+- RF-72: EL SISTEMA seguirá leyendo un corpus de redacción sellado antes de RF-69, con la ruta en cada fuente, y
+  comprobará su custodia como hasta ahora.
+- RF-73: (coordinador, 2026-11-28: el catálogo de 567 nombres con que se selló el corpus no se encontraba, y el que
+  quedaba fuera del proyecto, armado a mano, daba 98) CUANDO se pida construir el catálogo de nombres de un espacio,
+  EL SISTEMA juntará, cada uno con su clase, la empresa del perfil activo y la que se indique, los nombres de las
+  categorías del vocabulario del asistente que nombran sistemas, zonales, sedes, lugares, SET, instalaciones, centrales,
+  proyectos y clientes, los clientes de los libros de clientes que se indiquen y la lista de lugares que se indique.
+- RF-74: SI ni el perfil ni la orden dan el nombre de la empresa, ENTONCES EL SISTEMA no supondrá ninguno (P13) y lo
+  dirá en el resumen del catálogo.
+- RF-75: EL SISTEMA dejará junto al catálogo un resumen sin ningún nombre: cuántos nombres hay por clase y por origen, y
+  la huella del catálogo.
+- RF-76: EL SISTEMA dará cada forma de un nombre de la lista de lugares escrito como patrón, con las letras posibles
+  entre corchetes («Villa Quim[eé]ra» da sus dos formas).
 
 ### Casos de prueba
 

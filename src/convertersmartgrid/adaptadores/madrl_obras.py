@@ -16,6 +16,10 @@ from typing import Any
 
 import numpy as np
 
+# 113:RF-47: la puerta vive en el dominio para que el estudio de Colab la aplique igual; aquí se sigue ofreciendo.
+from ..dominio.puerta_obras import (
+    puerta_del_aprendizaje,  # noqa: F401 - la importan madrl_puerta y las pruebas
+)
 from .digital_twin.oraculo import ModeloRadial, muestra
 
 #: La acción 0 de cada agente: no hacer nada.
@@ -551,27 +555,6 @@ def control_nsga2_sistema(entorno: EntornoObras, *, generaciones: int = 30, pobl
     salida = resultado(entorno, 'nsga2_sistema', evaluaciones)
     salida['por_alimentador'] = por_alimentador
     return salida
-
-
-def puerta_del_aprendizaje(aprendido: Sequence[Mapping[str, Any]], referencia: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Si el piloto sigue: en alimentadores no vistos, 100 % en norma y costo no peor que NSGA-II (074:RF-6).
-
-    Solo cuentan las redes que la referencia deja en norma: donde nadie llega, ninguna política puede pasar, y
-    exigirlo rechazaba al aprendizaje por una red sin solución con esas obras (usuario, 2026-11-02).
-    """
-    if not aprendido or len(aprendido) != len(referencia):
-        return {'sigue': False, 'motivo': 'hacen falta los mismos alimentadores no vistos en los dos'}
-    pares = [(a, r) for a, r in zip(aprendido, referencia, strict=True) if r['en_norma']]
-    if not pares:
-        return {'sigue': False, 'motivo': 'la referencia no deja en norma ninguna red no vista: no hay con qué compararlo'}
-    aprendido, referencia = [a for a, _r in pares], [r for _a, r in pares]
-    en_norma = sum(bool(x['en_norma']) for x in aprendido) / len(aprendido)
-    costo, base = sum(x['costo'] for x in aprendido), sum(x['costo'] for x in referencia)
-    if en_norma < 1:
-        return {'sigue': False, 'en_norma': en_norma, 'motivo': f'solo {en_norma:.0%} queda en norma'}
-    if costo > base:
-        return {'sigue': False, 'en_norma': en_norma, 'motivo': f'cuesta {costo:,.0f} frente a {base:,.0f} de la referencia'}
-    return {'sigue': True, 'en_norma': en_norma, 'motivo': f'cuesta {costo:,.0f} frente a {base:,.0f} de la referencia'}
 
 
 def comparar_controles(grafo: Mapping[str, Any], zonas: Mapping[str, Sequence[str]], p: ParametrosObras,

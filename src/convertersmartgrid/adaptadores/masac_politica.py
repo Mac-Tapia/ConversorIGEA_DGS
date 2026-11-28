@@ -9,6 +9,7 @@ cada máscara.
 BenchMARL no se usa: su 1.5.2 fija ``torchrl<0.12`` y no importa con la TorchRL 0.14.1 que pide torch 2.14.1; la misma
 formulación va escrita aquí en PyTorch, que ya está en el ``.venv`` (114:RF-14). Así entrena e infiere sin las
 dependencias aparte, y la inferencia va siempre en CPU (requisito no funcional: sin GPU con la política ya entrenada).
+Entrenar en Colab va en CUDA (114:RF-25): las redes y los lotes van a la GPU; el entorno, en la CPU, como siempre.
 
 No escribe en DIgSILENT ni en la red: propone sobre el entorno de ``masac_entorno``, que trabaja sobre copias.
 """
@@ -83,29 +84,33 @@ def _redes(tam_obs: int, tam_estado: int, n_acciones: int, ocultas: int):
 class MASAC:
     """Los tres niveles con sus redes; ``actuar`` es la inferencia local, en CPU."""
 
-    def __init__(self, dims: Mapping[str, tuple[int, int]], tam_estado: int, cfg: ConfigMASAC | None = None) -> None:
+    def __init__(self, dims: Mapping[str, tuple[int, int]], tam_estado: int, cfg: ConfigMASAC | None = None,
+                 dispositivo: str = 'cpu') -> None:
         torch = _torch()
         self.cfg = cfg or ConfigMASAC()
         self.dims = {n: tuple(d) for n, d in dims.items()}
         self.tam_estado = tam_estado
+        self.dispositivo = torch.device(dispositivo)
         torch.manual_seed(self.cfg.semilla)
-        self.niveles = {n: _redes(o, tam_estado, a, self.cfg.ocultas) for n, (o, a) in self.dims.items()}
+        self.niveles = {n: _redes(o, tam_estado, a, self.cfg.ocultas).to(self.dispositivo)
+                        for n, (o, a) in self.dims.items()}
         self.opt_actor = {n: torch.optim.Adam(r.actor.parameters(), lr=self.cfg.tasa_actor) for n, r in self.niveles.items()}
         self.opt_critico = {n: torch.optim.Adam([*r.q1.parameters(), *r.q2.parameters()], lr=self.cfg.tasa_critico)
                             for n, r in self.niveles.items()}
         self.opt_alfa = {n: torch.optim.Adam([r.log_alfa], lr=self.cfg.tasa_alfa) for n, r in self.niveles.items()}
 
     @classmethod
-    def para(cls, entorno: EntornoAgente, cfg: ConfigMASAC | None = None) -> MASAC:
-        return cls(entorno.dimensiones(), entorno.tam_estado, cfg)
+    def para(cls, entorno: EntornoAgente, cfg: ConfigMASAC | None = None, dispositivo: str = 'cpu') -> MASAC:
+        return cls(entorno.dimensiones(), entorno.tam_estado, cfg, dispositivo)
 
     def actuar(self, nivel: str, obs: np.ndarray, mascara: np.ndarray, *, deterministico: bool,
                rng: np.random.Generator | None = None) -> int:
         """La acción de un agente con solo su observación: así decide en producción (114:RF-2)."""
         torch = _torch()
+        d = self.dispositivo
         with torch.no_grad():
-            logits = self.niveles[nivel].logits(torch.as_tensor(obs, dtype=torch.float32)[None],
-                                                torch.as_tensor(np.asarray(mascara, dtype=bool))[None])[0]
+            logits = self.niveles[nivel].logits(torch.as_tensor(obs, dtype=torch.float32, device=d)[None],
+                                                torch.as_tensor(np.asarray(mascara, dtype=bool), device=d)[None])[0].cpu()
         if deterministico:
             return int(torch.argmax(logits))
         p = torch.softmax(logits, 0).numpy().astype(float)
@@ -115,13 +120,13 @@ class MASAC:
     def explicar(self, nivel: str, obs: np.ndarray, mascara: np.ndarray, estado: np.ndarray) -> list[dict[str, float]]:
         """Por qué elige: la probabilidad del actor y el valor del crítico de cada acción permitida, de mejor a peor."""
         torch = _torch()
-        r = self.niveles[nivel]
-        o = torch.as_tensor(obs, dtype=torch.float32)[None]
-        m = torch.as_tensor(np.asarray(mascara, dtype=bool))[None]
-        x = torch.cat([torch.as_tensor(estado, dtype=torch.float32)[None], o], 1)
+        r, d = self.niveles[nivel], self.dispositivo
+        o = torch.as_tensor(obs, dtype=torch.float32, device=d)[None]
+        m = torch.as_tensor(np.asarray(mascara, dtype=bool), device=d)[None]
+        x = torch.cat([torch.as_tensor(estado, dtype=torch.float32, device=d)[None], o], 1)
         with torch.no_grad():
-            prob = torch.softmax(r.logits(o, m), 1)[0]
-            q = torch.min(r.q1(x), r.q2(x))[0]
+            prob = torch.softmax(r.logits(o, m), 1)[0].cpu()
+            q = torch.min(r.q1(x), r.q2(x))[0].cpu()
         filas = [{'accion': int(i), 'probabilidad': float(prob[i]), 'valor': float(q[i])}
                  for i in np.flatnonzero(np.asarray(mascara))]
         return sorted(filas, key=lambda f: (-f['probabilidad'], f['accion']))
@@ -133,14 +138,16 @@ class MASAC:
 
         r, cfg = self.niveles[nivel], self.cfg
 
+        d = self.dispositivo
+
         def tensor(clave, dtype=torch.float32):
-            return torch.as_tensor(np.stack([t[clave] for t in lote]), dtype=dtype)
+            return torch.as_tensor(np.stack([t[clave] for t in lote]), dtype=dtype, device=d)
 
         o, m, s = tensor('obs'), tensor('mascara', torch.bool), tensor('estado')
         o2, m2, s2 = tensor('obs2'), tensor('mascara2', torch.bool), tensor('estado2')
-        a = torch.as_tensor([t['accion'] for t in lote], dtype=torch.long)
-        rec = torch.as_tensor([t['recompensa'] for t in lote], dtype=torch.float32)
-        fin = torch.as_tensor([float(t['fin']) for t in lote], dtype=torch.float32)
+        a = torch.as_tensor([t['accion'] for t in lote], dtype=torch.long, device=d)
+        rec = torch.as_tensor([t['recompensa'] for t in lote], dtype=torch.float32, device=d)
+        fin = torch.as_tensor([float(t['fin']) for t in lote], dtype=torch.float32, device=d)
         alfa = r.log_alfa.exp().detach()
 
         with torch.no_grad():
@@ -201,17 +208,19 @@ def transiciones(ep, entorno: EntornoAgente) -> list[tuple[str, dict[str, Any]]]
 
 
 def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
-                   al_episodio: Callable[[int, int], None] | None = None) -> tuple[MASAC, list[float]]:
-    """Entrena en CPU sobre el entorno; devuelve la política y el retorno de cada episodio.
+                   al_episodio: Callable[[int, int], None] | None = None,
+                   dispositivo: str = 'cpu') -> tuple[MASAC, list[float]]:
+    """Entrena sobre el entorno; devuelve la política y el retorno de cada episodio.
 
-    ``al_episodio(hechos, total)`` tras cada episodio: la web avanza su barra y cancela entre episodios.
+    ``al_episodio(hechos, total)`` tras cada episodio: la web avanza su barra y cancela entre episodios. Las redes van
+    en ``dispositivo``: la CPU en el equipo y en la web, CUDA en Colab (114:RF-25); el entorno, siempre en la CPU.
     """
     torch = _torch()
     cfg = cfg or ConfigMASAC()
     random.seed(cfg.semilla)
     np.random.seed(cfg.semilla)
     torch.manual_seed(cfg.semilla)
-    agente = MASAC.para(entorno, cfg)
+    agente = MASAC.para(entorno, cfg, dispositivo)
     rng = np.random.default_rng(cfg.semilla)
     memoria = {n: deque(maxlen=cfg.memoria) for n in NIVELES}
     curva: list[float] = []
@@ -255,7 +264,8 @@ def guardar_masac(carpeta: Path, agente: MASAC, **extra) -> dict[str, Any]:
     carpeta.mkdir(parents=True, exist_ok=True)
     torch.save(agente.estado(), carpeta / 'masac.pt')
     manifiesto = {'politica': 'masac', 'implementacion': IMPLEMENTACION, 'dims': {n: list(d) for n, d in agente.dims.items()},
-                  'tam_estado': agente.tam_estado, 'config': asdict(agente.cfg), **extra}
+                  'tam_estado': agente.tam_estado, 'config': asdict(agente.cfg),
+                  'dispositivo_entrenamiento': agente.dispositivo.type, **extra}
     from ..dominio.util import write_json_atomic
 
     write_json_atomic(carpeta / 'modelo.json', manifiesto)          # 001:RF-5

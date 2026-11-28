@@ -126,7 +126,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 097 Vectores multilingües para la búsqueda del asistente | cumplida | T5 cerrada (21-11): se queda nomic-embed-text; todas sus tareas cerradas |
   | 098 La transferencia de carga del operador, en la calibración y en las obras | cumplida |  |
   | 099 Cargas del libro duplicadas por el nombre del cliente | cumplida |  |
-  | 100 Aceptación automática por versión, sin tareas pendientes por proyecto | implementada | falta T4 (DIgSILENT) |
+  | 100 Aceptación automática por versión, sin tareas pendientes por proyecto | cumplida | T4 cerrada (28-11, la matriz entera aceptada sobre 1ec36ff5); todas sus tareas cerradas |
   | 101 La calibración cambia sola los transformadores que impiden converger | cumplida | — |
   | 102 Puerta de calidad: ningún commit ni subida con la suite en rojo | aprobada | falta T12, T13, T14, T15, T16, T17, T20 |
   | 103 DIgSILENT de cualquier versión instalada | cumplida |  |
@@ -134,7 +134,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 105 Evolución de los clientes fijos de cualquier alimentador | cumplida |  |
   | 106 Un turno de GPU para la suite y los entrenamientos, con plazo y diciendo quién lo tiene | cumplida | T9 cerrada (26-11, RF-26: la suite nocturna no hereda la temporal de la web); todas sus tareas cerradas |
   | 107 Plan de Inversiones en Transmisión (PIT) del sistema secundario y complementario | cumplida | T14 cerrada (24-11, en DIgSILENT: 3 barras y 9 ramas fuera de tolerancia, explicadas); todas sus tareas cerradas |
-  | 108 Estudio de costos del VAD con la empresa modelo eficiente | aprobada | todas las tareas abiertas (plan y tareas del 2026-11-14) |
+  | 108 Estudio de costos del VAD con la empresa modelo eficiente | cumplida | T13 opcional (28-11, por orden del usuario: pide el caso de una empresa y un revisor); todas sus tareas cerradas |
   | 109 Fuentes y expedientes en la nube (Google Drive y OneDrive) desde la web | cumplida | — |
   | 110 Envío de informes por correo (Gmail y Outlook) desde la web | cumplida | |
   | 111 Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo | cumplida |  |

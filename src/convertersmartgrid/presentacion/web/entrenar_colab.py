@@ -5,7 +5,9 @@ elegir la GPU y escribir el paquete, y dijo: «debería ya estar listo y deberí
 ejecutar desde ahí». Aquí cada familia de :data:`~convertersmartgrid.aplicacion.entrenamiento_remoto.FAMILIAS` dice de
 dónde sale su dataset con lo que el equipo ya tiene (RF-24 a RF-28): el intérprete, del almacén del asistente; MADRL,
 de la red que el gemelo capturó del proyecto elegido; el pronóstico, de la cabecera cargada en el espacio; la
-redacción, de su corpus sellado. El botón de cada fila es la confirmación de un solo uso de RF-4 y lanza un trabajo
+redacción, de su corpus sellado; y, desde que el usuario pidió el 2026-11-28 que «el entrenamiento tiene que ser uno
+solo completo» (RF-58), el agente MASAC de la red del gemelo con los parámetros de su modo sombra (RF-63) y el oráculo
+PINN del búfer del gemelo entero (RF-62). El botón de cada fila es la confirmación de un solo uso de RF-4 y lanza un trabajo
 que prepara el dataset y su paquete (RF-29, RF-30). El empaquetado y la anonimización son los de siempre
 (``preparar_paquete``, RF-5, RF-6, RF-18, RF-21 a RF-23): este módulo solo resuelve y encadena.
 """
@@ -28,6 +30,8 @@ TITULOS = {
     'interprete_ordenes_cruzada': 'Intérprete de órdenes con validación cruzada',
     'pronostico_demanda': 'Pronóstico de demanda',
     'madrl_obras': 'Política de obras (MADRL)',
+    'masac_obras': 'Agente MASAC de obras',
+    'pinn_gemelo': 'Oráculo PINN del gemelo',
     'asistente_redaccion': 'Asistente de redacción',
 }
 
@@ -41,12 +45,20 @@ SALE = {
                            'Libros de la distribuidora, sus nombres y los clientes'),
     'madrl_obras': ('Red del gemelo del proyecto, con seudónimos',
                     'Nombres de barras, SED y clientes'),
-    'asistente_redaccion': ('Corpus de redacción revisado, ya anonimizado',
-                            'Libros y documentos de origen'),
+    'masac_obras': ('Red del gemelo del proyecto, con seudónimos, y los límites de su modo sombra',
+                    'Nombres de barras, SED y clientes, y la sal de los seudónimos'),
+    'pinn_gemelo': ('Episodios de entrenamiento, validación y calibración del gemelo, con seudónimos',
+                    'La prueba, los proyectos y la sal de los seudónimos'),
+    'asistente_redaccion': ('Entrenamiento y selección del corpus de redacción, ya anonimizados',
+                            'Prueba, calibración, rutas y documentos de origen'),
 }
 
 #: Las del intérprete comparten preparación; la cruzada añade sus órdenes confirmadas (113:RF-21).
 INTERPRETE = ('interprete_ordenes', 'interprete_ordenes_cruzada')
+#: Las que entrenan con la red que el gemelo capturó de un proyecto: el operador elige cuál (113:RF-26, RF-63).
+RED_DEL_GEMELO = ('madrl_obras', 'masac_obras')
+#: Las que necesitan saber qué proyectos tienen red en el gemelo; la PINN, para decir si el búfer tiene alguna (RF-62).
+CON_GEMELO = (*RED_DEL_GEMELO, 'pinn_gemelo')
 
 
 def _er():
@@ -113,10 +125,13 @@ def _fila(ws: Any, familia: str, proyectos: list[str] | None) -> dict[str, Any]:
         hay = _hay_cabecera(ws)
         fila['dataset'] = 'Medición de cabecera del espacio' if hay else ''
         fila['falta'] = None if hay else 'Falta cargar la medición de cabecera y los medidores en este espacio.'
-    elif familia == 'madrl_obras':
+    elif familia in RED_DEL_GEMELO:
         fila['proyectos'] = list(proyectos or [])
         fila['dataset'] = 'Red del gemelo del proyecto elegido' if proyectos else ''
         fila['falta'] = None if proyectos else 'Ningún proyecto calibrado tiene aún su red en el gemelo.'
+    elif familia == 'pinn_gemelo':
+        fila['dataset'] = 'Episodios del gemelo de este equipo' if proyectos else ''
+        fila['falta'] = None if proyectos else 'El gemelo aún no tiene episodios con su red: calibra un proyecto antes.'
     elif familia == 'asistente_redaccion':
         hay = corpus_redaccion() is not None
         fila['dataset'] = 'Corpus de redacción sellado' if hay else ''
@@ -149,7 +164,7 @@ def estado(ws: Any) -> dict[str, Any]:
     from . import services
     general = services.colab_estado()
     drive = er.carpeta_drive()
-    proyectos = _proyectos_con_red() if 'madrl_obras' in er.FAMILIAS else []
+    proyectos = _proyectos_con_red() if set(CON_GEMELO) & set(er.FAMILIAS) else []
     orden = [f for f in TITULOS if f in er.FAMILIAS] + sorted(set(er.FAMILIAS) - set(TITULOS))
     return {**general, 'filas': [_fila(ws, f, proyectos) for f in orden],
             'cuaderno': _cuaderno() if drive is not None else {'url': None, 'motivo': 'Sin carpeta de Google Drive.'}}
@@ -162,10 +177,10 @@ def _exigir(ws: Any, familia: str, proyecto: str | None) -> dict[str, Any]:
     if er.carpeta_drive() is None:
         raise UserError('Sin carpeta de Google Drive para Colab: entrena en este equipo, o instala Drive para '
                         'escritorio.')
-    fila = _fila(ws, familia, _proyectos_con_red() if familia == 'madrl_obras' else None)
+    fila = _fila(ws, familia, _proyectos_con_red() if familia in CON_GEMELO else None)
     if fila['falta']:
         raise UserError(fila['falta'])
-    if familia == 'madrl_obras':
+    if familia in RED_DEL_GEMELO:
         proyecto = (proyecto or '').strip()
         if not proyecto:
             raise UserError('Elige el proyecto cuya red se entrena.')
@@ -247,8 +262,13 @@ def _dataset_pronostico(ws: Any, ctx: Any, carpeta: Path) -> tuple[Path, dict[st
     return datos, {'series': (resumen or {}).get('objetivos')}
 
 
-def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str) -> tuple[Path, dict[str, Any]]:
-    """113:RF-26: la red que el gemelo capturó del proyecto; el paquete la saca con seudónimos (113:RF-23)."""
+def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False
+                   ) -> tuple[Path, dict[str, Any]]:
+    """113:RF-26: la red que el gemelo capturó del proyecto; el paquete la saca con seudónimos (113:RF-23).
+
+    Para MASAC (``con_parametros``, RF-63) van además los límites y costos de su modo sombra en la web, los mismos que
+    relee su puerta local: una política entrenada con otros no se compararía con la misma vara (114:RF-26).
+    """
     from ...adaptadores.digital_twin.buffer import BuferEpisodios, Consulta
     from ...adaptadores.digital_twin.evolutivo import red_del_gemelo
     from ...dominio.util import write_json_atomic
@@ -256,16 +276,52 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str) -> tuple[Path, dict[s
     if grafo is None:
         raise UserError(f'No hay red capturada de «{proyecto}»: calíbralo antes y el gemelo la guarda.')
     datos = carpeta / 'red'
+    if con_parametros:
+        from dataclasses import asdict
+
+        from .agente_sombra import parametros_de_red
+        write_json_atomic(datos / 'parametros.json', asdict(parametros_de_red(grafo, None)))
     write_json_atomic(datos / 'grafo.json', grafo)
     ctx.log(f"Colab: red de {proyecto} con {len(grafo.get('nodos') or {})} barras.")
     return datos, {'barras': len(grafo.get('nodos') or {})}
 
 
-def _dataset_redaccion() -> tuple[Path, dict[str, Any]]:
+def _dataset_pinn(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
+    """113:RF-62: los episodios del gemelo por la orden de ``tools/``, sin GPU; la prueba y el reparto se quedan aquí."""
+    from ...adaptadores.powerfactory_env import project_root
+    from . import services
+    informe, para_colab = carpeta / 'preparar.json', carpeta / 'para_colab'
+    orden = [sys.executable, str(services.tools_dir() / 'digital_twin_entrenar.py'), '--preparar-colab',
+             str(para_colab), '--output-json', str(informe)]
+    ctx.log('Colab: preparando los episodios del gemelo para la PINN…')
+    rc = ctx.run_process(orden, cwd=str(project_root()))
+    try:
+        hecho = json.loads(informe.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        hecho = {}
+    if rc != 0 or not hecho.get('preparado'):
+        raise UserError(f"No se prepararon los episodios del gemelo (código {rc}): "
+                        f"{hecho.get('error') or hecho.get('motivo') or 'sin informe'}.")
+    ctx.log(f"Colab: {hecho.get('prueba_en_el_equipo', 0)} episodios de prueba se quedan en el equipo para la puerta.")
+    return para_colab, {'filas': hecho.get('filas') or {}}
+
+
+def _dataset_redaccion(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
+    """113:RF-57: la exportación para Colab del último corpus sellado: entrenamiento y selección, sin rutas (RF-53).
+
+    El sellado entero no sale: lleva la prueba y la calibración, que se quedan para la puerta local (RF-6).
+    """
+    from ...aplicacion.asistente.corpus_redaccion import exportar_para_colab
     corpus = corpus_redaccion()
     if corpus is None:
         raise UserError('Falta el corpus de redacción revisado y sellado.')
-    return corpus, {}
+    try:
+        m = exportar_para_colab(corpus, carpeta / 'para_colab')
+    except ValueError as exc:
+        raise UserError(f'No se preparó el corpus de redacción para Colab: {exc}') from exc
+    ctx.log(f"Colab: corpus de redacción con {cuenta(m['por_particion']['entrenamiento'], 'ejemplo', 'ejemplos')} "
+            'de entrenamiento; prueba y calibración se quedan en el equipo.')
+    return carpeta / 'para_colab', {'por_particion': m['por_particion'], 'sellado': m['sellado']['dataset_hash'][:12]}
 
 
 def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> dict[str, Any]:
@@ -287,20 +343,24 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
     except ValueError as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     ctx.progress(0, 2, f"Preparando {fila['titulo']}")
-    if familia == 'asistente_redaccion':
-        datos, detalle = _dataset_redaccion()
-    else:
-        carpeta = _carpeta_nueva(ws, familia, proyecto)
-        try:
-            if familia in INTERPRETE:
-                datos, detalle = _dataset_interprete(ws, ctx, familia, carpeta)
-            elif familia == 'pronostico_demanda':
-                datos, detalle = _dataset_pronostico(ws, ctx, carpeta)
-            else:
-                datos, detalle = _dataset_madrl(ctx, carpeta, proyecto or '')
-        except BaseException:
-            shutil.rmtree(carpeta, ignore_errors=True)   # una preparación a medias no se confunde con un dataset
-            raise
+    carpeta = _carpeta_nueva(ws, familia, proyecto)
+    try:
+        if familia == 'asistente_redaccion':
+            datos, detalle = _dataset_redaccion(ctx, carpeta)
+        elif familia in INTERPRETE:
+            datos, detalle = _dataset_interprete(ws, ctx, familia, carpeta)
+        elif familia == 'pronostico_demanda':
+            datos, detalle = _dataset_pronostico(ws, ctx, carpeta)
+        elif familia == 'pinn_gemelo':
+            datos, detalle = _dataset_pinn(ctx, carpeta)
+        elif familia in RED_DEL_GEMELO:
+            datos, detalle = _dataset_madrl(ctx, carpeta, proyecto or '',
+                                            con_parametros=familia == 'masac_obras')
+        else:
+            raise UserError(f'Esta familia aún no se prepara desde la web: {familia}.')
+    except BaseException:
+        shutil.rmtree(carpeta, ignore_errors=True)   # una preparación a medias no se confunde con un dataset
+        raise
     ctx.check_cancel()
     ctx.progress(1, 2, 'Subiendo el paquete a Drive')
     try:
