@@ -140,8 +140,11 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       fuera con su motivo, y el cuaderno y el panel sin nombrar ninguna. (RF-58)
       Hecho cuando: `test_un_solo_entrenamiento_completo_cubre_todas_las_familias` (113:RF-58) y la prueba 113:RF-58 de
       `frontend/test/entrenarEnColab.test.mjs` en verde con su rojo por aserción. Hecho el 2026-11-28.
-- [ ] T22 INTERPRETE-SIN-EMPRESA (28-11). El texto libre del intérprete sale sin la empresa del perfil, sin nombres de
+- [x] T22 INTERPRETE-SIN-EMPRESA (28-11). El texto libre del intérprete sale sin la empresa del perfil, sin nombres de
       proyectos del conversor y sin nombres de carpetas. (RF-64, RF-65, RF-66)
       Hecho cuando: `test_113_rf64_*`, `test_113_rf65_*` y `test_113_rf66_*` de `tests/test_interprete_codificador.py`
       en verde con su rojo por aserción, y los paquetes del intérprete preparados otra vez desde la web sin ningún
       nombre del catálogo del espacio en su texto (escaneo fuera del repositorio).
+      Hecho el 2026-11-28: rojo por aserción (D:/csg/PM_IMPL/rf64_rojo.log) y verde (rf64_verde.log); los dos paquetes
+      del intérprete preparados otra vez desde la web en e8946200 y escaneados con el catálogo del espacio sin ningún
+      nombre real (evidencia en D:/csg/PM_IMPL/rf64_evidencia.md; los anteriores, retirados de Drive).

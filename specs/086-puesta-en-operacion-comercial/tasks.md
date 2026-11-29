@@ -353,7 +353,7 @@ No hacen falta para la 1.0: 025 T21 (PA297 vetado; reformular según D6), 027 T1
       real con axe 0 en las 14 pestañas y los dos temas tras corregir NAV-4 (target-size de .curva-check). Evidencia:
       D:/csg/PM_IMPL/NAV_BLOQUE/e2e_final/ y t17_final/. test_accesibilidad_web.py: rojo de origen en HEREDADAS_E6/T0c
       y verde en la suite de la puerta. Informe: D:/csg/PM_IMPL/NAV_BLOQUE/INFORME.md, sección «086 T78: WCAG 2.2 AA».
-- [ ] T79 Recorridos E2E F01–F04 con Playwright y axe-core (devDependencies fijadas), sobre una web aislada y sin red, con
+- [x] T79 Recorridos E2E F01–F04 con Playwright y axe-core (devDependencies fijadas), sobre una web aislada y sin red, con
       capturas y resultado por SHA. (RF-107)
       Aclaración (59, 19-11): F02 ya existe, es `frontend/e2e/plano.spec.ts` (111 T16 cerrada), y los navegadores de
       Playwright están instalados; Playwright y axe-core van en `package.json` y `package-lock.json` (T0c v3).
@@ -366,6 +366,9 @@ No hacen falta para la 1.0: 025 T21 (PA297 vetado; reformular según D6), 027 T1
       Avance (2026-11-25, d8): verde y sellada sobre `2f97291f` (los dos arneses, 40 recorridos, 0 fallidos ni
       omitidos), tras dejar la web de los recorridos con su perfil de empresa en el temporal (F06 leía el del equipo).
       Falta repetirla sobre el commit de rc7, el candidato.
+      Hecho el 2026-11-28 sobre e8946200 (en commit y en GitHub): `npm run build && npm run e2e:todo` en verde en los
+      dos arneses, 20 recorridos de la web y 20 del plano, sin omitidas, con la evidencia sellada (142 ficheros con
+      SHA256SUMS) copiada en D:/csg/PM_IMPL/T79/ junto con su registro.
 - [x] T80 COPIA-PREVIA: previa de la copia en la web (`GET /api/copia-datos/previa` sobre `planificar_copia`, ventana
       `PreviaCopia` con «Copiar» y «Cancelar», la API exige `confirmada`), listado de las copias del destino desde su
       manifiesto (`listar_copias`), el aviso que mira la carpeta recordada (`estado_copia(destino=…)`) y los seis textos.
