@@ -838,3 +838,43 @@ def test_113_rf22_el_nombre_de_un_lugar_no_sale_a_colab():
     fila = {'texto': 'clasifica la solicitud del fundo Santa Rosa', 'datos': [], 'tarea': 'clasificar_informe'}
     assert 'Santa' not in di.fila_sin_nombres(fila, b'sal', [])['texto']
 
+
+
+def test_113_rf64_la_empresa_del_perfil_y_el_catalogo_del_espacio_no_salen_a_colab():
+    """113:RF-64 — el 2026-11-28 el texto libre del intérprete llevaba el nombre de la empresa: los nombres que se ocultan
+    son también los del catálogo del espacio (072:RF-73: la empresa del perfil y el vocabulario), no solo los de RF-21."""
+    from convertersmartgrid.aplicacion.asistente import destilacion_integral as di
+
+    assert hasattr(di, 'nombres_para_colab'), 'falta 113:RF-64'
+    nombres = di.nombres_para_colab({'sistema': ['Valle Alto'], 'proyecto': ['Granja Zafiro']},
+                                    empresa=['Luz del Desierto'])
+    fila = {'texto': 'la empresa Luz del Desierto pidió el estudio de la Granja Zafiro', 'datos': [],
+            'tarea': 'ninguna'}
+    texto = di.fila_sin_nombres(fila, b'sal', di.catalogo_colab([], nombres))['texto']
+    assert 'Desierto' not in texto and 'Zafiro' not in texto, texto
+
+
+def test_113_rf65_el_nombre_de_un_proyecto_del_conversor_no_sale_a_colab():
+    """113:RF-65 — «en esta 20261013-121930_XX_CA101 cuando se redujo la carga»: el nombre del proyecto se oculta, el
+    resto de la frase queda."""
+    from convertersmartgrid.aplicacion.asistente import destilacion_integral as di
+
+    fila = {'texto': 'en esta 20261013-121930_XX_CA101 cuando se redujo la carga', 'datos': [], 'tarea': 'ninguna'}
+    texto = di.fila_sin_nombres(fila, b'sal', [])['texto']
+    assert '20261013' not in texto and 'CA101' not in texto, texto
+    assert '‹proyecto›' in texto and texto.endswith('cuando se redujo la carga'), texto
+
+
+def test_113_rf66_el_nombre_de_una_carpeta_no_sale_a_colab():
+    """113:RF-66 — «…en carpeta referencia y subcarpeta Luz Norte VNRGIS busca ahí»: lo que sigue a la carpeta se oculta,
+    hasta la palabra de enlace; la palabra que la nombra queda."""
+    from convertersmartgrid.aplicacion.asistente import destilacion_integral as di
+
+    casos = {
+        'en carpeta referencia y subcarpeta Luz Norte VNRGIS': 'en carpeta ‹carpeta› y subcarpeta ‹carpeta›',
+        'ahí tienes en la sub carpeta DATOSXYZ dentro': 'ahí tienes en la sub carpeta ‹carpeta› dentro',
+        'convierte IN111 y TA225': 'convierte IN111 y TA225',
+    }
+    for antes, despues in casos.items():
+        fila = {'texto': antes, 'datos': [], 'tarea': 'ninguna'}
+        assert di.fila_sin_nombres(fila, b'sal', [])['texto'] == despues, antes

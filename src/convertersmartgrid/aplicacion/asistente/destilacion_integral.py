@@ -1390,6 +1390,46 @@ def _sin_lugares(texto: str) -> str:
     return _LUGAR.sub(lambda m: m.group(1) + '‹lugar›', texto)
 
 
+#: 113:RF-65: un proyecto de DIgSILENT con la forma con que lo nombra el conversor (``AAAAMMDD-HHMMSS_…``). El
+#: 2026-11-28 «en esta 2026…_CA101 cuando se redujo la carga», una charla del operador, salía entera hacia Colab: no es
+#: un dato de la frase y el catálogo del espacio solo conoce los proyectos del suyo.
+_PROYECTO_DEL_CONVERSOR = re.compile(r'(?<![\w-])\d{8}-\d{6}_[\w-]+')
+#: 113:RF-66: lo que sigue a una carpeta («…y subcarpeta ‹empresa› VNRGIS busca ahí»), que delata la empresa o el
+#: nombre de los datos; el mismo 2026-11-28 salían así. Hasta cuatro palabras, hasta una de enlace o una cifra.
+_FIN_DE_CARPETA = rf'{_FIN_DE_LUGAR}|dentro|busca|buscar|ah[ií]|donde|d[oó]nde'
+_PALABRA_DE_CARPETA = rf'(?!(?:{_FIN_DE_CARPETA}|de|del|la|el|los|las)(?!\w))[^\W\d_][\w.-]*'
+_CARPETA = re.compile(rf'(?i)(?<!\w)((?:sub\s*)?carpeta\s+|directorio\s+)'
+                      rf'({_PALABRA_DE_CARPETA}(?:\s+{_PALABRA_DE_CARPETA}){{0,3}})')
+
+
+def _sin_proyectos_ni_carpetas(texto: str) -> str:
+    """113:RF-65, RF-66: «2026…_CA101» → «‹proyecto›» y «subcarpeta Datos Norte» → «subcarpeta ‹carpeta›»."""
+    texto = _PROYECTO_DEL_CONVERSOR.sub('‹proyecto›', texto)
+    return _CARPETA.sub(lambda m: m.group(1) + '‹carpeta›', texto)
+
+
+#: 113:RF-18, RF-64: las categorías del vocabulario que salen tal cual a Colab y no entran en el catálogo del espacio.
+SALEN_TAL_CUAL = frozenset({'sistema', 'zonal', 'alimentador', 'alimentadores'})
+
+
+def nombres_para_colab(vocabulario: dict | None, *, empresa: Sequence[str] = ()) -> list[str]:
+    """113:RF-21, RF-64: los nombres del espacio que se ocultan en el texto libre que sale a Colab.
+
+    Los de las categorías que se seudonimizan como dato (RF-21) y, desde el 2026-11-28, el catálogo del espacio con que
+    se sella la redacción (072:RF-73): la empresa del perfil activo y su vocabulario. Ese día el intérprete sacaba el
+    nombre de la empresa en una charla del operador porque solo conocía los primeros.
+    """
+    from .corpus_redaccion import construir_catalogo
+    vocabulario = vocabulario or {}
+    nombres = [str(v) for k in sorted(TIPOS_SEUDONIMO) for v in (vocabulario.get(k) or ())]
+    # El sistema y la zonal salen tal cual (RF-18): son el dato que aprende a leer el intérprete. Ocultarlos también
+    # en la charla dejó, en el ensayo del 2026-11-28, dos órdenes iguales que solo se distinguían por su sistema.
+    catalogo, _resumen = construir_catalogo(empresa=[e for e in empresa if str(e or '').strip()],
+                                            vocabulario={k: v for k, v in vocabulario.items()
+                                                         if str(k).lower() not in SALEN_TAL_CUAL})
+    return nombres + [n for v in catalogo.values() for n in v]
+
+
 def fila_sin_nombres(r: dict, sal: bytes, catalogo=None) -> dict:
     """113:RF-18: la fila con los nombres ocultos y sus datos en su sitio; su identidad, la de la fila nueva.
 
@@ -1400,7 +1440,10 @@ def fila_sin_nombres(r: dict, sal: bytes, catalogo=None) -> dict:
     from .corpus_redaccion import sin_nombres as _sin_nombres
 
     def sin_nombres(trozo: str, cat) -> str:
-        return _sin_lugares(_RAZON_SOCIAL_SIN_PUNTOS.sub('‹empresa›', _sin_nombres(trozo, cat)))
+        # El proyecto primero: el catálogo vería en él un alimentador suelto y dejaría la fecha a la vista (RF-65).
+        trozo = _sin_proyectos_ni_carpetas(trozo)
+        return _sin_proyectos_ni_carpetas(
+            _sin_lugares(_RAZON_SOCIAL_SIN_PUNTOS.sub('‹empresa›', _sin_nombres(trozo, cat))))
 
     texto = r['texto']
     grupos: list[list] = []                 # datos que se pisan se tratan juntos: un trozo, varios datos
@@ -1484,13 +1527,25 @@ def exportar_para_colab(corpus: Path, destino: Path, *, sal: bytes, nombres: Seq
     catalogo = catalogo_colab(filas, nombres)
     from ...dominio.util import write_json_atomic
     write_json_atomic(Path(corpus) / ARCHIVO_CATALOGO, catalogo)          # 001:RF-5
-    viajan = [fila_sin_nombres(r, sal, catalogo) for r in filas if r['particion'] in PARTES_COLAB]
-    if len({r['record_id'] for r in viajan}) != len(viajan):
-        raise ValueError('dos filas quedaron iguales al ocultar sus nombres: revise la sal o el catálogo')
+    # Dos erratas de una misma charla quedan iguales al ocultar lo que nombran («comparte la carpeta publicada» y
+    # «…publocada», ensayo del 2026-11-28, RF-66): viaja una sola, la de entrenamiento si una lo es, para que la
+    # selección no repita un texto que se entrena. Muchas iguales sí delatan una sal o un catálogo mal puestos.
+    viajan, vistas, iguales = [], set(), 0
+    orden = sorted((r for r in filas if r['particion'] in PARTES_COLAB),
+                   key=lambda r: PARTES_COLAB.index(r['particion']))
+    for r in orden:
+        nueva = fila_sin_nombres(r, sal, catalogo)
+        if nueva['record_id'] in vistas:
+            iguales += 1
+            continue
+        vistas.add(nueva['record_id'])
+        viajan.append(nueva)
+    if iguales > max(1, len(orden) // 100):
+        raise ValueError(f'{iguales} filas quedaron iguales al ocultar sus nombres: revise la sal o el catálogo')
     manifiesto = {
         'schema_version': 1, 'schema': SCHEMA_COLAB, 'dataset_hash': huella(viajan),
         'corpus_completo': meta['dataset_hash'], 'partes': list(PARTES_COLAB),
-        'filas': {p: sum(r['particion'] == p for r in viajan) for p in PARTES_COLAB},
+        'filas': {p: sum(r['particion'] == p for r in viajan) for p in PARTES_COLAB}, 'iguales_al_ocultar': iguales,
         'particiones': {p: sorted(r['record_id'] for r in viajan if r['particion'] == p) for p in PARTES_COLAB},
         'anonimizacion': {'seudonimos': sorted(TIPOS_SEUDONIMO), 'texto_libre': 'sin_nombres (072:RF-49)',
                           'tal_cual': 'alimentadores, sistema, cifras, periodos y años'},

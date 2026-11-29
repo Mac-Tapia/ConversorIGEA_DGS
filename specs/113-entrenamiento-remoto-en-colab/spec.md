@@ -220,6 +220,23 @@ uno solo completo».
   elegido, como RF-26, junto con los límites y costos con que lo usa su modo sombra en la web, para que la política que
   vuelva sirva en esa misma red.
 
+### El intérprete sale sin la empresa, sus proyectos ni sus carpetas (revisión del 2026-11-28)
+
+El 2026-11-28, al revisar los paquetes del intérprete ya subidos a Drive, su texto libre llevaba el nombre de la empresa
+(«…en carpeta referencia y subcarpeta ‹empresa› VNRGIS»), nombres de proyectos de DIgSILENT del conversor y el nombre
+de una carpeta de datos: el catálogo con que se ocultaba el texto era solo el del vocabulario del intérprete, sin la
+empresa del perfil ni lo que el sellado de la redacción ya ocultaba. El usuario autorizó que las órdenes salieran
+«anonimizadas».
+
+- RF-64: CUANDO se prepare para Colab el corpus del intérprete, EL SISTEMA ocultará en su texto libre los nombres del
+  catálogo del espacio construido como el de la redacción (072:RF-73: la empresa del perfil activo y el vocabulario del
+  espacio, salvo el sistema, la zonal y los alimentadores, que salen tal cual como en RF-18), además de los de RF-21.
+- RF-65: EL SISTEMA ocultará en el texto libre que sale a Colab el nombre de un proyecto de DIgSILENT con la forma con
+  que los nombra el conversor (fecha y hora, guion bajo y el resto), por «‹proyecto›».
+- RF-66: EL SISTEMA ocultará en el texto libre que sale a Colab hasta cuatro palabras tras «carpeta», «subcarpeta»,
+  «sub carpeta» o «directorio», hasta una palabra de enlace o una cifra, por «‹carpeta›», conservando la palabra que las
+  nombra.
+
 ## Requisitos no funcionales
 
 - Reproducible: misma revisión, mismos datasets y misma semilla dan el mismo candidato (salvo el no determinismo de la GPU,

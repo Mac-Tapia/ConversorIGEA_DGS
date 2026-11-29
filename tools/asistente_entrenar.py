@@ -110,8 +110,10 @@ def _modo_colab(args, salida: Path) -> int:
                 # 113:RF-21: las confirmadas salen con lo vedado ya filtrado aquí, con las mismas fijas que la vía local.
                 from convertersmartgrid.aplicacion.asistente.ordenes_fijas import generar, repartir
                 extra = {'con_confirmadas': [e.texto for e in repartir(generar(vocab))[1]]}
-            # 113:RF-21: los nombres del espacio también se ocultan donde no son un dato de la frase.
-            nombres = [v for k in sorted(di.TIPOS_SEUDONIMO) for v in (vocab.get(k) or ())]
+            # 113:RF-21, RF-64: los nombres del espacio también se ocultan donde no son un dato de la frase: los del
+            # vocabulario y el catálogo del espacio, con la empresa del perfil activo (P13: sin perfil, ninguna).
+            from convertersmartgrid.dominio.perfil_empresa import cargar_perfil
+            nombres = di.nombres_para_colab(vocab, empresa=[cargar_perfil().nombre or ''])
             manifiesto = di.exportar_para_colab(corpus, args.preparar_colab, sal=_sal_colab(), nombres=nombres, **extra)
             familia = 'interprete_ordenes_cruzada' if args.validacion_cruzada else 'interprete_ordenes'
             informe = {'preparado': True, 'corpus_completo': str(corpus.resolve()),
