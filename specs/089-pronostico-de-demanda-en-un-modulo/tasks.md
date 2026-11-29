@@ -64,3 +64,12 @@
 - [x] T20. Los pares de prueba de cada método y el ingenuo estacional como referencia informada. (RF-122, RF-123)
       Hecho cuando: `pytest -q tests/test_informe_colab.py -k 089` en verde con su rojo por aserción en la base, en CPU.
       Hecho el 2026-11-28 (evidencia en `D:/csg/PM_IMPL/informe_colab/`).
+- [x] T21. El pronóstico completo con sus exógenas, las mismas para el corto y el largo plazo. (RF-124, RF-125, RF-126,
+      RF-127, RF-128)
+      Hecho cuando: `pytest -q tests/test_exogenas_compartidas.py` en verde con su rojo en la base, la temperatura real
+      traída del archivo público y la proyección anual con el registro de PBI y población. Hecho el 2026-11-29: rojo
+      sobre 1be9b938 en D:/csg/PM_IMPL/rf76_80_rojo.log (las funciones y la clave `variantes` aún no existían); la
+      temperatura de Ica del 2024-12-01 al 2026-11-27 (17 448 horas, D:/csg/PM_IMPL/clima_ensayo/); la proyección
+      anual con el registro en D:/csg/PM_IMPL/ensayo_031/. La competición entera va con la T7, en Colab. RF-128: el
+      ensayo de escaladas kVAR con LightGBM predijo 3,66 millones de kVAR en una serie de media 255 (escala 0,000 en
+      otra, resto 7,9e9; D:/csg/PM_IMPL/ensayo_variante/); con el piso, el resto queda acotado.

@@ -206,6 +206,25 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
 - RF-123: EL SISTEMA informará el ingenuo estacional (lo de hace siete días, instante con instante, repitiendo la última
   semana observada) como referencia, con las medidas de RF-120 en la prueba; no entrará en la elección, en el conjunto
   ni en la puerta de RF-63.
+- RF-124: (113:RF-77; orden del usuario del 2026-11-29) CUANDO se prepare el pronóstico para Colab, EL SISTEMA armará su
+  dataset con la cabecera, los medidores y, si el espacio los tiene, los clientes fijos y sus suministros, y la familia
+  competirá cada clase (cabecera, cliente y escaladas) en kW y en kVAR, cada una con su candidato. El 2026-11-29 la
+  corrida de Colab solo compitió la cabecera en kW.
+- RF-125: SI el perfil declara `calendario_feriados` (el código de su país), ENTONCES EL SISTEMA usará como exógena el
+  calendario público de `config/calendarios/<país>/`, con su fuente por fila; sin la clave no supondrá ninguno (P13).
+- RF-126: SI el perfil declara `clima` (latitud, longitud, lugar y primer día), ENTONCES EL SISTEMA traerá la
+  temperatura horaria de ese punto del archivo público de Open-Meteo (`tools/clima_publico.py`) mientras la salida
+  `clima_publico` esté encendida (086:RF-66), la volverá a pedir solo si la que tiene pasa de un día, y SI el servicio no
+  responde, ENTONCES seguirá con la ya traída o sin temperatura y lo dirá.
+- RF-127: (031:RF-19; orden del usuario del 2026-11-29, «las proyecciones deben ser iguales ya sea para corto y largo
+  plazo con las mismas variables exógenas») EL SISTEMA usará las mismas exógenas para el pronóstico de 15 minutos y
+  para la proyección anual del PIDE: una carpeta por espacio con el calendario y la temperatura, y el registro de PBI y
+  población que declara el perfil en `exogenas_anuales` (`config/exogenas/<registro>/registro_anual.xlsx` y su región),
+  con sus huellas en el dataset de cada una. PBI y población entran solo en los métodos anuales (031,
+  `RESOLUCION_EXOGENAS`); el calendario y la temperatura, en los de 15 minutos.
+- RF-128: EL SISTEMA normalizará el resto de cada serie con una escala que no baje de un cuarto del percentil 95 de su
+  magnitud, para que una serie casi siempre en cero (la Q con bancos) no dé restos enormes que desvíen al modelo común
+  de todas las series. El 2026-11-29 unas escaladas en kVAR tenían escala nula y LightGBM predijo millones de kVAR.
 
 ## Fuera de alcance
 

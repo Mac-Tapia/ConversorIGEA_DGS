@@ -72,9 +72,14 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     # ``{epocas}`` no cambia nada aquí y cada semilla es un candidato. No guarda pesos: el candidato es su informe con
     # el ganador, y la puerta local vuelve a medir en el equipo con la misma orden y el mismo dataset.
     'pronostico_demanda': {'anonimizacion': 'tal_cual',
-                           'entrenar': 'tools/pronostico_demanda.py --dataset {datos} '
-                                       '--modelos nhits,patchtst,tft,gru,lightgbm --clase cabecera '
+                           'entrenar': 'tools/pronostico_demanda.py --dataset {datos} --exogenas {datos}/exogenas '
+                                       '--modelos nhits,patchtst,tft,gru,lightgbm '
                                        '--semilla {semilla} --output-json {salida}/competicion.json',
+                           # 113:RF-77, 089:RF-124: cada clase y magnitud es su propia competición, con su candidato.
+                           # El 2026-11-29 solo se compitió la cabecera en kW y la 089 T7 pide todas.
+                           'variantes': {f'{clase}_{magnitud}': f'--clase {clase} --magnitud {magnitud}'
+                                         for clase in ('cabecera', 'cliente', 'escaladas')
+                                         for magnitud in ('kW', 'kVAR')},
                            'puerta': 'tools/pronostico_demanda.py --dataset'},
     # 074: la política GATv2 con crítico central sobre el grafo del oráculo (``grafo.json`` en el paquete); deja sus
     # pesos y su manifiesto en ``{salida}/modelo`` para ``madrl_puerta.py aplicar``, que la mide en las redes que no
@@ -183,6 +188,14 @@ AJUSTES_GPU_GRANDE: dict[str, str] = {
     'madrl_obras': '--iteraciones 200',
     'masac_obras': '--episodios 1000',
 }
+#: 113:RF-77: unidades que entrenan a la vez en una GPU grande: con las seis variantes del pronóstico y sus tres semillas
+#: hay 18; nueve a la vez caben de sobra en 80 GiB y dejan CPU para LightGBM.
+PARALELO_MAX = 9
+#: 113:RF-80: el grupo de cada familia, una celda del cuaderno por grupo: un fallo de un grupo no obliga a repetir los
+#: demás y una celda se puede relanzar sola (usuario, 2026-11-29). El cuaderno nombra grupos, nunca familias (RF-58).
+GRUPOS: dict[str, str] = {'pronostico_demanda': 'pronostico', 'pinn_gemelo': 'gemelo',
+                          'asistente_redaccion': 'lenguaje', 'interprete_ordenes': 'lenguaje',
+                          'interprete_ordenes_cruzada': 'lenguaje', 'madrl_obras': 'obras', 'masac_obras': 'obras'}
 #: 113:RF-75: el experimento autorizado del asistente de redacción admite una o dos épocas (asistente_qlora.py, 072 T9b).
 EPOCAS_MAXIMAS: dict[str, int] = {'asistente_redaccion': 2}
 #: 113:RF-75: el fichero de Drive con estos ajustes, para los paquetes de una revisión que aún no los trae.
@@ -191,7 +204,8 @@ ARCHIVO_AJUSTES = 'ajustes_colab.json'
 
 def ajustes_colab() -> dict[str, Any]:
     """113:RF-74, RF-75: los ajustes que el cuaderno aplica a cada familia, sin que el cuaderno nombre ninguna."""
-    return {'schema': 'csg-ajustes-colab-v1', 'gpu_grande_gib': GPU_GRANDE_GIB,
+    return {'schema': 'csg-ajustes-colab-v1', 'gpu_grande_gib': GPU_GRANDE_GIB, 'paralelo_max': PARALELO_MAX,
+            'grupos': dict(GRUPOS),
             'gpu_grande': dict(AJUSTES_GPU_GRANDE), 'epocas_maximas': dict(EPOCAS_MAXIMAS)}
 
 

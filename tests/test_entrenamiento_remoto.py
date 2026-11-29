@@ -3,7 +3,7 @@
 Spec 113: 113:RF-4, 113:RF-17, 113:RF-5, 113:RF-6, 113:RF-9, 113:RF-10, 113:RF-11, 113:RF-13, 113:RF-16 y, desde la
 web sin rutas y el cuaderno en cola (2026-11-28), 113:RF-23 a 113:RF-34, el estudio de la corrida, 113:RF-49,
 y el sellado sin rutas del equipo, 113:RF-51 a 113:RF-52, y un solo entrenamiento completo, 113:RF-58,
-113:RF-62 y 113:RF-63.
+113:RF-62 y 113:RF-63, y la corrida oficial del 2026-11-29, 113:RF-76 a 113:RF-80.
 Con nombres sintéticos: ningún dato de la distribuidora entra en el repositorio.
 """
 from __future__ import annotations
@@ -248,7 +248,7 @@ def test_la_orden_de_cada_familia_lleva_sus_datos_su_salida_y_su_semilla(familia
 def test_las_ordenes_son_las_ensayadas():
     """113:RF-16: la orden que ejecuta Colab es la misma que se ensayó en el equipo, opción por opción (113 T8)."""
     assert er.orden_de_entrenamiento('pronostico_demanda', datos='D', salida='S', semilla=11, epocas=1) == (
-        'tools/pronostico_demanda.py --dataset D --modelos nhits,patchtst,tft,gru,lightgbm --clase cabecera '
+        'tools/pronostico_demanda.py --dataset D --exogenas D/exogenas --modelos nhits,patchtst,tft,gru,lightgbm '
         '--semilla 11 --output-json S/competicion.json')
     assert er.orden_de_entrenamiento('madrl_obras', datos='D', salida='S', semilla=12, epocas=1) == (
         'tools/madrl_entrenar.py --grafo D/grafo.json --tension-min 0.95 --tension-max 1.05 --carga-max 100 '
@@ -782,8 +782,9 @@ def test_el_interprete_se_prepara_desde_el_almacen_con_la_orden_de_tools(web_col
     assert job['result']['paquete'].startswith(familia + '_') and job['result']['ficheros'] == 2
 
 
-def test_el_pronostico_se_arma_solo_con_la_cabecera_del_espacio(tmp_path, monkeypatch):
-    """113:RF-27 — el dataset del pronóstico sale de la cabecera y los medidores del espacio, sin los clientes."""
+def test_el_pronostico_se_arma_con_la_cabecera_los_clientes_y_las_exogenas_del_espacio(tmp_path, monkeypatch):
+    """113:RF-27, 089:RF-124 — el dataset del pronóstico sale de la cabecera, los medidores y, si el espacio los tiene,
+    los clientes, con las exógenas del espacio; el 2026-11-29 sin clientes la corrida de Colab no tuvo escaladas."""
     from types import SimpleNamespace
 
     from convertersmartgrid.presentacion.web import entrenar_colab, services
@@ -795,20 +796,34 @@ def test_el_pronostico_se_arma_solo_con_la_cabecera_del_espacio(tmp_path, monkey
     assert entrenar_colab._fila(ws, 'pronostico_demanda', None)['listo'] is True
     assert entrenar_colab._fila(SimpleNamespace(demanda={}), 'pronostico_demanda', None)['falta']
     monkeypatch.setattr(services, 'demanda_alias', lambda: None)
+    monkeypatch.setattr(services, 'hay_suministros', lambda _ws: False)
+    monkeypatch.setattr(services, 'demanda_ruta', lambda _ws, tipo: tmp_path / tipo)
+    monkeypatch.setattr(services, 'perfil_de', lambda _ws: SimpleNamespace(patron_libro_clientes='CLI*'))
+    exogenas = tmp_path / 'exo'
+    exogenas.mkdir()
+    (exogenas / 'feriados.csv').write_text('fecha,no_laborable\n', encoding='utf-8')
+    monkeypatch.setattr(services, 'exogenas_del_espacio', lambda _ws, _ctx: {
+        'carpeta': exogenas, 'calendario': True, 'temperatura': False, 'anual': None, 'region': None})
     vistas = []
 
-    def en_proceso(fn, fuentes, carpeta):
-        vistas.append(fuentes)
-        carpeta.mkdir(parents=True)
-        (carpeta / 'dataset.json').write_text('{}', encoding='utf-8')
-        return {'objetivos': 4}
+    def en_proceso(fn, fuentes, armado, datos, sal, anual):
+        vistas.append((fn, fuentes, anual))
+        datos.mkdir(parents=True)
+        (datos / 'dataset.json').write_text('{}', encoding='utf-8')
+        return {'objetivos': 4, 'renombrados': 1,      # por_clase como lo da perfil_del_dataset
+                'por_clase': [{'clase': 'cabecera', 'magnitud': 'kW', 'series': 2},
+                              {'clase': 'cliente', 'magnitud': 'kW', 'series': 2}]}
 
     ctx = SimpleNamespace(en_proceso=en_proceso, log=lambda *_: None)
     datos, detalle = entrenar_colab._dataset_pronostico(ws, ctx, tmp_path / 'prep')
-    fuentes, = vistas
+    (fn, fuentes, anual), = vistas
+    assert fn is entrenar_colab.dataset_para_colab and anual is None
     assert fuentes.cabecera == tmp_path / 'cabecera' and fuentes.equivalencia == tmp_path / 'medidores'
-    assert fuentes.clientes is None and fuentes.suministros is None
-    assert (datos / 'dataset.json').is_file() and detalle == {'series': 4}
+    assert fuentes.clientes == tmp_path / 'clientes' and fuentes.suministros is None and fuentes.exogenas == exogenas
+    assert fuentes.patron_clientes == 'CLI*'
+    assert (datos / 'dataset.json').is_file() and (datos / 'exogenas' / 'feriados.csv').is_file()
+    assert detalle['series'] == 4 and detalle['clientes_con_seudonimo'] == 1 and detalle['calendario'] is True
+    assert detalle['por_clase'] == {'cabecera kW': 2, 'cliente kW': 2}
 
 
 def test_la_redaccion_solo_con_su_corpus_sellado(tmp_path, monkeypatch):
@@ -1009,7 +1024,8 @@ def test_113_rf69_la_salida_de_cada_orden_se_ve_y_queda_en_drive():
     celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
     cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
     assert 'def correr(' in cola, 'la salida de la orden no se ve ni se guarda'
-    assert "correr([sys.executable, *args], LOCAL / 'registro.txt', espejo=SALIDA / 'registro.txt'" in cola
+    # RF-76: el registro va junto a la carpeta de la orden, no dentro.
+    assert "correr([sys.executable, *args], REGISTRO, espejo=SALIDA / 'registro.txt'" in cola
     assert 'stderr=subprocess.STDOUT' in cola and 'su final' in cola
     assert 'subprocess.run([sys.executable, *args], cwd=REPO, check=True)' not in cola
 
@@ -1022,7 +1038,7 @@ def test_113_rf70_cada_orden_escribe_en_el_disco_de_colab_y_se_copia_a_drive():
     cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
     assert "TRABAJO = Path('/content/trabajo')" in cola, 'la orden escribe directamente en Drive'
     assert 'salida=str(LOCAL)' in cola and 'salida=str(SALIDA)' not in cola
-    assert cola.index('shutil.copytree(SALIDA, LOCAL, dirs_exist_ok=True)') < cola.index('correr([sys.executable')
+    assert cola.index('shutil.copytree(SALIDA, LOCAL, dirs_exist_ok=True') < cola.index('correr([sys.executable')
     assert cola.index('shutil.rmtree(LOCAL, ignore_errors=True)') < cola.index('shutil.copytree(SALIDA, LOCAL'), \
         'lo que quedó en el disco de Colab de otra corrida se mezcla con la nueva'
     assert cola.index('finally:') < cola.index('shutil.copytree(LOCAL, SALIDA, dirs_exist_ok=True,')
@@ -1054,11 +1070,12 @@ def test_113_rf73_las_semillas_de_un_paquete_entrenan_a_la_vez():
     paquete entrena sus semillas pendientes a la vez, cada una en su proceso, con un cerrojo para lo compartido."""
     celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
     cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
-    assert 'ThreadPoolExecutor(max_workers=max(1, len(pendientes)))' in cola, 'las semillas van una tras otra'
+    assert 'ThreadPoolExecutor(max_workers=a_la_vez)' in cola, 'las semillas van una tras otra'
     assert 'def entrenar_semilla(' in cola and 'CERROJO = threading.Lock()' in cola
     assert cola.count('with CERROJO:') >= 4
-    # Cada semilla con su turno de GPU: con uno solo, la 12 y la 13 caían con «GPU ocupada» (Colab, 2026-11-29).
-    assert "'CSG_ML_GPU_LOCK': str(TRABAJO / f'turno_gpu_{PAQUETE_EN_CURSO}_s{semilla}.lock')" in cola
+    # Cada semilla con su turno de GPU: con uno solo, la 12 y la 13 caían con «GPU ocupada» (Colab, 2026-11-29); con
+    # variantes (RF-77), uno por unidad.
+    assert "'CSG_ML_GPU_LOCK': str(TRABAJO / f'turno_gpu_{SALIDA.name}.lock')" in cola
     assert 'env=entorno' in cola
 
 
@@ -1092,3 +1109,62 @@ def test_113_rf75_el_entrenamiento_oficial_llega_a_converger_y_respeta_los_topes
     celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
     cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
     assert "epocas = min(EPOCAS or PERFIL['epocas'], AJUSTES['epocas_maximas'].get(FAMILIA, 10**6))" in cola
+
+
+def _cola_del_cuaderno():
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    return celdas, next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+
+
+def test_113_rf76_la_carpeta_de_la_orden_solo_la_crea_el_cuaderno_si_no_la_recibe():
+    """113:RF-76 — el 2026-11-29 el asistente de redacción no entrenó ninguna semilla («salida existente conservada»): su
+    orden recibe la carpeta entera y el cuaderno la creaba vacía. Solo un punto de control de Drive se trae para
+    retomar, la carpeta se crea si la orden no la recibe y el registro va junto a ella, no dentro."""
+    _, cola = _cola_del_cuaderno()
+    assert "if any(SALIDA.rglob('progreso_*')):" in cola, 'se copia a la carpeta de trabajo aunque no haya qué retomar'
+    assert 'if not LOCAL.exists() and not any(Path(a) == LOCAL for a in args):' in cola
+    assert "REGISTRO = TRABAJO / f'{SALIDA.name}.registro.txt'" in cola
+    assert "correr([sys.executable, *args], LOCAL / 'registro.txt'" not in cola
+
+
+def test_113_rf77_cada_variante_de_una_familia_es_una_unidad_como_las_semillas():
+    """113:RF-77 — el pronóstico compite cada clase y magnitud por su cuenta: cada variante con cada semilla es una
+    unidad con su carpeta, su turno de GPU y su fila del resumen, y van a la vez hasta el tope del código."""
+    variantes = er.FAMILIAS['pronostico_demanda']['variantes']
+    assert set(variantes) == {f'{c}_{m}' for c in ('cabecera', 'cliente', 'escaladas') for m in ('kW', 'kVAR')}
+    assert variantes['escaladas_kVAR'] == '--clase escaladas --magnitud kVAR'
+    assert '--clase' not in er.FAMILIAS['pronostico_demanda']['entrenar'], 'la orden fija una sola clase'
+    assert er.ajustes_colab()['paralelo_max'] == er.PARALELO_MAX >= 1
+    _, cola = _cola_del_cuaderno()
+    assert "return f'{paquete}_e{epocas}_s{semilla}' + (f'_{variante}' if variante else '')" in cola
+    assert "args += shlex.split((er.FAMILIAS[FAMILIA].get('variantes') or {}).get(variante, ''))" in cola
+    assert "int(AJUSTES.get('paralelo_max') or len(pendientes) or 1)" in cola
+    assert "clave = (fila['paquete'], str(fila['semilla']), str(fila.get('variante') or ''))" in cola, \
+        'la fila de una variante pisa la de otra en el resumen'
+
+
+def test_113_rf79_la_puerta_de_la_pinn_abre_la_carpeta_que_da_traer(tmp_path):
+    """113:RF-79 — el 2026-11-29 la puerta de la PINN traída de Colab, con la carpeta del candidato, solo dijo
+    «FileNotFoundError»: abre su subcarpeta ``modelo`` y, si no hay modelo, lo dice con su ruta."""
+    pytest.importorskip('torch')
+    from convertersmartgrid.adaptadores.digital_twin import oraculo
+    (tmp_path / 'candidato.json').write_text('{}', encoding='utf-8')
+    with pytest.raises(FileNotFoundError, match='modelo.json de la PINN'):
+        oraculo.examinar_colab(None, tmp_path)
+
+
+def test_113_rf80_una_celda_por_grupo_de_familias_y_una_para_lo_demas():
+    """113:RF-80 — el 2026-11-29 el usuario pidió el pronóstico en su propia celda y las demás familias en otras, para
+    no volver a entrenar todo si una falla: cada familia tiene su grupo en el código, hay una celda por grupo y una
+    última para lo que ninguna tomó; las celdas no nombran familias (RF-58)."""
+    grupos = er.ajustes_colab()['grupos']
+    assert set(grupos) == set(er.FAMILIAS), 'una familia sin grupo solo entrena en la última celda'
+    celdas, cola = _cola_del_cuaderno()
+    assert 'def entrenar_grupo(grupo=None):' in cola and 'def entrenar_cola(COLA):' in cola
+    assert "(BASE / 'candidatos' / 'en_curso.json').unlink(missing_ok=True)" in cola
+    por_grupo = [c for c in celdas if c.strip().splitlines()[-1].startswith('entrenar_grupo(')]
+    esperadas = {f"entrenar_grupo('{g}')" for g in set(grupos.values())} | {'entrenar_grupo()'}
+    assert {c.strip().splitlines()[-1] for c in por_grupo} == esperadas
+    assert por_grupo[-1].strip().endswith('entrenar_grupo()'), 'la celda de lo demás no va la última'
+    i = celdas.index(cola)
+    assert celdas[i + 1:i + 1 + len(por_grupo)] == por_grupo, 'las celdas de los grupos no siguen a la de la cola'

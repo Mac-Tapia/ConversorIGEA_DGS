@@ -59,6 +59,9 @@ SALIDAS: dict[str, Salida] = {
                            'descargar los modelos del catálogo y, en Colab, el codificador del intérprete en su revisión '
                            'fija (113:RF-19)',
                            ('tools/preparar_modelos_ia.py', 'src/convertersmartgrid/aplicacion/asistente/codificador_ordenes.py')),
+    'clima_publico': Salida('CSG_SALIDA_CLIMA_PUBLICO', 'el archivo histórico de Open-Meteo (archive-api.open-meteo.com)',
+                            'traer la temperatura horaria del punto del perfil para el pronóstico de demanda (089:RF-126)',
+                            ('tools/clima_publico.py',)),
     'vnr_oficial': Salida('CSG_SALIDA_VNR_OFICIAL', 'el portal de Osinergmin',
                           'buscar y descargar los paquetes VNR-GIS',
                           ('src/convertersmartgrid/adaptadores/entrada/vnr/discovery/official.py', 'src/convertersmartgrid/adaptadores/entrada/vnr/discovery/download.py')),

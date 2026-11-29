@@ -57,12 +57,15 @@ es de 60 Hz y las normas de referencia son las peruanas.
 | `raices_llm` | empresa | Carpetas que puede leer el asistente local | Solo las del proyecto |
 | `estructura` | empresa | Zonales, SET y sistemas: un JSON aparte junto al perfil | La de la propia fuente si la trae |
 | `centrales_termicas` | empresa | Medidores de una central dentro de un alimentador | Se conectan desde la web |
+| `calendario_feriados` | norma | Código de dos letras del país cuyo calendario de `config/calendarios/` entra en el pronóstico | No se distinguen los feriados |
+| `clima` | empresa | `latitud`, `longitud`, `lugar` y `desde` del punto cuya temperatura horaria (Open-Meteo) entra en el pronóstico | Sin temperatura |
+| `exogenas_anuales` | empresa | `registro` (carpeta de `config/exogenas/` con su `registro_anual.xlsx`) y `region`: el PBI y la población del corto y el largo plazo | Sin PBI ni población |
 | `vias` | empresa | Trazar enlaces por la vía pública con un servicio externo | Línea recta, sin salir a la red |
 | `normas` | norma | Normas de calidad distintas de la principal | Solo la principal |
 | `gemelo` | empresa | Modelos que no se venden en la 1.0 | Sin efecto |
 | `asistente` | empresa | Subtipos de estudio del asistente | Los del programa |
 | `valle` | empresa | Puntos de la búsqueda de la ventana de valle | Los del programa |
-| `obras_graficas` | empresa | Color y achurado de las obras nuevas en los diagramas de DIgSILENT: `color_indice` (color de la paleta de DIgSILENT; 2 es el rojo), `coloreado` (`variaciones`, `etapa_de_registro`, `ubicacion_original` o null), `paginas` (101 datos básicos, 102 flujo de carga…), y `grafico`, `conector` y `normal` con atributos de `IntGrf` e `IntGrfcon` («color» es el de `color_indice`) | Rojo (2), «Modificaciones en variaciones» en 101 y 102, sin atributos de símbolo |
+| `obras_graficas` | empresa | Color y achurado de las obras nuevas en los diagramas de DIgSILENT: `color_indice` (color de la paleta de DIgSILENT; 2 es el rojo), `coloreado` (`variaciones`, `etapa_de_registro`, `ubicacion_original` o null), `paginas` (101 datos básicos, 102 flujo de carga…), y `grafico`, `conector` y `normal` con atributos de `IntGrf` e `IntGrfcon` («color» es el de `color_indice`) | El color 1 de la paleta, «Modificaciones en variaciones» en 101 y 102, sin atributos de símbolo |
 
 ### Límites de los estudios
 

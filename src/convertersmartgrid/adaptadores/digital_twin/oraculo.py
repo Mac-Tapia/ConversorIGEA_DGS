@@ -1952,6 +1952,12 @@ def examinar_colab(bufer: BuferEpisodios, carpeta: Path | str, *, puertas: Puert
     """
     torch = _torch()
     carpeta = Path(carpeta)
+    # 113:RF-79: «traer» da la carpeta del candidato y el modelo está en su ``modelo``. El 2026-11-29 la puerta, con
+    # la carpeta del candidato, solo dijo «FileNotFoundError» sin nombrar el fichero.
+    if not (carpeta / 'modelo.json').is_file() and (carpeta / 'modelo' / 'modelo.json').is_file():
+        carpeta = carpeta / 'modelo'
+    if not (carpeta / 'modelo.json').is_file():
+        raise FileNotFoundError(f'{carpeta}: no está el modelo.json de la PINN traída de Colab')
     meta = json.loads((carpeta / 'modelo.json').read_text(encoding='utf-8'))
     if meta.get('schema') != SCHEMA_COLAB:
         raise ValueError(f'{carpeta}: no es una PINN ajustada en Colab ({meta.get("schema")})')

@@ -12,54 +12,247 @@
   "_comentario_calibracion": "Factor de potencia de las SED escaladas al calibrar a la máxima de cabecera (spec 015, RF-54), pedido el 2026-10-15. Las fijas conservan el de su EA/ERI de la tabla cruzada (RF-53).",
   "_comentario_fijas": "Factor de potencia mínimo de los clientes fijos (spec 015, RF-62): por debajo, se suponen compensados por su banco propio hasta este valor; pedido el 2026-10-15.",
   "_comentario_estudios": "Límites de los estudios y del informe (spec 011 y 017): NTCSE, ±5 % de la tensión nominal y cargabilidad hasta el 100 %.",
-  "estudios": {"tension_min_pu": 0.95, "tension_max_pu": 1.05, "cargabilidad_max_pct": 100},
+  "estudios": {
+    "tension_min_pu": 0.95,
+    "tension_max_pu": 1.05,
+    "cargabilidad_max_pct": 100
+  },
   "_comentario_transformadores_sed": "Fichas para los transformadores nuevos de las SED fijas sobrecargadas (spec 020, RF-29, RF-30), pedidas el 2026-10-16: NTP 370.400-2013 según las especificaciones técnicas de FONAFE (2017, rev. 2, cap. 3), Tablas 6 y 7, de 15 a 630 kVA; por kVA, [Po W, Pc W, Io %, uk %]. Umbral de dimensionado: la máxima al 80 % o menos (criterio de la T22 de la 015).",
   "_comentario_estructura": "Spec 022: zonales, SET y alimentadores de la tabla pública, en un JSON aparte.",
   "estructura": "electro_dunas.estructura.json",
   "calibracion": {
-    "factor_potencia_cargas": 0.98, "factor_potencia_minimo_fijas": 0.98,
+    "factor_potencia_cargas": 0.98,
+    "factor_potencia_minimo_fijas": 0.98,
     "_comentario_factor_potencia_minimo_escaladas": "035:RF-28: al recalibrar, las SED escaladas bajan su FP hasta 0,90 si hace falta para cuadrar la Q de cabecera (usuario, 2026-10-31: «sí se puede bajar hasta 0.9, hasta lo necesario»).",
     "factor_potencia_minimo_escaladas": 0.9,
-    "bancos_kvar_por_tension": {"10": 300, "22.9": 450},
+    "bancos_kvar_por_tension": {
+      "10": 300,
+      "22.9": 450
+    },
     "transformadores_sed": {
       "umbral_carga_pct": 80,
       "tablas": [
-        {"norma": "NTP 370.400-2013, Tabla 6 (FONAFE 2017): trifásicos, AT ≤ 17,5 kV", "codigo": "NTP370400",
-         "kv_min": 0, "kv_max": 17.5,
-         "fichas": {"15": [106, 451, 4.60, 4], "25": [146, 595, 4.26, 4], "37.5": [188, 866, 3.91, 4],
-                    "50": [232, 1120, 3.57, 4], "75": [300, 1521, 3.11, 4], "100": [374, 1920, 2.99, 4],
-                    "160": [537, 2775, 2.53, 4], "200": [606, 3375, 2.30, 4], "250": [734, 3804, 2.30, 4],
-                    "315": [837, 4533, 2.19, 4], "400": [968, 5550, 1.84, 4], "500": [1179, 6540, 1.61, 4],
-                    "630": [1411, 8136, 1.15, 4]}},
-        {"norma": "NTP 370.400-2013, Tabla 7 (FONAFE 2017): trifásicos, 17,5 < AT ≤ 36 kV", "codigo": "NTP370400",
-         "kv_min": 17.5, "kv_max": 36,
-         "fichas": {"15": [135, 452, 6.91, 4], "25": [174, 653, 6.34, 4], "37.5": [210, 900, 5.62, 4],
-                    "50": [248, 1135, 5.04, 4], "75": [327, 1551, 4.61, 4], "100": [417, 1975, 4.18, 4],
-                    "160": [571, 2843, 3.60, 4], "250": [771, 3737, 3.31, 4], "315": [866, 4500, 2.88, 4],
-                    "400": [1050, 5429, 2.45, 4], "500": [1221, 6464, 1.87, 4], "630": [1486, 8144, 1.15, 4]}}
+        {
+          "norma": "NTP 370.400-2013, Tabla 6 (FONAFE 2017): trifásicos, AT ≤ 17,5 kV",
+          "codigo": "NTP370400",
+          "kv_min": 0,
+          "kv_max": 17.5,
+          "fichas": {
+            "15": [
+              106,
+              451,
+              4.6,
+              4
+            ],
+            "25": [
+              146,
+              595,
+              4.26,
+              4
+            ],
+            "37.5": [
+              188,
+              866,
+              3.91,
+              4
+            ],
+            "50": [
+              232,
+              1120,
+              3.57,
+              4
+            ],
+            "75": [
+              300,
+              1521,
+              3.11,
+              4
+            ],
+            "100": [
+              374,
+              1920,
+              2.99,
+              4
+            ],
+            "160": [
+              537,
+              2775,
+              2.53,
+              4
+            ],
+            "200": [
+              606,
+              3375,
+              2.3,
+              4
+            ],
+            "250": [
+              734,
+              3804,
+              2.3,
+              4
+            ],
+            "315": [
+              837,
+              4533,
+              2.19,
+              4
+            ],
+            "400": [
+              968,
+              5550,
+              1.84,
+              4
+            ],
+            "500": [
+              1179,
+              6540,
+              1.61,
+              4
+            ],
+            "630": [
+              1411,
+              8136,
+              1.15,
+              4
+            ]
+          }
+        },
+        {
+          "norma": "NTP 370.400-2013, Tabla 7 (FONAFE 2017): trifásicos, 17,5 < AT ≤ 36 kV",
+          "codigo": "NTP370400",
+          "kv_min": 17.5,
+          "kv_max": 36,
+          "fichas": {
+            "15": [
+              135,
+              452,
+              6.91,
+              4
+            ],
+            "25": [
+              174,
+              653,
+              6.34,
+              4
+            ],
+            "37.5": [
+              210,
+              900,
+              5.62,
+              4
+            ],
+            "50": [
+              248,
+              1135,
+              5.04,
+              4
+            ],
+            "75": [
+              327,
+              1551,
+              4.61,
+              4
+            ],
+            "100": [
+              417,
+              1975,
+              4.18,
+              4
+            ],
+            "160": [
+              571,
+              2843,
+              3.6,
+              4
+            ],
+            "250": [
+              771,
+              3737,
+              3.31,
+              4
+            ],
+            "315": [
+              866,
+              4500,
+              2.88,
+              4
+            ],
+            "400": [
+              1050,
+              5429,
+              2.45,
+              4
+            ],
+            "500": [
+              1221,
+              6464,
+              1.87,
+              4
+            ],
+            "630": [
+              1486,
+              8144,
+              1.15,
+              4
+            ]
+          }
+        }
       ]
     }
   },
   "_comentario_vias": "Enrutador de vías para trazar el enlace por la vía pública (spec 016, RF-81 a RF-87), elegido por el usuario el 2026-10-16: OSRM sobre OpenStreetMap. Solo salen las coordenadas de los dos extremos.",
-  "vias": {"servicio": "osrm", "url": "https://router.project-osrm.org", "perfil": "driving", "fuera_de_via_max_m": 50, "tiempo_max_s": 10},
+  "vias": {
+    "servicio": "osrm",
+    "url": "https://router.project-osrm.org",
+    "perfil": "driving",
+    "fuera_de_via_max_m": 50,
+    "tiempo_max_s": 10
+  },
   "_comentario_normas": "Normas de calidad distintas de la principal (spec 024, RF-31). NTCSER (RD 016-2008-EM/DGE, numeral 4.1.2): ±6 % en media tensión y ±7,5 % en baja; buscado por el usuario el 2026-10-21.",
   "_comentario_escalera": "Escalera optimizada de obras (spec 025, RF-49 a RF-58): una variante vale si cumple en «Con proyecto» con la máxima y en el 95 % de 200 sorteos de la curva de cabecera del año (usuario, 2026-10-24); tolerancias de «no empeorar» propuestas el mismo día. Costo de pérdidas (pedido por el usuario el 2026-10-24, «de la web de VAD de Osinergmin que corresponde a la empresa»): precios en barra definitivos de mayo 2026 a abril 2027, Res. 164-2026-OS/CD (Res. 70-2026 modificada por la 133-2026), Cuadro N.º 2, barra Ica 220 kV: PEMP 16,09 y PEMF 13,99 ctm. S/./kWh y PPM 22,06 S/./kW-mes; la energía, ponderada con 5 h de punta de 24 (como el PIDE): 0,1443 S/./kWh. En el VAD de Electro Dunas (Inf. Téc. 174-2024-GRT) las pérdidas no tienen precio propio: entran por los factores de expansión de pérdidas. Se trabaja en dólares (usuario, 2026-10-24), como el libro CAPEX (kUSD): los precios de pérdidas quedan en soles, como los publica Osinergmin, y se pasan a dólares con el tipo de cambio que escribe el operador en la web (RF-67; la Res. 70-2026 fijó sus precios con S/ 3,495 por USD de la SBS). Bancos y reguladores no están en el libro CAPEX: sus costos unitarios en USD van en costos_unitarios cuando la empresa los dé; sin ellos, esas variantes se evalúan pero no se eligen. Sin COyM, el costo anual va sin él y lo dice.",
-  "escalera": {"cumplimiento": 0.95, "sorteos": 200, "semilla": 2025, "tolerancia_pu": 0.005,
-               "tolerancia_carga_pct": 1.0, "max_variantes": 150,
-               "_comentario_normalizadas": "Secciones de refuerzo de Electro Dunas (CAPEX 2027 y ratios de inversión): aéreos AL 50, 120 y 240 mm², subterráneo N2XSY 120 mm²; planeamiento al 80 % de capacidad (usuario, 2026-11-03, 042:RF-27, RF-28).",
-               "secciones_normalizadas": ["AA05003D", "AA12003D", "AA24003D", "N212003D"], "cargabilidad_planeamiento_pct": 80, "moneda": "USD",
-               "_comentario_conductor_terna": "Una terna nueva deja los dos circuitos en 120 mm²: AL 120 en aéreo y N2XSY 120 en cable; el 240 va solo en un circuito (usuario, 2026-11-07, tras PE102: «la nueva terna debe ser en 120 mm², ambas ternas; solo una terna debe ser 240 mm²», 042:RF-98, RF-102).",
-               "conductor_terna": {"aereo": "AA12003D", "cable": "N212003D"},
-               "_comentario_alternativas": "Alternativas por alimentador, de 3 a 6; se recomendaron 3 más la definitiva (usuario, 2026-11-07, 042:RF-105).",
-               "alternativas": 3,
-               "precio_perdidas_kwh": 0.1443, "precio_perdidas_kw_mes": 22.06,
-               "moneda_precios_perdidas": "PEN",
-               "_comentario_costos_unitarios": "Bancos y reguladores, que el libro CAPEX no trae, en USD por unidad, de plataformas de vendedores (usuario, 2026-10-24: «debes sacarlos de web de las plataformas de empresas que venden esos equipos»). Banco fijo de poste de 450 kvar: 8000, interpolado entre 300 y 600 kvar de las ofertas de los distribuidores Mayer Electric (5790 y 9469) y Stuart C. Irby (6435 y 10140) en la licitación 23040 de Opelika, Alabama (2023); Strong Power Electric en Alibaba da 3000 por 300 kvar en 11 kV, sin flete ni aranceles. Regulador: tres monofásicos de 32 pasos en estrella (la obra de la escalera), 3 × 10000: Farady Electric VR-8 clase 13,2 kV (fase de 22,9 kV) con 328 A en Made-in-China; hay ofertas de menor corriente de 3000 a 7000 por unidad. Solo el equipo: sin montaje, flete ni aranceles.",
-               "costos_unitarios": {"bancos": 8000, "reguladores": 30000},
-               "_comentario_escala_capex": "El libro CAPEX de la empresa está en miles de dólares (kUSD): por cada unidad del libro, 1000 USD (025:RF-77).",
-               "escala_capex": 1000,
-               "coym_pct_anual": null},
-  "normas": {"NTCSER": {"tension_min_pu": 0.94, "tension_max_pu": 1.06, "tension_bt_pct": 7.5}},
+  "escalera": {
+    "cumplimiento": 0.95,
+    "sorteos": 200,
+    "semilla": 2025,
+    "tolerancia_pu": 0.005,
+    "tolerancia_carga_pct": 1.0,
+    "max_variantes": 150,
+    "_comentario_normalizadas": "Secciones de refuerzo de Electro Dunas (CAPEX 2027 y ratios de inversión): aéreos AL 50, 120 y 240 mm², subterráneo N2XSY 120 mm²; planeamiento al 80 % de capacidad (usuario, 2026-11-03, 042:RF-27, RF-28).",
+    "secciones_normalizadas": [
+      "AA05003D",
+      "AA12003D",
+      "AA24003D",
+      "N212003D"
+    ],
+    "cargabilidad_planeamiento_pct": 80,
+    "moneda": "USD",
+    "_comentario_conductor_terna": "Una terna nueva deja los dos circuitos en 120 mm²: AL 120 en aéreo y N2XSY 120 en cable; el 240 va solo en un circuito (usuario, 2026-11-07, tras PE102: «la nueva terna debe ser en 120 mm², ambas ternas; solo una terna debe ser 240 mm²», 042:RF-98, RF-102).",
+    "conductor_terna": {
+      "aereo": "AA12003D",
+      "cable": "N212003D"
+    },
+    "_comentario_alternativas": "Alternativas por alimentador, de 3 a 6; se recomendaron 3 más la definitiva (usuario, 2026-11-07, 042:RF-105).",
+    "alternativas": 3,
+    "precio_perdidas_kwh": 0.1443,
+    "precio_perdidas_kw_mes": 22.06,
+    "moneda_precios_perdidas": "PEN",
+    "_comentario_costos_unitarios": "Bancos y reguladores, que el libro CAPEX no trae, en USD por unidad, de plataformas de vendedores (usuario, 2026-10-24: «debes sacarlos de web de las plataformas de empresas que venden esos equipos»). Banco fijo de poste de 450 kvar: 8000, interpolado entre 300 y 600 kvar de las ofertas de los distribuidores Mayer Electric (5790 y 9469) y Stuart C. Irby (6435 y 10140) en la licitación 23040 de Opelika, Alabama (2023); Strong Power Electric en Alibaba da 3000 por 300 kvar en 11 kV, sin flete ni aranceles. Regulador: tres monofásicos de 32 pasos en estrella (la obra de la escalera), 3 × 10000: Farady Electric VR-8 clase 13,2 kV (fase de 22,9 kV) con 328 A en Made-in-China; hay ofertas de menor corriente de 3000 a 7000 por unidad. Solo el equipo: sin montaje, flete ni aranceles.",
+    "costos_unitarios": {
+      "bancos": 8000,
+      "reguladores": 30000
+    },
+    "_comentario_escala_capex": "El libro CAPEX de la empresa está en miles de dólares (kUSD): por cada unidad del libro, 1000 USD (025:RF-77).",
+    "escala_capex": 1000,
+    "coym_pct_anual": null
+  },
+  "normas": {
+    "NTCSER": {
+      "tension_min_pu": 0.94,
+      "tension_max_pu": 1.06,
+      "tension_bt_pct": 7.5
+    }
+  },
   "empresa": "Electro Dunas",
   "codigo_empresa": "ELDU",
   "_comentario_planificacion": "Planificación del PIDE (spec 024, RF-51 a RF-59): norma prepublicada con la RM 428-2017-MEM/DM. Tasa 12 % (art. 79 de la LCE y la privada, pedida por el usuario el 2026-10-21), vida útil 30 años (art. 14.4), horizonte 20 años y PIDE de 4 (años 04 a 07). Los pesos del art. 15.3 son iguales y provisionales: la norma solo dice «ponderados o valorados adecuadamente». Tarifas: pliego de Electro Dunas (Ica) de Osinergmin vigente desde el 2026-10-04, sin IGV. CAPEX: hoja y columnas del libro «RESUMEN PROP CAPEX» de la empresa.",
@@ -69,44 +262,339 @@
     "factor_seguridad_set": 1.0,
     "factor_seguridad_set_sin_tasa": 1.25,
     "_comentario_sitio_set": "Spec 084: distancia mínima de una SET nueva al trazado de los alimentadores y a las calles. 30 m es un supuesto de la sesión del 2026-11-03, sin norma detrás: a confirmar por el usuario. Sin calles locales el punto queda sin verificar en plano.",
-    "sitio_set": {"retiro_min_m": 30},
+    "sitio_set": {
+      "retiro_min_m": 30
+    },
     "_comentario_transformador_set": "Spec 042: lo que el libro CAPEX no trae del transformador de la SET nueva. uk mínima por potencia de la IEC 60076-5:2006, tabla 1 (hasta 25 MVA 8 %, hasta 40 MVA 10 %, hasta 63 MVA 11 %, hasta 100 MVA 12,5 %); cambiador en alta de ±8 tomas de 1,25 %. Hasta 2 transformadores iguales en paralelo cuando ningún módulo cubre solo la potencia de diseño (usuario, 2026-10-31, spec 042 RF-14).",
-    "transformador_set": {"uk_pct_hasta_mva": [[0.63, 4.0], [1.25, 5.0], [2.5, 6.0], [6.3, 7.0], [25, 8.0], [40, 10.0], [63, 11.0], [100, 12.5]],
-                          "toma_paso_pct": 1.25, "tomas": 8, "unidades_en_paralelo_max": 2},
-    "modulos_pit": {"hoja": "PyOTx27", "fila_cabecera_contiene": "OBJETO", "escala": 1,
-                    "columnas": {"descripcion": "OBJETO", "costo": "VALOR TOTAL DEL CONTRATO", "moneda": "MONEDA"}},
-    "tasa_regulada": 0.12, "tasa_privada": 0.12, "vida_util_anios": 30, "horizonte_set_anios": 5,
-    "horizonte_anios": 20, "anios_horizonte": [4, 8, 12, 16, 20], "anios_pide": [4, 5, 6, 7],
-    "crecimiento_demanda_anual": 0.0346, "set_nueva_desde_kw": 10000, "radio_zona_set_km": 10,
-    "pesos_art_15_3": {"incremento_ventas": 1, "crecimiento_demanda": 1, "subsanacion_calidad": 1,
-                       "renovacion_vida_util": 1, "remodelacion_estado": 1},
-    "tarifas": {"fuente": "Osinergmin, pliego tarifario de Electro Dunas (Ica)", "vigencia": "2026-10-04", "moneda": "PEN",
-      "MT2": {"cargo_fijo_mes": 6.69, "energia_punta_kwh": 0.3226, "energia_fuera_punta_kwh": 0.2842, "potencia_generacion_kw_mes": 59.85, "potencia_distribucion_kw_mes": 16.77},
-      "MT3": {"cargo_fijo_mes": 5.46, "energia_punta_kwh": 0.3226, "energia_fuera_punta_kwh": 0.2842, "potencia_generacion_kw_mes": 51.61, "potencia_distribucion_kw_mes": 17.95},
-      "MT4": {"cargo_fijo_mes": 5.46, "energia_kwh": 0.2925, "potencia_generacion_kw_mes": 51.61, "potencia_distribucion_kw_mes": 17.95},
-      "BT5B": {"cargo_fijo_mes": 4.16, "energia_kwh": 0.7185}},
-    "opcion_tarifaria_mt": "MT3", "opcion_tarifaria_bt": "BT5B",
-    "capex": {"hoja": "3_Crec_Dem", "fila_cabecera_contiene": "Costo  Unitario",
-              "columnas": {"nombre": "Proyecto", "zona": "Zona", "objetivo": "Objetivo", "descripcion": "Descripción",
-                           "inversion": "INVERSIÓN TOTAL", "cantidad": "Cantidad", "unidad": "Und", "costo_unitario": "Costo  Unitario"}}
+    "transformador_set": {
+      "uk_pct_hasta_mva": [
+        [
+          0.63,
+          4.0
+        ],
+        [
+          1.25,
+          5.0
+        ],
+        [
+          2.5,
+          6.0
+        ],
+        [
+          6.3,
+          7.0
+        ],
+        [
+          25,
+          8.0
+        ],
+        [
+          40,
+          10.0
+        ],
+        [
+          63,
+          11.0
+        ],
+        [
+          100,
+          12.5
+        ]
+      ],
+      "toma_paso_pct": 1.25,
+      "tomas": 8,
+      "unidades_en_paralelo_max": 2
+    },
+    "modulos_pit": {
+      "hoja": "PyOTx27",
+      "fila_cabecera_contiene": "OBJETO",
+      "escala": 1,
+      "columnas": {
+        "descripcion": "OBJETO",
+        "costo": "VALOR TOTAL DEL CONTRATO",
+        "moneda": "MONEDA"
+      }
+    },
+    "tasa_regulada": 0.12,
+    "tasa_privada": 0.12,
+    "vida_util_anios": 30,
+    "horizonte_set_anios": 5,
+    "horizonte_anios": 20,
+    "anios_horizonte": [
+      4,
+      8,
+      12,
+      16,
+      20
+    ],
+    "anios_pide": [
+      4,
+      5,
+      6,
+      7
+    ],
+    "crecimiento_demanda_anual": 0.0346,
+    "set_nueva_desde_kw": 10000,
+    "radio_zona_set_km": 10,
+    "pesos_art_15_3": {
+      "incremento_ventas": 1,
+      "crecimiento_demanda": 1,
+      "subsanacion_calidad": 1,
+      "renovacion_vida_util": 1,
+      "remodelacion_estado": 1
+    },
+    "tarifas": {
+      "fuente": "Osinergmin, pliego tarifario de Electro Dunas (Ica)",
+      "vigencia": "2026-10-04",
+      "moneda": "PEN",
+      "MT2": {
+        "cargo_fijo_mes": 6.69,
+        "energia_punta_kwh": 0.3226,
+        "energia_fuera_punta_kwh": 0.2842,
+        "potencia_generacion_kw_mes": 59.85,
+        "potencia_distribucion_kw_mes": 16.77
+      },
+      "MT3": {
+        "cargo_fijo_mes": 5.46,
+        "energia_punta_kwh": 0.3226,
+        "energia_fuera_punta_kwh": 0.2842,
+        "potencia_generacion_kw_mes": 51.61,
+        "potencia_distribucion_kw_mes": 17.95
+      },
+      "MT4": {
+        "cargo_fijo_mes": 5.46,
+        "energia_kwh": 0.2925,
+        "potencia_generacion_kw_mes": 51.61,
+        "potencia_distribucion_kw_mes": 17.95
+      },
+      "BT5B": {
+        "cargo_fijo_mes": 4.16,
+        "energia_kwh": 0.7185
+      }
+    },
+    "opcion_tarifaria_mt": "MT3",
+    "opcion_tarifaria_bt": "BT5B",
+    "capex": {
+      "hoja": "3_Crec_Dem",
+      "fila_cabecera_contiene": "Costo  Unitario",
+      "columnas": {
+        "nombre": "Proyecto",
+        "zona": "Zona",
+        "objetivo": "Objetivo",
+        "descripcion": "Descripción",
+        "inversion": "INVERSIÓN TOTAL",
+        "cantidad": "Cantidad",
+        "unidad": "Und",
+        "costo_unitario": "Costo  Unitario"
+      }
+    }
   },
   "informes": {
     "_comentario_moneda": "086:RF-28: el rótulo de sus informes.",
     "moneda": "S/.",
-    "bandas_tension_pct": [85, 90, 95, 105],
-    "bandas_cargabilidad_pct": [80, 90, 95, 105, 150],
+    "bandas_tension_pct": [
+      85,
+      90,
+      95,
+      105
+    ],
+    "bandas_cargabilidad_pct": [
+      80,
+      90,
+      95,
+      105,
+      150
+    ],
     "_comentario_cabecera": "Rótulos de las celdas de la cabecera del modelo de Casa Blanca donde van el n.º de informe y la referencia (asunto).",
-    "cabecera": {"numero": "INFORME TECNICO", "referencia": "REFERENCIA"},
-    "libro_perdidas": {"por_sistema": {
-      "hoja_alimentadores": "Clientes por radial_V2", "columna_alimentador": "Codigo VNR Alimentador",
-      "columna_codigo": "Codigo Sist. Elect.", "columna_nombre": "Nombre Sist. Elect.",
-      "hoja_perdidas": "Perdidas_ELDU", "columna_clave": "Código", "letra_kw_pct": "H", "letra_kwh_pct": "G",
-      "hoja_precio": "Informe", "celda_precio": "G183"
-    }},
+    "cabecera": {
+      "numero": "INFORME TECNICO",
+      "referencia": "REFERENCIA"
+    },
+    "libro_perdidas": {
+      "por_sistema": {
+        "hoja_alimentadores": "Clientes por radial_V2",
+        "columna_alimentador": "Codigo VNR Alimentador",
+        "columna_codigo": "Codigo Sist. Elect.",
+        "columna_nombre": "Nombre Sist. Elect.",
+        "hoja_perdidas": "Perdidas_ELDU",
+        "columna_clave": "Código",
+        "letra_kw_pct": "H",
+        "letra_kwh_pct": "G",
+        "hoja_precio": "Informe",
+        "celda_precio": "G183"
+      }
+    },
     "_comentario_libro_informe": "Spec 066: el plano del libro par del informe modelo. Solo de esta empresa: sin esta sección no hay libro.",
-    "libro_informe": {"celdas": {"cliente": "Informe!C4", "ubicacion": "Informe!C5", "tipo_solicitud": "Informe!C6", "incremento": "Informe!H6", "potencia_kw": "Informe!C7", "fecha_solicitud": "Informe!H7", "alimentador": "Informe!C8", "set_nombre": "Informe!H8", "tension_kv": ["Informe!C9", "Evaluacion_LINEA DM CONTR.!L15"], "transformador": "Informe!H9", "expediente": "Informe!C10", "precio_compra": "Informe!G183", "conclusion": ["Informe!B210", "Evaluacion_LINEA DM CONTR.!B48"]}, "textos": {"Resultados de escenarios!A2": "ESCENARIO ACTUAL DEL ALIMENTADOR {alimentador}", "Resultados de escenarios!B34": "ESCENARIO PROYECTADO DEL ALIMENTADOR {alimentador}", "Informe!B26": "2.1 RED ACTUAL DE ELECTRODUNAS {alimentador}", "Informe!B101": "2.2 RED PROYECTADA DE ELECTRODUNAS {alimentador}", "Informe!B181": "PERDIDAS OBTENIDAS DE ESTUDIOS REALIZADOS AL ALIMENTADOR {alimentador} (Incorporando cargas solicitadas)", "Informe!B185": "ESTADO ACTUAL {alimentador}", "Informe!B186": "ESTADO PROYECTADO {alimentador}"}, "formulas": {"Informe!E32": "=+'Resultados de escenarios'!H5", "CALCULOS_LINEA_OK!T6": "=+'Resultados de escenarios'!H5", "CALCULOS_LINEA_OK!T12": "=+'Resultados de escenarios'!H39"}, "bloque_hoja": "Resultados de escenarios", "desplazamiento": 34, "bloque": {"vpu": "C5", "kvll": "D5", "kvln": "E5", "i_a": "F5", "kva": "G5", "kw": "H5", "kvar": "I5", "fc": "C6", "perdidas_kw": "C16", "perdidas_mwh": "D16", "sobrecarga_conteo": "J12", "sobrecarga_donde_a": "K12", "sobrecarga_a": "L12", "sobrecarga_donde_b": "K13", "sobrecarga_b": "L13", "sobrecarga_donde_c": "K14", "sobrecarga_c": "L14", "sub_conteo": "J15", "sub_donde_a": "K15", "sub_a": "L15", "sub_donde_b": "K16", "sub_b": "L16", "sub_donde_c": "K17", "sub_c": "L17", "sobretension_donde_a": "K18", "sobretension_a": "L18", "sobretension_donde_b": "K19", "sobretension_b": "L19", "sobretension_donde_c": "K20", "sobretension_c": "L20", "kw_fuente": "O12", "kvar_fuente": "P12", "kva_fuente": "Q12", "fp_fuente": "R12", "kw_produccion": "O14", "kvar_produccion": "P14", "kva_produccion": "Q14", "fp_produccion": "R14", "carga_kw": "O20", "perdidas_total_kw": "O28", "perdidas_kvar": "P28", "perdidas_kva": "Q28", "perdidas_fp": "R28"}, "imagenes": {"actual.tension": "Informe!E38", "actual.cargabilidad": "Informe!E67", "proyectado.tension": "Informe!E118", "proyectado.cargabilidad": "Informe!E148"}, "vaciar": ["Informe!B188", "Evaluacion_LINEA DM CONTR.!A23:I32", "CALCULOS_LINEA_OK!M6", "Resultados de escenarios!B3", "Resultados de escenarios!C12:E15", "Resultados de escenarios!E16", "Resultados de escenarios!J13:J14", "Resultados de escenarios!J16:J20", "Resultados de escenarios!O13:R13", "Resultados de escenarios!O15:R19", "Resultados de escenarios!P20:R27", "Resultados de escenarios!O21:O27", "Resultados de escenarios!B37", "Resultados de escenarios!C46:E49", "Resultados de escenarios!E50", "Resultados de escenarios!J47:J48", "Resultados de escenarios!J50:J54", "Resultados de escenarios!O47:R47", "Resultados de escenarios!O49:R53", "Resultados de escenarios!P54:R61", "Resultados de escenarios!O55:O61"], "sin_dato": {"capacidad del cable de salida, del TC y de la troncal": ["Evaluacion_LINEA DM CONTR.!K18:L19", "Evaluacion_LINEA DM CONTR.!G18:I19", "Evaluacion_LINEA DM CONTR.!G21:I21", "Evaluacion_LINEA DM CONTR.!G37:I38", "Evaluacion_LINEA DM CONTR.!G40:I40", "CALCULOS_LINEA_OK!Q6", "CALCULOS_LINEA_OK!Q12", "CALCULOS_LINEA_OK!P6", "CALCULOS_LINEA_OK!P12", "CALCULOS_LINEA_OK!E6", "CALCULOS_LINEA_OK!E12"]}, "borrar_hojas": ["Unifilar_Trafo_Cargas_2", "INVERSION_VNR_LINEA", "1) Red Actual", "2) Ingreso SU"], "sin_imagenes": ["Informe", "Resultados de escenarios"], "catalogo": ["Clientes por radial_V2", "Perdidas_ELDU"], "prohibidos": ["EMAPICA", "IC106", "LL202", "SL201", "SL142", "PARACA", "Parcona", "Juan Santa", "EXP-2026-000434"], "control": {"actual": "Informe!G185", "proyectado": "Informe!G186"}},
+    "libro_informe": {
+      "celdas": {
+        "cliente": "Informe!C4",
+        "ubicacion": "Informe!C5",
+        "tipo_solicitud": "Informe!C6",
+        "incremento": "Informe!H6",
+        "potencia_kw": "Informe!C7",
+        "fecha_solicitud": "Informe!H7",
+        "alimentador": "Informe!C8",
+        "set_nombre": "Informe!H8",
+        "tension_kv": [
+          "Informe!C9",
+          "Evaluacion_LINEA DM CONTR.!L15"
+        ],
+        "transformador": "Informe!H9",
+        "expediente": "Informe!C10",
+        "precio_compra": "Informe!G183",
+        "conclusion": [
+          "Informe!B210",
+          "Evaluacion_LINEA DM CONTR.!B48"
+        ]
+      },
+      "textos": {
+        "Resultados de escenarios!A2": "ESCENARIO ACTUAL DEL ALIMENTADOR {alimentador}",
+        "Resultados de escenarios!B34": "ESCENARIO PROYECTADO DEL ALIMENTADOR {alimentador}",
+        "Informe!B26": "2.1 RED ACTUAL DE ELECTRODUNAS {alimentador}",
+        "Informe!B101": "2.2 RED PROYECTADA DE ELECTRODUNAS {alimentador}",
+        "Informe!B181": "PERDIDAS OBTENIDAS DE ESTUDIOS REALIZADOS AL ALIMENTADOR {alimentador} (Incorporando cargas solicitadas)",
+        "Informe!B185": "ESTADO ACTUAL {alimentador}",
+        "Informe!B186": "ESTADO PROYECTADO {alimentador}"
+      },
+      "formulas": {
+        "Informe!E32": "=+'Resultados de escenarios'!H5",
+        "CALCULOS_LINEA_OK!T6": "=+'Resultados de escenarios'!H5",
+        "CALCULOS_LINEA_OK!T12": "=+'Resultados de escenarios'!H39"
+      },
+      "bloque_hoja": "Resultados de escenarios",
+      "desplazamiento": 34,
+      "bloque": {
+        "vpu": "C5",
+        "kvll": "D5",
+        "kvln": "E5",
+        "i_a": "F5",
+        "kva": "G5",
+        "kw": "H5",
+        "kvar": "I5",
+        "fc": "C6",
+        "perdidas_kw": "C16",
+        "perdidas_mwh": "D16",
+        "sobrecarga_conteo": "J12",
+        "sobrecarga_donde_a": "K12",
+        "sobrecarga_a": "L12",
+        "sobrecarga_donde_b": "K13",
+        "sobrecarga_b": "L13",
+        "sobrecarga_donde_c": "K14",
+        "sobrecarga_c": "L14",
+        "sub_conteo": "J15",
+        "sub_donde_a": "K15",
+        "sub_a": "L15",
+        "sub_donde_b": "K16",
+        "sub_b": "L16",
+        "sub_donde_c": "K17",
+        "sub_c": "L17",
+        "sobretension_donde_a": "K18",
+        "sobretension_a": "L18",
+        "sobretension_donde_b": "K19",
+        "sobretension_b": "L19",
+        "sobretension_donde_c": "K20",
+        "sobretension_c": "L20",
+        "kw_fuente": "O12",
+        "kvar_fuente": "P12",
+        "kva_fuente": "Q12",
+        "fp_fuente": "R12",
+        "kw_produccion": "O14",
+        "kvar_produccion": "P14",
+        "kva_produccion": "Q14",
+        "fp_produccion": "R14",
+        "carga_kw": "O20",
+        "perdidas_total_kw": "O28",
+        "perdidas_kvar": "P28",
+        "perdidas_kva": "Q28",
+        "perdidas_fp": "R28"
+      },
+      "imagenes": {
+        "actual.tension": "Informe!E38",
+        "actual.cargabilidad": "Informe!E67",
+        "proyectado.tension": "Informe!E118",
+        "proyectado.cargabilidad": "Informe!E148"
+      },
+      "vaciar": [
+        "Informe!B188",
+        "Evaluacion_LINEA DM CONTR.!A23:I32",
+        "CALCULOS_LINEA_OK!M6",
+        "Resultados de escenarios!B3",
+        "Resultados de escenarios!C12:E15",
+        "Resultados de escenarios!E16",
+        "Resultados de escenarios!J13:J14",
+        "Resultados de escenarios!J16:J20",
+        "Resultados de escenarios!O13:R13",
+        "Resultados de escenarios!O15:R19",
+        "Resultados de escenarios!P20:R27",
+        "Resultados de escenarios!O21:O27",
+        "Resultados de escenarios!B37",
+        "Resultados de escenarios!C46:E49",
+        "Resultados de escenarios!E50",
+        "Resultados de escenarios!J47:J48",
+        "Resultados de escenarios!J50:J54",
+        "Resultados de escenarios!O47:R47",
+        "Resultados de escenarios!O49:R53",
+        "Resultados de escenarios!P54:R61",
+        "Resultados de escenarios!O55:O61"
+      ],
+      "sin_dato": {
+        "capacidad del cable de salida, del TC y de la troncal": [
+          "Evaluacion_LINEA DM CONTR.!K18:L19",
+          "Evaluacion_LINEA DM CONTR.!G18:I19",
+          "Evaluacion_LINEA DM CONTR.!G21:I21",
+          "Evaluacion_LINEA DM CONTR.!G37:I38",
+          "Evaluacion_LINEA DM CONTR.!G40:I40",
+          "CALCULOS_LINEA_OK!Q6",
+          "CALCULOS_LINEA_OK!Q12",
+          "CALCULOS_LINEA_OK!P6",
+          "CALCULOS_LINEA_OK!P12",
+          "CALCULOS_LINEA_OK!E6",
+          "CALCULOS_LINEA_OK!E12"
+        ]
+      },
+      "borrar_hojas": [
+        "Unifilar_Trafo_Cargas_2",
+        "INVERSION_VNR_LINEA",
+        "1) Red Actual",
+        "2) Ingreso SU"
+      ],
+      "sin_imagenes": [
+        "Informe",
+        "Resultados de escenarios"
+      ],
+      "catalogo": [
+        "Clientes por radial_V2",
+        "Perdidas_ELDU"
+      ],
+      "prohibidos": [
+        "EMAPICA",
+        "IC106",
+        "LL202",
+        "SL201",
+        "SL142",
+        "PARACA",
+        "Parcona",
+        "Juan Santa",
+        "EXP-2026-000434"
+      ],
+      "control": {
+        "actual": "Informe!G185",
+        "proyectado": "Informe!G186"
+      }
+    },
     "_comentario_norma": "La norma de calidad y el regulador que citan sus informes.",
     "norma": "NTCSE",
     "regulador": "Osinergmin"
+  },
+  "calendario_feriados": "PE",
+  "clima": {
+    "latitud": -14.07,
+    "longitud": -75.73,
+    "lugar": "Ica",
+    "desde": "2024-12-01"
+  },
+  "exogenas_anuales": {
+    "registro": "PE-ICA",
+    "region": "Ica"
   }
 }

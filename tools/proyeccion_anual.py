@@ -53,6 +53,9 @@ def main(argv=None) -> int:
     p.add_argument('--equivalencia', type=Path, help='Libro alimentador–medidor')
     p.add_argument('--clientes', type=Path, help='Carpeta de los libros de clientes')
     p.add_argument('--suministros', type=Path, help='Libro o carpeta de suministros')
+    p.add_argument('--exogenas', type=Path, help='Carpeta con el calendario y la temperatura en CSV, la misma del pronóstico de 15 minutos')
+    p.add_argument('--exogenas-anuales', type=Path, help='Registro de PBI y población; sin él, el del perfil si lo declara')
+    p.add_argument('--region', help='Región del registro de PBI y población; sin ella, la del perfil')
     p.add_argument('--dataset', type=Path, help='Dataset guardado de la 089; no se leen los libros')
     p.add_argument('--perfil', type=Path, help='Perfil de la empresa con su estructura')
     p.add_argument('--zonal', help='Zonal de la estructura del perfil')
@@ -81,14 +84,25 @@ def main(argv=None) -> int:
     feeders = _alimentadores(args, estructura)
     sistema_de = {a: fila.sistema for a in feeders if estructura is not None and (fila := estructura.alimentador(a)) is not None and fila.sistema}
     sistemas = {} if estructura is None else {k: {'nombre': v.nombre, 'sector': v.sector} for k, v in estructura.sistemas.items()}
-    dataset = abrir_dataset(args.dataset) if args.dataset else None
+    # 089:RF-127: un dataset guardado se abre con las mismas exógenas que se le den, como el de 15 minutos.
+    from convertersmartgrid.adaptadores.pronostico_demanda import leer_exogenas
+    dataset = abrir_dataset(args.dataset, leer_exogenas(args.exogenas) if args.exogenas else None) if args.dataset else None
     if dataset is None and (not args.cabecera or not args.equivalencia):
         raise SystemExit('indique --dataset, o --cabecera y --equivalencia')
     if dataset is not None and feeders:
         pedidos = set(feeders)
         dataset.objetivos = [o for o in dataset.objetivos if (o.fuente.get('alimentador') or o.ident) in pedidos]
     fuentes = None if dataset is not None else Fuentes(cabecera=args.cabecera, equivalencia=args.equivalencia, clientes=args.clientes, suministros=args.suministros,
-                                                       alimentadores=feeders or None)
+                                                       alimentadores=feeders or None, exogenas=args.exogenas)
+    # 089:RF-127: el registro anual del perfil, el mismo que usa la web, si no se da otro.
+    anual, region = args.exogenas_anuales, args.region
+    if anual is None and args.perfil is not None:
+        from convertersmartgrid.dominio.perfil_empresa import datos_perfil, exogenas_anuales
+        declarado = exogenas_anuales(datos_perfil(args.perfil))
+        if declarado is not None:
+            anual, region = declarado[0], region or declarado[1]
+    if anual is not None and not region:
+        raise SystemExit('indique --region: el registro de PBI y población trae cifras por región')
     cargas = None
     if args.cargas:
         cargas = [pa.Carga(c['carga'], c['alimentador'], c.get('potencia_kva'), c.get('serie')) for c in json.loads(args.cargas.read_text(encoding='utf-8'))]
@@ -96,7 +110,8 @@ def main(argv=None) -> int:
     ajustes = {'pasos': args.pasos} if args.pasos else None
     hecho = pa.pronosticar_estudio(fuentes, carpeta=args.salida, proyecto=args.proyecto, anio_base=args.anio_base, anio_corto=args.anio_corto, anio_fin=args.anio_fin,
                                    empresa=args.empresa, sistema_de=sistema_de, sistemas=sistemas, formato_01=args.formato_01, cargas=cargas, modelos=_lista(args.modelos),
-                                   semilla=args.semilla, paso_meses=args.paso_meses, ajustes=ajustes, orden=orden, dataset=dataset, log=lambda m: print(m, flush=True))
+                                   semilla=args.semilla, paso_meses=args.paso_meses, ajustes=ajustes, orden=orden, dataset=dataset, log=lambda m: print(m, flush=True),
+                                   exogenas_anuales=anual, region=region)
     print(json.dumps(hecho['referencia'], ensure_ascii=True))
     evaluacion = hecho.get('evaluacion')
     if evaluacion:

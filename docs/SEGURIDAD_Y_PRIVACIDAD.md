@@ -41,6 +41,7 @@ Nada por defecto. Cada salida se enciende por separado con su variable, y lo que
 | `CSG_SALIDA_VNR_OFICIAL` | Portal de Osinergmin | Buscar y descargar paquetes VNR-GIS |
 | `CSG_SALIDA_ARCGIS` | El servidor ArcGIS que indique el usuario | Leer una capa |
 | `CSG_SALIDA_VIAS` | El enrutador OSRM del perfil | Trazar una línea nueva por la vía pública |
+| `CSG_SALIDA_CLIMA_PUBLICO` | El archivo histórico de Open-Meteo | Temperatura horaria del punto del perfil para el pronóstico (solo coordenadas y fechas) |
 | `CSG_SALIDA_TESELAS` | OpenStreetMap y Esri World Imagery, desde el navegador | Fondo de los mapas (calles y satélite) |
 | `CSG_SALIDA_INTERNET` | GitHub, PyPI y arXiv | Búsquedas técnicas del asistente |
 | `CSG_SALIDA_HUGGING_FACE` | Hugging Face | Descargar modelos del complemento de IA |

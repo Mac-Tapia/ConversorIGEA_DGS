@@ -6897,7 +6897,66 @@ def _tasa_de_alcance(ws: Workspace, project: str, feeder: str, tasa_perfil: floa
     return tasa_de_alcance(_carpeta_de_proyeccion(ws, project), project, [feeder], tasa_perfil)
 
 
-def _fuentes_de_demanda(ws: Workspace, feeders: list[str]):
+#: 089:RF-127: horas tras las que se vuelve a pedir la temperatura pública; antes, se usa la ya traída.
+HORAS_CLIMA = 20
+
+
+def exogenas_del_espacio(ws: Workspace, ctx: JobContext) -> dict[str, Any]:
+    """089:RF-125 a RF-127: las exógenas del espacio, las mismas para el pronóstico de 15 minutos y la proyección anual.
+
+    Una carpeta por espacio con el calendario de feriados del perfil y la temperatura horaria de su punto, y el registro
+    de PBI y población del perfil con su región. El 2026-11-29 el pronóstico de Colab entrenó sin ninguna y la proyección
+    del PIDE sin el registro, y el usuario pidió que «las proyecciones deben ser iguales ya sea para corto y largo plazo
+    con las mismas variables exógenas». Lo que el perfil no declara no se supone (P13); sin red, la temperatura que ya
+    hubiera, y si no hay ninguna, sin temperatura y lo dice.
+    """
+    from datetime import date, timedelta
+
+    from ...dominio.perfil_empresa import calendario_feriados, datos_perfil, exogenas_anuales, punto_de_clima
+    perfil = datos_perfil()
+    calendario, punto, anual = calendario_feriados(perfil), punto_de_clima(perfil), exogenas_anuales(perfil)
+    carpeta = ws.plans_dir / 'exogenas'
+    carpeta.mkdir(parents=True, exist_ok=True)
+    nombres = set()
+    for fichero in (sorted(calendario.glob('*.csv')) if calendario is not None else ()):
+        nombres.add(fichero.name)
+        if not (carpeta / fichero.name).is_file() or (carpeta / fichero.name).read_bytes() != fichero.read_bytes():
+            shutil.copy2(fichero, carpeta / fichero.name)
+    temperatura = carpeta / 'temperatura.csv'
+    if punto is not None:
+        nombres.add(temperatura.name)
+        vieja = not temperatura.is_file() or (datetime.now().timestamp() - temperatura.stat().st_mtime) > HORAS_CLIMA * 3600
+        if vieja:
+            orden = [sys.executable, str(tools_dir() / 'clima_publico.py'), '--latitud', str(punto['latitud']),
+                     '--longitud', str(punto['longitud']), '--desde', punto['desde'],
+                     '--hasta', (date.today() - timedelta(days=2)).isoformat(), '--salida', str(temperatura)]
+            ctx.log(f"Exógenas: trayendo la temperatura horaria de {punto['lugar'] or 'su punto'} desde {punto['desde']}…")
+            rc = ctx.run_process(orden, cwd=str(project_root()))
+            if rc != 0:
+                ctx.log(f"Exógenas: sin la temperatura pública (código {rc}); "
+                        f"{'sigue la ya traída' if temperatura.is_file() else 'se pronostica sin temperatura'}.")
+    for sobra in carpeta.iterdir():       # lo que el perfil ya no declara no entra en la firma
+        if sobra.is_file() and sobra.name not in nombres:
+            sobra.unlink()
+    hay = any(carpeta.glob('*.csv'))
+    return {'carpeta': carpeta if hay else None, 'calendario': calendario is not None,
+            'temperatura': temperatura.is_file(), 'anual': anual[0] if anual else None,
+            'region': anual[1] if anual else None}
+
+
+def clientes_para_pronosticar(ws: Workspace) -> Path | None:
+    """089:RF-124: la carpeta (o el libro) de clientes entera, con todos sus meses, para pronosticar.
+
+    ``_demanda_ruta`` da un solo libro, el del mes con que se cruzan los clientes, y falla si hay varios activos: el
+    2026-11-29 un espacio con 22 libros mensuales dejaba la proyección anual del PIDE y el dataset de Colab sin clientes
+    (ni escaladas). El pronóstico lee la carpeta que crece cada mes, como el regenerado de libros nuevos (104).
+    """
+    meta = (getattr(ws, 'demanda', None) or {}).get('clientes') or {}
+    ruta = Path(str(meta.get('path') or ''))
+    return ruta if meta.get('path') and ruta.exists() else None
+
+
+def _fuentes_de_demanda(ws: Workspace, feeders: list[str], exogenas: Path | None = None):
     """Los libros de demanda de este espacio para pronosticar, o ``None`` si falta la cabecera o la equivalencia."""
     from ...adaptadores.pronostico_demanda import Fuentes
 
@@ -6905,8 +6964,9 @@ def _fuentes_de_demanda(ws: Workspace, feeders: list[str]):
         return None
     try:
         return Fuentes(cabecera=_demanda_ruta(ws, 'cabecera'), equivalencia=_demanda_ruta(ws, 'medidores'),
-                       clientes=_demanda_ruta(ws, 'clientes') if ws.demanda.get('clientes') else None,
-                       suministros=_demanda_ruta(ws, 'suministros') if hay_suministros(ws) else None, alimentadores=list(feeders))
+                       clientes=clientes_para_pronosticar(ws), patron_clientes=perfil_de(ws).patron_libro_clientes,
+                       suministros=_demanda_ruta(ws, 'suministros') if hay_suministros(ws) else None, alimentadores=list(feeders),
+                       exogenas=exogenas)
     except UserError:
         return None
 
@@ -6932,7 +6992,8 @@ def _pronostico_primero(ws: Workspace, ctx: JobContext, project: str, feeders: l
     if estudio is None:
         avisos.append('Sin año de presentación no se pronostica: el PIDE sigue con la tasa del perfil o de la cabecera.')
         return None
-    fuentes = _fuentes_de_demanda(ws, feeders)
+    exo = exogenas_del_espacio(ws, ctx)      # 089:RF-127: las mismas que el pronóstico de 15 minutos
+    fuentes = _fuentes_de_demanda(ws, feeders, exo['carpeta'])
     if fuentes is None:
         avisos.append('Sin los libros de cabecera y medidores en este espacio no se pronostica: el PIDE sigue con la tasa del perfil o de la cabecera.')
         return None
@@ -6943,7 +7004,8 @@ def _pronostico_primero(ws: Workspace, ctx: JobContext, project: str, feeders: l
     try:
         hecho = _en_proceso_con_reintento(ctx, avisos, 'la proyección anual', pa.pronosticar_estudio, fuentes, carpeta=carpeta, proyecto=project,
                                           anio_base=estudio.anio_base, anio_corto=periodo_de_corto_plazo(perfil), anio_fin=max(estudio.largo_plazo),
-                                          empresa=perfil.get('empresa'), sistema_de=sistema_de, sistemas=sistemas, formato_01=(perfil.get('planificacion') or {}).get('formato_01'))
+                                          empresa=perfil.get('empresa'), sistema_de=sistema_de, sistemas=sistemas, formato_01=(perfil.get('planificacion') or {}).get('formato_01'),
+                                          exogenas_anuales=exo['anual'], region=exo['region'])
     except (ValueError, OSError) as exc:                  # sin datos que basten no se para el estudio: se dice
         avisos.append(f'La proyección anual no se pudo hacer: {exc}; el PIDE sigue con la tasa.')
         return None

@@ -273,6 +273,20 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
 - RF-75: CUANDO la GPU tenga 38 GiB o más, EL cuaderno dará a cada familia el presupuesto para converger: el tope de las
   que paran por su paciencia subirá para que paren por ella, el de las que no la tienen subirá con el tiempo medido en
   la red del paquete, y SI una familia admite menos épocas que las del perfil, ENTONCES recibirá su máximo.
+- RF-76: EL cuaderno traerá de Drive a la carpeta de trabajo solo un punto de control para retomar, creará esa carpeta
+  solo SI la orden no la recibe entera, y dejará el registro de la orden junto a ella. El 2026-11-29 el asistente de
+  redacción no entrenó ninguna semilla («salida existente conservada»): su orden no escribe en una carpeta que ya existe.
+- RF-77: EL SISTEMA declarará en cada familia sus variantes (en el pronóstico, cada clase y magnitud) y EL cuaderno
+  entrenará cada variante con cada semilla como una unidad con su carpeta, su turno de GPU y su fila del resumen, a la
+  vez hasta el tope que da el código.
+- RF-78: CUANDO prepare el pronóstico, EL SISTEMA pondrá a cada cliente fijo un seudónimo estable (el mismo en kW y en
+  kVAR) en lugar de su código de suministro, y el dataset se abrirá en Colab con su huella y las de sus exógenas.
+- RF-79: CUANDO examine una PINN traída de Colab, LA puerta abrirá la carpeta que da «traer» (con el modelo en su
+  `modelo`) y, SI no hay modelo, ENTONCES dirá qué fichero falta y dónde.
+- RF-80: EL cuaderno tendrá una celda por grupo de familias (pronóstico, gemelo, lenguaje y obras), con el grupo de
+  cada familia en el código, y una última para lo que ninguna tomó; cada celda se podrá relanzar sola y un fallo no la
+  detendrá. Orden del usuario del 2026-11-29: el pronóstico en su propia celda, para no volver a entrenar todo si una
+  familia falla.
 
 ## Requisitos no funcionales
 

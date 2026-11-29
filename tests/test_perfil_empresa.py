@@ -277,7 +277,9 @@ def test_electro_dunas_es_un_perfil_mas():
             # 022:RF-3: la estructura zonal → SET → alimentadores, en un JSON aparte.
             'estructura',
             # 025:RF-50, RF-57: fracción, sorteos y tolerancias de la escalera optimizada.
-            'escalera'}
+            'escalera',
+            # 089:RF-125 a RF-127: las exógenas del pronóstico, públicas y elegidas por la empresa.
+            'calendario_feriados', 'clima', 'exogenas_anuales'}
     assert perfiles_disponibles() == sorted(set(perfiles_disponibles())), 'la estructura no es un perfil'
     assert 'electro_dunas.estructura' not in perfiles_disponibles()
 

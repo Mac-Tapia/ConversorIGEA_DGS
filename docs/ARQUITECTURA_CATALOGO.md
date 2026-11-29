@@ -10,14 +10,14 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | --- | --- | --- |
 | Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 484 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
-| Herramientas y guiones | `tools/` | 135 |
+| Herramientas y guiones | `tools/` | 136 |
 | Interfaz | `frontend/src/` | 128 |
 | Pruebas de la interfaz | `frontend/test/` | 70 |
-| Pruebas | `tests/` | 698 |
+| Pruebas | `tests/` | 699 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 342 |
 
-`web/services.py` tiene 15930 líneas y 516 funciones, pendiente de partir (002).
+`web/services.py` tiene 15992 líneas y 518 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 1 |
 | retirada | 1 |
 
-114 specs con 4323 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+114 specs con 4333 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -943,7 +943,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `validar_totalidad_vnr.py` | — | 080 | Cruza con consultas propias a la base restaurada las salidas, tramos y SED de una copia VNR-GIS con lo que lista la web. |
 | `cabecera_ancha.py` | — | 051 | Herramienta de la spec 051: pasa la medición de cabecera a lo ancho o las máximas mensuales al formato de la calibración, con… |
 | `proyeccion_mercado.py` | — | 072 | Compara métodos de proyección anual contra lo ocurrido con el Formato 01. |
-| `proyeccion_anual.py` | — | 031 | Pronostica todos los años de un estudio del PIDE con el mejor modelo por métricas: construye el Formato 01 si falta, compite los candidatos y escribe… |
+| `proyeccion_anual.py` | — | 031, 089, 127 | Pronostica todos los años de un estudio del PIDE con el mejor modelo por métricas: construye el Formato 01 si falta, compite los candidatos y escribe… |
+| `clima_publico.py` | — | 089, 126 | La temperatura horaria histórica de un punto, del archivo público de Open-Meteo (ERA5), en el CSV que lee el pronóstico. |
 | `costos_cruce.py` | — | 072 | Mide cuánto de una red convertida encuentra costo en el SICODI público, y nombra lo que no. |
 | `construir_dataset_pide.py` | — | 024 | Construye el corpus PIDE universal de una empresa con `pide_dataset`. |
 | `corpus_redaccion_pide.py` | — | 072 | Revisión humana del corpus PIDE para redactar: lista lo pendiente, registra decisiones con su revisor y exporta lo aprobado sin cifras. |
@@ -1279,10 +1280,12 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `.githooks/regenerar.sh` |
 | `config/aceptacion/matriz.json` |
 | `config/archivo.example.json` |
+| `config/calendarios/PE/feriados.csv` |
 | `config/casos_de_prueba/sitios.json` |
 | `config/costes_referenciales.example.json` |
 | `config/demanda_medida_alias.example.json` |
 | `config/entrega.json` |
+| `config/exogenas/PE-ICA/registro_anual.xlsx` |
 | `config/fichas/transformadores_sed.json` |
 | `config/licencias_terceros/APACHE-2.0_Qwen3.txt` |
 | `config/licencias_terceros/MICROSOFT_VCRUNTIME.txt` |

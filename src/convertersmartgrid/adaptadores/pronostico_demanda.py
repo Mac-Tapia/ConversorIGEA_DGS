@@ -1340,6 +1340,27 @@ def _covariables(t: np.ndarray, exogenas: Exogenas | None, hasta: np.datetime64)
     return np.c_[np.sin(angulo_h), np.cos(angulo_h), np.sin(angulo_d), np.cos(angulo_d), laborable, clima]
 
 
+#: 089:RF-128: la escala de una serie no baja de esta fracción del percentil 95 de su magnitud.
+PISO_ESCALA_P95 = 0.25
+
+
+def escala_de_serie(y: np.ndarray) -> float:
+    """089:RF-128: la escala con que se normaliza el resto de una serie: la mediana de |y|, sin bajar de un cuarto de su
+    percentil 95.
+
+    Con solo la mediana, una Q que pasa casi todo el tiempo en cero por los bancos tenía escala casi nula: el 2026-11-29,
+    en el dataset de Colab, unas escaladas en kVAR quedaron con escala 0,000 y un resto normalizado de 7,9e9, y un cliente
+    en kVAR con 0,04 (su percentil 95 era 499) y un resto de 44 311. El modelo es uno para todas las series y esos
+    objetivos lo envenenaban: LightGBM predijo 3,66 millones de kVAR en una serie de media 255. En las series de kW la
+    mediana ya supera ese piso y la escala no cambia.
+    """
+    a = np.abs(np.asarray(y, dtype=float))
+    a = a[np.isfinite(a)]
+    if not len(a):
+        return 1.0
+    return max(float(np.median(a)), PISO_ESCALA_P95 * float(np.percentile(a, 95))) or float(a.max()) or 1.0
+
+
 def _resto_normalizado(o: Objetivo, hasta: np.datetime64, exogenas: Exogenas | None):
     """Malla regular hasta ``hasta``: el resto sobre el perfil anclado, en su escala; lo que falta, enmascarado (089:RF-57).
 
@@ -1361,7 +1382,7 @@ def _resto_y_perfil(o: Objetivo, hasta: np.datetime64, exogenas: Exogenas | None
     posicion = np.searchsorted(malla, t)
     valido = (posicion < len(malla)) & (malla[np.minimum(posicion, len(malla) - 1)] == t)
     perfil = _anclado(t, y, malla, exogenas)
-    escala = float(np.median(np.abs(y))) or float(np.abs(y).max()) or 1.0
+    escala = escala_de_serie(y)
     resto = np.full(len(malla), np.nan)
     resto[posicion[valido]] = (y[valido] - perfil[posicion[valido]]) / escala
     return malla, resto, escala, t, y, perfil
@@ -2330,13 +2351,38 @@ def guardar_dataset(dataset: Dataset, carpeta: Path | str, *, anuales: Any = Non
     return texto
 
 
-def regenerar_dataset(fuentes: Fuentes, carpeta: Path | str) -> dict[str, Any]:
+def renombrar_objetivos(origen: Path | str, destino: Path | str, clase: str, renombrar, *, exogenas: Exogenas | None = None,
+                        anuales: Any = None) -> dict[str, Any]:
+    """113:RF-78: el dataset de ``origen`` en ``destino`` con el ``ident`` de cada objetivo de ``clase`` renombrado.
+
+    Lo usa la preparación para Colab: el código de suministro de un cliente fijo lo identifica, y el modelo aprende de su
+    curva, no de su código. La huella se recalcula con los objetivos nuevos, así ``abrir_dataset`` lo abre en Colab.
+    """
+    import json
+
+    meta = json.loads((Path(origen) / 'dataset.json').read_text(encoding='utf-8'))
+    dataset = abrir_dataset(origen, exogenas)
+    vistos: dict[str, str] = {}
+    nuevos = []
+    for o in dataset.objetivos:
+        ident = o.ident
+        if o.clase == clase:
+            ident = vistos.setdefault(o.ident, renombrar(o.ident))
+        nuevos.append(Objetivo(o.clase, ident, o.magnitud, o.unidad, o.curva, o.fuente))
+    if len(set(vistos.values())) != len(vistos):
+        raise ValueError('dos objetivos quedaron con el mismo nombre al renombrarlos')
+    dataset.objetivos = nuevos
+    huella = guardar_dataset(dataset, destino, anuales=anuales)   # 089:RF-127: con las huellas de sus exógenas
+    return {'huella': huella, 'renombrados': len(vistos), 'clase': clase, 'huella_origen': meta['huella']}
+
+
+def regenerar_dataset(fuentes: Fuentes, carpeta: Path | str, *, anuales: Any = None) -> dict[str, Any]:
     """El dataset de las carpetas de siempre, guardado con su huella y su perfil, sin entrenar nada (104:RF-23).
 
     Lo llama la web cuando llega un mes nuevo; entrenar sigue siendo una orden del operador.
     """
     dataset = armar_dataset(fuentes)
-    huella = guardar_dataset(dataset, carpeta)
+    huella = guardar_dataset(dataset, carpeta, anuales=anuales)      # 089:RF-127: la huella del registro anual también
     perfil = perfil_del_dataset(dataset)
     # 104:RF-47: cada libro apartado con su nombre y su motivo, y lo dicho de cada libro, para el aviso de la web;
     # antes solo quedaba la cuenta por motivo en «motivos_apartados», que nadie abría.

@@ -49,6 +49,7 @@ from .pronostico_demanda import (
     sin_infinitos,
 )
 from .pronostico_demanda import METODOS as METODOS_089
+from .pronostico_demanda import huellas_de_exogenas, leer_exogenas
 from ..aplicacion.proyeccion_mercado import METODOS as METODOS_ANUALES
 from ..aplicacion.proyeccion_mercado import REFERENCIA, MercadoError, SerieMercado, comparar_metodos, leer_formato_01, perfiles_distintos
 from ..aplicacion.libros_por_anio import EXTENSIONES, DemandaError
@@ -1686,6 +1687,12 @@ def pronosticar_estudio(fuentes: Fuentes, *, carpeta: Path | str, proyecto: str,
     pedido['ciclo'] = ciclo.get('candidate_id') if ciclo.get('usado') else None
     if registro is not None:
         pedido.update(exogenas=registro.huella, region=region, corte_exogenas=None if corte_exogenas is None else str(corte_exogenas))
+    # 089:RF-127: el calendario y la temperatura del espacio también firman: con otros, la proyección se hace de nuevo,
+    # como la de 15 minutos. Antes solo firmaban los libros y una proyección hecha sin calendario seguía valiendo.
+    curva = dataset.exogenas if dataset is not None else (leer_exogenas(fuentes.exogenas) if fuentes is not None and fuentes.exogenas else None)
+    if curva is not None:
+        h = huellas_de_exogenas(curva)
+        pedido.update(calendario=h['calendario'], clima=h['clima'])
     firma = _firma_de_fuentes(fuentes, pedido) if dataset is None else (dataset.huella + json.dumps(pedido, sort_keys=True))
     hecha = None if orden else pronostico_al_dia(carpeta, firma)
     if hecha is not None:

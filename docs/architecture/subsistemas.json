@@ -725,6 +725,7 @@
     "cabecera_ancha.py",
     "proyeccion_mercado.py",
     "proyeccion_anual.py",
+    "clima_publico.py",
     "costos_cruce.py",
     "construir_dataset_pide.py",
     "corpus_redaccion_pide.py",

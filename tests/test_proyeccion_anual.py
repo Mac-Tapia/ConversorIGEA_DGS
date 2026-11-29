@@ -479,7 +479,7 @@ def test_pide_pronostica_primero_antes_de_abrir_los_casos(tmp_path, monkeypatch)
         monkeypatch.setattr(services, 'native_action_context', lambda _ws, project, feeders, action: {'feeders': ['F0'], 'project': project})
         monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil', lambda *a, **k: perfil)
         monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.estructura_empresa', lambda *a, **k: None)
-        monkeypatch.setattr(services, '_fuentes_de_demanda', lambda _ws, _f: object())
+        monkeypatch.setattr(services, '_fuentes_de_demanda', lambda _ws, _f, _exogenas=None: object())
 
         def guion(_ws, _ctx, _nombre, plan, **_k):
             orden.append('guion')

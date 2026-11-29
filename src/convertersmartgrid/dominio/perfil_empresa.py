@@ -443,6 +443,64 @@ def _atributos_graficos(seccion: str, valor: Any) -> dict[str, Any]:
     return out
 
 
+def calendario_feriados(datos: Mapping[str, Any], raiz: Path | None = None) -> Path | None:
+    """089:RF-125: la carpeta del calendario de feriados del país que declara el perfil (``calendario_feriados``).
+
+    El 2026-11-29 el pronóstico de cabecera entrenó en Colab sin calendario ni clima y sus modelos no superaban al perfil
+    semanal en la máxima: sin feriados no ven los días que cambian la punta. Sin la clave no se supone ningún país (P13).
+    """
+    codigo = datos.get('calendario_feriados')
+    if codigo in (None, ''):
+        return None
+    if not isinstance(codigo, str) or not re.fullmatch(r'[A-Z]{2}', codigo):
+        raise PerfilError(f'calendario_feriados tiene que ser un código de país de dos letras, no {codigo!r}.')
+    from .runtime_paths import raiz_programa
+    carpeta = (raiz or raiz_programa()) / 'config' / 'calendarios' / codigo
+    if not any(carpeta.glob('*.csv')):
+        raise PerfilError(f'calendario_feriados: no hay calendario de {codigo} en {carpeta}.')
+    return carpeta
+
+
+def punto_de_clima(datos: Mapping[str, Any]) -> dict[str, Any] | None:
+    """089:RF-126: el punto cuya temperatura horaria entra en el pronóstico (``clima`` del perfil); sin él, ninguno (P13)."""
+    clima = datos.get('clima')
+    if clima in (None, {}):
+        return None
+    if not isinstance(clima, Mapping):
+        raise PerfilError('clima tiene que ser {"latitud": …, "longitud": …, "lugar": …, "desde": "AAAA-MM-DD"}.')
+    try:
+        lat, lon = float(clima['latitud']), float(clima['longitud'])
+    except (KeyError, TypeError, ValueError):
+        raise PerfilError('clima tiene que traer latitud y longitud en grados.') from None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise PerfilError(f'clima: latitud {lat} o longitud {lon} imposibles.')
+    desde = str(clima.get('desde') or '')
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', desde):
+        raise PerfilError('clima.desde tiene que ser una fecha AAAA-MM-DD: el primer día de temperatura que se pide.')
+    return {'latitud': lat, 'longitud': lon, 'lugar': str(clima.get('lugar') or ''), 'desde': desde}
+
+
+def exogenas_anuales(datos: Mapping[str, Any], raiz: Path | None = None) -> tuple[Path, str] | None:
+    """089:RF-127, 031:RF-19: el registro de PBI y población del perfil (``exogenas_anuales``) y su región.
+
+    El 2026-11-29 la proyección anual del PIDE corría sin registro aunque la 031 lo admite, y el pronóstico de Colab con
+    otras exógenas: el usuario pidió que el corto y el largo plazo usen las mismas. Sin la clave no se supone ninguna (P13).
+    """
+    anual = datos.get('exogenas_anuales')
+    if anual in (None, {}):
+        return None
+    if not isinstance(anual, Mapping) or not str(anual.get('registro') or '').strip() or not str(anual.get('region') or '').strip():
+        raise PerfilError('exogenas_anuales tiene que ser {"registro": "<carpeta de config/exogenas>", "region": "<región>"}.')
+    nombre = str(anual['registro']).strip()
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', nombre):
+        raise PerfilError(f'exogenas_anuales.registro tiene que ser el nombre de una carpeta, no {nombre!r}.')
+    from .runtime_paths import raiz_programa
+    ruta = (raiz or raiz_programa()) / 'config' / 'exogenas' / nombre / 'registro_anual.xlsx'
+    if not ruta.is_file():
+        raise PerfilError(f'exogenas_anuales: no está el registro {ruta}.')
+    return ruta, str(anual['region']).strip()
+
+
 def estilo_obras_graficas(datos: Mapping[str, Any]) -> dict[str, Any]:
     """El estilo de las obras nuevas en los diagramas de DIgSILENT, de ``obras_graficas`` del perfil (042:RF-111).
 

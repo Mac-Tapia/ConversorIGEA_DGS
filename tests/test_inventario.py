@@ -319,6 +319,10 @@ def test_config_sin_datos_de_una_empresa():
              and not (f.startswith('config/fichas/') and f.endswith('.json'))
              # 107:RF-11: el registro normativo transcribe normas públicas del regulador, no datos de una empresa.
              and not (f.startswith('config/normativa/') and f.endswith('.json'))
+             # 089:RF-125, RF-127: los feriados del país y las cifras de PBI y población del INEI son públicos, con su
+             # fuente en cada fila; los elige el perfil, no son datos de una empresa.
+             and not (f.startswith('config/calendarios/') and f.endswith('.csv'))
+             and not (f.startswith('config/exogenas/') and f.endswith('/registro_anual.xlsx'))
              # 108 (FIX-108a): el Anexo 2 y los TdR del VAD, por su nombre exacto y con su razón.
              and not _admitido_por_razon(f)
              # 086:RF-44: textos de licencia de terceros y preguntas del maestro sobre los manuales: no son de una empresa.

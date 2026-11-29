@@ -19,8 +19,9 @@ from typing import Any
 from ..aplicacion.escalera_optima import EscaleraError, alternativas_del_perfil, conductor_terna_del_perfil
 from .informes import ConfigInforme, InformeError
 from ..aplicacion.protecciones import ProteccionesError, criterios_de_perfil
-from ..dominio.perfil_empresa import (PerfilEmpresa, PerfilError, bancos_kvar_por_tension, centrales_termicas, datos_perfil,
-                             estilo_obras_graficas, factor_potencia_cargas, moneda_informes, transformadores_sed)
+from ..dominio.perfil_empresa import (PerfilEmpresa, PerfilError, bancos_kvar_por_tension, calendario_feriados, centrales_termicas,
+                             datos_perfil, estilo_obras_graficas, exogenas_anuales, factor_potencia_cargas, moneda_informes,
+                             punto_de_clima, transformadores_sed)
 from ..dominio.util import cuenta
 
 _TIPOS = {'string': str, 'object': Mapping, 'array': (list, tuple)}
@@ -140,6 +141,8 @@ def _reglas_de_dominio(datos: dict[str, Any], r: Resultado) -> None:
         lambda: transformadores_sed(datos),
         lambda: centrales_termicas(datos),
         lambda: estilo_obras_graficas(datos),                                 # 042:RF-111
+        lambda: calendario_feriados(datos), lambda: punto_de_clima(datos),    # 089:RF-125, RF-126
+        lambda: exogenas_anuales(datos),                                      # 089:RF-127
         lambda: ConfigInforme.de_perfil(datos, Path('.')),
         lambda: criterios_de_perfil(datos),                                   # 049:RF-5, RF-6
         *[(lambda c=c: factor_potencia_cargas(datos, c))

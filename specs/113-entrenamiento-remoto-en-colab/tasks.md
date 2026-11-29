@@ -162,3 +162,9 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Hecho el 2026-11-29: rojo en D:/csg/PM_IMPL/rf72_74_rojo.log (RF-72 a RF-74 contra el cuaderno de 0edb269a);
       la simulación tardó 7,9 s frente a 18 s en serie; las opciones añadidas existen en las revisiones de los
       paquetes (87f2094b, e8946200); presupuesto de MADRL medido en Pisco (dos iteraciones y NSGA-II, 491 s).
+- [x] T25 CORRIDA-OFICIAL-COMPLETA (29-11). Carpeta de la orden, variantes como unidades, clientes con seudónimo,
+      puerta de la PINN con la carpeta traída y una celda por grupo. (RF-76, RF-77, RF-78, RF-79, RF-80)
+      Hecho cuando: `test_113_rf76_*` a `test_113_rf80_*` en verde con su rojo en la base, y la cola simulada con dos
+      variantes y tres semillas de 6 s cada una termina el grupo en menos de 15 s. Hecho el 2026-11-29: rojo sobre
+      1be9b938 en D:/csg/PM_IMPL/rf76_80_rojo.log; las seis unidades en 6,3 s frente a 36 s en serie, la celda de lo
+      demás tomó el otro paquete y el resumen trae nueve filas (D:/csg/PM_IMPL/simular_grupos.log).

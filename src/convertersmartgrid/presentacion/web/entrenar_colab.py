@@ -241,25 +241,66 @@ def _dataset_interprete(ws: Any, ctx: Any, familia: str, carpeta: Path) -> tuple
     return para_colab, detalle
 
 
-def dataset_de_cabecera(fuentes: Any, carpeta: Path, *, progreso=None, log=None, cancelado=None) -> dict[str, Any]:
-    """113:RF-27: el dataset limpio del pronóstico con su huella, en un proceso aparte (lo llama ``ctx.en_proceso``)."""
-    from ...adaptadores.pronostico_demanda import regenerar_dataset
-    if log:
-        log('Colab: leyendo la medición de cabecera del espacio…')
-    return regenerar_dataset(fuentes, carpeta)
-
-
 def _dataset_pronostico(ws: Any, ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
-    """113:RF-27: solo la cabecera y los medidores del espacio: sin clientes, que el modelo de Colab no usa."""
+    """089:RF-124, 113:RF-27, RF-78: el dataset completo del pronóstico para Colab, con sus tres clases y el calendario.
+
+    El 2026-11-29 la corrida de Colab solo compitió la cabecera en kW: el dataset llevaba solo la cabecera, sin clientes
+    fijos (y sin ellos no hay escaladas) ni calendario. Ahora van los clientes y los suministros del espacio si los
+    tiene, el calendario de feriados del perfil y, en el paquete, el código de cada cliente con un seudónimo estable.
+    """
     from ...adaptadores.pronostico_demanda import Fuentes
+    from ...aplicacion import entrenamiento_remoto as er
     from . import services
+    # 089:RF-127: las mismas exógenas que la proyección anual del PIDE, de la misma carpeta del espacio.
+    exo = services.exogenas_del_espacio(ws, ctx)
     fuentes = Fuentes(cabecera=services.demanda_ruta(ws, 'cabecera'),
-                      equivalencia=services.demanda_ruta(ws, 'medidores'), alias=services.demanda_alias())
+                      equivalencia=services.demanda_ruta(ws, 'medidores'), alias=services.demanda_alias(),
+                      clientes=services.clientes_para_pronosticar(ws),
+                      patron_clientes=services.perfil_de(ws).patron_libro_clientes,
+                      suministros=(services.demanda_ruta(ws, 'suministros') if services.hay_suministros(ws)
+                                   else None),
+                      exogenas=exo['carpeta'])
     datos = carpeta / 'dataset'
-    resumen = ctx.en_proceso(dataset_de_cabecera, fuentes, datos)
+    sal = er.sal_colab()
+    resumen = ctx.en_proceso(dataset_para_colab, fuentes, carpeta / 'armado', datos, sal, exo['anual'])
     if not (datos / 'dataset.json').is_file():
-        raise UserError('No se armó el dataset de la cabecera: revisa el Registro.')
-    return datos, {'series': (resumen or {}).get('objetivos')}
+        raise UserError('No se armó el dataset del pronóstico: revisa el Registro.')
+    # 089:RF-125, RF-126: viajan con el dataset y la orden las pide aparte; sin ninguna, la carpeta va vacía.
+    if exo['carpeta'] is not None:
+        shutil.copytree(exo['carpeta'], datos / 'exogenas', dirs_exist_ok=True)
+    (datos / 'exogenas').mkdir(exist_ok=True)
+    # perfil_del_dataset da una fila por clase y magnitud; el 2026-11-29 este aviso la leía como un diccionario y el
+    # dataset ya armado acababa en «AttributeError».
+    por_clase = {f"{x['clase']} {x['magnitud']}": x['series'] for x in (resumen or {}).get('por_clase') or []}
+    ctx.log(f"Colab: dataset del pronóstico con {sum(por_clase.values())} series "
+            f"({', '.join(f'{k} {v}' for k, v in sorted(por_clase.items()))}); "
+            f"{resumen.get('renombrados', 0)} clientes con seudónimo; calendario {'sí' if exo['calendario'] else 'no'}; "
+            f"temperatura {'sí' if exo['temperatura'] else 'no'}; PBI y población {'sí' if exo['anual'] else 'no'}.")
+    return datos, {'series': (resumen or {}).get('objetivos'), 'por_clase': por_clase,
+                   'clientes_con_seudonimo': resumen.get('renombrados', 0), 'calendario': exo['calendario'],
+                   'temperatura': exo['temperatura'], 'anuales': exo['anual'] is not None}
+
+
+def dataset_para_colab(fuentes: Any, armado: Path, datos: Path, sal: bytes, anual: Path | None, *, progreso=None,
+                       log=None, cancelado=None) -> dict[str, Any]:
+    """113:RF-78, 089:RF-127: el dataset con sus exógenas y el registro anual, y cada cliente con su seudónimo.
+
+    Corre en el proceso aparte del trabajo (``ctx.en_proceso``): leer los libros de clientes pesa cientos de MB.
+    """
+    import hmac
+
+    from ...adaptadores.proyeccion_anual import leer_exogenas_anuales
+    from ...adaptadores.pronostico_demanda import leer_exogenas, regenerar_dataset, renombrar_objetivos
+    if log:
+        log('Colab: leyendo la medición de cabecera y los clientes del espacio…')
+    registro = leer_exogenas_anuales(anual) if anual else None
+    resumen = regenerar_dataset(fuentes, armado, anuales=registro)
+    exogenas = leer_exogenas(fuentes.exogenas) if fuentes.exogenas else None
+    hecho = renombrar_objetivos(armado, datos, 'cliente',
+                                lambda c: 'C' + hmac.new(sal, str(c).encode('utf-8'), 'sha256').hexdigest()[:12],
+                                exogenas=exogenas, anuales=registro)
+    shutil.rmtree(armado, ignore_errors=True)
+    return {**resumen, 'renombrados': hecho['renombrados'], 'huella': hecho['huella']}
 
 
 def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False
