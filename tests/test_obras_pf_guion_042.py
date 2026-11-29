@@ -476,7 +476,8 @@ def test_el_estilo_de_las_obras_es_del_perfil():
     from convertersmartgrid.dominio.perfil_empresa import ESTILO_OBRAS_GRAFICAS, PerfilError, estilo_obras_graficas
 
     defecto = estilo_obras_graficas({})
-    assert defecto['color_indice'] == ESTILO_OBRAS_GRAFICAS['color_indice'] == 2 and defecto['modo'] == 8
+    # 2026-11-29: el color 1, el de las 49 obras de NA203_NA205 (antes 2, que no era el suyo).
+    assert defecto['color_indice'] == ESTILO_OBRAS_GRAFICAS['color_indice'] == 1 and defecto['modo'] == 8
     assert defecto['grafico'] == defecto['conector'] == {}
     propio = estilo_obras_graficas({'obras_graficas': {'color_indice': 4, 'coloreado': 'ubicacion_original'}})
     assert propio['color_indice'] == 4 and propio['modo'] == 30 and propio['paginas'] == [101, 102]

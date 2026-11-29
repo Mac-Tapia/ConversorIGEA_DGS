@@ -168,6 +168,41 @@ def _canonico(valor: Any) -> bytes:
     return json.dumps(valor, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
 
 
+#: 113:RF-74, RF-75: lo que una GPU grande (38 GiB o más: A100, H100, RTX PRO 6000) permite y la del equipo (8 GiB) no,
+#: añadido al final de la orden de su familia (argparse se queda con el último valor). El 2026-11-29 el intérprete afinaba
+#: con lotes de 32 y el pronóstico con 64, los de la RTX 4060, y el usuario pidió el entrenamiento oficial «con todas las
+#: épocas para llegar a convergencia»: el intérprete y la PINN paran por su paciencia y no por su tope, MADRL y MASAC
+#: tienen el presupuesto medido en la red de Pisco (dos iteraciones de MADRL y su NSGA-II, 491 s; un episodio de MASAC,
+#: 6,6 s). Viven aquí y no en el cuaderno, que no nombra familias (RF-58).
+GPU_GRANDE_GIB = 38
+AJUSTES_GPU_GRANDE: dict[str, str] = {
+    'interprete_ordenes': '--afinar-lote 128 --afinar-epocas 30',
+    'interprete_ordenes_cruzada': '--afinar-lote 128 --afinar-epocas 30',
+    'pronostico_demanda': '--lote 256',
+    'pinn_gemelo': '--epocas 1000',
+    'madrl_obras': '--iteraciones 200',
+    'masac_obras': '--episodios 1000',
+}
+#: 113:RF-75: el experimento autorizado del asistente de redacción admite una o dos épocas (asistente_qlora.py, 072 T9b).
+EPOCAS_MAXIMAS: dict[str, int] = {'asistente_redaccion': 2}
+#: 113:RF-75: el fichero de Drive con estos ajustes, para los paquetes de una revisión que aún no los trae.
+ARCHIVO_AJUSTES = 'ajustes_colab.json'
+
+
+def ajustes_colab() -> dict[str, Any]:
+    """113:RF-74, RF-75: los ajustes que el cuaderno aplica a cada familia, sin que el cuaderno nombre ninguna."""
+    return {'schema': 'csg-ajustes-colab-v1', 'gpu_grande_gib': GPU_GRANDE_GIB,
+            'gpu_grande': dict(AJUSTES_GPU_GRANDE), 'epocas_maximas': dict(EPOCAS_MAXIMAS)}
+
+
+def escribir_ajustes(drive: Path) -> Path:
+    """113:RF-75: deja en Drive los ajustes vigentes, junto a la carpeta de paquetes."""
+    from ..dominio.util import write_json_atomic
+    ruta = Path(drive) / ARCHIVO_AJUSTES
+    write_json_atomic(ruta, ajustes_colab())
+    return ruta
+
+
 def carpeta_drive(environ: Mapping[str, str] | None = None) -> Path | None:
     """La carpeta de Drive para Colab, o ``None`` si no hay: entonces solo se ofrece lo local (113:RF-16)."""
     entorno = os.environ if environ is None else environ
@@ -385,6 +420,7 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
             shutil.rmtree(temporal)
             return verificar_paquete(final)
         os.replace(temporal, final)
+        escribir_ajustes(destino.parent)    # 113:RF-75: con cada paquete, los ajustes vigentes junto a la carpeta
         return manifiesto
     finally:
         shutil.rmtree(temporal, ignore_errors=True)

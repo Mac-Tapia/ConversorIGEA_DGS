@@ -5,6 +5,7 @@ Uso:
     python tools/entrenamiento_remoto.py preparar --familia asistente_redaccion --dataset CARPETA [--drive CARPETA]
     python tools/entrenamiento_remoto.py traer [--drive CARPETA] [--destino CARPETA]
     python tools/entrenamiento_remoto.py informe [--candidatos CARPETA] [--paquetes CARPETA] [--salida CARPETA]
+    python tools/entrenamiento_remoto.py ajustes [--drive CARPETA]
 
 `preparar` deja el dataset, con su manifiesto y sin datos crudos ni conjuntos sellados, en la carpeta de Google Drive de
 escritorio (`G:/Mi unidad/ConverterSmartGrid/colab`, o `CSG_DRIVE_COLAB`), y escribe el enlace de Colab del cuaderno en
@@ -44,6 +45,8 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     tr = sub.add_parser('traer', help='trae de Drive los candidatos que cuadran, sin activarlos')
     tr.add_argument('--drive', type=Path, help='carpeta de Drive para Colab; por defecto la de escritorio')
     tr.add_argument('--destino', type=Path, help='carpeta local; por defecto «colab/traidos» del almacén del asistente')
+    aj = sub.add_parser('ajustes', help='deja en Drive los ajustes de GPU grande y los topes de épocas (113:RF-75)')
+    aj.add_argument('--drive', type=Path, help='carpeta de Drive para Colab; por defecto la de escritorio')
     inf = sub.add_parser('informe', help='vuelve a calcular el estudio completo de los candidatos traídos')
     inf.add_argument('--candidatos', type=Path, help='carpeta de candidatos; por defecto «colab/traidos» del almacén')
     inf.add_argument('--paquetes', type=Path, help='carpeta de los paquetes; por defecto «paquetes» de Drive')
@@ -59,6 +62,12 @@ def main(argv: list[str] | None = None) -> int:
     drive = getattr(a, 'drive', None) or er.carpeta_drive()
     if a.orden == 'opciones':
         print(json.dumps(er.opciones_de_entrenamiento(drive), ensure_ascii=False, indent=2))
+        return 0
+    if a.orden == 'ajustes':
+        if drive is None:
+            print('Sin carpeta de Drive para Colab: indica --drive.', file=sys.stderr)
+            return 1
+        print(er.escribir_ajustes(drive))
         return 0
     if a.orden == 'informe':
         from convertersmartgrid.aplicacion import informe_colab as ic

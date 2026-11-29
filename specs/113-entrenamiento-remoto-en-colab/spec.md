@@ -256,6 +256,24 @@ Colab no existe.
 - RF-71: EL cuaderno dejará de cada semilla sus tiempos (inicio, fin, segundos y código de salida) y un CSV de sus
   métricas, y de la corrida un CSV con una fila por paquete y semilla, para analizar los resultados (usuario, 2026-11-28).
 
+### El entrenamiento oficial completo en una GPU grande (2026-11-29)
+
+El 2026-11-29 la sesión de Colab se cortó a mitad del pronóstico sin dejar nada en Drive, las semillas entrenaban una tras
+otra en una GPU de 95 GiB, el intérprete y el pronóstico usaban los lotes de la GPU de 8 GiB del equipo, y el perfil
+anunciaba tres épocas que solo recibía el asistente de redacción, cuyo experimento admite dos. El usuario: «estamos en
+entrenamiento oficial completo con todas las épocas para llegar a convergencia».
+
+- RF-72: MIENTRAS una orden entrena, EL cuaderno llevará su salida a Drive, dirá en `candidatos/en_curso.json` qué
+  paquete y semilla entrenan, desde cuándo y por qué línea van, y copiará a Drive lo hecho cada diez minutos para
+  retomar si la sesión se corta.
+- RF-73: EL cuaderno entrenará a la vez las semillas pendientes de cada paquete, cada una en su proceso y con su carpeta,
+  y lo que escriben juntas (el resumen de la corrida y `en_curso.json`) irá bajo un cerrojo.
+- RF-74: CUANDO la GPU tenga 38 GiB o más, EL cuaderno añadirá a la orden de cada familia los lotes que esa GPU permite
+  y hará que los productos de matrices usen TF32 en una GPU Ampere o posterior, y lo anotará en cada candidato.
+- RF-75: CUANDO la GPU tenga 38 GiB o más, EL cuaderno dará a cada familia el presupuesto para converger: el tope de las
+  que paran por su paciencia subirá para que paren por ella, el de las que no la tienen subirá con el tiempo medido en
+  la red del paquete, y SI una familia admite menos épocas que las del perfil, ENTONCES recibirá su máximo.
+
 ## Requisitos no funcionales
 
 - Reproducible: misma revisión, mismos datasets y misma semilla dan el mismo candidato (salvo el no determinismo de la GPU,

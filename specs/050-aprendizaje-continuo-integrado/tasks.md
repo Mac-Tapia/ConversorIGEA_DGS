@@ -100,3 +100,7 @@ Estas observaciones justifican mantener todas las tareas abiertas.
 
 2026-11-03: contrato del ciclo común en `aprendizaje_continuo.py` (T1 a T5), con 30 pruebas sin GPU
 ni DIgSILENT. No hay entrenamiento real: las tareas «b» siguen abiertas y dicen qué falta y con qué orden.
+- [x] T11 MOTIVO-DE-ETAPA (29-11). Una etapa bloqueada del ciclo dice su motivo con la clave que use su orden. (RF-51)
+      Hecho cuando: `test_050_rf51_una_etapa_bloqueada_dice_su_motivo_en_el_ciclo` en verde con su rojo por aserción.
+      Hecho el 2026-11-29: rojo en D:/csg/PM_IMPL/rf51_rojo.log (el ciclo daba «pinn: ») y verde con las 51 pruebas de
+      tests/test_aprendizaje_continuo.py; el primer ciclo real del 28-11 quedó bloqueado con ese motivo vacío.

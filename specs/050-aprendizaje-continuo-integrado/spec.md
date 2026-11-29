@@ -61,6 +61,9 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
 - RF-48: MIENTRAS corre el ciclo, SI otro trabajo de la web queda en cola o en curso o la GPU la toma otro proceso, ENTONCES EL SISTEMA pedirá parar al ciclo y lo terminará si no ha parado en 30 s, de modo que suelte el carril.
 - RF-49: CUANDO elija el espacio del ciclo (RF-37), EL SISTEMA descartará los espacios que anotó la aceptación de la versión (100:RF-24) y los que nombran sus variables.
 - RF-50: CUANDO el ciclo suelte el carril (RF-48), EL SISTEMA lo dirá en el Registro con su motivo, terminará el trabajo sin darlo por fallido ni por usados sus datos (RF-46) y dejará que la vigilancia lo pida otra vez.
+- RF-51: CUANDO una etapa del ciclo termine bloqueada, EL SISTEMA dirá en el ciclo su motivo tal como lo dio la
+  etapa (su «reason», su «motivo» o sus «fallos») y, si no dio ninguno, que no lo dio. El 2026-11-29 el
+  primer ciclo real quedó bloqueado con «pinn: » aunque la PINN explicaba por qué no entrenaba.
 
 ## Requisitos no funcionales
 

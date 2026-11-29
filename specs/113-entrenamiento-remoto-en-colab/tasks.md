@@ -155,3 +155,10 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       `test_113_rf70_cada_orden_escribe_en_el_disco_de_colab_y_se_copia_a_drive` y
       `test_113_rf71_cada_semilla_deja_sus_tiempos_y_csv_para_el_analisis` en verde con su rojo por
       aserción. Hecho el 2026-11-28 (rojo de las tres en D:/csg/PM_IMPL/rf67_69_rojo.log); la corrida en Colab va con la T7.
+- [x] T24 ENTRENAMIENTO-OFICIAL (29-11). Seguimiento desde Drive, semillas a la vez, lotes y TF32 de una GPU grande
+      y presupuesto para converger, con el tope de épocas de cada familia. (RF-72, RF-73, RF-74, RF-75)
+      Hecho cuando: `test_113_rf72_*` a `test_113_rf75_*` de `tests/test_entrenamiento_remoto.py` en verde con su
+      rojo por aserción, y la cola simulada con tres semillas que tardan 6 s cada una termina en menos de 15 s.
+      Hecho el 2026-11-29: rojo en D:/csg/PM_IMPL/rf72_74_rojo.log (RF-72 a RF-74 contra el cuaderno de 0edb269a);
+      la simulación tardó 7,9 s frente a 18 s en serie; las opciones añadidas existen en las revisiones de los
+      paquetes (87f2094b, e8946200); presupuesto de MADRL medido en Pisco (dos iteraciones y NSGA-II, 491 s).

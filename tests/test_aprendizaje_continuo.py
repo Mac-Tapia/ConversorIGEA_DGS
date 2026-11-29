@@ -1018,3 +1018,20 @@ def test_estado_con_propietario_actual_conserva_actividad(tmp_path):
     assert estado['ultimo_ciclo']['estado'] == 'en_curso'
     assert estado['fases']['entrenamiento']['estado'] == 'en_curso'
     assert diario.read_bytes() == antes
+
+
+def test_050_rf51_una_etapa_bloqueada_dice_su_motivo_en_el_ciclo(tmp_path):
+    """050:RF-51 — el 2026-11-29 el primer ciclo real quedó bloqueado con «pinn: »: la PINN daba su motivo en «motivo» y
+    «fallos» («3 episodios de prueba de otra red, menos de 10…») y el ciclo solo leía «reason»."""
+    inst, reg = _instantanea(tmp_path), RegistroModelo(tmp_path / 'reg')
+
+    def run():
+        return {'status': 'BLOQUEADO_POR_DATOS', 'entrenado': False,
+                'motivo': '3 episodios de prueba de otra red, menos de 10',
+                'fallos': ['3 episodios de prueba de otra red, menos de 10']}
+
+    r = ac.ejecutar_ciclo(tmp_path / 'ap', inst, [TrainingStage('pinn', run, uses_gpu=False)],
+                          politica_hash=CTX, presupuesto=PRES, registro=reg)
+    assert r['estado'] == 'bloqueado'
+    assert 'pinn: 3 episodios de prueba de otra red, menos de 10' in r['motivos'], r['motivos']
+    assert 'pinn: ' not in r['motivos'], 'un bloqueo sin motivo no dice nada al operador'

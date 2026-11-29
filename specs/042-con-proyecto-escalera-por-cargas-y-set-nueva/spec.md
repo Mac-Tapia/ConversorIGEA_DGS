@@ -266,11 +266,14 @@ según lo que recomiendas». Todo lo que sigue pasa por la misma escalera (RF-94
   símbolos de lo que graban las variaciones de obra, y devolverá a su valor sin obra (`normal`) el símbolo que lleve el
   estilo de obra sin ser ya de ninguna, también al retirar obras (RF-108).
 - RF-111: EL SISTEMA tomará el estilo de las obras de `obras_graficas` del perfil y, sin ella, el valor por defecto
-  documentado (rojo, el color 2 de la paleta de DIgSILENT, «Modificaciones en variaciones», páginas de datos básicos y
+  documentado (el color 1 de la paleta de DIgSILENT, el de las obras de NA203_NA205, «Modificaciones en variaciones»,
+  páginas de datos básicos y
   de flujo de carga, sin atributos de símbolo); SI un valor de `obras_graficas` es imposible, ENTONCES lo rechazará con
   un error que nombre la clave. El color es un índice de la paleta, como `icolor` de la variación e `iCol` del símbolo:
   en NA203_NA205 (sonda del 2026-11-25) las variaciones de obra llevan su color (1 y 4) y los símbolos de sus obras los
-  mismos atributos que los demás; lo que distingue a las obras es el color de su variación.
+  mismos atributos que los demás; lo que distingue a las obras es el color de su variación. Aclaración (2026-11-29):
+  el valor por defecto pasa del color 2 al 1; la T70 leyó las 49 obras de NA203_NA205 con el color 1 y el usuario pidió
+  «usa el color 1 como en NA203_NA205».
 - RF-112: SI la versión de DIgSILENT no tiene un atributo del estilo o el proyecto no tiene esquema de coloreado,
   ENTONCES EL SISTEMA lo omitirá con un aviso que lo nombre y marcará lo demás, sin perder las obras aplicadas.
 - RF-113: (usuario, 2026-11-27: «no se puede cargar el libro CAPEX; cárgalo desde referencias, el CAPEX existente»)

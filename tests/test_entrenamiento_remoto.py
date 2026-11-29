@@ -848,7 +848,8 @@ def test_sin_paquete_el_cuaderno_entrena_en_cola_los_pendientes():
     assert 'for PAQUETE_EN_CURSO in COLA:' in fuente
     bucle = fuente[fuente.index('for PAQUETE_EN_CURSO in COLA:'):]
     assert bucle.index('er = codigo_de(MANIFIESTO)') < bucle.index('er.verificar_paquete(CARPETA)') \
-        < bucle.index('er.orden_de_entrenamiento(')
+        < bucle.index('hilos.submit(entrenar_semilla')
+    assert 'er.orden_de_entrenamiento(' in fuente[fuente.index('def entrenar_semilla('):]
     codigo = fuente[fuente.index('def codigo_de('):]
     assert "k == 'convertersmartgrid' or k.startswith('convertersmartgrid.')" in codigo, \
         'cada paquete importa el módulo de su revisión, no el del anterior'
@@ -1008,7 +1009,7 @@ def test_113_rf69_la_salida_de_cada_orden_se_ve_y_queda_en_drive():
     celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
     cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
     assert 'def correr(' in cola, 'la salida de la orden no se ve ni se guarda'
-    assert "correr([sys.executable, *args], LOCAL / 'registro.txt')" in cola
+    assert "correr([sys.executable, *args], LOCAL / 'registro.txt', espejo=SALIDA / 'registro.txt'" in cola
     assert 'stderr=subprocess.STDOUT' in cola and 'su final' in cola
     assert 'subprocess.run([sys.executable, *args], cwd=REPO, check=True)' not in cola
 
@@ -1024,7 +1025,7 @@ def test_113_rf70_cada_orden_escribe_en_el_disco_de_colab_y_se_copia_a_drive():
     assert cola.index('shutil.copytree(SALIDA, LOCAL, dirs_exist_ok=True)') < cola.index('correr([sys.executable')
     assert cola.index('shutil.rmtree(LOCAL, ignore_errors=True)') < cola.index('shutil.copytree(SALIDA, LOCAL'), \
         'lo que quedó en el disco de Colab de otra corrida se mezcla con la nueva'
-    assert cola.index('finally:') < cola.index('shutil.copytree(LOCAL, SALIDA, dirs_exist_ok=True)')
+    assert cola.index('finally:') < cola.index('shutil.copytree(LOCAL, SALIDA, dirs_exist_ok=True,')
 
 
 def test_113_rf71_cada_semilla_deja_sus_tiempos_y_csv_para_el_analisis():
@@ -1036,3 +1037,58 @@ def test_113_rf71_cada_semilla_deja_sus_tiempos_y_csv_para_el_analisis():
     assert "'metricas.csv'" in cola and "'resumen_corrida.csv'" in cola
     assert cola.index("(LOCAL / 'tiempos.json')") < cola.index('shutil.copytree(LOCAL, SALIDA')
     assert 'def _plano(' in cola and 'def anotar_corrida(' in cola
+
+
+def test_113_rf72_el_avance_se_sigue_desde_drive_mientras_entrena():
+    """113:RF-72 — el 2026-11-29 la sesión de Colab se cortó a mitad del pronóstico y en Drive no había nada: el registro
+    va a Drive mientras entrena, en_curso.json dice qué entrena y lo hecho se copia a Drive cada cierto tiempo."""
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    assert "espejo=SALIDA / 'registro.txt'" in cola, 'el registro no se ve en Drive hasta el final'
+    assert "'en_curso.json'" in cola and 'cada_s=600' in cola
+    assert "(BASE / 'candidatos' / 'en_curso.json').unlink(missing_ok=True)" in cola
+
+
+def test_113_rf73_las_semillas_de_un_paquete_entrenan_a_la_vez():
+    """113:RF-73 — el 2026-11-29 el pronóstico ocupaba una fracción de los 95 GiB con sus semillas una tras otra: cada
+    paquete entrena sus semillas pendientes a la vez, cada una en su proceso, con un cerrojo para lo compartido."""
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    assert 'ThreadPoolExecutor(max_workers=max(1, len(pendientes)))' in cola, 'las semillas van una tras otra'
+    assert 'def entrenar_semilla(' in cola and 'CERROJO = threading.Lock()' in cola
+    assert cola.count('with CERROJO:') >= 4
+    # Cada semilla con su turno de GPU: con uno solo, la 12 y la 13 caían con «GPU ocupada» (Colab, 2026-11-29).
+    assert "'CSG_ML_GPU_LOCK': str(TRABAJO / f'turno_gpu_{PAQUETE_EN_CURSO}_s{semilla}.lock')" in cola
+    assert 'env=entorno' in cola
+
+
+def test_113_rf74_una_gpu_grande_entrena_con_sus_ajustes_y_tf32():
+    """113:RF-74 — el 2026-11-29 el intérprete y el pronóstico entrenaban en una GPU de 95 GiB con los lotes de la de 8
+    GiB del equipo y sin los Tensor Cores: con 38 GiB o más se amplían sus lotes y las órdenes usan TF32. Los ajustes
+    los da el código, y el cuaderno no nombra familias (RF-58)."""
+    aj = er.ajustes_colab()
+    assert aj['gpu_grande_gib'] == 38
+    assert '--afinar-lote 128' in aj['gpu_grande']['interprete_ordenes'] and aj['gpu_grande']['pronostico_demanda'] == '--lote 256'
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    assert "if hasattr(er, 'ajustes_colab'):" in cola and "'ajustes_colab.json'" in cola, 'el cuaderno no lee los ajustes'
+    assert "if (vram or 0) >= AJUSTES.get('gpu_grande_gib', 38) else ''" in cola
+    assert "os.environ['TORCH_ALLOW_TF32_CUBLAS_OVERRIDE'] = '1'" in cola
+
+
+def test_113_rf75_el_entrenamiento_oficial_llega_a_converger_y_respeta_los_topes(tmp_path):
+    """113:RF-75 — el 2026-11-29 el usuario pidió el entrenamiento oficial completo, hasta converger: con GPU grande el
+    intérprete y la PINN paran por su paciencia y no por su tope, MADRL y MASAC tienen el presupuesto medido en la red de
+    Pisco, y el asistente de redacción no pasa de las dos épocas que admite su experimento autorizado; los ajustes se
+    dejan en Drive para los paquetes de una revisión que aún no los trae."""
+    aj = er.ajustes_colab()
+    assert '--afinar-epocas 30' in aj['gpu_grande']['interprete_ordenes'], 'el intérprete para por su tope de 8 épocas'
+    assert aj['gpu_grande']['pinn_gemelo'] == '--epocas 1000'
+    assert aj['gpu_grande']['madrl_obras'] == '--iteraciones 200' and aj['gpu_grande']['masac_obras'] == '--episodios 1000'
+    assert aj['epocas_maximas'] == {'asistente_redaccion': 2}, 'la redacción recibiría tres épocas y se negaría'
+    assert set(aj['gpu_grande']) | set(aj['epocas_maximas']) <= set(er.FAMILIAS)
+    ruta = er.escribir_ajustes(tmp_path)
+    assert json.loads(ruta.read_text(encoding='utf-8')) == aj
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    assert "epocas = min(EPOCAS or PERFIL['epocas'], AJUSTES['epocas_maximas'].get(FAMILIA, 10**6))" in cola

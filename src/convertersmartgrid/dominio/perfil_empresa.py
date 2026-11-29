@@ -417,8 +417,11 @@ MODOS_COLOREADO_OBRAS = {'variaciones': 8, 'etapa_de_registro': 24, 'ubicacion_o
 #: El color es un índice de la paleta de DIgSILENT, como ``icolor`` de la variación e ``iCol`` del símbolo: la sonda de
 #: NA203_NA205 (2026-11-25), el proyecto que el usuario dio de modelo, los tiene así (1 y 4), y los símbolos de sus obras
 #: llevan los mismos atributos que los demás; lo que las distingue es el color de su variación. 2 es el rojo.
+#: 042:RF-111: el color 1 de la paleta, el de las variaciones de obra de NA203_NA205. El 2026-11-29 la T70 leyó las
+#: 49 obras de NA203_NA205 con el color 1 y las que ponía el conversor con el 2; el usuario: «usa el color 1 como en
+#: NA203_NA205».
 ESTILO_OBRAS_GRAFICAS: dict[str, Any] = {
-    'color_indice': 2,
+    'color_indice': 1,
     'coloreado': 'variaciones',
     'paginas': [101, 102],
     'grafico': {},

@@ -868,6 +868,20 @@ def _retirar_marca_propia(marca: Path, token: str) -> None:
         pass
 
 
+def _motivo_de_etapa(etapa: Mapping[str, Any]) -> str:
+    """050:RF-51: el motivo de una etapa bloqueada, con la clave que use su orden; sin ninguno, que no lo dio.
+
+    El 2026-11-29 el primer ciclo real quedó bloqueado con «pinn: »: la PINN lo explicaba en «motivo» y en «fallos»
+    («3 episodios de prueba de otra red, menos de 10…») y el ciclo solo leía «reason».
+    """
+    for clave in ('reason', 'motivo', 'error'):
+        texto = str(etapa.get(clave) or '').strip()
+        if texto:
+            return texto
+    fallos = [str(f).strip() for f in (etapa.get('fallos') or []) if str(f).strip()]
+    return '; '.join(fallos) if fallos else 'la etapa no dio su motivo'
+
+
 def ejecutar_ciclo(raiz: Path | str, instantanea: Mapping[str, Any], etapas: Sequence[TrainingStage], *,
                    politica_hash: str, presupuesto: Presupuesto, registro: RegistroModelo,
                    operador_ocupado: Callable[[], bool] = lambda: False,
@@ -994,7 +1008,7 @@ def _ejecutar_ciclo_en_exclusion(raiz: Path | str, instantanea: Mapping[str, Any
     sin_informe = [e['model'] for e in etapas_inf if e.get('status') in (
         EstadoModelo.ERROR_ENTORNO.value, EstadoModelo.BLOQUEADO_POR_DATOS.value)]
     if sin_informe:
-        motivos += [f"{e['model']}: {e.get('reason', '')}" for e in etapas_inf if e['model'] in sin_informe]
+        motivos += [f"{e['model']}: {_motivo_de_etapa(e)}" for e in etapas_inf if e['model'] in sin_informe]
     candidatos = {e['model']: e.get('candidate_id') for e in etapas_inf if e.get('candidate_id')}
     faltan = [f for f in familias if f not in candidatos and f not in sin_informe]
     if faltan:
