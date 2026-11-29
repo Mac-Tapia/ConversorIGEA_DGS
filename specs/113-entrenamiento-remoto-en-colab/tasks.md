@@ -148,3 +148,10 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Hecho el 2026-11-28: rojo por aserción (D:/csg/PM_IMPL/rf64_rojo.log) y verde (rf64_verde.log); los dos paquetes
       del intérprete preparados otra vez desde la web en e8946200 y escaneados con el catálogo del espacio sin ningún
       nombre real (evidencia en D:/csg/PM_IMPL/rf64_evidencia.md; los anteriores, retirados de Drive).
+- [x] T23 CUADERNO-PY313 (28-11). El cuaderno instala el código en el Python de Colab y un paquete que falla no para la
+      cola. (RF-67, RF-68, RF-69, RF-70, RF-71)
+      Hecho cuando: `test_113_rf67_el_cuaderno_instala_sin_las_ataduras_del_equipo` `test_113_rf68_un_paquete_que_falla_no_para_la_cola` y
+      `test_113_rf69_la_salida_de_cada_orden_se_ve_y_queda_en_drive` y
+      `test_113_rf70_cada_orden_escribe_en_el_disco_de_colab_y_se_copia_a_drive` y
+      `test_113_rf71_cada_semilla_deja_sus_tiempos_y_csv_para_el_analisis` en verde con su rojo por
+      aserción. Hecho el 2026-11-28 (rojo de las tres en D:/csg/PM_IMPL/rf67_69_rojo.log); la corrida en Colab va con la T7.

@@ -975,3 +975,64 @@ def test_113_rf41_el_panel_empaqueta_la_exportacion_y_no_el_sellado(tmp_path, mo
     with pytest.raises(er.PaqueteProhibido, match='sellado'):
         er.preparar_paquete(sellado, familia='asistente_redaccion', revision=REV, repositorio=REPO,
                             destino=tmp_path / 'drive2', ahora=_ahora)
+
+
+def test_113_rf67_el_cuaderno_instala_sin_las_ataduras_del_equipo():
+    """113:RF-67 — el 2026-11-28 Colab (Python 3.13, Linux) no instalaba requirements.txt, que exige Python 3.12 y las
+    restricciones de Windows por la API de DIgSILENT: el cuaderno instala lo mismo sin ellas y sigue listando lo
+    distinto."""
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    codigo = next(c for c in celdas if 'def codigo_de(' in c)
+    assert "startswith(('-c ', '--constraint'))" in codigo, 'el cuaderno instala con las restricciones de Windows'
+    assert codigo.count("'--ignore-requires-python'") == 2, 'el cuaderno exige el Python del equipo'
+    assert "'-r', str(REPO / 'requirements.txt')" not in codigo
+    assert "Distintas o ausentes" in codigo
+
+
+def test_113_rf68_un_paquete_que_falla_no_para_la_cola():
+    """113:RF-68 — el 2026-11-28 el primer paquete no se instalaba y la cola entera se paró: cada paquete va en su
+    propio intento, su traza queda en Drive y la cola sigue; al final se dicen los que fallaron."""
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    bucle = cola[cola.index('for PAQUETE_EN_CURSO in COLA:'):]
+    assert '  try:' in bucle and '  except Exception' in bucle, 'un fallo de un paquete para la cola entera'
+    assert bucle.index('  try:') < bucle.index('er = codigo_de(MANIFIESTO)') < bucle.index('  except Exception'), \
+        'un fallo de un paquete para la cola entera'
+    assert "_error.txt').write_text(traceback.format_exc()" in bucle
+    assert bucle.index('if FALLIDOS:') > bucle.index('  except Exception')
+
+
+def test_113_rf69_la_salida_de_cada_orden_se_ve_y_queda_en_drive():
+    """113:RF-69 — el 2026-11-28 MASAC falló en Colab con solo «returned non-zero exit status 1»: cada orden se ve en
+    vivo, queda entera en Drive junto a su candidato y, si falla, su error trae el final de esa salida."""
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    assert 'def correr(' in cola, 'la salida de la orden no se ve ni se guarda'
+    assert "correr([sys.executable, *args], LOCAL / 'registro.txt')" in cola
+    assert 'stderr=subprocess.STDOUT' in cola and 'su final' in cola
+    assert 'subprocess.run([sys.executable, *args], cwd=REPO, check=True)' not in cola
+
+
+def test_113_rf70_cada_orden_escribe_en_el_disco_de_colab_y_se_copia_a_drive():
+    """113:RF-70 — el 2026-11-28 MASAC murió al escribir su manifiesto en Drive: el programa prepara cada fichero en su
+    carpeta de trabajo y lo mueve de un paso, y en Colab Drive es otro disco. La orden escribe en el disco de Colab y lo
+    hecho, también lo de un fallo, se copia a Drive; lo que ya estaba en Drive se trae para retomar."""
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    assert "TRABAJO = Path('/content/trabajo')" in cola, 'la orden escribe directamente en Drive'
+    assert 'salida=str(LOCAL)' in cola and 'salida=str(SALIDA)' not in cola
+    assert cola.index('shutil.copytree(SALIDA, LOCAL, dirs_exist_ok=True)') < cola.index('correr([sys.executable')
+    assert cola.index('shutil.rmtree(LOCAL, ignore_errors=True)') < cola.index('shutil.copytree(SALIDA, LOCAL'), \
+        'lo que quedó en el disco de Colab de otra corrida se mezcla con la nueva'
+    assert cola.index('finally:') < cola.index('shutil.copytree(LOCAL, SALIDA, dirs_exist_ok=True)')
+
+
+def test_113_rf71_cada_semilla_deja_sus_tiempos_y_csv_para_el_analisis():
+    """113:RF-71 — el 2026-11-28 el usuario pidió que la salida de cada entrenamiento guarde tiempos y CSV para analizar
+    los resultados: cada semilla deja tiempos.json y metricas.csv, y la corrida, una fila por semilla en un CSV."""
+    celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
+    cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
+    assert "'tiempos.json'" in cola, 'la semilla no deja sus tiempos'
+    assert "'metricas.csv'" in cola and "'resumen_corrida.csv'" in cola
+    assert cola.index("(LOCAL / 'tiempos.json')") < cola.index('shutil.copytree(LOCAL, SALIDA')
+    assert 'def _plano(' in cola and 'def anotar_corrida(' in cola

@@ -237,6 +237,25 @@ empresa del perfil ni lo que el sellado de la redacción ya ocultaba. El usuario
   «sub carpeta» o «directorio», hasta una palabra de enlace o una cifra, por «‹carpeta›», conservando la palabra que las
   nombra.
 
+### El cuaderno instala en el Python de Colab (2026-11-28)
+
+El 2026-11-28 la cola se paró en su primer paquete: Colab usa Python 3.13 en Linux y `pip` no instalaba
+`requirements.txt`, que exige Python 3.12 y lleva las restricciones fijadas para Windows por la API de DIgSILENT, que en
+Colab no existe.
+
+- RF-67: CUANDO el cuaderno instale el código de un paquete, EL SISTEMA instalará los mismos requisitos sin las
+  restricciones de Windows y sin exigir la versión de Python del equipo, y seguirá diciendo qué versiones fijadas
+  quedaron distintas (RF-3).
+- RF-68: SI un paquete de la cola falla al instalarse o al entrenar, ENTONCES el cuaderno dejará en Drive su traza
+  junto a los candidatos, seguirá con el siguiente paquete y al final dirá cuáles fallaron y por qué.
+- RF-69: EL cuaderno mostrará en vivo la salida de cada orden de entrenamiento, la dejará entera en Drive junto a su
+  candidato (`registro.txt`) y, SI la orden falla, ENTONCES su error dirá las últimas líneas de esa salida.
+- RF-70: EL cuaderno hará que cada orden escriba en el disco de Colab y copiará a Drive lo que deje, también si
+  falla, y traerá antes lo que ya estuviera en Drive para retomar: el programa publica cada fichero moviéndolo de un
+  paso desde su carpeta de trabajo, y en Colab Drive es otro disco.
+- RF-71: EL cuaderno dejará de cada semilla sus tiempos (inicio, fin, segundos y código de salida) y un CSV de sus
+  métricas, y de la corrida un CSV con una fila por paquete y semilla, para analizar los resultados (usuario, 2026-11-28).
+
 ## Requisitos no funcionales
 
 - Reproducible: misma revisión, mismos datasets y misma semilla dan el mismo candidato (salvo el no determinismo de la GPU,

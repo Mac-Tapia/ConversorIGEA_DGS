@@ -93,6 +93,8 @@ Se marcan con su recomendación; hasta que se respondan, el plan sigue con la re
 - RF-6: EL SISTEMA guardará las rutas de dentro del espacio relativas al espacio.
 - RF-7: EL SISTEMA identificará la instalación con un identificador estable, independiente de la ruta.
 - RF-8: CUANDO el destino está en otra unidad o en una ruta de red, EL SISTEMA publicará el resultado con un temporal junto al destino.
+  Aclaración (2026-11-28): «otra unidad» es otro dispositivo, aunque la raíz sea la misma: en Colab Google Drive cuelga
+  de «/» y es otro sistema de ficheros, y el temporal en la raíz de ejecución no se podía mover hasta él.
 - RF-9: CUANDO se reinicia la web con trabajos a medias, EL SISTEMA los mostrará como interrumpidos, con su registro.
 - RF-10: EL SISTEMA dará una orden de copia y otra de restauración de sus datos, con manifiesto.
 - RF-47: SI la última copia supera la antigüedad configurada, ENTONCES EL SISTEMA lo avisará en la web.

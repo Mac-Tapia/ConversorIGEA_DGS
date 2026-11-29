@@ -41,7 +41,7 @@ from ..dominio.evaluacion_harness.estadistica import (
 )
 from ..dominio.metricas_pronostico import metricas_completas
 from ..dominio.puerta_obras import puerta_del_aprendizaje
-from ..dominio.util import write_json_atomic
+from ..dominio.util import finite_or_none, write_json_atomic
 
 SCHEMA_INFORME = 'csg-informe-colab-v1'
 INFORME_JSON, INFORME_HTML, CARPETA_GRAFICAS = 'informe_colab.json', 'informe_colab.html', 'graficas'
@@ -89,12 +89,8 @@ def _leer_json(ruta: Path) -> Any:
         return None
 
 
-def _num(v: Any) -> float | None:
-    try:
-        x = float(v)
-    except (TypeError, ValueError):
-        return None
-    return x if math.isfinite(x) else None
+#: La cifra finita o None: la utilidad común del proyecto, no una copia (test_util, 2026-11-28).
+_num = finite_or_none
 
 
 # ------------------------------------------------------------------------------------------- descriptiva (RF-37)

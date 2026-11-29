@@ -724,6 +724,28 @@ def test_mismo_volumen_sigue_fuera_del_destino(tmp_path):
     assert rutas.staging_para(tmp_path / 'x.json') == rutas.runtime / 'staging'
 
 
+def test_086_rf8_misma_raiz_y_otro_dispositivo_publica_junto_al_destino(tmp_path, monkeypatch):
+    """086:RF-8 (aclaración del 2026-11-28) — en Colab todo cuelga de «/», pero Google Drive (``/content/drive``) es otro
+    sistema de ficheros: el temporal en la raíz de ejecución no se podía mover y MASAC murió al publicar su manifiesto.
+    Con otro dispositivo, aunque la raíz sea la misma, el temporal va junto al destino."""
+    from convertersmartgrid.dominio import runtime_paths
+
+    rutas = runtime_paths.rutas_runtime(tmp_path / 'codigo', {'CSG_RUNTIME_HOME': str(tmp_path / 'runtime'),
+                                                              'LOCALAPPDATA': str(tmp_path / 'local')})
+    drive = tmp_path / 'drive'
+    drive.mkdir()
+    real = runtime_paths.os.stat
+
+    class Otro:
+        st_dev = -1
+
+    marca = str(drive.resolve()).casefold()
+    monkeypatch.setattr(runtime_paths.os, 'stat',
+                        lambda r, *a, **k: Otro() if str(r).casefold().startswith(marca) else real(r, *a, **k))
+    assert rutas.staging_para(drive / 'modelo.json') == drive.resolve(), 'el temporal no se puede mover a otro disco'
+    assert rutas.staging_para(tmp_path / 'x.json') == rutas.runtime / 'staging'
+
+
 # --------------------------------------------------------------------------- subidas que no pierden lo vigente
 # Auditoría c7 (2026-11-13): una subida rechazada borraba la entrada buena. Osinergmin nombra igual el paquete VNR-GIS
 # de cada ciclo y una descarga cortada con ese nombre pisaba y luego borraba el vigente; los libros de demanda, el de

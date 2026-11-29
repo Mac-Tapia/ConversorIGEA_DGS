@@ -103,9 +103,29 @@ class RutasRuntime:
         """
         destination = destino.resolve()
         for base in (self.runtime, self.cache.parent):
-            if os.path.normcase(destination.anchor) == os.path.normcase(base.anchor):
+            if os.path.normcase(destination.anchor) == os.path.normcase(base.anchor) and \
+                    _mismo_dispositivo(destination.parent, base):
                 return base / 'staging'
         return destination.parent
+
+
+def _dispositivo(ruta: Path) -> int | None:
+    """El dispositivo de ``ruta`` o de su antecesor más cercano que exista; None si no se lee."""
+    for candidata in (ruta, *ruta.parents):
+        try:
+            return os.stat(candidata).st_dev
+        except OSError:
+            continue
+    return None
+
+
+def _mismo_dispositivo(a: Path, b: Path) -> bool:
+    """086:RF-8: la raíz no basta en POSIX, donde todo cuelga de «/». El 2026-11-28 en Colab el destino estaba en
+    Google Drive (``/content/drive``, otro sistema de ficheros) y el temporal en el disco de Colab: ``replace`` no
+    mueve entre dispositivos y MASAC murió al publicar su manifiesto. Sin leer el dispositivo se supone el mismo,
+    como antes."""
+    da, db = _dispositivo(a), _dispositivo(b)
+    return da is None or db is None or da == db
 
 
 def _identidad_por_ruta(root: Path) -> str:
