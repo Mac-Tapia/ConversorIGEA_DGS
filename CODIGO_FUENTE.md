@@ -526,7 +526,7 @@ DIgSILENT se ejecutan con su intérprete; ver `docs/MANUAL_COMANDOS.md`.
 | `tools/transferencia_pf.py` | Guion de DIgSILENT: transferencia de carga entre dos alimentadores por su enlace, paso a paso en los dos sentidos, con la capacidad y el margen del enlace (`ComTransfer` o flujos sucesivos), sin dejar nada en el proyecto; un enlace entre barras de distinta tensión no se cierra ni se calcula. | 011 (RF-104 a RF-129), 016 (RF-62, RF-63) |
 | `tools/costos_cruce.py` | Mide cuánto de una red convertida encuentra costo en el SICODI público, y nombra lo que no. | 072 |
 | `tools/corpus_redaccion_pide.py` | Revisión humana del corpus PIDE para redactar: lista lo pendiente, registra decisiones con su revisor y exporta lo aprobado sin cifras. | 072 (RF-19) |
-| `tools/madrl_entrenar.py` | Entrena el control MaskablePPO del piloto y lo compara con sus referencias. | 074 |
+| `tools/madrl_entrenar.py` | Entrena el control MaskablePPO del piloto y lo compara con sus referencias; con `--parametros`, los límites del perfil, y la PPO con GAE y parada temprana. | 074 (RF-15 a RF-17) |
 | `tools/medir_mejora.py` | Registra una corrida de «Con proyecto» y compara dos métodos o versiones con sus medidas y su contraste; y la regla de dominio de la PINN con y sin 071:RF-2, red a red. | 087, 071 |
 | `tools/madrl_obras.py` | Mide la escalera y NSGA-II y la fidelidad del entorno sobre una red del búfer de episodios. | 074 |
 | `tools/madrl_puerta.py` | Aplica la puerta del aprendizaje en redes no vistas con la separación sellada, escribe la medida y la decisión, y confirma lo que pasa por la web en un proyecto de prueba. | 074 |

@@ -86,9 +86,11 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     # vio, y esas se quedan en el equipo (113:RF-6). Límites, banco y 40 iteraciones son los de la corrida de la 074
     # T7 (2026-11-21); la puerta los relee del manifiesto del modelo. MaskablePPO no entra: su espacio de acciones es
     # el de su red y no se guarda para otra (074:RF-13). Sin punto de control: cada semilla se rehace entera.
+    # 074:RF-15: los límites ya no van escritos aquí (0,95, 1,05, 100 % y un banco de 0,3 Mvar a costo 1, para
+    # cualquier empresa): salen del perfil y de la medición en el ``parametros.json`` del paquete, como en MASAC.
     'madrl_obras': {'anonimizacion': 'grafo',
-                    'entrenar': 'tools/madrl_entrenar.py --grafo {datos}/grafo.json --tension-min 0.95 '
-                                '--tension-max 1.05 --carga-max 100 --banco-mvar 0.3 --costo-banco 1 --politica gatv2 '
+                    'entrenar': 'tools/madrl_entrenar.py --grafo {datos}/grafo.json --parametros {datos}/parametros.json '
+                                '--politica gatv2 '
                                 '--iteraciones 40 --semilla {semilla} --dispositivo cuda --salida {salida}/resultado.json '
                                 '--modelo-salida {salida}/modelo',
                     'puerta': 'tools/madrl_puerta.py aplicar'},
@@ -185,8 +187,21 @@ AJUSTES_GPU_GRANDE: dict[str, str] = {
     'interprete_ordenes_cruzada': '--afinar-lote 128 --afinar-epocas 30',
     'pronostico_demanda': '--lote 256',
     'pinn_gemelo': '--epocas 1000',
-    'madrl_obras': '--iteraciones 200',
-    'masac_obras': '--episodios 1000',
+    # 074:RF-16, RF-28: los de referencia de PPO, leídos en su código: tasa 5e-4, recorte del gradiente en 10 (MAPPO,
+    # Yu et al., 2022, github.com/marlbenchmark/on-policy, onpolicy/config.py), 10 épocas (Stable-Baselines3
+    # ``n_epochs``; MAPPO aconseja como mucho 10 en tareas difíciles) y GAE con λ = 0,95 (los dos); el recorte 0,2, γ 0,99
+    # y la entropía 0,01 ya eran los suyos. 400 iteraciones son solo el techo: para tras 10 evaluaciones sin mejorar.
+    'madrl_obras': ('--iteraciones 400 --evaluar-cada 10 --paciencia 10 --tasa 0.0005 --epocas 10 --gae-lambda 0.95 '
+                    '--recorte-gradiente 10'),
+    # 114:RF-31: los de referencia, cada uno con su fuente: γ 0,99, tasas 3e-4, redes 2×256, lote 256, τ 0,005 y
+    # memoria de 10⁶ (Haarnoja et al., 2018, arXiv 1812.05905, tabla de hiperparámetros de SAC; las tasas y la memoria,
+    # también Christodoulou, 2019, arXiv 1910.07207, tabla 2); entropía objetivo 0,2 de la máxima y recorte del
+    # gradiente en 5 (BenchMARL, conf/algorithm/masac.yaml y conf/experiment/base_experiment.yaml, la formulación que
+    # sigue masac_politica.py). Cuatro actualizaciones por paso, las de siempre: cada paso es un flujo de carga de la
+    # red entera y es lo caro; con una sola (Haarnoja) mil episodios de cuatro pasos aprenderían muy poco.
+    'masac_obras': ('--episodios 1000 --evaluar-cada 25 --descuento 0.99 --tasa-actor 0.0003 --tasa-critico 0.0003 '
+                    '--tasa-alfa 0.0003 --tau 0.005 --ocultas 256 --lote 256 --memoria 1000000 --inicio 1000 '
+                    '--entropia-objetivo 0.2 --recorte-gradiente 5 --paciencia 8'),
 }
 #: 113:RF-77: unidades que entrenan a la vez en una GPU grande: con las seis variantes del pronóstico y sus tres semillas
 #: hay 18; nueve a la vez caben de sobra en 80 GiB y dejan CPU para LightGBM.

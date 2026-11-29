@@ -15820,6 +15820,16 @@ def colab_estado() -> dict:
                                                                              key=lambda x: x[1]['creado'])]}
 
 
+def libros_de_cabecera(ws: Workspace, periodo: str | None) -> list[Path]:
+    """114:RF-28: los libros de cabecera del periodo, para el valle del agente MASAC (``agente_sombra``)."""
+    return _libros_de_cabecera(ws, periodo)
+
+
+def costos_osinergmin_de_la_escalera(raiz: Path | None, perfil: Mapping[str, Any], moneda: str) -> tuple[dict, list[str]]:
+    """114:RF-29: los costos oficiales de la escalera, para el agente MASAC (``agente_sombra``)."""
+    return _escalera_costos_osinergmin(raiz, perfil, moneda)
+
+
 def demanda_ruta(ws: Workspace, tipo: str) -> Path:
     """113:RF-27: el libro o la carpeta de demanda del espacio, para el panel de Colab (``entrenar_colab``)."""
     return _demanda_ruta(ws, tipo)

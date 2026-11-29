@@ -17,6 +17,9 @@ from .requisitos import UserError
 #: Pesos de la comparación en sombra, en unidades del banco: no son costos de ninguna empresa, solo ordenan la
 #: propuesta del agente frente a la escalera con la misma vara (un banco vale 10; una maniobra, 1; un MW de pérdidas, 5).
 PESOS_SOMBRA = {'costo_banco': 10.0, 'costo_maniobra': 1.0, 'costo_perdidas_mw': 5.0}
+#: 114:RF-29: maniobra y pérdidas de un MW, en bancos: los mismos pesos relativos con el costo del banco del perfil.
+MANIOBRA_EN_BANCOS = PESOS_SOMBRA['costo_maniobra'] / PESOS_SOMBRA['costo_banco']
+PERDIDAS_MW_EN_BANCOS = PESOS_SOMBRA['costo_perdidas_mw'] / PESOS_SOMBRA['costo_banco']
 #: Episodios con que se entrena la primera política, en CPU, si aún no hay ninguna.
 EPISODIOS_PRIMERA_POLITICA = 30
 #: Propuestas que devuelve la lectura: la web muestra la última y el marcador de todas.
@@ -76,8 +79,108 @@ def red_del_proyecto(project: str, caso: str, feeders: list[str]) -> dict[str, A
     return subred(grafo, {n for z in elegidas for n in zonas[z]})
 
 
-def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None):
-    """Los límites del perfil (los mismos de los estudios) y el banco del perfil por tensión, o el que pide el operador."""
+def factor_valle_de_red(ws: Any, feeders: list[str], log=lambda _m: None) -> float | None:
+    """114:RF-28: el factor de valle de los alimentadores de la red, de la medición de cabecera del espacio (073).
+
+    El 2026-11-29 el paquete de MASAC salió con ``factor_valle`` nulo y el agente solo veía la máxima, aunque los bancos
+    se comprueban también en el valle. Se mide con el último año que tenga libros; lo que no se pueda medir se dice y
+    no bloquea.
+    """
+    from datetime import date
+
+    from ...aplicacion import valle as vl
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import services
+    if ws is None or not feeders:
+        log('Valle sin comprobar: sin el espacio o sin los alimentadores de la red; el agente ve solo la máxima.')
+        return None
+    try:
+        aj = vl.ajustes_de(datos_perfil())
+        pares = [(f, m) for f in feeders for m in services.demanda_medidores(ws, f)['medidores']]
+        for anio in (date.today().year, date.today().year - 1):
+            libros = services.libros_de_cabecera(ws, str(anio))
+            if not libros:
+                continue
+            curvas, _avisos = vl.curvas_medidas(libros, pares, alias=services.demanda_alias())
+            factor, detalle = vl.factor_de_valle(curvas, aj, str(anio))
+            if factor is not None:
+                log(f'Valle del agente: {detalle}; factor {factor:.3f}.')
+                return round(factor, 4)
+            log(f'Valle sin comprobar en {anio}: {detalle}.')
+    except Exception as exc:  # noqa: BLE001 - como la escalera (073:RF-24): el valle no bloquea; se dice el motivo
+        log(f'Valle sin comprobar: {exc}; el agente ve solo la máxima.')
+    return None
+
+
+def _en_km(unidad: str, _km: str = 'km') -> bool:
+    """La unidad de un costo por km, escrita como la escriba el libro («km», «Km.», «KM»)."""
+    return str(unidad or '').strip().casefold().rstrip('.') == 'km'
+
+
+def _terna_del_capex(ws: Any, esc: dict, log) -> tuple[float | None, str]:
+    """114:RF-29: el costo por km de la terna nueva en el libro CAPEX vigente del espacio, en la moneda de trabajo."""
+    from ...adaptadores.entrada.capex import leer_capex_con_procedencia
+    from ...aplicacion import escalera_optima as eo
+    from ...aplicacion.pide_economia import costos_en_moneda_de_trabajo, costos_por_alternativa
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import services
+    try:
+        vigente = services.capex_vigente(ws)
+        if not vigente:
+            return None, ''
+        conf = (datos_perfil().get('planificacion') or {}).get('capex') or {}
+        obras, _avisos, _recibo = leer_capex_con_procedencia(
+            Path(vigente['ruta']), conf, contexto_unidades={'moneda': esc.get('moneda'),
+                                                             'escala_aplicada': esc.get('escala_capex'), 'tipo_cambio': None})
+        terna = costos_en_moneda_de_trabajo(costos_por_alternativa(obras), esc.get('escala_capex')).get(
+            eo.ALTERNATIVA['terna']) or {}
+    except Exception as exc:  # noqa: BLE001 - sin CAPEX legible, la cadena sigue con el oficial; se dice
+        log(f'Costos del agente: el libro CAPEX no se lee ({exc}).')
+        return None, ''
+    if terna.get('costo_unitario') and _en_km(terna.get('unidad', 'km'), 'km'):
+        return float(terna['costo_unitario']), f"libro CAPEX {vigente['nombre']}"
+    return None, ''
+
+
+def costos_de_red(ws: Any, log=lambda _m: None) -> dict[str, float | None]:
+    """114:RF-29: el costo del banco y de un km de terna, de los mismos sitios que la escalera.
+
+    El banco, el de ``escalera.costos_unitarios.bancos`` del perfil; la terna, por km, el del perfil, el del libro CAPEX
+    vigente del espacio (``capex_vigente``, con la moneda y la escala del perfil, como el PIDE) o el oficial de
+    Osinergmin (SICODI) de ``escalera.costos_osinergmin``, en ese orden. No pasa por los parámetros enteros de la escalera: esos piden el
+    tipo de cambio de los precios de pérdidas, que escribe el operador en la web, y aquí no se usan. Sin costos, el banco
+    queda con su peso de siempre y no se ofrecen ternas, y se dice.
+    """
+    from ...aplicacion import escalera_optima as eo
+    from ...dominio.perfil_empresa import datos_perfil
+    esc = datos_perfil().get('escalera') or {}
+    propios = esc.get('costos_unitarios') or {}
+    banco = propios.get('bancos')
+    terna = propios.get(eo.ALTERNATIVA['terna'])
+    origen = 'perfil'
+    if not terna and ws is not None:
+        terna, origen = _terna_del_capex(ws, esc, log)
+    if not terna and ws is not None:
+        from . import services
+        oficiales, avisos = services.costos_osinergmin_de_la_escalera(getattr(ws, 'root', None), datos_perfil(),
+                                                                 str(esc.get('moneda') or ''))
+        for a in avisos:
+            log(f'Costos del agente: {a}')
+        oficial = oficiales.get(eo.ALTERNATIVA['terna']) or {}
+        if oficial.get('costo_unitario') and _en_km(oficial.get('unidad', 'km'), 'km'):
+            terna, origen = oficial['costo_unitario'], oficial.get('origen') or 'osinergmin'
+    log(f"Costos del agente: banco {banco if banco else 'sin costo del perfil'}; terna por km "
+        f"{f'{terna} ({origen})' if terna else 'sin costo: no se ofrecen ternas'}.")
+    return {'banco': float(banco) if banco else None, 'terna_km': float(terna) if terna else None}
+
+
+def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: Any = None, feeders: list[str] = (),
+                      log=lambda _m: None):
+    """Los límites del perfil (los mismos de los estudios) y el banco del perfil por tensión, o el que pide el operador.
+
+    114:RF-28, RF-29: con el espacio, además, el factor de valle de su medición y los costos del banco y de la terna de
+    la escalera; maniobras y pérdidas, con sus mismos pesos en bancos.
+    """
     from collections import Counter
 
     from ...adaptadores.madrl_obras import ParametrosObras
@@ -98,9 +201,13 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None):
             banco_kvar = next((v for t, v in por_tension.items() if abs(t - kv[0][0]) <= 0.2), None)
     if banco_kvar is None:
         raise UserError('Indique el tamaño del banco en kvar: el perfil de empresa no lo da para la tensión de esta red.')
+    costos = costos_de_red(ws, log) if ws is not None else {'banco': None, 'terna_km': None}
+    banco = costos['banco'] or PESOS_SOMBRA['costo_banco']
     obras = ParametrosObras(limites.tension_min_pu, limites.tension_max_pu, limites.cargabilidad_max_pct,
-                            banco_kvar / 1000.0, PESOS_SOMBRA['costo_banco'], candidatos=3, max_bancos=3, max_pasos=4)
-    return ParametrosAgente(obras, PESOS_SOMBRA['costo_maniobra'], PESOS_SOMBRA['costo_perdidas_mw'])
+                            banco_kvar / 1000.0, banco, costo_terna_km=costos['terna_km'], candidatos=3, max_bancos=3,
+                            max_pasos=4)
+    return ParametrosAgente(obras, MANIOBRA_EN_BANCOS * banco, PERDIDAS_MW_EN_BANCOS * banco,
+                            factor_valle=factor_valle_de_red(ws, list(feeders), log) if ws is not None else None)
 
 
 def _politica(entorno, ctx) -> tuple[Any, bool]:
@@ -133,7 +240,7 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
     if caso not in CASOS:
         raise UserError(f'El caso es «sin_proyecto» o «con_proyecto», no «{caso}».')
     grafo = red_del_proyecto(project, caso, feeders)
-    p = parametros_de_red(grafo, banco_kvar)
+    p = parametros_de_red(grafo, banco_kvar, ws=ws, feeders=list(feeders), log=ctx.log)
     politica, entrenada = _politica(EntornoAgente(grafo, p), ctx)
     ctx.progress(1, 1, 'Proponiendo en sombra')
     contexto = {'espacio': ws.id, 'proyecto': project, 'caso': caso, 'feeders': list(feeders)}

@@ -44,6 +44,10 @@
       fidelidad de la T5, ya cerrada; evidencia en D:/csg/PM_IMPL/GPU_BLOQUE/074_T7/. Ninguna de las dos propone obras
       en esa red y ningún método llega a norma (la mínima ya está en 0,963 p.u.): la puerta de la T8 necesita una red
       cuyo incumplimiento esté dentro del espacio de acciones.
+- [x] T10 Límites del perfil, PPO de referencia y parada temprana. (RF-15, RF-16, RF-17)
+      Hecho cuando: `pytest -q tests/test_madrl_ajustes.py` en verde con su rojo en la base. Hecho el 2026-11-29: rojo
+      sobre 76c93c2a en D:/csg/PM_IMPL/rf_obras_rojo.log; las fuentes de los valores, leídas en el código de MAPPO
+      (onpolicy/config.py) y de Stable-Baselines3 (ppo.py).
 - [ ] T8 Puerta y confirmación. (RF-6, RF-10, RF-13, RF-14)
       Hecho cuando: la puerta se aplica en alimentadores no vistos y lo elegido se confirma en DIgSILENT. Si no pasa, el piloto se
       archiva con su medida, sin integrarlo en el flujo.

@@ -1,0 +1,139 @@
+"""MASAC con el valle, la terna y el banco del perfil, sus hiperparámetros en la orden y la mejor política (2026-11-29).
+
+Spec 114: 114:RF-28, 114:RF-29, 114:RF-30 y 114:RF-31. Con redes sintéticas: ningún dato de la distribuidora.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+torch = pytest.importorskip('torch')
+
+from convertersmartgrid.adaptadores.madrl_obras import ParametrosObras  # noqa: E402
+from convertersmartgrid.adaptadores.masac_entorno import EntornoAgente, ParametrosAgente, red_sintetica  # noqa: E402
+from convertersmartgrid.adaptadores.masac_politica import ConfigMASAC, entrenar_masac, evaluar_masac  # noqa: E402
+from convertersmartgrid.aplicacion import entrenamiento_remoto as er  # noqa: E402
+from convertersmartgrid.aplicacion import valle as vl  # noqa: E402
+
+RAIZ = Path(__file__).resolve().parents[1]
+
+
+def _curvas():
+    """Dos medidores de 120 días con forma diaria, ruido y 40 días de menos consumo, como una medición real: con valores
+    planos el limpiador de la 073 los aparta como registros congelados."""
+    import math
+    import random
+    rng = random.Random(3)
+    t0 = datetime(2026, 1, 1)
+    a, b = [], []
+    for i in range(96 * 120):
+        t = t0 + timedelta(minutes=15 * i)
+        estacion = 0.7 if 40 <= i // 96 < 80 else 1.0
+        forma = 1.0 + 0.5 * math.sin((t.hour + t.minute / 60 - 8) / 24 * 2 * math.pi)
+        a.append((t, 100 * estacion * forma * (1 + rng.uniform(-0.03, 0.03)), 5.0))
+        b.append((t, 60 * estacion * forma * (1 + rng.uniform(-0.03, 0.03)), 3.0))
+    return {'M1': a, 'M2': b}
+
+
+def test_114_rf28_el_factor_de_valle_sale_de_la_medicion():
+    """114:RF-28 — el 2026-11-29 el paquete de MASAC salió con ``factor_valle`` nulo: el agente solo veía la máxima y
+    los bancos se comprueban también en el valle. El factor es el valle de la 073 frente a la máxima del mismo año."""
+    curvas = _curvas()
+    factor, detalle = vl.factor_de_valle(curvas, vl.Ajustes(), '2026')
+    v = vl.valle_de_alcance('alimentador', curvas, vl.Ajustes(), '2026')
+    maxima = max(x[1] + y[1] for x, y in zip(curvas['M1'], curvas['M2']))
+    assert v.comprobado and factor == pytest.approx(v.instante['kw'] / maxima, rel=1e-9), detalle
+    assert 0.2 < factor < 0.5, 'el valle de la temporada baja de madrugada, frente a la punta del año'
+    sin, motivo = vl.factor_de_valle({}, vl.Ajustes(), '2026')
+    assert sin is None and motivo
+
+
+def test_114_rf29_banco_y_terna_con_los_costos_de_la_escalera(monkeypatch):
+    """114:RF-29 — el banco con el costo del perfil y la terna por km con la cadena de la escalera; maniobras y
+    pérdidas con sus mismos pesos en bancos; sin costo de terna no se ofrecen ternas, y se dice."""
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+    from convertersmartgrid.presentacion.web import agente_sombra as ag
+    from convertersmartgrid.presentacion.web import services
+    monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil',
+                        lambda *a, **k: {'escalera': {'costos_unitarios': {'bancos': 8000}, 'moneda': 'USD'}})
+    monkeypatch.setattr(services, 'costos_osinergmin_de_la_escalera', lambda *_a: (
+        {eo.ALTERNATIVA['terna']: {'costo_unitario': 50000.0, 'unidad': 'km', 'origen': 'osinergmin'}}, []))
+    monkeypatch.setattr(ag, 'factor_valle_de_red', lambda ws, feeders, log: 0.35)
+    monkeypatch.setattr(services, 'capex_vigente', lambda _ws: None)     # sin libro CAPEX: el oficial
+    monkeypatch.setattr('convertersmartgrid.aplicacion.estudios_pf.limites_de_perfil',
+                        lambda: SimpleNamespace(tension_min_pu=.95, tension_max_pu=1.05, cargabilidad_max_pct=100.0))
+    avisos = []
+    p = ag.parametros_de_red({'nodos': {}}, 300.0, ws=SimpleNamespace(root=None), feeders=['A01'], log=avisos.append)
+    assert p.obras.costo_banco == 8000 and p.obras.costo_terna_km == 50000.0 and p.factor_valle == 0.35
+    assert p.costo_maniobra == pytest.approx(800.0) and p.costo_perdidas_mw == pytest.approx(4000.0)
+    monkeypatch.setattr(services, 'costos_osinergmin_de_la_escalera', lambda *_a: ({}, []))
+    avisos.clear()
+    p = ag.parametros_de_red({'nodos': {}}, 300.0, ws=SimpleNamespace(root=None), feeders=['A01'], log=avisos.append)
+    assert p.obras.costo_terna_km is None and any('no se ofrecen ternas' in a for a in avisos)
+    # Sin el espacio, como antes: los pesos de siempre y sin valle.
+    p = ag.parametros_de_red({'nodos': {}}, 300.0)
+    assert p.obras.costo_banco == ag.PESOS_SOMBRA['costo_banco'] and p.factor_valle is None
+
+
+def test_114_rf30_se_guarda_la_mejor_politica_evaluada_y_no_la_ultima():
+    """114:RF-30 — con 1000 episodios la política puede oscilar: cada tanto se evalúa sin azar y queda la mejor."""
+    g = red_sintetica(7, sistemas=1, sets=1, alimentadores=1, barras=7, carga_mw=0.4)
+    obras = ParametrosObras(0.95, 1.05, 100.0, 0.3, 10.0, candidatos=3, max_bancos=3, max_pasos=4)
+    e = EntornoAgente(g, ParametrosAgente(obras, 1.0, 5.0, factor_valle=0.4, paso_consigna_pu=0.01))
+    agente, curva = entrenar_masac(e, ConfigMASAC(episodios=20, semilla=1, evaluar_cada=5))
+    assert len(curva) == 20 and agente.mejor['episodio'] in (5, 10, 15, 20)
+    final = evaluar_masac(e, agente)
+    assert (final['en_norma'], -final['costo']) == (agente.mejor['en_norma'], -agente.mejor['costo'])
+    sin, _ = entrenar_masac(e, ConfigMASAC(episodios=3, semilla=1))
+    assert not hasattr(sin, 'mejor'), 'sin evaluar_cada no se elige ninguna'
+
+
+def test_114_rf31_los_hiperparametros_van_en_la_orden_y_la_gpu_grande_usa_los_de_sac():
+    """114:RF-31 — los valores del caso de juguete (tasas 3e-3, τ 0,05, redes de 64) no sirven para una red real en una
+    A100: la orden admite cada hiperparámetro y con GPU grande lleva los de referencia de SAC (Haarnoja et al., 2018)."""
+    ajuste = er.ajustes_colab()['gpu_grande']['masac_obras']
+    for opcion in ('--episodios 1000', '--evaluar-cada 25', '--descuento 0.99', '--tasa-actor 0.0003', '--tau 0.005',
+                   '--ocultas 256', '--lote 256', '--memoria 1000000', '--entropia-objetivo 0.2',
+                   '--recorte-gradiente 5'):
+        assert opcion in ajuste, opcion
+    ayuda = subprocess.run([sys.executable, str(RAIZ / 'tools' / 'masac_agente.py'), 'entrenar', '--help'],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace', check=True,
+                           env={**__import__('os').environ, 'PYTHONIOENCODING': 'utf-8'}).stdout
+    for opcion in ('--tasa-actor', '--tasa-critico', '--tau', '--ocultas', '--lote', '--memoria', '--evaluar-cada',
+                   '--descuento', '--entropia-objetivo', '--recorte-gradiente', '--inicio'):
+        assert opcion in ayuda, opcion
+
+
+def test_114_rf31_la_orden_entrena_con_sus_hiperparametros_y_guarda_la_mejor(tmp_path):
+    """114:RF-31 — la orden de Colab entrena con lo que se le pasa y lo deja en el manifiesto del modelo."""
+    g = red_sintetica(7, sistemas=1, sets=1, alimentadores=1, barras=7, carga_mw=0.4)
+    obras = ParametrosObras(0.95, 1.05, 100.0, 0.3, 10.0, candidatos=3, max_bancos=3, max_pasos=4)
+    from dataclasses import asdict
+    (tmp_path / 'g.json').write_text(json.dumps(g), encoding='utf-8')
+    (tmp_path / 'p.json').write_text(json.dumps(asdict(ParametrosAgente(obras, 1.0, 5.0, factor_valle=0.4))),
+                                     encoding='utf-8')
+    orden = [sys.executable, str(RAIZ / 'tools' / 'masac_agente.py'), 'entrenar', '--grafo', str(tmp_path / 'g.json'),
+             '--parametros', str(tmp_path / 'p.json'), '--episodios', '6', '--semilla', '3', '--dispositivo', 'cpu',
+             '--salida', str(tmp_path / 'r.json'), '--modelo-salida', str(tmp_path / 'modelo'), '--ocultas', '32',
+             '--tau', '0.01', '--evaluar-cada', '3']
+    subprocess.run(orden, check=True, capture_output=True, env={**__import__('os').environ, 'PYTHONIOENCODING': 'utf-8'})
+    r = json.loads((tmp_path / 'r.json').read_text(encoding='utf-8'))
+    assert r['config']['ocultas'] == 32 and r['config']['tau'] == 0.01 and r['mejor']['episodio'] in (3, 6)
+    m = json.loads((tmp_path / 'modelo' / 'modelo.json').read_text(encoding='utf-8'))
+    assert m['config']['ocultas'] == 32 and m['mejor'] == r['mejor']
+
+
+def test_114_rf32_masac_para_cuando_deja_de_mejorar():
+    """114:RF-32 — el usuario, el 2026-11-29: «si ya convergió no es necesario poner muchos episodios»: con paciencia
+    para tras esas evaluaciones sin mejorar y se queda con la mejor."""
+    g = red_sintetica(7, sistemas=1, sets=1, alimentadores=1, barras=7, carga_mw=0.4)
+    obras = ParametrosObras(0.95, 1.05, 100.0, 0.3, 10.0, candidatos=3, max_bancos=3, max_pasos=4)
+    e = EntornoAgente(g, ParametrosAgente(obras, 1.0, 5.0, factor_valle=0.4))
+    agente, curva = entrenar_masac(e, ConfigMASAC(episodios=200, semilla=1, evaluar_cada=2, paciencia=2))
+    assert len(curva) < 200 and agente.mejor['episodios_hechos'] == len(curva), 'siguió hasta el techo'

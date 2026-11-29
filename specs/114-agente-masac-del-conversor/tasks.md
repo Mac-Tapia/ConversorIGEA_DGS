@@ -42,6 +42,12 @@
 - [ ] T8. Fases siguientes (calibración, cargas nuevas, estudios, modelos, RAG, director): cada una con su ampliación de
       esta spec antes de implementarla. (RF-6)
       Hecho cuando: cada fase tiene sus RF y sus tareas en esta spec, aprobados por el usuario, y su puerta superada.
+- [x] T10. Valle, terna y banco de la escalera, la mejor política, hiperparámetros de referencia y parada temprana.
+      (RF-28, RF-29, RF-30, RF-31, RF-32)
+      Hecho cuando: `pytest -q tests/test_masac_ajustes.py` en verde con su rojo en la base, y la configuración de
+      referencia mejor que la anterior en la red de juguete. Hecho el 2026-11-29: rojo sobre 76c93c2a en
+      D:/csg/PM_IMPL/rf_obras_rojo.log; comparación en D:/csg/PM_IMPL/masac_referencia/ (12 barras: 3 de 3 semillas en
+      norma frente a 1 de 3; en Pisco, 40 agentes y unos 4,8 s por episodio en la GPU local).
 - [x] T9. Entrenar desde ficheros, en CPU o CUDA, y la puerta local de lo que vuelve de Colab. (RF-24, RF-25, RF-26,
       RF-27)
       Hecho cuando: pruebas 114:RF-24 a RF-27 de `tests/test_masac_agente.py` en verde con su rojo por aserción.

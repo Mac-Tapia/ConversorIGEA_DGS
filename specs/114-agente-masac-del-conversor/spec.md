@@ -90,6 +90,20 @@ que ser uno solo completo»):
 - RF-27: SI esa política iguala o mejora a la escalera y a NSGA-II, ENTONCES EL SISTEMA la dejará como la política del
   modo sombra de la web, de forma atómica y conservando la anterior; si no, dirá contra cuál pierde y por qué, y nada
   cambiará. Seguirá en sombra: actuar pide además la confirmación de DIgSILENT (RF-8).
+- RF-28: CUANDO arme los parámetros de una red (modo sombra y paquete de Colab), EL SISTEMA medirá su factor de valle
+  con la medición de cabecera de sus alimentadores, por el valle de la 073 frente a la máxima del mismo año, y SI no se
+  puede medir, ENTONCES el agente verá solo la máxima y se dirá por qué. El 2026-11-29 el paquete salió sin valle.
+- RF-29: EL SISTEMA tomará el costo del banco y del km de terna de los mismos sitios que la escalera (los costos del
+  perfil y los oficiales de Osinergmin), con la maniobra y las pérdidas en sus mismos pesos en bancos; sin costo de
+  terna no se ofrecerán ternas y se dirá.
+- RF-30: CUANDO entrene, EL SISTEMA evaluará la política sin azar cada tanto y guardará la mejor (en norma, con menos
+  obras y más retorno), no la del último episodio.
+- RF-31: LA orden de entrenar admitirá cada hiperparámetro de MASAC, y con GPU grande llevará los de referencia de SAC,
+  cada uno con su fuente: γ 0,99, tasas 3e-4, redes 2×256, lote 256, τ 0,005 y memoria de 10⁶ (Haarnoja et al., 2018;
+  Christodoulou, 2019), entropía objetivo 0,2 y recorte del gradiente en 5 (BenchMARL). En la red de juguete de 12
+  barras dejaron la red en norma en 3 de 3 semillas, frente a 1 de 3 con los anteriores (2026-11-29).
+- RF-32: SI pasan las evaluaciones de su paciencia sin mejorar, ENTONCES EL SISTEMA parará el entrenamiento y se quedará
+  con la mejor; los episodios son un techo. Orden del usuario del 2026-11-29.
 
 ## Requisitos no funcionales
 

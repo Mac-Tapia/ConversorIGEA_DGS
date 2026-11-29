@@ -500,6 +500,33 @@ def _ventana_para_informe(v: Mapping[str, Any]) -> dict[str, Any]:
             'optimizacion': v['optimizacion']}
 
 
+def factor_de_valle(curvas: Mapping[str, Iterable[Sequence]], aj: Ajustes, periodo: str | None = None
+                    ) -> tuple[float | None, str]:
+    """114:RF-28: la demanda del punto de valle frente a la máxima del mismo año, con los medidores sumados.
+
+    El valle es el de :func:`valle_de_alcance` (el mínimo de su ventana, RF-1); la máxima, la mayor suma de los mismos
+    medidores en los instantes en que todos registran, en el año del valle. Sin valle comprobado, ``None`` y su motivo:
+    el agente MASAC entrena entonces solo con la máxima y lo dice.
+    """
+    curvas = {m: list(c) for m, c in curvas.items()}
+    v = valle_de_alcance('alimentador', curvas, aj, periodo)
+    if not v.comprobado or not v.instante:
+        return None, v.motivo or 'sin valle comprobado'
+    anio = v.instante['fecha'].year
+    usados = [m for m in curvas if m not in v.excluidos]
+    sumas: dict[Any, list[float]] = {}
+    for m in usados:
+        for fila in curvas[m]:
+            t, kw = fila[0], fila[1]
+            if getattr(t, 'year', None) == anio and kw is not None and math.isfinite(float(kw)):
+                sumas.setdefault(t, []).append(float(kw))
+    totales = [sum(x) for x in sumas.values() if len(x) == len(usados)]
+    maxima = max(totales, default=0.0)
+    if maxima <= 0:
+        return None, f'sin máxima medida en {anio}'
+    return float(v.instante['kw']) / maxima, f"valle {v.instante['kw']:,.1f} kW el {v.instante['fecha']} frente a la máxima de {maxima:,.1f} kW de {anio}"
+
+
 def puntos_de_valle(v: Valle, maximas: Mapping[str, Mapping[str, Any]],
                     pronostico: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Lo que mide la escalera: el registro mínimo del valle, con sus factores (RF-1, RF-22).

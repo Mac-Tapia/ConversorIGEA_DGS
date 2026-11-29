@@ -66,15 +66,37 @@ def guardar_modelo(carpeta: Path, politica, parametros, redes, **extra) -> dict:
     return manifiesto
 
 
+#: 074:RF-16: los hiperparámetros de PPO que la orden puede fijar, con el campo de ``Entrenamiento`` que cambian.
+HIPERPARAMETROS = {'tasa': float, 'epocas': int, 'episodios_por_iteracion': int, 'recorte': float, 'descuento': float,
+                   'gae_lambda': float, 'recorte_gradiente': float, 'evaluar_cada': int, 'paciencia': int}
+
+
+def _parametros_obras(args):
+    """074:RF-15: los límites del perfil del fichero de parámetros o, sin él, los de la orden, todos declarados."""
+    from convertersmartgrid.adaptadores.madrl_obras import ParametrosObras
+    if args.parametros is not None:
+        obras = dict(json.loads(args.parametros.read_text(encoding='utf-8'))['obras'])
+        return ParametrosObras(**obras)
+    faltan = [n for n in ('tension_min', 'tension_max', 'carga_max', 'banco_mvar', 'costo_banco') if getattr(args, n) is None]
+    if faltan:
+        raise SystemExit('indique --parametros, o ' + ', '.join('--' + n.replace('_', '-') for n in faltan))
+    return ParametrosObras(args.tension_min, args.tension_max, args.carga_max, args.banco_mvar, args.costo_banco,
+                           args.costo_terna_km, args.candidatos, args.max_bancos)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description='Entrena MaskablePPO en el entorno del piloto MADRL y lo compara (spec 074).')
     p.add_argument('--grafo', type=Path, required=True, help='JSON con el grafo del oráculo')
-    p.add_argument('--tension-min', type=float, required=True)
-    p.add_argument('--tension-max', type=float, required=True)
-    p.add_argument('--carga-max', type=float, required=True, help='Cargabilidad máxima en %%')
-    p.add_argument('--banco-mvar', type=float, required=True)
-    p.add_argument('--costo-banco', type=float, required=True)
+    p.add_argument('--tension-min', type=float)
+    p.add_argument('--tension-max', type=float)
+    p.add_argument('--carga-max', type=float, help='Cargabilidad máxima en %%')
+    p.add_argument('--banco-mvar', type=float)
+    p.add_argument('--costo-banco', type=float)
     p.add_argument('--costo-terna-km', type=float, help='Sin él, no se ofrecen ternas')
+    p.add_argument('--parametros', type=Path, help='074:RF-15: JSON con los límites y costos del perfil (los de '
+                   'masac_agente.py); manda sobre los límites sueltos')
+    for campo, tipo in HIPERPARAMETROS.items():                 # 074:RF-16: sin ellos, los de Entrenamiento
+        p.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'Entrenamiento.{campo}')
     p.add_argument('--candidatos', type=int, default=8)
     p.add_argument('--max-bancos', type=int, default=3)
     p.add_argument('--politica', choices=('maskable_ppo', 'gatv2'), default='maskable_ppo',
@@ -115,8 +137,7 @@ def main(argv=None) -> int:
     if not zonas:
         print('ERROR: el grafo no tiene ninguna fuente')
         return 2
-    parametros = ParametrosObras(args.tension_min, args.tension_max, args.carga_max, args.banco_mvar, args.costo_banco,
-                                 args.costo_terna_km, args.candidatos, args.max_bancos)
+    parametros = _parametros_obras(args)
     plano = EntornoPlano(EntornoObras(grafo, zonas, parametros))
 
     curva: list[float] = []
@@ -125,8 +146,9 @@ def main(argv=None) -> int:
         if args.politica == 'gatv2':
             from convertersmartgrid.adaptadores.madrl_politica import Entrenamiento, entrenar_ppo
 
-            politica, retornos = entrenar_ppo(plano, Entrenamiento(iteraciones=args.iteraciones, semilla=args.semilla),
-                                              dispositivo=args.dispositivo)
+            ajustes = {k: getattr(args, k) for k in HIPERPARAMETROS if getattr(args, k, None) is not None}
+            politica, retornos = entrenar_ppo(plano, Entrenamiento(iteraciones=args.iteraciones, semilla=args.semilla,
+                                                                   **ajustes), dispositivo=args.dispositivo)
             curva.extend(retornos)          # 113:RF-50: la curva de aprendizaje queda para el estudio de Colab
             return politica
         modelo = MaskablePPO('MlpPolicy', _entorno_gym(plano), n_steps=64, batch_size=32, seed=args.semilla,
@@ -145,7 +167,7 @@ def main(argv=None) -> int:
     if args.politica == 'gatv2':
         from convertersmartgrid.adaptadores.madrl_politica import evaluar_politica
 
-        aprendido = evaluar_politica(plano, modelo)
+        aprendido = {**evaluar_politica(plano, modelo), 'mejor': getattr(modelo, 'mejor', None)}
     else:
         obs, fin = plano.reiniciar(), False
         while not fin:

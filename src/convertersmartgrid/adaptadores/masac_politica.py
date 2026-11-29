@@ -47,6 +47,12 @@ class ConfigMASAC:
     actualizaciones_por_paso: int = 4
     inicio: int = 64
     semilla: int = 1
+    #: 114:RF-30: cada cuántos episodios se evalúa la política sin azar y se guarda la mejor; 0, solo la última.
+    evaluar_cada: int = 0
+    #: 114:RF-31: norma máxima del gradiente de cada red (BenchMARL ``clip_grad_val: 5``); 0, sin recortar.
+    recorte_gradiente: float = 0.0
+    #: 114:RF-32: evaluaciones seguidas sin mejorar tras las que se para; 0, hasta el techo de episodios.
+    paciencia: int = 0
 
 
 def _torch():
@@ -164,6 +170,8 @@ class MASAC:
         perdida_q = F.mse_loss(q1, y) + F.mse_loss(q2, y)
         self.opt_critico[nivel].zero_grad()
         perdida_q.backward()
+        if self.cfg.recorte_gradiente:
+            torch.nn.utils.clip_grad_norm_([*r.q1.parameters(), *r.q2.parameters()], self.cfg.recorte_gradiente)
         self.opt_critico[nivel].step()
 
         logp = F.log_softmax(r.logits(o, m), 1)
@@ -174,6 +182,8 @@ class MASAC:
         perdida_pi = (p * (alfa * logp0 - q)).masked_fill(~m, 0.0).sum(1).mean()
         self.opt_actor[nivel].zero_grad()
         perdida_pi.backward()
+        if self.cfg.recorte_gradiente:
+            torch.nn.utils.clip_grad_norm_(r.actor.parameters(), self.cfg.recorte_gradiente)
         self.opt_actor[nivel].step()
 
         validas = m.sum(1).float()
@@ -224,6 +234,8 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
     rng = np.random.default_rng(cfg.semilla)
     memoria = {n: deque(maxlen=cfg.memoria) for n in NIVELES}
     curva: list[float] = []
+    mejor: tuple | None = None
+    sin_mejora = 0
     for ep_i in range(cfg.episodios):
         ep = jugar(entorno, lambda a, o, m: agente.actuar(entorno.estructura[a].nivel, o, m, deterministico=False, rng=rng),
                    semilla=cfg.semilla + ep_i)
@@ -236,6 +248,24 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
             for nivel, mem in memoria.items():
                 if len(mem) >= min(cfg.inicio, cfg.lote):
                     agente.actualizar(nivel, [mem[i] for i in rng.integers(0, len(mem), min(cfg.lote, len(mem)))])
+        # 114:RF-30: la política del último episodio no es la mejor: con 1000 episodios en Colab puede oscilar. Se
+        # evalúa sin azar cada tanto y se queda la que deja la red en norma con menos obras y más retorno.
+        if cfg.evaluar_cada and ((ep_i + 1) % cfg.evaluar_cada == 0 or ep_i + 1 == cfg.episodios):
+            r = evaluar_masac(entorno, agente)
+            clave = (bool(r['en_norma']), -float(r['costo']), float(r['retorno']))
+            if mejor is None or clave > mejor[0]:
+                mejor = (clave, ep_i + 1, agente.estado(), r)
+                sin_mejora = 0
+            else:
+                sin_mejora += 1
+                # 114:RF-32: ya convergió: seguir hasta el techo solo gasta la GPU (usuario, 2026-11-29).
+                if cfg.paciencia and sin_mejora >= cfg.paciencia:
+                    break
+    if mejor is not None:
+        for n, red in agente.niveles.items():
+            red.load_state_dict(mejor[2][n])
+        agente.mejor = {'episodio': mejor[1], 'episodios_hechos': len(curva),
+                        **{k: mejor[3][k] for k in ('en_norma', 'costo', 'retorno') if k in mejor[3]}}
     return agente, curva
 
 

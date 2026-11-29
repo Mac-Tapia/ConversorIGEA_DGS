@@ -303,7 +303,7 @@ def dataset_para_colab(fuentes: Any, armado: Path, datos: Path, sal: bytes, anua
     return {**resumen, 'renombrados': hecho['renombrados'], 'huella': hecho['huella']}
 
 
-def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False
+def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False, ws: Any = None
                    ) -> tuple[Path, dict[str, Any]]:
     """113:RF-26: la red que el gemelo capturó del proyecto; el paquete la saca con seudónimos (113:RF-23).
 
@@ -321,7 +321,10 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
         from dataclasses import asdict
 
         from .agente_sombra import parametros_de_red
-        write_json_atomic(datos / 'parametros.json', asdict(parametros_de_red(grafo, None)))
+        # 114:RF-28, RF-29: el valle de su medición y los costos de la escalera, los alimentadores del vínculo.
+        feeders = list(((getattr(ws, 'pf_project_bindings', None) or {}).get(proyecto) or {}).get('feeders') or [])
+        write_json_atomic(datos / 'parametros.json',
+                          asdict(parametros_de_red(grafo, None, ws=ws, feeders=feeders, log=ctx.log)))
     write_json_atomic(datos / 'grafo.json', grafo)
     ctx.log(f"Colab: red de {proyecto} con {len(grafo.get('nodos') or {})} barras.")
     return datos, {'barras': len(grafo.get('nodos') or {})}
@@ -396,7 +399,7 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
             datos, detalle = _dataset_pinn(ctx, carpeta)
         elif familia in RED_DEL_GEMELO:
             datos, detalle = _dataset_madrl(ctx, carpeta, proyecto or '',
-                                            con_parametros=familia == 'masac_obras')
+                                            con_parametros=True, ws=ws)     # 074:RF-15: también MADRL
         else:
             raise UserError(f'Esta familia aún no se prepara desde la web: {familia}.')
     except BaseException:

@@ -57,6 +57,15 @@ puerta que decida si el aprendizaje sigue.
 - RF-14: CUANDO aplica la puerta, EL SISTEMA escribirá la medida de cada red no vista, la de NSGA-II y la del aprendizaje, con los
   límites y costos del entrenamiento, y la decisión: «pasa», con la orden de confirmación en DIgSILENT preparada solo para un
   proyecto de prueba, o «archivar», con su medida y sin integrarlo en el flujo.
+- RF-15: CUANDO se prepare MADRL para Colab, EL SISTEMA dejará en el paquete los límites y costos del perfil y de la
+  medición (los mismos que MASAC, 114:RF-28 y RF-29) y su orden los leerá de ese fichero; ningún límite irá escrito en
+  la orden. El 2026-11-29 la orden llevaba 0,95, 1,05, 100 % y un banco de 0,3 Mvar a costo 1 para cualquier empresa.
+- RF-16: EL SISTEMA entrenará la PPO con la ventaja generalizada (GAE) y el recorte del gradiente que la orden pida, y
+  con GPU grande usará los valores de referencia leídos en el código de MAPPO (Yu et al., 2022) y de Stable-Baselines3:
+  tasa 5e-4, 10 épocas, λ 0,95 y recorte del gradiente en 10; sin ellos, el retorno de Monte Carlo de siempre.
+- RF-17: CUANDO entrene, EL SISTEMA evaluará la política sin azar cada tanto, se quedará con la mejor (en norma y con
+  menos obras) y SI pasan las evaluaciones de su paciencia sin mejorar, ENTONCES parará; las iteraciones son un techo.
+  Orden del usuario del 2026-11-29: «si ya convergió no es necesario poner muchos episodios».
 
 ## Fuera de alcance
 

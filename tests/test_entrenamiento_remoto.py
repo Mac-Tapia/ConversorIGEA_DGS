@@ -251,8 +251,8 @@ def test_las_ordenes_son_las_ensayadas():
         'tools/pronostico_demanda.py --dataset D --exogenas D/exogenas --modelos nhits,patchtst,tft,gru,lightgbm '
         '--semilla 11 --output-json S/competicion.json')
     assert er.orden_de_entrenamiento('madrl_obras', datos='D', salida='S', semilla=12, epocas=1) == (
-        'tools/madrl_entrenar.py --grafo D/grafo.json --tension-min 0.95 --tension-max 1.05 --carga-max 100 '
-        '--banco-mvar 0.3 --costo-banco 1 --politica gatv2 --iteraciones 40 --semilla 12 --dispositivo cuda '
+        'tools/madrl_entrenar.py --grafo D/grafo.json --parametros D/parametros.json '
+        '--politica gatv2 --iteraciones 40 --semilla 12 --dispositivo cuda '
         '--salida S/resultado.json --modelo-salida S/modelo')
     assert er.FAMILIAS['pronostico_demanda']['puerta'] == 'tools/pronostico_demanda.py --dataset'
     assert er.FAMILIAS['madrl_obras']['puerta'] == 'tools/madrl_puerta.py aplicar'
@@ -620,11 +620,15 @@ def test_el_panel_da_cada_familia_con_su_dataset_o_lo_que_falta(web_colab, tmp_p
     assert otra.status_code == 422
 
 
-def test_el_boton_prepara_y_sube_madrl_con_su_confirmacion(web_colab, tmp_path):
-    """113:RF-26, RF-29, RF-30, RF-31, RF-23 — la previa dice qué sale sin subir nada; el clic gasta su confirmación
-    de un solo uso y un trabajo deja en Drive el paquete con la red del proyecto, con seudónimos."""
+def test_el_boton_prepara_y_sube_madrl_con_su_confirmacion(web_colab, tmp_path, monkeypatch):
+    """113:RF-26, RF-29, RF-30, RF-31, RF-23, 074:RF-15 — la previa dice qué sale sin subir nada; el clic gasta su
+    confirmación de un solo uso y un trabajo deja en Drive el paquete con la red del proyecto, con seudónimos, y los
+    límites del perfil en su ``parametros.json`` (antes iban escritos en la orden)."""
     from apoyo import esperar_trabajo
 
+    from convertersmartgrid.dominio import perfil_empresa
+
+    monkeypatch.setattr(perfil_empresa, 'bancos_kvar_por_tension', lambda _d: {10.0: 300.0})
     c, wid = web_colab
     _guardar_red('PRUEBA_COLAB', _grafo_con_nombres())
     cuerpo = {'familia': 'madrl_obras', 'proyecto': 'PRUEBA_COLAB'}
@@ -642,7 +646,7 @@ def test_el_boton_prepara_y_sube_madrl_con_su_confirmacion(web_colab, tmp_path):
     job = esperar_trabajo(c, r.json())
     assert job['status'] == 'done', job
     hecho = job['result']
-    assert hecho['paquete'].startswith('madrl_obras_') and hecho['ficheros'] == 1
+    assert hecho['paquete'].startswith('madrl_obras_') and hecho['ficheros'] == 2
     assert 'seudónimo' in hecho['anonimizacion']
     grafo = (tmp_path / 'drive' / 'paquetes' / hecho['paquete'] / 'datos' / 'grafo.json').read_text(encoding='utf-8')
     assert 'CLIENTEFALSO' not in grafo and 'PRUEBA_COLAB' not in grafo
@@ -1101,7 +1105,10 @@ def test_113_rf75_el_entrenamiento_oficial_llega_a_converger_y_respeta_los_topes
     aj = er.ajustes_colab()
     assert '--afinar-epocas 30' in aj['gpu_grande']['interprete_ordenes'], 'el intérprete para por su tope de 8 épocas'
     assert aj['gpu_grande']['pinn_gemelo'] == '--epocas 1000'
-    assert aj['gpu_grande']['madrl_obras'] == '--iteraciones 200' and aj['gpu_grande']['masac_obras'] == '--episodios 1000'
+    # 074:RF-17, 114:RF-32: el techo con su parada temprana; los demás valores los prueban test_madrl_ajustes y
+    # test_masac_ajustes.
+    assert aj['gpu_grande']['madrl_obras'].startswith('--iteraciones 400 ') and '--paciencia' in aj['gpu_grande']['madrl_obras']
+    assert aj['gpu_grande']['masac_obras'].startswith('--episodios 1000 ') and '--paciencia' in aj['gpu_grande']['masac_obras']
     assert aj['epocas_maximas'] == {'asistente_redaccion': 2}, 'la redacción recibiría tres épocas y se negaría'
     assert set(aj['gpu_grande']) | set(aj['epocas_maximas']) <= set(er.FAMILIAS)
     ruta = er.escribir_ajustes(tmp_path)

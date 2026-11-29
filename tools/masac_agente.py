@@ -168,6 +168,16 @@ def sombra(args) -> int:
     return 0
 
 
+#: 114:RF-31: los hiperparámetros que la orden puede fijar, con el campo de ``ConfigMASAC`` que cambian.
+HIPERPARAMETROS = {'tasa_actor': float, 'tasa_critico': float, 'tasa_alfa': float, 'tau': float, 'descuento': float,
+                   'ocultas': int, 'lote': int, 'memoria': int, 'actualizaciones_por_paso': int, 'evaluar_cada': int,
+                   'entropia_objetivo': float, 'inicio': int, 'recorte_gradiente': float, 'paciencia': int}
+
+
+def _hiperparametros(args) -> dict:
+    return {k: getattr(args, k) for k in HIPERPARAMETROS if getattr(args, k, None) is not None}
+
+
 def entrenar(args) -> int:
     """114:RF-24, RF-25: la política desde ficheros, sin ponerla en uso; con CUDA, en la GPU y con el turno común."""
     from contextlib import nullcontext
@@ -197,15 +207,17 @@ def entrenar(args) -> int:
     entorno = EntornoAgente(grafo, p)
     t0 = time.perf_counter()
     with turno:                                                  # 043:RF-6: la GPU, con el turno de todos
-        agente, curva = entrenar_masac(entorno, ConfigMASAC(episodios=args.episodios, semilla=args.semilla),
-                                       dispositivo=args.dispositivo)
+        cfg = ConfigMASAC(episodios=args.episodios, semilla=args.semilla, **_hiperparametros(args))   # 114:RF-31
+        agente, curva = entrenar_masac(entorno, cfg, dispositivo=args.dispositivo)
         r = evaluar_masac(entorno, agente)
     segundos = round(time.perf_counter() - t0, 1)
+    mejor = getattr(agente, 'mejor', None)
     guardar_masac(args.modelo_salida, agente, semilla=args.semilla, episodios=args.episodios, parametros=asdict(p),
-                  agentes=len(entorno.possible_agents))
+                  agentes=len(entorno.possible_agents), mejor=mejor)
     salida = {'entrenado': True, 'dispositivo': args.dispositivo, 'episodios': args.episodios, 'semilla': args.semilla,
               'segundos': segundos, 'agentes': len(entorno.possible_agents), 'evaluacion': r,
-              'curva': [round(x, 3) for x in curva], 'modelo': str(args.modelo_salida), 'en_uso': False}
+              'curva': [round(x, 3) for x in curva], 'modelo': str(args.modelo_salida), 'en_uso': False,
+              'config': asdict(cfg), 'mejor': mejor}
     print(f'MASAC: {args.episodios} episodios en {args.dispositivo} ({segundos} s), en norma {r["en_norma"]}, obras '
           f'{r["costo"]:.1f}, retorno {r["retorno"]:.2f}; la política no se pone en uso.')
     if args.salida:
@@ -293,6 +305,8 @@ def main(argv=None) -> int:
                    help='Dónde van las redes; con cuda y sin GPU, no entrena (114:RF-25)')
     e.add_argument('--salida', type=Path, help='JSON con la evaluación y la curva')
     e.add_argument('--modelo-salida', type=Path, required=True, help='Carpeta de la política y su manifiesto')
+    for campo, tipo in HIPERPARAMETROS.items():                 # 114:RF-31: sin ellos, los de ConfigMASAC
+        e.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'ConfigMASAC.{campo}')
     x = sub.add_parser('examinar', help='Puerta local: la política frente a la escalera y a NSGA-II en la red real')
     x.add_argument('--modelo', type=Path, required=True, help='Carpeta de la política traída')
     x.add_argument('--grafo', type=Path, required=True, help='La red del proyecto con sus nombres reales')

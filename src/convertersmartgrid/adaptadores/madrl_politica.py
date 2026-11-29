@@ -82,6 +82,14 @@ class Entrenamiento:
     descuento: float = 0.99
     tasa: float = 3e-3
     semilla: int = 1
+    #: 074:RF-16: λ de la ventaja generalizada (GAE); 1, el retorno de Monte Carlo de siempre.
+    gae_lambda: float = 1.0
+    #: 074:RF-16: norma máxima del gradiente (MAPPO ``max_grad_norm``); 0, sin recortar.
+    recorte_gradiente: float = 0.0
+    #: 074:RF-17: cada cuántas iteraciones se evalúa sin azar y se guarda la mejor; 0, solo la última.
+    evaluar_cada: int = 0
+    #: 074:RF-17: evaluaciones seguidas sin mejorar tras las que se para; 0, hasta el techo de iteraciones.
+    paciencia: int = 0
 
 
 def _episodio(plano: EntornoPlano, politica, *, muestrear: bool):
@@ -113,18 +121,24 @@ def entrenar_ppo(plano: EntornoPlano, cfg: Entrenamiento | None = None, politica
     politica = (politica or crear_politica()).to(dispositivo)
     opt = torch.optim.Adam(politica.parameters(), lr=cfg.tasa)
     curva: list[float] = []
-    for _ in range(cfg.iteraciones):
+    mejor, sin_mejora = None, 0
+    for it in range(cfg.iteraciones):
         lote, retornos_ep = [], []
         for _e in range(cfg.episodios_por_iteracion):
             pasos = _episodio(plano, politica, muestrear=True)
-            g = 0.0
+            # 074:RF-16: la ventaja con GAE (Schulman et al., 2016; MAPPO y Stable-Baselines3 usan λ = 0,95); con λ = 1
+            # es el retorno de Monte Carlo menos el valor, lo de siempre. El objetivo del crítico es ventaja más valor.
+            g, ventaja, valor_siguiente = 0.0, 0.0, 0.0
             for p in reversed(pasos):
                 g = p['r'] + cfg.descuento * g
-                p['g'] = g
-            retornos_ep.append(pasos[0]['g'])
+                delta = p['r'] + cfg.descuento * valor_siguiente - p['v']
+                ventaja = delta + cfg.descuento * cfg.gae_lambda * ventaja
+                p['adv'], p['g'], p['retorno'] = ventaja, ventaja + p['v'], g
+                valor_siguiente = p['v']
+            retornos_ep.append(pasos[0]['retorno'])
             lote += pasos
         curva.append(float(np.mean(retornos_ep)))
-        ventajas = torch.tensor([p['g'] - p['v'] for p in lote], device=dispositivo)
+        ventajas = torch.tensor([p['adv'] for p in lote], device=dispositivo)
         if len(lote) > 1:
             ventajas = (ventajas - ventajas.mean()) / (ventajas.std() + 1e-8)
         for _ep in range(cfg.epocas):
@@ -137,7 +151,25 @@ def entrenar_ppo(plano: EntornoPlano, cfg: Entrenamiento | None = None, politica
                 perdida = perdida + actor + 0.5 * (valor - p['g']) ** 2 - 0.01 * dist.entropy()
             opt.zero_grad()
             (perdida / len(lote)).backward()
+            if cfg.recorte_gradiente:
+                torch.nn.utils.clip_grad_norm_(politica.parameters(), cfg.recorte_gradiente)
             opt.step()
+        # 074:RF-17: un techo de iteraciones no es un objetivo: se evalúa cada tanto, se guarda la mejor y se para cuando
+        # deja de mejorar (usuario, 2026-11-29: «si ya convergió no es necesario poner muchos episodios»).
+        if cfg.evaluar_cada and ((it + 1) % cfg.evaluar_cada == 0 or it + 1 == cfg.iteraciones):
+            r = evaluar_politica(plano, politica)
+            clave = (bool(r['en_norma']), -float(r['costo']))
+            if mejor is None or clave > mejor[0]:
+                mejor = (clave, it + 1, {k: v.detach().cpu().clone() for k, v in politica.state_dict().items()}, r)
+                sin_mejora = 0
+            else:
+                sin_mejora += 1
+                if cfg.paciencia and sin_mejora >= cfg.paciencia:
+                    break
+    if mejor is not None:
+        politica.load_state_dict(mejor[2])
+        politica.mejor = {'iteracion': mejor[1], 'iteraciones_hechas': len(curva), 'en_norma': mejor[3]['en_norma'],
+                          'costo': mejor[3]['costo']}
     return politica, curva
 
 
