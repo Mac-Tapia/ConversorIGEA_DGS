@@ -236,5 +236,7 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf123` en verde con su rojo por aserción en la base, y
       «Con proyecto» de LL202 por la web deja SEN0001 dentro de la norma con la obra que aplica.
       Hecho el 2026-11-30: por la web, sin el banco del operador, la sección de 8 tramos (SEN0001 a 0,933 p.u.) ya no
-      cumple; la escalera aplicó el regulador de 100 A (3 724 al año) y el conjunto quedó sin barras bajo el límite,
-      con la carga en norma hasta el año 18 (trabajo 6806e13a44de).
+      cumple. El regulador de 100 A (3 724 al año) cumple hoy, pero no llega al año 4 del corto plazo (098:RF-37), y la
+      escalera aplicó la sección AA12003D en 30 tramos (25,03 km, 116 626 al año; trabajo 6806e13a44de). Releído en
+      DIgSILENT: SEN0001 a 0,9733 p.u. y ninguna barra de media bajo 0,95; el resumen de «Con proyecto» dice la misma
+      obra y el mismo costo.
