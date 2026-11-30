@@ -504,3 +504,38 @@ def test_un_atributo_que_la_version_no_tiene_se_omite_con_aviso():
     assert obra.atributos['icolor'] == rojo and graficos['nuevo'].atributos['iCol'] == rojo
     assert any('IntGrf.iHatch' in a for a in hecho['avisos'])
     assert any('SetColscheme' in a for a in hecho['avisos'])
+
+
+def test_042_rf119_la_carga_nueva_se_mide_donde_entra_hoy_su_linea_de_enlace():
+    """042:RF-119 — LL202 (2026-11-30): el operador llevó a mano SEN0001 de la barra 12703 a un nodo nuevo, Terminal, a
+    mitad de un tramo trifásico, y la escalera la seguía midiendo en 12703 (0,916 p.u. en valle), la barra del registro.
+    Se mide donde entra hoy su línea de enlace LNE_<SED>: el extremo que no es de la SED."""
+    from pathlib import Path
+
+    from apoyo import cargar_herramienta
+    op = cargar_herramienta('obras_pf.py', 'obras_rf119', tools_en_path=True)
+    assert hasattr(op, 'extremo_de_conexion'), 'la escalera no lee dónde está conectada la carga nueva'
+    assert op.extremo_de_conexion(['Terminal', 'SEN0001'], 'SEN0001') == 'Terminal'
+    assert op.extremo_de_conexion(['NODE_SEN0001', '12703'], 'SEN0001') == '12703'
+    assert op.extremo_de_conexion(['SEN0001(1)', None], 'SEN0001') is None
+    fuente = Path(op.__file__).read_text(encoding='utf-8')
+    assert fuente.count("m = _media_de(terminales.get(reales.get(nombre, nombre)))") == 2, \
+        "la barra real no se usa donde se miden las cargas con todas activas"
+    web = (Path(op.__file__).resolve().parents[1] / 'src' / 'convertersmartgrid' / 'presentacion' / 'web' / 'services.py')
+    assert "'cargas_sed': {f: cargas_sed}" in web.read_text(encoding='utf-8'), 'la web no manda la SED de cada carga'
+
+
+def test_042_rf120_el_valle_solo_se_mide_en_las_variantes_con_bancos():
+    """042:RF-120 — usuario (2026-11-30, LL202): «solo debería ser del valle solo para bancos; lo de sección solo debe
+    ser en su máxima demanda». Cada variante se mide en el valle solo si lleva bancos (condensadores), que son los que
+    pueden subir la tensión con poca demanda; sección, terna, regulador o migración, con la máxima."""
+    from pathlib import Path
+
+    from apoyo import cargar_herramienta
+    op = cargar_herramienta('obras_pf.py', 'obras_rf120', tools_en_path=True)
+    assert hasattr(op, 'con_bancos'), 'todas las variantes se miden en el valle'
+    assert op.con_bancos({'obras': [{'clase': 'condensador'}, {'clase': 'seccion'}]})
+    assert not op.con_bancos({'obras': [{'clase': 'seccion'}]}) and not op.con_bancos({'obras': [{'clase': 'terna'}]})
+    assert not op.con_bancos({'obras': [{'clase': 'regulador'}]}) and not op.con_bancos({})
+    fuente = Path(op.__file__).read_text(encoding='utf-8')
+    assert "medir_valle() if puntos_valle and con.get('converge') and con_bancos(v) else None" in fuente

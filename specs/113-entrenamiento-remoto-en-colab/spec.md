@@ -301,6 +301,10 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
 - RF-84: MIENTRAS el cuaderno entrene, dejará en Drive cada minuto el uso de la GPU (porcentaje y memoria), la carga de
   la CPU, sus núcleos y las unidades en curso. El 2026-11-30 el usuario preguntó si se aprovechaba la GPU de Colab: con
   LightGBM, que corre en la CPU de 12 núcleos, la A100 esperaba, y no había cifras para decidirlo.
+- RF-85: CUANDO la orden del asistente de redacción lleve `--descargar-base` (la de Colab y la del equipo la llevan),
+  EL sistema bajará antes su base NF4 fijada, con su revisión, solo si falta en la caché y si la salida a Hugging Face
+  está permitida, y entrenará después sin red como siempre. El 2026-11-30 las tres semillas fallaron en Colab en 9 s:
+  «couldn't connect to 'https://huggingface.co' … couldn't find them in the cached files».
 
 ## Requisitos no funcionales
 

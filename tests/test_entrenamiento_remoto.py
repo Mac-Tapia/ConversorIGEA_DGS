@@ -201,7 +201,9 @@ def test_lo_local_no_depende_de_colab(tmp_path):
     assert er.opciones_de_entrenamiento(tmp_path)[1]['disponible'] is True
     assert er.carpeta_drive({er.VARIABLE_DRIVE: str(tmp_path)}) == tmp_path
     local = er.orden_de_entrenamiento('asistente_redaccion', datos='D:/corpus', salida='D:/sal')
-    assert local == ('tools/asistente_qlora.py entrenar --dataset D:/corpus --salida D:/sal --epocas 1 --semilla 11')
+    # 113:RF-85: la misma orden lleva --descargar-base: en el equipo la base ya está y no se baja nada.
+    assert local == ('tools/asistente_qlora.py entrenar --dataset D:/corpus --salida D:/sal --epocas 1 --semilla 11 '
+                     '--descargar-base')
 
 
 #: 113 T8: las familias que entran en Colab, cada una con su orden ensayada (D:/csg/PM_IMPL/T8_113, fuera del repo).
@@ -1279,3 +1281,18 @@ def test_113_rf84_el_cuaderno_anota_el_uso_de_la_gpu_y_la_cpu():
     assert "USO_RECURSOS = BASE / 'candidatos' / 'uso_recursos.csv'" in cola, 'no se anota el uso de los recursos'
     assert "'--query-gpu=utilization.gpu,memory.used'" in cola and 'os.getloadavg()' in cola
     assert cola.index('vigilar_recursos()  ') > cola.index('PARAR.clear()'), 'la vigilancia no arranca con la cola'
+
+
+def test_113_rf85_el_asistente_de_redaccion_baja_su_base_en_colab(monkeypatch):
+    """113:RF-85 — el 2026-11-30 las tres semillas del asistente de redacción fallaron en Colab en 9 s: «couldn't
+    connect to 'https://huggingface.co' … couldn't find them in the cached files». La orden de Colab baja antes la base
+    NF4 fijada, con su revisión y solo si falta; después se entrena sin red, como en el equipo."""
+    assert '--descargar-base' in er.FAMILIAS['asistente_redaccion']['entrenar'], 'Colab no baja la base del asistente'
+    from convertersmartgrid.aplicacion.asistente import codificador_ordenes, llm_destilacion
+    assert hasattr(llm_destilacion, 'asegurar_base'), 'no hay forma de bajar la base fijada'
+    pedidos = []
+    monkeypatch.setattr(llm_destilacion, 'ficha_base', lambda: {'id': 'org/base-nf4', 'revision': 'abc123'})
+    monkeypatch.setattr(codificador_ordenes, 'descargar', lambda nombre, revision: pedidos.append((nombre, revision)) or 'ruta')
+    assert llm_destilacion.asegurar_base() == 'ruta' and pedidos == [('org/base-nf4', 'abc123')]
+    fuente = (Path(__file__).resolve().parents[1] / 'tools' / 'asistente_qlora.py').read_text(encoding='utf-8')
+    assert "a.add_argument('--descargar-base'" in fuente and 'asegurar_base()' in fuente

@@ -910,7 +910,8 @@ def test_guion_en_valle_rechaza_el_banco_y_no_lo_sortea(monkeypatch):
     assert filas['bancos']['valle_u_max'] == 1.09 and filas['bancos']['valle_nodo'] == 'B1'
     assert filas['bancos']['valle_fecha'] == '2026-03-08 03:15:00'
     assert filas['bancos']['fraccion'] is None and 'en valle' in filas['bancos']['sin_sortear']
-    assert filas['terna']['valle'] is True and filas['terna']['fraccion'] == 1.0
+    # 042:RF-120: la terna no lleva bancos: se evalúa con la máxima y no se mide en el valle.
+    assert filas['terna'].get('valle') is None and filas['terna']['fraccion'] == 1.0
     assert ({'F1': 0.2}, 0.0) in estado['escalados']
     assert set(filas['bancos']['valle_casos']) == {'sin_cargas'}
 

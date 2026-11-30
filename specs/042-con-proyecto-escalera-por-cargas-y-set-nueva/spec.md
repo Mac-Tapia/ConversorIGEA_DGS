@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: implementada (2026-11-30: RF-116 a RF-118 nuevos, falta T76 en DIgSILENT; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: cumplida (2026-11-30: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -299,8 +299,17 @@ según lo que recomiendas». Todo lo que sigue pasa por la misma escalera (RF-94
   el cumplimiento de la red se seguirá midiendo con `estudios.cargabilidad_max_pct`. Usuario (2026-11-30): «cambio de
   sección, nueva terna, nuevo alimentador deben tener un margen de seguridad de 20 %».
 - RF-118: EL SISTEMA informará en cada alternativa evaluada y en «ya cumple» los puntos más críticos: las cinco barras
-  de media con la tensión más baja, con su caída en % y su tensión sin la obra. Usuario (2026-11-30, LL202): las obras
+  de media con la tensión más baja, con su caída en %, su tensión sin la obra y si queda dentro de los límites de la
+  norma del perfil (usuario: «solo dentro de lo permitido de la norma»). Usuario (2026-11-30, LL202): las obras
   «tienen que ver las caídas de tensión en los puntos más críticos»; la escalera guardaba solo la mínima de media.
+- RF-119: EL SISTEMA medirá cada carga nueva en la barra donde entra hoy en DIgSILENT su línea de enlace `LNE_<SED>`
+  (el extremo que no es de su SED), también si el operador la cambió a mano; sin línea de enlace, en la del registro.
+  LL202 (2026-11-30): el operador llevó SEN0001 de la barra 12703, a 8,7 km, a un nodo nuevo a mitad de un tramo
+  trifásico, y la escalera la seguía midiendo en 12703 (0,916 p.u. en valle).
+- RF-120: EL SISTEMA medirá en el valle solo las variantes con bancos (condensadores), que son las que pueden subir la
+  tensión con poca demanda; el cambio de sección, la terna, el regulador y la migración se evaluarán con la máxima
+  demanda. Usuario (2026-11-30, LL202): «solo debería ser del valle solo para bancos; lo de sección solo debe ser en su
+  máxima demanda»; la escalera medía en el valle todas las variantes.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

@@ -8703,8 +8703,11 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         if objetivo_previo:
             de_f = [{'barra': b, 'alimentador': f} for b in previas[f]]
         barras = list(dict.fromkeys(str(c['barra']) for c in de_f if c.get('barra')))
+        # 042:RF-119: con la SED de cada una, para que el guion lea dónde entra hoy su línea de enlace.
+        cargas_sed = {str(c['barra']): str(c['sed']) for c in de_f if c.get('barra') and c.get('sed')}
         rc, datos, _rep = _guion_pf(ws, ctx, 'obras_pf.py', {
-            **comun, 'feeders': [f], 'barras': {f: barras}, 'tension_min_pu': p.tension_min_pu,
+            **comun, 'feeders': [f], 'barras': {f: barras}, 'cargas_sed': {f: cargas_sed},
+            'tension_min_pu': p.tension_min_pu,
             'cargabilidad_max_pct': p.cargabilidad_max_pct, 'migrar_a_kv': p.migrar_a_kv,
             **_red_de_la_fuente_para_obras(ws, project)},                                  # 098:RF-43
             nombre='escalera_datos', args=('--escalera-datos',))

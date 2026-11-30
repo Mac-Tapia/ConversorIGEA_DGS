@@ -835,15 +835,23 @@ PUNTOS_CRITICOS = 5
 
 
 def puntos_criticos(con_obra: Mapping[str, float | None], sin_obra: Mapping[str, float | None] | None = None,
-                    n: int = PUNTOS_CRITICOS) -> list[dict[str, Any]]:
+                    n: int = PUNTOS_CRITICOS, u_min: float | None = None,
+                    u_max: float | None = None) -> list[dict[str, Any]]:
     """042:RF-118: las ``n`` barras de media con la tensión más baja, con su caída y su tensión sin la obra.
 
     Usuario (2026-11-30, LL202): las obras «tienen que ver las caídas de tensión en los puntos más críticos»; la
-    escalera guardaba solo la mínima de media. La caída es ``(1 − u)·100`` % de la nominal."""
+    escalera guardaba solo la mínima de media. La caída es ``(1 − u)·100`` % de la nominal. Con ``u_min`` y ``u_max``
+    (los límites de la norma del perfil) cada punto dice si queda dentro: el usuario pidió que los puntos críticos
+    estén «solo dentro de lo permitido de la norma»."""
     validas = sorted(((str(b), float(u)) for b, u in (con_obra or {}).items() if u is not None), key=lambda x: (x[1], x[0]))
     sin = sin_obra or {}
+    def en_norma(u: float) -> bool | None:
+        if u_min is None and u_max is None:
+            return None
+        return (u_min is None or u >= u_min) and (u_max is None or u <= u_max)
     return [{'barra': b, 'u_pu': round(u, 4), 'caida_pct': round((1.0 - u) * 100.0, 2),
-             'u_sin_obra_pu': None if sin.get(b) is None else round(float(sin[b]), 4)} for b, u in validas[:max(0, n)]]
+             'u_sin_obra_pu': None if sin.get(b) is None else round(float(sin[b]), 4), 'en_norma': en_norma(u)}
+            for b, u in validas[:max(0, n)]]
 
 
 def conductores_aptos(tipos, kv, corriente_a, factor: float = 1.0) -> list[Mapping[str, Any]]:

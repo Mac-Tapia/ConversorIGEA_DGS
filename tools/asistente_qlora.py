@@ -33,6 +33,8 @@ def main(argv=None):
     # experimento autorizado por su id (plan de la 047, T7); la decisión real del 2026-11-03 es «bloqueada».
     a.add_argument('--decision',type=Path,help='JSON de decidir_ajuste/decidir_aceptacion (047:RF-59)')
     a.add_argument('--experimento-autorizado',help='Id del experimento autorizado en el plan (p. ej. 047-T7)')
+    a.add_argument('--descargar-base',action='store_true',
+                   help='baja antes la base NF4 fijada si no está en la caché (Colab, 113:RF-85); luego entrena sin red')
     a.add_argument('--reanudar',type=Path,help='punto de control (progreso_NNNNNN) desde el que se retoma su época; '
                    'entrenar_epoca verifica que sean los mismos datos, base y configuración (047:RF-84)')
     a=sub.add_parser('preparar-colab',help='la exportación para Colab de un corpus de redacción sellado (113:RF-53)')
@@ -114,6 +116,10 @@ def main(argv=None):
             # 047:RF-84: una suspensión del equipo cortó 047 T7c a mitad de la época 1 (23-11); se retoma desde su
             # punto de control y no desde cero.
             checkpoints=[];desde=args.reanudar
+            if getattr(args,'descargar_base',False):
+                # 113:RF-85: en Colab la caché llega vacía: la base fijada se baja antes y se entrena sin red.
+                from convertersmartgrid.aplicacion.asistente.llm_destilacion import asegurar_base
+                asegurar_base()
             with turno_gpu('qlora-generativo'):
                 for epoca in range(1,args.epocas+1):
                     estado=entrenar_epoca(args.dataset,args.salida/f'epoca_{epoca}',epoca=epoca,

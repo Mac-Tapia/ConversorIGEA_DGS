@@ -183,3 +183,6 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
 - [ ] T28 USO-DE-RECURSOS (30-11). El uso de la GPU y de la CPU en Drive mientras entrena. (RF-84)
       Hecho cuando: `test_113_rf84_*` en verde con su rojo por aserción en la base, y la corrida de Colab deja su
       `uso_recursos.csv` con una fila por minuto.
+- [ ] T29 BASE-DEL-ASISTENTE-EN-COLAB (30-11). La base NF4 fijada, en la caché antes de entrenar. (RF-85)
+      Hecho cuando: `test_113_rf85_*` en verde con su rojo por aserción en la base, y en Colab las semillas del
+      asistente de redacción pasan de cargar la base y entrenan.

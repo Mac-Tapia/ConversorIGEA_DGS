@@ -1155,11 +1155,13 @@ def test_042_rf118_los_puntos_mas_criticos_con_su_caida_y_sin_la_obra():
     sin = {'B1': 0.95, 'B2': 0.93, 'B5': 0.91}
     pc = eo.puntos_criticos(con, sin, n=3)
     assert [p['barra'] for p in pc] == ['B5', 'B2', 'B1']
-    assert pc[0] == {'barra': 'B5', 'u_pu': 0.948, 'caida_pct': 5.2, 'u_sin_obra_pu': 0.91}
+    assert pc[0] == {'barra': 'B5', 'u_pu': 0.948, 'caida_pct': 5.2, 'u_sin_obra_pu': 0.91, 'en_norma': None}
+    # Con los límites de la norma del perfil, cada punto dice si queda dentro (usuario: «solo dentro de lo permitido»).
+    con_norma = eo.puntos_criticos(con, sin, n=3, u_min=0.95, u_max=1.05)
+    assert [p['en_norma'] for p in con_norma] == [False, True, True]
     assert eo.puntos_criticos(con)[0]['u_sin_obra_pu'] is None and len(eo.puntos_criticos(con)) == 4
     fuente = Path(cargar_obras_pf()).read_text(encoding='utf-8')
-    assert "fila['puntos_criticos'] = _puntos_criticos(u, (sin_max or {}).get('u'))" in fuente
-    assert "'puntos_criticos': _puntos_criticos(con_actual.get('u'), (sin_max or {}).get('u'))" in fuente
+    assert fuente.count('u_min=p.tension_min_pu') >= 2, 'los puntos críticos no se miden con los límites de la norma'
 
 
 def cargar_obras_pf():

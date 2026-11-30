@@ -58,7 +58,7 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     # exportación (RF-56).
     'asistente_redaccion': {'anonimizacion': 'en_origen',
                             'entrenar': 'tools/asistente_qlora.py entrenar --dataset {datos} --salida {salida} '
-                                        '--epocas {epocas} --semilla {semilla}',
+                                        '--epocas {epocas} --semilla {semilla} --descargar-base',
                             'reanudar': '--reanudar {punto}',
                             # Solo el QLoRA exige el experimento del plan; antes el cuaderno lo añadía a toda orden, y
                             # cualquier otro guion habría salido con «unrecognized arguments» (113 T8, 2026-11-27).

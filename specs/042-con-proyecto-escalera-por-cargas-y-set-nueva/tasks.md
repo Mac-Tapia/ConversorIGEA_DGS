@@ -212,6 +212,16 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T75 MARGEN-DE-LAS-OBRAS (30-11). Las obras de línea con un 20 % de margen. (RF-117)
       Hecho cuando: `tests/test_escalera_optima.py -k rf117` en verde con su rojo por aserción en la base, y las pruebas
       de la escalera y de las obras integrales en verde con el margen. Hecho el 2026-11-30 (179 en verde).
-- [ ] T76 [DIgSILENT] PUNTOS-CRITICOS (30-11). La caída en los puntos más críticos de cada alternativa. (RF-118)
+- [x] T76 [DIgSILENT] PUNTOS-CRITICOS (30-11). La caída en los puntos más críticos de cada alternativa. (RF-118)
       Hecho cuando: `tests/test_escalera_optima.py -k rf118` en verde con su rojo por aserción en la base, y una
       corrida real de «Con proyecto» por la web trae `puntos_criticos` en sus alternativas y en «ya cumple».
+      Hecho el 2026-11-30: «Con proyecto» de LL202 por la web dio en «ya cumple» sus cinco puntos críticos con
+      su caída y su marca de norma (la carga nueva a 0,9508 p.u., 4,92 %, en norma; escalera_evaluar_16e374dbfa31).
+- [x] T77 [DIgSILENT] CONEXION-REAL-DE-LA-CARGA (30-11, LL202). Cada carga nueva medida donde entra hoy. (RF-119)
+      Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf119` en verde con su rojo por aserción en la base, y
+      «Con proyecto» de LL202 por la web mide SEN0001 en Terminal.
+      Hecho el 2026-11-30: «Con proyecto» de LL202 por la web midió SEN0001 donde entra hoy («12703 → Terminal»,
+      escalera_datos del mismo día).
+- [x] T78 VALLE-SOLO-PARA-BANCOS (30-11, LL202). El valle solo en las variantes con bancos. (RF-120)
+      Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf120` en verde con su rojo por aserción en la base. Hecho el
+      2026-11-30 (el usuario deja LL202 como quedó, para las próximas evaluaciones).

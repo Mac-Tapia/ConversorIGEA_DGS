@@ -945,6 +945,19 @@ def entrenar_epoca(dataset: Path, destino: Path, *, epoca: int = 1, desde: Path 
     return resultado
 
 
+def asegurar_base() -> str:
+    """113:RF-85: la base NF4 fijada en la caché, con su revisión; la baja solo si falta y si la salida a Hugging Face
+    está permitida (086:RF-22), con la misma función que el codificador del intérprete (113:RF-19).
+
+    El 2026-11-30 las tres semillas del asistente de redacción fallaron en Colab en 9 s: «couldn't connect to
+    'https://huggingface.co' … couldn't find them in the cached files». ``_base_local`` lee siempre de la caché, que en
+    Colab llega vacía; esto la llena antes, con la misma revisión que reabre el equipo."""
+    from .codificador_ordenes import descargar
+
+    ficha = ficha_base()
+    return descargar(ficha['id'], ficha['revision'])
+
+
 def _base_local(esperada: dict | None = None):
     import os
     os.environ['HF_HUB_OFFLINE'] = '1'

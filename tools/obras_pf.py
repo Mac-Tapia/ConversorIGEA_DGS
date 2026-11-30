@@ -2019,6 +2019,41 @@ def construir_expreso(ctx) -> None:
     ctx.fila['expreso'] = {'alimentadores_nuevos': hechos}
 
 
+def extremo_de_conexion(extremos, sed: str) -> str | None:
+    """042:RF-119: el extremo de la línea de enlace ``LNE_<sed>`` que es de la red, no de la SED de la carga.
+
+    LL202 (2026-11-30): el operador llevó a mano la carga nueva SEN0001 de la barra 12703, a 8,7 km, a un nodo nuevo
+    (``Terminal``) a mitad de un tramo trifásico; la escalera la seguía midiendo en 12703 porque leía la barra del
+    registro del espacio. Lo que cuenta es dónde entra hoy su línea de enlace."""
+    propios = (str(sed), f'NODE_{sed}')
+    for nombre in extremos:
+        if nombre and not any(str(nombre).startswith(p) for p in propios):
+            return str(nombre)
+    return None
+
+
+def conexiones_reales(app, cargas_sed: dict) -> dict[str, str]:
+    """042:RF-119: ``{barra del registro: barra donde entra hoy la línea de enlace de su SED}``, solo las que cambiaron."""
+    if not cargas_sed:
+        return {}
+    lineas = {ln.loc_name: ln for ln in app.GetCalcRelevantObjects('*.ElmLne') or []}
+    salida = {}
+    for barra, sed in cargas_sed.items():
+        ln = lineas.get(nombre_pf(f'LNE_{sed}'))
+        if ln is None:
+            continue
+        extremos = [getattr(getattr(ln, a, None), 'cterm', None) for a in ('bus1', 'bus2')]
+        real = extremo_de_conexion([getattr(t, 'loc_name', None) for t in extremos], sed)
+        if real and real != barra:
+            salida[barra] = real
+    return salida
+
+
+def con_bancos(variante) -> bool:
+    """042:RF-120: si la variante lleva bancos (condensadores): solo esas se miden también en el valle."""
+    return any(str(o.get('clase')) == 'condensador' for o in (variante or {}).get('obras') or [])
+
+
 def _estado_de(elm) -> dict:
     """Tensión mínima de media y carga máxima de los tramos de un alimentador con el último flujo (098:RF-24)."""
     us = [_resultado(b, 'm:u') for b in elm.GetObjs('ElmTerm') if float(getattr(b, 'uknom', 0) or 0) > 1.0]
@@ -4040,9 +4075,15 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
         terminales = {b.loc_name: b for b in app.GetCalcRelevantObjects('*.ElmTerm')}
         media: dict[str, str] = {}
         for f in troncales:
+            # 042:RF-119: con todas las cargas activas, la barra donde entra hoy la línea de enlace de cada una (también
+            # si el operador la cambió a mano); sin línea de enlace, la del registro.
+            reales = conexiones_reales(app, (plan.get('cargas_sed') or {}).get(f) or {})
+            if reales:
+                informe['avisos'].append(f"{f}: cargas nuevas medidas donde entran hoy en DIgSILENT: "
+                                         + ', '.join(f'{b} → {r}' for b, r in reales.items()) + '.')
             for nombre in (plan.get('barras') or {}).get(f, []):
-                m = _media_de(terminales.get(nombre))
-                media[nombre] = m.loc_name if m is not None else nombre
+                m = _media_de(terminales.get(reales.get(nombre, nombre)))
+                media[nombre] = m.loc_name if m is not None else reales.get(nombre, nombre)
             existen[f] = list(dict.fromkeys(
                 [media.get(b, b) for b in existen.get(f, [])]
                 + [media[b] for b in (plan.get('barras') or {}).get(f, [])
@@ -4833,7 +4874,8 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 informe['ya_cumple'] = {'fraccion': fraccion, 'perdidas_kw': con_actual['perdidas_kw'],
                                         'bajo_limite': bajas(con_actual),              # 086:RF-48
                                         # 042:RF-118: también sin obras, dónde cae más la tensión.
-                                        'puntos_criticos': _puntos_criticos(con_actual.get('u'), (sin_max or {}).get('u'))}
+                                        'puntos_criticos': _puntos_criticos(con_actual.get('u'), (sin_max or {}).get('u'),
+                                                                            u_min=p.tension_min_pu, u_max=p.tension_max_pu)}
                 if puntos_valle:                                                       # 073:RF-26
                     informe['ya_cumple'].update(medir_valle())
                 print(f'  «Con proyecto» ya cumple: sorteos {100 * fraccion:.0f} %', flush=True)
@@ -4899,10 +4941,14 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 continue
             fila = {'nombre': v['nombre'], 'maxima': False, 'motivos': [], 'fraccion': None,
                     'perdidas_kw': None, 'error': None, 'sin_sortear': None}
-            def medir_todo():
+            def medir_todo(v=v):
                 # 073:RF-30: con la obra ya creada, también en valle: crearla otra vez cuesta minutos.
+                # 042:RF-120: el valle solo se mide en las variantes con bancos, que son las que pueden subir la tensión
+                # con poca demanda; sección, terna, regulador o migración se dimensionan con la máxima demanda.
+                # Usuario (2026-11-30, LL202): «solo debería ser del valle solo para bancos; lo de sección solo debe ser
+                # en su máxima demanda».
                 con = medida_para_criterio(app, alims, feeders)
-                return con, (medir_valle() if puntos_valle and con.get('converge') else None)
+                return con, (medir_valle() if puntos_valle and con.get('converge') and con_bancos(v) else None)
 
             medido, fila['error'] = con_variante(v, medir_todo)
             con_max, en_valle = medido if medido is not None else (None, None)
@@ -4933,7 +4979,8 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 fila['u_cargas'] = {b: u.get(b) for b in barras}
                 fila['u_min_mt'] = min(u.values()) if u else None
                 # 042:RF-118: los puntos más críticos, con su caída y cómo estaban sin la obra.
-                fila['puntos_criticos'] = _puntos_criticos(u, (sin_max or {}).get('u'))
+                fila['puntos_criticos'] = _puntos_criticos(u, (sin_max or {}).get('u'), u_min=p.tension_min_pu,
+                                                           u_max=p.tension_max_pu)
                 fila['bajo_limite'] = bajas(con_max)                                   # 086:RF-48
                 cargas_max = [float(c) for c in (con_max.get('carga') or {}).values() if c is not None]
                 fila['carga_max_pct'] = max(cargas_max) if cargas_max else None      # 087:RF-22
@@ -5098,11 +5145,17 @@ def datos_set_nueva(app, plan: dict) -> tuple[dict, int]:
             # su barra de media desde la barra que dio la escalera (NA293 + NA295, 2026-10-31:
             # 29 de 32 quedaban fuera de la SET nueva con «no está activa»).
             terminales = {b.loc_name: b for b in app.GetCalcRelevantObjects('*.ElmTerm')}
+            # 042:RF-119: la barra donde entra hoy la línea de enlace de cada carga nueva (también si el operador
+            # la cambió a mano); sin línea de enlace, la del registro.
+            reales = conexiones_reales(app, (plan.get('cargas_sed') or {}).get(f) or {})
             media = {}
             for nombre in (plan.get('barras') or {}).get(f, []):
-                m = _media_de(terminales.get(nombre))
+                m = _media_de(terminales.get(reales.get(nombre, nombre)))
                 if m is not None:
                     media[nombre] = m.loc_name
+            if reales:
+                informe['avisos'].append(f"{f}: cargas nuevas medidas donde entran hoy en DIgSILENT: "
+                                         + ', '.join(f'{b} → {r}' for b, r in reales.items()) + '.')
             informe['alimentadores'][f] = {
                 'media': media, 'existentes': existentes.get(f),
                 'cabecera': cabecera.loc_name, 'kv': float(getattr(cabecera, 'uknom', 0) or 0),
