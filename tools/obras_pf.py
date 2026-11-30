@@ -86,7 +86,6 @@ from convertersmartgrid.dominio.perfil_empresa import datos_perfil
 from convertersmartgrid.adaptadores.pf_arnes import proyecto_de as _proyecto_de
 from convertersmartgrid.aplicacion import sitio_set
 from convertersmartgrid.aplicacion.vias import ruta_por_vias
-from convertersmartgrid.aplicacion.escalera_optima import puntos_criticos as _puntos_criticos
 from convertersmartgrid.dominio.native_action import native_action_block_report
 from convertersmartgrid.aplicacion.obras_pf import (
     ATRIBUTOS_TIPO, BANDA_TENSION_PU, ESTADO_SERVICIO, SOLO_CON_PROYECTO, Obra, ObrasError, RedAlimentador, Tipo,
@@ -2019,6 +2018,20 @@ def construir_expreso(ctx) -> None:
     ctx.fila['expreso'] = {'alimentadores_nuevos': hechos}
 
 
+def barra_trifasica_aguas_arriba(camino, fases: dict, validas) -> str | None:
+    """042:RF-122: la primera barra trifásica de ``validas`` (las que existen sin las cargas nuevas) subiendo por el
+    camino eléctrico desde la carga hacia la cabecera; ``None`` si no hay ninguna.
+
+    LL202 (2026-11-30): la escalera midió «bancos 2×450 kvar» en la barra 12884, que lleva dos fases; al evaluar el banco
+    se adaptó a dos fases y cumplía (0,952 p.u.), al aplicarlo se llevó a una trifásica a 3,3 km y la carga quedó a
+    0,9489. Lo que se evalúa tiene que ser lo que se aplica: un banco trifásico, en una barra trifásica."""
+    for tramo in reversed(list(camino or [])):
+        for b in (tramo.get('hasta'), tramo.get('desde')):
+            if b and b in validas and int(fases.get(b) or 0) >= 3:
+                return str(b)
+    return None
+
+
 def extremo_de_conexion(extremos, sed: str) -> str | None:
     """042:RF-119: el extremo de la línea de enlace ``LNE_<sed>`` que es de la red, no de la SED de la carga.
 
@@ -3446,6 +3459,27 @@ def _resaltar_sin_tumbar(app, proyecto, informe: dict) -> None:
         informe['avisos'].append(f'No se pudieron marcar las obras en los diagramas: {type(exc).__name__}: {exc}.')
 
 
+#: 042:RF-121: las variaciones que crea el conversor y que no son obra ni carga nueva: quedan en el color normal.
+AUXILIARES_DEL_CONVERSOR = ('Fichas_', 'SED_NTP_')
+
+
+def colores_de_variaciones(nombres, estilo: dict) -> dict[str, int]:
+    """042:RF-121: el color de cada variación: las ``Obra_*`` en orden de nombre con ``colores_obras`` (vuelve a empezar
+    si hay más obras que colores), las ``Carga_*`` con ``color_cargas_nuevas`` y las auxiliares del conversor (fichas de
+    conductores y de SED) con ``color_indice``. Las del operador, con otro nombre, no se tocan: su color es suyo."""
+    paleta = list(estilo.get('colores_obras') or [estilo.get('color_indice')])
+    obras = sorted(n for n in nombres if str(n).startswith('Obra_'))
+    salida = {n: paleta[i % len(paleta)] for i, n in enumerate(obras)}
+    for n in nombres:
+        if n in salida:
+            continue
+        if str(n).startswith('Carga_'):
+            salida[n] = estilo.get('color_cargas_nuevas')
+        elif str(n).startswith(AUXILIARES_DEL_CONVERSOR):
+            salida[n] = estilo.get('color_indice')
+    return {n: c for n, c in salida.items() if c is not None}
+
+
 def resaltar_obras(app, proyecto, estilo: dict | None = None) -> dict:
     """042:RF-109 a RF-112: las obras nuevas, coloreadas y achuradas en todos los diagramas, en cualquier proyecto.
 
@@ -3467,19 +3501,28 @@ def resaltar_obras(app, proyecto, estilo: dict | None = None) -> dict:
     # EncodeColour en un atributo de paleta no daría el color pedido.
     color = estilo['color_indice']
     carpeta = app.GetProjectFolder('scheme')
-    obras = [v for v in ((carpeta.GetContents('*.IntScheme', 1) if carpeta is not None else None) or [])
-             if str(v.loc_name).startswith('Obra_')]
-    de_obra = set()
-    for v in obras:
+    todas = list((carpeta.GetContents('*.IntScheme', 1) if carpeta is not None else None) or [])
+    obras = sorted((v for v in todas if str(v.loc_name).startswith('Obra_')), key=lambda v: str(v.loc_name))
+    # 042:RF-121: cada obra con su color (en orden de nombre, el mismo en cada pasada), las cargas nuevas con el suyo y
+    # las demás variaciones (fichas de conductores, SED…) en el color normal, para que solo resalte lo que se propone.
+    colores = colores_de_variaciones([str(v.loc_name) for v in todas], estilo)
+    hecho['colores'] = {}
+    de_obra: dict = {}
+    for v in todas:
+        objetivo = colores.get(str(v.loc_name))
         atributo = next((a for a in ATRIBUTOS_COLOR_VARIACION if _tiene(v, a)), None)
-        if color is not None and atributo is None:
+        if objetivo is not None and atributo is None:
             sin_atributo.add('IntScheme.' + '/'.join(ATRIBUTOS_COLOR_VARIACION))
-        elif color is not None:
-            if v.GetAttribute(atributo) != color:
-                v.SetAttribute(atributo, color)
-            hecho['variaciones'].append(v.loc_name)
+        elif objetivo is not None:
+            if v.GetAttribute(atributo) != objetivo:
+                v.SetAttribute(atributo, objetivo)
+            if v in obras:
+                hecho['variaciones'].append(v.loc_name)
+            hecho['colores'][v.loc_name] = objetivo
+    for v in obras:
         for etapa in v.GetContents('*.IntSstage') or []:
-            de_obra |= {(o.GetClassName(), o.loc_name) for o in etapa.GetContents('*', 1) or []}
+            for o in etapa.GetContents('*', 1) or []:
+                de_obra.setdefault((o.GetClassName(), o.loc_name), colores.get(str(v.loc_name), color))
     if estilo['grafico'] or estilo['conector']:
         for net in proyecto.GetContents('*.IntGrfnet', 1) or []:
             for grf in net.GetContents('*.IntGrf') or []:
@@ -3488,12 +3531,14 @@ def resaltar_obras(app, proyecto, estilo: dict | None = None) -> dict:
                     continue
                 conectores = list(grf.GetContents('*.IntGrfcon') or []) if estilo['conector'] else []
                 if (obj.GetClassName(), obj.loc_name) in de_obra:
-                    cambio = _poner_estilo(grf, estilo['grafico'], color, sin_atributo)
+                    propio = de_obra[(obj.GetClassName(), obj.loc_name)]          # 042:RF-121: el de su obra
+                    cambio = _poner_estilo(grf, estilo['grafico'], propio, sin_atributo)
                     for con in conectores:
-                        cambio = _poner_estilo(con, estilo['conector'], color, sin_atributo) or cambio
+                        cambio = _poner_estilo(con, estilo['conector'], propio, sin_atributo) or cambio
                     hecho['graficos'] += 1
-                elif (_con_estilo(grf, estilo['grafico'], color)
-                      or any(_con_estilo(c, estilo['conector'], color) for c in conectores)):
+                elif any(_con_estilo(grf, estilo['grafico'], c)
+                         or any(_con_estilo(k, estilo['conector'], c) for k in conectores)
+                         for c in {color, *(estilo.get('colores_obras') or [])}):        # 042:RF-121
                     normal = estilo['normal']
                     _poner_estilo(grf, {a: normal[a] for a in estilo['grafico']}, color, sin_atributo)
                     for con in conectores:
@@ -4155,11 +4200,14 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
             # tramo) no existe sin ella; su banco va en la barra existente de ese tramo de la
             # troncal, la de aguas arriba. SM298 (2026-11-01): CLIENTE K quedaba sin escalón de bancos.
             sin_ellas = sin_cargas_de.get(f, set())
+            # 042:RF-122: las fases de cada barra, para que el banco vaya siempre en una trifásica.
+            fases_barra = {b.loc_name: fases_de_barra(b) for b in elm.GetObjs('ElmTerm')}
             banco_en = {}
             for nombre, i in indices.items():
                 if nombre in sin_ellas or i >= len(extremos[f]):
                     continue
-                existente = next((b for b in extremos[f][i] if b in sin_ellas), None)
+                existente = next((b for b in extremos[f][i] if b in sin_ellas and int(fases_barra.get(b) or 0) >= 3),
+                                 None)
                 if existente is not None:
                     banco_en[nombre] = existente
             cab = cabecera_de(elm)
@@ -4168,8 +4216,12 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                 c = con_maniobras(camino_electrico(tramos_red, cab.loc_name, nombre)) if cab is not None else []  # 098:RF-11
                 if c:
                     caminos[nombre] = c
-                    if nombre not in sin_ellas and c[-1]['desde'] in sin_ellas:
-                        banco_en[nombre] = c[-1]['desde']        # aguas arriba, por el camino real
+                    # 042:RF-122: la primera trifásica existente aguas arriba por el camino real; también si la barra de
+                    # la carga existe pero no lleva las tres fases.
+                    if nombre not in sin_ellas or int(fases_barra.get(nombre) or 0) < 3:
+                        arriba = barra_trifasica_aguas_arriba(c, fases_barra, sin_ellas)
+                        if arriba is not None:
+                            banco_en[nombre] = arriba
                 else:
                     informe['avisos'].append(f'{f}: sin camino eléctrico hasta {nombre}: sus obras se colocan por cercanía GPS.')
             # 042:RF-43: los tramos de cualquier ramal que pasan del límite con las cargas nuevas.
@@ -4586,6 +4638,9 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                                                     plan_de_horizonte)
     from convertersmartgrid.adaptadores.informes import clasificar_bajo_limite
     from convertersmartgrid.aplicacion.valle import CASOS_CARGAS, anotar_punto, sin_comprobar
+    # 042:RF-118: aquí y no arriba: escalera_optima arrastra módulos con itertools.pairwise, que no tiene el Python
+    # 3.9 de los DIgSILENT antiguos (103:RF-5); el guion se carga con él.
+    from convertersmartgrid.aplicacion.escalera_optima import puntos_criticos as _puntos_criticos
 
     informe: dict[str, Any] = {'project': plan.get('project'), 'modo': 'evaluar', 'variantes': [],
                                'avisos': [], 'cancelado': False}

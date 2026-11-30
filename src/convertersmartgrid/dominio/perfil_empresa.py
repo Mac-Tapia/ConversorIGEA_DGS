@@ -420,8 +420,15 @@ MODOS_COLOREADO_OBRAS = {'variaciones': 8, 'etapa_de_registro': 24, 'ubicacion_o
 #: 042:RF-111: el color 1 de la paleta, el de las variaciones de obra de NA203_NA205. El 2026-11-29 la T70 leyó las
 #: 49 obras de NA203_NA205 con el color 1 y las que ponía el conversor con el 2; el usuario: «usa el color 1 como en
 #: NA203_NA205».
+#: 042:RF-121: el usuario (2026-11-30, LL202): «debe haber un código general donde se achure con diferentes colores
+#: cada obra seleccionada o alternativa en el caso con proyecto … para identificar las propuestas de dónde a dónde».
+#: Todas las variaciones del proyecto (obras, cargas nuevas, fichas de conductores y SED) estaban en el color 1 y la
+#: obra no se distinguía de las 211 fichas. Cada obra toma en orden un color de ``colores_obras``, las cargas nuevas
+#: ``color_cargas_nuevas`` y las variaciones del conversor que no son obra ni carga quedan en ``color_indice``.
 ESTILO_OBRAS_GRAFICAS: dict[str, Any] = {
     'color_indice': 1,
+    'colores_obras': [2, 4, 5, 6, 7, 8, 9, 10],
+    'color_cargas_nuevas': 3,
     'coloreado': 'variaciones',
     'paginas': [101, 102],
     'grafico': {},
@@ -529,7 +536,17 @@ def estilo_obras_graficas(datos: Mapping[str, Any]) -> dict[str, Any]:
                                                          for p in paginas):
         raise PerfilError(f'obras_graficas.paginas tiene que ser una lista de páginas de cálculo de DIgSILENT '
                           f'(101 datos básicos, 102 flujo de carga…), no {paginas!r}.')
-    salida = {'color_indice': indice, 'coloreado': estilo['coloreado'],
+    colores = estilo['colores_obras']
+    if (not isinstance(colores, (list, tuple)) or not colores
+            or not all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in colores)):
+        raise PerfilError(f'obras_graficas.colores_obras tiene que ser una lista de colores de la paleta de DIgSILENT '
+                          f'(0 a 255), no {colores!r}.')
+    cargas = estilo['color_cargas_nuevas']
+    if not isinstance(cargas, int) or isinstance(cargas, bool) or not 0 <= cargas <= 255:
+        raise PerfilError(f'obras_graficas.color_cargas_nuevas tiene que ser un color de la paleta de DIgSILENT, '
+                          f'de 0 a 255, no {cargas!r}.')
+    salida = {'color_indice': indice, 'colores_obras': list(colores), 'color_cargas_nuevas': cargas,
+              'coloreado': estilo['coloreado'],
               'modo': MODOS_COLOREADO_OBRAS.get(estilo['coloreado']), 'paginas': list(paginas),
               **{s: _atributos_graficos(s, estilo[s]) for s in ('grafico', 'conector', 'normal')}}
     # Sin el valor normal, el símbolo de un tramo existente que una obra retirada cambió se quedaría marcado.

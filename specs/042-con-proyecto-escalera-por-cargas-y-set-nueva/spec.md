@@ -310,6 +310,15 @@ según lo que recomiendas». Todo lo que sigue pasa por la misma escalera (RF-94
   tensión con poca demanda; el cambio de sección, la terna, el regulador y la migración se evaluarán con la máxima
   demanda. Usuario (2026-11-30, LL202): «solo debería ser del valle solo para bancos; lo de sección solo debe ser en su
   máxima demanda»; la escalera medía en el valle todas las variantes.
+- RF-121: EL SISTEMA dará a cada variación de obra un color propio de `colores_obras` del perfil (en orden de nombre, el
+  mismo en cada pasada), a las de cargas nuevas `color_cargas_nuevas` y a las demás variaciones del conversor (fichas
+  de conductores, SED) el color normal; las variaciones del operador no se tocan. Usuario (2026-11-30, LL202): «debe
+  haber un código general donde se achure con diferentes colores cada obra seleccionada o alternativa en el caso con
+  proyecto»; todas estaban en el color 1 y la obra no se distinguía de las 211 fichas.
+- RF-122: EL SISTEMA pondrá el banco de una carga nueva en la primera barra trifásica existente aguas arriba por su
+  camino eléctrico, también si la barra de la carga existe pero no lleva las tres fases. LL202 (2026-11-30): la escalera
+  midió dos bancos de 450 kvar en una barra de dos fases; al evaluarlo se adaptó a dos fases y cumplía (0,952 p.u.), al
+  aplicarlo se llevó a una trifásica a 3,3 km y la carga quedó en 0,9489: lo que se evalúa tiene que ser lo que se aplica.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

@@ -305,6 +305,9 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
   EL sistema bajará antes su base NF4 fijada, con su revisión, solo si falta en la caché y si la salida a Hugging Face
   está permitida, y entrenará después sin red como siempre. El 2026-11-30 las tres semillas fallaron en Colab en 9 s:
   «couldn't connect to 'https://huggingface.co' … couldn't find them in the cached files».
+- RF-86: CUANDO el cuaderno complete sus ajustes con el fichero de Drive (RF-81), la cola de cada grupo entrenará con
+  esos ajustes y no con los del paquete. El 2026-11-30 la cola los leía en una variable local: MASAC salió con 200
+  episodios, sin llegar a la norma, y MADRL con 40 iteraciones, en vez de los de GPU grande.
 
 ## Requisitos no funcionales
 

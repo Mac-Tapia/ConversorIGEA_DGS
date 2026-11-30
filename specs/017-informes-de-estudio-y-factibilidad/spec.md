@@ -668,6 +668,9 @@ estudio, yo debería hacer un informe o resumen ejecutivo»)
   no tienen estudio.
 - RF-157: (usuario, 2026-11-27, PA217) CUANDO la cabecera de «Sin proyecto» en el cuadro de pérdidas se aparte más del
   2 % de la calibrada, EL SISTEMA lo dirá en su fila (un cambio a mano o una orden posterior cambió la demanda).
+- RF-158: (usuario, 2026-11-30, LL202: «no está claro el resumen») EL SISTEMA dirá en el resumen de «Con proyecto» qué
+  es cada obra (tipo, tamaño, tramos o escalones), no el nombre de su variación; dónde va y su costo, o «sin costear»
+  si es del operador y no pasó por la escalera, sin sumarla como costo cero.
   (PA217: 12 411 kW frente a 9 447 kW calibrados.)
 
 ## Requisitos no funcionales

@@ -189,3 +189,6 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T27 CUADRO-AVISA-DESVIO (27-11). La cabecera que se aparta de la calibrada, dicha en el cuadro. (RF-157)
       Hecho cuando: `tests/test_resumen_casos.py` (017:RF-157) en verde con su rojo por aserción. Hecho el 2026-11-27
       (evidencia en el commit que lo integra).
+- [x] T28 RESUMEN-CLARO-DE-OBRAS (30-11, LL202). Qué es cada obra, dónde va y si está costeada. (RF-158)
+      Hecho cuando: `tests/test_resumen_casos.py -k rf158` en verde. Hecho el 2026-11-30 (evidencia en el commit que
+      lo integra).

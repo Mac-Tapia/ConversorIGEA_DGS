@@ -225,3 +225,10 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T78 VALLE-SOLO-PARA-BANCOS (30-11, LL202). El valle solo en las variantes con bancos. (RF-120)
       Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf120` en verde con su rojo por aserción en la base. Hecho el
       2026-11-30 (el usuario deja LL202 como quedó, para las próximas evaluaciones).
+- [x] T79 COLOR-POR-OBRA (30-11, LL202). Cada obra con su color, las cargas nuevas con el suyo. (RF-121)
+      Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf121` en verde con su rojo por aserción en la base, y en
+      LL202 las variaciones de obra salen con colores distintos de las fichas. Hecho el 2026-11-30: en LL202 la obra y
+      la carga nueva quedaron con su color y las fichas en el normal (`colorear_obras`, el mismo día).
+- [x] T80 BANCO-EN-BARRA-TRIFASICA (30-11, LL202). El banco va donde se evalúa, en una barra trifásica. (RF-122)
+      Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf122` en verde con su rojo por aserción en la base. Hecho el
+      2026-11-30; la corrida de «Con proyecto» de LL202 con la escalera queda en su registro.

@@ -8123,9 +8123,10 @@ def _carga_para_escalera(barra: str, existen: set, datos: dict) -> dict:
     camino = (datos.get('caminos') or {}).get(barra) or []                # 063:RF-32
     if barra not in existen:
         camino = hasta_la_red_existente(camino, existen)                   # 042:RF-115
-    if barra in existen:
-        return {'barra': barra, 'existe': True, 'indice_troncal': indice, 'camino': camino}
     otra = (datos.get('banco_en') or {}).get(barra)
+    # 042:RF-122: si la barra existe pero no es trifásica, el guion da en ``banco_en`` la trifásica de aguas arriba.
+    if barra in existen and not otra:
+        return {'barra': barra, 'existe': True, 'indice_troncal': indice, 'camino': camino}
     if otra:
         return {'barra': otra, 'existe': True, 'indice_troncal': indice, 'barra_carga': barra,
                 'camino': camino}
@@ -15668,7 +15669,7 @@ def _ficha_de_aplicada(ws: Workspace, project: str, obra: Mapping, variacion: st
 def _obras_aplicadas_para_resumen(ws: Workspace, project: str, avisos: list[str] | None = None) -> dict[str, list[dict]]:
     """017:RF-151, RF-152: las obras aplicadas del proyecto por alimentador, una por alternativa (las variaciones de una
     misma elección se juntan y su costo cuenta una vez), con dónde va cada una por sus nodos."""
-    from ...aplicacion.resumen_casos import ubicacion_de_obra
+    from ...aplicacion.resumen_casos import describir_obra, ubicacion_de_obra
 
     nodos = _nodos_de_los_tramos(ws)
     lecturas = _lecturas_de_variaciones(ws, project)
@@ -15693,7 +15694,8 @@ def _obras_aplicadas_para_resumen(ws: Workspace, project: str, avisos: list[str]
         nombre = str(eleccion.get('nombre') or a.get('variacion') or '')
         fila = por_alim.setdefault(f, {}).setdefault(nombre, {
             'nombre': nombre, 'costo_anual': eleccion.get('costo_anual'), 'inversion': eleccion.get('inversion'),
-            'origen': a.get('origen'), 'variaciones': [], 'ubicacion': []})
+            'origen': a.get('origen'), 'variaciones': [], 'ubicacion': [],
+            'descripcion': describir_obra(obra)})                                          # 017:RF-158
         fila['variaciones'].append(str(a.get('variacion') or ''))
         ficha = _ficha_de_aplicada(ws, project, obra, str(a.get('variacion') or ''))     # 017:RF-155
         if ficha is not None:

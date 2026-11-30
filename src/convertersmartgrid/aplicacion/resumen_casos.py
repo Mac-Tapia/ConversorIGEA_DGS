@@ -228,6 +228,32 @@ def _aplicadas_y_guardadas(propias: Sequence[Mapping[str, Any]],
     return sorted(filas, key=lambda x: (not x[1], float(x[0].get('costo_anual') or 0.0)))
 
 
+def describir_obra(obra: Mapping[str, Any]) -> str:
+    """017:RF-158: qué es una obra, en palabras: el tipo, su tamaño y cuántos tramos o escalones.
+
+    LL202 (2026-11-30): el resumen nombraba la obra del operador por su variación («Obra_condensador_LL202») y el
+    usuario: «no está claro el resumen»."""
+    clase = str(obra.get('clase') or '')
+    tramos = len(obra.get('tramos') or [])
+    tipo = str((obra.get('tipo') or {}).get('nombre') or '') if isinstance(obra.get('tipo'), Mapping) else ''
+    if clase == 'condensador':
+        kvar, escalones = obra.get('q_kvar'), obra.get('escalones')
+        texto = 'bancos de condensadores'
+        if kvar:
+            texto += f' de {_num(kvar)} kvar'
+        if escalones:
+            texto += f" en {_num(escalones)} {'escalón' if escalones == 1 else 'escalones'}"
+        return texto
+    if clase == 'seccion':
+        return f"cambio de sección{f' a {tipo}' if tipo else ''} en {tramos} tramos"
+    if clase == 'terna':
+        return f"terna nueva{f' en {tipo}' if tipo else ''} en {tramos} tramos"
+    if clase == 'regulador':
+        corriente = obra.get('corriente_a') or obra.get('in_a')
+        return f"regulador de tensión{f' de {_num(corriente)} A' if corriente else ''}"
+    return clase.replace('_', ' ') or 'obra'
+
+
 def filas_con_proyecto(alternativas: Mapping[str, Sequence[Mapping[str, Any]]],
                        sin_obra: Sequence[str] = (),
                        aplicadas: Mapping[str, Sequence[Mapping[str, Any]]] | None = None) -> dict[str, Any]:
@@ -237,7 +263,7 @@ def filas_con_proyecto(alternativas: Mapping[str, Sequence[Mapping[str, Any]]],
     017:RF-151: con ``aplicadas`` (las obras aplicadas del proyecto, una por alternativa), lo que se aplica es eso, y
     las alternativas guardadas solo completan; sin ella, la elegida de las guardadas (como antes)."""
     cabecera = ('Alimentador', 'N.º', 'Alternativa', 'Ubicación (nodos)', 'Costo anual', 'Inversión', 'Se aplica')
-    filas, total, con_obra = [], 0.0, []
+    filas, total, con_obra, sin_costear, explicadas = [], 0.0, [], 0, []
     if aplicadas is None:
         por_alim = {f: [(a, bool(a.get('elegida'))) for a in alternativas[f] or []] for f in alternativas or {}}
     else:
@@ -248,18 +274,29 @@ def filas_con_proyecto(alternativas: Mapping[str, Sequence[Mapping[str, Any]]],
             donde = '; '.join(str(u) for u in a.get('ubicacion') or [] if u) or '—'
             nombre = str(a.get('nombre') or '—')
             if a.get('origen') == 'operador':
-                nombre = f'{nombre} (obra del operador)'
+                # 017:RF-158: lo que es, no el nombre de su variación.
+                nombre = f"{a.get('descripcion') or nombre} (obra del operador)"
             numero = str(a.get('numero') or '—') if aplicadas is None else str(n)
-            filas.append((f, numero, nombre, donde, _num(a.get('costo_anual')), _num(a.get('inversion')),
+            sin_costo = a.get('costo_anual') is None                                       # 017:RF-158
+            filas.append((f, numero, nombre, donde, 'sin costear' if sin_costo else _num(a.get('costo_anual')),
+                          'sin costear' if a.get('inversion') is None else _num(a.get('inversion')),
                           'sí' if se_aplica else ''))
             if se_aplica:
                 total += float(a.get('costo_anual') or 0.0)
+                sin_costear += int(sin_costo)
                 if f not in con_obra:
                     con_obra.append(f)
+                if not a.get('fichas'):
+                    # 017:RF-158: también las obras que no son de línea (bancos, reguladores) dicen qué son y dónde van.
+                    explicadas.append(f"{f}: {a.get('descripcion') or nombre}. Ubicación: {donde}. Costo anual: "
+                                      + ('sin costear (obra del operador, no pasó por la escalera).' if sin_costo
+                                         else f"{_num(a.get('costo_anual'))}."))
     sin = sorted(set(sin_obra) - set(con_obra))
     for f in sin:
         filas.append((f, '—', 'sin obra: cumple con sus cargas nuevas o sin ellas', '—', '0', '0', 'sí'))
-    conclusiones = [f'{len(con_obra)} alimentadores con obra; costo anual de las obras que se aplican: {_num(total)}.']
+    conclusiones = [f'{len(con_obra)} alimentadores con obra; costo anual de las obras que se aplican: {_num(total)}'
+                    + (f' (sin contar {sin_costear} sin costear).' if sin_costear else '.')]
+    conclusiones += explicadas
     if sin_obra:
         conclusiones.append(f'{len(sin)} alimentadores sin obra.')
     # 017:RF-155: de cada obra de línea que se aplica, su ficha: extremos con coordenadas, qué se hace y su longitud.

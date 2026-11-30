@@ -1296,3 +1296,38 @@ def test_113_rf85_el_asistente_de_redaccion_baja_su_base_en_colab(monkeypatch):
     assert llm_destilacion.asegurar_base() == 'ruta' and pedidos == [('org/base-nf4', 'abc123')]
     fuente = (Path(__file__).resolve().parents[1] / 'tools' / 'asistente_qlora.py').read_text(encoding='utf-8')
     assert "a.add_argument('--descargar-base'" in fuente and 'asegurar_base()' in fuente
+
+
+def test_113_rf86_la_orden_de_cada_unidad_lleva_los_ajustes_de_la_gpu_grande(tmp_path, monkeypatch, capsys):
+    """113:RF-86 — el 2026-11-30, al separar las celdas por grupo (RF-80), los ajustes quedaron locales a la cola y
+    ninguna familia recibió los de la GPU grande: MASAC entrenó 200 episodios sin sus hiperparámetros de referencia,
+    MADRL 40 iteraciones y el pronóstico sin su lote. La orden de cada unidad lleva el ajuste de su familia."""
+    import sys
+    import types
+    pytest.importorskip('torch')
+    _, cola = _cola_del_cuaderno()
+    base = tmp_path / 'drive'
+    (base / 'candidatos').mkdir(parents=True)
+    paquete = base / 'paquetes' / 'ficticio_x'
+    (paquete / 'datos').mkdir(parents=True)
+    (paquete / 'manifiesto.json').write_text(json.dumps({'revision': 'a' * 40, 'familia': 'ficticia', 'ficheros': [],
+                                                         'huella': 'h'}), encoding='utf-8')
+    (base / 'ajustes_colab.json').write_text(json.dumps({
+        'grupos': {'ficticia': 'pronostico'}, 'paralelo_max': 1, 'hilos_por_unidad': 1, 'gpu_grande_gib': 38,
+        'gpu_grande': {'ficticia': '--ajuste-de-referencia 7'}, 'epocas_maximas': {}}), encoding='utf-8')
+    orden = '-c "import sys;print(\'recibido\', \' \'.join(sys.argv[1:]), flush=True)"'
+    falso = types.SimpleNamespace(
+        FAMILIAS={'ficticia': {}}, verificar_paquete=lambda c: None,
+        perfil_colab=lambda g, v: {'gpu': 'GPU', 'vram_gib': 95, 'nota': 'GPU grande', 'epocas': 3, 'semillas': [11]},
+        orden_de_entrenamiento=lambda fam, datos, salida, semilla, epocas: f'{orden} --salida {Path(salida).as_posix()}',
+        manifiesto_candidato=lambda **k: {'artefactos': []})
+    espacio = {'BASE': base, 'COLA': ['ficticio_x'], 'EPOCAS': 0, 'SEMILLAS': '', 'EXPERIMENTO': 'x',
+               'REPO': tmp_path, 'codigo_de': lambda m: falso, 'json': json, 'sys': sys, 'Path': Path, 'os': os,
+               'subprocess': __import__('subprocess')}
+    monkeypatch.chdir(tmp_path)
+    fuente = cola.replace('#@title', '#').replace("Path('/content/trabajo')", f"Path({str(tmp_path / 'trabajo')!r})")
+    exec(compile(fuente, 'celda4', 'exec'), espacio)
+    espacio['vram'] = 95.0
+    espacio['entrenar_grupo']('pronostico')
+    registros = ' '.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'trabajo').glob('*.registro.txt'))
+    assert '--ajuste-de-referencia 7' in registros, 'la orden no lleva el ajuste de la GPU grande de su familia'

@@ -186,3 +186,6 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
 - [ ] T29 BASE-DEL-ASISTENTE-EN-COLAB (30-11). La base NF4 fijada, en la caché antes de entrenar. (RF-85)
       Hecho cuando: `test_113_rf85_*` en verde con su rojo por aserción en la base, y en Colab las semillas del
       asistente de redacción pasan de cargar la base y entrenan.
+- [ ] T30 AJUSTES-DE-DRIVE-EN-LA-COLA (30-11). La cola entrena con los ajustes de Drive. (RF-86)
+      Hecho cuando: `test_113_rf86_*` en verde con su rojo por aserción en la base, y la corrida de Colab de MASAC
+      registra los episodios de GPU grande.

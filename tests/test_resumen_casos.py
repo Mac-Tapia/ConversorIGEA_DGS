@@ -288,3 +288,22 @@ def test_017_rf157_el_cuadro_avisa_si_la_cabecera_se_aparta_de_la_calibrada():
     assert con['aviso'] is None, 'solo «Sin proyecto» se calibra'
     assert rc.cuadro_de_perdidas([{'project': 'P', 'caso': 'Sin proyecto', 'medidas': {'PA217': {**m, 'cabecera_kw': 9500.0}}}],
                                  {('P', 'PA217'): 9447.0})['filas'][0]['aviso'] is None
+
+
+def test_017_rf158_obra_del_operador_dice_que_es_donde_va_y_que_no_esta_costeada():
+    """017:RF-158 — LL202 (30-11): el resumen nombraba el banco del operador por su variación y lo sumaba como costo 0;
+    el usuario: «no está claro el resumen»."""
+    from convertersmartgrid.aplicacion.resumen_casos import describir_obra, filas_con_proyecto
+    banco = {'clase': 'condensador', 'q_kvar': 900, 'escalones': 2}
+    assert describir_obra(banco) == 'bancos de condensadores de 900 kvar en 2 escalones'
+    assert describir_obra({'clase': 'seccion', 'tramos': [1, 2, 3], 'tipo': {'nombre': 'AAAC 120'}}) \
+        == 'cambio de sección a AAAC 120 en 3 tramos'
+    operador = {'nombre': 'Obra_condensador_LL202', 'origen': 'operador', 'descripcion': describir_obra(banco),
+                'costo_anual': None, 'inversion': None, 'ubicacion': ['NODE_1']}
+    r = filas_con_proyecto({}, aplicadas={'LL202': [operador]})
+    fila = r['filas'][0]
+    assert fila[2] == 'bancos de condensadores de 900 kvar en 2 escalones (obra del operador)'
+    assert fila[4] == fila[5] == 'sin costear'
+    assert 'sin contar 1 sin costear' in r['conclusiones'][0]
+    assert any(c.startswith('LL202: bancos de condensadores') and 'NODE_1' in c and 'sin costear' in c
+               for c in r['conclusiones'])

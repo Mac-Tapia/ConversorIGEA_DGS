@@ -447,11 +447,12 @@ def test_las_obras_se_colorean_y_achuran_en_los_diagramas():
     guion = cargar_herramienta('obras_pf.py', 'obras_rf109', tools_en_path=True)
     app, proyecto, obra, de_carga, graficos, llamadas, rojo = _proyecto_con_obras()
     hecho = guion.resaltar_obras(app, proyecto, guion_estilo(ESTILO_ACHURADO))
-    assert obra.atributos['icolor'] == rojo and de_carga.atributos['icolor'] == 7
+    # 042:RF-121: la obra con el primer color de colores_obras y la carga nueva con el suyo.
+    assert obra.atributos['icolor'] == 2 and de_carga.atributos['icolor'] == 3 and hecho['colores']['Obra_seccion_F1'] == 2
     assert hecho['variaciones'] == ['Obra_seccion_F1']
     assert llamadas == [('101', -1, -1, 8), ('102', -1, -1, 8)]
     for n in ('nuevo', 'banco'):
-        assert graficos[n].atributos['iCol'] == rojo
+        assert graficos[n].atributos['iCol'] == 2
         assert [c.atributos['iStyle'] for c in graficos[n].hijos] == [3, 3]
     assert graficos['carga'].atributos['iCol'] == 1 and graficos['carga'].escritos == []
     assert graficos['retirado'].atributos['iCol'] == 1
@@ -539,3 +540,42 @@ def test_042_rf120_el_valle_solo_se_mide_en_las_variantes_con_bancos():
     assert not op.con_bancos({'obras': [{'clase': 'regulador'}]}) and not op.con_bancos({})
     fuente = Path(op.__file__).read_text(encoding='utf-8')
     assert "medir_valle() if puntos_valle and con.get('converge') and con_bancos(v) else None" in fuente
+
+
+def test_042_rf121_cada_obra_con_su_color_y_las_auxiliares_en_el_normal():
+    """042:RF-121 — usuario (2026-11-30, LL202): «debe haber un código general donde se achure con diferentes colores
+    cada obra seleccionada o alternativa … para identificar las propuestas de dónde a dónde». Todas las variaciones
+    estaban en el color 1 y la obra no se distinguía de las 211 fichas de conductores. Cada obra toma en orden un color
+    distinto, las cargas nuevas el suyo, las auxiliares del conversor el normal, y las del operador no se tocan."""
+    from apoyo import cargar_herramienta
+    from convertersmartgrid.dominio.perfil_empresa import estilo_obras_graficas
+    op = cargar_herramienta('obras_pf.py', 'obras_rf121', tools_en_path=True)
+    assert hasattr(op, 'colores_de_variaciones'), 'todas las obras salen del mismo color'
+    estilo = estilo_obras_graficas({})
+    nombres = ['Fichas_P', 'SED_NTP_P', 'Carga_SEN0001_LL202', 'Obra_terna_LL202', 'Obra_seccion_LL202',
+               'Obra_regulador_LL202', 'Mi_variacion_del_operador']
+    c = op.colores_de_variaciones(nombres, estilo)
+    obras = [c['Obra_regulador_LL202'], c['Obra_seccion_LL202'], c['Obra_terna_LL202']]
+    assert obras == estilo['colores_obras'][:3] and len(set(obras)) == 3, 'dos obras con el mismo color'
+    assert c['Carga_SEN0001_LL202'] == estilo['color_cargas_nuevas'] not in obras
+    assert c['Fichas_P'] == c['SED_NTP_P'] == estilo['color_indice'] not in obras
+    assert 'Mi_variacion_del_operador' not in c, 'se cambió el color de una variación del operador'
+    # Con más obras que colores, vuelve a empezar; el mismo nombre, el mismo color en cada pasada.
+    muchas = [f'Obra_{i:02d}' for i in range(len(estilo['colores_obras']) + 1)]
+    assert op.colores_de_variaciones(muchas, estilo)[muchas[-1]] == estilo['colores_obras'][0]
+
+
+def test_042_rf122_el_banco_va_en_la_primera_barra_trifasica_aguas_arriba():
+    """042:RF-122 — LL202 (2026-11-30): la escalera midió el banco en la barra 12884, de dos fases; al evaluar se adaptó a
+    dos fases y cumplía, al aplicarlo se llevó a una trifásica a 3,3 km y la carga quedó bajo 0,95. El banco va en la
+    primera barra trifásica que existe sin las cargas, subiendo por el camino desde la carga."""
+    from apoyo import cargar_herramienta
+    op = cargar_herramienta('obras_pf.py', 'obras_rf122', tools_en_path=True)
+    assert hasattr(op, 'barra_trifasica_aguas_arriba'), 'el banco no mira las fases de su barra'
+    camino = [{'desde': 'CAB', 'hasta': 'A'}, {'desde': 'A', 'hasta': 'B'}, {'desde': 'B', 'hasta': '12884'},
+              {'desde': '12884', 'hasta': 'Terminal'}]
+    fases = {'CAB': 3, 'A': 3, 'B': 3, '12884': 2, 'Terminal': 3}
+    existen = {'CAB', 'A', 'B', '12884'}
+    assert op.barra_trifasica_aguas_arriba(camino, fases, existen) == 'B'
+    assert op.barra_trifasica_aguas_arriba(camino, {**fases, 'B': 1, 'A': 2}, existen) == 'CAB'
+    assert op.barra_trifasica_aguas_arriba(camino, {b: 2 for b in fases}, existen) is None
