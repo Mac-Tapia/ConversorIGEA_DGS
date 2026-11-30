@@ -366,7 +366,9 @@ def test_113_la_corrida_deja_su_estudio_completo_en_drive(corrida):
     assert metodos['bueno']['tiempos']['prediccion_s_mediana'] is not None
     assert c['intervalos']['bueno']['medidas']['wape']['ic95'] is not None
     dm = c['inferencial']['diebold_mariano']
-    assert set(dm['frente_al_perfil']) == {'bueno', 'malo', 'conjunto'} and 'bueno|malo' in dm['entre_modelos']
+    # 089:RF-129: el combinado con el perfil se mide frente al perfil como los demás conjuntos.
+    assert set(dm['frente_al_perfil']) == {'bueno', 'malo', 'conjunto', 'combinado'} and 'bueno|malo' in dm['entre_modelos']
+    assert metodos['combinado']['clase'] == 'conjunto' and metodos['combinado']['pesos_por_tramo']
     assert dm['frente_al_ingenuo']['bueno']['status'] == 'OK' and 'p_holm' in dm['frente_al_ingenuo']['bueno']
     # «bueno» gana en WAPE pero yerra más en la máxima que el perfil: la 089 no lo promueve (089:RF-64).
     assert c['ganador'] is None and metodos['bueno']['puerta'] == {'wape': True, 'maxima': False, 'cobertura': True}

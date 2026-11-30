@@ -41,6 +41,7 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     pr = sub.add_parser('preparar', help='deja el paquete del dataset en Drive y da el enlace de Colab')
     pr.add_argument('--familia', required=True, help='familia del modelo (p. ej. asistente_redaccion)')
     pr.add_argument('--dataset', type=Path, required=True, help='carpeta del dataset ya construido en local')
+    pr.add_argument('--variantes', nargs='+', help='solo estas variantes de la familia (113:RF-83), p. ej. cabecera_kVAR')
     pr.add_argument('--drive', type=Path, help='carpeta de Drive para Colab; por defecto la de escritorio')
     tr = sub.add_parser('traer', help='trae de Drive los candidatos que cuadran, sin activarlos')
     tr.add_argument('--drive', type=Path, help='carpeta de Drive para Colab; por defecto la de escritorio')
@@ -97,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             repositorio = er.repositorio_de(_git('remote', 'get-url', 'origin'))
             m = er.preparar_paquete(a.dataset, familia=a.familia, revision=revision, destino=drive / 'paquetes',
-                                    repositorio=repositorio)
+                                    repositorio=repositorio, variantes=a.variantes)
         except er.PaqueteProhibido as e:
             print(str(e), file=sys.stderr)
             return 2

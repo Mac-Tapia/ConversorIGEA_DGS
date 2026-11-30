@@ -1246,3 +1246,27 @@ def test_113_rf82_interrumpir_la_celda_cancela_las_pendientes_y_cierra_las_orden
     assert not any('fin' in r for r in registros), 'las órdenes en marcha no se cerraron'
     assert not list((base / 'candidatos').glob('*/candidato.json'))
     assert "PARAR.set()" in cola and "proc.kill()" in cola and 'cancel_futures=True' in cola
+
+
+def test_113_rf83_un_paquete_puede_llevar_solo_algunas_variantes(tmp_path, monkeypatch):
+    """113:RF-83 — el 2026-11-30 la cabecera en kVAR pedía otra competición (089:RF-129) y la de kW ya estaba entrenada:
+    el paquete lleva solo las variantes pedidas, su huella las cuenta, una variante que la familia no tiene se rechaza y
+    el cuaderno entrena las del manifiesto."""
+    monkeypatch.setitem(er.FAMILIAS, 'prueba_var', {'anonimizacion': 'texto', 'entrenar': 'tools/x.py {datos}',
+                                                    'puerta': 'tools/x.py evaluar',
+                                                    'variantes': {'a_kW': '--v a', 'a_kVAR': '--v b'}})
+    import inspect
+    assert 'variantes' in inspect.signature(er.preparar_paquete).parameters, 'el paquete no admite variantes'
+    datos = _dataset(tmp_path)
+    todas = er.preparar_paquete(datos, familia='prueba_var', revision=REV, repositorio=REPO, destino=tmp_path / 'd',
+                                ahora=_ahora)
+    solo = er.preparar_paquete(datos, familia='prueba_var', revision=REV, repositorio=REPO, destino=tmp_path / 'd',
+                               ahora=_ahora, variantes=['a_kVAR'])
+    assert 'variantes' not in todas and solo.get('variantes') == ['a_kVAR'], 'el paquete no lleva sus variantes'
+    assert solo['huella'] != todas['huella'], 'con otras variantes sería el mismo paquete'
+    assert er.verificar_paquete(tmp_path / 'd' / f"prueba_var_{REV[:8]}_{solo['huella'][:8]}")['variantes'] == ['a_kVAR']
+    with pytest.raises(ValueError, match='no tiene las variantes'):
+        er.preparar_paquete(datos, familia='prueba_var', revision=REV, repositorio=REPO, destino=tmp_path / 'd',
+                            ahora=_ahora, variantes=['b_kW'])
+    _, cola = _cola_del_cuaderno()
+    assert "variantes = list(MANIFIESTO.get('variantes') or er.FAMILIAS[FAMILIA].get('variantes')" in cola

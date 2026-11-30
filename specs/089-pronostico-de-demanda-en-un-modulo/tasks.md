@@ -73,3 +73,11 @@
       anual con el registro en D:/csg/PM_IMPL/ensayo_031/. La competición entera va con la T7, en Colab. RF-128: el
       ensayo de escaladas kVAR con LightGBM predijo 3,66 millones de kVAR en una serie de media 255 (escala 0,000 en
       otra, resto 7,9e9; D:/csg/PM_IMPL/ensayo_variante/); con el piso, el resto queda acotado.
+- [x] T22. El conjunto combinado con el perfil, con su peso por tramo del horizonte. (RF-129)
+      Hecho cuando: `pytest -q tests/test_exogenas_compartidas.py -k rf129` en verde con su rojo por aserción en la base,
+      y el ensayo real de la cabecera en kVAR compite el combinado con sus pesos, elegidos en los orígenes de elección.
+      Hecho el 2026-11-30: rojo por aserción sobre 5d70d5f6 (D:/csg/PM_IMPL/kvar/rojo/rojo.log); ensayo real en el
+      equipo con LightGBM, cabecera en kVAR, seis orígenes, semilla 12 (D:/csg/PM_IMPL/kvar/competicion_lgbm.json): el
+      combinado eligió los pesos 0,7, 0,7 y 0,5 y dio WAPE 0,238 a 28 días frente a 0,262 de LightGBM y 0,241 del
+      perfil semanal; no pasa la puerta (pide 0,236 y su máxima, 0,269, es peor que la del perfil, 0,261). La
+      competición con las cinco redes va con la T7, en Colab.

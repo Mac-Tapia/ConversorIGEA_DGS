@@ -295,6 +295,9 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
 - RF-82: CUANDO se interrumpa la celda que entrena, EL cuaderno cancelará las unidades pendientes y cerrará las órdenes
   en marcha, de modo que ninguna siga entrenando después. El 2026-11-30 se interrumpió la celda del pronóstico y sus
   hilos siguieron lanzando las unidades pendientes junto a la corrida relanzada: la A100 quedó con 0,6 GB libres.
+- RF-83: DONDE se preparen solo algunas variantes de una familia, EL paquete las llevará en su manifiesto y en su
+  huella, EL sistema rechazará la variante que la familia no tenga, y EL cuaderno entrenará solo las del manifiesto. El
+  2026-11-30 la cabecera en kVAR pedía otra competición (089:RF-129) y la de kW ya estaba entrenada en Colab.
 
 ## Requisitos no funcionales
 

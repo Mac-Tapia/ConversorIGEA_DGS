@@ -225,6 +225,12 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
 - RF-128: EL SISTEMA normalizará el resto de cada serie con una escala que no baje de un cuarto del percentil 95 de su
   magnitud, para que una serie casi siempre en cero (la Q con bancos) no dé restos enormes que desvíen al modelo común
   de todas las series. El 2026-11-29 unas escaladas en kVAR tenían escala nula y LightGBM predijo millones de kVAR.
+- RF-129: EL SISTEMA competirá también el conjunto combinado con el perfil elegido, con un peso por tramo del horizonte
+  (el primer día, la primera semana y el resto) elegido por su menor WAPE en los orígenes de elección, nunca en el de
+  prueba; competirá y pasará la puerta como los demás modelos, e informará sus miembros y sus pesos. El 2026-11-30, en la
+  cabecera en kVAR, el conjunto de las redes ganaba al perfil semanal a un día (WAPE 0,145 frente a 0,213) y perdía a 28
+  (0,256 frente a 0,241), y ningún modelo pasaba la puerta. Es la combinación de pronósticos de Bates y Granger (1969),
+  y las combinaciones estuvieron entre los mejores métodos de la competición M4 (Makridakis et al., 2020).
 
 ## Fuera de alcance
 

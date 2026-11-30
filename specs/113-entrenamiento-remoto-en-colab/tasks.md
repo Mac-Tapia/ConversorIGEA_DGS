@@ -174,3 +174,6 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       relanzada en Colab dice cuántas van a la vez y con cuántos hilos; `test_113_rf82_*` en verde, con su rojo
       (seis unidades arrancan tras interrumpir) sobre el cuaderno de la RF-81, y el primer origen de N-HiTS en Colab
       tarda menos de la mitad de los 2645 s de la corrida sin reparto.
+- [ ] T27 SOLO-ALGUNAS-VARIANTES (30-11). Un paquete con solo las variantes pedidas. (RF-83)
+      Hecho cuando: `test_113_rf83_*` en verde con su rojo por aserción en la base, y el paquete de kVAR preparado
+      desde el equipo lleva solo sus variantes.

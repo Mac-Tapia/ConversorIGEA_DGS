@@ -211,3 +211,37 @@ def test_089_rf128_una_q_casi_siempre_en_cero_no_da_restos_enormes():
     _malla, resto, escala, _t, _y = pd_._resto_normalizado(o, t[-1], None)
     assert np.nanmax(np.abs(resto)) < 50, 'la escala nula de la Q vuelve a dar restos enormes'
     assert pd_.escala_de_serie(np.zeros(10)) == 1.0
+
+
+def test_089_rf129_el_conjunto_con_el_perfil_elige_su_peso_por_tramo_en_la_eleccion():
+    """089:RF-129 — el 2026-11-30, en la cabecera en kVAR, las redes ganaban al perfil semanal a un día y perdían a 28: el
+    combinado toma el modelo donde acierta y el perfil donde no, con el peso de cada tramo elegido en los orígenes de
+    elección; el origen de prueba no lo mueve, y compite en la competición con sus miembros y pesos."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_pronostico_demanda import _Falso, _objetivos_ml
+    assert hasattr(pd_, 'combinar_con_perfil'), 'no hay conjunto combinado con el perfil'
+    paso, largo = 4, 12                                   # tres tramos de cuatro registros: días 0-1, 1-2 y 2-3
+    real = np.ones(largo)
+    # El modelo acierta el primer tramo y se aparta en el último; el perfil, al revés.
+    modelo = np.r_[np.ones(4), np.full(4, 1.5), np.full(4, 3.0)]
+    perfil = np.r_[np.full(4, 2.0), np.full(4, 1.5), np.ones(4)]
+    reales = {('s', 'e1'): real, ('s', 'e2'): real, ('s', 'p'): np.full(largo, 9.0)}
+    de_modelo = {k: modelo for k in reales}
+    de_perfil = {k: perfil for k in reales}
+    salida, pesos = pd_.combinar_con_perfil(de_modelo, de_perfil, reales, ['e1', 'e2'], (1, 2), pd_.PESOS_COMBINADO,
+                                            paso=paso)
+    assert pesos == {'0-1d': 1.0, '1-2d': 1.0, '2-3d': 0.0}, pesos
+    assert np.allclose(salida[('s', 'p')], np.r_[np.ones(4), np.full(4, 1.5), np.ones(4)])
+    # La prueba ('p', con reales en 9) no mueve los pesos: con otros reales en la prueba, los mismos.
+    reales[('s', 'p')] = np.full(largo, -5.0)
+    assert pd_.combinar_con_perfil(de_modelo, de_perfil, reales, ['e1', 'e2'], (1, 2), pd_.PESOS_COMBINADO,
+                                   paso=paso)[1] == pesos
+    r = pd_.backtest_modelos(_objetivos_ml(), ['bueno'], horizonte_dias=7, origenes=3,
+                             fabrica=lambda n, **k: _Falso(1.0))
+    combinado = r['modelos'].get('combinado')
+    assert combinado and combinado['status'] == 'EVALUADO', 'el combinado no compite'
+    assert combinado['miembros'][0] == 'bueno' and combinado['miembros'][1] == r['mejor_perfil']
+    assert set(combinado['pesos_por_tramo']) == {'0-1d', '1-7d'}
+    assert set(combinado['puerta']) == {'wape', 'maxima', 'cobertura'}

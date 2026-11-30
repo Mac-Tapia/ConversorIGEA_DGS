@@ -344,14 +344,16 @@ def estudio_pronostico(carpeta: Path, graficas: Graficas, etiqueta: str, *, remu
                          ('referencia', comp.get('referencias') or {})):
         for nombre, e in sorted(grupo.items()):
             metricas = e.get('metricas') or {}
-            filas.append({'metodo': nombre, 'clase': 'conjunto' if nombre == 'conjunto' else clase,
+            # 089:RF-129: el combinado con el perfil es un conjunto más, con sus pesos por tramo del horizonte.
+            filas.append({'metodo': nombre, 'clase': 'conjunto' if nombre in ('conjunto', 'combinado') else clase,
                           'status': e.get('status', 'EVALUADO'), 'motivo': e.get('motivo'),
                           'wape_prueba': e.get('wape_prueba'), 'wape_eleccion': e.get('wape_eleccion'),
                           'error_maxima': e.get('error_maxima'), 'cobertura': e.get('cobertura'),
                           'puerta': e.get('puerta'), 'supera_puerta': e.get('supera_puerta'),
                           'metricas': metricas.get(horizonte) or (metricas[max(metricas)] if metricas else {}),
                           'metricas_por_horizonte': metricas, 'wape_por_horizonte': e.get('wape_por_horizonte'),
-                          'tiempos': e.get('tiempos'), 'miembros': e.get('miembros')})
+                          'tiempos': e.get('tiempos'), 'miembros': e.get('miembros'),
+                          'pesos_por_tramo': e.get('pesos_por_tramo')})
     perfil = comp.get('mejor_perfil')
     salida: dict[str, Any] = {'tipo': 'pronostico', 'status': comp.get('status'), 'ganador': comp.get('ganador'),
                               'motivo': comp.get('motivo'), 'mejor_perfil': perfil, 'origenes': comp.get('origenes'),

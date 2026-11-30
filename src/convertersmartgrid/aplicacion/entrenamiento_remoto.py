@@ -23,7 +23,7 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -410,14 +410,22 @@ def _copiar(origen: Path, destino: Path, modo: str, catalogo) -> None:
 
 
 def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino: Path | str,
-                     repositorio: str, catalogo=None, ahora: Callable[[], datetime] = datetime.now) -> dict[str, Any]:
+                     repositorio: str, catalogo=None, ahora: Callable[[], datetime] = datetime.now,
+                     variantes: Sequence[str] | None = None) -> dict[str, Any]:
     """Deja en ``destino`` el paquete de un dataset con su manifiesto; nada a medias (113:RF-4, RF-5, RF-6, RF-9).
 
     Se escribe en una carpeta temporal junto al destino y se publica con un solo ``rename``: Drive nunca sincroniza un
-    paquete incompleto. Devuelve el manifiesto.
+    paquete incompleto. Devuelve el manifiesto. Con ``variantes``, el paquete entrena solo esas de su familia
+    (113:RF-83), y su huella las cuenta: el mismo dataset con otras variantes es otro paquete.
     """
     if familia not in FAMILIAS:
         raise ValueError(f'familia desconocida: {familia} (conocidas: {", ".join(sorted(FAMILIAS))})')
+    elegidas = sorted(set(variantes or ()))
+    conocidas = FAMILIAS[familia].get('variantes') or {}
+    ajenas = [v for v in elegidas if v not in conocidas]
+    if ajenas:
+        raise ValueError(f'{familia} no tiene las variantes {", ".join(ajenas)} '
+                         f'(tiene: {", ".join(sorted(conocidas)) or "ninguna"})')
     url_colab(revision, repositorio=repositorio)           # valida la revisión y el repositorio
     origen, destino = Path(origen), Path(destino)
     ficheros, locales = _ficheros_que_salen(origen)
@@ -438,7 +446,7 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
             _copiar(ruta, copia, modo, catalogo)
             lista.append({'ruta': rel, 'sha256': _sha(copia), 'bytes': copia.stat().st_size,
                           'sha256_origen': _sha(ruta)})
-        huella = hashlib.sha256(_canonico(lista)).hexdigest()
+        huella = hashlib.sha256(_canonico(lista if not elegidas else {'ficheros': lista, 'variantes': elegidas})).hexdigest()
         manifiesto = {
             'schema': SCHEMA_PAQUETE, 'familia': familia, 'revision': revision, 'repositorio': repositorio,
             'huella': huella,
@@ -448,6 +456,8 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
             'locales_fuera': locales,                       # 113:RF-51
             'ficheros': lista,
         }
+        if elegidas:
+            manifiesto['variantes'] = elegidas              # 113:RF-83
         write_json_atomic(temporal / 'manifiesto.json', manifiesto)
         final = destino / f'{familia}_{revision[:8]}_{huella[:8]}'
         if final.exists():                                  # el mismo paquete ya está: misma huella, mismo contenido
@@ -470,7 +480,9 @@ def verificar_paquete(carpeta: Path | str) -> dict[str, Any]:
         ruta = carpeta / 'datos' / f['ruta']
         if not ruta.is_file() or _sha(ruta) != f['sha256']:
             raise ValueError(f'{carpeta.name}: {f["ruta"]} no coincide con su huella')
-    if hashlib.sha256(_canonico(manifiesto['ficheros'])).hexdigest() != manifiesto['huella']:
+    variantes = manifiesto.get('variantes')              # 113:RF-83: la huella cuenta las variantes pedidas
+    contenido = manifiesto['ficheros'] if not variantes else {'ficheros': manifiesto['ficheros'], 'variantes': variantes}
+    if hashlib.sha256(_canonico(contenido)).hexdigest() != manifiesto['huella']:
         raise ValueError(f'{carpeta.name}: la lista de ficheros no coincide con la huella del paquete')
     return manifiesto
 

@@ -1312,6 +1312,13 @@ CANDIDATOS = (*REDES, 'lightgbm')
 COVARIABLES_ML = ('hora_sin', 'hora_cos', 'dia_sin', 'dia_cos', 'no_laborable', 'temperatura_clima')
 #: Fijadas el 2026-11-05, antes de la primera medición (089:RF-63 a RF-65). Cambiarlas exige otra versión.
 PUERTA = {'version': 1, 'mejora_wape': .02, 'cobertura': (.85, .95), 'maxima_no_peor': True}
+#: 089:RF-129: tramos del horizonte, en días, en los que el conjunto con el perfil elige su peso: el primer día, la primera
+#: semana y el resto. El 2026-11-30, en la cabecera en kVAR, el conjunto de las redes ganaba al perfil semanal a un día
+#: (WAPE 0,145 frente a 0,213) y perdía a 28 (0,256 frente a 0,241): la Q cambia de nivel con los bancos y la operación, y
+#: los modelos se apartan de él con el horizonte, mientras el perfil guarda la forma media de la semana.
+TRAMOS_COMBINADO_DIAS = (1, 7)
+#: 089:RF-129: pesos del conjunto que se prueban en cada tramo (el resto es del perfil); 0 deja solo el perfil.
+PESOS_COMBINADO = tuple(round(0.1 * i, 1) for i in range(11))
 ORIGENES_MODELOS = 6
 #: Registros entre dos ventanas de entrenamiento de las redes: una por día (089:RF-91).
 PASO_VENTANAS = 96
@@ -2047,6 +2054,41 @@ def _resumir(medidas: Sequence[dict], etiqueta: str = 'wape') -> float:
     return error / energia if energia else float('inf')
 
 
+def combinar_con_perfil(modelo: Mapping, perfil: Mapping, reales: Mapping, eleccion: Sequence, tramos_dias: Sequence[int],
+                        pesos: Sequence[float], paso: int = 96) -> tuple[dict, dict[str, float]] | None:
+    """089:RF-129: ``peso·modelo + (1 − peso)·perfil``, con el peso de cada tramo del horizonte elegido en ``eleccion``.
+
+    Los tramos son ``[0, d₁)``, ``[d₁, d₂)`` … y el resto, en días de ``paso`` registros. Cada peso es el de menor WAPE en
+    los orígenes de elección; ante empate, el mayor, que deja más del modelo. Sin claves comunes, ``None``."""
+    claves = [k for k in modelo if k in perfil]
+    if not claves:
+        return None
+    largo = max(len(modelo[k]) for k in claves)
+    cortes = [0, *[min(largo, int(d) * paso) for d in tramos_dias], largo]
+    tramos = [(a, b) for a, b in zip(cortes, cortes[1:]) if b > a]
+    de_eleccion = [k for k in claves if k[1] in eleccion and k in reales]
+    elegidos: list[float] = []
+    for a, b in tramos:
+        def wape(w, a=a, b=b):
+            return _resumir([medir(reales[k][a:b], w * modelo[k][a:b] + (1 - w) * perfil[k][a:b]) for k in de_eleccion])
+        if not de_eleccion:
+            elegidos.append(1.0)
+            continue
+        errores = {w: wape(w) for w in pesos}
+        mejor = min(errores.values())
+        # Empate (dentro del redondeo): el mayor peso, que deja más del modelo.
+        elegidos.append(max(w for w, e in errores.items() if e <= mejor * (1 + 1e-9) + 1e-15))
+    salida = {}
+    for k in claves:
+        m, p = np.asarray(modelo[k], dtype=float), np.asarray(perfil[k], dtype=float)
+        mezcla = m.copy()
+        for (a, b), w in zip(tramos, elegidos):
+            mezcla[a:b] = w * m[a:b] + (1 - w) * p[a:b]
+        salida[k] = mezcla
+    nombres = [f'{a // paso}-{b // paso}d' for a, b in tramos]
+    return salida, dict(zip(nombres, elegidos))
+
+
 def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, horizonte_dias: int = HORIZONTE_DIAS, origenes: int = ORIGENES_MODELOS,
                      exogenas: Exogenas | None = None, semilla: int = 0, fabrica: Callable = fabrica_modelo, ajustes: Mapping | None = None,
                      log: Callable[[str], None] = lambda _m: None, pares: dict | None = None) -> dict:
@@ -2134,6 +2176,15 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
         predicciones['conjunto'] = {k: np.mean([predicciones[n][k] for n in mejores], axis=0) for k in claves}
         estados['conjunto'] = {'status': 'EVALUADO', 'miembros': mejores}
     perfil = min(METODOS, key=wape_seleccion)
+    # 089:RF-129: el conjunto (o el único modelo) con el perfil elegido, con el peso de cada tramo del horizonte que da el
+    # menor WAPE en los orígenes de elección; compite y pasa la puerta como los demás.
+    base = 'conjunto' if 'conjunto' in predicciones else (disponibles[0] if disponibles else None)
+    if base is not None and perfil in predicciones:
+        combinado = combinar_con_perfil(predicciones[base], predicciones[perfil], reales, eleccion,
+                                        TRAMOS_COMBINADO_DIAS, PESOS_COMBINADO)
+        if combinado is not None:
+            predicciones['combinado'], pesos = combinado
+            estados['combinado'] = {'status': 'EVALUADO', 'miembros': [base, perfil], 'pesos_por_tramo': pesos}
     wape_perfil = _resumir(medidas(perfil, [prueba]))
     def error_maximas(metodo):
         v = [_error_de_maxima(reales[k], p) for k, p in predicciones[metodo].items() if k[1] == prueba and k in reales]
