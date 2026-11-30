@@ -8537,6 +8537,52 @@ def _memo_de_medidas(ws: Workspace) -> dict:
     return {'medidas_por_variante': guardadas, 'ruta_medidas': str(ruta)}
 
 
+#: 042:RF-124: en ``memo``, la variante que eligió cada alimentador, la misma que midió DIgSILENT.
+CLAVE_ELEGIDAS = 'variantes_elegidas'
+
+
+def recordar_la_elegida(memo: dict | None, alimentador: str, variante: Any) -> None:
+    """042:RF-124: guarda la variante elegida para aplicarla tal cual, aunque al aplicar las variantes salgan otras."""
+    if memo is not None:
+        memo.setdefault(CLAVE_ELEGIDAS, {})[(alimentador, variante.nombre)] = variante
+
+
+def solo_la_elegida(vs: Sequence[Any], alimentador: str, nombre: str, memo: dict | None) -> list:
+    """042:RF-124: al aplicar, la variante que se eligió: la que se midió (``memo``) o, si no se guardó, la de ese nombre
+    entre las generadas; nunca otra en su lugar.
+
+    LL202 (2026-11-30): el escalón del nivel y el regulador eligió «regulador 100 A en SEC_1091_316218»; al aplicarla las
+    variantes se generaron sin ese escalón, el filtro volvía a todas (``... or vs``) y se aplicó una sección de 30 tramos
+    (116 626 al año) que nadie había elegido, mientras la tabla de alternativas marcaba el regulador."""
+    medida = ((memo or {}).get(CLAVE_ELEGIDAS) or {}).get((alimentador, nombre))
+    if medida is not None:
+        return [medida]
+    halladas = [v for v in vs if v.nombre == nombre]
+    if not halladas:
+        raise UserError(f'{alimentador}: la obra elegida «{nombre}» no está entre las variantes que se generan al '
+                        'aplicarla; no se aplica otra en su lugar. Vuelva a lanzar «Con proyecto».')
+    return halladas
+
+
+def llega_al_periodo(fila: Mapping[str, Any]) -> bool | None:
+    """042:RF-125: si la elegida de un escalón aguanta el periodo de corto plazo (098:RF-37), según su alternativa
+    medida; ``None`` si no se midió (sin obra, la ya aplicada que se conserva o sin horizonte)."""
+    e = fila.get('elegida')
+    nombre = str(e.get('nombre') if isinstance(e, dict) else e) if e else None
+    if not nombre or fila.get('ya_cumple') or fila.get('conserva'):
+        return None
+    definitiva = next((a.get('definitiva') for a in fila.get('alternativas') or [] if a.get('nombre') == nombre), None)
+    return definitiva if isinstance(definitiva, bool) else None
+
+
+def relegadas_por_plazo(filas: Sequence[Mapping[str, Any]]) -> list[bool]:
+    """042:RF-125: cuáles se relegan por no llegar al periodo: solo las medidas que no llegan, y solo si otra medida
+    llega. Las no medidas (o la obra ya aplicada) no se juzgan por plazo: decide su costo (098:RF-46, RF-36)."""
+    plazos = [llega_al_periodo(x) for x in filas]
+    hay = any(p is True for p in plazos)
+    return [hay and p is False for p in plazos]
+
+
 def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                    anio_casos: int | None = None, tipo_cambio: float | None = None,
                    capex: str | None = None, cargas_activas: list[str] | None = None,
@@ -8770,7 +8816,8 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             vs = [v for v in vs if escalones[0] <= eo.escalon(v.escalones) <= escalones[1]]
         if solo and f in solo:
             # 042:RF-29: al aplicar, solo la obra que eligió la evaluación del alimentador; no se repiten sus variantes.
-            vs = [v for v in vs if v.nombre == solo[f]] or vs
+            # 042:RF-124: la misma que se midió, nunca otra en su lugar.
+            vs = solo_la_elegida(vs, f, solo[f], memo)
         # 098:RF-25: una transferencia por enlace existente se mide con los dos alimentadores, el que cede y el que recibe.
         de_enlace = [v for v in vs if any(o.get('clase') == 'maniobra' for o in v.obras)]
         vecinos_f = list(dict.fromkeys(list(vecinos_f) + [o['vecino'] for v in de_enlace for o in v.obras
@@ -8944,6 +8991,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             fila['avisos'].append(f"{f}: {decision['aviso_adelanta']}")
             ctx.log(f"{f}: {decision['aviso_adelanta']}")
         if decision['elegida']:                                                  # 098:RF-37
+            recordar_la_elegida(memo, f, por_nombre[decision['elegida']])          # 042:RF-124
             fila['corto_plazo'] = decision['elegida']
             fila['obras_elegida'] = [dict(o) for o in por_nombre[decision['elegida']].obras]   # 098:RF-39
         if decision.get('aviso_valle'):                                          # 073:RF-20
@@ -9850,8 +9898,12 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
         candidatas: list[tuple[float, int, dict, bool, Any]] = []
 
         def tope_actual() -> float | None:
-            """098:RF-51: el costo de la más barata ya confirmada, si alguna lo tiene."""
-            costos = [c[0] for c in candidatas if c[0] not in (float('inf'),)]
+            """098:RF-51: el costo de la más barata ya confirmada, si alguna lo tiene.
+
+            042:RF-125: si alguna confirmada llega al periodo, solo esas: una más barata que no llega no gana a otra que
+            sí, y no puede podar el escalón donde está."""
+            fuera = relegadas_por_plazo([c[2] for c in candidatas])
+            costos = [c[0] for c, r in zip(candidatas, fuera, strict=True) if not r and c[0] not in (float('inf'),)]
             return min(costos) if costos else None
         for i in range(0, eo.ESCALON_TRANSFERENCIA):
             de_i = evaluar_escalon(-1 if i == 0 else i, i, tope=tope_actual())
@@ -9874,7 +9926,10 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                 candidatas.append((costo_de(de_n), len(candidatas), de_n, False, None))
         ok = bool(candidatas)
         if candidatas:
-            costo_g, _i, fila, traspaso, tanda = min(candidatas, key=lambda c: (c[0], c[1]))
+            # 042:RF-125: la que llega al periodo de corto plazo antes que la más barata que no llega (098:RF-37), como
+            # dentro de cada escalón; si ninguna llega, la más barata (098:RF-46).
+            relegada = dict(zip((c[1] for c in candidatas), relegadas_por_plazo([c[2] for c in candidatas]), strict=True))
+            costo_g, _i, fila, traspaso, tanda = min(candidatas, key=lambda c: (relegada[c[1]], c[0], c[1]))
             e_g = fila.get('elegida')
             nombre_g = (e_g.get('nombre') if isinstance(e_g, dict) else e_g) or (
                 f"la obra ya aplicada «{(fila.get('vieja') or {}).get('nombre')}»" if (fila.get('vieja') or {}).get('factible')

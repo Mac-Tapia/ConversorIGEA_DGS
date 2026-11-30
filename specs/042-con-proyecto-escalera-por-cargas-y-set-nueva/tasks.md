@@ -239,4 +239,8 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       cumple. El regulador de 100 A (3 724 al año) cumple hoy, pero no llega al año 4 del corto plazo (098:RF-37), y la
       escalera aplicó la sección AA12003D en 30 tramos (25,03 km, 116 626 al año; trabajo 6806e13a44de). Releído en
       DIgSILENT: SEN0001 a 0,9733 p.u. y ninguna barra de media bajo 0,95; el resumen de «Con proyecto» dice la misma
-      obra y el mismo costo.
+      obra y el mismo costo. Esa sección no la eligió la escalera: la tabla marcaba el regulador (lo corrige la T82).
+- [ ] T82 [DIgSILENT] LA-QUE-SE-ELIGE-ES-LA-QUE-SE-APLICA (30-11, LL202). La obra aplicada es la elegida, y entre
+      escalones gana la que llega al periodo. (RF-124, RF-125)
+      Hecho cuando: `tests/test_seleccion_por_oraculo.py -k "rf124 or rf125"` en verde con su rojo por aserción en la
+      base, y «Con proyecto» de LL202 por la web aplica la obra que la tabla de alternativas marca como elegida.

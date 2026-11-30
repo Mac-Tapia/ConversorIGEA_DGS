@@ -569,3 +569,77 @@ def test_lo_medido_se_guarda_sin_nombres(monkeypatch, tmp_path):
     assert len(filas) == 3 and sum(f['cumple'] for f in filas) == 1
     assert all(set(f) == {'sistema', 'grupo', 'rasgos', 'cumple'} and set(f['rasgos']) == set(mo.RASGOS) for f in filas)
     assert 'v1' not in (tmp_path / 'variantes_medidas.jsonl').read_text(encoding='utf-8')
+
+
+def _por_escalon(monkeypatch, tmp_path, filas_de):
+    """La escalera por escalones con un ``obras_escalera`` que responde según el escalón pedido y apunta lo aplicado."""
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: _aplicadas())
+    monkeypatch.setattr(services, '_reponer_cargas_nuevas', lambda *a, **k: None)
+    monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *a, **k: {})
+    guardadas, aplicadas = {}, []
+    monkeypatch.setattr(services, '_guardar_alternativas_escalera',
+                        lambda ws, project, f, alts: guardadas.__setitem__(f, list(alts)))
+
+    def escalera(ws, ctx, project, feeders, *, aplicar=False, escalones=None, solo=None, **k):
+        if aplicar:
+            aplicadas.append((solo or {}).get(feeders[0]))
+            return {'alimentadores': [{'alimentador': feeders[0], 'elegida': (solo or {}).get(feeders[0])}]}
+        fila = filas_de(eo.ESCALONES[max(escalones[0], 0)] if escalones else None)
+        return {'alimentadores': [{'alimentador': feeders[0], **fila}] if fila else []}
+    monkeypatch.setattr(services, 'obras_escalera', escalera)
+    import types
+
+    services.escalera_por_alimentador(types.SimpleNamespace(out_dir=tmp_path), _Ctx(), 'P', ['F1'])
+    return guardadas, aplicadas
+
+
+def _fila_de(nombre, costo, llega):
+    return {'elegida': nombre,
+            'tabla': [{'nombre': nombre, 'maxima': True, 'fraccion': 1.0, 'factible': True, 'costo_anual': costo}],
+            'alternativas': [{'numero': 1, 'nombre': nombre, 'costo_anual': costo, 'elegida': True,
+                              'definitiva': llega, 'aguanta_anios': 4 if llega else 0}]}
+
+
+def test_042_rf125_entre_escalones_gana_la_que_llega_al_periodo_de_corto_plazo(monkeypatch, tmp_path):
+    """042:RF-125 — LL202 (2026-11-30): entre escalones ganaba el regulador (3 724 al año, no aguanta ningún año del
+    periodo) a la sección de 29 tramos (113 374 al año, aguanta los 4), al revés que la regla de cada escalón (098:RF-37)."""
+    def filas(escalon):
+        if escalon == 'seccion':
+            return _fila_de('seccion 29 tramos', 113374.0, True)
+        if escalon == 'nivel':
+            return _fila_de('regulador 100 A', 3724.0, False)
+        return {}
+
+    guardadas, aplicadas = _por_escalon(monkeypatch, tmp_path, filas)
+    assert aplicadas == ['seccion 29 tramos'], aplicadas
+    marcada = [a['nombre'] for a in guardadas['F1'] if a['elegida']]
+    assert marcada == ['seccion 29 tramos'], guardadas['F1']
+
+
+def test_042_rf125_si_ninguna_llega_gana_la_mas_barata(monkeypatch, tmp_path):
+    """042:RF-125 — sin ninguna que llegue al periodo, la más barata (098:RF-46), como antes."""
+    def filas(escalon):
+        if escalon == 'seccion':
+            return _fila_de('seccion', 113374.0, False)
+        if escalon == 'nivel':
+            return _fila_de('regulador', 3724.0, False)
+        return {}
+
+    guardadas, aplicadas = _por_escalon(monkeypatch, tmp_path, filas)
+    assert aplicadas == ['regulador'], aplicadas
+
+
+def test_042_rf124_al_aplicar_se_usa_la_variante_medida_y_no_otra():
+    """042:RF-124 — LL202 (2026-11-30): al aplicar «regulador 100 A en SEC_1091_316218» las variantes se generaron de
+    nuevo sin ella, el filtro volvió a todas y se aplicó una sección de 30 tramos que nadie había elegido."""
+    assert hasattr(services, 'solo_la_elegida'), 'al aplicar, el filtro vuelve a todas las variantes'
+    medida = _v('regulador')
+    memo = {}
+    services.recordar_la_elegida(memo, 'F1', medida)
+    otras = [_v('seccion 30'), _v('seccion 29')]
+    assert services.solo_la_elegida(otras, 'F1', 'regulador', memo) == [medida]
+    assert services.solo_la_elegida(otras + [_v('regulador')], 'F1', 'regulador', None)[0].nombre == 'regulador'
+    with pytest.raises(services.UserError, match='no se aplica otra'):
+        services.solo_la_elegida(otras, 'F1', 'regulador', {})

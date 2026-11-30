@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: cumplida (2026-11-30: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: implementada (2026-11-30: falta T82 en DIgSILENT, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -323,6 +323,15 @@ según lo que recomiendas». Todo lo que sigue pasa por la misma escalera (RF-94
   propia (la de su SED y su nodo, al final del enlace), y la contará como causada por la carga si queda bajo el límite.
   LL202 (2026-11-30): la carga se medía en «Terminal» (0,952 p.u.) y su barra propia, a 0,933, quedaba «sin
   comparación» porque no existe sin la carga; la escalera aplicó un cambio de sección que dejaba la carga fuera de norma.
+- RF-124: CUANDO la escalera aplique la obra elegida, EL SISTEMA aplicará la misma variante que midió y eligió, y si no
+  la encuentra lo dirá y no aplicará otra en su lugar. LL202 (2026-11-30): el escalón del nivel y el regulador eligió
+  «regulador 100 A en SEC_1091_316218»; al aplicarla, las variantes se generaron de nuevo sin ese escalón, el filtro
+  volvió a todas y se aplicó una sección de 30 tramos (116 626 al año) que nadie había elegido, mientras la tabla de
+  alternativas marcaba el regulador.
+- RF-125: EL SISTEMA elegirá entre los escalones que cumplen con la misma regla que dentro de cada uno (098:RF-37): la
+  que llega al año del periodo de corto plazo gana a otra más barata que no llega; solo si ninguna llega, la más barata.
+  LL202 (2026-11-30): ganó el regulador (3 724 al año, no aguanta ningún año del periodo) frente a la sección de 29
+  tramos (113 374 al año, aguanta los 4).
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.
