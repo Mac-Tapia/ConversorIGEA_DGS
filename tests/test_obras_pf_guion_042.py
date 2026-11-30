@@ -579,3 +579,16 @@ def test_042_rf122_el_banco_va_en_la_primera_barra_trifasica_aguas_arriba():
     assert op.barra_trifasica_aguas_arriba(camino, fases, existen) == 'B'
     assert op.barra_trifasica_aguas_arriba(camino, {**fases, 'B': 1, 'A': 2}, existen) == 'CAB'
     assert op.barra_trifasica_aguas_arriba(camino, {b: 2 for b in fases}, existen) is None
+
+
+def test_042_rf123_barra_propia_de_la_carga_nueva_se_mide():
+    """042:RF-123 — LL202 (30-11): la carga se medía en «Terminal» (0,952) y su barra propia, a 0,933, no contaba."""
+    from apoyo import cargar_herramienta
+    obras_pf = cargar_herramienta('obras_pf.py', 'obras_rf123', tools_en_path=True)
+    assert hasattr(obras_pf, 'barras_propias_de_cargas'), 'la barra propia de la carga nueva no se mide'
+    terminales = ['Terminal', 'NODE_SEN0001', 'SEN0001', '12703', 'NODE_OTRA']
+    assert obras_pf.barras_propias_de_cargas(terminales, {'LL202': {'12703': 'SEN0001'}}) == ['NODE_SEN0001', 'SEN0001']
+    assert obras_pf.barras_propias_de_cargas(terminales, {}) == []
+    from pathlib import Path
+    texto = Path(obras_pf.__file__).read_text(encoding='utf-8')
+    assert 'barras_propias_de_cargas(' in texto.split('def evaluar(')[1]

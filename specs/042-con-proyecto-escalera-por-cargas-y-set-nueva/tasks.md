@@ -232,3 +232,9 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T80 BANCO-EN-BARRA-TRIFASICA (30-11, LL202). El banco va donde se evalúa, en una barra trifásica. (RF-122)
       Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf122` en verde con su rojo por aserción en la base. Hecho el
       2026-11-30; la corrida de «Con proyecto» de LL202 con la escalera queda en su registro.
+- [x] T81 [DIgSILENT] BARRA-PROPIA-DE-LA-CARGA (30-11, LL202). La tensión que cuenta es la de la carga. (RF-123)
+      Hecho cuando: `tests/test_obras_pf_guion_042.py -k rf123` en verde con su rojo por aserción en la base, y
+      «Con proyecto» de LL202 por la web deja SEN0001 dentro de la norma con la obra que aplica.
+      Hecho el 2026-11-30: por la web, sin el banco del operador, la sección de 8 tramos (SEN0001 a 0,933 p.u.) ya no
+      cumple; la escalera aplicó el regulador de 100 A (3 724 al año) y el conjunto quedó sin barras bajo el límite,
+      con la carga en norma hasta el año 18 (trabajo 6806e13a44de).

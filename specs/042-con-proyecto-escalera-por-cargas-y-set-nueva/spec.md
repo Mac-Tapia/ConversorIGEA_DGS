@@ -319,6 +319,10 @@ según lo que recomiendas». Todo lo que sigue pasa por la misma escalera (RF-94
   camino eléctrico, también si la barra de la carga existe pero no lleva las tres fases. LL202 (2026-11-30): la escalera
   midió dos bancos de 450 kvar en una barra de dos fases; al evaluarlo se adaptó a dos fases y cumplía (0,952 p.u.), al
   aplicarlo se llevó a una trifásica a 3,3 km y la carga quedó en 0,9489: lo que se evalúa tiene que ser lo que se aplica.
+- RF-123: EL SISTEMA medirá, además de la barra donde entra la línea de enlace de cada carga nueva (RF-119), su barra
+  propia (la de su SED y su nodo, al final del enlace), y la contará como causada por la carga si queda bajo el límite.
+  LL202 (2026-11-30): la carga se medía en «Terminal» (0,952 p.u.) y su barra propia, a 0,933, quedaba «sin
+  comparación» porque no existe sin la carga; la escalera aplicó un cambio de sección que dejaba la carga fuera de norma.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

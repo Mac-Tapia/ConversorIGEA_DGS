@@ -518,7 +518,8 @@ def verificar_candidato(carpeta: Path | str, *, revision: str,
     if m.get('revision') != revision:
         raise CandidatoRechazado(f'{carpeta.name}: entrenado con la revisión {str(m.get("revision"))[:8]}, '
                                  f'y la de este equipo es {revision[:8]}')
-    paquete = paquetes.get(m.get('paquete'))
+    # 113:RF-87: el de su familia con esa huella, aunque otra familia comparta los mismos datos.
+    paquete = paquetes.get(f"{m.get('familia')}:{m.get('paquete')}") or paquetes.get(m.get('paquete'))
     if paquete is None:
         raise CandidatoRechazado(f'{carpeta.name}: su paquete {str(m.get("paquete"))[:8]} no salió de este equipo')
     if paquete.get('familia') != m.get('familia'):
@@ -562,13 +563,18 @@ def traer_candidatos(origen: Path | str, destino: Path | str, *, revision: str,
 
 
 def paquetes_de(carpeta: Path | str) -> dict[str, dict[str, Any]]:
-    """Los manifiestos de los paquetes de una carpeta, por su huella (los que salieron de este equipo)."""
+    """Los manifiestos de los paquetes de una carpeta, por su huella (los que salieron de este equipo).
+
+    113:RF-87: también por ``familia:huella``. MADRL y MASAC se preparan con el mismo grafo y salen con la misma huella;
+    el 2026-11-30 «traer» rechazó los tres candidatos de MADRL con «familia madrl_obras con un paquete de masac_obras»
+    porque solo quedaba el último paquete leído de esa huella."""
     carpeta = Path(carpeta)
     hallados = {}
     for m in sorted(carpeta.glob('*/manifiesto.json')) if carpeta.is_dir() else []:
         dato = json.loads(m.read_text(encoding='utf-8'))
         if dato.get('schema') == SCHEMA_PAQUETE:
             hallados[dato['huella']] = dato
+            hallados[f"{dato.get('familia')}:{dato['huella']}"] = dato
     return hallados
 
 

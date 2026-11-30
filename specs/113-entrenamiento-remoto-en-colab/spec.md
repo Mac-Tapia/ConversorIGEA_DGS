@@ -308,6 +308,9 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
 - RF-86: CUANDO el cuaderno complete sus ajustes con el fichero de Drive (RF-81), la cola de cada grupo entrenará con
   esos ajustes y no con los del paquete. El 2026-11-30 la cola los leía en una variable local: MASAC salió con 200
   episodios, sin llegar a la norma, y MADRL con 40 iteraciones, en vez de los de GPU grande.
+- RF-87: EL SISTEMA buscará el paquete de cada candidato por su familia y su huella, para que dos familias preparadas con
+  los mismos datos no se confundan. El 2026-11-30 MADRL y MASAC salieron con el mismo grafo y la misma huella, y «traer»
+  rechazó los tres candidatos de MADRL con «familia madrl_obras con un paquete de masac_obras».
 
 ## Requisitos no funcionales
 

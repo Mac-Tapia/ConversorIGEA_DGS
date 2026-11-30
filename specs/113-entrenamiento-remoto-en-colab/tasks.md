@@ -189,3 +189,6 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
 - [ ] T30 AJUSTES-DE-DRIVE-EN-LA-COLA (30-11). La cola entrena con los ajustes de Drive. (RF-86)
       Hecho cuando: `test_113_rf86_*` en verde con su rojo por aserción en la base, y la corrida de Colab de MASAC
       registra los episodios de GPU grande.
+- [x] T31 PAQUETE-POR-FAMILIA (30-11). Dos familias con los mismos datos no se confunden al traer. (RF-87)
+      Hecho cuando: `test_113_rf87_*` en verde con su rojo por aserción en la base. Hecho el 2026-11-30 (evidencia en el
+      commit que lo integra).

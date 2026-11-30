@@ -1331,3 +1331,16 @@ def test_113_rf86_la_orden_de_cada_unidad_lleva_los_ajustes_de_la_gpu_grande(tmp
     espacio['entrenar_grupo']('pronostico')
     registros = ' '.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'trabajo').glob('*.registro.txt'))
     assert '--ajuste-de-referencia 7' in registros, 'la orden no lleva el ajuste de la GPU grande de su familia'
+
+
+def test_113_rf87_dos_familias_con_los_mismos_datos_no_se_confunden(tmp_path):
+    """113:RF-87 — 30-11: MADRL y MASAC con el mismo grafo dan la misma huella, y «traer» rechazaba los de MADRL con
+    «familia madrl_obras con un paquete de masac_obras»."""
+    m, _ = _paquete(tmp_path)
+    otra = dict(m, familia='masac_obras')
+    carpeta = tmp_path / 'drive' / 'otra_paquete'
+    carpeta.mkdir(parents=True)
+    (carpeta / 'manifiesto.json').write_text(json.dumps(otra), encoding='utf-8')
+    paquetes = er.paquetes_de(tmp_path / 'drive')
+    assert er.verificar_candidato(_candidato(tmp_path, m, nombre='c_a'), revision=REV, paquetes=paquetes)
+    assert er.verificar_candidato(_candidato(tmp_path, otra, nombre='c_b'), revision=REV, paquetes=paquetes)

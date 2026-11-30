@@ -8374,7 +8374,7 @@ def _huella_de_la_medida(plan_ev: Mapping[str, Any]) -> str | None:
         return None
     claves = ('project', 'anio_casos', 'feeders', 'estado_con_proyecto', 'huella_red', 'apartar_cargas_de',
               'apartar_variaciones',
-              'barras_cargas', 'sorteos', 'parametros', 'valle', 'horizonte', 'alternativas', 'basta_una',
+              'barras_cargas', 'cargas_sed', 'sorteos', 'parametros', 'valle', 'horizonte', 'alternativas', 'basta_una',
               'aplicando_elegida', 'costo_por_kw_perdido')
     datos = json.dumps({k: plan_ev.get(k) for k in claves}, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(datos.encode('utf-8')).hexdigest()
@@ -8811,6 +8811,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             'variantes': a_medir,
             # 042:RF-59: la obra que esta corrida acaba de sortear no se vuelve a sortear al aplicarla.
             'barras_cargas': barras, 'sorteos': [] if (solo and f in solo) or objetivo_previo else sorteos, 'parametros': perfil,
+            'cargas_sed': {f: cargas_sed},                                          # 042:RF-123
             # 087:RF-44: se aplica la obra elegida; la evaluación con sorteos ya dijo que hace falta.
             **({'aplicando_elegida': True} if solo and f in solo else {}),
             'tipo_cambio': tipo_cambio,

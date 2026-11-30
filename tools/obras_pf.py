@@ -2062,6 +2062,20 @@ def conexiones_reales(app, cargas_sed: dict) -> dict[str, str]:
     return salida
 
 
+def barras_propias_de_cargas(nombres_terminales, cargas_sed) -> list[str]:
+    """042:RF-123: las barras propias de cada carga nueva (la de su SED y su ``NODE_``), al final de su línea de enlace,
+    de entre ``nombres_terminales`` (las de media que existen con las cargas activas).
+
+    LL202 (2026-11-30): con RF-119 la carga se medía donde entra su enlace («Terminal», 0,952 p.u.) y su propia barra,
+    a 0,933 p.u., quedaba «sin comparación» porque no existe sin la carga: la escalera aplicó un cambio de sección que
+    dejaba la carga nueva fuera de la norma."""
+    propias = set()
+    for por_alim in (cargas_sed or {}).values():
+        for sed in (por_alim or {}).values():
+            propias |= {nombre_pf(str(sed)), nombre_pf(f'NODE_{sed}')}
+    return sorted(n for n in nombres_terminales if n in propias)
+
+
 def con_bancos(variante) -> bool:
     """042:RF-120: si la variante lleva bancos (condensadores): solo esas se miden también en el valle."""
     return any(str(o.get('clase')) == 'condensador' for o in (variante or {}).get('obras') or [])
@@ -4668,6 +4682,10 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                                  'la calibración a valle.')
     inicial = app.GetActiveStudyCase()
     casos['con'].Activate()
+    # 042:RF-123: con las cargas nuevas activas, también su barra propia: la tensión que cuenta es la de la carga.
+    barras = list(dict.fromkeys(barras + barras_propias_de_cargas(
+        [t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTerm') or [] if float(getattr(t, 'uknom', 0) or 0) > 1.0],
+        plan.get('cargas_sed'))))
     ajenas: list = []
     diario_apartadas = None
     try:
