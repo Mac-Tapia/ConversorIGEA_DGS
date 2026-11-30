@@ -298,6 +298,9 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
 - RF-83: DONDE se preparen solo algunas variantes de una familia, EL paquete las llevará en su manifiesto y en su
   huella, EL sistema rechazará la variante que la familia no tenga, y EL cuaderno entrenará solo las del manifiesto. El
   2026-11-30 la cabecera en kVAR pedía otra competición (089:RF-129) y la de kW ya estaba entrenada en Colab.
+- RF-84: MIENTRAS el cuaderno entrene, dejará en Drive cada minuto el uso de la GPU (porcentaje y memoria), la carga de
+  la CPU, sus núcleos y las unidades en curso. El 2026-11-30 el usuario preguntó si se aprovechaba la GPU de Colab: con
+  LightGBM, que corre en la CPU de 12 núcleos, la A100 esperaba, y no había cifras para decidirlo.
 
 ## Requisitos no funcionales
 

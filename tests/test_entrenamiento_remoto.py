@@ -1270,3 +1270,12 @@ def test_113_rf83_un_paquete_puede_llevar_solo_algunas_variantes(tmp_path, monke
                             ahora=_ahora, variantes=['b_kW'])
     _, cola = _cola_del_cuaderno()
     assert "variantes = list(MANIFIESTO.get('variantes') or er.FAMILIAS[FAMILIA].get('variantes')" in cola
+
+
+def test_113_rf84_el_cuaderno_anota_el_uso_de_la_gpu_y_la_cpu():
+    """113:RF-84 — el 2026-11-30 el usuario preguntó si se aprovechaba la GPU de Colab: con LightGBM, en la CPU, la A100
+    esperaba. Mientras entrena, el cuaderno deja cada minuto en Drive el uso de la GPU y de la CPU."""
+    _, cola = _cola_del_cuaderno()
+    assert "USO_RECURSOS = BASE / 'candidatos' / 'uso_recursos.csv'" in cola, 'no se anota el uso de los recursos'
+    assert "'--query-gpu=utilization.gpu,memory.used'" in cola and 'os.getloadavg()' in cola
+    assert cola.index('vigilar_recursos()  ') > cola.index('PARAR.clear()'), 'la vigilancia no arranca con la cola'

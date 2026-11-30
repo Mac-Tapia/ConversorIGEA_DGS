@@ -174,6 +174,12 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       relanzada en Colab dice cuántas van a la vez y con cuántos hilos; `test_113_rf82_*` en verde, con su rojo
       (seis unidades arrancan tras interrumpir) sobre el cuaderno de la RF-81, y el primer origen de N-HiTS en Colab
       tarda menos de la mitad de los 2645 s de la corrida sin reparto.
-- [ ] T27 SOLO-ALGUNAS-VARIANTES (30-11). Un paquete con solo las variantes pedidas. (RF-83)
+- [x] T27 SOLO-ALGUNAS-VARIANTES (30-11). Un paquete con solo las variantes pedidas. (RF-83)
       Hecho cuando: `test_113_rf83_*` en verde con su rojo por aserción en la base, y el paquete de kVAR preparado
       desde el equipo lleva solo sus variantes.
+      Hecho el 2026-11-30: rojo por aserción sobre 5d70d5f6 (D:/csg/PM_IMPL/kvar/rojo/rojo.log); el paquete
+      pronostico_demanda_040932b3_b8b487a6, preparado desde el equipo con los datos ya anonimizados del paquete de
+      76c93c2a, lleva solo cabecera_kVAR, cliente_kVAR y escaladas_kVAR en su manifiesto y en su huella.
+- [ ] T28 USO-DE-RECURSOS (30-11). El uso de la GPU y de la CPU en Drive mientras entrena. (RF-84)
+      Hecho cuando: `test_113_rf84_*` en verde con su rojo por aserción en la base, y la corrida de Colab deja su
+      `uso_recursos.csv` con una fila por minuto.
