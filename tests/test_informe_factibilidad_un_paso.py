@@ -660,9 +660,12 @@ def test_rehacer_retira_antes_de_evaluar_y_olvida_lo_aplicado(monkeypatch):
         obras_aplicadas = [{'project': 'P', 'variacion': 'Obra_terna_F1', 'origen': 'escalera'},
                            {'project': 'P', 'variacion': 'Obra_terna_F2', 'origen': 'escalera'}]
 
+        def save(self):                                     # 042:RF-116: lo retirado se guarda en el acto
+            orden.append('guardar')
+
     ws = Ws()
     services.escalera_por_alimentador(ws, Ctx(), 'P', ['F1'], rehacer_obras=True)
-    assert [x for x in orden if x != 'anio_problemas'] == ['retirar_obras', 'reponer', 'escalera']   # 098:RF-39 aparte
+    assert [x for x in orden if x != 'anio_problemas'] == ['retirar_obras', 'guardar', 'reponer', 'escalera']
     assert [o['variacion'] for o in ws.obras_aplicadas] == ['Obra_terna_F2']
     orden.clear()
     services.escalera_por_alimentador(ws, Ctx(), 'P', ['F1'])

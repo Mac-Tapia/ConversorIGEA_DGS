@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: cumplida (2026-11-30: T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: implementada (2026-11-30: RF-116 a RF-118 nuevos, falta T76 en DIgSILENT; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -291,6 +291,16 @@ según lo que recomiendas». Todo lo que sigue pasa por la misma escalera (RF-94
   camino de una carga nueva cuya barra no existe sin las cargas nuevas solo hasta la última barra de la red existente
   (sin su línea de enlace `LNE_<SED>`): la obra se lee y se graba con las cargas apartadas. (LL202: toda sección y
   terna «hasta LNE_SEN0001» fallaba con «no es del alimentador» y no se midió ninguna.)
+- RF-116: CUANDO «rehacer obras» retire obras de DIgSILENT, EL SISTEMA las quitará del registro del espacio y lo guardará
+  en el acto. LL202 (2026-11-30): retiró `Obra_terna_LL202` y la escalera no puso otra, pero el espacio la siguió
+  nombrando aplicada, porque el registro quedaba en memoria y otro paso del trabajo guardaba el espacio leído antes.
+- RF-117: EL SISTEMA dimensionará el conductor de cada obra de línea (cambio de sección, terna nueva y enlace del
+  alimentador nuevo) para llevar 1,2 veces su corriente (`escalera.factor_seguridad_obras` del perfil, 1,2 si no lo da);
+  el cumplimiento de la red se seguirá midiendo con `estudios.cargabilidad_max_pct`. Usuario (2026-11-30): «cambio de
+  sección, nueva terna, nuevo alimentador deben tener un margen de seguridad de 20 %».
+- RF-118: EL SISTEMA informará en cada alternativa evaluada y en «ya cumple» los puntos más críticos: las cinco barras
+  de media con la tensión más baja, con su caída en % y su tensión sin la obra. Usuario (2026-11-30, LL202): las obras
+  «tienen que ver las caídas de tensión en los puntos más críticos»; la escalera guardaba solo la mínima de media.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

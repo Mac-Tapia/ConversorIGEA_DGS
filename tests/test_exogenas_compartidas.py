@@ -245,3 +245,34 @@ def test_089_rf129_el_conjunto_con_el_perfil_elige_su_peso_por_tramo_en_la_elecc
     assert combinado['miembros'][0] == 'bueno' and combinado['miembros'][1] == r['mejor_perfil']
     assert set(combinado['pesos_por_tramo']) == {'0-1d', '1-7d'}
     assert set(combinado['puerta']) == {'wape', 'maxima', 'cobertura'}
+
+
+def test_089_rf130_lightgbm_en_la_gpu_y_de_vuelta_a_la_cpu_sin_ella(monkeypatch):
+    """089:RF-130 — el 2026-11-30 LightGBM tardaba 500 s por origen en la CPU de Colab mientras la A100 esperaba: con
+    ``lightgbm_gpu`` entrena en la GPU (OpenCL); sin ella vuelve a la CPU y lo dice, y la opción no llega a las redes."""
+    import sys
+    from pathlib import Path
+    import lightgbm as lgb
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_pronostico_demanda import _objetivos_ml
+    red = pd_.fabrica_modelo('nhits', lightgbm_gpu=True, pasos=5)
+    assert 'lightgbm_gpu' not in getattr(red, 'ajustes', {}), 'la opción de LightGBM llega a una red'
+    modelo = pd_.fabrica_modelo('lightgbm', lightgbm_gpu=True, pasos=5)
+    assert getattr(modelo, 'gpu', False), 'LightGBM no recibe la GPU'
+    pedidos = []
+    original = lgb.train
+
+    def sin_gpu(params, *a, **k):
+        pedidos.append(params.get('device_type', 'cpu'))
+        if params.get('device_type') == 'gpu':
+            raise lgb.basic.LightGBMError('No OpenCL device found')
+        return original(params, *a, **k)
+    monkeypatch.setattr(lgb, 'train', sin_gpu)
+    objetivos = _objetivos_ml()
+    hasta = max(pd_.arreglos(o)[0][-1] for o in objetivos) - np.timedelta64(7, 'D')
+    modelo.ajustar(objetivos, hasta, 96, None, 0)
+    assert pedidos == ['gpu', 'cpu'] and modelo.dispositivo == 'cpu' and 'OpenCL' in modelo.motivo_cpu
+    # Medido el 2026-11-30 en el equipo: en la GPU por OpenCL aprende un origen en 113 s frente a 43 s en la CPU, con el
+    # mismo WAPE; la GPU grande de Colab no lo pide (es una opción, no el valor por defecto).
+    from convertersmartgrid.aplicacion import entrenamiento_remoto as er
+    assert '--lightgbm-gpu' not in er.AJUSTES_GPU_GRANDE['pronostico_demanda']

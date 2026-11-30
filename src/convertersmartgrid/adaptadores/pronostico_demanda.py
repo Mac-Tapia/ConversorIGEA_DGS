@@ -1978,8 +1978,12 @@ class ModeloLGBM:
     requiere_gpu = False
     MAX_FILAS = 3_000_000
 
-    def __init__(self, nombre: str = 'lightgbm', *, pasos: int = 1500, semilla: int = 0, hojas: int = 127, aprendizaje: float = .03, **_a):
+    def __init__(self, nombre: str = 'lightgbm', *, pasos: int = 1500, semilla: int = 0, hojas: int = 127, aprendizaje: float = .03,
+                 gpu: bool = False, **_a):
         self.pasos, self.semilla, self.hojas, self.aprendizaje = pasos, semilla, hojas, aprendizaje
+        # 089:RF-130: el 2026-11-30, en Colab, LightGBM tardaba 500 s por origen con los clientes en los 12 núcleos mientras la
+        # A100 esperaba. La rueda de Linux de LightGBM 4.6 trae el aprendiz de GPU por OpenCL; sin él, vuelve a la CPU.
+        self.gpu, self.dispositivo, self.motivo_cpu = bool(gpu), 'cpu', None
 
     @staticmethod
     def _filas(resto, cov, e, pasos, escala):
@@ -2020,9 +2024,17 @@ class ModeloLGBM:
         if filas > self.MAX_FILAS:
             elegidas = rng.choice(filas, self.MAX_FILAS, replace=False)
             xa, ya = xa[elegidas], ya[elegidas]
-        self.modelo = lgb.train({'objective': 'l1', 'learning_rate': self.aprendizaje, 'num_leaves': self.hojas, 'seed': semilla,
-                                 'feature_fraction': .9, 'bagging_fraction': .8, 'bagging_freq': 1, 'verbosity': -1, 'deterministic': True,
-                                 'force_col_wise': True}, lgb.Dataset(xa, ya), num_boost_round=self.pasos)
+        base = {'objective': 'l1', 'learning_rate': self.aprendizaje, 'num_leaves': self.hojas, 'seed': semilla,
+                'feature_fraction': .9, 'bagging_fraction': .8, 'bagging_freq': 1, 'verbosity': -1, 'deterministic': True}
+        if self.gpu:
+            try:
+                self.modelo = lgb.train({**base, 'device_type': 'gpu'}, lgb.Dataset(xa, ya), num_boost_round=self.pasos)
+                self.dispositivo = 'gpu'
+                return
+            except lgb.basic.LightGBMError as exc:     # sin OpenCL o sin el aprendiz de GPU en esta rueda
+                self.motivo_cpu = f'{exc}'[:300]
+                print(f'lightgbm: sin GPU ({self.motivo_cpu}); entrena en la CPU', flush=True)
+        self.modelo = lgb.train({**base, 'force_col_wise': True}, lgb.Dataset(xa, ya), num_boost_round=self.pasos)
 
     def predecir_todos(self, objetivos, hasta, horizonte, exogenas):
         futuro = _malla(hasta, hasta + np.timedelta64(horizonte * 15, 'm'))
@@ -2040,8 +2052,10 @@ class ModeloLGBM:
 
 def fabrica_modelo(nombre: str, **ajustes):
     """El candidato por su nombre; PyTorch y LightGBM se cargan aquí, al pedirlo."""
+    # 089:RF-130: la GPU de LightGBM solo va a LightGBM: a una red, una clave que no conoce le daría error.
+    gpu_lgbm = bool(ajustes.pop('lightgbm_gpu', False)) if 'lightgbm_gpu' in ajustes else False
     if nombre == 'lightgbm':
-        return ModeloLGBM(nombre, **ajustes)
+        return ModeloLGBM(nombre, gpu=gpu_lgbm, **ajustes)
     if nombre == 'gru':
         return ModeloGRU(nombre, **ajustes)
     if nombre in REDES:

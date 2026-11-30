@@ -9324,6 +9324,10 @@ def _retirar_obras(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     retiradas = set(informe.get('retiradas') or ())
     ws.obras_aplicadas = [o for o in ws.obras_aplicadas
                           if not (o.get('project') == project.strip() and o.get('variacion') in retiradas)]
+    # 042:RF-116: lo retirado se guarda en el acto. LL202 (2026-11-30): «rehacer obras» retiró Obra_terna_LL202 de
+    # DIgSILENT y la escalera no puso otra, pero el espacio la siguió nombrando aplicada: el registro quedaba en memoria
+    # y otro paso del trabajo guardaba el espacio que había leído antes.
+    ws.save()
     ctx.log(f"Obras retiradas para rehacerlas: {', '.join(sorted(retiradas)) or 'ninguna'} (042:RF-60).")
     if informe.get('operacion_restituida'):
         ctx.log('Lo que abrieron, cerraron o activaron en el flujo, como estaba: '

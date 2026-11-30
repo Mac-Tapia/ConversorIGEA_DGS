@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+from pathlib import Path
 
 import pytest
 
@@ -274,7 +275,9 @@ def test_la_seccion_sube_de_una_en_una(semilla):
     vs, _ = eo.variantes('F1', kv, troncal, carga, tipos, P, banco_kvar=None)
     secciones = [v for v in vs if v.escalones == ('seccion',)]
     nombres = [v.obras[0]['tipo']['nombre'] for v in secciones]
-    aptos = [t['nombre'] for t in eo.conductores_aptos(tipos, kv, max(float(t['corriente_a']) for t in troncal))]
+    # 042:RF-117: los aptos llevan la corriente con el margen de seguridad de las obras.
+    aptos = [t['nombre'] for t in eo.conductores_aptos(tipos, kv, max(float(t['corriente_a']) for t in troncal),
+                                                         P.factor_seguridad_obras)]
     assert nombres == aptos and len(nombres) == len(set(nombres)), semilla
     evaluadas = [{'nombre': v.nombre, 'maxima': True, 'fraccion': 1.0, 'escalones': v.escalones,
                   'costo': {'costo_anual': 100.0 * (i + 1)}, 'motivos': []} for i, v in enumerate(secciones)]
@@ -923,7 +926,8 @@ def test_el_refuerzo_de_un_tramo_aereo_es_primero_la_seccion():
     assert solo.nombre.startswith('refuerzo de 3 tramos sobrecargados')
     secciones = [o for o in solo.obras if o['clase'] == 'seccion']
     # 200 A × 1,362 = 272 A: el menor que lo deja bajo el 100 % es el de 300 A, no el de 450 ni el de 700.
-    assert [(o['tipo']['nombre'], o['tramos']) for o in secciones] == [(tipos[1]['nombre'], ['A1'])]
+    # 042:RF-117: A1 lleva 272 A (136,2 % de 200 A); con el 20 % de margen pide 327 A: AAAC_450, no AAAC_300.
+    assert [(o['tipo']['nombre'], o['tramos']) for o in secciones] == [(tipos[2]['nombre'], ['A1'])]
     ternas = [t for o in solo.obras if o['clase'] == 'terna' for t in o['tramos']]
     assert 'A1' not in ternas and 'C1' in ternas and 'X1' in ternas
     assert abs(solo.cantidades['seccion'] - largo / 1000) < 1e-9 and 'seccion' in solo.escalones
@@ -1126,3 +1130,37 @@ def test_098_rf50_corto_plazo_se_aplica_y_largo_plazo_es_integral():
     assert largo['nombre'] is None and 'ninguna obra integral' in largo['aviso']
     aguanta = dict(corto, horizonte=hz)
     assert 'no hace falta un proyecto integral' in eo.largo_plazo([aguanta, expreso], aguanta)['aviso']
+
+
+def test_042_rf117_las_obras_de_linea_llevan_un_20_por_ciento_de_margen():
+    """042:RF-117 — usuario (2026-11-30): «cambio de sección, nueva terna, nuevo alimentador deben tener un margen de
+    seguridad de 20 %». El conductor de una obra lleva 1,2 veces su corriente; el cumplimiento sigue al 100 %, y el perfil
+    puede dar otro margen con ``escalera.factor_seguridad_obras``."""
+    assert getattr(eo, 'FACTOR_SEGURIDAD_OBRAS', None) == 1.2, 'las obras no tienen margen de seguridad'
+    assert abs(P.limite_obras_pct - P.cargabilidad_max_pct / 1.2) < 1e-9
+    tipos = _tipos(22.9)
+    # 270 A: sin margen basta AAAC_300 (300 A); con el 20 % hacen falta 324 A, AAAC_450.
+    assert eo.conductores_aptos(tipos, 22.9, 270.0)[0]['nombre'] == 'AAAC_300'
+    assert eo.conductores_aptos(tipos, 22.9, 270.0, 1.2)[0]['nombre'] == 'AAAC_450'
+    tramo = {'nombre': 'A1', 'carga_pct': 135.0, 'inom_a': 200.0, 'cable': False}
+    assert eo._seccion_que_basta(tramo, tipos, P.limite_obras_pct)['nombre'] == 'AAAC_450'
+
+
+def test_042_rf118_los_puntos_mas_criticos_con_su_caida_y_sin_la_obra():
+    """042:RF-118 — usuario (2026-11-30, LL202): las obras «tienen que ver las caídas de tensión en los puntos más
+    críticos»: cada alternativa y el «ya cumple» informan las barras de media con la tensión más baja, con su caída en
+    % y su tensión sin la obra, de la peor a la mejor."""
+    assert hasattr(eo, 'puntos_criticos'), 'no se informan los puntos críticos'
+    con = {'B1': 0.97, 'B2': 0.952, 'B3': None, 'B4': 0.991, 'B5': 0.948}
+    sin = {'B1': 0.95, 'B2': 0.93, 'B5': 0.91}
+    pc = eo.puntos_criticos(con, sin, n=3)
+    assert [p['barra'] for p in pc] == ['B5', 'B2', 'B1']
+    assert pc[0] == {'barra': 'B5', 'u_pu': 0.948, 'caida_pct': 5.2, 'u_sin_obra_pu': 0.91}
+    assert eo.puntos_criticos(con)[0]['u_sin_obra_pu'] is None and len(eo.puntos_criticos(con)) == 4
+    fuente = Path(cargar_obras_pf()).read_text(encoding='utf-8')
+    assert "fila['puntos_criticos'] = _puntos_criticos(u, (sin_max or {}).get('u'))" in fuente
+    assert "'puntos_criticos': _puntos_criticos(con_actual.get('u'), (sin_max or {}).get('u'))" in fuente
+
+
+def cargar_obras_pf():
+    return Path(__file__).resolve().parents[1] / 'tools' / 'obras_pf.py'

@@ -86,6 +86,7 @@ from convertersmartgrid.dominio.perfil_empresa import datos_perfil
 from convertersmartgrid.adaptadores.pf_arnes import proyecto_de as _proyecto_de
 from convertersmartgrid.aplicacion import sitio_set
 from convertersmartgrid.aplicacion.vias import ruta_por_vias
+from convertersmartgrid.aplicacion.escalera_optima import puntos_criticos as _puntos_criticos
 from convertersmartgrid.dominio.native_action import native_action_block_report
 from convertersmartgrid.aplicacion.obras_pf import (
     ATRIBUTOS_TIPO, BANDA_TENSION_PU, ESTADO_SERVICIO, SOLO_CON_PROYECTO, Obra, ObrasError, RedAlimentador, Tipo,
@@ -4830,7 +4831,9 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 return informe, 2
             if fraccion >= p.cumplimiento:
                 informe['ya_cumple'] = {'fraccion': fraccion, 'perdidas_kw': con_actual['perdidas_kw'],
-                                        'bajo_limite': bajas(con_actual)}              # 086:RF-48
+                                        'bajo_limite': bajas(con_actual),              # 086:RF-48
+                                        # 042:RF-118: también sin obras, dónde cae más la tensión.
+                                        'puntos_criticos': _puntos_criticos(con_actual.get('u'), (sin_max or {}).get('u'))}
                 if puntos_valle:                                                       # 073:RF-26
                     informe['ya_cumple'].update(medir_valle())
                 print(f'  «Con proyecto» ya cumple: sorteos {100 * fraccion:.0f} %', flush=True)
@@ -4929,6 +4932,8 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 u = con_max.get('u') or {}
                 fila['u_cargas'] = {b: u.get(b) for b in barras}
                 fila['u_min_mt'] = min(u.values()) if u else None
+                # 042:RF-118: los puntos más críticos, con su caída y cómo estaban sin la obra.
+                fila['puntos_criticos'] = _puntos_criticos(u, (sin_max or {}).get('u'))
                 fila['bajo_limite'] = bajas(con_max)                                   # 086:RF-48
                 cargas_max = [float(c) for c in (con_max.get('carga') or {}).values() if c is not None]
                 fila['carga_max_pct'] = max(cargas_max) if cargas_max else None      # 087:RF-22

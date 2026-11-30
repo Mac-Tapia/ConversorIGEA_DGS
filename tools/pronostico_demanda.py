@@ -39,7 +39,8 @@ def _modelos(args, dataset, pd_):
 
     nombres = [x.strip() for x in args.modelos.split(',') if x.strip()]
     objetivos = [o for o in dataset.objetivos if o.clase == args.clase and o.magnitud == args.magnitud and o.curva]
-    ajustes = {k: v for k, v in (('pasos', args.pasos), ('lote', args.lote), ('contexto_dias', args.contexto_dias)) if v}
+    ajustes = {k: v for k, v in (('pasos', args.pasos), ('lote', args.lote), ('contexto_dias', args.contexto_dias),
+                                 ('lightgbm_gpu', args.lightgbm_gpu)) if v}
     pares: dict = {}
     def correr():
         return pd_.backtest_modelos(objetivos, nombres, horizonte_dias=args.horizonte_dias or pd_.HORIZONTE_DIAS, origenes=args.origenes or pd_.ORIGENES_MODELOS,
@@ -74,6 +75,7 @@ def main(argv=None) -> int:
     p.add_argument('--magnitud', choices=('kW', 'kVAR'), default='kW')
     p.add_argument('--pasos', type=int, help='Pasos de entrenamiento de cada modelo')
     p.add_argument('--lote', type=int, help='Tamaño de lote de las redes')
+    p.add_argument('--lightgbm-gpu', action='store_true', help='LightGBM en la GPU por OpenCL; sin ella, en la CPU (089:RF-130)')
     p.add_argument('--contexto-dias', type=int, help='Días de contexto de las redes')
     p.add_argument('--semilla', type=int, default=0)
     p.add_argument('--horizonte-dias', type=int, help='Horizonte del backtest')

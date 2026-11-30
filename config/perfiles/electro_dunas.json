@@ -226,6 +226,7 @@
       "N212003D"
     ],
     "cargabilidad_planeamiento_pct": 80,
+    "factor_seguridad_obras": 1.2,
     "moneda": "USD",
     "_comentario_conductor_terna": "Una terna nueva deja los dos circuitos en 120 mm²: AL 120 en aéreo y N2XSY 120 en cable; el 240 va solo en un circuito (usuario, 2026-11-07, tras PE102: «la nueva terna debe ser en 120 mm², ambas ternas; solo una terna debe ser 240 mm²», 042:RF-98, RF-102).",
     "conductor_terna": {

@@ -81,3 +81,9 @@
       combinado eligió los pesos 0,7, 0,7 y 0,5 y dio WAPE 0,238 a 28 días frente a 0,262 de LightGBM y 0,241 del
       perfil semanal; no pasa la puerta (pide 0,236 y su máxima, 0,269, es peor que la del perfil, 0,261). La
       competición con las cinco redes va con la T7, en Colab.
+- [x] T23. LightGBM en la GPU, de vuelta a la CPU sin ella. (RF-130)
+      Hecho cuando: `pytest -q tests/test_exogenas_compartidas.py -k rf130` en verde con su rojo por aserción en la base,
+      y un ensayo real en el equipo mide el tiempo de un origen en la GPU frente a la CPU con el mismo resultado.
+      Hecho el 2026-11-30: rojo por aserción sobre 0ee6a491 (D:/csg/PM_IMPL/obras_rojo/rojo.log); cabecera en kW, dos
+      orígenes, semilla 11 (D:/csg/PM_IMPL/lgbm_gpu/): CPU 43 s, CPU con dos hilos 44 s y GPU 113 s por origen, WAPE
+      0,1042 en los tres. La GPU no compensa con estas ~25 columnas: queda como opción.

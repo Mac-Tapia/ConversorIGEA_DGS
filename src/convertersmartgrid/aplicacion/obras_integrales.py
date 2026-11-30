@@ -71,8 +71,8 @@ def vecinos_con_margen(vecinos: Sequence[Mapping[str, Any]], p: Parametros, n: i
     return sorted(buenos, key=lambda v: (float(v['distancia_m']), str(v['alimentador'])))[:max(0, n)]
 
 
-def _tipo_del_enlace(tipos, kv: float, corriente_a: float | None) -> dict[str, Any] | None:
-    aptos = conductores_aptos(tipos, kv, corriente_a)
+def _tipo_del_enlace(tipos, kv: float, corriente_a: float | None, factor: float = 1.0) -> dict[str, Any] | None:
+    aptos = conductores_aptos(tipos, kv, corriente_a, factor)                    # 042:RF-117: con su margen
     if not aptos:
         return None
     t = aptos[0]
@@ -196,7 +196,7 @@ def variantes(alimentador: str, kv: float, camino: Sequence[Mapping[str, Any]], 
             continue
         for v in utiles:
             kv_v = float(v.get('kv') or kv)
-            tipo = _tipo_del_enlace(tipos, kv_v, corriente.get(nodo))
+            tipo = _tipo_del_enlace(tipos, kv_v, corriente.get(nodo), p.factor_seguridad_obras)
             if tipo is None:
                 avisos.append(f"{alimentador}: ningún conductor de {kv_v:g} kV para el enlace con {v['alimentador']} "
                               f'.')

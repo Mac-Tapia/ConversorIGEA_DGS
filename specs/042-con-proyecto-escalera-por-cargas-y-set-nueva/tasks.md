@@ -205,3 +205,13 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T73 CAMINO-HASTA-LA-RED-EXISTENTE (27-11). Sin la línea de enlace de la carga nueva. (RF-115)
       Hecho cuando: `tests/test_informe_factibilidad_un_paso.py` (042:RF-115) en verde con su rojo por aserción. Hecho el
       2026-11-27 (evidencia en el commit que lo integra).
+- [x] T74 REGISTRO-AL-RETIRAR (30-11, LL202). Lo retirado para rehacer se guarda en el acto. (RF-116)
+      Hecho cuando: `tests/test_obras_integrales.py -k rf116` en verde con su rojo por aserción en la base, y el espacio
+      del operador sin la obra retirada. Hecho el 2026-11-30: el registro de LL202 corregido con la API del espacio
+      (copia previa en D:/csg/PM_IMPL/LL202_rehacer/workspace_antes_registro.json); DIgSILENT no tiene ninguna `Obra_*`.
+- [x] T75 MARGEN-DE-LAS-OBRAS (30-11). Las obras de línea con un 20 % de margen. (RF-117)
+      Hecho cuando: `tests/test_escalera_optima.py -k rf117` en verde con su rojo por aserción en la base, y las pruebas
+      de la escalera y de las obras integrales en verde con el margen. Hecho el 2026-11-30 (179 en verde).
+- [ ] T76 [DIgSILENT] PUNTOS-CRITICOS (30-11). La caída en los puntos más críticos de cada alternativa. (RF-118)
+      Hecho cuando: `tests/test_escalera_optima.py -k rf118` en verde con su rojo por aserción en la base, y una
+      corrida real de «Con proyecto» por la web trae `puntos_criticos` en sus alternativas y en «ya cumple».

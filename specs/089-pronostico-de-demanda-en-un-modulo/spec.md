@@ -231,6 +231,12 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
   cabecera en kVAR, el conjunto de las redes ganaba al perfil semanal a un día (WAPE 0,145 frente a 0,213) y perdía a 28
   (0,256 frente a 0,241), y ningún modelo pasaba la puerta. Es la combinación de pronósticos de Bates y Granger (1969),
   y las combinaciones estuvieron entre los mejores métodos de la competición M4 (Makridakis et al., 2020).
+- RF-130: DONDE se pida `--lightgbm-gpu`, LightGBM entrenará en la GPU por OpenCL con
+  los mismos parámetros y, SI la GPU no está disponible, ENTONCES entrenará en la CPU y lo dirá en el registro; la opción
+  no llegará a las redes. El 2026-11-30 LightGBM tardaba 500 s por origen con los clientes en los 12 núcleos de Colab
+  mientras la A100 esperaba; la rueda de Linux de LightGBM 4.6 trae el aprendiz de GPU por OpenCL. Medido el mismo día
+  en el equipo, en la GPU aprende un origen en 113 s frente a 43 s en la CPU, con el mismo WAPE: es una opción y la GPU
+  grande de Colab no la pide.
 
 ## Fuera de alcance
 

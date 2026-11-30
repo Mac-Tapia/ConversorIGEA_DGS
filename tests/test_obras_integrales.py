@@ -501,3 +501,26 @@ def test_una_zona_pequena_sola_va_al_alimentador_nuevo(monkeypatch):
     assert vistos['expreso'] is True and r['set_nueva']['solucion'] == 'expreso'
     guion = cargar_herramienta('sistema_web.py', 'sistema_rf54', tools_en_path=True)
     assert "'directo_set_nueva': True} if obra_integral" in inspect.getsource(guion.con_proyecto)
+
+
+def test_042_rf116_lo_retirado_para_rehacer_se_guarda_en_el_acto(monkeypatch):
+    """042:RF-116 — LL202 (2026-11-30): «rehacer obras» retiró Obra_terna_LL202 de DIgSILENT y la escalera no puso
+    otra, pero el espacio la siguió nombrando aplicada. Lo retirado sale del registro y el espacio se guarda en el acto."""
+    guardados = []
+
+    class Espacio:
+        obras_aplicadas = [{'project': 'P', 'variacion': 'Obra_terna_F1', 'origen': services.ORIGEN_ESCALERA,
+                            'obra': {'alimentador': 'F1'}},
+                           {'project': 'P', 'variacion': 'Obra_mia_F1', 'origen': services.ORIGEN_OPERADOR,
+                            'obra': {'alimentador': 'F1'}}]
+
+        def save(self):
+            guardados.append([o['variacion'] for o in self.obras_aplicadas])
+
+    ws = Espacio()
+    monkeypatch.setattr(services, 'carpeta_de', lambda *a, **k: 'C')
+    monkeypatch.setattr(services, 'native_action_context', lambda *a, **k: {})
+    monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, {'retiradas': ['Obra_terna_F1']}, None))
+    services._retirar_obras(ws, _Ctx(), 'P', ['F1'], 2026, variaciones=['Obra_terna_F1'])
+    assert [o['variacion'] for o in ws.obras_aplicadas] == ['Obra_mia_F1']
+    assert guardados and guardados[-1] == ['Obra_mia_F1'], 'lo retirado no se guarda: el registro vuelve a nombrarla'

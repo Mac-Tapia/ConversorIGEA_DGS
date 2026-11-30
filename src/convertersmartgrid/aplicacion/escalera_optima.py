@@ -121,6 +121,10 @@ class EscaleraError(ValueError):
     """Falta un dato del perfil o del libro CAPEX: se dice cuál y no se supone (RF-57)."""
 
 
+#: 042:RF-117: margen de seguridad de las obras de línea, si el perfil no da ``escalera.factor_seguridad_obras``.
+FACTOR_SEGURIDAD_OBRAS = 1.2
+
+
 @dataclass(frozen=True)
 class Parametros:
     cumplimiento: float
@@ -161,6 +165,15 @@ class Parametros:
     migrar_a_kv: float | None = None
     #: 042:RF-70, RF-71: margen del elevador y del regulador por el crecimiento que la corriente medida no cuenta.
     factor_sin_tasa: float = 1.0
+    #: 042:RF-117: el conductor de una obra (sección nueva, terna, enlace del alimentador nuevo) lleva esta vez la
+    #: corriente que le toca. Usuario (2026-11-30): «cambio de sección, nueva terna, nuevo alimentador deben tener un
+    #: margen de seguridad de 20 %»; el cumplimiento de la red se sigue midiendo con ``cargabilidad_max_pct``.
+    factor_seguridad_obras: float = FACTOR_SEGURIDAD_OBRAS
+
+    @property
+    def limite_obras_pct(self) -> float:
+        """042:RF-117: la cargabilidad con que se dimensiona una obra de línea: la máxima entre el margen."""
+        return self.cargabilidad_max_pct / max(self.factor_seguridad_obras, 1.0)
     #: 042:RF-73, RF-91: los años a que una alternativa es definitiva: la vida útil.
     horizonte_anios: int = 30
     #: 042:RF-86: el crecimiento con que se proyecta ese horizonte.
@@ -283,6 +296,7 @@ def parametros(perfil: Mapping[str, Any], tipo_cambio: float | None = None) -> P
         migrar_desde_kv=migrar_desde, migrar_a_kv=migrar_a,
         factor_sin_tasa=margen_sin_tasa((perfil.get('planificacion') or {}).get('factor_seguridad_set_sin_tasa'),
                                         (perfil.get('planificacion') or {}).get('factor_seguridad_set')),
+        factor_seguridad_obras=float(esc.get('factor_seguridad_obras') or FACTOR_SEGURIDAD_OBRAS),   # 042:RF-117
         horizonte_anios=int(plan['vida_util_anios']),
         tasa_largo_plazo=float((perfil.get('planificacion') or {}).get('crecimiento_demanda_anual') or TASA_CRECIMIENTO_DE_REFERENCIA),
         periodo_corto_plazo=periodo_de_corto_plazo(perfil),
@@ -724,10 +738,10 @@ OPCIONES_POR_CAMINO = 2
 MAX_CAMINOS = 3
 
 
-def _opciones_de_camino(kv, tramos, tipos) -> list[tuple[str, Any]]:
+def _opciones_de_camino(kv, tramos, tipos, factor: float = 1.0) -> list[tuple[str, Any]]:
     """Por camino: la terna y las secciones mayores que llevan su corriente (la de 50 mm² no arregla una caída)."""
     corrientes = [float(t['corriente_a']) for t in tramos if t.get('corriente_a') is not None]
-    aptos = conductores_aptos(tipos, kv, max(corrientes) if corrientes else None)
+    aptos = conductores_aptos(tipos, kv, max(corrientes) if corrientes else None, factor)
     return [('terna', None)] + [('seccion', t) for t in aptos[-OPCIONES_POR_CAMINO:]]
 
 
@@ -745,7 +759,7 @@ def _por_varios_caminos(alim, kv, caminos, tipos, p: Parametros, de_terna, aviso
         avisos.append(f'{alim}: {len(caminos)} caminos con cargas; las obras de varios caminos juntan los {MAX_CAMINOS} más '
                       'largos.')
     out = []
-    for eleccion in itertools.product(*(_opciones_de_camino(kv, c, tipos) for c in usados)):
+    for eleccion in itertools.product(*(_opciones_de_camino(kv, c, tipos, p.factor_seguridad_obras) for c in usados)):
         por_tramo: dict[str, tuple[float, str, Any, Mapping[str, Any]]] = {}
         for (clase, tipo), tramos in zip(eleccion, usados, strict=True):
             for t in tramos:
@@ -791,7 +805,7 @@ def secciones_aptas(tipos, kv: float, corriente_a: float | None, p: Parametros) 
     <código> (2026-11-07): el escalón de sección llega hasta 240 mm² en una distribuidora real porque es el mayor de su lista;
     la búsqueda del oráculo (087) tomaba todos los de la tensión y podía proponer uno que la empresa no instala.
     """
-    return conductores_aptos(normalizados(tipos, p.secciones), kv, corriente_a)
+    return conductores_aptos(normalizados(tipos, p.secciones), kv, corriente_a, p.factor_seguridad_obras)
 
 
 def doble_con_seccion(v: Variante) -> bool:
@@ -816,8 +830,26 @@ def normalizados(tipos, secciones: Sequence[str]) -> list[Mapping[str, Any]]:
     return list(por_codigo.values())
 
 
-def conductores_aptos(tipos, kv, corriente_a) -> list[Mapping[str, Any]]:
-    """Aéreos de la tensión del alimentador (±10 %) que llevan la corriente, de menor a mayor."""
+#: 042:RF-118: cuántos puntos críticos (las barras de media con la tensión más baja) se informan por alternativa.
+PUNTOS_CRITICOS = 5
+
+
+def puntos_criticos(con_obra: Mapping[str, float | None], sin_obra: Mapping[str, float | None] | None = None,
+                    n: int = PUNTOS_CRITICOS) -> list[dict[str, Any]]:
+    """042:RF-118: las ``n`` barras de media con la tensión más baja, con su caída y su tensión sin la obra.
+
+    Usuario (2026-11-30, LL202): las obras «tienen que ver las caídas de tensión en los puntos más críticos»; la
+    escalera guardaba solo la mínima de media. La caída es ``(1 − u)·100`` % de la nominal."""
+    validas = sorted(((str(b), float(u)) for b, u in (con_obra or {}).items() if u is not None), key=lambda x: (x[1], x[0]))
+    sin = sin_obra or {}
+    return [{'barra': b, 'u_pu': round(u, 4), 'caida_pct': round((1.0 - u) * 100.0, 2),
+             'u_sin_obra_pu': None if sin.get(b) is None else round(float(sin[b]), 4)} for b, u in validas[:max(0, n)]]
+
+
+def conductores_aptos(tipos, kv, corriente_a, factor: float = 1.0) -> list[Mapping[str, Any]]:
+    """Aéreos de la tensión del alimentador (±10 %) que llevan ``factor`` veces la corriente, de menor a mayor
+    (042:RF-117: ``factor`` es el margen de seguridad de las obras)."""
+    corriente_a = None if corriente_a is None else float(corriente_a) * max(float(factor), 1.0)
     out = []
     for t in tipos:
         d = t.get('datos') or {}
@@ -831,7 +863,7 @@ def conductores_aptos(tipos, kv, corriente_a) -> list[Mapping[str, Any]]:
     return sorted(out, key=lambda t: (t['datos']['sline'], t['nombre']))
 
 
-def _escalon_seccion(alim, kv, troncal, cargas, tipos, avisos) -> list[Variante]:
+def _escalon_seccion(alim, kv, troncal, cargas, tipos, avisos, factor: float = 1.0) -> list[Variante]:
     out = []
     for tramos in _caminos(troncal, cargas):                               # 063:RF-32
         # 063:RF-30: cada conductor cambia solo los tramos más delgados que él, y tiene que llevar
@@ -839,7 +871,7 @@ def _escalon_seccion(alim, kv, troncal, cargas, tipos, avisos) -> list[Variante]
         # del tramo más cargado del camino (que ya es de mayor sección).
         delgados = [t for t in tramos if t.get('inom_a') is not None]
         corrientes = [float(t['corriente_a']) for t in tramos if t.get('corriente_a') is not None]
-        aptos = conductores_aptos(tipos, kv, None if delgados else (max(corrientes) if corrientes else None))
+        aptos = conductores_aptos(tipos, kv, None if delgados else (max(corrientes) if corrientes else None), factor)
         if not aptos:
             avisos.append(f"{alim}: ningún conductor aéreo de {kv:g} kV lleva la corriente hasta "
                           f"{tramos[-1]['nombre']}; no hay escalón de sección allí.")
@@ -913,7 +945,7 @@ def _con_refuerzo(v: Variante, alim: str, sobrecargados, capacidades, p: Paramet
     con_terna = []
     for t in sobrecargados:
         tocado = any(t['nombre'] in o.get('tramos', ()) for o in v.obras if o.get('clase') in ('seccion', 'terna'))
-        tipo = None if tocado else _seccion_que_basta(t, aptos, p.cargabilidad_max_pct)
+        tipo = None if tocado else _seccion_que_basta(t, aptos, p.limite_obras_pct)       # 042:RF-117
         if tipo is None:
             con_terna.append(t)
         else:
@@ -925,7 +957,7 @@ def _con_refuerzo(v: Variante, alim: str, sobrecargados, capacidades, p: Paramet
         obras.append({'clase': 'seccion', 'alimentador': alim, 'casos': [CON_PROYECTO],
                       'tramos': [t['nombre'] for t in tramos], 'tipo': ref, 'nodos': _nodos(tramos)})
         km_seccion += _km(tramos)
-    faltan = [(t, _ternas_que_faltan(t, v, capacidades, p.cargabilidad_max_pct, de_terna)) for t in con_terna]
+    faltan = [(t, _ternas_que_faltan(t, v, capacidades, p.limite_obras_pct, de_terna)) for t in con_terna]   # RF-117
     km, km_por_tipo = 0.0, km_seccion
     # 042:RF-98: el conductor cambia una vez: en la primera terna del tramo, la de la variante si ya la tenía.
     con_tipo_nuevo = {t for o in v.obras if o.get('clase') == 'terna' for t in o.get('tramos') or ()}
@@ -1042,7 +1074,8 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
         'regulador': (_escalon_regulador(alimentador, kv, troncal, fuera_desde, p, avisos, caminos)
                       if p.con_regulador and extremo else []),
         'terna': _escalon_terna(alimentador, troncal, cargas, p, de_terna, avisos),
-        'seccion': _escalon_seccion(alimentador, kv, troncal, cargas, normalizados(tipos, p.secciones), avisos),
+        'seccion': _escalon_seccion(alimentador, kv, troncal, cargas, normalizados(tipos, p.secciones), avisos,
+                                    p.factor_seguridad_obras),
     }
     solas = [v for e in ORDEN for v in por_escalon[e]]
     if modulos_valle is not None and evidencia and barras and banco_kvar:
