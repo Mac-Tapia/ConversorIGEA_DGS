@@ -23,12 +23,11 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 97 |
+| cumplida | 98 |
 | aprobada | 15 |
-| implementada | 1 |
 | retirada | 1 |
 
-114 specs con 4341 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+114 specs con 4343 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 

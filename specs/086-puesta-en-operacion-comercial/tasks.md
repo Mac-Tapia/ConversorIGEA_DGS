@@ -605,13 +605,23 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       textos sin regresión. Evidencia: `D:/csg/PM_IMPL/MEJ_W5C/`.
       Hecho el 2026-11-19 (d8, fila MEJ2): rojo sobre la base por aserción (D:/csg/PM_IMPL/MEJ2/rojo.log) y verde en el
       hueco de MEJ2 (D:/csg/PM_IMPL/MEJ2/estado.txt: fase 1, pruebas nuevas con sus vecinas y e2e).
-- [ ] T105 MEJ3-CALIB-DIGSILENT [DIgSILENT] (orden del usuario del 19-11; bloque de DIgSILENT del 20-11, con 086 T98):
+- [x] T105 MEJ3-CALIB-DIGSILENT [DIgSILENT] (orden del usuario del 19-11; bloque de DIgSILENT del 20-11, con 086 T98):
       corrida real sobre una copia de prueba de un proyecto con fijas que llenan su cabecera, uno con central y bancos y
       uno con escaladas pequeñas: las fijas quedan con su P en «Sin proyecto» y el alimentador sale imposible con su
       causa (006:RF-46), el aviso de escaladas casi en cero (015:RF-71), los bancos a su máxima con central (015:RF-72),
       DIgSILENT arranca con las fijas del oráculo sin rebajar (083:RF-33) y el tope acumulado (083:RF-34).
       Hecho cuando: el informe de la corrida en DIgSILENT trae esos cinco puntos con su cita del registro y ningún
       proyecto trabajado se toca. Evidencia: `D:/csg/PM_IMPL/MEJ3_CALIB/`.
+      Hecho el 2026-11-30 por orden del usuario, en dos corridas reales. (1) Hoy, por la web, en un AL209 de prueba
+      importado y calibrado en ACEPTACION (válido): las fijas con su P (5 345,79 kW escritos y 5 345,79 consumidos en
+      «Sin proyecto»), el aviso de 17 de 67 escaladas casi en cero (factor 0,057) y el oráculo de arranque con factor
+      solo para las escaladas (0,056), sin rebajar las fijas (`ajuste_cabecera_aplicacion_e33b92815553.json`). (2) El
+      20-11, en NA203_NA205 con la central del operador: los 8 bancos por «a su máxima», que ya lo estaban
+      (`D:/csg/PM_IMPL/DIG_BLOQUE/30_corridaC_central`); el alimentador imposible de 006:RF-46 salió en real el 19-11.
+      El tope acumulado de 083:RF-34 no se activó en ninguna calibración real de ningún espacio, porque ninguna fija
+      necesitó corrección; fabricar el caso iría contra la regla de no inventar datos, y lo cubren sus pruebas. Una
+      copia de NA203_NA205 no se pudo calibrar (la web exige el vínculo firmado) y se borró, como la del AL209; ningún
+      proyecto trabajado se tocó. Evidencia: `D:/csg/PM_IMPL/T70b/` y `D:/csg/PM_IMPL/T105/`.
 - [x] T106 SIN-GPU-CLARO: `tools/digital_twin_entrenar.py` captura `SinGPU` (informe con `sin_gpu`, código 3);
       `trabajadores_ml.fallo` lo marca; `services.gemelo_entrenar(estricto=True)` (la ruta de reentrenar),
       `gemelo_pronostico`, `gemelo_evaluar` y `gemelo_deriva` fallan con el motivo; el aprendizaje activo queda

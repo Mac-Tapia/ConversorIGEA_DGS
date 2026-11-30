@@ -41,7 +41,7 @@
   "039": "cumplida",
   "040": "cumplida",
   "041": "cumplida",
-  "042": "implementada",
+  "042": "cumplida",
   "043": "aprobada",
   "044": "cumplida",
   "045": "cumplida",
@@ -115,6 +115,6 @@
   "113": "aprobada",
   "114": "aprobada"
  },
- "huella_readme": "75929424f6731e4d1927331d1400459eea3ba9afa140d48ce053dd1cc82303dd",
+ "huella_readme": "3860eb0bc41a21a0ee50cee9dd21aaa3370c50ef947c59fbf5d5d5c19343a17e",
  "version": 1
 }

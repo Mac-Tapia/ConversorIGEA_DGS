@@ -183,10 +183,17 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       del estilo, marca los símbolos de lo que graban y devuelve los de una obra retirada, con el estilo de
       `obras_graficas` o su valor por defecto; y `tests/test_obras_pf_guion_042.py` lo prueba con rojo por aserción.
       Cerrada el 2026-11-25: rojo por aserción (las funciones vacías) y verde en `tests/test_obras_pf_guion_042.py`.
-- [ ] T70. [DIgSILENT] El estilo de las obras, comparado con el del proyecto de prueba NA203_NA205. (RF-109, RF-110)
+- [x] T70. [DIgSILENT] El estilo de las obras, comparado con el del proyecto de prueba NA203_NA205. (RF-109, RF-110)
       Hecho cuando: tras aplicar obras en un proyecto real, el informe trae `resaltado` sin avisos, cada `Obra_*` tiene
       el color del estilo, el coloreado del diagrama muestra las obras como en NA203_NA205 y, al retirarlas, sus
       símbolos vuelven a su estilo sin obra.
+      Hecho el 2026-11-30 por la web, en un AL209 de prueba importado y calibrado en la carpeta ACEPTACION con el
+      espacio de aceptación de TXT (válido), con las cargas nuevas del libro y el CAPEX: «Con proyecto» aplicó cuatro
+      obras (dos de sección, un regulador y una terna), todas con el color 1 como las 49 de NA203_NA205; el informe
+      trajo `resaltado` sin avisos, con «Modificaciones en variaciones» en las páginas 101 y 102 del esquema; al
+      retirarlas por la web no quedó ninguna `Obra_*`, `resaltado` sin avisos y los 556 símbolos con su color sin
+      obra (el estilo por defecto no da atributos de símbolo). La copia de prueba se borró. Evidencia en
+      D:/csg/PM_IMPL/T70b/.
 - [x] T71 CAPEX-DE-LAS-REFERENCIAS (27-11). El libro CAPEX vigente con la casilla en blanco. (RF-113)
       Hecho cuando: `tests/test_procedencia_capex_web.py` y `frontend/test/obrasEstadoActual.test.mjs` (042:RF-113) en
       verde, y con las referencias reales del espacio del operador se encuentra su libro CAPEX. Hecho el 2026-11-27

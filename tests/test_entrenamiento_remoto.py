@@ -1092,7 +1092,7 @@ def test_113_rf74_una_gpu_grande_entrena_con_sus_ajustes_y_tf32():
     assert '--afinar-lote 128' in aj['gpu_grande']['interprete_ordenes'] and aj['gpu_grande']['pronostico_demanda'] == '--lote 256'
     celdas = [''.join(c['source']) for c in json.loads(CUADERNO.read_text(encoding='utf-8'))['cells']]
     cola = next(c for c in celdas if 'for PAQUETE_EN_CURSO in COLA:' in c)
-    assert "if hasattr(er, 'ajustes_colab'):" in cola and "'ajustes_colab.json'" in cola, 'el cuaderno no lee los ajustes'
+    assert "if hasattr(er, 'ajustes_colab')" in cola and "'ajustes_colab.json'" in cola, 'el cuaderno no lee los ajustes'
     assert "if (vram or 0) >= AJUSTES.get('gpu_grande_gib', 38) else ''" in cola
     assert "os.environ['TORCH_ALLOW_TF32_CUBLAS_OVERRIDE'] = '1'" in cola
 
@@ -1175,3 +1175,74 @@ def test_113_rf80_una_celda_por_grupo_de_familias_y_una_para_lo_demas():
     assert por_grupo[-1].strip().endswith('entrenar_grupo()'), 'la celda de lo demás no va la última'
     i = celdas.index(cola)
     assert celdas[i + 1:i + 1 + len(por_grupo)] == por_grupo, 'las celdas de los grupos no siguen a la de la cola'
+
+
+def test_113_rf81_las_unidades_a_la_vez_se_reparten_los_nucleos_de_la_cpu(tmp_path):
+    """113:RF-81 — el 2026-11-30 nueve unidades del pronóstico, cada una con todos los núcleos de Colab, dejaron N-HiTS
+    en 2645 s por origen frente a 107 s con tres en la misma A100: a la vez van las que dejan a cada una sus núcleos
+    mínimos, cada orden lleva su parte de la CPU, y un ajuste que la revisión del paquete aún no trae lo da Drive."""
+    import ast
+    assert (er.ajustes_colab().get('hilos_por_unidad') or 0) == getattr(er, 'HILOS_POR_UNIDAD', -1) >= 1, \
+        'los ajustes no dicen los núcleos mínimos de cada unidad'
+    _, cola = _cola_del_cuaderno()
+    assert 'nucleos // minimo))' in cola and "minimo = max(1, int(AJUSTES.get('hilos_por_unidad') or 1))" in cola
+    assert "HILOS['por_unidad'] = max(1, nucleos // a_la_vez)" in cola
+    assert "turno.update({v: str(HILOS['por_unidad']) for v in VARIABLES_DE_HILOS})" in cola
+    assert "'OMP_NUM_THREADS'" in cola
+    # El paquete de una revisión anterior trae ajustes_colab sin hilos_por_unidad: lo completa el fichero de Drive, y
+    # lo que el código sí trae no lo pisa Drive.
+    funcion = next(n for n in ast.parse(cola).body if isinstance(n, ast.FunctionDef) and n.name == 'ajustes_de')
+    espacio = {'BASE': tmp_path, 'json': json, 'AJUSTES': {}}
+    exec(compile(ast.Module(body=[funcion], type_ignores=[]), 'cuaderno', 'exec'), espacio)
+    (tmp_path / 'ajustes_colab.json').write_text(json.dumps({'paralelo_max': 3, 'hilos_por_unidad': 2}), encoding='utf-8')
+
+    class Anterior:
+        @staticmethod
+        def ajustes_colab():
+            return {'paralelo_max': 9}
+    assert espacio['ajustes_de'](Anterior) == {'paralelo_max': 9, 'hilos_por_unidad': 2}
+    assert espacio['ajustes_de'](object()) == {'paralelo_max': 3, 'hilos_por_unidad': 2}
+
+
+def test_113_rf82_interrumpir_la_celda_cancela_las_pendientes_y_cierra_las_ordenes(tmp_path, monkeypatch):
+    """113:RF-82 — el 2026-11-30 se interrumpió la celda del pronóstico y los hilos de la cola siguieron lanzando las
+    unidades pendientes junto a la corrida relanzada (la A100 quedó con 0,6 GB libres): interrumpir cancela las
+    pendientes y cierra las órdenes en marcha. Seis unidades de 4 s, dos a la vez, interrumpidas al segundo y medio."""
+    import _thread
+    import threading
+    import sys
+    import time
+    import types
+    pytest.importorskip('torch')
+    _, cola = _cola_del_cuaderno()
+    base = tmp_path / 'drive'
+    (base / 'candidatos').mkdir(parents=True)
+    paquete = base / 'paquetes' / 'ficticio_x'
+    (paquete / 'datos').mkdir(parents=True)
+    (paquete / 'manifiesto.json').write_text(json.dumps({'revision': 'a' * 40, 'familia': 'ficticia', 'ficheros': [],
+                                                         'huella': 'h'}), encoding='utf-8')
+    (base / 'ajustes_colab.json').write_text(json.dumps({'grupos': {'ficticia': 'pronostico'}, 'paralelo_max': 2,
+                                                         'hilos_por_unidad': 1, 'gpu_grande_gib': 38, 'gpu_grande': {},
+                                                         'epocas_maximas': {}}), encoding='utf-8')
+    orden = '-c "import time,sys;print(\'empieza\',flush=True);time.sleep(4);print(\'fin\',flush=True)"'
+    falso = types.SimpleNamespace(
+        FAMILIAS={'ficticia': {'variantes': {'a': '--v a', 'b': '--v b'}}}, verificar_paquete=lambda c: None,
+        perfil_colab=lambda g, v: {'gpu': 'GPU', 'vram_gib': 95, 'nota': 'GPU grande', 'epocas': 3,
+                                   'semillas': [11, 12, 13]},
+        orden_de_entrenamiento=lambda fam, datos, salida, semilla, epocas: f'{orden} --salida {Path(salida).as_posix()}',
+        manifiesto_candidato=lambda **k: {'artefactos': []})
+    espacio = {'BASE': base, 'COLA': ['ficticio_x'], 'EPOCAS': 0, 'SEMILLAS': '', 'EXPERIMENTO': 'x',
+               'REPO': tmp_path, 'codigo_de': lambda m: falso, 'json': json, 'sys': sys, 'Path': Path, 'os': os,
+               'subprocess': __import__('subprocess')}
+    monkeypatch.chdir(tmp_path)
+    fuente = cola.replace('#@title', '#').replace("Path('/content/trabajo')", f"Path({str(tmp_path / 'trabajo')!r})")
+    exec(compile(fuente, 'celda4', 'exec'), espacio)
+    threading.Timer(1.5, _thread.interrupt_main).start()
+    with pytest.raises(KeyboardInterrupt):
+        espacio['entrenar_grupo']('pronostico')
+    time.sleep(6)                                    # lo que siguiera vivo arrancaría y terminaría aquí
+    registros = [p.read_text(encoding='utf-8') for p in (tmp_path / 'trabajo').glob('*.registro.txt')]
+    assert len(registros) == 2, f'tras interrumpir arrancaron {len(registros)} unidades'
+    assert not any('fin' in r for r in registros), 'las órdenes en marcha no se cerraron'
+    assert not list((base / 'candidatos').glob('*/candidato.json'))
+    assert "PARAR.set()" in cola and "proc.kill()" in cola and 'cancel_futures=True' in cola

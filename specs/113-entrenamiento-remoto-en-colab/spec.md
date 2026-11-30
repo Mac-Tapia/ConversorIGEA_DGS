@@ -287,6 +287,14 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
   cada familia en el código, y una última para lo que ninguna tomó; cada celda se podrá relanzar sola y un fallo no la
   detendrá. Orden del usuario del 2026-11-29: el pronóstico en su propia celda, para no volver a entrenar todo si una
   familia falla.
+- RF-81: CUANDO varias unidades entrenen a la vez, EL cuaderno lanzará a la vez solo las que dejen a cada una sus
+  núcleos de CPU mínimos (del código) y repartirá los núcleos de la máquina entre ellas en cada orden
+  (`OMP_NUM_THREADS` y afines); un ajuste que la revisión del paquete aún no traiga lo tomará del fichero de ajustes de
+  Drive. El 2026-11-30 nueve unidades del pronóstico, cada una con todos los núcleos, dejaron N-HiTS en 2645 s por
+  origen frente a 107 s con tres en la misma A100: la corrida no habría terminado en una sesión de Colab.
+- RF-82: CUANDO se interrumpa la celda que entrena, EL cuaderno cancelará las unidades pendientes y cerrará las órdenes
+  en marcha, de modo que ninguna siga entrenando después. El 2026-11-30 se interrumpió la celda del pronóstico y sus
+  hilos siguieron lanzando las unidades pendientes junto a la corrida relanzada: la A100 quedó con 0,6 GB libres.
 
 ## Requisitos no funcionales
 

@@ -168,3 +168,9 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       variantes y tres semillas de 6 s cada una termina el grupo en menos de 15 s. Hecho el 2026-11-29: rojo sobre
       1be9b938 en D:/csg/PM_IMPL/rf76_80_rojo.log; las seis unidades en 6,3 s frente a 36 s en serie, la celda de lo
       demás tomó el otro paquete y el resumen trae nueve filas (D:/csg/PM_IMPL/simular_grupos.log).
+- [ ] T26 NUCLEOS-POR-UNIDAD (30-11). Las unidades a la vez se reparten la CPU de Colab, e interrumpir la celda corta
+      toda la cola. (RF-81, RF-82)
+      Hecho cuando: `test_113_rf81_*` en verde con su rojo por aserción en la base, y la celda del pronóstico
+      relanzada en Colab dice cuántas van a la vez y con cuántos hilos; `test_113_rf82_*` en verde, con su rojo
+      (seis unidades arrancan tras interrumpir) sobre el cuaderno de la RF-81, y el primer origen de N-HiTS en Colab
+      tarda menos de la mitad de los 2645 s de la corrida sin reparto.

@@ -206,6 +206,10 @@ AJUSTES_GPU_GRANDE: dict[str, str] = {
 #: 113:RF-77: unidades que entrenan a la vez en una GPU grande: con las seis variantes del pronóstico y sus tres semillas
 #: hay 18; nueve a la vez caben de sobra en 80 GiB y dejan CPU para LightGBM.
 PARALELO_MAX = 9
+#: 113:RF-81: núcleos de CPU mínimos de cada unidad: a la vez van las que dejan a cada una los suyos, y el cuaderno
+#: reparte los núcleos entre ellas (OMP_NUM_THREADS y afines). El 2026-11-30, nueve unidades con todos los núcleos cada
+#: una dejaron N-HiTS en 2645 s por origen frente a 107 s en la misma A100 con tres.
+HILOS_POR_UNIDAD = 2
 #: 113:RF-80: el grupo de cada familia, una celda del cuaderno por grupo: un fallo de un grupo no obliga a repetir los
 #: demás y una celda se puede relanzar sola (usuario, 2026-11-29). El cuaderno nombra grupos, nunca familias (RF-58).
 GRUPOS: dict[str, str] = {'pronostico_demanda': 'pronostico', 'pinn_gemelo': 'gemelo',
@@ -220,6 +224,7 @@ ARCHIVO_AJUSTES = 'ajustes_colab.json'
 def ajustes_colab() -> dict[str, Any]:
     """113:RF-74, RF-75: los ajustes que el cuaderno aplica a cada familia, sin que el cuaderno nombre ninguna."""
     return {'schema': 'csg-ajustes-colab-v1', 'gpu_grande_gib': GPU_GRANDE_GIB, 'paralelo_max': PARALELO_MAX,
+            'hilos_por_unidad': HILOS_POR_UNIDAD,
             'grupos': dict(GRUPOS),
             'gpu_grande': dict(AJUSTES_GPU_GRANDE), 'epocas_maximas': dict(EPOCAS_MAXIMAS)}
 
