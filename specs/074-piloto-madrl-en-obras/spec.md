@@ -1,4 +1,4 @@
-# Spec 074 — Piloto MADRL en obras: medir antes de aprender
+# Spec 074 — Piloto multiagente en obras (MAPPO-GAT lagrangiano): medir antes de aprender
 
 Estado: aprobada · Fecha: 2026-11-02 · Origen: petición del usuario
 
@@ -83,6 +83,32 @@ puerta que decida si el aprendizaje sigue.
   (amplía RF-11). El 2026-11-30 CA101_CHN102, de dos alimentadores, salía con 44: cada
   seccionador abría uno, las barras entre la fuente y el primero quedaban sin agente, y NSGA-II optimizaba cada trozo
   con otra física (1,048 p.u. en el trozo frente a 0,93 en la red) y no aplicaba nada.
+
+### La escalera entera en un solo proyecto (usuario, 2026-12-01)
+
+El 2026-12-01 las tres semillas entrenadas en Colab con el Sistema Pisco (VNR-GIS) dieron 8 000 con una obra: en esa red
+la escalera ya lo resuelve todo con un banco, y el entorno solo ofrecía bancos y ternas. El usuario: «¿por qué está
+entrenando con una obra? Debería entrenarse con la escalera de obras; ¿de qué sirve que aprenda una sola obra?». Y la
+puerta lo examinaba en CA101_CHN102 y SM218, de otros proyectos y de otra fuente (TXT): «sí dije con Pisco, ¿por qué
+lo has combinado con otro?».
+
+- RF-22: EL SISTEMA nombrará el método aprendido por lo que es, «MAPPO-GAT lagrangiano» (un agente por alimentador
+  con una política GATv2 compartida, crítico central, PPO multiagente y penalidades con multiplicadores de Lagrange),
+  en los informes, los mensajes, la web y el cuaderno; «MADRL» es la familia (cualquier aprendizaje profundo
+  multiagente) y queda solo en los identificadores internos (usuario, 2026-12-01: «ese no es su nombre; MADRL es
+  general, puede ser cualquier multiagente»).
+- RF-23: EL SISTEMA entrenará, separará y examinará con un solo proyecto de una sola fuente: las redes no vistas de la
+  puerta serán alimentadores de ese mismo proyecto, apartados y sellados antes de entrenar, y SI una red de la puerta
+  es de otro proyecto o de otra fuente, ENTONCES EL SISTEMA no aplicará la puerta (amplía RF-13 y RF-20).
+- RF-24: EL SISTEMA ofrecerá a cada alimentador todas las obras de la escalera de la spec 042, en su orden: bancos,
+  cambio de sección por tramos, terna, regulador de tensión y SET nueva, cada una con el costo y el metrado del
+  perfil; la que no los tenga no se ofrecerá (RF-3) y se dirá cuál falta (amplía RF-2).
+- RF-25: EL SISTEMA entrenará con escenarios del mismo proyecto en los que la escalera necesita varias obras
+  distintas: la demanda de cada año del PIDE (specs 030 y 031) y las cargas nuevas del libro (spec 037), y medirá por
+  escenario lo que elige la escalera y su costo, que será la referencia del aprendizaje junto con NSGA-II (amplía RF-5).
+- RF-26: EL SISTEMA ordenará el entrenamiento por escalón: primero los escenarios que resuelven los bancos, después los
+  que piden cambio de sección y al final los que piden terna, regulador o SET nueva; y SI ningún escenario pide un
+  escalón, ENTONCES el informe lo dirá en lugar de darlo por aprendido.
 
 ## Fuera de alcance
 

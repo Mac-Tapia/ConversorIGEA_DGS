@@ -104,6 +104,11 @@ que ser uno solo completo»):
   barras dejaron la red en norma en 3 de 3 semillas, frente a 1 de 3 con los anteriores (2026-11-29).
 - RF-32: SI pasan las evaluaciones de su paciencia sin mejorar, ENTONCES EL SISTEMA parará el entrenamiento y se quedará
   con la mejor; los episodios son un techo. Orden del usuario del 2026-11-29.
+- RF-33: EL nivel de alimentador de la fase 1 tendrá las obras, los escenarios y la separación de la 074 (RF-23 a
+  RF-26): un solo proyecto de una sola fuente, sus alimentadores apartados para la puerta, todas las obras de la escalera
+  de la 042 y los escenarios del PIDE y de las cargas nuevas ordenados por escalón. El 2026-12-01 el paquete de Pisco
+  (VNR-GIS) entrenaba sus alimentadores solo con bancos y ternas, sobre una red que un banco deja en norma (usuario:
+  «debería entrenarse con la escalera de obras»).
 
 ## Requisitos no funcionales
 
