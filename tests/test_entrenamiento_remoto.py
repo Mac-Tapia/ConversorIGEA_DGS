@@ -344,11 +344,16 @@ def test_el_cuaderno_no_lleva_salidas_datos_ni_credenciales():
 
 
 def test_el_cuaderno_tiene_su_enlace_directo_a_colab():
-    """113:RF-17: la primera celda abre el cuaderno en Colab con un clic, desde GitHub."""
+    """113:RF-17: la primera celda abre el cuaderno en Colab con un clic, desde GitHub.
+
+    En Markdown y no en HTML: el 2026-12-01 el usuario no veía el botón en el visor de cuadernos de VS Code, que no
+    dibujaba el enlace HTML con su imagen; el de Markdown se ve en VS Code, GitHub y Colab, y si la imagen no carga
+    queda su texto «Abrir en Colab» como enlace."""
     primera = ''.join(json.loads(CUADERNO.read_text(encoding='utf-8'))['cells'][0]['source'])
-    assert 'href="https://colab.research.google.com/github/' in primera
-    assert '/blob/main/notebooks/ConverterSmartGrid.ipynb"' in primera
-    assert 'colab-badge.svg' in primera
+    assert ('[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)]'
+            '(https://colab.research.google.com/github/') in primera
+    assert '/blob/main/notebooks/ConverterSmartGrid.ipynb)' in primera
+    assert '<a href=' not in primera, 'el botón en HTML no se ve en VS Code'
 
 
 def test_el_cuaderno_clona_la_revision_del_paquete_y_usa_las_ordenes_locales():
