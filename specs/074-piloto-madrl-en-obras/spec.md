@@ -66,6 +66,23 @@ puerta que decida si el aprendizaje sigue.
 - RF-17: CUANDO entrene, EL SISTEMA evaluará la política sin azar cada tanto, se quedará con la mejor (en norma y con
   menos obras) y SI pasan las evaluaciones de su paciencia sin mejorar, ENTONCES parará; las iteraciones son un techo.
   Orden del usuario del 2026-11-29: «si ya convergió no es necesario poner muchos episodios».
+- RF-18: EL SISTEMA medirá en el entorno lo mismo que la escalera de obras (042): la tensión de las barras de media y
+  la carga de los tramos de media (ramas entre barras del mismo nivel); la sobrecarga de un transformador de SED no es
+  una violación del entorno, porque ninguna obra suya la corrige (es de las specs 020 y 101). El 2026-11-30, en las seis
+  redes de la puerta, las sobrecargas sin obra posible eran de transformadores de SED (en la de entrenamiento, cuatro, al
+  644, 630, 101 y 101 %): ni NSGA-II ni la política podían llegar a la norma y las tres semillas daban lo mismo.
+- RF-19: EL SISTEMA ofrecerá a cada alimentador como ternas candidatas primero sus tramos sobrecargados, de más a menos
+  carga, y después los de mayor resistencia. El 2026-11-30 ninguno de los tramos sobrecargados de las cinco redes no
+  vistas estaba entre las candidatas, que eran solo los de mayor resistencia.
+- RF-20: SI el modelo se entrenó con seudónimos (el paquete de Colab, 113:RF-23), ENTONCES la puerta pedirá la red de
+  entrenamiento local y comparará con ella las SED y los acopladores de cada red no vista por su nombre corto, y no
+  aplicará la puerta si comparten alguno (amplía RF-13). El 2026-11-30 AL209 pasó por no vista y comparte SE20731-2 y
+  SE20731-3 con la red de Pisco del entrenamiento: los seudónimos y las rutas de otro proyecto nunca coincidían.
+- RF-21: EL SISTEMA tomará los acopladores como cabeceras de alimentador solo si entre la fuente y ellos no hay carga
+  (las barras de la SET); si la hay, la fuente es la cabecera de su alimentador y los acopladores son sus seccionadores
+  (amplía RF-11). El 2026-11-30 CA101_CHN102, de dos alimentadores, salía con 44: cada
+  seccionador abría uno, las barras entre la fuente y el primero quedaban sin agente, y NSGA-II optimizaba cada trozo
+  con otra física (1,048 p.u. en el trozo frente a 0,93 en la red) y no aplicaba nada.
 
 ## Fuera de alcance
 

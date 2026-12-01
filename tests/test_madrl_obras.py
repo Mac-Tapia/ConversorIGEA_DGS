@@ -316,3 +316,54 @@ def test_la_puerta_no_deja_seguir_sin_superar_al_control(aprendido, referencia, 
     """074:RF-6 — 100 % en norma y costo no peor; barato y fuera de norma no pasa."""
     r = puerta_del_aprendizaje(aprendido, referencia)
     assert r['sigue'] is sigue and palabra in r['motivo']
+
+
+
+def _con_sed(carga_mw: float) -> dict:
+    """Un tramo de media y una SED de 100 kVA con ``carga_mw`` en su barra de baja: la forma de una captura real."""
+    return {'nodos': {'F': {'kv': 10.0, 'fuente': True, 'v_pu': 1.0}, 'M': {'kv': 10.0},
+                      'BT': {'kv': 0.22, 'p_mw': carga_mw, 'q_mvar': carga_mw * 0.3}},
+            'ramas': [{'id': 'L1', 'clase': 'ElmLne', 'desde': 'F', 'hasta': 'M', 'r_ohm': 0.05, 'x_ohm': 0.05,
+                       'inom_ka': 0.3, 'km': 1.0, 'cerrada': True},
+                      {'id': 'TR_SED', 'clase': 'ElmTr2', 'desde': 'M', 'hasta': 'BT', 'r_ohm': 1.0, 'x_ohm': 4.0,
+                       'inom_ka': 0.0058, 'relacion': 10.0 / 0.22, 'u_desde_kv': 10.0, 'u_hasta_kv': 0.22,
+                       'cerrada': True}]}
+
+
+def test_074_rf18_la_sobrecarga_de_una_sed_no_es_violacion_del_entorno():
+    """074:RF-18 — 30-11: en las seis redes de la puerta las sobrecargas sin obra posible eran de transformadores de SED
+    (en la de entrenamiento, 644 y 630 %): ni NSGA-II ni la política podían llegar a la norma."""
+    g = _con_sed(0.4)                       # unos 420 kVA en una SED de 100 kVA
+    m = muestra(g)
+    o = ModeloRadial().predecir(g)
+    assert cargas_de_rama(m, np.asarray(o['v']), np.asarray(o['theta']))['TR_SED'] > 100, 'la SED de la prueba no se sobrecarga'
+    e = evaluar_grafo(g, P)
+    assert e.sobrecarga == 0 and e.en_norma, e
+    # El tramo de media sí cuenta: con su capacidad rebajada, la misma red sale fuera de norma.
+    g['ramas'][0]['inom_ka'] = 0.01
+    assert evaluar_grafo(g, P).sobrecarga > 0
+
+
+def test_074_rf19_las_ternas_empiezan_por_los_tramos_sobrecargados():
+    """074:RF-19 — 30-11: ninguno de los tramos sobrecargados de las cinco redes no vistas era candidato; lo eran solo los
+    de mayor resistencia."""
+    nodos = {'A0': {'kv': 10.0, 'fuente': True, 'v_pu': 1.0}}
+    nodos.update({f'A{i}': {'kv': 10.0, 'p_mw': 0.3, 'q_mvar': 0.1} for i in range(1, 5)})
+    ramas = [{'id': f'L{i}', 'clase': 'ElmLne', 'desde': f'A{i}', 'hasta': f'A{i + 1}', 'cerrada': True, 'km': 1.0,
+              'r_ohm': 0.01 if i == 0 else 0.6, 'x_ohm': 0.01 if i == 0 else 0.3, 'inom_ka': 0.03 if i == 0 else 1.0}
+             for i in range(4)]
+    g = {'nodos': nodos, 'ramas': ramas}
+    uno = ParametrosObras(0.9, 1.05, 100.0, 0.3, 10.0, costo_terna_km=50.0, candidatos=1)
+    ternas = [a.elemento for a in candidatos_de(g, set(nodos), uno) if a.tipo == 'terna']
+    assert ternas == ['L0'], ternas
+
+
+def test_074_rf21_los_seccionadores_tras_un_tramo_no_abren_otro_alimentador():
+    """074:RF-21 — 30-11: CA101_CHN102, de dos alimentadores, salía con 44: cada seccionador abría uno, las barras entre la
+    fuente y el primero quedaban sin agente y NSGA-II optimizaba cada trozo con otra física."""
+    n, r = _linea('A', 5, 0.1)
+    r[2] = {**r[2], 'clase': 'ElmCoup', 'id': 'SECC', 'r_ohm': 0.0, 'x_ohm': 0.0, 'km': None}
+    assert zonas_por_alimentador({'nodos': n, 'ramas': r}) == {'A0': ['A0', 'A1', 'A2', 'A3', 'A4']}
+    # En la barra de la SET, sin tramo antes, el acoplador sí es la cabecera de su alimentador.
+    z = zonas_por_alimentador(_sistema())
+    assert sorted(z) == ['CB0', 'CB1', 'CB2']

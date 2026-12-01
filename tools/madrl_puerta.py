@@ -97,8 +97,11 @@ def aplicar(args) -> int:
             exigir_proyecto_de_prueba(args.espacio or '', args.proyecto)
         grafos = {str(r): json.loads(Path(r).read_text(encoding='utf-8')) for r in args.no_vistos}
         # 074:RF-13: la separación queda sellada en disco antes de cargar la política o medir nada.
+        # 074:RF-20: con un modelo de Colab, la red de entrenamiento local para comprobar la separación.
+        entrenadas = [red_declarada(Path(r).name, json.loads(Path(r).read_text(encoding='utf-8')))
+                      for r in args.entrenada or []]
         separacion = fijar_separacion(args.salida, sellar_separacion(
-            manifiesto, [red_declarada(Path(n).name, g) for n, g in grafos.items()]))
+            manifiesto, [red_declarada(Path(n).name, g) for n, g in grafos.items()], entrenadas))
         print(f"Separación sellada: {len(separacion['no_vistos'])} redes no vistas, sello {separacion['sello'][:12]}")
         politica = cargar_politica(args.modelo, manifiesto, args.dispositivo)
     except (OSError, ValueError, KeyError) as exc:   # justificado: PuertaError es ValueError; todo se dice y sale con 2
@@ -189,6 +192,9 @@ def main(argv=None) -> int:
     a = sub.add_parser('aplicar', help='Sella la separación, mide y decide: pasa o archivar')
     a.add_argument('--modelo', type=Path, required=True, help='Carpeta de madrl_entrenar.py --modelo-salida')
     a.add_argument('--no-vistos', type=Path, nargs='+', required=True, help='JSON de grafos que el modelo no vio')
+    a.add_argument('--entrenada', type=Path, nargs='+',
+                   help='La red de entrenamiento local, sin seudónimos: con un modelo de Colab, para comprobar que las '
+                        'no vistas no comparten SED con ella (074:RF-20)')
     a.add_argument('--dispositivo', choices=('cuda', 'cpu'), required=True, help='cpu: solo para comprobar el montaje')
     a.add_argument('--salida', type=Path, required=True, help='Carpeta del informe; una por separación')
     a.add_argument('--generaciones', type=int, default=30, help='De NSGA-II, la referencia')

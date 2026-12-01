@@ -599,7 +599,7 @@ class EntornoAgente(_BaseParalela):
         """Los huecos de acción de cada agente sobre la red de este episodio; ``None`` es un hueco vacío."""
         p, k = self.p, self.p.obras.candidatos
         evaluado = self.evaluador.predecir(self.grafo)
-        flujo = (muestra(self.grafo), np.asarray(evaluado['v']))
+        flujo = (muestra(self.grafo), np.asarray(evaluado['v']), np.asarray(evaluado['theta']))   # 074:RF-19
         nodos = self.grafo.get('nodos') or {}
         ramas = {str(r.get('id')): r for r in self.grafo.get('ramas') or []}
         self.huecos: dict[str, list[Accion | None]] = {}

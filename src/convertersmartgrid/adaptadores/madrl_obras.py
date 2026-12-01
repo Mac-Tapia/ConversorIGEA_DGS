@@ -101,6 +101,21 @@ def cargas_de_rama(m, v: np.ndarray, th: np.ndarray) -> dict[str, float]:
     return cargas
 
 
+def tramos_de_media(m) -> set[str]:
+    """074:RF-18: las ramas entre dos barras del mismo nivel de media (1 kV o más): los tramos que una obra de la
+    escalera corrige. Un transformador une dos niveles; su sobrecarga es de las specs 020 y 101.
+
+    El 2026-11-30, en las seis redes de la puerta, las sobrecargas sin obra posible eran de transformadores de SED (en la
+    red de entrenamiento, cuatro, al 644, 630, 101 y 101 %): ni NSGA-II ni la política podían llegar a la norma."""
+    kv = 10 ** m.x[:, 0]
+    tramos = set()
+    for k in range(0, m.aristas.shape[1], 2):
+        i, j = int(m.aristas[0, k]), int(m.aristas[1, k])
+        if kv[i] >= 1 and abs(kv[i] - kv[j]) <= 0.01 * max(kv[i], kv[j]):
+            tramos.add(m.ramas[k])
+    return tramos
+
+
 def evaluar_zonas(grafo: Mapping[str, Any], p: ParametrosObras,
                   zonas: Mapping[str, set[str]] | None = None) -> tuple[Evaluacion, dict[str, Evaluacion]]:
     """Toda la red y cada zona con un solo flujo (074:RF-1).
@@ -124,7 +139,9 @@ def evaluar_flujo(m, v: np.ndarray, th: np.ndarray, p: ParametrosObras,
     medible = (kv >= 1) & (v > 0) & ~m.fuente
     cargas = cargas_de_rama(m, v, th)
     origen_de_rama = {m.ramas[k]: m.ids[m.aristas[0, k]] for k in range(0, m.aristas.shape[1], 2)}
-    exceso = {rama: max(c - p.cargabilidad_max_pct, 0.0) for rama, c in cargas.items()}
+    # 074:RF-18: solo los tramos de media, como la escalera (042), que mide la carga de los tramos y no la de las SED.
+    de_media = tramos_de_media(m)
+    exceso = {rama: max(c - p.cargabilidad_max_pct, 0.0) for rama, c in cargas.items() if rama in de_media}
 
     def medir(dentro: np.ndarray, nodos: set[str] | None) -> Evaluacion:
         sel = dentro & medible
@@ -207,6 +224,11 @@ def zonas_por_alimentador(grafo: Mapping[str, Any]) -> dict[str, list[str]]:
     La cabecera es el interruptor del alimentador en su SET (spec 022): el primer acoplador al bajar desde la fuente.
     En Chincha da 30 y en Nasca 18, los alimentadores de sus proyectos. Las barras de la SET, antes de las cabeceras,
     no son de ningún agente. Sin acopladores, cada fuente es un alimentador.
+
+    074:RF-21: los acopladores son cabeceras solo si antes de ellos no hay carga (son las barras de la SET); si la hay,
+    la fuente ya es la cabecera de su alimentador y los acopladores son sus seccionadores: toda ella es uno.
+    CA101_CHN102 (2026-11-30), un proyecto de dos alimentadores cuya fuente es la cabecera de cada uno, salía con 44:
+    uno por seccionador, con las SED entre la fuente y el primero sin agente.
     """
     nodos = grafo.get('nodos') or {}
     vecinos: dict[str, list[tuple[str, str, str]]] = {}
@@ -220,7 +242,7 @@ def zonas_por_alimentador(grafo: Mapping[str, Any]) -> dict[str, list[str]]:
         if fuente in visto:
             continue
         visto.add(fuente)
-        antes = len(zonas)
+        antes = set(zonas)
         pila: list[tuple[str, str | None]] = [(fuente, None)]
         sin_cabecera = [fuente]
         while pila:
@@ -235,8 +257,11 @@ def zonas_por_alimentador(grafo: Mapping[str, Any]) -> dict[str, list[str]]:
                 else:
                     sin_cabecera.append(w)
                 pila.append((w, nueva))
-        if len(zonas) == antes:                                   # una fuente sin cabeceras: toda ella es un alimentador
-            zonas[fuente] = sin_cabecera
+        propias = [z for z in zonas if z not in antes]
+        # 074:RF-21: con carga antes de los acopladores, la fuente es la cabecera y ellos, sus seccionadores.
+        con_carga = any(float((nodos.get(n) or {}).get('p_mw') or 0) > 0 for n in sin_cabecera)
+        if not propias or con_carga:                              # una fuente sin cabeceras: toda ella es un alimentador
+            zonas[fuente] = sin_cabecera + [n for z in propias for n in zonas.pop(z)]
     return {z: sorted(n) for z, n in zonas.items()}
 
 
@@ -245,9 +270,16 @@ def candidatos_de(grafo: Mapping[str, Any], nodos: set[str], p: ParametrosObras,
 
     Los bancos van en las barras de menor tensión, repartidas a lo largo de la lista. La terna exige el
     metrado de su rama y un costo declarado: sin ellos no se ofrece, y no se supone un largo (072:RF-15).
-    ``flujo``: ``(muestra, tensiones)`` ya calculados, para no repetirlos por cada alimentador de un sistema.
+    ``flujo``: ``(muestra, tensiones, ángulos)`` ya calculados, para no repetirlos por cada alimentador de un sistema.
+
+    074:RF-19: las ternas, primero los tramos sobrecargados, de más a menos carga; después los de mayor resistencia. El
+    2026-11-30 ninguno de los sobrecargados de las cinco redes no vistas era candidato.
     """
-    m, v = flujo if flujo is not None else (muestra(grafo), np.asarray(ModeloRadial().predecir(grafo)['v']))
+    if flujo is not None and len(flujo) == 3:
+        m, v, th = flujo
+    else:
+        r = ModeloRadial().predecir(grafo)
+        m, v, th = (flujo[0] if flujo is not None else muestra(grafo)), np.asarray(r['v']), np.asarray(r['theta'])
     kv = 10 ** m.x[:, 0]
     barras = [i for i, n in enumerate(m.ids) if n in nodos and kv[i] >= 1 and v[i] > 0 and not m.fuente[i]]
     barras.sort(key=lambda i: (v[i], m.ids[i]))
@@ -256,7 +288,9 @@ def candidatos_de(grafo: Mapping[str, Any], nodos: set[str], p: ParametrosObras,
     if p.costo_terna_km is not None:
         ramas = [r for r in grafo.get('ramas') or []
                  if r.get('clase') == 'ElmLne' and r.get('desde') in nodos and r.get('km') and r.get('cerrada', True)]
-        ramas.sort(key=lambda r: (-float(r.get('r_ohm') or 0), str(r['id'])))
+        carga = cargas_de_rama(m, np.asarray(v), np.asarray(th))
+        exceso = {k: c for k, c in carga.items() if c > p.cargabilidad_max_pct}
+        ramas.sort(key=lambda r: (-exceso.get(str(r['id']), 0.0), -float(r.get('r_ohm') or 0), str(r['id'])))
         acciones += [Accion('terna', str(r['id']), float(r['km']) * p.costo_terna_km) for r in ramas[:p.candidatos]]
     return acciones
 
@@ -302,7 +336,8 @@ class EntornoObras:
         self.original, self.p = grafo, p
         self.zonas = {a: set(n) for a, n in zonas.items()}
         self.lagrange = lagrange or Lagrange()
-        flujo = (muestra(grafo), np.asarray(ModeloRadial().predecir(grafo)['v']))
+        r = ModeloRadial().predecir(grafo)
+        flujo = (muestra(grafo), np.asarray(r['v']), np.asarray(r['theta']))
         self.acciones = {a: candidatos_de(grafo, n, p, flujo=flujo) for a, n in self.zonas.items()}
         self.escala = escala_costo or max(p.costo_banco, 1.0)
         self.presupuesto = max(sum(x.costo for lista in self.acciones.values() for x in lista) / self.escala, 1.0)
