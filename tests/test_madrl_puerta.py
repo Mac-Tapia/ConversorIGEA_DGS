@@ -273,3 +273,32 @@ def test_aplicar_sella_mide_y_decide(tmp_path, capsys, monkeypatch):
     otra = tmp_path / 'otra.json'
     otra.write_text(json.dumps(_sistema(('ALIM_D',), carga=0.01)), encoding='utf-8')
     assert puerta.main([*base, '--no-vistos', str(otra), '--salida', str(archivo)]) == 2     # la separación no cambia
+
+
+
+def _con_sed_de(red: str, sed: str) -> dict:
+    g = _sistema((red,))
+    barra = _id(red, 'ElmTerm', 'B6')
+    bt = _id(red, 'ElmTerm', f'{sed}_BT')
+    g['nodos'][bt] = {'kv': 0.22, 'p_mw': 0.05, 'q_mvar': 0.01}
+    g['ramas'].append({'id': f'ElmTr2:Network Model.IntPrjfolder\\Network Data.IntPrjfolder\\{red}.ElmNet\\'
+                             f'{sed}.ElmSubstat\\TR_{sed}.ElmTr2', 'clase': 'ElmTr2', 'desde': barra, 'hasta': bt,
+                       'r_ohm': 1.0, 'x_ohm': 4.0, 'inom_ka': 0.0058, 'cerrada': True})
+    return g
+
+
+def test_074_rf20_con_seudonimos_la_separacion_se_comprueba_con_la_red_local():
+    """074:RF-20 — 30-11: AL209 pasó por no vista y comparte SE20731-2 con la red de Pisco del entrenamiento: los
+    seudónimos del paquete y las rutas de otro proyecto nunca coincidían."""
+    local = _con_sed_de('PISCO', 'SE20731-2')
+    seudonimo = {'nombre': 'grafo.json', 'huella': 'h' * 64, 'alimentadores': ['ElmCoup:05f8dce6ab173e9c']}
+    m = _manifiesto(('grafo.json', local))
+    m['entrenamiento'] = [seudonimo]
+    misma_sed = red_declarada('al209.json', _con_sed_de('AL209', 'SE20731-2'))
+    otra = red_declarada('ica.json', _con_sed_de('ICA', 'SE40001'))
+    with pytest.raises(PuertaError, match='red de entrenamiento local'):
+        sellar_separacion(m, [otra])
+    entrenada = red_declarada('pisco_local.json', local)
+    with pytest.raises(PuertaError, match='SE20731-2'):
+        sellar_separacion(m, [misma_sed], entrenadas=[entrenada])
+    assert sellar_separacion(m, [otra], entrenadas=[entrenada])['sello']

@@ -48,6 +48,11 @@
       Hecho cuando: `pytest -q tests/test_madrl_ajustes.py` en verde con su rojo en la base. Hecho el 2026-11-29: rojo
       sobre 76c93c2a en D:/csg/PM_IMPL/rf_obras_rojo.log; las fuentes de los valores, leídas en el código de MAPPO
       (onpolicy/config.py) y de Stable-Baselines3 (ppo.py).
+- [ ] T11 LA-NORMA-DE-LA-ESCALERA (30-11). El entorno mide lo que la escalera corrige, las ternas empiezan por los tramos
+      sobrecargados, la puerta comprueba la separación con la red local y cada alimentador es uno entero. (RF-18 a RF-21)
+      Hecho cuando: `tests/test_madrl_obras.py -k "rf18 or rf19 or rf21"` y `tests/test_madrl_puerta.py -k rf20` en verde con su
+      rojo por aserción en la base, y la puerta, aplicada en la GPU con la red de entrenamiento local, mide redes no
+      vistas cuyo incumplimiento está dentro de las obras.
 - [ ] T8 Puerta y confirmación. (RF-6, RF-10, RF-13, RF-14)
       Hecho cuando: la puerta se aplica en alimentadores no vistos y lo elegido se confirma en DIgSILENT. Si no pasa, el piloto se
       archiva con su medida, sin integrarlo en el flujo.

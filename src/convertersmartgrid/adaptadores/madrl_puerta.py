@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -59,8 +60,20 @@ def alimentadores_de(grafo: Mapping[str, Any]) -> list[str]:
     return sorted(zonas_por_alimentador(grafo))
 
 
+def sed_de(grafo: Mapping[str, Any]) -> list[str]:
+    """074:RF-20: los transformadores de una red por su nombre corto (el último tramo de su ruta): el mismo en cualquier
+    proyecto que tenga esa SED, a diferencia de su ruta, que lleva el nombre de la red."""
+    return sorted({re.split(r'[\\/]', str(r.get('id')))[-1] for r in grafo.get('ramas') or []
+                   if r.get('clase') in ('ElmTr2', 'ElmTr3')})
+
+
 def red_declarada(nombre: str, grafo: Mapping[str, Any]) -> dict[str, Any]:
-    return {'nombre': nombre, 'huella': huella_grafo(grafo), 'alimentadores': alimentadores_de(grafo)}
+    return {'nombre': nombre, 'huella': huella_grafo(grafo), 'alimentadores': alimentadores_de(grafo),
+            'sed': sed_de(grafo)}
+
+
+#: 113:RF-23: un seudónimo del paquete de Colab, ``Clase:`` y 16 cifras hexadecimales.
+SEUDONIMO = re.compile(r'^[A-Za-z0-9]+:[0-9a-f]{16}$')
 
 
 def manifiesto_modelo(*, politica: str, ocultas: int, cabezas: int, parametros: ParametrosObras,
@@ -80,13 +93,28 @@ def parametros_de(manifiesto: Mapping[str, Any]) -> ParametrosObras:
     return ParametrosObras(**manifiesto['parametros'])
 
 
-def sellar_separacion(manifiesto: Mapping[str, Any], no_vistos: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """La separación entre lo visto y lo no visto, comprobada y sellada antes de aplicar nada (074:RF-13)."""
+def sellar_separacion(manifiesto: Mapping[str, Any], no_vistos: Sequence[Mapping[str, Any]],
+                      entrenadas: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """La separación entre lo visto y lo no visto, comprobada y sellada antes de aplicar nada (074:RF-13).
+
+    074:RF-20: si el modelo se entrenó con seudónimos (el paquete de Colab), sus alimentadores no se pueden comparar con
+    los de las redes no vistas: se pide la red de entrenamiento local (``entrenadas``) y se comparan las SED por su nombre
+    corto. El 2026-11-30 AL209 pasó por no vista y comparte SE20731-2 y SE20731-3 con la red de Pisco del entrenamiento."""
     entrenamiento = list(manifiesto.get('entrenamiento') or [])
     if not entrenamiento:
         raise PuertaError('El modelo no dice con qué redes se entrenó: sin eso no hay alimentadores «no vistos».')
     if not no_vistos:
         raise PuertaError('Falta al menos una red no vista.')
+    con_seudonimos = any(SEUDONIMO.match(str(a)) for r in entrenamiento for a in r.get('alimentadores') or [])
+    if con_seudonimos and not entrenadas:
+        raise PuertaError('El modelo se entrenó con seudónimos (paquete de Colab): dé la red de entrenamiento local con '
+                          '--entrenada para comprobar que las no vistas no comparten SED con ella.')
+    sed_vistas = {s for r in entrenadas for s in r.get('sed') or []}
+    for red in no_vistos:
+        comunes = sorted(sed_vistas.intersection(red.get('sed') or []))
+        if comunes:
+            raise PuertaError(f"{red['nombre']}: comparte {len(comunes)} SED con la red de entrenamiento, empezando por "
+                              f'{comunes[0]}: no es una red no vista.')
     huellas = {r['huella'] for r in entrenamiento}
     vistos = {a for r in entrenamiento for a in r.get('alimentadores') or []}
     propios: set[str] = set()
@@ -104,7 +132,9 @@ def sellar_separacion(manifiesto: Mapping[str, Any], no_vistos: Sequence[Mapping
             raise PuertaError(f"{red['nombre']}: repite alimentadores de otra red no vista, empezando por {dobles[0]}.")
         propios.update(red['alimentadores'])
     datos = {'esquema': ESQUEMA_SEPARACION, 'modelo': manifiesto['huella_pesos'], 'parametros': manifiesto['parametros'],
-             'entrenamiento': entrenamiento, 'no_vistos': [dict(r) for r in no_vistos]}
+             'entrenamiento': entrenamiento, 'no_vistos': [dict(r) for r in no_vistos],
+             **({'entrenadas_locales': [{k: r[k] for k in ('nombre', 'huella')} for r in entrenadas]}
+                if entrenadas else {})}
     return {**datos, 'sello': _huella(datos)}
 
 
