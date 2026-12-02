@@ -8444,117 +8444,6 @@ def _fichero_base(memo: dict | None, comun: dict) -> dict:
     return {'base_sin_fichero': str(Path(carpeta) / (hashlib.sha256(clave.encode('utf-8')).hexdigest()[:24] + '.json'))}
 
 
-def _variante_por_perfil(ws: Workspace, ctx: JobContext, ora, grafo: Mapping[str, Any], f: str, k: int,
-                         barras_media: Sequence[str], banco_kvar: float | None, p, *, project: str = '',
-                         valle: Mapping[str, Any] | None = None, etiqueta: str = ''):
-    """094:RF-4, RF-6 a RF-9, RF-11, RF-12: los bancos de ``f`` ubicados según su perfil de tensión, uno más cada vez
-    hasta el objetivo, como una variante más que DIgSILENT mide y confirma (RF-7).
-
-    El perfil es el de «Con proyecto» que da el oráculo leído de DIgSILENT, con cargas y obras: ahí no se cuadra nada
-    (RF-12). AL299 (2026-11-06): la búsqueda amontonaba los bancos en el extremo; con el perfil, por caída igual, la
-    misma tensión mínima con menos pérdidas.
-    """
-    from ...aplicacion import escalera_optima as eo
-    from ...aplicacion import perfil_tension as pt
-    from ...dominio.perfil_empresa import completar_planeamiento, datos_perfil
-
-    media = [b for b in barras_media if b in ora.nodo_de]
-    if not banco_kvar or not media:
-        return None
-    ajustes = completar_planeamiento(datos_perfil())[0].get('escalera') or {}
-    objetivo = float(ajustes.get('tension_objetivo_pu') or 1.0)
-    mejora = float(ajustes.get('mejora_minima_pu') or 0.001)
-    separacion = float(ajustes.get('separacion_bancos_km') or 0.5)
-
-    def obras(barras):
-        return [{'clase': 'condensador', 'alimentador': f, 'casos': [eo.CON_PROYECTO], 'barra': b,
-                 'q_kvar': float(banco_kvar), 'escalones': 1} for b in barras]
-
-    def medir(barras):
-        m = ora.medir(obras(barras), k, 1.0, f)
-        us = [m.u[b] for b in media if b in m.u]
-        return (min(us) if m.converge and us else 0.0), (m.perdidas_kw if m.converge and m.perdidas_kw is not None
-                                                          else float('inf'))
-
-    def en_valle(barras):
-        vmax = 0.0
-        for punto in (valle or {}).get('puntos') or []:
-            for nuevas in (0.0, 1.0):
-                m = ora.medir(obras(barras), k, float(punto['factor_p']), f, factor_q=punto.get('factor_q'),
-                              factor_nuevas=nuevas)
-                if not m.converge:
-                    return False, float('nan')
-                vmax = max([vmax] + [m.u[b] for b in media if b in m.u])
-        return vmax <= p.tension_max_pu, vmax
-
-    base = ora.medir([], k, 1.0, f)
-    puntos = pt.perfil(grafo, base.u, media)
-    ramal_largo = float(ajustes.get('ramal_largo_km') or pt.RAMAL_LARGO_KM)
-    ejes = pt.ejes(grafo, puntos, ramal_largo_km=ramal_largo)                     # RF-16
-    if not ejes:
-        return None
-    camino = ejes[0]
-    r = pt.bancos_hasta_objetivo(ejes, medir, objetivo=objetivo, mejora_minima=mejora, valle=en_valle,
-                                 separacion_km=separacion)
-    motivo = {'objetivo': f'llega al objetivo de {objetivo:.3f} p.u.',
-              'sin_mejora': f'un banco más sube menos de {mejora:g} p.u.', 'valle': 'un banco más pasa el valle',
-              'separacion': 'no caben más con la separación mínima', 'tope': 'tope de bancos',
-              'sin_ubicacion': 'sin ubicación en el perfil'}.get(r['motivo'], r['motivo'])
-    aviso = ''
-    try:                                                                            # RF-11
-        guardado = ajuste_aplicado_en_disco(ws, project) if project else None
-        for inf in ((guardado or {}).get('informes') or [(guardado or {}).get('informe') or {}]):
-            if (inf or {}).get('feeder') in (f, None) and ((inf or {}).get('perfil_tension') or {}).get('aviso'):
-                aviso = ' ' + inf['perfil_tension']['aviso']
-    except Exception:  # noqa: BLE001 - el aviso informa, no decide
-        aviso = ''
-    ctx.log(f"{f}{etiqueta}: perfil de tensión de la troncal de {camino[0]['u']:.4f} a {camino[-1]['u']:.4f} p.u. en "
-            f"{camino[-1]['km']:.2f} km, con {_cuenta(len(ejes) - 1, 'ramal', 'ramales')} de más de {ramal_largo:g} km; "
-            f"bancos según el perfil: {len(r['barras'])} × {banco_kvar:g} kvar"
-            + (f" ({r['regla']}) en {', '.join(r['barras'])}" if r['barras'] else '')
-            + f"; tensión mínima {r['v_min']:.4f} p.u. (sin bancos {r['v_min_sin_bancos']:.4f}); se para porque {motivo} "
-              f"(094:RF-4, RF-8, RF-9).{aviso}")
-    if not r['barras']:
-        return None
-    # 094:RF-13, RF-14: el perfil completo del alimentador antes y después de la propuesta, y si mejora.
-    con = ora.medir(obras(r['barras']), k, 1.0, f)
-    comparacion = pt.comparar(
-        {b: base.u[b] for b in media if b in base.u}, {b: con.u[b] for b in media if b in con.u},
-        limite_min=p.tension_min_pu, limite_max=p.tension_max_pu, perdidas_antes=base.perdidas_kw,
-        perdidas_despues=con.perdidas_kw, valle_antes=en_valle([])[1] if valle else None,
-        valle_despues=en_valle(r['barras'])[1] if valle else None)
-    a_, d_ = comparacion['antes'], comparacion['despues']
-
-    def kw(x):
-        return '—' if x is None else f'{x:,.1f} kW'
-    ctx.log(f"{f}{etiqueta}: perfil con los bancos según el perfil, {'mejora' if comparacion['mejora'] else 'no mejora'}: "
-            f"mínima {a_['v_min']:.4f} → {d_['v_min']:.4f} p.u., máxima {a_['v_max']:.4f} → {d_['v_max']:.4f} p.u., "
-            f"barras bajo el límite {a_['bajo_limite']} → {d_['bajo_limite']} de {len(d_['u'])}, pérdidas "
-            f"{kw(a_['perdidas_kw'])} → {kw(d_['perdidas_kw'])}"
-            + (f", valle {comparacion['valle']['antes']:.4f} → {comparacion['valle']['despues']:.4f} p.u."
-               if valle and comparacion['valle']['antes'] is not None else '') + ' (094:RF-13, RF-14).')
-    _guardar_perfil_de_propuesta(ws, project, f + etiqueta, comparacion)
-    return eo.Variante(f"{eo.PREFIJO_PERFIL} {len(r['barras'])}×{banco_kvar:g} kvar en {', '.join(r['barras'])}",
-                       ('bancos',), obras(r['barras']), {'bancos': float(len(r['barras']))}, perfil=comparacion)
-
-
-def _guardar_perfil_de_propuesta(ws: Workspace, project: str, clave: str, comparacion: dict) -> None:
-    """094:RF-13: el perfil antes y después de la propuesta queda en el espacio, para el informe y la web."""
-    carpeta = getattr(ws, 'out_dir', None)
-    if carpeta is None or not project:
-        return
-    ruta = Path(carpeta) / 'perfil_propuestas.json'
-    try:
-        datos = json.loads(ruta.read_text(encoding='utf-8')) if ruta.is_file() else {}
-        datos.setdefault(project.strip(), {})[clave] = comparacion
-        Path(carpeta).mkdir(parents=True, exist_ok=True)
-        write_json_atomic(ruta, datos)
-    except (OSError, ValueError) as exc:
-        import logging
-
-        logging.getLogger(__name__).warning('perfil de la propuesta sin guardar: %s', exc)
-
-
 def _previas_con_oraculo(ws: Workspace, ctx: JobContext, comun: dict, f: str, vs: list, objetivo: Sequence[str],
                          tipos, p) -> list:
     """087:RF-48: de las variantes de la obra del déficit previo, solo las que el oráculo da por buenas y una tanda de las
@@ -8575,14 +8464,8 @@ def _previas_con_oraculo(ws: Workspace, ctx: JobContext, comun: dict, f: str, vs
         if rc or not datos.get('grafo'):
             raise RuntimeError('no se pudo leer el grafo de «Con proyecto»')
         ora = oo.Oraculo(datos['grafo'], [], tipos={str(t.get('nombre')): t.get('datos') or {} for t in tipos})
-        # 094:RF-4: los bancos del déficit según el perfil, con el módulo de las variantes de bancos de la escalera.
-        modulo = next((o['q_kvar'] / max(int(o.get('escalones') or 1), 1) for v in vs for o in v.obras
-                       if o.get('clase') == 'condensador' and o.get('q_kvar')), None)
-        por_perfil = _variante_por_perfil(ws, ctx, ora, datos['grafo'], f, 0,
-                                          ((datos.get('alimentadores') or {}).get(f) or {}).get('barras_media') or [],
-                                          modulo, p, project=str(comun.get('project') or ''), etiqueta=', déficit previo')
-        if por_perfil is not None:
-            vs = [por_perfil] + list(vs)
+        # 094:RF-19: los bancos solo salen del escalón de la escalera (042:RF-128, 073:RF-42); la variante del perfil ya
+        # no entra en la selección de obras.
         lo = p.tension_min_pu - p.tolerancia_pu
         evaluadas = []
         for v in vs:
@@ -10605,10 +10488,10 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         for aviso in av:
             ctx.log(aviso)
         # 094:RF-4, RF-5: los bancos según el perfil de cada alimentador, como una variante más que DIgSILENT confirma.
-        por_perfil = _variante_por_perfil(ws, ctx, ora, datos['grafo'], f, len(nuevas), d.get('barras_media') or [],
-                                          banco, p, project=project, valle=valle)
-        if por_perfil is not None:
-            vs = [por_perfil] + list(vs)
+        # 094:RF-19: PA217 (Pisco, 2026-12-02): la variante de bancos según el perfil, de un módulo por barra hasta 1,0 p.u.,
+        # sin el tope de la empresa ni la demanda media, se ponía la primera y mandaba (RF-18, retirado): 14 bancos de
+        # 450 kvar en lugar de pasar a la sección y la terna. Los bancos solo salen del escalón de la escalera, con sus
+        # módulos y comprobados con la demanda media (042:RF-128, 073:RF-42); si no bastan, sigue la escalera.
         por_enlace, av_e = oi.variantes_por_enlace(f, d.get('enlaces') or [], p)        # 098:RF-21
         for aviso in av_e:
             ctx.log(aviso)

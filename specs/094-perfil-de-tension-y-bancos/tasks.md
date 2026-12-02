@@ -34,3 +34,6 @@ Lee: `specs/094-perfil-de-tension-y-bancos/spec.md` y `plan.md`.
       Hecho cuando: la recalibración guarda el perfil, la web lo dibuja en el navegador real con su límite y «Con proyecto»
       aplica los bancos del perfil, confirmados en DIgSILENT.
       Cerrada el 2026-11-08 por orden del usuario, sin corrida propia: ya no es una tarea pendiente por proyecto; su comprobación pasa a la aceptación automática (spec 100).
+- [x] T11. Los bancos solo salen del escalón de la escalera; la variante del perfil fuera de la selección. (RF-19)
+      Hecho cuando: `pytest -q tests/test_optimizacion_oraculo.py -k rf19` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-02: rojo por aserción sobre e4dc494f (la variante del perfil entraba) y verde.

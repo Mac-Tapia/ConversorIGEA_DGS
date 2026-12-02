@@ -897,18 +897,6 @@ def test_la_definitiva_se_presenta_aunque_no_sea_de_las_tres_mas_baratas():
     assert [a['nombre'] for a in d['alternativas']] == ['a', 'b', 'd'] and d['elegida'] == 'a'
 
 
-def test_los_bancos_segun_el_perfil_mandan_si_cumplen():
-    """094:RF-18 — si la variante de bancos según el perfil cumple, es la elegida aunque otra cueste menos, y la más
-    barata queda como alternativa; si no cumple, manda la escalera de siempre (AL299, 2026-11-06)."""
-    perfil = {**_evaluada('bancos según perfil 4×450 kvar en A, B, C, D', True, 1.0, 4000), 'escalones': ('bancos',)}
-    dos = {**_evaluada('bancos 2×450 kvar', True, 1.0, 2000), 'escalones': ('bancos',)}
-    r = eo.elegir([dos, perfil], P)
-    assert r['elegida'] == perfil['nombre']
-    assert any(a['nombre'] == 'bancos 2×450 kvar' for a in r['alternativas'])
-    mal = {**perfil, 'maxima': False, 'motivos': ['no converge']}
-    assert eo.elegir([dos, mal], P)['elegida'] == 'bancos 2×450 kvar'
-
-
 def test_el_refuerzo_de_un_tramo_aereo_es_primero_la_seccion():
     """042:RF-94, 042:RF-43 — PE192: el tramo aéreo al 136 % se cambia de sección; el cable y lo que ninguna sección
     resuelve van con terna."""
@@ -1308,3 +1296,17 @@ def test_042_rf133_los_factores_anuales_salen_de_la_proyeccion_aceptada():
     assert f == {1: 1.05, 2: 1.10, 3: 1.15, 4: 1.20}
     assert factores_anuales_de_la_proyeccion(datos, 'F2', 4) is None
     assert factores_anuales_de_la_proyeccion(datos, 'F9', 4) is None
+
+
+def test_042_rf134_sin_sorteos_tambien_mandan_los_anios_que_aguanta():
+    """042:RF-134 — AL105 (Pisco, 2026-12-02): sin sorteos, la elección «cumple con la máxima» tomó unos bancos que
+    aguantaban 0 años por ser el primer escalón, frente a la sección de 70 mm² que aguantaba 4 y era definitiva."""
+    def fila(nombre, escalones, costo, anios, definitiva=False):
+        return {'nombre': nombre, 'maxima': True, 'fraccion': None, 'escalones': escalones, 'valle': True,
+                'costo': {'costo_anual': costo}, 'motivos': [],
+                'horizonte': {'definitiva': definitiva, 'aguanta_anios': anios}}
+    seccion = fila('sección AA070 en 70 tramos', ('seccion',), 70483.0, 4, True)
+    r = eo.elegir([fila('bancos 2×300 kvar en B1', ('bancos',), 1986.0, 0), seccion], P)
+    assert r['elegida'] == seccion['nombre'], r['elegida']
+    r = eo.elegir([fila('bancos 2×300 kvar en B1', ('bancos',), 1986.0, 4, True), seccion], P)
+    assert r['elegida'] == 'bancos 2×300 kvar en B1', 'si los dos llegan, el primer escalón y el costo'

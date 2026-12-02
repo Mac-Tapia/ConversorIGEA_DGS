@@ -374,6 +374,10 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   escenarios de cada año van en carpetas por año en DIgSILENT, los mismos del PIDE (030:RF-1, RF-2: «PIDE/Año NN», con un
   caso por papel), como los del PIT: «en DIgSILENT se deben crear los casos de estudio en carpetas y esos deben estar por
   años, como se observa en el módulo de PIT» (usuario, 2026-12-01).
+- RF-134: CUANDO ninguna alternativa tiene sorteos y se elige la que cumple con la máxima (063:RF-33), EL SISTEMA aplicará
+  también ahí la regla de los años (RF-37, RF-129): la que llega al periodo y, si ninguna, la que aguanta más años; a
+  igualdad, el escalón y el costo. AL105 (Pisco, 2026-12-02): se aplicaron unos bancos que aguantaban 0 años frente a la
+  sección de 70 mm², que aguantaba 4 y era definitiva.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

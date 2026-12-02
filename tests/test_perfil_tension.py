@@ -133,17 +133,3 @@ def test_la_comparacion_del_perfil_antes_y_despues_de_una_propuesta():
                            perdidas_despues=110.0)['mejora']
 
 
-def test_el_perfil_de_la_propuesta_queda_en_el_espacio(tmp_path):
-    """094:RF-13 — el perfil antes y después queda guardado por proyecto y alimentador; un fichero roto no tumba nada."""
-    from types import SimpleNamespace
-
-    from convertersmartgrid.presentacion.web import services
-
-    ws = SimpleNamespace(out_dir=tmp_path / 'salida')
-    c = pt.comparar({'A': 0.94}, {'A': 0.97}, limite_min=0.95, limite_max=1.05, perdidas_antes=1.0, perdidas_despues=0.9)
-    services._guardar_perfil_de_propuesta(ws, 'P', 'F1', c)
-    import json
-
-    assert json.loads((ws.out_dir / 'perfil_propuestas.json').read_text(encoding='utf-8'))['P']['F1']['mejora'] is True
-    (ws.out_dir / 'perfil_propuestas.json').write_text('{roto', encoding='utf-8')
-    services._guardar_perfil_de_propuesta(ws, 'P', 'F1', c)          # se avisa en el registro de la web, sin error

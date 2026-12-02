@@ -44,8 +44,6 @@ ALTERNATIVAS_ADMITIDAS = (3, 6)
 ESCALERA = ('bancos', 'nivel', 'seccion', 'terna', 'regulador')
 
 
-#: 094:RF-18: el nombre con que empieza la variante de bancos ubicados según el perfil de tensión.
-PREFIJO_PERFIL = 'bancos según perfil'
 
 
 #: 098:RF-45: el orden fijo de los escalones. Usuario (2026-11-07): «se evalúa con bancos, después con cambio de
@@ -1476,8 +1474,6 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
                 or (t.get('fraccion') is not None and t['fraccion'] < p.cumplimiento and t.get('nombre') != elegida)):
             continue
         clase = frozenset(t.get('escalones') or ())
-        if str(t.get('nombre') or '').startswith(PREFIJO_PERFIL):
-            clase = clase | {'perfil'}                    # 094:RF-18: la más barata de bancos sigue como alternativa
         actual = por_clase.get(clase)
         if (actual is None or (t.get('nombre') == elegida)
                 or (actual.get('nombre') != elegida and t['costo']['costo_anual'] < actual['costo']['costo_anual'])):
@@ -1717,12 +1713,6 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
                                + (f": {'; '.join(h.get('motivos') or [])[:200]}" if h.get('motivos') else '')
                                if h else 'sin medir si llega al año del periodo')
         mejor = min(base, key=lambda t: (grupo_economico(t.get('escalones')), t['costo']['costo_anual'], t['nombre']))
-        # 094:RF-18: los bancos ubicados según el perfil mandan si cumplen, aunque otra cueste menos. AL299
-        # (2026-11-06): entre 2 bancos (lo más barato para 0,95 p.u.) y los 4 del perfil (~0,977 p.u.), el usuario
-        # eligió los del perfil; la más barata queda como alternativa.
-        del_perfil = [t for t in base if str(t['nombre']).startswith(PREFIJO_PERFIL)]
-        if del_perfil:
-            mejor = min(del_perfil, key=lambda t: (t['costo']['costo_anual'], t['nombre']))
         # 098:RF-37: en el estudio solo la de corto plazo; la de cada año futuro la plantea el PIDE (:func:`largo_plazo`
         # queda para esa ruta). Usuario, 2026-11-07: «en estos estudios solo haz el año cero».
         for t in base:
@@ -1752,6 +1742,16 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
                   and (t.get('fraccion') is None or t['fraccion'] >= p.sorteos_decide_no)
                   and not t.get('error')]                                      # 087:RF-51: un error no es «sin sortear»
     if con_maxima:
+        # 042:RF-134: también aquí mandan los años que aguanta (RF-37, RF-129). AL105 (Pisco, 2026-12-02): sin sorteos,
+        # unos bancos que aguantaban 0 años se eligieron por ser el primer escalón, frente a la sección de 70 mm² que
+        # aguantaba 4 y era definitiva.
+        medidas = [t for t in con_maxima if t.get('horizonte')]
+        if medidas:
+            llegan = [t for t in medidas if (t['horizonte']).get('definitiva')]
+            if not llegan:
+                mas = max(int(t['horizonte'].get('aguanta_anios') or 0) for t in medidas)
+                llegan = [t for t in medidas if int(t['horizonte'].get('aguanta_anios') or 0) == mas]
+            con_maxima = llegan
         mejor = min(con_maxima, key=lambda t: (grupo_economico(t.get('escalones')), t['costo']['costo_anual'], t['nombre']))
         mejor['motivo'] = (f"cumple con la máxima en DIgSILENT; los sorteos dieron "
                            f"{100 * (mejor.get('fraccion') or 0):.1f} % (pide {100 * p.cumplimiento:.0f} %): "

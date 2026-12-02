@@ -273,3 +273,6 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log; el plan año a año (`plan_anual_de_corto_plazo`)
       con los factores de la proyección aceptada (`factores_anuales_de_la_proyeccion`) o la tasa, y cada carga nueva por
       su año de ingreso (`_ingreso_de_las_cargas`); el guion mide los años en orden y dice el primero que falla.
+- [x] T89. Sin sorteos, también mandan los años que aguanta. (RF-134)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf134` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-02: rojo por aserción sobre e4dc494f (elegía los bancos de 0 años) y verde.

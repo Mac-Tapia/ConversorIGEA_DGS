@@ -568,9 +568,12 @@ def test_la_busqueda_del_oraculo_ve_todo_el_alimentador_y_lo_dice(monkeypatch):
     assert any('bancos candidatos en 4 de 4 barras de media' in x and '087:RF-55' in x for x in registro)
 
 
-def test_con_proyecto_propone_los_bancos_segun_el_perfil(monkeypatch):
-    """094:RF-4, 094:RF-7, 094:RF-8, 094:RF-12 — «Con proyecto» con el oráculo: entre las variantes que confirma DIgSILENT va la de
-    bancos ubicados según el perfil de tensión de «Con proyecto», y el registro dice el perfil, dónde y por qué para."""
+def test_094_rf19_los_bancos_solo_salen_del_escalon_de_la_escalera(monkeypatch):
+    """094:RF-19 (sustituye en la selección de obras a 094:RF-4, 094:RF-7, 094:RF-8, 094:RF-9, 094:RF-12, 094:RF-13,
+    094:RF-14, 094:RF-16 y 094:RF-18) —
+    PA217 (Pisco, 2026-12-02): la variante de bancos según el perfil, de un módulo por barra hasta 1,0 p.u., sin el tope de
+    la empresa ni la demanda media, se ponía la primera y mandaba: 14 bancos de 450 kvar en lugar de pasar a la sección y
+    la terna. Los bancos solo salen del escalón de la escalera, con los módulos de la empresa (042:RF-128, 073:RF-42)."""
     from types import SimpleNamespace
 
     from convertersmartgrid.presentacion.web import services
@@ -596,13 +599,7 @@ def test_con_proyecto_propone_los_bancos_segun_el_perfil(monkeypatch):
     r = services._preparar_oraculo(SimpleNamespace(), SimpleNamespace(log=registro.append, check_cancel=lambda: None),
                                    'P', ['F1'], [nueva], comun)
     (a,) = r['alims']
-    por_perfil = [v for v in a.variantes if v.nombre.startswith('bancos según perfil')]
-    assert len(por_perfil) == 1 and all(o['clase'] == 'condensador' and o['q_kvar'] == 150.0 for o in por_perfil[0].obras)
-    assert {o['barra'] for o in por_perfil[0].obras} <= {'A', 'B'}          # en el camino a la barra más baja
-    linea = next(x for x in registro if 'perfil de tensión' in x)
-    assert '094:RF-4' in linea and 'se para porque' in linea
-    # 094:RF-13, RF-14: la propuesta lleva el perfil completo antes y después, y el registro dice si mejora.
-    comparacion = por_perfil[0].perfil
-    assert set(comparacion['antes']['u']) == set(comparacion['despues']['u']) == {'A', 'B', 'C', 'D'}
-    assert comparacion['despues']['v_min'] >= comparacion['antes']['v_min']
-    assert any('094:RF-13, RF-14' in x and 'mínima' in x for x in registro)
+    assert not [v for v in a.variantes if v.nombre.startswith('bancos según perfil')], 'falta 094:RF-19'
+    assert not any('perfil de tensión de la troncal' in x for x in registro)
+    bancos = [o for v in a.variantes for o in v.obras if o.get('clase') == 'condensador']
+    assert all(o['q_kvar'] == 150.0 * int(o.get('escalones') or 1) for o in bancos)

@@ -69,6 +69,12 @@ menos pérdidas (359 kW frente a 363 kW de la regla 2/7-4/7-6/7).
 - RF-18: SI la variante de bancos según el perfil cumple en DIgSILENT (máxima, sorteos y valle), ENTONCES EL SISTEMA la
   elegirá aunque otra cueste menos, y dejará las de menor costo como alternativas del informe. Usuario, 2026-11-06,
   AL299: entre 2 bancos (lo más barato que llega a 0,95 p.u.) y los 4 del perfil (~0,977 p.u.), «los del perfil».
+- RF-19: EL SISTEMA no propondrá bancos según el perfil entre las obras: los bancos solo salen del escalón de la escalera,
+  con los módulos de la empresa, en la troncal y comprobados con la demanda media (042:RF-128, 073:RF-42), y si no bastan
+  la escalera sigue a la sección, la terna, el regulador y el alimentador nuevo. Sustituye en la selección de obras a
+  RF-4, RF-7, RF-8, RF-9, RF-12, RF-13, RF-14, RF-16 y RF-18; el perfil se sigue calculando y mostrando (RF-1 a RF-3,
+  RF-15). Usuario, 2026-12-02, PA217 (Pisco): 14 bancos de 450 kvar, «¿por qué se escogió tantos bancos si no está
+  permitido? además en hora promedio no funcionaría»; «si no da, no da: se pasa a los siguientes».
 
 ## Fuera de alcance
 
