@@ -122,8 +122,8 @@ def test_web_une_en_un_dgs(tmp_path, monkeypatch):
 
 
 def test_la_red_unida_por_zonal_y_set(ds, tmp_path):
-    """022:RF-6, 022:RF-7, 022:RF-25, 022:RF-34 — con la estructura, un DGS con una red por
-    zonal y una fuente por barra de SET, en las dos disposiciones; el manifiesto trae el
+    """022:RF-6, 022:RF-7, 022:RF-25, 022:RF-34, 022:RF-94 — con la estructura, un DGS con una red por
+    SET y una fuente por barra de SET, en las dos disposiciones; el manifiesto trae el
     informe por zonal y SET, los «Sin SET», las aperturas y el oráculo."""
     from convertersmartgrid.dominio.estructura import estructura_de_dict
 
@@ -136,7 +136,7 @@ def test_la_red_unida_por_zonal_y_set(ds, tmp_path):
                         estructura=e)
     assert man['status'] == 'ok', man.get('error')
     tablas = parse_dgs(man['dgs'])
-    assert {r['loc_name'] for r in tablas['ElmNet']['rows_dict']} == {'Norte', 'Sin SET'}
+    assert {r['loc_name'] for r in tablas['ElmNet']['rows_dict']} == {'Norte SET 1 Uno', 'Sin SET'}   # 022:RF-94: la red de su SET
     xnets = [r['loc_name'] for r in tablas['ElmXnet']['rows_dict']]
     assert len(xnets) == 1 + len(nombres) - 2, 'una por barra de SET y una por «Sin SET»'
     por_set = man['estructura']
@@ -233,7 +233,7 @@ def test_web_convierte_por_sistema_electrico_con_la_tabla_subida(tmp_path, monke
         dos = next((tmp_path / 'web').rglob('DOS.dgs'))
         assert len(parse_dgs(dos)['ElmNet']['rows_dict']) == 1, 'unir no usa la estructura'
         sis = next((tmp_path / 'web').rglob('SISTEMA_ELECTRICO.dgs'))
-        assert {r['loc_name'] for r in parse_dgs(sis)['ElmNet']['rows_dict']} == {'Z'}
+        assert {r['loc_name'] for r in parse_dgs(sis)['ElmNet']['rows_dict']} == {'Z SET 1 UNO'}   # 022:RF-94
 
 
 def test_cli_por_sistema_electrico(tmp_path):
@@ -260,7 +260,7 @@ def test_cli_por_sistema_electrico(tmp_path):
             '--source-crs', CRS_SINTETICO, '--out-dir', str(tmp_path / 'o'), '--no-geography']
     assert main(base + ['--por-sistema', 'NORTE', '--estructura', str(tmp_path / 't.xlsx')]) == 0
     tablas = parse_dgs(tmp_path / 'o' / 'SISTEMA_NORTE.dgs')
-    assert {r['loc_name'] for r in tablas['ElmNet']['rows_dict']} == {'NORTE'}
+    assert {r['loc_name'] for r in tablas['ElmNet']['rows_dict']} == {'NORTE SET 1 UNO'}   # 022:RF-94
     assert len(tablas['ElmFeeder']['rows_dict']) == 2
     with pytest.raises(SystemExit, match='distintas'):
         main(base + ['--por-sistema', '--unir', 'X', '--estructura', str(tmp_path / 't.xlsx')])

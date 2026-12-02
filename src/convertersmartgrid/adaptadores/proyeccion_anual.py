@@ -1635,6 +1635,36 @@ def tasas_de_la_proyeccion(datos: Mapping[str, Any]) -> dict[str, float]:
     return salida
 
 
+def factores_anuales_de_la_proyeccion(datos: Mapping[str, Any], alimentador: str, periodo: int) -> dict[int, float] | None:
+    """042:RF-133: la demanda proyectada de un alimentador en cada año 1 a ``periodo`` frente a la de su primer año emitido
+    (el año del análisis), en su P; ``None`` si la proyección no lo trae o le falta algún año del periodo."""
+    valores: dict[int, float] = {}
+    for fila in (*datos.get('filas_corto_plazo', ()), *datos['filas']):
+        if fila['alimentador'] == alimentador:
+            valores[fila['anio']] = valores.get(fila['anio'], 0.0) + float(fila['p_kw'])
+    if not valores:
+        return None
+    base = min(valores)
+    if valores[base] <= 0 or any(base + k not in valores for k in range(1, int(periodo) + 1)):
+        return None
+    return {k: valores[base + k] / valores[base] for k in range(1, int(periodo) + 1)}
+
+
+def alcance_anual(carpeta: Path | str | None, proyecto: str, alimentador: str, periodo: int,
+                  tasa_perfil: float) -> dict[str, Any]:
+    """042:RF-133: el factor de la demanda de cada año del periodo de corto plazo: el de la proyección aceptada (031:RF-11)
+    o, sin ella, ``(1 + tasa)^año`` con la del perfil, y lo dice."""
+    datos = proyeccion_aceptada(carpeta, proyecto)
+    factores = factores_anuales_de_la_proyeccion(datos, alimentador, periodo) if datos else None
+    if factores:
+        return {'factores': factores, 'origen': 'proyeccion_aceptada', 'modelo': datos['modelo'],
+                'aviso': f"el corto plazo usa la demanda proyectada aceptada ({datos['modelo']}), año a año."}
+    tasa = float(tasa_perfil or 0.0)
+    return {'factores': {k: (1.0 + tasa) ** k for k in range(1, int(periodo) + 1)}, 'origen': 'perfil', 'tasa': tasa,
+            'aviso': f'sin proyección aceptada de {alimentador}, el corto plazo sigue con la tasa del perfil, '
+                     f'{100 * tasa:.2f} %/año.'}
+
+
 def tasa_de_alcance(carpeta: Path | str | None, proyecto: str, alimentadores: Sequence[str], tasa_perfil: float) -> dict[str, Any]:
     """La tasa del alcance de las obras: la de la proyección aceptada o, sin ella, la del perfil, y lo dice (031:RF-11, 042:RF-86)."""
     datos = proyeccion_aceptada(carpeta, proyecto)

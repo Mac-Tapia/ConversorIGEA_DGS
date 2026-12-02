@@ -82,3 +82,26 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T18. La máxima del año en su columna de la tabla cruzada. (RF-32)
       Hecho cuando: `tests/test_tabla_en_el_instante.py` y `frontend/test/obrasEstadoActual.test.mjs` (039:RF-32) en verde
       con su rojo por aserción, `tsc` y `npm run build`. Hecho el 2026-11-27 (evidencia en el commit que lo integra).
+- [x] T19. Tolerancia de medida, registros de maniobra, alimentador dedicado y reasignación solo con una fuente.
+      (RF-33, RF-34, RF-35, RF-36)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k "rf33 or rf34 or rf35 or rf36"` en verde con su rojo
+      por aserción en la base, y las pruebas de la 039 en verde.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/039_rf33_36_rojo.log; verde las de la 039
+      y las 563 del ajuste y la demanda medida. Con los libros reales de julio (D:/csg/PM_IMPL/039_ica_verde_real.log)
+      los seis clientes de Ica que se «proponían» a otro alimentador quedan: tres sin exceso (tolerancia y maniobra), dos
+      dedicados a escala 1 y uno fijo por RF-28; ninguna propuesta sin fuente.
+- [ ] T20. [DIgSILENT] El sistema Ica calibrado por la web sin fijas liberadas por estas causas. (RF-33 a RF-36)
+      Hecho cuando: la calibración de Ica con la máxima de cada alimentador deja los clientes dedicados y los de maniobra
+      a escala 1 en su SED, sin propuestas de reasignación sin fuente, con su evidencia cliente a cliente.
+- [x] T21. La fija coincidente con la ventana de la cabecera y el alimentador con todas sus SED fijas. (RF-37, RF-38)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k "rf37 or rf38"` en verde con su rojo por aserción en la
+      base, y en la T20 los alimentadores dedicados de Ica válidos con sus fijas a escala 1.
+      Hecho el 2026-12-01: rojo por aserción en la base (3 019,2 kW, el registro, frente a 3 386,6 kW, la media de la
+      hora) en D:/csg/PM_IMPL/039_rf37_38_rojo.log; verde las 1 243 del cuadre, el reparto, el guion y la demanda.
+- [ ] T22. Las correcciones de los medidores en un registro común de la empresa, leídas por toda calibración. (RF-39)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k rf39` en verde con su rojo por aserción en la base, y la
+      calibración del sistema Nasca por la web con L-LL122 y L-LL123 corregidos.
+- [x] T23. El alimentador de solo fijas vale con la diferencia de medidores dicha, y el dedicado con escaladas al
+      mínimo no se invalida por ellas. (RF-40)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k rf40` en verde con su rojo por aserción en la base.
+      Cerrada el 2026-12-01: rojo por aserción (imposible y ESCALADAS_CASI_CERO) y verde.

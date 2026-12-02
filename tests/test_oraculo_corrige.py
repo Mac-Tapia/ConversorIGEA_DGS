@@ -196,3 +196,29 @@ def test_la_importacion_sigue_si_el_oraculo_no_converge(tmp_path, monkeypatch):
     assert any(l.startswith('OK MAL') for l in result['lines'])
     assert any('el oráculo no lo dio por bueno' in l and 'TR_X' in l for l in result['lines'])
     assert any('AVISO oráculo MAL' in l for l in logs)
+
+
+def test_057_rf7_el_flujo_que_diverge_no_deja_avisos_numericos(ds):
+    """057:RF-7 — el 2026-12-01, al convertir un sistema real, el primer flujo de un alimentador con una SED a 11 veces su
+    potencia dejó 174 avisos de pandapower (matriz singular, divisiones inválidas) en el registro de la web, aunque el
+    oráculo ya lo daba por «no converge» y lo corregía. Con los TXT reales (CSG_*), el primer alimentador cuyo flujo no
+    converge con los datos de la fuente: su divergencia es su resultado, sin avisos, y la corrección converge igual."""
+    import warnings
+
+    from convertersmartgrid.dominio.model import build_feeder_model
+
+    for network_id in sorted(ds.feeder_ids()):
+        modelo = build_feeder_model(ds, network_id, strict=False)
+        if not demanda_fuera_de_escala(modelo):
+            continue
+        with warnings.catch_warnings(record=True) as avisos:
+            warnings.simplefilter('always')
+            informe = oraculo.validar(modelo, comparar=False)
+        if informe.convergio:
+            continue
+        numericos = [a for a in avisos if a.category.__name__ in ('RuntimeWarning', 'MatrixRankWarning')]
+        assert not numericos, [f'{a.category.__name__}: {a.message}' for a in numericos[:3]]
+        assert any(h.codigo in ('no_converge', 'tension_imposible') for h in informe.errores), informe.errores
+        assert oraculo.corregir_para_converger(modelo).convergio
+        return
+    pytest.skip('ningún alimentador de la entrega diverge con los datos de su fuente')

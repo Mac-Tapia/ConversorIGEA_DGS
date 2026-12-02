@@ -2015,18 +2015,18 @@ Origen: sintetico_maestro. Marcó: maestro, no es una revisión humana.
 
 Pregunta: ¿Cuándo va directo a una SET nueva sin escalera?
 
-Respuesta: Cuando las cargas nuevas evaluadas suman más que el umbral del perfil, o el operador lo pide.
+Respuesta: Solo cuando el operador lo pide; la suma de las cargas nuevas por encima del umbral del perfil ya no lleva directo a la SET nueva: primero va la escalera y un alimentador nuevo.
 
-Fuentes: specs/063-informe-de-factibilidad-en-un-paso/spec.md:151, src/convertersmartgrid/web/services.py:6174.
+Fuentes: src/convertersmartgrid/web/services.py:6175.
 Origen: sintetico_maestro. Marcó: maestro, no es una revisión humana.
 
 ## set_nueva-001-p1
 
 Pregunta: cuando se va directo a set nueva
 
-Respuesta: Cuando las cargas nuevas evaluadas suman más que el umbral del perfil, o el operador lo pide.
+Respuesta: Solo cuando el operador lo pide; la suma de las cargas nuevas por encima del umbral del perfil ya no lleva directo a la SET nueva: primero va la escalera y un alimentador nuevo.
 
-Fuentes: specs/063-informe-de-factibilidad-en-un-paso/spec.md:151, src/convertersmartgrid/web/services.py:6174.
+Fuentes: src/convertersmartgrid/web/services.py:6175.
 Origen: sintetico_maestro. Marcó: maestro, no es una revisión humana.
 
 ## set_nueva-004

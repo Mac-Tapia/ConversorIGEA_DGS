@@ -502,6 +502,40 @@ def _escalon_bancos(alim, barras, banco_kvar, modulos: int) -> list[Variante]:
     return [_bancos_en(alim, barras, banco_kvar, n) for n in range(1, int(modulos) + 1)]
 
 
+#: 042:RF-128: cuántos puntos de la troncal se miden para el banco (los de mayor reducción de pérdidas).
+PUNTOS_DE_BANCO = 2
+
+
+def barras_de_banco_en_troncal(troncal: Sequence[Mapping[str, Any]], q_kvar: float, kv: float,
+                               n: int = PUNTOS_DE_BANCO) -> list[str]:
+    """042:RF-128: las ``n`` barras trifásicas de la troncal donde un banco de ``q_kvar`` más reduce las pérdidas.
+
+    Sensibilidad de las pérdidas al banco (Grainger y Lee, 1981): un banco de Qc en la barra k reduce las pérdidas en
+    ΔP(k) = Σ_{i ≤ k} R_i · (2 · Q_i · Qc − Qc²) / V², con R_i la resistencia del tramo i de la troncal y Q_i la
+    reactiva que lleva en el flujo (los dos los da la lectura de DIgSILENT). Con la reactiva repartida, el mejor punto
+    queda hacia los dos tercios; con una carga reactiva concentrada, junto a ella. Nunca en la barra de una carga nueva
+    (usuario, 2026-12-01: «el banco tiene que ser en la troncal, no me sirve donde la carga»), ni en una barra que no es
+    trifásica (RF-122), ni en una que solo existe con la carga nueva (``NODE_T_``). Sin la impedancia ni la reactiva de
+    la troncal (una lectura anterior), la barra a dos tercios de la troncal.
+    """
+    tramos = [x for x in troncal if x.get('hasta')]
+    if not tramos:
+        return []
+    if not all(x.get('r_ohm') is not None and x.get('q_kvar') is not None for x in tramos):
+        nodo = nodo_a_dos_tercios(tramos)
+        return [nodo] if nodo else []
+    v2 = max(float(kv), 1e-6) ** 2
+    acumulado, puntos = 0.0, []
+    for x in tramos:
+        acumulado += float(x['r_ohm']) * (2 * float(x['q_kvar']) * q_kvar - q_kvar * q_kvar) / v2
+        barra = str(x['hasta'])
+        if barra.startswith('NODE_T_') or x.get('hasta_trifasica') is False:
+            continue
+        puntos.append((acumulado, barra))
+    mejores = [b for d, b in sorted(puntos, key=lambda p_: (-p_[0], p_[1])) if d > 0]
+    return mejores[:max(int(n), 1)]
+
+
 def nodo_a_dos_tercios(tramos: Sequence[Mapping[str, Any]]) -> str | None:
     """042:RF-37: la barra existente más cercana a 2/3 del camino; la de una carga nueva solo existe con ella."""
     total = _km(tramos)
@@ -678,6 +712,35 @@ def tipos_de_terna(tipos: Sequence[Mapping[str, Any]], kv: float, p: Parametros)
     return out
 
 
+def escalera_de_terna(tipos: Sequence[Mapping[str, Any]], kv: float, p: Parametros,
+                      corriente_a: float | None = None) -> list[dict[str, Mapping[str, Any]]] | None:
+    """042:RF-127: los conductores de la terna nueva, de menor a mayor calibre: los aéreos de las secciones normalizadas
+    de la empresa (los dos circuitos con el mismo), con el cable del perfil (``escalera.conductor_terna``).
+
+    Hasta el 2026-12-01 la terna iba siempre en 120 mm²; el usuario pidió para ella la misma escalera que para la sección
+    (50, 70, 120 y 240 mm²). Con ``corriente_a``, solo los calibres cuyos dos circuitos llevan esa corriente con el margen
+    de las obras. Sin ``escalera.conductor_terna``, ``None``: la terna se añade del tipo de cada tramo (RF-99).
+    """
+    base = tipos_de_terna(tipos, kv, p)
+    if base is None:
+        return None
+    lineas = [t for t in tipos if t.get('clase', 'TypLne') == 'TypLne' and _amperios(t) > 0
+              and (t.get('datos') or {}).get('cohl_') == 1]
+    por_codigo: dict[str, Mapping[str, Any]] = {}
+    for codigo in p.secciones:
+        hallados = normalizados(lineas, (codigo,))
+        if hallados:
+            por_codigo[codigo] = min(hallados, key=lambda x: (abs(float((x.get('datos') or {}).get('uline') or 0.0)
+                                                                     - kv), str(x['nombre'])))
+    aereos = sorted(por_codigo.values(), key=lambda x: (_amperios(x), str(x['nombre'])))
+    if corriente_a is not None:
+        necesaria = float(corriente_a) * max(float(p.factor_seguridad_obras), 1.0)
+        aereos = [x for x in aereos if 2 * _amperios(x) >= necesaria]
+    if not aereos:
+        return [base]
+    return [{**base, 'aereo': x} for x in aereos]
+
+
 def obra_terna(alim: str, tramos: Sequence[Mapping[str, Any]], ternas: Mapping[str, Any] | None,
                de_terna: Mapping[str, Mapping[str, Any]] | None, avisos: list[str] | None = None) -> tuple[dict[str, Any], float]:
     """Una terna más en ``tramos``: la obra y los km de los tramos cuyo conductor cambia (042:RF-98 a RF-100, RF-103).
@@ -734,18 +797,23 @@ def _variante_terna(alim, tramos, p: Parametros, de_terna, avisos) -> Variante:
 
 #: 098:RF-31: obras de línea por camino que se combinan entre caminos (la terna y las dos secciones mayores), los
 #: caminos como mucho, y los escalones de bancos con que se combinan.
-OPCIONES_POR_CAMINO = 2
 MAX_CAMINOS = 3
 
 
-def _opciones_de_camino(kv, tramos, tipos, factor: float = 1.0) -> list[tuple[str, Any]]:
-    """Por camino: la terna y las secciones mayores que llevan su corriente (la de 50 mm² no arregla una caída)."""
+def _opciones_de_camino(kv, tramos, tipos, factor: float = 1.0, ternas_de=None) -> list[tuple[str, Any]]:
+    """Por camino: la terna y cada sección que lleva su corriente, de la menor a la mayor (042:RF-126).
+
+    Antes, las dos mayores (``aptos[-2:]``): con varios caminos la sección saltaba a 120 o 240 mm² sin medir las menores,
+    y en LL202 (2026-12-01) se aplicó un regulador que no aguantaba el periodo sin haber probado los calibres intermedios.
+    """
     corrientes = [float(t['corriente_a']) for t in tramos if t.get('corriente_a') is not None]
     aptos = conductores_aptos(tipos, kv, max(corrientes) if corrientes else None, factor)
-    return [('terna', None)] + [('seccion', t) for t in aptos[-OPCIONES_POR_CAMINO:]]
+    # 042:RF-127: la terna también por calibres, si el perfil da su conductor; si no, del tipo de cada tramo.
+    ternas = ternas_de(max(corrientes) if corrientes else None) if ternas_de else None
+    return [('terna', de) for de in (ternas or [None])] + [('seccion', t) for t in aptos]
 
 
-def _por_varios_caminos(alim, kv, caminos, tipos, p: Parametros, de_terna, avisos) -> list[Variante]:
+def _por_varios_caminos(alim, kv, caminos, tipos, p: Parametros, de_terna, avisos, ternas_de=None) -> list[Variante]:
     """098:RF-31: la mejor obra de línea de cada camino a la vez: CA191 (2026-11-07) tenía la cola de CH_23 y la rama
     de CH_10 y CH_18 fuera de límites, y ninguna variante juntaba la obra de las dos.
 
@@ -759,13 +827,20 @@ def _por_varios_caminos(alim, kv, caminos, tipos, p: Parametros, de_terna, aviso
         avisos.append(f'{alim}: {len(caminos)} caminos con cargas; las obras de varios caminos juntan los {MAX_CAMINOS} más '
                       'largos.')
     out = []
-    for eleccion in itertools.product(*(_opciones_de_camino(kv, c, tipos, p.factor_seguridad_obras) for c in usados)):
+    for eleccion in itertools.product(*(_opciones_de_camino(kv, c, tipos, p.factor_seguridad_obras, ternas_de)
+                                        for c in usados)):
         por_tramo: dict[str, tuple[float, str, Any, Mapping[str, Any]]] = {}
         for (clase, tipo), tramos in zip(eleccion, usados, strict=True):
             for t in tramos:
                 inom = float(t.get('inom_a') or 0.0)
-                fuerza = 2 * inom if clase == 'terna' else float(tipo['datos']['sline']) * 1000
-                if clase == 'seccion' and inom and fuerza <= inom:
+                if clase == 'terna':
+                    # 042:RF-127: con el conductor de su calibre, los dos circuitos llevan el doble de él.
+                    nuevo = _amperios((tipo or {}).get('aereo')) if tipo else 0.0
+                    fuerza = 2 * max(inom, nuevo)
+                else:
+                    fuerza = float(tipo['datos']['sline']) * 1000
+                # 042:RF-126: con tolerancia: 50 mm² de 110,00000000000001 A no es mayor que un tramo de 110 A.
+                if clase == 'seccion' and inom and fuerza <= inom * (1 + 1e-9):
                     continue                                   # ya es de esa sección o mayor (063:RF-30)
                 actual = por_tramo.get(t['nombre'])
                 if actual is None or fuerza > actual[0]:
@@ -773,13 +848,18 @@ def _por_varios_caminos(alim, kv, caminos, tipos, p: Parametros, de_terna, aviso
         if not por_tramo:
             continue
         obras, cantidades, partes = [], {}, []
-        ternas = [x[3] for x in por_tramo.values() if x[1] == 'terna']
-        if ternas:
-            v = _variante_terna(alim, ternas, p, de_terna, avisos)
+        por_calibre: dict[str, tuple[Any, list]] = {}
+        for _f, clase, tipo, t in por_tramo.values():
+            if clase == 'terna':
+                clave = str(((tipo or {}).get('aereo') or {}).get('nombre') or '')
+                por_calibre.setdefault(clave, (tipo if tipo is not None else de_terna, []))[1].append(t)
+        for _clave, (de, ternas) in sorted(por_calibre.items()):
+            v = _variante_terna(alim, ternas, p, de, avisos)
             obras += v.obras
             for k, x in v.cantidades.items():
                 cantidades[k] = cantidades.get(k, 0.0) + x
-            partes.append(f'terna en {len(ternas)} tramos ({_km(ternas):.2f} km)')
+            partes.append(f'terna en {len(ternas)} tramos ({_km(ternas):.2f} km)'
+                          + (f" en {de['aereo']['nombre']}" if de and de.get('aereo') else ''))
         por_tipo: dict[str, list] = {}
         for _f, clase, tipo, t in por_tramo.values():
             if clase == 'seccion':
@@ -795,8 +875,14 @@ def _por_varios_caminos(alim, kv, caminos, tipos, p: Parametros, de_terna, aviso
     return out
 
 
-def _escalon_terna(alim, troncal, cargas, p: Parametros, de_terna=None, avisos=None) -> list[Variante]:
-    return [_variante_terna(alim, tramos, p, de_terna, avisos) for tramos in _caminos(troncal, cargas)]  # 063:RF-32
+def _escalon_terna(alim, troncal, cargas, p: Parametros, de_terna=None, avisos=None, ternas_de=None) -> list[Variante]:
+    """063:RF-32: una terna por camino; 042:RF-127: con cada calibre de la escalera de la terna, del menor al mayor."""
+    out = []
+    for tramos in _caminos(troncal, cargas):
+        corrientes = [float(t['corriente_a']) for t in tramos if t.get('corriente_a') is not None]
+        for de in ((ternas_de(max(corrientes) if corrientes else None) if ternas_de else None) or [de_terna]):
+            out.append(_variante_terna(alim, tramos, p, de, avisos))
+    return out
 
 
 def secciones_aptas(tipos, kv: float, corriente_a: float | None, p: Parametros) -> list[Mapping[str, Any]]:
@@ -892,7 +978,7 @@ def _escalon_seccion(alim, kv, troncal, cargas, tipos, avisos, factor: float = 1
             # 063:RF-30: solo los tramos de menor corriente nominal que la del conductor nuevo; los
             # de igual o mayor sección se quedan. Sin el dato del tramo (una lectura anterior), todos.
             nueva_a = float(tipo['datos']['sline']) * 1000
-            cambian = [t for t in tramos if t.get('inom_a') is None or float(t['inom_a']) < nueva_a]
+            cambian = [t for t in tramos if t.get('inom_a') is None or float(t['inom_a']) < nueva_a * (1 - 1e-9)]
             if not cambian or any(float(t.get('corriente_a') or 0) > nueva_a for t in cambian):
                 continue
             out.append(Variante(f"sección {tipo['nombre']} en {len(cambian)} tramos hasta {tramos[-1]['nombre']} "
@@ -1056,14 +1142,17 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
     mide también uno más (RF-20), salvo que el tope lo ponga el perfil. Sin él, 073:RF-24.
     """
     avisos: list[str] = []
-    barras = list(dict.fromkeys(str(c['barra']) for c in cargas if c.get('existe') and c.get('barra')))
-    if not barras:
-        avisos.append(f'{alimentador}: ninguna carga nueva está en una barra que exista sin ella; '
+    # 042:RF-128: los bancos de la distribuidora, en la troncal donde más reducen las pérdidas; no en la barra de la carga.
+    barras = barras_de_banco_en_troncal(troncal, float(banco_kvar), kv) if banco_kvar else []
+    if banco_kvar and not barras:
+        avisos.append(f'{alimentador}: ninguna barra trifásica de su troncal reduce las pérdidas con un banco; '
                       'no hay escalón de bancos.')
     elif not banco_kvar:
         avisos.append(f'{alimentador}: el perfil no da el tamaño de banco de {kv:g} kV; no hay escalón de bancos.')
-    modulos = (modulos_valle if modulos_valle is not None
-               else p.modulos_max if p.modulos_max is not None else MODULOS_SIN_VALLE)
+    # Usuario (2026-12-01): «los bancos son 300 kvar para 10 kV y 450 kvar para 22,9 kV; puede ser 2 o 3 según se requiera
+    # o el límite en ventana de valle o mínima demanda de periodo largo»: el máximo de la empresa, y el valle lo baja.
+    topes = [int(x) for x in (modulos_valle, p.modulos_max) if x is not None]
+    modulos = min(topes) if topes else MODULOS_SIN_VALLE
     if modulos_valle is not None and barras and banco_kvar:
         avisos.append(f'{alimentador}: el valle admite {modulos_valle} módulos de {banco_kvar:g} kvar en cada barra.'
                       if modulos_valle else
@@ -1076,18 +1165,24 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
         avisos.append(f'{alimentador}: camino de {largo_km:.1f} km, sin regulador: es para más de '
                       f'{p.regulador_min_km:g} km.')
     de_terna = tipos_de_terna(tipos, kv, p)                                          # 042:RF-98
+
+    def ternas_de(corriente_a):                                                      # 042:RF-127
+        return escalera_de_terna(tipos, kv, p, corriente_a)
     por_escalon = {
-        'bancos': _escalon_bancos(alimentador, barras, banco_kvar, modulos),
+        'bancos': [v for b in barras for v in _escalon_bancos(alimentador, [b], banco_kvar, modulos)],  # 042:RF-128
         # 025:RF-44: el regulador entra, al final del orden; el perfil puede quitarlo.
         'regulador': (_escalon_regulador(alimentador, kv, troncal, fuera_desde, p, avisos, caminos)
                       if p.con_regulador and extremo else []),
-        'terna': _escalon_terna(alimentador, troncal, cargas, p, de_terna, avisos),
+        'terna': _escalon_terna(alimentador, troncal, cargas, p, de_terna, avisos, ternas_de),
         'seccion': _escalon_seccion(alimentador, kv, troncal, cargas, normalizados(tipos, p.secciones), avisos,
                                     p.factor_seguridad_obras),
     }
     solas = [v for e in ORDEN for v in por_escalon[e]]
-    if modulos_valle is not None and evidencia and barras and banco_kvar:
-        solas.insert(len(por_escalon['bancos']), _bancos_en(alimentador, barras, banco_kvar, modulos + 1, True))
+    # 073:RF-20: uno más como evidencia, solo si el tope lo pone el valle (no el perfil); 042:RF-128: en el mejor punto
+    # de la troncal.
+    if (modulos_valle is not None and evidencia and barras and banco_kvar
+            and (p.modulos_max is None or int(modulos_valle) < int(p.modulos_max))):
+        solas.insert(len(por_escalon['bancos']), _bancos_en(alimentador, barras[:1], banco_kvar, modulos + 1, True))
     combinadas, dobles = [], []
     for i, a in enumerate(ORDEN):
         for b in ORDEN[i + 1:]:
@@ -1104,14 +1199,9 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
                         dobles.append(v)
                     else:
                         combinadas.append(v)
-    if caminos and largo_km >= p.linea_larga_km and banco_kvar:
-        # 042:RF-37: en línea larga, también donde más rinde el banco; SI192 no tenía ninguno, su carga parte un tramo.
-        nodo = nodo_a_dos_tercios(max(caminos, key=_km))
-        if nodo and nodo not in barras:
-            en_nodo = [_bancos_en(alimentador, [nodo], banco_kvar, n) for n in range(1, int(modulos) + 1)]
-            for v in en_nodo:
-                v.nombre = f'{v.nombre} a 2/3 de la línea en {nodo}'
-            solas[len(por_escalon['bancos']):len(por_escalon['bancos'])] = en_nodo
+    # 042:RF-128 sustituye a RF-37: el punto del banco ya es el de menores pérdidas de la troncal, también en línea larga.
+    for v in por_escalon['bancos']:
+        v.nombre = f"{v.nombre} en la troncal, en {v.obras[0]['barra']}"
     if por_escalon['regulador'] and largo_km >= p.linea_larga_km:
         # 042:RF-35: en línea larga, el regulador no puede quedar detrás del tope; también con la doble terna más larga.
         # 042:RF-102: con el conductor de la terna del perfil, el doble circuito es la terna misma.
@@ -1140,7 +1230,7 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
                                         {c: n for v in partes for c, n in v.cantidades.items()}))
     # 098:RF-31: con cargas en dos o más caminos, la obra de línea de cada camino junta, con y sin bancos; delante, para
     # que el tope de variantes no las deje fuera.
-    varios = _por_varios_caminos(alimentador, kv, caminos, normalizados(tipos, p.secciones), p, de_terna, avisos)
+    varios = _por_varios_caminos(alimentador, kv, caminos, normalizados(tipos, p.secciones), p, de_terna, avisos, ternas_de)
     varios += [Variante(f'{b.nombre} + {v.nombre}', b.escalones + v.escalones, b.obras + v.obras,
                         {**b.cantidades, **{k: x + b.cantidades.get(k, 0.0) for k, x in v.cantidades.items()}},
                         caminos=v.caminos)
@@ -1325,6 +1415,23 @@ def plan_de_corto_plazo(alimentador: str, tasa: float | None, p: Parametros) -> 
     if tasa is None or tasa <= 0:
         return {'anios': [a], 'factores': {str(a): {alimentador: p.factor_sin_tasa}}, 'tasa': None, 'periodo': a}
     return {'anios': [a], 'factores': {str(a): {alimentador: (1.0 + tasa) ** a}}, 'tasa': tasa, 'periodo': a}
+
+
+def plan_anual_de_corto_plazo(alimentador: str, factores: Mapping[int, float], p: Parametros,
+                              ingreso: Sequence[Mapping[str, Any]] = (), tasa: float | None = None) -> dict[str, Any]:
+    """042:RF-133: el corto plazo año a año, del 1 al periodo: el factor de la demanda de cada año (``factores``, de la
+    proyección aceptada o de la tasa) y la fracción en servicio de cada carga nueva desde su año de ingreso (``ingreso``:
+    ``{'nombre', 'perfil': [[año, fracción acumulada], ...]}``, 030:RF-10, RF-15). Hasta el 2026-12-01 solo se medía el
+    año 4, con toda la carga escalada por un único factor; el usuario: «¿cómo se sabe que en el año 4 no aguanta?»."""
+    periodo = int(p.periodo_corto_plazo)
+    anios = list(range(1, periodo + 1))
+
+    def fraccion(perfil, anio: int) -> float:
+        vale = [float(f) for a, f in perfil or () if int(a) <= anio]
+        return max(vale) if vale else 0.0
+    nuevas = {str(k): {str(c['nombre']): fraccion(c.get('perfil'), k) for c in ingreso if c.get('nombre')} for k in anios}
+    return {'anios': anios, 'factores': {str(k): {alimentador: float(factores.get(k, 1.0))} for k in anios},
+            'nuevas': nuevas, 'periodo': periodo, 'anual': True, 'tasa': tasa}
 
 
 def plan_de_horizonte(alimentador: str, tasa: float | None, p: Parametros) -> dict[str, Any]:
@@ -1521,6 +1628,29 @@ def largo_plazo(factibles: Sequence[Mapping[str, Any]], corto: Mapping[str, Any]
                       + '.')}
 
 
+def resumen_por_escalon(tabla: Sequence[Mapping[str, Any]], elegida: str | None) -> list[str]:
+    """042:RF-132: por escalón, en el orden de la escalera, cada alternativa medida (su nombre lleva el calibre y el punto)
+    con su resultado y los años que aguanta, y la elegida; para que el operador vea que la obra elegida es la menor que
+    cumple y por qué se pasó al siguiente escalón. LL202 (2026-11-30): el informe no decía qué se había medido.
+    """
+    por: dict[str, list[str]] = {}
+    for fila in tabla:
+        escalones = tuple(fila.get('escalones') or ())
+        clave = ' + '.join(escalones) if escalones else 'sin obra'
+        h = fila.get('horizonte') or {}
+        resultado = ('elegida' if fila.get('nombre') == elegida else
+                     'cumple' if fila.get('factible') else 'no cumple')
+        if h:
+            resultado += (', aguanta el periodo' if h.get('definitiva') else
+                          f", aguanta {int(h.get('aguanta_anios') or 0)} años")
+        motivo = str(fila.get('motivo') or '')
+        por.setdefault(clave, []).append(f"{fila.get('nombre')}: {resultado}" + (f' ({motivo})' if motivo else ''))
+    orden = {e: i for i, e in enumerate(ESCALONES)}
+    claves = sorted(por, key=lambda c: (min((orden.get(x, len(orden)) for x in c.split(' + ')), default=len(orden)),
+                                        c.count('+'), c))
+    return [f"{c}: " + '; '.join(por[c]) for c in claves]
+
+
 def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, Any]:
     """La de menor costo anual entre las que cumplen con la máxima y en la fracción de sorteos
     del perfil (RF-52b, RF-53); si ninguna, la que más se acerca, sin aplicarla (RF-56).
@@ -1572,8 +1702,13 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
         medidas = [t for t in factibles if t.get('horizonte')]
         aviso_periodo = None
         if medidas and not llegan:
-            aviso_periodo = ('ninguna de las que cumplen hoy llega al año del periodo de corto plazo: se elige la más '
-                             'barata que cumple hoy (098:RF-37)')
+            # 042:RF-129: LL202 (2026-11-30) aplicó la más barata, un regulador que no aguantaba ningún año del periodo,
+            # frente a secciones que aguantaban más. Sin ninguna que llegue, la que aguanta más años; a igualdad, la regla
+            # de siempre (grupo económico y costo).
+            mas = max(int((t.get('horizonte') or {}).get('aguanta_anios') or 0) for t in medidas)
+            llegan = [t for t in medidas if int((t.get('horizonte') or {}).get('aguanta_anios') or 0) == mas]
+            aviso_periodo = (f'ninguna de las que cumplen hoy llega al año del periodo de corto plazo: se elige la que '
+                             f'aguanta más años ({mas}) y, entre ellas, la más barata (098:RF-37, 042:RF-129)')
         base = llegan or factibles
         for t in factibles:
             if llegan and t not in llegan:
@@ -1599,6 +1734,7 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
                 t['motivo'] = (f"cuesta más al año: {t['costo']['costo_anual']:,.0f} frente a "
                                f"{mejor['costo']['costo_anual']:,.0f}")
         return {'elegida': mejor['nombre'], 'mas_cercana': None, 'tabla': tabla, **_marcas_de_valle(mejor, tabla),
+                'por_escalon': resumen_por_escalon(tabla, mejor['nombre']),                     # 042:RF-132
                 **({'aviso_periodo': aviso_periodo} if aviso_periodo else {}),
                 **({'aviso_adelanta': aviso_adelanta} if aviso_adelanta else {}),
                 'alternativas': alternativas(tabla, mejor['nombre'], p)}

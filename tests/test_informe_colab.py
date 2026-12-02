@@ -246,8 +246,9 @@ def _paquete(raiz: Path, familia: str, ficheros: dict[str, object]) -> dict:
     for nombre, contenido in ficheros.items():
         (origen / nombre).parent.mkdir(parents=True, exist_ok=True)
         (origen / nombre).write_text(json.dumps(contenido, ensure_ascii=False), encoding='utf-8')
+    # 114:RF-34: el estudio de la corrida no mide la red; la factibilidad se prueba con la red real aparte.
     return er.preparar_paquete(origen, familia=familia, revision=REV, destino=raiz / 'colab' / 'paquetes',
-                               repositorio='dueno/proyecto')
+                               repositorio='dueno/proyecto', factibilidad=lambda *_a: {'factible': True})
 
 
 def _candidato(raiz: Path, paquete: dict, semilla: int, escribir) -> Path:

@@ -1,6 +1,6 @@
 # Spec 098 — La transferencia de carga del operador, en la calibración y en las obras
 
-Estado: cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
+Estado: implementada (2026-12-01: RF-53 a RF-55; falta T29 en DIgSILENT) · antes cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
 «para la recalibración y la calibración se debe desactivar la transferencia y hacerla con sus alimentadores completos»,
 y «todo esto debe servir para cualquier estudio parecido, no solo para el proyecto CA191_CHN192».
 
@@ -301,6 +301,17 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
   su hora, y lo reutilizará en los trabajos siguientes de las 24 horas siguientes aunque la web se haya reiniciado,
   solo con la misma huella y si la medida es segura. Pisco (2026-11-25): tras reiniciar la web, DIgSILENT volvió a
   medir en un alimentador lo ya medido con la misma red, unos 8 minutos.
+- RF-53: CUANDO «Con proyecto» corra sobre un proyecto que tiene «Sin proyecto» y no tiene «Con proyecto» (un sistema
+  calibrado sin cargas nuevas, que nunca pasó por los estudios), EL SISTEMA lo creará como copia de «Sin proyecto», con
+  sus variaciones activas (014:RF-18, 016:RF-11), antes de leer o deshacer nada en él, y lo dirá en el informe. Sistema
+  Nasca (2026-12-01): las 17 lecturas de la escalera y la de la transferencia del operador fallaron con «falta Con
+  proyecto».
+- RF-54: SI no se pudo leer en DIgSILENT si ningún alimentador marcado sin cargas nuevas viola límites (RF-29), ENTONCES
+  EL SISTEMA terminará el trabajo con el error que devolvió DIgSILENT, en vez de seguir como si todos cumplieran. Nasca
+  (2026-12-01): los 17 fallos quedaron en el Registro y el trabajo acabó con un mensaje que no decía la causa.
+- RF-55: CUANDO ningún alimentador marcado tenga cargas nuevas, la confirmación del sistema entero (087:RF-45) se
+  preparará igual y medirá la red como está; ningún paso de «Con proyecto» dirá que «no hay escalera que hacer» por no
+  tener cargas nuevas (086:RF-76). Nasca (2026-12-01): «Con proyecto» terminó en «fallido» con ese mensaje.
 
 ## Relación con otras specs
 

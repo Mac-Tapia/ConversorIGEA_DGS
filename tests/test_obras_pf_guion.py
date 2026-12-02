@@ -1712,3 +1712,49 @@ def test_con_tres_y_ninguna_definitiva_sigue_hasta_el_tope(monkeypatch):
     informe, codigo = guion.evaluar(app, _plan_con_horizonte(alims, 7, perfil))
     assert codigo == 0, informe
     assert len(informe['variantes']) == 5 and any('Ninguna alternativa es definitiva a la vida útil' in a for a in informe['avisos'])
+
+
+def test_042_rf129_la_que_cumple_hoy_y_no_aguanta_el_periodo_no_detiene_la_escalera(monkeypatch):
+    """042:RF-129 — LL202 (2026-11-30): con ``basta_una`` se aplicó la primera que cumplía hoy, un regulador que no
+    aguantaba ningún año del periodo, sin medir las siguientes. Ahora se mide su alcance y, si no aguanta, se sigue con la
+    siguiente; la que aguanta el periodo detiene la escalera."""
+    app, alims = _calibrada_con_escenario(random.Random(47))
+    _actual_no_cumple(monkeypatch)
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    f = alims[0]
+    veredictos = iter([(False, ['no aguanta el año 4']), (True, [])])
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+
+    monkeypatch.setattr(eo, 'definitiva', lambda *a, **k: next(veredictos, (True, [])))
+    variantes = [{'nombre': 'primera', 'obras': [_obra_terna(f, [CON])], 'costo_base': 1.0},
+                 {'nombre': 'segunda', 'obras': [_obra_terna(f, [CON])], 'costo_base': 2.0}]
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=[], parametros=PERFIL_ESCALERA,
+                 basta_una=True, horizonte={'periodo': 4, 'tasa': 0.03})
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    assert informe.get('basta_una') == 'segunda', informe.get('basta_una')
+    primera, segunda = informe['variantes']
+    assert not primera['horizonte']['definitiva'] and segunda['horizonte']['definitiva']
+
+
+def test_042_rf133_el_guion_mide_ano_a_ano_y_dice_el_primero_que_falla(monkeypatch):
+    """042:RF-133 — con el plan año a año, el guion mide los años 1 a 4 en orden y aguanta hasta el último seguido que
+    cumple; el primero que falla se dice, con sus motivos, y los demás no se miden."""
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+
+    app, alims = _calibrada_con_escenario(random.Random(53))
+    _actual_no_cumple(monkeypatch)
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    f = alims[0]
+    veredictos = iter([(True, []), (True, []), (False, ['B7 a 0,93 p.u.'])])
+    monkeypatch.setattr(eo, 'definitiva', lambda *a, **k: next(veredictos, (True, [])))
+    horizonte = eo.plan_anual_de_corto_plazo(f, {1: 1.02, 2: 1.04, 3: 1.06, 4: 1.08}, eo.parametros(PERFIL_ESCALERA))
+    variantes = [{'nombre': 'primera', 'obras': [_obra_terna(f, [CON])], 'costo_base': 1.0}]
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=[], parametros=PERFIL_ESCALERA,
+                 alternativas=1, horizonte=horizonte)
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    (fila,) = informe['variantes']
+    h = fila['horizonte']
+    assert h['anual'] and h['aguanta_anios'] == 2 and h['anio_que_falla'] == 3 and not h['definitiva'], h
+    assert sorted(h['por_anio'], key=int) == ['1', '2', '3'] and h['por_anio']['3']['motivos'] == ['B7 a 0,93 p.u.']

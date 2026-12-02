@@ -318,6 +318,17 @@ def _comprobar_que_no_borra(web: Web, grupo: str) -> None:
             'reemplazarlo, repita con --reconvertir, que lo borrará al importar.')
 
 
+def causa_de_la_conversion(estado: dict) -> str:
+    """086:RF-142: por qué no se convirtió: el error del grupo, el de cada alimentador o el del trabajo.
+
+    Aceptación del 2026-11-27: con un alimentador, la causa iba solo en el manifiesto y la orden decía «ERROR: None».
+    """
+    res = estado.get('result') or {}
+    por_alimentador = '; '.join(f'{f}: {e}' for f, e in (res.get('errores') or {}).items())
+    return (res.get('error') or por_alimentador or estado.get('error')
+            or f"la conversión terminó «{res.get('status') or estado.get('status')}» sin decir la causa")
+
+
 def _convertir_e_importar(web: Web, *, red: list[str], zonal: str | None, set_electrica: str | None,
                           grupo: str, proteger: bool = False) -> tuple[str, str | None]:
     """Convierte los alimentadores (``red``) o el sistema y los importa en DIgSILENT; devuelve el grupo y su proyecto.
@@ -343,7 +354,7 @@ def _convertir_e_importar(web: Web, *, red: list[str], zonal: str | None, set_el
         convertido = res.get('status') == 'ok'
         grupo = res.get('group') or grupo
     if estado['status'] != 'done' or not convertido:
-        print(f"ERROR: {res.get('error') or estado.get('error')}")
+        print(f'ERROR: {causa_de_la_conversion(estado)}')
         return grupo, None
     if proteger:
         # Tras convertir, con el grupo que dio la conversión: es el nombre del DGS que se importa.
@@ -380,7 +391,8 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
            criterio_fijas: str = 'coincidente', set_electrica: str | None = None,
            maximo_mes: list[str] | None = None,
            a_su_maxima: list[str] | None = None, proyecto_existente: str | None = None,
-           del_archivo: bool = False, correcciones: list[tuple[str, float]] | None = None) -> int:
+           del_archivo: bool = False, correcciones: list[tuple[str, float]] | None = None,
+           maxima: str = 'comun', reconstruidos: frozenset[str] = frozenset()) -> int:
     red = list(dict.fromkeys(a.strip().upper() for a in red or [] if a.strip()))
     if bool(red) == bool(zonal) or (grupo and not red) or (red and reconstruir):
         print('ERROR: elija --zonal o --red; --grupo requiere --red y --reconstruir requiere --zonal.')
@@ -561,12 +573,16 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         print(f"  central {c['medidor']} ({c['set'] or 'sin SET'}, {c['kv']} kV): "
               + (f"en el tramo de {c['tramo']}" if c.get('tramo') else 'en la barra'), flush=True)
     # 028:RF-27, RF-28: un sistema, por barra; un proyecto de alimentadores, su único instante común.
+    # 086:RF-126: con ``--maxima propia``, cada alimentador en su propia máxima (no coincidente), en los tres análisis:
+    # la búsqueda sin barra, sin instante común y sin coincidente, la misma que pide la web; sus fijas, en el instante
+    # de la máxima de su alimentador (039:RF-1). El usuario lo pidió el 2026-12-01 para el sistema Ica.
+    comun = maxima != 'propia'
     maxima = web.esperar(web.post('/demanda/cabecera/buscar', json={
-        'medidores': pares, 'periodo': periodo, 'por_barra': not red, 'centrales_tramo': tramo,
+        'medidores': pares, 'periodo': periodo, 'por_barra': not red and comun, 'centrales_tramo': tramo,
         # 028:RF-31: un sistema entero, en el instante común de sus barras de 60 kV; 070:RF-60: una SET, su barra.
-        'sistema_60kv': not red and not set_electrica,
-        'coincidente': bool(red), 'centrales': {a: {k: c[k] for k in ('generacion', 'llegada', 'salida')}
-                                                for a, c in del_perfil.items()}}))
+        'sistema_60kv': not red and not set_electrica and comun,
+        'coincidente': bool(red) and comun, 'centrales': {a: {k: c[k] for k in ('generacion', 'llegada', 'salida')}
+                                                          for a, c in del_perfil.items()}}))
     if not _terminado(maxima):
         return 2
     res = maxima.get('result') or {}
@@ -610,7 +626,8 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         return correr(web, zonal, demanda_dir=demanda_dir, periodo=periodo, reconvertir=False,
                       transformadores=transformadores, tension_pu=tension_pu, bancos=bancos,
                       solo=solo, libros=libros, criterio_fijas=criterio_fijas, maximo_mes=maximo_mes,
-                      a_su_maxima=a_su_maxima)
+                      a_su_maxima=a_su_maxima, maxima='propia' if not comun else 'comun',
+                      reconstruidos=reconstruidos | frozenset(reconstruir))
     if 'clientes' in libros and 'suministros' in libros and (not periodo or len(periodo) == 7):
         # Con un año entero no hay un mes que cruzar aquí: el plan cruza cada alimentador
         # con el libro del mes de su máxima (025:RF-10). Como el front (035:RF-1), con la
@@ -641,6 +658,20 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     for aviso in plan.get('avisos', []):
         if 'por su banco propio' not in aviso:  # las fijas compensadas por su banco, una por cliente: no se repiten
             print(f'  aviso: {aviso}', flush=True)
+    # 022:RF-96: el que mide más de lo que su red puede dar se reconstruye por medida sin que se pida, una vez: en
+    # Chincha (2026-12-01) TM106 medía 3 420 kW con 11 kW de red en la fuente y su red estaba en TM104.
+    # Solo con un donante de su misma SET: en Nasca (2026-12-01) LL203 medía 30 MW por su medidor, no por otra red.
+    auto = sorted({str(x['alimentador']) for x in plan.get('red_insuficiente') or []
+                   if x.get('alimentador') and x.get('donantes')
+                   and str(x['alimentador']).upper() not in {r.upper() for r in reconstruidos}})
+    if auto and zonal and not red and not set_electrica:
+        print(f"Reconstrucción por medida, sin pedirla: {', '.join(auto)}", flush=True)
+        return correr(web, zonal, demanda_dir=demanda_dir, periodo=periodo, reconvertir=False,
+                      transformadores=transformadores, tension_pu=tension_pu, bancos=bancos, solo=solo,
+                      reconstruir=sorted(set(reconstruidos) | set(auto)), libros=libros, criterio_fijas=criterio_fijas,
+                      maximo_mes=maximo_mes, a_su_maxima=a_su_maxima,
+                      proyecto_existente=proyecto_existente, del_archivo=del_archivo, correcciones=correcciones,
+                      maxima='propia' if not comun else 'comun', reconstruidos=reconstruidos | frozenset(auto))
     token = plan['token']
     ultimo = None
     if transformadores:
@@ -829,6 +860,9 @@ def main(argv=None) -> int:
     p.add_argument('--reconstruir', nargs='+', metavar='COD',
                    help='Unir estos a la red vecina por el tramo que falta y repartir por medida '
                         '(022:RF-57 a RF-61); reconvierte e importa de nuevo')
+    p.add_argument('--maxima', choices=('comun', 'propia'), default='comun',
+                   help='Instante de la calibración: el común del análisis o la máxima propia de cada alimentador, '
+                        'no coincidente (086:RF-126)')
     p.add_argument('--criterio-fijas', choices=('coincidente', 'maximo_mes'), default='coincidente',
                    help='Fijas en el instante de la máxima de cabecera o en su máximo del mes (039:RF-1)')
     p.add_argument('--maximo-mes', nargs='+', metavar='COD', default=[],
@@ -901,7 +935,7 @@ def main(argv=None) -> int:
                     maximo_mes=args.maximo_mes, a_su_maxima=args.a_su_maxima,
                     set_electrica=args.set_electrica, proyecto_existente=args.proyecto,
                     del_archivo=args.transformadores_del_archivo,
-                    correcciones=[(m, float(f)) for m, f in args.corregir_cabecera])
+                    correcciones=[(m, float(f)) for m, f in args.corregir_cabecera], maxima=args.maxima)
         if rc or not args.con_proyecto:
             return rc
         # CA191 + CHN192 (098 T6, 2026-11-08): con --con-proyecto y sin --proyecto calibraba y terminaba sin

@@ -110,6 +110,71 @@ que ser uno solo completo»):
   (VNR-GIS) entrenaba sus alimentadores solo con bancos y ternas, sobre una red que un banco deja en norma (usuario:
   «debería entrenarse con la escalera de obras»).
 
+### Por qué no aprendió en Pisco y lo que se toma de los autores (usuario, 2026-12-01)
+
+El 2026-12-01 las tres semillas de Pisco (VNR-GIS) quedaron fuera de norma (16 000, 465 831 y 16 000). La auditoría lo
+reprodujo con los mismos datos: el entorno exige norma en máxima y en valle, un alimentador parte con sobretensión en
+valle (2,95 p.u. sumados) y ninguna acción ofrecida la baja (los bancos la suben, la terna no la toca); con un banco en
+el alimentador con subtensión el retorno es −1 915 y fuera de norma, y con los dos bancos que aprendió, −3 248, el de
+Colab. Sin el valle, ese banco deja la red en norma. El usuario: «¿por qué no aprende MASAC? Debe haber algo: tal vez
+el dataset no está completo, las observaciones no están bien definidas, las acciones, los agentes…»; «toma los
+ajustes y campañas del entrenamiento del autor de MASAC»; «usa el artículo más actualizado como referencia y adécualo
+a este proyecto»; «busca dónde podemos usar el control en este conversor».
+
+Referencias (leídas el 2026-12-01):
+- Implementación y campaña: BenchMARL (Bettini et al., Meta, MIT), `benchmarl/conf/algorithm/masac.yaml`,
+  `conf/experiment/base_experiment.yaml`, `conf/model/layers/mlp.yaml` y `fine_tuned/vmas/conf/config.yaml`.
+- Algoritmo más reciente: AC-MASAC, Liu, Dai, Zhang, Yin y Li, arXiv:2602.11735 (12-02-2026): atención en actor y
+  crítico con máscara de agentes ausentes y currículo por etapas que se pasan por un criterio de competencia.
+- Dominio: Xiong et al. (2025), Energy Conversion and Economics, doi:10.1049/enc2.70026: la red partida en subredes,
+  un agente por subred, actor local y crítico global compartido, para el control de tensión. Pendiente de leer
+  entero (la descarga automática da 403).
+
+- RF-34: ANTES de preparar un paquete de obras para Colab (MASAC o el de la 074), EL SISTEMA medirá la red con la
+  misma vara que el entorno (máxima y, si el entorno lo exige, valle) con la escalera y con NSGA-II sobre las mismas
+  acciones, y SI ninguno de los dos llega a norma, ENTONCES no preparará el paquete y dirá qué violación queda sin
+  ninguna acción que la corrija (alimentador, máxima o valle, subtensión, sobretensión o sobrecarga).
+- RF-35: EL SISTEMA ofrecerá a cada alimentador, entre sus acciones, retirar un banco fijo existente o hacerlo
+  automático (que no actúe en valle, spec 073), con su costo del perfil; y su máscara solo habilitará las obras que
+  corrigen la violación que tiene: bancos y ternas con subtensión o sobrecarga, retirar o automatizar un banco con
+  sobretensión en valle.
+- RF-36: EL SISTEMA no creará un agente de SET ni de sistema que no tenga ninguna acción posible en esa red (tomas sin
+  paso ni rango, ninguna maniobra abierta, consigna sin paso), y lo dirá en el informe; en Pisco eran 18 de 39.
+- RF-37: EL SISTEMA guardará como la mejor la política en norma de mayor retorno, y entre las que no llegan, la de
+  menor violación y luego menor costo; y la paciencia contará solo las mejoras mayores que un mínimo declarado. (La
+  clave anterior prefería, fuera de norma, la más barata: «no hacer nada» ganaba a un banco que corrige la máxima.)
+- RF-38: EL SISTEMA empezará a actualizar cuando la memoria tenga al menos ``inicio`` transiciones (no el menor de
+  ``inicio`` y el lote), y no guardará las transiciones de un agente que solo podía elegir «nada».
+- RF-39: LA observación de cada alimentador llevará el costo de cada candidata sobre la escala de costos, el costo
+  acumulado y sus violaciones relativas a las de su inicio, no las sumas sin normalizar.
+- RF-40: CON GPU grande, EL SISTEMA entrenará con la campaña y los ajustes de BenchMARL para MASAC, cada uno con su
+  fuente: tasa 5e-5, Adam con ε 1e-6, recorte del gradiente en 5, τ 0,005, 1 000 actualizaciones de lote 128 por
+  cada 6 000 pasos recogidos, memoria de 10⁶, entornos en paralelo, evaluación determinista cada 120 000 pasos con 10
+  episodios, capas 2×256 con Tanh, dos redes Q con crítico compartido y temperatura automática con peso 0,2 sobre el
+  logaritmo de las acciones válidas y α inicial 1; la campaña se mide en pasos (3 000 000, techo) y para por paciencia.
+- RF-41: PARA que la campaña de pasos quepa, cada paso de un alimentador se medirá con el flujo de su subred con el
+  camino a la fuente (como NSGA-II, 074:RF-12), y el sistema entero solo al terminar el episodio.
+- RF-42: EL SISTEMA entrenará por currículo de etapas a la manera de AC-MASAC: las etapas son los escalones de la
+  escalera (074:RF-26), se pasa de una a la siguiente cuando, en una ventana de 15 evaluaciones, la tasa de éxito
+  (en norma) es al menos 0,9 y el coeficiente de variación del retorno no pasa de 0,3, y los actores se conservan al
+  pasar de etapa.
+- RF-43: EL actor y el crítico de cada nivel atenderán a los demás agentes de su nivel con atención multicabeza
+  (4 cabezas, 128 de dimensión, como AC-MASAC) y una máscara para los agentes que no existen en esa red, de modo que
+  la misma política sirva para 10, 50 o 200 alimentadores.
+
+### Dónde se usa el control en el conversor (usuario, 2026-12-01)
+
+Los artículos de MASAC en redes de distribución resuelven el control de tensión en operación (bancos conmutables,
+tomas y consignas hora a hora), no la planificación de obras. En el conversor ese control ya tiene sitio:
+
+- RF-44: EL SISTEMA ofrecerá el agente de control, en sombra (RF-7), en estos módulos, cada uno con su puerta frente al
+  método actual: (a) la conmutación horaria de los bancos existentes y nuevos entre máxima y valle (073), frente a la
+  regla de bancos limitados por valle; (b) las tomas de los transformadores de SET y las consignas de barra en la
+  calibración (014, 025, 101), frente a lo que fija hoy la calibración; (c) las transferencias de carga por maniobras
+  (098), frente a la escalera; y (d) el perfil de tensión de las 24 horas del día de máxima en «Sin proyecto» y «Con
+  proyecto» (094), con pérdidas y violaciones por hora. Cada módulo entra cuando su entorno pase la factibilidad de
+  RF-34 con sus propias acciones.
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.

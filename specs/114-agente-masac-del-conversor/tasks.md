@@ -42,6 +42,23 @@
 - [ ] T12. La escalera en el nivel de alimentador, con Pisco solo. (RF-33)
       Hecho cuando: `tests/test_masac_agente.py -k rf33` en verde con su rojo por aserción en la base, con las obras y
       los escenarios que deje la 074 T12; la T7 se cierra con un paquete de Pisco que ya los lleve.
+- [x] T13. Factibilidad antes de Colab y los defectos de la auditoría del 2026-12-01. (RF-34 a RF-39)
+      Hecho cuando: `tests/test_masac_agente.py -k "rf34 or rf35 or rf36 or rf37 or rf38 or rf39"` y
+      `tests/test_entrenamiento_remoto.py -k rf34` en verde con su rojo por aserción en la base, y el paquete de Pisco
+      del 2026-12-01 queda rechazado por la factibilidad con su motivo (sobretensión en valle sin acción).
+      Hecho el 2026-12-01, con la red real (CSG_RED_SISTEMA, el Sistema Pisco VNR-GIS del paquete de ese día): rojo por
+      aserción en la base en D:/csg/PM_IMPL/114_T13_rojo.log (RF-36: el agente de la SET de la barra del SEIN sin
+      acciones; RF-38: transiciones con la máscara [True, False…]; RF-39: observación de 23 en vez de 39; 074:RF-27: la
+      penalidad no cambia con el multiplicador; RF-34: el paquete salía sin comprobar); verde las 9 y las 136 de MASAC,
+      sombra y Colab. En esa red la factibilidad dice «1 violación sin ninguna acción que la corrija» (sobretensión en
+      valle) en 2 s; con el banco automático declarado la escalera llega a norma en máxima y en valle (un banco nuevo y
+      uno existente hecho automático), y de 39 agentes quedan 21. El costo del banco automático no está en el perfil
+      (`escalera.costos_unitarios.banco_automatico`): sin él la web no lo ofrece y la factibilidad lo pide.
+- [ ] T14. Campaña de BenchMARL, flujo por subred, currículo y atención de AC-MASAC. (RF-40 a RF-43)
+      Hecho cuando: pruebas -k "rf40 or rf41 or rf42 or rf43" en verde con su rojo, y una corrida de Pisco en Colab con
+      su paquete factible que llega a norma en las etapas que la escalera resuelve.
+- [ ] T15. El control en los módulos del conversor, en sombra. (RF-44)
+      Hecho cuando: cada módulo (a) a (d) tiene su entorno factible, su puerta frente al método actual y su prueba.
 - [ ] T8. Fases siguientes (calibración, cargas nuevas, estudios, modelos, RAG, director): cada una con su ampliación de
       esta spec antes de implementarla. (RF-6)
       Hecho cuando: cada fase tiene sus RF y sus tareas en esta spec, aprobados por el usuario, y su puerta superada.

@@ -476,7 +476,7 @@ def main(argv=None) -> int:
         print(f'ERROR: {exc}')
         return 3
     from cargas_pf import Alimentadores, activar_proyecto
-    from casos_pf import anio_del_plan
+    from casos_pf import anio_del_plan, casos_del_proyecto, con_o_copia
     from casos_pf import caso as caso_del_sistema
 
     try:
@@ -485,10 +485,13 @@ def main(argv=None) -> int:
             informe, codigo = {'error': f"no existe el proyecto {plan['project']!r}"}, 2
         else:
             if args.deshacer_en_con:                                                    # 098:RF-44
-                con = caso_del_sistema(app, 'con', anio_del_plan(plan))
+                anio, creado = anio_del_plan(plan), []
+                con = con_o_copia(app, casos_del_proyecto(app, anio), anio, creado)            # 098:RF-53
                 alims = Alimentadores(app, proyecto, plan.get('feeders') or [])
                 informe = ({'error': 'falta «Con proyecto»'} if con is None
                            else {'project': plan['project'], **deshacer_en_con_proyecto(app, alims, con, plan)})
+                if creado:
+                    informe['avisos'] = creado + list(informe.get('avisos') or [])
                 Path(args.output_json).write_text(json.dumps(informe, indent=2, ensure_ascii=False) + '\n',
                                                   encoding='utf-8')
                 return 0 if 'error' not in informe else 2

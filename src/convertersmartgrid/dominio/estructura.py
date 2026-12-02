@@ -58,9 +58,6 @@ class Estructura:
     sets: dict[str, SetElectrica]
     alimentadores: dict[str, AlimentadorEstructura]
     sistemas: dict[str, Sistema] = field(default_factory=dict)
-    zonales_por_set: set[str] = field(default_factory=set)
-    """Zonales con una red por SET (022:RF-64): el de Nasca va de la costa a la sierra y su
-    diagrama único no cabía en la hoja de DIgSILENT (usuario, 2026-10-23)."""
     deducidos: dict[str, str] = field(default_factory=dict)
     """Alimentadores de la entrega que la estructura no traía, con la regla que los colocó
     (022:RF-71 a RF-74, RF-78): la tabla de la empresa va por detrás de las entregas."""
@@ -177,7 +174,7 @@ def clave(codigo: Any) -> str:
 
 # =========================================================================== lectura
 def estructura_de_dict(datos: Mapping[str, Any], origen: str = 'estructura') -> Estructura:
-    """La estructura del perfil: ``{"zonales": [{"nombre", "dividir_por_set", "sets":
+    """La estructura del perfil: ``{"zonales": [{"nombre", "sets":
     [{"codigo", "nombre", "siglas", "alimentadores": [{"codigo", "sistema"}]}]}],
     "sistemas": {...}}``."""
     if not isinstance(datos, Mapping) or not isinstance(datos.get('zonales'), list):
@@ -201,10 +198,8 @@ def estructura_de_dict(datos: Mapping[str, Any], origen: str = 'estructura') -> 
             if not st.get('alimentadores'):
                 filas.append({'zonal': zonal, 'set': st.get('codigo'), 'set_nombre': st.get('nombre'),
                               'siglas': st.get('siglas') or [], 'alimentador': None, 'sistema': None})
-    e = construir(filas, sistemas, origen)
-    e.zonales_por_set = {str(z.get('nombre') or '').strip() for z in datos['zonales']
-                         if isinstance(z, Mapping) and z.get('dividir_por_set') is True}
-    return e
+    # 022:RF-94: ``dividir_por_set`` ya no cambia nada: toda SET va en su red.
+    return construir(filas, sistemas, origen)
 
 
 def construir(filas: Iterable[Mapping[str, Any]], sistemas: dict[str, Sistema],
@@ -348,7 +343,7 @@ def completar(estructura: Estructura,
             alimentadores[m] = AlimentadorEstructura(m, codigo, '')
             deducidos[m] = f'SET deducida por sus siglas, zonal {zonal} por la cabecera de {cerca[1]}'
     return Estructura(list(estructura.zonales), sets, alimentadores, dict(estructura.sistemas),
-                      set(estructura.zonales_por_set), deducidos)
+                      deducidos=deducidos)
 
 
 def aviso_deducidos(estructura: Estructura, alimentadores: Iterable[str]) -> str:

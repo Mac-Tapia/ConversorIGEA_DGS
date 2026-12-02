@@ -706,3 +706,7 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
 - [x] T117 OBRAS-AUTOMATICAS-A-LA-VISTA (27-11, captura del usuario en 4.1 sin saber cómo seguir). (RF-141)
       Hecho cuando: `frontend/test/obrasEstadoActual.test.mjs` (086:RF-141) en verde con su rojo por aserción, `npm test`,
       `tsc` y `npm run build` en verde. Hecho el 2026-11-27 (evidencia en el commit que lo integra).
+- [x] T118. La conversión fallida dice su causa por alimentador en el resultado del trabajo y en `sistema_web.py`.
+      (RF-142)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf142` en verde con su rojo por aserción en la base.
+      Cerrada el 2026-12-01: rojo por aserción («ERROR: None») y verde.

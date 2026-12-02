@@ -153,8 +153,8 @@ def test_la_estructura_de_electro_dunas_en_su_perfil(tmp_path):
         assert e.sistemas[e.alimentadores[a].sistema].nombre == 'Chincha'
     assert e.set_de_siglas('CN').codigo == e.set_de_siglas('CHN').codigo == 'SET QHN'
     assert e.sets['SET QHN'].siglas[0] == 'CHN'
-    # 022:RF-70: el zonal Nasca no cabe en una hoja; los demás siguen con una red.
-    assert e.zonales_por_set == {'Nasca'}
+    # 022:RF-94: toda SET va en su red; la estructura ya no lleva zonales marcados (RF-70 sustituido).
+    assert not hasattr(e, 'zonales_por_set')
     sin = tmp_path / 'otro.json'
     sin.write_text('{}', encoding='utf-8')
     assert estructura_empresa(sin, carpeta=carpeta) is None

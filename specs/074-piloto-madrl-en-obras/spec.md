@@ -109,6 +109,10 @@ lo has combinado con otro?».
 - RF-26: EL SISTEMA ordenará el entrenamiento por escalón: primero los escenarios que resuelven los bancos, después los
   que piden cambio de sección y al final los que piden terna, regulador o SET nueva; y SI ningún escenario pide un
   escalón, ENTONCES el informe lo dirá en lugar de darlo por aprendido.
+- RF-27: ANTES de preparar su paquete para Colab, EL SISTEMA comprobará la factibilidad con la vara del entorno, como
+  114:RF-34, y no lo preparará si ni la escalera ni NSGA-II llegan a norma; y la penalidad que se llama lagrangiana
+  usará de verdad sus multiplicadores (RF-4), también en el entorno de MASAC, que el 2026-12-01 creaba el objeto y
+  cobraba una penalidad fija.
 
 ## Fuera de alcance
 

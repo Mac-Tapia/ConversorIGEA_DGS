@@ -11,3 +11,9 @@
       Hecho cuando: se cumple su criterio de finalización.
       Hecho el 2026-11-01: NJA292 por la web; el oráculo corrigió la demanda de relleno (33 111 →
       6 921 kW) y el «Caso base» quedó VERIFICADO con su flujo; también 0205.
+- [x] T5. Los flujos del oráculo sin avisos numéricos de pandapower. (RF-7)
+      Hecho cuando: `pytest -q tests/test_oraculo_corrige.py -k rf7` en verde con su rojo por aserción en la base, y la
+      conversión real de IC107 sin esos avisos en su registro y con la misma corrección.
+      Hecho el 2026-12-01: rojo por aserción en la base con los TXT reales (matriz singular y divisiones inválidas) en
+      D:/csg/PM_IMPL/057_rf7_rojo.log; verde las 578 del oráculo y el PIT. El registro de la web al convertir el sistema
+      Ica pasó de 45 avisos (D:/csg/PM_IMPL/web_rf94.log) a 0 (D:/csg/PM_IMPL/web_rf94b.log), con la misma corrección.

@@ -21,7 +21,7 @@
   "019": "cumplida",
   "020": "cumplida",
   "021": "cumplida",
-  "022": "cumplida",
+  "022": "implementada",
   "023": "cumplida",
   "024": "cumplida",
   "025": "cumplida",
@@ -38,7 +38,7 @@
   "036": "cumplida",
   "037": "cumplida",
   "038": "cumplida",
-  "039": "cumplida",
+  "039": "aprobada",
   "040": "cumplida",
   "041": "cumplida",
   "042": "implementada",
@@ -97,7 +97,7 @@
   "095": "cumplida",
   "096": "cumplida",
   "097": "cumplida",
-  "098": "cumplida",
+  "098": "implementada",
   "099": "cumplida",
   "100": "cumplida",
   "101": "cumplida",
@@ -115,6 +115,6 @@
   "113": "aprobada",
   "114": "aprobada"
  },
- "huella_readme": "acd0806b0bae9db41eb6f8f17129cc062f5fa8659b1095b5ce4a4db5ff7eb479",
+ "huella_readme": "674fd8b64e77897d8b40a9436e610415f389fb8251b46d45e4770549a3a467a3",
  "version": 1
 }

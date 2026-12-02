@@ -178,3 +178,23 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
 - [x] T21. Retro (033, 2026-10-29): RF-41b, RF-41c, RF-62, RF-63, añadidos a la spec como cambio después de
       escribir las tareas e implementados con su prueba sin tarea propia. (RF-41b, RF-41c, RF-62, RF-63)
       Hecho cuando: las pruebas que los citan pasan (pruebas de `tests/test_ajuste_cabecera_web.py`, `tests/test_ajuste_proyecto_guion.py` y `tests/test_demanda_medida_web.py`).
+- [x] T22. Una red por SET en todos los zonales, sin marca del perfil. (RF-94)
+      Hecho cuando: `pytest -q tests/test_dgs_por_set.py tests/test_estructura.py -k rf94` en verde con su rojo por
+      aserción en la base (una red por zonal), y las pruebas de la 022 en verde con la regla nueva.
+      Hecho el 2026-12-01: rojo por aserción en la base (`{'Norte', 'Sur'}`, una red por zonal) en
+      D:/csg/PM_IMPL/022_rf94_rojo.log; verde las 61 de la 022 y las 777 que tocan estructura o zonal. El DGS de Ica por la
+      web sale con 5 redes, una por SET (SEICA, 41, 42, 44 y 46), sin «Sin SET».
+- [ ] T23. [DIgSILENT] Un sistema que no era Nasca, importado por la web, con un Grid por SET. (RF-94)
+      Hecho cuando: el DGS y el proyecto importado de un sistema real tienen una `ElmNet` por SET con sus
+      alimentadores, su diagrama, el «Caso base» verificado y la calibración por sistema como en RF-69.
+- [x] T24. RF-55 con la carga cíclica de un transformador de distribución. (RF-95)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf95` en verde con su rojo por aserción en la base, y
+      el alimentador del sistema Ica que paraba por RF-55 calibrado con su aviso.
+      Hecho el 2026-12-01: rojo por aserción en la base (falta `capacidad_de_calibrar`) en
+      D:/csg/PM_IMPL/022_rf95_rojo.log; verde las 65 del ajuste por la web; en Ica, SL146 (2 087 kW frente a 1 838 kW
+      de placa, factor 1,14) calibrado y VÁLIDO en DIgSILENT con su aviso.
+- [x] T25. La reconstrucción por medida sin pedirla, en la calibración de un sistema. (RF-96)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py tests/test_sistema_web.py -k rf96` en verde con su rojo
+      por aserción en la base, y en la T23 el sistema Chincha con TM106 reconstruido y calibrado.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log; solo con un donante de su misma SET (Nasca, ese
+      día: sin esa condición se reconstruían LL101 a LL204 por sus medidores; se canceló antes de importar).

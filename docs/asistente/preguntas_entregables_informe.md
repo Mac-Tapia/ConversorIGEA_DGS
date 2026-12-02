@@ -2,7 +2,7 @@
 
 Generado con `tools/preguntas_entregables.py informe` (spec 076), sobre la revisión `10fd3e1d`. No editar a mano.
 
-Filas: 441. Huella del contenido: `2c1ff9137e34804fa3c1ab20c976842da2d9c21410e2665da3613ed8f8d2715f`.
+Filas: 441. Huella del contenido: `43e10f6a353d06604fab99e96585c105138b0a14852d3d666c3571d8f6a9bc82`.
 Huella de lo sellado: `3fe96cf8c3f4fdd040ba405b1b2750f04e4943ac1af8eb444e94f7d692294a85`.
 
 | Entregable o tema | Filas | Con respuesta | Sin respuesta | Corpus | Sellado | Revisadas |

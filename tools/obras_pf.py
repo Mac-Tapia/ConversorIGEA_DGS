@@ -74,7 +74,7 @@ from cargas_pf import (
     nombre_libre, nombre_pf, partir_tramo, trazado_de,
 )
 from casos_pf import (
-    NOMBRES, anio_del_plan, casos_del_proyecto, crear_con_proyecto, es_de_carga_nueva,
+    NOMBRES, anio_del_plan, casos_del_proyecto, con_o_copia, crear_con_proyecto, es_de_carga_nueva,
     nombre_caso, sin_a_con_proyecto,
 )
 from estudios_pf import medida
@@ -3715,7 +3715,7 @@ def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r} en DIgSILENT"}, 2
     anio = anio_del_plan(plan)
     casos = casos_del_proyecto(app, anio)
-    if 'con' not in casos:
+    if con_o_copia(app, casos, anio, informe.setdefault('avisos', [])) is None:                   # 098:RF-53
         return {**informe, 'error': f"falta «{nombre_caso('con', anio)}»"}, 2
     inicial = app.GetActiveStudyCase()
     nombres = set(plan.get('variaciones') or ())
@@ -3753,7 +3753,7 @@ def retirar_obras(app, plan: dict) -> tuple[dict, int]:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r} en DIgSILENT"}, 2
     anio = anio_del_plan(plan)
     casos = casos_del_proyecto(app, anio)
-    if 'con' not in casos:
+    if con_o_copia(app, casos, anio, informe.setdefault('avisos', [])) is None:                   # 098:RF-53
         return {**informe, 'error': f"falta «{nombre_caso('con', anio)}»"}, 2
     inicial = app.GetActiveStudyCase()
     feeders = [str(f) for f in plan.get('feeders') or ()]
@@ -4072,7 +4072,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r} en DIgSILENT"}, 2
     anio = informe['anio_casos'] = anio_del_plan(plan)
     casos = casos_del_proyecto(app, anio)
-    if 'con' not in casos:
+    if con_o_copia(app, casos, anio, informe.setdefault('avisos', [])) is None:                   # 098:RF-53
         return {**informe, 'error': f"falta «{nombre_caso('con', anio)}»"}, 2
     feeders = list(plan.get('feeders') or [])
     alims = Alimentadores(app, proyecto, feeders)
@@ -4193,6 +4193,16 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                     t['tipo'] = tipo.loc_name
                     t['inom_a'] = float(getattr(tipo, 'sline', 0) or 0) * 1000
                     t['cable'] = bool(es_cable(ln))                        # 084:RF-16
+                    # 042:RF-128: para la ubicación óptima del banco en la troncal, la impedancia del tramo (Ω, con sus
+                    # circuitos en paralelo) y la reactiva que lleva en el flujo (kvar).
+                    km, circuitos = float(getattr(ln, 'dline', 0) or 0), max(int(getattr(ln, 'nlnum', 1) or 1), 1)
+                    t['r_ohm'] = float(getattr(tipo, 'rline', 0) or 0) * km / circuitos
+                    t['x_ohm'] = float(getattr(tipo, 'xline', 0) or 0) * km / circuitos
+                q = _resultado(ln, 'm:Q:bus1') if ln is not None and flujo['converged'] else None
+                if q is not None:
+                    t['q_kvar'] = q * 1000
+                if len(ext) == 2 and ext[1] in barras:
+                    t['hasta_trifasica'] = int(fases_de_barra(barras[ext[1]]) or 0) >= 3      # 042:RF-122, RF-128
                 # 063:RF-31: los nodos de inicio y fin de cada tramo, para decir dónde va la obra.
                 if len(ext) == 2:
                     t['desde'], t['hasta'] = ext
@@ -4594,12 +4604,20 @@ class _Sorteo:
                 destino[id(c)] = (c, f, float(getattr(c, 'scale0', 1.0) or 0.0))
         return self
 
-    def escalar(self, factores: dict[str, float], factor_nuevas: float | None = None) -> None:
+    def escalar(self, factores: dict[str, float], factor_nuevas: float | None = None,
+                por_nombre_nuevas: dict[str, float] | None = None) -> None:
         for c, f, s0 in self.base.values():
             c.scale0 = s0 * float(factores.get(f, 1.0))
         if factor_nuevas is not None:
             for c, _f, s0 in self.nuevas.values():
                 c.scale0 = s0 * float(factor_nuevas)
+        if por_nombre_nuevas is not None:
+            # 042:RF-133: cada carga nueva con la fracción que ya entró en ese año (0 antes de su año de ingreso).
+            for c, _f, s0 in self.nuevas.values():
+                fraccion = next((float(x) for n, x in por_nombre_nuevas.items()
+                                 if n and str(c.loc_name).startswith(str(n)[:36])), None)
+                if fraccion is not None:
+                    c.scale0 = s0 * fraccion
 
     def __exit__(self, *exc):
         try:
@@ -4961,13 +4979,16 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         primera_que_cumple = None                                           # 042:RF-90
         # 042:RF-91: los años los pone el perfil aquí: el plan solo trae la tasa.
         horizonte = plan.get('horizonte')
-        if horizonte and feeders:
+        if horizonte and feeders and not horizonte.get('anual'):
             # 098:RF-37: con ``periodo``, el año que tiene que aguantar la de corto plazo; si no, la vida útil (042).
+            # 042:RF-133: el plan año a año ya trae sus años, factores y cargas nuevas: se usa tal cual.
             horizonte = (plan_de_corto_plazo if horizonte.get('periodo') else plan_de_horizonte)(
                 feeders[0], horizonte.get('tasa'), p)
         hay_definitiva = False
 
         def alcance():
+            if horizonte.get('anual'):
+                return alcance_anual()
             primeros: list[str] = []
             with _Sorteo(app, alims, feeders, existentes) as s:
                 for anios in horizonte['anios']:
@@ -4982,6 +5003,26 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             # 098:RF-35: 0 es medido y sin llegar ni al horizonte más corto; sin medir, la fila no lleva horizonte.
             return {'definitiva': False, 'aguanta_anios': 0, 'motivos': primeros, 'mas_corto': min(horizonte['anios']),
                     'probados': sorted(horizonte['anios'])}
+
+        def alcance_anual():
+            """042:RF-133: año a año, del 1 al periodo, con la demanda de cada año y las cargas nuevas que ya entraron;
+            aguanta hasta el último año seguido que cumple, y se dice el primero que falla."""
+            por_anio: dict[str, Any] = {}
+            aguanta = 0
+            with _Sorteo(app, alims, feeders, existentes) as s:
+                for anio in horizonte['anios']:
+                    s.escalar(horizonte['factores'][str(anio)],
+                              por_nombre_nuevas=(horizonte.get('nuevas') or {}).get(str(anio)))
+                    bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True), p,
+                                               largo_plazo=False)
+                    por_anio[str(anio)] = {'cumple': bool(bien), 'motivos': list(motivos)}
+                    if not bien:
+                        return {'definitiva': False, 'aguanta_anios': aguanta, 'motivos': list(motivos),
+                                'anio_que_falla': anio, 'por_anio': por_anio, 'anual': True,
+                                'mas_corto': min(horizonte['anios']), 'probados': sorted(por_anio, key=int)}
+                    aguanta = anio
+            return {'definitiva': True, 'aguanta_anios': aguanta, 'motivos': [], 'por_anio': por_anio, 'anual': True,
+                    'mas_corto': min(horizonte['anios']), 'probados': sorted(por_anio, key=int)}
 
         medidas_sin_regulador: dict[str, tuple[str, dict]] = {}                       # 098:RF-34
         # 098:RF-32: las ya medidas con la misma huella (la web las da): no se miden, pero cuentan para parar.
@@ -5009,6 +5050,11 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                     if len(clases_que_cumplen) >= int(plan['alternativas']) and (hay_definitiva or not horizonte):
                         break
                 elif plan.get('basta_una') and cumple_aqui and (fila.get('fraccion') or 0) >= p.cumplimiento:   # 073:RF-18
+                    if horizonte and not fila.get('horizonte'):                     # 042:RF-129
+                        fila['horizonte'], error = con_variante(v, alcance)
+                        fila['error'] = fila['error'] or error
+                    if horizonte and not (fila.get('horizonte') or {}).get('definitiva'):
+                        continue                                                    # 042:RF-129: no aguanta el periodo
                     informe['basta_una'] = fila['nombre']
                     break
                 continue
@@ -5093,6 +5139,14 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                     fila['fraccion'] = 1.0
                 print(f"  {v['nombre']}: sorteos {100 * (fila['fraccion'] or 0):.0f} %", flush=True)
                 if (fila['fraccion'] or 0) >= p.cumplimiento:
+                    if horizonte:
+                        # 042:RF-129: la que cumple hoy y no aguanta el periodo no detiene la escalera: LL202 (2026-11-30)
+                        # aplicó un regulador que no aguantaba ningún año sin medir los calibres mayores ni la terna.
+                        fila['horizonte'], error = con_variante(v, alcance)
+                        fila['error'] = fila['error'] or error
+                        print(f"  {v['nombre']}: alcance {fila['horizonte']}", flush=True)
+                        if not (fila['horizonte'] or {}).get('definitiva'):
+                            continue
                     informe['basta_una'] = fila['nombre']
                     break
         if informe.get('basta_una') or (plan.get('basta_una') and not plan.get('alternativas')):
@@ -5178,7 +5232,7 @@ def datos_set_nueva(app, plan: dict) -> tuple[dict, int]:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r} en DIgSILENT"}, 2
     anio = anio_del_plan(plan)
     casos = casos_del_proyecto(app, anio)
-    if 'con' not in casos:
+    if con_o_copia(app, casos, anio, informe.setdefault('avisos', [])) is None:                   # 098:RF-53
         return {**informe, 'error': f"falta «{nombre_caso('con', anio)}»"}, 2
     feeders = list(plan.get('feeders') or [])
     alims = Alimentadores(app, proyecto, feeders)
@@ -5282,7 +5336,7 @@ def datos_vecinos(app, plan: dict) -> tuple[dict, int]:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r} en DIgSILENT"}, 2
     anio = anio_del_plan(plan)
     casos = casos_del_proyecto(app, anio)
-    if 'con' not in casos:
+    if con_o_copia(app, casos, anio, informe.setdefault('avisos', [])) is None:                   # 098:RF-53
         return {**informe, 'error': f"falta «{nombre_caso('con', anio)}»"}, 2
     radio_m = float(plan.get('radio_km') or 15.0) * 1000.0
     inicial = app.GetActiveStudyCase()

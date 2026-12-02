@@ -54,8 +54,8 @@
       rojo por aserción en la base, y la puerta, aplicada en la GPU con la red de entrenamiento local, mide redes no
       vistas cuyo incumplimiento está dentro de las obras.
 - [ ] T12 LA-ESCALERA-EN-PISCO (01-12). El nombre del método, un solo proyecto y una sola fuente, todas las obras de la
-      escalera y los escenarios del PIDE ordenados por escalón. (RF-22 a RF-26)
-      Hecho cuando: `tests/test_madrl_obras.py -k "rf22 or rf23 or rf24 or rf25 or rf26"` y
+      escalera, los escenarios del PIDE ordenados por escalón y la factibilidad antes de Colab. (RF-22 a RF-27)
+      Hecho cuando: `tests/test_madrl_obras.py -k "rf22 or rf23 or rf24 or rf25 or rf26 or rf27"` y
       `tests/test_madrl_puerta.py -k rf23` en verde con su rojo por aserción en la base, y un paquete nuevo del Sistema
       Pisco (VNR-GIS), entrenado en Colab, se examina en alimentadores de Pisco apartados, con escenarios en los que la
       escalera pide más de un escalón.

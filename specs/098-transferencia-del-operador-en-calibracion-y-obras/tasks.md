@@ -120,3 +120,10 @@
 - [x] T27. Lo medido por variante queda en el espacio y se reutiliza tras reiniciar la web. (RF-52)
       Hecho cuando: `_memo_de_medidas` carga lo de las últimas 24 h y `_guardar_medidas` lo añade al fichero del espacio.
       Cerrada el 2026-11-25: rojo válido por aserción y verde en sus pruebas.
+- [x] T28. «Con proyecto» de un sistema sin cargas nuevas: el caso se crea si falta, los fallos de lectura paran el
+      trabajo con su causa y la confirmación conjunta no pide cargas nuevas. (RF-53, RF-54, RF-55)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k "rf53 or rf54 or rf55"` en verde con su rojo por
+      aserción en la base.
+      Cerrada el 2026-12-01: rojo por aserción (sin `con_o_copia`, sin parar, «no hay escalera que hacer») y verde.
+- [ ] T29. [DIgSILENT] «Con proyecto» del sistema Nasca por la web, sin cargas nuevas, termina sin fallar. (RF-53 a RF-55)
+      Hecho cuando: «Con proyecto» de sus alimentadores por `tools/sistema_web.py` en la carpeta de trabajo acaba «done».

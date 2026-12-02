@@ -282,7 +282,7 @@ def test_ventana_medidor_con_pocos_registros_sale_de_la_suma_y_se_dice():
     rng = random.Random(41)
     bueno = _curva(rng, 20, kw=5000.0)
     malo = rng.sample(_curva(rng, 20, kw=8.0), 400)
-    v = vl.valle_de_alcance('sistema', {'BUENO': bueno, 'MALO': malo}, vl.Ajustes())
+    v = vl.valle_de_alcance('sistema', {'BUENO': bueno, 'MALO': malo}, MINIMO)
     assert v.excluidos == ['MALO'] and any('MALO' in a for a in v.avisos)
     assert v.registros >= 0.9 * len(bueno)
 
@@ -415,6 +415,10 @@ def test_ventana_real_con_la_medicion_de_la_distribuidora():
     assert v.comprobado
 
 
+#: 073:RF-42: estas pruebas comprueban el punto del mínimo del valle (RF-1, RF-22), que sigue como opción del perfil.
+MINIMO = vl.Ajustes(punto_de_bancos='minimo')
+
+
 def test_ventana_universal_sin_cifras_de_una_empresa():
     """073:RF-34, 073:RF-41 — el módulo no lleva nombres de empresa, tamaños de banco ni duración, ni
     llama demanda al valle en lo que muestra; el perfil solo afina la penalización."""
@@ -427,7 +431,7 @@ def test_ventana_universal_sin_cifras_de_una_empresa():
         vl.ajustes_de({'valle': {'penalizacion': -1}})
     rng = random.Random(13)
     curva = _curva(rng, 120, por_dia=_con_valle(rng, 120, 40, 30))
-    v = vl.valle_de_alcance('alimentador', {'M': curva}, vl.Ajustes())
+    v = vl.valle_de_alcance('alimentador', {'M': curva}, MINIMO)
     assert not any('demanda' in a.lower() for a in v.avisos)
     assert 'demanda' not in vl.frase_valle({}) and 'demanda' not in vl.frase_valle(
         {'valle': True, 'valle_u_max': 1.0, 'valle_nodo': 'B', 'valle_fecha': 'x'})
@@ -561,7 +565,8 @@ def test_escalera_modulos_con_tope_del_perfil_y_sin_efecto_no_cuelgan():
 
 
 def _troncal():
-    return [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 50.0} for i in range(3)]
+    # 042:RF-128: con sus barras: el banco va en la troncal.
+    return [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 50.0, 'hasta': f'TB{i}'} for i in range(3)]
 
 
 CARGA = [{'barra': 'B', 'existe': True, 'indice_troncal': 2}]
@@ -685,7 +690,7 @@ def test_escalera_punto_con_el_factor_de_cada_uno():
     a, b = _curva(rng, 60, kw=1000.0, por_dia=por_dia), _curva(rng, 60, kw=3000.0, por_dia=por_dia)
     maximas = {'MA': {'alimentador': 'F1', 'kw': 1200.0, 'kvar': 300.0},
                'MB': {'alimentador': 'F2', 'kw': 3500.0, 'kvar': 800.0}}
-    v = vl.valle_de_alcance('alimentador', {'MA': a, 'MB': b}, vl.Ajustes())
+    v = vl.valle_de_alcance('alimentador', {'MA': a, 'MB': b}, MINIMO)
     r = vl.puntos_de_valle(v, maximas)
     assert r['comprobado'] and len(r['puntos']) == 1 and r['puntos'][0]['etiqueta'].startswith('mínimo del valle')
     assert r['ventanas'][0]['duracion_dias'] == v.ventana['duracion_dias']
@@ -721,7 +726,7 @@ def test_escalera_puntos_con_un_medidor_fuera_de_la_suma():
     queda en su máxima, que bajaría la tensión del valle sin medirlo."""
     rng = random.Random(41)
     bueno, malo = _curva(rng, 20, kw=5000.0), rng.sample(_curva(rng, 20, kw=8.0), 400)
-    v = vl.valle_de_alcance('sistema', {'BUENO': bueno, 'MALO': malo}, vl.Ajustes())
+    v = vl.valle_de_alcance('sistema', {'BUENO': bueno, 'MALO': malo}, MINIMO)
     maximas = {'BUENO': {'alimentador': 'F1', 'kw': 6000.0, 'kvar': 1000.0}, 'MALO': {'alimentador': 'F2', 'kw': 10.0, 'kvar': 1.0}}
     (pt,) = vl.puntos_de_valle(v, maximas)['puntos']
     assert pt['factores']['F2'] == pt['factor_p'] == pytest.approx(v.instante['kw'] / 6000.0)
@@ -729,7 +734,7 @@ def test_escalera_puntos_con_un_medidor_fuera_de_la_suma():
 
 def test_escalera_puntos_sin_medicion_o_sin_la_maxima():
     """073:RF-24 — sin valle medido o sin la máxima para comparar, sin puntos y con el motivo."""
-    aj = vl.Ajustes()
+    aj = MINIMO
     nada = vl.puntos_de_valle(vl.Valle(alcance='set', motivo='sin medición'), {})
     assert not nada['comprobado'] and nada['puntos'] == [] and nada['motivo'] == 'sin medición'
     v = vl.valle_de_alcance('set', {'M': _curva(random.Random(3), 5)}, aj)
@@ -1244,7 +1249,8 @@ def test_el_proyecto_con_central_declarada_toma_el_valle_de_su_demanda(tmp_path,
         def log(self, *_a):
             pass
 
-    perfil = {'centrales_termicas': {'F1': {'generacion': 'GEN', 'llegada': 'LLE', 'salida': 'SAL'}}}
+    perfil = {'centrales_termicas': {'F1': {'generacion': 'GEN', 'llegada': 'LLE', 'salida': 'SAL'}},
+              'valle': {'punto_de_bancos': 'minimo'}}                 # 073:RF-42: aquí, el valle
     r = services._valle_del_proyecto(Workspace(id='w', root=tmp_path), Ctx(), 2026, ['F1'],
                                      {'F1': {'kw': 6000.0, 'kvar': 1500.0, 'medidor': 'CAB'}}, perfil, ['F1'])
     assert sorted(pedidos) == ['CAB', 'GEN', 'LLE', 'SAL']
@@ -1308,7 +1314,9 @@ def test_si_ninguna_corrige_el_deficit_lo_dice_con_su_motivo(tmp_path, monkeypat
     assert alt['costo_anual'] is None
     r = services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=2026, aplicar=False, basta_una=True, por_alternativas=True,
                                 previas={'F1': ['SIN_CAMINO']}, etiqueta_previas='déficit previo')
-    assert 'no hay variante' in r['alimentadores'][0]['alternativas'][0]['nombre']
+    # 042:RF-128: con el banco siempre en la troncal hay variante; ninguna corrige y se dice la más cercana.
+    nombre = r['alimentadores'][0]['alternativas'][0]['nombre']
+    assert 'no hay variante' in nombre or nombre.startswith('ninguna obra corrige'), nombre
 
 
 def test_la_evaluacion_proyecta_con_la_tasa_de_largo_plazo_y_dice_la_medida(tmp_path, monkeypatch):
@@ -1342,7 +1350,8 @@ def test_los_bancos_suben_mientras_mejora_la_barra_peor_y_el_valle_lo_admite():
 
 def test_las_obras_de_varios_caminos_se_combinan_con_todos_los_modulos():
     """098:RF-41 — las de varios caminos van con cada número de módulos de banco que se prueba, no solo con dos."""
-    comun = [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 80.0, 'inom_a': 110.0} for i in range(3)]
+    comun = [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 80.0, 'inom_a': 110.0, 'hasta': f'TB{i}'}
+             for i in range(3)]                                          # 042:RF-128: el banco va en la troncal
     cola = comun + [{'nombre': f'C{i}', 'largo_m': 1500.0, 'corriente_a': 40.0, 'inom_a': 110.0} for i in range(3)]
     rama = comun + [{'nombre': f'R{i}', 'largo_m': 1200.0, 'corriente_a': 50.0, 'inom_a': 110.0} for i in range(2)]
     cargas = [{'barra': 'COLA', 'existe': True, 'camino': cola}, {'barra': 'RAMA', 'existe': True, 'camino': rama}]
@@ -1354,5 +1363,28 @@ def test_las_obras_de_varios_caminos_se_combinan_con_todos_los_modulos():
               'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     vs, _av = eo.variantes('X', 10.0, comun, cargas, tipos, eo.parametros(perfil), banco_kvar=300.0, modulos_valle=4)
-    con_bancos = {v.nombre.split(' + ')[0] for v in vs if v.caminos and 'bancos' in v.escalones}
+    # 042:RF-128: el nombre dice además en qué barra de la troncal va.
+    con_bancos = {v.nombre.split(' + ')[0].split(' en la troncal')[0] for v in vs if v.caminos and 'bancos' in v.escalones}
     assert {'bancos 3×300 kvar', 'bancos 4×300 kvar'} <= con_bancos, con_bancos
+
+
+
+def test_073_rf42_los_bancos_se_comprueban_con_la_demanda_media_sin_ceros():
+    """073:RF-42 — usuario, 2026-12-01: «no pongas en valle, ponlo en demanda media sin considerar valores 0». Por defecto
+    el punto de la escalera es la media de los instantes con demanda (los ceros no cuentan); el valle sigue calculado."""
+    rng = random.Random(29)
+    curva = _curva(rng, 60, por_dia=_con_valle(rng, 60, 20, 15))
+    curva = [(t, 0.0 if i % 50 == 0 else kw, q) for i, (t, kw, q) in enumerate(curva)]      # cortes a cero
+    v = vl.valle_de_alcance('alimentador', {'M': curva}, vl.Ajustes())
+    assert v.comprobado and v.media is not None and v.instante is not None
+    con_demanda = [kw for _t, kw, _q in curva if kw > 0]
+    assert v.media['kw'] == pytest.approx(sum(con_demanda) / len(con_demanda), rel=0.02)
+    assert v.media['kw'] > v.instante['kw'], 'la media queda por encima del mínimo del valle'
+    maxima = max(kw for _t, kw, _q in curva)
+    (pt,) = vl.puntos_de_valle(v, {'M': {'alimentador': 'F1', 'kw': maxima, 'kvar': maxima * 0.3}})['puntos']
+    assert pt['etiqueta'].startswith('demanda media sin ceros')
+    assert pt['factor_p'] == pytest.approx(v.media['kw'] / maxima)
+    minimo = vl.valle_de_alcance('alimentador', {'M': curva}, MINIMO)
+    assert minimo.media is None
+    with pytest.raises(vl.ValleError):
+        vl.ajustes_de({'valle': {'punto_de_bancos': 'otro'}})

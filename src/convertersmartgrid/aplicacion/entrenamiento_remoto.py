@@ -88,7 +88,7 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     # el de su red y no se guarda para otra (074:RF-13). Sin punto de control: cada semilla se rehace entera.
     # 074:RF-15: los límites ya no van escritos aquí (0,95, 1,05, 100 % y un banco de 0,3 Mvar a costo 1, para
     # cualquier empresa): salen del perfil y de la medición en el ``parametros.json`` del paquete, como en MASAC.
-    'madrl_obras': {'anonimizacion': 'grafo',
+    'madrl_obras': {'anonimizacion': 'grafo', 'factibilidad': True,                 # 074:RF-27
                     'entrenar': 'tools/madrl_entrenar.py --grafo {datos}/grafo.json --parametros {datos}/parametros.json '
                                 '--politica gatv2 '
                                 '--iteraciones 40 --semilla {semilla} --dispositivo cuda --salida {salida}/resultado.json '
@@ -122,7 +122,7 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     # la CPU; 200 episodios por semilla frente a los 30 de la primera política de la web, y cada semilla es un
     # candidato. La puerta local la mide en la red real frente a la escalera y a NSGA-II; si pasa, queda en la web, en
     # sombra (actuar pide DIgSILENT, 114:RF-8). ``{epocas}`` no aplica. Sin punto de control: cada semilla se rehace.
-    'masac_obras': {'anonimizacion': 'grafo',
+    'masac_obras': {'anonimizacion': 'grafo', 'factibilidad': True,                 # 114:RF-34
                     'entrenar': 'tools/masac_agente.py entrenar --grafo {datos}/grafo.json '
                                 '--parametros {datos}/parametros.json --episodios 200 --semilla {semilla} '
                                 '--dispositivo cuda --salida {salida}/resultado.json --modelo-salida {salida}/modelo',
@@ -411,12 +411,18 @@ def _copiar(origen: Path, destino: Path, modo: str, catalogo) -> None:
 
 def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino: Path | str,
                      repositorio: str, catalogo=None, ahora: Callable[[], datetime] = datetime.now,
-                     variantes: Sequence[str] | None = None) -> dict[str, Any]:
+                     variantes: Sequence[str] | None = None,
+                     factibilidad: Callable[[Path, str], Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Deja en ``destino`` el paquete de un dataset con su manifiesto; nada a medias (113:RF-4, RF-5, RF-6, RF-9).
 
     Se escribe en una carpeta temporal junto al destino y se publica con un solo ``rename``: Drive nunca sincroniza un
     paquete incompleto. Devuelve el manifiesto. Con ``variantes``, el paquete entrena solo esas de su familia
     (113:RF-83), y su huella las cuenta: el mismo dataset con otras variantes es otro paquete.
+
+    114:RF-34, 074:RF-27: una familia de obras pide ``factibilidad(carpeta, familia)`` (la de
+    ``adaptadores.masac_entorno.factibilidad_de_carpeta``, que esta capa no importa) y no sale si con sus acciones no
+    se puede llegar a norma. El 2026-12-01 salió la red real de un sistema que ninguna acción dejaba en norma y se
+    gastaron tres semillas en una A100.
     """
     if familia not in FAMILIAS:
         raise ValueError(f'familia desconocida: {familia} (conocidas: {", ".join(sorted(FAMILIAS))})')
@@ -428,6 +434,13 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
                          f'(tiene: {", ".join(sorted(conocidas)) or "ninguna"})')
     url_colab(revision, repositorio=repositorio)           # valida la revisión y el repositorio
     origen, destino = Path(origen), Path(destino)
+    comprobada = None
+    if FAMILIAS[familia].get('factibilidad'):
+        if factibilidad is None:
+            raise ValueError(f'{familia} pide la comprobación de factibilidad antes de salir a Colab')
+        comprobada = dict(factibilidad(origen, familia))
+        if not comprobada.get('factible'):
+            raise PaqueteInfactible(str(comprobada.get('motivo') or 'no llega a norma con sus acciones'))
     ficheros, locales = _ficheros_que_salen(origen)
     if not ficheros:
         raise ValueError(f'{origen}: el dataset no tiene ficheros')
@@ -458,6 +471,9 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
         }
         if elegidas:
             manifiesto['variantes'] = elegidas              # 113:RF-83
+        if comprobada is not None:                          # 114:RF-34: con qué llegó a norma
+            manifiesto['factibilidad'] = {k: comprobada.get(k) for k in ('factible', 'escalera', 'nsga2', 'agentes',
+                                                                          'sin_acciones')}
         write_json_atomic(temporal / 'manifiesto.json', manifiesto)
         final = destino / f'{familia}_{revision[:8]}_{huella[:8]}'
         if final.exists():                                  # el mismo paquete ya está: misma huella, mismo contenido
@@ -658,6 +674,10 @@ def previa_paquete(origen: Path | str, *, familia: str) -> dict[str, Any]:
     modo = FAMILIAS[familia]['anonimizacion']
     return {'ficheros': len(ficheros), 'bytes': sum(p.stat().st_size for p in ficheros),
             'prohibidos': _no_sale(ficheros, origen), 'anonimizacion': _DETALLE_ANONIMIZACION[modo]}
+
+
+class PaqueteInfactible(ValueError):
+    """114:RF-34: con las acciones del entorno ningún método llega a norma: entrenar no aprendería nada."""
 
 
 class SinGpu(RuntimeError):

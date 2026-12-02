@@ -134,7 +134,8 @@ def test_039_rf24_c_cabe_en_la_cabecera_de_otro_alimentador_se_propone():
     cabecera = _curva(2, lambda i: _diaria(i, 150.0, 10.0))
     otra = _curva(2, lambda i: _diaria(i, 900.0, 50.0))
     cliente = _curva(2, lambda i: _diaria(i, 300.0, 30.0))
-    r = diag('900001', cliente, cabecera, vecinas={'A2': otra, 'A3': cabecera})
+    # 039:RF-36: solo con una fuente que lo ponga en A2 (el radial del libro comercial).
+    r = diag('900001', cliente, cabecera, vecinas={'A2': otra, 'A3': cabecera}, candidatos=['A2'])
     assert r['causa'] == 'OTRO_ALIMENTADOR' and r['alimentador'] == 'A2', r
     assert r['margen_min_kw'] > 0 and 'reasignarlo a A2' in r['texto']
 
@@ -211,7 +212,10 @@ def test_039_rf24_la_web_registra_la_correccion_automatica_con_su_evidencia(monk
     assert fila['valores']['coincidente']['p_kw'] == pytest.approx(300.0)
     assert fila['correccion_medidor']['origen'] == 'automatico'
     # La del operador manda: con una (aquí la anulación con factor 1), no se deduce otra y queda el exceso.
-    ws2 = _ws(correcciones=[{'codigo': '900001', 'factor': 1.0, 'desde': '2026-10', 'origen': 'operador'}],
+    # 039:RF-39: la automática del primer espacio está en el registro común; la anulación del operador, registrada después.
+    despues = (datetime.now() + timedelta(seconds=5)).isoformat(timespec='seconds')
+    ws2 = _ws(correcciones=[{'codigo': '900001', 'factor': 1.0, 'desde': '2026-10', 'origen': 'operador',
+                             'registrada': despues}],
               curvas={'M1': {'curva': cabecera, 'alimentador': 'A1'}})
     fila2 = _fila()
     ev2 = services._evidencia_fijas(ws2, 'J1', '2026-10', [fila2], 'M1')
@@ -239,7 +243,7 @@ def test_039_rf24_la_web_repara_el_registro_excluido_y_propone_la_reasignacion(m
     services = _parchear(monkeypatch, cliente)
     ws = _ws(curvas={'M1': {'curva': cabecera, 'alimentador': 'A1'},
                      'M2': {'curva': _curva(2, lambda i: _diaria(i, 2000.0, 50.0)), 'alimentador': 'A2'}})
-    fila = _fila(fm_cambiado=None)
+    fila = _fila(fm_cambiado=None, radial_libro='A2')                    # 039:RF-36: el libro lo pone en A2
     ev = services._evidencia_fijas(ws, 'J1', '2026-10', [fila], 'M1')
     assert ev['900001']['diagnostico']['accion'] == 'proponer_reasignacion'
     assert ev['900001']['supera_cabecera']['registros'] > 0 and fila['reasignacion_propuesta']['alimentador'] == 'A2'
@@ -287,3 +291,199 @@ def test_039_rf29_el_cliente_marcado_a_su_maxima_no_se_libera():
     assert marcada['liberadas'] == [] and marcada['fijas'][0]['marcada_por_el_operador'], marcada
     assert 'el operador la marcó a su máxima' in marcada['texto']
 
+
+# =========================================================================== RF-33 a RF-36 (2026-12-01, sistema Ica)
+def test_039_rf33_dentro_de_la_tolerancia_de_medida_no_supera():
+    """039:RF-33 — en Ica (julio de 2026) un alimentador dedicado salía con «1 507 registros, hasta 0 kW» y otro con 2
+    registros de 1,9 kW (razón 1,014): es la misma medida con dos medidores. Hasta el 2 % no supera; por encima, sí."""
+    supera = _funcion(ac, 'cliente_supera_cabecera')
+    cabecera = _curva(2, lambda i: _diaria(i, 400.0, 40.0))
+    igual = [(t, kw * 1.000001, q) for t, kw, q in cabecera]
+    casi = [(t, kw * 1.015, q) for t, kw, q in cabecera]
+    assert supera(igual, cabecera) is None and supera(casi, cabecera) is None
+    fuera = supera([(t, kw * 1.05, q) for t, kw, q in cabecera], cabecera)
+    assert fuera is not None and fuera['registros'] == len(cabecera), fuera
+
+
+def test_039_rf34_la_cabecera_en_maniobra_no_cuenta():
+    """039:RF-34 — en Ica la cabecera de un alimentador cayó de 1 500 a 1 kW durante horas mientras su cliente seguía en
+    86 kW: la carga la llevaba otro alimentador. Los registros de maniobra (bajo la mitad de su mediana de ±12 h, al menos
+    dos seguidos) no cuentan; una caída de un solo registro sigue siendo el dato malo de RF-24 (b)."""
+    supera = _funcion(ac, 'cliente_supera_cabecera')
+    caida = range(130, 142)                                           # tres horas del segundo día
+    cabecera = _curva(3, lambda i: 1.0 if i in caida else _diaria(i, 1500.0, 100.0))
+    cliente = _curva(3, lambda i: 86.0)
+    assert supera(cliente, cabecera) is None
+    assert _funcion(ac, 'registros_de_maniobra')(cabecera, [t for t, _k, _q in cabecera[130:142]])
+    sola = _curva(3, lambda i: 1.0 if i == 130 else _diaria(i, 1500.0, 100.0))
+    assert supera(cliente, sola)['registros'] == 1
+    r = ac.diagnostico_fija_imposible('900001', cliente, sola)
+    assert r['accion'] == 'excluir_registros', r
+
+
+def test_039_rf35_el_alimentador_dedicado_mantiene_su_fija():
+    """039:RF-35 — en Ica tres clientes eran todo su alimentador (energía del 100 al 101 % de su cabecera) y sus fijas
+    se liberaban a las escaladas. El cliente que es su alimentador se queda con su medida, a escala 1, y se dice."""
+    cabecera = _curva(2, lambda i: _diaria(i, 370.0, 30.0))
+    # El medidor del cliente lee un 1 % más y en los arranques va un registro por delante: excesos de más del 2 %.
+    cliente = [(t, kw * 1.01 * (1.06 if i % 96 in (4, 5) else 1.0), q) for i, (t, kw, q) in enumerate(cabecera)]
+    assert ac.cliente_supera_cabecera(cliente, cabecera) is not None
+    r = _funcion(ac, 'diagnostico_fija_imposible')('900001', cliente, cabecera, vecinas={
+        'A9': _curva(2, lambda i: _diaria(i, 5000.0, 100.0))}, candidatos=[])
+    assert r['causa'] == 'ALIMENTADOR_DEDICADO' and r['accion'] == 'mantener_fija', r
+    assert 0.9 <= r['fraccion_energia'] <= 1.05 and 'escala 1' in r['texto']
+
+
+def test_039_rf35_la_web_no_libera_la_fija_del_alimentador_dedicado(monkeypatch):
+    """039:RF-35 — en el plan, la fija del alimentador dedicado no lleva evidencia de exceso (no se libera) y su
+    diagnóstico se dice."""
+    cabecera = _curva(2, lambda i: _diaria(i, 370.0, 30.0))
+    cliente = [(t, kw * 1.01 * (1.06 if i % 96 in (4, 5) else 1.0), q) for i, (t, kw, q) in enumerate(cabecera)]
+    services = _parchear(monkeypatch, cliente)
+    ws = _ws(curvas={'M1': {'curva': cabecera, 'alimentador': 'A1'},
+                     'M2': {'curva': _curva(2, lambda i: _diaria(i, 5000.0, 100.0)), 'alimentador': 'A2'}})
+    fila = _fila(fm_cambiado=None)
+    ev = services._evidencia_fijas(ws, 'J1', '2026-10', [fila], 'M1')
+    assert ev['900001']['diagnostico']['accion'] == 'mantener_fija', ev
+    assert 'supera_cabecera' not in ev['900001'] and 'reasignacion_propuesta' not in fila
+
+
+def test_039_rf36_sin_una_fuente_que_lo_ponga_alli_no_se_propone_reasignar():
+    """039:RF-36 — en Ica seis clientes de cuatro SET se «proponían» al mismo alimentador, el de más margen del sistema,
+    sin que ninguna fuente los pusiera en él. Sin fuente, no hay propuesta: queda la hipótesis con sus números."""
+    diag = _funcion(ac, 'diagnostico_fija_imposible')
+    cabecera = _curva(2, lambda i: _diaria(i, 150.0, 10.0))
+    otra = _curva(2, lambda i: _diaria(i, 900.0, 50.0))
+    cliente = _curva(2, lambda i: _diaria(i, 300.0, 30.0))
+    r = diag('900001', cliente, cabecera, vecinas={'A2': otra})
+    assert r['causa'] == 'HIPOTESIS' and 'reasignarlo' not in r['texto'], r
+    r = diag('900001', cliente, cabecera, vecinas={'A2': otra}, candidatos=['A7'])
+    assert r['causa'] == 'HIPOTESIS', 'una fuente que dice otro alimentador, en el que no cabe: tampoco'
+
+
+def test_039_rf37_la_fija_coincidente_es_la_media_de_la_misma_hora(tmp_path):
+    """039:RF-37 — en Ica (julio de 2026) la cabecera de un alimentador dedicado daba 3 295 kW (la media de la hora que
+    termina en el instante, 004:RF-112) y su fija 3 019 kW, el registro de 15 minutos de ese instante, cuando la media del
+    cliente en esa hora era 3 389 kW. La fija coincidente es la media de la misma ventana; sin la hora completa, el
+    registro del instante."""
+    from openpyxl import Workbook
+
+    ea = [905.0, 880.0, 846.75, 754.8, 864.0, 832.5]                 # kWh de 15 min: 4 × EA = kW
+    eri = [100.0, 120.0, 80.0, 60.0, 90.0, 70.0]
+    hoja = [['CLIENTE / GRUPO', '700'], [], ['SUMINISTRO', 'FECHA', 'HORA', 'EA', 'ERI', 'POT']]
+    for k, (e, r) in enumerate(zip(ea, eri)):
+        hoja.append(['700', '22/07/2026', f'{11 + (k + 1) // 4:02d}:{15 * ((k + 1) % 4):02d}', e, r, e * 4])
+    wb = Workbook()
+    wb.remove(wb.active)
+    for nombre, filas in {'Resumen': [['SUMINISTRO', 'EA_TOTAL', 'ERI_TOTAL', 'POT_MAX'], ['700', 9000.0, 900.0, 3620.0]],
+                          'maestro_lib': [['numero_suministro', 'nombre_hoja_exportacion'], ['700', 'cli700']],
+                          'cli700': hoja}.items():
+        ws = wb.create_sheet(nombre)
+        for fila in filas:
+            ws.append(fila)
+    wb.save(tmp_path / 'c.xlsx')
+    instante = datetime(2026, 7, 22, 12, 0)                          # 11:15, 11:30, 11:45 y 12:00
+    reg, _ = dm.registros_de_maxima(tmp_path / 'c.xlsx', {'700': 3620.0}, instante=instante, solo_instante=True)
+    assert reg['700'][2] == pytest.approx(4 * sum(ea[:4]) / 4), reg
+    assert reg['700'][1] == pytest.approx(4 * sum(eri[:4]) / 4)
+    reg, _ = dm.registros_de_maxima(tmp_path / 'c.xlsx', {'700': 3620.0}, instante=datetime(2026, 7, 22, 11, 30),
+                                    solo_instante=True)
+    assert reg['700'][2] == pytest.approx(4 * ea[1]), 'sin la hora completa, el registro del instante'
+
+
+def test_039_rf38_el_alimentador_con_todas_sus_sed_fijas_se_valida_con_sus_perdidas():
+    """039:RF-38 — en Ica un alimentador con todas sus SED fijas daba «no se puede repartir» (600,5 kW de fijas frente a
+    604,8 kW de cabecera) y otro «no puede cuadrar» (415,3 kW de fijas y 11,7 kW de pérdidas frente a 412,7 kW). Con las
+    fijas a escala 1 y sin escaladas, vale si el flujo se aparta como mucho la tolerancia de medida más sus pérdidas."""
+    valida = _funcion(ac, 'dedicado_valido')
+    ok, texto = valida(medido_kw=412.7, flujo_kw=415.3 + 11.7, perdidas_kw=11.7)
+    assert ok and 'escala 1' in texto and '412,7' in texto.replace('.', ','), texto
+    ok, _ = valida(medido_kw=604.8, flujo_kw=600.5 + 4.0, perdidas_kw=4.0)
+    assert ok
+    ok, texto = valida(medido_kw=3295.0, flujo_kw=3900.0, perdidas_kw=110.0)
+    assert not ok and 'medidores' in texto, texto
+
+
+def test_039_rf38_en_el_cuadre_de_un_sistema_el_dedicado_vale_y_los_demas_cuadran():
+    """039:RF-38 — la calibración de un sistema (cuadre conjunto, el de Ica) con un alimentador cuyas SED son todas de su
+    cliente: vale con sus fijas a escala 1 dentro de la tolerancia de medida más sus pérdidas, los demás cuadran en los
+    mismos flujos y el proyecto queda cuadrado."""
+    from test_ajuste_cabecera import RedDeVariosAlimentadores, _maxima, _proyecto, _cliente
+
+    repartos, objetivos = _proyecto(3, seed=3)
+    o = ac.objetivo_de(_maxima(alimentador='D', medidor='MD', kw=412.7, kvar=80.0))
+    fijas = ac.fijas_de([_cliente('9', 'D_S1', 415.3, ea=1.0, eri=0.2)], o)
+    repartos['D'] = ac.reparto_inicial(o, fijas, {'D_S1': (1.0, 0.1)}, {})
+    objetivos['D'] = o
+    assert repartos['D'].causa['estado'] == 'SOLO_FIJAS'
+    res = ac.cuadrar_conjunto(repartos, objetivos, RedDeVariosAlimentadores().medir, tolerancia=0.001)
+    assert 'D' in res.dedicados and 'D' not in res.imposibles, (res.dedicados, res.imposibles)
+    assert res.cuadrado and res.cumple('D'), res.motivo
+    assert res.repartos['D'].fijas['D_S1'][0] == pytest.approx(415.3), 'la fija no cambia'
+
+
+def test_039_rf39_las_correcciones_de_un_medidor_valen_en_cualquier_espacio(tmp_path, monkeypatch):
+    """039:RF-39 — usuario, 2026-12-01: lo corregido en LL202 y LL203 uno a uno no se aplicaba al sistema, que corría en
+    otro espacio (L-LL123 dio 30 474 kW en vez de 3 047 kW). Una corrección registrada en un espacio vale en cualquier
+    otro; las que ya estaban en los espacios entran la primera vez, y con varias del mismo medidor manda la última."""
+    import json
+
+    from convertersmartgrid.presentacion.web import services
+
+    vigentes = getattr(services, 'correcciones_vigentes', None)
+    assert vigentes is not None, 'falta el registro común de la empresa (039:RF-39)'
+    monkeypatch.setenv('CSG_EMPRESA_DATA', str(tmp_path / '_empresa'))
+    previo = tmp_path / 'web' / 'w0' / 'workspace.json'
+    previo.parent.mkdir(parents=True)
+    previo.write_text(json.dumps({'correcciones_cabecera': [
+        {'medidor': 'M-1', 'factor': 0.1, 'absoluto': True, 'desde': '2026-01', 'motivo': '',
+         'registrada': '2026-11-26T15:09:51'}]}), encoding='utf-8')
+    monkeypatch.setattr(services, '_espacios_para_el_registro', lambda: [previo])
+
+    def espacio():
+        return SimpleNamespace(lock=threading.RLock(), correcciones_cabecera=[], correcciones_medidor=[],
+                               save=lambda: None)
+    a, b = espacio(), espacio()
+    assert [c['medidor'] for c in vigentes(b, 'correcciones_cabecera')] == ['M-1'], 'la ya registrada entra sola'
+    services.registrar_correccion_cabecera(a, 'M-2', 0.5, False, '2026-02', 'otro medidor')
+    vistas = vigentes(b, 'correcciones_cabecera')
+    assert [c['medidor'] for c in vistas] == ['M-1', 'M-2'] and b.correcciones_cabecera == []
+    services.registrar_correccion_cabecera(a, 'M-1', 1.0, False, '2026-01', 'anulada')
+    ultima = [c for c in vigentes(b, 'correcciones_cabecera') if c['medidor'] == 'M-1'][-1]
+    assert ultima['factor'] == 1.0 and not ultima['absoluto'], 'la última registrada manda'
+
+
+def test_039_rf40_el_de_solo_fijas_vale_con_la_diferencia_de_medidores_dicha():
+    """039:RF-40 — sistema Ica (2026-12-01): un alimentador de solo fijas daba +7,0 % (3 526,6 kW con 137,5 kW de
+    pérdidas frente a 3 295,0 kW) y, inválido, dejó sin validar a los 30. Sin escaladas no hay nada que calibrar: vale
+    con la diferencia dicha y sus fijas intactas; con escaladas y fuera de tolerancia, sigue sin valer."""
+    from test_ajuste_cabecera import RedDeVariosAlimentadores, _maxima, _proyecto, _cliente
+
+    repartos, objetivos = _proyecto(3, seed=3)
+    o = ac.objetivo_de(_maxima(alimentador='D', medidor='MD', kw=3295.0, kvar=800.0))
+    fijas = ac.fijas_de([_cliente('9', 'D_S1', 3389.1, ea=1.0, eri=0.2)], o)
+    repartos['D'] = ac.reparto_inicial(o, fijas, {'D_S1': (1.0, 0.1)}, {})
+    objetivos['D'] = o
+    assert repartos['D'].causa['estado'] == 'SOLO_FIJAS'
+    res = ac.cuadrar_conjunto(repartos, objetivos, RedDeVariosAlimentadores().medir, tolerancia=0.001)
+    assert 'D' in res.dedicados and 'D' not in res.imposibles, (res.dedicados, res.imposibles)
+    assert res.dedicados['D'].get('diferencia_medidores') and 'revise el medidor' in res.dedicados['D']['texto']
+    assert res.cuadrado and res.cumple('D'), res.motivo
+    assert res.repartos['D'].fijas['D_S1'][0] == pytest.approx(3389.1), 'la fija no cambia'
+    assert ac.fijas_de_su_cabecera(3389.1, 3295.0) and not ac.fijas_de_su_cabecera(30.0, 300.0),         'con 30 kW de fijas frente a 300 kW falta carga: no es una diferencia de medidores'
+
+
+def test_039_rf40_el_dedicado_con_escaladas_al_minimo_no_se_invalida_por_ellas():
+    """039:RF-40 — sistema Ica (2026-12-01): las fijas llenaban la cabecera (412,7 de 412,7 kW) y el alimentador valía
+    con sus pérdidas, pero sus 5 escaladas en cero (ESCALADAS_CASI_CERO) lo invalidaban. Dedicado, se avisa sin invalidar;
+    sin ser dedicado, invalida como siempre (015:RF-71)."""
+    from apoyo import cargar_herramienta
+    import inspect
+
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf40', tools_en_path=True)
+    firma = inspect.signature(guion.validar_cargas_nativas)
+    assert 'dedicado' in firma.parameters, 'falta 039:RF-40: la validación no sabe que el alimentador es dedicado'
+    fuente = inspect.getsource(guion)
+    assert fuente.count('dedicado=bool(') == 2, 'las dos validaciones (un alimentador y el sistema) lo pasan'
+    casi = ac.escaladas_casi_cero('TA', {f'S{i}': 0.0 for i in range(5)}, 0.0, 412.7, 412.7)
+    assert casi['invalida'], 'sin ser dedicado, las escaladas en cero invalidan (015:RF-71)'

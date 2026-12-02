@@ -297,11 +297,12 @@ def _solucion_alta(pp, net, opciones: dict):
                                   ('gen', 'p_mw')) if len(otra[t])]
     base = {(t, c): otra[t][c].copy() for t, c in tablas}
     try:
-        for k, paso in enumerate(_PASOS_CARGA):
-            for (t, c), serie in base.items():
-                otra[t][c] = serie * paso
-            pp.runpp(otra, init='auto' if k == 0 else 'results', **opciones)
-        _control_remoto(pp, otra, opciones)
+        with oraculo.sin_avisos_numericos():                                            # 057:RF-7
+            for k, paso in enumerate(_PASOS_CARGA):
+                for (t, c), serie in base.items():
+                    otra[t][c] = serie * paso
+                pp.runpp(otra, init='auto' if k == 0 else 'results', **opciones)
+            _control_remoto(pp, otra, opciones)
     except pp.LoadflowNotConverged:
         return net, (f'{bajas} barras por debajo de {_V_BAJA_PU} p.u.; el segundo intento por continuación de la carga no '
                      'converge: queda la primera solución')
@@ -342,7 +343,8 @@ def _control_remoto(pp, net, opciones: dict) -> None:
             por_nudo[nudo_de[g]] = por_nudo.get(nudo_de[g], 0) + 1
         for g, falta in mover:
             net.gen.at[g, 'vm_pu'] = float(net.gen.vm_pu.at[g]) + falta / por_nudo[nudo_de[g]]
-        pp.runpp(net, init='results', **opciones)
+        with oraculo.sin_avisos_numericos():                                            # 057:RF-7
+            pp.runpp(net, init='results', **opciones)
 
 
 def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: Iterable[str] = ()) -> ResultadoFlujo:
@@ -373,7 +375,8 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
             if {'min_q_mvar', 'max_q_mvar'} <= set(net.gen.columns) else False
         opciones = dict(algorithm='nr', max_iteration=30, calculate_voltage_angles=angulos, numba=False,
                         enforce_q_lims=limites_q)
-        pp.runpp(net, init='auto', **opciones)
+        with oraculo.sin_avisos_numericos():                                            # 057:RF-7
+            pp.runpp(net, init='auto', **opciones)
         _control_remoto(pp, net, opciones)
         net, aviso_alta = _solucion_alta(pp, net, opciones)
     except pp.LoadflowNotConverged as exc:

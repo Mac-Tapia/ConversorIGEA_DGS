@@ -1,6 +1,6 @@
 # Spec 057 — El «Caso base» llega convergido: el oráculo corrige antes de importar
 
-Estado: cumplida (2026-11-01) · Fecha: 2026-11-01 · Origen: petición del usuario, 2026-11-01, tras importar
+Estado: cumplida (2026-12-01: RF-7, T5) · antes cumplida (2026-11-01) · Fecha: 2026-11-01 · Origen: petición del usuario, 2026-11-01, tras importar
 NJA292 (W19882) de Empresa B: «se supone que el oráculo detecta y, si no converge,
 corrige, y a DIgSILENT va convergido; eso es su trabajo».
 
@@ -39,6 +39,16 @@ recomendados desde los mismos flujos de siempre».
 - RF-5: EL SISTEMA importará en DIgSILENT la red corregida y solo la que converge en el oráculo.
 - RF-6: SI ni así converge el oráculo, ENTONCES EL SISTEMA no importará ese alimentador y dirá
   qué elementos lo impiden (015:RF-40), y seguirá con los demás del lote.
+
+Un intento que no converge no es una avería (usuario, 2026-12-01: «esto no es normal, deberías revisarlos y corregirlos de
+forma estable y robusta», sobre los avisos de pandapower en el registro de la web al convertir el sistema Ica). Medido
+ese día: los 174 avisos (matriz exactamente singular, divisiones inválidas) salían de un solo flujo, el primero de IC107
+con los datos de la fuente, donde una SED pide 1 165 kW con 100 kVA; el oráculo ya lo contaba como «no converge», la
+corrección de RF-2 lo llevaba a su potencia y el flujo siguiente convergía.
+
+- RF-7: EL SISTEMA tratará la divergencia numérica de un flujo del oráculo (matriz singular, tensiones sin valor,
+  divisiones inválidas) como su resultado, «no converge» con su hallazgo, sin escribir los avisos de la biblioteca de
+  cálculo en el registro; el resultado de un flujo que converge no cambia.
 
 ## Fuera de alcance
 

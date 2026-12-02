@@ -1194,3 +1194,46 @@ def test_la_calibracion_guarda_su_perfil_de_tension_para_el_informe(tmp_path):
     assert services._calibracion_del_estudio(ws, {'project': 'P'}, 'A1')['perfil_tension'] == perfil
     assert services._calibracion_del_estudio(ws, {}, 'A1')['perfil_tension'] == perfil
     assert services._calibracion_del_estudio(ws, {'project': 'OTRO'}, 'A1') == {}
+
+
+def test_022_rf95_la_sobrecarga_real_se_calibra_y_el_dato_roto_no():
+    """022:RF-95 — el 2026-12-01 un alimentador real medía 2 087 kW (una punta que se repite en el mes) y su red daba
+    1 838 kW con las SED a su placa: RF-55 no lo calibraba por un factor de 1,14. Hasta 1,5 veces la placa (IEC 60076-7)
+    se calibra y se dice el factor; un dato roto como el de Chincha (3 133 kW con 230 kVA, factor 13,7) sigue fuera."""
+    veredicto = getattr(services, 'capacidad_de_calibrar', None)
+    assert veredicto is not None, 'falta services.capacidad_de_calibrar'
+    kva = {f'S{i}': 1838.0 / 0.98 / 20 for i in range(20)}
+    ok, texto = veredicto('A1', 2087.0, kva, {}, 0.98)
+    assert ok and 'pasan de su placa' in texto and '1,14' in texto, texto
+    ok, texto = veredicto('A1', 1800.0, kva, {}, 0.98)
+    assert ok and texto == ''
+    ok, texto = veredicto('TM', 3133.0, {'S1': 230.0}, {}, 0.98)
+    assert not ok and 'su red puede dar' in texto
+
+
+def test_022_rf96_el_plan_dice_que_red_no_puede_dar_su_medida(client, monkeypatch):
+    """022:RF-96 — en Chincha (2026-12-01) un alimentador medía 3 420 kW con 11 kW de red en la fuente: el plan lo dice
+    con sus dos cifras, para que la calibración del sistema lo reconstruya por medida, y calibra los demás."""
+    def kva(_ws, alimentador):
+        return ({'S1': 5.0}, '') if alimentador == 'A1' else ({'S2': 900.0}, '')
+
+    monkeypatch.setattr(services, '_kva_de_la_entrada', kva)
+    wid, job = _maxima_dos(client)
+    body = _plan(client, wid, job).json()
+    assert body['feeders'] == ['A2']
+    insuficiente = body.get('red_insuficiente')
+    assert insuficiente and [x['alimentador'] for x in insuficiente] == ['A1'], body.get('red_insuficiente')
+    assert insuficiente[0]['medido_kw'] > 1.5 * insuficiente[0]['capacidad_kw'] > 0
+    assert insuficiente[0]['donantes'] == [] and any('no se reconstruye' in a for a in body['avisos'])
+
+
+def test_022_rf96_solo_se_reconstruye_con_un_donante_de_su_misma_set():
+    """022:RF-96 — Chincha (2026-12-01): TM106 sin red y clientes de TM104 al 476 % de su cabecera, en la misma SET: se
+    reconstruye. Nasca, ese día: LL203 a 30 MW por su medidor y ningún vecino de su SET con clientes así: no se toca su
+    red; ni con un donante de otra SET."""
+    sets = {'TM106': 'SET 22', 'TM104': 'SET 22', 'LL203': 'SET 52', 'NA205': 'SET 51', 'LL202': 'SET 52'}
+    fracciones = {'TM104': 60.66, 'NA205': 0.10, 'LL202': 0.5, 'X9': 4.0}
+    r = services.donantes_de_la_red([{'alimentador': 'TM106'}, {'alimentador': 'LL203'}], fracciones, sets.get)
+    assert [x['donantes'] for x in r] == [['TM104'], []]
+    r = services.donantes_de_la_red([{'alimentador': 'LL203'}], {'X9': 4.0}, {'LL203': 'SET 52', 'X9': 'SET 1'}.get)
+    assert r[0]['donantes'] == [], 'un donante de otra SET no cuenta'

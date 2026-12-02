@@ -577,3 +577,155 @@ def test_si_pasa_queda_en_la_web_y_se_guarda_la_anterior(tmp_path, monkeypatch):
     orden[orden.index(str(tmp_path / 'parametros.json'))] = str(tmp_path / 'otros.json')
     assert masac.main(orden) == 4
     assert 'otros límites' in json.loads((tmp_path / 'x.json').read_text(encoding='utf-8'))['motivos'][0]
+
+
+# ------------------------------------------------------------------ 114 T13: la red real de un sistema (2026-12-01)
+# El usuario, el 2026-12-01: «la red Pisco existe, nada debería ser sintético»; «el entrenamiento debe hacerse con datos
+# reales». CSG_RED_SISTEMA es la carpeta, fuera de git, con el grafo del gemelo de un sistema real y los parámetros de
+# su modo sombra (los del paquete de Colab de ese día); sin ella se omiten y la suite no se da por buena.
+import os  # noqa: E402
+
+from convertersmartgrid.adaptadores import masac_entorno as _entorno  # noqa: E402
+from convertersmartgrid.adaptadores import masac_politica as _politica  # noqa: E402
+from convertersmartgrid.adaptadores.masac_entorno import parametros_de  # noqa: E402
+from convertersmartgrid.adaptadores.masac_politica import transiciones  # noqa: E402
+
+
+def _sistema_real(**cambios):
+    carpeta = os.environ.get('CSG_RED_SISTEMA')
+    if not carpeta:
+        pytest.skip('CSG_RED_SISTEMA: la carpeta con grafo.json y parametros.json de un sistema real')
+    grafo = json.loads((Path(carpeta) / 'grafo.json').read_text(encoding='utf-8'))
+    datos = json.loads((Path(carpeta) / 'parametros.json').read_text(encoding='utf-8'))
+    return grafo, {**datos, **cambios}
+
+
+@pytest.fixture(scope='module')
+def sistema_real():
+    grafo, datos = _sistema_real()
+    e = EntornoAgente(grafo, parametros_de(datos))
+    e.reset(seed=1)
+    return grafo, datos, e
+
+
+def _con_sobretension_en_valle(e):
+    """Los alimentadores que en máxima cumplen y en valle parten con sobretensión."""
+    return [a for a, ag in e.estructura.items() if ag.nivel == 'alimentador' and a in e.possible_agents
+            and e.estado.por_agente[a].en_norma and e.estado.por_agente_valle[a].sobretension > 0]
+
+
+def _automatico(datos):
+    return parametros_de({**datos, 'costo_banco_automatico': datos['obras']['costo_banco'] / 4})
+
+
+def test_114_rf34_la_red_real_sin_accion_para_su_valle_no_sale_a_colab(sistema_real):
+    """114:RF-34 — el paquete del 2026-12-01: un alimentador parte con sobretensión en valle y ninguna acción la baja;
+    la factibilidad lo dice con su alimentador, su caso y su violación, y no da el paquete por bueno."""
+    grafo, datos, e = sistema_real
+    assert _con_sobretension_en_valle(e), 'la red de la prueba ya no tiene el caso del 2026-12-01'
+    r = _entorno.factibilidad_obras(grafo, datos, familia='masac_obras')
+    assert r['factible'] is False
+    sin = [s for s in r['sin_accion'] if s['caso'] == 'valle' and s['violacion'] == 'sobretension']
+    assert {s['agente'] for s in sin} >= set(_con_sobretension_en_valle(e))
+    assert 'valle' in r['motivo'] and 'sobretensión' in r['motivo']
+
+
+def test_114_rf35_el_banco_automatico_se_ofrece_solo_con_sobretension_en_valle(sistema_real):
+    """114:RF-35 — la máscara habilita lo que corrige la violación de cada uno: al alimentador que solo tiene
+    sobretensión en valle no le ofrece bancos ni ternas (los bancos la empeoraban), y con el costo declarado, sí
+    automatizar un banco fijo suyo; al de subtensión en máxima, bancos y no automatizar."""
+    grafo, datos, _e = sistema_real
+    e = EntornoAgente(grafo, _automatico(datos))
+    e.reset(seed=1)
+    for a in _con_sobretension_en_valle(e):
+        tipos = {e.huecos[a][i].tipo for i in np.flatnonzero(e.mascara(a)) if e.huecos[a][i] is not None}
+        assert not tipos & {'banco', 'terna'} and 'automatico' in tipos, (a, tipos)
+    sub = [a for a in e.possible_agents if e.estructura[a].nivel == 'alimentador' and e.estado.por_agente[a].subtension > 0]
+    assert sub, 'la red de la prueba ya no tiene subtensión en máxima'
+    for a in sub:
+        tipos = {e.huecos[a][i].tipo for i in np.flatnonzero(e.mascara(a)) if e.huecos[a][i] is not None}
+        assert 'banco' in tipos and 'automatico' not in tipos
+
+
+def test_114_rf35_automatizar_un_banco_lo_quita_en_valle_y_no_en_maxima(sistema_real):
+    """114:RF-35 — el banco automático sigue en máxima y no actúa en valle: la sobretensión de valle de su
+    alimentador baja y la tensión de máxima no cambia."""
+    grafo, datos, _e = sistema_real
+    e = EntornoAgente(grafo, _automatico(datos))
+    e.reset(seed=1)
+    a = _con_sobretension_en_valle(e)[0]
+    i = next(i for i in np.flatnonzero(e.mascara(a)) if e.huecos[a][i] is not None and e.huecos[a][i].tipo == 'automatico')
+    antes_max, antes_valle = e.estado.por_agente[a], e.estado.por_agente_valle[a]
+    e.step({a: int(i)})
+    assert e.estado.por_agente_valle[a].sobretension < antes_valle.sobretension
+    assert e.estado.por_agente[a].vm_min == pytest.approx(antes_max.vm_min, abs=1e-6)
+
+
+def test_114_rf36_sin_agentes_de_set_ni_de_sistema_sin_ninguna_accion(sistema_real):
+    """114:RF-36 — en la red del 2026-12-01 eran 18 de 39: tomas sin paso ni rango, ninguna maniobra abierta y la
+    consigna sin paso. No se crean, y el entorno dice cuáles faltan."""
+    _grafo, _datos, e = sistema_real
+    for a in e.possible_agents:
+        if e.estructura[a].nivel != 'alimentador':
+            assert any(x is not None for x in e.huecos[a][1:]), a
+    assert e.sin_acciones and not set(e.sin_acciones) & set(e.possible_agents)
+    assert all(e.estructura[a].nivel != 'alimentador' for a in e.sin_acciones)
+    assert len(e.state()) == e.tam_estado
+
+
+def test_114_rf37_la_mejor_es_la_que_cumple_y_fuera_de_norma_la_que_menos_incumple():
+    """114:RF-37 — con la clave anterior, fuera de norma ganaba la más barata: «no hacer nada» (costo 0) a un banco
+    que corrige la máxima. Y la paciencia solo cuenta mejoras mayores que el mínimo declarado. Los resultados son los
+    de la red real del 2026-12-01 (retornos −2 871 y −1 915)."""
+    clave_politica, mejora_sobre = _politica.clave_politica, _politica.mejora_sobre
+    nada = {'en_norma': False, 'violacion': 5.0, 'costo': 0.0, 'retorno': -2871.0}
+    un_banco = {'en_norma': False, 'violacion': 2.95, 'costo': 8000.0, 'retorno': -1915.0}
+    en_norma = {'en_norma': True, 'violacion': 0.0, 'costo': 16000.0, 'retorno': -2.0}
+    assert clave_politica(un_banco) > clave_politica(nada)
+    assert clave_politica(en_norma) > clave_politica(un_banco)
+    assert clave_politica({**en_norma, 'retorno': -1.0}) > clave_politica(en_norma)
+    assert not mejora_sobre({**un_banco, 'violacion': 2.94}, un_banco, minima=0.05)
+    assert mejora_sobre({**un_banco, 'violacion': 2.5}, un_banco, minima=0.05)
+    assert mejora_sobre(en_norma, un_banco, minima=0.05)
+
+
+def test_114_rf38_no_se_guarda_lo_que_no_tenia_eleccion_y_se_espera_a_inicio(sistema_real, monkeypatch):
+    """114:RF-38 — en la red real casi todos los alimentadores solo pueden elegir «nada»: esas transiciones no entran
+    en la memoria; y no se actualiza hasta tener ``inicio`` transiciones, no el menor de inicio y el lote."""
+    grafo, datos, e = sistema_real
+    ep = jugar(e, lambda _a, _o, m: int(np.flatnonzero(m)[-1]), semilla=1)
+    guardadas = transiciones(ep, e)
+    assert guardadas and all(t['mascara'].sum() > 1 for _n, t in guardadas)
+    assert len(guardadas) < sum(len(p['acciones']) for p in ep.pasos)
+    llamadas = []
+    monkeypatch.setattr(MASAC, 'actualizar', lambda self, nivel, lote: llamadas.append(len(lote)) or {})
+    entrenar_masac(EntornoAgente(grafo, parametros_de(datos)), ConfigMASAC(episodios=2, inicio=10_000, lote=4, semilla=1))
+    assert llamadas == []
+
+
+def test_114_rf39_el_alimentador_ve_el_costo_de_cada_candidata_y_sus_violaciones_relativas(sistema_real):
+    """114:RF-39 — una terna vale de 10 a 90 bancos y el actor no lo veía; las violaciones iban en sumas que dependen
+    del tamaño del alimentador."""
+    _grafo, _datos, e = sistema_real
+    obs = e._observar()
+    k = e.p.obras.candidatos
+    for a in e.possible_agents:
+        if e.estructura[a].nivel != 'alimentador':
+            continue
+        o = obs[a]['observation']
+        assert len(o) == 12 + 9 * k == e.dimensiones()['alimentador'][0]
+        for x, c in zip(e.huecos[a][2:], o[12 + 2::3], strict=True):
+            assert c == pytest.approx(0.0 if x is None else x.costo / e.escala)
+        z, z0 = e.estado.por_agente[a], e.inicial.por_agente[a]
+        assert o[2] == pytest.approx(z.subtension / z0.subtension if z0.subtension else float(z.subtension > 0))
+
+
+def test_074_rf27_la_penalidad_lagrangiana_usa_sus_multiplicadores(sistema_real):
+    """074:RF-27 — el entorno de MASAC creaba el objeto de Lagrange y cobraba una penalidad fija: ahora la penalidad
+    sube con el multiplicador de lo que sigue incumpliéndose."""
+    grafo, datos, _e = sistema_real
+    e = EntornoAgente(grafo, parametros_de(datos))
+    e.reset(seed=1)
+    antes = e.penalidad_final()
+    e.lagrange.multiplicadores['subtension'] *= 3
+    assert e.penalidad_final() > antes

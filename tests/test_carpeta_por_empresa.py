@@ -220,3 +220,26 @@ def test_se_dice_en_la_estructura_y_al_importar():
     assert "perfil_no_aplicado['carpeta_destino'] = asdict(destino)" in fuente and "'carpeta': asdict(destino)," in fuente
     assert 'ctx.log(destino.aviso)' in fuente
     assert 'estructura?.carpeta_destino?.aviso' in (RAIZ / 'frontend/src/features/conversion/FeedersPanel.tsx').read_text(encoding='utf-8')
+
+
+def test_018_rf22_al_cambiar_la_empresa_la_lectura_de_la_carpeta_anterior_no_vale(tmp_path, perfil):
+    """018:RF-22 — el 2026-12-01 el espacio pasó de una empresa propia a la del perfil: la importación fue a la carpeta
+    nueva, pero la verificación comparó con la lectura de proyectos de la anterior y falló (FOLDER_MISMATCH). Al cambiar
+    la empresa, esa lectura se descarta; si la empresa no cambia, se conserva."""
+    from fastapi.testclient import TestClient
+
+    from convertersmartgrid.presentacion.web import app as app_mod
+
+    perfil({'codigo_empresa': 'PROPIA'})
+    cliente = TestClient(app_mod.create_app(tmp_path))
+    wid = cliente.post('/api/workspaces').json()['id']
+    vieja = _nombre()
+    assert cliente.put(f'/api/workspaces/{wid}/options', json={'empresa_espacio': vieja}).status_code == 200
+    ws = cliente.app.state.store.get(wid)
+    with ws.lock:
+        ws.pf_inventory = {'folder': vieja, 'projects': [{'name': 'P'}]}
+        ws.save()
+    assert cliente.put(f'/api/workspaces/{wid}/options', json={'workers': 1}).status_code == 200
+    assert (cliente.app.state.store.get(wid).pf_inventory or {}).get('folder') == vieja, 'sin cambiar la empresa, sigue'
+    assert cliente.put(f'/api/workspaces/{wid}/options', json={'empresa_espacio': None}).status_code == 200
+    assert not (cliente.app.state.store.get(wid).pf_inventory or {}).get('folder')

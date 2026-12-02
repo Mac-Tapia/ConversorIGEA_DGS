@@ -97,8 +97,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f'Aviso: {revision[:8]} no está en GitHub; súbelo antes de abrir Colab.', file=sys.stderr)
         try:
             repositorio = er.repositorio_de(_git('remote', 'get-url', 'origin'))
+            from convertersmartgrid.adaptadores.masac_entorno import factibilidad_de_carpeta  # 114:RF-34
+
             m = er.preparar_paquete(a.dataset, familia=a.familia, revision=revision, destino=drive / 'paquetes',
-                                    repositorio=repositorio, variantes=a.variantes)
+                                    repositorio=repositorio, variantes=a.variantes, factibilidad=factibilidad_de_carpeta)
         except er.PaqueteProhibido as e:
             print(str(e), file=sys.stderr)
             return 2

@@ -458,7 +458,10 @@ def test_obras_los_tres_sitios_del_alcance_pasan_por_la_proyeccion():
     assert 'plan_de_corto_plazo(f, p.tasa_largo_plazo' not in fuente
     assert "alt['tasa_horizonte'] = p.tasa_largo_plazo" not in fuente
     assert 'tasa, horizonte = p.tasa_largo_plazo' not in fuente
-    assert fuente.count('_tasa_de_alcance(ws, project, f, p.tasa_largo_plazo)') == 3
+    # 042:RF-133: el corto plazo va año a año con la proyección aceptada (``alcance_anual``), por ``_corto_plazo_anual``.
+    assert fuente.count('_tasa_de_alcance(ws, project, f, p.tasa_largo_plazo)') == 2
+    assert fuente.count("'horizonte': _corto_plazo_anual(ws, project, f, p)") == 1
+    assert 'alcance = alcance_anual(_carpeta_de_proyeccion(ws, project), project, feeder' in fuente
 
 
 def test_pide_pronostica_primero_antes_de_abrir_los_casos(tmp_path, monkeypatch):

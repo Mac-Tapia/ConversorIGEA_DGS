@@ -100,3 +100,93 @@ def test_optimizar_sin_cargas_va_a_la_escalera_por_alimentador(monkeypatch, tmp_
     assert vistas == [['NJA292']]
     assert r['escalera_por_cargas']['orden'] == [] and r['set_nueva'] == {'zonas': [], 'avisos': []}
     assert any('086:RF-76' in t for t in ctx.textos)
+
+
+class _Llego(Exception):
+    """La ejecución pasó del punto que se prueba."""
+
+
+def test_098_rf53_con_proyecto_se_crea_si_falta_y_la_escalera_lo_lee(monkeypatch):
+    """098:RF-53 — sistema Nasca (2026-12-01): sin cargas nuevas nadie había creado «Con proyecto» y las 17 lecturas de la
+    escalera fallaron con «falta Con proyecto». Si falta y está «Sin proyecto», se crea como su copia y se dice; sin «Sin
+    proyecto» no se crea nada (015:RF-17)."""
+    from apoyo import cargar_herramienta
+
+    obras = cargar_herramienta('obras_pf.py', 'obras_rf53', tools_en_path=True)
+    casos_mod = obras.con_o_copia.__globals__
+    creados = []
+
+    def crear(app, sin, anio):
+        creados.append((sin, anio))
+        return 'CON'
+
+    monkeypatch.setitem(casos_mod, 'crear_con_proyecto', crear)
+    avisos: list = []
+    assert obras.con_o_copia(None, {}, 2026, avisos) is None and not creados, 'sin «Sin proyecto» no se crea'
+    assert obras.con_o_copia(None, {'sin': 'S', 'con': 'C'}, 2026, avisos) == 'C' and not creados
+    casos = {'sin': 'S'}
+    assert obras.con_o_copia(None, casos, 2026, avisos) == 'CON' and casos['con'] == 'CON'
+    assert creados == [('S', 2026)] and 'se creó como copia' in avisos[-1]
+
+    def alimentadores(*a, **k):
+        raise _Llego
+    monkeypatch.setattr(obras, 'activar_proyecto', lambda app, nombre, carpeta=None: object())
+    monkeypatch.setattr(obras, 'casos_del_proyecto', lambda app, anio=None: {'sin': 'S'})
+    monkeypatch.setattr(obras, 'Alimentadores', alimentadores)
+    with pytest.raises(_Llego):
+        obras.datos_escalera(None, {'project': 'P', 'feeders': ['F1'], 'anio_casos': 2026})
+
+
+def _bajas(monkeypatch, respuestas):
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+    from convertersmartgrid.dominio import perfil_empresa
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {})
+    monkeypatch.setattr(perfil_empresa, 'completar_planeamiento', lambda d, tc=None: ({}, []))
+    monkeypatch.setattr(eo, 'parametros', lambda perfil, tc=None: SimpleNamespace(tension_min_pu=0.95,
+                                                                                   cargabilidad_max_pct=100.0))
+    monkeypatch.setattr(services, 'carpeta_de', lambda ws, project: 'C')
+    monkeypatch.setattr(services, 'native_action_context', lambda *a, **k: {})
+    monkeypatch.setattr(services, '_guion_pf', lambda ws, ctx, guion, plan, **k: respuestas[plan['feeders'][0]])
+    return services
+
+
+def test_098_rf54_sin_ninguna_lectura_el_trabajo_para_con_la_causa(monkeypatch):
+    """098:RF-54 — Nasca (2026-12-01): los 17 fallos quedaron en el Registro y el trabajo siguió como si todos
+    cumplieran. Sin ninguna lectura, se para con lo que devolvió DIgSILENT; con alguna, sigue."""
+    fallo = (2, {'error': 'falta «Con proyecto»'}, None)
+    services = _bajas(monkeypatch, {'F1': fallo, 'F2': fallo})
+    with pytest.raises(services.UserError, match='falta «Con proyecto»'):
+        services._bajas_sin_cargas(object(), _Ctx(), 'P', ['F1', 'F2'], {})
+    services = _bajas(monkeypatch, {'F1': fallo, 'F2': (0, {'alimentadores': {'F2': {'bajas': [{'barra': 'B'}]}}}, None)})
+    assert services._bajas_sin_cargas(object(), _Ctx(), 'P', ['F1', 'F2'], {}) == {'F2': ['B']}
+
+
+def test_098_rf55_la_preparacion_comun_no_pide_cargas_nuevas(monkeypatch):
+    """098:RF-55 — Nasca (2026-12-01): «Con proyecto» sin cargas nuevas acabó «fallido» con «no hay escalera que hacer»
+    al preparar la confirmación del sistema entero. La preparación común sigue; la escalera de un alimentador sin
+    cargas ni límites violados sigue diciéndolo."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+    from convertersmartgrid.dominio import perfil_empresa
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {})
+    monkeypatch.setattr(perfil_empresa, 'completar_planeamiento', lambda d, tc=None: ({}, []))
+    monkeypatch.setattr(perfil_empresa, 'bancos_kvar_por_tension', lambda perfil: {})
+    monkeypatch.setattr(eo, 'parametros', lambda perfil, tc=None: SimpleNamespace(
+        moneda='USD', escala_capex=1.0, migrar_desde_kv=None, migrar_a_kv=None, sorteos=1, semilla=0))
+    monkeypatch.setattr(services, 'ajuste_aplicado_en_disco', lambda ws, project: {'informes': []})
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: [])
+
+    def curva(*a, **k):
+        raise _Llego
+    monkeypatch.setattr(services, '_curva_del_anio', curva)
+    with pytest.raises(_Llego):
+        services.obras_escalera(object(), _Ctx(), 'P', ['F1'], anio_casos=2026, memo={}, solo_comun=True)
+    with pytest.raises(services.UserError, match='no hay escalera que hacer'):
+        services.obras_escalera(object(), _Ctx(), 'P', ['F1'], anio_casos=2026, memo={})

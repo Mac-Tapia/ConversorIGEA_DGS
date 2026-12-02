@@ -249,7 +249,8 @@ def raiz_componente(nombre: str, variable: str, programa: Path | None = None) ->
     env = os.environ.get(variable, '').strip()
     if env:
         return Path(env)
-    if nombre not in ('_asistente', '_digital_twin'):
+    # 039:RF-39: ``_empresa``, el registro común de la empresa (las correcciones de sus medidores), como el del gemelo.
+    if nombre not in ('_asistente', '_digital_twin', '_empresa'):
         raise ValueError('Componente de datos no reconocido.')
     legacy = raiz_de_datos_heredados(programa) / 'output' / 'web' / nombre
     if not os.environ.get('CSG_WEB_DATA', '').strip() and legacy.is_dir():

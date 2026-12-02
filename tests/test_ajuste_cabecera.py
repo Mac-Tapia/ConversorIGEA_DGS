@@ -223,8 +223,13 @@ def test_006_rf46_fijas_que_llenan_la_cabecera_no_escalan_y_es_imposible(fijas_k
     assert r.causa and r.causa['estado'] == CALIBRACION_IMPOSIBLE and r.a == 0.0, r.causa
     assert r.demandas['F1'].kw == fijas_kw and r.demandas['F1'].origen == 'cliente'
     res = cuadrar(r, o, _flujo_con_perdidas, tolerancia=0.01)
-    assert not res.cuadrado and res.imposible and res.flujos == 1, (res.flujos, res.motivo)
-    assert res.reparto.demandas['F1'].kw == fijas_kw and res.imposible['fijas_kw'] == fijas_kw
+    assert res.flujos == 1 and res.reparto.demandas['F1'].kw == fijas_kw, (res.flujos, res.motivo)
+    if fijas_kw <= 5000.0 * 1.02:
+        # 039:RF-38: con sus fijas a escala 1, dentro de la tolerancia de medida más sus pérdidas, vale y se dice.
+        assert res.cuadrado and res.dedicado and 'vale' in res.dedicado['texto'], res.motivo
+        return
+    assert not res.cuadrado and res.imposible, (res.flujos, res.motivo)
+    assert res.imposible['fijas_kw'] == fijas_kw
     assert res.imposible['dominante']['sed'] == 'F1' and res.motivo == res.imposible['texto']
     assert '(s)' not in res.motivo and 'RF-' not in res.motivo
 
@@ -243,11 +248,15 @@ def test_006_rf46_no_hay_salto_entre_fijas_justo_por_debajo_y_justo_por_encima()
 
 @pytest.mark.parametrize('kva', ({}, {'E1': 100.0, 'E2': None}))
 def test_006_rf46_sin_escaladas_con_kva_no_se_calibra_y_las_fijas_no_cambian(kva):
-    """006:RF-46 — todas las SED con clientes, o las escaladas sin kVA conocido: no se puede repartir. Sale no
-    calibrable con su causa, sin flujos, y ningún factor se aplica a las fijas (antes escalaban hasta el objetivo)."""
+    """006:RF-46 — las escaladas sin kVA conocido: no se puede repartir. Sale no calibrable con su causa, sin flujos, y
+    ningún factor se aplica a las fijas (antes escalaban hasta el objetivo). 039:RF-38: con todas sus SED fijas ya no es
+    «no calibrable»: se calibra con ellas a escala 1 (``SOLO_FIJAS``)."""
     o = objetivo_de(_maxima(kw=1000.0, kvar=300.0))
     fijas = fijas_de([_cliente('1', 'E1', 100.0, 1.0, 0.3)], o)
     r = reparto_inicial(o, fijas, {'E1': (5.0, 1.0), 'E2': (40.0, 4.0)} if kva else {'E1': (5.0, 1.0)}, kva)
+    if not kva:
+        assert r.causa and r.causa['estado'] == 'SOLO_FIJAS' and r.a == 0.0 and r.fijas['E1'][0] == 100.0, r
+        return
     assert not r.todo_escala and r.causa and r.causa['estado'] == NO_CALIBRABLE, r
     assert r.demandas['E1'].kw == 100.0 and r.fijas['E1'][0] == 100.0
     res = cuadrar(r, o, lambda _r: pytest.fail('un alimentador no calibrable no ejecuta flujos'))

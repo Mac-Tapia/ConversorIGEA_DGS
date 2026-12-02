@@ -38,3 +38,9 @@
       Hecho cuando: con la web reiniciada, la escalera de «Con proyecto» sobre un proyecto de prueba de la sesión enseña en
       cada variante la frase del valle, o «no comprobado en valle» si no hay valle medido.
       Cerrada el 2026-11-08 por orden del usuario, sin corrida propia: ya no es una tarea pendiente por proyecto; su comprobación pasa a la aceptación automática (spec 100).
+- [x] T13. Los bancos con la demanda media sin ceros. (RF-42)
+      Hecho cuando: `pytest -q tests/test_valle.py -k rf42` en verde con su rojo por aserción en la base, y las pruebas
+      del valle en verde con el valle intacto.
+      Hecho el 2026-12-01: `valle.punto_de_bancos` («media» por defecto, «minimo» el valle de RF-1); el valle se sigue
+      calculando. Verde las 106 del valle y del agente. Rojo: el fichero de pruebas no se importa sobre la base (el ajuste
+      no existía), anotado en D:/csg/PM_IMPL/rojo_base_20261201.log.

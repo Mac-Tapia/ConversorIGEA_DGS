@@ -421,11 +421,20 @@ def reparto_inicial(objetivo: Objetivo, fijas: Mapping[str, Fija],
                  'objetivo_kw': objetivo.kw, 'texto': texto}
         a = 0.0
     else:
-        texto = (f'{clave}: no se puede repartir: '
-                 + ('ninguna SED escalada tiene potencia instalada conocida' if base else
-                    'todas sus SED tienen clientes importantes')
-                 + f'; sus fijas suman {p_fijas:,.1f} kW frente a {objetivo.kw:,.1f} kW de cabecera y no se escalan.')
-        causa = {'estado': NO_CALIBRABLE, 'codigo': 'SIN_ESCALADAS_CON_KVA' if base else 'SIN_ESCALADAS',
+        if not base:
+            # 039:RF-38: todas sus SED son de clientes fijos (en Ica, 2026-12-01, uno con 600,5 kW de fijas frente a
+            # 604,8 kW de cabecera daba «no se puede repartir»): se calibra con sus fijas a escala 1 y el flujo dice si
+            # vale con sus pérdidas y la tolerancia de medida.
+            texto = (f'{clave}: todas sus SED son de clientes fijos ({p_fijas:,.1f} kW frente a {objetivo.kw:,.1f} kW '
+                     'de cabecera): se calibra con sus fijas a escala 1, sin escaladas.')
+            causa = {'estado': SOLO_FIJAS, 'codigo': 'SIN_ESCALADAS', 'fijas_kw': p_fijas, 'objetivo_kw': objetivo.kw,
+                     'texto': texto}
+            avisos.append(texto)
+            return Reparto(fijas=fijas_pf, base=base, origen=origen, kva=kvas, a=0.0, b=0.0, solo_kw=True,
+                           omitidas=omitidas, avisos=avisos, causa=causa, grupos=grupos)
+        texto = (f'{clave}: no se puede repartir: ninguna SED escalada tiene potencia instalada conocida'
+                 f'; sus fijas suman {p_fijas:,.1f} kW frente a {objetivo.kw:,.1f} kW de cabecera y no se escalan.')
+        causa = {'estado': NO_CALIBRABLE, 'codigo': 'SIN_ESCALADAS_CON_KVA',
                  'fijas_kw': p_fijas, 'objetivo_kw': objetivo.kw, 'texto': texto}
         a = 1.0
     avisos.append(texto)
@@ -435,6 +444,58 @@ def reparto_inicial(objetivo: Objetivo, fijas: Mapping[str, Fija],
 
 #: 006:RF-46: estados de un reparto que no se puede cuadrar antes de ningún flujo.
 CALIBRACION_IMPOSIBLE, NO_CALIBRABLE = 'IMPOSIBLE', 'NO_CALIBRABLE'
+#: 039:RF-38: todas sus SED son de clientes fijos: se calibra con ellas a escala 1 y el flujo dice si vale.
+SOLO_FIJAS = 'SOLO_FIJAS'
+
+
+def dedicado_valido(medido_kw: float, flujo_kw: float, perdidas_kw: float | None) -> tuple[bool, str]:
+    """039:RF-38: si un alimentador con sus fijas a escala 1 y sin escaladas vale: su flujo se aparta de la cabecera como
+    mucho la tolerancia de medida (039:RF-33) más sus pérdidas. Con el texto que lo dice, con las dos cifras.
+
+    En Ica (2026-12-01) el medidor de un cliente estaba en la cabecera (curvas idénticas): 412,7 kW, y el flujo con su
+    fija y 11,7 kW de pérdidas daba 427 kW; la diferencia son sus pérdidas, no un error de la calibración.
+    """
+    perdidas = max(float(perdidas_kw or 0.0), 0.0)
+    margen = TOLERANCIA_MEDIDA * abs(medido_kw) + perdidas
+    desvio = flujo_kw - medido_kw
+    if abs(desvio) <= margen:
+        return True, (f'sus fijas a escala 1 dan {flujo_kw:.1f} kW con {perdidas:.1f} kW de pérdidas frente a '
+                      f'{medido_kw:.1f} kW de cabecera ({desvio / medido_kw:+.1%}): dentro de la tolerancia de medida '
+                      f'({TOLERANCIA_MEDIDA:.0%}) más sus pérdidas; vale.')
+    return False, (f'sus fijas a escala 1 dan {flujo_kw:.1f} kW con {perdidas:.1f} kW de pérdidas frente a '
+                   f'{medido_kw:.1f} kW de cabecera ({desvio / medido_kw:+.1%}): pasa la tolerancia de medida '
+                   f'({TOLERANCIA_MEDIDA:.0%}) más sus pérdidas; es la diferencia entre los medidores del cliente y de '
+                   'la cabecera, y las fijas no se cambian.')
+
+
+def tolerancia_dedicado(medido_kw: float, perdidas_kw: float | None) -> float:
+    """039:RF-38: la tolerancia relativa con que se valida un alimentador que vale por :func:`dedicado_valido`."""
+    return TOLERANCIA_MEDIDA + max(float(perdidas_kw or 0.0), 0.0) / max(abs(medido_kw), 1e-9)
+
+
+def fijas_de_su_cabecera(fijas_kw: float | None, medido_kw: float) -> bool:
+    """039:RF-40: lo que consumen las fijas está en la banda de alimentador dedicado (039:RF-35) frente a su cabecera.
+
+    En Ica (2026-12-01) un alimentador de solo fijas consumía 3 389 kW frente a 3 295 kW (1,03): los dos medidores
+    dicen lo mismo con su diferencia. Con 30 kW frente a 300 kW falta carga, y eso no es una diferencia de medidores.
+    """
+    if fijas_kw is None or not medido_kw:
+        return False
+    return FRACCION_DEDICADO[0] <= float(fijas_kw) / float(medido_kw) <= FRACCION_DEDICADO[1]
+
+
+def diferencia_de_medidores(clave: str, medido_kw: float, flujo_kw: float, perdidas_kw: float | None,
+                            texto: str) -> dict[str, Any]:
+    """039:RF-40: el alimentador de solo fijas fuera de la tolerancia de RF-38 vale, con la diferencia dicha.
+
+    Sin escaladas no hay ningún factor que calibrar: el modelo es la medida de sus clientes a escala 1. En Ica
+    (2026-12-01) uno daba +7,0 % frente a su cabecera y, inválido, dejó sin validar a los 30 del sistema (015:RF-49).
+    Su tolerancia es la diferencia medida, para que la validación nativa compruebe lo demás (fijas y convergencia).
+    """
+    desvio = abs(flujo_kw - medido_kw) / max(abs(medido_kw), 1e-9)
+    return {'texto': (f'{clave}: {texto} Vale sin escaladas que calibrar: revise el medidor del cliente o el de la '
+                      'cabecera.'),
+            'perdidas_kw': perdidas_kw, 'tolerancia': desvio * (1.0 + 1e-6) + 1e-9, 'diferencia_medidores': True}
 #: 015:RF-71: una escalada que consume menos de esto está casi en cero (usuario, 2026-11-06: un alimentador real tenía 39 bajo 1 kW).
 ESCALADA_CASI_CERO_KW = 1.0
 #: 015:RF-71: un factor común de las escaladas (fracción de su potencia instalada) por debajo de esto es anormal.
@@ -450,6 +511,10 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
     debajo de ``factor_anormal`` no da la calibración por válida; una escalada bajo ``umbral_kw`` con el factor normal
     (una SED muy pequeña) se avisa sin invalidar.
     """
+    if not escaladas:
+        # 039:RF-38: sin escaladas (todas sus SED fijas) no hay factor que juzgar: salía «0 de 0 SED escaladas …
+        # anormalmente bajo».
+        return None
     bajo = sorted((s for s, kw in escaladas.items() if kw < umbral_kw), key=lambda s: (escaladas[s], s))
     anormal = factor is not None and 0 <= factor < factor_anormal
     if not bajo and not anormal:
@@ -622,15 +687,71 @@ def plausibilidad_fijas(objetivo: Objetivo, fijas: Mapping[str, Fija], *, p_base
             'texto': texto}
 
 
+#: 039:RF-33: la tolerancia de medida entre el medidor del cliente y el de su cabecera: dos medidores de clase 0,5 con
+#: sus transformadores de corriente. En Ica (2026-12-01) un alimentador dedicado salía con «1 507 registros, hasta 0 kW»
+#: por una igualdad de coma flotante, y otro con 1,9 kW de exceso (razón 1,014).
+TOLERANCIA_MEDIDA = 0.02
+#: 039:RF-34: un registro de la cabecera está en maniobra si baja de esta fracción de su mediana local, durante al menos
+#: ``REGISTROS_MANIOBRA_MIN`` registros seguidos; la mediana, de ``VENTANA_MANIOBRA`` registros a cada lado (12 h).
+FRACCION_MANIOBRA = 0.5
+VENTANA_MANIOBRA = 48
+REGISTROS_MANIOBRA_MIN = 2
+#: 039:RF-35: el alimentador es dedicado a su cliente si la energía del cliente es esta fracción de la de su cabecera.
+FRACCION_DEDICADO = (0.90, 1.05)
+
+
+def registros_de_maniobra(cabecera: Iterable[tuple[Any, float, Any]], instantes: Iterable[Any], *,
+                          ventana: int = VENTANA_MANIOBRA, fraccion: float = FRACCION_MANIOBRA) -> set[Any]:
+    """039:RF-34: de ``instantes``, los registros en que la cabecera está en maniobra: bajo ``fraccion`` de su mediana de
+    ``ventana`` registros a cada lado, en un tramo de al menos ``REGISTROS_MANIOBRA_MIN`` registros seguidos.
+
+    En Ica (julio de 2026) la cabecera de IN110 cayó de 1 500 a 1 kW durante horas, y la de SL201 de 800 a 140, mientras
+    su cliente seguía consumiendo: esa carga la llevaba otro alimentador. El filtro de Hampel no lo ve (es un escalón de
+    horas, no un registro suelto); uno solo caído sigue siendo un dato malo de RF-24 (b).
+    """
+    serie = sorted((t, kw) for t, kw, *_r in cabecera if kw is not None)
+    indice = {t: i for i, (t, _kw) in enumerate(serie)}
+    valores = [kw for _t, kw in serie]
+    out: set[Any] = set()
+    for t in instantes:
+        i = indice.get(t)
+        if i is None:
+            continue
+        umbral = fraccion * _mediana(valores[max(0, i - ventana):i + ventana + 1])
+        if umbral <= 0 or valores[i] >= umbral:
+            continue
+        desde = hasta = i
+        while desde > 0 and valores[desde - 1] < umbral and hasta - desde + 1 < REGISTROS_MANIOBRA_MIN:
+            desde -= 1
+        while hasta + 1 < len(valores) and valores[hasta + 1] < umbral and hasta - desde + 1 < REGISTROS_MANIOBRA_MIN:
+            hasta += 1
+        if hasta - desde + 1 >= REGISTROS_MANIOBRA_MIN:
+            out.add(t)
+    return out
+
+
+def _registros_que_pasan(cliente: list, cabecera: list,
+                         tolerancia: float = TOLERANCIA_MEDIDA) -> list[tuple[Any, float, float]]:
+    """``(fecha, kW del cliente, kW de la cabecera)`` de los registros en que el cliente pasa su cabecera más allá de la
+    tolerancia de medida (039:RF-33), sin los de maniobra (039:RF-34)."""
+    cab = {t: kw for t, kw, *_r in cabecera if kw is not None and kw > 0}
+    pasan = sorted((t, kw, cab[t]) for t, kw, *_r in cliente
+                   if t in cab and kw is not None and kw > cab[t] * (1.0 + tolerancia))
+    if not pasan:
+        return []
+    maniobra = registros_de_maniobra(cabecera, [t for t, _kw, _c in pasan])
+    return [x for x in pasan if x[0] not in maniobra]
+
+
 def cliente_supera_cabecera(cliente: Iterable[tuple[Any, float, Any]],
                             cabecera: Iterable[tuple[Any, float, Any]]) -> dict[str, Any] | None:
     """Los registros en que un cliente mide más que la cabecera de su alimentador, con ella > 0 (015:RF-73 a).
 
     Las curvas son ``(fecha, kW, kVAR)`` de 15 minutos. Es físicamente imposible: el cliente cuelga de ese alimentador.
+    Solo cuenta lo que pasa de la tolerancia de medida (039:RF-33) y fuera de una maniobra de la cabecera (039:RF-34).
     ``None`` si no hay ninguno o no coincide ningún registro.
     """
-    cab = {t: kw for t, kw, *_resto in cabecera if kw is not None and kw > 0}
-    excesos = [(kw - cab[t], t) for t, kw, *_resto in cliente if t in cab and kw is not None and kw > cab[t]]
+    excesos = [(kw - c, t) for t, kw, c in _registros_que_pasan(list(cliente), list(cabecera))]
     if not excesos:
         return None
     mayor, cuando = max(excesos, key=lambda x: x[0])
@@ -643,6 +764,7 @@ def cliente_supera_cabecera(cliente: Iterable[tuple[Any, float, Any]],
 CAUSA_FM = 'FM_CAMBIADO'
 CAUSA_REGISTROS = 'REGISTROS_AISLADOS'
 CAUSA_OTRO_ALIMENTADOR = 'OTRO_ALIMENTADOR'
+CAUSA_DEDICADO = 'ALIMENTADOR_DEDICADO'
 CAUSA_HIPOTESIS = 'HIPOTESIS'
 #: 039:RF-24 (b): el filtro de Hampel (Hampel, 1974; Pearson, 2002): mediana de ``HAMPEL_VENTANA`` registros a cada lado
 #: y atípico si se aparta más de ``HAMPEL_UMBRAL`` veces 1,4826 × la desviación absoluta mediana. Es la versión local del
@@ -725,7 +847,8 @@ def _fecha_texto(t: Any) -> str:
 def diagnostico_fija_imposible(codigo: str, cliente: Iterable[tuple[Any, float, Any]],
                                cabecera: Iterable[tuple[Any, float, Any]], *,
                                cambio_fm: Mapping[str, Any] | None = None,
-                               vecinas: Mapping[str, Iterable[tuple[Any, float, Any]]] | None = None) -> dict | None:
+                               vecinas: Mapping[str, Iterable[tuple[Any, float, Any]]] | None = None,
+                               candidatos: Iterable[str] | None = None) -> dict | None:
     """039:RF-24: por qué un cliente mide más que su cabecera y qué se hace, antes de parar; ``None`` si cabe.
 
     Orden: (a) el FM cambió entre libros con un salto de energía igual a su razón (004:RF-111), la cabecera no saltó y
@@ -734,16 +857,30 @@ def diagnostico_fija_imposible(codigo: str, cliente: Iterable[tuple[Any, float, 
     trabajo (la misma SET o sistema) → ``proponer_reasignacion``; (d) nada lo explica → ``liberar_fija`` con la
     hipótesis más probable y sus cifras. Nunca «no puede cuadrar» a secas: usuario, 21-11-2026; un cliente real pasó de
     FM 545,4545 a 1818,1818 sin cambio en la cabecera y su alimentador paraba antes del primer flujo.
+
+    Antes, lo que no es exceso: la tolerancia de medida (039:RF-33), la cabecera en maniobra (039:RF-34) y el alimentador
+    dedicado a su cliente → ``mantener_fija`` (039:RF-35). La reasignación de (c) solo a ``candidatos``, los alimentadores
+    en que alguna fuente pone al cliente (039:RF-36): sin ellos, nunca por el margen solo.
     """
     cliente, cabecera = list(cliente), list(cabecera)
     exceso = cliente_supera_cabecera(cliente, cabecera)
     if exceso is None:
         return None
     cab = {t: kw for t, kw, *_r in cabecera if kw is not None and kw > 0}
-    pasan = sorted((t, kw, cab[t]) for t, kw, *_r in cliente if t in cab and kw is not None and kw > cab[t])
+    pasan = _registros_que_pasan(cliente, cabecera)
     n, hasta = exceso['registros'], exceso['exceso_max_kw']
     base = {'cliente': codigo, 'registros': n, 'exceso_max_kw': hasta, 'fecha': exceso['fecha']}
     regs = f"{n} registro{'s' if n > 1 else ''} (hasta {hasta:,.0f} kW)"
+    # 039:RF-35: el cliente es su alimentador. En Ica (julio de 2026) tres cabeceras seguían a su cliente registro a
+    # registro (razón mediana de 1,000 a 1,007) y sus fijas se liberaban: la fija se queda con su medida a escala 1.
+    e_cli = sum(kw for t, kw, *_r in cliente if t in cab and kw is not None)
+    e_cab = sum(cab[t] for t, kw, *_r in cliente if t in cab and kw is not None)
+    fraccion_energia = e_cli / e_cab if e_cab else None
+    if fraccion_energia is not None and FRACCION_DEDICADO[0] <= fraccion_energia <= FRACCION_DEDICADO[1]:
+        return {**base, 'causa': CAUSA_DEDICADO, 'accion': 'mantener_fija', 'fraccion_energia': fraccion_energia,
+                'texto': (f"{codigo}: es su alimentador (su energía es el {fraccion_energia:.1%} de la de su cabecera); "
+                          f"pasa su cabecera en {regs} por la diferencia entre los dos medidores: su fija se queda con "
+                          'su medida a escala 1.')}
     # (a) cambio del factor del medidor (FM)
     factor = numero((cambio_fm or {}).get('factor_propuesto'))
     if cambio_fm and factor and factor > 0:
@@ -769,9 +906,13 @@ def diagnostico_fija_imposible(codigo: str, cliente: Iterable[tuple[Any, float, 
         return {**base, 'causa': CAUSA_REGISTROS, 'accion': 'excluir_registros', 'excluidos': excluidos,
                 'texto': (f"{codigo}: mide más que su cabecera en {regs} aislados (filtro de Hampel): son datos "
                           'malos y se excluyen; el resto de su curva cabe.')}
-    # (c) otro alimentador de la misma SET o del mismo sistema
+    # (c) otro alimentador de la misma SET o del mismo sistema, en que una fuente pone al cliente (039:RF-36). En Ica
+    # (2026-12-01) seis clientes de cuatro SET se «proponían» al de más margen del sistema sin que nada los pusiera allí.
+    nombrados = {str(c).strip().upper() for c in candidatos or () if str(c).strip()}
     mejor = None
     for nombre, curva in sorted((vecinas or {}).items()):
+        if str(nombre).strip().upper() not in nombrados:
+            continue
         otra = {t: kw for t, kw, *_r in curva if kw is not None and kw > 0}
         comunes = [(kw, otra[t]) for t, kw, *_r in cliente if t in otra and kw is not None]
         if not comunes or len(comunes) < 0.5 * len(cliente) or any(kw > c for kw, c in comunes):
@@ -857,6 +998,7 @@ class Cuadre:
     q_extremo: dict[str, Any] | None = None   # 035:RF-30: el flujo que lo demostró
     imposible: dict[str, Any] | None = None   # 086:RF-124: por qué no puede cuadrar (fijas, pérdidas, SED que más pesa)
     no_calibrable: dict[str, Any] | None = None   # 006:RF-46: sin escaladas con kVA, no se puede repartir
+    dedicado: dict[str, Any] | None = None   # 039:RF-38: vale con sus fijas a escala 1, sus pérdidas y la tolerancia
     metodos: dict[str, int] = field(default_factory=dict)       # 083:RF-13
     fijas_sospechosas: bool = False                              # 083:RF-7
 
@@ -1079,7 +1221,7 @@ def cuadrar(
         # 006:RF-46: sin escaladas con kVA no hay qué repartir; no se ejecuta ningún flujo ni se tocan las fijas.
         res.no_calibrable, res.motivo = causa, causa['texto']
         return res
-    if causa.get('estado') == CALIBRACION_IMPOSIBLE:
+    if causa.get('estado') in (CALIBRACION_IMPOSIBLE, SOLO_FIJAS):
         # 006:RF-46, 086:RF-124: las fijas ya llenan la cabecera. Un flujo con las fijas a escala 1 y las escaladas al
         # mínimo mide sus pérdidas para la causa; no se busca ningún factor.
         actual = reparto.con_factores(0.0, 0.0)
@@ -1090,6 +1232,30 @@ def cuadrar(
         medido = m.converge and m.kw is not None
         if medido:
             res.reparto, res.medida = actual, m
+            perdidas = float(m.kw) - m.carga_kw if m.carga_kw is not None else None
+            vale, texto = dedicado_valido(objetivo.kw, float(m.kw), perdidas)                  # 039:RF-38
+            if vale:
+                clave = objetivo.alimentador or objetivo.medidor or 'el alimentador'
+                res.dedicado = {'texto': f'{clave}: {texto}', 'perdidas_kw': perdidas,
+                                'tolerancia': tolerancia_dedicado(objetivo.kw, perdidas)}
+                res.cuadrado, res.motivo = True, ''
+                res.avisos.append(res.dedicado['texto'])
+                return res
+            if causa.get('estado') == SOLO_FIJAS:
+                clave = objetivo.alimentador or objetivo.medidor or 'el alimentador'
+                if fijas_de_su_cabecera(m.carga_kw, objetivo.kw):
+                    # 039:RF-40: sin escaladas y con sus fijas en la banda de dedicado, la causa es la diferencia
+                    # entre los medidores, y no hay nada que calibrar.
+                    res.dedicado = diferencia_de_medidores(clave, objetivo.kw, float(m.kw), perdidas, texto)
+                    res.cuadrado, res.motivo = True, ''
+                    res.avisos.append(res.dedicado['texto'])
+                    return res
+                # Fuera de la banda falta o sobra carga: no es solo la diferencia entre los medidores.
+                res.imposible = {**causa_imposible(clave, actual, float(m.kw), m.carga_kw, objetivo.kw),
+                                 'texto': f'{clave}: {texto}'}
+                res.fijas_sospechosas = True
+                res.motivo = res.imposible['texto']
+                return res
         res.imposible = causa_imposible(objetivo.alimentador or objetivo.medidor or 'el alimentador', actual,
                                         float(m.kw) if medido else actual.totales()[0],
                                         m.carga_kw if medido else None, objetivo.kw)
@@ -1448,6 +1614,8 @@ class CuadreConjunto:
     #: 086:RF-124: las claves que no pueden cuadrar (escaladas al mínimo y fijas más pérdidas por encima de su medida),
     #: con su causa; las demás del proyecto siguen y se informan cada una con su estado.
     imposibles: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: 039:RF-38: las claves que valen con sus fijas a escala 1, sus pérdidas y la tolerancia de medida.
+    dedicados: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def desvio(self, clave: str) -> float | None:
         """Error relativo de kW de una clave en el último flujo común que convergió."""
@@ -1459,6 +1627,8 @@ class CuadreConjunto:
     def cumple(self, clave: str) -> bool:
         """086:RF-124: si esa clave está en tolerancia en el último flujo común, aunque el proyecto no cuadre entero."""
         d = self.desvio(clave)
+        if clave in self.dedicados:                                                         # 039:RF-38
+            return d is not None and abs(d) <= self.dedicados[clave]['tolerancia'] + 1e-12
         return d is not None and abs(d) <= self.tolerancia
 
 
@@ -1501,7 +1671,7 @@ def cuadrar_conjunto(
     claves = tuple(repartos)
     # 006:RF-46, 086:RF-124: la clave cuyas fijas ya llenan su cabecera entra con las escaladas al mínimo y no se mueve.
     llenas = {k for k, r in repartos.items() if k not in quietas
-              and (r.causa or {}).get('estado') == CALIBRACION_IMPOSIBLE}
+              and (r.causa or {}).get('estado') in (CALIBRACION_IMPOSIBLE, SOLO_FIJAS)}      # 039:RF-38
     repartos = {k: (r.con_factores(0.0, 0.0) if k in llenas else r) for k, r in repartos.items()}
     pendiente = {k: (0.0 if k in quietas or k in llenas else sum(p for p, _ in r.base.values()))
                  for k, r in repartos.items()}
@@ -1537,26 +1707,42 @@ def cuadrar_conjunto(
             else 'no converge'))
         if medido:
             res.repartos, res.medida = dict(actual), m
-            for k in sorted(llenas - set(res.imposibles)):
+            for k in sorted(llenas - set(res.imposibles) - set(res.dedicados)):
                 # 006:RF-46: su causa con lo que da el flujo, sus fijas a escala 1 y sus pérdidas.
                 kw_k = m.kw.get(k)
-                res.imposibles[k] = causa_imposible(k, actual[k], float(kw_k) if kw_k is not None
-                                                    else actual[k].totales()[0],
-                                                    m.carga_kw.get(k) if kw_k is not None else None,
-                                                    objetivos[k].kw)
+                carga_k = m.carga_kw.get(k) if kw_k is not None else None
+                if kw_k is not None:
+                    # 039:RF-38: vale con sus pérdidas y la tolerancia de medida, sin tocar sus fijas.
+                    perdidas = float(kw_k) - carga_k if carga_k is not None else None
+                    vale, texto = dedicado_valido(objetivos[k].kw, float(kw_k), perdidas)
+                    if vale:
+                        res.dedicados[k] = {'texto': f'{k}: {texto}', 'perdidas_kw': perdidas,
+                                            'tolerancia': tolerancia_dedicado(objetivos[k].kw, perdidas)}
+                        continue
+                    if ((repartos[k].causa or {}).get('estado') == SOLO_FIJAS                 # 039:RF-40
+                            and fijas_de_su_cabecera(carga_k, objetivos[k].kw)):
+                        res.dedicados[k] = diferencia_de_medidores(k, objetivos[k].kw, float(kw_k), perdidas, texto)
+                        continue
+                    causa = causa_imposible(k, actual[k], float(kw_k), carga_k, objetivos[k].kw)
+                    res.imposibles[k] = {**causa, 'texto': f'{k}: {texto}'}
+                else:
+                    res.imposibles[k] = causa_imposible(k, actual[k], actual[k].totales()[0], None, objetivos[k].kw)
                 res.fijas_sospechosas = True
         # 021:RF-58: un flujo final común válido también puede recibirse cancelado.
         if cancelado():
             res.cancelado, res.motivo = True, 'cancelado por el operador'
             break
         if medido and not ajustables:
+            if not res.imposibles:                                                          # 039:RF-38
+                res.cuadrado = True
+                return res
             res.motivo = 'sin cuadrar todos: ' + '; '.join(c['texto'] for c in res.imposibles.values())
             break
         if medido:
             q_listas = {k: k in res.q_estado or cuadrado_kvar(m.kvar.get(k), objetivos[k], tolerancia_q)
                         for k in con_q}
-            if not llenas and all(abs(_rel(m.kw[k], objetivos[k].kw)) <= tolerancia  # type: ignore[arg-type]
-                                  for k in ajustables) and all(q_listas.values()):
+            if not (llenas - set(res.dedicados)) and all(abs(_rel(m.kw[k], objetivos[k].kw)) <= tolerancia  # type: ignore[arg-type]
+                                                         for k in ajustables) and all(q_listas.values()):
                 negativas = [
                     f'{k} ({m.kw[k] - m.carga_kw[k]:,.1f} kW)'  # type: ignore[operator]
                     for k in ajustables if m.carga_kw.get(k) is not None

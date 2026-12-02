@@ -53,6 +53,9 @@ class ConfigMASAC:
     recorte_gradiente: float = 0.0
     #: 114:RF-32: evaluaciones seguidas sin mejorar tras las que se para; 0, hasta el techo de episodios.
     paciencia: int = 0
+    #: 114:RF-37: lo que tiene que mejorar una evaluación (retorno en norma, o violación fuera de ella) para contar como
+    #: mejora; con 0, cualquier décima reiniciaba la paciencia y la corrida del 2026-12-01 no paraba.
+    mejora_minima: float = 0.0
 
 
 def _torch():
@@ -204,12 +207,39 @@ class MASAC:
         return {n: {k: v.detach().cpu() for k, v in r.state_dict().items()} for n, r in self.niveles.items()}
 
 
+def clave_politica(r: Mapping[str, Any]) -> tuple[float, float, float]:
+    """114:RF-37: la que deja la red en norma con más retorno; fuera de norma, la que menos incumple y luego la más barata.
+
+    La clave anterior, ``(en norma, −costo, retorno)``, prefería fuera de norma la más barata: en la red real del
+    2026-12-01, «no hacer nada» (costo 0, retorno −2 871) ganaba a un banco que corregía la máxima (−1 915).
+    """
+    if r.get('en_norma'):
+        return (1.0, float(r['retorno']), 0.0)
+    return (0.0, -float(r.get('violacion') or 0.0), -float(r.get('costo') or 0.0))
+
+
+def mejora_sobre(nueva: Mapping[str, Any], mejor: Mapping[str, Any], *, minima: float) -> bool:
+    """114:RF-37: si ``nueva`` mejora a ``mejor`` en más que ``minima`` (pasar a cumplir siempre mejora)."""
+    a, b = clave_politica(nueva), clave_politica(mejor)
+    if a[0] != b[0]:
+        return a[0] > b[0]
+    if a[1] > b[1] + minima:
+        return True
+    return abs(a[1] - b[1]) <= minima and a[2] > b[2] + minima
+
+
 def transiciones(ep, entorno: EntornoAgente) -> list[tuple[str, dict[str, Any]]]:
-    """Lo jugado en un episodio, por agente: lo que guarda la memoria y lo que va al registro de experiencia."""
+    """Lo jugado en un episodio, por agente: lo que guarda la memoria y lo que va al registro de experiencia.
+
+    114:RF-38: sin las de un agente que solo podía elegir «nada»: en la red real del 2026-12-01 eran cerca del 90 % y el
+    crítico apenas veía a los dos alimentadores que importaban.
+    """
     salida = []
     for paso in ep.pasos:
         for agente, accion in paso['acciones'].items():
             o, o2 = paso['obs'][agente], paso['siguiente'][agente]
+            if int(np.asarray(o['action_mask']).sum()) <= 1:
+                continue
             salida.append((entorno.estructura[agente].nivel, {
                 'obs': o['observation'], 'mascara': o['action_mask'].astype(bool), 'accion': int(accion),
                 'recompensa': float(paso['recompensa']), 'obs2': o2['observation'], 'mascara2': o2['action_mask'].astype(bool),
@@ -246,15 +276,14 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
             memoria[nivel].append(t)
         for _ in range(cfg.actualizaciones_por_paso * len(ep.pasos)):
             for nivel, mem in memoria.items():
-                if len(mem) >= min(cfg.inicio, cfg.lote):
+                if len(mem) >= max(cfg.inicio, 1):          # 114:RF-38: antes, el menor de inicio y el lote
                     agente.actualizar(nivel, [mem[i] for i in rng.integers(0, len(mem), min(cfg.lote, len(mem)))])
         # 114:RF-30: la política del último episodio no es la mejor: con 1000 episodios en Colab puede oscilar. Se
         # evalúa sin azar cada tanto y se queda la que deja la red en norma con menos obras y más retorno.
         if cfg.evaluar_cada and ((ep_i + 1) % cfg.evaluar_cada == 0 or ep_i + 1 == cfg.episodios):
             r = evaluar_masac(entorno, agente)
-            clave = (bool(r['en_norma']), -float(r['costo']), float(r['retorno']))
-            if mejor is None or clave > mejor[0]:
-                mejor = (clave, ep_i + 1, agente.estado(), r)
+            if mejor is None or mejora_sobre(r, mejor[3], minima=cfg.mejora_minima):     # 114:RF-37
+                mejor = (clave_politica(r), ep_i + 1, agente.estado(), r)
                 sin_mejora = 0
             else:
                 sin_mejora += 1

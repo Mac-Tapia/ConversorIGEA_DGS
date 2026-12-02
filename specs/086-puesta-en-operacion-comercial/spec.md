@@ -618,6 +618,10 @@ mientras los demás casos pasaban a 1,0278.
   simulación no escribe nada ni trae la escalera en su resultado), y «4 · Obras y estudios» llevará al botón
   «Proponer obras automáticamente» o dirá qué falta para tenerlo (proyecto, alimentadores, calibración).
 
+- RF-142: CUANDO la conversión de un alimentador o de un grupo falle, EL SISTEMA dirá su causa en el resultado del
+  trabajo, por alimentador, y `tools/sistema_web.py` la escribirá en su error; nunca «ERROR: None». Aceptación del
+  2026-11-27: los tres intentos del caso VNR-GIS por alimentador dijeron solo «ERROR: None», y la causa (la auditoría
+  de completitud) estaba en el manifiesto, que la web no devolvía.
 ## Fuera de alcance
 
 Multiusuario en servidor, instalación por equipo (U7, después de la 1.0), otros países, cortocircuito y protecciones (049, que no existen y hay que

@@ -42,12 +42,12 @@ def _tablas(tmp_path, red, nombre='r.dgs'):
 
 
 def test_una_red_por_zonal_y_la_set_con_sus_barras(tmp_path):
-    """022:RF-7, 022:RF-8, 022:RF-9, 022:RF-10, 022:RF-19 — un DGS con una red por zonal y
-    otra «Sin SET»; cada SET una subestación con sus barras de media dentro; cada elemento
-    en la red de su zonal."""
+    """022:RF-7, 022:RF-8, 022:RF-9, 022:RF-10, 022:RF-19, 022:RF-94 — un DGS con una red por SET (con su zonal en el
+    nombre) y otra «Sin SET»; cada SET una subestación con sus barras de media dentro; cada elemento en la red de su SET."""
     _out, t = _tablas(tmp_path, _red())
     redes = {r['loc_name']: r['FID'] for r in t['ElmNet']}
-    assert set(redes) == {'Norte', 'Sur', 'Sin SET'}
+    assert set(redes) == {'Norte SET 1 Uno', 'Sur SET 2 Dos', 'Sin SET'}
+    redes['Norte'], redes['Sur'] = redes['Norte SET 1 Uno'], redes['Sur SET 2 Dos']
     sets = {r['loc_name']: r for r in t['ElmSubstat'] if r['loc_name'].startswith('SET')}
     assert set(sets) == {'SET 1 Uno', 'SET 2 Dos'}
     assert sets['SET 1 Uno']['fold_id'] == redes['Norte'] and sets['SET 2 Dos']['fold_id'] == redes['Sur']
@@ -104,8 +104,8 @@ def test_una_zona_por_sistema_electrico(tmp_path):
 
 
 def test_la_carga_sin_sed_en_la_red_de_su_zonal(tmp_path):
-    """022:RF-8 — una carga sin SED va en la red del zonal de su nodo, no en la primera (en
-    la entrega completa, CUST_2010_330303_SEPALMAR de Nasca quedaba en Chincha)."""
+    """022:RF-8, 022:RF-94 — una carga sin SED va en la red de la SET de su nodo, no en la primera (en la entrega
+    completa, CUST_2010_330303_SEPALMAR de Nasca quedaba en Chincha)."""
     from convertersmartgrid.dominio.model import Load
 
     red = _red()
@@ -113,7 +113,7 @@ def test_la_carga_sin_sed_en_la_red_de_su_zonal(tmp_path):
     _out, t = _tablas(tmp_path, red)
     redes = {r['loc_name']: r['FID'] for r in t['ElmNet']}
     libre = next(r for r in t['ElmLod'] if r['loc_name'] == 'C9')
-    assert libre['fold_id'] == redes['Sur']
+    assert libre['fold_id'] == redes['Sur SET 2 Dos']
 
 
 def test_los_nombres_con_tilde_llegan_a_digsilent(tmp_path):
@@ -189,12 +189,13 @@ def _red_dividida(rng):
 
 
 def _nombre_red(s):
-    return 'Sur' if s in ('SET 8', 'SET 9') else f'Norte {s} Nombre{s[-1]}'
+    # 022:RF-94: también el zonal «Sur», sin marca, va por SET.
+    return f'Sur {s}' if s in ('SET 8', 'SET 9') else f'Norte {s} Nombre{s[-1]}'
 
 
 def test_un_zonal_dividido_tiene_una_red_por_set(tmp_path):
-    """022:RF-64, 022:RF-66, 022:RF-67 — el zonal marcado tiene una red por SET, con su zonal y
-    su SET en el nombre; el que no, una sola; cada SET y cada alimentador, en la suya."""
+    """022:RF-64, 022:RF-66, 022:RF-94 — todo zonal, marcado o no, tiene una red por SET, con su zonal y su SET en el
+    nombre; cada SET y cada alimentador, en la suya."""
     red, por_set = _red_dividida(random.Random(SEMILLA))
     _out, t = _tablas(tmp_path, red)
     redes = {r['loc_name']: r['FID'] for r in t['ElmNet']}
@@ -305,3 +306,35 @@ def test_la_metadata_y_el_manifiesto_nombran_la_red_de_su_set(tmp_path):
     for s, alims in por_set.items():
         for a in alims:
             assert grid[a] == _nombre_red(s), (a, f'semilla {SEMILLA}')
+
+
+def test_rf94_todos_los_zonales_van_por_set_sin_marca_del_perfil(tmp_path):
+    """022:RF-94 — el 2026-12-01 el sistema Pisco salía con una sola red porque solo Nasca estaba marcada en el perfil.
+    Ahora toda SET va en su red, con o sin la marca (también con ``dividir_por_set: false``), y cada alimentador y cada
+    SET en la de su SET; con un número sorteado de SET por zonal."""
+    rng = random.Random(SEMILLA)
+    por_set = {f'SET {i}': [f'N{i}{j}' for j in range(rng.randint(1, 3))] for i in range(1, rng.randint(2, 5) + 1)}
+    por_set.update({'SET 8': ['S1'], 'SET 9': ['S2', 'S3']})
+    e = estructura_de_dict({'zonales': [
+        {'nombre': 'Norte', 'sets': [{'codigo': s, 'nombre': f'Nombre{s[-1]}', 'alimentadores': [{'codigo': a}
+                                                                                                    for a in alims]}
+                                     for s, alims in por_set.items() if s not in ('SET 8', 'SET 9')]},
+        {'nombre': 'Sur', 'dividir_por_set': False, 'sets': [
+            {'codigo': s, 'nombre': '', 'alimentadores': [{'codigo': a} for a in por_set[s]]}
+            for s in ('SET 8', 'SET 9')]}]})
+    modelos = [_alimentador(a, 10.0, [f'{a}_H', f'{a}_1'], con_carga=f'{a}_1')
+               for alims in por_set.values() for a in alims]
+    red, _ = combine_models(modelos)
+    estructurar(red, e)
+    abrir_caminos_cerrados(red)
+    _out, t = _tablas(tmp_path, red)
+    redes = {r['loc_name']: r['FID'] for r in t['ElmNet']}
+
+    def nombre(s):
+        return f'Sur {s}' if s in ('SET 8', 'SET 9') else f'Norte {s} Nombre{s[-1]}'
+
+    assert set(redes) == {nombre(s) for s in por_set}, f'semilla {SEMILLA}'
+    terms = {r['loc_name']: r for r in t['ElmTerm']}
+    for s, alims in por_set.items():
+        for a in alims:
+            assert terms[f'{a}_H']['fold_id'] == redes[nombre(s)], (a, f'semilla {SEMILLA}')

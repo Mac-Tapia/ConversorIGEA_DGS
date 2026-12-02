@@ -16,7 +16,7 @@ def _perfil(esc=None):
 def test_sin_par_de_tensiones_se_omite_solo_nivel_con_motivo():
     """042:RF-50 — no decidir una migración de muestra; conservar otras obras."""
     p = eo.parametros(_perfil())
-    troncal = [{'nombre': 'T1', 'largo_m': 1000, 'corriente_a': 100}]
+    troncal = [{'nombre': 'T1', 'largo_m': 1000, 'corriente_a': 100, 'hasta': 'B_T1'}]   # 042:RF-128: el banco, en ella
     vs, avisos = eo.variantes('ALIM-UNIVERSAL', 10, troncal,
                             [{'barra': 'B1', 'existe': True}], [], p,
                             banco_kvar=200, nivel={'km': 1, 'seds': 1})

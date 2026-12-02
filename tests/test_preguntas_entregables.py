@@ -40,7 +40,8 @@ RAIZ = PE.RAIZ
 #: 2026-11-25 (086:RF-126): el tope de 3 alimentadores pasa de DemandaMedida.tsx a ambitoMaxima.ts y calibracion_alcance-002,
 #: sellada, acorta su ancla a «const demasiados = », que está en su línea de la revisión fijada y en el árbol; pregunta y
 #: respuesta no cambian. Cambia la huella de lo sellado.
-HUELLA_CONJUNTO = '2c1ff9137e34804fa3c1ab20c976842da2d9c21410e2665da3613ed8f8d2715f'
+# 2026-12-01: set_nueva-001 con 042:RF-131 (la SET nueva directa solo si el operador la pide).
+HUELLA_CONJUNTO = '43e10f6a353d06604fab99e96585c105138b0a14852d3d666c3571d8f6a9bc82'
 HUELLA_SELLADO = '3fe96cf8c3f4fdd040ba405b1b2750f04e4943ac1af8eb444e94f7d692294a85'
 #: 2026-11-22 (056:RF-8, LIMPIEZA-CODIGOS): el hecho de la entrada TXT nombraba a CYMDIST junto a los TXT, que no exporta
 #: CYMDIST, y el hecho dice «TXT». Lo sellado no cambia; cambia la huella de los hechos.

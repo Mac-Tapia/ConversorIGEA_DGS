@@ -719,7 +719,8 @@ def _escalera_falsa(tmp_path, monkeypatch, evaluar, costos, *, alimentadores=('F
         if '--escalera-datos' in args:
             (f,) = plan['feeders']
             return 0, {'variaciones_activas': guion.variaciones, 'alimentadores': {f: {
-                'troncal': [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 100.0} for i in range(3)],
+                'troncal': [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 100.0, 'hasta': f'{f}_T{i}'}
+                            for i in range(3)],  # 042:RF-128: el banco va en una barra de la troncal
                 'fuera_desde': None, 'indices': {f'{f}_B4': 2},
                 'existen': [f'{f}_B4'] if existe else []}}}, None
         return 0, {'variantes': [evaluar(v['nombre']) for v in plan['variantes']]}, None
@@ -834,9 +835,10 @@ def test_la_escalera_no_pone_bancos_en_el_nodo_que_crea_la_variacion_de_la_carga
     r = services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=ANIO)
     (_args, ev), = [x for x in planes if '--evaluar' in x[0]]
     nombres = [v['nombre'] for v in ev['variantes']]
-    assert nombres and not any('bancos' in n for n in nombres)
+    # 042:RF-128: el banco va en la troncal, nunca en la barra de la carga ni en el nodo que crea su variación.
+    barras = {o['barra'] for v in ev['variantes'] for o in v['obras'] if o['clase'] == 'condensador'}
+    assert nombres and barras and barras <= {'F1_T0', 'F1_T1', 'F1_T2'}, barras
     assert not any(n.startswith('regulador') for n in nombres)      # 042:RF-49: esta red es corta
-    assert any('no hay escalón de bancos' in a for a in r['alimentadores'][0]['avisos'])
 
 
 def test_la_escalera_sin_ninguna_que_cumpla_no_aplica_nada(tmp_path, monkeypatch):

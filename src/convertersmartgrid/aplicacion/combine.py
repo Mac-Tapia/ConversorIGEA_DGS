@@ -103,8 +103,7 @@ class BarraSet:
     node_id: str
     feeders: tuple[str, ...]
     red: str = ''
-    """La red (``ElmNet``) en la que va: su zonal, o «zonal + SET» en un zonal dividido
-    por SET (022:RF-64, RF-66)."""
+    """La red (``ElmNet``) en la que va: la de su SET, «zonal + SET» (022:RF-66, RF-94)."""
 
     @property
     def rotulo(self) -> str:
@@ -640,8 +639,9 @@ def estructurar(combinado: FeederModel, estructura, asignacion=None) -> list[str
         combinado.nodes[barra] = Node(barra, x, y)
         info.node_kv[barra] = kv
         info.feeder_of_node[barra] = [r.name for r in refs]
-        # 022:RF-64, RF-66, RF-67: en un zonal dividido, la red de su SET; si no, la del zonal.
-        red = f'{st.zonal} {st.rotulo}' if st.zonal in estructura.zonales_por_set else st.zonal
+        # 022:RF-94: siempre la red de su SET, en todo zonal y sistema. Hasta el 2026-12-01 solo el zonal marcado en el
+        # perfil (Nasca) iba por SET y el sistema Pisco salía en una sola red, que no cabe en la hoja ni se estudia por SET.
+        red = ' '.join(x for x in (st.zonal, st.rotulo) if x) or st.codigo
         info.barras_set.append(BarraSet(codigo, st.nombre, st.zonal, kv, barra,
                                         tuple(r.name for r in refs), red))
         for r in refs:

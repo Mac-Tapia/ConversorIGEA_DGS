@@ -169,9 +169,14 @@ def costos_de_red(ws: Any, log=lambda _m: None) -> dict[str, float | None]:
         oficial = oficiales.get(eo.ALTERNATIVA['terna']) or {}
         if oficial.get('costo_unitario') and _en_km(oficial.get('unidad', 'km'), 'km'):
             terna, origen = oficial['costo_unitario'], oficial.get('origen') or 'osinergmin'
+    # 114:RF-35: hacer automático un banco fijo existente, de ``escalera.costos_unitarios.banco_automatico``; sin él no
+    # se ofrece, y la factibilidad (RF-34) dice si una sobretensión de valle se queda sin acción.
+    automatico = propios.get('banco_automatico')
     log(f"Costos del agente: banco {banco if banco else 'sin costo del perfil'}; terna por km "
-        f"{f'{terna} ({origen})' if terna else 'sin costo: no se ofrecen ternas'}.")
-    return {'banco': float(banco) if banco else None, 'terna_km': float(terna) if terna else None}
+        f"{f'{terna} ({origen})' if terna else 'sin costo: no se ofrecen ternas'}; banco automático "
+        f"{automatico if automatico else 'sin costo del perfil (escalera.costos_unitarios.banco_automatico): no se ofrece'}.")
+    return {'banco': float(banco) if banco else None, 'terna_km': float(terna) if terna else None,
+            'banco_automatico': float(automatico) if automatico else None}
 
 
 def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: Any = None, feeders: list[str] = (),
@@ -201,13 +206,14 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
             banco_kvar = next((v for t, v in por_tension.items() if abs(t - kv[0][0]) <= 0.2), None)
     if banco_kvar is None:
         raise UserError('Indique el tamaño del banco en kvar: el perfil de empresa no lo da para la tensión de esta red.')
-    costos = costos_de_red(ws, log) if ws is not None else {'banco': None, 'terna_km': None}
+    costos = costos_de_red(ws, log) if ws is not None else {'banco': None, 'terna_km': None, 'banco_automatico': None}
     banco = costos['banco'] or PESOS_SOMBRA['costo_banco']
     obras = ParametrosObras(limites.tension_min_pu, limites.tension_max_pu, limites.cargabilidad_max_pct,
                             banco_kvar / 1000.0, banco, costo_terna_km=costos['terna_km'], candidatos=3, max_bancos=3,
                             max_pasos=4)
     return ParametrosAgente(obras, MANIOBRA_EN_BANCOS * banco, PERDIDAS_MW_EN_BANCOS * banco,
-                            factor_valle=factor_valle_de_red(ws, list(feeders), log) if ws is not None else None)
+                            factor_valle=factor_valle_de_red(ws, list(feeders), log) if ws is not None else None,
+                            costo_banco_automatico=costos.get('banco_automatico'))
 
 
 def _politica(entorno, ctx) -> tuple[Any, bool]:

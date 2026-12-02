@@ -962,6 +962,20 @@ def caso(app, rol: str, anio: int | None = None):
     return casos_del_proyecto(app, anio).get(rol)
 
 
+def con_o_copia(app, casos: dict, anio: int | None, avisos: list) -> object | None:
+    """098:RF-53: «Con proyecto», creado como copia de «Sin proyecto» si el proyecto no lo tiene.
+
+    Un sistema calibrado sin cargas nuevas nunca pasó por los estudios, que son los que lo crean: el 2026-12-01 el
+    «Con proyecto» del sistema Nasca falló en las 17 lecturas de la escalera con «falta Con proyecto». Sin «Sin
+    proyecto» no se crea nada (015:RF-17: sin «Caso base» verificado no hay casos).
+    """
+    if casos.get('con') is None and casos.get('sin') is not None:
+        casos['con'] = crear_con_proyecto(app, casos['sin'], anio)
+        avisos.append(f"El proyecto no tenía «{nombre_caso('con', anio)}»: se creó como copia de "
+                      f"«{nombre_caso('sin', anio)}».")
+    return casos.get('con')
+
+
 def _ajenos(app, anio: int | None = None) -> list[str]:
     carpeta = app.GetProjectFolder('study')
     casos = casos_del_proyecto(app, anio)

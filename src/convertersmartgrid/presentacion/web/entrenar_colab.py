@@ -368,6 +368,13 @@ def _dataset_redaccion(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
     return carpeta / 'para_colab', {'por_particion': m['por_particion'], 'sellado': m['sellado']['dataset_hash'][:12]}
 
 
+def _factibilidad():
+    """114:RF-34: la comprobación de las familias de obras, del adaptador del entorno."""
+    from ...adaptadores.masac_entorno import factibilidad_de_carpeta
+
+    return factibilidad_de_carpeta
+
+
 def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> dict[str, Any]:
     """113:RF-29, RF-30: el trabajo del botón: resuelve el dataset, lo empaqueta en Drive y dice qué salió."""
     er = _er()
@@ -409,7 +416,7 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
     ctx.progress(1, 2, 'Subiendo el paquete a Drive')
     try:
         m = er.preparar_paquete(datos, familia=familia, revision=revision, destino=drive / 'paquetes',
-                                repositorio=repositorio)
+                                repositorio=repositorio, factibilidad=_factibilidad())
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     er.registrar_preparado(services.registro_colab(), familia=familia, origen=datos, ejemplos=er.ejemplos_de(datos),

@@ -1507,6 +1507,11 @@ def create_app(
         with ws.lock:
             if 'input_mode' in changes and changes['input_mode'] != ws.options['input_mode']:
                 ws.invalidate()
+            if 'empresa_espacio' in changes and changes['empresa_espacio'] != ws.options.get('empresa_espacio'):
+                # 018:RF-22: la lectura de proyectos es de la carpeta de la empresa anterior; si quedara, la siguiente
+                # comprobación de un vínculo la tomaría por la carpeta actual (2026-12-01: FOLDER_MISMATCH al verificar
+                # el «Caso base» de un sistema importado ya en la carpeta del perfil).
+                ws.pf_inventory = {}
             ws.options.update(changes)
             for key in BOOL_OPTIONS:
                 ws.options[key] = bool(ws.options[key])

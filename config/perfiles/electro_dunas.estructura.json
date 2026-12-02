@@ -89,7 +89,7 @@
         {"codigo": "SL143", "sistema": "SE0044"}, {"codigo": "SL144", "sistema": "SE2044"},
         {"codigo": "SL145", "sistema": "SE2044"}, {"codigo": "SL146", "sistema": "SE0044"},
         {"codigo": "SL201", "sistema": "SE0044"}]}]},
-    {"nombre": "Nasca", "dividir_por_set": true, "sets": [
+    {"nombre": "Nasca", "sets": [
       {"codigo": "SET 51", "nombre": "Nasca", "siglas": ["NA"], "alimentadores": [
         {"codigo": "NA101", "sistema": "SE1045"}, {"codigo": "NA102", "sistema": "SE1045"},
         {"codigo": "NA203", "sistema": "SE2045"}, {"codigo": "NA104", "sistema": "SE2045"},

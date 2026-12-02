@@ -23,6 +23,11 @@ OTRA_REV = 'b' * 40
 REPO = 'dueno/proyecto'
 
 
+def _factible(_carpeta, _familia):
+    """114:RF-34: las pruebas de anonimización no miden la red; la de RF-34 usa la red real."""
+    return {'factible': True, 'motivo': '', 'escalera': None, 'nsga2': None}
+
+
 def _ahora():
     return datetime(2026, 11, 26, 23, 0, 0)
 
@@ -484,7 +489,8 @@ def test_113_rf23_el_grafo_sale_sin_nombres_y_con_la_misma_red(tmp_path, monkeyp
     origen.mkdir()
     (origen / 'grafo.json').write_text(json.dumps(g), encoding='utf-8')
     monkeypatch.setattr(er, '_sal_colab', lambda: b'sal')
-    er.preparar_paquete(origen, familia='madrl_obras', revision='a' * 40, destino=tmp_path / 'out', repositorio='org/repo')
+    er.preparar_paquete(origen, familia='madrl_obras', revision='a' * 40, destino=tmp_path / 'out', repositorio='org/repo',
+                        factibilidad=_factible)
     paquete = next((tmp_path / 'out').iterdir())
     assert 'CLIENTEX' not in (paquete / 'datos' / 'grafo.json').read_text(encoding='utf-8')
 
@@ -512,7 +518,7 @@ def test_el_grafo_de_madrl_sale_con_seudonimos_estables(tmp_path, monkeypatch):
     grafo = _grafo_con_nombres()
     (origen / 'grafo.json').write_text(json.dumps(grafo), encoding='utf-8')
     m = er.preparar_paquete(origen, familia='madrl_obras', revision=REV, destino=tmp_path / 'drive',
-                            repositorio=REPO)
+                            repositorio=REPO, factibilidad=_factible)
     assert m['anonimizacion']['modo'] == 'grafo'
     paquete = next((tmp_path / 'drive').iterdir())
     texto = (paquete / 'datos' / 'grafo.json').read_text(encoding='utf-8')
@@ -529,7 +535,7 @@ def test_el_grafo_de_madrl_sale_con_seudonimos_estables(tmp_path, monkeypatch):
     otra = tmp_path / 'otra'
     otra.mkdir()
     (otra / 'grafo.json').write_text(json.dumps(grafo), encoding='utf-8')
-    er.preparar_paquete(otra, familia='madrl_obras', revision=REV, destino=tmp_path / 'drive2', repositorio=REPO)
+    er.preparar_paquete(otra, familia='madrl_obras', revision=REV, destino=tmp_path / 'drive2', repositorio=REPO, factibilidad=_factible)
     assert (next((tmp_path / 'drive2').iterdir()) / 'datos' / 'grafo.json').read_text(encoding='utf-8') == texto, \
         'la misma red da los mismos seudónimos'
     assert not any('sal_seudonimos' in f['ruta'] for f in m['ficheros']), 'la sal no sale'
@@ -1349,3 +1355,34 @@ def test_113_rf87_dos_familias_con_los_mismos_datos_no_se_confunden(tmp_path):
     paquetes = er.paquetes_de(tmp_path / 'drive')
     assert er.verificar_candidato(_candidato(tmp_path, m, nombre='c_a'), revision=REV, paquetes=paquetes)
     assert er.verificar_candidato(_candidato(tmp_path, otra, nombre='c_b'), revision=REV, paquetes=paquetes)
+
+
+# ---------------------------------------------------------------- 114:RF-34 (2026-12-01): con la red real de un sistema
+
+def test_114_rf34_el_paquete_de_obras_sin_solucion_no_sale_a_colab(tmp_path, monkeypatch):
+    """114:RF-34 — el 2026-12-01 salió a Colab la red real de un sistema que ninguna acción podía dejar en norma (un
+    alimentador con sobretensión en valle) y se gastaron tres semillas en una A100. Ahora la factibilidad se mide antes
+    con la red real (CSG_RED_SISTEMA, fuera de git) y el paquete no se escribe; con la acción que la corrige, sí, y el
+    manifiesto dice con qué llegó a norma. Sin comprobación, una familia de obras no se prepara."""
+    from convertersmartgrid.adaptadores.masac_entorno import factibilidad_de_carpeta
+
+    carpeta = os.environ.get('CSG_RED_SISTEMA')
+    if not carpeta:
+        pytest.skip('CSG_RED_SISTEMA: la carpeta con grafo.json y parametros.json de un sistema real')
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    origen = tmp_path / 'red'
+    origen.mkdir()
+    (origen / 'grafo.json').write_bytes((Path(carpeta) / 'grafo.json').read_bytes())
+    datos = json.loads((Path(carpeta) / 'parametros.json').read_text(encoding='utf-8'))
+    (origen / 'parametros.json').write_text(json.dumps(datos), encoding='utf-8')
+    with pytest.raises(ValueError, match='factibilidad'):
+        er.preparar_paquete(origen, familia='masac_obras', revision=REV, destino=tmp_path / 'drive', repositorio=REPO)
+    with pytest.raises(er.PaqueteInfactible, match='sobretensión en valle'):
+        er.preparar_paquete(origen, familia='masac_obras', revision=REV, destino=tmp_path / 'drive', repositorio=REPO,
+                            factibilidad=factibilidad_de_carpeta)
+    assert not (tmp_path / 'drive').exists() or not any((tmp_path / 'drive').glob('masac_obras_*'))
+    datos['costo_banco_automatico'] = datos['obras']['costo_banco'] / 4
+    (origen / 'parametros.json').write_text(json.dumps(datos), encoding='utf-8')
+    m = er.preparar_paquete(origen, familia='masac_obras', revision=REV, destino=tmp_path / 'drive', repositorio=REPO,
+                            factibilidad=factibilidad_de_carpeta)
+    assert m['factibilidad']['factible'] is True and m['factibilidad']['escalera']['en_norma'] is True

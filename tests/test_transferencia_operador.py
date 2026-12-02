@@ -1087,7 +1087,9 @@ def test_las_obras_de_linea_de_dos_caminos_van_juntas():
     mayor; la de 50 mm² no se propone para la caída (098:RF-33)."""
     from convertersmartgrid.aplicacion import escalera_optima as eo
 
-    comun = [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 80.0, 'inom_a': 110.0} for i in range(3)]
+    # 042:RF-128: con sus barras, donde va el banco (en la troncal).
+    comun = [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 80.0, 'inom_a': 110.0, 'hasta': f'TB{i}'}
+             for i in range(3)]
     cola = comun + [{'nombre': f'C{i}', 'largo_m': 1500.0, 'corriente_a': 40.0, 'inom_a': 110.0} for i in range(3)]
     rama = comun + [{'nombre': f'R{i}', 'largo_m': 1200.0, 'corriente_a': 50.0, 'inom_a': 110.0} for i in range(2)]
     cargas = [{'barra': 'COLA', 'existe': True, 'camino': cola}, {'barra': 'RAMA', 'existe': True, 'camino': rama}]
@@ -1095,15 +1097,21 @@ def test_las_obras_de_linea_de_dos_caminos_van_juntas():
     vs, _av = eo.variantes('X', 10.0, comun, cargas, tipos, eo.parametros(_perfil_eo()), banco_kvar=300.0)
     juntas = [v for v in vs if v.caminos == 2]
     assert juntas and all(v.nombre.endswith('en 2 caminos') for v in juntas)
+    # 042:RF-126: con la escalera de calibres hay también la que refuerza un solo camino (el otro con un calibre que no
+    # cambia ningún tramo); aquí, la de 240 mm² en los dos.
+    todos = {t['nombre'] for t in cola + rama}
     ambas = next(v for v in juntas if not v.escalones.count('bancos') and {o['clase'] for o in v.obras} == {'seccion'}
-                 and len(v.obras) == 1 and v.obras[0]['tipo']['nombre'].startswith('AA24003D'))
+                 and len(v.obras) == 1 and v.obras[0]['tipo']['nombre'].startswith('AA24003D')
+                 and set(v.obras[0]['tramos']) == todos)
     tramos = ambas.obras[0]['tramos']
     assert sorted(tramos) == sorted({t['nombre'] for t in cola + rama}) and len(tramos) == len(set(tramos))
     assert ambas.cantidades['seccion'] == pytest.approx((3 * 1000 + 3 * 1500 + 2 * 1200) / 1000)
     mixta = next(v for v in juntas if {o['clase'] for o in v.obras} == {'seccion', 'terna'} and 'bancos' not in v.escalones)
     assert mixta
     assert any('bancos' in v.escalones for v in juntas)
-    assert not any('AA05003D' in str(o.get('tipo')) for v in juntas for o in v.obras)
+    # 098:RF-33: la sección de 50 mm² no se propone (no lleva más que los 110 A del tramo); 042:RF-127: la terna sí
+    # puede ir en 50 mm², el primer calibre de su escalera (usuario, 2026-12-01).
+    assert not any('AA05003D' in str(o.get('tipo')) for v in juntas for o in v.obras if o['clase'] == 'seccion')
 
 
 def test_con_el_oraculo_gana_la_combinacion_de_los_dos_caminos():
@@ -2040,7 +2048,9 @@ def test_las_obras_de_varios_caminos_no_comparten_tramo_y_el_comun_lleva_el_mayo
     tramo común lleva la mayor capacidad de los caminos que pasan por él."""
     from convertersmartgrid.aplicacion import escalera_optima as eo
 
-    comun = [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 80.0, 'inom_a': 110.0} for i in range(3)]
+    # 042:RF-128: con sus barras, donde va el banco (en la troncal).
+    comun = [{'nombre': f'T{i}', 'largo_m': 1000.0, 'corriente_a': 80.0, 'inom_a': 110.0, 'hasta': f'TB{i}'}
+             for i in range(3)]
     cola = comun + [{'nombre': f'C{i}', 'largo_m': 1500.0, 'corriente_a': 40.0, 'inom_a': 110.0} for i in range(3)]
     rama = comun + [{'nombre': f'R{i}', 'largo_m': 1200.0, 'corriente_a': 50.0, 'inom_a': 110.0} for i in range(2)]
     cargas = [{'barra': 'COLA', 'existe': True, 'camino': cola}, {'barra': 'RAMA', 'existe': True, 'camino': rama}]
@@ -2052,12 +2062,22 @@ def test_las_obras_de_varios_caminos_no_comparten_tramo_y_el_comun_lleva_el_mayo
         de_linea = [o for o in v.obras if o['clase'] in ('seccion', 'terna')]
         tramos = [t for o in de_linea for t in (o.get('tramos') or [])]
         assert len(tramos) == len(set(tramos)), f'{v.nombre}: un tramo en dos obras'
-    # Terna en un camino y sección en el otro: el común va con la sección (240 mm², 528 A > 2 × 110 A de la terna).
+    # Terna en un camino y sección en el otro: el común va con la obra que lleva más corriente. 042:RF-127: la terna va
+    # por calibres, así que unas veces es la sección (240 mm², 528 A) y otras la terna (2 × su conductor).
+    capacidad = {t['nombre']: float(t['datos']['sline']) * 1000 for t in tipos}
     mixtas = [v for v in juntas if {o['clase'] for o in v.obras} == {'seccion', 'terna'} and 'bancos' not in v.escalones]
     assert mixtas
     for v in mixtas:
-        sec = {t for o in v.obras if o['clase'] == 'seccion' for t in o['tramos']}
-        assert {'T0', 'T1', 'T2'} <= sec
+        sec = [o for o in v.obras if o['clase'] == 'seccion']
+        ter = [o for o in v.obras if o['clase'] == 'terna']
+        comunes_sec = {t for o in sec for t in o['tramos']} & {'T0', 'T1', 'T2'}
+        comunes_ter = {t for o in ter for t in o['tramos']} & {'T0', 'T1', 'T2'}
+        assert comunes_sec | comunes_ter == {'T0', 'T1', 'T2'} and not comunes_sec & comunes_ter, v.nombre
+        if comunes_sec:
+            cap_sec = max(capacidad[o['tipo']['nombre']] for o in sec if set(o['tramos']) & comunes_sec)
+            cap_ter = max((2 * max(110.0, capacidad.get((o.get('tipo') or {}).get('nombre'), 0.0)) for o in ter),
+                          default=0.0)
+            assert cap_sec >= cap_ter, (v.nombre, cap_sec, cap_ter)
 
 
 def test_la_terna_de_dos_ramas_separadas_se_construye_en_sus_tramos(monkeypatch):

@@ -72,6 +72,11 @@ class Ajustes:
     fraccion_aislada: float = 0.5           # frente al menor de sus dos vecinos (RF-6)
     registros_congelados: int = 8           # dos horas iguales, a 15 minutos (RF-6)
     penalizacion: float | None = None       # β de RF-35; sin él, 2·ln(días)
+    #: 073:RF-42: el punto con que se comprueban los bancos: ``media``, la demanda media del periodo sin los registros en
+    #: cero (por defecto); ``minimo``, el mínimo de la ventana de valle (RF-1). Usuario, 2026-12-01: «no pongas en
+    #: valle, ponlo en demanda media sin considerar valores 0, porque el valle debe ser en cortos tiempos o bajos que no
+    #: harían mucho impacto en la operación».
+    punto_de_bancos: str = 'media'
 
 
 def ajustes_de(perfil: Mapping[str, Any]) -> Ajustes:
@@ -80,6 +85,8 @@ def ajustes_de(perfil: Mapping[str, Any]) -> Ajustes:
     campos = {k: datos[k] for k in Ajustes.__dataclass_fields__ if datos.get(k) is not None}
     if 'penalizacion' in campos and float(campos['penalizacion']) < 0:
         raise ValleError(f"valle.penalizacion no puede ser negativa: {campos['penalizacion']}")
+    if campos.get('punto_de_bancos', 'media') not in ('media', 'minimo'):
+        raise ValleError(f"valle.punto_de_bancos es «media» o «minimo»: {campos['punto_de_bancos']}")
     return Ajustes(**campos)
 
 
@@ -103,6 +110,8 @@ class Valle:
     registros: int = 0
     periodo: str | None = None
     anios: list[int] = field(default_factory=list)
+    #: 073:RF-42: la demanda media sin ceros, el punto con que la escalera comprueba los bancos (``None`` con «minimo»).
+    media: dict[str, Any] | None = None
 
 
 def curvas_medidas(rutas: Iterable[Path | str], medidores: Sequence[tuple[str, str]], *, alias=ALIAS,
@@ -472,7 +481,33 @@ def valle_de_alcance(alcance: str, curvas: Mapping[str, Iterable[Sequence]], aj:
     for ventana in v.ventanas:
         ventana['instante']['por_medidor'] = {m: c[ventana['instante']['fecha']] for m, c in limpias.items()}
     v.instante['por_medidor'] = {m: c[v.instante['fecha']] for m, c in limpias.items()}
+    if aj.punto_de_bancos == 'media':
+        # 073:RF-42: el punto de los bancos; el valle (``instante``) sigue siendo el valle, para el informe y el agente.
+        v.media = _demanda_media(puntos, limpias, con_q)
+        if v.media is not None:
+            v.avisos.append(f"Los bancos se comprueban con la demanda media del periodo sin los registros en cero, "
+                            f"{v.media['kw']:,.1f} kW en {v.media['registros']} registros, y no con el mínimo del valle, "
+                            f"{v.instante['kw']:,.1f} kW: el valle es corto y bajo y pesa poco en la operación.")
     return v
+
+
+def _demanda_media(puntos: Mapping[datetime, tuple[float, float | None]], limpias: Mapping[str, Mapping[datetime, Any]],
+                   con_q: bool) -> dict[str, Any] | None:
+    """073:RF-42: la demanda media del alcance en los instantes con todos los medidores y su suma mayor que cero, con la
+    de cada medidor en esos mismos instantes; su fecha es la del registro real más cercano a la media, de referencia.
+    ``None`` si todos los registros son cero."""
+    validos = sorted(t for t, (kw, _q) in puntos.items() if kw > 0)
+    if not validos:
+        return None
+    kw = sum(puntos[t][0] for t in validos) / len(validos)
+    kvar = (sum(float(puntos[t][1] or 0.0) for t in validos) / len(validos)) if con_q else None
+    por_medidor = {}
+    for m, c in limpias.items():
+        p_m = sum(float(c[t][0]) for t in validos) / len(validos)
+        q_m = (sum(float(c[t][1] or 0.0) for t in validos) / len(validos)) if con_q else None
+        por_medidor[m] = (p_m, q_m)
+    cerca = min(validos, key=lambda t: (abs(puntos[t][0] - kw), t))
+    return {**_instante(cerca, kw, kvar), 'por_medidor': por_medidor, 'media': True, 'registros': len(validos)}
 
 
 def _factor(valor: float | None, maxima: float | None) -> float | None:
@@ -541,7 +576,7 @@ def puntos_de_valle(v: Valle, maximas: Mapping[str, Mapping[str, Any]],
                           for k, x in v.apartados.items()}}
     if not v.comprobado or v.instante is None:
         return base
-    usados = {m: maximas.get(m) or {} for m in v.instante['por_medidor']}
+    usados = {m: maximas.get(m) or {} for m in (v.media or v.instante)['por_medidor']}
     if any(not d.get('kw') for d in usados.values()):
         return {**base, 'motivo': 'sin la máxima de todos los medidores del alcance para comparar el valle'}
     kw_max = sum(float(d['kw']) for d in usados.values())
@@ -549,9 +584,11 @@ def puntos_de_valle(v: Valle, maximas: Mapping[str, Mapping[str, Any]],
                 if all(d.get('kvar') is not None for d in usados.values()) else None)
     if v.instante['kvar'] is None or not kvar_max:
         base['avisos'].append('Sin el kVAR del valle o el de la máxima: la Q se escala como la P.')
-    etiqueta = (f"mínimo del valle del {v.ventana['inicio']} al {v.ventana['fin']}" if v.ventana
+    inst = v.media if v.media is not None else v.instante                                   # 073:RF-42
+    etiqueta = (f"demanda media sin ceros ({inst['registros']} registros)" if v.media is not None
+                else f"mínimo del valle del {v.ventana['inicio']} al {v.ventana['fin']}" if v.ventana
                 else 'registro menor, sin periodo diferenciado')
-    punto = _punto(etiqueta, v.instante, usados, kw_max, kvar_max)
+    punto = _punto(etiqueta, inst, usados, kw_max, kvar_max)
     # RF-8: el alimentador de un medidor fuera de la suma no se queda en su máxima: en el valle del
     # conjunto baja como los demás.
     for d in maximas.values():

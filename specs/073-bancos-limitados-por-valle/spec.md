@@ -1,6 +1,6 @@
 # Spec 073 — El número de bancos lo define la tensión en las ventanas de valle
 
-Estado: cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-02 · Origen: orden del usuario
+Estado: cumplida (2026-12-01: RF-42, los bancos con la demanda media sin ceros) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-02 · Origen: orden del usuario
 
 ## Contexto y objetivo
 
@@ -134,3 +134,15 @@ algoritmo genético: la exacta cabe en coste y da el óptimo. No se afirma nada 
 ## Criterios de finalización
 
 Cada RF con su prueba, y la prueba en DIgSILENT de la calibración a valle y de la escalera sobre un proyecto de prueba.
+
+## Bancos con la demanda media (usuario, 2026-12-01)
+
+«Entonces no pongas en valle, ponlo en demanda media sin considerar valores 0, porque el valle debe ser en cortos
+tiempos o bajos que no harían mucho impacto en la operación», tras pedir bancos de 300 kvar en 10 kV y de 450 kvar en
+22,9 kV, de 2 o 3 módulos según se requiera.
+
+- RF-42: EL SISTEMA comprobará los bancos de la escalera (cuántos módulos admite y si cumplen la tensión máxima) con la
+  demanda media del periodo, sumando los medidores en los instantes en que todos registran y sin los registros en cero,
+  y no con el mínimo del valle (RF-1); el valle se sigue calculando y mostrando. Un perfil puede volver al mínimo del
+  valle con `valle.punto_de_bancos: "minimo"`. Los módulos van de 1 hasta `escalera.modulos_max` (3 en Empresa A), y el
+  punto de comprobación puede bajar ese tope, nunca subirlo (042:RF-128).

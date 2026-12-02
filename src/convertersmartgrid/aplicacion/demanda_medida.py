@@ -2916,10 +2916,50 @@ def registros_de_maxima(path: Path | str, pot_de: Mapping[str, float | None],
             continue
         ea = numero(_celda(fila, cols['ea'])) if 'ea' in cols else None
         kw = ea * 4.0 if en_el_instante and ea is not None else None
+        q = eri * 4.0
+        if en_el_instante and kw is not None:
+            # 039:RF-37: la misma ventana que la máxima de su cabecera (la hora que termina en el instante, 004:RF-112).
+            # En Ica (julio de 2026) la cabecera daba 3 295 kW, la media de su hora, y la fija 3 019 kW, un solo
+            # registro de 15 minutos, cuando la media del cliente en esa hora era 3 389 kW.
+            ventana = _ventana_de_la_hoja(datos, cols, instante)
+            if ventana is not None:
+                kw, q = ventana
         cuando = texto_de_celda(fila, cols['fecha']) if 'fecha' in cols else (
             instante.strftime('%d/%m/%Y') if en_el_instante else f"día {texto_de_celda(fila, cols['dia'])}")
-        out[codigo] = (f"{cuando} {texto_de_celda(fila, cols['hora'])}".strip(), eri * 4.0, kw)
+        out[codigo] = (f"{cuando} {texto_de_celda(fila, cols['hora'])}".strip(), q, kw)
     return out, avisos
+
+
+#: 039:RF-37: el registro de las hojas de 15 minutos de los clientes (kW = EA × 4).
+INTERVALO_HOJA_CLIENTE = timedelta(minutes=15)
+
+
+def _ventana_de_la_hoja(datos: Sequence[Sequence[Any]], cols: Mapping[str, int],
+                        instante: datetime) -> tuple[float, float] | None:
+    """La P y la Q medias (kW, kVAR) de la hora que termina en ``instante`` en la hoja de un cliente, o ``None`` si
+    falta algún registro de la ventana (039:RF-37): un hueco no es una hora, como en la cabecera (004:RF-112)."""
+    n = registros_por_ventana(INTERVALO_HOJA_CLIENTE)
+    fechas = [instante - k * INTERVALO_HOJA_CLIENTE for k in range(n - 1, -1, -1)]
+
+    def clave(t: datetime) -> tuple:
+        if 'fecha' in cols:
+            return (t.strftime('%d/%m/%Y'), t.strftime('%H:%M'))
+        return (t.day, t.strftime('%H:%M'))
+
+    indice: dict[tuple, Sequence[Any]] = {}
+    for f in datos:
+        hora = texto_de_celda(f, cols['hora'])[:5]
+        k = ((texto_de_celda(f, cols['fecha']), hora) if 'fecha' in cols
+             else (int(numero(_celda(f, cols['dia'])) or 0), hora))
+        indice.setdefault(k, f)
+    filas = [indice.get(clave(t)) for t in fechas]
+    if any(f is None for f in filas):
+        return None
+    eas = [numero(_celda(f, cols['ea'])) for f in filas]
+    eris = [numero(_celda(f, cols['eri'])) for f in filas]
+    if any(x is None for x in eas + eris):
+        return None
+    return 4.0 * sum(eas) / n, 4.0 * sum(eris) / n
 
 
 def _hojas_resumen(nombres: Sequence[str]) -> list[str]:

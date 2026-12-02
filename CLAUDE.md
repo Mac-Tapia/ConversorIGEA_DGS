@@ -48,7 +48,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 019 Arnés de DIgSILENT: acceso exclusivo, conexión única y obras enchufables | cumplida |  |
   | 020 SED fijas sobrecargadas: aviso y transformadores nuevos desde la web | cumplida | — |
   | 021 Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | cumplida | — |
-  | 022 Red unida por zonal y SET | cumplida |  |
+  | 022 Red unida por zonal y SET | implementada | falta T23 (DIgSILENT: Chincha e Ica por SET) |
   | 023 VNR-GIS desde la copia de SQL Server de cualquier concesionaria | cumplida |  |
   | 024 PINN como oráculo y gemelo digital de la red calibrada | cumplida |  |
   | 025 Calibración por año de medición | cumplida | T27 cerrada (22-11, en DIgSILENT) y T30; todas sus tareas cerradas |
@@ -65,10 +65,10 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 036 Auditoría de raíz y correcciones del arranque | cumplida |  |
   | 037 Caso «Cargas nuevas» en los estudios de la web | cumplida |  |
   | 038 Pertenencia de las SED y notas en la web | cumplida | — |
-  | 039 Fijas del máximo del mes o coincidentes con la cabecera | cumplida | T11 cerrada (21-11, corrida real de MEJ27-FIJAS en DIgSILENT); todas sus tareas cerradas |
+  | 039 Fijas del máximo del mes o coincidentes con la cabecera | aprobada | falta T22 y T20 (DIgSILENT: Ica con sus fijas a escala 1) |
   | 040 Cargas del bloque sin duplicados, y ampliaciones de clientes existentes | cumplida |  |
   | 041 Reparto probabilístico de las SED escaladas | cumplida |  |
-  | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | implementada | falta T82 (DIgSILENT, LL202) |
+  | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | implementada | falta T82 y T87 (DIgSILENT, LL202) |
   | 043 Consolidación y gobierno de modelos | aprobada | falta T9 |
   | 044 Evaluación causal y verificación completa | cumplida |  |
   | 045 Gemelo físico y contratos PINN/GNN | cumplida | T6 cerrada (22-11, en la GPU: el híbrido aprobado en global y en sus familias); todas sus tareas cerradas |
@@ -124,7 +124,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 095 Escaladas proporcionales a su potencia instalada | cumplida |  |
   | 096 Tras suspender el equipo, la web vuelve sola al último trabajo pendiente | cumplida |  |
   | 097 Vectores multilingües para la búsqueda del asistente | cumplida | T5 cerrada (21-11): se queda nomic-embed-text; todas sus tareas cerradas |
-  | 098 La transferencia de carga del operador, en la calibración y en las obras | cumplida |  |
+  | 098 La transferencia de carga del operador, en la calibración y en las obras | implementada | falta T29 (DIgSILENT: «Con proyecto» del sistema Nasca) |
   | 099 Cargas del libro duplicadas por el nombre del cliente | cumplida |  |
   | 100 Aceptación automática por versión, sin tareas pendientes por proyecto | cumplida | T4 cerrada (28-11, la matriz entera aceptada sobre 1ec36ff5); todas sus tareas cerradas |
   | 101 La calibración cambia sola los transformadores que impiden converger | cumplida | — |
@@ -140,7 +140,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 111 Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo | cumplida |  |
   | 112 Datasets de referencia anonimizados y benchmarks reproducibles | aprobada | falta T16 (corrida con los paquetes públicos); T18 y T19 cerradas (21-11, MEJ32) |
   | 113 Entrenamiento remoto en Colab con evaluación local | aprobada | falta T6, T7 (Colab) y T8 |
-  | 114 Agente MASAC que aprende a operar el conversor | aprobada | T1, T3 y T4 cerradas (27-11, en CPU y en la web, en sombra); falta T2, T5 a T8 y T12 (la escalera en Pisco) |
+  | 114 Agente MASAC que aprende a operar el conversor | aprobada | T1, T3 y T4 cerradas (27-11, en CPU y en la web, en sombra); falta T2, T5 a T8, T12, T14 y T15 (escalera en Pisco, BenchMARL y AC-MASAC, control en sombra); T13 cerrada (01-12, red real) |
 
   Las convenciones de cada empresa (CRS de origen, patrón de SED de medición, escala,
   carpeta de DIgSILENT) van en `config/perfil_empresa.json`, local y fuera de git, que
@@ -197,6 +197,11 @@ Con el intérprete y sin el paquete, falla; sin ninguno, se omite y la suite no 
 La comprobación de que el intérprete no entrena con lo que lo examina (097:RF-21) pide `CSG_ASISTENTE_REAL`, la carpeta del
 asistente con sus órdenes (`ejemplos.jsonl`, `ordenes_maestro.jsonl`, `maestro_real/`; en el árbol principal,
 `output/web/_asistente`). La prueba la copia a una temporal y nunca escribe en ella.
+
+Las pruebas de los agentes de obras sobre una red real (114 T13; usuario, 2026-12-01: «la red Pisco existe, nada
+debería ser sintético») piden `CSG_RED_SISTEMA`: la carpeta, fuera de git, con el `grafo.json` del gemelo de un sistema
+real y el `parametros.json` de su modo sombra (en este equipo, `D:/csg/datos_redes/pisco_vnr_20261128`, con su
+`LEEME.txt`). Sin ella se omiten y la suite no se da por buena.
 
 La comparación con la línea base de la 001 (001:RF-14) pide `CSG_CATALOGO_PROYECTO`: el `catalogo_parametros.xlsx` con el
 que se hizo esa línea base (en el árbol principal, `input/catalogo_parametros.xlsx`). Durante la suite el checkout no

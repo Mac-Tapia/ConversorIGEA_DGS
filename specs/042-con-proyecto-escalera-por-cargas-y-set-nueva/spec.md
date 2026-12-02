@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: implementada (2026-11-30: falta T82 en DIgSILENT, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: implementada (2026-12-01: RF-126 a RF-133 en código; falta T82 y T87 en DIgSILENT, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -332,6 +332,48 @@ según lo que recomiendas». Todo lo que sigue pasa por la misma escalera (RF-94
   que llega al año del periodo de corto plazo gana a otra más barata que no llega; solo si ninguna llega, la más barata.
   LL202 (2026-11-30): ganó el regulador (3 724 al año, no aguanta ningún año del periodo) frente a la sección de 29
   tramos (113 374 al año, aguanta los 4).
+
+La escalera ajustada (usuario, 2026-12-01: «debes revisar el planteo de obras en escalera, no está bien ajustado: no hace
+el cambio de sección de cables desde 50 mm², 70 mm², 120 mm², 240 mm², así mismo con la nueva terna, la ubicación óptima
+de bancos, el trazo de nuevo alimentador; la propuesta de nueva SET está proponiendo por proponer, no hará otra manera de
+mejorar, porque en LL202 ya propuso obras sin evaluación adecuada, exagerado» y «el banco tiene que ser en la troncal, no
+me sirve donde la carga; estos bancos de la distribuidora deben ir en la troncal del alimentador en la ubicación
+óptima». Revisado ese día en el código: con varios caminos la sección saltaba a los dos calibres mayores; el perfil no
+tenía 70 mm²; la terna nueva iba siempre en 120 mm²; los bancos iban en la barra de cada carga nueva y, en línea larga,
+a 2/3 del camino; con más de 10 MW de cargas nuevas se iba a la SET nueva sin escalera; y en LL202 se aplicó un regulador
+que no aguantaba ningún año del periodo sin probar las secciones mayores ni la terna)
+
+- RF-126: EL SISTEMA cambiará la sección subiendo por las secciones normalizadas de la empresa, de la inmediata superior
+  a la existente hasta la mayor (en Empresa A, AAAC 50, 70, 120 y 240 mm²), en un camino y en varios a la vez, y se
+  quedará con la menor que deja el camino en norma; nunca saltará a un calibre mayor sin haber medido los menores.
+- RF-127: EL SISTEMA dará a la terna nueva la misma escalera de calibres que a la sección: los dos circuitos con el
+  mismo conductor, del menor que lleva la corriente al mayor, y se quedará con el menor que cumple. Aclaración de RF-98
+  y RF-102: `escalera.conductor_terna` es el conductor del cable subterráneo; en aéreo manda esta escalera.
+- RF-128: EL SISTEMA pondrá los bancos de la distribuidora en la troncal del alimentador, nunca en la barra de una carga
+  nueva, en la barra de la troncal donde más reducen las pérdidas con su potencia (la sensibilidad de las pérdidas al
+  banco, con la resistencia, la reactancia y la reactiva de cada tramo del flujo); medirá los dos mejores puntos y se
+  quedará con el que deja el alimentador en norma con menos pérdidas. Sustituye a RF-37 y a 063:RF-31.
+- RF-129: CUANDO ninguna alternativa medida aguante un año del periodo de corto plazo, EL SISTEMA no aplicará ninguna
+  mientras quede un escalón por medir (una sección o una terna de mayor calibre, la transferencia o el alimentador
+  nuevo); al final aplicará la que aguanta más años y, a igualdad, la más barata, y lo dirá.
+- RF-130: EL SISTEMA propondrá un alimentador nuevo, con su trazo por las calles desde la SET hasta la carga, solo cuando
+  la escalera completa sobre la red existente no deje la carga en norma, y lo medirá como cualquier otra alternativa.
+- RF-131: EL SISTEMA propondrá una SET nueva solo para las cargas que ni la escalera completa ni un alimentador nuevo
+  dejan en norma; la suma de las cargas nuevas, por grande que sea, no lleva a la SET nueva sin pasar antes por la
+  escalera. Sustituye a 063:RF-34 y a RF-17 en ese punto.
+- RF-132: EL SISTEMA dirá, por alimentador, qué escalones midió, con qué calibre y con qué resultado, y por qué pasa al
+  siguiente, para que el operador vea que la obra elegida es la menor que cumple.
+- RF-133: EL SISTEMA medirá el corto plazo de cada alternativa en DIgSILENT año a año, del 1 al último del periodo (4 en
+  Empresa A), cada año en su escenario con la demanda proyectada de cada carga del módulo de pronóstico aceptado (031:RF-5,
+  RF-11) y cada carga nueva en servicio desde su año de ingreso, con sus partes acumuladas si es fraccionada (030:RF-10,
+  RF-11, RF-15), y dirá que aguanta hasta el último año que cumple; sin proyección aceptada, con la tasa de su
+  alimentador (029), y lo dirá. Usuario, 2026-12-01: «las cargas nuevas deben llevar su año en que se van a conectar o
+  entrar en operación y se conectan en ese escenario del año». Usuario, 2026-12-01: «ya debe trabajarse para corto plazo con las demandas proyectadas en módulo pronósticos
+  […] debería haber esos escenarios de solo 4 años en DIgSILENT; ¿cómo se sabe que en el año 4 no aguanta?». Hasta ese
+  día el corto plazo se medía solo en el año 4, con toda la carga escalada por un único factor (1 + tasa)⁴. Los casos y
+  escenarios de cada año van en carpetas por año en DIgSILENT, los mismos del PIDE (030:RF-1, RF-2: «PIDE/Año NN», con un
+  caso por papel), como los del PIT: «en DIgSILENT se deben crear los casos de estudio en carpetas y esos deben estar por
+  años, como se observa en el módulo de PIT» (usuario, 2026-12-01).
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

@@ -244,3 +244,32 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       escalones gana la que llega al periodo. (RF-124, RF-125)
       Hecho cuando: `tests/test_seleccion_por_oraculo.py -k "rf124 or rf125"` en verde con su rojo por aserción en la
       base, y «Con proyecto» de LL202 por la web aplica la obra que la tabla de alternativas marca como elegida.
+- [x] T83. La sección y la terna suben de calibre en calibre, con 70 mm² en la escalera de Empresa A. (RF-126, RF-127)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py -k "rf126 or rf127"` en verde con su rojo por aserción en la
+      base, en uno y en varios caminos.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log (varios caminos solo con los dos calibres mayores;
+      terna solo en 120 mm²); verde las de la escalera. El perfil de Empresa A lleva el AAAC 70 mm² (AA07003D).
+- [x] T84. Los bancos en la troncal, en su punto de menores pérdidas, leídos del flujo de DIgSILENT. (RF-128)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf128` en verde con su rojo, y `tools/obras_pf.py` da la
+      resistencia, la reactancia y la reactiva de cada tramo.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log; verde las de la escalera, el valle y los casos por
+      año. `tools/obras_pf.py` lee r_ohm, x_ohm, q_kvar y si la barra es trifásica de cada tramo de la troncal; el banco
+      va de 1 a `escalera.modulos_max` módulos (3 en Empresa A), con el tope del punto de comprobación.
+- [x] T85. Sin aplicar lo que no aguanta mientras quede un escalón, y la SET nueva solo tras la escalera. (RF-129, RF-131,
+      RF-132)
+      Hecho cuando: pruebas -k "rf129 or rf131 or rf132" en verde con su rojo.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log (gana la más barata que no aguanta; el guion se
+      detenía en la primera que cumplía hoy; la SET nueva directa por el umbral; sin resumen por escalón).
+- [x] T86. El alimentador nuevo con su trazo como alternativa medida, tras la escalera. (RF-130)
+      Hecho cuando: prueba -k rf130 en verde con su rojo.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log; el alimentador nuevo se mide con
+      `--anio-problemas` en el año 0 y, si no deja la zona en norma, se retira y va a la SET nueva.
+- [ ] T87. [DIgSILENT] LL202 y un sistema con la escalera ajustada. (RF-126 a RF-132)
+      Hecho cuando: en LL202 la obra elegida es la menor que cumple el periodo, con sus escalones medidos en el informe, y
+      en el sistema los bancos van en la troncal y ninguna SET nueva sin escalera.
+- [x] T88. El corto plazo año a año con la demanda proyectada de cada carga. (RF-133)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf133` en verde con su rojo por aserción en la base, y en la
+      T87 el informe de LL202 dice, por alternativa, el año hasta el que aguanta medido en su escenario.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log; el plan año a año (`plan_anual_de_corto_plazo`)
+      con los factores de la proyección aceptada (`factores_anuales_de_la_proyeccion`) o la tasa, y cada carga nueva por
+      su año de ingreso (`_ingreso_de_las_cargas`); el guion mide los años en orden y dice el primero que falla.

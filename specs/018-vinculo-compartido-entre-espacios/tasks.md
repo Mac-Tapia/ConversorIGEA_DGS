@@ -51,3 +51,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       `check_powerfactory_source_run`, y la identidad de la fuente en `require_project_binding`. (RF-20, RF-21)
       Hecho cuando: las pruebas de 018:RF-20 y 018:RF-21 de `tests/test_powerfactory_binding.py` en verde,
       con las de RF-5, RF-12 y RF-15.
+- [x] T15. La lectura de proyectos de la carpeta anterior se descarta al cambiar la empresa del espacio. (RF-22)
+      Hecho cuando: `pytest -q tests/test_carpeta_por_empresa.py -k rf22` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/018_rf22_rojo.log; verde las 19 de la carpeta
+      por empresa. La web lo usa al reiniciarse.

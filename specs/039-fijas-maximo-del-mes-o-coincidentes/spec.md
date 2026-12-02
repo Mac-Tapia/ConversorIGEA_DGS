@@ -1,6 +1,6 @@
 # Spec 039 — Fijas del máximo del mes o coincidentes con la cabecera, elegidas y comparadas en la web
 
-Estado: cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
+Estado: aprobada (2026-12-01: RF-33 a RF-40; falta T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
 mano NA293 («implementa que exista opción para hacer análisis y estudios desde la web estas dos
 opciones … los valores máximos de fijos del mes y coincidente en la misma fecha»)
 
@@ -133,6 +133,56 @@ cargarlo y recalibrar desde la web («no debería ser interno: debe tener un bot
   alimentador») EL SISTEMA mostrará en cada fila de fija de la tabla cruzada, junto a la coincidente y a su máxima del
   mes de la máxima de cabecera (RF-9), su máxima del año (RF-31) con su P, su Q y su fecha; la casilla «a su máxima»
   dirá que sube a la del año.
+
+Fijas que «miden más que su cabecera» sin serlo (usuario, 2026-12-01: «asegúrate de que el cruce sea exacto, preciso en
+la SED que le corresponde y que sean fijas a escala 1», tras ver en la calibración del sistema Ica seis clientes de cuatro
+SET «propuestos» al mismo alimentador IN111 y sus fijas liberadas a las escaladas). Medido ese día con los libros de julio
+de 2026: tres eran alimentadores dedicados (la cabecera sigue al cliente registro a registro, razón mediana 1,000 a 1,007,
+y uno salía con «1 507 registros, hasta 0 kW» por una igualdad de coma flotante); tres eran maniobras en la cabecera (cae
+de 1 500 a 1 kW, de 800 a 140 o de 1 000 a 135 durante horas mientras el cliente sigue), que el filtro de Hampel no ve
+porque son escalones de horas y no registros sueltos; y la reasignación elegía el alimentador con más margen del
+sistema, sin ninguna fuente que pusiera al cliente en él.
+
+- RF-33: EL SISTEMA contará que un cliente mide más que su cabecera solo cuando la supere en más de la tolerancia de
+  medida, un 2 % (dos medidores de clase 0,5 con sus transformadores de corriente); por debajo, es la misma medida.
+- RF-34: EL SISTEMA no contará los registros en que la cabecera está en maniobra: los que bajan de la mitad de la
+  mediana de la cabecera en las 12 horas a cada lado durante al menos dos registros seguidos. En ellos parte de su carga
+  la lleva otro alimentador; un solo registro caído es un dato malo de RF-24 (b).
+- RF-35: CUANDO la energía del cliente sea entre el 90 % y el 105 % de la de su cabecera en los mismos registros, EL
+  SISTEMA tratará el alimentador como dedicado a ese cliente: su fija se queda con su medida a escala 1, no se libera ni
+  se propone reasignar, y se dice.
+- RF-36: EL SISTEMA propondrá reasignar un cliente a otro alimentador (RF-24 c) solo si alguna fuente del cruce lo pone en
+  él (el veredicto de 105:RF-34 lo da como discrepancia) y cabe en su cabecera; nunca por el margen solo.
+- Aclaración de RF-24 (2026-12-01): sus pasos (b) a (d) se aplican después de RF-33 a RF-35, y su paso (c) con RF-36.
+
+La misma medida en el mismo instante, y el alimentador que es su cliente (2026-12-01, calibración de Ica en DIgSILENT:
+27 de 30 válidos; los tres que fallaban eran dedicados a un cliente. La cabecera va con su máxima sostenida, la media de
+la hora que termina en el instante (004:RF-112), y la fija con un solo registro de 15 minutos: en SM220 la cabecera daba
+3 295 kW y la fija 3 019 kW, cuando la media del cliente en esa misma hora era 3 389 kW. Y un alimentador con todas sus
+SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por sus pérdidas)
+
+- RF-37: CUANDO la fija de un cliente se tome en el instante de la máxima de su alimentador (criterio «coincidente»), EL
+  SISTEMA tomará su P y su Q como la media de los registros de la misma ventana que la máxima de la cabecera (la hora que
+  termina en el instante, 004:RF-112); sin la ventana completa en su hoja, el registro del instante, como antes.
+- RF-38: CUANDO todas las SED de un alimentador tengan clientes fijos, o sus fijas ya llenen su cabecera con las
+  escaladas al mínimo (006:RF-46), EL SISTEMA lo calibrará con sus fijas a escala 1 y sin escaladas, y lo dará por válido si su flujo se aparta de la cabecera como mucho la tolerancia de medida (RF-33)
+  más sus pérdidas; lo dirá con las dos cifras. Más allá, dirá la diferencia entre los medidores sin cambiar las fijas.
+- RF-39: EL SISTEMA guardará cada corrección de un medidor (la de cabecera de RF-26 y la del factor de un cliente de
+  RF-23) en un registro común de la empresa, además de en el espacio donde se registró, y toda calibración, de un
+  alimentador, de una SET o de un sistema, en cualquier espacio, usará las de ese registro; con varias del mismo medidor,
+  la última registrada (RF-26). Las ya registradas en los espacios entran en el registro la primera vez que se lee.
+  Usuario, 2026-12-01: «lo que se hizo de forma individual en LL202 y LL203 y los demás, se debió aplicar el factor y
+  valor absoluto; no entiendo por qué no lo estás haciendo igual en sistemas eléctricos». La calibración del sistema
+  Nasca de ese día corrió en otro espacio y L-LL123 dio 30 474 kW en vez de 3 047 kW.
+- RF-40: CUANDO todas las SED de un alimentador sean de clientes fijos (sin escaladas) y su flujo con las fijas a escala 1
+  pase la tolerancia de RF-38 con lo que consumen sus fijas en la banda de dedicado de RF-35 (del 90 % al 105 % de su
+  cabecera), EL SISTEMA lo dará por válido con la diferencia entre los medidores dicha con las dos
+  cifras, sin cambiar las fijas: sin escaladas no hay nada que calibrar y el modelo es la medida de sus clientes. CUANDO
+  un alimentador valga por RF-38 con sus escaladas al mínimo porque sus fijas llenan la cabecera, sus escaladas en cero
+  se avisarán sin invalidar (015:RF-71). Con escaladas, o fuera de esa banda (falta o sobra carga), sigue sin
+  valer: el error puede ser del cruce. Sistema Ica (2026-12-01): un alimentador de solo fijas (+7,0 %: 3 526,6 kW con 137,5 kW de pérdidas frente a
+  3 295,0 kW) y otro con sus fijas llenando la cabecera (412,7 kW de 412,7 kW, válido con sus pérdidas, pero sus 5
+  escaladas en cero) dejaron sin validar a los 30 del sistema (015:RF-49) y sin «Con proyecto».
 
 ## Relación con otras specs
 

@@ -1,6 +1,6 @@
 # Spec 018 - Vínculo de proyectos de DIgSILENT compartido entre espacios de trabajo
 
-Estado: cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
+Estado: cumplida (2026-12-01: RF-22, T15) · antes cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
 2026-10-15 - Origen: PROJECT_BINDING_MISSING sobre CA191 en un espacio de trabajo que no
 aceptó el proyecto (2026-10-15)
 
@@ -149,3 +149,14 @@ mismo espacio, convertidos con la fuente activa, pasarían a fallar. RF-15 solo 
   el registro no tiene el proyecto (espacios anteriores a esta spec).
 - La huella de la fuente y la huella del DGS se comprueban juntas. La primera dice que la
   entrada es la misma; la segunda, que la conversión también.
+
+## La carpeta cambia y la lectura vieja no manda (2026-12-01)
+
+El usuario pidió importar los sistemas en su carpeta de trabajo y no en la de aceptación: «se supone que debes importar
+en la carpeta que se trabaja y esa carpeta lee el conversor para hacer análisis». Al quitar la empresa del espacio, la
+importación fue a la carpeta del perfil, pero la verificación del «Caso base» comparó el vínculo con la última lectura
+de proyectos, que era de la carpeta anterior, y falló con PROJECT_BINDING_FOLDER_MISMATCH.
+
+- RF-22: CUANDO cambie la empresa del espacio (la que decide su carpeta de DIgSILENT), EL SISTEMA descartará la lectura de
+  proyectos de la carpeta anterior, para que la siguiente comprobación de un vínculo no la tome por la carpeta actual; la
+  próxima lectura será de la carpeta nueva.

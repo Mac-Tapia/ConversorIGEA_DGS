@@ -1600,8 +1600,11 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                            *, ambiguas=(), apagar=None,
                            ajustes_flujo: dict | None = None,
                            fp_escaladas: float | None = None,
-                           manuales=frozenset()) -> tuple[dict, object | None]:
+                           manuales=frozenset(), dedicado: bool = False) -> tuple[dict, object | None]:
     """Demuestra si el reparto ya existe en la red efectiva sin escribirla.
+
+    ``dedicado``: el alimentador vale por 039:RF-38 con sus escaladas al mínimo a propósito; en cero se avisan sin
+    invalidar (039:RF-40).
 
     Las fijas deben coincidir con su P/Q calculada. Las escalables no se comparan contra
     el reparto *inicial* —el cuadre cambia su factor para cubrir pérdidas—, sino que deben
@@ -1829,6 +1832,12 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                                factor_p if factor_p is not None else getattr(reparto, 'a', None),
                                sum(d['p_kw'] for d in detalles if d['clase'] == 'FIJA'), objetivo.kw)
     participacion['casi_cero'] = casi
+    if casi and casi['invalida'] and dedicado:
+        # 039:RF-40: Ica (2026-12-01): las fijas llenaban la cabecera (412,7 de 412,7 kW) y el alimentador valía con sus
+        # pérdidas, pero sus 5 escaladas en cero lo invalidaban, y con él a los 30 del sistema.
+        casi = {**casi, 'invalida': False, 'aviso': casi['aviso'] + ' Las escaladas quedan al mínimo porque sus fijas '
+                'llenan la cabecera.'}
+        participacion['casi_cero'] = casi
     if casi and casi['invalida']:
         fallos.append({'tipo': 'ESCALADAS_CASI_CERO', 'cantidad': casi['cantidad'], 'sed': casi['sed'],
                        'factor': casi['factor'], 'fijas_kw': casi['fijas_kw'], 'cabecera_kw': casi['cabecera_kw'],
@@ -3494,6 +3503,10 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
         informe['cuadre_metodos'] = {**res.metodos, 'fijas_sospechosas': res.fijas_sospechosas}  # 083:RF-13
         if res.imposible:
             informe['imposible'] = res.imposible                                             # 086:RF-124
+        if res.dedicado:
+            # 039:RF-38: vale con sus fijas a escala 1, sus pérdidas y la tolerancia de medida; se valida con ese margen.
+            informe['dedicado'] = res.dedicado
+            informe['avisos'].append(res.dedicado['texto'])
         from convertersmartgrid.dominio.ajuste_cabecera import fijas_corregidas
 
         if res.reparto is not None and fijas_corregidas(reparto, res.reparto):              # 083:RF-30
@@ -3581,12 +3594,13 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
                                   not res.medida.converge else 'VIOLACION_FISICA')
         if res.reparto is not None and res.medida is not None:
             validacion_posterior, _reparto_verificado = validar_cargas_nativas(
-                cargas, res.reparto, res.medida, objetivo, float(informe['tolerancia']),
+                cargas, res.reparto, res.medida, objetivo,
+                float((res.dedicado or {}).get('tolerancia') or informe['tolerancia']),      # 039:RF-38
                 ambiguas=ambiguas, apagar=apagar, ajustes_flujo=ajustes_del_flujo(app),
                 # 035:RF-12: con la Q cuadrada, el FP que resultó para las escaladas.
                 fp_escaladas=(None if res.reparto.todo_escala else res.reparto.fp_escaladas()
                               if con_q else (fp_cargas or objetivo.fp)),
-                manuales=con_manual,
+                manuales=con_manual, dedicado=bool(res.dedicado),                # 039:RF-40
             )
             informe['validacion_posterior_nativa'] = validacion_posterior
             _avisar_casi_cero(informe, validacion_posterior)                 # 015:RF-71
@@ -5103,9 +5117,14 @@ def _cerrar_alimentador_en_proyecto(app, alims, feeder: str, p: dict, inf: dict,
                              f"{causa['texto'] if causa else res.motivo}. "
                              'El escenario queda con el último reparto común que convergió.')
     valido = True
+    dedicado = res.dedicados.get(feeder)                                                   # 039:RF-38
+    if dedicado and dedicado['texto'] not in inf['avisos']:
+        inf['dedicado'] = dedicado
+        inf['avisos'].append(dedicado['texto'])
     if rep is not None and med is not None:
         validacion, _ = validar_cargas_nativas(
-            p['cargas'], rep, med, objetivo, tolerancia, ambiguas=p['ambiguas'],
+            p['cargas'], rep, med, objetivo, float(dedicado['tolerancia']) if dedicado else tolerancia,
+            ambiguas=p['ambiguas'], dedicado=bool(dedicado),                                # 039:RF-40
             apagar=p['apagar'], ajustes_flujo=ajustes_del_flujo(app),
             fp_escaladas=(None if rep.todo_escala else rep.fp_escaladas() if con_q
                           else (p['fp_cargas'] or objetivo.fp)),               # 035:RF-12

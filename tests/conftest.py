@@ -35,8 +35,9 @@ if not os.environ.get('CSG_RUNTIME_HOME'):
     RUNTIME_REAL = _rutas_runtime().runtime
     os.environ['CSG_RUNTIME_HOME'] = str(_SESION_DE_DATOS / 'runtime')
 # 114:RF-11: el registro y la política del agente MASAC, también de la sesión: nunca los del operador.
+# 039:RF-39: el registro común de la empresa, también de la sesión: una prueba nunca escribe en el del operador.
 for _variable, _carpeta in (('CSG_ASISTENTE_DATA', '_asistente'), ('CSG_TWIN_DATA', '_digital_twin'),
-                            ('CSG_AGENTE_DATA', '_agente_masac')):
+                            ('CSG_AGENTE_DATA', '_agente_masac'), ('CSG_EMPRESA_DATA', '_empresa')):
     if not os.environ.get(_variable):
         os.environ[_variable] = str(_SESION_DE_DATOS / _carpeta)
 # 102:RF-5 (MEJ15-T20): un trabajador de xdist hereda del controlador el runtime y los dos almacenes de la sesión, y dos
@@ -47,7 +48,8 @@ for _variable, _carpeta in (('CSG_ASISTENTE_DATA', '_asistente'), ('CSG_TWIN_DAT
 TRABAJADOR_XDIST = os.environ.get('PYTEST_XDIST_WORKER', '')
 if TRABAJADOR_XDIST:
     for _variable, _carpeta in (('CSG_RUNTIME_HOME', 'runtime'), ('CSG_ASISTENTE_DATA', '_asistente'),
-                                ('CSG_TWIN_DATA', '_digital_twin'), ('CSG_AGENTE_DATA', '_agente_masac')):
+                                ('CSG_TWIN_DATA', '_digital_twin'), ('CSG_AGENTE_DATA', '_agente_masac'),
+                                ('CSG_EMPRESA_DATA', '_empresa')):
         if os.environ.get(_variable) == str(_SESION_DE_DATOS / _carpeta):
             os.environ[_variable] = str(_SESION_DE_DATOS / TRABAJADOR_XDIST / _carpeta)
 _TAMANOS_DE_REGISTROS: dict[Path, int] = {}
@@ -613,6 +615,8 @@ def _sin_gemelo_de_la_maquina(monkeypatch, tmp_path):
 
     monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / '_digital_twin'))
     monkeypatch.setenv(VARIABLE_CAPTURA, '0')
+    # 039:RF-39: el registro común de la empresa, de cada prueba: las correcciones de una no las ve otra.
+    monkeypatch.setenv('CSG_EMPRESA_DATA', str(tmp_path / '_empresa'))
     # 081:RF-80: el registro de aperturas de las obras, de cada prueba y no el de la máquina.
     from convertersmartgrid.aplicacion.obras_pf import VARIABLE_APERTURAS
 

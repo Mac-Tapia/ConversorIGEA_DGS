@@ -17,6 +17,7 @@
     "CSG_CATALOGO_PROYECTO": "D:/datos/input/catalogo_parametros.xlsx",
     "CSG_SICODI": "D:/datos/distribuidora/sicodi.xlsx",
     "CSG_INTERRUPCIONES": "D:/datos/distribuidora/historico_interrupciones.xlsx",
-    "CSG_TERMINOS_PROHIBIDOS": "D:/datos/terminos_prohibidos.txt"
+    "CSG_TERMINOS_PROHIBIDOS": "D:/datos/terminos_prohibidos.txt",
+    "CSG_RED_SISTEMA": "D:/datos/redes/sistema_vnr (grafo.json y parametros.json del gemelo de un sistema real)"
   }
 }

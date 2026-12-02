@@ -219,8 +219,12 @@
     "tolerancia_carga_pct": 1.0,
     "max_variantes": 150,
     "_comentario_normalizadas": "Secciones de refuerzo de Electro Dunas (CAPEX 2027 y ratios de inversión): aéreos AL 50, 120 y 240 mm², subterráneo N2XSY 120 mm²; planeamiento al 80 % de capacidad (usuario, 2026-11-03, 042:RF-27, RF-28).",
+    "_comentario_70": "042:RF-126 (usuario, 2026-12-01): la sección sube de calibre en calibre, 50, 70, 120 y 240 mm²; el AAAC de 70 mm² (AA07003D, 235 A, ficha Indeco del catálogo) faltaba y la escalera pasaba de 50 a 120 mm².",
+    "_comentario_modulos_max": "Bancos de 300 kvar en 10 kV y 450 kvar en 22,9 kV, de 1 a 3 módulos según se requiera; el valle (mínima demanda del periodo largo, spec 073) puede admitir menos (usuario, 2026-12-01).",
+    "modulos_max": 3,
     "secciones_normalizadas": [
       "AA05003D",
+      "AA07003D",
       "AA12003D",
       "AA24003D",
       "N212003D"

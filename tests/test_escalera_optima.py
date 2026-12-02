@@ -26,8 +26,9 @@ P_SIN_REG = eo.parametros({**PERFIL, 'escalera': {**PERFIL['escalera'], 'con_reg
 def _troncal(rng, n=None, corriente=None):
     n = n or rng.randint(4, 12)
     i0 = corriente or rng.uniform(150, 400)
-    return [{'nombre': f'T{i}', 'largo_m': rng.uniform(100, 900), 'corriente_a': i0 * (1 - i / (n + 1))}
-            for i in range(n)]
+    # 042:RF-128: con sus barras, donde va el banco (en la troncal, no en la barra de la carga).
+    return [{'nombre': f'T{i}', 'largo_m': rng.uniform(100, 900), 'corriente_a': i0 * (1 - i / (n + 1)),
+             'desde': f'TB{i}', 'hasta': f'TB{i + 1}'} for i in range(n)]
 
 
 def _tipos(kv):
@@ -54,7 +55,8 @@ def test_variantes_en_el_orden_de_la_escalera_y_combinadas(semilla):
         for o in v.obras:
             assert o['casos'] == ['Con proyecto'] and o['alimentador'] == 'F1'
             if o['clase'] == 'condensador':
-                assert o['barra'] == 'B_EXISTE'
+                # 042:RF-128: en la troncal, nunca en la barra de la carga.
+                assert o['barra'] != 'B_EXISTE' and o['barra'] in {x['hasta'] for x in troncal}
 
 
 @pytest.mark.parametrize('semilla', SEMILLAS)
@@ -487,7 +489,8 @@ def test_en_linea_larga_el_regulador_no_queda_fuera_del_tope():
 
 
 def test_en_linea_larga_los_bancos_tambien_a_dos_tercios():
-    """042:RF-37 — la barra existente a 2/3 del camino, nunca la que crea una carga nueva; en línea corta, no."""
+    """042:RF-37, 042:RF-128 — sin la impedancia ni la reactiva de la troncal, la barra existente a 2/3, nunca la que crea
+    una carga nueva, también en línea corta: el banco va siempre en la troncal."""
     from convertersmartgrid.aplicacion import escalera_optima as eo
 
     tramos = [{'nombre': f'L{i}', 'largo_m': 3000.0, 'hasta': f'B{i}'} for i in range(5)]
@@ -500,10 +503,12 @@ def test_en_linea_larga_los_bancos_tambien_a_dos_tercios():
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     cargas = [{'barra': 'NODE_T_X', 'existe': False, 'camino': tramos}]
     vs, _a = eo.variantes('F', 22.9, tramos, cargas, [], eo.parametros(perfil), banco_kvar=450.0)
-    assert [v for v in vs if '2/3' in v.nombre]
+    barras = {o['barra'] for v in vs for o in v.obras if o['clase'] == 'condensador'}
+    assert barras and barras <= {'B1', 'B3'}, barras
     cortos = [{**t, 'largo_m': 100.0} for t in tramos]
     vs, _a = eo.variantes('F', 22.9, cortos, [{**cargas[0], 'camino': cortos}], [], eo.parametros(perfil), banco_kvar=450.0)
-    assert not [v for v in vs if '2/3' in v.nombre]
+    barras = {o['barra'] for v in vs for o in v.obras if o['clase'] == 'condensador'}
+    assert barras and 'NODE_T_CARGA' not in barras and 'NODE_T_X' not in barras
 
 
 def test_las_obras_se_integran_de_tres_y_de_cuatro_sin_repetir():
@@ -517,7 +522,8 @@ def test_las_obras_se_integran_de_tres_y_de_cuatro_sin_repetir():
                            'max_variantes': 500, 'modulos_max': 2, 'secciones_normalizadas': ['AA24003D']},
               'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
-    troncal = [{'nombre': f'L{i}', 'largo_m': 4000.0, 'corriente_a': 100.0, 'inom_a': 340.0} for i in range(6)]
+    troncal = [{'nombre': f'L{i}', 'largo_m': 4000.0, 'corriente_a': 100.0, 'inom_a': 340.0, 'hasta': f'TB{i}'}
+               for i in range(6)]                                        # 042:RF-128: el banco va en una de sus barras
     cargas = [{'barra': 'B5', 'existe': True, 'indice_troncal': 5}, {'barra': 'B2', 'existe': True, 'indice_troncal': 2}]
     vs, _a = eo.variantes('F', 22.9, troncal, cargas, [tipo], eo.parametros(perfil), banco_kvar=450.0)
     assert len({v.nombre for v in vs}) == len(vs)
@@ -549,7 +555,8 @@ def test_otra_empresa_sin_perfil_y_otra_tension_tiene_todas_las_obras():
         assert t['datos']['uline'] == 13.8
         tipos.append({'nombre': t['nombre'], 'clase': 'TypLne', 'datos': t['datos'], 'origen': 'proyecto', 'proyecto': ''})
     banco = min(BANCOS_KVAR_DE_REFERENCIA.items(), key=lambda par: abs(par[0] - 13.8))[1]
-    troncal = [{'nombre': f'L{i}', 'largo_m': 4000.0, 'corriente_a': 60.0, 'inom_a': 100.0} for i in range(6)]
+    troncal = [{'nombre': f'L{i}', 'largo_m': 4000.0, 'corriente_a': 60.0, 'inom_a': 100.0, 'hasta': f'TB{i}'}
+               for i in range(6)]  # 042:RF-128: el banco va en una barra de su troncal
     vs, _a = eo.variantes('F', 13.8, troncal, [{'barra': 'B', 'existe': True, 'indice_troncal': 5}], tipos, p, banco_kvar=banco)
     assert {e for v in vs for e in v.escalones} == set(eo.ORDEN)
 
@@ -1012,7 +1019,10 @@ def test_conductor_terna_deja_los_dos_circuitos_en_el_del_perfil(semilla):
     troncal = _troncal_mixta(rng)
     cargas = [{'barra': 'B', 'existe': True, 'indice_troncal': len(troncal) - 1}]
     vs, av = eo.variantes('F', kv, troncal, cargas, _biblioteca_terna(kv), p, banco_kvar=None)
-    (terna,) = [v for v in vs if v.escalones == ('terna',)]
+    # 042:RF-127: una terna por calibre de la escalera; aquí, la de 120 mm², la que daba el perfil.
+    ternas = [v for v in vs if v.escalones == ('terna',)]
+    assert [v.obras[0]['tipo']['nombre'] for v in ternas][:3] == [f'AX050_{kv:g}kV', f'AX120_{kv:g}kV', f'AX240_{kv:g}kV']
+    terna = next(v for v in ternas if v.obras[0]['tipo']['nombre'] == f'AX120_{kv:g}kV')
     (obra,) = terna.obras
     assert obra['tipo']['nombre'] == f'AX120_{kv:g}kV' and obra['tipo_cable']['nombre'] == f'CX120_{kv:g}kV'
     esperado = {t['nombre']: (f'CX120_{kv:g}kV' if t['cable'] else f'AX120_{kv:g}kV')
@@ -1166,3 +1176,135 @@ def test_042_rf118_los_puntos_mas_criticos_con_su_caida_y_sin_la_obra():
 
 def cargar_obras_pf():
     return Path(__file__).resolve().parents[1] / 'tools' / 'obras_pf.py'
+
+
+def test_042_rf126_en_varios_caminos_la_seccion_tambien_sube_de_calibre_en_calibre():
+    """042:RF-126 — con varios caminos a la vez, la sección saltaba a los dos calibres mayores (``aptos[-2:]``): en LL202
+    (2026-12-01) no se midió ningún calibre intermedio. Ahora las variantes de varios caminos parten del menor calibre
+    apto y suben uno a uno (50, 70, 120 y 240 mm² en Empresa A)."""
+    kv = 22.9
+    comun = [{'nombre': f'C{i}', 'largo_m': 400.0, 'corriente_a': 60.0, 'inom_a': 100.0} for i in range(3)]
+    rama_a = comun + [{'nombre': f'A{i}', 'largo_m': 500.0, 'corriente_a': 40.0, 'inom_a': 100.0} for i in range(3)]
+    rama_b = comun + [{'nombre': f'B{i}', 'largo_m': 700.0, 'corriente_a': 30.0, 'inom_a': 100.0} for i in range(4)]
+    cargas = [{'barra': 'BA', 'existe': True, 'camino': rama_a}, {'barra': 'BB', 'existe': True, 'camino': rama_b}]
+    tipos = _tipos(kv)                                          # 150, 300, 450 y 700 A
+    vs, _ = eo.variantes('F1', kv, comun, cargas, tipos, P, banco_kvar=None)
+    varios = [v for v in vs if v.caminos]
+    calibres = {o['tipo']['nombre'] for v in varios for o in v.obras if o['clase'] == 'seccion'}
+    aptos = [t['nombre'] for t in eo.conductores_aptos(tipos, kv, 60.0, P.factor_seguridad_obras)]
+    assert aptos[0] in calibres, (sorted(calibres), aptos)
+    assert set(aptos) <= calibres, 'cada calibre apto se mide, del menor al mayor'
+
+
+def test_042_rf127_la_terna_nueva_sube_de_calibre_en_calibre():
+    """042:RF-127 — la terna nueva iba siempre en 120 mm² (``escalera.conductor_terna``): ahora sube por las mismas
+    secciones normalizadas que la sección, del menor calibre que lleva la corriente al mayor, los dos circuitos con el
+    mismo conductor; el cable sigue con el del perfil."""
+    kv = 22.9
+    troncal = [{'nombre': f'T{i}', 'largo_m': 500.0, 'corriente_a': 90.0, 'inom_a': 100.0, 'cable': False,
+                'tipo': 'AX035'} for i in range(5)]
+    cargas = [{'barra': 'B', 'existe': True, 'indice_troncal': len(troncal) - 1}]
+    p = _p_terna(conductor_terna={'aereo': 'AX120', 'cable': 'CX120'})
+    vs, _ = eo.variantes('F', kv, troncal, cargas, _biblioteca_terna(kv), p, banco_kvar=None)
+    ternas = [v for v in vs if v.escalones == ('terna',) and not v.caminos]
+    calibres = [v.obras[0]['tipo']['nombre'] for v in ternas]
+    assert calibres[:3] == ['AX050_22.9kV', 'AX120_22.9kV', 'AX240_22.9kV'], calibres
+    assert all(v.obras[0].get('tipo_cable', {}).get('nombre') == 'CX120_22.9kV' for v in ternas)
+
+
+def test_042_rf128_el_banco_va_en_la_troncal_donde_mas_reduce_las_perdidas():
+    """042:RF-128 — los bancos de la distribuidora van en la troncal del alimentador, en su barra de menores pérdidas,
+    nunca en la barra de una carga nueva (usuario, 2026-12-01: «el banco tiene que ser en la troncal, no me sirve donde
+    la carga»). Con la reactiva repartida a lo largo de la troncal, el mejor punto queda hacia sus dos tercios; nunca en
+    una barra que no es trifásica ni en una que solo existe con la carga nueva."""
+    kv = 22.9
+    n = 12
+    troncal = [{'nombre': f'T{i}', 'largo_m': 800.0, 'desde': f'B{i}', 'hasta': f'B{i + 1}', 'corriente_a': 100.0,
+                'r_ohm': 0.3, 'x_ohm': 0.35, 'q_kvar': 1200.0 * (n - i) / n, 'hasta_trifasica': i != 8}
+               for i in range(n)]
+    optimas = getattr(eo, 'barras_de_banco_en_troncal', None)
+    assert optimas is not None, 'falta la ubicación óptima del banco en la troncal'
+    # Óptimo donde la reactiva del tramo baja a la mitad del banco: 800 kvar → Q_i = 400, en el tramo 8 (barra B9, que
+    # no es trifásica); el mejor punto trifásico es B8 (Q_7 = 500 kvar), hacia los dos tercios.
+    barras = optimas(troncal, 800.0, kv)
+    assert barras and barras[0] == 'B8' and len(barras) <= 2 and 'B9' not in barras, barras
+    cargas = [{'barra': 'B_CARGA', 'existe': True, 'indice_troncal': n - 1}]
+    vs, _ = eo.variantes('F1', kv, troncal, cargas, _tipos(kv), P, banco_kvar=800.0)
+    bancos = [o for v in vs for o in v.obras if o['clase'] == 'condensador']
+    assert bancos and all(o['barra'] in barras for o in bancos), {o['barra'] for o in bancos}
+
+
+def test_042_rf129_si_ninguna_aguanta_el_periodo_gana_la_que_aguanta_mas_anios():
+    """042:RF-129 — LL202 (2026-11-30): ninguna medida llegaba al año del periodo y se aplicó la más barata, un regulador
+    que no aguantaba ninguno (3 724 al año, 0 años) frente a una sección que aguantaba más. Si ninguna llega, gana la que
+    aguanta más años y, a igualdad, la más barata; y se dice."""
+    def fila(nombre, escalones, costo, anios):
+        return {'nombre': nombre, 'maxima': True, 'fraccion': 1.0, 'escalones': escalones, 'valle': True,
+                'costo': {'costo_anual': costo}, 'motivos': [],
+                'horizonte': {'definitiva': False, 'aguanta_anios': anios}}
+    evaluadas = [fila('regulador 100 A', ('regulador',), 3724.0, 0), fila('sección 70 mm²', ('seccion',), 9000.0, 2),
+                 fila('sección 120 mm²', ('seccion',), 12000.0, 3), fila('terna 70 mm²', ('terna',), 15000.0, 3)]
+    r = eo.elegir(evaluadas, P)
+    assert r['elegida'] == 'sección 120 mm²', r['elegida']
+    assert 'aguanta más años' in r.get('aviso_periodo', ''), r.get('aviso_periodo')
+
+
+def test_042_rf128_bancos_de_uno_a_tres_modulos_con_el_tope_del_valle():
+    """042:RF-128, 073:RF-19 — usuario, 2026-12-01: «puede ser 2 o 3 según se requiera o el límite en ventana de valle»:
+    hasta el máximo de la empresa (3 en Empresa A), y el valle puede admitir menos, nunca más."""
+    p3 = eo.parametros({**PERFIL, 'escalera': {**PERFIL['escalera'], 'modulos_max': 3}})
+    troncal = [{'nombre': f'T{i}', 'largo_m': 600.0, 'hasta': f'B{i}', 'corriente_a': 80.0} for i in range(6)]
+    cargas = [{'barra': 'C', 'existe': True, 'indice_troncal': 5}]
+
+    def modulos(valle):
+        vs, _ = eo.variantes('F', 10.0, troncal, cargas, _tipos(10.0), p3, banco_kvar=300.0, modulos_valle=valle)
+        return sorted({o['escalones'] for v in vs if not v.solo_evidencia for o in v.obras
+                       if o['clase'] == 'condensador'})                  # sin el de evidencia de 073:RF-20
+    assert modulos(None) == [1, 2, 3]
+    assert modulos(5) == [1, 2, 3], 'el valle no sube el máximo de la empresa'
+    assert modulos(2) == [1, 2]
+
+
+def test_042_rf132_el_informe_dice_lo_medido_por_escalon():
+    """042:RF-132 — por escalón y en su orden, cada alternativa medida con su calibre, su resultado y los años que aguanta,
+    y cuál se eligió: LL202 (2026-11-30) no decía qué se había medido antes del regulador."""
+    def fila(nombre, escalones, costo, anios, definitiva=False):
+        return {'nombre': nombre, 'maxima': True, 'fraccion': 1.0, 'escalones': escalones, 'valle': True,
+                'costo': {'costo_anual': costo}, 'motivos': [],
+                'horizonte': {'definitiva': definitiva, 'aguanta_anios': anios}}
+    r = eo.elegir([fila('regulador 100 A', ('regulador',), 3724.0, 0),
+                   fila('sección AA070 en 9 tramos', ('seccion',), 9000.0, 2),
+                   fila('sección AA120 en 9 tramos', ('seccion',), 12000.0, 4, True),
+                   fila('bancos 1×450 kvar en la troncal, en B8', ('bancos',), 1000.0, 0)], P)
+    resumen = r['por_escalon']
+    assert [x.split(':')[0] for x in resumen] == ['bancos', 'seccion', 'regulador'], resumen
+    seccion = resumen[1]
+    assert 'AA070' in seccion and 'aguanta 2 años' in seccion and 'AA120' in seccion and 'elegida' in seccion
+
+
+def test_042_rf133_el_corto_plazo_se_mide_ano_a_ano_con_las_cargas_nuevas_por_su_ingreso():
+    """042:RF-133 — usuario, 2026-12-01: «¿cómo se sabe que en el año 4 no aguanta?» y «las cargas nuevas deben llevar su
+    año en que se van a conectar». El corto plazo va del año 1 al periodo, cada año con su factor (de la proyección o la
+    tasa) y cada carga nueva con la fracción que ya entró: 0 antes de su año de ingreso, la acumulada si es fraccionada."""
+    factores = {1: 1.03, 2: 1.06, 3: 1.10, 4: 1.13}
+    ingreso = [{'nombre': 'CARGA_A', 'perfil': [[3, 1.0]]}, {'nombre': 'CARGA_B', 'perfil': [[1, 0.5], [3, 1.0]]},
+               {'nombre': 'CARGA_C', 'perfil': [[0, 1.0]]}]
+    plan = eo.plan_anual_de_corto_plazo('F1', factores, P, ingreso)
+    assert plan['anual'] and plan['anios'] == [1, 2, 3, 4] and plan['periodo'] == 4
+    assert [plan['factores'][str(k)]['F1'] for k in plan['anios']] == [1.03, 1.06, 1.10, 1.13]
+    assert [plan['nuevas'][str(k)]['CARGA_A'] for k in plan['anios']] == [0.0, 0.0, 1.0, 1.0]
+    assert [plan['nuevas'][str(k)]['CARGA_B'] for k in plan['anios']] == [0.5, 0.5, 1.0, 1.0]
+    assert [plan['nuevas'][str(k)]['CARGA_C'] for k in plan['anios']] == [1.0] * 4
+
+
+def test_042_rf133_los_factores_anuales_salen_de_la_proyeccion_aceptada():
+    """042:RF-133, 031:RF-11 — la demanda proyectada de cada año frente a la del año del análisis; sin un año del periodo,
+    nada (se sigue con la tasa y se dice)."""
+    from convertersmartgrid.adaptadores.proyeccion_anual import factores_anuales_de_la_proyeccion
+
+    datos = {'filas': [{'alimentador': 'F1', 'anio': 2026 + k, 'p_kw': 1000.0 * (1.0 + 0.05 * k)} for k in range(6)]
+             + [{'alimentador': 'F2', 'anio': 2026, 'p_kw': 500.0}]}
+    f = factores_anuales_de_la_proyeccion(datos, 'F1', 4)
+    assert f == {1: 1.05, 2: 1.10, 3: 1.15, 4: 1.20}
+    assert factores_anuales_de_la_proyeccion(datos, 'F2', 4) is None
+    assert factores_anuales_de_la_proyeccion(datos, 'F9', 4) is None

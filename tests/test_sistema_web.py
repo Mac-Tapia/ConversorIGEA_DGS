@@ -906,3 +906,84 @@ def test_018_rf18_sistema_de_un_proyecto_convertido_en_otro_espacio(monkeypatch)
     assert services.sistema_del_proyecto(ws, 'P_LL202') is None, 'sin «todos», solo los de tipo sistema'
     assert services.sistema_del_proyecto(ws, 'P_OTRO', todos=True) is None, 'sin vínculo no se inventa'
     assert services.sistema_del_proyecto(ws, 'P_LL203', todos=True)['alimentadores'] == ['LL203']
+
+
+def test_086_rf126_el_sistema_con_la_maxima_propia_de_cada_alimentador(herramienta):
+    """086:RF-126 — con ``maxima='propia'`` la búsqueda va sin barra, sin instante común de 60 kV y sin coincidente, como
+    la pide la web, y cada alimentador queda con su propia máxima; sin la opción, el sistema sigue con su instante común
+    (028:RF-31). El usuario la pidió para el sistema Ica el 2026-12-01."""
+    pedidos = []
+
+    class Web(WebFalsa):
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/cabecera/buscar':
+                pedidos.append(kw['json'])
+            return super().post(ruta, **kw)
+
+    for maxima in ('comun', 'propia'):
+        assert herramienta.correr(Web(informes=[VALIDO]), 'Pisco', demanda_dir=Path('libros'), periodo='2026-07',
+                                  reconvertir=False, transformadores=False, tension_pu=None, bancos=True,
+                                  libros=LIBROS, maxima=maxima) == 0
+    comun, propia = pedidos
+    assert (comun['por_barra'], comun['sistema_60kv'], comun['coincidente']) == (True, True, False)
+    assert (propia['por_barra'], propia['sistema_60kv'], propia['coincidente']) == (False, False, False)
+
+
+def test_022_rf96_la_red_insuficiente_se_reconstruye_sola_una_vez(herramienta):
+    """022:RF-96 — el plan dice que la red de un alimentador no puede dar su medida: la cadena lo reconstruye por medida
+    sin que se pida (RF-57 a RF-59), una sola vez, y calibra de nuevo el sistema. En Chincha (2026-12-01) TM106 medía
+    3 420 kW con 11 kW de red y el operador tenía que pedirlo con --reconstruir."""
+    pedidos = []
+
+    class Web(WebFalsa):
+        def post(self, ruta, **kw):
+            if ruta == '/convert/sistema':
+                pedidos.append(kw['json'])
+            r = super().post(ruta, **kw)
+            if ruta == '/demanda/ajuste/plan':
+                r['red_insuficiente'] = [{'alimentador': 'PI192', 'medido_kw': 1000.0, 'capacidad_kw': 11.0,
+                                          'donantes': ['PI191']},
+                                         # sin donante de su SET, es su medidor: no se reconstruye
+                                         {'alimentador': 'PI191', 'medido_kw': 30000.0, 'capacidad_kw': 9000.0,
+                                          'donantes': []}]
+            return r
+
+    web = Web(informes=[VALIDO])
+    assert _correr(herramienta, web) == 0
+    reconstrucciones = [p for p in pedidos if p.get('reconstruir')]
+    assert len(reconstrucciones) == 1, pedidos
+    assert reconstrucciones[0]['reconstruir'] == {'PI192': 1000.0}
+    rutas = [r for _m, r in web.llamadas]
+    assert rutas.count('/demanda/ajuste/t/aplicar') == 1, 'calibra una vez, tras reconstruir'
+
+
+def test_086_rf142_la_conversion_fallida_dice_su_causa(herramienta, capsys):
+    """086:RF-142 — aceptación del 2026-11-27: los tres intentos del caso VNR-GIS por alimentador dijeron «ERROR: None»;
+    la causa (la completitud) estaba en el manifiesto y la web no la devolvía."""
+    causa = getattr(herramienta, 'causa_de_la_conversion', None)
+    assert causa is not None, 'falta 086:RF-142: la orden no sabe decir por qué no se convirtió'
+
+    class Web:
+        def post(self, ruta, **kw):
+            return {'id': ruta}
+
+        def esperar(self, trabajo):
+            return {'status': 'done', 'result': {
+                'status': None, 'summary': {'status': 'completed', 'ok': 0, 'failed': 1, 'skipped': 0},
+                'errores': {'F1': 'completitud: cargas: entrada 89 ≠ ElmLod 74'}}}
+
+    assert herramienta._convertir_e_importar(Web(), red=['F1'], zonal=None, set_electrica=None, grupo='F1') == ('F1', None)
+    salida = capsys.readouterr().out
+    assert 'ERROR: F1: completitud: cargas: entrada 89' in salida and 'None' not in salida
+    assert causa({'status': 'failed', 'error': 'sin red'}) == 'sin red'
+    assert 'sin decir la causa' in causa({'status': 'done', 'result': {'status': 'failed'}})
+
+
+def test_086_rf142_la_web_devuelve_la_causa_de_cada_alimentador():
+    """086:RF-142 — el resultado del trabajo de conversión lleva la causa de cada alimentador que no se convirtió."""
+    import inspect
+
+    from convertersmartgrid.presentacion.web import services
+
+    fuente = inspect.getsource(services.convert)
+    assert "'errores': errores" in fuente and "i.get('status') != 'ok'" in fuente

@@ -299,16 +299,20 @@ def test_006_rf46_si_las_fijas_superan_el_objetivo_quedan_fijas_y_es_imposible(g
 
 
 def test_006_rf46_sin_escaladas_con_kva_no_se_calibra(guion):
-    """006:RF-46 — todas las SED del alimentador con clientes: no calibrable con su causa y sin tocar las cargas."""
+    """006:RF-46, 039:RF-38 — todas las SED del alimentador con clientes: se calcula con sus fijas a escala 1 y sin
+    escaladas; con 30 kW de fijas frente a 300 kW de cabecera no vale y lo dice como diferencia entre los medidores, sin
+    el aviso de un factor de escaladas que no existe. Las fijas no cambian."""
     app = _app(n=2)
     clientes = [{'codigo': str(i), 'sed': f'F1_S{i}', 'pot': 10.0 * i, 'ea': 1.0, 'eri': 0.25} for i in (1, 2)]
-    antes = {s: (_carga(app, s).plini, _carga(app, s).scale0) for s in ('F1_S1', 'F1_S2')}
 
     informe, rc = guion.ejecutar(app, _plan(kw=300.0, kvar=90.0, clientes=clientes))
 
-    assert rc == 2 and informe['no_calibrable']['estado'] == 'NO_CALIBRABLE', informe
-    assert 'no se puede repartir' in informe['error']
-    assert {s: (_carga(app, s).plini, _carga(app, s).scale0) for s in antes} == antes
+    assert rc == 2 and informe['status'] == 'VIOLACION_FISICA' and not informe.get('cuadrado'), informe
+    assert 'diferencia entre los medidores' in informe['motivo'], informe['motivo']
+    assert not any('0 de 0 SED escaladas' in a for a in informe['avisos'])
+    assert {s: _carga(app, s).scale0 for s in ('F1_S1', 'F1_S2')} == {'F1_S1': 1.0, 'F1_S2': 1.0}
+    assert {s: _carga(app, s).plini for s in ('F1_S1', 'F1_S2')} == {'F1_S1': pytest.approx(0.01),
+                                                                      'F1_S2': pytest.approx(0.02)}
 
 
 def test_015_rf71_la_validacion_cuenta_las_escaladas_bajo_1_kw_y_avisa(guion):
@@ -2733,3 +2737,15 @@ def test_101_rf19_detecta_los_agrandados_por_una_calibracion_anterior(guion, mon
     agrandar['n'] = 2
     assert guion.agrandados_por_una_calibracion_anterior(app, {}) is None, 'pocas SED agrandadas son legítimas'
 
+
+def test_015_rf76_la_escalada_sin_servicio_queda_fuera_del_reparto_aunque_la_fuente_tenga_kva(guion):
+    """015:RF-76 — aceptación del 2026-11-26: una SED sin tensión por un seccionador abierto entraba al reparto. La
+    preparación la marca «sin servicio» antes de repartir, y el kVA de la fuente (095:RF-4) no la devuelve al reparto."""
+    import inspect
+
+    fuente = inspect.getsource(guion._preparar_alimentador)
+    antes = fuente.index('escaladas_sin_servicio(app, cargas, fijas)') < fuente.index('reparto_inicial(')
+    assert antes, 'la SED sin servicio tiene que marcarse antes de repartir'
+    kva = guion.kva_para_reparto({'SE1': None, 'SE2': 100.0}, {'SE1': 'sin servicio', 'SE2': 'pf'},
+                                 {'SE1': 160.0, 'SE2': 250.0})
+    assert kva == {'SE1': None, 'SE2': 250.0}

@@ -344,7 +344,13 @@ def test_reactiva_del_registro_de_la_pot_del_cliente(tmp_path):
     k = (pico + 3) % 24
     en_t, _ = dm.registros_de_maxima(tmp_path / 'c.xlsx', {'700': 400.0},
                                     instante=_dt(2026, 7, 1, k // 4, 15 * (k % 4)))
-    assert en_t['700'][1] == pytest.approx(4.0) and en_t['700'][2] == pytest.approx((10.0 + k) * 4)
+    # 039:RF-37: la media de la hora que termina en el instante, la misma ventana que la máxima de la cabecera; sin la
+    # hora completa en la hoja (los tres primeros registros del día), el registro del instante.
+    ventana = [j for j in range(k - 3, k + 1) if j >= 0]
+    ea_v = [100.0 if j == pico else 10.0 + j for j in ventana]
+    eri_v = [7.5 if j == pico else 1.0 for j in ventana]
+    assert en_t['700'][1] == pytest.approx(4 * sum(eri_v) / len(eri_v) if len(ventana) == 4 else 4.0)
+    assert en_t['700'][2] == pytest.approx(4 * sum(ea_v) / len(ea_v) if len(ventana) == 4 else (10.0 + k) * 4)
     # 004:RF-67, «sin ese registro, RF-66»: un instante que la hoja no trae da el ERI del
     # registro de su POT, con su fecha, y no el ERI/EA del mes.
     fuera, avisos_f = dm.registros_de_maxima(tmp_path / 'c.xlsx', {'700': 400.0},
@@ -353,7 +359,7 @@ def test_reactiva_del_registro_de_la_pot_del_cliente(tmp_path):
     assert any('su kVAR con el ERI del registro de su POT' in a for a in avisos_f)
     f_t = fijas_de([{'sed': 'S1', 'pot': 400.0, 'codigo': '700', 'q_registro_kvar': en_t['700'][1],
                      'p_registro_kw': en_t['700'][2]}], Objetivo(kw=1.0, kvar=0.0, medidor='M'))
-    assert f_t['S1'].kw == pytest.approx((10.0 + k) * 4), 'el kW del instante, no la POT del mes'
+    assert f_t['S1'].kw == pytest.approx(en_t['700'][2]), 'el kW del instante, no la POT del mes'
     assert '800' not in reg and not avisos, 'sin hoja, nada que decir: sigue con su ERI/EA'
     objetivo = Objetivo(kw=1000.0, kvar=100.0, medidor='M', alimentador='A', fecha='2026-07-01')
     clientes = [{'sed': 'S1', 'pot': 400.0, 'ea': 900.0, 'eri': 900.0, 'codigo': '700',
@@ -1427,7 +1433,7 @@ def test_lt_de_cualquier_empresa_por_su_sufijo_y_su_set(tmp_path):
         ('L-1', 'S', 'LTSETXY'), ('L-1', 'L', 'LTSETXY'), ('L-2', 'L', 'LTSETXY'), ('L-3', 'S', 'LTSET 8')]
     sets = {'SET 9': SetElectrica('SET 9', '', 'Z', ('XY',), ('CLI',)), 'SET 8': SetElectrica('SET 8', '', 'Z', ('AB',))}
     alim = {'XY101': AlimentadorEstructura('XY101', 'SET 9', ''), 'AB101': AlimentadorEstructura('AB101', 'SET 8', '')}
-    e = Estructura(['Z'], sets, alim, {}, set(), {})
+    e = Estructura(['Z'], sets, alim, {}, {})
     alta = dm.BarraMedida('SET 8 60 kV', 'SET 8', 60.0, medidores=['B-AB6'], alta=True)
     balances, avisos = dm.balances_de_linea(e, lineas, [alta], ['XY101', 'AB101'])
     assert avisos == [] and len(balances) == 1
@@ -1442,7 +1448,7 @@ def test_dos_set_sin_salidas_no_se_pueden_repartir():
 
     sets = {'SET 1': SetElectrica('SET 1', '', 'Z', ('AA',)), 'SET 2': SetElectrica('SET 2', '', 'Z', ('BB',))}
     alim = {'AA1': AlimentadorEstructura('AA1', 'SET 1', ''), 'BB1': AlimentadorEstructura('BB1', 'SET 2', '')}
-    e = Estructura(['Z'], sets, alim, {}, set(), {})
+    e = Estructura(['Z'], sets, alim, {}, {})
     lineas = [dm.MedidorLinea('L-1', 60.0, 'LTSET 1', 'L'), dm.MedidorLinea('L-2', 60.0, 'LTSET 2', 'L')]
     balances, avisos = dm.balances_de_linea(e, lineas, [], ['AA1', 'BB1'])
     assert balances == [] and 'no fijan el instante' in avisos[0]

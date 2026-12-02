@@ -42,6 +42,7 @@ quitaba más de la mitad de la demanda sin motivo.
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -464,23 +465,48 @@ def _p_carga(net) -> float:
 
 # ------------------------------------------------------------------- resultados de un flujo
 
+@contextmanager
+def sin_avisos_numericos():
+    """057:RF-7: un flujo que diverge sin los avisos numéricos de pandapower, numpy y scipy (matriz singular, divisiones
+    inválidas, desbordamientos): quien llama da el veredicto con ``net.converged``, sus tensiones o la excepción.
+
+    El 2026-12-01, el primer flujo de un alimentador real con una SED a 11 veces su potencia dejó 174 avisos en el
+    registro de la web, aunque ya se contaba como «no converge» y se corregía.
+    """
+    import warnings
+
+    import numpy as np
+    from scipy.sparse.linalg import MatrixRankWarning
+
+    with warnings.catch_warnings(), np.errstate(all='ignore'):
+        warnings.simplefilter('ignore', RuntimeWarning)
+        warnings.simplefilter('ignore', MatrixRankWarning)
+        yield
+
+
 def ejecutar(pp, net) -> None:
     """El flujo de :func:`validar`: desequilibrado (``runpp_3ph``) si la red trae fases, equilibrado si no.
 
     Público para que quien calcule sobre la red de :func:`red_pandapower` (el dimensionamiento del VAD, spec 108)
     use el mismo flujo, sin repetir las llamadas a pandapower. Las excepciones de pandapower suben.
-    """
-    if 'fases_de_barra' in net:
-        from pandapower.pf.runpp_3ph import runpp_3ph
 
-        runpp_3ph(net, init='auto', max_iteration=50, numba=False)
-    else:
-        # numba=False: sin numba instalado, runpp imprime en cada llamada un aviso de
-        # cuatro líneas; en un lote de 96 alimentadores eran 96 avisos que tapaban el
-        # Registro. Sin numba, los 96 alimentadores de la entrega de 03/08 se calcularon
-        # en 31 s, que es aceptable para una validación previa.
-        pp.runpp(net, algorithm='nr', init='auto', max_iteration=30,
-                 calculate_voltage_angles=False, numba=False)
+    057:RF-7: la divergencia numérica es el resultado del flujo, no una avería. El 2026-12-01, el primer flujo de un
+    alimentador real con una SED a 11 veces su potencia dejó 174 avisos (matriz singular, divisiones inválidas) en el
+    registro de la web, aunque quien llama ya lo contaba como «no converge» (``net.converged`` y las tensiones sin valor,
+    082:RF-9) y lo corregía. Esos avisos no se escriben: el veredicto lo da quien llama, con su hallazgo.
+    """
+    with sin_avisos_numericos():
+        if 'fases_de_barra' in net:
+            from pandapower.pf.runpp_3ph import runpp_3ph
+
+            runpp_3ph(net, init='auto', max_iteration=50, numba=False)
+        else:
+            # numba=False: sin numba instalado, runpp imprime en cada llamada un aviso de
+            # cuatro líneas; en un lote de 96 alimentadores eran 96 avisos que tapaban el
+            # Registro. Sin numba, los 96 alimentadores de la entrega de 03/08 se calcularon
+            # en 31 s, que es aceptable para una validación previa.
+            pp.runpp(net, algorithm='nr', init='auto', max_iteration=30,
+                     calculate_voltage_angles=False, numba=False)
 
 
 def _tensiones(net):

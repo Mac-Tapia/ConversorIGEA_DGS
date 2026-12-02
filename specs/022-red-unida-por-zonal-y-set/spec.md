@@ -1,6 +1,6 @@
 # Spec 022 — Red unida por zonal y SET
 
-Estado: cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-18) · Fecha: 2026-10-17
+Estado: implementada (2026-12-01: RF-94 a RF-96 en código; falta T23 en DIgSILENT) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -361,6 +361,41 @@ por zonal los dejaba fuera)
   la hoja a la medida y la orienta él (vertical la SET 92, la 53 y la 56, más altas que
   anchas); los vectores de los conectores traen −1 en los puntos sin usar, que no son del
   dibujo. No hace falta orientar las hojas al importar.
+
+Todos los sistemas por SET (usuario, 2026-12-01: «debe ser todos los sistemas como sistema
+Nasca, sí o sí separado o dividido por su SET y cada SET en su Grid individual en DIgSILENT,
+como se hizo en Nasca». Ese día el DGS del sistema Pisco salía con una sola red, «Pisco»,
+porque solo el perfil de Empresa A marcaba Nasca como dividido; cualquier otro sistema, de
+cualquier empresa o fuente, quedaba en una red por zonal)
+
+- RF-94: EL SISTEMA pondrá siempre una red (`ElmNet`) por cada SET con alimentadores en la
+  entrega, en todos los zonales y sistemas eléctricos, de cualquier empresa y de cualquier
+  fuente (TXT, MDB o VNR-GIS, con la estructura del perfil o la deducida de la fuente), con
+  su diagrama (RF-65), su nombre de zonal y SET (RF-66) y los enlaces entre SET como en
+  RF-68. No dependerá de ninguna marca del perfil.
+- Aclaración de RF-64, RF-67 y RF-70 (2026-12-01): sustituidos por RF-94. La marca
+  `dividir_por_set` de un perfil ya no cambia nada; una red por zonal no se genera nunca.
+
+Sobrecarga real frente a dato roto (2026-12-01, sistema Ica: SL146 medía 2 087 kW, una punta de la tarde que se repite
+en julio (mediana de los máximos diarios 1 886 kW), y su red daba 1 838 kW con sus SED a su placa; RF-55 lo dejaba sin
+calibrar con un factor de 1,14, cuando la misma conversión mostraba SED reales al 480 %)
+
+- RF-95: EL SISTEMA aplicará RF-55 solo cuando la demanda medida pase de las fijas más 1,5 veces la potencia instalada
+  de las escaladas por el FP, la carga cíclica normal de un transformador de distribución (IEC 60076-7); entre su placa
+  y ese límite calibrará el alimentador y dirá el factor con que sus escaladas pasan de su placa.
+
+La red de un alimentador en otro, sin que nadie la pida (usuario, 2026-12-01: «sí, corrige lo de TM104 y TM106 en el
+conversor». En la entrega TXT, TM106 tiene 4 tramos y una SED, y mide 3 420 kW; TM104 tiene 538 tramos y 101 SED, y dos de
+sus clientes miden el 476 % y el 6 066 % de su cabecera: el GIS no recoge que TM106 alimenta parte de lo que pone en
+TM104. Es el caso de TM196 y TM194 (RF-57 a RF-59), que el operador tenía que pedir con --reconstruir)
+
+- RF-96: CUANDO la calibración de un sistema eléctrico halle un alimentador cuya medida pase de lo que su red puede dar
+  (RF-55 con RF-95) Y un alimentador de su misma SET tenga un cliente fijo cuya energía pase de la de su cabecera (el
+  donante), EL SISTEMA lo reconstruirá por medida con la red vecina (RF-57 a RF-59) sin que se pida, una vez por
+  alimentador, lo dirá y calibrará de nuevo el sistema; si no hay red vecina a menos de 100 m, seguirá RF-60. Sin
+  donante, no tocará su red y dirá que revise su medidor. Nasca, 2026-12-01: sin esa segunda condición se reconstruyeron
+  LL101, LL202, LL203 y LL204 porque sus medidores daban de 5 a 30 MW (LL203, una mediana de 24,5 MW en todo julio y
+  2 300 registros desbordados), y la corrida se canceló antes de importar.
 
 Informe
 

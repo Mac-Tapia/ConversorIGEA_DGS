@@ -606,3 +606,29 @@ def test_021_rf86_la_completitud_descuenta_la_carga_del_trafomix_con_sed_debajo(
     assert r['fallos'] == [], r['fallos']
     sin = auditar_completitud(ds, ['N'], m, tablas, [{'trafomix': {'cargas_nulas_quitadas': 0}}])
     assert any('cargas' in f for f in sin['fallos']), 'sin el informe sigue siendo una pérdida'
+
+
+def test_021_rf86_las_reglas_pasan_a_la_completitud_la_carga_del_trafomix_quitada():
+    """021:RF-86 — aceptación del 2026-11-27: la completitud seguía contando como entrada las cargas de relleno de las SED
+    de medición con su SED debajo. Integración: lo que quita ``excluir_trafomix`` dentro de ``aplicar_reglas`` llega a
+    ``auditar_completitud`` en número y en kW, y la auditoría no ve pérdida."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion.reglas import Reglas, aplicar_reglas, auditar_completitud
+
+    m = _modelo()
+    m.seds.append(Sed('M50099', 'M50099', 'B', 15.0, 'L2', 'DM', ('L2', 'DM')))
+    m.loads.append(replace(m.loads[0], section_id='L2', device_number='DM', node_id='B', p_mw=0.01, q_mvar=0.0,
+                           sed_code='M50099'))
+    informe = aplicar_reglas(m, Reglas(patron_sed_medicion=_patron_ed(), corregir_con_oraculo=False))
+    t = informe['trafomix']
+    assert t['medidas_aguas_abajo'] == ['M50099'] and t['kw_medidas_aguas_abajo'] == 10.0
+    restante = sum(ld.p_mw for ld in m.loads) * 1000.0
+    fila = {'ValueType': '2', 'Value1': '10', 'Value2': '100'}
+    ds = SimpleNamespace(feeders={'N': set()}, customer_loads_by_feeder={'N': [('M50099', fila)] + [
+        (ld.sed_code, {'ValueType': '2', 'Value1': str(ld.p_mw * 1000.0), 'Value2': '100'}) for ld in m.loads]},
+        load_placements={**{'M50099': 1}, **{ld.sed_code: 1 for ld in m.loads}}, switching_by_feeder={'N': []})
+    tablas = {'ElmLod': {'rows_dict': [{'plini': str(ld.p_mw), 'qlini': '0'} for ld in m.loads]}}
+    r = auditar_completitud(ds, ['N'], SimpleNamespace(lines=[], devices=[], combined=None), tablas, [informe])
+    assert not [f for f in r['fallos'] if 'cargas' in f or 'kW' in f], (r['fallos'], restante)

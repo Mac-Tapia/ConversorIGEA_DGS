@@ -424,8 +424,9 @@ def test_banco_en_la_barra_existente_de_la_troncal():
 
 @pytest.mark.parametrize('encima', [True, False])
 def test_umbral_de_carga_nueva_lleva_a_set_nueva(monkeypatch, encima):
-    """063:RF-34 — NA293 + NA295 (2026-11-01): con cargas nuevas que suman más que el umbral del
-    perfil (10 MW en una distribuidora real) la solución es una SET nueva directa; por debajo, la escalera."""
+    """063:RF-34, 042:RF-131 — por encima del umbral del perfil (10 MW en una distribuidora real) ya no se va directo a
+    la SET nueva: primero la escalera, también por debajo (usuario, 2026-12-01: «la propuesta de nueva SET está
+    proponiendo por proponer»); la SET nueva solo recibe lo que la escalera no deja en norma."""
     from convertersmartgrid.presentacion.web import services
 
     rng = random.Random(SEMILLA + 7 + int(encima))
@@ -456,10 +457,9 @@ def test_umbral_de_carga_nueva_lleva_a_set_nueva(monkeypatch, encima):
         services.con_proyecto_optimizar(None, Ctx(), 'P', ['AL1'])
     except Exception:  # noqa: BLE001 - lo que sigue a la SET nueva no interesa aquí
         pass
-    if encima:
-        assert vistos.get('a_set') == n and 'escalera' not in vistos, SEMILLA
-    else:
-        assert 'escalera' in vistos, SEMILLA
+    assert 'escalera' in vistos, SEMILLA
+    assert not vistos.get('a_set'), 'la escalera no dejó ninguna para la SET nueva'
+
 
 
 @pytest.mark.parametrize('k', range(4))
@@ -750,3 +750,49 @@ def test_042_rf115_el_camino_de_la_carga_nueva_acaba_en_la_red_existente():
     c = services._carga_para_escalera('NODE_SEN0001', existen, {'caminos': {'NODE_SEN0001': partido}})
     assert [t['nombre'] for t in c['camino']] == ['SEC_A', 'SEC_B(1)'], 'la mitad de un tramo partido se queda (CA191)'
 
+
+@pytest.mark.parametrize('cumple', [True, False])
+def test_042_rf130_rf131_primero_el_alimentador_nuevo_y_la_set_nueva_solo_si_no_basta(monkeypatch, cumple):
+    """042:RF-130, 042:RF-131 — la zona que la escalera no deja en norma, aunque pase del umbral del perfil, prueba primero
+    un alimentador nuevo desde su SET, medido en DIgSILENT; si deja sus alimentadores en norma no hay SET nueva, y si
+    no, se retira y va a la SET nueva (usuario, 2026-12-01: la SET nueva no se propone por proponer)."""
+    from convertersmartgrid.presentacion.web import services
+
+    umbral = 10_000.0
+    zona = [{'sed': f'C{i}', 'alimentador': 'AL1', 'kw': 4_000.0, 'kvar': 0.0, 'barra': f'N{i}', 'variacion': f'Carga_{i}',
+             'lat': -13.0, 'lon': -76.0} for i in range(3)]
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: [])
+    monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil',
+                        lambda: {'planificacion': {'set_nueva_desde_kw': umbral, 'radio_zona_set_km': 10}})
+    monkeypatch.setattr(services, 'escalera_por_alimentador', lambda *a, **k: {'caben': 0, 'a_set_nueva': list(zona)})
+    llamadas, retiradas = [], []
+
+    class Ws:
+        root = None
+
+    ws = Ws()
+    ws.obras_aplicadas = []                               # una lista propia de cada caso
+
+    def set_nueva(_ws, ctx, project, feeders, a_set_nueva, **k):
+        llamadas.append(k.get('expreso'))
+        if k.get('expreso'):
+            ws.obras_aplicadas.append({'project': 'P', 'variacion': 'Expreso_AL1'})
+            return {'avisos': [], 'obras': [{'clase': 'expreso'}]}
+        return {'avisos': []}
+    monkeypatch.setattr(services, 'set_nueva_proponer', set_nueva)
+    monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (
+        0, {'anios': {'0': {'cumple': cumple, 'motivos': [] if cumple else ['B9 a 0,91 p.u.']}}}, None))
+    monkeypatch.setattr(services, 'retirar_obras', lambda _ws, _ctx, _p, _f, variaciones: retiradas.extend(variaciones))
+    monkeypatch.setattr(services, 'carpeta_de', lambda *a: 'F')
+    monkeypatch.setattr(services, 'native_action_context', lambda *a, **k: {})
+    monkeypatch.setattr(services, '_registrar_corrida', lambda *a, **k: None)
+
+    class Ctx:
+        def log(self, *_a, **_k):
+            pass
+    r = services.con_proyecto_optimizar(ws, Ctx(), 'P', ['AL1'], escalera_primero=True)
+    assert llamadas and llamadas[0] is True, 'primero el alimentador nuevo'
+    if cumple:
+        assert llamadas == [True] and not retiradas and r['set_nueva']['solucion'] == 'expreso'
+    else:
+        assert llamadas == [True, False] and retiradas == ['Expreso_AL1'] and r['set_nueva']['solucion'] == 'set_nueva'
