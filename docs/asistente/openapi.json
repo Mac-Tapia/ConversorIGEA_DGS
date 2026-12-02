@@ -455,6 +455,11 @@
             "title": "Project",
             "type": "string"
           },
+          "recalibrar_todo": {
+            "default": false,
+            "title": "Recalibrar Todo",
+            "type": "boolean"
+          },
           "tension_fuente_pu": {
             "anyOf": [
               {

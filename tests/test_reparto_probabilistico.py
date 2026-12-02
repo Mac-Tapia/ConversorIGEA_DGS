@@ -84,7 +84,7 @@ def test_montecarlo_da_percentiles_por_potencia_y_el_p50():
         carga = {s: 100.0 * m.a * p / rep.kva[s] * 2.2 for s, (p, _q) in m.base.items()}
         return m, {'carga': carga, 'fuera_de_banda': max(carga.values()) > 150.0}
 
-    resumen, p50 = montecarlo(rep, prob, cuadrar_muestra)
+    resumen, p50 = montecarlo(rep, prob, cuadrar_muestra, converger=False)
     assert resumen['muestras'] == resumen['validas'] == 60 and resumen['semilla'] == 21
     assert [x['sed'] for x in resumen['sed']] == [f'ES{i}' for i in range(8, 0, -1)]
     for x in resumen['sed']:
@@ -93,7 +93,7 @@ def test_montecarlo_da_percentiles_por_potencia_y_el_p50():
     assert 0.0 <= resumen['prob_tension_fuera'] <= 1.0
     for x in resumen['sed']:
         assert p50.demandas[x['sed']].kw == pytest.approx(x['kw_p50'])
-    otra, _ = montecarlo(rep, prob, cuadrar_muestra)
+    otra, _ = montecarlo(rep, prob, cuadrar_muestra, converger=False)
     assert otra == resumen
 
 
@@ -209,3 +209,33 @@ def test_con_pendiente_cero_cada_escalada_espera_la_misma_utilizacion_de_su_kva(
             util[s] += p / rep.kva[s] / n
     media = sum(util.values()) / len(util)
     assert all(abs(u / media - 1) < 0.08 for u in util.values()), util
+
+
+def test_041_rf10_los_repartos_paran_solos_cuando_el_p50_ya_no_cambia():
+    """041:RF-10 — Ica (2026-12-01): 200 repartos por alimentador, unos 2,4 min cada uno, una hora de un sistema cuyo
+    cuadre tardaba 12 s. Cuando el P50 de cada SED deja de moverse se para, se dice con cuántas muestras, y con la misma
+    semilla para en la misma; si el P50 sigue moviéndose, se hacen las N."""
+    import inspect
+
+    assert 'converger' in inspect.signature(montecarlo).parameters, 'falta 041:RF-10: no hay parada automática'
+    rep = _reparto()
+    prob = Probabilistico(dispersion=0.4, pendiente=0.2, n=200, semilla=21)
+
+    def cuadrar_muestra(m):
+        return m, {}
+
+    resumen, p50 = montecarlo(rep, prob, cuadrar_muestra)
+    hechas = resumen.get('muestras_hechas')
+    assert hechas is not None and hechas < 200 and resumen['muestras'] == hechas, resumen.get('muestras')
+    assert 'dejó de moverse' in resumen['convergencia']
+    otra, _ = montecarlo(rep, prob, cuadrar_muestra)
+    assert otra == resumen, 'la misma semilla para en la misma muestra'
+    contadas = []
+
+    def que_no_para(m):
+        contadas.append(1)
+        k = 1.0 + 0.02 * len(contadas)                                      # el P50 sigue subiendo
+        return m.con_factores(m.a * k, m.b * k), {}
+
+    resumen, _ = montecarlo(rep, prob, que_no_para)
+    assert resumen['muestras'] == 200 and 'convergencia' not in resumen

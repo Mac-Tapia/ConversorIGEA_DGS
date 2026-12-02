@@ -198,3 +198,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       por aserción en la base, y en la T23 el sistema Chincha con TM106 reconstruido y calibrado.
       Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log; solo con un donante de su misma SET (Nasca, ese
       día: sin esa condición se reconstruían LL101 a LL204 por sus medidores; se canceló antes de importar).
+- [x] T26. El alimentador sin medidor de cabecera no entra en la conversión del sistema. (RF-97)
+      Hecho cuando: `pytest -q tests/test_dgs_por_set.py tests/test_sistema_web.py -k rf97` en verde con su rojo por
+      aserción en la base.
+      Cerrada el 2026-12-01: rojo por aserción y verde.

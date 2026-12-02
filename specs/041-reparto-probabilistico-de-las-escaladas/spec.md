@@ -57,6 +57,12 @@ cruzadas»; «es 3.1 demanda en bloque»)
   ENTONCES EL SISTEMA la calibrará fija a escala 1 con esa medida, como las de la tabla cruzada,
   y no entrará al reparto probabilístico; sin escaladas sin medida, no hay sorteo. Una demanda
   cambiada a mano en DIgSILENT sigue mandando (014:RF-10).
+- RF-10: (usuario, 2026-12-01: «implementa la parada automática»; «en nada se debe hacer doble trabajo») EL SISTEMA
+  parará los repartos de un alimentador antes de N en cuanto el P50 del reparto deje de moverse: desde 20 muestras,
+  cada 10 compara el P50 con el de 10 antes y, si su cambio medio ponderado por los kW de cada SED es menor del 2 % en dos
+  comprobaciones seguidas, para y lo dice con cuántas muestras. Con la misma semilla para siempre en la misma muestra.
+  En Ica (2026-12-01) los 200 repartos de cada uno de 28 alimentadores tardaban unos 2,4 minutos cada uno, una hora,
+  cuando el cuadre del sistema entero tardaba 12 s.
 
 Decisiones (aprobadas por el usuario el 2026-10-31, «haz las correcciones e implementación
 correcta según ya manifestado»): N = 200 por defecto (`calibracion.reparto_probabilistico.n` lo

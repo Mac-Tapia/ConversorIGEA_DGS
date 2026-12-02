@@ -776,6 +776,11 @@ CAUSA_FM = 'FM_CAMBIADO'
 CAUSA_REGISTROS = 'REGISTROS_AISLADOS'
 CAUSA_OTRO_ALIMENTADOR = 'OTRO_ALIMENTADOR'
 CAUSA_DEDICADO = 'ALIMENTADOR_DEDICADO'
+#: 039:RF-42: el medidor de cabecera mide al cliente: la tabla de equivalencias lo asocia mal.
+CAUSA_EQUIVALENCIA_DUDOSA = 'EQUIVALENCIA_DUDOSA'
+#: 039:RF-42: un cliente dedicado que pasa su cabecera, más allá de la tolerancia de medida (039:RF-33), en esta
+#: fracción de los registros o más: no son registros sueltos (maniobras, 039:RF-34) sino la misma medida.
+FRACCION_REGISTROS_EQUIVALENCIA = 0.05
 CAUSA_HIPOTESIS = 'HIPOTESIS'
 #: 039:RF-24 (b): el filtro de Hampel (Hampel, 1974; Pearson, 2002): mediana de ``HAMPEL_VENTANA`` registros a cada lado
 #: y atípico si se aparta más de ``HAMPEL_UMBRAL`` veces 1,4826 × la desviación absoluta mediana. Es la versión local del
@@ -888,6 +893,19 @@ def diagnostico_fija_imposible(codigo: str, cliente: Iterable[tuple[Any, float, 
     e_cab = sum(cab[t] for t, kw, *_r in cliente if t in cab and kw is not None)
     fraccion_energia = e_cli / e_cab if e_cab else None
     if fraccion_energia is not None and FRACCION_DEDICADO[0] <= fraccion_energia <= FRACCION_DEDICADO[1]:
+        # 039:RF-42 (usuario, 2026-12-01): si además lo pasa en muchos registros, la cabecera no puede medir al cliente,
+        # a las demás SED y las pérdidas: el medidor de cabecera es el del cliente. En Chincha, Pisco e Ica, con el 96,5 %
+        # al 101 % de la energía, lo pasaban en 292 a 1 260 registros del mes.
+        comunes = sum(1 for t, kw, *_r in cliente if t in cab and kw is not None)
+        fraccion_registros = n / comunes if comunes else 0.0
+        if fraccion_registros >= FRACCION_REGISTROS_EQUIVALENCIA:
+            return {**base, 'causa': CAUSA_EQUIVALENCIA_DUDOSA, 'accion': 'revisar_equivalencia',
+                    'fraccion_energia': fraccion_energia, 'fraccion_registros': fraccion_registros,
+                    'texto': (f"{codigo}: mide el {fraccion_energia:.1%} de la energía de su cabecera y la pasa en "
+                              f"{regs}, el {fraccion_registros:.0%} del mes: su cabecera no mide además las otras SED "
+                              'ni las pérdidas, así que el medidor asociado mide a este cliente y no la salida del '
+                              'alimentador. No se calibra con esa medida: queda con la demanda del archivo. Revise la '
+                              'tabla de equivalencias de los medidores de cabecera.')}
         return {**base, 'causa': CAUSA_DEDICADO, 'accion': 'mantener_fija', 'fraccion_energia': fraccion_energia,
                 'texto': (f"{codigo}: es su alimentador (su energía es el {fraccion_energia:.1%} de la de su cabecera); "
                           f"pasa su cabecera en {regs} por la diferencia entre los dos medidores: su fija se queda con "
@@ -2090,6 +2108,34 @@ def resumen_probabilistico(rep: Reparto, muestras: list[dict[str, Any]],
 #: Muestras mínimas antes de cortar por tiempo, y tope por alimentador sin perfil (083:RF-25).
 MUESTRAS_MINIMAS = 20
 TOPE_MUESTRAS_S = 180.0
+#: 041:RF-10: cada cuántas muestras se mira si el P50 ya no cambia, cuánto puede moverse (relativo) y cuántas
+#: comprobaciones seguidas estables bastan para parar.
+PASO_CONVERGENCIA = 10
+#: El cambio medio del P50, ponderado por los kW de cada SED. Por SED no sirve: con la dispersión de los perfiles, la
+#: mediana de una sola SED se mueve un 2 o un 3 % cada 10 muestras aun con 100 hechas, y nunca pararía. El P50 se cuadra
+#: después a la cabecera con el 1 %; un 2 % medio entre SED está dentro de lo que ya supone repartir por kVA.
+TOLERANCIA_CONVERGENCIA = 0.02
+ESTABLES_PARA_PARAR = 2
+
+
+def _p50_por_sed(muestras: list[dict[str, Any]]) -> dict[str, float]:
+    kw: dict[str, list[float]] = {}
+    for m in muestras:
+        for s, v in (m.get('kw') or {}).items():
+            kw.setdefault(s, []).append(v)
+    return {s: percentil(v, 0.5) for s, v in kw.items() if v}
+
+
+def p50_estable(antes: Mapping[str, float], ahora: Mapping[str, float],
+                tolerancia: float = TOLERANCIA_CONVERGENCIA) -> bool:
+    """041:RF-10: el P50 del reparto se movió como mucho ``tolerancia`` entre dos comprobaciones, como cambio medio
+    ponderado por los kW de cada SED, y son las mismas SED."""
+    if not ahora or set(antes) != set(ahora):
+        return False
+    total = sum(abs(v) for v in antes.values())
+    if total <= 0:
+        return all(abs(ahora[s] - antes[s]) <= 1e-9 for s in ahora)
+    return sum(abs(ahora[s] - antes[s]) for s in ahora) <= tolerancia * total
 
 
 def montecarlo(rep: Reparto, prob: Probabilistico,
@@ -2097,11 +2143,15 @@ def montecarlo(rep: Reparto, prob: Probabilistico,
                *, cancelado: Callable[[], bool] = lambda: False,
                progreso: Callable[[int, int, str], None] = lambda n, maximo, texto: None,
                tope_s: float | None = None, reloj: Callable[[], float] | None = None,
-               ) -> tuple[dict[str, Any], Reparto]:
+               converger: bool = True) -> tuple[dict[str, Any], Reparto]:
     """Los N repartos posibles cuadrados a la cabecera, su resumen y el reparto P50 (041:RF-1 a RF-7).
 
     ``cuadrar_muestra(muestra)`` la cuadra en DIgSILENT y devuelve el reparto cuadrado (o
     ``None``) con lo que se leyó del flujo (``carga`` por SED, ``fuera_de_banda``).
+
+    041:RF-10 (usuario, 2026-12-01: «implementa la parada automática»): con ``converger``, para en cuanto el P50 de
+    cada SED deja de moverse; en Ica, los 200 repartos de cada uno de 28 alimentadores tardaban unos 2,4 min cada uno,
+    una hora de un sistema cuyo cuadre tardaba 12 s. Con la misma semilla para siempre en la misma muestra.
     """
     import random
     import time
@@ -2111,6 +2161,9 @@ def montecarlo(rep: Reparto, prob: Probabilistico,
     muestras: list[dict[str, Any]] = []
     inicio = reloj()
     cortado = None
+    convergio: int | None = None
+    p50_antes: dict[str, float] | None = None
+    estables = 0
     for i in range(prob.n):
         if cancelado():
             break
@@ -2122,6 +2175,14 @@ def montecarlo(rep: Reparto, prob: Probabilistico,
         kw = ({s: d.kw for s, d in cuadrada.demandas.items() if s in cuadrada.base}
               if cuadrada is not None else {})
         muestras.append({'kw': kw, **(leido or {})})
+        n = len(muestras)
+        if converger and n >= MUESTRAS_MINIMAS and n % PASO_CONVERGENCIA == 0 and n < prob.n:
+            ahora = _p50_por_sed(muestras)
+            estables = estables + 1 if p50_antes is not None and p50_estable(p50_antes, ahora) else 0
+            p50_antes = ahora
+            if estables >= ESTABLES_PARA_PARAR:
+                convergio = n                                                 # 041:RF-10
+                break
     kw_por_sed: dict[str, list[float]] = {}
     for m in muestras:
         for s, v in m['kw'].items():
@@ -2131,4 +2192,9 @@ def montecarlo(rep: Reparto, prob: Probabilistico,
         resumen['muestras_hechas'] = cortado[0]
         resumen['aviso_tope'] = (f'{cortado[0]} de {prob.n} repartos: el tope de {tope_s:.0f} s de las muestras en DIgSILENT se '
                                  f'alcanzó en {cortado[1]:.0f} s; el P50 es de las hechas (083:RF-25).')
+    if convergio is not None:
+        resumen['muestras_hechas'] = convergio
+        resumen['convergencia'] = (f'{convergio} de {prob.n} repartos: el P50 del reparto dejó de moverse (menos del '
+                                   f'{TOLERANCIA_CONVERGENCIA:.0%} de cambio medio, ponderado por kW, en {ESTABLES_PARA_PARAR} comprobaciones seguidas, cada '
+                                   f'{PASO_CONVERGENCIA}), y más repartos no lo cambian.')
     return resumen, reparto_p50(rep, kw_por_sed)

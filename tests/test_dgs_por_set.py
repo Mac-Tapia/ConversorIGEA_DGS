@@ -338,3 +338,35 @@ def test_rf94_todos_los_zonales_van_por_set_sin_marca_del_perfil(tmp_path):
     for s, alims in por_set.items():
         for a in alims:
             assert terms[f'{a}_H']['fold_id'] == redes[nombre(s)], (a, f'semilla {SEMILLA}')
+
+
+def test_022_rf97_el_alimentador_sin_medidor_de_cabecera_no_entra_en_la_conversion(monkeypatch):
+    """022:RF-97 — usuario, 2026-12-01: «los que no tienen medidor no deberían tener fuente; no deberían entrar a la
+    conversión». Con la tabla de equivalencias, el sin medidor queda fuera; sin tabla, o si no asocia a ninguno, entran
+    todos."""
+    from convertersmartgrid.presentacion.web import services
+
+    sin = getattr(services, 'sin_medidor_de_cabecera', None)
+    assert sin is not None, 'falta 022:RF-97: la conversión no sabe qué alimentadores no tienen medidor'
+    monkeypatch.setattr(services, '_demanda_ruta', lambda ws, tipo, **k: 'tabla.xlsx')
+    monkeypatch.setattr(services, 'medidores_por_alimentador',
+                        lambda ws, alims: {'A1': ['L-A1'], 'A2': [], 'A3': ['L-A9']})
+    assert sin(object(), ['A1', 'A2', 'A3']) == ['A2']
+    monkeypatch.setattr(services, 'medidores_por_alimentador', lambda ws, alims: {a: [] for a in alims})
+    assert sin(object(), ['A1', 'A2']) == [], 'una tabla que no asocia a ninguno no es la de ese sistema'
+
+    def sin_tabla(ws, tipo, **k):
+        raise services.UserError('Falta el libro')
+    monkeypatch.setattr(services, '_demanda_ruta', sin_tabla)
+    assert sin(object(), ['A1', 'A2']) == []
+
+
+def test_022_rf97_la_conversion_del_sistema_deja_fuera_a_los_sin_medidor():
+    """022:RF-97 — la ruta de convertir un sistema aplica la regla antes de convertir y lo dice."""
+    import inspect
+
+    from convertersmartgrid.presentacion.web import app as app_mod
+
+    fuente = inspect.getsource(app_mod)
+    assert 'fuera = services.sin_medidor_de_cabecera(ws, feeders)' in fuente
+    assert "'sin_medidor_de_cabecera': fuera" in fuente

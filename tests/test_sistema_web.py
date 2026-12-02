@@ -1023,3 +1023,37 @@ def test_039_rf41_el_sistema_sigue_a_con_proyecto_sin_los_que_no_valen(herramien
         return 1
     monkeypatch.setattr(herramienta, 'correr', ninguno)
     assert herramienta.main(base) == 1 and hechos == ['calibra'], 'sin ninguno válido no hay «Con proyecto»'
+
+
+def test_022_rf97_la_tabla_de_equivalencias_se_carga_antes_de_convertir(herramienta, tmp_path):
+    """022:RF-97 — sistema_web.py carga la tabla de equivalencias antes de convertir el sistema, para que la conversión
+    deje fuera a los alimentadores sin medidor de cabecera."""
+    tabla = tmp_path / 'medidores.xlsx'
+    tabla.write_bytes(b'x')
+    web = WebFalsa()
+    herramienta.correr(web, 'Pisco', demanda_dir=tmp_path, periodo='2026-07', reconvertir=True, transformadores=False,
+                       tension_pu=None, bancos=True,
+                       libros={'medidores': tabla})
+    rutas = [r for m, r in web.llamadas if m == 'POST']
+    assert '/demanda/medidores/path' in rutas and '/convert/sistema' in rutas, rutas
+    assert rutas.index('/demanda/medidores/path') < rutas.index('/convert/sistema'), rutas
+
+
+def test_028_rf47_con_la_calibracion_al_dia_no_se_calibra_y_se_sigue(herramienta, tmp_path, capsys):
+    """028:RF-47 — si el plan dice que todo está al día, sistema_web.py no calibra y termina bien, para seguir a «Con
+    proyecto»; y pide recalibrar todo solo con --recalibrar-todo."""
+    class Web(WebFalsa):
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/ajuste/plan':
+                self.llamadas.append(('POST', ruta))
+                self.plan_pedido = kw.get('json') or {}
+                return {'token': None, 'al_dia': ['PI192'], 'avisos': ['PI192: ya está calibrado: no se repite.']}
+            return super().post(ruta, **kw)
+
+    web = Web(proyecto='P_PISCO')
+    rc = herramienta.correr(web, 'Pisco', demanda_dir=tmp_path, periodo='2026-07', reconvertir=False,
+                            transformadores=False, tension_pu=None, bancos=True, libros={})
+    salida = capsys.readouterr().out
+    assert rc == 0 and 'Calibración: al día (PI192)' in salida, salida
+    assert not [r for m, r in web.llamadas if m == 'POST' and r.endswith('/aplicar')], 'no calibra nada'
+    assert web.plan_pedido.get('recalibrar_todo') is False

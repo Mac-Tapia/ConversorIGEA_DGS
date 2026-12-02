@@ -1,6 +1,6 @@
 # Spec 039 — Fijas del máximo del mes o coincidentes con la cabecera, elegidas y comparadas en la web
 
-Estado: aprobada (2026-12-01: RF-33 a RF-41; falta T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
+Estado: aprobada (2026-12-01: RF-33 a RF-42; falta T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
 mano NA293 («implementa que exista opción para hacer análisis y estudios desde la web estas dos
 opciones … los valores máximos de fijos del mes y coincidente en la misma fecha»)
 
@@ -192,6 +192,13 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   para el consumo), y la calibración de un sistema pasará a «Con proyecto» con los que valen y dirá los que no, para
   revisarlos. En los sistemas de ese día, dos o tres alimentadores así (del 89 % al 100 %) dejaban sin validar a 17, 23
   y 30 alimentadores y sin «Con proyecto».
+- RF-42: (usuario, 2026-12-01, «revisar la equivalencia») CUANDO un cliente mida entre el 90 % y el 105 % de la
+  energía de su cabecera (RF-35) y la pase, más allá de la tolerancia de medida (RF-33), en el 5 % o más de los
+  registros del mes, EL SISTEMA no calibrará ese alimentador con esa medida: la cabecera mide también las demás SED y
+  las pérdidas, así que el medidor asociado mide al cliente y no la salida del alimentador. Quedará con la demanda del
+  archivo y se dirá, con las dos cifras, para revisar la tabla de equivalencias. Por el número del medidor no se decide:
+  las cabeceras de LL202 y LL203 son L-LL122 y L-LL123. Ese día, en Chincha, Pisco e Ica, cuatro clientes con el 96,5 %
+  al 101 % de la energía de su cabecera la pasaban en 292 a 1 260 registros.
 
 ## Relación con otras specs
 

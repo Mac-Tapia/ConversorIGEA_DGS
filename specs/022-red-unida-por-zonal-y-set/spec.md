@@ -399,6 +399,12 @@ TM104. Es el caso de TM196 y TM194 (RF-57 a RF-59), que el operador tenía que p
 
 Informe
 
+- RF-97: (usuario, 2026-12-01: «los que no tienen medidor no deberían tener fuente; esos alimentadores no deberían
+  entrar a la conversión») CUANDO se convierta un sistema y el espacio tenga la tabla de equivalencias de los medidores
+  de cabecera, EL SISTEMA dejará fuera de la conversión los alimentadores que la tabla no asocia a ningún medidor: están
+  fuera de servicio; lo dirá con sus nombres. Sin tabla, o si la tabla no asocia a ninguno del sistema, entran todos.
+  `tools/sistema_web.py` cargará la tabla antes de convertir. Ese día, 7 de Nasca, 3 de Chincha y 5 de Pisco sin medidor
+  entraban en los flujos con la demanda del archivo.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

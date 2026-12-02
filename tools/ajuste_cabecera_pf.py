@@ -4618,6 +4618,7 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
             informes[f]['avisos'] += [a for a in por_fuente.avisos if a not in informes[f]['avisos']]
         if f in tensiones:
             informes[f]['tension_fuente'] = {**tensiones[f], 'texto': origen_de_la_tension(tensiones[f])}
+    _a_demanda_del_archivo(app, proyecto, planes, informes)                       # 039:RF-42
     # 032:RF-14: los conductores de todo el proyecto con su ficha, antes del primer flujo.
     crono.marca('consigna y unidades')
     _conductores_con_ficha(app, validos[0], [p['feeder'] for p in validos], alims,
@@ -5028,6 +5029,8 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
         if resumen.get('aviso_tope'):
             informes[f]['avisos'].append(resumen['aviso_tope'])
             print(f"  {resumen['aviso_tope']}", flush=True)
+        if resumen.get('convergencia'):                                          # 041:RF-10
+            print(f"  {f}: {resumen['convergencia']}", flush=True)
         informes[f]['probabilistico'] = resumen
     if not p50s:
         return res
@@ -5058,6 +5061,39 @@ def aviso_de_instantes(fechas: dict) -> str:
         return ''
     return ('Máxima de cada alimentador (no coincidente): ' + '; '.join(f'{f} el {x}' for f, x in sorted(con_fecha.items()))
             + '. Esos instantes no ocurrieron juntos: los flujos del proyecto suman demandas de momentos distintos.')
+
+
+def _a_demanda_del_archivo(app, proyecto, planes: list[dict], informes: dict) -> dict[str, int]:
+    """039:RF-42: los alimentadores de la equivalencia dudosa, con la demanda del archivo y escala 1, en el escenario de
+    la calibración, para que los flujos del sistema los lleven así y no con la calibración de un intento anterior.
+
+    Ica (2026-12-01): SM119 y SM220 no se calibraban con su medidor, que no era su cabecera, pero se quedaban con el
+    reparto sin validar de una pasada anterior. Devuelve cuántas cargas se escribieron de cada uno.
+    """
+    archivo: dict[str, dict] = {}
+    for p in planes:
+        archivo.update(p.get('a_demanda_del_archivo') or {})
+    if not archivo:
+        return {}
+    alims = Alimentadores(app, proyecto, list(archivo))
+    hechas: dict[str, int] = {}
+    for f, valores in archivo.items():
+        cargas, _ = cargas_sed(alims, f)
+        n = 0
+        for nombre, (p_kw, q_kvar) in (valores or {}).items():
+            obj = cargas.get(nombre)
+            if obj is None:
+                continue
+            escribir_carga(obj, float(p_kw) / 1000.0, float(q_kvar) / 1000.0)
+            obj.scale0 = 1.0
+            n += 1
+        hechas[f] = n
+    texto = ('Con la demanda del archivo, sin calibrar con su medidor de cabecera: '
+             + ', '.join(f'{f} ({n} cargas)' for f, n in hechas.items()) + '.')
+    for inf in informes.values():
+        inf['avisos'].append(texto)
+        inf['demanda_del_archivo'] = hechas
+    return hechas
 
 
 #: 039:RF-41: los fallos de validación que son del reparto de un alimentador y no del flujo común del proyecto.

@@ -612,6 +612,8 @@ class AjusteIn(BaseModel):
     transformadores_automaticos: bool = False
     # 101:RF-16: partir de los transformadores del archivo, sin los que cambió una calibración anterior.
     transformadores_del_archivo: bool = False
+    #: 028:RF-47: recalibrar también los que ya están calibrados con la misma medida.
+    recalibrar_todo: bool = False
     # 039:RF-1: el mismo criterio de las fijas que se eligió en la tabla cruzada.
     criterio_fijas: Literal['coincidente', 'maximo_mes'] = 'coincidente'
     # 039:RF-8: el de cada alimentador marcado en la tabla cruzada.
@@ -1927,12 +1929,20 @@ def create_app(
         services.check_ready(ws)
         services.check_convert_options(ws)
         feeders, nombre, estructura = services.sistema_seleccion(ws, body.zonales, body.sets)
-        return submit(ws, 'convert_group', f'Sistema eléctrico {nombre}.dgs ({len(feeders)} alimentadores)',
-                      lambda ctx: services.convert_group(
-                          ws, ctx, feeders, nombre, requested_feeders=feeders,
-                          estructura=estructura, tipo='sistema',
-                          reconstruir=({'pedidos': body.reconstruir, 'medidas_kw': body.medidas_kw}
-                                       if body.reconstruir else None)))
+        # 022:RF-97: el que no tiene medidor de cabecera está fuera de servicio y no entra en la conversión.
+        fuera = services.sin_medidor_de_cabecera(ws, feeders)
+        feeders = [f for f in feeders if f not in fuera]
+
+        def convertir(ctx):
+            if fuera:
+                ctx.log(f"Sin medidor de cabecera, fuera de servicio y fuera de la conversión: {', '.join(fuera)}.")
+            hecho = services.convert_group(
+                ws, ctx, feeders, nombre, requested_feeders=feeders,
+                estructura=estructura, tipo='sistema',
+                reconstruir=({'pedidos': body.reconstruir, 'medidas_kw': body.medidas_kw}
+                             if body.reconstruir else None))
+            return {**hecho, 'sin_medidor_de_cabecera': fuera} if fuera and isinstance(hecho, dict) else hecho
+        return submit(ws, 'convert_group', f'Sistema eléctrico {nombre}.dgs ({len(feeders)} alimentadores)', convertir)
 
     @app.post('/api/workspaces/{wid}/convert', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def convert(wid: str, body: SelectionIn) -> dict:
@@ -2538,7 +2548,7 @@ def create_app(
                                     barras=job.result.get('barras'),
                                     criterio_fijas=body.criterio_fijas,
                                     criterio_por_alimentador=body.criterio_por_alimentador,
-                                    a_su_maxima=body.a_su_maxima)
+                                    a_su_maxima=body.a_su_maxima, recalibrar_todo=body.recalibrar_todo)
 
     def _ajuste_job(wid: str, token: str, simular: bool) -> dict:
         ws = ws_or_404(wid)

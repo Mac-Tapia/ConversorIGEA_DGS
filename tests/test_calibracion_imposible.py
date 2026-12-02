@@ -193,7 +193,9 @@ def test_006_rf46_086_rf124_en_el_proyecto_las_fijas_que_llenan_su_cabecera_qued
         cab = rng.uniform(1000.0, 4000.0)
         o = objetivo_de({'medidor': k, 'alimentador': k, 'kw': cab, 'kvar': 0.3 * cab})
         kva = {f'{k}-S{i}': rng.uniform(50.0, 630.0) for i in range(1, 8)}
-        pot = cab * (rng.uniform(1.0, 1.2) if k == 'A2' else rng.uniform(0.1, 0.4))
+        # 039:RF-38: hasta la tolerancia de medida más sus pérdidas es un alimentador dedicado que vale; imposible es
+        # pasarla (con la semilla 285129413 salió cerca del 100 % y A2 valía).
+        pot = cab * (rng.uniform(1.1, 1.2) if k == 'A2' else rng.uniform(0.1, 0.4))
         fijas = fijas_de([{'codigo': '1', 'sed': f'{k}-F1', 'pot': pot, 'ea': 1.0, 'eri': 0.3}], o)
         repartos[k] = reparto_inicial(o, fijas, {f'{k}-F1': (1.0, 0.1), **{s: (0.0, 0.0) for s in kva}}, kva)
         objetivos[k] = o

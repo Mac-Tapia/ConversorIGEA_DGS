@@ -358,6 +358,9 @@ def _convertir_e_importar(web: Web, *, red: list[str], zonal: str | None, set_el
         estado = web.esperar(web.post('/convert/sistema', json=pedido))
         res = estado.get('result') or {}
         print(f"Conversión: {estado['status']} {res.get('status')} {res.get('group')}", flush=True)
+        if res.get('sin_medidor_de_cabecera'):                                          # 022:RF-97
+            print(f"Sin medidor de cabecera, fuera de servicio y fuera de la conversión: "
+                  f"{', '.join(res['sin_medidor_de_cabecera'])}", flush=True)
         convertido = res.get('status') == 'ok'
         grupo = res.get('group') or grupo
     if estado['status'] != 'done' or not convertido:
@@ -399,7 +402,8 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
            maximo_mes: list[str] | None = None,
            a_su_maxima: list[str] | None = None, proyecto_existente: str | None = None,
            del_archivo: bool = False, correcciones: list[tuple[str, float]] | None = None,
-           maxima: str = 'comun', reconstruidos: frozenset[str] = frozenset()) -> int:
+           maxima: str = 'comun', reconstruidos: frozenset[str] = frozenset(),
+           recalibrar_todo: bool = False) -> int:
     red = list(dict.fromkeys(a.strip().upper() for a in red or [] if a.strip()))
     if bool(red) == bool(zonal) or (grupo and not red) or (red and reconstruir):
         print('ERROR: elija --zonal o --red; --grupo requiere --red y --reconstruir requiere --zonal.')
@@ -440,6 +444,10 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         print('ERROR: --proyecto calibra un proyecto existente: no admite --reconvertir.')
         return 2
     if proyecto is None or reconvertir:
+        if 'medidores' in libros:
+            # 022:RF-97: la tabla de equivalencias, antes de convertir: el alimentador sin medidor de cabecera está fuera
+            # de servicio y la conversión del sistema lo deja fuera.
+            web.post('/demanda/medidores/path', json={'path': str(libros['medidores'])})
         try:
             grupo, proyecto = _convertir_e_importar(web, red=red, zonal=zonal, set_electrica=set_electrica,
                                                     grupo=grupo, proteger=not reconvertir)
@@ -660,11 +668,16 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         'transformadores_automaticos': not transformadores,
         'centrales': del_perfil, 'criterio_fijas': criterio_fijas,             # 039:RF-1
         'criterio_por_alimentador': por_alimentador, **con_a_su_maxima,        # 039:RF-8, RF-16
-        'transformadores_del_archivo': del_archivo},                            # 101:RF-16
+        'transformadores_del_archivo': del_archivo,                             # 101:RF-16
+        'recalibrar_todo': recalibrar_todo},                                    # 028:RF-47
         timeout=PLAZO_SINCRONO_S)                                              # 086:RF-139
     for aviso in plan.get('avisos', []):
         if 'por su banco propio' not in aviso:  # las fijas compensadas por su banco, una por cliente: no se repiten
             print(f'  aviso: {aviso}', flush=True)
+    if not plan.get('token') and plan.get('al_dia'):
+        # 028:RF-47: todos calibrados ya con la misma medida: nada que calibrar; sigue (a «Con proyecto», si se pidió).
+        print(f"Calibración: al día ({', '.join(plan['al_dia'])}); no se repite.", flush=True)
+        return 0
     # 022:RF-96: el que mide más de lo que su red puede dar se reconstruye por medida sin que se pida, una vez: en
     # Chincha (2026-12-01) TM106 medía 3 420 kW con 11 kW de red en la fuente y su red estaba en TM104.
     # Solo con un donante de su misma SET: en Nasca (2026-12-01) LL203 medía 30 MW por su medidor, no por otra red.
@@ -885,6 +898,8 @@ def main(argv=None) -> int:
                    help='Tras calibrar (o ya calibrado), «Con proyecto» de estos alimentadores y su estadística (042:RF-31)')
     p.add_argument('--proyecto', help='Con --con-proyecto, el proyecto de DIgSILENT ya calibrado: no se calibra de nuevo; '
                    'sin él, el proyecto existente que se calibra con --red, sin convertir ni importar (101:RF-17)')
+    p.add_argument('--recalibrar-todo', action='store_true',
+                   help='Recalibra también los ya calibrados con la misma medida, criterio y correcciones (028:RF-47)')
     p.add_argument('--transformadores-del-archivo', action='store_true',
                    help='Calibra partiendo de los transformadores del archivo, sin los que agrandó una calibración '
                         'anterior (101:RF-16)')
@@ -941,7 +956,7 @@ def main(argv=None) -> int:
                     red=args.red, grupo=args.grupo, criterio_fijas=args.criterio_fijas,
                     maximo_mes=args.maximo_mes, a_su_maxima=args.a_su_maxima,
                     set_electrica=args.set_electrica, proyecto_existente=args.proyecto,
-                    del_archivo=args.transformadores_del_archivo,
+                    del_archivo=args.transformadores_del_archivo, recalibrar_todo=args.recalibrar_todo,
                     correcciones=[(m, float(f)) for m, f in args.corregir_cabecera], maxima=args.maxima)
         con_proyecto_de = list(args.con_proyecto or [])
         if rc == 1 and con_proyecto_de and SIN_VALIDAR and [f for f in con_proyecto_de if f not in SIN_VALIDAR]:

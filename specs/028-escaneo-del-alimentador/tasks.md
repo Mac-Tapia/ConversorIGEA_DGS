@@ -112,3 +112,7 @@ cuando el usuario ponga a mano la central de NA295.
       (`Un`, `In` del tipo), 5 148 kVA de paso (`Snom`), 2 735 kW al 65 % (`m:Psum:busl`), control activo y sin avisos.
       Los nombres se leyeron con una sonda de solo lectura: el regulador no tiene `bus1`/`bus2` (barra S con `GetNode(0)`,
       lado de carga `busl`) y `Sn` del tipo ya está en kVA.
+- [x] T21. Lo calibrado con la misma huella no se repite, y todo al día sigue a «Con proyecto». (RF-47)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py tests/test_sistema_web.py -k rf47` en verde con su
+      rojo por aserción en la base.
+      Cerrada el 2026-12-01: rojo por aserción y verde.

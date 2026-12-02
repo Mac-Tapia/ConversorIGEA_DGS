@@ -21,3 +21,6 @@
       Hecho cuando: `tests/test_reparto_probabilistico.py` (041:RF-5) en verde con su rojo por aserción.
       Hecho el 2026-11-26: rojo `D:/csg/PM_IMPL/VNR_SM115/rojo_p50.log` (1194 frente a 882); verde 194 passed
       (`verde_p50.log`) y 875 passed (`verde_vecinas.log`).
+- [x] T6. Los repartos paran solos cuando el P50 de cada SED ya no cambia. (RF-10)
+      Hecho cuando: `pytest -q tests/test_reparto_probabilistico.py -k rf10` en verde con su rojo por aserción en la base.
+      Cerrada el 2026-12-02: rojo por aserción y verde.

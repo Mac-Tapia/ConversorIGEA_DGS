@@ -195,6 +195,13 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   √3), una barra de otra tensión, una corriente nominal más de cinco veces la de la carga y el control desactivado.
   (LL203: 22,9 kV por unidad en estrella y 2 000 A para unos 85 A; el flujo no convergía.)
 
+- RF-47: (usuario, 2026-12-01: «en nada se debe hacer doble trabajo… debe ser óptimo, robusto, escalable; no debería
+  hacer trabajo por hacer») CUANDO se pida la calibración de un proyecto de varios alimentadores, EL SISTEMA no
+  recalibrará el que ya tiene en esos casos una calibración cuadrada hecha con la misma huella (su medidor, su máxima en
+  kW, kvar y fecha, el criterio de las fijas y las correcciones vigentes de su cabecera y de los clientes): conserva la
+  suya (RF-41) y se dice. Si ninguno queda por calibrar, no es un error: la calibración está al día y `sistema_web.py`
+  sigue a «Con proyecto». `--recalibrar-todo` (y en la API `recalibrar_todo`) los recalibra igual. Esa noche se
+  recalibraron enteros tres sistemas ya calibrados, a unos 25 minutos cada uno.
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

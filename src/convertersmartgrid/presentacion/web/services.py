@@ -3214,6 +3214,48 @@ def sistema_del_proyecto(ws: Workspace, project: str, *, todos: bool = False) ->
             'tipo': (ws.groups.get(grupo) or {}).get('tipo') or ('unida' if grupo in ws.groups else 'alimentador')}
 
 
+def _demanda_del_archivo(ws: Workspace, project: str, seds) -> dict[str, list[float]]:
+    """039:RF-42: la P y la Q del archivo (kW, kvar) de cada carga de esas SED, leídas del DGS convertido del proyecto.
+
+    Es la demanda con que entró el alimentador en DIgSILENT («Caso base», 032), la que tiene un alimentador sin medida.
+    Sin el DGS, nada: el guion lo dice y no escribe.
+    """
+    from ...adaptadores.validate import parse_dgs
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    sistema = sistema_del_proyecto(ws, project, todos=True) or {}
+    ruta = (ws.groups.get(sistema.get('grupo') or '') or {}).get('dgs')
+    if not ruta or not Path(ruta).is_file():
+        return {}
+    claves = {clave_codigo(s) for s in seds or ()}
+    out: dict[str, list[float]] = {}
+    for fila in (parse_dgs(ruta).get('ElmLod') or {}).get('rows_dict') or []:
+        nombre = str(fila.get('loc_name') or '').strip()
+        # La carga de una SED con varios transformadores lleva su número (SE4DROK-2): es de esa SED.
+        if clave_codigo(nombre) in claves or clave_codigo(nombre.rsplit('-', 1)[0]) in claves:
+            try:
+                out[nombre] = [float(fila.get('plini') or 0) * 1000.0, float(fila.get('qlini') or 0) * 1000.0]
+            except ValueError:
+                continue
+    return out
+
+
+def sin_medidor_de_cabecera(ws: Workspace, alimentadores: list[str]) -> list[str]:
+    """022:RF-97: los alimentadores que la tabla de equivalencias no asocia a ningún medidor de cabecera.
+
+    Usuario, 2026-12-01: «los que no tienen medidor no deberían tener fuente; esos alimentadores no deberían entrar a la
+    conversión». Sin tabla de equivalencias no se sabe, y si no asocia a ninguno no es la tabla de ese sistema: en los
+    dos casos, ninguno.
+    """
+    try:
+        _demanda_ruta(ws, 'medidores')
+    except UserError:
+        return []
+    medidores = medidores_por_alimentador(ws, alimentadores)
+    sin = [a for a in alimentadores if not medidores.get(a)]
+    return [] if len(sin) == len(alimentadores) else sin
+
+
 def medidores_por_alimentador(ws: Workspace, alimentadores: list[str]) -> dict[str, list[str]]:
     """Los medidores de cabecera de cada uno, leyendo el libro una vez; vacío sin libro (022:RF-54)."""
     from ...aplicacion.demanda_medida import DemandaError, leer_medidores, medidores_de
@@ -4276,7 +4318,7 @@ def _evidencia_fijas(ws: Workspace, job_id: str | None, periodo: str | None, cli
                                           cambio_fm=None if correccion else fila.get('fm_cambiado'))
         if diag is None:
             continue
-        if diag['accion'] == 'mantener_fija':                                                  # 039:RF-35
+        if diag['accion'] in ('mantener_fija', 'revisar_equivalencia'):                        # 039:RF-35, RF-42
             out[codigo] = {'diagnostico': diag}
             continue
         if diag['accion'] == 'corregir_factor':
@@ -5107,7 +5149,7 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                 barras: list[dict] | None = None,
                 criterio_fijas: str | None = None,
                 criterio_por_alimentador: dict[str, str] | None = None,
-                a_su_maxima: list[str] | None = None) -> dict:
+                a_su_maxima: list[str] | None = None, recalibrar_todo: bool = False) -> dict:
     """Plan para ``tools/ajuste_cabecera_pf.py`` (spec 006, RF-1 a RF-3, RF-10).
 
     ``maximas`` es el resultado del trabajo de la máxima de cabecera que el operador ve
@@ -5181,6 +5223,10 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
     red_insuficiente: list[dict[str, Any]] = []
     #: 022:RF-96: alimentador → la mayor fracción de la energía de su cabecera que mide un cliente fijo suyo.
     fracciones_clientes: dict[str, float] = {}
+    #: 039:RF-42: alimentador de la equivalencia dudosa → la demanda del archivo de cada SED suya, para escribirla.
+    a_demanda_del_archivo: dict[str, dict[str, list[float]]] = {}
+    #: 028:RF-47: los ya calibrados con la misma huella, que no se repiten.
+    al_dia: list[str] = []
     # 025:RF-14, RF-17, RF-18: el año de la medición decide en qué casos se calibra. Los
     # casos sin año son los del año con que se calibraron; otro año va a «Sin proyecto
     # <año>», copia del «Caso base», sin mezclarse con el otro (usuario, 2026-10-23).
@@ -5244,6 +5290,15 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             raise UserError(f'{objetivo.medidor}: la máxima no dice de qué alimentador es.')
         pre = f'{alimentador}: ' if varios else ''
         criterio_fijas = criterio_de(alimentador, criterio_general, por_alimentador)   # 039:RF-8
+        previa_cal = (ws.calibraciones.get(clave_calibracion(project, anio_casos)) or {}).get(alimentador) or {}
+        if (varios and not recalibrar_todo and previa_cal.get('cuadrado') and previa_cal.get('firma')
+                and previa_cal['firma'] == firma_de_calibracion(ws, objetivo.medidor, objetivo.kw, objetivo.kvar,
+                                                                objetivo.fecha, criterio_fijas)):
+            # 028:RF-47: la misma medida, el mismo criterio y las mismas correcciones: daría lo mismo.
+            al_dia.append(alimentador)
+            avisos.append(f"{alimentador}: ya está calibrado con la misma medida, criterio y correcciones "
+                          f"({previa_cal.get('nombre') or 'su calibración'}): no se repite.")
+            continue
         maximum_period = periodo_de_fecha(central['maxima']['fecha'] if central else objetivo.fecha)
         client_period = _periodo_clientes_para_maxima(ws, maximum_period)
         if client_period.status != 'NO_CLIENT_BOOK':
@@ -5349,6 +5404,18 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             fraccion = (ev.get('diagnostico') or {}).get('fraccion_energia')                    # 022:RF-96
             if fraccion is not None:
                 fracciones_clientes[alimentador] = max(float(fraccion), fracciones_clientes.get(alimentador, 0.0))
+        dudosa = next((ev['diagnostico'] for ev in evidencia_fijas.values()
+                       if (ev.get('diagnostico') or {}).get('accion') == 'revisar_equivalencia'), None)
+        if dudosa is not None:
+            # 039:RF-42 (usuario, 2026-12-01): con la equivalencia dudosa no se calibra con esa medida; queda con la
+            # demanda del archivo, como un alimentador sin medidor, y se dice para corregir la tabla.
+            motivo = f"{alimentador}: el medidor {objetivo.medidor} no parece su cabecera. " + dudosa['texto']
+            if not varios:
+                raise UserError(motivo)
+            if motivo not in avisos:
+                avisos.append(motivo)
+            a_demanda_del_archivo[alimentador] = _demanda_del_archivo(ws, project, kva_entrada)
+            continue
         fixed = fijas_de(clientes, objetivo, fp_min_fijas)
         # 039:RF-18, RF-19: los clientes a su máxima, con lo que se escribe en su SED como fija; las
         # escaladas llenan lo que falta hasta la cabecera, como con cualquier fija.
@@ -5473,9 +5540,18 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                         'client_evidence': client_period.to_dict(),
                         # 021:RF-83: qué consigna va a su fuente y de dónde sale.
                         'tension_fuente': tension, 'tension_fuente_origen': origen_de_la_tension(tension)})
+    if not ajustes and al_dia:
+        # 028:RF-47: todo al día: no hay nada que calibrar, y no es un error.
+        return {'token': None, 'al_dia': al_dia, 'feeders': [], 'ajustes': [], 'avisos': avisos}
     if not ajustes:
         raise UserError('Ningún alimentador se puede calibrar. ' + ' '.join(avisos))
     feeders = [a['feeder'] for a in ajustes]
+    if a_demanda_del_archivo and paths:
+        # 039:RF-42: en los mismos flujos que los calibrados, con la demanda del archivo; nunca con la calibración que
+        # dejó un intento anterior (Ica, 2026-12-01: SM119 y SM220 «conservaban su última calibración», sin validar).
+        primero = json.loads(Path(paths[0]).read_text(encoding='utf-8'))
+        primero['a_demanda_del_archivo'] = a_demanda_del_archivo
+        write_json_atomic(Path(paths[0]), primero)
     if red_insuficiente:
         # 022:RF-96: solo con un donante de su misma SET (ver ``donantes_de_la_red``); sin él, es su medidor.
         try:
@@ -5507,11 +5583,18 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
         # 028:RF-41: los que ya tienen calibración y no se eligieron no se escriben: conservan la suya. Pisco
         # (2026-11-05, solo AL299 y PA297) decía de los otros 20 «sin medidor… con la demanda del archivo».
         previas = {a.upper() for a in (ws.calibraciones.get(clave_calibracion(project, anio_casos)) or {})}
+        archivo = {a.upper() for a in a_demanda_del_archivo}                             # 039:RF-42
+        sistema['demanda_del_archivo'] = [a for a in sistema['alimentadores'] if a.upper() in archivo]
         sistema['conservan'] = [a for a in sistema['alimentadores']
-                                if a.upper() not in calibrados and a.upper() in previas]
+                                if a.upper() not in calibrados and a.upper() in previas and a.upper() not in archivo]
         sistema['sin_medidor'] = [a for a in sistema['alimentadores']
-                                  if a.upper() not in calibrados and a.upper() not in previas]
+                                  if a.upper() not in calibrados and a.upper() not in previas
+                                  and a.upper() not in archivo]
         sistema.pop('medidores', None)
+        if sistema['demanda_del_archivo']:
+            avisos.append(f"{sistema['grupo']}: {', '.join(sistema['demanda_del_archivo'])} no se calibran con su medidor "
+                          'de cabecera, que no parece suyo: quedan con la demanda del archivo, en los mismos flujos que '
+                          'los calibrados.')
         if sistema['conservan']:
             avisos.append(f"{sistema['grupo']}: {', '.join(sistema['conservan'])} no se recalibran y conservan su "
                           'última calibración.')
@@ -5540,6 +5623,28 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             'criterio_fijas': criterio_general,
             # 039:RF-8: el de cada alimentador del plan.
             'criterios': {a['feeder']: criterio_de(a['feeder'], criterio_general, por_alimentador) for a in ajustes}}
+
+
+def firma_de_calibracion(ws: Workspace, medidor: str, kw, kvar, fecha, criterio: str | None) -> str:
+    """028:RF-47: la huella de lo que usa la calibración de un alimentador: su medidor, su máxima (kW, kvar y fecha), el
+    criterio de las fijas y las correcciones vigentes (las de su cabecera y las de los clientes, 039:RF-39).
+
+    Con la misma huella y una calibración cuadrada, recalibrar daría lo mismo: no se repite. Usuario, 2026-12-01: «en
+    nada se debe hacer doble trabajo»; esa noche se recalibraron enteros tres sistemas ya calibrados.
+    """
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    propio = clave_codigo(medidor or '')
+    datos = {
+        'medidor': propio,
+        'kw': round(float(kw or 0.0), 3), 'kvar': round(float(kvar or 0.0), 3), 'fecha': str(fecha or ''),
+        'criterio': criterio or '',
+        'cabecera': [c for c in correcciones_vigentes(ws, 'correcciones_cabecera')
+                     if clave_codigo(c.get('medidor') or '') == propio],
+        'clientes': correcciones_vigentes(ws, 'correcciones_medidor'),
+    }
+    return hashlib.sha256(json.dumps(datos, sort_keys=True, ensure_ascii=False, default=str)
+                          .encode('utf-8')).hexdigest()[:20]
 
 
 def clave_calibracion(project: str, anio_casos: int | None) -> str:
@@ -5627,7 +5732,12 @@ def _guardar_calibracion(ws: Workspace, project: str, feeder: str, informe: dict
             'perfil_tension': informe.get('perfil_tension'),                # 094:RF-2, RF-3
             # 039:RF-5: la cabecera simulada y los bancos, para la Q de la red sin las cargas.
             'cabecera': {k: (informe.get('cabecera') or {}).get(k) for k in ('kw', 'kvar')},
-            'bancos_kvar': (informe.get('cuadre_q') or {}).get('bancos_kvar')}
+            'bancos_kvar': (informe.get('cuadre_q') or {}).get('bancos_kvar'),
+            # 028:RF-47: con qué se calibró, para no repetirla con lo mismo.
+            'firma': firma_de_calibracion(ws, (informe.get('objetivo') or {}).get('medidor') or '',
+                                          (informe.get('objetivo') or {}).get('kw'),
+                                          (informe.get('objetivo') or {}).get('kvar'),
+                                          (informe.get('objetivo') or {}).get('fecha'), informe.get('criterio_fijas'))}
         if anio_medicion and not anio_casos:
             # 025:RF-17: desde ahora los casos sin año son de este año.
             ws.anios_casos.setdefault(project.strip(), int(anio_medicion))

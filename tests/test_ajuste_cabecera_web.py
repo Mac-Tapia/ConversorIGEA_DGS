@@ -1237,3 +1237,40 @@ def test_022_rf96_solo_se_reconstruye_con_un_donante_de_su_misma_set():
     assert [x['donantes'] for x in r] == [['TM104'], []]
     r = services.donantes_de_la_red([{'alimentador': 'LL203'}], {'X9': 4.0}, {'LL203': 'SET 52', 'X9': 'SET 1'}.get)
     assert r[0]['donantes'] == [], 'un donante de otra SET no cuenta'
+
+
+def test_028_rf47_lo_calibrado_con_la_misma_huella_no_se_repite(client):
+    """028:RF-47 — usuario, 2026-12-01: «en nada se debe hacer doble trabajo». Esa noche se recalibraron enteros tres
+    sistemas ya calibrados. Con la misma medida, criterio y correcciones y la calibración cuadrada, no se repite; si
+    cambia la de uno, solo ese; con ``recalibrar_todo``, todos; y todo al día no es un error."""
+    from convertersmartgrid.presentacion.web import services
+
+    firma = getattr(services, 'firma_de_calibracion', None)
+    assert firma is not None, 'falta 028:RF-47: la calibración no sabe con qué se hizo'
+    wid, job = _maxima_dos(client)
+    ws = client.app.state.store.get(wid)
+    primero = _plan(client, wid, job).json()
+    assert sorted(primero['feeders']) == ['A1', 'A2']
+    huellas = {a['feeder']: firma(ws, a['objetivo']['medidor'], a['objetivo']['kw'], a['objetivo'].get('kvar'),
+                                  a['objetivo'].get('fecha'), primero['criterios'][a['feeder']])
+               for a in primero['ajustes']}
+
+    def calibrados(**cambio):
+        ws.calibraciones = {clave: {f: {'recalibracion': 1, 'cuadrado': True, 'firma': cambio.get(f, h),
+                                        'nombre': 'la calibración de prueba'} for f, h in huellas.items()}
+                            for clave in ('P', 'P@2025', 'P@2026')}
+
+    calibrados()
+    r = _plan(client, wid, job)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body['token'] is None and sorted(body['al_dia']) == ['A1', 'A2'], body
+    assert any('no se repite' in a for a in body['avisos'])
+    calibrados(A2='otra medida')
+    body = _plan(client, wid, job).json()
+    assert body['feeders'] == ['A2'], body.get('feeders')
+    calibrados()
+    body = _plan(client, wid, job, recalibrar_todo=True).json()
+    assert sorted(body['feeders']) == ['A1', 'A2']
+    assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente') == firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente')
+    assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente') != firma(ws, 'M1', 10.0, 1.0, 'f', 'maximo_mes')
