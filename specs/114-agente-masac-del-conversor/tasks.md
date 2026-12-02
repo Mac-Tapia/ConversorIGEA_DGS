@@ -74,3 +74,20 @@
       Hecho el 2026-11-28: `tools/masac_agente.py entrenar` y `examinar` (`masac_sombra.examinar_politica` e
       `instalar_politica`, `masac_entorno.parametros_de`, MASAC con su dispositivo); rojo por mutación en
       `D:/csg/PM_IMPL/familias_colab/rojo_mutaciones.log`.
+- [ ] T16. Un episodio por alimentador al terminar sus obras en la web, con su procedencia. (RF-45)
+      Hecho cuando: la corrida de los cuatro sistemas de Electro Dunas deja sus episodios, uno por alimentador con obras
+      o sin ellas, y la prueba 114:RF-45 en verde con su rojo por aserción.
+- [ ] T17. La política ordena la escalera en sombra y la puerta mide el ahorro sin cambiar la obra. (RF-46)
+      Hecho cuando: en los alimentadores apartados de un sistema real, la misma obra elegida que la escalera con menos
+      variantes medidas en DIgSILENT, y la prueba 114:RF-46 en verde.
+- [ ] T18. Pronóstico, crecimiento de fijos y oráculo físico en el entorno. (RF-47, RF-48)
+      Hecho cuando: la observación lleva la demanda por año del pronóstico aceptado y el paso usa el PINN con su puerta
+      aprobada o la subred, con las pruebas 114:RF-47 y RF-48 en verde.
+- [ ] T19. El asistente explica, traduce órdenes y registra correcciones; el director coordina. (RF-49, RF-50)
+      Hecho cuando: una propuesta del agente en sombra se explica en la web con lo que la confirmó y una corrección del
+      operador queda como episodio, con las pruebas 114:RF-49 y RF-50 en verde.
+- [ ] T20. Las tareas de RF-51 (a) a (d), cada una con su puerta frente al método actual. (RF-51)
+      Hecho cuando: cada tarea en sombra en un sistema real con su puerta y su prueba 114:RF-51.
+- [ ] T21. [Colab] Un ciclo completo con los episodios de los cuatro sistemas. (RF-52)
+      Hecho cuando: la 050 abre el ciclo con los episodios nuevos, el candidato vuelve de Colab, pasa o pierde la puerta
+      local con su diagnóstico, y nada se publica sin ella.

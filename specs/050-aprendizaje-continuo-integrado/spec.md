@@ -64,6 +64,13 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
 - RF-51: CUANDO una etapa del ciclo termine bloqueada, EL SISTEMA dirá en el ciclo su motivo tal como lo dio la
   etapa (su «reason», su «motivo» o sus «fallos») y, si no dio ninguno, que no lo dio. El 2026-11-29 el
   primer ciclo real quedó bloqueado con «pinn: » aunque la PINN explicaba por qué no entrenaba.
+- RF-52: CUANDO una corrida de la web deje episodios nuevos de los agentes de obras y control (114:RF-45), EL SISTEMA
+  los contará como datos nuevos para RF-4, con su procedencia y por fuente y empresa, y el ciclo incluirá a MASAC y a
+  MAPPO-GAT junto al LLM, el PINN y los de pronóstico. Usuario, 2026-12-02: «que vayan entrenando los MADRL al entrar en
+  operación, de aprender cada vez más».
+- RF-53: EL ciclo evaluará la cooperación: el pronóstico que usa el agente, el oráculo que mide sus pasos y el LLM que lo
+  explica se evalúan juntos sobre evidencia reservada (RF-7); si una versión nueva de uno empeora el conjunto, no se
+  publica aunque pase su puerta individual.
 
 ## Requisitos no funcionales
 

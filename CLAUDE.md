@@ -76,7 +76,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 047 Asistente estructurado y revisión por roles | aprobada | falta T4 y T7 (GPU); la revisión por roles cerrada (24-11: la 047q pasa en los dos modos, T8 a T25) |
   | 048 Optimización mixta evolutiva y PNL | cumplida |  |
   | 049 Protecciones nativas y coordinación | cumplida |  |
-  | 050 Aprendizaje continuo integrado | aprobada | falta T3b, T4b, T5b |
+  | 050 Aprendizaje continuo integrado | aprobada | falta T3b, T4b, T5b y T12 (los episodios de los agentes en el ciclo) |
   | 051 Medición de cabecera en libro ancho: una columna por alimentador | cumplida |  |
   | 052 Optimización de «Con proyecto» con el oráculo y confirmación en DIgSILENT | cumplida |  |
   | 053 El catálogo de fichas crece con cada código nuevo | cumplida |  |
@@ -140,7 +140,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 111 Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo | cumplida |  |
   | 112 Datasets de referencia anonimizados y benchmarks reproducibles | aprobada | falta T16 (corrida con los paquetes públicos); T18 y T19 cerradas (21-11, MEJ32) |
   | 113 Entrenamiento remoto en Colab con evaluación local | aprobada | falta T6, T7 (Colab) y T8 |
-  | 114 Agente MASAC que aprende a operar el conversor | aprobada | T1, T3 y T4 cerradas (27-11, en CPU y en la web, en sombra); falta T2, T5 a T8, T12, T14 y T15 (escalera en Pisco, BenchMARL y AC-MASAC, control en sombra); T13 cerrada (01-12, red real) |
+  | 114 Agente MASAC que aprende a operar el conversor | aprobada | T1, T3 y T4 cerradas (27-11, en CPU y en la web, en sombra); falta T2, T5 a T8, T12, T14 a T21 (escalera en Pisco, BenchMARL y AC-MASAC, control en sombra; desde el 02-12, aprender de cada corrida y cooperar con el LLM, el PINN y el pronóstico); T13 cerrada (01-12, red real) |
 
   Las convenciones de cada empresa (CRS de origen, patrón de SED de medición, escala,
   carpeta de DIgSILENT) van en `config/perfil_empresa.json`, local y fuera de git, que

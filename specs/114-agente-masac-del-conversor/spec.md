@@ -175,6 +175,44 @@ tomas y consignas hora a hora), no la planificación de obras. En el conversor e
   proyecto» (094), con pérdidas y violaciones por hora. Cada módulo entra cuando su entorno pase la factibilidad de
   RF-34 con sus propias acciones.
 
+### Aprender de cada corrida y cooperar con los demás modelos (usuario, 2026-12-02)
+
+«Lo que quiero es que vayan entrenando los MADRL al entrar en operación, de aprender cada vez más»; «MASAC y MAPPO deben
+coordinar y cooperar con el LLM, el PINN y otros modelos de inteligencia artificial, así como con los modelos de
+pronóstico». La escalera de obras se llevó 41 de los 56 min de DIgSILENT en Chincha (2026-12-02).
+
+- RF-45: CUANDO una corrida de la web termina las obras de un alimentador, EL SISTEMA guardará un episodio con el estado
+  de su red (grafo, demanda calibrada, pronóstico por año), las variantes que midió DIgSILENT con su resultado, la
+  elegida con sus años y su costo, y las correcciones del operador, con la procedencia de la 050 (RF-2); es la etiqueta
+  verificada con que aprenden MASAC y MAPPO-GAT (074), de todas las distribuidoras y fuentes por separado.
+- RF-46: EL SISTEMA usará la política de obras, en sombra (RF-7) y después con su puerta, para ordenar las variantes de la
+  escalera de cada alimentador: DIgSILENT confirma primero las que la política da por solución; la escalera (042:RF-135)
+  sigue siendo la que decide y la referencia de la puerta, que mide cuántas variantes y minutos de DIgSILENT se ahorran
+  sin cambiar la obra elegida.
+- RF-47: LA observación de MASAC y de MAPPO-GAT llevará la demanda de cada año del periodo del modelo de pronóstico
+  aceptado (089, 031), con su intervalo, y el crecimiento de los clientes fijos de cada alimentador (105); los escenarios
+  de entrenamiento se sortearán de ese pronóstico y de su crecimiento (cambia RF-5 para las redes con demanda medida).
+- RF-48: CADA paso del entorno se medirá con el oráculo físico del gemelo (PINN e híbrido de la 045, 082) cuando su puerta
+  esté aprobada para esa red, con el flujo de la subred (RF-41) como respaldo, y lo que el oráculo da por bueno lo
+  confirma DIgSILENT antes de aplicarse; las discrepancias entre el oráculo y DIgSILENT vuelven al PINN como datos (050).
+- RF-49: EL asistente (LLM, 047, 070) explicará cada propuesta del agente con lo que la confirmó (valores del crítico,
+  alternativas, oráculo y DIgSILENT), traducirá las órdenes del operador a la tarea del agente y registrará sus
+  correcciones como episodios (RF-45); el LLM no decide obras ni sustituye una etiqueta física (050:RF-3).
+- RF-50: EL director (T8) coordinará los agentes y los modelos como un equipo: el pronóstico da la demanda, el oráculo
+  la mide, el agente propone, DIgSILENT confirma y el asistente lo explica; cada aporte quedará registrado por versión
+  (050:RF-5) y una propuesta conjunta solo se publica con las puertas de cada modelo y la conjunta (050:RF-7).
+- RF-51: EL SISTEMA ofrecerá al agente, con su puerta frente al método actual y en sombra, estas tareas además de las de
+  RF-44, por orden: (a) las transferencias entre alimentadores de un sistema con las fallas del histórico (012) como
+  escenarios N-1; (b) el crecimiento de los clientes fijos como generador de escenarios (con RF-47); (c) la detección de
+  cambios de perfil entre alimentadores, como observación del agente de SET (una caída en uno y una subida en otro al
+  mismo tiempo: una transferencia no declarada, 098); (d) el control horario de bancos, tomas y transferencias por
+  perfil (RF-44 a, b, d); y (e) la reposición tras una falla, con su propia ampliación cuando haya maniobras registradas.
+  El deslastre de carga queda fuera mientras la red no tenga cargas controlables modeladas.
+- RF-52: EL SISTEMA no entrenará ni publicará solo (071): un ciclo nuevo lo abre la 050 (RF-4) con los episodios nuevos,
+  entrena en Colab (113), y el candidato pasa la puerta local frente a la escalera y NSGA-II en alimentadores apartados,
+  sin olvidar lo aprendido (050:RF-6); si la pierde, se diagnostica y se mejora; si la gana, entra en sombra y después
+  en uso, y DIgSILENT sigue siendo el juez de cada obra.
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.
