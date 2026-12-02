@@ -1600,7 +1600,8 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                            *, ambiguas=(), apagar=None,
                            ajustes_flujo: dict | None = None,
                            fp_escaladas: float | None = None,
-                           manuales=frozenset(), dedicado: bool = False) -> tuple[dict, object | None]:
+                           manuales=frozenset(), dedicado: bool = False,
+                           fijas_coincidentes: bool = False) -> tuple[dict, object | None]:
     """Demuestra si el reparto ya existe en la red efectiva sin escribirla.
 
     ``dedicado``: el alimentador vale por 039:RF-38 con sus escaladas al mínimo a propósito; en cero se avisan sin
@@ -1830,7 +1831,8 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
     casi = escaladas_casi_cero(getattr(objetivo, 'alimentador', '') or getattr(objetivo, 'medidor', '')
                                or 'El alimentador', con_kw,
                                factor_p if factor_p is not None else getattr(reparto, 'a', None),
-                               sum(d['p_kw'] for d in detalles if d['clase'] == 'FIJA'), objetivo.kw)
+                               sum(d['p_kw'] for d in detalles if d['clase'] == 'FIJA'), objetivo.kw,
+                               fijas_coincidentes=fijas_coincidentes)                     # 039:RF-41
     participacion['casi_cero'] = casi
     if casi and casi['invalida'] and dedicado:
         # 039:RF-40: Ica (2026-12-01): las fijas llenaban la cabecera (412,7 de 412,7 kW) y el alimentador valía con sus
@@ -3601,6 +3603,7 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
                 fp_escaladas=(None if res.reparto.todo_escala else res.reparto.fp_escaladas()
                               if con_q else (fp_cargas or objetivo.fp)),
                 manuales=con_manual, dedicado=bool(res.dedicado),                # 039:RF-40
+                fijas_coincidentes=plan.get('criterio_fijas') == 'coincidente',  # 039:RF-41
             )
             informe['validacion_posterior_nativa'] = validacion_posterior
             _avisar_casi_cero(informe, validacion_posterior)                 # 015:RF-71
@@ -4868,6 +4871,15 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
                                                      con_q=f in con_q)
             if not ok:
                 invalidos.append(f)
+        # 039:RF-41 (usuario, 2026-12-01): un alimentador que no vale solo por el reparto de sus escaladas no estropea el
+        # flujo común: no vale él y los demás siguen. En los sistemas de ese día, 2 o 3 así dejaban sin validar a 17, 23 y
+        # 30 alimentadores y sin «Con proyecto».
+        solos = [f for f in invalidos if _fallo_solo_de_su_reparto(informes[f])]
+        for f in solos:
+            informes[f]['cuadrado'] = False
+            informes[f]['avisos'].append(f'{f} no vale por el reparto de sus escaladas; los demás alimentadores del '
+                                         'proyecto no dependen de ello y su calibración vale.')
+        invalidos = [f for f in invalidos if f not in solos]
         if invalidos:
             # Una calibración del proyecto: si lo que consume una no es lo escrito, no vale
             # para ninguno y las cargas vuelven a como estaban (015:RF-49).
@@ -5048,6 +5060,19 @@ def aviso_de_instantes(fechas: dict) -> str:
             + '. Esos instantes no ocurrieron juntos: los flujos del proyecto suman demandas de momentos distintos.')
 
 
+#: 039:RF-41: los fallos de validación que son del reparto de un alimentador y no del flujo común del proyecto.
+FALLOS_DEL_REPARTO = frozenset({'ESCALADAS_CASI_CERO'})
+
+
+def _fallo_solo_de_su_reparto(inf: dict) -> bool:
+    """039:RF-41: el alimentador no vale solo por el reparto de sus escaladas (015:RF-71), no por lo que consumen sus
+    cargas ni por el flujo: su fallo no invalida a los demás del proyecto (015:RF-49 es para el consumo)."""
+    val = inf.get('validacion_posterior_nativa') or {}
+    partes = [val] if 'fallos' in val or 'status' in val else [x for x in val.values() if isinstance(x, dict)]
+    tipos = {str(x.get('tipo')) for v in partes for x in v.get('fallos') or [] if isinstance(x, dict)}
+    return bool(tipos) and tipos <= FALLOS_DEL_REPARTO
+
+
 def _cerrar_alimentador_en_proyecto(app, alims, feeder: str, p: dict, inf: dict, rep, med,
                                     res, tolerancia: float, fallido, kvar_difference,
                                     con_q: bool = False) -> bool:
@@ -5125,6 +5150,7 @@ def _cerrar_alimentador_en_proyecto(app, alims, feeder: str, p: dict, inf: dict,
         validacion, _ = validar_cargas_nativas(
             p['cargas'], rep, med, objetivo, float(dedicado['tolerancia']) if dedicado else tolerancia,
             ambiguas=p['ambiguas'], dedicado=bool(dedicado),                                # 039:RF-40
+            fijas_coincidentes=p['plan'].get('criterio_fijas') == 'coincidente',           # 039:RF-41
             apagar=p['apagar'], ajustes_flujo=ajustes_del_flujo(app),
             fp_escaladas=(None if rep.todo_escala else rep.fp_escaladas() if con_q
                           else (p['fp_cargas'] or objetivo.fp)),               # 035:RF-12

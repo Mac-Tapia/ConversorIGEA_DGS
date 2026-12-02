@@ -485,5 +485,40 @@ def test_039_rf40_el_dedicado_con_escaladas_al_minimo_no_se_invalida_por_ellas()
     assert 'dedicado' in firma.parameters, 'falta 039:RF-40: la validación no sabe que el alimentador es dedicado'
     fuente = inspect.getsource(guion)
     assert fuente.count('dedicado=bool(') == 2, 'las dos validaciones (un alimentador y el sistema) lo pasan'
-    casi = ac.escaladas_casi_cero('TA', {f'S{i}': 0.0 for i in range(5)}, 0.0, 412.7, 412.7)
-    assert casi['invalida'], 'sin ser dedicado, las escaladas en cero invalidan (015:RF-71)'
+    casi = ac.escaladas_casi_cero('TA', {f'S{i}': 0.0 for i in range(5)}, 0.02, 300.0, 412.7)
+    assert casi['invalida'], 'sin ser dedicado (73 % de fijas), las escaladas en cero invalidan (015:RF-71)'
+
+
+def test_039_rf41_desde_el_90_por_ciento_de_fijas_es_dedicado_y_vale():
+    """039:RF-41 — usuario, 2026-12-01: con sus fijas en el 90 % o más de su cabecera, el alimentador es dedicado a sus
+    clientes: sus escaladas al mínimo se avisan y la calibración vale. Chincha: 504,4 de 507,0 kW (99 %) y un factor de
+    0,0026; por debajo de la banda (79 %), las escaladas casi en cero siguen sin valer."""
+    escaladas = {'S1': 0.4, 'S2': 0.3, 'S3': 0.2, 'S4': 0.1}
+    casi = ac.escaladas_casi_cero('PE', escaladas, 0.0026, 504.4, 507.0, fijas_coincidentes=True)
+    assert casi and not casi['invalida'] and casi['dedicado'], casi
+    assert 'dedicado a sus clientes' in casi['aviso']
+    # Con las fijas del máximo de cada mes (AL209, 2026-11-06) el 99 % no dice que sea dedicado: sigue sin valer.
+    casi = ac.escaladas_casi_cero('PE', escaladas, 0.0026, 504.4, 507.0)
+    assert casi['invalida'] and not casi['dedicado'], casi
+    casi = ac.escaladas_casi_cero('X', {'S1': 0.4, 'S2': 0.3}, 0.02, 400.0, 507.0, fijas_coincidentes=True)
+    assert casi['invalida'] and not casi['dedicado'], casi
+
+
+def test_039_rf41_el_fallo_del_reparto_no_invalida_a_los_demas():
+    """039:RF-41 — en los sistemas del 2026-12-01, dos o tres alimentadores con las escaladas casi en cero dejaban sin
+    validar a todos (015:RF-49). Ese fallo es del reparto de ese alimentador, no del flujo común; un fallo de consumo sí
+    sigue invalidando el proyecto."""
+    from apoyo import cargar_herramienta
+
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf41', tools_en_path=True)
+    solo = getattr(guion, '_fallo_solo_de_su_reparto', None)
+    assert solo is not None, 'falta 039:RF-41: el fallo de un alimentador siempre invalida el proyecto'
+
+    def inf(*tipos):
+        return {'validacion_posterior_nativa': {'status': 'REQUIERE_DISTRIBUCION',
+                                                'fallos': [{'tipo': t} for t in tipos]}}
+    assert solo(inf('ESCALADAS_CASI_CERO'))
+    assert not solo(inf('ESCALADAS_CASI_CERO', 'CARGA_NO_CONSUME')), 'con un fallo de consumo, sí invalida'
+    assert not solo(inf()), 'sin fallos que lo expliquen, no se da por local'
+    por_zonas = {'validacion_posterior_nativa': {'Z1': inf('ESCALADAS_CASI_CERO')['validacion_posterior_nativa']}}
+    assert solo(por_zonas)

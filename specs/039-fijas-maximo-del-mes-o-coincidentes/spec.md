@@ -1,6 +1,6 @@
 # Spec 039 — Fijas del máximo del mes o coincidentes con la cabecera, elegidas y comparadas en la web
 
-Estado: aprobada (2026-12-01: RF-33 a RF-40; falta T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
+Estado: aprobada (2026-12-01: RF-33 a RF-41; falta T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
 mano NA293 («implementa que exista opción para hacer análisis y estudios desde la web estas dos
 opciones … los valores máximos de fijos del mes y coincidente en la misma fecha»)
 
@@ -183,6 +183,15 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   valer: el error puede ser del cruce. Sistema Ica (2026-12-01): un alimentador de solo fijas (+7,0 %: 3 526,6 kW con 137,5 kW de pérdidas frente a
   3 295,0 kW) y otro con sus fijas llenando la cabecera (412,7 kW de 412,7 kW, válido con sus pérdidas, pero sus 5
   escaladas en cero) dejaron sin validar a los 30 del sistema (015:RF-49) y sin «Con proyecto».
+- RF-41: (usuario, 2026-12-01, a la pregunta de qué hacer con los sistemas bloqueados) CUANDO las fijas de un
+  alimentador, tomadas coincidentes con su máxima (RF-37), sean el 90 % o más de su cabecera (la banda de dedicado de
+  RF-35), EL SISTEMA
+  lo tratará como dedicado a sus clientes: sus escaladas al mínimo se avisan y la calibración vale (cambia, solo en esa
+  banda, la regla de 015:RF-71 del 2026-11-06). Por debajo, las escaladas casi en cero siguen sin valer, pero ese fallo,
+  que es del reparto de ese alimentador y no del flujo común, no invalidará a los demás del proyecto (015:RF-49 sigue
+  para el consumo), y la calibración de un sistema pasará a «Con proyecto» con los que valen y dirá los que no, para
+  revisarlos. En los sistemas de ese día, dos o tres alimentadores así (del 89 % al 100 %) dejaban sin validar a 17, 23
+  y 30 alimentadores y sin «Con proyecto».
 
 ## Relación con otras specs
 

@@ -105,3 +105,8 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       mínimo no se invalida por ellas. (RF-40)
       Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k rf40` en verde con su rojo por aserción en la base.
       Cerrada el 2026-12-01: rojo por aserción (imposible y ESCALADAS_CASI_CERO) y verde.
+- [x] T24. Dedicado desde el 90 % de fijas; el fallo del reparto no invalida a los demás y el sistema sigue a «Con
+      proyecto» sin los que no valen. (RF-41)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py tests/test_sistema_web.py -k rf41` en verde con su rojo
+      por aserción en la base.
+      Cerrada el 2026-12-01: rojo por aserción y verde.

@@ -165,9 +165,14 @@ def _terminado(estado: dict) -> bool:
     return False
 
 
+#: 039:RF-41: los alimentadores que no valieron en la última calibración, para seguir a «Con proyecto» sin ellos.
+SIN_VALIDAR: list[str] = []
+
+
 def _resumen(estado: dict) -> tuple[int, int]:
     """Imprime el resultado de la calibración; devuelve (válidos, con fallos)."""
     validos = fallidos = 0
+    SIN_VALIDAR.clear()
     resultado = estado.get('result') or {}
     sistema = resultado.get('sistema') or {}
     if sistema.get('sin_medidor'):
@@ -178,6 +183,8 @@ def _resumen(estado: dict) -> tuple[int, int]:
                    else [x.get('status') for x in val.values() if isinstance(x, dict)])
         ok = bool(inf.get('cuadrado')) and bool(estados) and all(e == 'VALIDO' for e in estados)
         validos, fallidos = validos + ok, fallidos + (not ok)
+        if not ok:
+            SIN_VALIDAR.append(str(inf.get('feeder')))
         desvio = (inf.get('desvio') or {}).get('kw')
         remedios = [x.get('remedio') for x in inf.get('remedios') or []]
         print(f"  {inf.get('feeder')}: {inf.get('status')}, {inf.get('flujos')} flujos"
@@ -936,7 +943,13 @@ def main(argv=None) -> int:
                     set_electrica=args.set_electrica, proyecto_existente=args.proyecto,
                     del_archivo=args.transformadores_del_archivo,
                     correcciones=[(m, float(f)) for m, f in args.corregir_cabecera], maxima=args.maxima)
-        if rc or not args.con_proyecto:
+        con_proyecto_de = list(args.con_proyecto or [])
+        if rc == 1 and con_proyecto_de and SIN_VALIDAR and [f for f in con_proyecto_de if f not in SIN_VALIDAR]:
+            # 039:RF-41 (usuario, 2026-12-01): los que no valen no impiden que el resto del sistema pase a «Con proyecto».
+            print(f"Sin validar, fuera de «Con proyecto» y para revisar: {', '.join(SIN_VALIDAR)}; los demás siguen.",
+                  flush=True)
+            con_proyecto_de = [f for f in con_proyecto_de if f not in SIN_VALIDAR]
+        elif rc or not con_proyecto_de:
             return rc
         # CA191 + CHN192 (098 T6, 2026-11-08): con --con-proyecto y sin --proyecto calibraba y terminaba sin
         # «Con proyecto», aunque la ayuda dice «tras calibrar». Sigue con el proyecto recién calibrado (042:RF-31).
@@ -945,10 +958,11 @@ def main(argv=None) -> int:
         if not proyecto:
             print(f'ERROR: no hay proyecto de DIgSILENT de {grupo} para «Con proyecto»')
             return 2
-        if args.cargas_nuevas and aplicar_cargas_nuevas(web, proyecto, args.con_proyecto, args.cargas_nuevas):
+        if args.cargas_nuevas and aplicar_cargas_nuevas(web, proyecto, con_proyecto_de, args.cargas_nuevas):
             return 1
-        return con_proyecto(web, proyecto, args.con_proyecto, tipo_cambio=args.tipo_cambio, capex=args.capex,
-                            rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral)
+        rc_obras = con_proyecto(web, proyecto, con_proyecto_de, tipo_cambio=args.tipo_cambio, capex=args.capex,
+                                rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral)
+        return rc_obras or rc                                                   # 039:RF-41: los sin validar se dicen
     except (RuntimeError, TimeoutError, DemandaError, requests.RequestException) as exc:
         print(f'ERROR: {exc}')
         return 2

@@ -987,3 +987,39 @@ def test_086_rf142_la_web_devuelve_la_causa_de_cada_alimentador():
 
     fuente = inspect.getsource(services.convert)
     assert "'errores': errores" in fuente and "i.get('status') != 'ok'" in fuente
+
+
+def test_039_rf41_el_sistema_sigue_a_con_proyecto_sin_los_que_no_valen(herramienta, monkeypatch, tmp_path, capsys):
+    """039:RF-41 — usuario, 2026-12-01: los alimentadores que no valen no impiden que el resto del sistema pase a «Con
+    proyecto»; se dicen para revisarlos. Sin ninguno válido, no se sigue."""
+    hechos = []
+
+    class Web:
+        def __init__(self, *a, **k):
+            pass
+
+        def get(self, ruta, **kw):
+            return {'pf_projects': {'SIS': 'P_SIS'}}
+
+    def correr(*a, **k):
+        herramienta.SIN_VALIDAR[:] = ['B']
+        hechos.append('calibra')
+        return 1
+
+    monkeypatch.setattr(herramienta, 'Web', Web)
+    monkeypatch.setattr(herramienta, 'libros_de_la_demanda', lambda d, dados: ({}, []))
+    monkeypatch.setattr(herramienta, 'correr', correr)
+    monkeypatch.setattr(herramienta, 'con_proyecto', lambda web, p, f, **k: hechos.append(('con', p, list(f))) or 0)
+    base = ['--espacio', 'E', '--red', 'A', 'B', 'C', '--grupo', 'SIS', '--demanda-dir', str(tmp_path),
+            '--con-proyecto', 'A', 'B', 'C']
+    assert herramienta.main(base) == 1, 'los sin validar se dicen en el código de salida'
+    assert hechos == ['calibra', ('con', 'P_SIS', ['A', 'C'])], hechos
+    assert 'Sin validar, fuera de «Con proyecto» y para revisar: B' in capsys.readouterr().out
+    hechos.clear()
+
+    def ninguno(*a, **k):
+        herramienta.SIN_VALIDAR[:] = ['A', 'B', 'C']
+        hechos.append('calibra')
+        return 1
+    monkeypatch.setattr(herramienta, 'correr', ninguno)
+    assert herramienta.main(base) == 1 and hechos == ['calibra'], 'sin ninguno válido no hay «Con proyecto»'

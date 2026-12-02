@@ -504,7 +504,8 @@ FACTOR_ESCALADAS_ANORMAL = 0.05
 
 def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: float | None, fijas_kw: float | None,
                         cabecera_kw: float | None, *, umbral_kw: float = ESCALADA_CASI_CERO_KW,
-                        factor_anormal: float = FACTOR_ESCALADAS_ANORMAL) -> dict[str, Any] | None:
+                        factor_anormal: float = FACTOR_ESCALADAS_ANORMAL,
+                        fijas_coincidentes: bool = False) -> dict[str, Any] | None:
     """Las escaladas casi en cero de un alimentador y su causa (015:RF-71), o ``None`` si no hay ninguna.
 
     ``escaladas``: el kW de cada escalada con potencia instalada (escrito o consumido en el flujo). Un factor común por
@@ -527,6 +528,13 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
     libre = (cabecera_kw or 0.0) - (fijas_kw or 0.0)
     sin_fijas = factor * cabecera_kw / libre if anormal and cabecera_kw and libre > 0 else None
     poco_cargado = sin_fijas is not None and sin_fijas < factor_anormal
+    # 039:RF-41 (usuario, 2026-12-01): con sus fijas en el 90 % o más de la cabecera el alimentador es dedicado a sus
+    # clientes (la banda de 039:RF-35): sus escaladas quedan al mínimo de verdad, y se avisa sin invalidar. En los
+    # sistemas de ese día cinco así (del 96 % al 100 %) dejaban sin validar a sus sistemas enteros.
+    # Solo con las fijas coincidentes con la máxima: con las del máximo de cada mes (AL209, 2026-11-06) el 98 % suma
+    # máximos de días distintos y no dice que sea dedicado; ahí sigue la regla del usuario de ese día.
+    dedicado = (anormal and not poco_cargado and fijas_coincidentes and fraccion is not None
+                and fraccion >= FRACCION_DEDICADO[0])
     n = len(bajo)
     partes = [f'{clave}: {n} de {len(escaladas)} SED escaladas '
               f"{'queda' if n == 1 else 'quedan'} por debajo de {umbral_kw:g} kW"]
@@ -540,13 +548,16 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
         if poco_cargado:
             texto += (': el alimentador está poco cargado en este instante frente a su potencia instalada; la '
                       'calibración vale, pero conviene revisar la medida de su cabecera y sus potencias instaladas.')
+        elif dedicado:
+            texto += (': el alimentador es dedicado a sus clientes fijos y sus escaladas quedan al mínimo; la '
+                      'calibración vale.')
         elif anormal:
             texto += ' y dejan casi nada para repartir; revise las fijas y el instante de sus registros.'
     if not texto.endswith('.'):
         texto += '.' if anormal and not poco_cargado else '; la calibración vale, pero conviene revisar sus potencias instaladas.'
     return {'clave': clave, 'umbral_kw': umbral_kw, 'cantidad': n, 'escaladas': len(escaladas), 'sed': bajo,
-            'factor': factor, 'factor_anormal': anormal, 'invalida': anormal and not poco_cargado,
-            'poco_cargado': poco_cargado, 'fijas_kw': fijas_kw,
+            'factor': factor, 'factor_anormal': anormal, 'invalida': anormal and not poco_cargado and not dedicado,
+            'poco_cargado': poco_cargado, 'dedicado': dedicado, 'fijas_kw': fijas_kw,
             'cabecera_kw': cabecera_kw, 'fraccion_fijas': fraccion, 'aviso': texto}
 
 
