@@ -12,7 +12,7 @@ el proyecto de prueba, y deja ``confirmacion.json``. No abre DIgSILENT por su cu
 
 Uso:
     python tools/madrl_puerta.py aplicar --modelo <carpeta> --no-vistos <g1.json> [<g2.json> ...] \
-        --dispositivo cuda --salida <carpeta> [--espacio ID --proyecto PRUEBA_<nombre>]
+        --dispositivo cuda --salida <carpeta> [--espacio ID --proyecto PRUEBA_<nombre>] [--instalar]
     python tools/madrl_puerta.py confirmar --orden <carpeta>/orden_confirmacion.json [--url http://127.0.0.1:8765]
 
 Códigos de salida: 0 pasa (o confirmada), 3 archivar, 2 no se pudo.
@@ -37,23 +37,22 @@ def _escribir(ruta: Path, datos: Any) -> None:
 
 
 def cargar_politica(carpeta: Path, manifiesto: dict, dispositivo: str):
-    """Los pesos, solo si su huella es la del manifiesto: otro fichero sería otro modelo."""
-    from convertersmartgrid.adaptadores.madrl_puerta import PuertaError, huella_fichero
+    """Los pesos, solo si su huella es la del manifiesto: otro fichero sería otro modelo; y de esta observación."""
+    from convertersmartgrid.adaptadores.madrl_politica import cargar_mappo
 
-    if manifiesto.get('politica') != 'gatv2':
-        raise PuertaError('Solo la política GATv2 se aplica a redes no vistas: la de MaskablePPO tiene el espacio de '
-                          'acciones de su red de entrenamiento.')
-    pesos = carpeta / 'politica.pt'
-    if not pesos.is_file() or huella_fichero(pesos) != manifiesto['huella_pesos']:
-        raise PuertaError(f'{pesos}: los pesos no son los del manifiesto del modelo.')
-    # Las comprobaciones, antes de cargar la biblioteca: un modelo ajeno se rechaza sin ella.
-    import torch
+    return cargar_mappo(carpeta, manifiesto, dispositivo)
 
-    from convertersmartgrid.adaptadores.madrl_politica import crear_politica
 
-    politica = crear_politica(manifiesto['ocultas'], manifiesto['cabezas'])
-    politica.load_state_dict(torch.load(pesos, map_location=dispositivo, weights_only=True))
-    return politica.to(dispositivo).eval()
+def instalar_en_sombra(modelo: Path) -> Path:
+    """114:RF-58: la política que pasa queda como la del modo sombra de la web, de forma atómica, con la anterior
+    guardada para volver atrás. Devuelve dónde quedó."""
+    from convertersmartgrid.adaptadores.masac_sombra import instalar_politica
+    from convertersmartgrid.presentacion.web.agente_sombra import carpeta_politica_obras
+
+    destino = carpeta_politica_obras()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    instalar_politica(modelo, destino)
+    return destino
 
 
 def medir_red(nombre: str, grafo: dict, parametros, politica, *, generaciones: int, poblacion: int) -> dict:
@@ -131,6 +130,8 @@ def aplicar(args) -> int:
         _escribir(args.salida / ARCHIVADO, {'sello_separacion': informe['sello_separacion'], 'puerta': informe['puerta'],
                                             'integrado_en_flujo': False, 'informe': INFORME})
         return 3
+    if args.instalar:
+        print(f'Política instalada en el modo sombra de la web: {instalar_en_sombra(args.modelo)}')
     if args.proyecto is None:
         print('Pasa: para preparar la confirmación en DIgSILENT, repita con --espacio y --proyecto (de prueba).')
         return 0
@@ -201,6 +202,8 @@ def main(argv=None) -> int:
     a.add_argument('--poblacion', type=int, default=40)
     a.add_argument('--espacio', help='Espacio de la web donde se confirmará, si pasa')
     a.add_argument('--proyecto', help='Proyecto de prueba de DIgSILENT («PRUEBA…») donde se confirmará, si pasa')
+    a.add_argument('--instalar', action='store_true',
+                   help='114:RF-58: si pasa, la deja como la política de obras del modo sombra de la web')
     c = sub.add_parser('confirmar', help='Ejecuta la orden de confirmación por la web')
     c.add_argument('--orden', type=Path, required=True)
     c.add_argument('--url', default='http://127.0.0.1:8765', help='Dirección de la web')

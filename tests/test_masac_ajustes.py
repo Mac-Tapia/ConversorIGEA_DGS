@@ -99,7 +99,7 @@ def test_114_rf31_los_hiperparametros_van_en_la_orden_y_la_gpu_grande_usa_los_de
     A100: la orden admite cada hiperparámetro y con GPU grande lleva los de referencia de SAC (Haarnoja et al., 2018)."""
     ajuste = er.ajustes_colab()['gpu_grande']['masac_obras']
     for opcion in ('--episodios 1000', '--evaluar-cada 25', '--descuento 0.99', '--tasa-actor 0.0003', '--tau 0.005',
-                   '--ocultas 256', '--lote 256', '--memoria 1000000', '--entropia-objetivo 0.2',
+                   '--ocultas 256', '--lote 256', '--memoria 100000', '--entropia-objetivo 0.2',
                    '--recorte-gradiente 5'):
         assert opcion in ajuste, opcion
     ayuda = subprocess.run([sys.executable, str(RAIZ / 'tools' / 'masac_agente.py'), 'entrenar', '--help'],
@@ -137,3 +137,59 @@ def test_114_rf32_masac_para_cuando_deja_de_mejorar():
     e = EntornoAgente(g, ParametrosAgente(obras, 1.0, 5.0, factor_valle=0.4))
     agente, curva = entrenar_masac(e, ConfigMASAC(episodios=200, semilla=1, evaluar_cada=2, paciencia=2))
     assert len(curva) < 200 and agente.mejor['episodios_hechos'] == len(curva), 'siguió hasta el techo'
+
+
+def _entorno_rf63():
+    g = red_sintetica(7, sistemas=1, sets=1, alimentadores=1, barras=7, carga_mw=0.4)
+    obras = ParametrosObras(0.95, 1.05, 100.0, 0.3, 10.0, candidatos=3, max_bancos=3, max_pasos=4)
+    return EntornoAgente(g, ParametrosAgente(obras, 1.0, 5.0, factor_valle=0.4))
+
+
+def test_114_rf63_la_memoria_guarda_la_recompensa_dividida_por_el_presupuesto():
+    """114:RF-63 — en las corridas de Colab del 2026-12-03 la recompensa llegaba a los miles sin escalar; las
+    transiciones la guardan dividida por el presupuesto de obras de la red, y la curva sigue siendo la del entorno."""
+    from convertersmartgrid.adaptadores.masac_entorno import jugar
+    from convertersmartgrid.adaptadores.masac_politica import transiciones
+
+    e = _entorno_rf63()
+    ep = jugar(e, lambda _a, _o, m: 1 if len(m) > 1 and m[1] else 0, semilla=1)
+    assert e.presupuesto > 1
+    crudas, escaladas = transiciones(ep, e), transiciones(ep, e, e.presupuesto)
+    assert crudas and [t['recompensa'] / e.presupuesto for _n, t in crudas] == pytest.approx(
+        [t['recompensa'] for _n, t in escaladas])
+    assert ConfigMASAC().escalar_recompensa is True
+
+
+def test_114_rf64_el_critico_ve_los_multiplicadores():
+    """114:RF-64 — los multiplicadores de Lagrange están en el estado del crítico; una política anterior, sin ellos,
+    no propone en sombra y se dice."""
+    from convertersmartgrid.adaptadores.masac_politica import MASAC
+    from convertersmartgrid.adaptadores.masac_sombra import SombraError, proponer_en_sombra
+
+    e = _entorno_rf63()
+    e.reset()
+    antes = e.state()
+    e.lagrange.multiplicadores['subtension'] = 5.0
+    despues = e.state()
+    assert len(antes) == len(despues) == e.tam_estado and not (antes == despues).all()
+    vieja = MASAC.para(e, ConfigMASAC(), 'cpu')
+    vieja.tam_estado = e.tam_estado - 3
+    with pytest.raises(SombraError, match='vuelva a entrenarla'):
+        proponer_en_sombra(e.original, e.p, vieja)
+
+
+def test_114_rf65_rf66_memoria_de_diez_a_la_cinco_y_metricas_por_episodio(tmp_path):
+    """114:RF-65, 114:RF-66 — memoria de 10⁵ por defecto y un ``metricas.csv`` con pérdidas, α y entropía por episodio,
+    también en la orden de Colab."""
+    import csv
+
+    from convertersmartgrid.adaptadores.masac_politica import COLUMNAS_METRICAS
+
+    assert ConfigMASAC().memoria == 100_000
+    _agente, curva = entrenar_masac(_entorno_rf63(), ConfigMASAC(episodios=6, semilla=1, inicio=4, lote=8),
+                                    metricas=tmp_path / 'metricas.csv')
+    filas = list(csv.DictReader((tmp_path / 'metricas.csv').open(encoding='utf-8')))
+    assert tuple(filas[0]) == COLUMNAS_METRICAS and len(filas) == len(curva) == 6
+    assert {'perdida_critico', 'perdida_actor', 'alfa', 'entropia', 'lagrange_sobrecarga'} <= set(filas[0])
+    assert any(f['alfa'] for f in filas), 'α, una vez que actualiza'
+    assert '--metricas {salida}/metricas.csv' in er.FAMILIAS['masac_obras']['entrenar']

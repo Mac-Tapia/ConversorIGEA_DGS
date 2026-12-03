@@ -29,6 +29,7 @@ import numpy as np
 from .digital_twin.motores_flujo import resolver_con
 from .digital_twin.oraculo import S_BASE, ModeloRadial, muestra, sistema_de
 from .madrl_obras import (
+    ORDEN_LAGRANGE,
     Accion,
     Evaluacion,
     Lagrange,
@@ -60,6 +61,8 @@ except ImportError:  # pragma: no cover - depende de lo instalado
 
 #: Los tres niveles de la red, de abajo arriba.
 NIVELES = ('alimentador', 'set', 'sistema')
+#: Lo global del estado del crítico: once rasgos de la red y los tres multiplicadores de Lagrange (114:RF-64).
+TAM_GLOBAL = 11 + len(ORDEN_LAGRANGE)
 #: La acción 0 de todos los agentes: no hacer nada.
 NADA = 0
 
@@ -554,7 +557,7 @@ class EntornoAgente(_BaseParalela):
     @property
     def tam_estado(self) -> int:
         """Tamaño del estado global del crítico central: no depende del número de agentes (114:RF-2, RF-13)."""
-        return 11 + 2 * sum(self._obs_tam.values())
+        return TAM_GLOBAL + 2 * sum(self._obs_tam.values())
 
     def reset(self, seed: int | None = None, options: Mapping[str, Any] | None = None):
         if seed is not None:
@@ -614,6 +617,9 @@ class EntornoAgente(_BaseParalela):
                 continue
             accion = self._resolver(agente, indice)
             if accion is None:
+                continue
+            if accion.tipo == 'transferencia' and not self._transferencia_libre(accion):
+                invalidas[agente] = indice      # la SET y el sistema eligieron en el mismo paso la misma maniobra
                 continue
             self._aplicar(accion)
             self.hechas[agente].add(indice)
@@ -755,12 +761,20 @@ class EntornoAgente(_BaseParalela):
             if x is None or i == NADA:
                 continue
             if x.tipo == 'transferencia':
-                m[i] = i not in hechas
+                # 114:RF-60: solo si su maniobra sigue abierta y la del que cede, cerrada. El 2026-12-03, en la red
+                # sintética de dos alimentadores de las transferencias, MASAC cerraba el enlace y abría los dos
+                # seccionadores: las colas quedaban aisladas, sin tensión que violar, y la red parecía en norma.
+                m[i] = i not in hechas and self._transferencia_libre(x)
             elif x.tipo.startswith('toma'):
                 m[i] = self._toma_admite(x)
             elif x.tipo.startswith('consigna'):
                 m[i] = self._consigna_admite(x)
         return m
+
+    def _transferencia_libre(self, x: Accion) -> bool:
+        """Su maniobra sigue abierta y la del que cede, cerrada: dos transferencias no comparten maniobra (114:RF-60)."""
+        cerrar, abrir = x.elemento.split('|')
+        return not self._rama[cerrar].get('cerrada', True) and bool(self._rama[abrir].get('cerrada', True))
 
     def _toma_admite(self, x: Accion) -> bool:
         r = self._rama[x.elemento]
@@ -867,7 +881,10 @@ class EntornoAgente(_BaseParalela):
                          float(e.en_norma), e.perdidas_mw / max(i.perdidas_mw, 1e-6),
                          (self.costo_obras + self.costo_maniobras) / self.escala / self.presupuesto,
                          self.pasos / max(self.limite_pasos, 1),
-                         sum(not e.en_norma_agente(s) for s in sets) / max(len(sets), 1)], dtype=np.float32)
+                         sum(not e.en_norma_agente(s) for s in sets) / max(len(sets), 1),
+                         # 114:RF-64: los multiplicadores de Lagrange sobre su tope. El crítico no los veía y la penalidad
+                         # final cambiaba de un episodio a otro con la misma red (masac_entorno, hasta el 2026-12-03).
+                         *self.lagrange.vector()], dtype=np.float32)
 
     def _resumen(self, nombre: str) -> list[float]:
         """114:RF-39: las violaciones frente a las del inicio de su zona: las sumas dependían de su tamaño."""

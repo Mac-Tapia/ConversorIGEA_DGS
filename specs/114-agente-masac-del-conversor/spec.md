@@ -235,6 +235,49 @@ que publica hoy el ciclo común, y ninguna propuesta decía con qué versiones s
   fuera de lo que aprendió, el paso lo mide el flujo físico y se dice por qué. Mientras el flujo por subred (RF-41) siga
   abierto, el respaldo es el motor abierto de toda la red.
 
+### Obras con MAPPO-GAT y MASAC para las transferencias (usuario, 2026-12-03)
+
+En Colab, en la red de Pisco, MASAC dejó la red en norma en 0 de 3 semillas, con la curva casi plana (corridas
+bdb72a42 y b3f3d3aa), y MAPPO-GAT (074) en 3 de 3 en b3f3d3aa, con un banco, como la escalera. La auditoría de las
+corridas dio las causas en MASAC: acciones discretas y combinatorias, una recompensa escasa en los miles sin escalar,
+39 agentes con recompensa común y un crítico que no ve las acciones de los demás, los multiplicadores de Lagrange fuera
+del estado y ningún `metricas.csv`. El usuario: «has el cambio a MAPPO» para las obras; «MASAC podría hacer estudios
+eléctricos en 2 o 3 alimentadores, transferencias de carga en dos alimentadores o sistemas eléctricos por SET».
+
+- RF-55: EL SISTEMA propondrá las obras de la escalera en sombra con la política MAPPO-GAT lagrangiana de la 074, obra a
+  obra, cada una con la probabilidad del actor, el valor del crítico y la siguiente opción, medida con la vara de RF-19
+  frente a la regla actual y anotada en el registro de experiencia (RF-11) igual que la de MASAC.
+- RF-56: EL SISTEMA preentrenará la política MAPPO-GAT por imitación de las obras que eligió la escalera en los
+  episodios de RF-45 verificados por DIgSILENT (etiqueta del motor nativo, 050:RF-2), con los bancos antes que la terna,
+  y la afinará después con PPO; las obras que no tienen acción en el entorno (regulador, sección, SET nueva) y los
+  episodios sin la medida de DIgSILENT no se imitan y se dicen.
+- RF-57: SI al pedir una propuesta de obras desde la web no hay una política MAPPO-GAT instalada, o la instalada es de
+  otra observación, ENTONCES EL SISTEMA lo dirá antes de encolar, no entrenará en la web y no usará MASAC en su lugar
+  (cambia RF-21 para las obras).
+- RF-58: CUANDO una política MAPPO-GAT pase la puerta de la 074 (RF-6, RF-13) y se pida, EL SISTEMA la dejará como la
+  política de obras del modo sombra de la web, de forma atómica y conservando la anterior (cambia RF-27 para las obras:
+  la MASAC que pasa su puerta queda en la carpeta pedida, para comparar).
+- RF-59: EL SISTEMA ofrecerá MASAC para los estudios de 2 o 3 alimentadores y las transferencias de carga entre
+  alimentadores de un sistema o entre sistemas eléctricos por su SET, como entorno `ParallelEnv` sobre la red de esos
+  alimentadores con su camino a la fuente, sin DIgSILENT en el bucle (RF-4).
+- RF-60: LOS agentes de ese entorno serán los alimentadores, su SET y quien coordina las SET (su sistema, o uno común si
+  son de sistemas distintos), y sus acciones las transferencias de RF-17; dos transferencias no compartirán maniobra,
+  porque la segunda dejaría una parte de la red sin fuente.
+- RF-61: SI se piden menos de 2 o más de 3 alimentadores, uno que la red no tiene o unos sin ninguna transferencia
+  posible entre ellos, ENTONCES EL SISTEMA no formará el entorno y dirá qué falta.
+- RF-62: EL SISTEMA medirá MASAC en ese entorno frente a la mejor combinación de transferencias, recorridas todas con la
+  vara de RF-19 mientras no pasen de 256, y SI pasan, ENTONCES lo dirá en lugar de recortarlas.
+- RF-63: MASAC aprenderá con la recompensa dividida por el presupuesto de obras de la red; la curva y las métricas
+  guardarán también la del entorno.
+- RF-64: EL estado del crítico de MASAC llevará los multiplicadores de Lagrange sobre su tope (074:RF-32), y SI una
+  política guardada se entrenó sin ellos, ENTONCES no propondrá y se pedirá entrenarla de nuevo.
+- RF-65: LA memoria de MASAC será de 10⁵ transiciones (cambia el 10⁶ de RF-31 y RF-40): con 1 000 episodios de pocos
+  pasos, una de 10⁶ no se llena y guarda hasta el final las de la política al azar del principio.
+- RF-66: CADA entrenamiento de MASAC dejará, si se pide, un `metricas.csv` con una fila por episodio: retorno del entorno y
+  escalado, en norma, transiciones, actualizaciones, pérdidas del crítico y del actor, α, entropía y multiplicadores.
+- RF-67: EN un estudio de 2 o 3 alimentadores, EL SISTEMA podrá ofrecer además de las transferencias las obras y las
+  tomas de esos alimentadores y su SET, con la misma vara y la misma referencia de la escalera.
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.

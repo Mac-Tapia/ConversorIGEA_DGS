@@ -114,6 +114,28 @@ lo has combinado con otro?».
   usará de verdad sus multiplicadores (RF-4), también en el entorno de MASAC, que el 2026-12-01 creaba el objeto y
   cobraba una penalidad fija.
 
+### Los ajustes de MAPPO tras las corridas de Colab (usuario, 2026-12-03)
+
+En la corrida bdb72a42 la política divergió: el multiplicador de sobrecarga llegó a 43,4 con tasa 0,05 y sin tope, cada
+época era un solo paso de gradiente con todo el lote, la GAT era de 32 con 2 cabezas y no quedaba ningún
+`metricas.csv` para saber por qué; en b3f3d3aa, con la misma red, dejó Pisco en norma en 3 de 3 semillas con un banco.
+El usuario pidió «has el cambio a MAPPO» para las obras (114:RF-55). Se quedan los de referencia de MAPPO (Yu et al.,
+2022, onpolicy/config.py) que ya se usaban: tasa 5e-4, recorte 0,2, GAE 0,95, entropía 0,01 y recorte del gradiente 10.
+
+- RF-28: EL SISTEMA hará cada época de PPO en minilotes barajados, un paso de gradiente por minilote (4, MAPPO
+  `num_mini_batch`), y en Colab recogerá 32 episodios por iteración.
+- RF-29: EL crítico aprenderá el valor normalizado con su media y desviación móviles (MAPPO `ValueNorm`: β 0,99999,
+  con corrección del sesgo), que se guardan con los pesos de la política.
+- RF-30: PPO aprenderá con la recompensa dividida por el presupuesto de obras de la red; la curva seguirá en las
+  unidades del entorno.
+- RF-31: EN Colab la GATv2 será de 128 con 4 cabezas; en la CPU de la web, que solo infiere, la de 32 con 2 sigue siendo
+  la de las pruebas y la de por defecto, y el manifiesto dice cuál es.
+- RF-32: LOS multiplicadores de Lagrange subirán con tasa 0,01 y tope 10, y la política los verá en su observación,
+  sobre su tope, en el actor y en el crítico; una política guardada con otra observación no se abrirá.
+- RF-33: CADA entrenamiento dejará, si se pide, un `metricas.csv` con una fila por iteración: retorno del entorno y
+  escalado, fracción en norma, pérdidas del actor y del valor, entropía, KL, actualizaciones, multiplicadores y la
+  norma del valor; la orden de Colab lo pide siempre.
+
 ## Fuera de alcance
 
 Todo el flujo del conversor: solo las obras de «Con proyecto». Sincronizar los modelos entre sí, que es de la spec 050.

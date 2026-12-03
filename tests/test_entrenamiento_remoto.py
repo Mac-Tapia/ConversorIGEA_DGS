@@ -260,7 +260,7 @@ def test_las_ordenes_son_las_ensayadas():
     assert er.orden_de_entrenamiento('madrl_obras', datos='D', salida='S', semilla=12, epocas=1) == (
         'tools/madrl_entrenar.py --grafo D/grafo.json --parametros D/parametros.json '
         '--politica gatv2 --iteraciones 40 --semilla 12 --dispositivo cuda '
-        '--salida S/resultado.json --modelo-salida S/modelo')
+        '--salida S/resultado.json --modelo-salida S/modelo --metricas S/metricas.csv')        # 074:RF-33
     assert er.FAMILIAS['pronostico_demanda']['puerta'] == 'tools/pronostico_demanda.py --dataset'
     assert er.FAMILIAS['madrl_obras']['puerta'] == 'tools/madrl_puerta.py aplicar'
     # 113:RF-18 a RF-20: el intérprete entrena en Colab con la parte del corpus que sale, y su puerta es la local.
@@ -276,7 +276,8 @@ def test_las_ordenes_son_las_ensayadas():
     # 113:RF-58 (114:RF-24, RF-25): MASAC entrena en CUDA desde la red y los parámetros del paquete.
     assert er.orden_de_entrenamiento('masac_obras', datos='D', salida='S', semilla=11) == (
         'tools/masac_agente.py entrenar --grafo D/grafo.json --parametros D/parametros.json --episodios 200 '
-        '--semilla 11 --dispositivo cuda --salida S/resultado.json --modelo-salida S/modelo')
+        '--semilla 11 --dispositivo cuda --salida S/resultado.json --modelo-salida S/modelo '
+        '--metricas S/metricas.csv')                                                         # 114:RF-66
     assert er.FAMILIAS['masac_obras']['puerta'] == 'tools/masac_agente.py examinar'
     # 113:RF-59 a RF-61: la PINN ajusta en Colab con su carpeta de modelos aparte; la puerta es la del equipo.
     assert er.orden_de_entrenamiento('pinn_gemelo', datos='D', salida='S', semilla=12) == (

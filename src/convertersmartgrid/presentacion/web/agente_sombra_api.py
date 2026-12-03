@@ -1,4 +1,4 @@
-"""114: rutas del agente MASAC en sombra, montadas en la API única."""
+"""114: rutas del agente de obras en sombra (MAPPO-GAT desde 114:RF-55), montadas en la API única."""
 from __future__ import annotations
 
 from fastapi import FastAPI, Path as Ruta, Query
@@ -28,6 +28,7 @@ def registrar_rutas_agente(app: FastAPI, *, ws_or_404, submit) -> None:
         """114:RF-7: un trabajo en CPU con el motor abierto, sin DIgSILENT: propone y no aplica."""
         ws = ws_or_404(wid)
         agente_sombra.red_del_proyecto(agente_sombra.exigir_vinculado(ws, body.project), body.caso, body.feeders)
+        agente_sombra.exigir_politica_de_obras()         # 114:RF-57: sin política MAPPO-GAT, se dice antes de encolar
         return submit(ws, 'agente_sombra', f'Propuesta del agente (en sombra) · {body.project.strip()}',
                       lambda ctx: agente_sombra.proponer(ws, ctx, body.project, body.feeders, body.caso, body.banco_kvar),
                       lane='asistente')

@@ -1,7 +1,10 @@
 #!/usr/bin/env python
 """Entrena, comprueba y pone en sombra el agente MASAC de obras (spec 114).
 
-Cinco órdenes, sin DIgSILENT:
+Desde el 2026-12-03 (114:RF-55) la web propone las obras con MAPPO-GAT (``tools/madrl_entrenar.py``); MASAC se queda
+para comparar en las obras y para las transferencias de 2 o 3 alimentadores (114:RF-59).
+
+Seis órdenes, sin DIgSILENT:
 
 - ``juguete``: entrena MASAC con semilla fija en una red sintética pequeña (un alimentador) y lo compara con el azar,
   con la escalera, con NSGA-II y con la PPO GATv2 de la 074 en la misma red, medidos todos igual (máxima y valle).
@@ -13,8 +16,10 @@ Cinco órdenes, sin DIgSILENT:
   carpeta sin ponerla en uso (114:RF-24, RF-25). Es la orden de Colab (113:RF-58): el usuario pidió el 2026-11-28 que
   «el entrenamiento tiene que ser uno solo completo».
 - ``examinar``: la puerta local de una política traída de Colab, en la red real del proyecto frente a la escalera y a
-  NSGA-II; si pasa y se pide, queda como la política del modo sombra de la web, con la anterior guardada (114:RF-26,
-  RF-27).
+  NSGA-II; si pasa y se pide, queda en la carpeta indicada, con la anterior guardada (114:RF-26, RF-27). La web ya no
+  usa MASAC para las obras (114:RF-57).
+- ``transferencias``: entrena MASAC en las maniobras de transferencia entre 2 o 3 alimentadores (de un sistema, o de
+  dos sistemas por su SET) y lo compara con la mejor combinación, recorridas todas (114:RF-59 a RF-62).
 
 Uso:
     python tools/masac_agente.py juguete --semilla 1 --episodios 80 --salida <json> [--modelo-salida <carpeta>]
@@ -23,7 +28,9 @@ Uso:
         --tension-max 1.05 --carga-max 100 --banco-mvar 0.3 --costo-banco 10 --costo-maniobra 1 --costo-perdidas-mw 5
     python tools/masac_agente.py entrenar --grafo <json> --parametros <json> --episodios 200 --semilla 11 \
         --dispositivo cuda --salida <json> --modelo-salida <carpeta>
-    python tools/masac_agente.py examinar --modelo <carpeta> --grafo <json> --parametros <json> [--instalar-en-la-web]
+    python tools/masac_agente.py examinar --modelo <carpeta> --grafo <json> --parametros <json> [--instalar <carpeta>]
+    python tools/masac_agente.py transferencias --grafo <json> --parametros <json> --alimentadores A B [C] \
+        --episodios 200 --semilla 11 [--acciones todas] [--metricas <csv>] [--salida <json>]
 """
 from __future__ import annotations
 
@@ -208,7 +215,7 @@ def entrenar(args) -> int:
     t0 = time.perf_counter()
     with turno:                                                  # 043:RF-6: la GPU, con el turno de todos
         cfg = ConfigMASAC(episodios=args.episodios, semilla=args.semilla, **_hiperparametros(args))   # 114:RF-31
-        agente, curva = entrenar_masac(entorno, cfg, dispositivo=args.dispositivo)
+        agente, curva = entrenar_masac(entorno, cfg, dispositivo=args.dispositivo, metricas=args.metricas)
         r = evaluar_masac(entorno, agente)
     segundos = round(time.perf_counter() - t0, 1)
     mejor = getattr(agente, 'mejor', None)
@@ -224,6 +231,39 @@ def entrenar(args) -> int:
         args.salida.parent.mkdir(parents=True, exist_ok=True)
         args.salida.write_text(json.dumps(salida, ensure_ascii=False, indent=2, default=float), encoding='utf-8')
     return 0
+
+
+def transferencias(args) -> int:
+    """114:RF-59 a RF-62: MASAC en las transferencias entre 2 o 3 alimentadores, frente a recorrerlas todas."""
+    from dataclasses import asdict
+
+    from convertersmartgrid.adaptadores.masac_entorno import EntornoAgenteError, parametros_de
+    from convertersmartgrid.adaptadores.masac_politica import ConfigMASAC, entrenar_masac, evaluar_masac
+    from convertersmartgrid.adaptadores.masac_sombra import quien_acierta
+    from convertersmartgrid.adaptadores.masac_transferencias import entorno_de_estudio, referencia_exhaustiva
+
+    grafo = json.loads(args.grafo.read_text(encoding='utf-8'))
+    p = parametros_de(json.loads(args.parametros.read_text(encoding='utf-8')))
+    try:
+        entorno = entorno_de_estudio(grafo, args.alimentadores, p, acciones=args.acciones)
+        referencia = referencia_exhaustiva(entorno)
+    except EntornoAgenteError as exc:
+        print(f'ERROR: {exc}')
+        return 2
+    t0 = time.perf_counter()
+    cfg = ConfigMASAC(episodios=args.episodios, semilla=args.semilla, **_hiperparametros(args))
+    agente, curva = entrenar_masac(entorno, cfg, metricas=args.metricas)
+    r = {**evaluar_masac(entorno, agente), 'segundos': round(time.perf_counter() - t0, 1)}
+    acierta = quien_acierta(r, referencia)
+    salida = {'estudio': entorno.estudio, 'agentes': len(entorno.possible_agents), 'masac': r,
+              'referencia': referencia, 'acierta': acierta, 'curva': [round(x, 3) for x in curva], 'config': asdict(cfg)}
+    print(f"MASAC: en norma {r['en_norma']}, maniobras {r['costo_maniobras']:.1f}, pérdidas {r['perdidas_mw']:.3f} MW; "
+          f"todas recorridas ({referencia['combinaciones']}): en norma {referencia['en_norma']}, maniobras "
+          f"{referencia['costo_maniobras']:.1f}, pérdidas {referencia['perdidas_mw']:.3f} MW. Acierta: {acierta}.")
+    if args.salida:
+        args.salida.parent.mkdir(parents=True, exist_ok=True)
+        args.salida.write_text(json.dumps(salida, ensure_ascii=False, indent=2, default=float), encoding='utf-8')
+    return 0 if acierta != 'regla' else 4
 
 
 def examinar(args) -> int:
@@ -246,16 +286,14 @@ def examinar(args) -> int:
             r.update(examinar_politica(grafo, p, cargar_masac(args.modelo)))
         except SombraError as exc:
             r.update(pasa=False, motivos=[str(exc)])
-    if r['pasa'] and (args.instalar or args.instalar_en_la_web):
-        destino = args.instalar
-        if destino is None:
-            from convertersmartgrid.presentacion.web.agente_sombra import raiz_agente
-            destino = raiz_agente() / 'modelo'
-        anterior = instalar_politica(args.modelo, destino)
-        r.update(instalada=True, destino=str(destino), anterior=str(anterior) if anterior else None)
+    if r['pasa'] and args.instalar:
+        # 114:RF-57: la web propone las obras con MAPPO-GAT (``madrl_puerta.py aplicar --instalar``); la MASAC que pasa
+        # queda en la carpeta pedida, para compararla, y no en la web.
+        anterior = instalar_politica(args.modelo, args.instalar)
+        r.update(instalada=True, destino=str(args.instalar), anterior=str(anterior) if anterior else None)
     for m in r['motivos']:
         print(m)
-    print('Pasa la puerta en sombra' + (' y queda en la web, en sombra' if r['instalada'] else '') if r['pasa']
+    print('Pasa la puerta en sombra' + (f' y queda en {args.instalar}' if r['instalada'] else '') if r['pasa']
           else 'No pasa la puerta: nada cambia')
     if args.salida:
         args.salida.parent.mkdir(parents=True, exist_ok=True)
@@ -305,19 +343,30 @@ def main(argv=None) -> int:
                    help='Dónde van las redes; con cuda y sin GPU, no entrena (114:RF-25)')
     e.add_argument('--salida', type=Path, help='JSON con la evaluación y la curva')
     e.add_argument('--modelo-salida', type=Path, required=True, help='Carpeta de la política y su manifiesto')
+    e.add_argument('--metricas', type=Path, help='CSV con una fila por episodio (114:RF-66)')
     for campo, tipo in HIPERPARAMETROS.items():                 # 114:RF-31: sin ellos, los de ConfigMASAC
         e.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'ConfigMASAC.{campo}')
+    t = sub.add_parser('transferencias', help='MASAC en las transferencias entre 2 o 3 alimentadores (114:RF-59)')
+    t.add_argument('--grafo', type=Path, required=True, help='JSON con el grafo del oráculo')
+    t.add_argument('--parametros', type=Path, required=True, help='JSON con los límites, costos y huecos de acción')
+    t.add_argument('--alimentadores', nargs='+', required=True, help='2 o 3 códigos de alimentador')
+    t.add_argument('--acciones', choices=('transferencias', 'todas'), default='transferencias',
+                   help='Solo transferencias, o además obras y tomas (114:RF-67)')
+    t.add_argument('--episodios', type=int, required=True)
+    t.add_argument('--semilla', type=int, required=True)
+    t.add_argument('--metricas', type=Path, help='CSV con una fila por episodio (114:RF-66)')
+    t.add_argument('--salida', type=Path, help='JSON con la evaluación y la referencia')
+    for campo, tipo in HIPERPARAMETROS.items():
+        t.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'ConfigMASAC.{campo}')
     x = sub.add_parser('examinar', help='Puerta local: la política frente a la escalera y a NSGA-II en la red real')
     x.add_argument('--modelo', type=Path, required=True, help='Carpeta de la política traída')
     x.add_argument('--grafo', type=Path, required=True, help='La red del proyecto con sus nombres reales')
     x.add_argument('--parametros', type=Path, required=True, help='Los parámetros con que se preparó el paquete')
     x.add_argument('--instalar', type=Path, help='Si pasa, la deja en esta carpeta, conservando la anterior')
-    x.add_argument('--instalar-en-la-web', action='store_true',
-                   help='Si pasa, la deja como la política del modo sombra de la web')
     x.add_argument('--salida', type=Path)
     args = p.parse_args(argv)
     return {'juguete': juguete, 'comprobar-api': comprobar_api, 'sombra': sombra, 'entrenar': entrenar,
-            'examinar': examinar}[args.orden](args)
+            'examinar': examinar, 'transferencias': transferencias}[args.orden](args)
 
 
 if __name__ == '__main__':

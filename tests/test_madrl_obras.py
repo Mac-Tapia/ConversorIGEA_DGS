@@ -163,7 +163,7 @@ def test_las_penalidades_se_aprenden_y_la_recompensa_paga_el_costo():
     lag.actualizar(violacion)
     assert lag.multiplicadores['subtension'] > antes
     en_norma = evaluar_grafo(_red(cargado=False)[0], P)
-    for _ in range(10000):
+    for _ in range(20000):                    # 074:RF-32: con tasa 0,01 baja 1e-4 por episodio que cumple
         lag.actualizar(en_norma)
     assert lag.multiplicadores['subtension'] == 0.0, 'nunca negativo'
     assert EntornoObras(g, z, P).paso({'A': NINGUNA, 'B': NINGUNA})[0] < 0, 'violar y no hacer nada se paga'

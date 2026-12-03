@@ -92,7 +92,7 @@ FAMILIAS: dict[str, dict[str, Any]] = {
                     'entrenar': 'tools/madrl_entrenar.py --grafo {datos}/grafo.json --parametros {datos}/parametros.json '
                                 '--politica gatv2 '
                                 '--iteraciones 40 --semilla {semilla} --dispositivo cuda --salida {salida}/resultado.json '
-                                '--modelo-salida {salida}/modelo',
+                                '--modelo-salida {salida}/modelo --metricas {salida}/metricas.csv',      # 074:RF-33
                     'puerta': 'tools/madrl_puerta.py aplicar'},
     # 069/079: el intérprete de órdenes (113:RF-18 a RF-20). Su guion leía el almacén del asistente y entrenaba con las
     # puertas dentro, y la prueba sellada no sale (RF-6); ahora ``--preparar-colab`` deja aquí el corpus entero y saca
@@ -125,7 +125,8 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     'masac_obras': {'anonimizacion': 'grafo', 'factibilidad': True,                 # 114:RF-34
                     'entrenar': 'tools/masac_agente.py entrenar --grafo {datos}/grafo.json '
                                 '--parametros {datos}/parametros.json --episodios 200 --semilla {semilla} '
-                                '--dispositivo cuda --salida {salida}/resultado.json --modelo-salida {salida}/modelo',
+                                '--dispositivo cuda --salida {salida}/resultado.json --modelo-salida {salida}/modelo '
+                                '--metricas {salida}/metricas.csv',                                   # 114:RF-66
                     'puerta': 'tools/masac_agente.py examinar'},
     # 113:RF-59 a RF-61: el oráculo PINN del gemelo (045). ``--preparar-colab`` deja aquí el reparto de custodia y saca
     # entrenamiento, validación y calibración con seudónimos (``en_origen``: ya anonimizado, se copia byte a byte); la
@@ -191,16 +192,20 @@ AJUSTES_GPU_GRANDE: dict[str, str] = {
     # Yu et al., 2022, github.com/marlbenchmark/on-policy, onpolicy/config.py), 10 épocas (Stable-Baselines3
     # ``n_epochs``; MAPPO aconseja como mucho 10 en tareas difíciles) y GAE con λ = 0,95 (los dos); el recorte 0,2, γ 0,99
     # y la entropía 0,01 ya eran los suyos. 400 iteraciones son solo el techo: para tras 10 evaluaciones sin mejorar.
+    # 074:RF-28, RF-31 (2026-12-03): 32 episodios por iteración en 4 minilotes y GATv2 de 128 con 4 cabezas. En la corrida
+    # bdb72a42 hacía un paso de gradiente con todo el lote por época, con 8 episodios y una GAT de 32 con 2 cabezas.
     'madrl_obras': ('--iteraciones 400 --evaluar-cada 10 --paciencia 10 --tasa 0.0005 --epocas 10 --gae-lambda 0.95 '
-                    '--recorte-gradiente 10'),
+                    '--recorte-gradiente 10 --episodios-por-iteracion 32 --minilotes 4 --ocultas 128 --cabezas 4'),
     # 114:RF-31: los de referencia, cada uno con su fuente: γ 0,99, tasas 3e-4, redes 2×256, lote 256, τ 0,005 y
     # memoria de 10⁶ (Haarnoja et al., 2018, arXiv 1812.05905, tabla de hiperparámetros de SAC; las tasas y la memoria,
     # también Christodoulou, 2019, arXiv 1910.07207, tabla 2); entropía objetivo 0,2 de la máxima y recorte del
     # gradiente en 5 (BenchMARL, conf/algorithm/masac.yaml y conf/experiment/base_experiment.yaml, la formulación que
     # sigue masac_politica.py). Cuatro actualizaciones por paso, las de siempre: cada paso es un flujo de carga de la
     # red entera y es lo caro; con una sola (Haarnoja) mil episodios de cuatro pasos aprenderían muy poco.
+    # 114:RF-65 (2026-12-03): memoria de 10⁵. Con 1000 episodios de pocos pasos, una de 10⁶ no se llena nunca y guarda
+    # hasta el final las transiciones de la política al azar del principio.
     'masac_obras': ('--episodios 1000 --evaluar-cada 25 --descuento 0.99 --tasa-actor 0.0003 --tasa-critico 0.0003 '
-                    '--tasa-alfa 0.0003 --tau 0.005 --ocultas 256 --lote 256 --memoria 1000000 --inicio 1000 '
+                    '--tasa-alfa 0.0003 --tau 0.005 --ocultas 256 --lote 256 --memoria 100000 --inicio 1000 '
                     '--entropia-objetivo 0.2 --recorte-gradiente 5 --paciencia 8'),
 }
 #: 113:RF-77: unidades que entrenan a la vez en una GPU grande: con las seis variantes del pronóstico y sus tres semillas

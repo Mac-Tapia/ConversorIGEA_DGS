@@ -25,6 +25,7 @@ from typing import Any
 
 import numpy as np
 
+from .madrl_obras import ORDEN_LAGRANGE
 from .masac_entorno import NIVELES, EntornoAgente, jugar
 
 #: Lo que dice cada modelo guardado de cómo se entrenó (114:RF-14).
@@ -43,7 +44,9 @@ class ConfigMASAC:
     #: Fracción de la entropía máxima de cada máscara a la que tiende la temperatura.
     entropia_objetivo: float = 0.3
     ocultas: int = 64
-    memoria: int = 20000
+    #: 114:RF-65: 10⁵ transiciones. Con los pocos pasos de cada episodio, una de 10⁶ no se llena nunca y guarda hasta el
+    #: final las del azar del principio (corridas bdb72a42 y b3f3d3aa de Colab, 2026-12-03, con la curva casi plana).
+    memoria: int = 100000
     actualizaciones_por_paso: int = 4
     inicio: int = 64
     semilla: int = 1
@@ -56,6 +59,9 @@ class ConfigMASAC:
     #: 114:RF-37: lo que tiene que mejorar una evaluación (retorno en norma, o violación fuera de ella) para contar como
     #: mejora; con 0, cualquier décima reiniciaba la paciencia y la corrida del 2026-12-01 no paraba.
     mejora_minima: float = 0.0
+    #: 114:RF-63: la recompensa que aprenden los críticos, dividida por el presupuesto de obras del episodio. Sin escalar
+    #: las tres semillas de Pisco acabaron en −16 000, −465 831 y −16 000 (2026-12-01), y el crítico no se asentaba.
+    escalar_recompensa: bool = True
 
 
 def _torch():
@@ -191,7 +197,7 @@ class MASAC:
 
         validas = m.sum(1).float()
         objetivo = cfg.entropia_objetivo * torch.log(validas.clamp(min=1.0))
-        menos_entropia = (p * logp0).sum(1).detach()
+        menos_entropia = (p * logp0).masked_fill(~m, 0.0).sum(1).detach()
         perdida_alfa = -(r.log_alfa * (menos_entropia + objetivo)).mean()
         self.opt_alfa[nivel].zero_grad()
         perdida_alfa.backward()
@@ -201,7 +207,8 @@ class MASAC:
             for red, obj in ((r.q1, r.q1_obj), (r.q2, r.q2_obj)):
                 for w, w_obj in zip(red.parameters(), obj.parameters(), strict=True):
                     w_obj.mul_(1 - cfg.tau).add_(cfg.tau * w)
-        return {'critico': perdida_q.item(), 'actor': perdida_pi.item(), 'alfa': alfa.item()}
+        return {'critico': perdida_q.item(), 'actor': perdida_pi.item(), 'alfa': alfa.item(),
+                'entropia': float(-menos_entropia.mean())}
 
     def estado(self) -> dict[str, Any]:
         return {n: {k: v.detach().cpu() for k, v in r.state_dict().items()} for n, r in self.niveles.items()}
@@ -228,11 +235,11 @@ def mejora_sobre(nueva: Mapping[str, Any], mejor: Mapping[str, Any], *, minima: 
     return abs(a[1] - b[1]) <= minima and a[2] > b[2] + minima
 
 
-def transiciones(ep, entorno: EntornoAgente) -> list[tuple[str, dict[str, Any]]]:
+def transiciones(ep, entorno: EntornoAgente, escala: float = 1.0) -> list[tuple[str, dict[str, Any]]]:
     """Lo jugado en un episodio, por agente: lo que guarda la memoria y lo que va al registro de experiencia.
 
     114:RF-38: sin las de un agente que solo podía elegir «nada»: en la red real del 2026-12-01 eran cerca del 90 % y el
-    crítico apenas veía a los dos alimentadores que importaban.
+    crítico apenas veía a los dos alimentadores que importaban. 114:RF-63: la recompensa, dividida por ``escala``.
     """
     salida = []
     for paso in ep.pasos:
@@ -242,19 +249,30 @@ def transiciones(ep, entorno: EntornoAgente) -> list[tuple[str, dict[str, Any]]]
                 continue
             salida.append((entorno.estructura[agente].nivel, {
                 'obs': o['observation'], 'mascara': o['action_mask'].astype(bool), 'accion': int(accion),
-                'recompensa': float(paso['recompensa']), 'obs2': o2['observation'], 'mascara2': o2['action_mask'].astype(bool),
+                'recompensa': float(paso['recompensa']) / escala, 'obs2': o2['observation'],
+                'mascara2': o2['action_mask'].astype(bool),
                 'estado': paso['estado'], 'estado2': paso['siguiente_estado'], 'fin': bool(paso['fin'])}))
     return salida
 
 
+#: 114:RF-66: las columnas de ``metricas.csv``, una fila por episodio; las pérdidas, α y la entropía son la media de
+#: las actualizaciones del episodio en todos los niveles (vacías si aún no se actualiza).
+COLUMNAS_METRICAS = ('episodio', 'retorno', 'retorno_escalado', 'en_norma', 'transiciones', 'actualizaciones',
+                     'perdida_critico', 'perdida_actor', 'alfa', 'entropia',
+                     *(f'lagrange_{k}' for k in ORDEN_LAGRANGE))
+
+
 def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
                    al_episodio: Callable[[int, int], None] | None = None,
-                   dispositivo: str = 'cpu') -> tuple[MASAC, list[float]]:
-    """Entrena sobre el entorno; devuelve la política y el retorno de cada episodio.
+                   dispositivo: str = 'cpu', metricas: Path | None = None) -> tuple[MASAC, list[float]]:
+    """Entrena sobre el entorno; devuelve la política y el retorno de cada episodio, sin escalar.
 
     ``al_episodio(hechos, total)`` tras cada episodio: la web avanza su barra y cancela entre episodios. Las redes van
     en ``dispositivo``: la CPU en el equipo y en la web, CUDA en Colab (114:RF-25); el entorno, siempre en la CPU.
+    ``metricas``: el CSV de 114:RF-66, que en las corridas de Colab del 2026-12-03 faltaba para saber por qué no aprendía.
     """
+    from .madrl_politica import RegistroMetricas
+
     torch = _torch()
     cfg = cfg or ConfigMASAC()
     random.seed(cfg.semilla)
@@ -263,6 +281,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
     agente = MASAC.para(entorno, cfg, dispositivo)
     rng = np.random.default_rng(cfg.semilla)
     memoria = {n: deque(maxlen=cfg.memoria) for n in NIVELES}
+    registro = RegistroMetricas(metricas, COLUMNAS_METRICAS)
     curva: list[float] = []
     mejor: tuple | None = None
     sin_mejora = 0
@@ -272,12 +291,24 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
         curva.append(float(sum(p['recompensa'] for p in ep.pasos)))
         if al_episodio is not None:
             al_episodio(ep_i + 1, cfg.episodios)
-        for nivel, t in transiciones(ep, entorno):
+        # 114:RF-63: el presupuesto de obras del episodio (cambia con el escenario sorteado).
+        escala = float(entorno.presupuesto) if cfg.escalar_recompensa else 1.0
+        nuevas = transiciones(ep, entorno, escala)
+        for nivel, t in nuevas:
             memoria[nivel].append(t)
+        hechas: list[dict[str, float]] = []
         for _ in range(cfg.actualizaciones_por_paso * len(ep.pasos)):
             for nivel, mem in memoria.items():
                 if len(mem) >= max(cfg.inicio, 1):          # 114:RF-38: antes, el menor de inicio y el lote
-                    agente.actualizar(nivel, [mem[i] for i in rng.integers(0, len(mem), min(cfg.lote, len(mem)))])
+                    hechas.append(agente.actualizar(
+                        nivel, [mem[i] for i in rng.integers(0, len(mem), min(cfg.lote, len(mem)))]))
+        registro.escribir({'episodio': ep_i + 1, 'retorno': curva[-1], 'retorno_escalado': curva[-1] / escala,
+                           'en_norma': int(bool(ep.resultado.get('en_norma'))), 'transiciones': len(nuevas),
+                           'actualizaciones': len(hechas),
+                           **{c: float(np.mean([h[k] for h in hechas])) if hechas else ''
+                              for c, k in (('perdida_critico', 'critico'), ('perdida_actor', 'actor'), ('alfa', 'alfa'),
+                                           ('entropia', 'entropia'))},
+                           **{f'lagrange_{k}': entorno.lagrange.multiplicadores.get(k, 0.0) for k in ORDEN_LAGRANGE}})
         # 114:RF-30: la política del último episodio no es la mejor: con 1000 episodios en Colab puede oscilar. Se
         # evalúa sin azar cada tanto y se queda la que deja la red en norma con menos obras y más retorno.
         if cfg.evaluar_cada and ((ep_i + 1) % cfg.evaluar_cada == 0 or ep_i + 1 == cfg.episodios):

@@ -193,6 +193,8 @@
     "adaptadores/masac_entorno.py",
     "adaptadores/masac_politica.py",
     "adaptadores/masac_sombra.py",
+    "adaptadores/mappo_sombra.py",
+    "adaptadores/masac_transferencias.py",
     "adaptadores/coordinacion_agentes.py",
     "dominio/medicion_obras.py",
     "dominio/modelo_obras.py",
