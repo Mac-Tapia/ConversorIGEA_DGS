@@ -311,6 +311,14 @@ tensión se suba a la fuente en pu en DIgSILENT»)
   que mide es la demanda de esas SED; sin SED aguas abajo, la conservará como carga de MT, como hasta ahora. Se decide
   por la red, no por el nombre (P13). (26-11, VNR-GIS: 1 304 de las 1 306 «M…» traían 10 kW de relleno de
   `MaxDemTotal`, 15 en SM115 y unos 13 MW en el paquete, que no existen.)
+- RF-87: SI la barra de la central es de otra tensión que su alimentador y la une a él su transformador, ENTONCES EL
+  SISTEMA contará sus zonas desde la barra de media de ese transformador. NA205 (Nasca, 2026-12-02): el usuario puso el
+  generador en CT_B10KV con un transformador de 12,5 MVA 10/22,9 kV y la calibración decía «el nodo CT_B10KV no está en
+  el alimentador o no tiene camino cerrado desde su cabecera».
+- RF-88: CUANDO la central es un generador que puso el operador, EL SISTEMA le escribirá la P y la Q medidas con la Q
+  fija (``constq``) y dirá su control anterior. El de NA205 controlaba la tensión, ignoraba la Q escrita (−0,6 Mvar
+  medidos) y pedía 7,4 Mvar: el flujo de todo el sistema Nasca no convergía y la calibración acababa en la adaptación
+  automática del modelo, que la validación rechaza.
 - Aclaración de RF-86 (26-11): la auditoría de completitud (RF-9) descuenta esas cargas en número, kW y kvar y lo dice
   («+ trafomix con su SED debajo N»); sin ello la aceptación de SM115 desde VNR-GIS paraba en «cargas: entrada 89 ≠ ElmLod
   74» y «kW: 3 665 ≠ 3 515».

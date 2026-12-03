@@ -250,3 +250,46 @@ def test_015_rf72_en_el_proyecto_el_alimentador_con_central_pone_sus_bancos_a_su
         while n in padres:
             n = padres[n]
             assert not (isinstance(n, ast.If) and "p['central']" in ast.unparse(n.test)), ast.unparse(n.test)
+
+
+def _central_tras_transformador(app):
+    """La central de NA205 como la puso el usuario (2026-12-02): su generador en una barra de otra tensión, unida a la
+    red del alimentador por su transformador, y controlando la tensión."""
+    alta = next(b for b in app.GetCalcRelevantObjects('*.ElmTerm') if b.loc_name == 'F1_B3')
+    red = alta.GetParent()
+    baja = red.CreateObject('ElmTerm', 'CT_B')
+    baja.uknom = 0.69
+    tr = red.CreateObject('ElmTr2', 'TR_CT')
+    tr.outserv = 0
+    for barra, lado in ((alta, 'bushv'), (baja, 'buslv')):
+        cub = barra.CreateObject('StaCubic', f'c_{lado}_TR_CT')
+        cub.obj_id = tr
+        setattr(tr, lado, cub)
+    gen = red.CreateObject('ElmSym', 'CT_X')
+    cub = baja.CreateObject('StaCubic', 'c_CT_X')
+    cub.obj_id = gen
+    gen.bus1, gen.outserv, gen.av_mode, gen.pgini, gen.qgini = cub, 0, 'constv', 9.9, 7.4
+    return alta, baja, gen
+
+
+def test_021_rf87_la_central_tras_su_transformador_entra_por_su_barra_de_media(guion):
+    """021:RF-87 — NA205 (Nasca, 2026-12-02): la barra de la central (10 kV) solo la une a la red de 22,9 kV su
+    transformador; la calibración decía «no está en el alimentador o no tiene camino cerrado desde su cabecera». Las
+    zonas se cuentan desde la barra de media del transformador."""
+    assert hasattr(guion, 'barra_en_la_red'), 'falta 021:RF-87'
+    app = _app()
+    alta, baja, _gen = _central_tras_transformador(app)
+    assert guion.barra_en_la_red(baja, 10.0) is alta
+    assert guion.barra_en_la_red(alta, 10.0) is alta
+
+
+def test_021_rf88_el_generador_del_operador_inyecta_lo_medido_con_la_q_fija(guion):
+    """021:RF-88 — el del operador controlaba la tensión: ignoraba la Q escrita (−0,6 Mvar medidos) y pedía 7,4 Mvar, y
+    el flujo de Nasca no convergía. En la calibración pasa a P y Q fijas con lo medido, y se dice."""
+    app = _app()
+    _alta, baja, gen = _central_tras_transformador(app)
+    r = guion.central_en_sin_proyecto(app, baja, 'F1', 9655.1, -618.5)
+    assert r['del_operador'] and r['generador'] == 'CT_X'
+    assert gen.av_mode == 'constq', 'falta 021:RF-88'
+    assert (gen.pgini, gen.qgini) == (pytest.approx(9.6551), pytest.approx(-0.6185))
+    assert r.get('modo_anterior') == 'constv' and 'P y Q fijas' in r['aviso']

@@ -1912,6 +1912,28 @@ SUFIJO_FICHA = '_FICHA'
 ATRIBUTOS_TIPO_LINEA = ('rline', 'xline', 'rline0', 'xline0', 'bline', 'sline', 'InomAir')
 
 
+def barra_en_la_red(barra, kv_red: float):
+    """021:RF-87: la barra de la red de media del alimentador por donde entra la central.
+
+    Una central a otra tensión que su alimentador entra por su transformador: su barra (10 kV) no la une ninguna línea a
+    la cabecera (22,9 kV), así que el camino se busca desde el otro lado del transformador, el de la tensión de la red.
+    NA205 (Nasca, 2026-12-02): el usuario puso el generador en CT_B10KV con un transformador de 12,5 MVA 10/22,9 kV, y la
+    calibración decía «el nodo CT_B10KV no está en el alimentador o no tiene camino cerrado desde su cabecera».
+    """
+    if barra is None or abs(float(getattr(barra, 'uknom', 0.0) or 0.0) - float(kv_red)) < 0.5:
+        return barra
+    for cub in barra.GetContents('*.StaCubic') or []:
+        tr = getattr(cub, 'obj_id', None)
+        if tr is None or tr.GetClassName() != 'ElmTr2' or int(getattr(tr, 'outserv', 0) or 0):
+            continue
+        for lado in ('bushv', 'buslv'):
+            otra = getattr(getattr(tr, lado, None), 'cterm', None)
+            if (otra is not None and not _misma_pf(otra, barra)
+                    and abs(float(getattr(otra, 'uknom', 0.0) or 0.0) - float(kv_red)) < 0.5):
+                return otra
+    return barra
+
+
 def _misma_pf(a, b) -> bool:
     try:
         return a is not None and b is not None and a.GetFullName() == b.GetFullName()
@@ -1943,6 +1965,10 @@ def barra_de_la_central(app, elm, nodo: str):
     if barra is None:
         raise ValueError(f'la barra {nodo!r} de la central no está en el alimentador {elm.loc_name}')
     red = leer_red(elm, cabecera)
+    # 021:RF-87: la central a otra tensión entra por su transformador; las zonas se cuentan desde su barra de media.
+    en_red = barra_en_la_red(barra, float(getattr(cabecera, 'uknom', 0.0) or 0.0)) or barra
+    if en_red is not barra:
+        nodo = en_red.loc_name
     try:
         tronco = troncal_de(red, cabecera.loc_name)
         parte = aguas_abajo(red, cabecera.loc_name, nodo)
@@ -2440,12 +2466,21 @@ def central_en_sin_proyecto(app, barra, feeder: str, p_kw: float, q_kvar: float)
         if variacion is not None and variacion.loc_name in {
                 v.loc_name for v in (app.GetActiveNetworkVariations() or [])}:
             variacion.Deactivate()
+        # 021:RF-88: lo medido solo lo inyecta con la Q fija. NA205 (Nasca, 2026-12-02): el del operador controlaba la
+        # tensión (``constv``), ignoraba la Q escrita (−0,6 Mvar medidos) y pedía 7,4 Mvar: el flujo no convergía.
+        modo = getattr(propio, 'av_mode', None)
+        cambio_modo = modo not in (None, 'constq')
+        if cambio_modo:
+            propio.av_mode = 'constq'
         propio.pgini = p_kw / 1000.0
         propio.qgini = q_kvar / 1000.0
         return {'generador': propio.loc_name, 'barra': barra.loc_name, 'creado': False,
                 'del_operador': True, 'variacion': None, 'p_kw': p_kw, 'q_kvar': q_kvar,
+                **({'modo_anterior': modo} if cambio_modo else {}),
                 'aviso': f'la central es el generador {propio.loc_name} que puso el operador en '
-                         f'{barra.loc_name}: lleva la P y Q medidas y no se crea otro'}
+                         f'{barra.loc_name}: lleva la P y Q medidas y no se crea otro'
+                         + (f'; pasa de controlar la tensión ({modo}) a P y Q fijas para la calibración'
+                            if cambio_modo else '')}
     if variacion is not None and variacion.loc_name not in {
             v.loc_name for v in (app.GetActiveNetworkVariations() or [])}:
         variacion.Activate()
