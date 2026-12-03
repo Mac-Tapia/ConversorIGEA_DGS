@@ -400,6 +400,9 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   entrada, COyM de cada año en servicio y pérdidas de cada año como la diferencia frente a las del año 1 sin la obra,
   descontados a la tasa del perfil (art. 79 de la LCE, 24.2) (RCD 217-2013, 11.3 y 5.9.3); el costo anual de un solo
   año (RF-53) queda solo como dato. Sustituye, en el orden de las alternativas, al costo anual de RF-135.
+- RF-138: MIENTRAS corre «Con proyecto», EL SISTEMA dirá en la web el alimentador que se mide y cuántos van de los
+  marcados, y al final la confirmación conjunta del sistema. Usuario, 2026-12-03: «corrige el avance por alimentador en
+  la web»; Ica, 30 alimentadores y casi 2 h, solo decía «trabajando…».
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

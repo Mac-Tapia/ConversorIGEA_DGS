@@ -135,10 +135,17 @@ class Web:
 
     def esperar(self, trabajo: dict, limite_s: float = 6 * 3600) -> dict:
         fin = time.monotonic() + limite_s
+        visto = None
         while time.monotonic() < fin:
             estado = self._pedir('GET', f"/api/jobs/{trabajo['id']}")
             if estado['status'] in TERMINADOS:
                 return estado
+            # 042:RF-138: el avance que da la web, en el registro de la corrida, cada vez que cambia.
+            avance = estado.get('progress') or None
+            if avance and avance != visto:
+                visto = avance
+                print(f"  avance: {avance.get('index')}/{avance.get('total')} · {avance.get('label') or ''} "
+                      f"({time.strftime('%H:%M')})", flush=True)
             time.sleep(5)
         raise TimeoutError(f"{trabajo.get('title')}: sin terminar en {limite_s / 3600:g} h")
 

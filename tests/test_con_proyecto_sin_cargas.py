@@ -190,3 +190,16 @@ def test_098_rf55_la_preparacion_comun_no_pide_cargas_nuevas(monkeypatch):
         services.obras_escalera(object(), _Ctx(), 'P', ['F1'], anio_casos=2026, memo={}, solo_comun=True)
     with pytest.raises(services.UserError, match='no hay escalera que hacer'):
         services.obras_escalera(object(), _Ctx(), 'P', ['F1'], anio_casos=2026, memo={})
+
+
+def test_042_rf138_el_avance_dice_el_alimentador_y_cuantos_van(monkeypatch, tmp_path):
+    """042:RF-138 — Ica (2026-12-03): 30 alimentadores y casi 2 h con la web en «trabajando…». El avance dice el
+    alimentador que se mide y cuántos van, y acaba en la confirmación conjunta."""
+    services, _llamadas, _ = _sin_cargas(monkeypatch, tmp_path, {'NJA292': ['N_7'], 'NJA293': []})
+    ctx = _Ctx()
+    avances: list[tuple[int, int, str]] = []
+    ctx.progress = lambda i, n, etiqueta='': avances.append((i, n, etiqueta))
+    services.escalera_por_alimentador(object(), ctx, 'P', ['NJA292', 'NJA293'])
+    assert avances and all(n == 3 for _i, n, _e in avances)
+    assert avances[0][0] == 0 and 'NJA292' in avances[0][2] and 'NJA293' in avances[0][2]
+    assert avances[-1] == (2, 3, 'Confirmación conjunta del sistema')

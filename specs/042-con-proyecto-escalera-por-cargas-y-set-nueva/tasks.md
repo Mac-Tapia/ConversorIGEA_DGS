@@ -289,3 +289,8 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf137` en verde y la escalera ordena por
       `valor_presente` con las pérdidas de cada año medido.
       Hecho el 2026-12-03 en código: `con_valor_presente`, `costo_comparable` y las pérdidas por año de `obras_pf.py`.
+- [x] T93. El avance por alimentador del «Con proyecto» en la web y en el registro de la corrida. (RF-138)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k rf138` en rojo por aserción sin el arreglo y en
+      verde con él, y la barra de trabajos de la web lo enseña en el «Con proyecto» de Nasca.
+      Cerrada el 2026-12-03 en código: rojo y verde; la corrida de Nasca lo escribe en
+      `D:/csg/PM_IMPL/nasca_ica_20261203/nasca_con2.log` («avance: i/n · alimentador»).

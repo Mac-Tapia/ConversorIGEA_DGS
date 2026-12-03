@@ -9344,11 +9344,11 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         d = (datos.get('alimentadores') or {}).get(f)
         fila: dict[str, Any] = {'alimentador': f, 'avisos': list(datos.get('avisos') or []),
                                 'elegida': None, 'mas_cercana': None, 'tabla': [], 'aplicada': None}
-        # 042:RF-136: las obras del operador ya están en la red que se mide; se listan aparte como vinculantes.
+        # 042:RF-138: las obras del operador ya están en la red que se mide; se listan aparte como vinculantes.
         fila['vinculantes'] = escaneo_vinculantes(datos.get('variaciones_activas'))
         if fila['vinculantes']:
             ctx.log(f"{f}: obras vinculantes del operador en la red de partida, sin proponerlas ni costearlas otra vez: "
-                    f"{', '.join(fila['vinculantes'])} (042:RF-136).")
+                    f"{', '.join(fila['vinculantes'])} (042:RF-138).")
         if datos.get('error'):
             # 052: un error de lectura no es «ninguna variante cumple». El 2026-11-01, «falta Con
             # proyecto» en NA293 + NA295 mandó las 35 cargas a la SET nueva sin probar nada.
@@ -10407,11 +10407,24 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     # 098:RF-44: el que recibe una transferencia del operador va después del que cede: lo que este decide (con ella, sin
     # ella u otro corte) es la red con que se mide al que recibe.
     reciben = {str(z.get('hacia')) for z in operador.values()}
+    # 042:RF-138 (usuario, 2026-12-03: «corrige el avance por alimentador en la web»): el «Con proyecto» de Ica, 30
+    # alimentadores y casi 2 h, solo decía «trabajando…»; ahora, el alimentador que se mide y cuántos van.
+    total_avance = len(sin_cargas) + len(por_alim) + 1
+    hechos_avance = 0
+
+    def _avance(etiqueta: str, cuantos: int = 0) -> None:
+        nonlocal hechos_avance
+        progreso = getattr(ctx, 'progress', None)       # el contexto de un guion o de una prueba puede no tenerlo
+        if progreso is not None:
+            progreso(hechos_avance, total_avance, etiqueta)
+        hechos_avance += cuantos
 
     def _sin_cargas_de(lista):
         nonlocal escalera
         if not lista:
             return
+        _avance(f"{', '.join(lista[:3])}{'…' if len(lista) > 3 else ''}: sin cargas nuevas, ¿violan límites?",
+                len(lista))
         de_sin = _escalera_sin_cargas(ws, ctx, project, lista, [c['variacion'] for c in aplicadas], memo, opciones,
                                       comparar)
         for f_, r in de_sin.items():
@@ -10424,6 +10437,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                         r['escalera'].get('alimentadores') or [])
     _sin_cargas_de([f for f in sin_cargas if f not in reciben])
     for f, cs in sorted(por_alim.items()):
+        _avance(f"{f}: escalera con {_cuenta(len(cs), 'carga nueva', 'cargas nuevas')}", 1)   # 042:RF-138
         e_or = en_curso.de(f) if en_curso else de_oraculo.get(f)                       # 087:RF-59
         if e_or and modelo is not None:
             e_or['orden'] = mo.ordenar(modelo, e_or['orden'], {t['nombre']: t for t in e_or.get('tabla') or []})
@@ -10658,6 +10672,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     if en_curso is not None:
         de_oraculo = en_curso.alimentadores()                                          # 087:RF-59: ya terminó
     _sin_cargas_de([f for f in sin_cargas if f in reciben])                            # 098:RF-44
+    _avance('Confirmación conjunta del sistema', 1)                                    # 042:RF-138
     # 087:RF-45 a RF-47: todo el sistema junto; si no cumple, se rehace solo la obra del alimentador afectado, ahora con
     # las cargas nuevas de los demás activas, y se confirma otra vez. Como mucho RONDAS_CONJUNTO: no se insiste.
     conjunto = confirmar_conjunto(ws, ctx, project, feeders, memo=memo, esperadas=elegidas, **opciones)
