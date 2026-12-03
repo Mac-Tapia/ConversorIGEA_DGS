@@ -205,7 +205,7 @@ def medir_obras(entorno: EntornoAgente, base: EntornoObras, r: Mapping[str, Any]
             'vm_min': e.maxima.vm_min, 'perdidas_mw': e.perdidas_mw, 'obras': r['obras']}
 
 
-def _regla_actual(entorno: EntornoAgente, regla: str) -> dict[str, Any]:
+def regla_actual(entorno: EntornoAgente, regla: str) -> dict[str, Any]:
     """La regla de hoy (la escalera o NSGA-II de la 074) sobre una copia de la red."""
     base = EntornoObras(entorno.original, zonas_por_alimentador(entorno.original), entorno.p.obras)
     r = control_escalera(base) if regla == 'escalera' else control_nsga2_sistema(base)
@@ -230,6 +230,10 @@ def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: 
     if entorno.dimensiones() != politica.dims:
         raise SombraError(f'La política se entrenó con otros huecos de acción {politica.dims} que los de esta red '
                           f'{entorno.dimensiones()}: use los mismos parámetros del entrenamiento.')
+    if getattr(politica, 'tam_estado', entorno.tam_estado) != entorno.tam_estado:
+        # 114:RF-64: las anteriores al 2026-12-03 no veían los multiplicadores en el estado de su crítico.
+        raise SombraError(f'La política se entrenó con otro estado del crítico ({politica.tam_estado} frente a '
+                          f'{entorno.tam_estado}): vuelva a entrenarla.')
     ident = uuid.uuid4().hex
     decisiones: list[dict[str, Any]] = []
     while entorno.agents:
@@ -266,7 +270,7 @@ def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: 
     if huella_grafo(grafo) != huella:
         raise SombraError('La red del operador cambió al proponer: la propuesta no vale.')
     del_agente = entorno.resultado('agente')
-    de_la_regla = _regla_actual(entorno, regla)
+    de_la_regla = regla_actual(entorno, regla)
     acierta = quien_acierta(del_agente, de_la_regla)
     salida = {'propuesta': ident, 'modulo': modulo, 'modo': modo_del_modulo(modulo, puertas), 'aplicada': False,
               'agente': del_agente, 'regla': de_la_regla, 'acierta': acierta, 'decisiones': decisiones}
@@ -324,7 +328,7 @@ def instalar_politica(origen: Path | str, destino: Path | str) -> Path | None:
 
     origen, destino = Path(origen), Path(destino)
     if not (origen / 'modelo.json').is_file():
-        raise SombraError(f'{origen}: no es una política MASAC guardada')
+        raise SombraError(f'{origen}: no es una política guardada (falta modelo.json)')
     temporal = destino.with_name(f'.{destino.name}_instalando')
     shutil.rmtree(temporal, ignore_errors=True)
     shutil.copytree(origen, temporal)

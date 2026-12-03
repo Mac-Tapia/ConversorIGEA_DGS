@@ -68,3 +68,10 @@
       GATv2 que guarda `madrl_entrenar.py --modelo-salida` en cada red no vista y decide «pasa» o «archivar»; `confirmar` lleva
       lo que pasa por la web (obras, simular y aplicar) a un proyecto «PRUEBA…». Probado en CPU con redes sintéticas. Falta la
       aplicación real en GPU sobre redes que pasen T5 y T7, y la confirmación en DIgSILENT: sigue abierta.
+- [x] T13 MAPPO-AJUSTES (03-12). Minilotes, valor normalizado, recompensa escalada, GAT de 128 con 4 cabezas en Colab,
+      multiplicadores con tope en la observación y `metricas.csv`. (RF-28 a RF-33)
+      Hecho cuando: `tests/test_madrl_ajustes.py -k "rf28 or rf29 or rf30 or rf31 or rf32"` en verde con su rojo por
+      aserción en la base 65d90b5e; la corrida de Colab con estos ajustes es la de 114 T27.
+      Hecho el 2026-12-03: rojo en la base en D:/csg/PM_IMPL/114/mappo_masac_20261203_rojo.log, rojo por aserción de
+      cada RF con una mutación en D:/csg/PM_IMPL/114/mappo_masac_20261203_rojo_mutaciones.log y verde en
+      D:/csg/PM_IMPL/114/mappo_masac_20261203_verde.log.

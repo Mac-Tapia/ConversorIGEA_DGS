@@ -32,6 +32,8 @@
       `npm run build` en verde (registros en D:/csg/PM_IMPL/114/).
 - [ ] T5. Puertas de la fase 1 frente a NSGA-II con el oráculo y confirmación con DIgSILENT. (RF-8, RF-12)
       Hecho cuando: prueba 114:RF-8 en verde y una corrida real en un proyecto de prueba.
+      Desde el 2026-12-03 la política de obras es la MAPPO-GAT (RF-55): su puerta es la de la 074 (`madrl_puerta.py
+      aplicar`, con `--instalar` de RF-58) y la corrida real se hace con ella.
 - [ ] T6. Comparación con MARLlib (MAPPO, MADDPG) en su entorno aparte. (RF-3)
       Hecho cuando: informe de la comparación en los mismos casos, con sus semillas.
 - [ ] T7. [Colab] Entrenamiento de la fase 1 por el circuito de la 113. (RF-6, RF-12)
@@ -39,9 +41,13 @@
       Avance del 2026-11-28: el circuito está (T9) y ensayado en el equipo con una red sintética, en CPU y en CUDA, desde
       su paquete (`D:/csg/PM_IMPL/familias_colab/ensayo_masac_*.log`); falta la corrida en Colab con la red de un proyecto
       calibrado y su puerta local.
+      Avance del 2026-12-03: las corridas de Pisco en Colab (bdb72a42 y b3f3d3aa) dejaron MASAC fuera de norma en 0 de 3
+      semillas y MAPPO-GAT en norma en 3 de 3: el candidato de obras de la fase 1 es la MAPPO-GAT con la imitación de
+      la T27 (RF-55, RF-56); MASAC se entrena para las transferencias (T26, T28).
 - [ ] T12. La escalera en el nivel de alimentador, con Pisco solo. (RF-33)
       Hecho cuando: `tests/test_masac_agente.py -k rf33` en verde con su rojo por aserción en la base, con las obras y
-      los escenarios que deje la 074 T12; la T7 se cierra con un paquete de Pisco que ya los lleve.
+      los escenarios que deje la 074 T12; la T7 se cierra con un paquete de Pisco que ya los lleve. Desde el 2026-12-03,
+      el paquete es el de la MAPPO-GAT (RF-55).
 - [x] T13. Factibilidad antes de Colab y los defectos de la auditoría del 2026-12-01. (RF-34 a RF-39)
       Hecho cuando: `tests/test_masac_agente.py -k "rf34 or rf35 or rf36 or rf37 or rf38 or rf39"` y
       `tests/test_entrenamiento_remoto.py -k rf34` en verde con su rojo por aserción en la base, y el paquete de Pisco
@@ -56,9 +62,12 @@
       (`escalera.costos_unitarios.banco_automatico`): sin él la web no lo ofrece y la factibilidad lo pide.
 - [ ] T14. Campaña de BenchMARL, flujo por subred, currículo y atención de AC-MASAC. (RF-40 a RF-43)
       Hecho cuando: pruebas -k "rf40 or rf41 or rf42 or rf43" en verde con su rojo, y una corrida de Pisco en Colab con
-      su paquete factible que llega a norma en las etapas que la escalera resuelve.
+      su paquete factible que llega a norma en las etapas que la escalera resuelve. Desde el 2026-12-03 la corrida es la
+      de MASAC en las transferencias de un sistema real (T28), no la de las obras (RF-55, RF-59).
 - [ ] T15. El control en los módulos del conversor, en sombra. (RF-44)
       Hecho cuando: cada módulo (a) a (d) tiene su entorno factible, su puerta frente al método actual y su prueba.
+      El módulo (c), las transferencias, tiene su entorno desde la T26 (RF-59 a RF-62); falta su puerta frente a la
+      escalera en un sistema real (T28).
 - [ ] T8. Fases siguientes (calibración, cargas nuevas, estudios, modelos, RAG, director): cada una con su ampliación de
       esta spec antes de implementarla. (RF-6)
       Hecho cuando: cada fase tiene sus RF y sus tareas en esta spec, aprobados por el usuario, y su puerta superada.
@@ -88,7 +97,8 @@
       Avance del 2026-12-03: `orden_de_la_politica`, `puerta_del_orden` (misma obra elegida, variantes y minutos que se
       ahorran; sin pasar si su orden llega a una variante sin medir) y `puerta_del_orden_en_episodios`, que se corre
       sobre los episodios de la T16. Prueba 114:RF-46 en verde con su rojo por aserción. Falta correrla con los
-      episodios de los alimentadores apartados de un sistema real medido en DIgSILENT.
+      episodios de los alimentadores apartados de un sistema real medido en DIgSILENT, con la política MAPPO-GAT de
+      obras (RF-55) que deje la T27.
 - [ ] T18. Pronóstico, crecimiento de fijos y oráculo físico en el entorno. (RF-47, RF-48)
       Hecho cuando: la observación lleva la demanda por año del pronóstico aceptado y el paso usa el PINN con su puerta
       aprobada o la subred, con las pruebas 114:RF-47 y RF-48 en verde.
@@ -114,6 +124,42 @@
       aserción en D:/csg/PM_IMPL/114/rojos_coordinacion_20261203.log.
 - [ ] T20. Las tareas de RF-51 (a) a (d), cada una con su puerta frente al método actual. (RF-51)
       Hecho cuando: cada tarea en sombra en un sistema real con su puerta y su prueba 114:RF-51.
+      Desde el 2026-12-03 la (a), las transferencias con las fallas del histórico, se entrena con MASAC en el entorno de
+      la T26.
 - [ ] T21. [Colab] Un ciclo completo con los episodios de los cuatro sistemas. (RF-52)
       Hecho cuando: la 050 abre el ciclo con los episodios nuevos, el candidato vuelve de Colab, pasa o pierde la puerta
-      local con su diagnóstico, y nada se publica sin ella.
+      local con su diagnóstico, y nada se publica sin ella. El candidato de obras es la MAPPO-GAT (RF-55, RF-56); el de
+      las transferencias, MASAC (RF-59).
+- [x] T23. Las obras en sombra con MAPPO-GAT, sin entrenar en la web ni volver a MASAC. (RF-55, RF-57, RF-58)
+      Hecho cuando: `pytest tests/test_mappo_sombra.py tests/test_agente_sombra_web.py` en verde con su rojo por aserción
+      en la base 65d90b5e.
+      Hecho el 2026-12-03: `mappo_sombra.proponer_mappo_en_sombra` (el director la usa si la política es MAPPO-GAT),
+      `agente_sombra.politica_de_obras` y `exigir_politica_de_obras` (carpeta `modelo_mappo`; sin ella, 400 antes de
+      encolar) y `madrl_puerta.py aplicar --instalar`. Rojo en la base 65d90b5e (las funciones no existían) en
+      D:/csg/PM_IMPL/114/mappo_masac_20261203_rojo.log, rojo por aserción de cada RF de la T23 a la T26 con una
+      mutación en D:/csg/PM_IMPL/114/mappo_masac_20261203_rojo_mutaciones.log (21 de 22 por aserción; la de RF-60
+      entre sistemas, sin el agente común, no forma el entorno: RF-61) y verde en
+      D:/csg/PM_IMPL/114/mappo_masac_20261203_verde.log.
+- [x] T24. Imitación de la escalera antes de PPO. (RF-56)
+      Hecho cuando: `pytest tests/test_mappo_sombra.py -k rf56` en verde con su rojo por aserción en la base, y
+      `madrl_entrenar.py --episodios CARPETA` imita los episodios de la carpeta antes de PPO.
+      Hecho el 2026-12-03: `demostraciones_de` y `preentrenar_por_imitacion` en `madrl_politica.py`; con las
+      pruebas de la T23.
+- [x] T25. MASAC con la recompensa escalada, los multiplicadores en el estado, memoria de 10⁵ y métricas. (RF-63 a
+      RF-66)
+      Hecho cuando: `pytest tests/test_masac_ajustes.py -k "rf63 or rf64 or rf65 or rf31"` en verde con su rojo por
+      aserción en la base.
+      Hecho el 2026-12-03, con las pruebas de la T23 (`tests/test_masac_ajustes.py`).
+- [x] T26. Entorno de MASAC para las transferencias y los estudios de 2 o 3 alimentadores. (RF-59 a RF-62, RF-67)
+      Hecho cuando: `pytest tests/test_masac_transferencias.py` en verde con su rojo en la base, y MASAC encuentra en la
+      red sintética la transferencia que da la referencia, en un sistema y entre dos sistemas por su SET.
+      Hecho el 2026-12-03: `masac_transferencias.py` y `tools/masac_agente.py transferencias`; MASAC la encuentra
+      en 3 de 3 semillas en un sistema y entre dos (30 episodios). La máscara ya no deja dos transferencias con la
+      misma maniobra: abrir los dos seccionadores aislaba las colas y la red parecía en norma. Con las pruebas de la T23.
+- [ ] T27. [Colab] MAPPO-GAT de obras en Pisco con la imitación de sus episodios, y su puerta. (RF-55, RF-56, RF-58)
+      Hecho cuando: el paquete de Colab lleva los episodios de la T16 con los mismos seudónimos que su red, el candidato
+      vuelve con su `metricas.csv`, pasa o pierde la puerta de la 074 con su diagnóstico y, si pasa, queda instalado en
+      sombra.
+- [ ] T28. MASAC en las transferencias de un sistema real, frente a la referencia y a la escalera. (RF-59, RF-62)
+      Hecho cuando: `tools/masac_agente.py transferencias` en 2 alimentadores de un sistema y en 2 de sistemas distintos
+      de una red real (`CSG_RED_SISTEMA`) acierta o empata con la referencia, con su informe.

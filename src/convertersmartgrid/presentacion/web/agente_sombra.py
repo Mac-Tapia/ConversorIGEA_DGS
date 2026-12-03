@@ -1,4 +1,6 @@
-"""El agente MASAC en sombra desde la web: propone, se lee y el operador confirma o deshace (spec 114, T4).
+"""El agente de obras en sombra desde la web: propone, se lee y el operador confirma o deshace (spec 114, T4).
+
+Desde el 2026-12-03 las obras las propone la política MAPPO-GAT de la 074 (114:RF-55), no MASAC.
 
 La propuesta se calcula con la red que el gemelo capturó del proyecto (el mismo búfer de episodios que usan el
 oráculo y la 074) y con el motor abierto; DIgSILENT no se abre. No aplica nada: el agente está en sombra hasta pasar
@@ -20,8 +22,8 @@ PESOS_SOMBRA = {'costo_banco': 10.0, 'costo_maniobra': 1.0, 'costo_perdidas_mw':
 #: 114:RF-29: maniobra y pérdidas de un MW, en bancos: los mismos pesos relativos con el costo del banco del perfil.
 MANIOBRA_EN_BANCOS = PESOS_SOMBRA['costo_maniobra'] / PESOS_SOMBRA['costo_banco']
 PERDIDAS_MW_EN_BANCOS = PESOS_SOMBRA['costo_perdidas_mw'] / PESOS_SOMBRA['costo_banco']
-#: Episodios con que se entrena la primera política, en CPU, si aún no hay ninguna.
-EPISODIOS_PRIMERA_POLITICA = 30
+#: 114:RF-58: la carpeta de la política MAPPO-GAT de obras, dentro de la del agente.
+CARPETA_MAPPO = 'modelo_mappo'
 #: Propuestas que devuelve la lectura: la web muestra la última y el marcador de todas.
 PROPUESTAS_LEIDAS = 10
 VARIABLE_DATOS = 'CSG_AGENTE_DATA'
@@ -222,29 +224,45 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
                             costo_banco_automatico=costos.get('banco_automatico'))
 
 
-def _politica(entorno, ctx, sin_demanda: dict | None = None) -> tuple[Any, bool]:
-    """La política guardada si vale para estos huecos de acción; si no hay ninguna, se entrena la primera en CPU.
+def carpeta_politica_obras() -> Path:
+    """114:RF-58: la carpeta de la política MAPPO-GAT de obras del modo sombra; la de MASAC (``modelo``) queda aparte."""
+    return raiz_agente() / CARPETA_MAPPO
 
-    114:RF-47: una política guardada que se entrenó sin el pronóstico sigue valiendo (``sin_demanda``, sus dimensiones
-    sin él): la ve el director, que propone sin pronóstico y lo dice. La primera se entrena ya viéndolo.
+
+def politica_de_obras() -> Any:
+    """114:RF-55, RF-57: la política MAPPO-GAT instalada, en la CPU; sin ella, se dice y no se propone nada.
+
+    Hasta el 2026-12-03 la web entrenaba aquí una MASAC de 30 episodios si no había ninguna. En Colab, MASAC no aprendió
+    las obras de Pisco (0 de 3 semillas en norma) y MAPPO-GAT sí (3 de 3): ni se entrena en la web ni se usa MASAC
+    en su lugar.
     """
-    from ...adaptadores.masac_politica import ConfigMASAC, cargar_masac, entrenar_masac, guardar_masac
+    from ...adaptadores.madrl_politica import PoliticaError, cargar_mappo
 
-    carpeta = raiz_agente() / 'modelo'
-    if (carpeta / 'modelo.json').is_file():
-        politica = cargar_masac(carpeta)
-        if politica.dims in (entorno.dimensiones(), sin_demanda):
-            return politica, False
-        ctx.log('La política guardada es de otros huecos de acción: se entrena otra para estos.')
-    ctx.log(f'Aún no hay política del agente: se entrena una en CPU con {EPISODIOS_PRIMERA_POLITICA} episodios.')
+    carpeta = exigir_politica_de_obras()
+    try:
+        return cargar_mappo(carpeta)
+    except PoliticaError as exc:
+        raise UserError(f'La política de obras instalada no se puede usar: {exc}') from exc
 
-    def avance(hechos: int, total: int) -> None:
-        ctx.check_cancel()
-        ctx.progress(hechos, total + 1, 'Entrenando la política del agente')
 
-    politica, _curva = entrenar_masac(entorno, ConfigMASAC(episodios=EPISODIOS_PRIMERA_POLITICA), al_episodio=avance)
-    guardar_masac(carpeta, politica, origen='primera política, entrenada desde la web')
-    return politica, True
+def exigir_politica_de_obras() -> Path:
+    """114:RF-57: antes de encolar, que haya una política MAPPO-GAT instalada y de esta observación, sin abrir torch."""
+    import json
+
+    from ...adaptadores.madrl_politica import NOMBRE_METODO, OBSERVACION
+
+    carpeta = carpeta_politica_obras()
+    if not (carpeta / 'modelo.json').is_file():
+        raise UserError(f'Aún no hay una política {NOMBRE_METODO} de obras en uso: entrénela en Colab (política de '
+                        'obras), pásela por su puerta e instálela; mientras tanto, la escalera decide las obras.')
+    try:
+        manifiesto = json.loads((carpeta / 'modelo.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise UserError(f'La política de obras instalada no se lee: {exc}') from exc
+    if manifiesto.get('observacion') != OBSERVACION:
+        raise UserError(f'La política de obras instalada se entrenó con otra observación: vuelva a entrenar la '
+                        f'{NOMBRE_METODO} e instálela.')
+    return carpeta
 
 
 def demanda_del_proyecto(ws: Any, project: str, log=lambda _m: None):
@@ -277,32 +295,31 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
 
     114:RF-50: la coordina el director, con las mismas versiones para todos: el pronóstico aceptado y los fijos del
     proyecto, el PINN del conjunto publicado si su puerta vale para esta red (si no, el motor abierto), la política en
-    uso con su huella y la explicación del asistente, que queda en el registro de trabajos.
+    uso con su huella y la explicación del asistente, que queda en el registro de trabajos. 114:RF-55: la política es la
+    MAPPO-GAT de obras instalada; sin ella no se propone (RF-57).
     """
-    from ...adaptadores.coordinacion_agentes import Director, escenario_de_demanda, pinn_en_uso
-    from ...adaptadores.masac_entorno import EntornoAgente, dimensiones_de
+    from ...adaptadores.coordinacion_agentes import Director, pinn_en_uso
 
     project = exigir_vinculado(ws, project)
     if caso not in CASOS:
         raise UserError(f'El caso es «sin_proyecto» o «con_proyecto», no «{caso}».')
+    politica = politica_de_obras()
     grafo = red_del_proyecto(project, caso, feeders)
     p = parametros_de_red(grafo, banco_kvar, ws=ws, feeders=list(feeders), log=ctx.log)
     demanda = demanda_del_proyecto(ws, project, ctx.log)
-    # 114:RF-47: la primera política se entrena con los años del pronóstico sorteados como escenarios.
-    escenario = escenario_de_demanda(demanda, grafo) if demanda is not None else None
-    politica, entrenada = _politica(EntornoAgente(grafo, p, demanda=demanda, escenario=escenario), ctx, dimensiones_de(p))
     pinn, sin_pinn = pinn_en_uso(ctx.log)
     ctx.progress(1, 1, 'Proponiendo en sombra')
     contexto = {'espacio': ws.id, 'proyecto': project, 'caso': caso, 'feeders': list(feeders)}
     r = Director(registro=_registro(), log=ctx.log).coordinar(
         grafo, p, politica, demanda=demanda, pinn=pinn, sin_pinn=sin_pinn,
-        aporte_politica=_aporte_de_la_politica(raiz_agente() / 'modelo'), contexto=contexto)
+        aporte_politica=_aporte_de_la_politica(carpeta_politica_obras()), contexto=contexto)
     quien = {'agente': 'acierta el agente', 'regla': 'acierta la regla actual', 'empate': 'empatan'}[r['acierta']]
     ctx.log(f'Propuesta en sombra de {project}: {quien}. No se aplicó nada.')
     ctx.log(f"Explicación (114:RF-49): {r['explicacion']['texto']}")
     for motivo in r['publicacion']['motivos']:
         ctx.log(f'No se publica: {motivo}.')
-    return {'project': project, 'entrenada': entrenada, 'propuesta': r['propuesta'], 'acierta': r['acierta'],
+    # «entrenada» sigue en la respuesta de la API: desde 114:RF-57 la web ya no entrena ninguna.
+    return {'project': project, 'entrenada': False, 'propuesta': r['propuesta'], 'acierta': r['acierta'],
             'aplicada': False}
 
 
@@ -337,7 +354,7 @@ def estado(ws: Any, project: str) -> dict[str, Any]:
     """Las propuestas del proyecto y el marcador frente a la regla actual (114:RF-7)."""
     project = exigir_vinculado(ws, project)
     reg = _registro()
-    modelo = raiz_agente() / 'modelo' / 'modelo.json'
+    modelo = carpeta_politica_obras() / 'modelo.json'
     return {'project': project, 'modo': 'sombra', 'aciertos': reg.aciertos(proyecto=project),
             'propuestas': [_vista(f) for f in reg.propuestas(proyecto=project)[:PROPUESTAS_LEIDAS]],
             'hay_politica': modelo.is_file()}

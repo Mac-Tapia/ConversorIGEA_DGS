@@ -48,27 +48,24 @@ def _entorno_gym(plano):
 
 def guardar_modelo(carpeta: Path, politica, parametros, redes, **extra) -> dict:
     """Los pesos de la política y con qué redes, límites y costos se entrenó: lo que la puerta necesita (074:RF-13)."""
-    import torch
+    from convertersmartgrid.adaptadores.madrl_politica import guardar_mappo
 
-    from convertersmartgrid.adaptadores.madrl_puerta import (
-        huella_fichero,
-        manifiesto_modelo,
-        red_declarada,
-    )
-
-    carpeta.mkdir(parents=True, exist_ok=True)
-    pesos = carpeta / 'politica.pt'
-    torch.save({k: v.detach().cpu() for k, v in politica.state_dict().items()}, pesos)
-    manifiesto = manifiesto_modelo(politica='gatv2', ocultas=politica.g1.out_channels, cabezas=politica.g1.heads,
-                                   parametros=parametros, entrenamiento=[red_declarada(n, g) for n, g in redes],
-                                   huella_pesos=huella_fichero(pesos), **extra)
-    (carpeta / 'modelo.json').write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    return manifiesto
+    return guardar_mappo(carpeta, politica, parametros, redes, **extra)
 
 
-#: 074:RF-16: los hiperparámetros de PPO que la orden puede fijar, con el campo de ``Entrenamiento`` que cambian.
+#: 074:RF-16, RF-28: los hiperparámetros de PPO que la orden puede fijar, con el campo de ``Entrenamiento`` que cambian.
 HIPERPARAMETROS = {'tasa': float, 'epocas': int, 'episodios_por_iteracion': int, 'recorte': float, 'descuento': float,
-                   'gae_lambda': float, 'recorte_gradiente': float, 'evaluar_cada': int, 'paciencia': int}
+                   'gae_lambda': float, 'recorte_gradiente': float, 'evaluar_cada': int, 'paciencia': int,
+                   'minilotes': int}
+
+
+def demostraciones(carpeta: Path) -> tuple[list, list[str]]:
+    """114:RF-56: las obras elegidas por la escalera y medidas por DIgSILENT en los episodios de ``carpeta`` (los de
+    ``AlmacenEpisodios``), como demostraciones para imitar."""
+    from convertersmartgrid.adaptadores.coordinacion_agentes import AlmacenEpisodios
+    from convertersmartgrid.adaptadores.madrl_politica import demostraciones_de
+
+    return demostraciones_de(AlmacenEpisodios(carpeta).episodios(tipo='obras'))
 
 
 def _parametros_obras(args):
@@ -110,6 +107,13 @@ def main(argv=None) -> int:
     p.add_argument('--salida', type=Path, help='JSON con el resultado')
     p.add_argument('--modelo-salida', type=Path,
                    help='Con gatv2, carpeta donde quedan los pesos y su manifiesto para tools/madrl_puerta.py')
+    p.add_argument('--ocultas', type=int, default=32, help='074:RF-31: dimensión de GATv2 (128 en Colab)')
+    p.add_argument('--cabezas', type=int, default=2, help='074:RF-31: cabezas de atención de GATv2 (4 en Colab)')
+    p.add_argument('--metricas', type=Path, help='074:RF-33: CSV con una fila por iteración')
+    p.add_argument('--episodios', type=Path,
+                   help='114:RF-56: carpeta de episodios de la escalera (los de la web); con gatv2, la política los '
+                        'imita antes de PPO')
+    p.add_argument('--epocas-imitacion', type=int, default=50, help='114:RF-56: épocas de la imitación')
     args = p.parse_args(argv)
     if args.modelo_salida and args.politica != 'gatv2':
         # 074:RF-13: MaskablePPO aprende un espacio de acciones fijo, el de su red: en otra no vale.
@@ -141,14 +145,32 @@ def main(argv=None) -> int:
     plano = EntornoPlano(EntornoObras(grafo, zonas, parametros))
 
     curva: list[float] = []
+    extra: dict = {}
 
     def entrenar():
         if args.politica == 'gatv2':
-            from convertersmartgrid.adaptadores.madrl_politica import Entrenamiento, entrenar_ppo
+            from convertersmartgrid.adaptadores.madrl_politica import (
+                Entrenamiento,
+                crear_politica,
+                entrenar_ppo,
+                preentrenar_por_imitacion,
+            )
 
             ajustes = {k: getattr(args, k) for k in HIPERPARAMETROS if getattr(args, k, None) is not None}
+            politica = crear_politica(args.ocultas, args.cabezas)
+            if args.episodios is not None:
+                # 114:RF-56: primero imita lo que eligió la escalera y midió DIgSILENT; luego PPO lo afina.
+                demos, avisos = demostraciones(args.episodios)
+                for aviso in avisos:
+                    print(f'Imitación: {aviso}')
+                politica, imitacion = preentrenar_por_imitacion(plano, demos, politica, epocas=args.epocas_imitacion,
+                                                                semilla=args.semilla, dispositivo=args.dispositivo)
+                extra['imitacion'] = imitacion
+                print(f"Imitación: {imitacion['pasos']} pasos de {imitacion['demostraciones']} episodios; "
+                      f"{imitacion['fuera']} obras fuera del entorno")
             politica, retornos = entrenar_ppo(plano, Entrenamiento(iteraciones=args.iteraciones, semilla=args.semilla,
-                                                                   **ajustes), dispositivo=args.dispositivo)
+                                                                   **ajustes), politica=politica,
+                                              dispositivo=args.dispositivo, metricas=args.metricas)
             curva.extend(retornos)          # 113:RF-50: la curva de aprendizaje queda para el estudio de Colab
             return politica
         modelo = MaskablePPO('MlpPolicy', _entorno_gym(plano), n_steps=64, batch_size=32, seed=args.semilla,
@@ -183,7 +205,7 @@ def main(argv=None) -> int:
         print(f"{clave}: en norma {c['en_norma']}, costo {c['costo']:.1f}, mínima {c['vm_min']:.4f} p.u., {cuenta(len(c['obras']), 'obra', 'obras')}")
     if args.modelo_salida:
         guardar_modelo(args.modelo_salida, modelo, parametros, [(args.grafo.name, grafo)], semilla=args.semilla,
-                       iteraciones=args.iteraciones, dispositivo=args.dispositivo)
+                       iteraciones=args.iteraciones, dispositivo=args.dispositivo, **extra)
         print(f'Modelo para la puerta: {args.modelo_salida}')
     if args.salida:
         args.salida.write_text(json.dumps(salida, ensure_ascii=False, indent=2, default=float), encoding='utf-8')

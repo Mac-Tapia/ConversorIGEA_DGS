@@ -35,6 +35,8 @@ from ..dominio.contratos_aprendizaje import HEX_SHA256, CicloBloqueado, crear_ob
 from ..dominio.util import publicar_duradero
 from .digital_twin.oraculo import escalar_nodo, muestra
 from .masac_entorno import MotorAbierto, ParametrosAgente, dimensiones_de, jerarquia
+from .madrl_politica import NOMBRE_METODO
+from .mappo_sombra import es_mappo, proponer_mappo_en_sombra
 from .masac_sombra import RegistroExperiencia, SombraError, describir, proponer_en_sombra
 
 
@@ -131,7 +133,10 @@ def aporte_de_politica(carpeta: Path | str) -> Aporte:
     """114:RF-53: la política en uso del modo sombra, con la huella de sus ficheros y su origen del manifiesto."""
     carpeta = Path(carpeta)
     manifiesto = json.loads((carpeta / 'modelo.json').read_text(encoding='utf-8'))
-    version = str(manifiesto.get('origen') or manifiesto.get('implementacion') or 'masac')
+    # 114:RF-55: la MAPPO-GAT dice su método y su observación; la MASAC, su origen o su implementación.
+    version = str(manifiesto.get('origen') or (f"{manifiesto['metodo']} ({manifiesto.get('observacion')})"
+                                               if manifiesto.get('metodo') else '')
+                  or manifiesto.get('implementacion') or 'masac')
     return Aporte('politica', version, huella_de_carpeta(carpeta), f'carpeta del modo sombra ({carpeta.name})')
 
 
@@ -828,6 +833,9 @@ class Director:
         """El pronóstico, si la política se entrenó viéndolo; si no, sin él y se dice (aclaración de 114:RF-47)."""
         if demanda is None:
             return None, 'sin proyección aceptada ni evolución de los fijos: el agente ve solo la red'
+        if es_mappo(politica):
+            # Aclaración de 114:RF-47: MAPPO-GAT ve la demanda en las barras del grafo; en sombra, la de la red capturada.
+            return None, f'{NOMBRE_METODO} ve la demanda en las barras de la red capturada, no por año del pronóstico'
         if politica.dims == dimensiones_de(p, demanda):
             return demanda, ''
         if politica.dims == dimensiones_de(p):
@@ -855,9 +863,14 @@ class Director:
         for paso in pasos:
             if paso['nota']:
                 self.log(f"Director · {paso['paso']}: {paso['nota']}.")
-        r = proponer_en_sombra(grafo, p, politica, registro=self.registro, evaluador=evaluador, demanda=usada,
-                               puertas=puertas, estructura=estructura, protegidos=protegidos,
-                               contexto={**dict(contexto or {}), 'versiones': contrato.como_dict()})
+        contexto = {**dict(contexto or {}), 'versiones': contrato.como_dict()}
+        if es_mappo(politica):
+            # 114:RF-55: las obras las propone MAPPO-GAT; sus pasos los mide su entorno y el final, ``evaluador``.
+            r = proponer_mappo_en_sombra(grafo, p, politica, registro=self.registro, evaluador=evaluador,
+                                         puertas=puertas, contexto=contexto)
+        else:
+            r = proponer_en_sombra(grafo, p, politica, registro=self.registro, evaluador=evaluador, demanda=usada,
+                                   puertas=puertas, estructura=estructura, protegidos=protegidos, contexto=contexto)
         pasos.append({'paso': 'agente', 'quien': contrato.de('politica').version,
                       'nota': f"{len(r['decisiones'])} decisiones"})
         pasos.append({'paso': 'digsilent', 'quien': 'DIgSILENT', 'nota': 'pendiente: en sombra no se abre'})

@@ -26,6 +26,8 @@ from .digital_twin.oraculo import ModeloRadial, muestra
 NINGUNA = 0
 #: Lo que baja un multiplicador en un episodio que cumple.
 _HOLGURA = 0.01
+#: El orden de los multiplicadores de Lagrange en las observaciones y en ``metricas.csv`` (074:RF-32, RF-33).
+ORDEN_LAGRANGE = ('subtension', 'sobretension', 'sobrecarga')
 
 
 class EntornoError(ValueError):
@@ -313,9 +315,13 @@ class Lagrange:
     """Las penalidades que se aprenden (074:RF-4): suben mientras se incumple y bajan al cumplir.
 
     Lo que el agente no aprende es la recompensa: si eligiera sus penalidades, le bastaría con bajarlas.
+
+    074:RF-32: tasa 0,01 y tope 10. En la corrida de Colab bdb72a42 (2026-12-03) el de sobrecarga llegó a 43,4 con tasa
+    0,05 y sin tope: la penalidad final crecía más que cualquier obra y la PPO divergió.
     """
 
-    tasa: float = 0.05
+    tasa: float = 0.01
+    tope: float = 10.0
     multiplicadores: dict[str, float] = field(default_factory=lambda: {'subtension': 1.0, 'sobretension': 1.0, 'sobrecarga': 1.0})
 
     def penalidad(self, e: Evaluacion) -> float:
@@ -323,7 +329,11 @@ class Lagrange:
 
     def actualizar(self, e: Evaluacion) -> None:
         for k, lam in self.multiplicadores.items():
-            self.multiplicadores[k] = max(lam + self.tasa * (getattr(e, k) - _HOLGURA), 0.0)
+            self.multiplicadores[k] = min(max(lam + self.tasa * (getattr(e, k) - _HOLGURA), 0.0), self.tope)
+
+    def vector(self) -> list[float]:
+        """074:RF-32, 114:RF-64: los tres multiplicadores sobre su tope, en su orden fijo: lo que ve la política."""
+        return [self.multiplicadores.get(k, 0.0) / self.tope for k in ORDEN_LAGRANGE]
 
 
 class EntornoObras:

@@ -1,5 +1,11 @@
-"""Spec 114, T4: el agente MASAC en sombra desde la web: propone sin aplicar, se lee y el operador decide."""
+"""Spec 114, T4: el agente de obras en sombra desde la web: propone sin aplicar, se lee y el operador decide.
+
+Desde el 2026-12-03 propone con la política MAPPO-GAT instalada (114:RF-55); aquí, una pequeña de torch que imita a la
+escalera en la red de juguete. Sin ella, la web lo dice y no entrena nada (114:RF-57).
+"""
 from __future__ import annotations
+
+import json
 
 import pytest
 
@@ -8,6 +14,7 @@ pytest.importorskip('fastapi')
 from apoyo import esperar_trabajo, vincular_proyecto
 from fastapi.testclient import TestClient
 from test_digital_twin_episode import _payload
+from test_mappo_sombra import instalar_politica_de_la_escalera
 
 from convertersmartgrid.adaptadores.digital_twin.buffer import BuferEpisodios
 from convertersmartgrid.adaptadores.madrl_puerta import huella_grafo
@@ -28,13 +35,17 @@ def _guardar_red(proyecto: str, grafo: dict) -> None:
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def sin_politica(tmp_path, monkeypatch):
     monkeypatch.setenv('CSG_WEB_FRONTEND', str(tmp_path / 'sin_front'))
     monkeypatch.setenv('CSG_AGENTE_DATA', str(tmp_path / 'agente'))
-    # La primera política se entrena en el trabajo: aquí con pocos episodios, para no alargar la suite.
-    monkeypatch.setattr(agente_sombra, 'EPISODIOS_PRIMERA_POLITICA', 6)
     with TestClient(create_app(tmp_path / 'web')) as c:
         yield c
+
+
+@pytest.fixture
+def client(sin_politica):
+    instalar_politica_de_la_escalera(agente_sombra.carpeta_politica_obras(), RED)
+    return sin_politica
 
 
 def _espacio(client, proyecto='PRUEBA114'):
@@ -45,8 +56,8 @@ def _espacio(client, proyecto='PRUEBA114'):
 
 
 def test_la_web_pide_la_propuesta_en_sombra_y_la_lee_sin_aplicar_nada(client):
-    """114:RF-7, 114:RF-9, 114:RF-21 — un trabajo en CPU propone junto a la regla actual (la primera vez entrena la
-    política); nada se aplica ni cambia la red."""
+    """114:RF-7, 114:RF-9, 114:RF-55 — un trabajo en CPU propone con la MAPPO-GAT instalada junto a la regla actual;
+    nada se aplica ni cambia la red, y la web no entrena."""
     wid = _espacio(client)
     antes = huella_grafo(RED)
     r = client.post(f'/api/workspaces/{wid}/agente/sombra', json={'project': 'PRUEBA114', 'banco_kvar': 300})
@@ -54,7 +65,7 @@ def test_la_web_pide_la_propuesta_en_sombra_y_la_lee_sin_aplicar_nada(client):
     assert r.json()['lane'] == 'asistente'
     job = esperar_trabajo(client, r.json())
     assert job['status'] == 'done', job
-    assert job['result']['aplicada'] is False and job['result']['entrenada'] is True
+    assert job['result']['aplicada'] is False and job['result']['entrenada'] is False
     assert huella_grafo(RED) == antes
     e = client.get(f'/api/workspaces/{wid}/agente/sombra', params={'project': 'PRUEBA114'})
     assert e.status_code == 200, e.text
@@ -66,10 +77,11 @@ def test_la_web_pide_la_propuesta_en_sombra_y_la_lee_sin_aplicar_nada(client):
     assert ultima['decisiones'], 'en una red fuera de norma el agente propone algo'
     for d in ultima['decisiones']:
         assert d['estado'] == 'propuesta' and d['confirmo'] is None and d['explicacion'].startswith('Propone ')
-    # Otra vez: la política ya está guardada y no se entrena de nuevo.
+    registro = (agente_sombra.raiz_agente() / 'registro' / 'experiencia.jsonl').read_text(encoding='utf-8')
+    assert '"control": "mappo_gat"' in registro and '"metodo": "MAPPO-GAT lagrangiano"' in registro
     job = esperar_trabajo(client, client.post(f'/api/workspaces/{wid}/agente/sombra',
                                               json={'project': 'PRUEBA114', 'banco_kvar': 300}).json())
-    assert job['result']['entrenada'] is False
+    assert job['status'] == 'done', job
     marcador = client.get(f'/api/workspaces/{wid}/agente/sombra', params={'project': 'PRUEBA114'}).json()['aciertos']
     assert sum(marcador.values()) == 2
 
@@ -144,3 +156,23 @@ def test_sin_vinculo_o_sin_red_capturada_se_dice_antes_de_encolar(client):
     assert client.post(f'/api/workspaces/{wid}/agente/sombra',
                        json={'project': 'PRUEBA114', 'banco_kvar': -1}).status_code == 422
     assert client.get(f'/api/workspaces/{wid}/agente/sombra', params={'project': 'AJENO'}).status_code == 400
+
+
+def test_sin_politica_mappo_se_dice_y_no_se_entrena_ni_se_usa_masac(sin_politica):
+    """114:RF-57 — sin la MAPPO-GAT instalada responde 400 antes de encolar y no entrena; una MASAC guardada en la
+    carpeta de antes no la sustituye; una MAPPO-GAT de otra observación tampoco."""
+    client = sin_politica
+    wid = _espacio(client)
+    masac = agente_sombra.raiz_agente() / 'modelo'
+    masac.mkdir(parents=True)
+    (masac / 'modelo.json').write_text(json.dumps({'implementacion': 'masac'}), encoding='utf-8')
+    r = client.post(f'/api/workspaces/{wid}/agente/sombra', json={'project': 'PRUEBA114', 'banco_kvar': 300})
+    assert r.status_code == 400 and 'Aún no hay una política MAPPO-GAT lagrangiano' in r.json()['detail']
+    assert not agente_sombra.carpeta_politica_obras().exists(), 'la web no entrena ninguna'
+    assert client.get(f'/api/workspaces/{wid}/agente/sombra',
+                      params={'project': 'PRUEBA114'}).json()['hay_politica'] is False
+    m = instalar_politica_de_la_escalera(agente_sombra.carpeta_politica_obras(), RED)
+    (agente_sombra.carpeta_politica_obras() / 'modelo.json').write_text(json.dumps({**m, 'observacion': 'gatv2'}),
+                                                                       encoding='utf-8')
+    r = client.post(f'/api/workspaces/{wid}/agente/sombra', json={'project': 'PRUEBA114', 'banco_kvar': 300})
+    assert r.status_code == 400 and 'otra observación' in r.json()['detail']
