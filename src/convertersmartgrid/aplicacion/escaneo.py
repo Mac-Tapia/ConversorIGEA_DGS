@@ -161,3 +161,49 @@ def diferencias_frente_al_base(base: Mapping[tuple[str, str], Mapping[str, Any]]
                      'maniobra': 'maniobras_cambiadas', 'sed': 'sed_cambiadas'}[que]
             out[lista].append({que: nombre, 'cambios': cambios})
     return out
+
+
+#: Sufijo con que la variación de fichas del conversor (032) nombra el tipo de cada conductor.
+SUFIJO_FICHA = '_FICHA'
+
+
+def solo_su_ficha(cambios: Mapping[str, Any]) -> bool:
+    """028:RF-48: el cambio de un tramo es solo el de la variación de fichas del conversor (032): su tipo pasa a su propia
+    ficha («AA05003D → AA05003D_FICHA») y nada más. Otro calibre, más cables en paralelo, otro largo o el servicio son
+    del operador aunque los grabe esa variación: en PA217 (Pisco, 2026-12-02) los 2 cables en paralelo de 26 tramos de
+    la troncal se grabaron en «Fichas_» y el escaneo no los veía."""
+    if set(cambios) != {'tipo'}:
+        return False
+    antes, despues = (str(x or '') for x in cambios['tipo'])
+    return despues.endswith(SUFIJO_FICHA) and despues[:-len(SUFIJO_FICHA)] == antes
+
+
+def cambios_del_operador(escaneo: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """028:RF-49: lo que el operador cambió en «Sin proyecto», del escaneo de un proyecto, para llevarlo al mismo nodo y
+    al mismo tramo de otro proyecto de la misma red (una reconversión con un archivo más nuevo).
+
+    Bancos de origen operador (no los de la calibración, que la calibración vuelve a poner) y tramos cambiados frente al
+    «Caso base» con lo que tienen ahora: tipo, cables en paralelo, largo y servicio. Lo que no se traslada solo
+    (generadores, reguladores, tramos nuevos o quitados) se dice en ``sin_trasladar`` para hacerlo a mano.
+    """
+    out: dict[str, list[dict[str, Any]]] = {'bancos': [], 'tramos': [], 'sin_trasladar': []}
+    for f, a in sorted((escaneo.get('alimentadores') or {}).items()):
+        for b in list(a.get('bancos') or []) + list(a.get('bancos_en_barra') or []):
+            if b.get('origen') == 'operador':
+                out['bancos'].append({'alimentador': f, **{k: b.get(k) for k in (
+                    'banco', 'barra', 'kv', 'q_nominal_kvar', 'escalones', 'en_servicio')}})
+        for t in a.get('tramos_cambiados') or []:
+            cambios = t.get('cambios') or {}
+            if cambios and solo_su_ficha(cambios):
+                continue
+            nuevo = ({k: v[1] for k, v in cambios.items()} if cambios else
+                     {k: t.get(k) for k in ('tipo', 'km', 'en_servicio', 'ternas') if t.get(k) is not None})
+            out['tramos'].append({'alimentador': f, 'tramo': t.get('tramo'), **nuevo})
+        for clave, que in (('generadores', 'generador'), ('reguladores', 'regulador'), ('tramos_nuevos', 'tramo nuevo')):
+            for x in a.get(clave) or []:
+                if x.get('origen', 'operador') == 'operador':
+                    out['sin_trasladar'].append({'alimentador': f, 'que': que,
+                                                 'nombre': x.get('generador') or x.get('regulador') or x.get('tramo')})
+        for t in (a.get('frente_al_caso_base') or {}).get('tramos_quitados') or []:
+            out['sin_trasladar'].append({'alimentador': f, 'que': 'tramo quitado', 'nombre': t.get('tramo')})
+    return out

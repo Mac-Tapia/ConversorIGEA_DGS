@@ -116,3 +116,10 @@ cuando el usuario ponga a mano la central de NA295.
       Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py tests/test_sistema_web.py -k rf47` en verde con su
       rojo por aserción en la base.
       Cerrada el 2026-12-01: rojo por aserción y verde.
+- [x] T22. Los cables en paralelo y los calibres que graba la variación de fichas son del operador. (RF-48)
+      Hecho cuando: `pytest -q tests/test_traslado_operador.py -k rf48` en verde con su rojo por aserción en la base.
+      Cerrada el 2026-12-02: rojo por aserción y verde.
+- [x] T23. Los cambios del operador pasan a un proyecto reconvertido de la misma red, antes de calibrar. (RF-49)
+      Hecho cuando: `pytest -q tests/test_traslado_operador.py -k rf49` en verde con su rojo en la base, y en DIgSILENT
+      los bancos y los tramos de Pisco en el proyecto reconvertido con el archivo del 23-10-2026.
+      Cerrada el 2026-12-02 en código: rojo y verde; la corrida de Pisco queda en el registro de la sesión.

@@ -202,6 +202,18 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   suya (RF-41) y se dice. Si ninguno queda por calibrar, no es un error: la calibración está al día y `sistema_web.py`
   sigue a «Con proyecto». `--recalibrar-todo` (y en la API `recalibrar_todo`) los recalibra igual. Esa noche se
   recalibraron enteros tres sistemas ya calibrados, a unos 25 minutos cada uno.
+- RF-48: EL SISTEMA contará como del conversor solo el paso del tipo de un tramo a su propia ficha (032), y nada más;
+  otro calibre, más o menos cables en paralelo, otro largo o el servicio serán del operador aunque los grabe la
+  variación de fichas, y el escaneo los dirá con sus cables en paralelo. Usuario, 2026-12-02, PA217 (Pisco): «en
+  cantidad de cables en la troncal se puso 2 en paralelo»; los 26 tramos quedaron grabados en «Fichas_» y no salían.
+- RF-49: CUANDO un proyecto de la misma red se reconvierte (un archivo más nuevo), EL SISTEMA llevará a su «Sin proyecto»,
+  en una variación del operador y antes de calibrar, los bancos del operador del proyecto anterior en la misma barra,
+  con sus kvar, sus escalones y su servicio, y sus tramos cambiados con su tipo, sus cables en paralelo, su largo y su
+  servicio; lo que no esté en el proyecto nuevo, y lo que no se traslada solo (generadores, reguladores, tramos nuevos
+  o quitados), se dice para hacerlo a mano; repetirlo no duplica nada. En la web, `POST
+  /api/workspaces/{id}/powerfactory/trasladar-operador`; en `sistema_web.py`, `--trasladar-operador` con el escaneo
+  del proyecto anterior. Usuario, 2026-12-02: «en Pisco hice las modificaciones manuales; quiero que lo copies en los
+  mismos nodos: los bancos, las secciones de cables en PA217».
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

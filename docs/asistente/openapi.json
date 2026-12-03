@@ -13942,6 +13942,33 @@
         "title": "TransformadoresIn",
         "type": "object"
       },
+      "TrasladoOperadorIn": {
+        "description": "028:RF-49: los cambios del operador (de :func:`aplicacion.escaneo.cambios_del_operador`) a llevar a ``project``.",
+        "properties": {
+          "cambios": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "title": "Cambios",
+            "type": "object"
+          },
+          "project": {
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "cambios"
+        ],
+        "title": "TrasladoOperadorIn",
+        "type": "object"
+      },
       "TurnoVariacionPeticion": {
         "additionalProperties": false,
         "description": "111:RF-4, RF-9: la versión que el navegador leyó; si ya cambió, 409.",
@@ -26782,6 +26809,55 @@
           }
         },
         "summary": "Pf Projects"
+      }
+    },
+    "/api/workspaces/{wid}/powerfactory/trasladar-operador": {
+      "post": {
+        "operationId": "pf_trasladar_operador_api_workspaces__wid__powerfactory_trasladar_operador_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrasladoOperadorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pf Trasladar Operador"
       }
     },
     "/api/workspaces/{wid}/powerfactory/verificar": {

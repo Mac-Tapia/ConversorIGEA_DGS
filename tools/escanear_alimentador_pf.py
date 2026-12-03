@@ -32,7 +32,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(RAIZ / 'src'), str(RAIZ / 'tools')]
 from _plural import cuenta  # noqa: E402
 
-from convertersmartgrid.aplicacion.escaneo import CLASES_GENERADOR, origen_de  # noqa: E402
+from convertersmartgrid.aplicacion.escaneo import CLASES_GENERADOR, origen_de, solo_su_ficha  # noqa: E402
 
 
 def _variaciones(app) -> tuple[list[dict], dict[tuple[str, str], str]]:
@@ -285,8 +285,10 @@ def _sumar_frente_al_base(fila: dict, d: dict, de_objeto: dict | None = None) ->
 
     d = {**d,
          'tramos_nuevos': [t for t in d['tramos_nuevos'] if del_operador('ElmLne', t['tramo'])],
-         'tramos_cambiados': [t for t in d['tramos_cambiados'] if del_operador('ElmLne', t['tramo'])
-                              and not str((t['cambios'].get('tipo') or ('', ''))[1] or '').endswith('_FICHA')],
+         # 028:RF-48: de la ficha del conversor es solo el paso de un tipo a su propia ficha («AA05003D →
+         # AA05003D_FICHA»), y nada más; lo demás es del operador aunque lo grabe la variación de fichas. PA217
+         # (Pisco, 2026-12-02): 26 tramos de la troncal con 2 cables en paralelo, grabados en «Fichas_», no salían.
+         'tramos_cambiados': [t for t in d['tramos_cambiados'] if not solo_su_ficha(t['cambios'])],
          'tramos_quitados': [t for t in d['tramos_quitados'] if del_operador('ElmLne', t['tramo'])],
          'cargas_cambiadas': [],
          'bancos_nuevos': [b for b in d['bancos_nuevos'] if del_operador('ElmShnt', b['banco'])],
@@ -308,6 +310,7 @@ def _sumar_frente_al_base(fila: dict, d: dict, de_objeto: dict | None = None) ->
         {'tramo': t['tramo'], 'tipo': (t['cambios'].get('tipo') or (None, None))[1],
          'km': (t['cambios'].get('km') or (None, None))[1],
          'en_servicio': (t['cambios'].get('en_servicio') or (None, True))[1],
+         'ternas': (t['cambios'].get('ternas') or (None, None))[1],                     # 028:RF-48
          'variacion': 'frente al Caso base: ' + ', '.join(f'{k} {a} → {b}' for k, (a, b) in t['cambios'].items()),
          'cambios': t['cambios']}
         for t in d['tramos_cambiados'] if t['tramo'] not in ya]

@@ -394,7 +394,7 @@ def nombre_del_grupo(zonal: str | None, *, red: list[str] | None = None, grupo: 
 
 def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | None,
            reconvertir: bool, transformadores: bool, tension_pu: float | None,
-           bancos: bool, solo: list[str] | None = None,
+           bancos: bool, solo: list[str] | None = None, trasladar: Path | None = None,
            reconstruir: list[str] | None = None,
            libros: dict[str, Path] | None = None,
            red: list[str] | None = None, grupo: str | None = None,
@@ -486,6 +486,8 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         if _caso_base_verificado(web, proyecto, grupo):
             print(f'ERROR: el proyecto recién importado {proyecto} no se encuentra en DIgSILENT.')
             return 2
+    if trasladar is not None and trasladar_operador(web, proyecto, trasladar):              # 028:RF-49
+        return 2
     for tipo in TIPOS_DEMANDA:
         if tipo in libros:
             print(f'  {TIPOS_DEMANDA[tipo]}: {libros[tipo]}', flush=True)
@@ -833,6 +835,29 @@ def _procesos_de_la_maquina() -> tuple[list[tuple[int, list[str]]], set[int]]:
     return procesos, propios
 
 
+def trasladar_operador(web: Web, proyecto: str, ruta: Path) -> int:
+    """028:RF-49: los cambios del operador de otro proyecto (el escaneo guardado de ese proyecto, o la lista ya sacada de
+    él) en «Sin proyecto» de ``proyecto``, antes de calibrar: la calibración cuenta con ellos. Pisco (2026-12-02): al
+    reconvertir con un archivo más nuevo se perdían los bancos y los cables en paralelo que había puesto el usuario."""
+    from convertersmartgrid.aplicacion.escaneo import cambios_del_operador
+
+    datos = json.loads(Path(ruta).read_text(encoding='utf-8'))
+    cambios = cambios_del_operador(datos) if 'alimentadores' in datos else datos
+    print(f"Cambios del operador a trasladar: {cuenta(len(cambios.get('bancos') or []), 'banco', 'bancos')} y "
+          f"{cuenta(len(cambios.get('tramos') or []), 'tramo', 'tramos')}", flush=True)
+    estado = web.esperar(web.post('/powerfactory/trasladar-operador', json={'project': proyecto, 'cambios': cambios}))
+    if not _terminado(estado):
+        return 2
+    r = estado.get('result') or {}
+    t, b = r.get('tramos') or {}, r.get('bancos') or {}
+    print(f"  trasladados {len(t.get('aplicado') or [])} tramos y {len(b.get('aplicado') or [])} bancos; "
+          f"ya estaban {len(t.get('ya_estaba') or []) + len(b.get('ya_estaba') or [])}; "
+          f"no están en el proyecto {len(t.get('no_encontrado') or []) + len(b.get('sin_barra') or [])}", flush=True)
+    for aviso in r.get('avisos') or []:
+        print(f'  aviso: {aviso}', flush=True)
+    return 0
+
+
 def otro_guion_del_espacio(espacio: str, *, procesos=None, propios=None) -> int | None:
     """100:RF-15: el PID de otro ``sistema_web.py`` vivo sobre el mismo espacio de la web, o None.
 
@@ -912,6 +937,9 @@ def main(argv=None) -> int:
     p.add_argument('--capex', help='Con --con-proyecto, el libro CAPEX: costea las obras y elige la SET nueva (042:RF-7)')
     p.add_argument('--cargas-nuevas', type=Path,
                    help='Con --con-proyecto, el libro de cargas nuevas: se aplican antes en esos alimentadores (042:RF-31)')
+    p.add_argument('--trasladar-operador', type=Path, metavar='ESCANEO_JSON',
+                   help='Antes de calibrar, lleva a «Sin proyecto» los bancos y tramos que el operador cambió en otro '
+                        'proyecto de la misma red: el escaneo de ese proyecto (028:RF-49)')
     p.add_argument('--obra-integral', action='store_true',
                    help='Con --con-proyecto, sin escalera: alimentador nuevo o SET nueva según la zona (087:RF-54)')
     args = p.parse_args(argv)
@@ -951,7 +979,7 @@ def main(argv=None) -> int:
         rc = correr(web, args.zonal, demanda_dir=demanda_dir,
                     periodo=args.periodo, reconvertir=args.reconvertir,
                     transformadores=args.transformadores, tension_pu=args.tension_pu,
-                    bancos=not args.sin_bancos, solo=args.alimentadores,
+                    bancos=not args.sin_bancos, solo=args.alimentadores, trasladar=args.trasladar_operador,
                     reconstruir=args.reconstruir, libros=libros,
                     red=args.red, grupo=args.grupo, criterio_fijas=args.criterio_fijas,
                     maximo_mes=args.maximo_mes, a_su_maxima=args.a_su_maxima,

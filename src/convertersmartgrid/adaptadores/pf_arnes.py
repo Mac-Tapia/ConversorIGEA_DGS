@@ -711,6 +711,8 @@ GUIONES_SERVIBLES = frozenset({
     'restitucion_pf.py',
     # 098: la lectura suelta de las transferencias del operador.
     'transferencia_operador_pf.py',
+    # 028:RF-49: el traslado de los cambios del operador lo lanza la web con ``_guion_pf``, como el escaneo.
+    'trasladar_operador_pf.py',
     # 049: la web lo lanza con ``_guion_pf`` como los demás; fuera de la lista, cada orden cerraba el servidor.
     'protecciones_pf.py',
     # 017:RF-124: la lectura de dónde está hoy cada carga nueva; fuera de la lista, cada «Actualizar desde

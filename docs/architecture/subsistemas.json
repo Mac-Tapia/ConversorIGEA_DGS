@@ -678,6 +678,7 @@
     "escenarios_pf.py",
     "digital_twin_snapshot_pf.py",
     "escanear_alimentador_pf.py",
+    "trasladar_operador_pf.py",
     "ubicacion_cargas_pf.py",
     "transferencia_operador_pf.py",
     "verificar_pf.py",

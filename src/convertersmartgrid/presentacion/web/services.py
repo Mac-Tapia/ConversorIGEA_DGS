@@ -8183,6 +8183,30 @@ def escanear_alimentadores(ws: Workspace, ctx: JobContext, project: str, feeders
     return informe
 
 
+def trasladar_operador(ws: Workspace, ctx: JobContext, project: str, cambios: Mapping[str, Any]) -> dict[str, Any]:
+    """028:RF-49: lleva a «Sin proyecto» de ``project`` los bancos y los tramos que el operador cambió en otro proyecto de
+    la misma red, en los mismos nodos y tramos. Pisco (2026-12-02): al reconvertir con un archivo más nuevo, los bancos
+    de once alimentadores y los 2 cables en paralelo de la troncal de PA217 se perdían."""
+    if not project.strip():
+        raise UserError('Elija el proyecto al que llevar los cambios del operador.')
+    if not (cambios.get('bancos') or cambios.get('tramos')):
+        raise UserError('No hay bancos ni tramos del operador que trasladar.')
+    plan = {'project': project.strip(), 'folder': carpeta_de(ws, project), 'cambios': dict(cambios)}
+    _rc, informe, _report = _guion_pf(ws, ctx, 'trasladar_operador_pf.py', plan, nombre='traslado_operador',
+                                      cancelable=False)
+    if informe.get('error'):
+        raise UserError(f"Traslado a {project}: {informe['error']}")
+    t, b = informe.get('tramos') or {}, informe.get('bancos') or {}
+    ctx.log(f"Cambios del operador en «Sin proyecto» de {project} ({informe.get('variacion')}): "
+            f"{_cuenta(len(t.get('aplicado') or []), 'tramo', 'tramos')} y "
+            f"{_cuenta(len(b.get('aplicado') or []), 'banco', 'bancos')} aplicados, "
+            f"{len(t.get('ya_estaba') or []) + len(b.get('ya_estaba') or [])} ya estaban, "
+            f"{len(t.get('no_encontrado') or []) + len(b.get('sin_barra') or [])} no están en este proyecto.")
+    for aviso in informe.get('avisos') or []:
+        ctx.log(f'  {aviso}')
+    return informe
+
+
 # ------------------------------------------------------------------ obras (RF-95)
 def obra_anadir(ws: Workspace, datos: dict) -> dict:
     """Valida una obra del formulario y la guarda en el espacio hasta aplicarla (RF-70, RF-95)."""

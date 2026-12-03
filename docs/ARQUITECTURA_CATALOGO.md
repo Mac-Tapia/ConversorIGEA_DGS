@@ -10,14 +10,14 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | --- | --- | --- |
 | Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 484 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
-| Herramientas y guiones | `tools/` | 136 |
+| Herramientas y guiones | `tools/` | 137 |
 | Interfaz | `frontend/src/` | 128 |
 | Pruebas de la interfaz | `frontend/test/` | 70 |
-| Pruebas | `tests/` | 701 |
+| Pruebas | `tests/` | 702 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 342 |
 
-`web/services.py` tiene 16329 líneas y 536 funciones, pendiente de partir (002).
+`web/services.py` tiene 16353 líneas y 537 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 3 |
 | retirada | 1 |
 
-114 specs con 4427 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+114 specs con 4429 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -52,7 +52,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 ### Rutas de la API
 
-186 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+187 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `informes` | espacio | 11 |
 | `asistente` | general | 11 |
 | `asistente` | espacio | 10 |
-| `powerfactory` | espacio | 8 |
+| `powerfactory` | espacio | 9 |
 | `digital-twin` | espacio | 7 |
 | `lote` | espacio | 4 |
 | `jobs` | general | 4 |
@@ -898,6 +898,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `escenarios_pf.py` | — | 024 | Guion de DIgSILENT: escenarios del gemelo en una copia del proyecto (desactivado antes de copiar), demanda escalada y tramos abiertos, resultados y… |
 | `digital_twin_snapshot_pf.py` | — | 024, 098 | Guion de DIgSILENT de solo lectura: reabre el proyecto, activa el caso, ejecuta el flujo y devuelve tensiones, cargabilidad, cabeceras, pérdidas,… |
 | `escanear_alimentador_pf.py` | — | 028, 098 | Escaneo de solo lectura de alimentadores en DIgSILENT: generadores con su barra, bancos, variaciones y cargas cambiadas a mano. |
+| `trasladar_operador_pf.py` | — | 028 | Guion de DIgSILENT: lleva a «Sin proyecto» de un proyecto, en una variación del operador, los bancos y los tramos que el operador cambió en otro… |
 | `ubicacion_cargas_pf.py` | — | 017, 124 | Lectura de solo lectura en «Con proyecto» de dónde está conectada hoy cada carga nueva: nodo de media, línea de enlace y GPS, también de las… |
 | `transferencia_operador_pf.py` | — | 098 | Transferencias de carga del operador en DIgSILENT: leerlas, desactivarlas mientras se calibra con registro en disco y restituirlas con su evidencia. |
 | `verificar_pf.py` | — | 008 | Guion de DIgSILENT: convergencia del proyecto con lo activo. |

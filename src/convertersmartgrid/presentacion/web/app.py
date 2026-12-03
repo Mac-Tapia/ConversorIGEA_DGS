@@ -1013,6 +1013,13 @@ class RecalibrarIn(BaseModel):
     a_su_maxima: list[str] | None = Field(default=None, max_length=20000)
 
 
+class TrasladoOperadorIn(BaseModel):
+    """028:RF-49: los cambios del operador (de :func:`aplicacion.escaneo.cambios_del_operador`) a llevar a ``project``."""
+
+    project: str = Field(min_length=1)
+    cambios: dict[str, list[dict[str, Any]]]
+
+
 class EscaneoIn(BaseModel):
     """Spec 028: alimentadores de un proyecto de DIgSILENT a escanear."""
 
@@ -2190,6 +2197,15 @@ def create_app(
         return submit(ws, 'pf_escaneo', f'Escanear {quien} · {body.project}',
                       lambda ctx: services.escanear_alimentadores(ws, ctx, body.project, body.feeders,
                                                                   body.anio),
+                      lane='powerfactory')
+
+    # 028:RF-49: los cambios del operador de otro proyecto de la misma red, en «Sin proyecto» de este.
+    @app.post('/api/workspaces/{wid}/powerfactory/trasladar-operador', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def pf_trasladar_operador(wid: str, body: TrasladoOperadorIn) -> dict:
+        ws = ws_or_404(wid)
+        return submit(ws, 'pf_traslado_operador', f'Trasladar cambios del operador · {body.project}',
+                      lambda ctx: services.trasladar_operador(ws, ctx, body.project, body.cambios),
                       lane='powerfactory')
 
     # Spec 028, RF-21: recalibrar, aparte de la calibración inicial. Corre ``sistema_web.py``,
