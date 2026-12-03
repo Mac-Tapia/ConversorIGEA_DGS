@@ -1066,3 +1066,21 @@ def test_la_sustitucion_con_casos_del_anio_queda(tmp_path, monkeypatch):
     (nueva,) = hecho['sustitucion']['nuevas']
     assert nueva in _activas_por_nombre(app, f'Con proyecto {ANIO}')
     assert vieja not in {v.loc_name for v in app.carpetas['scheme'].GetContents('*.IntScheme', 1)}
+
+
+@pytest.mark.parametrize('kw, guarda', [({}, True), ({'basta_una': True, 'por_alternativas': True}, True),
+                                         ({'basta_una': True, 'aplicar': True}, True),
+                                         ({'basta_una': True, 'aplicar': False}, False)])
+def test_114_rf45_la_escalera_del_con_proyecto_deja_sus_episodios(tmp_path, monkeypatch, kw, guarda):
+    """114:RF-45 — Pisco e Ica (2026-12-03) terminaron su «Con proyecto» sin un solo episodio: la web mide cada escalón
+    con ``basta_una`` y ``por_alternativas`` y aplica con ``basta_una``, y el enganche solo saltaba sin ``basta_una``.
+    Ahora deja su episodio todo lo que mide alternativas o aplica; solo la pregunta suelta de si hay obra no."""
+    def evaluar(nombre):
+        return {'nombre': nombre, 'maxima': True, 'fraccion': 1.0, 'perdidas_kw': 10.0, 'motivos': []}
+
+    services, ws, ctx, _planes, _aplicadas, _apartadas = _escalera_falsa(
+        tmp_path, monkeypatch, evaluar, {'bancos': 9000, 'nueva_terna': 40000, 'cambio_seccion': 30000})
+    avisados: list[str] = []
+    monkeypatch.setattr(services, 'AL_TERMINAR_ESCALERA', [lambda *_a, fase, **_k: avisados.append(fase)])
+    services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=2026, **kw)
+    assert bool(avisados) is guarda

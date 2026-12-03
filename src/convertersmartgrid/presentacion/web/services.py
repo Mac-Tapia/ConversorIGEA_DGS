@@ -9668,9 +9668,11 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     salida = {'project': project.strip(), 'anio_casos': anio_casos, 'moneda': p.moneda, 'tipo_cambio': tipo_cambio,
               'procedencia_capex': procedencia_capex,
               'sorteos': len(sorteos), 'avisos': avisos, 'alimentadores': resultado, 'valle': valle}   # 073:RF-36
-    if not basta_una:
-        # 114:RF-45: cada alimentador de la escalera deja su episodio para los agentes; ``basta_una`` solo pregunta si
-        # hay obra y no mide la escalera entera.
+    if not basta_una or por_alternativas or aplicar:
+        # 114:RF-45: cada alimentador de la escalera deja su episodio para los agentes. Solo la consulta suelta de
+        # ``basta_una`` (¿hay obra?) no lo deja. El «Con proyecto» de la web mide cada escalón con ``basta_una`` y
+        # ``por_alternativas`` (042:RF-135) y aplica con ``basta_una``: el 2026-12-03, Pisco e Ica terminaron sin un solo
+        # episodio. El almacén descarta la misma medida repetida.
         # Lo del agente nunca tumba una escalera ya medida en DIgSILENT (en Chincha, 56 min): se dice y se sigue.
         for avisar in AL_TERMINAR_ESCALERA:
             try:
