@@ -977,6 +977,8 @@ def test_medida_por_encima_de_lo_que_da_la_red_no_se_calibra(client, monkeypatch
         return ({'S1': 50.0}, '') if alimentador == 'A1' else ({'S2': 900.0}, '')
 
     monkeypatch.setattr(services, '_kva_de_la_entrada', kva)
+    # 039:RF-43 se prueba aparte: aquí la medida no se corrige por balance, para ver la RF-55 sola.
+    monkeypatch.setattr(services, '_corregir_por_balance', lambda *a, **k: [])
     assert services._capacidad_de_la_red({'S1': 50.0, 'S2': 100.0}, {}, 0.98) == pytest.approx(147.0)
     assert services._capacidad_de_la_red({}, {}, 0.98) is None
     wid, job = _maxima(client)
@@ -1218,6 +1220,8 @@ def test_022_rf96_el_plan_dice_que_red_no_puede_dar_su_medida(client, monkeypatc
         return ({'S1': 5.0}, '') if alimentador == 'A1' else ({'S2': 900.0}, '')
 
     monkeypatch.setattr(services, '_kva_de_la_entrada', kva)
+    # 039:RF-43 se prueba aparte: aquí la medida no se corrige por balance, para ver la RF-55 sola.
+    monkeypatch.setattr(services, '_corregir_por_balance', lambda *a, **k: [])
     wid, job = _maxima_dos(client)
     body = _plan(client, wid, job).json()
     assert body['feeders'] == ['A2']

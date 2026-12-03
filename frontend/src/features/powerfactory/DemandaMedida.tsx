@@ -631,7 +631,6 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
 
   return (
     <div className="calibracion">
-      <Recalibrar project={project} criterioFijas={criterioFijas} elegirCriterio={elegirCriterio} />
       <h4>2.1 · Libros de medición</h4>
       <div className="form-grid">
         {LIBROS.map((l) => <Libro key={l.tipo} {...l} />)}
@@ -945,8 +944,6 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
         desconectados={desconectados} conmutar={conmutar} aSuMaxima={aSuMaxima} conmutarMaxima={conmutarMaxima}
         desmarcarTodos={() => void guardarASuMaxima([])} bloqueado={engineBusy || cruzando}
         corregirMedidor={(c) => void corregirMedidor(c)} />}
-      {cruce && <RecalibrarConCriterios project={project} periodo={periodo} feeders={feeders} criterioFijas={criterioFijas}
-        maximoMes={maximoMes} aSuMaxima={aSuMaxima} />}
       {comparacion && <CompararFijas comparacion={comparacion} />}
 
       <div className="row">
@@ -961,6 +958,12 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
         centrales={Object.fromEntries(Object.entries(centrales).filter(([, c]) => centralCompleta(c)))}
         criterioFijas={criterioFijas} criterioPorAlimentador={porAlimentador(maximoMes, feeders)} aSuMaxima={aSuMaxima}
         faltaCruce={Boolean(hayMaximas && haySuministros && ws.demanda?.clientes && !cruce?.maximas)} />
+
+      {/* 039:RF-17 (aclaración del 2026-12-03): un solo botón de recalibrar por la vía de 028:RF-21, después de la
+          calibración (2.4) y con los criterios de la tabla cruzada (2.3). Antes había dos con la misma acción, uno sobre
+          2.1 y otro en 2.3, visibles a la vez; el usuario: «no debe haber dos botones repetidos». */}
+      <Recalibrar project={project} criterioFijas={criterioFijas} elegirCriterio={elegirCriterio}
+        periodoTabla={periodo} maximoMesTabla={maximoMes} aSuMaxima={aSuMaxima} />
     </div>
   );
 }
@@ -1154,8 +1157,6 @@ function Cruce({ cruce, visibles: todas, filtro, setFiltro, desconectados, conmu
   </>;
 }
 
-/** 039:RF-17: recalibrar desde 2.3 con los criterios de la tabla (el general, los alimentadores con «máximo del mes»
- * y los clientes a su máxima), por la misma vía que «Recalibrar» (028:RF-21). */
 /** 004:RF-111, 039:RF-23: el FM del cliente cambió con el salto de su energía, o ya va corregido; poco texto. */
 function MedidorDelCliente({ c, corregir, bloqueado }: {
   c: ClienteImportante; corregir?: (c: ClienteImportante) => void; bloqueado: boolean;
@@ -1170,43 +1171,6 @@ function MedidorDelCliente({ c, corregir, bloqueado }: {
   return <span className="small"> <span className="badge err" title={fm.texto}>FM ×{fmtNum(fm.razon_fm, 2)}</span>
     {corregir && <button className="btn btn-ghost btn-sm" disabled={bloqueado} onClick={() => corregir(c)}
       title="registrar en el espacio el FM anterior; el libro no se toca">×{fmtNum(fm.factor_propuesto, 4)}</button>}</span>;
-}
-
-function RecalibrarConCriterios({ project, periodo, feeders, criterioFijas, maximoMes, aSuMaxima }: {
-  project: string; periodo: string; feeders: string[]; criterioFijas: CriterioFijas; maximoMes: string[]; aSuMaxima: string[];
-}) {
-  const { ws, startJob, active } = useApp();
-  const [datos, setDatos] = useState<{ alimentadores?: string[]; del_sistema?: string[] } | null>(null);
-  const [error, setError] = useState('');
-  const libros = claveLibros(ws.demanda);
-  useEffect(() => {
-    setDatos(null); setError('');
-    if (!project) return;
-    // 028:RF-21: un proyecto que no se puede recalibrar llega como «disponible» falso con su motivo, no como un error.
-    void api.recalibrarDatos(ws.id, project)
-      .then((r) => (r.disponible === false ? setError(r.motivo ?? '') : setDatos(r)))
-      .catch((e: Error) => setError(e.message));
-  }, [ws.id, project, libros]);                                               // 086:RF-62
-  const calibrado = Object.keys(ws.calibraciones ?? {}).some((clave) => clave.split('@')[0] === project.trim());
-  // 028:RF-40: en un sistema, solo los alimentadores de esta tabla; un proyecto de uno o de varios unidos, entero.
-  const delSistema = datos?.alimentadores?.length ? [] : datos?.del_sistema ?? [];
-  const solo = delSistema.length ? feeders.filter((f) => delSistema.includes(f)) : [];
-  const candidatos = solo.length ? solo : datos?.alimentadores?.length ? datos.alimentadores : delSistema;
-  const motivo = !project ? 'Elija el proyecto de DIgSILENT en el paso 1.' : error
-    || (!calibrado ? 'Se activa con la primera calibración del proyecto (2.4).'
-      : !/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodo) ? 'Elija arriba el año o el mes de los clientes.' : '');
-  return (
-    <div className="row">
-      <button className="btn btn-pf" disabled={Boolean(motivo) || !datos || Boolean(active.asistente) || Boolean(active.powerfactory)}
-        title="Escanea el proyecto, busca la máxima del periodo y recalibra «Sin proyecto» con el criterio de las fijas, los alimentadores con su máximo del mes y los clientes a su máxima de esta tabla"
-        onClick={() => startJob(() => api.recalibrar(ws.id, {
-          project, periodo, criterio_fijas: criterioFijas, solo,
-          maximo_mes: maximoMes.filter((a) => candidatos.includes(a)), a_su_maxima: aSuMaxima }))}>
-        Recalibrar con estos criterios</button>
-      <small className="muted">{motivo || `${criterioDe(criterioFijas).texto}; ${aSuMaxima.length
-        ? `${cuenta(aSuMaxima.length, 'cliente', 'clientes')} a su máxima` : 'ningún cliente a su máxima'}${solo.length ? `; solo ${solo.join(', ')}` : ''}.`}</small>
-    </div>
-  );
 }
 
 /** 039:RF-5: por alimentador, cada fija con los dos criterios, sus sumas, la cabecera medida en
@@ -1417,9 +1381,14 @@ function EscaneoTabla({ escaneo }: { escaneo: Escaneo }) {
 }
 
 /** Spec 028, RF-21 a RF-23: recalibrar «Sin proyecto» del sistema ya importado, aparte de la
- * calibración inicial: escanea lo que hay en DIgSILENT, busca la máxima y recalibra. */
-function Recalibrar({ project, criterioFijas, elegirCriterio }: {
+ * calibración inicial: escanea lo que hay en DIgSILENT, busca la máxima y recalibra.
+ *
+ * 039:RF-17 (aclaración del 2026-12-03): es el único botón de esta vía. Toma los criterios de la tabla cruzada (2.3): el
+ * mes elegido allí si aquí no se escribe otro, los alimentadores con «máximo del mes» de 2.3 mientras aquí no se cambien,
+ * y los clientes a su máxima. Antes 2.3 tenía su propio botón de recalibrar con la misma acción. */
+function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maximoMesTabla, aSuMaxima }: {
   project: string; criterioFijas: CriterioFijas; elegirCriterio: (c: CriterioFijas) => void;
+  periodoTabla: string; maximoMesTabla: string[]; aSuMaxima: string[];
 }) {
   const { ws, startJob, active } = useApp();
   const [periodo, setPeriodo] = useState('');
@@ -1428,14 +1397,14 @@ function Recalibrar({ project, criterioFijas, elegirCriterio }: {
   // 028:RF-40: los del sistema y los marcados; sin marcar ninguno se recalibran todos.
   const [delSistema, setDelSistema] = useState<string[]>([]);
   const [solo, setSolo] = useState<string[]>([]);
-  // 039:RF-8: los que toman sus fijas con «máximo del mes» en la recalibración.
-  const [maximoMesR, setMaximoMesR] = useState<string[]>([]);
+  // 039:RF-8: los que toman sus fijas con «máximo del mes» en la recalibración; ``null``: los de la tabla de 2.3.
+  const [maximoMesR, setMaximoMesR] = useState<string[] | null>(null);
   const [carpeta, setCarpeta] = useState('');
   const [transformadores, setTransformadores] = useState(false);
   const [error, setError] = useState('');
   const libros = claveLibros(ws.demanda);
   // Lo elegido se borra al cambiar de proyecto, no al cambiar los libros en «2.1».
-  useEffect(() => { setSolo([]); setMaximoMesR([]); }, [ws.id, project]);
+  useEffect(() => { setSolo([]); setMaximoMesR(null); }, [ws.id, project]);
   useEffect(() => {
     setError('');
     if (!project) return;
@@ -1450,14 +1419,17 @@ function Recalibrar({ project, criterioFijas, elegirCriterio }: {
   const calibrado = Object.keys(ws.calibraciones ?? {}).some((clave) => clave.split('@')[0] === project.trim());
   // 039:RF-8: los que pueden tomar «máximo del mes»: los elegidos, o todos los del proyecto.
   const candidatos = solo.length ? solo : delSistema.length ? delSistema : alimentadores;
-  const listo = calibrado && Boolean(project) && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodo.trim()) && !error;
+  const marcadosMes = maximoMesR ?? maximoMesTabla;
+  const periodoUsado = periodo.trim() || periodoTabla;
+  const listo = calibrado && Boolean(project) && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodoUsado) && !error;
   return (
     <div className="step-box">
-      <h4>Recalibrar «Sin proyecto»</h4>
+      <h4>2.5 · Recalibrar «Sin proyecto»</h4>
       <p className="muted small">Para un proyecto ya calibrado de un sistema, un alimentador o varios unidos:
         escanea en DIgSILENT los tramos nuevos, centrales,
-        bancos y cambios hechos a mano, busca la máxima del periodo y vuelve a calibrar con todo eso. No reconvierte
-        ni vuelve a importar, y el «Caso base» no se toca. La primera calibración sigue en los pasos 2.1 a 2.3.</p>
+        bancos y cambios hechos a mano, busca la máxima del periodo y vuelve a calibrar con todo eso, con los criterios
+        de las fijas de 2.3. No reconvierte ni vuelve a importar, y el «Caso base» no se toca. La primera calibración es
+        la de 2.1 a 2.4.</p>
       {error ? <p className="muted small">{error}</p> : (
         <div className="row">
           {alimentadores.length ? <label className="field"><span>Alimentadores del proyecto</span>
@@ -1465,20 +1437,27 @@ function Recalibrar({ project, criterioFijas, elegirCriterio }: {
             <label className="field"><span>Sistema</span>
               <input value={zonal} onChange={(e) => setZonal(e.target.value)} /></label>}
           <label className="field"><span>Periodo</span>
-            <input value={periodo} placeholder="2026-07" onChange={(e) => setPeriodo(e.target.value)} /></label>
+            <input value={periodo} placeholder={periodoTabla || '2026-07'} onChange={(e) => setPeriodo(e.target.value)} /></label>
           <label className="field"><span>Carpeta de los libros</span>
             <input value={carpeta} onChange={(e) => setCarpeta(e.target.value)} /></label>
           <label className="row small"><input type="checkbox" checked={transformadores}
             onChange={(e) => setTransformadores(e.target.checked)} /> Implementar transformadores</label>
           <SelectorCriterio valor={criterioFijas} cambiar={elegirCriterio} />
+          {/* «Escanear y recalibrar»: el de 2.4 es «Recalibrar (n.º k)» con la máxima elegida arriba; dos rótulos
+              iguales para dos acciones distintas confundían (usuario, 2026-12-03). */}
           <button className="btn btn-pf" disabled={!listo || Boolean(active.asistente) || Boolean(active.powerfactory)}
+            title="Escanea el proyecto, busca la máxima del periodo y recalibra «Sin proyecto» con el criterio de las fijas, los alimentadores con su máximo del mes y los clientes a su máxima de la tabla de 2.3"
             onClick={() => startJob(() => api.recalibrar(ws.id, {
-              project, periodo: periodo.trim(), zonal: zonal.trim(), demanda_dir: carpeta.trim(), transformadores,
-              criterio_fijas: criterioFijas, solo, maximo_mes: maximoMesR.filter((a) => candidatos.includes(a)) }))}>
-            {solo.length ? `Recalibrar ${solo.join(' + ')}` : 'Recalibrar'}</button>
+              project, periodo: periodoUsado, zonal: zonal.trim(), demanda_dir: carpeta.trim(), transformadores,
+              criterio_fijas: criterioFijas, solo, maximo_mes: marcadosMes.filter((a) => candidatos.includes(a)),
+              a_su_maxima: aSuMaxima }))}>
+            {solo.length ? `Escanear y recalibrar ${solo.join(' + ')}` : 'Escanear y recalibrar'}</button>
         </div>
       )}
-      {!error && <AlimentadoresMaximoMes alimentadores={candidatos} marcados={maximoMesR} cambiar={setMaximoMesR}
+      {!error && <small className="muted">{criterioDe(criterioFijas).texto}; {aSuMaxima.length
+        ? `${cuenta(aSuMaxima.length, 'cliente', 'clientes')} a su máxima` : 'ningún cliente a su máxima'}
+        {!periodo.trim() && periodoTabla ? `; periodo ${periodoTabla}, el de 2.3` : ''}.</small>}
+      {!error && <AlimentadoresMaximoMes alimentadores={candidatos} marcados={marcadosMes} cambiar={setMaximoMesR}
         disabled={Boolean(active.powerfactory)} />}
       {!error && !alimentadores.length && delSistema.length > 0 && (
         <fieldset className="step-box" aria-label="Alimentadores a recalibrar">

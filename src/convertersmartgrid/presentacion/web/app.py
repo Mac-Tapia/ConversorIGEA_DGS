@@ -1020,6 +1020,12 @@ class TrasladoOperadorIn(BaseModel):
     cambios: dict[str, list[dict[str, Any]]]
 
 
+class ActualizarRedIn(BaseModel):
+    """022:RF-100 a RF-104: el proyecto de DIgSILENT a actualizar con la conversión activa del espacio."""
+
+    project: str = Field(min_length=1)
+
+
 class EscaneoIn(BaseModel):
     """Spec 028: alimentadores de un proyecto de DIgSILENT a escanear."""
 
@@ -2208,6 +2214,14 @@ def create_app(
                       lambda ctx: services.trasladar_operador(ws, ctx, body.project, body.cambios),
                       lane='powerfactory')
 
+    @app.post('/api/workspaces/{wid}/powerfactory/actualizar-red', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def pf_actualizar_red(wid: str, body: ActualizarRedIn) -> dict:
+        """022:RF-100 a RF-104: el proyecto ya importado toma por diferencias la red de la conversión activa."""
+        ws = ws_or_404(wid)
+        return submit(ws, 'pf_actualizar_red', f'Actualizar la red · {body.project}',
+                      lambda ctx: services.actualizar_red(ws, ctx, body.project), lane='powerfactory')
+
     # Spec 028, RF-21: recalibrar, aparte de la calibración inicial. Corre ``sistema_web.py``,
     # que usa el carril de DIgSILENT por la API: va en el carril del asistente, o se esperaría a sí mismo.
     @app.get('/api/workspaces/{wid}/demanda/recalibrar')
@@ -2442,7 +2456,8 @@ def create_app(
                                                                centrales_set=body.centrales_set,
                                                                coincidente=body.coincidente,
                                                                centrales=body.centrales,
-                                                               sistema_60kv=body.sistema_60kv),
+                                                               sistema_60kv=body.sistema_60kv,
+                                                               project=body.project),          # 039:RF-43
                                    'project': (body.project or '').strip() or None})   # 091:RF-14
 
     @app.get('/api/workspaces/{wid}/demanda/centrales')

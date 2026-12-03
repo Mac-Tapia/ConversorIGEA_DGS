@@ -54,4 +54,12 @@ Operador que aplica las cargas nuevas en bloque desde la web («Cargas en DIgSIL
 ## Criterios de aceptación
 
 - En el libro real, solo CH_20 → CH_23 (CA191), NA_28 → NA_36 (NA293) y NA_19 → NA_35 (NA295); YANACA no sale.
-- `grep -rnoE "099:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-8.
+- RF-9: CUANDO el libro trae el expediente de cada solicitud (columna «EXP» o «Expediente»), EL SISTEMA tratará como
+  cargas distintas dos filas con expedientes distintos, aunque repitan el cliente o el punto (RF-1, RF-4): solo es
+  repetida la fila que repite su expediente. La segunda carga del mismo nombre se nombrará con su expediente para que
+  DIgSILENT las distinga. Usuario, 2026-12-03, con el libro V4 de solicitudes: «no existen duplicados»; SUREXPORT
+  (PA217) va con dos expedientes y 1900 y 1600 kW, y la segunda se rechazaba por repetir el nombre.
+- RF-10: EL SISTEMA saltará, con un aviso, la fila con demanda sin cliente, alimentador, barra ni expediente: es la fila
+  de totales al pie del libro (V4, 2026-12-03), no una carga, y salía como error «sin barra ni coordenadas».
+
+- `grep -rnoE "099:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-10.

@@ -1,6 +1,6 @@
 # Spec 030 — Los años del PIDE en casos y escenarios de DIgSILENT
 
-Estado: cumplida (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («para ser más organizados, estos años 0, 4, 8, 12, 16
+Estado: aprobada (2026-12-03: RF-16 a RF-20, falta T4) · antes cumplida (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («para ser más organizados, estos años 0, 4, 8, 12, 16
 y 20 en DIgSILENT se crean en carpetas, y de la misma manera en escenarios de operación»; «es
 porque habrá casos sin proyecto, con proyecto y con cargas nuevas, e igual para escenarios de
 estudio, en cada año propuesto»).
@@ -51,6 +51,29 @@ año, mira su flujo y sus problemas, y las obras de ese año se prueban en él.
   constante (RF-9).
 - RF-12: EL SISTEMA tomará como año 00 el año de la medición con que se calibró el proyecto, para
   pasar un año calendario de ingreso a año del PIDE.
+
+### Todos los años del corto plazo, con sus casos (usuario, 2026-12-03)
+
+«Las demandas nuevas en bloque ya tienen columnas de años; entonces ya se debe vincular con pronósticos para los 4
+años; el año cero es donde se hace la evaluación, en este caso 2026»; «para todos los años debe haber todos los casos;
+va a ser para diagnósticos; por eso en cada año todos los casos deben ir en carpetas, así como sus escenarios de
+operación, y las variaciones deben ser por años». Decisiones del mismo día: se evalúan los años 0 a 4 (2026 a 2030), y el
+«Cargas nuevas» del año 0 lleva solo lo que entra ese año (del libro vigente, 700 kW de 94 MW).
+
+- RF-16: CUANDO se arme «Con proyecto» de un alimentador o un sistema, EL SISTEMA creará en la carpeta «PIDE» una carpeta
+  por cada año del corto plazo, del año 00 al del periodo («Año 00» … «Año 04»), con sus casos «Sin proyecto»,
+  «Cargas nuevas» y «Con proyecto» y un escenario de operación por caso (RF-1, RF-2), sin duplicar las del PIDE de largo
+  plazo que coincidan.
+- RF-17: EL SISTEMA escribirá en el escenario de cada año la demanda existente de cada alimentador con el factor de ese
+  año que usa la escalera (042:RF-133): el de la proyección aceptada (031:RF-11) o, sin ella, el de la tasa de su
+  alimentador (029) y, sin ella, la del perfil, y lo dirá.
+- RF-18: EL SISTEMA dará a cada carga nueva, en el escenario de cada año, la potencia acumulada de sus columnas de año
+  hasta ese año (RF-13, RF-15), 0 antes de su primera, sin tocar su variación; en el año 00, solo lo que entra ese año.
+- RF-19: EL SISTEMA dejará en el «Con proyecto» de cada año las obras que ese año necesita según la escalera (042): la
+  elegida desde el año en que entra y la siguiente desde el año en que la anterior deja de aguantar, cada una con su
+  variación y la etapa fechada en su año; el caso de un año ve solo las obras hasta su año.
+- RF-20: EL SISTEMA diagnosticará cada año en sus tres casos (tensiones, cargabilidad de tramos y transformadores) y dirá
+  en el informe, por año, el caso, su escenario, si converge y lo que no cumple.
 
 ## Fuera de alcance
 

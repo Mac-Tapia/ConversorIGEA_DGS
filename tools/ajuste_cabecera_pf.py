@@ -502,14 +502,47 @@ def cargas_dejadas_a_medias(proyecto: str, feeder: str, cargas: dict) -> tuple[l
     return filas, cortadas
 
 
+#: 083:RF-26: el valor de partida del ``itrlx`` del ComLdf (el de DIgSILENT); la escalera lo multiplica por 3.
+ITRLX_DE_PARTIDA = 25
+
+
+def _remedios_heredados(ldf) -> dict:
+    """Los remedios de la escalera que dejaron pasadas anteriores (``ESCALERA`` de ``dominio.ajuste_cabecera``): el paso
+    automático y las iteraciones multiplicadas por 3. Nasca (2026-12-02): tras tres pasadas fallidas el ComLdf tenía
+    ``itrlx=675`` (25·3³) e ``iStepAdapt=1``, y la recalibración partía de ahí. Un ``itrlx`` que el operador puso y no es
+    25·3ⁿ no se toca."""
+    out: dict = {}
+    try:
+        paso = int(getattr(ldf, 'iStepAdapt', 0) or 0)
+        if paso:
+            out['iStepAdapt'] = (paso, 0)
+        itrlx = int(getattr(ldf, 'itrlx', ITRLX_DE_PARTIDA) or ITRLX_DE_PARTIDA)
+    except (TypeError, ValueError, AttributeError):
+        return out
+    v = itrlx
+    while v > ITRLX_DE_PARTIDA and v % 3 == 0:
+        v //= 3
+    if v == ITRLX_DE_PARTIDA and itrlx != v:
+        out['itrlx'] = (itrlx, v)
+    return out
+
+
 def ajustes_heredados_a_cero(app) -> dict:
-    """Los ajustes del flujo que cambian el consumo, a 0 al empezar (083:RF-26); devuelve los que estaban activos."""
+    """Los ajustes del flujo que cambian el consumo, a 0 al empezar, y los demás remedios de la escalera que vengan de
+    antes, a su valor de partida (083:RF-26); devuelve los que estaban activos con su valor de antes."""
     activos = {k: v for k, v in ajustes_del_flujo(app).items() if v}
-    if activos:
+    try:
         ldf = app.GetFromStudyCase('ComLdf')
-        for attr in activos:
-            setattr(ldf, attr, 0)
-        print('  ajustes del flujo que cambian el consumo heredados de antes, a 0: '
+    except Exception:  # noqa: BLE001 - sin caso activo no hay ajuste que tocar
+        return activos
+    for attr in activos:
+        setattr(ldf, attr, 0)
+    otros = _remedios_heredados(ldf)
+    for attr, (_antes, partida) in otros.items():
+        setattr(ldf, attr, partida)
+    activos.update({k: antes for k, (antes, _p) in otros.items()})
+    if activos:
+        print('  ajustes del flujo heredados de antes, a su valor de partida: '
               + ', '.join(f'{k}={v}' for k, v in activos.items()) + '.', flush=True)
     return activos
 
@@ -1588,6 +1621,8 @@ def _consume_lo_escrito(consumido: float, escrito: float) -> bool:
 
 #: La Q que no reproduce un cos φ de precisión simple con un FP casi 1, sobre la P (083:RF-15).
 MARGEN_Q_DE_P = 1e-5
+#: 083:RF-15: diferencia relativa admitida entre los factores de Q de las escaladas (la del FP medido, tres cifras).
+REL_REPARTO_Q = 1e-3
 
 
 def _cerca(actual: float, esperado: float, *, rel: float = 1e-4,
@@ -1749,8 +1784,11 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
             return None
         referencia = factores[0][1]
         margen = margen or {}
+        # 083:RF-15: la Q sale del FP, que se mide con tres cifras; LL203 (Nasca, 2026-12-03) quedó sin validar por 44 de
+        # 160 escaladas con su factor de Q un 0,06 % distinto (0,09701 frente a 0,09695), sin efecto en el flujo.
+        rel = REL_REPARTO_Q if magnitud == 'Q' else 1e-4
         distintos = [{'sed': sed, 'factor': factor} for sed, factor in factores
-                     if not math.isclose(factor, referencia, rel_tol=1e-4,
+                     if not math.isclose(factor, referencia, rel_tol=rel,
                                          abs_tol=max(1e-6, margen.get(sed, 0.0), margen.get(factores[0][0], 0.0)))]
         if distintos:
             fallos.append({'tipo': f'REPARTO_{magnitud}_NO_PROPORCIONAL',
@@ -1761,7 +1799,7 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
     factor_q = factor_comun(factores_q, 'Q', margen_q)
     if factor_q is not None:
         esperado_q = factor_p if reparto.solo_kw and factor_p is not None else reparto.b
-        if not math.isclose(factor_q, esperado_q, rel_tol=1e-4,
+        if not math.isclose(factor_q, esperado_q, rel_tol=REL_REPARTO_Q,                  # 083:RF-15
                             abs_tol=max([1e-6, *margen_q.values()])):
             fallos.append({
                 'tipo': 'FACTOR_Q_INCORRECTO', 'factor_q': factor_q,
@@ -2565,6 +2603,29 @@ def medir_zonas(app, elm, barra, entrada: str):
     return leer_zonas(medir_cabecera(app, elm), barra, entrada)
 
 
+def barra_de_las_zonas(barra, entrada: str):
+    """021:RF-89: la barra donde se separan las zonas. Si la de la central no tiene la ``entrada`` y solo la une un
+    transformador (la central tras el suyo), es la del otro lado de ese transformador.
+
+    NA205 (Nasca, 2026-12-03): el operador puso la central en CT_B10KV (10 kV) con un transformador de 12,5 MVA a la
+    red de 22,9 kV; medida en CT_B10KV, «aguas abajo» era siempre lo que genera la central (9 655 kW frente a 9 114
+    medidos), las 61 escaladas de esa zona se quedaban en cero y el sistema entero no se calibraba.
+    """
+    ramas = [getattr(c, 'obj_id', None) for c in barra.GetContents('*.StaCubic') or []]
+    ramas = [r for r in ramas if r is not None and r.GetClassName() in ('ElmLne', 'ElmCoup', 'ElmTr2')]
+    if any(r.loc_name == entrada for r in ramas):
+        return barra
+    trafos = [r for r in ramas if r.GetClassName() == 'ElmTr2']
+    if len(ramas) != 1 or len(trafos) != 1:
+        return barra
+    t = trafos[0]
+    for lado in ('bushv', 'buslv'):
+        otra = getattr(getattr(t, lado, None), 'cterm', None)
+        if otra is not None and not _misma_pf(otra, barra):
+            return otra
+    return barra
+
+
 def leer_zonas(cab, barra, entrada: str):
     """Las zonas de :func:`medir_zonas` con el último flujo y la cabecera ya leída: en
     el ajuste de un proyecto (021:RF-54) un flujo sirve a todos los alimentadores."""
@@ -2572,12 +2633,17 @@ def leer_zonas(cab, barra, entrada: str):
 
     if not cab.converge:
         return MedidaZonas(False, motivo=cab.motivo)
+    de_la_central = barra
+    barra = barra_de_las_zonas(barra, entrada)                                         # 021:RF-89
     llegada = [0.0, 0.0]
     salida = [0.0, 0.0]
     for cub in barra.GetContents('*.StaCubic') or []:
         rama = getattr(cub, 'obj_id', None)
         if rama is None or rama.GetClassName() not in ('ElmLne', 'ElmCoup', 'ElmTr2'):
             continue
+        if barra is not de_la_central and rama.GetClassName() == 'ElmTr2' and any(
+                _misma_pf(getattr(getattr(rama, x, None), 'cterm', None), de_la_central) for x in ('bushv', 'buslv')):
+            continue                    # 021:RF-89: el transformador de la central es su inyección, no una salida
         if rama.GetClassName() == 'ElmTr2':
             # Una SED en la misma barra de la central: su transformador es una salida más.
             lado = 'hv' if _misma_pf(getattr(rama, 'bushv', None), cub) else 'lv'
@@ -3233,6 +3299,13 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
                    todo_escala=reparto.todo_escala, solo_kw=reparto.solo_kw,
                    desconectadas=desconectadas)
     informe['avisos'] += avisos_desc + reparto.avisos
+    # 038:RF-9: una fija cuya SED no está en el alimentador en DIgSILENT se dice en los avisos, no solo en «omitidas»:
+    # su kW lo llevan las escaladas hasta que se actualice el alimentador o se inserte la SED.
+    for o in reparto.omitidas or []:
+        if isinstance(o, dict) and o.get('motivo') == 'no está en el alimentador del proyecto':
+            informe['avisos'].append(f"Fija en {o.get('sed')} ({o.get('clientes') or 'sin clientes'}): su SED no está en "
+                                     f"{plan.get('feeder')} en DIgSILENT; no entra en la calibración. Actualice el "
+                                     'alimentador o dé las coordenadas de la SED para insertarla.')
     # 095:RF-4: el informe dice de dónde sale el kVA con que se repartió cada SED (la fuente, si se conoce).
     fuente = kva_de_la_fuente(cargas, plan.get('kva_entrada') or {})
     comun['kva_origen'] = {s: 'entrada' if fuente.get(s) and o != 'sin servicio' else o for s, o in kva_origen.items()}
@@ -3904,6 +3977,77 @@ def retirar_transformadores_de_la_calibracion(app, plan: dict) -> dict:
     return {'retirada': nombre, 'casos': casos, 'avisos': avisos}
 
 
+def bancos_imposibles(bancos_kvar: float, objetivo: dict) -> bool:
+    """039:RF-44: los bancos de una calibración anterior no pueden pasar de la potencia medida de su cabecera (kW + |kvar|):
+    un banco de la calibración solo cubre lo que falta de Q hasta la medida (021:RF-66)."""
+    kw, kvar = abs(float(objetivo.get('kw') or 0.0)), abs(float(objetivo.get('kvar') or 0.0))
+    return kw > 0 and bancos_kvar > kw + kvar
+
+
+def retirar_bancos_de_la_calibracion(app, planes: list[dict]) -> dict:
+    """039:RF-44: quita los bancos que puso una calibración anterior (``BC_CAL_<alimentador>_``, 021:RF-66) cuando suman
+    más kvar que la potencia medida ahora en su cabecera (:func:`bancos_imposibles`), antes de calibrar.
+
+    LL101 (Nasca, 2026-12-03): calibrado con su medidor diez veces alto, la calibración le puso 45 bancos de 300 kvar
+    (13,8 Mvar para 0,6 MW); corregido el medidor (RF-43), la recalibración los conservaba («ya tiene bancos de la
+    calibración; no se ponen más», y al recalibrar no se ponen, 035:RF-26) y ningún flujo del sistema convergía («Newton
+    algorithm stagnated»). Son del conversor y se calcularon con la medida errónea: se borran con su cubículo, con las
+    variaciones apartadas (se crearon en la red, :func:`poner_bancos`), y la calibración decide de nuevo los que falten.
+    Solo los de este proyecto (084:RF-24); los del operador no llevan ese prefijo y no se tocan.
+    """
+    from convertersmartgrid.adaptadores.pf_arnes import borrar_en_su_proyecto
+
+    proyecto = app.GetActiveProject()
+    if proyecto is None:
+        return {}
+    objetivos = {p['feeder']: p.get('objetivo') or {} for p in planes if p.get('feeder')}
+    prefijos = {f'BC_CAL_{f}_': f for f in objetivos}
+    de: dict[str, list] = {}
+    for o in proyecto.GetContents('*.ElmShnt', 1) or []:
+        f = next((f for x, f in prefijos.items() if o.loc_name.startswith(x)), None)
+        if f is not None:
+            de.setdefault(f, []).append(o)
+    pedidos = {}
+    for f, objs in de.items():
+        kvar = 1000.0 * sum(float(getattr(o, 'qcapn', 0.0) or 0.0) * max(1, int(getattr(o, 'ncapa', 1) or 1))
+                            for o in objs)
+        if bancos_imposibles(kvar, objetivos[f]):
+            pedidos[f] = (f"{kvar:,.0f} kvar frente a {float(objetivos[f].get('kw') or 0):,.0f} kW y "
+                          f"{float(objetivos[f].get('kvar') or 0):,.0f} kvar medidos")
+    avisos: list[str] = []
+    bancos = [o for f in pedidos for o in de[f]]
+    if not bancos:
+        return {}
+    ajena = _etapa_ajena(app)
+    activas = list(app.GetActiveNetworkVariations() or [])
+    for v in activas:
+        v.Deactivate()
+    retirados: dict[str, list[str]] = {}
+    try:
+        if app.GetRecordingStage() is not None:
+            avisos.append('Una etapa sigue grabando con todas las variaciones apartadas: los bancos de la calibración '
+                          'anterior no se retiran, porque el borrado iría a ella y no a la red.')
+            bancos = []
+        for b in bancos:
+            feeder = next(f for x, f in prefijos.items() if b.loc_name.startswith(x))
+            cub = getattr(b, 'bus1', None)
+            nombre = b.loc_name
+            borrar_en_su_proyecto(b, proyecto)
+            if cub is not None and getattr(cub, 'loc_name', '').startswith('Cub_BC_CAL_'):
+                borrar_en_su_proyecto(cub, proyecto)
+            retirados.setdefault(feeder, []).append(nombre)
+    finally:
+        for v in activas:
+            v.Activate()
+        aviso = _devolver_grabacion(app, ajena)
+    if aviso:
+        avisos.append(aviso)
+    for f, nombres in retirados.items():
+        avisos.append(f"{f}: {cuenta(len(nombres), 'banco', 'bancos')} de una calibración anterior retirados "
+                      f'({pedidos[f]}); la calibración decide de nuevo los que falten.')
+    return {'retirados': retirados, 'avisos': avisos}
+
+
 def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
                       cancelado=lambda: False) -> list[tuple[dict, int]]:
     """El ajuste de los alimentadores de un proyecto, todos a la vez (021:RF-54 a RF-60).
@@ -3943,6 +4087,8 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
             return [({'project': p.get('project'), 'feeder': p.get('feeder'), 'error': retirados['error'],
                       'transformadores_retirados': retirados, 'avisos': list(retirados.get('avisos') or [])}, 2)
                     for p in planes]
+    activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
+    bancos_retirados = retirar_bancos_de_la_calibracion(app, planes)                  # 039:RF-44
     try:
         if len(planes) == 1 and not bancos and not barra:
             resultados = [ejecutar(app, p, simular=simular, cancelado=cancelado) for p in planes]
@@ -3968,6 +4114,9 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
     for i, (inf, _rc) in enumerate(resultados or []):
         if isinstance(inf, dict) and i < len(planes):
             anotar_kva_de_la_fuente(inf, planes[i].get('kva_entrada') or {})   # 015:RF-75
+            if bancos_retirados:                                                # 039:RF-44
+                inf['bancos_retirados'] = bancos_retirados.get('retirados')
+                inf.setdefault('avisos', []).extend(bancos_retirados.get('avisos') or [])
             if retirados is not None:                                           # 101:RF-16
                 inf['transformadores_retirados'] = retirados
                 inf.setdefault('avisos', []).append(

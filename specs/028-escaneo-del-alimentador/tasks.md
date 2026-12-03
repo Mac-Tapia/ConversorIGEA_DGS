@@ -123,3 +123,7 @@ cuando el usuario ponga a mano la central de NA295.
       Hecho cuando: `pytest -q tests/test_traslado_operador.py -k rf49` en verde con su rojo en la base, y en DIgSILENT
       los bancos y los tramos de Pisco en el proyecto reconvertido con el archivo del 23-10-2026.
       Cerrada el 2026-12-02 en código: rojo y verde; la corrida de Pisco queda en el registro de la sesión.
+- [ ] T24. Los equipos del operador, revisados y puestos en operación antes de calibrar. (RF-50)
+      Hecho cuando: `pytest -q tests/test_escaneo.py -k rf50` en verde (hecho el 2026-12-03: `revisar_operacion`) y, en
+      DIgSILENT, el escaneo lee el estado de cada banco, regulador y tramo del operador y la variación `Operacion_<sello>`
+      corrige lo que no opera en «Sin proyecto» de Pisco antes de su calibración.

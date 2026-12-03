@@ -202,3 +202,22 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho cuando: `pytest -q tests/test_dgs_por_set.py tests/test_sistema_web.py -k rf97` en verde con su rojo por
       aserción en la base.
       Cerrada el 2026-12-01: rojo por aserción y verde.
+- [x] T27. Diferencias entre el DGS del proyecto y uno más nuevo, y su guion en la red base. (RF-98 a RF-102)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py` en verde y el parche aplicado a Pisco en DIgSILENT con el
+      «Caso base» y «Sin proyecto» convergidos.
+      Hecho el 2026-12-03: copiados 29 barras, 18 tramos, 5 seccionadores, 8 SED, 7 transformadores y PO101; cambiados
+      7 tramos y 6 transformadores; SC215 sin borrar; los 16 bancos y los 26 tramos con 2 cables del operador siguen
+      (D:/csg/PM_IMPL/parche_pisco_20261203.json, respaldo RESP_PISCO_ANTES_PARCHE).
+- [ ] T28. [DIgSILENT] La actualización por diferencias en el flujo y solo los alimentadores que cambian, con Pisco. (RF-103, RF-104)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py tests/test_sistema_web.py` en verde y, por la web, Pisco
+      (espacio del TXT del 23-10) revinculado sin duplicar lo ya copiado, recalibrando solo AL105, AL108, PA111, PA217,
+      PI102, PO101 y SI112, con los demás calibrados como estaban.
+- [x] T29. Resumen por alimentador de lo que trae el archivo, red de SET nueva sin bloquear, pendientes al retomar y
+      el GPS del archivo y la red de la SET nueva. (RF-105, RF-106, RF-107, RF-108, RF-109)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k "rf105 or rf106 or rf108 or rf109"` en verde (la
+      RF-107, en la de la RF-105).
+      Hecho el 2026-12-03: 9 pasan; la corrida de Pisco de T28 lo muestra en su registro.
+- [x] T30. La etiqueta `p:alimentador` de cada elemento, la del archivo nuevo, también en un proyecto ya al día. (RF-110)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf110` en verde.
+      Hecho el 2026-12-03: pasa (la carga movida a PO101, la ya bien, la del operador y la clase sin la extensión); la
+      corrida de Pisco de T28 lo aplica en DIgSILENT.

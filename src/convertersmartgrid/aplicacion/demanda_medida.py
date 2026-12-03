@@ -1056,7 +1056,13 @@ def mayor_sostenida(serie: Mapping[datetime, float], periodo: str | None = None,
     """La fecha y el valor de la mayor media de una hora en el periodo, y si lo es (``True``) o, sin ninguna hora
     completa, el mayor registro (``False``). A igual valor, la primera. ``None`` sin registros en el periodo.
     """
-    medias = {f: v for f, v in medias_sostenidas(serie, intervalo, minutos).items() if en_periodo(f, periodo)}
+    # 039:RF-45: la hora entera en el periodo, no solo su último registro. LL204 (Nasca, 2026-12-03): su máxima de julio
+    # era la hora que acaba el 01/07 a las 00:00, que es la última del 30 de junio; el libro de clientes de julio no tiene
+    # ese registro, la calibración no se preparaba y LL204 seguía con la de su medidor sin corregir (5 395 kW, el 148 %
+    # de sus kVA), que hundía su tensión a 0,66 p.u. y no dejaba converger el flujo de todo el sistema.
+    inicio = timedelta(minutes=minutos) - timedelta(minutes=1)
+    medias = {f: v for f, v in medias_sostenidas(serie, intervalo, minutos).items()
+              if en_periodo(f, periodo) and en_periodo(f - inicio, periodo)}
     sostenida = bool(medias)
     if not medias:
         medias = {f: v for f, v in serie.items() if en_periodo(f, periodo)}
@@ -1324,8 +1330,8 @@ def escala_frente_a_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any
     (B-LL2T1) en 3 139 kW: las hojas de los alimentadores estaban en décimas de kW aunque su columna dice «kW tot». Con
     LL202 en 9,3 MW la calibración agrandó 81 transformadores, dio 0,70 p.u. en media tensión y propuso una terna de
     25 km. Se compara con la máxima de la barra en el periodo (la suma de sus medidores, ya con sus correcciones), que
-    nunca es menor que lo que pasa por uno de sus alimentadores. No corrige nada: lo dice y propone; corrige el operador
-    (039:RF-26). ``barras`` y ``maxima_de`` como en :func:`tension_de_su_barra`.
+    nunca es menor que lo que pasa por uno de sus alimentadores. Aquí solo se calcula la escala; la registra el flujo de
+    la máxima (039:RF-43, desde el 2026-12-03). ``barras`` y ``maxima_de`` como en :func:`tension_de_su_barra`.
     """
     de_feeder = {str(f).upper(): b for b in barras for f in getattr(b, 'alimentadores', ())}
     for r in res:
@@ -1351,6 +1357,42 @@ def escala_frente_a_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any
             + (f'su hoja parece estar en otra unidad; con factor {factor:g} serían {kw * factor:,.0f} kW. Corríjalo '
                '(factor y valor absoluto) y busque la máxima otra vez antes de calibrar.' if factor
                else 'revise el medidor antes de calibrar.'))
+
+
+#: 039:RF-43: la media de un periodo entero no puede pasar la potencia instalada de las SED del alimentador; la máxima
+#: puede, un rato, por la carga cíclica (022:RF-95), la media no. Hasta el doble puede ser la red que no da su medida (022:RF-55);
+#: más, solo la unidad de la hoja (LL101: el 284 %).
+UTILIZACION_MEDIA_IMPOSIBLE = 2.0
+#: 039:RF-43: la utilización media hasta la que una escala deja la medida creíble (la de ``ajuste_cabecera_pf``, 015:RF-77).
+UTILIZACION_MEDIA_PLAUSIBLE = 0.6
+#: 039:RF-43: la única escala que el balance con los kVA, sin barra, puede probar.
+ESCALA_POR_KVA = 0.1
+
+
+def escala_por_balance(r: MaximaCabecera, kva_instalado: float | None) -> dict[str, Any] | None:
+    """039:RF-43: la escala de la hoja de un medidor de cabecera que su balance prueba, o ``None`` si cuadra.
+
+    Dos balances, en este orden: la barra de su SET (RF-27, ``r.escala_propuesta``), y, sin barra que lo pruebe, la
+    potencia instalada de sus SED: una media del periodo por encima de ella es imposible. Nasca, 2026-12-03: L-LL121
+    (LL101) llevaba de media 12 314 kW con 4 335 kVA de SED (284 %), sin barra con medidor que lo delatara; la calibración
+    lo aceptó, LL101 quedó con 5,2 MW de pérdidas y 0,68 p.u., y la escalera de «Con proyecto» buscó obras para una
+    carga que no existe. Con ``factor`` ``None``, ninguna escala lo deja creíble: hay que revisar el medidor.
+    """
+    if r.error or r.kw is None:
+        return None
+    if r.escala_propuesta:
+        return {**r.escala_propuesta, 'balance': 'barra'}
+    media = abs(r.promedio_kw) if r.promedio_kw is not None else None
+    if not media or not kva_instalado or kva_instalado <= 0 or media <= UTILIZACION_MEDIA_IMPOSIBLE * kva_instalado:
+        return None
+    # Sin barra, los kVA solo prueban una hoja en décimas (LL101: 12 314 kW de media con 4 335 kVA, el 28 % con ×0,1).
+    # Más lejos es la red la que falta, no la unidad (022:RF-55, RF-96: Chincha, 3 420 kW con 11 kVA en la fuente).
+    factor = ESCALA_POR_KVA if media * ESCALA_POR_KVA <= UTILIZACION_MEDIA_PLAUSIBLE * kva_instalado else None
+    if factor is None:
+        return None
+    return {'factor': factor, 'absoluto': True, 'desde': '', 'balance': 'kva', 'media_kw': round(media, 1),
+            'kva_instalado': round(kva_instalado, 1), 'utilizacion': round(media / kva_instalado, 3),
+            'kw_corregido': round(abs(r.kw) * factor, 1) if factor else None}
 
 
 def tension_de_barra(maximas_de: Sequence[MaximaCabecera], fecha: datetime | None,
@@ -2242,6 +2284,8 @@ class ClienteImportante:
     radial_fuente: str = ''
     radiales_fuente: list[str] = field(default_factory=list)
     nota_asignacion: str = ''
+    # 038:RF-9: dónde está su SED en la red cargada: «propio», «misma_set», «otra_set» o «no_en_red».
+    ubicacion_sed: str = ''
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -3222,11 +3266,17 @@ def cruzar(clientes: Sequence[ClienteImportante], suministros: Sequence[Suminist
 
 def reconciliar_radiales(clientes: Sequence[ClienteImportante],
                          propietarios: Mapping[str, Iterable[str]] | None,
+                         set_de: Callable[[str], str | None] | None = None,
                          ) -> tuple[list[ClienteImportante], list[ClienteImportante]]:
     """038:RF-1 a RF-4: pertenencia exacta antes del filtro, sin agrupar sufijos.
 
     Un radial comercial desactualizado hacía desaparecer fijas del plan correcto.
     No se elige entre dos propietarios ni se inventa uno cuando falta la SED.
+
+    038:RF-9 (usuario, 2026-12-03): la SED de cada fija se busca en su alimentador, en los de su SET y en todo el sistema
+    («puede que haya pasado esa SED a otro alimentador»); si está en otro, se calibra allí y se dice dónde; si no está en
+    ninguno de la red cargada, se avisa para actualizar los alimentadores o dar las coordenadas de la SED e insertarla.
+    Nada se bloquea. ``set_de`` da la SET de un alimentador (de la estructura de la empresa).
     """
     indice: dict[str, set[str]] = {}
     for sed, owners in (propietarios or {}).items():
@@ -3243,11 +3293,23 @@ def reconciliar_radiales(clientes: Sequence[ClienteImportante],
             continue
         if owners:
             c.radial_fuente = owners[0]
+            c.ubicacion_sed = 'propio'
             if clave_codigo(c.radial) != clave_codigo(c.radial_fuente):
+                set_libro = set_de(c.radial) if set_de and c.radial else None
+                set_red = set_de(c.radial_fuente) if set_de else None
+                c.ubicacion_sed = 'misma_set' if set_libro and set_libro == set_red else 'otra_set'
+                donde = (f' (otro alimentador de su SET {set_red})' if c.ubicacion_sed == 'misma_set' else
+                         f' (de la SET {set_red})' if set_red else '')
                 nota = (f'{c.sed}: el libro indica {c.radial or "sin radial"}; '
-                        f'se usa {c.radial_fuente} según la fuente de red cargada.')
+                        f'se usa {c.radial_fuente}{donde} según la fuente de red cargada.')
                 c.nota_asignacion = ' '.join(filter(None, (c.nota_asignacion, nota)))
             c.radial = c.radial_fuente
+        elif c.sed.strip() and propietarios:
+            c.ubicacion_sed = 'no_en_red'
+            nota = (f'{c.sed}: no está en {c.radial or "su alimentador"}, ni en los demás de su SET, ni en ningún '
+                    'alimentador de la red cargada; actualice los alimentadores o dé las coordenadas UTM de la SED para '
+                    'insertarla en su alimentador. Hasta entonces su fija no entra en la calibración.')
+            c.nota_asignacion = ' '.join(filter(None, (c.nota_asignacion, nota)))
         buenos.append(c)
     return buenos, ambiguos
 

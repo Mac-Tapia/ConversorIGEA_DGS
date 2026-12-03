@@ -57,12 +57,18 @@ def red_del_proyecto(project: str, caso: str, feeders: list[str]) -> dict[str, A
     """La red del gemelo del proyecto, recortada a los alimentadores pedidos con su camino a la fuente."""
     from ...adaptadores.digital_twin.buffer import BuferEpisodios, Consulta
     from ...adaptadores.digital_twin.evolutivo import red_del_gemelo
-    from ...adaptadores.madrl_obras import subred, zonas_por_alimentador
 
     grafo = red_del_gemelo(BuferEpisodios().consultar(Consulta(proyecto=project, caso=caso)))
     if grafo is None:
         raise UserError(f'No hay red capturada de «{project}» en «{caso}»: calibre o estudie el proyecto antes, '
                         'y el gemelo la guarda.')
+    return recortar(grafo, feeders)
+
+
+def recortar(grafo: dict[str, Any], feeders: list[str]) -> dict[str, Any]:
+    """La red recortada a los alimentadores pedidos con su camino a la fuente; sin ninguno, entera."""
+    from ...adaptadores.madrl_obras import subred, zonas_por_alimentador
+
     if not feeders:
         return grafo
     ramas = {str(r.get('id')): r for r in grafo.get('ramas') or []}
@@ -216,14 +222,18 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
                             costo_banco_automatico=costos.get('banco_automatico'))
 
 
-def _politica(entorno, ctx) -> tuple[Any, bool]:
-    """La política guardada si vale para estos huecos de acción; si no hay ninguna, se entrena la primera en CPU."""
+def _politica(entorno, ctx, sin_demanda: dict | None = None) -> tuple[Any, bool]:
+    """La política guardada si vale para estos huecos de acción; si no hay ninguna, se entrena la primera en CPU.
+
+    114:RF-47: una política guardada que se entrenó sin el pronóstico sigue valiendo (``sin_demanda``, sus dimensiones
+    sin él): la ve el director, que propone sin pronóstico y lo dice. La primera se entrena ya viéndolo.
+    """
     from ...adaptadores.masac_politica import ConfigMASAC, cargar_masac, entrenar_masac, guardar_masac
 
     carpeta = raiz_agente() / 'modelo'
     if (carpeta / 'modelo.json').is_file():
         politica = cargar_masac(carpeta)
-        if politica.dims == entorno.dimensiones():
+        if politica.dims in (entorno.dimensiones(), sin_demanda):
             return politica, False
         ctx.log('La política guardada es de otros huecos de acción: se entrena otra para estos.')
     ctx.log(f'Aún no hay política del agente: se entrena una en CPU con {EPISODIOS_PRIMERA_POLITICA} episodios.')
@@ -237,24 +247,78 @@ def _politica(entorno, ctx) -> tuple[Any, bool]:
     return politica, True
 
 
+def demanda_del_proyecto(ws: Any, project: str, log=lambda _m: None):
+    """114:RF-47: la proyección aceptada del proyecto (la misma de la escalera) y la evolución de sus fijos, con sus
+    versiones; ``None`` si no hay ninguna de las dos. Lo que no se pueda leer se dice y no bloquea la propuesta."""
+    from ...adaptadores.coordinacion_agentes import CoordinacionError, contexto_de_demanda
+    from ...aplicacion.escalera_optima import periodo_de_corto_plazo
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import evolucion_fijas, services
+
+    try:
+        demanda = contexto_de_demanda(services.carpeta_de_proyeccion(ws, project), project,
+                                      periodo_de_corto_plazo(datos_perfil()), evolucion=evolucion_fijas.ultimo(ws))
+    except (CoordinacionError, OSError, ValueError, KeyError) as exc:
+        log(f'Pronóstico del agente: no se lee ({exc}); el agente ve solo la red.')
+        return None
+    for aviso in (demanda.avisos if demanda else ()):
+        log(f'Pronóstico del agente: {aviso}.')
+    return demanda
+
+
+def _aporte_de_la_politica(carpeta: Path):
+    from ...adaptadores.coordinacion_agentes import aporte_de_politica
+
+    return aporte_de_politica(carpeta) if (carpeta / 'modelo.json').is_file() else None
+
+
 def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, banco_kvar: float | None) -> dict[str, Any]:
-    """El trabajo: la red del gemelo, la política y la propuesta en sombra junto a la escalera, registrada."""
-    from ...adaptadores.masac_entorno import EntornoAgente
-    from ...adaptadores.masac_sombra import proponer_en_sombra
+    """El trabajo: la red del gemelo, la política y la propuesta en sombra junto a la escalera, registrada.
+
+    114:RF-50: la coordina el director, con las mismas versiones para todos: el pronóstico aceptado y los fijos del
+    proyecto, el PINN del conjunto publicado si su puerta vale para esta red (si no, el motor abierto), la política en
+    uso con su huella y la explicación del asistente, que queda en el registro de trabajos.
+    """
+    from ...adaptadores.coordinacion_agentes import Director, escenario_de_demanda, pinn_en_uso
+    from ...adaptadores.masac_entorno import EntornoAgente, dimensiones_de
 
     project = exigir_vinculado(ws, project)
     if caso not in CASOS:
         raise UserError(f'El caso es «sin_proyecto» o «con_proyecto», no «{caso}».')
     grafo = red_del_proyecto(project, caso, feeders)
     p = parametros_de_red(grafo, banco_kvar, ws=ws, feeders=list(feeders), log=ctx.log)
-    politica, entrenada = _politica(EntornoAgente(grafo, p), ctx)
+    demanda = demanda_del_proyecto(ws, project, ctx.log)
+    # 114:RF-47: la primera política se entrena con los años del pronóstico sorteados como escenarios.
+    escenario = escenario_de_demanda(demanda, grafo) if demanda is not None else None
+    politica, entrenada = _politica(EntornoAgente(grafo, p, demanda=demanda, escenario=escenario), ctx, dimensiones_de(p))
+    pinn, sin_pinn = pinn_en_uso(ctx.log)
     ctx.progress(1, 1, 'Proponiendo en sombra')
     contexto = {'espacio': ws.id, 'proyecto': project, 'caso': caso, 'feeders': list(feeders)}
-    r = proponer_en_sombra(grafo, p, politica, registro=_registro(), contexto=contexto)
+    r = Director(registro=_registro(), log=ctx.log).coordinar(
+        grafo, p, politica, demanda=demanda, pinn=pinn, sin_pinn=sin_pinn,
+        aporte_politica=_aporte_de_la_politica(raiz_agente() / 'modelo'), contexto=contexto)
     quien = {'agente': 'acierta el agente', 'regla': 'acierta la regla actual', 'empate': 'empatan'}[r['acierta']]
     ctx.log(f'Propuesta en sombra de {project}: {quien}. No se aplicó nada.')
+    ctx.log(f"Explicación (114:RF-49): {r['explicacion']['texto']}")
+    for motivo in r['publicacion']['motivos']:
+        ctx.log(f'No se publica: {motivo}.')
     return {'project': project, 'entrenada': entrenada, 'propuesta': r['propuesta'], 'acierta': r['acierta'],
             'aplicada': False}
+
+
+def lo_que_la_confirmo(f: dict[str, Any], d: dict[str, Any]) -> str:
+    """114:RF-49: tras la explicación de la decisión, qué la midió, qué dijo DIgSILENT y con qué versiones."""
+    from ...adaptadores.coordinacion_agentes import ContratoVersiones
+
+    partes = []
+    if (f.get('agente') or {}).get('motor'):
+        partes.append(f"Medida con {f['agente']['motor']}")
+    partes.append('confirmada por DIgSILENT' if d.get('confirmo') == 'digsilent' else 'sin confirmar en DIgSILENT')
+    if f.get('versiones'):
+        contrato = ContratoVersiones.desde(f['versiones'])
+        partes.append('versiones ' + ', '.join(f'{a.familia} {a.version}' for a in contrato.aportes
+                                               if a.familia in ('pronostico', 'oraculo', 'politica')))
+    return '; '.join(partes) + '.'
 
 
 def _vista(f: dict[str, Any]) -> dict[str, Any]:
@@ -264,7 +328,8 @@ def _vista(f: dict[str, Any]) -> dict[str, Any]:
             'acierta': f['acierta'], 'agente': {k: f['agente'].get(k) for k in resumen},
             'regla': {k: f['regla'].get(k) for k in resumen},
             'decisiones': [{'id': d['id'], 'agente': d['agente'], 'tipo': d['accion']['tipo'],
-                            'elemento': d['accion']['elemento'], 'explicacion': d['explicacion'],
+                            'elemento': d['accion']['elemento'],
+                            'explicacion': f"{d['explicacion']} {lo_que_la_confirmo(f, d)}",
                             'estado': d['estado'], 'confirmo': d['confirmo']} for d in f['decisiones']]}
 
 
@@ -295,4 +360,77 @@ def decidir(ws: Any, ident: str, accion: str) -> dict[str, Any]:
     else:
         reg.deshacer(ident, 'operador')
     d = reg.decision(ident)
+    guardar_correccion(ws, d, accion)
     return {'id': ident, 'estado': d['estado'], 'confirmo': d['confirmo'], 'aplicada': False}
+
+
+def guardar_episodios_de_obras(ws: Any, ctx: Any, project: str, resultado: dict[str, Any], *, fase: str,
+                               ofrecidas: dict[str, list], objetivos: dict[str, Any], revision: str) -> dict | None:
+    """114:RF-45: al terminar la escalera, un episodio por alimentador, con obra o sin ella, con su procedencia.
+
+    Lo llama la escalera de la web; no la para nunca: lo que no se pueda guardar se dice en el registro del trabajo.
+    """
+    from ...adaptadores.coordinacion_agentes import (AlmacenEpisodios, ContratoVersiones, CoordinacionError, aporte_de,
+                                                     episodios_de_escalera)
+    from ...aplicacion.escalera_optima import REGLA_DE_PLAZOS
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import services
+
+    feeders = [str(a.get('alimentador')) for a in resultado.get('alimentadores') or []]
+    if not feeders:
+        return None
+    red: dict[str, Any] = {}
+
+    def grafo_de(f: str) -> dict[str, Any] | None:
+        if 'grafo' not in red:
+            try:
+                red['grafo'] = red_del_proyecto(project, 'con_proyecto', [])
+            except UserError:
+                red['grafo'] = None
+        return recortar(red['grafo'], [f]) if red['grafo'] is not None else None
+
+    reg = _registro()
+
+    def correcciones_de(f: str) -> list[dict[str, Any]]:
+        # Lo que el operador confirmó o deshizo del agente en este proyecto y alimentador (114:RF-49).
+        return [{'id': d['id'], 'agente': d['agente'], 'accion': d['accion'], 'estado': d['estado'],
+                 'confirmo': d['confirmo']} for d in reg.decisiones()
+                if d.get('proyecto') == project and d['estado'] != 'propuesta' and d['agente'] == f'alimentador:{f}']
+
+    try:
+        nativo = services.native_action_context(ws, project, feeders, 'obras')
+        demanda = demanda_del_proyecto(ws, project, ctx.log)
+        regla = aporte_de('regla', f'escalera 042 ({REGLA_DE_PLAZOS}, código {revision})', revision,
+                          'código del conversor (087:RF-50)')
+        contrato = ContratoVersiones((*(demanda.aportes if demanda else ()), regla))
+        r = episodios_de_escalera(resultado, AlmacenEpisodios(raiz_agente() / 'episodios'), proyecto=project,
+                                  contexto_nativo=nativo, empresa=str(datos_perfil().get('codigo_empresa') or ''),
+                                  fase=fase, ofrecidas=ofrecidas, grafo_de=grafo_de, objetivos=objetivos,
+                                  demanda=demanda, correcciones_de=correcciones_de, contrato=contrato)
+    except (UserError, CoordinacionError, OSError, ValueError, KeyError, TypeError) as exc:
+        ctx.log(f'Episodios del agente: no se guardan ({exc}); la escalera sigue.')
+        return None
+    ctx.log(f"Episodios del agente (114:RF-45): {len(r['guardados'])} guardados, {len(r['repetidos'])} ya estaban, "
+            f"de la fuente {r['separacion']['fuente']}.")
+    for aviso in r['avisos']:
+        ctx.log(f'Episodios del agente: {aviso}.')
+    return r
+
+
+def guardar_correccion(ws: Any, decision: dict[str, Any], accion: str) -> bool:
+    """114:RF-49, RF-45: la corrección del operador queda también como episodio, con la fuente de su proyecto.
+
+    Se separa por la fuente firmada del proyecto (018); si el proyecto ya no la da, por el propio espacio, y se dice.
+    """
+    from ...adaptadores.coordinacion_agentes import (AlmacenEpisodios, CoordinacionError, episodio_de_correccion,
+                                                     separacion_de)
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import services
+
+    try:
+        nativo = services.native_action_context(ws, str(decision.get('proyecto') or ''), [], 'agente_sombra')
+        separacion = separacion_de(nativo, str(datos_perfil().get('codigo_empresa') or ''))
+    except (UserError, CoordinacionError, OSError, ValueError, KeyError):
+        separacion = {'fuente': 'sin_fuente_firmada', 'empresa': f'espacio_{ws.id}'}
+    return AlmacenEpisodios(raiz_agente() / 'episodios').guardar(
+        episodio_de_correccion(decision, accion, 'operador', separacion=separacion))

@@ -8,7 +8,7 @@ nombre de empresa, central o alimentador esté escrito en el código.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 #: Prefijos de lo que crea el conversor, con quién lo crea (specs 004, 006, 007, 011, 016, 021, 022).
@@ -24,6 +24,7 @@ PREFIJOS_PROPIOS: tuple[tuple[str, str], ...] = (
     ('REC_', 'tramo reconstruido (022)'),
     ('Fichas_', 'conductores con su ficha (032)'),
     ('SED_NTP_', 'transformadores de SED con su ficha (032)'),
+    ('Operacion_', 'equipos del operador puestos en operación (028:RF-50)'),
 )
 
 #: Variaciones del catálogo (spec 032): activas en «Sin proyecto» y «Con proyecto», nunca en
@@ -32,6 +33,17 @@ PREFIJOS_CATALOGO: tuple[str, ...] = ('Fichas_', 'SED_NTP_')
 
 #: Clases de generador que se buscan en el alimentador (RF-2).
 CLASES_GENERADOR: tuple[str, ...] = ('ElmGenstat', 'ElmSym', 'ElmPvsys', 'ElmAsm')
+
+
+def vinculantes(variaciones_activas: Iterable[str] | None) -> list[str]:
+    """042:RF-136: las variaciones activas en «Con proyecto» que puso el operador, que son las obras vinculantes.
+
+    Como en el PIT (RCD 217-2013, 5.7.2 y 11.4), la red de partida es la real más lo comprometido. El usuario, el
+    2026-12-03, decidió que lo comprometido son las obras que el operador puso a mano. Ya están en la red que mide la
+    escalera (014:RF-21), así que no se proponen ni se costean de nuevo: solo se listan aparte. Las del conversor
+    (obras de corridas anteriores, cargas, ajustes y catálogo) no cuentan.
+    """
+    return sorted({str(v) for v in variaciones_activas or () if origen_de(str(v))['origen'] == 'operador'})
 
 
 def origen_de(nombre: str, variacion: str | None = None) -> dict[str, Any]:
@@ -207,3 +219,41 @@ def cambios_del_operador(escaneo: Mapping[str, Any]) -> dict[str, list[dict[str,
         for t in (a.get('frente_al_caso_base') or {}).get('tramos_quitados') or []:
             out['sin_trasladar'].append({'alimentador': f, 'que': 'tramo quitado', 'nombre': t.get('tramo')})
     return out
+
+
+#: 028:RF-50: prefijo de la variación del conversor que pone en operación los equipos del operador.
+PREFIJO_OPERACION = 'Operacion_'
+
+
+def revisar_operacion(equipo: Mapping[str, Any]) -> dict[str, list]:
+    """028:RF-50: lo que le falta a un equipo del operador para estar en operación, y cómo se corrige.
+
+    ``equipo``: ``clase`` (de DIgSILENT), ``nombre``, ``en_servicio``, ``conectado`` (todos sus lados con barra),
+    ``barras_en_servicio``, ``interruptores_cerrados``, ``energizado`` (con tensión tras el flujo; ``None`` sin flujo) y,
+    según la clase, ``pasos_activos``, ``pasos_max`` y ``q_paso_kvar`` (banco) o ``control`` (regulador). Lo que no se
+    sabe (``None``) no se corrige. Devuelve ``correcciones`` (``(qué, valor, motivo)``: ``outserv``, ``ncapa``,
+    ``ntrcn``, ``interruptores`` o ``barras``) y ``sin_arreglo`` (motivos que piden resolverlo a mano).
+    """
+    nombre = str(equipo.get('nombre') or equipo.get('clase') or 'equipo')
+    correcciones: list[tuple[str, Any, str]] = []
+    sin_arreglo: list[str] = []
+    if equipo.get('conectado') is False:
+        sin_arreglo.append(f'{nombre}: no está unido a una barra en todos sus lados; indique su barra en DIgSILENT.')
+    if equipo.get('en_servicio') is False:
+        correcciones.append(('outserv', 0, f'{nombre}: estaba fuera de servicio; se pone en servicio.'))
+    if equipo.get('barras_en_servicio') is False:
+        correcciones.append(('barras', 0, f'{nombre}: su barra estaba fuera de servicio; se pone en servicio.'))
+    if equipo.get('interruptores_cerrados') is False:
+        correcciones.append(('interruptores', 1, f'{nombre}: el interruptor de su celda estaba abierto; se cierra.'))
+    if equipo.get('clase') == 'ElmShnt':
+        q, maximo = equipo.get('q_paso_kvar'), equipo.get('pasos_max')
+        if q is not None and q <= 0:
+            sin_arreglo.append(f'{nombre}: su escalón no tiene potencia ({q} kvar); indíquela en DIgSILENT.')
+        elif equipo.get('pasos_activos') == 0 and maximo:
+            correcciones.append(('ncapa', int(maximo), f'{nombre}: no tenía ningún escalón en servicio; se ponen '
+                                                         f'los {int(maximo)}.'))
+    if equipo.get('clase') == 'ElmVoltreg' and equipo.get('control') is False:
+        correcciones.append(('ntrcn', 1, f'{nombre}: tenía el control de tomas desactivado; se activa.'))
+    if equipo.get('energizado') is False and not correcciones and equipo.get('conectado') is not False:
+        sin_arreglo.append(f'{nombre}: está en servicio pero sin tensión: su red no llega a ninguna fuente.')
+    return {'correcciones': correcciones, 'sin_arreglo': sin_arreglo}

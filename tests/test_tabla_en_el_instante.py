@@ -173,10 +173,11 @@ def test_por_defecto_las_fijas_son_coincidentes_y_la_que_no_tiene_el_instante_no
     assert cruce['criterio'] == 'coincidente'
     filas = {c['codigo']: c for c in cruce['cruzados']}
     assert filas['11']['metodo'] == 'REGISTRO_DEL_INSTANTE' and filas['11']['p_kw'] == pytest.approx(12 * 4)
-    assert filas['14'].get('fecha_valores') is None and filas['14']['metodo'] != 'REGISTRO_DEL_INSTANTE'
-    assert '01/07/2026 00:30' in filas['14']['sin_coincidente'] and '2026-07' in filas['14']['sin_coincidente']
+    # 039:RF-46 (cambia RF-4): la que tiene hoja pero no el registro del instante va con su máxima del mes y se dice.
+    assert not filas['14'].get('sin_coincidente') and filas['14']['criterio'] == 'maximo_mes'
+    assert filas['14']['p_kw'] == pytest.approx(400.0)
     assert filas['12']['metodo'] == 'ERI/EA' and not filas['12'].get('sin_coincidente')
-    assert cruce['no_coincidentes'] == [filas['14']['sin_coincidente']]
+    assert cruce['no_coincidentes'] == []
 
 
 def test_con_maximo_del_mes_cada_fija_va_con_su_pot_y_el_eri_de_ese_registro(client):
@@ -246,10 +247,10 @@ def test_comparar_los_criterios_con_la_cabecera_y_la_red_simulada(client):
     fijas = {f['codigo']: f for f in a1['fijas']}
     assert fijas['11']['coincidente']['fecha'] == '01/07/2026 00:30'
     assert fijas['11']['maximo_mes']['fecha'] == '01/07/2026 02:15'
-    assert fijas['14']['coincidente']['sin_coincidente'] and fijas['14']['maximo_mes']['p_kw'] == pytest.approx(400.0)
+    assert fijas['14']['coincidente']['p_kw'] == fijas['14']['maximo_mes']['p_kw'] == pytest.approx(400.0)   # 039:RF-46
     s = a1['sumas']
-    assert s['coincidente']['sin_registro'] == 1
-    assert s['coincidente']['p_kw'] == pytest.approx(48.0 + fijas['12']['coincidente']['p_kw'])
+    assert s['coincidente']['sin_registro'] == 0                                # 039:RF-46
+    assert s['coincidente']['p_kw'] == pytest.approx(48.0 + 400.0 + fijas['12']['coincidente']['p_kw'])   # 039:RF-46
     assert s['maximo_mes']['p_kw'] == pytest.approx(800.0 + fijas['12']['maximo_mes']['p_kw'])
     assert a1['cabecera'] == {'fecha': '2026-07-01T00:30:00', 'kw': 1000.0, 'kvar': 250.0}
     red = a1['red']
@@ -336,9 +337,9 @@ def test_el_cliente_a_su_maxima_va_con_su_pot_y_no_bloquea(client):
     assert filas['12']['metodo'] == 'ERI/EA' and filas['12']['criterio'] == 'a_su_maxima'
     assert any(a.startswith('12:') and 'va con su POT y su EA/ERI del mes' in a for a in cruce['avisos_a_su_maxima'])
     assert sorted(cruce['a_su_maxima']) == ['11', '12', '14']
-    # Sin marcar 14, su falta del registro del instante vuelve a decirse (039:RF-4).
+    # Sin marcar 14, sin su registro del instante va con su máxima del mes (039:RF-46).
     filas = {c['codigo']: c for c in cruzar(a_su_maxima=['11'])['cruzados']}
-    assert filas['14'].get('sin_coincidente') and filas['14']['criterio'] == 'coincidente'
+    assert not filas['14'].get('sin_coincidente') and filas['14']['criterio'] == 'maximo_mes'
 
 
 def test_la_seleccion_se_guarda_en_el_espacio_y_vale_sin_mandarla(client):

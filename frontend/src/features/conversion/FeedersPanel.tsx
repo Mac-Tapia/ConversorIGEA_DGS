@@ -62,7 +62,7 @@ function GroupsList() {
                     if (await confirm('DIgSILENT PowerFactory', <p>Se importará <b>{g.name}.dgs</b> en PowerFactory y se correrá el flujo.</p>)) {
                       await run(() => startJob(() => api.powerfactoryFlow(ws.id, [g.name])));
                     }
-                  }}>Cargar en DIgSILENT</button>
+                  }}>Cargar en DIgSILENT + flujo</button>
                 )}
               </td>
             </tr>
@@ -425,6 +425,11 @@ export function FeedersPanel() {
                 {estructura.deducidos.map((d) => `${d.alimentador} en ${d.set}`).join(', ')}
               </small>
             )}
+          </div>
+          {/* Usuario, 2026-12-03: «deben estar actualizados los botones en la web en su lugar». Descargar y cargar en
+              DIgSILENT son lo que sigue a convertir, sea por selección, por sistema o por SET: van en su propia fila, tras
+              las conversiones, y no al final de la fila «Por SET», donde parecían de la SET elegida. */}
+          <div className="actions">
             <DescargaZip disabled={!converted} feeders={selected.length ? selected : []}>
               Descargar {selected.length ? 'selección' : 'todo'} (.zip)
             </DescargaZip>

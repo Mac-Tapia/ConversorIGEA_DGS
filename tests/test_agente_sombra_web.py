@@ -105,6 +105,32 @@ def test_el_operador_confirma_o_deshace_y_queda_en_el_registro(client):
                        json={'accion': 'confirmar'}).status_code == 400
 
 
+def test_la_web_coordina_la_propuesta_con_sus_versiones_y_la_correccion_queda_como_episodio(client):
+    """114:RF-49, 114:RF-50, 114:RF-53, 114:RF-45 — cada decisión dice con qué se midió y que DIgSILENT aún no la
+    confirma; el trabajo registra el contrato de versiones y la explicación; la corrección del operador queda como
+    episodio separado por su fuente; y la escalera de la web avisa al agente al terminar."""
+    from convertersmartgrid.presentacion.web import services
+
+    assert agente_sombra.guardar_episodios_de_obras in services.AL_TERMINAR_ESCALERA
+    wid = _espacio(client)
+    job = esperar_trabajo(client, client.post(f'/api/workspaces/{wid}/agente/sombra',
+                                              json={'project': 'PRUEBA114', 'banco_kvar': 300}).json())
+    assert job['status'] == 'done', job
+    registro = agente_sombra.raiz_agente() / 'registro' / 'experiencia.jsonl'
+    assert '"versiones"' in registro.read_text(encoding='utf-8')
+    decisiones = client.get(f'/api/workspaces/{wid}/agente/sombra',
+                            params={'project': 'PRUEBA114'}).json()['propuestas'][0]['decisiones']
+    for d in decisiones:
+        assert 'sin confirmar en DIgSILENT' in d['explicacion'] and 'oraculo motor abierto' in d['explicacion']
+    primera = decisiones[0]['id']
+    assert client.post(f'/api/workspaces/{wid}/agente/sombra/decisiones/{primera}',
+                       json={'accion': 'deshacer'}).status_code == 200
+    episodios = list((agente_sombra.raiz_agente() / 'episodios').rglob('*.jsonl'))
+    assert len(episodios) == 1
+    texto = episodios[0].read_text(encoding='utf-8')
+    assert '"tipo": "correccion"' in texto and '"correccion": "deshacer"' in texto and primera in texto
+
+
 def test_sin_vinculo_o_sin_red_capturada_se_dice_antes_de_encolar(client):
     """114:RF-7 — un proyecto que el espacio no tiene, o sin red en el gemelo, responde 400 con el motivo."""
     wid = _espacio(client)

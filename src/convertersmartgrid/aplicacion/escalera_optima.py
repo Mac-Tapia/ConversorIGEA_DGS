@@ -1387,6 +1387,52 @@ def costo(v: Variante, costos_alternativa: Mapping[str, Mapping[str, Any]], p: P
     return {**out, 'inversion': ci, 'avisos': avisos}
 
 
+#: 042:RF-137: horizonte de comparación de alternativas de la Norma Tarifas (RCD 217-2013, 3.14): 10 años.
+HORIZONTE_COMPARACION_ANIOS = 10
+
+
+def con_valor_presente(c: Mapping[str, Any], p: Parametros, *, perdidas_por_anio: Mapping[int, float | None],
+                       factor_perdidas: float | None, anio_entrada: int = 0, referencia_kw: float | None = None,
+                       horizonte: int = HORIZONTE_COMPARACION_ANIOS) -> dict[str, Any]:
+    """042:RF-137: el costo total de una alternativa en valor presente, como el PIT (RCD 217-2013, 11.3 y 5.9.3).
+
+    Inversión (``c['inversion']``) en su año de entrada; COyM (``c['coym']``) cada año en servicio, del 1 al horizonte; y
+    pérdidas de cada año (``perdidas_por_anio``, kW en la máxima, de los años medidos; los no medidos, las del último año
+    medido anterior) menos ``referencia_kw`` (las del año 1 sin la obra; sin ella, absolutas: ordena igual, porque la
+    referencia es la misma para todas las alternativas de un alimentador), valoradas como en :func:`costo`. Todo
+    descontado a ``p.tasa`` (art. 79 de la LCE, 24.2). Devuelve ``c`` con ``valor_presente`` y su desglose.
+    """
+    tasa, out = float(p.tasa), dict(c)
+    precio_kw = (factor_perdidas * HORAS_ANIO * p.precio_perdidas_kwh + 12 * (p.precio_perdidas_kw_mes or 0.0)
+                 if None not in (factor_perdidas, p.precio_perdidas_kwh) else None)
+    medidos = {int(a): float(v) for a, v in (perdidas_por_anio or {}).items() if v is not None}
+    falta = [n for n, v in (('inversión', c.get('inversion')), ('COyM', c.get('coym')), ('pérdidas', precio_kw))
+             if v is None]
+    if not medidos:
+        falta.append('pérdidas medidas')
+
+    def descuento(k: int) -> float:
+        return (1.0 + tasa) ** -k
+
+    vp_inv = float(c.get('inversion') or 0.0) * descuento(anio_entrada)
+    vp_coym = sum(float(c.get('coym') or 0.0) * descuento(k) for k in range(max(anio_entrada, 1), horizonte + 1))
+    vp_perdidas = 0.0
+    for k in range(1, horizonte + 1):
+        previos = [a for a in medidos if a <= k]
+        kw = medidos[max(previos)] if previos else (medidos[min(medidos)] if medidos else 0.0)
+        vp_perdidas += (kw - (referencia_kw or 0.0)) * (precio_kw or 0.0) * descuento(k)
+    out.update(valor_presente=vp_inv + vp_coym + vp_perdidas, vp_inversion=vp_inv, vp_coym=vp_coym,
+               vp_perdidas=vp_perdidas, horizonte_vp=horizonte, vp_completo=not falta, vp_falta=falta,
+               perdidas_relativas=referencia_kw is not None)
+    return out
+
+
+def costo_comparable(t: Mapping[str, Any]) -> float:
+    """042:RF-137: con lo que se ordenan las alternativas: su valor presente; sin él, su costo anual (RF-53)."""
+    c = t.get('costo') or {}
+    return float(c['valor_presente'] if c.get('valor_presente') is not None else c['costo_anual'])
+
+
 #: 098:RF-37: el periodo de la de corto plazo si el perfil no lo da: el del PIDE (art. 7.2 del proyecto prepublicado con
 #: la RM 428-2017-MEM/DM, de referencia y sin vigencia comprobada en el registro normativo, 072:RF-47: se presenta cada
 #: 4 años; ``config/pide_universal_2017.json``, ``ciclo_anios``).
@@ -1477,9 +1523,9 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
         clase = t.get('nombre')
         actual = por_clase.get(clase)
         if (actual is None or (t.get('nombre') == elegida)
-                or (actual.get('nombre') != elegida and t['costo']['costo_anual'] < actual['costo']['costo_anual'])):
+                or (actual.get('nombre') != elegida and costo_comparable(t) < costo_comparable(actual))):
             por_clase[clase] = t
-    orden = sorted(por_clase.values(), key=lambda t: (t['costo']['costo_anual'], t['nombre']))
+    orden = sorted(por_clase.values(), key=lambda t: (costo_comparable(t), t['nombre']))           # 042:RF-137
     escogidas = orden[:p.alternativas]
     if elegida and not any(t['nombre'] == elegida for t in escogidas):
         escogidas = escogidas[:p.alternativas - 1] + [t for t in orden if t['nombre'] == elegida]
@@ -1497,7 +1543,7 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
                 escogidas[cabe] = definitiva_barata
     if largo_nombre and not any(t['nombre'] == largo_nombre for t in escogidas):          # 098:RF-37
         escogidas += [t for t in tabla if t.get('nombre') == largo_nombre]
-    escogidas.sort(key=lambda t: (t['costo']['costo_anual'], t['nombre']))
+    escogidas.sort(key=lambda t: (costo_comparable(t), t['nombre']))
 
     def plazo(t):
         if t['nombre'] == elegida and t['nombre'] == largo_nombre:
@@ -1506,6 +1552,7 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
 
     return [{'numero': i, 'nombre': t['nombre'], 'escalones': list(t.get('escalones') or ()),
              'inversion': t['costo'].get('inversion'), 'costo_anual': t['costo']['costo_anual'],
+             'valor_presente': t['costo'].get('valor_presente'),                               # 042:RF-137
              'perdidas_kw': t.get('perdidas_kw'), 'fraccion': t.get('fraccion'), 'valle': t.get('valle'),
              'u_min_mt': t.get('u_min_mt'), 'u_cargas': t.get('u_cargas'),
              # 042:RF-75: sin medir, ninguna de las dos claves dice nada.
@@ -1713,7 +1760,7 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
                 t['motivo'] = ('cumple hoy y no llega al año del periodo de corto plazo'
                                + (f": {'; '.join(h.get('motivos') or [])[:200]}" if h.get('motivos') else '')
                                if h else 'sin medir si llega al año del periodo')
-        mejor = min(base, key=lambda t: (grupo_economico(t.get('escalones')), t['costo']['costo_anual'], t['nombre']))
+        mejor = min(base, key=lambda t: (grupo_economico(t.get('escalones')), costo_comparable(t), t['nombre']))
         # 098:RF-37: en el estudio solo la de corto plazo; la de cada año futuro la plantea el PIDE (:func:`largo_plazo`
         # queda para esa ruta). Usuario, 2026-11-07: «en estos estudios solo haz el año cero».
         for t in base:
@@ -1722,8 +1769,9 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
             if grupo_economico(t.get('escalones')) > grupo_economico(mejor.get('escalones')):
                 t['motivo'] = f"no hace falta: «{mejor['nombre']}» ya cumple en un escalón anterior"
             else:
-                t['motivo'] = (f"cuesta más al año: {t['costo']['costo_anual']:,.0f} frente a "
-                               f"{mejor['costo']['costo_anual']:,.0f}")
+                t['motivo'] = (f"cuesta más: {costo_comparable(t):,.0f} frente a {costo_comparable(mejor):,.0f}"
+                               + (' en valor presente a 10 años' if (mejor['costo'] or {}).get('valor_presente')
+                                  is not None else ' al año'))
         return {'elegida': mejor['nombre'], 'mas_cercana': None, 'tabla': tabla, **_marcas_de_valle(mejor, tabla),
                 'por_escalon': resumen_por_escalon(tabla, mejor['nombre']),                     # 042:RF-132
                 **({'aviso_periodo': aviso_periodo} if aviso_periodo else {}),

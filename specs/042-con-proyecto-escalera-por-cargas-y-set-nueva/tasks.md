@@ -280,3 +280,12 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: `pytest -q tests/test_obras_pf_guion.py -k rf135` en verde con su rojo por aserción en la base.
       Hecho el 2026-12-02: rojo por aserción de las tres pruebas en la base (medía las 6 variantes, 4 flujos por año y
       sorteaba solo la primera) y verde.
+- [x] T91. Las obras del operador, vinculantes en la red de partida y listadas aparte. (RF-136)
+      Hecho cuando: `pytest -q tests/test_escaneo.py -k rf136` en verde y la fila de cada alimentador lleva sus
+      `vinculantes`.
+      Hecho el 2026-12-03 en código: `escaneo.vinculantes` y la fila de `obras_escalera`; en DIgSILENT, con el «Con
+      proyecto» de Pisco (T82).
+- [x] T92. Las alternativas por su valor presente a 10 años, como el PIT. (RF-137)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf137` en verde y la escalera ordena por
+      `valor_presente` con las pérdidas de cada año medido.
+      Hecho el 2026-12-03 en código: `con_valor_presente`, `costo_comparable` y las pérdidas por año de `obras_pf.py`.

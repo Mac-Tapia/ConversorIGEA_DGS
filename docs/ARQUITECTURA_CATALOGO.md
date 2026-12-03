@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 484 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 488 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
-| Herramientas y guiones | `tools/` | 137 |
+| Herramientas y guiones | `tools/` | 139 |
 | Interfaz | `frontend/src/` | 128 |
-| Pruebas de la interfaz | `frontend/test/` | 70 |
-| Pruebas | `tests/` | 702 |
+| Pruebas de la interfaz | `frontend/test/` | 71 |
+| Pruebas | `tests/` | 705 |
 | Pruebas de modelos | `tests_ml/` | 6 |
-| Specs | `specs/` | 342 |
+| Specs | `specs/` | 345 |
 
-`web/services.py` tiene 16353 líneas y 537 funciones, pendiente de partir (002).
+`web/services.py` tiene 16749 líneas y 547 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 94 |
-| aprobada | 16 |
-| implementada | 3 |
+| cumplida | 90 |
+| aprobada | 19 |
+| implementada | 5 |
 | retirada | 1 |
 
-114 specs con 4431 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+115 specs con 4471 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 200 |
-| aplicacion | Apl | 138 |
-| dominio | Dom | 75 |
+| adaptadores | Ada | 201 |
+| aplicacion | Apl | 139 |
+| dominio | Dom | 76 |
 | presentacion | Pre | 54 |
 | puertos | Pue | 5 |
 
-472 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+475 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -52,7 +52,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 ### Rutas de la API
 
-187 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+188 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `informes` | espacio | 11 |
 | `asistente` | general | 11 |
 | `asistente` | espacio | 10 |
-| `powerfactory` | espacio | 9 |
+| `powerfactory` | espacio | 10 |
 | `digital-twin` | espacio | 7 |
 | `lote` | espacio | 4 |
 | `jobs` | general | 4 |
@@ -353,6 +353,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | --- | --- | --- | --- |
 | `adaptadores/schema.py` | Ada | 034, 054 | Perfiles de esquema DGS versionados. |
 | `schemas/pf21_dgs_1_8_4.json` | — | 034 | Perfil DGS genérico de PowerFactory. |
+| `recursos/pf_catalogo.json` | — | 115 | El catálogo de DIgSILENT del conversor (clases del esquema DGS, atributos, resultados del flujo y reglas del modelo de datos, cada dato con su… |
+| `dominio/catalogo_pf.py` | Dom | 115 | Las clases de DIgSILENT que usa el conversor, según su manual: papel, barras, tipo, atributos de red y de operación con su unidad y referencia, las… |
 | `schemas/perfil_empresa_v1.schema.json` | — | 086 | Esquema del perfil de empresa: cada clave con su tipo, la función que afecta, qué se hace sin ella y si es de la empresa o de una norma. |
 | `schemas/protecciones_v1.schema.json` | — | 049 | Contrato del dispositivo de protección (campos obligatorios, clases con su clase de PowerFactory, unidades admitidas y campos que pide cada unidad o… |
 | `schemas/asistente_orden_v1.schema.json` | — | 047 | Contrato base de salida estructurada para el intérprete local. |
@@ -399,6 +401,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/oraculo_calibracion.py` | Ada | 083 | El oráculo antes de calibrar: los factores de arranque, sin gastar flujos de DIgSILENT. |
 | `aplicacion/crecimiento.py` | Apl | 029 | Tasa anual de crecimiento de la demanda de cada alimentador desde la medición de cabecera: máximas de los meses comunes del primer y el último año,… |
 | `aplicacion/valle.py` | Apl | 073 | El valle de un alcance desde la medición: limpieza de lo dudoso con su motivo, energía de sus medidores, inicio y duración por búsqueda exacta, por… |
+| `aplicacion/actualizacion_red.py` | Apl | 022, 104 | Diferencias entre el DGS con que se hizo un proyecto y uno más nuevo de la misma fuente: barras emparejadas por nombre o por GPS, elementos nuevos,… |
 | `aplicacion/escaneo.py` | Apl | 028 | Reglas del escaneo de un alimentador antes de recalibrar: de quién es cada generador, banco y variación por los prefijos del conversor, resumen y… |
 | `dominio/transferencia_operador.py` | Dom | 098 | Transferencias de carga del operador: qué SED están transferidas, qué zona forman, qué abrir y qué cerrar para calibrar con la red de la fuente, y lo… |
 | `aplicacion/trafos_sed.py` | Apl | 020 | Transformador nuevo para una SED fija sobrecargada: la menor potencia de la tabla de fichas del perfil (por tensión primaria) con la máxima en el… |
@@ -429,6 +432,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/masac_entorno.py` | Ada | 114 | Entorno `ParallelEnv` de obras del agente MASAC: agentes en tres niveles (alimentador, SET y sistema eléctrico), observación parcial, acciones de… |
 | `adaptadores/masac_politica.py` | Ada | 114 | MASAC con CTDE en PyTorch: actor compartido y crítico central por nivel, entrenamiento en CPU, inferencia sin GPU y modelo guardado con su manifiesto. |
 | `adaptadores/masac_sombra.py` | Ada | 114 | Registro de experiencia del agente y modo sombra: propone junto a la escalera sin aplicar, explica cada decisión, mide quién acierta y guarda dónde… |
+| `adaptadores/coordinacion_agentes.py` | Ada | 114 | Director de los agentes: contrato de versiones de cada aporte, pronóstico aceptado y crecimiento de los fijos en la observación, PINN con su puerta o… |
 | `dominio/medicion_obras.py` | Dom | 087 | Cuánto mejora una versión: fila por corrida de «Con proyecto» con tiempo, recursos, obras y normas, y comparación de dos métodos o versiones. |
 | `dominio/modelo_obras.py` | Dom | 087 | Clasificador de árboles que decide en qué tanda se mide cada variante, con su puerta de validación por sistema. |
 | `aplicacion/obras_integrales.py` | Apl | 087, 098 | Después de la escalera: transferencia y traslado a un vecino con margen (enlace y migración), solo desde barras con maniobra, y el área del… |
@@ -898,6 +902,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `escenarios_pf.py` | — | 024 | Guion de DIgSILENT: escenarios del gemelo en una copia del proyecto (desactivado antes de copiar), demanda escalada y tramos abiertos, resultados y… |
 | `digital_twin_snapshot_pf.py` | — | 024, 098 | Guion de DIgSILENT de solo lectura: reabre el proyecto, activa el caso, ejecuta el flujo y devuelve tensiones, cargabilidad, cabeceras, pérdidas,… |
 | `escanear_alimentador_pf.py` | — | 028, 098 | Escaneo de solo lectura de alimentadores en DIgSILENT: generadores con su barra, bancos, variaciones y cargas cambiadas a mano. |
+| `actualizar_red_pf.py` | — | 022, 100, 103 | Guion de DIgSILENT: lleva a la red base de un proyecto, por diferencias, lo nuevo y lo cambiado de un DGS más nuevo de la misma fuente, sin tocar las… |
+| `catalogo_pf.py` | — | 115 | Genera `recursos/pf_catalogo.json` con los extractos de la documentación de PowerFactory (DGS, TechRef y manual) y, con `--leer-digsilent`, la… |
 | `trasladar_operador_pf.py` | — | 028 | Guion de DIgSILENT: lleva a «Sin proyecto» de un proyecto, en una variación del operador, los bancos y los tramos que el operador cambió en otro… |
 | `ubicacion_cargas_pf.py` | — | 017, 124 | Lectura de solo lectura en «Con proyecto» de dónde está conectada hoy cada carga nueva: nodo de media, línea de enlace y GPS, también de las… |
 | `transferencia_operador_pf.py` | — | 098 | Transferencias de carga del operador en DIgSILENT: leerlas, desactivarlas mientras se calibra con registro en disco y restituirlas con su evidencia. |
@@ -1250,6 +1256,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/obrasEstadoActual.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/agenteSombra.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/entrenarEnColab.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/botonesSinRepetir.test.mjs` | — | 039, 042, 114 | Ningún botón repetido en una misma vista: una sola recalibración por la vía de 028:RF-21, tras 2.4 y con los criterios de 2.3. |
 | `test/pideAnual.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/pitPanel.test.mjs` | — | 107 | Pruebas de la pestaña del PIT sin navegador: matriz de cobertura de las rutas /api/pit (llamada, control y prueba del servidor), los cuatro libros,… |
 | `test/relecturaServidor.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |

@@ -143,6 +143,21 @@
         "title": "AceptarPeticion",
         "type": "object"
       },
+      "ActualizarRedIn": {
+        "description": "022:RF-100 a RF-104: el proyecto de DIgSILENT a actualizar con la conversión activa del espacio.",
+        "properties": {
+          "project": {
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "ActualizarRedIn",
+        "type": "object"
+      },
       "AgenteProyectoIn": {
         "description": "067:RF-38: la orden trae la huella de la lista que el operador vio.",
         "properties": {
@@ -26494,6 +26509,56 @@
           }
         },
         "summary": "111:RF-9: rehacer"
+      }
+    },
+    "/api/workspaces/{wid}/powerfactory/actualizar-red": {
+      "post": {
+        "description": "022:RF-100 a RF-104: el proyecto ya importado toma por diferencias la red de la conversión activa.",
+        "operationId": "pf_actualizar_red_api_workspaces__wid__powerfactory_actualizar_red_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActualizarRedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pf Actualizar Red"
       }
     },
     "/api/workspaces/{wid}/powerfactory/adoptar-fuente": {

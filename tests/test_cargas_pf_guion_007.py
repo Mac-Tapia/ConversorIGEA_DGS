@@ -498,8 +498,20 @@ def test_ya_creada_en_la_red_de_con_proyecto_o_en_el_libro(guion):
     assert 'fuera de una variación de carga nueva' in no_creada['motivo'] and avisos == []
     no_creada, _ = guion.ya_creada(fila, ['F1'], {'N7'}, {'indice': {}, 'red': set()})
     assert 'ya existe en el alimentador' in no_creada['motivo']
-    assert guion.ya_creada(fila, ['F1'], set(), {'indice': {('F2', 'N7'): {'variaciones': ['x']}},
-                                                  'red': set()}) is None
+    # 040:RF-13 (cambia lo anterior, que la creaba otra vez): por su nombre, en otro alimentador del proyecto (de su
+    # SET o de su sistema) ya existe y no se crea; se reutiliza su variación.
+    from types import SimpleNamespace
+    carga = SimpleNamespace(loc_name='N7', plini=0.1, qlini=0.0, GPSlat=None, GPSlon=None, desc=None,
+                            GetParent=lambda: None)
+    otra = {('F2', 'N7'): {'variaciones': ['Carga_N7_F2_x'], 'carga': carga, 'feeder': 'F2', 'con_sed': []}}
+    no_creada, _ = guion.ya_creada(fila, ['F1'], set(), {'indice': otra, 'red': set()})
+    assert no_creada['motivo'].startswith('ya existe en F2 en la variación Carga_N7_F2_x')
+    assert no_creada['alimentador'] == 'F2'
+    # El mismo punto en otro alimentador sigue siendo otra carga (040:RF-2): solo el nombre cruza alimentadores.
+    carga_m = SimpleNamespace(loc_name='M9', plini=0.1, qlini=0.0, GPSlat=fila.get('lat'), GPSlon=fila.get('lon'),
+                              desc=None, GetParent=lambda: None)
+    vecina = {('F2', 'M9'): {'variaciones': ['Carga_M9_F2_x'], 'carga': carga_m, 'feeder': 'F2', 'con_sed': []}}
+    assert guion.ya_creada(fila, ['F1'], set(), {'indice': vecina, 'red': set()}) is None
 
 
 def test_con_proyecto_recibe_lo_del_operador_en_sin_proyecto(guion):

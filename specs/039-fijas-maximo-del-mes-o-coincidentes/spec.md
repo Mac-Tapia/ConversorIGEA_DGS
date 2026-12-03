@@ -66,6 +66,12 @@ cargarlo y recalibrar desde la web («no debería ser interno: debe tener un bot
 - RF-17: EL SISTEMA tendrá en el paso de la tabla cruzada un botón «Recalibrar con estos criterios» que lance la
   recalibración del proyecto por la vía de 028:RF-21, con el criterio general, los alimentadores con «máximo del mes»
   y los clientes a su máxima.
+- Aclaración de RF-17 (usuario, 2026-12-03: «deben estar actualizados los botones en la web en su lugar; no debe haber
+  dos botones repetidos»): la vía de 028:RF-21 tiene un solo botón, «Escanear y recalibrar», en «2.5 · Recalibrar «Sin
+  proyecto»», tras la calibración de 2.4. Toma los criterios de la tabla cruzada: el criterio general, el mes de 2.3 si
+  no se escribe otro, los alimentadores con «máximo del mes» de 2.3 mientras no se cambien allí, y los clientes a su
+  máxima. El «Recalibrar con estos criterios» de 2.3 y el «Recalibrar» sobre 2.1 lanzaban la misma recalibración y se
+  veían a la vez; se unieron en ese botón sin quitar nada de lo que hacía cada uno.
 - RF-18: EL SISTEMA listará en el informe de la calibración (RF-6) los clientes a su máxima, cada uno con su registro,
   sus kW y sus kvar.
 - RF-19: EL SISTEMA tratará al cliente a su máxima como una fija más: su subida se descuenta de las escaladas y la
@@ -110,8 +116,8 @@ cargarlo y recalibrar desde la web («no debería ser interno: debe tener un bot
 - RF-27: (usuario, 2026-11-27: «sí, hazlo», tras LL203 el 26-11 y LL202 el 27-11) CUANDO la máxima de un alimentador
   sea mayor que la de la barra de su SET que lo alimenta (la suma de sus medidores, con sus correcciones), EL SISTEMA
   lo dirá en los avisos del medidor y propondrá la escala de su hoja (0,1, 0,01 o 0,001, la mayor con la que cabe)
-  con valor absoluto, desde el mes de su máxima, y un botón la registrará como la corrección de RF-26; no corregirá
-  nada por su cuenta. (LL202, L-LL122: 9 296 kW con la barra B-LL2T1 en 3 139 kW; sus 19,3 A a 24 kV son 805 kVA.)
+  con valor absoluto, desde el mes de su máxima, y un botón la registrará como la corrección de RF-26; desde el
+  2026-12-03 la registra él mismo (RF-43). (LL202, L-LL122: 9 296 kW con la barra B-LL2T1 en 3 139 kW; sus 19,3 A a 24 kV son 805 kVA.)
 - RF-28: (usuario, 2026-11-27, LL203) SI un cliente fijo pasa su cabecera solo en pocos registros (la hipótesis es que
   la cabecera no midió toda la carga en ellos, RF-24 d), ENTONCES EL SISTEMA no lo liberará, con cualquier parte de la
   energía (enmienda RF-25; PA217, 27-11: SE30940 con 1 registro y el 38 %): quedará fijo con su medida y lo dirá. (SE80083, 481000151: 15 registros
@@ -199,6 +205,34 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   archivo y se dirá, con las dos cifras, para revisar la tabla de equivalencias. Por el número del medidor no se decide:
   las cabeceras de LL202 y LL203 son L-LL122 y L-LL123. Ese día, en Chincha, Pisco e Ica, cuatro clientes con el 96,5 %
   al 101 % de la energía de su cabecera la pasaban en 292 a 1 260 registros.
+- RF-43: (usuario, 2026-12-03: «esto debe ser para todos los medidores que presenten estos casos: hacer análisis y
+  balances; no es posible que los alimentadores tengan una potencia como la que se veía en los medidores de los LL»; «se
+  debe corregir antes de calibrar») CUANDO busque la máxima de cabecera, por alimentador, por barra o por sistema, EL
+  SISTEMA hará el balance de cada medidor de alimentador antes de calibrar: con la barra de su SET (RF-27) y, sin barra
+  que lo pruebe, con la potencia instalada de sus SED en la fuente (una media del periodo por encima de ella es
+  imposible). Si el balance prueba que su hoja está en otra unidad, registrará él mismo la corrección de RF-26 (la mayor
+  escala de 0,1, 0,01 o 0,001 que deja la media en el 60 % de su potencia instalada o menos, o con la que cabe en su
+  barra, con valor absoluto) en el espacio y en el registro de la empresa (RF-39), con su motivo, lo dirá y leerá otra
+  vez la máxima con ella. Un medidor que ya tiene una corrección y sigue sin cuadrar, o al que ninguna escala deja
+  creíble, no se corrige encima: se dirá para revisarlo. (Nasca, 2026-12-03: L-LL121, de LL101, llevaba de media
+  12 314 kW con 4 335 kVA de SED, el 284 %, sin barra con medidor; la calibración lo aceptó con un aviso, LL101 quedó
+  con 5,2 MW de pérdidas y 0,68 p.u. y la escalera de «Con proyecto» buscó obras 45 minutos para una carga que no
+  existe.)
+- RF-44: (usuario, 2026-12-03: «se debe hacer todo esto después de que sirva») CUANDO calibre un alimentador cuyos
+  bancos de una calibración anterior (`BC_CAL_<alimentador>_`, 021:RF-66) sumen más kvar que la potencia medida ahora en
+  su cabecera (kW + |kvar|), EL SISTEMA los retirará con su cubículo antes de calibrar, con las variaciones apartadas y
+  solo en ese proyecto, lo dirá en el informe, y la calibración decidirá de nuevo los que falten; cambia 021:RF-67 y
+  035:RF-26 solo para esos bancos. Los del operador no se tocan. (Nasca, 2026-12-03: con el medidor de LL101 ya
+  corregido, sus 45 bancos de 300 kvar, puestos con la medida diez veces alta, seguían en la red, 13,8 Mvar para
+  0,6 MW, y ningún flujo del sistema convergía: «Newton algorithm stagnated».)
+- RF-45: CUANDO busque la máxima sostenida de un mes (004:RF-112), EL SISTEMA solo tomará las horas enteras de ese
+  mes: la hora que acaba el día 1 a las 00:00 es del mes anterior. (Nasca, 2026-12-03: la máxima de LL204 caía en la
+  hora que acaba el 01/07 a las 00:00; el libro de clientes de julio no tiene ese registro, la calibración no se
+  preparaba y LL204 seguía con la de su medidor sin corregir, 5 395 kW, el 148 % de sus kVA.)
+- RF-46: (cambia RF-4; usuario, 2026-12-03: «si no está, pon su máxima donde tiene registro; nada debe ser cero, debe
+  adaptarlos») CUANDO, con «coincidente», una fija tenga hoja pero no el registro del instante, EL SISTEMA la llevará con
+  su máxima del mes (su POT y el ERI de ese registro), lo dirá y calibrará su alimentador; solo la fija sin ningún
+  registro sigue diciéndose sin calibrar.
 
 ## Relación con otras specs
 

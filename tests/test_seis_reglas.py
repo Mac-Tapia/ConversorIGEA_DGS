@@ -514,7 +514,12 @@ BORRADOS = {
         # 098:RF-36: las variaciones de obra por su nombre exacto: la vieja tras comprobar la nueva, o la nueva al deshacer.
         'tools/obras_pf.py::_borrar_variaciones',
         # 025:RF-79: «Cargas nuevas <año>» por su nombre y su marca, para copiarlo otra vez de «Sin proyecto» (PA297).
-        'tools/casos_pf.py::_borrar_caso'},
+        'tools/casos_pf.py::_borrar_caso',
+        # 022:RF-100 a RF-104, 115:RF-3, RF-4: en la actualización por diferencias, lo que el archivo nuevo ya no trae y los
+        # cubículos que pasan de una barra o de una red a otra, en el proyecto de la orden.
+        'tools/actualizar_red_pf.py::ejecutar', 'tools/actualizar_red_pf.py::ejecutar.barra_del_proyecto',
+        'tools/actualizar_red_pf.py::ejecutar.sin_cubiculos_de_fuera', 'tools/actualizar_red_pf.py::_reasignar',
+        'tools/actualizar_red_pf.py::_mover_cubiculo'},
     # Con su guarda: la de esta spec, o la de la copia de prueba (064).
     'con_guarda': {'src/convertersmartgrid/adaptadores/pf_arnes.py::borrar_en_su_proyecto', 'tools/restitucion_pf.py::borrar'},
 }

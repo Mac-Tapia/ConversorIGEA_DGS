@@ -1,6 +1,6 @@
 # Spec 040 — Cargas del bloque sin duplicados, y ampliaciones de clientes existentes
 
-Estado: cumplida · Fecha: 2026-10-31 · Origen: revisión de NA293 + NA295 en DIgSILENT con el
+Estado: implementada (2026-12-03: RF-13 en código; falta T7 en DIgSILENT) · cumplida (2026-10-31) · Fecha: 2026-10-31 · Origen: revisión de NA293 + NA295 en DIgSILENT con el
 usuario, 2026-10-31 («antes de implementar las nuevas cargas en digsilent primero debes revisar y
 verificar si existe o no existe esa carga nueva en físico digsilent ya sea por ubicación, nombre o
 siglas»; «las cargas nuevas son algunas ampliación de potencia en el mismo punto del cliente
@@ -82,6 +82,12 @@ Variaciones que reconocer por su alimentador
   añadirle el sufijo «(n)» (amplía 014:RF-29): «Cesar_Alberto_Monge_Marquez_SE5032(2)» es la
   fila «Cesar Alberto Monge Marquez SE50324» (NA293, 2026-10-31); sin esto se buscaba por el
   punto y se tomaba la variación de otra fila del mismo sitio.
+- RF-13: (usuario, 2026-12-03: «las cargas nuevas en bloque, antes de insertar, se debe verificar si ya existe o no en
+  DIgSILENT; si existe ya no se conecta y si no existe se conecta; nada debe duplicarse… para todos los alimentadores,
+  ya sea solo, por SET o sistema eléctrico») ANTES de crear una carga nueva, EL SISTEMA la buscará por su nombre en las
+  variaciones de carga nueva de todos los alimentadores del proyecto y en la red de «Con proyecto» del proyecto entero,
+  no solo en su alimentador ni en los elegidos; si ya existe, no la crea y dice dónde está. El mismo punto se sigue
+  buscando solo en su alimentador (RF-2). Cambia 014:RF-24, que la buscaba solo en su alimentador.
 
 ## Relación con otras specs
 

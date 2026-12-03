@@ -31,3 +31,11 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       (las dos duplicadas y las tres ampliaciones creadas como SED), 3 ampliaciones en SE50150, SE50324 y
       SE50323 con su propuesta de transformador, 1 carga nueva, 31 reutilizadas (15 renombradas con su
       alimentador); «Con proyecto» converge, sin fallos.
+- [x] T6. La carga nueva se busca por su nombre en todo el proyecto antes de crearla. (RF-13)
+      Hecho cuando: `pytest -q tests/test_cargas_pf_guion_007.py -k ya_creada` en verde.
+      Hecho el 2026-12-03: `creadas_de_la_fila` busca el nombre en los demás alimentadores del índice, el índice
+      recorre las variaciones de todos los `ElmFeeder` del proyecto y `nombres_en_red` lee la red entera del caso;
+      44 pruebas de cargas en verde.
+- [ ] T7. [DIgSILENT] Pisco por sistema: ninguna carga del V4 se crea dos veces. (RF-13)
+      Hecho cuando: el paso 2 de Pisco (cargas V4 y «Con proyecto») por la web dice en `ya_en_digsilent` las que ya
+      estaban y no deja dos variaciones de la misma carga.

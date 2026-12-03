@@ -20,3 +20,6 @@ origen, activo, con el `scale0` de cada carga por el factor de su alimentador; e
       libro, plan de la web y potencia acumulada por año en los escenarios del PIDE. (RF-9 a RF-15)
       Hecho cuando: pruebas en verde (lectura de la columna, carga nueva sin escalar, fuera de
       servicio antes de su año y en servicio desde él).
+- [ ] T4. Todos los casos en cada año del corto plazo, en sus carpetas, con su escenario y sus variaciones. (RF-16 a RF-20)
+      Hecho cuando: pruebas en verde del plan por año (años 0 a 4, cargas por la fracción de cada año, obras fechadas
+      desde su año) y, en DIgSILENT, Pisco con sus carpetas «Año 00» a «Año 04».

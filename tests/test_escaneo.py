@@ -704,3 +704,36 @@ def test_028_rf46_el_escaneo_lee_el_regulador_del_alimentador(guion):
     assert any('13.22 kV' in a for a in r['avisos']) and any('no regula' in a for a in r['avisos'])
     assert any('sobredimensionado' in a for a in r['avisos'])
     assert r['sn_kva'] == 171.6 and r['snom_kva'] == 5148.0, 'el tipo ya da kVA; el elemento, su potencia de paso'
+
+
+def test_028_rf50_los_equipos_del_operador_quedan_en_operacion():
+    """028:RF-50 — usuario, 2026-12-03: «debe revisar los elementos integrados manualmente… si no están, debe corregirlos
+    y ponerlos en operación, como los bancos, reguladores». Universal: solo por la clase y el estado, sin nombres."""
+    from convertersmartgrid.aplicacion.escaneo import revisar_operacion
+
+    banco = revisar_operacion({'clase': 'ElmShnt', 'nombre': 'B1', 'en_servicio': False, 'conectado': True,
+                               'barras_en_servicio': True, 'interruptores_cerrados': False, 'pasos_activos': 0,
+                               'pasos_max': 3, 'q_paso_kvar': 150.0})
+    assert [c[:2] for c in banco['correcciones']] == [('outserv', 0), ('interruptores', 1), ('ncapa', 3)]
+    assert banco['sin_arreglo'] == []
+    reg = revisar_operacion({'clase': 'ElmVoltreg', 'nombre': 'R1', 'en_servicio': True, 'conectado': True,
+                             'control': False, 'barras_en_servicio': False})
+    assert [c[:2] for c in reg['correcciones']] == [('barras', 0), ('ntrcn', 1)]
+    suelto = revisar_operacion({'clase': 'ElmShnt', 'nombre': 'B2', 'en_servicio': True, 'conectado': False,
+                                'q_paso_kvar': 0.0})
+    assert suelto['correcciones'] == [] and len(suelto['sin_arreglo']) == 2
+    isla = revisar_operacion({'clase': 'ElmLne', 'nombre': 'T1', 'en_servicio': True, 'conectado': True,
+                              'energizado': False})
+    assert isla['correcciones'] == [] and 'sin tensión' in isla['sin_arreglo'][0]
+    bien = revisar_operacion({'clase': 'ElmShnt', 'nombre': 'B3', 'en_servicio': True, 'conectado': True,
+                              'barras_en_servicio': True, 'interruptores_cerrados': True, 'pasos_activos': 1,
+                              'pasos_max': 1, 'q_paso_kvar': 450.0, 'energizado': True})
+    assert bien == {'correcciones': [], 'sin_arreglo': []}
+
+
+def test_042_rf136_vinculantes_son_las_obras_del_operador():
+    """042:RF-136 — las obras que el operador puso a mano son las vinculantes del PIT; las del conversor, no."""
+    activas = ['Obra_PA217_bancos', 'Carga_SE1_PA217_2026', 'Fichas_PISCO', 'Ajuste_PA217_1', 'Operacion_20261203',
+               'Ampliacion PA217 terna', 'Banco Pisco 2', 'Ampliacion PA217 terna']
+    assert esc.vinculantes(activas) == ['Ampliacion PA217 terna', 'Banco Pisco 2']
+    assert esc.vinculantes(None) == []

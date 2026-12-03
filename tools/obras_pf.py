@@ -5018,12 +5018,13 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                     ultimo = anios[-1]
                     s.escalar(horizonte['factores'][str(ultimo)],
                               por_nombre_nuevas=(horizonte.get('nuevas') or {}).get(str(ultimo)))
-                    bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True), p,
-                                               largo_plazo=False)
+                    medida = medida_para_criterio(app, alims, feeders, ligera=True)
+                    bien, motivos = definitiva(medida, p, largo_plazo=False)
                     if bien:
                         por_anio = {str(a): {'cumple': True, 'motivos': [], 'deducido_del_anio': ultimo}
                                     for a in anios[:-1]}
-                        por_anio[str(ultimo)] = {'cumple': True, 'motivos': []}
+                        por_anio[str(ultimo)] = {'cumple': True, 'motivos': [],
+                                                 'perdidas_kw': (medida or {}).get('perdidas_kw')}   # 042:RF-137
                         return {'definitiva': True, 'aguanta_anios': ultimo, 'motivos': [], 'por_anio': por_anio,
                                 'anual': True, 'mas_corto': min(anios), 'probados': [str(ultimo)]}
                     anios = anios[:-1] + [ultimo]          # el último ya falló; se mide de nuevo solo si llegan todos
@@ -5038,9 +5039,11 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                                 'mas_corto': min(horizonte['anios']), 'probados': sorted(por_anio, key=int)}
                     s.escalar(horizonte['factores'][str(anio)],
                               por_nombre_nuevas=(horizonte.get('nuevas') or {}).get(str(anio)))
-                    bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True), p,
-                                               largo_plazo=False)
-                    por_anio[str(anio)] = {'cumple': bool(bien), 'motivos': list(motivos)}
+                    medida = medida_para_criterio(app, alims, feeders, ligera=True)
+                    bien, motivos = definitiva(medida, p, largo_plazo=False)
+                    # 042:RF-137: las pérdidas de cada año, para el valor presente a 10 años.
+                    por_anio[str(anio)] = {'cumple': bool(bien), 'motivos': list(motivos),
+                                           'perdidas_kw': (medida or {}).get('perdidas_kw')}
                     if not bien:
                         return {'definitiva': False, 'aguanta_anios': aguanta, 'motivos': list(motivos),
                                 'anio_que_falla': anio, 'por_anio': por_anio, 'anual': True,

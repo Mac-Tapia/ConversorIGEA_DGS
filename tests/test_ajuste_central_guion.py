@@ -293,3 +293,38 @@ def test_021_rf88_el_generador_del_operador_inyecta_lo_medido_con_la_q_fija(guio
     assert gen.av_mode == 'constq', 'falta 021:RF-88'
     assert (gen.pgini, gen.qgini) == (pytest.approx(9.6551), pytest.approx(-0.6185))
     assert r.get('modo_anterior') == 'constv' and 'P y Q fijas' in r['aviso']
+
+
+def test_021_rf89_central_tras_su_transformador_las_zonas_se_miden_en_la_barra_de_la_red(guion):
+    """021:RF-89: NA205 (Nasca, 2026-12-03): la central en CT_B10KV con su transformador a 22,9 kV; «aguas abajo» es lo
+    que sale de la barra de 22,9 kV por las demás líneas, no lo que genera la central."""
+    from types import SimpleNamespace as N
+
+    class Barra(N):
+        def GetContents(self, _patron):
+            return self.cubs
+
+    class Rama(N):
+        def GetClassName(self):
+            return self.clase
+
+        def GetAttribute(self, a):
+            return self.res[a]
+
+    ct, b22 = Barra(loc_name='CT_B10KV', cubs=[]), Barra(loc_name='B22', cubs=[])
+    tr = Rama(loc_name='TRAFO', clase='ElmTr2', bushv=N(cterm=b22), buslv=N(cterm=ct),
+              res={'m:Psum:bushv': -9.655, 'm:Qsum:bushv': 0.6})
+    ct.cubs = [N(obj_id=tr)]
+    tr.buslv, tr.bushv = N(cterm=ct, obj_id=tr), N(cterm=b22, obj_id=tr)
+    lmt = Rama(loc_name='LMT_CT', clase='ElmLne', res={'m:Psum:bus1': 0.5, 'm:Qsum:bus1': 0.1})
+    abajo = Rama(loc_name='L2', clase='ElmLne', res={'m:Psum:bus1': 9.1, 'm:Qsum:bus1': 2.0})
+    c1, c2, c3 = N(obj_id=tr), N(obj_id=lmt), N(obj_id=abajo)
+    lmt.bus1, abajo.bus1 = c2, c3
+    tr.bushv = c1
+    c1.cterm = b22
+    b22.cubs = [c1, c2, c3]
+    guion._misma_pf = lambda a, b: a is b
+    guion._num = lambda r, a: r.res.get(a)
+    assert guion.barra_de_las_zonas(ct, 'LMT_CT') is b22
+    m = guion.leer_zonas(N(converge=True, kw=550.0, kvar=100.0, motivo=''), ct, 'LMT_CT')
+    assert m.abajo_kw == pytest.approx(9100.0) and m.arriba_kw == pytest.approx(1050.0)

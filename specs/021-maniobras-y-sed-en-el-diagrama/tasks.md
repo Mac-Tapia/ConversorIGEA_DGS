@@ -308,3 +308,7 @@ Añadido el 2026-10-17 (calibrar NA293 y NA295 con su central en julio y a la ve
       Hecho cuando: `pytest -q tests/test_ajuste_central_guion.py -k "rf87 or rf88"` en verde con su rojo por aserción
       en la base, y Nasca recalibrado con la central de NA205 en DIgSILENT.
       Cerrada el 2026-12-03 en código: rojo por aserción y verde; la recalibración de Nasca queda en el registro.
+- [x] T30. Las zonas de la central se miden en la barra de media de su transformador. (RF-89)
+      Hecho cuando: `pytest -q tests/test_ajuste_central_guion.py -k rf89` en verde y Nasca calibrada en DIgSILENT.
+      Hecho el 2026-12-03: verde; la calibración de Nasca sobre su proyecto da 11 válidos y 0 con fallos
+      (`D:/csg/PM_IMPL/nasca_ica_20261203/nasca_cal.log`).

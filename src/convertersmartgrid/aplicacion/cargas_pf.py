@@ -54,6 +54,9 @@ NUEVA_ALIASES = {
     # 093:RF-1: la sigla con que la distribuidora identifica la carga (PI_15) la nombra; con la
     # descripción, AL299 (2026-11-06) confundía dos clientes de cemento.
     'siglasdecarga': 'sigla', 'siglas': 'sigla', 'sigla': 'sigla', 'siglasdelacarga': 'sigla',
+    # 099:RF-9: el expediente de la solicitud; dos expedientes son dos cargas aunque el cliente se repita.
+    'exp': 'expediente', 'expediente': 'expediente', 'nexpediente': 'expediente', 'nroexpediente': 'expediente',
+    'numeroexpediente': 'expediente', 'expedientes': 'expediente',
     # 030:RF-10: año de ingreso, calendario (2030) o del PIDE (4); con o sin ñ.
     'añodeingreso': 'anio_ingreso', 'añoingreso': 'anio_ingreso', 'anodeingreso': 'anio_ingreso',
     'anoingreso': 'anio_ingreso', 'aniodeingreso': 'anio_ingreso', 'anioingreso': 'anio_ingreso',
@@ -147,6 +150,8 @@ class CargaNueva:
     coord_y: float | None = None
     """004:RF-74: CoordX/CoordY tal como se escribieron. La propuesta de un dígito de menos se hace sobre ellos: SE0001
     (PA297, 2026-11-12) llegó con Y = 476 517 y su GPS, ya convertido, solo decía «cerca del Polo Sur»."""
+    expediente: str = ''
+    """099:RF-9: el expediente de la solicitud en el libro; vacío si el libro no lo trae."""
 
     def para_pf(self) -> dict[str, Any]:
         datos = asdict(self)
@@ -321,13 +326,27 @@ def leer_hoja_nuevas(
         if not sed:
             if not any(texto.get(c) for c in ('Kw', 'Kvar', '(kVA)')):
                 continue
+            if not texto.get('alimentador') and not texto.get('barra') and not texto.get('expediente'):
+                # 099:RF-10: la fila de totales al pie del libro de solicitudes (V4, 2026-12-03: solo sumas, sin cliente,
+                # troncal ni expediente) no es una carga y salía como error «sin barra ni coordenadas».
+                avisos.append(f'hoja {hoja}, fila {fila}: sin cliente, alimentador ni expediente; es una fila de '
+                              'totales y se salta')
+                continue
             sed = f'{hoja}_F{fila}'
             avisos.append(f'hoja {hoja}, fila {fila}: sin SED ni descripción; se nombra {sed}')
+        expediente = texto.get('expediente', '')
+        # 099:RF-9 (usuario, 2026-12-03: «no existen duplicados»): en el libro de solicitudes, SUREXPORT (PA217) va dos
+        # veces con dos expedientes y dos potencias, y la segunda se rechazaba por repetir el nombre. Con expediente,
+        # la clave es el expediente; la segunda del mismo cliente se nombra con él para que DIgSILENT las distinga.
+        clave = f'{sed}\x00{expediente}' if expediente else sed
+        if expediente and clave not in vistas and any(f.sed == sed for f in filas):
+            sed = f'{sed} {expediente}'
         donde = f'hoja {hoja}, fila {fila}: {sed}'
-        if sed in vistas:
-            errores.append(f'{donde} repetida (fila {vistas[sed]})')
+        if clave in vistas:
+            errores.append(f'{donde} repetida (fila {vistas[clave]})')
             continue
-        vistas[sed] = fila
+        vistas[clave] = fila
+        vistas.setdefault(sed, fila)
         numeros: dict[str, float | None] = {}
         malo = ''
         for nombre in ('Lat', 'Lon', 'CoordX', 'CoordY', 'kVA_instalado', 'Kw', 'Kvar',
@@ -415,6 +434,7 @@ def leer_hoja_nuevas(
             anio_ingreso=int(ingreso) if ingreso is not None else None, etapas=tuple(etapas),
             descripcion=texto.get('nombre', ''),                                     # 093:RF-3
             coord_x=x if tiene_xy else None, coord_y=y if tiene_xy else None,       # 004:RF-74
+            expediente=expediente,                                                   # 099:RF-9
         ))
     if pendientes_xy:
         gps = a_wgs84([(x, y) for _i, x, y in pendientes_xy], source_crs)
@@ -488,6 +508,12 @@ def _mismo_punto(a: dict, b: dict, radio_m: float) -> bool:
     return 2 * 6371000.0 * math.asin(math.sqrt(h)) <= radio_m
 
 
+def _expedientes_distintos(a: dict, b: dict) -> bool:
+    """099:RF-9: dos filas con expedientes distintos son dos solicitudes, aunque repitan cliente o punto."""
+    ea, eb = str(a.get('expediente') or '').strip(), str(b.get('expediente') or '').strip()
+    return bool(ea and eb and ea != eb)
+
+
 def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = 1.0) -> dict[str, str]:
     """099:RF-1, RF-3, RF-4: de cada fila que repite el cliente de otra posterior del mismo alimentador del libro,
     por el nombre (:func:`mismo_cliente`) o por el mismo punto (040:RF-1, a ``radio_m`` o menos), la fila que
@@ -502,6 +528,8 @@ def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = 1.0) -> dict[
         for i, fila in enumerate(grupo):
             nombre = fila.get('descripcion') or fila.get('sed') or ''
             for posterior in reversed(grupo[i + 1:]):
+                if _expedientes_distintos(fila, posterior):
+                    continue                                                         # 099:RF-9
                 if posterior['sed'] != fila['sed'] and (_mismo_punto(fila, posterior, radio_m) or mismo_cliente(
                         nombre, posterior.get('descripcion') or posterior.get('sed') or '')):
                     queda[fila['sed']] = posterior['sed']

@@ -1311,3 +1311,28 @@ def test_042_rf134_sin_sorteos_tambien_mandan_los_anios_que_aguanta():
     assert r['elegida'] == seccion['nombre'], r['elegida']
     r = eo.elegir([fila('bancos 2×300 kvar en B1', ('bancos',), 1986.0, 4, True), seccion], P)
     assert r['elegida'] == 'bancos 2×300 kvar en B1', 'si los dos llegan, el primer escalón y el costo'
+
+
+def test_042_rf137_alternativas_por_valor_presente_a_10_anios_como_el_pit():
+    """042:RF-137 — usuario, 2026-12-03: «se debe usar la misma metodología del PIT». RCD 217-2013, 11.3: costo total en
+    valor presente de inversión, COyM y pérdidas en 10 años (3.14). Una obra barata con muchas pérdidas cuesta más que
+    una cara con pocas, aunque al año salga más barata."""
+    p = eo.parametros({**PERFIL, 'escalera': {**PERFIL['escalera'], 'precio_perdidas_kwh': 0.1,
+                                               'precio_perdidas_kw_mes': 0, 'coym_pct_anual': 2}})
+    r, fp = float(p.tasa), 0.4
+    barata = eo.con_valor_presente({'inversion': 1000.0, 'coym': 20.0, 'costo_anual': 500.0}, p, factor_perdidas=fp,
+                                   perdidas_por_anio={0: 50.0, 1: 60.0, 4: 90.0})
+    precio = fp * 8760 * 0.1
+    esperado = 1000.0 + sum(20.0 / (1 + r) ** k for k in range(1, 11)) + sum(
+        (60.0 if k < 4 else 90.0) * precio / (1 + r) ** k for k in range(1, 11))
+    assert barata['valor_presente'] == pytest.approx(esperado) and barata['vp_completo']
+    cara = eo.con_valor_presente({'inversion': 30000.0, 'coym': 600.0, 'costo_anual': 4000.0}, p, factor_perdidas=fp,
+                                 perdidas_por_anio={0: 5.0})
+    filas = [{'nombre': n, 'costo': c} for n, c in (('barata', barata), ('cara', cara))]
+    orden = sorted(filas, key=eo.costo_comparable)
+    assert [f['nombre'] for f in orden] == ['cara', 'barata'], 'en valor presente pesan las pérdidas de 10 años'
+    # Desde su año de entrada: la inversión del año 2 vale menos hoy; sin pérdidas medidas, se dice.
+    tarde = eo.con_valor_presente({'inversion': 1000.0, 'coym': 20.0}, p, factor_perdidas=fp, perdidas_por_anio={},
+                                  anio_entrada=2)
+    assert tarde['vp_inversion'] == pytest.approx(1000.0 / (1 + r) ** 2) and 'pérdidas medidas' in tarde['vp_falta']
+    assert eo.costo_comparable({'costo': {'costo_anual': 7.0}}) == 7.0, 'sin valor presente, el costo anual'

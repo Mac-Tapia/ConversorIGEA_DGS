@@ -48,15 +48,15 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 019 Arnés de DIgSILENT: acceso exclusivo, conexión única y obras enchufables | cumplida |  |
   | 020 SED fijas sobrecargadas: aviso y transformadores nuevos desde la web | cumplida | — |
   | 021 Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | cumplida | — |
-  | 022 Red unida por zonal y SET | implementada | falta T23 (DIgSILENT: Chincha e Ica por SET) |
+  | 022 Red unida por zonal y SET | implementada | falta T23 (DIgSILENT: Chincha e Ica por SET) y T28 (DIgSILENT: Pisco actualizado por diferencias y recalibrado solo en lo que cambia) |
   | 023 VNR-GIS desde la copia de SQL Server de cualquier concesionaria | cumplida |  |
   | 024 PINN como oráculo y gemelo digital de la red calibrada | cumplida |  |
   | 025 Calibración por año de medición | cumplida | T27 cerrada (22-11, en DIgSILENT) y T30; todas sus tareas cerradas |
   | 026 Asistente de órdenes en lenguaje natural que conoce, vigila y mejora el conversor | cumplida | T16 cerrada (21-11, e2e F04 ampliada de MEJ19b); todas sus tareas cerradas |
   | 027 Cierre del agente en producción: datos, entrenamiento robusto, verificación y operación | aprobada | T11 (T26 cerrada el 22-11 sin Codex, por orden del usuario) |
-  | 028 Escaneo del alimentador antes de recalibrar | cumplida | — |
+  | 028 Escaneo del alimentador antes de recalibrar | aprobada | falta T24 (los equipos del operador puestos en operación) |
   | 029 Crecimiento de la demanda por alimentador desde la medición de cabecera | cumplida |  |
-  | 030 Los años del PIDE en casos y escenarios de DIgSILENT | cumplida |  |
+  | 030 Los años del PIDE en casos y escenarios de DIgSILENT | aprobada | falta T4 (todos los casos por año del corto plazo) |
   | 031 Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | cumplida | T5 y T11 cerradas (23-11, corrida en la GPU); todas sus tareas cerradas |
   | 032 «Caso base» con los datos originales; fichas y potencias en «Sin proyecto» | cumplida |  |
   | 033 Trazabilidad y estado de las specs | cumplida |  |
@@ -64,9 +64,9 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 035 Fijas de la tabla en el instante de la máxima, Q de cabecera con bancos y unidades de DIgSILENT | cumplida | — |
   | 036 Auditoría de raíz y correcciones del arranque | cumplida |  |
   | 037 Caso «Cargas nuevas» en los estudios de la web | cumplida |  |
-  | 038 Pertenencia de las SED y notas en la web | cumplida | — |
+  | 038 Pertenencia de las SED y notas en la web | implementada | falta T5 (DIgSILENT: las fijas fuera de su alimentador, en la calibración de Pisco) |
   | 039 Fijas del máximo del mes o coincidentes con la cabecera | aprobada | falta T22 y T20 (DIgSILENT: Ica con sus fijas a escala 1) |
-  | 040 Cargas del bloque sin duplicados, y ampliaciones de clientes existentes | cumplida |  |
+  | 040 Cargas del bloque sin duplicados, y ampliaciones de clientes existentes | implementada | falta T7 (DIgSILENT: Pisco por sistema sin cargas duplicadas) |
   | 041 Reparto probabilístico de las SED escaladas | cumplida |  |
   | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | implementada | falta T82 y T87 (DIgSILENT, LL202) |
   | 043 Consolidación y gobierno de modelos | aprobada | falta T9 |
@@ -140,7 +140,8 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 111 Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo | cumplida |  |
   | 112 Datasets de referencia anonimizados y benchmarks reproducibles | aprobada | falta T16 (corrida con los paquetes públicos); T18 y T19 cerradas (21-11, MEJ32) |
   | 113 Entrenamiento remoto en Colab con evaluación local | aprobada | falta T6, T7 (Colab) y T8 |
-  | 114 Agente MASAC que aprende a operar el conversor | aprobada | T1, T3 y T4 cerradas (27-11, en CPU y en la web, en sombra); falta T2, T5 a T8, T12, T14 a T21 (escalera en Pisco, BenchMARL y AC-MASAC, control en sombra; desde el 02-12, aprender de cada corrida y cooperar con el LLM, el PINN y el pronóstico); T13 cerrada (01-12, red real) |
+  | 114 Agente MASAC que aprende a operar el conversor | aprobada | T1, T3 y T4 cerradas (27-11, en CPU y en la web, en sombra); falta T2, T5 a T8, T12, T14 a T21 (escalera en Pisco, BenchMARL y AC-MASAC, control en sombra; desde el 02-12, aprender de cada corrida y cooperar con el LLM, el PINN y el pronóstico; T16 a T19 con su código y sus pruebas desde el 03-12, falta DIgSILENT y Colab); T13 cerrada (01-12, red real); T22 cerrada (03-12, contrato de versiones) |
+  | 115 Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | aprobada | falta T1, T2 y T4 a T7 |
 
   Las convenciones de cada empresa (CRS de origen, patrón de SED de medición, escala,
   carpeta de DIgSILENT) van en `config/perfil_empresa.json`, local y fuera de git, que

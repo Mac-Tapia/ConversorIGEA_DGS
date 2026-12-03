@@ -118,3 +118,13 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       un intento anterior. (RF-42)
       Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k rf42` en verde con su rojo por aserción en la base.
       Cerrada el 2026-12-01: rojo por aserción («conservan su última calibración») y verde.
+- [x] T27. Un solo botón de recalibrar por la vía de 028:RF-21: «Escanear y recalibrar», en «2.5 · Recalibrar «Sin
+      proyecto»», tras 2.4 y con los criterios de la tabla cruzada; se unen en él el de 2.3 y el de encima de 2.1, que
+      lanzaban la misma recalibración y se veían a la vez. (RF-17, aclaración del 2026-12-03)
+      Hecho cuando: `npm test` del frontend con `test/botonesSinRepetir.test.mjs` en verde y su rojo por aserción sobre
+      la base, y `pytest -q tests/test_fijas_a_su_maxima.py` en verde.
+      Cerrada el 2026-12-03: rojo por aserción sobre 8f7785fe («dos botones lanzaban la misma recalibración») y verde.
+- [x] T28. El balance de cada medidor de cabecera antes de calibrar, y su corrección registrada sola; los bancos de una calibración con la medida errónea se retiran antes de calibrar; la máxima con horas enteras del mes; la fija sin registro del instante con su máxima del mes. (RF-43 a RF-46) Evidencia: Nasca el 2026-12-03 sobre su proyecto, 11 válidos de 11 (B-LL1T1 ×0,1 por balance, 45 bancos de LL101 retirados, LL204 recalibrado).
+      Hecho cuando: `pytest -q tests/test_demanda_medida.py -k rf43` en verde y, por la web, Nasca con L-LL121 corregido
+      en la máxima y LL101 recalibrado sin pérdidas imposibles.
+      Avance el 2026-12-03: las dos pruebas pasan (el balance con las SED, la barra primero, sin corregir dos veces).

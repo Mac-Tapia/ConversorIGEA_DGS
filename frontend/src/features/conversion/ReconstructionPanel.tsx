@@ -86,7 +86,7 @@ export function ReconstructionPanel() {
           </p>
         </div>
         <div className="row">
-          <button className="btn btn-sm" disabled={disabled} onClick={diagnose}>Diagnosticar</button>
+          <button className="btn btn-sm" disabled={disabled} onClick={diagnose}>Diagnosticar la reconstrucción</button>
           <button className="btn btn-sm btn-primary" disabled={disabled} onClick={reconstructAndConvert}>
             Reconstruir y convertir
           </button>

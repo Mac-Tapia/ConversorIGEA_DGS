@@ -940,7 +940,7 @@ ese registro no toma otro: el plan no se prepara y dice el periodo de los client
 
 Un cliente fijo se sube a su máxima del mes, uno por uno, con la casilla «A su máxima» de la tabla
 cruzada (2.3), que enseña en cada fila su valor coincidente, el de su máxima y la diferencia; la
-selección se guarda en el espacio y la usan el ajuste, «Recalibrar con estos criterios» y
+selección se guarda en el espacio y la usan el ajuste, «Escanear y recalibrar» (2.5) y
 `sistema_web.py`. Con `--a-su-maxima COD …` se dan otros; vacía, ninguno (spec 039, RF-9 a RF-22).
 
 Con `--deshacer`, `cargas_pf.py` borra lo que creó una aplicación anterior según su
@@ -1229,6 +1229,8 @@ se ejecutan con el intérprete de PowerFactory (Python 3.12 con `powerfactory.py
 | `lanzar_pronostico_pide_gpu.py` | El pronóstico del PIDE en la GPU en un paso, con las redes compitiendo y 5 y 30 años por defecto; delega en `proyeccion_anual.py` (spec 031, RF-17). |
 | `entrenar_alimentadores_gpu.py` | Una red de pronóstico por alimentador, uno tras otro en la GPU; retoma los ya entrenados y no promociona modelos (spec 089, RF-89). |
 | `pide_pf.py` | Cada año del horizonte del PIDE en DIgSILENT con la demanda escalada y el diagnóstico de la norma; no deja nada en el proyecto (spec 024, T13). La web lo lanza desde `POST /api/workspaces/{id}/pide`, que además propone, prioriza y aplica solas las obras que se construyen sin diseño. | PF |
+| `actualizar_red_pf.py` | Actualiza por diferencias la red base de un proyecto ya importado con el DGS de una conversión más nueva de la misma fuente, sin reconvertir ni perder los cambios del operador; la web lo lanza con `POST /api/workspaces/{id}/powerfactory/actualizar-red` y `sistema_web.py` sin `--reconvertir`, que después recalibra solo los alimentadores que cambian (spec 022). | PF |
+| `catalogo_pf.py` | Genera el catálogo de las clases de DIgSILENT del conversor (`src/convertersmartgrid/recursos/pf_catalogo.json`) desde los extractos de su documentación; `--leer-digsilent` añade la descripción y la unidad de cada atributo que da DIgSILENT (spec 115). | PF opcional |
 | `trasladar_operador_pf.py` | Lleva a «Sin proyecto» de un proyecto reconvertido los bancos y los tramos (tipo y cables en paralelo) que el operador cambió en el proyecto anterior de la misma red, en los mismos nodos; la web lo lanza con `POST /api/workspaces/{id}/powerfactory/trasladar-operador` y `sistema_web.py --trasladar-operador <escaneo.json>` antes de calibrar (spec 028). | PF |
 | `escanear_alimentador_pf.py` | Escanea en DIgSILENT, sin cambiar nada, los generadores (centrales), bancos, variaciones y cargas cambiadas a mano de cada alimentador antes de recalibrar; la web lo lanza con «Escanear en DIgSILENT» (`POST /api/workspaces/{id}/powerfactory/escanear`, spec 028). | PF |
 | `ubicacion_cargas_pf.py` | Lee en «Con proyecto», sin cambiar nada, dónde está conectada hoy cada carga nueva: el nodo de media, la línea de enlace y su GPS, también de las variaciones `Carga_…` que la web no tiene (`--plan`, `--output-json`). La web lo lanza con «Actualizar desde DIgSILENT» (`POST /api/workspaces/{id}/mapa-cargas/digsilent`) y compara con lo guardado (spec 017, RF-124). | PF |

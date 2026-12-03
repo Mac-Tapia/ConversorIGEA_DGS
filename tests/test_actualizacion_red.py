@@ -1,0 +1,540 @@
+"""Spec 022, RF-98 a RF-101: la red de un proyecto se actualiza por diferencias con un archivo más nuevo, sin reconvertir.
+
+Pisco (2026-12-03): el archivo del 23-10 traía PO101 y 7 SED, 18 tramos y 5 seccionadores más; las barras que numera el
+conversor cambiaban de número aunque fueran las mismas (1 195 de 1 301 en el mismo sitio)."""
+from __future__ import annotations
+
+import random
+
+from convertersmartgrid.aplicacion import actualizacion_red as ar
+
+
+def _dgs(barras, tramos=(), sed=(), alimentadores=(), tipos=()):
+    """Un DGS leído mínimo: barras (nombre, lat, lon, kV), tramos (nombre, largo, ternas, FID del tipo)…"""
+    return {
+        'ElmTerm': {'rows_dict': [{'loc_name': n, 'GPSlat': str(la), 'GPSlon': str(lo), 'uknom': str(kv)}
+                                  for n, la, lo, kv in barras]},
+        'ElmLne': {'rows_dict': [{'loc_name': n, 'dline': str(km), 'nlnum': str(t), 'typ_id': ti}
+                                 for n, km, t, ti in tramos]},
+        'TypLne': {'rows_dict': [{'FID': fid, 'loc_name': nombre} for fid, nombre in tipos]},
+        'ElmTr2': {'rows_dict': [{'loc_name': f'TR_{s}', 'ntnum': '1'} for s in sed]},
+        'ElmLod': {'rows_dict': [{'loc_name': s, 'plini': '0.1', 'qlini': '0.02'} for s in sed]},
+        'ElmFeeder': {'rows_dict': [{'loc_name': a} for a in alimentadores]},
+    }
+
+
+def test_022_rf98_las_barras_renumeradas_son_las_mismas_por_su_gps():
+    """022:RF-98 — una barra que el conversor numeró de otra manera es la misma si está en el mismo sitio y a la misma
+    tensión; otra tensión o a más de 5 m es otra barra."""
+    assert hasattr(ar, 'emparejar_barras'), 'falta 022:RF-98'
+    rng = random.Random(9801)
+    viejas = [(str(1000 + i), -13.7 + rng.uniform(-0.05, 0.05), -76.2 + rng.uniform(-0.05, 0.05), 10.0)
+              for i in range(rng.randint(30, 60))]
+    desplazadas = [(str(5000 + i), la + 1e-6, lo, kv) for i, (_n, la, lo, kv) in enumerate(viejas)]
+    otra_tension = ('9999', viejas[0][1], viejas[0][2], 22.9)
+    lejos = ('9998', viejas[1][1] + 0.01, viejas[1][2], 10.0)
+    d = ar.diferencias(_dgs(viejas), _dgs(desplazadas + [otra_tension, lejos]))
+    assert d.barras_por_gps == len(viejas)
+    assert all(d.barras[str(5000 + i)] == viejas[i][0] for i in range(len(viejas)))
+    assert d.nuevos['ElmTerm'] == ['9998', '9999'] and d.quitados['ElmTerm'] == []
+    # Pisco, 2026-12-03: el TXT del 23-10 reusó números para otros nodos (el 19952 nuevo es el 20592 viejo, y el 19952
+    # viejo es otro) y dos nodos a 1,5 m se cruzaban: el mismo nombre en otro sitio no es la misma barra, y a 0 m gana.
+    viejo = _dgs([('19952', -13.7174268, -76.2025329, 10.0), ('20002', -13.7173944, -76.2032191, 10.0),
+                  ('19927', -13.7173811, -76.2032177, 10.0)])
+    nuevo = _dgs([('20592', -13.7174268, -76.2025329, 10.0), ('19952', -13.7180000, -76.2040000, 10.0),
+                  ('20564', -13.7173811, -76.2032177, 10.0), ('20642', -13.7173944, -76.2032191, 10.0)])
+    d = ar.diferencias(viejo, nuevo)
+    assert d.barras == {'20592': '19952', '20564': '19927', '20642': '20002'}
+    assert d.nuevos['ElmTerm'] == ['19952']
+
+
+def test_022_rf99_lo_nuevo_lo_cambiado_y_lo_quitado_por_su_nombre():
+    """022:RF-99 — alimentadores, SED y tramos nuevos; tramos con otro largo, otros cables en paralelo u otro tipo; lo
+    quitado solo se dice."""
+    assert hasattr(ar, 'diferencias'), 'falta 022:RF-99'
+    barras = [('A', -13.7, -76.2, 10.0), ('B', -13.71, -76.2, 10.0)]
+    viejo = _dgs(barras, tramos=[('SEC_1', 1.0, 1, 't1'), ('SEC_2', 0.5, 1, 't1'), ('SEC_3', 0.2, 1, 't1')],
+                 sed=['SE1'], alimentadores=['PA217', 'SC215'], tipos=[('t1', 'AA050')])
+    nuevo = _dgs(barras, tramos=[('SEC_1', 1.0, 1, 'x'), ('SEC_2', 0.4, 1, 'x'), ('SEC_9', 0.3, 1, 'y')],
+                 sed=['SE1', 'SE9'], alimentadores=['PA217', 'PO101'], tipos=[('x', 'AA050'), ('y', 'AA120')])
+    d = ar.diferencias(viejo, nuevo)
+    assert d.nuevos['ElmFeeder'] == ['PO101'] and d.quitados['ElmFeeder'] == ['SC215']
+    assert d.nuevos['ElmTr2'] == ['TR_SE9'] and d.nuevos['ElmLod'] == ['SE9']
+    assert d.nuevos['ElmLne'] == ['SEC_9'] and d.quitados['ElmLne'] == ['SEC_3']
+    assert d.cambiados['ElmLne'] == {'SEC_2': {'dline': ('0.5', '0.4')}}, 'el mismo tipo con otro FID no es cambio'
+    assert not d.vacio() and 'alimentadores: 1 nuevos' in d.resumen()
+    assert ar.diferencias(viejo, viejo).vacio()
+
+
+def test_022_rf102_fases_y_extremos_de_lo_que_ya_existe():
+    """022:RF-102 — Pisco, 2026-12-03: en el archivo del 23-10 la SED SE30302 pasó de monofásica a trifásica (su barra y
+    sus cubículos con otras fases) y el tramo SEC_1091_1062826 acaba en un nodo nuevo (se partió para la red nueva); el
+    parche solo cambiaba el tipo y DIgSILENT rechazaba el flujo («the no. of phases (3)… must be less than or equal to
+    the no. of phases (1) of the terminal»). Lo que existe toma del archivo nuevo las fases de sus barras y de sus
+    cubículos y el nodo de cada extremo; una barra renumerada en el mismo sitio no es un cambio de extremo."""
+    def red(barras, tramo_hasta, fases_b, fases_cub):
+        return {
+            'ElmTerm': {'rows_dict': [{'FID': f, 'loc_name': n, 'GPSlat': str(la), 'GPSlon': '-76.2', 'uknom': '10',
+                                       'phtech': fases_b.get(n, '0')} for f, n, la in barras]},
+            'ElmLne': {'rows_dict': [{'FID': 'L1', 'loc_name': 'SEC_1', 'dline': '1', 'nlnum': '1'}]},
+            'StaCubic': {'rows_dict': [
+                {'FID': 'C1', 'fold_id': barras[0][0], 'obj_id': 'L1', 'obj_bus': '0', 'it2p1': '0', 'it2p2': '1',
+                 'it2p3': '2'},
+                {'FID': 'C2', 'fold_id': tramo_hasta, 'obj_id': 'L1', 'obj_bus': '1', 'it2p1': fases_cub[0],
+                 'it2p2': fases_cub[1], 'it2p3': fases_cub[2]}]},
+        }
+    viejo = red([('t1', 'A', -13.70), ('t2', 'B', -13.71)], 't2', {'B': '6'}, ('0', '0', '0'))
+    # El archivo nuevo renumera A (A2, mismo sitio) y lleva el tramo a un nodo nuevo N trifásico.
+    nuevo = red([('u1', 'A2', -13.70), ('u2', 'B', -13.71), ('u3', 'N', -13.705)], 'u3', {}, ('0', '1', '2'))
+    d = ar.diferencias(viejo, nuevo)
+    assert d.cambiados['ElmTerm'] == {'B': {'phtech': ('6', '0')}}
+    cambio = d.cambiados['ElmLne']['SEC_1']
+    assert cambio['barra1'] == ('B', 'N') and 'barra0' not in cambio, 'A2 es A renumerada: no es otro extremo'
+    assert cambio['fases1'] == ('0,0,0', '0,1,2')
+    assert ar.diferencias(viejo, viejo).vacio()
+
+
+def _red(nlnum_l1: str, q_d1: str, con_f3: bool = False) -> dict:
+    """Dos alimentadores desde la barra S de la SET, unidos por un seccionador abierto W; F3 opcional y nuevo."""
+    barras = ['S', 'A', 'B', 'BT1', 'X', 'Y'] + (['Z'] if con_f3 else [])
+    elementos = {'ElmCoup': [('C1', '1'), ('C2', '1'), ('W', '0')] + ([('C3', '1')] if con_f3 else []),
+                 'ElmLne': [('L1', None), ('L2', None)], 'ElmTr2': [('T1', None)], 'ElmLod': [('D1', None)]}
+    conexiones = {'C1': ('S', 'A'), 'L1': ('A', 'B'), 'T1': ('B', 'BT1'), 'D1': ('BT1',), 'C2': ('S', 'X'),
+                  'L2': ('X', 'Y'), 'W': ('Y', 'B'), 'C3': ('S', 'Z')}
+    dgs = {'ElmTerm': {'rows_dict': [{'FID': f'b{n}', 'loc_name': n, 'GPSlat': str(-13.7 - i / 1000), 'GPSlon': '-76.2',
+                                      'uknom': '10'} for i, n in enumerate(barras)]}}
+    for clase, filas in elementos.items():
+        dgs[clase] = {'rows_dict': []}
+        for nombre, on_off in filas:
+            fila = {'FID': f'e{nombre}', 'loc_name': nombre}
+            if on_off is not None:
+                fila['on_off'] = on_off
+            if clase == 'ElmLne':
+                fila.update(dline='1', nlnum=nlnum_l1 if nombre == 'L1' else '1')
+            if clase == 'ElmLod':
+                fila.update(plini='0.1', qlini=q_d1)
+            dgs[clase]['rows_dict'].append(fila)
+    cubiculos = [{'FID': f'c{e}{k}', 'fold_id': f'b{b}', 'obj_id': f'e{e}', 'obj_bus': str(k)}
+                 for e, bs in conexiones.items() if f'e{e}' in {r['FID'] for c in elementos for r in dgs[c]['rows_dict']}
+                 for k, b in enumerate(bs)]
+    dgs['StaCubic'] = {'rows_dict': cubiculos}
+    dgs['ElmFeeder'] = {'rows_dict': [{'loc_name': f, 'obj_id': f'c{c}0'} for f, c in
+                                      (('F1', 'C1'), ('F2', 'C2')) + ((('F3', 'C3'),) if con_f3 else ())]}
+    return dgs
+
+
+def test_022_rf104_solo_los_alimentadores_que_cambian_se_rehacen():
+    """022:RF-104 — usuario, 2026-12-03: «si no había ninguna modificación al hacer la comparación de algún alimentador
+    del sistema, ya no se toca, se mantiene y continúa con el flujo que le falta». Cada elemento es del alimentador que
+    llega a él desde su cabecera, sin volver a la barra de la SET ni cruzar un seccionador abierto; la Q del archivo de
+    una carga sola no cambia la red (la calibración reparte la medida de cabecera, 041)."""
+    viejo = _red('1', '0.02')
+    duenos = ar.alimentadores_de(viejo)
+    assert duenos[('ElmLod', 'D1')] == {'F1'} and duenos[('ElmLne', 'L2')] == {'F2'}
+    assert duenos[('ElmCoup', 'W')] == {'F1', 'F2'}, 'el seccionador abierto separa a los dos'
+    assert ('ElmTerm', 'S') not in duenos, 'la barra de la SET no es de ningún alimentador'
+    # Solo la Q de la carga: ningún alimentador cambia.
+    r = ar.alimentadores_tocados(viejo, _red('1', '0.05'), ar.diferencias(viejo, _red('1', '0.05')))
+    assert r['tocados'] == {} and r['sin_cambios'] == ['F1', 'F2'] and r['solo_demanda_del_archivo'] == {'F1': 1}
+    # Dos cables en paralelo en L1 y un alimentador nuevo: F1 y F3 se rehacen; F2 se conserva.
+    nuevo = _red('2', '0.02', con_f3=True)
+    r = ar.alimentadores_tocados(viejo, nuevo, ar.diferencias(viejo, nuevo))
+    assert sorted(r['tocados']) == ['F1', 'F3'] and r['sin_cambios'] == ['F2']
+    assert 'cambiado ElmLne L1' in r['tocados']['F1']['ejemplos']
+    # Un alimentador que el archivo ya no trae no se recalibra: se dice aparte.
+    r = ar.alimentadores_tocados(nuevo, viejo, ar.diferencias(nuevo, viejo))
+    assert r['alimentadores_quitados'] == ['F3'] and 'F3' not in r['tocados'] and 'F3' not in r['sin_cambios']
+
+
+def _espacio(tmp_path, binding):
+    import threading
+    from types import SimpleNamespace
+
+    ws = SimpleNamespace(root=tmp_path / 'esp', lock=threading.Lock(), pf_project_bindings={binding.project: binding.as_dict()},
+                         pf_projects={}, vinculos_compartidos=None, pf_inventory={}, guardado=0)
+    ws.save = lambda: setattr(ws, 'guardado', ws.guardado + 1)
+    return ws
+
+
+def test_022_rf100_rf101_rf103_el_proyecto_existente_se_actualiza_y_pasa_a_la_fuente_nueva(tmp_path, monkeypatch):
+    """022:RF-100, 022:RF-101 y 022:RF-103 — usuario, 2026-12-03: «si el proyecto ya existe en DIgSILENT no se reconvierte»; las
+    diferencias van al guion de la red base, el vínculo pasa a la fuente nueva solo si el «Caso base» converge, y cargar
+    la fuente (otra ejecución sin DGS) no impide encontrar el archivo convertido."""
+    from types import SimpleNamespace
+
+    import convertersmartgrid.adaptadores.validate as validate
+    from convertersmartgrid.adaptadores.powerfactory_binding import PowerFactoryProjectBinding
+    from convertersmartgrid.presentacion.web import services
+
+    anterior = PowerFactoryProjectBinding(project='P_SISTEMA_X', folder='carpeta', source_run_id='viejo', source_mode='txt',
+                                          source_fingerprint='h1', feeders=('F1', 'F2'), dgs_sha256={'SISTEMA_X': 'a'},
+                                          native_inventory_sha256='n', native_reread={})
+    ws = _espacio(tmp_path, anterior)
+    rutas = {}
+    for run, red in (('viejo', _red('1', '0.02')), ('nuevo', _red('2', '0.02', con_f3=True))):
+        dgs = tmp_path / 'runs' / run / 'salida' / 'SISTEMA_X.dgs'
+        dgs.parent.mkdir(parents=True)
+        dgs.write_text(run, encoding='utf-8')
+        rutas[str(dgs)] = red
+    monkeypatch.setattr(validate, 'parse_dgs', lambda p: rutas[str(p)])
+    monkeypatch.setattr(services, '_ejecucion_del_vinculo', lambda _ws, _raw: tmp_path / 'runs' / 'viejo')
+    monkeypatch.setattr(services, 'carpeta_de', lambda _ws, _p=None: 'carpeta')
+    nueva = SimpleNamespace(run_id='nuevo', mode='txt', fingerprint='h2', root=tmp_path / 'runs' / 'nuevo')
+    ws.active_run = lambda: nueva
+    planes, flujo = [], {'converged': False}
+    monkeypatch.setattr(services, '_guion_pf', lambda _ws, _ctx, guion, plan, **_k: (
+        planes.append((guion, plan)) or 0, {'flujo_caso_base': dict(flujo), 'avisos': []}, None))
+    ctx = SimpleNamespace(log=lambda *_a: None)
+
+    # Sin converger, el vínculo sigue con la fuente anterior (RF-103).
+    try:
+        services.actualizar_red(ws, ctx, 'P_SISTEMA_X')
+        raise AssertionError('debía decir que el «Caso base» no converge')
+    except services.UserError as exc:
+        assert 'no converge' in str(exc)
+    assert ws.pf_project_bindings['P_SISTEMA_X']['source_run_id'] == 'viejo'
+    guion, plan = planes[-1]
+    assert guion == 'actualizar_red_pf.py' and plan['dgs'].endswith('SISTEMA_X.dgs')       # RF-100: a la red base
+    assert 'F3' in plan['diferencias']['nuevos']['ElmFeeder']
+    # Convergido: pasa a la fuente nueva con el alimentador nuevo; lo quitado no se borra (RF-101).
+    flujo['converged'] = True
+    r = services.actualizar_red(ws, ctx, 'P_SISTEMA_X')
+    vinculo = ws.pf_project_bindings['P_SISTEMA_X']
+    assert (vinculo['source_run_id'], vinculo['source_fingerprint']) == ('nuevo', 'h2')
+    assert 'F3' in vinculo['feeders'] and sorted(r['tocados']) == ['F1', 'F3'] and r['sin_cambios'] == ['F2']
+    assert ws.pf_projects['SISTEMA_X'] == 'P_SISTEMA_X'
+    # La misma fuente: no hay nada que hacer.
+    assert services.actualizar_red(ws, ctx, 'P_SISTEMA_X').get('al_dia')
+
+
+def test_022_rf105_cada_alimentador_dice_que_trae_el_archivo_y_que_ya_estaba(tmp_path, monkeypatch):
+    """022:RF-105 — usuario, 2026-12-03: «se escaneó todo el sistema y no había nuevas SED y nuevos tramos, verdad, según
+    los nuevos TXT»; el escaneo decía «0 tramos nuevos» (lo del operador) y el archivo del 23-10 traía 7 SED y 18 tramos
+    que ya estaban en DIgSILENT. Cada alimentador dice lo nuevo, lo cambiado y lo quitado del archivo, y la actualización
+    distingue lo que copia de lo que ya estaba, sin un guion aparte: «debe ser parte del flujo del conversor»."""
+    from types import SimpleNamespace
+
+    import convertersmartgrid.adaptadores.validate as validate
+    from convertersmartgrid.adaptadores.powerfactory_binding import PowerFactoryProjectBinding
+    from convertersmartgrid.presentacion.web import services
+
+    viejo, nuevo = _red('1', '0.02'), _red('2', '0.02', con_f3=True)
+    r = ar.alimentadores_tocados(viejo, nuevo, ar.diferencias(viejo, nuevo))
+    assert r['tocados']['F1']['conteo'] == {'cambiado': {'ElmLne': 1}}
+    assert r['tocados']['F3']['conteo']['nuevo'] == {'ElmFeeder': 1, 'ElmCoup': 1, 'ElmTerm': 1}
+    assert ar.frase_conteo(r['tocados']['F1']['conteo']) == 'cambian 1 tramo'
+    assert ar.frase_conteo({'nuevo': {'ElmTr2': 5, 'ElmLne': 11, 'ElmCoup': 1}, 'quitado': {'ElmLne': 4}}) == (
+        '5 SED nuevas, 11 tramos nuevos, 1 seccionador nuevo; se quitan 4 tramos')
+    assert ar.frase_conteo({}) == 'sin cambios de red'
+    # El alimentador que el archivo ya no trae cuenta lo que se quitó, aparte de los que se recalibran.
+    r = ar.alimentadores_tocados(nuevo, viejo, ar.diferencias(nuevo, viejo))
+    assert 'F3' in r['quitados_del_archivo'] and 'F3' not in r['tocados']
+
+    anterior = PowerFactoryProjectBinding(project='P_SISTEMA_X', folder='carpeta', source_run_id='viejo', source_mode='txt',
+                                          source_fingerprint='h1', feeders=('F1', 'F2'), dgs_sha256={'SISTEMA_X': 'a'},
+                                          native_inventory_sha256='n', native_reread={})
+    ws = _espacio(tmp_path, anterior)
+    rutas = {}
+    for run, red in (('viejo', viejo), ('nuevo', nuevo)):
+        dgs = tmp_path / 'runs' / run / 'salida' / 'SISTEMA_X.dgs'
+        dgs.parent.mkdir(parents=True)
+        dgs.write_text(run, encoding='utf-8')
+        rutas[str(dgs)] = red
+    monkeypatch.setattr(validate, 'parse_dgs', lambda p: rutas[str(p)])
+    monkeypatch.setattr(services, '_ejecucion_del_vinculo', lambda _ws, _raw: tmp_path / 'runs' / 'viejo')
+    monkeypatch.setattr(services, 'carpeta_de', lambda _ws, _p=None: 'carpeta')
+    ws.active_run = lambda: SimpleNamespace(run_id='nuevo', mode='txt', fingerprint='h2', root=tmp_path / 'runs' / 'nuevo')
+    informe = {'flujo_caso_base': {'converged': True}, 'avisos': [], 'copiados': {'ElmCoup': ['C3']},
+               'ya_estaban': {'ElmFeeder': ['F3'], 'ElmTerm': ['Z']}}
+    monkeypatch.setattr(services, '_guion_pf', lambda *_a, **_k: (0, informe, None))
+    lineas: list[str] = []
+    res = services.actualizar_red(ws, SimpleNamespace(log=lineas.append), 'P_SISTEMA_X')
+    assert res['copiados'] == {'ElmCoup': 1} and res['ya_estaban'] == {'ElmFeeder': 1, 'ElmTerm': 1}
+    texto = '\n'.join(lineas)
+    assert 'F1: cambian 1 tramo' in texto
+    assert 'se copia 1 seccionador nuevo; ya estaba 1 barra nueva, 1 alimentador nuevo, que no se duplica' in texto
+    # 022:RF-107: al retomar, la red ya está al día pero lo que cambió sigue pendiente de recalibrar.
+    lineas.clear()
+    otra = services.actualizar_red(ws, SimpleNamespace(log=lineas.append), 'P_SISTEMA_X')
+    assert otra['al_dia'] and sorted(otra['tocados']) == ['F1', 'F3'] and otra['pendientes_de_la_ultima']
+
+
+def test_022_rf108_el_trazado_y_el_punto_se_toman_del_archivo():
+    """022:RF-108 — Pisco (2026-12-03): 8 tramos SEC_1091_* con otro extremo conservaban el trazado viejo y el «Caso
+    base» no verificaba. Lo que está en los dos toma el GPS del archivo; lo del operador, que el archivo no trae, no."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    import actualizar_red_pf as guion
+
+    class Obj:
+        def __init__(self, nombre, **kw):
+            self.loc_name = nombre
+            self.__dict__.update(kw)
+
+        def SetAttribute(self, k, v):
+            setattr(self, k, v)
+
+    class Raiz:
+        def __init__(self, *objs):
+            self.objs = objs
+
+        def GetContents(self, patron, _r=0):
+            clase = patron.split('.')[-1]
+            return [o for o in self.objs if o.clase == clase]
+
+    tmp = Raiz(Obj('L1', clase='ElmLne', GPScoords=[[-13.1, -76.1], [-13.2, -76.2]]),
+               Obj('N2', clase='ElmTerm', GPSlat=-13.3, GPSlon=-76.3))
+    l1 = Obj('L1', clase='ElmLne', GPScoords=[[-13.1, -76.1]])
+    a_mano = Obj('L9', clase='ElmLne', GPScoords=[[-13.5, -76.5]])
+    n1 = Obj('N1', clase='ElmTerm', GPSlat=-13.0, GPSlon=-76.0)
+    hecho = guion._sincronizar_gps(tmp, Raiz(l1, a_mano, n1), {'N2': 'N1'}, [])
+    assert hecho == {'ElmLne': ['L1'], 'ElmTerm': ['N1']}
+    assert l1.GPScoords == [[-13.1, -76.1], [-13.2, -76.2]] and (n1.GPSlat, n1.GPSlon) == (-13.3, -76.3)
+    assert a_mano.GPScoords == [[-13.5, -76.5]], 'lo del operador no se toca'
+    assert guion._sincronizar_gps(tmp, Raiz(l1, n1), {'N2': 'N1'}, []) == {}, 'una segunda vez no cambia nada'
+
+
+def test_022_rf109_la_red_de_una_set_nueva_se_crea_activa_y_con_sus_elementos():
+    """022:RF-109 — Pisco (2026-12-03): los elementos de «Pisco SET 35 Pampa de Ocas» se habían copiado en la red con más
+    barras. Se crea la red, se activa en cada caso de estudio (``ElmNet.Activate`` solo actúa en el caso activo) y sus
+    raíces pasan a ella con ``Move``; las redes que ya tiene el proyecto no se tocan."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    import actualizar_red_pf as guion
+
+    activo = {'caso': None}
+
+    class Obj:
+        def __init__(self, nombre, clase, padre=None, hijos=()):
+            self.loc_name, self.clase, self.padre, self.hijos = nombre, clase, padre, list(hijos)
+            for h in self.hijos:
+                h.padre = self
+            self.activa_en: list[str] = []
+
+        def GetClassName(self):
+            return self.clase
+
+        def GetParent(self):
+            return self.padre
+
+        def GetFullName(self):
+            return f'{self.padre.GetFullName() if self.padre else ""}\\{self.loc_name}.{self.clase}'
+
+        def GetContents(self, patron='*', recursivo=0):
+            clase = patron.split('.')[-1] if '.' in patron else None
+            out = []
+            for h in self.hijos:
+                if clase is None or h.clase == clase:
+                    out.append(h)
+                if recursivo:
+                    out += h.GetContents(patron, 1)
+            return out
+
+        def CreateObject(self, clase, nombre):
+            nuevo = Obj(nombre, clase, self)
+            self.hijos.append(nuevo)
+            return nuevo
+
+        def Move(self, o):
+            o.padre.hijos.remove(o)
+            o.padre = self
+            self.hijos.append(o)
+            return 0
+
+        def Activate(self):
+            if self.clase == 'IntCase':
+                activo['caso'] = self
+            else:
+                self.activa_en.append(activo['caso'].loc_name)
+            return 0
+
+    casos = Obj('Casos', 'IntFolder', hijos=[Obj('Caso base', 'IntCase'), Obj('Sin proyecto', 'IntCase')])
+    app = type('App', (), {'GetActiveStudyCase': lambda self: casos.hijos[0],
+                           'GetProjectFolder': lambda self, n: casos})()
+    tmp = Obj('tmp', 'IntFolder', hijos=[Obj('SET 31', 'ElmNet', hijos=[Obj('L1', 'ElmLne')]),
+                                         Obj('SET 35', 'ElmNet', hijos=[Obj('SUB35', 'ElmSubstat'), Obj('L5', 'ElmLne'),
+                                                                        Obj('PO101', 'ElmFeeder')])])
+    sub35, l5, l1 = Obj('SUB35', 'ElmSubstat'), Obj('L5', 'ElmLne'), Obj('L1', 'ElmLne')
+    red_base = Obj('netdat', 'IntFolder', hijos=[Obj('SET 31', 'ElmNet', hijos=[l1, sub35, l5])])
+    hecho = guion._redes_a_su_sitio(app, tmp, red_base, [])
+    assert hecho == {'SET 35': ['ElmSubstat SUB35', 'ElmLne L5']}
+    nueva = next(r for r in red_base.hijos if r.loc_name == 'SET 35')
+    assert nueva.activa_en == ['Caso base', 'Sin proyecto'], 'activa en todos los casos de estudio'
+    assert sub35.padre is nueva and l5.padre is nueva and l1.padre.loc_name == 'SET 31'
+    assert guion._redes_a_su_sitio(app, tmp, red_base, []) == {}, 'una segunda vez no hace nada'
+
+
+def test_022_rf106_una_red_de_set_nueva_no_impide_verificar_el_sistema():
+    """022:RF-106 — Pisco (2026-12-03): el archivo nuevo trae la red «Pisco SET 35 Pampa de Ocas» y ya no «Pisco SET SC»;
+    la verificación decía «No está la red SISTEMA_PISCO en el proyecto» y ningún alimentador se calibraba."""
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    import powerfactory_acceptance as pa
+
+    class Red(SimpleNamespace):
+        def GetContents(self, *_a):
+            return []
+
+        def GetClassName(self):
+            return 'ElmNet'
+
+    redes = [Red(loc_name='SEIN'), Red(loc_name='SET 31'), Red(loc_name='SET SC')]
+    carpeta = SimpleNamespace(GetContents=lambda *_a: redes)
+    app = SimpleNamespace(GetProjectFolder=lambda _n: carpeta)
+    todas = pa._find_networks(app, ['SEIN', 'SET 31'])
+    assert [r.loc_name for r in todas.objetos] == ['SEIN', 'SET 31'] and todas.faltan == []
+    con_nueva = pa._find_networks(app, ['SEIN', 'SET 31', 'SET 35'])
+    assert con_nueva is not None and con_nueva.faltan == ['SET 35']
+    assert len(con_nueva.objetos) == 3, 'se verifica con todas las redes del proyecto'
+    assert pa._find_networks(app, ['OTRA']) is None
+
+def _guion():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    import actualizar_red_pf as guion
+    return guion
+
+
+class _Pf:
+    """Objeto de DIgSILENT mínimo: nombre, clase y carpeta."""
+
+    def __init__(self, nombre, clase, padre=None, **kw):
+        self.loc_name, self.clase, self.padre = nombre, clase, padre
+        self.__dict__.update(kw)
+
+    def GetClassName(self):
+        return self.clase
+
+    def GetParent(self):
+        return self.padre
+
+
+def test_115_rf3_un_nombre_repetido_en_dos_carpetas_se_empareja_por_su_carpeta_o_se_dice():
+    """115:RF-3 — el nombre solo es único dentro de su carpeta (DGS_Documentation p. 52): la barra «B_10kV» de dos
+    subestaciones no se toma por la primera que aparezca. Se empareja por su subestación; si no hay cómo, no se toca y
+    se dice, y tampoco se copia otra vez (cuenta como que ya está)."""
+    guion = _guion()
+    s1, s2 = _Pf('SE1', 'ElmSubstat'), _Pf('SE2', 'ElmSubstat')
+    b1, b2 = _Pf('B_10kV', 'ElmTerm', s1), _Pf('B_10kV', 'ElmTerm', s2)
+    unica = _Pf('N7', 'ElmTerm', _Pf('SET 31', 'ElmNet'))
+    raiz = type('R', (), {'GetContents': lambda self, p, r=0: [b1, b2, unica]})()
+    guion._AMBIGUOS.clear()
+    indice = guion._por_nombre(raiz, 'ElmTerm')
+    del_tmp = _Pf('B_10kV', 'ElmTerm', _Pf('SE2', 'ElmSubstat'))
+    assert indice.get('B_10kV', como=del_tmp) is b2, 'por su subestación'
+    assert indice.get('N7') is unica and not guion._AMBIGUOS
+    assert indice.get('B_10kV') is None and 'B_10kV' in indice, 'sin carpeta que la distinga: ni la primera ni copia'
+    assert indice.get('B_10kV', como=_Pf('B_10kV', 'ElmTerm', _Pf('SE9', 'ElmSubstat'))) is None
+    assert guion._AMBIGUOS == {'ElmTerm B_10kV (en 2 carpetas)'}
+
+
+def test_115_rf4_el_alimentador_nuevo_va_en_la_carpeta_de_alimentadores():
+    """115:RF-4 — el alimentador nuevo se crea en ``GetDataFolder('ElmFeeder', 1)`` (UserManual §14.6), no en la red;
+    solo si DIgSILENT no da la carpeta, en la red."""
+    guion = _guion()
+    carpeta, red = _Pf('Feeders', 'IntFolder'), _Pf('SET 31', 'ElmNet')
+    pedidos = []
+
+    class App:
+        def GetDataFolder(self, clase, crear=0):
+            pedidos.append((clase, crear))
+            return carpeta
+
+    assert guion._carpeta_de_alimentadores(App(), red) is carpeta and pedidos == [('ElmFeeder', 1)]
+    sin = type('A', (), {'GetDataFolder': lambda self, c, i=0: None})()
+    assert guion._carpeta_de_alimentadores(sin, red) is red
+
+
+def test_115_rf5_lo_que_tapa_una_etapa_se_dice_con_la_etapa_y_su_variacion():
+    """115:RF-5 — un atributo escrito en la red base que una etapa de «Con proyecto» también cambia no se ve en sus
+    casos (UserManual §4.5.6): se dice con la etapa y la variación (``GetTouchingStageObjects``)."""
+    guion = _guion()
+    variacion = _Pf('Con proyecto', 'IntScheme')
+    etapa = _Pf('Obras 2026', 'IntSstage', variacion)
+    en_etapa = _Pf('L1', 'ElmLne', etapa, dline=2.5)
+    tramo = _Pf('L1', 'ElmLne', _Pf('SET 31', 'ElmNet'), dline=2.0)
+    app = type('A', (), {'GetTouchingStageObjects': lambda self, o: [en_etapa] if o is tramo else []})()
+    avisos: list[str] = []
+    guion._avisar_etapas(app, tramo, ['dline'], avisos)
+    assert len(avisos) == 1 and 'Obras 2026' in avisos[0] and 'Con proyecto' in avisos[0] and '(dline)' in avisos[0]
+    guion._avisar_etapas(app, _Pf('L2', 'ElmLne'), ['dline'], avisos)
+    assert len(avisos) == 1, 'sin etapa que lo toque, nada que decir'
+    viejo = type('A', (), {})()
+    guion._avisar_etapas(viejo, tramo, ['dline'], avisos)
+    assert len(avisos) == 1, 'una versión sin la función no falla (103)'
+
+
+def test_115_rf3_un_nombre_repetido_en_el_dgs_no_se_compara_con_el_primero():
+    """115:RF-3 — dos tramos con el mismo nombre (en dos redes) no se emparejan con el primero que aparezca: se dicen
+    como repetidos y no cuentan como nuevos, cambiados ni quitados; los demás se comparan como siempre."""
+    barras = [('A', -13.7, -76.2, 10.0)]
+    viejo = _dgs(barras, tramos=[('SEC_1', 1.0, 1, 't'), ('SEC_1', 2.0, 1, 't'), ('SEC_2', 0.5, 1, 't')],
+                 tipos=[('t', 'AA050')])
+    nuevo = _dgs(barras, tramos=[('SEC_1', 3.0, 1, 't'), ('SEC_2', 0.4, 1, 't')], tipos=[('t', 'AA050')])
+    d = ar.diferencias(viejo, nuevo)
+    assert d.repetidos == {'ElmLne': ['SEC_1']} and d.a_dict()['repetidos'] == {'ElmLne': ['SEC_1']}
+    assert d.cambiados['ElmLne'] == {'SEC_2': {'dline': ('0.5', '0.4')}}
+    assert 'SEC_1' not in d.nuevos['ElmLne'] + d.quitados['ElmLne']
+
+
+def test_115_rf4_un_alimentador_que_quedo_en_una_red_pasa_a_su_carpeta():
+    """115:RF-4 — Pisco (2026-12-03): PO101 quedó dentro de la red «Pisco SET 33», ``GetObjs`` no le daba cargas y la
+    calibración decía «No hay demanda que escalar». La actualización lo lleva a la carpeta de alimentadores; los que ya
+    están en ella no se tocan."""
+    guion = _guion()
+    carpeta = _Pf('Feeders', 'IntFolder')
+    red = _Pf('Pisco SET 33', 'ElmNet')
+    po101, al108 = _Pf('PO101', 'ElmFeeder', red), _Pf('AL108', 'ElmFeeder', carpeta)
+    movidos = []
+
+    def mover(o):
+        movidos.append(o.loc_name)
+        o.padre = carpeta
+        return 0
+
+    carpeta.Move = mover
+    app = type('A', (), {'GetDataFolder': lambda self, c, i=0: carpeta})()
+    red_base = type('R', (), {'GetContents': lambda self, p, r=0: [po101, al108]})()
+    avisos: list[str] = []
+    assert guion._alimentadores_a_su_carpeta(app, red_base, avisos) == ['PO101']
+    assert po101.padre is carpeta and movidos == ['PO101'] and not avisos
+    assert guion._alimentadores_a_su_carpeta(app, red_base, avisos) == [], 'una segunda vez no hace nada'
+    from convertersmartgrid.presentacion.web import services
+    assert 'alimentadores_en_carpeta' in services.REPARACIONES_DE_LA_ACTUALIZACION
+
+
+def test_022_rf110_la_etiqueta_del_alimentador_es_la_del_archivo():
+    """022:RF-110 — Pisco (2026-12-03): las 88 cargas que pasaron a PO101 seguían con ``p:alimentador`` = AL108 y la
+    calibración daba a AL108 −1 089 kW de pérdidas. La etiqueta pasa a la del archivo; lo que el archivo no trae, lo que
+    ya está bien y las clases sin la extensión no se tocan."""
+    guion = _guion()
+
+    class Carga(_Pf):
+        def GetAttribute(self, k):
+            if not hasattr(self, 'etiqueta'):
+                raise AttributeError(k)
+            return self.etiqueta
+
+        def SetAttribute(self, k, v):
+            self.etiqueta = v
+
+    movida, suya, del_operador = Carga('SE30983', 'ElmLod', etiqueta=['AL108']), Carga('SE1', 'ElmLod', etiqueta=['AL108']), \
+        Carga('X9', 'ElmLod', etiqueta=['AL108'])
+    sin_extension = Carga('TIE', 'ElmCoup')
+    objetos = {'ElmLod': [movida, suya, del_operador], 'ElmCoup': [sin_extension]}
+    red_base = type('R', (), {'GetContents': lambda self, p, r=0: objetos.get(p.split('.')[-1], [])})()
+    duenos = {('ElmLod', 'SE30983'): {'PO101'}, ('ElmLod', 'SE1'): {'AL108'}, ('ElmCoup', 'TIE'): {'AL108'}}
+    avisos: list[str] = []
+    hecho = guion._etiquetas_de_alimentador(red_base, duenos, avisos)
+    assert hecho == {'PO101': ['ElmLod SE30983 (era AL108)']} and not avisos
+    assert movida.etiqueta == ['PO101'] and suya.etiqueta == ['AL108'] and del_operador.etiqueta == ['AL108']
+    assert guion._etiquetas_de_alimentador(red_base, duenos, avisos) == {}, 'una segunda vez no hace nada'

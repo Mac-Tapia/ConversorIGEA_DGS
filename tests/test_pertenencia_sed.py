@@ -21,6 +21,26 @@ def test_un_propietario_corrige_sin_agrupar_sufijos():
     assert 'A1' in buenos[0].nota_asignacion and 'B2' in buenos[0].nota_asignacion
 
 
+def test_038_rf9_la_sed_fija_se_busca_en_su_set_y_en_el_sistema_sin_bloquear():
+    """038:RF-9 — usuario, 2026-12-03: la SED de la fija se busca en su alimentador, en los de su SET y en el sistema;
+    si está en otro se calibra allí y se dice; si no está en ninguno, se avisa (actualizar o dar coordenadas)."""
+    sets = {'A1': 'SET 35', 'A2': 'SET 35', 'B1': 'SET 33'}.get
+    red = {'SE1': {'A1'}, 'SE2': {'A2'}, 'SE3': {'B1'}}
+    clientes = [dm.ClienteImportante(str(i), 2, sed=s, radial='A1') for i, s in enumerate(('SE1', 'SE2', 'SE3', 'SE9'))]
+    buenos, ambiguos = dm.reconciliar_radiales(clientes, red, sets)
+    assert not ambiguos and len(buenos) == 4, 'nada se bloquea'
+    por_sed = {c.sed: c for c in buenos}
+    assert por_sed['SE1'].ubicacion_sed == 'propio' and not por_sed['SE1'].nota_asignacion
+    assert por_sed['SE2'].ubicacion_sed == 'misma_set' and por_sed['SE2'].radial == 'A2'
+    assert 'de su SET SET 35' in por_sed['SE2'].nota_asignacion
+    assert por_sed['SE3'].ubicacion_sed == 'otra_set' and por_sed['SE3'].radial == 'B1'
+    assert por_sed['SE9'].ubicacion_sed == 'no_en_red' and por_sed['SE9'].radial == 'A1'
+    assert 'coordenadas' in por_sed['SE9'].nota_asignacion and 'actualice los alimentadores' in por_sed['SE9'].nota_asignacion
+    # Sin estructura de la empresa, también sale dónde está, sin la SET.
+    buenos, _ = dm.reconciliar_radiales(clientes[1:2], red)
+    assert buenos[0].ubicacion_sed == 'otra_set' and buenos[0].radial == 'A2'
+
+
 def test_ambigua_no_elige_el_primero():
     """038:RF-3 — una SED repetida entre redes se separa sin elegir por orden."""
     cliente = dm.ClienteImportante('123', 2, sed='SE10', radial='A1')
@@ -82,7 +102,7 @@ def _libro(path, rows):
 
 @pytest.mark.parametrize('con_maximas', [False, True])
 def test_filtra_despues_de_reconciliar_y_usa_instante_correcto(tmp_path, monkeypatch, con_maximas):
-    """038:RF-1, 038:RF-5 — tabla y planes que la consumen usan la red antes del filtro."""
+    """038:RF-1, 038:RF-9 — tabla y planes que la consumen usan la red antes del filtro."""
     suministros = _libro(tmp_path / 's.xlsx', [
         ['Suministro Act', 'SED', 'Radial'], ['123', 'SE10', 'A1'],
     ])

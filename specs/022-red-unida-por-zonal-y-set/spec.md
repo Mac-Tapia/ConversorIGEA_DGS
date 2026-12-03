@@ -1,6 +1,6 @@
 # Spec 022 — Red unida por zonal y SET
 
-Estado: implementada (2026-12-01: RF-94 a RF-96 en código; falta T23 en DIgSILENT) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
+Estado: implementada (2026-12-03: RF-103 a RF-109 en código; falta T23 y T28 en DIgSILENT) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -405,6 +405,70 @@ Informe
   fuera de servicio; lo dirá con sus nombres. Sin tabla, o si la tabla no asocia a ninguno del sistema, entran todos.
   `tools/sistema_web.py` cargará la tabla antes de convertir. Ese día, 7 de Nasca, 3 de Chincha y 5 de Pisco sin medidor
   entraban en los flujos con la demanda del archivo.
+- RF-98: (usuario, 2026-12-03: «si existe nuevas SED, tramos se actualiza en todos los casos… sin necesidad de
+  reconvertir todo en bloque») EL SISTEMA reconocerá como la misma barra la del archivo nuevo que esté en el mismo
+  sitio (menos de 5 m) y a la misma tensión que una del proyecto, tenga o no el mismo nombre. El mismo nombre en otro
+  sitio es otra barra: el TXT de Pisco del 23-10 reusó números de nodo (su 19952 era el 20592 anterior). Entre varias
+  candidatas gana la más cercana, en todo el sistema a la vez.
+- RF-99: EL SISTEMA comparará el DGS con que se creó el proyecto con el del archivo nuevo, de la misma fuente, y dirá
+  los alimentadores, fuentes, SED, tramos, seccionadores y barras nuevos, cambiados y quitados, por su nombre.
+- RF-100: CUANDO el proyecto de DIgSILENT del sistema ya exista, EL SISTEMA no lo reconvertirá: llevará a su red base,
+  con el «Caso base» activo y sin variaciones grabando, solo lo nuevo, cada elemento unido en su nodo exacto (su barra
+  del proyecto o la copiada con su GPS), las SED y las SET nuevas con su subestación entera y los alimentadores nuevos
+  con su cabecera; las variaciones del operador y del conversor («Sin proyecto», con cargas, «Con proyecto») no se
+  tocan.
+- RF-101: EL SISTEMA no borrará lo quitado en el archivo nuevo (puede tener encima trabajo del operador): lo dirá.
+  Tras actualizar, dirá si el flujo del «Caso base» converge y borrará el proyecto temporal de la importación.
+- RF-102: (Pisco, 2026-12-03: SE30302 pasó de monofásica a trifásica y DIgSILENT rechazaba el flujo, «the no. of
+  phases (3)… must be less than or equal to the no. of phases (1) of the terminal»; SEC_1091_1062826 se partió y acaba
+  en un nodo nuevo) De lo que ya existe y cambió, EL SISTEMA llevará a la red base sus atributos, su tipo, las fases de
+  sus barras (`phtech`) y de sus cubículos (`it2p1`..`it2p3`) y el nodo de cada extremo; una barra renumerada en el
+  mismo sitio no es otro extremo.
+- RF-103: (usuario, 2026-12-03: «si el proyecto ya existe en DIgSILENT no se reconvierte… el conversor decide solo») CON
+  un proyecto ya importado y otra conversión de la misma fuente en el espacio, EL SISTEMA actualizará su red por
+  diferencias antes de calibrar (`POST /powerfactory/actualizar-red`, y `tools/sistema_web.py` sin `--reconvertir`),
+  tomará el DGS de la ejecución más reciente de esa fuente que tenga la red convertida, saltará lo que ya está en la red
+  base (una segunda actualización no duplica nada ni rehace un cubículo que ya está en su barra) y, solo si el flujo del
+  «Caso base» converge, pasará el vínculo a la fuente nueva con los alimentadores nuevos; si no, el vínculo sigue con la
+  anterior y se dice por qué.
+- RF-104: (usuario, 2026-12-03: «si no había ninguna modificación al hacer la comparación de algún alimentador del
+  sistema, ya no se toca, se mantiene y continúa con el flujo que le falta, o si está completo hasta con proyecto se
+  mantiene… debe evitar hacer doble trabajo») EL SISTEMA repartirá lo nuevo, lo cambiado y lo quitado entre los
+  alimentadores por la topología del DGS (desde su cubículo de cabecera, sin volver a la barra de la SET ni cruzar un
+  seccionador abierto) y recalibrará solo los que cambian; la P y la Q de una carga en el archivo no cuentan como cambio
+  de la red (la calibración reparte la medida de cabecera, 041) y un alimentador que el archivo ya no trae se conserva
+  sin recalibrar. Pisco (2026-12-03): cambian 8 de 22 (AL105, AL108, PA111, PA217, PI102, PO101 nuevo, SI112; SC215
+  quitado) y 380 cargas solo en su Q.
+- RF-105: (usuario, 2026-12-03: «se escaneó todo el sistema y no había nuevas SED y nuevos tramos, verdad, según los
+  nuevos TXT»; «esto que te dije debe ser parte del flujo del conversor, implementado, no solo en tu memoria») CUANDO
+  actualice un proyecto por diferencias, EL SISTEMA dirá, alimentador por alimentador, cuántas SED, tramos,
+  seccionadores y barras trae nuevos, cambia o quita el archivo, la lista de las SED nuevas y quitadas, y cuántos de
+  ellos ya estaban en DIgSILENT (no se duplican) frente a los que copia; el escaneo dirá que sus tramos nuevos y
+  cambiados son los del operador. Pisco: 7 SED y 18 tramos nuevos que ya estaban.
+- RF-106: (Pisco, 2026-12-03: el archivo nuevo trae la red «Pisco SET 35 Pampa de Ocas» y ya no «Pisco SET SC»; la
+  verificación decía «No está la red SISTEMA_PISCO en el proyecto» y la calibración no tenía ningún alimentador
+  verificado) SI el proyecto no tiene alguna de las redes del archivo pero sí otra de ellas, ENTONCES EL SISTEMA
+  verificará el «Caso base» con todas las redes del proyecto y dirá en un aviso las que faltan; nada se bloquea.
+- RF-107: (Pisco, 2026-12-03: la calibración se cortó tras actualizar y, al retomar, la red ya estaba al día y se habría
+  recalibrado todo el sistema) EL SISTEMA guardará los alimentadores que cambió la última actualización y, mientras el
+  vínculo siga en esa fuente, los devolverá como pendientes para recalibrar solo esos al retomar.
+- RF-108: (Pisco, 2026-12-03: 8 tramos SEC_1091_* con otro extremo y otro largo conservaban el trazado viejo; la
+  verificación del «Caso base» los daba «sin su trazado GPS» y no verificaba ningún alimentador) CUANDO actualice un
+  proyecto por diferencias, EL SISTEMA pondrá el trazado de cada tramo y el punto de cada barra que estén en el proyecto
+  y en el archivo como los da el archivo, sin tocar lo que el operador añadió y el archivo no trae; un proyecto
+  actualizado antes de este requisito lo recibe una vez al retomar.
+- RF-109: (usuario, 2026-12-03: «los elementos y tipos según el manual de DIgSILENT deben estar implementados en el
+  conversor para que haga las correcciones y actualizaciones en físico en DIgSILENT»; Pisco: los elementos de la SET
+  nueva «Pisco SET 35 Pampa de Ocas» se copiaron en la red con más barras) SI el archivo trae una red que el proyecto no
+  tiene, ENTONCES EL SISTEMA la creará en Network Data, la activará en cada caso de estudio (UserManual §4.5.5, §8.3,
+  §12.3; PythonReference p. 115) y moverá a ella sus subestaciones, barras y tramos con `Move` (PythonReference p. 76),
+  sin tocar las redes que el proyecto ya tiene; la verificación cuenta solo las redes activas en el caso.
+- RF-110: (Pisco, 2026-12-03: tras crear PO101, sus 88 cargas seguían con la extensión de datos `p:alimentador` = AL108;
+  la calibración, que une la topología y esa etiqueta, daba a AL108 112 cargas y −1 089 kW de pérdidas) CUANDO actualice
+  por diferencias, EL SISTEMA pondrá en la extensión de datos `p:alimentador` de cada elemento del archivo (UserManual
+  §19.3: atributo guardado del proyecto, con prefijo `p`) el alimentador que le da el archivo nuevo, si es uno solo y
+  distinto del que tiene, y lo dirá; lo que el archivo no trae (lo del operador) y los proyectos sin esa extensión no se
+  tocan. Se repara también en un proyecto ya al día, una vez.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

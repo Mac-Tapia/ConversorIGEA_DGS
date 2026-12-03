@@ -929,6 +929,10 @@ def nombres_en_red(app, alims: Alimentadores, caso) -> set[str]:
                     else list(app.GetCalcRelevantObjects(f'*.{clase}')))
             # Sin el sufijo de la etapa: la carga activa de CH_9 se llama «CH_9(2)» (014:RF-29).
             nombres.update(SUFIJO_PF.sub('', o.loc_name) for o in objs)
+    # 040:RF-13: también lo de todo el proyecto en la red del caso (otros alimentadores de la SET o del sistema, y lo
+    # que el operador conectó a mano con la sigla de la carga): por su nombre, no se crea otra.
+    for clase in ('ElmLod', 'ElmSubstat'):
+        nombres.update(SUFIJO_PF.sub('', o.loc_name) for o in app.GetCalcRelevantObjects(f'*.{clase}') or [])
     if previo is not None and app.GetActiveStudyCase() is not previo:
         previo.Activate()
     return nombres
@@ -983,6 +987,16 @@ def creadas_de_la_fila(fila: dict, candidatos: list[str], indice: dict) -> tuple
     convergía."""
     halladas = entradas_del_indice(indice, candidatos, nombre_pf(fila['sed']))
     criterio = 'ya existe'
+    if not halladas:
+        # 040:RF-13 (usuario, 2026-12-03: «antes de insertar se debe verificar si ya existe o no en DIgSILENT… nada debe
+        # duplicarse… para todos los alimentadores, ya sea solo, por SET o sistema eléctrico»): por su nombre, en
+        # cualquier alimentador del proyecto. Una carga creada en una corrida por SET o por sistema, o que pasó a otro
+        # alimentador de su SET, no se veía desde la corrida de su alimentador solo y se creaba otra. El mismo punto se
+        # sigue buscando solo en su alimentador: en otro es otra carga (040:RF-2).
+        otros = sorted({f for f, _n in indice} - set(candidatos))
+        halladas = entradas_del_indice(indice, otros, nombre_pf(fila['sed']))
+        if halladas:
+            criterio = f"ya existe en {', '.join(sorted({d['feeder'] for d in halladas}))}"
     if not halladas and fila.get('lat') is not None:
         punto = (float(fila['lat']), float(fila['lon']))
         halladas = [d for (f, _n), d in sorted(indice.items(), key=lambda x: x[0])
@@ -2798,7 +2812,11 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
         informe['sin_a_con'] = c011.sin_a_con_proyecto(app, casos)
         informe['avisos'] += informe['sin_a_con']['avisos']
     # 014:RF-23: una vez por trabajo, no por carga.
-    ya = {'indice': indice_de_cargas_nuevas(app, alims.elegidos, alims),
+    # 040:RF-13: las variaciones de carga nueva de todos los alimentadores del proyecto, no solo de los elegidos.
+    red_base = app.GetProjectFolder('netdat')
+    del_proyecto = sorted({*alims.elegidos, *(f.loc_name for f in (red_base.GetContents('*.ElmFeeder', 1)
+                                                                    if red_base is not None else []))})
+    ya = {'indice': indice_de_cargas_nuevas(app, del_proyecto, alims),
           'red': nombres_en_red(app, alims, casos['con']) if casos else None}
     resueltas, no_creadas, avisos = resolver_nuevas(alims, proyecto, plan.get('nuevas') or [], ya,
                                                     minima_m=plan.get('minima_m'),

@@ -213,6 +213,28 @@ pronóstico». La escalera de obras se llevó 41 de los 56 min de DIgSILENT en C
   sin olvidar lo aprendido (050:RF-6); si la pierde, se diagnostica y se mejora; si la gana, entra en sombra y después
   en uso, y DIgSILENT sigue siendo el juez de cada obra.
 
+### Conexiones coordinadas y sincronizadas (usuario, 2026-12-03)
+
+«Actualizar las conexiones de los MADRL, el LLM, los algoritmos avanzados, los modelos de pronóstico, el PINN y otros;
+deben estar coordinados y bien sincronizados.» El mapa del 2026-12-03 encontró que cada uno leía su versión por su
+lado: el modo sombra abría la política de su propia carpeta sin huella, medía siempre con el motor abierto aunque
+hubiera un PINN publicado en el conjunto de la 050, no veía la proyección aceptada (031) que usa la escalera ni el
+crecimiento de los fijos (105), la proyección vigente podía haberse emitido con un ganador de pronóstico distinto del
+que publica hoy el ciclo común, y ninguna propuesta decía con qué versiones se hizo.
+
+- RF-53: EL SISTEMA dará a cada propuesta, episodio y examen de los agentes (MASAC y MAPPO-GAT) un contrato de versiones
+  con el pronóstico, el crecimiento de los fijos, el oráculo que midió los pasos, la política, la regla con que se compara
+  y el asistente que la explica, cada uno con su versión, su huella SHA-256 y de dónde se leyó.
+- RF-54: SI dos aportes de una misma propuesta citan versiones distintas de una misma familia, o la proyección vigente se
+  emitió con un ganador de pronóstico distinto del que publica el ciclo común (050), ENTONCES EL SISTEMA no la dará por
+  publicable y dirá cuáles.
+- Aclaración de RF-47: en MAPPO-GAT (074) el pronóstico entra por los rasgos P y Q de cada barra del grafo del año
+  sorteado, sin cambiar la forma de su observación; en MASAC, por un tramo añadido a la observación del alimentador. Una
+  política entrenada sin ese tramo sigue valiendo en sombra sin él, y se dice que no ve el pronóstico.
+- Aclaración de RF-48: la puerta del PINN para una red es la del conjunto publicado (050) más su dominio: si la red queda
+  fuera de lo que aprendió, el paso lo mide el flujo físico y se dice por qué. Mientras el flujo por subred (RF-41) siga
+  abierto, el respaldo es el motor abierto de toda la red.
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.

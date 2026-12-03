@@ -2008,6 +2008,7 @@ class _RedesUnidas:
     def __init__(self, nombre: str, objetos: list[Any]) -> None:
         self.loc_name = nombre
         self.objetos = objetos
+        self.faltan: list[str] = []                   # 022:RF-106: redes del archivo que el proyecto no tiene
 
     def GetContents(self, patron: str = '*', recursivo: int = 0) -> list[Any]:
         out: list[Any] = []
@@ -2029,16 +2030,32 @@ class _RedesUnidas:
 
 
 def _find_networks(app: Any, nombres: list[str]):
-    """Las redes de los zonales (022:RF-8), juntas, o ``None`` si falta alguna."""
+    """Las redes de los zonales (022:RF-8), juntas, o ``None`` si no hay ninguna.
+
+    022:RF-106: Pisco (2026-12-03), actualizado por diferencias con el archivo del 23-10, que trae la red «Pisco SET 35
+    Pampa de Ocas» (la de PO101) y ya no trae «Pisco SET SC»: faltaba una y la verificación decía «No está la red
+    SISTEMA_PISCO en el proyecto», y la calibración no tenía ningún alimentador verificado. Si falta alguna pero el
+    proyecto tiene alguna de las pedidas, se verifica con todas las redes del proyecto (es el sistema entero) y las que
+    faltan se dicen en ``faltan``; nada se bloquea.
+    """
     candidates: list[Any] = []
     try:
         candidates.extend(_contents(app.GetProjectFolder('netdat'), '*.ElmNet'))
     except Exception:
         pass
     por_nombre = {_name(x): x for x in candidates}
-    if not nombres or any(n[:40] not in por_nombre for n in nombres):
+    if not nombres:
         return None
-    return _RedesUnidas(' + '.join(nombres), [por_nombre[n[:40]] for n in nombres])
+    faltan = [n for n in nombres if n[:40] not in por_nombre]
+    if not faltan:
+        return _RedesUnidas(' + '.join(nombres), [por_nombre[n[:40]] for n in nombres])
+    if len(faltan) == len(nombres):
+        return None
+    # Solo cuentan las redes del caso activo (UserManual §4.5.5, §12.3): una red que el caso no referencia no se calcula.
+    activas = [x for x in candidates if not hasattr(x, 'IsCalcRelevant') or x.IsCalcRelevant()] or candidates
+    unidas = _RedesUnidas(' + '.join(_name(x) for x in activas), activas)
+    unidas.faltan = faltan
+    return unidas
 
 
 def _find_network(app: Any, feeder: str):
@@ -3026,6 +3043,9 @@ def run_acceptance(
                           'avisos': [f'No está la red {feeder} en el proyecto.']},
         }
 
+    if getattr(net, 'faltan', None):                                            # 022:RF-106
+        warnings.append(f"El proyecto no tiene las redes {', '.join(net.faltan)} del archivo convertido (una SET nueva "
+                        'o renombrada); se verifica con todas las redes del proyecto.')
     actual = inventory_network(net)
     actual['intermediate_points'] = expected.get('intermediate_points')
 

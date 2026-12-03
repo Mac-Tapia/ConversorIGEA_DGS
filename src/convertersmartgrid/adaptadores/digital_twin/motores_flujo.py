@@ -9,7 +9,11 @@ Todos reciben lo mismo y dan la misma ``Solucion``: la red es una sola y solo ca
   crecer al desequilibrado cuando el grafo traiga las fases (spec 082).
 
 Las dependencias van aparte del ``.venv`` (``requirements-motores.txt``); sin ellas se dice y decide el Z-bus. Solo se admiten
-cargas de potencia constante en los motores externos: es lo que usa la calibración.
+cargas de potencia constante en los motores externos: es lo que usa la calibración. Una carga con dependencia de la tensión
+(``ModeloCarga``, 115:RF-7 c) la resuelven el Z-bus y Anderson; los externos dicen que no y ``resolver_con`` cede al Z-bus.
+
+115:RF-7: lo que va a tierra en cada barra (la capacidad de las líneas, el hierro de los transformadores y los bancos) entra
+en todos los motores. Antes Anderson, Newton, PGM y OpenDSS no veían los bancos, y PGM y OpenDSS tampoco las relaciones.
 """
 from __future__ import annotations
 
@@ -20,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .flujo import Solucion, SistemaMallado
+from .flujo import ModeloCarga, Solucion, SistemaMallado
 
 #: Dónde están las dependencias de los motores externos.
 CARPETA_DEPENDENCIAS = Path.home() / '.convertersmartgrid' / 'motores_deps'
@@ -45,21 +49,49 @@ def _sin_converger(sis: SistemaMallado, s: np.ndarray, iteraciones: int = 0) -> 
                     np.zeros(len(sis._fuentes_orig), dtype=complex))
 
 
-def _solucion(sis: SistemaMallado, v: np.ndarray, s: np.ndarray, iteraciones: int) -> Solucion:
+def _solucion(sis: SistemaMallado, v: np.ndarray, s: np.ndarray, iteraciones: int,
+              carga: ModeloCarga | None = None) -> Solucion:
     '''La misma salida de ``SistemaMallado.resolver`` a partir de las tensiones de las barras unidas.'''
     # Un motor puede declarar convergencia con tensiones nan (runpp_3ph, 082:RF-9): eso no es una solución.
     if not np.all(np.isfinite(v)):
         return _sin_converger(sis, s, iteraciones)
     inyeccion = v * np.conj(sis.y @ v)
     perdidas = float(np.sum(inyeccion.real))
-    fuentes = np.array([inyeccion[sis.indice[i]] + s[sis.indice[i]] for i in sis._fuentes_orig])
-    return Solucion(np.abs(v)[sis.indice], np.angle(v)[sis.indice], iteraciones, True, perdidas, fuentes)
+    vm = np.abs(v)
+    # 115:RF-7 (e): lo que da la fuente incluye su banco, como en ``SistemaMallado.resolver``.
+    sd = sis.demanda(vm, s, 0.0, carga)[0] + sis.s_shunt * vm ** 2
+    fuentes = np.array([inyeccion[sis.indice[i]] + sd[sis.indice[i]] for i in sis._fuentes_orig])
+    return Solucion(vm[sis.indice], np.angle(v)[sis.indice], iteraciones, True, perdidas, fuentes)
 
 
 def _demanda(sis: SistemaMallado, s_carga: np.ndarray) -> np.ndarray:
     s = np.zeros(sis.n, dtype=complex)
     np.add.at(s, sis.indice, np.asarray(s_carga, dtype=complex))
     return s
+
+
+def _potencia_constante(sis: SistemaMallado, s_carga: np.ndarray, carga: ModeloCarga | None) -> np.ndarray:
+    '''La demanda de un motor externo: solo potencia constante. Con dependencia de la tensión, se dice y cede.'''
+    s = _demanda(sis, s_carga)
+    if carga is None or not len(carga.s):
+        return s
+    if not carga.constante:
+        raise MotorNoDisponible('carga con dependencia de la tensión: este motor solo admite potencia constante')
+    np.add.at(s, sis.indice[carga.nodo], carga.s)
+    return s
+
+
+def _a_tierra(sis: SistemaMallado) -> tuple[np.ndarray, np.ndarray]:
+    '''Barras con admitancia a tierra y su valor (p.u.): la suma de su fila de la matriz más sus bancos.
+
+    115:RF-7: con relaciones reales la matriz es simétrica y se descompone sin aproximación en ramas serie (fuera de la
+    diagonal) y admitancias a tierra (la suma de cada fila): ahí quedan la capacidad de las líneas, el hierro de los
+    transformadores y el efecto de las relaciones distintas de 1, que PGM y OpenDSS no veían. Un banco consume
+    s_shunt·|V|², que es una admitancia conj(s_shunt).
+    '''
+    y = np.asarray(sis.y.sum(axis=1)).ravel() + np.conj(sis.s_shunt)
+    barras = np.flatnonzero(np.abs(y) > 1e-12)       # la suma de una fila sin nada a tierra es ruido de redondeo
+    return barras, y[barras]
 
 
 def _ramas(sis: SistemaMallado) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -72,18 +104,23 @@ def _ramas(sis: SistemaMallado) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def anderson(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 200, tolerancia: float = 1e-10,
-             memoria: int = MEMORIA_ANDERSON) -> Solucion:
+             memoria: int = MEMORIA_ANDERSON, carga: ModeloCarga | None = None) -> Solucion:
     '''El punto fijo del Z-bus acelerado (Anderson, 1965; Walker y Ni, 2011): cada paso combina los anteriores.'''
     s = _demanda(sis, s_carga)
     v = np.where(sis.alimentado, 1.0, 0.0).astype(complex)
     v[sis.fijas] = sis.consigna[sis.fijas]
     if sis._lu is None:
-        return _solucion(sis, v, s, 0)
+        return _solucion(sis, v, s, 0, carga)
     libres = sis.libres
     empuje = sis.y_ls @ v[sis.fijas]
 
     def paso(vl: np.ndarray) -> np.ndarray:
-        return sis._lu.solve(-np.conj(s[libres] / vl) - empuje)
+        # 115:RF-7 (c, e): la demanda con su modelo y el banco por |V|², como el punto fijo del Z-bus; antes Anderson
+        # tomaba toda la carga a potencia constante y no veía los bancos.
+        v[libres] = vl
+        vm = np.abs(v)
+        sd = sis.demanda(vm, s, 0.0, carga)[0][libres] + sis.s_shunt[libres] * vm[libres] ** 2
+        return sis._lu.solve(-np.conj(sd / vl) - empuje)
 
     x = v[libres]
     historia_x: list[np.ndarray] = []
@@ -96,7 +133,7 @@ def anderson(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 200
         cambio = float(np.max(np.abs(r)))
         if cambio < tolerancia:
             v[libres] = g
-            return _solucion(sis, v, s, it)
+            return _solucion(sis, v, s, it, carga)
         if cambio > 10.0:           # diverge: demanda que la red no puede llevar
             return _sin_converger(sis, s, it)
         historia_x.append(g)
@@ -116,7 +153,8 @@ def anderson(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 200
     return _sin_converger(sis, s, iteraciones)
 
 
-def newton(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, tolerancia: float = 1e-8) -> Solucion:
+def newton(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, tolerancia: float = 1e-8,
+           carga: ModeloCarga | None = None) -> Solucion:
     '''Newton-Raphson con KLU de lightsim2grid, sobre las barras con fuente.'''
     _rutas_de_dependencias()
     try:
@@ -126,10 +164,13 @@ def newton(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, t
             from lightsim2grid.solver import KLUSolver as NR_KLU
         except ImportError as exc:
             raise MotorNoDisponible(f'lightsim2grid no está instalado: {exc}') from exc
-    s = _demanda(sis, s_carga)
+    import scipy.sparse as sp
+
+    s = _potencia_constante(sis, s_carga, carga)
     vivas = np.flatnonzero(sis.alimentado)
     pos = {int(b): i for i, b in enumerate(vivas)}
-    y = sis.y.tocsc()[vivas][:, vivas].tocsc()
+    # 115:RF-7 (e): el banco es una admitancia conj(s_shunt) en la diagonal; la de las ramas ya está en ``sis.y``.
+    y = (sis.y + sp.diags(np.conj(sis.s_shunt))).tocsc()[vivas][:, vivas].tocsc()
     y.sort_indices()
     ref = np.array([pos[int(b)] for b in sis.fijas if int(b) in pos], dtype=np.int32)
     pq = np.array([i for i in range(len(vivas)) if i not in set(ref.tolist())], dtype=np.int32)
@@ -146,7 +187,8 @@ def newton(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, t
     return _solucion(sis, v, s, int(solver.get_nb_iter()))
 
 
-def pgm(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, tolerancia: float = 1e-8) -> Solucion:
+def pgm(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, tolerancia: float = 1e-8,
+        carga: ModeloCarga | None = None) -> Solucion:
     '''power-grid-model con la red en por unidad: 1 kV y 1 MVA de base, así 1 p.u. de impedancia es 1 Ω.'''
     _rutas_de_dependencias()
     try:
@@ -154,8 +196,9 @@ def pgm(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, tole
         from power_grid_model.errors import PowerGridError
     except ImportError as exc:
         raise MotorNoDisponible(f'power-grid-model no está instalado: {exc}') from exc
-    s = _demanda(sis, s_carga)
+    s = _potencia_constante(sis, s_carga, carga)
     desde, hasta, z = _ramas(sis)
+    con_tierra, y_tierra = _a_tierra(sis)
     n = sis.n
     nodos = initialize_array(DatasetType.input, ComponentType.node, n)
     nodos['id'], nodos['u_rated'] = np.arange(n), 1000.0
@@ -177,9 +220,16 @@ def pgm(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, tole
     cargas['node'], cargas['status'] = con_carga, 1
     cargas['type'] = LoadGenType.const_power
     cargas['p_specified'], cargas['q_specified'] = s[con_carga].real * 1e6, s[con_carga].imag * 1e6
+    # 115:RF-7: lo que va a tierra en cada barra, en siemens (1 p.u. de admitancia es 1 S con estas bases).
+    paralelos = initialize_array(DatasetType.input, ComponentType.shunt, len(con_tierra))
+    paralelos['id'] = n + len(z) + len(fijas) + len(con_carga) + np.arange(len(con_tierra))
+    paralelos['node'], paralelos['status'] = con_tierra, 1
+    paralelos['g1'], paralelos['b1'] = y_tierra.real, y_tierra.imag
+    paralelos['g0'], paralelos['b0'] = y_tierra.real, y_tierra.imag
     try:
         modelo = PowerGridModel({ComponentType.node: nodos, ComponentType.line: lineas,
-                                 ComponentType.source: fuentes, ComponentType.sym_load: cargas})
+                                 ComponentType.source: fuentes, ComponentType.sym_load: cargas,
+                                 ComponentType.shunt: paralelos})
         res = modelo.calculate_power_flow(symmetric=True, error_tolerance=tolerancia, max_iterations=iteraciones,
                                           calculation_method=CalculationMethod.newton_raphson)
     except PowerGridError:
@@ -190,7 +240,8 @@ def pgm(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 40, tole
     return _solucion(sis, v, s, iteraciones)
 
 
-def dss(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 100, tolerancia: float = 1e-8) -> Solucion:
+def dss(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 100, tolerancia: float = 1e-8,
+        carga: ModeloCarga | None = None) -> Solucion:
     '''OpenDSS con la red en por unidad: base de 1,732 kV entre fases y 1 MVA, así 1 p.u. de impedancia son 3 Ω.'''
     _rutas_de_dependencias()
     try:
@@ -198,7 +249,7 @@ def dss(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 100, tol
     except ImportError as exc:
         raise MotorNoDisponible(f'dss-python no está instalado: {exc}') from exc
     kv, z_base = 3 ** 0.5, 3.0
-    s = _demanda(sis, s_carga)
+    s = _potencia_constante(sis, s_carga, carga)
     desde, hasta, z = _ramas(sis)
     fijas = [int(b) for b in sis.fijas]
     cab = fijas[0]
@@ -214,6 +265,10 @@ def dss(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 100, tol
     for b in np.flatnonzero(np.abs(s) > 0).tolist():
         orden.append(f'new load.c{b} bus1=n{b} phases=3 kv={kv} model=1 kw={s[b].real * 1000.0} kvar={s[b].imag * 1000.0} '
                      'vminpu=0.05 vmaxpu=2')
+    # 115:RF-7: lo que va a tierra, como carga de impedancia constante (model=2): y = g + jb consume (g − jb)·|V|².
+    for b, yb in zip(*_a_tierra(sis), strict=True):
+        orden.append(f'new load.t{b} bus1=n{b} phases=3 kv={kv} model=2 kw={yb.real * 1000.0} kvar={-yb.imag * 1000.0} '
+                     'vminpu=0.0 vmaxpu=10')
     orden += [f'set voltagebases=[{kv}]', 'calcvoltagebases', f'set maxiterations={iteraciones}',
               f'set tolerance={tolerancia}', 'solve mode=snap']
     DSS.Text.Commands(orden)
@@ -229,16 +284,19 @@ def dss(sis: SistemaMallado, s_carga: np.ndarray, *, iteraciones: int = 100, tol
     return _solucion(sis, v, s, int(circuito.Solution.Iterations))
 
 
-def _zbus(sis: SistemaMallado, s_carga: np.ndarray) -> Solucion:
-    return sis.resolver(s_carga)
+def _zbus(sis: SistemaMallado, s_carga: np.ndarray, *, carga: ModeloCarga | None = None) -> Solucion:
+    return sis.resolver(s_carga, carga=carga)
 
 
-MOTORES: dict[str, Callable[[SistemaMallado, np.ndarray], Solucion]] = {
+MOTORES: dict[str, Callable[..., Solucion]] = {
     'zbus': _zbus, 'anderson': anderson, 'newton': newton, 'pgm': pgm, 'dss': dss}
 
 
-def resolver_con(sis: SistemaMallado, s_carga: np.ndarray, motor: str | None = None) -> tuple[Solucion, str]:
+def resolver_con(sis: SistemaMallado, s_carga: np.ndarray, motor: str | None = None, *,
+                 carga: ModeloCarga | None = None) -> tuple[Solucion, str]:
     '''Resuelve con el motor pedido y dice cuál decidió (083:RF-17, RF-18).
+
+    ``carga`` lleva las cargas con su modelo de DIgSILENT (115:RF-7 c); un motor que no lo admite cede al siguiente.
 
     ``auto``: el Z-bus y, si no converge, Newton. Medido en 5 000 barras (2026-11-03): el Z-bus es el más rápido con la red poco
     cargada (3,7 ms frente a 13 ms) y Newton le gana cerca del límite (13 ms frente a 16 ms, 5 iteraciones frente a 31). Anderson no
@@ -253,9 +311,10 @@ def resolver_con(sis: SistemaMallado, s_carga: np.ndarray, motor: str | None = N
     decidio = 'zbus'
     for nombre in orden:
         try:
-            sol, decidio = MOTORES[nombre](sis, s_carga), nombre
+            sol = MOTORES[nombre](sis, s_carga) if carga is None else MOTORES[nombre](sis, s_carga, carga=carga)
+            decidio = nombre
         except MotorNoDisponible:
             continue
         if sol.convergio:
             return sol, nombre
-    return (sol, decidio) if sol is not None else (sis.resolver(s_carga), 'zbus')
+    return (sol, decidio) if sol is not None else (sis.resolver(s_carga, carga=carga), 'zbus')

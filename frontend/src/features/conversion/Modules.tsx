@@ -212,7 +212,10 @@ export function SystemTab() {
           <h3>¿Qué datos faltan?</h3>
           <p className="muted small">Qué estudios se pueden sustentar hoy y qué dato falta para los demás. No toca DIgSILENT;
             tarda segundos.</p>
-          <button className="btn" disabled={!ready || Boolean(active.engine)} onClick={() => launch('missing-data')}>Diagnosticar</button>
+          <button className="btn" disabled={!ready || Boolean(active.engine)} onClick={() => launch('missing-data')}>
+            {/* Usuario, 2026-12-03: «no debe haber dos botones repetidos»; con esta pestaña abierta se veían a la vez dos
+                «Diagnosticar» con acciones distintas: este y el de la reconstrucción de los alimentadores. */}
+            Ver qué datos faltan</button>
         </div>
         <div className="step-box">
           <h3>Red unida en una sola grid</h3>

@@ -701,6 +701,8 @@ VARIABLE_COLA = 'CSG_PF_COLA'
 # cerraba el servidor y abría DIgSILENT por su cuenta (AL195 + AL198, 2026-10-23: 2,5 min
 # más por ajuste y 73 s de conexión en la acción siguiente).
 GUIONES_SERVIBLES = frozenset({
+    # 115:RF-1, 022:RF-100: el catálogo leído de DIgSILENT y la actualización por diferencias, por el servidor.
+    'actualizar_red_pf.py', 'catalogo_pf.py',
     'ajuste_cabecera_pf.py', 'cargas_pf.py', 'casos_pf.py', 'confiabilidad_pf.py',
     'digital_twin_snapshot_pf.py', 'escanear_alimentador_pf.py',
     'escenarios_pf.py', 'estudios_pf.py', 'hojas_diagrama_pf.py', 'obras_pf.py', 'pf_proyectos.py', 'pide_pf.py',

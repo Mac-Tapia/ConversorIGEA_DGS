@@ -13,9 +13,14 @@ from .api_contract import (
 
 
 def registrar_rutas_agente(app: FastAPI, *, ws_or_404, submit) -> None:
-    """Pedir la propuesta en sombra, leerla con el marcador y confirmarla o deshacerla (114:RF-7, RF-9, RF-11)."""
-    from . import agente_sombra
+    """Pedir la propuesta en sombra, leerla con el marcador y confirmarla o deshacerla (114:RF-7, RF-9, RF-11).
 
+    114:RF-45: con las rutas, la escalera de la web deja un episodio por alimentador para los agentes.
+    """
+    from . import agente_sombra, services
+
+    if agente_sombra.guardar_episodios_de_obras not in services.AL_TERMINAR_ESCALERA:
+        services.AL_TERMINAR_ESCALERA.append(agente_sombra.guardar_episodios_de_obras)
     ruta = '/api/workspaces/{wid}/agente/sombra'
 
     @app.post(ruta, status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)

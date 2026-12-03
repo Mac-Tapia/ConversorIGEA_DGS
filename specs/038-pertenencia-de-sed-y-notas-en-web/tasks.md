@@ -8,6 +8,9 @@
   Hecho cuando: la nota explica el alcance indicado por el usuario y pasa el build.
 - [x] T4. Verificar regresión, trazabilidad y entrega real (RF-1 a RF-8).
   Hecho cuando: pasan las suites afectadas y se comprueban las asignaciones de la fuente real sin modificar la red nativa por un cambio comercial.
+- [ ] T5. [DIgSILENT] La SED de cada fija se busca en su alimentador, su SET y el sistema; aviso sin bloquear (RF-9).
+  Hecho cuando: `pytest -q tests/test_pertenencia_sed.py -k rf9` en verde y la calibración de Pisco por la web dice en
+  sus avisos las fijas que cambiaron de alimentador y las que no están en la red.
 
 ## Evidencia del 2026-10-31
 

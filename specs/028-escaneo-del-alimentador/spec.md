@@ -1,6 +1,6 @@
 # Spec 028 — Escaneo del alimentador antes de recalibrar
 
-Estado: cumplida (2026-11-27: T20, el regulador de LL203 leído en DIgSILENT por el escaneo) · antes implementada (reabierta el 2026-11-27 por RF-46) · antes cumplida (reabierta el 2026-11-20 con MEJ11-MAXIMA por orden del usuario: RF-43, RF-44, T17) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («en el interfaz debe tener un campo donde escanea
+Estado: aprobada (2026-12-03: RF-50 con sus reglas en código; falta T24, la lectura en el escaneo y la variación de operación) · antes cumplida (2026-11-27: T20, el regulador de LL203 leído en DIgSILENT por el escaneo) · antes implementada (reabierta el 2026-11-27 por RF-46) · antes cumplida (reabierta el 2026-11-20 con MEJ11-MAXIMA por orden del usuario: RF-43, RF-44, T17) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («en el interfaz debe tener un campo donde escanea
 al alimentador para hacer la recalibración donde identifique los cambios y centrales térmicas
 en cualquier alimentador; recuerda que este proyecto es universal, general, nada debe estar
 fijo»), tras decir que las centrales y los bancos de NA295 los pone él a mano en DIgSILENT.
@@ -214,6 +214,15 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   /api/workspaces/{id}/powerfactory/trasladar-operador`; en `sistema_web.py`, `--trasladar-operador` con el escaneo
   del proyecto anterior. Usuario, 2026-12-02: «en Pisco hice las modificaciones manuales; quiero que lo copies en los
   mismos nodos: los bancos, las secciones de cables en PA217».
+- RF-50: (usuario, 2026-12-03: «el conversor debe revisar los elementos integrados manualmente en DIgSILENT, que estén
+  bien operativos; si no están, debe corregirlos y ponerlos en operación, como los bancos, reguladores; todos los
+  cambios hechos deben ser aplicados de forma universal para cualquier alimentador, SET, sistema y cualquier empresa»)
+  CUANDO escanee «Sin proyecto», EL SISTEMA comprobará que cada equipo del operador (bancos, reguladores, generadores,
+  tramos, transformadores y seccionadores) esté en servicio, unido a sus barras en servicio, con los interruptores de
+  sus celdas cerrados, el banco con escalones en servicio y el regulador con el control de tomas, y que tenga tensión
+  tras el flujo. Lo que se puede corregir lo corregirá, antes de calibrar, en una variación propia (`Operacion_…`)
+  activa en «Sin proyecto», sin tocar las del operador, y lo dirá equipo a equipo; lo que no (un equipo sin barra, una
+  isla sin fuente) lo dirá con su motivo. Sin nombres de equipos, alimentadores ni empresas en el código.
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

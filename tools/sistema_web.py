@@ -48,6 +48,7 @@ import requests
 
 from convertersmartgrid.aplicacion.demanda_medida import (MAX_ALIMENTADORES_ANALISIS, TIPOS_DEMANDA, DemandaError,
                                      clasificar_carpeta_demanda, descubrir_libro_suministros)
+from convertersmartgrid.aplicacion.actualizacion_red import frase_conteo
 from convertersmartgrid.dominio.sesion_web import cabeceras_locales
 from convertersmartgrid.dominio.util import nombre_seguro
 if str(Path(__file__).resolve().parent) not in sys.path:  # ``_plural``, también cargado suelto (086:RF-110)
@@ -443,6 +444,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     if proyecto_existente and reconvertir:
         print('ERROR: --proyecto calibra un proyecto existente: no admite --reconvertir.')
         return 2
+    existia = proyecto is not None and not reconvertir
     if proyecto is None or reconvertir:
         if 'medidores' in libros:
             # 022:RF-97: la tabla de equivalencias, antes de convertir: el alimentador sin medidor de cabecera está fuera
@@ -457,6 +459,15 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         if proyecto is None:
             return 2
     print(f'Proyecto: {proyecto}', flush=True)
+    if existia:
+        # 022:RF-100 a RF-104: el proyecto ya importado toma por diferencias el archivo que se acaba de convertir, sin
+        # reconvertir; solo se recalibran los alimentadores que cambian, y los demás se quedan como están.
+        cambios = actualizar_red_del_proyecto(web, proyecto)
+        if cambios is None:
+            return 2
+        if solo is None and cambios.get('tocados'):
+            solo = sorted(cambios['tocados'])
+            print(f"  Se recalibran solo los que cambian: {', '.join(solo)}", flush=True)
     # 086:RF-13: aquí pasan importar, retomar y la vuelta de ``--reconstruir``: al retomar no se verificaba
     # y la calibración decía «no está verificado» o dejaba fuera a sus alimentadores. Lo que se va a
     # reconstruir no: se verifica lo nuevo en su vuelta.
@@ -557,7 +568,8 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
                   f"{cuenta(r['bancos'], 'banco', 'bancos')}, "
                   f"{cuenta(r['cargas_cambiadas'], 'carga cambiada', 'cargas cambiadas')}, "
                   f"{cuenta(r.get('tramos_nuevos', 0), 'tramo nuevo', 'tramos nuevos')}, "
-                  f"{cuenta(r.get('tramos_cambiados', 0), 'tramo cambiado', 'tramos cambiados')} a mano", flush=True)
+                  f"{cuenta(r.get('tramos_cambiados', 0), 'tramo cambiado', 'tramos cambiados')} a mano por el "
+                  'operador (lo del archivo nuevo va en «Red actualizada»)', flush=True)
     try:
         perfil = centrales_termicas(datos_perfil())
     except PerfilError:
@@ -599,7 +611,9 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         # 028:RF-31: un sistema entero, en el instante común de sus barras de 60 kV; 070:RF-60: una SET, su barra.
         'sistema_60kv': not red and not set_electrica and comun,
         'coincidente': bool(red) and comun, 'centrales': {a: {k: c[k] for k in ('generacion', 'llegada', 'salida')}
-                                                          for a, c in del_perfil.items()}}))
+                                                          for a, c in del_perfil.items()},
+        # 039:RF-43: el balance de cada medidor con los kVA de sus SED los toma del DGS del proyecto si no hay fuente.
+        'project': proyecto}))
     if not _terminado(maxima):
         return 2
     res = maxima.get('result') or {}
@@ -856,6 +870,49 @@ def trasladar_operador(web: Web, proyecto: str, ruta: Path) -> int:
     for aviso in r.get('avisos') or []:
         print(f'  aviso: {aviso}', flush=True)
     return 0
+
+
+def actualizar_red_del_proyecto(web: Web, proyecto: str) -> dict | None:
+    """022:RF-100 a RF-104: el proyecto ya importado toma por diferencias la red de la conversión activa del espacio.
+
+    Pisco (2026-12-03): con el archivo de la red del 23-10, reconvertir perdía los bancos y los cables en paralelo del
+    usuario; aquí se integran solo lo nuevo y lo cambiado, y se dice qué alimentadores cambian. ``None`` si falló.
+    """
+    estado = web.esperar(web.post('/powerfactory/actualizar-red', json={'project': proyecto}))
+    if not _terminado(estado):
+        print(f"ERROR: no se pudo actualizar la red de {proyecto}: {estado.get('error')}", flush=True)
+        return None
+    r = estado.get('result') or {}
+    if r.get('al_dia') or r.get('sin_conversion'):
+        print(f'  La red de {proyecto} ya es la del archivo convertido: no se toca.', flush=True)
+        rep = r.get('reparado') or {}
+        if rep.get('gps'):                                                        # 022:RF-108
+            print('  Trazado y punto del archivo puestos al día: '
+                  + ', '.join(f'{n} {c}' for c, n in sorted(rep['gps'].items())), flush=True)
+        if rep.get('alimentadores_a_su_carpeta'):                                 # 115:RF-4
+            print(f"  Alimentadores llevados a su carpeta: {', '.join(rep['alimentadores_a_su_carpeta'])}", flush=True)
+        if rep.get('etiquetas_de_alimentador'):                                   # 022:RF-110
+            print('  Etiqueta de alimentador puesta al día: '
+                  + ', '.join(f'{n} a {f}' for f, n in sorted(rep['etiquetas_de_alimentador'].items())), flush=True)
+        if r.get('pendientes_de_la_ultima'):                                   # 022:RF-107
+            print(f"  Siguen pendientes de la última actualización: {', '.join(r.get('tocados') or [])}", flush=True)
+        return r
+    print(f"  Red actualizada por diferencias: cambian {', '.join(r.get('tocados') or []) or 'ninguno'}; se conservan "
+          f"{len(r.get('sin_cambios') or [])} alimentadores tal como están", flush=True)
+    # 022:RF-105: qué trae el archivo nuevo en cada alimentador, y qué ya estaba en DIgSILENT sin duplicarse.
+    for f, ficha in {**(r.get('tocados') or {}), **(r.get('quitados_del_archivo') or {})}.items():
+        if isinstance(ficha, dict) and ficha.get('conteo'):
+            print(f"    {f}: {frase_conteo(ficha['conteo'])}", flush=True)
+    if r.get('sed_nuevas'):
+        print(f"  SED nuevas en el archivo: {', '.join(r['sed_nuevas'])}", flush=True)
+    if r.get('ya_estaban'):
+        print(f"  Ya estaban en DIgSILENT (no se duplican): {frase_conteo({'nuevo': r['ya_estaban']})}", flush=True)
+    if r.get('copiados'):
+        print(f"  Copiados ahora a DIgSILENT: {frase_conteo({'nuevo': r['copiados']})}", flush=True)
+    if r.get('alimentadores_quitados'):
+        print(f"  El archivo ya no trae {', '.join(r['alimentadores_quitados'])}: quedan en el proyecto sin borrar",
+              flush=True)
+    return r
 
 
 def otro_guion_del_espacio(espacio: str, *, procesos=None, propios=None) -> int | None:

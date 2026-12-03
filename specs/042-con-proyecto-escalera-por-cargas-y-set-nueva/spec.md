@@ -389,6 +389,17 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   es tener 3 alternativas… no se deben hacer cálculos por gusto»; «las alternativas se deben clasificar en orden de
   costos, no necesariamente se debe seleccionar la de menor costo, ya los tres se deben desarrollar»; «sí, sorteos a las
   tres». En Chincha (2026-12-02), 41 de los 56 min de DIgSILENT eran la evaluación de las variantes.
+- RF-136: (usuario, 2026-12-03: «en caso con proyecto se debe trabajar y proponer nuevas obras como se hace en PIT con
+  proyectos vinculantes; se debe usar la misma metodología del PIT»; decisión del mismo día: las del operador) EL
+  SISTEMA tomará como vinculantes las obras que el operador puso a mano en DIgSILENT («Sin proyecto» o «Con proyecto»,
+  028:RF-3 a RF-7, RF-50): entran en la red de partida de la escalera desde su año, no se proponen ni se costean de
+  nuevo, y el informe las lista aparte, como la red real más lo comprometido de la Norma Tarifas (RCD 217-2013, 5.7.2,
+  11.2, 11.4).
+- RF-137: (mismo pedido; decisión: valor presente a 10 años) EL SISTEMA ordenará las alternativas que cumplen por su
+  costo total en valor presente en el horizonte de comparación de la norma (10 años, 3.14): inversión en su año de
+  entrada, COyM de cada año en servicio y pérdidas de cada año como la diferencia frente a las del año 1 sin la obra,
+  descontados a la tasa del perfil (art. 79 de la LCE, 24.2) (RCD 217-2013, 11.3 y 5.9.3); el costo anual de un solo
+  año (RF-53) queda solo como dato. Sustituye, en el orden de las alternativas, al costo anual de RF-135.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

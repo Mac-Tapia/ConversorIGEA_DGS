@@ -464,6 +464,10 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
   const paraObras = { proyecto: current ? project : null, alimentadores: order, calibrado: estadoPasos.calibrado,
     proyectoDeCargas: resultado && resultado.informe.modo !== 'simular' ? resultado.informe.project ?? null : null };
   const sinObrasAutomaticas = porQueSinObrasAutomaticas(paraObras);
+  // 042:RF-114 (usuario, 2026-12-03: «no debe haber dos botones repetidos»): el «Con proyecto» optimizado, con sus
+  // «Aplicar en «Con proyecto»», se ve en un solo sitio. Con una simulación de cargas en pantalla y el bloque de obras del
+  // estado actual abierto, salía dos veces, con los mismos botones en las dos tablas.
+  const obrasEnSuBloque = verObras && ofrecerObrasEstadoActual(paraObras);
   const calibrados = informesBase.filter((i) => !i.error && !i.no_empezado).map((i) => i.feeder);
 
   return (
@@ -765,7 +769,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
       </div>}
 
       {resultado && <Informe resultado={resultado} cancelado={lastRun?.status === 'cancelled'} capexVigente={capexVigente}
-        escalera={escalera} conProyecto={conProyecto} ocupado={pfBusy}
+        escalera={escalera} conProyecto={obrasEnSuBloque ? null : conProyecto} ocupado={pfBusy}
         onEscalera={(feeders, tipoCambio, capex) => startJob(() => api.obrasEscalera(ws.id, {
           project: resultado.informe.project, feeders, anio_casos: resultado.informe.anio_casos ?? null,
           tipo_cambio: tipoCambio, capex }))}
@@ -783,7 +787,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
       )}
 
       {/* 086:RF-77: sin cargas nuevas integradas, el estado actual calibrado también puede violar límites. */}
-      {verObras && ofrecerObrasEstadoActual(paraObras) && (
+      {obrasEnSuBloque && (
         <ObrasEstadoActual project={project} feeders={order} ocupado={pfBusy} conProyecto={conProyecto} capexVigente={capexVigente}
           cargas={avanceDisco?.cargas ?? []}
           onCorregir={(tipoCambio, capex, rehacer) => startJob(() => api.obrasConProyecto(ws.id, {

@@ -1,0 +1,3752 @@
+{
+ "version": "PowerFactory 2024",
+ "fuentes": {
+  "dgs": "Dgs/DGS_Documentation.pdf",
+  "techref": "Help/TechRef/",
+  "manual": "Help/UserManual_en.pdf, Help/PythonReference_en.pdf"
+ },
+ "esquema": "pf21_dgs_1_8_4",
+ "clases": {
+  "ElmBay": {
+   "descripcion": "",
+   "referencia": "UserManual §11.2.7.3 (Substation Bays)",
+   "rol": "contenedor",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "",
+     "naturaleza": "identidad",
+     "referencia": "UserManual §11.2.7.3 (Substation Bays)"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "",
+     "naturaleza": "identidad",
+     "referencia": "UserManual §11.2.7.3 (Substation Bays)"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Name",
+     "naturaleza": "identidad",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "In Folder",
+     "naturaleza": "identidad",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "position": {
+     "unidad": null,
+     "significado": "Position",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   }
+  },
+  "ElmCoup": {
+   "descripcion": "Interruptor o seccionador entre dos barras. (DIgSILENT: «Breaker/Switch»)",
+   "referencia": "DGS_Documentation p. 18 (PDF 24); DGS_Documentation p. 54 (PDF 60); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "maniobra",
+   "barras": 2,
+   "tipo": "TypSwitch",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "TypSwitch",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type (TypSwitch); can be empty",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "on_off": {
+     "unidad": "-",
+     "significado": "Estado: 1 cerrado, 0 abierto.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "aUsage": {
+     "unidad": null,
+     "significado": "Tipo de interruptor: cbk interruptor, dct seccionador, sdc seccionador bajo carga, swt interruptor de carga.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "nphase": {
+     "unidad": null,
+     "significado": "Número de fases: 1, 2 o 3.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "nneutral": {
+     "unidad": null,
+     "significado": "Número de neutros: 0 o 1.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    }
+   },
+   "recorre_alimentador": 2,
+   "compara": [
+    "on_off",
+    "nphase"
+   ],
+   "compara_tipo": false,
+   "modelo_flujo": "Cerrado: impedancia serie Ron + jXon por fase (del tipo); abierto: admitancia nula (ec. 1). Por rendimiento, los interruptores cerrados se reducen y sus dos nodos se funden (se desprecia la impedancia y no hay corriente propia), salvo que 'Detallado para el cálculo' (idetail) esté activo (p.1).",
+   "resultados": {
+    "c:loading": "max(|Ibus1|/Inom, |Ibus2|/Inom)·100 (p.2)",
+    "c:Ploss / c:Qloss": "Pbus1 + Pbus2 (Tabla 2.1)",
+    "c:du / c:dphiu": "Caída de tensión (Tabla 2.2)",
+    "m:Brkload": "% = I/Inom del TypSwitch"
+   },
+   "referencia_techref": "TechRef_BreakerSwitch.pdf §1.2 p.1, §1.4 p.2, §2 p.2-3",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmFeeder": {
+   "descripcion": "Alimentador, anclado en el cubículo de cabecera (obj_id). (DIgSILENT: «Feeder»)",
+   "referencia": "V5.X/Example4.dgs; V7.X/Example4.dgs; V7.X/Example5.sqlite",
+   "rol": "contenedor",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example4.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example4.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example4.dgs"
+    },
+    "obj_id": {
+     "unidad": "StaCubic*",
+     "significado": "Elemento conectado por el cubículo (ElmFeeder: cubículo de cabecera).",
+     "naturaleza": "identidad",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "iorient": {
+     "unidad": null,
+     "significado": "Orientación del alimentador: hacia la rama o hacia la barra.",
+     "naturaleza": "grafico",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "i_scale": {
+     "unidad": null,
+     "significado": "Escalado de carga (en ElmFeeder: factor de escala de carga).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "Sset": {
+     "unidad": "MVA",
+     "significado": "Escalado de carga: potencia aparente.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "icolor": {
+     "unidad": null,
+     "significado": "Color.",
+     "naturaleza": "grafico",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example4.dgs"
+    }
+   },
+   "compara": [],
+   "compara_tipo": false,
+   "faltan_utiles": [
+    "fold_id",
+    "for_name",
+    "chr_name",
+    "Iset",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmGenstat": {
+   "descripcion": "Generador estático. Sin tabla en la documentación DGS de PF 2024 ni en sus ejemplos.",
+   "referencia": "DGS_Documentation p. 52 (PDF 58) (solo atributos comunes); la clase no aparece en DGS_Documentation ni en los ejemplos V5/V6/V7: sus atributos específicos no están documentados en estas fuentes",
+   "rol": "fuente",
+   "barras": 1,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56)"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37)"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58)"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Out of Service",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "sgn": {
+     "unidad": "MVA",
+     "significado": "Potencia nominal de una unidad",
+     "naturaleza": "red",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    },
+    "cosn": {
+     "unidad": "-",
+     "significado": "Factor de potencia nominal",
+     "naturaleza": "red",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    },
+    "cCategory": {
+     "unidad": null,
+     "significado": "Plant Category",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "av_mode": {
+     "unidad": "-",
+     "significado": "Control local (nombre leído por el snapshot; el TechRef dice 'Local Controller')",
+     "naturaleza": "operacion",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    },
+    "mode_inp": {
+     "unidad": null,
+     "significado": "Dispatch: Input Mode",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "pgini": {
+     "unidad": "MW",
+     "significado": "Dispatch: Active Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qgini": {
+     "unidad": "Mvar",
+     "significado": "Dispatch: Reactive Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "sgini": {
+     "unidad": "MVA",
+     "significado": "Dispatch: Apparent Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "cosgini": {
+     "unidad": null,
+     "significado": "Dispatch: Power Factor",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "pf_recap": {
+     "unidad": null,
+     "significado": "Dispatch: Power Factor:ind.:cap.",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "phtech": {
+     "unidad": null,
+     "significado": "Technology:3PH:3PH-E:1PH PH-E:1PH PH-N:1PH PH-PH",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ngnum": {
+     "unidad": "-",
+     "significado": "Unidades en paralelo",
+     "naturaleza": "red",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    },
+    "ip_ctrl": {
+     "unidad": null,
+     "significado": "Reference Machine",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usetp": {
+     "unidad": "p.u.",
+     "significado": "Consigna de tensión",
+     "naturaleza": "operacion",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    },
+    "phiini": {
+     "unidad": "deg",
+     "significado": "Ángulo forzado (referencia)",
+     "naturaleza": "operacion",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    },
+    "Kpf": {
+     "unidad": "MW/Hz",
+     "significado": "Sesgo de frecuencia primario",
+     "naturaleza": "red",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    },
+    "scale0": {
+     "unidad": "-",
+     "significado": "Escala (entrada por viento, ec. 12)",
+     "naturaleza": "operacion",
+     "referencia": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16"
+    }
+   },
+   "modelo_flujo": "Inyección de P y Q (entrada P,Q,S o cos φ) por unidad × ngnum (p.2). Control local: Const. V (barra PV, Q hasta los límites), droop Q (Qdroop = Sr·100/ddroop, ec. 1-4), droop Iq (ec. 5-10), Const. Q (PQ; Psum y Qsum controlados en desequilibrado), Q(P), Q(V) con banda muerta (ddroop, Qfumax/Qfumin, udeadblow/udeadbup), cos φ constante y cos φ(P) (§3.1 p.4-12). Puede ser máquina de referencia (ángulo fijo y balance de P, §3.2). Límites de Q (cQ_min/cQ_max, q_min/q_max o curva IntQlim) y de P (§3.6-3.7). Secuencia negativa (r2, x2; por defecto 99999 p.u.) en 3Ph y 3Ph-E; secuencia cero (r0, x0) solo en 3Ph-E (p.2).",
+   "resultados": {
+    "m:Psum:bus1 / m:Qsum:bus1": "MW/Mvar inyectados",
+    "s:dFin": "Hz"
+   },
+   "referencia_techref": "TechRef_StaticGenerator.pdf §2 p.2-3, §3 p.4-16",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name"
+   ]
+  },
+  "ElmLne": {
+   "descripcion": "Línea o cable. (DIgSILENT: «Line»)",
+   "referencia": "DGS_Documentation p. 53 (PDF 59); DGS_Documentation p. 42 (PDF 48); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "red",
+   "barras": 2,
+   "tipo": "TypLne",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "TypLne,TypTow,TypGeo,TypCabsys",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type of Line (TypLne,TypTow,TypGeo)",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "dline": {
+     "unidad": "km",
+     "significado": "Longitud.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "fline": {
+     "unidad": "-",
+     "significado": "Factor de reducción (derating).",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "GPScoords": {
+     "unidad": null,
+     "significado": "Trazado GPS (matriz de puntos lat/lon).",
+     "naturaleza": "geografia",
+     "referencia": "DGS_Documentation p. 42 (PDF 48)"
+    },
+    "nlnum": {
+     "unidad": "-",
+     "significado": "Número de sistemas (líneas) en paralelo.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "inAir": {
+     "unidad": null,
+     "significado": "Instalación al aire (cables).",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "recorre_alimentador": 1,
+   "compara": [
+    "dline",
+    "nlnum"
+   ],
+   "compara_tipo": true,
+   "modelo_flujo": "Circuito π con parámetros concentrados (§2.1, ec. 5-7): ΔU = [Z]·I y medio [Y] en cada extremo. Z = Z'1·l = (R'1 + jωL'1)·l; Y = Y'1·l = (G'1 + jωC'1)·l, G'1 = B'1·tgδ1 (ec. 9). Para 3F, [Zabc] y [Yabc] salen de Z1,Z0,Y1,Y0: Zs=(Z0+2Z1)/3, Zm=(Z0−Z1)/3 (ec. 20-21); Z2=Z1. En flujo equilibrado solo cuenta la secuencia positiva. Opción de parámetros distribuidos para líneas largas 3F (§1.3 p.2). R'1 se corrige con la temperatura: R'1 = rline·(1+α·(temp−20)) (ec. 40, p.19); R0 no se corrige. nlnum representa líneas paralelas sin acoplamiento (p.1).",
+   "resultados": {
+    "c:loading": "% = max(|Ibusi|/Inom(busi), |Ibusj|/Inom(busj))·100 (ec. 41 p.19); desequilibrado: la mayor corriente de fase (p.21)",
+    "c:Ploss / c:Qloss": "MW/Mvar = Pbusi+Pbusj−Plineloads (ec. 43 p.21)",
+    "c:Plossnld / c:Qlossnld": "Pérdidas en vacío por G y C de la línea (ec. 45): Gload kW, Cload Mvar",
+    "c:Plossld / c:Qlossld": "Pérdidas en carga = total − vacío (ec. 44)",
+    "c:du / c:dupc / c:dphiu": "Caída |ubusi|−|ubusj| en p.u. / % / ángulo en grados (ec. 46 p.21); por fase en desequilibrado (c:dupc:B)",
+    "c:du1 / c:du1pc / c:dphiu1": "Caída en secuencia positiva (ec. 47)",
+    "m:I:bus1 / m:I:bus2": "kA, corriente en cada extremo (CommonResultVariables §2.2.2)",
+    "m:Psum:bus1 / m:Qsum:bus1": "MW/Mvar en el extremo (CommonResultVariables §2.2.3)"
+   },
+   "referencia_techref": "TechRef_OverheadLineModels.pdf §1 p.1-3, §2.1 p.5-11 (π concentrado), §2.2 p.15 (distribuido), §3 p.19-24 (flujo de carga), Tabla A.1 p.43-45",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "outserv",
+    "pStoch",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmLod": {
+   "descripcion": "Carga general. (DIgSILENT: «General Load»)",
+   "referencia": "DGS_Documentation p. 10 (PDF 16); DGS_Documentation p. 36 (PDF 42); DGS_Documentation p. 55 (PDF 61); V5.X/Example1.dgs; V7.X/Example1.dgs",
+   "rol": "demanda",
+   "barras": 1,
+   "tipo": "TypLod",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "-",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type (TypLod,TypLodind)",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "mode_inp": {
+     "unidad": null,
+     "significado": "Modo de entrada del punto de operación; se debe fijar antes que P/Q o I/cos φ.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 36 (PDF 42)"
+    },
+    "slini": {
+     "unidad": "MVA",
+     "significado": "Operating Point: Apparent Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "plini": {
+     "unidad": "MW",
+     "significado": "Potencia activa del punto de operación.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "qlini": {
+     "unidad": "Mvar",
+     "significado": "Potencia reactiva del punto de operación.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "coslini": {
+     "unidad": null,
+     "significado": "Factor de potencia del punto de operación.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 36 (PDF 42)"
+    },
+    "pf_recap": {
+     "unidad": null,
+     "significado": "Operating Point: Power Factor:ind.:cap.",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "scale0": {
+     "unidad": "-",
+     "significado": "Factor de escala del punto de operación.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "i_scale": {
+     "unidad": "-",
+     "significado": "Ajustada por escalado de carga/alimentador (citado como 'Adjusted by Load Scaling')",
+     "naturaleza": "operacion",
+     "referencia": "TechRef_GeneralLoad.pdf §1 p.1, §2 p.2-11 (flujo), Tabla 2.1 p.4"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "classif": {
+     "unidad": null,
+     "significado": "Load Classification:Agricultural:Domestic:Commercial:Industrial",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "NrCust": {
+     "unidad": null,
+     "significado": "Number of connected customers",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "i_sym": {
+     "unidad": null,
+     "significado": "Balanced/Unbalanced",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "plinir": {
+     "unidad": "MW",
+     "significado": "Phase 1: Active Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "plinis": {
+     "unidad": "MW",
+     "significado": "Phase 2: Active Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "plinit": {
+     "unidad": "MW",
+     "significado": "Phase 3: Active Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qlinir": {
+     "unidad": "Mvar",
+     "significado": "Phase 1: Reactive Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qlinis": {
+     "unidad": "Mvar",
+     "significado": "Phase 2: Reactive Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qlinit": {
+     "unidad": "Mvar",
+     "significado": "Phase 3: Reactive Power",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "recorre_alimentador": 4,
+   "compara": [
+    "plini",
+    "qlini",
+    "i_sym"
+   ],
+   "compara_tipo": false,
+   "modelo_flujo": "P0 = plini·scale·scalelf·scalezone; Q0 = qlini·scale·scalelf·scalezone (ec. 4 p.8): scale = scale0 del elemento (o el que fija el escalado de alimentador), scalelf del ComLdf, scalezone de la zona. Con 'Considerar dependencia de la tensión' en el ComLdf: P = P0·[aP·(u/u0)^e_aP + bP·(u/u0)^e_bP + (1−aP−bP)·(u/u0)^e_cP] y lo análogo para Q (ec. 1-2 p.3); exponente 0 = potencia constante, 1 = corriente, 2 = impedancia (Tabla 2.1). u0 = tensión de referencia de la página Load Flow. Sin tipo: carga trifásica equilibrada de impedancia constante (p.2). Controles locales: Q constante, Q(P) (IntQpcurve) o Q(V) (IntQvcurve); con Q(P)/Q(V) la Q no depende de la tensión y P usa |u1| (p.2-3). En flujo equilibrado, las cargas 1F y 2F se ignoran (§2.5 p.4). Escalado de alimentador por ElmFeeder si i_scale está activo (§2.8 p.9).",
+   "resultados": {
+    "m:Psum:bus1 / m:Qsum:bus1": "MW/Mvar consumidos realmente (con la tensión): suma de las fases en desequilibrado (CommonResultVariables §3.2.6)",
+    "m:P:bus1 / m:Q:bus1": "MW/Mvar; en desequilibrado es por fase (memoria del proyecto: validar con m:Psum)",
+    "m:I:bus1": "kA",
+    "m:u1 / m:u": "p.u. de la carga"
+   },
+   "referencia_techref": "TechRef_GeneralLoad.pdf §1 p.1, §2 p.2-11 (flujo), Tabla 2.1 p.4",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "ilini",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmNet": {
+   "descripcion": "Red (grid). (DIgSILENT: «Grid»)",
+   "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 58 (PDF 64); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "contenedor",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "frnom": {
+     "unidad": "Hz",
+     "significado": "Frecuencia nominal.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 58 (PDF 64); V7.X/Example1.dgs"
+    },
+    "pDiagram": {
+     "unidad": "IntGrfnet",
+     "significado": "Diagrama de la red.",
+     "naturaleza": "grafico",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmShnt": {
+   "descripcion": "Shunt o filtro (bancos de condensadores). (DIgSILENT: «Shunt/Filter»)",
+   "referencia": "DGS_Documentation p. 55 (PDF 61); V5.X/Example1.dgs; V7.X/Example1.dgs",
+   "rol": "compensacion",
+   "barras": 1,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "systp": {
+     "unidad": null,
+     "significado": "System Type:AC:DC:AC/BI",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ctech": {
+     "unidad": null,
+     "significado": "Tecnología del banco: 3PH-D, 3PH-Y, 3PH-YN, 2PH-Y, 2PH-YN, 1PH PH-PH, 1PH PH-N, 1PH PH-E.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "shtype": {
+     "unidad": null,
+     "significado": "Tipo de shunt.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "ushnm": {
+     "unidad": "kV",
+     "significado": "Tensión nominal del shunt.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "mode_inp": {
+     "unidad": null,
+     "significado": "Input Mode",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qcapn": {
+     "unidad": "Mvar",
+     "significado": "Design Parameter (per Step): Rated Reactive Power, C",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ncapx": {
+     "unidad": "-",
+     "significado": "Número máximo de escalones.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "ncapa": {
+     "unidad": null,
+     "significado": "Escalón en servicio.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "qrean": {
+     "unidad": "Mvar",
+     "significado": "Design Parameter (per Step): Rated Reactive Power, L",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qtotn": {
+     "unidad": "Mvar",
+     "significado": "Potencia reactiva nominal por escalón (L-C).",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "tandc": {
+     "unidad": "-",
+     "significado": "Factor de pérdidas tgδ",
+     "naturaleza": "red",
+     "referencia": "TechRef_Shunt.pdf §1 p.1-27 (R-L, C, R-L-C, R-L-C-Rp, R-L-C1-C2-Rp), §2 p.29-35 (flujo)"
+    },
+    "fres": {
+     "unidad": "Hz",
+     "significado": "Design Parameter (per Step): Resonance Frequency in Hz",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "greaf0": {
+     "unidad": null,
+     "significado": "Design Parameter (per Step): Quality Factor (at fr)",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "grea": {
+     "unidad": null,
+     "significado": "Design Parameter (per Step): Quality Factor (at fn)",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "bcap": {
+     "unidad": "uS",
+     "significado": "Layout Parameter (per Step): Susceptance",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xrea": {
+     "unidad": "Ohm",
+     "significado": "Layout Parameter (per Step): Reactance",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "rrea": {
+     "unidad": "Ohm",
+     "significado": "Layout Parameter (per Step): Resistance",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "gparac": {
+     "unidad": "uS",
+     "significado": "Layout Parameter (per Step): Parallel Conductance",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "iswitch": {
+     "unidad": null,
+     "significado": "Conmutable por controlador.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "imldc": {
+     "unidad": null,
+     "significado": "Control Mode",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usetp_mx": {
+     "unidad": "p.u.",
+     "significado": "Upper Voltage Limit",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usetp_mn": {
+     "unidad": "p.u.",
+     "significado": "Lower Voltage Limit",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qsetp_mx": {
+     "unidad": "Mvar",
+     "significado": "Upper Reactive Power Limit",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "qsetp_mn": {
+     "unidad": "Mvar",
+     "significado": "Lower Reactive Power Limit",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "iQorient": {
+     "unidad": null,
+     "significado": "Orientation:+Q:-Q",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ilcph": {
+     "unidad": null,
+     "significado": "Phase:a:b:c:a-b:b-c:c-a:Pos.Seq.",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "recorre_alimentador": 5,
+   "compara": [
+    "qcapn",
+    "ncapx"
+   ],
+   "compara_tipo": false,
+   "modelo_flujo": "Admitancia constante. Banco C: Bcap = Qcap/Ur²·10⁶ μS por fase en 3PH-'YN'/'Y' (p.9-10); 3PH-'D': Bcap = Qcap/(3·Ur²)·10⁶ (p.9); 1PH PH-E/PH-N: 3·Qcap/Ur²·10⁶ (p.13); con Ur = ushnm (tensión nominal del banco, no de la barra). Pérdidas Gp = Bcap·tandc (p.8). Las tensiones y corrientes internas en p.u. van en la base de la barra (p.1). Controlador integrado si es conmutable: tensión (uset = media de los límites), Q o factor de potencia, por escalones hasta ncapx (§2 p.29-32).",
+   "resultados": {
+    "m:Q:bus1 / m:Qsum:bus1": "Mvar entregados con la tensión real",
+    "c:uc / c:Uc": "p.u./kV en el condensador (Tabla 2.1 p.33)",
+    "c:IC / c:IL / c:IRp": "A",
+    "c:PL / c:PRp": "kW de pérdidas",
+    "c:Ploss": "MW = P (Tabla 2.3 p.35)"
+   },
+   "referencia_techref": "TechRef_Shunt.pdf §1 p.1-27 (R-L, C, R-L-C, R-L-C-Rp, R-L-C1-C2-Rp), §2 p.29-35 (flujo)",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmSubstat": {
+   "descripcion": "Subestación (carpeta de barras, transformadores e interruptores). (DIgSILENT: «Substation»)",
+   "referencia": "DGS_Documentation p. 11 (PDF 17); V5.X/Example4.dgs; V7.X/Example4.dgs; V7.X/Example5.sqlite",
+   "rol": "contenedor",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example4.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example4.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example4.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example4.dgs"
+    },
+    "sShort": {
+     "unidad": null,
+     "significado": "Nombre corto.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "sType": {
+     "unidad": null,
+     "significado": "Tipo (texto).",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "GPSlat": {
+     "unidad": "deg",
+     "significado": "Latitud GPS.",
+     "naturaleza": "geografia",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "GPSlon": {
+     "unidad": "deg",
+     "significado": "Longitud GPS.",
+     "naturaleza": "geografia",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "Unom",
+    "pRA",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmSym": {
+   "descripcion": "Máquina síncrona. (DIgSILENT: «Synchronous Machine»)",
+   "referencia": "V5.X/Example1.dgs; V7.X/Example1.dgs",
+   "rol": "fuente",
+   "barras": 1,
+   "tipo": "TypSym",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "TypSym",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type in TypSym",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "cCategory": {
+     "unidad": null,
+     "significado": "Plant Category",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ngnum": {
+     "unidad": "-",
+     "significado": "Número de máquinas en paralelo.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "i_mot": {
+     "unidad": null,
+     "significado": "Generador o motor.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "pgini": {
+     "unidad": "MW",
+     "significado": "Potencia activa de despacho.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "qgini": {
+     "unidad": "Mvar",
+     "significado": "Potencia reactiva de despacho.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "cosgini": {
+     "unidad": null,
+     "significado": "Dispatch: Power Factor",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usetp": {
+     "unidad": "p.u.",
+     "significado": "Consigna de tensión.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "pf_recap": {
+     "unidad": null,
+     "significado": "Dispatch: Power Factor:ind.:cap.",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "q_min": {
+     "unidad": "p.u.",
+     "significado": "Límite operativo de Q, mínimo.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "q_max": {
+     "unidad": "p.u.",
+     "significado": "Límite operativo de Q, máximo.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "av_mode": {
+     "unidad": "-",
+     "significado": "Control local",
+     "naturaleza": "operacion",
+     "referencia": "TechRef_SynchronousMachine.pdf §2 p.2-13 (solo flujo)"
+    },
+    "phtech": {
+     "unidad": null,
+     "significado": "Technology",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "modelo_flujo": "Máquina controlada: Const. V (PV), droop Q, droop Iq, Const. Q (PQ; Psum y Qsum controlados en desequilibrado), Q(P) y cos φ constante (§2.1 p.2-7). Límites de Q fijos (elemento o tipo) o curva IntQlim, solo con Const. V y la opción del ComLdf (§2.2 p.7-8). P fija salvo máquina de referencia (ángulo fijo y balance), control primario P = P0 + Kpf·ΔF o secundario (§2.3 p.9-11). Ángulo forzado con phiini (ec. 12).",
+   "resultados": {
+    "m:Psum:bus1 / m:Qsum:bus1": "MW/Mvar",
+    "s:dFin": "Hz"
+   },
+   "referencia_techref": "TechRef_SynchronousMachine.pdf §2 p.2-13 (solo flujo)",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iv_mode",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmTerm": {
+   "descripcion": "Terminal (barra o nodo).",
+   "referencia": "DGS_Documentation p. 9 (PDF 15); DGS_Documentation p. 53 (PDF 59); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "barra",
+   "barras": 0,
+   "tipo": "TypBar",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "TypBar",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type of the terminal (TypBar); can be empty",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "systype": {
+     "unidad": null,
+     "significado": "Tipo de sistema (AC/DC).",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "iUsage": {
+     "unidad": null,
+     "significado": "Uso de la barra: 0 barra (busbar), 1 nodo de unión, 2 nodo interno.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "uknom": {
+     "unidad": "kV",
+     "significado": "Tensión nominal entre líneas.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "unknom": {
+     "unidad": "kV",
+     "significado": "Tensión nominal fase-neutro.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "iminus": {
+     "unidad": null,
+     "significado": "Polaridad (DC).",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "GPSlat": {
+     "unidad": "deg",
+     "significado": "Latitud GPS.",
+     "naturaleza": "geografia",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "GPSlon": {
+     "unidad": "deg",
+     "significado": "Longitud GPS.",
+     "naturaleza": "geografia",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "vtarget": {
+     "unidad": "p.u.",
+     "significado": "Tensión objetivo.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "recorre_alimentador": 8,
+   "modelo_flujo": "Nodo. Base de tensión Ubase = uknom/√3 (fase-tierra); en flujo equilibrado todo es secuencia positiva (p.3).",
+   "resultados": {
+    "m:u": "p.u., |u| (= u1 en equilibrado)",
+    "m:u1": "p.u., secuencia positiva",
+    "m:U": "kV, fase-tierra = u·uknom/√3",
+    "m:Ul": "kV, línea-línea = u·uknom",
+    "m:phiu": "deg",
+    "m:phiurel": "deg, respecto a phiini",
+    "m:du": "%, desviación = upc − 100",
+    "m:u:A / m:u:B / m:u:C": "p.u., fase-tierra (desequilibrado)",
+    "m:ul:A …": "p.u., línea-línea = |uA−uB|/√3",
+    "m:upht:A …": "p.u., según tecnología (fase-neutro si hay N; si no, línea-línea)",
+    "m:u0 / m:u2": "p.u., secuencias cero y negativa",
+    "m:uphtmin / m:uphtmax": "p.u., mínima y máxima según tecnología",
+    "m:ubfac": "%, factor de desequilibrio",
+    "m:Pload / m:Qload / m:Pgen / m:Qgen / m:Pcomp / m:Qcomp / m:Pnet": "MW/Mvar agregados en la barra",
+    "m:umin / m:dumax": "p.u. / %, análisis de BT",
+    "m:LossPdown / m:du_feed": "MW / %, pérdidas aguas abajo y caída desde la cabecera del alimentador"
+   },
+   "referencia_techref": "TechRef_CommonResultVariables_LoadFlow.pdf §1.1 p.1, §2.1 p.3-7, §3.1 p.26-35",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmTr2": {
+   "descripcion": "Transformador de dos devanados. (DIgSILENT: «2-Winding Transformer»)",
+   "referencia": "DGS_Documentation p. 55 (PDF 61); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "red",
+   "barras": 2,
+   "tipo": "TypTr2",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "-",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type in TypTr2",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ntnum": {
+     "unidad": "-",
+     "significado": "Número de transformadores en paralelo.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "outserv": {
+     "unidad": "-",
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "nntap": {
+     "unidad": "-",
+     "significado": "Posición del cambiador de tomas.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "i_auto": {
+     "unidad": null,
+     "significado": "Autotransformador.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "ntrcn": {
+     "unidad": "-",
+     "significado": "Cambio automático de tomas.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 55 (PDF 61); V7.X/Example1.dgs"
+    },
+    "usetp": {
+     "unidad": "p.u.",
+     "significado": "Consigna de tensión.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "usp_low": {
+     "unidad": "p.u.",
+     "significado": "Límite inferior de la consigna de tensión.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "usp_up": {
+     "unidad": "p.u.",
+     "significado": "Límite superior de la consigna de tensión.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "t2ldc": {
+     "unidad": "-",
+     "significado": "Compensación de caída de línea del regulador (controlador de tomas).",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "recorre_alimentador": 3,
+   "compara": [
+    "ntnum"
+   ],
+   "compara_tipo": true,
+   "modelo_flujo": "Circuito T en p.u.: rCu,HV + jxσ,HV — rama magnetizante (rFe ‖ jxM) — rCu,LV + jxσ,LV, y transformador ideal de relación compleja de módulo 1:1 que lleva el desfase del grupo de conexión (p.1). zsc = uktr/100; rsc = pcutr/1000/strn; xsc = √(zsc²−rsc²) (ec. 4-6); reparto HV/LV con itrdl/itrdr (ec. 7-12); zM = 1/(curmg/100); rFe = strn/(pfe/1000); xM = 1/√(1/zM² − 1/rFe²) (ec. 13-15). La toma es un transformador ideal adicional en el lado tap_side: t = 1 + (nntap − nntap0)·dutap/100·(cos phitr + j sin phitr) (ec. 109-110); u' = u/t, i' = i·t* (ec. 128-129). Desfasadores ideal y simétrico (ec. 114-122). Impedancia dependiente de la toma por splines entre mín./neutra/máx. (§2.2.1.4 p.21). Control automático de toma (V, Q, P; discreto o continuo; LDC; compounding) en el lazo externo si ntrcn y el ComLdf lo permiten (§3.3 p.24-35).",
+   "resultados": {
+    "c:loading": "% = max(Ibushv/Inom_HV, Ibuslv/Inom_LV)·100 (§3.5.1 p.36); desequilibrado: la mayor corriente de fase/neutro",
+    "c:Ploss / c:Qloss": "MW/Mvar = Pbushv + Pbuslv (Tabla 3.5 p.37)",
+    "c:Plossnld / c:Qlossnld": "Gmload/1000, Xmload/1000 con umag·imag* de la rama magnetizante",
+    "c:Plossld / c:Qlossld": "Total − vacío",
+    "c:du / c:dupc / c:dphiu / c:du1": "Caída AT−BT (Tabla 3.6 p.37)",
+    "c:Inom_HV / c:Inom_LV": "kA, corrientes nominales que dependen de la toma (§1.4.1)",
+    "c:nntap": "Posición de toma tras el control (atributo nntap del elemento; nombre de resultado no listado)"
+   },
+   "referencia_techref": "TechRef_2-W-Transformer_3Phase.pdf §1.1.1 p.1-3 (Tabla 1.1), §1.3 p.8-9, §1.4 p.13-16, §2 p.16-22 (toma), §3 p.23-38 (flujo), §10 p.63-70 (parámetros)",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "sernum",
+    "constr",
+    "cgnd_h",
+    "cgnd_l",
+    "ratfac",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmTr3": {
+   "descripcion": "Transformador de tres devanados. (DIgSILENT: «3-Winding Transformer»)",
+   "referencia": "V5.X/Example1.dgs; V7.X/Example1.dgs",
+   "rol": "red",
+   "barras": 3,
+   "tipo": "TypTr3",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "nt3nm": {
+     "unidad": "-",
+     "significado": "Number of: parallel Transformers",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "TypTr3",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type in TypTr3",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tap_h": {
+     "unidad": null,
+     "significado": "Tap HV-Side: Act. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tap_m": {
+     "unidad": null,
+     "significado": "Tap MV-Side: Act. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tap_l": {
+     "unidad": null,
+     "significado": "Tap LV-Side: Act. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "i_auto_hl": {
+     "unidad": null,
+     "significado": "Auto Transformer:none:HV-LV:HV-MV:MV-LV",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ictrlside": {
+     "unidad": null,
+     "significado": "Controller for tap at:HV-Side:MV-Side:LV-Side",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ntrcn": {
+     "unidad": null,
+     "significado": "Automatic Tap Changing",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "t3ldc": {
+     "unidad": null,
+     "significado": "Controlled Node is at:HV:MV:LV:EXT",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usetp": {
+     "unidad": "p.u.",
+     "significado": "Voltage Setpoint",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usp_low": {
+     "unidad": "p.u.",
+     "significado": "Lower Voltage Bound",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usp_up": {
+     "unidad": "p.u.",
+     "significado": "Upper Voltage Bound",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "modelo_flujo": "Estrella de tres ramas (rCu + jxσ por devanado) unidas por transformador ideal 1:1 en el punto estrella, con rama magnetizante (xM ‖ rFe) en el punto estrella o en un lado; las tomas en el punto estrella o en los terminales (p.1-2). uk y Pcu por pareja (HV-MV, MV-LV, LV-HV) referidos al mínimo de las potencias de la pareja; rCu,HV-MV = rCu,HV + rCu,MV, xσ,HV-MV = xσ,HV + xσ,MV (p.3-4). Tomas: tX = 1 + (tap−nntap0)·dutap/100·e^(j·phitr) por lado (ec. 7-9 p.17).",
+   "resultados": {
+    "c:loading": "max(loading_h, loading_m, loading_l) (§2.3.1 p.30)",
+    "c:Ploss / c:Qloss": "Pbushv + Pbusmv + Pbuslv (Tabla 2.3 p.31)",
+    "c:Plossnld": "Gmload con Sr,HV·nt3nm"
+   },
+   "referencia_techref": "TechRef_3-W-Transformer_3Phase.pdf §1.1.1 p.1-2, §1.1.2 p.2-7, §1.2 p.15-18, §2.3 p.30-31",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmVoltreg": {
+   "descripcion": "Regulador de tensión. Sin tabla en la documentación DGS de PF 2024 ni en sus ejemplos.",
+   "referencia": "DGS_Documentation p. 52 (PDF 58) (solo atributos comunes); la clase no aparece en DGS_Documentation ni en los ejemplos V5/V6/V7: sus atributos específicos no están documentados en estas fuentes",
+   "rol": "regulacion",
+   "barras": 2,
+   "tipo": "TypVoltreg",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56)"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37)"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58)"
+    },
+    "typ_id": {
+     "unidad": "TypVoltreg",
+     "significado": "Type",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Out of Service",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "i_pcReglim": {
+     "unidad": null,
+     "significado": "Tap changer: Limited voltage control range",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "igang": {
+     "unidad": null,
+     "significado": "Tap changer: Gang operated taps",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "nntap1": {
+     "unidad": null,
+     "significado": "Tap changer: Tap 1 position",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "nntap2": {
+     "unidad": null,
+     "significado": "Tap changer: Tap 2 position",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "nntap3": {
+     "unidad": null,
+     "significado": "Tap changer: Tap 3 position",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ntrcn": {
+     "unidad": null,
+     "significado": "Controller, tap changer: Automatic tap changing",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "i_cont": {
+     "unidad": null,
+     "significado": "Controller, tap changer: Tap changer:discrete:continuous",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usetp": {
+     "unidad": "p.u.",
+     "significado": "Controller, tap changer: Voltage setpoint",
+     "naturaleza": "operacion",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usp_low": {
+     "unidad": "p.u.",
+     "significado": "Controller, tap changer: Lower voltage bound",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "usp_up": {
+     "unidad": "p.u.",
+     "significado": "Controller, tap changer: Upper voltage bound",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "recorre_alimentador": 6,
+   "compara": [],
+   "compara_tipo": false,
+   "modelo_flujo": "Autotransformador con cambiador bajo carga en el devanado serie (típicamente ±10 % en 32 pasos), tipo A o B (ANSI C57.15) (p.1). Configuraciones: estrella 3F (un control), estrella 3×1F, delta cerrada 3×1F (hasta ±15 %), delta abierta 2×1F; en flujo equilibrado todas las tomas se mueven juntas y la delta abierta se sustituye por una estrella (p.5, p.16). Impedancia serie en el lado fuente, en base Sb = Sn·100/rango (ec. 4-5 p.7-8). Control automático con consigna, LDC (Rset, Xset en V, ec. 6-7), límite de tensión y modos de flujo inverso (bloqueado, bidireccional, cogeneración, Q-bidireccional) (§7 p.11-15). Requiere 'ajuste automático de tomas' en el ComLdf (p.11).",
+   "resultados": {
+    "c:loading / c:Ploss": "Se cuentan como transformador (CommonResultVariables §2.3.8.3)"
+   },
+   "referencia_techref": "TechRef_StepVoltageRegulator.pdf §1-§8 p.1-16",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name"
+   ]
+  },
+  "ElmXnet": {
+   "descripcion": "Red externa (no tiene tipo). (DIgSILENT: «External Grid»)",
+   "referencia": "DGS_Documentation p. 54 (PDF 60); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "fuente",
+   "barras": 1,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "snss": {
+     "unidad": "MVA",
+     "significado": "Potencia de cortocircuito máxima.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "rntxn": {
+     "unidad": null,
+     "significado": "Relación R/X máxima.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "z2tz1": {
+     "unidad": null,
+     "significado": "sin descripción en la fuente (columna de un ejemplo oficial)",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "snssmin": {
+     "unidad": "MVA",
+     "significado": "Potencia de cortocircuito mínima.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "rntxnmin": {
+     "unidad": null,
+     "significado": "Relación R/X mínima.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "z2tz1min": {
+     "unidad": null,
+     "significado": "sin descripción en la fuente (columna de un ejemplo oficial)",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "bustp": {
+     "unidad": "-",
+     "significado": "Tipo de barra de la red externa: PQ, PV o SL (slack).",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 54 (PDF 60); V7.X/Example1.dgs"
+    },
+    "pgini": {
+     "unidad": "MW",
+     "significado": "Potencia activa de despacho.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "qgini": {
+     "unidad": "Mvar",
+     "significado": "Potencia reactiva de despacho.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "phiini": {
+     "unidad": "deg",
+     "significado": "sin descripción en la fuente (columna de un ejemplo oficial)",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "usetp": {
+     "unidad": "p.u.",
+     "significado": "Consigna de tensión.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "Kpf": {
+     "unidad": "MW/Hz",
+     "significado": "sin descripción en la fuente (columna de un ejemplo oficial)",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "K": {
+     "unidad": "MW/Hz",
+     "significado": "sin descripción en la fuente (columna de un ejemplo oficial)",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "recorre_alimentador": 7,
+   "compara": [],
+   "compara_tipo": false,
+   "modelo_flujo": "Según el tipo de barra: SL controla tensión, ángulo y frecuencia de su barra (o de una barra de referencia), con consigna en p.u. y ángulo en grados; PV inyecta P constante y controla la tensión; PQ inyecta P y Q constantes (P>0 genera) (p.2). Control primario P = Pset − Kpf·dFin y secundario P = Pset + Kp·dPsco − K·dFin (p.2-3). Límites de Q solo si el ComLdf los considera (p.3-4). En flujo desequilibrado, impedancias de secuencia negativa y cero a partir de S''k, c, R/X, X0/X1, R0/X0 y Z2/Z1 (ec. 1-3 p.4); la secuencia positiva no se usa en el flujo.",
+   "resultados": {
+    "m:P:bus1 / m:Q:bus1 (m:Psum:bus1)": "MW/Mvar entregados",
+    "s:dFin": "Hz, desviación de frecuencia"
+   },
+   "referencia_techref": "TechRef_ExternalGrid.pdf §2 p.2-5",
+   "faltan_utiles": [
+    "for_name",
+    "cgnd",
+    "iintgnd",
+    "ikssmin",
+    "r0tx0",
+    "r0tx0min",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "ElmZone": {
+   "descripcion": "Zona. Sin tabla en la documentación DGS de PF 2024 ni en sus ejemplos.",
+   "referencia": "DGS_Documentation p. 52 (PDF 58) (solo atributos comunes); la clase no aparece en DGS_Documentation ni en los ejemplos V5/V6/V7: sus atributos específicos no están documentados en estas fuentes",
+   "rol": "contenedor",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56)"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37)"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58)"
+    },
+    "icolor": {
+     "unidad": null,
+     "significado": "Colour",
+     "naturaleza": "grafico",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "desc": {
+     "unidad": null,
+     "significado": "Description",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "chr_name"
+   ]
+  },
+  "General": {
+   "descripcion": "Tabla general obligatoria: versión y opciones de importación. (DIgSILENT: «General Information»)",
+   "referencia": "DGS_Documentation p. 6 (PDF 12); DGS_Documentation p. 7 (PDF 13); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "general",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Unique identifier for DGS file",
+     "naturaleza": "identidad",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "Descr": {
+     "unidad": null,
+     "significado": "Setting: Version (mandatory), Source, PostCommand#, PreCommand#, DecimalSeparator, Encoding, IdColumn, Id#, IdGenerator, IdGeneratorPrefix, IdGeneratorSuffix, AttributeMode, DbType",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 7 (PDF 13); V7.X/Example1.dgs"
+    },
+    "Val": {
+     "unidad": null,
+     "significado": "Value",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 6 (PDF 12); V7.X/Example1.dgs"
+    }
+   }
+  },
+  "IntGrf": {
+   "descripcion": "Representación gráfica de un elemento (símbolo, posición, tamaño, pDataObj). (DIgSILENT: «Graphical Net Object»)",
+   "referencia": "DGS_Documentation p. 4 (PDF 10); DGS_Documentation p. 57 (PDF 63); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example4.dgs",
+   "rol": "grafico",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "iCol": {
+     "unidad": null,
+     "significado": "Color.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "iVis": {
+     "unidad": null,
+     "significado": "Visible",
+     "naturaleza": "grafico",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "iLevel": {
+     "unidad": null,
+     "significado": "Layer",
+     "naturaleza": "grafico",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "rCenterX": {
+     "unidad": null,
+     "significado": "Posición X.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "rCenterY": {
+     "unidad": null,
+     "significado": "Posición Y.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "sSymNam": {
+     "unidad": null,
+     "significado": "Nombre del símbolo.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "pDataObj": {
+     "unidad": null,
+     "significado": "Elemento de red que dibuja el símbolo.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "iRot": {
+     "unidad": null,
+     "significado": "Rotación.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "rSizeX": {
+     "unidad": null,
+     "significado": "Tamaño X.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "rSizeY": {
+     "unidad": null,
+     "significado": "Tamaño Y.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "IntGrfcon": {
+   "descripcion": "Línea de conexión gráfica entre símbolo de rama y de nodo; vive dentro del IntGrf. (DIgSILENT: «GCO»)",
+   "referencia": "DGS_Documentation p. 4 (PDF 10); DGS_Documentation p. 35 (PDF 41); DGS_Documentation p. 57 (PDF 63); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example4.dgs",
+   "rol": "grafico",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "rX": {
+     "unidad": "mm",
+     "significado": "X in mm (vector rX:0, rX:1, ...)",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63)"
+    },
+    "rY": {
+     "unidad": "mm",
+     "significado": "Y in mm (vector rY:0, rY:1, ...)",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63)"
+    },
+    "iDatConNr": {
+     "unidad": null,
+     "significado": "Lado del cubículo (base 0) = StaCubic.obj_bus; solo en variaciones.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 35 (PDF 41)"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "iGrfNr",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "IntGrfnet": {
+   "descripcion": "Diagrama unifilar. (DIgSILENT: «Graphic»)",
+   "referencia": "DGS_Documentation p. 4 (PDF 10); DGS_Documentation p. 57 (PDF 63); V5.X/Example1.dgs; V7.X/Example1.dgs",
+   "rol": "grafico",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "snap_on": {
+     "unidad": null,
+     "significado": "Herramienta de dibujo: ajuste a rejilla.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "grid_on": {
+     "unidad": null,
+     "significado": "",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 4 (PDF 10); DGS_Documentation p. 57 (PDF 63); V5.X/Example1.dgs; V7.X/Example1.dgs"
+    },
+    "ortho_on": {
+     "unidad": null,
+     "significado": "Herramienta de dibujo: ortogonal.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "pDataFolder": {
+     "unidad": "ElmNet,BlkDef,IntFolder,ElmSubstat,ElmTrfstat,ElmSite,ElmBranch,ElmSubmodel,ElmFolder,IntTemplate",
+     "significado": "Carpeta destino de los elementos de red del diagrama.",
+     "naturaleza": "grafico",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "Matrix": {
+   "descripcion": "Tabla auxiliar DGS 7.0 para atributos matriz normalizados (p. ej. GPScoords:MATRIX).",
+   "referencia": "DGS_Documentation p. 42 (PDF 48); V7.X/Example5.sqlite",
+   "rol": "otro",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "generated identifier representing the whole matrix",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 42 (PDF 48); V7.X/Example5.sqlite"
+    },
+    "MatColumn": {
+     "unidad": null,
+     "significado": "column index (integer)",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 42 (PDF 48); V7.X/Example5.sqlite"
+    },
+    "MatRow": {
+     "unidad": null,
+     "significado": "row index (integer)",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 42 (PDF 48); V7.X/Example5.sqlite"
+    },
+    "Val": {
+     "unidad": null,
+     "significado": "value (double)",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 42 (PDF 48); V7.X/Example5.sqlite"
+    }
+   }
+  },
+  "RelFuse": {
+   "descripcion": "Fusible. (DIgSILENT: «Fuse»)",
+   "referencia": "V5.X/Example4.dgs; V7.X/Example4.dgs",
+   "rol": "otro",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example4.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example4.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example4.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example4.dgs"
+    },
+    "typ_id": {
+     "unidad": "TypFuse*",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type in TypFuse*",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "on_off": {
+     "unidad": null,
+     "significado": "Estado: 1 cerrado, 0 abierto.",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "aUsage": {
+     "unidad": null,
+     "significado": "Tipo de interruptor: cbk interruptor, dct seccionador, sdc seccionador bajo carga, swt interruptor de carga.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "outserv": {
+     "unidad": null,
+     "significado": "Fuera de servicio (1) o en servicio (0).",
+     "naturaleza": "operacion",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "nphase": {
+     "unidad": null,
+     "significado": "Número de fases: 1, 2 o 3.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "nneutral": {
+     "unidad": null,
+     "significado": "No. of Neutrals:0:1",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "chr_name"
+   ]
+  },
+  "StaCubic": {
+   "descripcion": "Cubículo: conexión de un elemento a una barra; vive dentro de la barra (fold_id) y apunta al elemento (obj_id) y a su lado (obj_bus). (DIgSILENT: «Cubicle»)",
+   "referencia": "DGS_Documentation p. 2 (PDF 8); DGS_Documentation p. 10 (PDF 16); DGS_Documentation p. 53 (PDF 59); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "conexion",
+   "barras": 1,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 11 (PDF 17); DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "obj_bus": {
+     "unidad": null,
+     "significado": "Lado del elemento al que conecta el cubículo (índice de bus, 0 = primer lado).",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "obj_id": {
+     "unidad": "Elm*,RelFuse,StaSua*",
+     "significado": "Elemento conectado por el cubículo (ElmFeeder: cubículo de cabecera).",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 53 (PDF 59); V7.X/Example1.dgs"
+    },
+    "it2p1": {
+     "unidad": null,
+     "significado": "Fase de la barra que toma la 1.ª fase del elemento.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "it2p2": {
+     "unidad": null,
+     "significado": "Fase de la barra que toma la 2.ª fase del elemento.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "it2p3": {
+     "unidad": null,
+     "significado": "Fase de la barra que toma la 3.ª fase del elemento.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "StaSwitch": {
+   "descripcion": "Interruptor dentro de un cubículo (fold_id = cubículo). (DIgSILENT: «Switch»)",
+   "referencia": "DGS_Documentation p. 60 (PDF 66); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "maniobra",
+   "barras": 0,
+   "tipo": "TypSwitch",
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "fold_id": {
+     "unidad": null,
+     "significado": "Carpeta o padre del objeto (jerarquía). Obligatorio para todo objeto que no cuelgue directamente de una carpeta del proyecto (IntPrjfolder); se da por FID de la fuente o por clave externa.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 60 (PDF 66); V7.X/Example1.dgs"
+    },
+    "on_off": {
+     "unidad": "-",
+     "significado": "Estado: 1 cerrado, 0 abierto.",
+     "naturaleza": "operacion",
+     "referencia": "DGS_Documentation p. 60 (PDF 66); V7.X/Example1.dgs"
+    },
+    "typ_id": {
+     "unidad": "TypSwitch",
+     "significado": "Referencia al tipo (Typ*), que guarda los datos de fabricante. Con DGS 6.0+ se resuelve por FID en la fuente, en la biblioteca local del proyecto y, si se indica, en la biblioteca global. Admite: Type in TypSwitch",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "aUsage": {
+     "unidad": null,
+     "significado": "Tipo de interruptor: cbk interruptor, dct seccionador, sdc seccionador bajo carga, swt interruptor de carga.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "modelo_flujo": "El mismo modelo que ElmCoup (ec. 1): interruptor dentro de un cubículo.",
+   "resultados": {
+    "m:Brkload": "% (CommonResultVariables Tabla 2.9)"
+   },
+   "referencia_techref": "TechRef_BreakerSwitch.pdf (título: ElmCoup, StaSwitch, TypSwitch, EvtSwitch) §1-2 p.1-3",
+   "faltan_utiles": [
+    "for_name",
+    "chr_name",
+    "iUse",
+    "iSchemeStatus",
+    "root_id"
+   ]
+  },
+  "TypCon": {
+   "descripcion": "Tipo de conductor (geometría de líneas aéreas). Sin tabla en la documentación DGS de PF 2024 ni en sus ejemplos.",
+   "referencia": "DGS_Documentation p. 52 (PDF 58) (solo atributos comunes); la clase no aparece en DGS_Documentation ni en los ejemplos V5/V6/V7: sus atributos específicos no están documentados en estas fuentes",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56)"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37)"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
+    },
+    "sline": {
+     "unidad": "kA",
+     "significado": "Rated Current",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ncsub": {
+     "unidad": null,
+     "significado": "Number of Subconductors",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "dsubc": {
+     "unidad": "m",
+     "significado": "Bundle Spacing",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "rpha": {
+     "unidad": "Ohm/km",
+     "significado": "(Sub-)Conductor: DC-Resistance (20°C)",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "diaco": {
+     "unidad": "mm",
+     "significado": "(Sub-)Conductor: Outer Diameter",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "erpha": {
+     "unidad": "mm",
+     "significado": "(Sub-)Conductor: GMR (Equivalent Radius)",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "diatub": {
+     "unidad": "mm",
+     "significado": "(Sub-)Conductor: Inner Diameter",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "iskin": {
+     "unidad": null,
+     "significado": "Skin effect",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "tmax": {
+     "unidad": "degC",
+     "significado": "(Sub-)Conductor: Max. Operating Temperature",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "rpha_tmax": {
+     "unidad": "Ohm/km",
+     "significado": "(Sub-)Conductor: DC-Resistance at max. operating temperature",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "uline": {
+     "unidad": "kV",
+     "significado": "Rated Voltage",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name"
+   ]
+  },
+  "TypFuse": {
+   "descripcion": "Tipo de fusible. (DIgSILENT: «Fuse Type»)",
+   "referencia": "V5.X/Example4.dgs; V7.X/Example4.dgs",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example4.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example4.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example4.dgs"
+    },
+    "itype": {
+     "unidad": null,
+     "significado": "Type:LV:MV:HV",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "urat": {
+     "unidad": "kV",
+     "significado": "Rated Voltage in kV",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "irat": {
+     "unidad": "A",
+     "significado": "Rated Current in A",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "frq": {
+     "unidad": "Hz",
+     "significado": "Rated Frequency in Hz",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example4.dgs"
+    },
+    "pmelt": {
+     "unidad": "TypChatoc",
+     "significado": "Melt Curves",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "chartype": {
+     "unidad": null,
+     "significado": "Characteristic:None:Average melt.:Min. melt./Total clear",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "interpol": {
+     "unidad": null,
+     "significado": "Interpolation:Linear:Hermite",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "vmat": {
+     "unidad": null,
+     "significado": "Values",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name"
+   ]
+  },
+  "TypGeo": {
+   "descripcion": "Geometría de torre/poste (TypLne/TypTow/TypGeo como typ_id de ElmLne, p. 53). Sin tabla en la documentación DGS de PF 2024 ni en sus ejemplos.",
+   "referencia": "DGS_Documentation p. 52 (PDF 58) (solo atributos comunes); la clase no aparece en DGS_Documentation ni en los ejemplos V5/V6/V7: sus atributos específicos no están documentados en estas fuentes",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56)"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37)"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
+    },
+    "nlear": {
+     "unidad": null,
+     "significado": "Number of Earth Wires",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "nlcir": {
+     "unidad": null,
+     "significado": "Number of Line Circuits",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xy_e": {
+     "unidad": "m",
+     "significado": "Coordinates Earth Wires",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xy_c": {
+     "unidad": "m",
+     "significado": "Coordinates Phase Circuits",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name"
+   ]
+  },
+  "TypLne": {
+   "descripcion": "Tipo de línea o cable. (DIgSILENT: «Line Type»)",
+   "referencia": "DGS_Documentation p. 56 (PDF 62); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "uline": {
+     "unidad": "kV",
+     "significado": "Tensión nominal.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "sline": {
+     "unidad": "kA",
+     "significado": "Corriente nominal.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "InomAir": {
+     "unidad": "kA",
+     "significado": "Corriente nominal al aire.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "cohl_": {
+     "unidad": null,
+     "significado": "Cable o línea aérea (entero).",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "rline": {
+     "unidad": "Ohm/km",
+     "significado": "Resistencia de secuencia positiva por unidad de longitud.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "xline": {
+     "unidad": "Ohm/km",
+     "significado": "Reactancia de secuencia positiva por unidad de longitud.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "rline0": {
+     "unidad": "Ohm/km",
+     "significado": "Resistencia de secuencia cero por unidad de longitud.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "xline0": {
+     "unidad": "Ohm/km",
+     "significado": "Reactancia de secuencia cero por unidad de longitud.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "Ithr": {
+     "unidad": "kA",
+     "significado": "Corriente de corta duración (1 s) del conductor.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "tmax": {
+     "unidad": "degC",
+     "significado": "Temperatura máxima de operación.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "rtemp": {
+     "unidad": "degC",
+     "significado": "Temperatura final máxima.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "systp": {
+     "unidad": null,
+     "significado": "Tipo de sistema: AC o DC.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "nlnph": {
+     "unidad": null,
+     "significado": "Número de fases del tipo de línea: 1, 2 o 3.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "nneutral": {
+     "unidad": null,
+     "significado": "Número de neutros: 0 o 1.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "frnom": {
+     "unidad": "Hz",
+     "significado": "Frecuencia nominal.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "mlei": {
+     "unidad": null,
+     "significado": "Material del conductor.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "bline": {
+     "unidad": "uS/km",
+     "significado": "Susceptancia de secuencia positiva por unidad de longitud.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "bline0": {
+     "unidad": "uS/km",
+     "significado": "Susceptancia de secuencia cero por unidad de longitud.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name",
+    "aohl_",
+    "cline",
+    "cline0",
+    "chr_name"
+   ]
+  },
+  "TypSym": {
+   "descripcion": "Tipo de máquina síncrona. (DIgSILENT: «Synchronous Machine Type»)",
+   "referencia": "V5.X/Example1.dgs; V7.X/Example1.dgs",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "sgn": {
+     "unidad": "MVA",
+     "significado": "Potencia aparente nominal.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ugn": {
+     "unidad": "kV",
+     "significado": "Nominal Voltage in kV",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "cosn": {
+     "unidad": null,
+     "significado": "Factor de potencia nominal.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "xd": {
+     "unidad": "p.u.",
+     "significado": "Synchronous Reactances: xd in p.u.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "xq": {
+     "unidad": "p.u.",
+     "significado": "Synchronous Reactances: xq in p.u.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "xdsss": {
+     "unidad": "p.u.",
+     "significado": "Subtransient Reactance: saturated value xd''sat in p.u.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "rstr": {
+     "unidad": "p.u.",
+     "significado": "Stator Resistance: rstr in p.u.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "xdsat": {
+     "unidad": "p.u.",
+     "significado": "For single fed short-circuit: Reciprocal of short-circuit ratio (xdsat) in p.u.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "satur": {
+     "unidad": null,
+     "significado": "For single fed short-circuit: Machine Type IEC909/IEC60909",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "nphase": {
+     "unidad": null,
+     "significado": "No. of phases:1:3",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "nslty": {
+     "unidad": null,
+     "significado": "Connection:D:Y:YN",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "x0sy": {
+     "unidad": "p.u.",
+     "significado": "Zero sequence data: Reactance x0",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "r0sy": {
+     "unidad": "p.u.",
+     "significado": "Zero sequence data: Resistance r0",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "x2sy": {
+     "unidad": "p.u.",
+     "significado": "Negative sequence data: Reactance x2",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "r2sy": {
+     "unidad": "p.u.",
+     "significado": "Negative sequence data: Resistance r2",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "iopt_data": {
+     "unidad": null,
+     "significado": "Input parameters",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xds": {
+     "unidad": "p.u.",
+     "significado": "Transient reactances: xd'",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xqs": {
+     "unidad": "p.u.",
+     "significado": "Transient reactances: xq'",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xdss": {
+     "unidad": "p.u.",
+     "significado": "Subtransient reactances: xd''",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xqss": {
+     "unidad": "p.u.",
+     "significado": "Subtransient reactances: xq''",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "xrlq": {
+     "unidad": "p.u.",
+     "significado": "Rotor mutual reactances: xrlq",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "tds": {
+     "unidad": "s",
+     "significado": "Transient time constants: Td'",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "tqs": {
+     "unidad": "s",
+     "significado": "Transient time constants: Tq'",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "tdss": {
+     "unidad": "s",
+     "significado": "Subtransient time constants: Td''",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "tqss": {
+     "unidad": "s",
+     "significado": "Subtransient time constants: Tq''",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name"
+   ]
+  },
+  "TypTr2": {
+   "descripcion": "Tipo de transformador de dos devanados. (DIgSILENT: «2-Winding Transformer Type»)",
+   "referencia": "DGS_Documentation p. 56 (PDF 62); DGS_Documentation p. 57 (PDF 63); V5.X/Example1.dgs; V7.X/Example1.dgs; V7.X/Example5.sqlite",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "nt2ph": {
+     "unidad": null,
+     "significado": "Número de fases del transformador.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "strn": {
+     "unidad": "MVA",
+     "significado": "Potencia nominal.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "frnom": {
+     "unidad": "Hz",
+     "significado": "Frecuencia nominal.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "utrn_h": {
+     "unidad": "kV",
+     "significado": "Tensión nominal de alta.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "utrn_l": {
+     "unidad": "kV",
+     "significado": "Tensión nominal de baja.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "uktr": {
+     "unidad": "%",
+     "significado": "Tensión de cortocircuito de secuencia positiva.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "pcutr": {
+     "unidad": "kW",
+     "significado": "Pérdidas en el cobre.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "uk0tr": {
+     "unidad": "%",
+     "significado": "Zero Sequ. Impedance, Short-Circuit Voltage: Absolute uk0 in %",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "ur0tr": {
+     "unidad": "%",
+     "significado": "Zero Sequ. Impedance, Short-Circuit Voltage: Resistive Part ukr0 in %",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "tr2cn_h": {
+     "unidad": null,
+     "significado": "Grupo de conexión, lado de alta (Y, YN, Z, ZN, D).",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "tr2cn_l": {
+     "unidad": null,
+     "significado": "Grupo de conexión, lado de baja (Y, YN, Z, ZN, D).",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "nt2ag": {
+     "unidad": "*30deg",
+     "significado": "Desfase del grupo de conexión, en múltiplos de 30°.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "curmg": {
+     "unidad": "%",
+     "significado": "Corriente de vacío.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "pfe": {
+     "unidad": "kW",
+     "significado": "Pérdidas en vacío.",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "zx0hl_n": {
+     "unidad": null,
+     "significado": "Zero Sequence Magnetizing Impedance: Mag. Impedance/uk0",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "itapch": {
+     "unidad": null,
+     "significado": "sin descripción en la fuente (columna de un ejemplo oficial)",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example5.sqlite"
+    },
+    "tap_side": {
+     "unidad": null,
+     "significado": "Tap Changer: at Side:HV:LV",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "dutap": {
+     "unidad": "%",
+     "significado": "Tap Changer: Additional Voltage per Tap in %",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "phitr": {
+     "unidad": "deg",
+     "significado": "Tap Changer: Phase of du in deg",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 57 (PDF 63); V7.X/Example1.dgs"
+    },
+    "nntap0": {
+     "unidad": null,
+     "significado": "Tap Changer: Neutral Position",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "ntpmn": {
+     "unidad": null,
+     "significado": "Tap Changer: Minimum Position",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "ntpmx": {
+     "unidad": null,
+     "significado": "Tap Changer: Maximum Position",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    },
+    "manuf": {
+     "unidad": null,
+     "significado": "Manufacturer",
+     "naturaleza": "red",
+     "referencia": "DGS_Documentation p. 56 (PDF 62); V7.X/Example1.dgs"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name",
+    "chr_name"
+   ]
+  },
+  "TypTr3": {
+   "descripcion": "Tipo de transformador de tres devanados. (DIgSILENT: «3-Winding Transformer Type»)",
+   "referencia": "V5.X/Example1.dgs; V7.X/Example1.dgs",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56); V7.X/Example1.dgs"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37); V7.X/Example1.dgs"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
+    },
+    "strn3_h": {
+     "unidad": "MVA",
+     "significado": "Rated Power: HV-Side in MVA",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "strn3_m": {
+     "unidad": "MVA",
+     "significado": "Rated Power: MV-Side in MVA",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "strn3_l": {
+     "unidad": "MVA",
+     "significado": "Rated Power: LV-Side in MVA",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "utrn3_h": {
+     "unidad": "kV",
+     "significado": "Rated Voltage: HV-Side in kV",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "utrn3_m": {
+     "unidad": "kV",
+     "significado": "Rated Voltage: MV-Side in kV",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "utrn3_l": {
+     "unidad": "kV",
+     "significado": "Rated Voltage: LV-Side in kV",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "uktr3_h": {
+     "unidad": "%",
+     "significado": "Positive Sequence Impedance Short-Circuit Voltage uk: HV-MV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "uktr3_m": {
+     "unidad": "%",
+     "significado": "Positive Sequence Impedance Short-Circuit Voltage uk: MV-LV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "uktr3_l": {
+     "unidad": "%",
+     "significado": "Positive Sequence Impedance Short-Circuit Voltage uk: LV-HV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "pcut3_h": {
+     "unidad": "kW",
+     "significado": "Positive Sequence Impedance Copper Losses: HV-MV in kW",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "pcut3_m": {
+     "unidad": "kW",
+     "significado": "Positive Sequence Impedance Copper Losses: MV-LV in kW",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "pcut3_l": {
+     "unidad": "kW",
+     "significado": "Positive Sequence Impedance Copper Losses: LV-HV in kW",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "uk0hm": {
+     "unidad": "%",
+     "significado": "Zero Sequence Impedance Short-Circuit Voltage uk0: HV-MV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "uk0ml": {
+     "unidad": "%",
+     "significado": "Zero Sequence Impedance Short-Circuit Voltage uk0: MV-LV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "uk0hl": {
+     "unidad": "%",
+     "significado": "Zero Sequence Impedance Short-Circuit Voltage uk0: LV-HV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ur0hm": {
+     "unidad": "%",
+     "significado": "Zero Sequence Impedance SHC-Voltage, Real Part: HV-MV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ur0ml": {
+     "unidad": "%",
+     "significado": "Zero Sequence Impedance SHC-Voltage, Real Part: MV-LV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ur0hl": {
+     "unidad": "%",
+     "significado": "Zero Sequence Impedance SHC-Voltage, Real Part: LV-HV in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "tr3cn_h": {
+     "unidad": null,
+     "significado": "Vector Group: HV-Side:Y :YN:Z :ZN:D",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "tr3cn_m": {
+     "unidad": null,
+     "significado": "Vector Group: MV-Side:Y :YN:Z :ZN:D",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "tr3cn_l": {
+     "unidad": null,
+     "significado": "Vector Group: LV-Side:Y :YN:Z :ZN:D",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "nt3ag_h": {
+     "unidad": "*30deg",
+     "significado": "Vector Group: Phase Shift in *30deg",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "nt3ag_m": {
+     "unidad": "*30deg",
+     "significado": "Vector Group: Phase Shift in *30deg",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "nt3ag_l": {
+     "unidad": "*30deg",
+     "significado": "Vector Group: Phase Shift in *30deg",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "curm3": {
+     "unidad": "%",
+     "significado": "Magnetising Impedance: No Load Current in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "pfe": {
+     "unidad": "kW",
+     "significado": "Pérdidas en vacío.",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "du3tp_h": {
+     "unidad": "%",
+     "significado": "Tap HV-Side: Add. Voltage per Tap in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ph3tr_h": {
+     "unidad": "deg",
+     "significado": "Tap HV-Side: Phase of du in deg",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tp0_h": {
+     "unidad": null,
+     "significado": "Tap HV-Side: Neutral Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tmn_h": {
+     "unidad": null,
+     "significado": "Tap HV-Side: Min. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tmx_h": {
+     "unidad": null,
+     "significado": "Tap HV-Side: Max. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "du3tp_m": {
+     "unidad": "%",
+     "significado": "Tap MV-Side: Add. Voltage per Tap in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ph3tr_m": {
+     "unidad": "deg",
+     "significado": "Tap MV-Side: Phase of du in deg",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tp0_m": {
+     "unidad": null,
+     "significado": "Tap MV-Side: Neutral Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tmn_m": {
+     "unidad": null,
+     "significado": "Tap MV-Side: Min. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tmx_m": {
+     "unidad": null,
+     "significado": "Tap MV-Side: Max. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "du3tp_l": {
+     "unidad": "%",
+     "significado": "Tap LV-Side: Add. Voltage per Tap in %",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "ph3tr_l": {
+     "unidad": "deg",
+     "significado": "Tap LV-Side: Phase of du in deg",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tp0_l": {
+     "unidad": null,
+     "significado": "Tap LV-Side: Neutral Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tmn_l": {
+     "unidad": null,
+     "significado": "Tap LV-Side: Min. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "n3tmx_l": {
+     "unidad": null,
+     "significado": "Tap LV-Side: Max. Position",
+     "naturaleza": "red",
+     "referencia": "V7.X/Example1.dgs"
+    },
+    "itapos": {
+     "unidad": null,
+     "significado": "Tap Modelled at:Star Point:Terminals",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "i3loc": {
+     "unidad": null,
+     "significado": "Magnetising Impedance: Position:Star Point:HV-Side:MV-Side:LV-Side",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name"
+   ]
+  },
+  "TypVoltreg": {
+   "descripcion": "Tipo de regulador de tensión. Sin tabla en la documentación DGS de PF 2024 ni en sus ejemplos.",
+   "referencia": "DGS_Documentation p. 52 (PDF 58) (solo atributos comunes); la clase no aparece en DGS_Documentation ni en los ejemplos V5/V6/V7: sus atributos específicos no están documentados en estas fuentes",
+   "rol": "tipo",
+   "barras": 0,
+   "tipo": null,
+   "atributos": {
+    "FID": {
+     "unidad": null,
+     "significado": "Identificador de la fila (DGS 6.0/7.0). Por defecto es el «for_name» (clave externa) de PowerFactory: el valor se escribe en ese atributo; único en la fuente DGS. En DGS 7.0 la columna y el atributo identificador se pueden cambiar con IdColumn e Id# de la tabla General.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 5 (PDF 11); DGS_Documentation p. 50 (PDF 56)"
+    },
+    "OP": {
+     "unidad": null,
+     "significado": "Operación: C crear, U actualizar, M fusionar (crea o actualiza), D borrar, I ignorar. Opcional: sin columna OP todas las filas son M. U o D sin objeto con ese FID en el proyecto es error. Orden de ejecución: borrar, renombrar claves, crear, actualizar.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 31 (PDF 37)"
+    },
+    "loc_name": {
+     "unidad": null,
+     "significado": "Nombre del objeto; único dentro de su carpeta; no admite * ? = \" , \\ ~ |.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
+    },
+    "type": {
+     "unidad": null,
+     "significado": "Type:Type A:Type B",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "config": {
+     "unidad": null,
+     "significado": "Configuration",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "frnom": {
+     "unidad": "Hz",
+     "significado": "Rated values for single-phase unit: Nominal frequency",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "Un": {
+     "unidad": "kV",
+     "significado": "Rated values for single-phase unit: Rated voltage",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "In": {
+     "unidad": "A",
+     "significado": "Rated values for single-phase unit: Rated current",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "pcReg": {
+     "unidad": "%",
+     "significado": "Tap changer: Voltage regulation range (+/-)",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "nntap0": {
+     "unidad": null,
+     "significado": "Tap changer: Neutral position",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ntapmin": {
+     "unidad": null,
+     "significado": "Tap changer: Minimum position",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "ntapmax": {
+     "unidad": null,
+     "significado": "Tap changer: Maximum position",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "uk": {
+     "unidad": "%",
+     "significado": "Series impedance: Short-circuit voltage uk",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "pcu": {
+     "unidad": "W",
+     "significado": "Series impedance: Copper losses",
+     "naturaleza": "red",
+     "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    }
+   },
+   "faltan_utiles": [
+    "fold_id",
+    "for_name"
+   ]
+  }
+ },
+ "resultados_comunes": {
+  "referencia": "TechRef_CommonResultVariables_LoadFlow.pdf §1 p.1-2, §2.2 p.7-12, §2.3.8 p.20-22, §3.2 p.35-47",
+  "variables": {
+   "m:P:bus1 / m:Q:bus1 / m:S:bus1": "MW/Mvar/MVA en la conexión; equilibrado = Psum",
+   "m:Psum:bus1 / m:Qsum:bus1 / m:Ssum:bus1": "Totales (suma de fases en desequilibrado)",
+   "m:cosphi / m:cosphisum / m:tanphi": "Factor de potencia",
+   "m:I:bus1 / m:I1:bus1": "kA",
+   "m:i:bus1 / m:i1:bus1": "p.u. de Inom_el",
+   "m:inet:bus1": "p.u. de la corriente de 1 MVA en la tensión de la barra",
+   "m:I:bus1:A …": "kA por fase",
+   "m:ubfacI / m:ubfacS": "% de desequilibrio de corriente y de potencia",
+   "m:P1 / m:Q1 / m:P2 / m:Q2": "MW/Mvar de secuencia",
+   "c:loading": "% (definido en el TechRef de cada elemento)",
+   "c:Ploss / c:Qloss / c:Plossld / c:Plossnld": "MW/Mvar",
+   "LossP / LossQ / LossPlne / LossPtrf (ElmNet, ElmArea, ElmZone)": "MW/Mvar totales, de líneas y de transformadores (§2.3.8)",
+   "TotLoadP / TotgenP": "MW totales de carga y generación (§2.3.1)"
+  }
+ },
+ "reglas_modelo": {
+  "MD01_red_en_carpeta_network_data": {
+   "regla": "Los datos eléctricos se guardan en carpetas «Grid» (ElmNet) dentro de la carpeta Network Data; puede haber tantas redes como se quiera, interconectadas o no, y los datos se ordenan por áreas lógicas, organizativas o geográficas. Solo cuentan para el cálculo mientras están activas: una red (y cualquier objeto del modelo) está activa cuando la referencia el caso de estudio activo.",
+   "referencia": "UserManual §4.5.5 p. 16",
+   "api": [
+    "Application.GetProjectFolder('netdat')",
+    "DataObject.GetContents('*.ElmNet')"
+   ]
+  },
+  "MD02_crear_red_nueva": {
+   "regla": "Una red adicional se crea en la carpeta Network Data del proyecto activo (Insert→Grid with Diagram, o New→Grid sobre Network Data, o desde Project Overview). El diálogo pide nombre, frecuencia nominal y propietario opcional. Al aceptar, la red se crea en Network Data y se crea una referencia en la «Summary Grid» del caso de estudio activo SOLAMENTE; en otros casos se añade o quita después con Activate/Deactivate.",
+   "referencia": "UserManual §8.3 p. 90",
+   "api": [
+    "Application.GetProjectFolder('netdat')",
+    "DataObject.CreateObject('ElmNet', nombre)",
+    "ElmNet.Activate()"
+   ]
+  },
+  "MD03_createobject_destino_valido": {
+   "regla": "CreateObject crea un objeto de la clase dada dentro del objeto destino; el destino debe poder guardar esa clase, si no el guion se detiene con error. Devuelve el objeto o None. En el Data Manager, el menú New solo ofrece lo que «cabe» en la carpeta con el foco (una red admite Branch, Substation, Site o Folder; un cubículo solo interruptores o protecciones).",
+   "referencia": "PythonReference p. 57; UserManual §10.3.4.1 p. 147",
+   "api": [
+    "DataObject.CreateObject"
+   ]
+  },
+  "MD04_red_activa_por_caso": {
+   "regla": "La tarea principal de un caso es activar un objetivo de cálculo: redes y, opcionalmente, etapas. La Summary Grid del caso guarda las referencias a las redes activas; activar o desactivar una red crea o borra su referencia ahí. Una red no se puede activar sin un caso activo. Para añadir una red al caso activo: Activate sobre la red en Network Data.",
+   "referencia": "UserManual §12.2 p. 191; §12.3 p. 192-193",
+   "api": [
+    "ElmNet.Activate()",
+    "ElmNet.Deactivate()",
+    "Application.GetSummaryGrid()",
+    "IntCase.Activate()"
+   ]
+  },
+  "MD05_elmnet_activate_api": {
+   "regla": "ElmNet.Activate() añade la red al caso de estudio ACTIVO (0 bien, 1 error); ElmNet.Deactivate() la quita. Solo si no hay un cálculo en curso. Para activarla en todos los casos hay que activar cada IntCase y llamar Activate de la red en cada uno.",
+   "referencia": "PythonReference p. 115-116",
+   "api": [
+    "ElmNet.Activate()",
+    "ElmNet.Deactivate()",
+    "IntCase.Activate()",
+    "IntCase.Deactivate()"
+   ]
+  },
+  "MD06_un_caso_activo_y_lo_que_arrastra": {
+   "regla": "Solo un caso puede estar activo. Al activarlo se activan todas las redes, variaciones y el escenario de operación que referencia. IntCase.Activate() desactiva antes los otros casos. Las variaciones activas del caso están en su «Variation Configuration» (IntAcscheme) y el escenario activo también queda referenciado en el caso.",
+   "referencia": "UserManual §12.1 p. 190; §12.2 p. 191; §12.6-12.7 p. 194-195; PythonReference p. 449",
+   "api": [
+    "IntCase.Activate()",
+    "Application.GetActiveStudyCase()",
+    "Application.GetActiveNetworkVariations()",
+    "Application.GetActiveScenario()"
+   ]
+  },
+  "MD07_solo_redes_activas_se_calculan": {
+   "regla": "Los cálculos se hacen solo sobre las redes activas; solo los objetos de las redes activas del caso cuentan. Una red que está en Network Data pero no en la Summary Grid del caso no entra en el flujo.",
+   "referencia": "UserManual §4.5.5 p. 16; §12.2 p. 191; §12.8 p. 195",
+   "api": [
+    "Application.GetSummaryGrid()",
+    "Application.GetCalcRelevantObjects()",
+    "DataObject.IsCalcRelevant()"
+   ]
+  },
+  "MD08_calc_relevant": {
+   "regla": "GetCalcRelevantObjects devuelve los objetos que usa el cálculo según caso, redes y variaciones activas; por defecto no incluye los objetos ocultos de las variaciones activas (bAcSchemes=0). IsCalcRelevant dice si un objeto concreto se usa en el cálculo.",
+   "referencia": "PythonReference p. 13-14; p. 70",
+   "api": [
+    "Application.GetCalcRelevantObjects",
+    "DataObject.IsCalcRelevant"
+   ]
+  },
+  "MD09_carpetas_del_proyecto": {
+   "regla": "GetProjectFolder(tipo) devuelve la carpeta de ese tipo del proyecto activo (como mucho una por tipo, salvo 'gen'); tipos: 'netdat' Network Data, 'netmod' Network Model, 'dia' Diagrams, 'equip' Equipment Type Library, 'scheme' Variations, 'scen' Operation Scenarios, 'study' Study Cases, entre otros. Con create=1 la crea si falta.",
+   "referencia": "PythonReference p. 19; p. 511-512",
+   "api": [
+    "Application.GetProjectFolder",
+    "IntPrjfolder.GetProjectFolderType"
+   ]
+  },
+  "MD10_carpetas_de_agrupacion": {
+   "regla": "Además de las redes, Network Data contiene carpetas de objetos de agrupación (una por tipo y proyecto): IntFeeder guarda los ElmFeeder, IntArea los ElmArea, IntBoundary los ElmBoundary, etc. GetDataFolder(clase, 1) devuelve (o crea) la carpeta donde van los elementos de esa clase.",
+   "referencia": "UserManual §4.5.5 p. 17; PythonReference p. 16; p. 72",
+   "api": [
+    "Application.GetDataFolder('ElmFeeder', 1)",
+    "DataObject.IsNetworkDataFolder"
+   ]
+  },
+  "MD11_nodos_terminales": {
+   "regla": "Los nodos son terminales (ElmTerm); su uso (barra, unión o nodo interno) se elige en Basic Data y habilita funciones distintas (p. ej. cortocircuito solo en barras).",
+   "referencia": "UserManual §4.6.1 p. 19",
+   "api": [
+    "ElmTerm.GetConnectedCubicles",
+    "DataObject.IsNode"
+   ]
+  },
+  "MD12_cubiculos_dentro_de_su_nodo": {
+   "regla": "Todo elemento de rama se conecta a un nodo por un cubículo (StaCubic), que se guarda DENTRO del nodo. Si el elemento se desconecta, el cubículo queda en el nodo sin asignar; si el elemento se borra, el cubículo también se borra. Un cubículo puede guardar relés, interruptores y medidas, pero solo un StaSwitch.",
+   "referencia": "UserManual §4.6.4 p. 19; §11.2.4 p. 156",
+   "api": [
+    "StaCubic",
+    "DataObject.GetCubicle",
+    "StaCubic.GetBranch",
+    "DataObject.GetParent"
+   ]
+  },
+  "MD13_conectar_en_data_manager": {
+   "regla": "Para conectar un elemento nuevo debe existir un cubículo libre en el terminal; se elige en el campo Terminal i/j del elemento. Un cubículo nuevo creado desde el Data Manager no lleva interruptor interno salvo que se pulse «Add Breaker». DIgSILENT recomienda crear y conectar desde el unifilar; el Data Manager es para usuarios avanzados.",
+   "referencia": "UserManual §11.5.2 p. 179",
+   "api": [
+    "DataObject.CreateObject('StaCubic', ...)"
+   ]
+  },
+  "MD14_subestaciones": {
+   "regla": "Las subestaciones (ElmSubstat) y las secundarias (ElmTrfstat) agrupan configuraciones de barras con sus interruptores; se crean en la red que hace de carpeta de destino. Desde el Data Manager: en la red, New→Substation; se crea con su diagrama del mismo nombre y su contenido se crea con Contents. Sus componentes pueden conectarse con los de su red o de otras redes.",
+   "referencia": "UserManual §4.6.6-4.6.7 p. 19-20; §11.2.7 p. 159-160; §11.5.3 p. 180",
+   "api": [
+    "DataObject.CreateObject('ElmSubstat', ...)",
+    "DataObject.GetContents"
+   ]
+  },
+  "MD15_mover_entre_red_y_contenedores": {
+   "regla": "Se pueden mover objetos de una red a una Substation, Branch, Site, etc., y al revés.",
+   "referencia": "UserManual §11.5.5 p. 181",
+   "api": [
+    "DataObject.Move"
+   ]
+  },
+  "MD16_move_actualiza_referencias": {
+   "regla": "Cortar y pegar es exactamente lo mismo que mover (Move): se actualizan todas las referencias a los objetos movidos. En la API, Move(objeto o lista) mueve a esta carpeta y devuelve 0 bien / 1 error.",
+   "referencia": "UserManual §10.3.4.3 p. 149; PythonReference p. 76",
+   "api": [
+    "DataObject.Move"
+   ]
+  },
+  "MD17_mover_no_afecta_grafico": {
+   "regla": "Los símbolos gráficos se pueden mover sin perder el vínculo con su objeto de datos, y los objetos de datos se pueden mover sin afectar al gráfico.",
+   "referencia": "UserManual §9.2.3 p. 93",
+   "api": [
+    "DataObject.Move"
+   ]
+  },
+  "MD18_addcopy_mismo_proyecto": {
+   "regla": "AddCopy copia un objeto o un conjunto en el destino; copiando un conjunto se respetan las referencias internas entre ellos. Cuando origen y destino están en proyectos distintos hay que usar PasteCopy, que adapta todas las referencias automáticamente.",
+   "referencia": "PythonReference p. 56-57",
+   "api": [
+    "DataObject.AddCopy",
+    "DataObject.PasteCopy"
+   ]
+  },
+  "MD19_pastecopy_referencias_que_faltan": {
+   "regla": "PasteCopy pega usando la herramienta de fusión cuando origen y destino están en proyectos distintos (como copiar y pegar a mano). Con resetMissingReferences=0 (por defecto) una referencia que falta cancela la operación con error; con 1, las referencias que faltan se anulan. Devuelve [error, objeto] para un objeto.",
+   "referencia": "PythonReference p. 76-77",
+   "api": [
+    "DataObject.PasteCopy(objeto, 1)"
+   ]
+  },
+  "MD20_delete_a_papelera": {
+   "regla": "Delete no destruye el objeto: lo mueve a la papelera (0 bien, ≠0 no permitido). Los objetos borrados siguen en la papelera hasta vaciarla; volver a crear objetos de una etapa tras borrarlos puede exigir antes borrarlos de la papelera para evitar referencias a objetos que están en ella. IsDeleted dice si un objeto ya está borrado.",
+   "referencia": "PythonReference p. 57; p. 71; UserManual §16.1 p. 258",
+   "api": [
+    "DataObject.Delete",
+    "DataObject.IsDeleted",
+    "Application.ClearRecycleBin"
+   ]
+  },
+  "MD21_borrar_rompe_consistencia": {
+   "regla": "Como los objetos están enlazados por la topología y por la relación tipo-elemento, borrar puede causar anomalías de consistencia en la base de datos; por eso se pide confirmación.",
+   "referencia": "UserManual §10.3.4.2 p. 148-149",
+   "api": [
+    "DataObject.Delete",
+    "DataObject.GetReferences"
+   ]
+  },
+  "MD22_getcontents_getparent": {
+   "regla": "GetContents(nombre.clase, recursive) devuelve lo guardado en el objeto (comodines * y ?); recursive=1 baja por todo el árbol, 0 (defecto) solo hijos directos. GetParent devuelve la carpeta padre (fold_id).",
+   "referencia": "PythonReference p. 63; p. 66",
+   "api": [
+    "DataObject.GetContents",
+    "DataObject.GetParent"
+   ]
+  },
+  "MD23_tipos_en_biblioteca_del_proyecto": {
+   "regla": "La biblioteca de tipos de equipo del proyecto se crea sola dentro de la carpeta Library del proyecto y guarda los tipos por clase. Los cambios en los datos de un tipo NO se graban en las etapas de expansión (sí el cambio de la referencia al tipo de un elemento).",
+   "referencia": "UserManual §4.5.3 p. 16; §13.5 p. 203; §16.1 p. 258",
+   "api": [
+    "Application.GetProjectFolder('equip')",
+    "Application.GetLocalLibrary"
+   ]
+  },
+  "MD24_variaciones_y_etapas": {
+   "regla": "Las variaciones (IntScheme) están en la carpeta Variations del Network Model y se componen de etapas de expansión que guardan los cambios a la red original: modificaciones, componentes añadidos y borrados. Una etapa se aplica si su tiempo de activación precede al tiempo de estudio y su variación está activa; los cambios de una etapa se suman a los de las anteriores. Al desactivar la variación, la red vuelve a su estado original.",
+   "referencia": "UserManual §4.5.6 p. 17; §16.4 p. 259",
+   "api": [
+    "IntScheme.Activate",
+    "IntScheme.Deactivate",
+    "Application.GetActiveNetworkVariations",
+    "Application.GetActiveStages"
+   ]
+  },
+  "MD25_escribir_en_red_base": {
+   "regla": "Para cambiar directamente el modelo base cuando el proyecto usa variaciones, hay que desactivar las variaciones o poner el tiempo de estudio antes de la activación de la primera etapa, de modo que no haya etapa que grabe.",
+   "referencia": "UserManual §16.1 p. 257",
+   "api": [
+    "Application.GetRecordingStage()",
+    "IntScheme.Deactivate",
+    "IntCase.SetStudyTime"
+   ]
+  },
+  "MD26_etapa_que_graba": {
+   "regla": "Con varias etapas activas solo la etapa «Recording» guarda los cambios de Network Data; hay una sola por caso. Al activar una variación, la etapa activa con la última fecha pasa a grabar. Sin escenario de operación activo, también los datos de operación se graban en ella. Mientras hay etapa que graba no se pueden renombrar los objetos de la red base (solo los añadidos en esa etapa). GetRecordingStage devuelve None si no hay etapa que grabe.",
+   "referencia": "UserManual §16.1 p. 258; §16.5 p. 260; PythonReference p. 19",
+   "api": [
+    "Application.GetRecordingStage",
+    "IntSstage.Activate",
+    "IntScheme.NewStage"
+   ]
+  },
+  "MD27_etapa_tapa_la_base": {
+   "regla": "Si un atributo lo modifica una etapa, al activarla se aplica su valor sobre el de la base: corregir el valor en la base o en otra etapa no se ve mientras la etapa que lo cambió esté activa. El modo de corrección de errores guarda el cambio en la etapa que tiene el último cambio de ese objeto en lugar de en la que graba.",
+   "referencia": "UserManual §4.5.6 p. 17; §16.9.7 p. 269-270",
+   "api": [
+    "Application.GetTouchingExpansionStages",
+    "Application.GetTouchingStageObjects",
+    "IntSstage.ReadValue",
+    "IntSstage.WriteValue",
+    "DataObject.IsObjectModifiedByVariation"
+   ]
+  },
+  "MD28_etapas_que_tocan_un_objeto": {
+   "regla": "GetTouchedObjects(variación o etapa) da los objetos raíz añadidos, modificados o borrados; GetTouchingExpansionStages / GetTouchingStageObjects / GetTouchingVariations dan, para un objeto, las etapas, objetos de etapa o variaciones que lo añaden, modifican o borran. IntSstage.ReadValue y WriteValue leen y escriben un atributo en el objeto ADD o DELTA de la etapa que modifica el objeto raíz. IsObjectModifiedByVariation dice si una variación activa lo modifica (ADD, DELETE, DELTA).",
+   "referencia": "PythonReference p. 20-21; p. 73; p. 536",
+   "api": [
+    "Application.GetTouchedObjects",
+    "Application.GetTouchingExpansionStages",
+    "Application.GetTouchingStageObjects",
+    "Application.GetTouchingVariations",
+    "IntSstage.ReadValue",
+    "IntSstage.WriteValue",
+    "DataObject.IsObjectModifiedByVariation"
+   ]
+  },
+  "MD29_objeto_oculto": {
+   "regla": "Un objeto está oculto respecto a las variaciones activas si lo borra una variación activa o si lo añade una variación que no está activa. IsHidden lo dice; IsObjectActive(t) dice si está activo en un instante.",
+   "referencia": "PythonReference p. 71; p. 73",
+   "api": [
+    "DataObject.IsHidden",
+    "DataObject.IsObjectActive"
+   ]
+  },
+  "MD30_conflictos_de_variaciones": {
+   "regla": "Etapas activas con la misma fecha deben ser independientes: el mismo objeto no se puede cambiar en dos de ellas (la activación se cancela con error). Otros casos dan aviso: un objeto añadido por dos etapas (vale la última), un objeto borrado otra vez (se ignora), un cambio o borrado de un objeto que no existe (se ignora) y un cambio a un objeto borrado (se aplica al objeto borrado).",
+   "referencia": "UserManual §16.9.6 p. 269",
+   "api": [
+    "IntScheme.Activate"
+   ]
+  },
+  "MD31_aplicar_y_consolidar": {
+   "regla": "Los cambios de una etapa no activa se aplican a Network Data, o a la etapa que graba si la hay (Apply). Consolidar aplica de forma permanente a Network Data los cambios de las variaciones activas y borra después las etapas consolidadas y las variaciones vacías. IntCase.Consolidate solo funciona con el caso activo y una variación de red activa; los escenarios modificados no se guardan.",
+   "referencia": "UserManual §16.9.1-16.9.2 p. 266; PythonReference p. 450; p. 532",
+   "api": [
+    "IntCase.Consolidate",
+    "IntScheme.Consolidate"
+   ]
+  },
+  "MD32_crear_etapa_api": {
+   "regla": "IntScheme.NewStage(nombre, tiempo, activar): con activar=1 cambia el tiempo de estudio al de la etapa, activa la variación y, si es de red, la nueva etapa pasa a grabar. IntSstage.Activate(iQueryOption) activa la etapa y la pone a grabar, ajustando el tiempo de estudio. IntScheme.Activate/Deactivate añaden o quitan la referencia en la Variation Configuration del caso.",
+   "referencia": "PythonReference p. 532-534",
+   "api": [
+    "IntScheme.NewStage",
+    "IntSstage.Activate",
+    "IntScheme.Activate",
+    "IntScheme.Deactivate",
+    "IntSstage.GetVariation",
+    "IntSstage.IsExcluded"
+   ]
+  },
+  "MD33_variaciones_y_graficos": {
+   "regla": "Los objetos gráficos de las variaciones se guardan en la carpeta Diagrams, no dentro de la variación: los cambios gráficos no forman parte de la variación. Un elemento de una variación inactiva se dibuja en amarillo.",
+   "referencia": "UserManual §16.1 p. 257; §16.7 p. 261",
+   "api": []
+  },
+  "MD34_escenarios_un_subconjunto_por_red": {
+   "regla": "Un escenario (IntScenario) guarda datos de operación con un subconjunto por red; se puede excluir una red. Con escenario y etapa activos, los datos de operación van al escenario y la etapa guarda los datos por defecto y lo topológico. Los cambios de operación con escenario activo no se guardan solos: hay que guardarlo; los componentes nuevos dejan el escenario con asterisco y sus datos de operación no entran en él hasta guardarlo.",
+   "referencia": "UserManual §15.2 p. 241-242; §15.3.2 p. 244; §15.5.6 p. 253",
+   "api": [
+    "Application.GetActiveScenario",
+    "IntScenario.Activate",
+    "IntScenario.Deactivate",
+    "IntScenario.Apply"
+   ]
+  },
+  "MD35_alimentador_definicion": {
+   "regla": "Un alimentador (ElmFeeder) se define en el extremo de una línea o transformador; desde ahí se busca su extensión hasta un interruptor abierto, el final del suministro, un cubículo con «Terminate feeder at this point» o (opcional) una tensión mayor. Todos los ElmFeeder se guardan en la carpeta Feeders de Network Data. Su campo Cubicle es el cubículo donde se creó (lo pone el programa); Orientation 'Branch' sigue hacia el elemento de rama y 'Busbar' hacia el terminal.",
+   "referencia": "UserManual §14.6 p. 231-232",
+   "api": [
+    "Application.GetDataFolder('ElmFeeder', 1)",
+    "DataObject.CreateObject('ElmFeeder', ...)",
+    "ElmFeeder.GetAll",
+    "ElmFeeder.GetBuses",
+    "ElmFeeder.GetBranches"
+   ]
+  },
+  "MD36_alimentadores_desde_terminal": {
+   "regla": "Con Network Groupings→Feeder→New sobre una barra fuente, DIgSILENT crea un ElmFeeder por cada elemento de dos terminales conectado (líneas, transformadores), con nombre barra+elemento.",
+   "referencia": "UserManual §14.6 p. 232-233",
+   "api": []
+  },
+  "MD37_alimentador_y_etapas": {
+   "regla": "Las opciones de escalado de carga del alimentador son datos de operación: van al escenario activo o, si no lo hay, a la etapa activa. Un alimentador creado o borrado con una etapa grabando solo existe (o deja de existir) cuando su variación está activa y la etapa es anterior al tiempo de estudio.",
+   "referencia": "UserManual §14.6 p. 233",
+   "api": [
+    "Application.GetRecordingStage"
+   ]
+  },
+  "MD38_escalado_por_alimentador": {
+   "regla": "El flujo escala las cargas con «Adjusted by Load Scaling» de la zona del alimentador hasta su consigna si la opción Feeder Load Scaling del ComLdf está activa; el factor de escala de la zona influye en la consigna.",
+   "referencia": "UserManual §14.6 p. 232; §24.3.1.5 p. 478",
+   "api": [
+    "ComLdf"
+   ]
+  },
+  "MD39_isinfeeder_tras_flujo": {
+   "regla": "IsInFeeder se basa en los resultados del flujo: solo vale tras un flujo correcto y mientras sus resultados existan. ElmFeeder.GetAll(iNested) devuelve sus elementos (1 incluye los anidados).",
+   "referencia": "PythonReference p. 72; p. 99",
+   "api": [
+    "DataObject.IsInFeeder",
+    "ElmFeeder.GetAll"
+   ]
+  },
+  "MD40_zonas_y_areas": {
+   "regla": "Las zonas (ElmZone) se guardan en la carpeta Zones de Network Data; los elementos de un puerto heredan la zona de su nodo y los de varios puertos la de uno de sus terminales elegido. Las áreas (ElmArea) van en la carpeta Areas. ElmNet.DefineBoundary define una frontera con la red como interior.",
+   "referencia": "UserManual §14.2 p. 225; §14.12 p. 240; PythonReference p. 116",
+   "api": [
+    "Application.GetDataFolder('ElmZone', 1)",
+    "ElmZone.GetAll",
+    "ElmNet.DefineBoundary"
+   ]
+  },
+  "MD41_diagramas_por_red": {
+   "regla": "Cada unifilar es una carpeta IntGrfNet guardada en la carpeta Diagrams del Network Model, ligada a una red (ElmNet). Los muestra el Desktop del caso activo; al añadir una red al caso activo se pide qué diagramas de esa red mostrar. Los objetos nuevos que se dibujan van a la carpeta de destino (red activa) del diagrama, que se ve y cambia en la barra de estado.",
+   "referencia": "UserManual §4.5.4 p. 16; §9.2.1-9.2.3 p. 91-94; §9.2.8 p. 97",
+   "api": [
+    "Application.GetProjectFolder('dia')",
+    "IntGrfnet.Show",
+    "IntGrfnet.Close"
+   ]
+  },
+  "MD42_diagrama_geografico": {
+   "regla": "Las coordenadas GPS (latitud y longitud) se ponen en la página Description de terminales y líneas. Hay UN diagrama geográfico por proyecto; se crea con Diagrams→Show Geographic Diagram sobre una red activa o Insert→Geographic Diagram, y muestra todos los terminales y líneas con GPS. Si los datos importados (p. ej. DGS) traen coordenadas, se genera automáticamente desde la red.",
+   "referencia": "UserManual §9.7 p. 122; §11.6 p. 181",
+   "api": []
+  },
+  "MD43_ldf_metodo": {
+   "regla": "ComLdf: «AC balanced, positive sequence» representa la red por fase única de secuencia positiva (los objetos desequilibrados en forma equilibrada); «AC unbalanced, 3 Phase (ABC)» representa todas las fases y sirve para redes con elementos mono y bifásicos. Con desequilibrios grandes o muchos elementos mono/bifásicos se recomienda Newton-Raphson (Current Iteration).",
+   "referencia": "UserManual §24.3.1.1 p. 477; §24.6.1 p. 512",
+   "api": [
+    "ComLdf.Execute"
+   ]
+  },
+  "MD44_ldf_adaptacion_automatica": {
+   "regla": "Con «Automatic Model Adaptation for Convergency», si no hay solución con los modelos no lineales, el flujo los simplifica por niveles 1 a 4 (dependencia de tensión de las cargas a mínimo 0,5/0,8/2, sin límites de Q, sin control de tomas; nivel 4 linealiza las ecuaciones de tensión) y lo dice en la ventana de salida. En nivel 4 conviene pasar a flujo DC. El ejemplo DPL lo activa con Ldf:iopt_lev = 1 y lo vuelve a 0.",
+   "referencia": "UserManual §24.3.4.2 p. 486; §22.1.4.5 p. 395",
+   "api": [
+    "ComLdf.iopt_lev",
+    "ComLdf.Execute"
+   ]
+  },
+  "MD45_ldf_solucion_de_problemas": {
+   "regla": "La causa de que no converja se busca en la ventana de salida: solo los errores hay que corregirlos (p. ej. missing type!, Check control conditions!, línea entre tensiones distintas). «Grid split into N isolated areas»: cada área aislada necesita su propia referencia; un área «unsupplied» es un área con consumos sin fuente (r:bus1:b:imode=0). Muchas iteraciones internas: problema de estabilidad de tensión (subir pasos a 3, compensación). Desbalance > 15 % entre demanda y generación: poco probable que converja. Si nada sirve: dejar fuera de servicio casi todo y devolverlo elemento a elemento desde la fuente.",
+   "referencia": "UserManual §24.6-24.6.5 p. 510-514",
+   "api": [
+    "ComLdf.Execute"
+   ]
+  },
+  "MD46_cache_de_escritura": {
+   "regla": "SetWriteCacheEnabled(1) deja los objetos en modo edición y retrasa la comprobación de consistencia hasta WriteChangesToDb() (o al desactivarla); útil cuando hay atributos dependientes que se escriben uno tras otro. CommitTransaction escribe en la base lo pendiente mientras el guion sigue corriendo.",
+   "referencia": "PythonReference p. 6; p. 34-36",
+   "api": [
+    "Application.SetWriteCacheEnabled",
+    "Application.WriteChangesToDb",
+    "Application.CommitTransaction"
+   ]
+  },
+  "MD47_purga_de_ocultos": {
+   "regla": "PurgeUnusedObjects borra los hijos ocultos sin su objeto «Add» y los objetos de etapa con destino roto; exige que no haya caso activo.",
+   "referencia": "PythonReference p. 77",
+   "api": [
+    "DataObject.PurgeUnusedObjects"
+   ]
+  }
+ }
+}

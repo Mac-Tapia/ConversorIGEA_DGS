@@ -129,3 +129,31 @@ def test_lo_repetido_no_llega_a_digsilent_y_su_variacion_se_borra_por_el_punto(g
     assert vieja.loc_name not in _variaciones(app)
     fuente = fuente_servicios_web()
     assert "plan['nuevas'] = [f for f in plan['nuevas'] if f['sed'] not in apartadas" in fuente
+
+
+def test_099_rf9_dos_expedientes_del_mismo_cliente_son_dos_cargas():
+    """099:RF-9 — el libro V4 (2026-12-03) trae SUREXPORT en PA217 con dos expedientes y dos potencias: son dos cargas,
+    la segunda con su expediente en el nombre; la que repite su expediente sí es repetida, y sin la columna de
+    expediente sigue la regla de RF-1."""
+    cabecera = ['EXP', 'DESCRIPCION', 'DEM PROY (KW)', 'TRONCAL', 'Lat', 'Lon']
+    filas = [['EXP-1', 'EMPRESA SUREXPORT SAC', 1900, 'PA217', -13.80, -76.20],
+             ['EXP-2', 'EMPRESA SUREXPORT SAC', 1600, 'PA217', -13.81, -76.21],
+             ['EXP-2', 'EMPRESA SUREXPORT SAC', 1600, 'PA217', -13.81, -76.21]]
+    cargas, errores = cp.leer_hoja_nuevas(cabecera, filas, 'H')
+    assert [(c.sed, c.expediente, c.kw) for c in cargas] == [
+        ('EMPRESA SUREXPORT SAC', 'EXP-1', 1900.0), ('EMPRESA SUREXPORT SAC EXP-2', 'EXP-2', 1600.0)]
+    assert len(errores) == 1 and 'repetida (fila 3)' in errores[0]
+    assert cp.repetidas_del_libro([c.para_pf() for c in cargas]) == []
+    sin_exp, errores = cp.leer_hoja_nuevas(cabecera[1:], [f[1:] for f in filas[:2]], 'H')
+    assert len(sin_exp) == 1 and 'repetida' in errores[0]
+
+
+def test_099_rf10_la_fila_de_totales_no_es_una_carga():
+    """099:RF-10 — la fila de sumas al pie del V4, sin cliente, troncal ni expediente, se salta con un aviso."""
+    cabecera = ['EXP', 'DESCRIPCION', 'DEM PROY (KW)', 'TRONCAL', 'Lat', 'Lon']
+    avisos: list[str] = []
+    cargas, errores = cp.leer_hoja_nuevas(
+        cabecera, [['EXP-1', 'CLIENTE A', 500, 'NA203', -14.8, -74.9], [None, None, 96975.5, None, None, None]],
+        'H', avisos=avisos)
+    assert [c.sed for c in cargas] == ['CLIENTE A'] and errores == []
+    assert any('fila de totales' in a for a in avisos)

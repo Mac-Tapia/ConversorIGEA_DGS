@@ -75,17 +75,43 @@
       `instalar_politica`, `masac_entorno.parametros_de`, MASAC con su dispositivo); rojo por mutación en
       `D:/csg/PM_IMPL/familias_colab/rojo_mutaciones.log`.
 - [ ] T16. Un episodio por alimentador al terminar sus obras en la web, con su procedencia. (RF-45)
-      Hecho cuando: la corrida de los cuatro sistemas de Electro Dunas deja sus episodios, uno por alimentador con obras
+      Hecho cuando: la corrida de los cuatro sistemas de la distribuidora deja sus episodios, uno por alimentador con obras
       o sin ellas, y la prueba 114:RF-45 en verde con su rojo por aserción.
+      Avance del 2026-12-03 (rama agente/coordinacion-agentes-114): `coordinacion_agentes.episodios_de_escalera` y
+      `AlmacenEpisodios` (un fichero por fuente y distribuidora, la red por su huella, la procedencia de la 050 y sin
+      repetir la misma medida); la escalera de la web los guarda al terminar (`services.AL_TERMINAR_ESCALERA`, que
+      registra `agente_sombra_api`). Prueba 114:RF-45 en verde, rojo por aserción en
+      D:/csg/PM_IMPL/114/rojos_coordinacion_20261203.log. Falta la corrida de los cuatro sistemas en DIgSILENT.
 - [ ] T17. La política ordena la escalera en sombra y la puerta mide el ahorro sin cambiar la obra. (RF-46)
       Hecho cuando: en los alimentadores apartados de un sistema real, la misma obra elegida que la escalera con menos
       variantes medidas en DIgSILENT, y la prueba 114:RF-46 en verde.
+      Avance del 2026-12-03: `orden_de_la_politica`, `puerta_del_orden` (misma obra elegida, variantes y minutos que se
+      ahorran; sin pasar si su orden llega a una variante sin medir) y `puerta_del_orden_en_episodios`, que se corre
+      sobre los episodios de la T16. Prueba 114:RF-46 en verde con su rojo por aserción. Falta correrla con los
+      episodios de los alimentadores apartados de un sistema real medido en DIgSILENT.
 - [ ] T18. Pronóstico, crecimiento de fijos y oráculo físico en el entorno. (RF-47, RF-48)
       Hecho cuando: la observación lleva la demanda por año del pronóstico aceptado y el paso usa el PINN con su puerta
       aprobada o la subred, con las pruebas 114:RF-47 y RF-48 en verde.
+      Avance del 2026-12-03: el entorno recibe `demanda` (la proyección aceptada de la 031 por año con su intervalo y el
+      crecimiento de los fijos de la 105) en la observación del alimentador y sortea el año y el factor de cada episodio;
+      MAPPO-GAT lo ve en sus barras con `grafo_del_anio`. El paso usa el PINN del conjunto publicado si su dominio vale
+      para la red y, si no, el motor abierto, y lo dice (`elegir_evaluador`, `OraculoConRespaldo`). Pruebas 114:RF-47 y
+      RF-48 en verde con su rojo por aserción. Falta: una política entrenada con el tramo de demanda (el paquete de
+      Colab aún no lo lleva; la de la web propone sin él y lo dice) y el flujo por subred de RF-41 (T14).
 - [ ] T19. El asistente explica, traduce órdenes y registra correcciones; el director coordina. (RF-49, RF-50)
       Hecho cuando: una propuesta del agente en sombra se explica en la web con lo que la confirmó y una corrección del
       operador queda como episodio, con las pruebas 114:RF-49 y RF-50 en verde.
+      Avance del 2026-12-03: la web pide la propuesta al `Director` (pronóstico, oráculo, agente, DIgSILENT pendiente y
+      asistente); cada decisión dice con qué se midió, que DIgSILENT aún no la confirma y sus versiones; el trabajo deja
+      la explicación en su registro; deshacer o confirmar deja un episodio de corrección separado por la fuente. Pruebas
+      114:RF-49 y RF-50 (y la de la web) en verde con su rojo por aserción. Falta: `tarea_del_agente` en el catálogo de
+      tareas del asistente (070) y la confirmación de DIgSILENT en la explicación tras una corrida real.
+- [x] T22. Contrato de versiones común a los agentes y a los modelos que los alimentan. (RF-53, RF-54)
+      Hecho cuando: pruebas 114:RF-53 y RF-54 en verde con su rojo por aserción, y cada propuesta en sombra de la web
+      queda registrada con sus versiones.
+      Hecho el 2026-12-03: `ContratoVersiones`, `conflictos`, `publicable` y el aviso de la proyección emitida con otro
+      ganador del ciclo común; la prueba de la web comprueba las versiones en el registro de experiencia. Rojo por
+      aserción en D:/csg/PM_IMPL/114/rojos_coordinacion_20261203.log.
 - [ ] T20. Las tareas de RF-51 (a) a (d), cada una con su puerta frente al método actual. (RF-51)
       Hecho cuando: cada tarea en sombra en un sistema real con su puerta y su prueba 114:RF-51.
 - [ ] T21. [Colab] Un ciclo completo con los episodios de los cuatro sistemas. (RF-52)

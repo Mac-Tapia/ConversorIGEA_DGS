@@ -469,9 +469,10 @@ hay una medición nueva. Hay dos caminos:
 
 - **Con revisión** (recomendado): repetir P5 pasos 2.2 a 2.4. Después de la primera calibración
   el botón de 2.4 es «Recalibrar (n.º k)».
-- **Rápido**: en «Recalibrar «Sin proyecto»», escribir el periodo (`2026-09` o el año), elegir el
-  criterio de las fijas y «Recalibrar». Escanea la red, busca la máxima y recalibra sin revisar
-  la tabla.
+- **Rápido**: en «2.5 · Recalibrar «Sin proyecto»», al final del paso 2, escribir el periodo
+  (`2026-09` o el año; vacío, el mes elegido en 2.3), elegir el criterio de las fijas y «Escanear y
+  recalibrar». Escanea la red, busca la máxima y recalibra sin revisar la tabla; si la tabla cruzada
+  de 2.3 tiene alimentadores con «máximo del mes» o clientes a su máxima, los toma.
 
 Antes de aplicar, la recalibración escanea en DIgSILENT los generadores, bancos, tramos nuevos y
 cambios a mano; todo eso se respeta.

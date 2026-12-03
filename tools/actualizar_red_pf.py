@@ -1,0 +1,685 @@
+#!/usr/bin/env python
+"""Actualiza por diferencias la red de un proyecto de DIgSILENT con un DGS más nuevo, sin reconvertir (022:RF-100, RF-101).
+
+Pisco (2026-12-03): el archivo de la red del 23-10 traía PO101 con su fuente de la SET 35, 7 SED, 18 tramos y 5
+seccionadores más; reconvertir el sistema perdía los bancos y los cables en paralelo que el usuario había puesto en
+«Sin proyecto». Aquí:
+
+1. El DGS nuevo se importa en un proyecto temporal de la carpeta (nombre sin sello, que la 005:RF-22 no toca).
+2. En el proyecto de trabajo, con el «Caso base» activo (sin variaciones: lo que se escribe va a la red base, la de los
+   datos originales, 032), se copian con ``PasteCopy`` desde el temporal los elementos nuevos que dice el plan
+   (``aplicacion.actualizacion_red.diferencias``): barras, tramos, seccionadores, SED (su subestación entera), fuentes y
+   alimentadores. Las referencias a lo que no se copia se anulan y se rehacen aquí: cada elemento copiado se une con
+   sus cubículos a su barra del proyecto (por nombre o por la pareja del GPS) o a la copiada; los tipos que faltan se
+   copian a la biblioteca del proyecto y los que ya están se usan por su nombre.
+3. Los tramos y las SED cambiados toman su largo, sus cables en paralelo y su tipo nuevos en la red base.
+4. Lo quitado no se borra: puede tener encima trabajo del operador; se dice.
+5. Un flujo en el «Caso base» dice si converge; el proyecto temporal se borra.
+
+Las variaciones del operador y del conversor de «Sin proyecto», el caso con cargas y «Con proyecto» no se tocan.
+
+    python tools/actualizar_red_pf.py --plan plan.json --output-json informe.json
+
+El plan lleva ``project``, ``folder``, ``dgs`` (el nuevo) y ``diferencias`` (``Diferencias.a_dict()``).
+Códigos de salida: 0 hecho, 2 no se pudo (el informe dice por qué), 3 sin API.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import traceback
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from cargas_pf import _misma, activar_proyecto, flujo_de_carga  # noqa: E402
+from casos_pf import casos_del_proyecto  # noqa: E402
+
+#: Clases de elemento que van en la red y se unen por cubículos a sus barras.
+from convertersmartgrid.dominio import catalogo_pf  # noqa: E402
+
+#: Las clases del alimentador que cuelgan de una barra, del catálogo de DIgSILENT (115:RF-2).
+CONECTADOS = catalogo_pf.clases_conectadas()
+
+
+#: Nombres repetidos que no se pudieron emparejar en esta orden (115:RF-3), para el aviso del informe.
+_AMBIGUOS: set[str] = set()
+
+
+def _padre(o) -> str:
+    p = o.GetParent() if o is not None else None
+    return f'{p.GetClassName()}:{p.loc_name}' if p is not None else ''
+
+
+class _Indice(dict):
+    """Clase y nombre → objeto. 115:RF-3: en DIgSILENT el nombre solo es único dentro de su carpeta
+    (DGS_Documentation p. 52); uno repetido en dos carpetas no se toma por el primero que aparezca: se empareja por su
+    carpeta (la subestación o la red del mismo nombre que la del otro proyecto) o, si no se puede, se dice."""
+
+    def __init__(self, clase: str, objetos) -> None:
+        super().__init__()
+        self.clase = clase
+        self.repetidos: dict[str, list] = {}
+        for o in objetos:
+            n = o.loc_name
+            if n in self.repetidos:
+                self.repetidos[n].append(o)
+            elif dict.__contains__(self, n):
+                self.repetidos[n] = [dict.pop(self, n), o]
+            else:
+                dict.__setitem__(self, n, o)
+
+    def __contains__(self, nombre) -> bool:              # un repetido también «ya está»: no se copia otra vez
+        return dict.__contains__(self, nombre) or nombre in self.repetidos
+
+    def get(self, nombre, default=None, como=None):
+        if nombre not in self.repetidos:
+            return dict.get(self, nombre, default)
+        if como is not None:
+            mismos = [o for o in self.repetidos[nombre] if _padre(o) == _padre(como)]
+            if len(mismos) == 1:
+                return mismos[0]
+        _AMBIGUOS.add(f'{self.clase} {nombre} (en {len(self.repetidos[nombre])} carpetas)')
+        return default
+
+
+def _por_nombre(raiz, clase: str) -> _Indice:
+    return _Indice(clase, raiz.GetContents(f'*.{clase}', 1) or [])
+
+
+def _carpeta_de_alimentadores(app, red):
+    """115:RF-4: los alimentadores van en la carpeta de alimentadores del proyecto (``GetDataFolder('ElmFeeder', 1)``,
+    que la crea si falta; UserManual §14.6), no dentro de una red; solo si DIgSILENT no la da, en la red."""
+    try:
+        return app.GetDataFolder('ElmFeeder', 1) or red
+    except Exception:  # noqa: BLE001 - una versión sin la función (103)
+        return red
+
+
+def _alimentadores_a_su_carpeta(app, red_base, avisos: list[str]) -> list[str]:
+    """115:RF-4: un alimentador que quedó dentro de una red (una actualización anterior lo creó allí) pasa a la carpeta
+    de alimentadores. Pisco (2026-12-03): PO101 estaba en la red «Pisco SET 33 Alto la Luna», ``GetObjs`` no le daba
+    ninguna carga y la calibración decía «No hay demanda que escalar»."""
+    carpeta = _carpeta_de_alimentadores(app, None)
+    if carpeta is None:
+        return []
+    movidos = []
+    for f in red_base.GetContents('*.ElmFeeder', 1) or []:
+        padre = f.GetParent()
+        if padre is None or padre.GetClassName() != 'ElmNet':
+            continue
+        if carpeta.Move(f):
+            avisos.append(f'el alimentador {f.loc_name} está en la red {padre.loc_name} y DIgSILENT no lo movió a '
+                          'la carpeta de alimentadores')
+            continue
+        movidos.append(f.loc_name)
+    return movidos
+
+
+#: 022:RF-110: la extensión de datos con el alimentador de cada elemento (UserManual §19.3).
+ETIQUETA_ALIMENTADOR = 'p:alimentador'
+
+
+def _etiquetas_de_alimentador(red_base, duenos: dict, avisos: list[str]) -> dict[str, list[str]]:
+    """022:RF-110: la etiqueta ``p:alimentador`` de cada elemento, la del archivo nuevo. ``duenos``: ``(clase, nombre)``
+    → alimentadores del archivo (``actualizacion_red.alimentadores_de``). Devuelve, por alimentador nuevo, lo que pasó a
+    él."""
+    hecho: dict[str, list[str]] = {}
+    clases = sorted({c for c, _n in duenos})
+    for clase in clases:
+        for o in red_base.GetContents(f'*.{clase}', 1) or []:
+            suyos = duenos.get((clase, o.loc_name)) or set()
+            if len(suyos) != 1:
+                continue
+            nuevo = next(iter(suyos))
+            try:
+                actual = o.GetAttribute(ETIQUETA_ALIMENTADOR)
+            except Exception:  # noqa: BLE001 - la clase sin la extensión (o el proyecto): no se toca
+                break
+            valores = actual if isinstance(actual, (list, tuple)) else [actual]
+            ahora = [str(v).strip() for v in valores if str(v or '').strip()]
+            if ahora == [nuevo]:
+                continue
+            try:
+                o.SetAttribute(ETIQUETA_ALIMENTADOR, [nuevo] if isinstance(actual, (list, tuple)) else nuevo)
+            except Exception as exc:  # noqa: BLE001 - se dice y se sigue
+                avisos.append(f'{clase} {o.loc_name}: no se pudo poner {ETIQUETA_ALIMENTADOR}={nuevo} ({exc})')
+                continue
+            hecho.setdefault(nuevo, []).append(f'{clase} {o.loc_name}' + (f" (era {', '.join(ahora)})" if ahora else ''))
+    return hecho
+
+
+def _avisar_etapas(app, objeto, atributos, avisos: list[str]) -> None:
+    """115:RF-5: lo escrito en la red base no se ve en un caso cuya variación tiene una etapa que toca el mismo objeto,
+    porque la etapa tapa el valor de la red base (UserManual §4.5.6); se dice con la etapa y su variación
+    (``GetTouchingStageObjects``, PythonReference p. 20)."""
+    try:
+        etapas = app.GetTouchingStageObjects(objeto) or []
+    except Exception:  # noqa: BLE001 # justificado: una versión sin la función no lo dice (103)
+        return
+    for s in etapas:
+        tapa = [a for a in atributos if a != 'tipo' and getattr(s, a, None) is not None]
+        etapa = s.GetParent()
+        variacion = etapa.GetParent() if etapa is not None else None
+        avisos.append(f"{objeto.GetClassName()} {objeto.loc_name}: se cambió en la red base ({', '.join(atributos)}), "
+                      f"pero la etapa {getattr(etapa, 'loc_name', '?')} de la variación "
+                      f"{getattr(variacion, 'loc_name', '?')} también lo toca"
+                      + (f" ({', '.join(tapa)})" if tapa else '') + '; en sus casos manda la etapa')
+
+
+def _cubiculos(objeto_raiz) -> list:
+    return list(objeto_raiz.GetContents('*.StaCubic', 1) or [])
+
+
+def _copiar(destino, objeto, avisos: list[str]):
+    """``AddCopy`` con el proyecto de destino activo. Sonda del 2026-12-03 sobre una copia de Pisco: copia barras, tramos
+    y subestaciones de otro proyecto; ``PasteCopy`` devolvía ``[1, None]`` sin copiar nada."""
+    nuevo = destino.AddCopy(objeto)
+    if nuevo is None:
+        avisos.append(f'DIgSILENT no copió {objeto.GetClassName()} {objeto.loc_name}')
+    return nuevo
+
+
+def _de_otro_proyecto(objeto, proyecto) -> bool:
+    """Si ``objeto`` no es del proyecto de destino (la copia dejó una referencia al temporal)."""
+    if objeto is None:
+        return False
+    try:
+        return not objeto.GetFullName().startswith(proyecto.GetFullName().rsplit('.', 1)[0])
+    except Exception:  # noqa: BLE001 - sin nombre completo, no se toca
+        return False
+
+
+def _reasignar(copias: list, proyecto, tipos: dict, biblioteca, avisos: list[str]) -> int:
+    """Lo copiado que aún apunta al temporal pasa a apuntar a lo del proyecto: los cubículos a su elemento copiado (por
+    clase y nombre dentro de la misma copia) y los tipos a los de la biblioteca (o copiados a ella)."""
+    hechos = 0
+    for raiz in copias:
+        dentro = {(o.GetClassName(), o.loc_name): o for o in (raiz.GetContents('*', 1) or [])}
+        dentro[(raiz.GetClassName(), raiz.loc_name)] = raiz
+        for o in dentro.values():
+            if o.GetClassName() == 'StaCubic':
+                ref = getattr(o, 'obj_id', None)
+                if _de_otro_proyecto(ref, proyecto):
+                    nuevo = dentro.get((ref.GetClassName(), ref.loc_name))
+                    if nuevo is not None:
+                        o.obj_id = nuevo
+                        hechos += 1
+                    else:
+                        o.Delete()
+            t = getattr(o, 'typ_id', None)
+            if _de_otro_proyecto(t, proyecto):
+                if t.loc_name not in tipos:
+                    copia = _copiar(biblioteca, t, avisos)
+                    if copia is not None:
+                        tipos[t.loc_name] = copia
+                if t.loc_name in tipos:
+                    o.typ_id = tipos[t.loc_name]
+                    hechos += 1
+    return hechos
+
+
+def _tipo(objeto_tmp, biblioteca, tipos: dict[str, Any], avisos: list[str]):
+    """El tipo del proyecto con el nombre del del temporal; si falta, se copia a la biblioteca."""
+    t = getattr(objeto_tmp, 'typ_id', None)
+    if t is None:
+        return None
+    nombre = t.loc_name
+    if nombre not in tipos:
+        copia = _copiar(biblioteca, t, avisos)
+        if copia is not None:
+            tipos[nombre] = copia
+    return tipos.get(nombre)
+
+
+def _poner(objeto, atributo: str, valor, avisos: list[str]) -> None:
+    """Escribe un atributo leído del DGS (texto) con el tipo que tiene en DIgSILENT."""
+    try:
+        actual = getattr(objeto, atributo)
+        objeto.SetAttribute(atributo, int(float(valor)) if isinstance(actual, int) else
+                            float(valor) if isinstance(actual, float) else valor)
+    except Exception as exc:  # noqa: BLE001 - se dice y se sigue con lo demás
+        avisos.append(f'{objeto.loc_name}.{atributo}: no se pudo poner {valor!r} ({exc})')
+
+
+def _gps_distinto(a, b) -> bool:
+    try:
+        fa = [[round(float(x), 7) for x in fila] for fila in (a or [])]
+        fb = [[round(float(x), 7) for x in fila] for fila in (b or [])]
+    except (TypeError, ValueError):
+        return False
+    return fa != fb
+
+
+def _sincronizar_gps(tmp, red_base, barras_map: dict[str, str], avisos: list[str],
+                     app=None) -> dict[str, list[str]]:
+    """022:RF-108: el trazado (``GPScoords``) de cada tramo y el punto de cada barra, como en el archivo nuevo.
+
+    Solo lo que está en los dos: por nombre, y las barras renumeradas por su pareja del GPS. Devuelve lo cambiado.
+    """
+    hecho: dict[str, list[str]] = {}
+    lineas = _por_nombre(red_base, 'ElmLne')
+    for nombre, o in _por_nombre(tmp, 'ElmLne').items():
+        e = lineas.get(nombre, como=o)
+        nuevo = getattr(o, 'GPScoords', None)
+        if e is None or not nuevo or not _gps_distinto(getattr(e, 'GPScoords', None), nuevo):
+            continue
+        try:
+            e.SetAttribute('GPScoords', [list(fila) for fila in nuevo])
+            hecho.setdefault('ElmLne', []).append(nombre)
+            if app is not None:
+                _avisar_etapas(app, e, ['GPScoords'], avisos)
+        except Exception as exc:  # noqa: BLE001 - se dice y se sigue
+            avisos.append(f'ElmLne {nombre}: no se pudo poner su trazado GPS ({exc})')
+    barras = _por_nombre(red_base, 'ElmTerm')
+    for nombre, o in _por_nombre(tmp, 'ElmTerm').items():
+        b = barras.get(barras_map.get(nombre, nombre), como=o)
+        lat, lon = getattr(o, 'GPSlat', None), getattr(o, 'GPSlon', None)
+        if b is None or not lat or not lon:
+            continue
+        if not _gps_distinto([[getattr(b, 'GPSlat', 0), getattr(b, 'GPSlon', 0)]], [[lat, lon]]):
+            continue
+        b.GPSlat, b.GPSlon = float(lat), float(lon)
+        hecho.setdefault('ElmTerm', []).append(b.loc_name)
+    return hecho
+
+
+def _red_de(obj):
+    """La red (``ElmNet``) que contiene ``obj``, o ``None``."""
+    padre = obj.GetParent() if obj is not None else None
+    while padre is not None and padre.GetClassName() != 'ElmNet':
+        padre = padre.GetParent()
+    return padre
+
+
+def _redes_a_su_sitio(app, tmp, red_base, avisos: list[str]) -> dict[str, list[str]]:
+    """022:RF-109: cada red de SET del archivo que el proyecto no tiene se crea y sus elementos pasan a ella.
+
+    Pisco (2026-12-03): el archivo trae la red «Pisco SET 35 Pampa de Ocas» (la de PO101) y la actualización había
+    copiado sus elementos en la red con más barras. Según el manual (UserManual §4.5.5, §8.3 y §12.3; PythonReference
+    p. 57, 76 y 115) una red es una carpeta de Network Data que solo cuenta si el caso activo la referencia, y
+    ``ElmNet.Activate`` actúa solo sobre el caso activo: se activa caso por caso. ``Move`` equivale a cortar y pegar
+    y actualiza las referencias; mueve la raíz (la subestación entera, la barra o el tramo) con sus cubículos. Las
+    redes que el proyecto ya tiene no se tocan, ni lo que el operador puso en ellas.
+    """
+    hecho: dict[str, list[str]] = {}
+    del_proyecto = _por_nombre(red_base, 'ElmNet')
+    nuevas = {n: r for n, r in _por_nombre(tmp, 'ElmNet').items() if n not in del_proyecto}
+    if not nuevas:
+        return hecho
+    inicial = app.GetActiveStudyCase()
+    carpeta_casos = app.GetProjectFolder('study')
+    casos = list(carpeta_casos.GetContents('*.IntCase', 1) or []) if carpeta_casos is not None else []
+    for nombre, red_tmp in sorted(nuevas.items()):
+        red = red_base.CreateObject('ElmNet', nombre)
+        if red is None:
+            avisos.append(f'no se pudo crear la red {nombre}')
+            continue
+        for atributo in ('frnom',):
+            if getattr(red_tmp, atributo, None) is not None:
+                _poner(red, atributo, getattr(red_tmp, atributo), avisos)
+        for caso in casos:
+            caso.Activate()
+            if red.Activate():
+                avisos.append(f'la red {nombre} no se activó en el caso {caso.loc_name}')
+        if inicial is not None:
+            inicial.Activate()
+        movidos: list[str] = []
+        for hijo in red_tmp.GetContents() or []:
+            clase = hijo.GetClassName()
+            if clase in ('ElmFeeder', 'IntGrfnet', 'IntFolder'):
+                continue
+            o = _por_nombre(red_base, clase).get(hijo.loc_name, como=hijo)
+            if o is None or _misma(_red_de(o), red):
+                continue
+            if red.Move(o):
+                avisos.append(f'{clase} {hijo.loc_name}: DIgSILENT no lo movió a la red {nombre}')
+                continue
+            movidos.append(f'{clase} {hijo.loc_name}')
+        hecho[nombre] = movidos
+    return hecho
+
+
+def _mover_cubiculo(cub, barra, elemento, lado: int):
+    """Lleva el cubículo a otra barra con lo que tenga dentro (su interruptor); si DIgSILENT no lo mueve, se rehace.
+
+    Si ya está en esa barra (una segunda actualización, 022:RF-103), no se toca: rehacerlo perdería su interruptor."""
+    padre = cub.GetParent()
+    if padre is not None and _misma(padre, barra):
+        return cub
+    if barra.Move(cub) == 0:
+        return cub
+    nuevo = barra.CreateObject('StaCubic', cub.loc_name)
+    for k in ('it2p1', 'it2p2', 'it2p3'):
+        setattr(nuevo, k, getattr(cub, k, 0))
+    cub.Delete()
+    nuevo.obj_id, nuevo.obj_bus = elemento, lado
+    return nuevo
+
+
+def _red_destino(proyecto):
+    """La red (``ElmNet``) del proyecto donde van los elementos nuevos: la que tiene más barras."""
+    redes = list(proyecto.GetContents('*.ElmNet', 1) or [])
+    return max(redes, key=lambda r: len(r.GetContents('*.ElmTerm', 1) or []), default=None)
+
+
+def ejecutar(app, plan: dict) -> tuple[dict, int]:
+    """Aplica las diferencias del plan en la red base del proyecto. Devuelve (informe, código)."""
+    from powerfactory_acceptance import import_dgs_file
+
+    dif = plan.get('diferencias') or {}
+    if not dif and plan.get('dgs_proyecto'):
+        # Sin diferencias en el plan, se calculan con el DGS con que se creó el proyecto.
+        from convertersmartgrid.adaptadores.validate import parse_dgs
+        from convertersmartgrid.aplicacion.actualizacion_red import diferencias
+
+        dif = diferencias(parse_dgs(plan['dgs_proyecto']), parse_dgs(plan['dgs'])).a_dict()
+    nuevos = dif.get('nuevos') or {}
+    barras_map: dict[str, str] = dict(dif.get('barras') or {})
+    informe: dict[str, Any] = {'project': plan.get('project'), 'avisos': [], 'copiados': {}, 'cambiados': {},
+                               'quitados_sin_borrar': {k: v for k, v in (dif.get('quitados') or {}).items() if v},
+                               'temporal': None}
+    avisos: list[str] = informe['avisos']
+    _AMBIGUOS.clear()
+    for clase, nombres in (dif.get('repetidos') or {}).items():
+        _AMBIGUOS.update(f'{clase} {n} (repetido en el DGS)' for n in nombres)
+    temporal_nombre = f"TMP_ACT_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    imp = import_dgs_file(app, Path(plan['dgs']), project_name=temporal_nombre, carpeta=plan.get('folder'))
+    if not imp.get('ok'):
+        return {**informe, 'error': 'no se pudo importar el DGS nuevo: ' + '; '.join(imp.get('errors') or [])}, 2
+    informe['temporal'] = imp.get('project_name')
+    from convertersmartgrid.adaptadores.carpeta_pf import buscar_proyecto
+
+    tmp = buscar_proyecto(app, imp['project_name'], plan.get('folder'))
+    proyecto = activar_proyecto(app, plan['project'], plan.get('folder'))
+    if proyecto is None or tmp is None:
+        return {**informe, 'error': f"no está el proyecto {plan['project']!r} o el temporal"}, 2
+    casos = casos_del_proyecto(app)
+    inicial = app.GetActiveStudyCase()
+    try:
+        if casos.get('base') is None:
+            return {**informe, 'error': 'falta el «Caso base»: los elementos nuevos van a la red base'}, 2
+        casos['base'].Activate()                      # sin variaciones activas: se escribe en la red base
+        if app.GetRecordingStage() is not None:
+            return {**informe, 'error': 'hay una etapa grabando en el «Caso base»: no se escribe en la red base'}, 2
+        # Solo la red base: en las variaciones hay copias de los mismos objetos con su nombre (Pisco, 2026-12-03: los
+        # tramos partidos se tomaban de una etapa y sus extremos no se movían).
+        red_base = app.GetProjectFolder('netdat') or proyecto
+        red = _red_destino(red_base)
+        biblioteca = app.GetProjectFolder('equip') or proyecto
+        tipos = {**_por_nombre(biblioteca, 'TypLne'), **_por_nombre(biblioteca, 'TypTr2'),
+                 **_por_nombre(biblioteca, 'TypLod')}
+        barras = _por_nombre(red_base, 'ElmTerm')
+        tmp_barras = _por_nombre(tmp, 'ElmTerm')
+        copia: dict[tuple[str, str], Any] = {}
+
+        # 1. Barras nuevas, sin sus cubículos (se rehacen abajo).
+        # 022:RF-103: lo que ya está en la red base (una actualización anterior) no se copia otra vez.
+        ya = informe.setdefault('ya_estaban', {})
+        for nombre in nuevos.get('ElmTerm') or []:
+            t = tmp_barras.get(nombre)
+            if t is None or t.GetParent().GetClassName() == 'ElmSubstat':
+                continue                              # las de dentro de una SED van con su subestación
+            if nombre in barras:
+                ya.setdefault('ElmTerm', []).append(nombre)
+                continue
+            c = _copiar(red, t, avisos)
+            if c is not None:
+                for cub in _cubiculos(c):
+                    cub.Delete()
+                barras[nombre] = c
+                copia[('ElmTerm', nombre)] = c
+        # 2. Elementos nuevos; los de una SED, con su subestación entera.
+        subestaciones_hechas: set[str] = set()
+        for clase in ('ElmXnet', 'ElmLne', 'ElmCoup', 'ElmTr2', 'ElmLod', 'ElmShnt', 'ElmVoltreg'):
+            tmp_objs = _por_nombre(tmp, clase)
+            en_base = _por_nombre(red_base, clase)
+            subs_base = _por_nombre(red_base, 'ElmSubstat')
+            for nombre in nuevos.get(clase) or []:
+                o = tmp_objs.get(nombre)
+                if o is None:
+                    continue
+                if nombre in en_base:                 # 022:RF-103
+                    ya.setdefault(clase, []).append(nombre)
+                    continue
+                padre = o.GetParent()
+                if padre is not None and padre.GetClassName() == 'ElmSubstat':
+                    if padre.loc_name in subestaciones_hechas:
+                        continue
+                    if padre.loc_name in subs_base:
+                        ya.setdefault('ElmSubstat', []).append(padre.loc_name)
+                        subestaciones_hechas.add(padre.loc_name)
+                        continue
+                    sub = _copiar(red, padre, avisos)
+                    subestaciones_hechas.add(padre.loc_name)
+                    if sub is not None:
+                        copia[('ElmSubstat', padre.loc_name)] = sub
+                        for hijo_clase in CONECTADOS + ('ElmTerm',):
+                            for h in sub.GetContents(f'*.{hijo_clase}', 1) or []:
+                                copia[(hijo_clase, h.loc_name)] = h
+                                if hijo_clase == 'ElmTerm':
+                                    barras[h.loc_name] = h
+                    continue
+                c = _copiar(red, o, avisos)
+                if c is not None:
+                    copia[(clase, nombre)] = c
+        raices = [c for (clase, _n), c in copia.items() if clase in ('ElmSubstat', 'ElmTerm', 'ElmLne', 'ElmCoup',
+                                                                       'ElmXnet', 'ElmTr2', 'ElmLod', 'ElmShnt',
+                                                                       'ElmVoltreg')]
+        informe['referencias_reasignadas'] = _reasignar(raices, proyecto, tipos, biblioteca, avisos)
+        # 3. Tipos y cubículos de lo copiado: cada lado a su barra del proyecto, por nombre o por su pareja del GPS.
+        tmp_por_clase = {k: _por_nombre(tmp, k) for k in CONECTADOS}
+        sin_barra: list[str] = []
+        barras_copiadas: dict[tuple[str, str], Any] = {}
+        subestaciones_pf = _por_nombre(red_base, 'ElmSubstat')
+
+        def sin_cubiculos_de_fuera(barra, subestacion) -> None:
+            # Se quedan los cubículos de los equipos de la propia subestación copiada (las celdas de una SET); los que
+            # apuntan fuera (al temporal) se rehacen con su elemento copiado.
+            dentro = subestacion.GetFullName()
+            for cub in _cubiculos(barra):
+                o = getattr(cub, 'obj_id', None)
+                if o is None or not o.GetFullName().startswith(dentro):
+                    cub.Delete()
+
+        def barra_del_proyecto(barra_tmp):
+            """022:RF-100: la barra del proyecto de una del temporal, por su nombre o su pareja del GPS; si el proyecto
+            no la tiene, se copia en su nodo exacto: suelta, dentro de su SED existente o con la subestación entera de
+            una SET nueva."""
+            clave = barras_map.get(barra_tmp.loc_name, barra_tmp.loc_name)
+            barra = barras.get(clave, como=barra_tmp)
+            if barra is not None or clave in barras:
+                return barra                          # 115:RF-3: una repetida sin pareja no se copia otra vez
+            padre_tmp = barra_tmp.GetParent()
+            if padre_tmp.GetClassName() == 'ElmSubstat':
+                sub_pf = subestaciones_pf.get(padre_tmp.loc_name)
+                if sub_pf is None:
+                    # La subestación de una SET nueva (B_SET35_10kV de PO101, Pisco 2026-12-03) entra entera.
+                    sub_pf = _copiar(red, padre_tmp, avisos)
+                    subestaciones_hechas.add(padre_tmp.loc_name)
+                    if sub_pf is None:
+                        return None
+                    subestaciones_pf[padre_tmp.loc_name] = sub_pf
+                    barras_copiadas[('ElmSubstat', padre_tmp.loc_name)] = sub_pf
+                    for h in sub_pf.GetContents('*.ElmTerm', 1) or []:
+                        sin_cubiculos_de_fuera(h, sub_pf)
+                        barras.setdefault(h.loc_name, h)
+                    return barras.get(barra_tmp.loc_name)
+                # Un nodo interno nuevo de una SED que ya existe (NODE_2010_328535_SE30366 con su seccionador nuevo,
+                # Pisco 2026-12-03) se copia dentro de ella: por GPS no se distingue, todos sus nodos están en el
+                # mismo sitio.
+                destino = sub_pf
+            else:
+                destino = red
+            barra = _copiar(destino, barra_tmp, avisos)
+            if barra is not None:
+                for cub in _cubiculos(barra):
+                    cub.Delete()
+                barras[barra_tmp.loc_name] = barra
+                barras_copiadas[('ElmTerm', barra_tmp.loc_name)] = barra
+            return barra
+        for (clase, nombre), c in list(copia.items()):
+            if clase not in CONECTADOS:
+                continue
+            original = tmp_por_clase[clase].get(nombre)
+            if original is None:
+                continue
+            if clase in ('ElmLne', 'ElmTr2', 'ElmLod'):
+                t = _tipo(original, biblioteca, tipos, avisos)
+                if t is not None:
+                    c.typ_id = t
+            for cub_tmp in [x for x in _cubiculos(tmp) if _misma(getattr(x, 'obj_id', None), original)]:
+                barra_tmp = cub_tmp.GetParent()
+                barra = barra_del_proyecto(barra_tmp)
+                if barra is None:
+                    sin_barra.append(f'{nombre} ({barra_tmp.loc_name})')
+                    continue
+                if any(_misma(getattr(x, 'obj_id', None), c) for x in _cubiculos(barra)):
+                    continue                          # dentro de una subestación copiada ya venía unido
+                cub = barra.CreateObject('StaCubic', f'Cub_{nombre}'[:40])
+                cub.obj_id, cub.obj_bus = c, int(getattr(cub_tmp, 'obj_bus', 0) or 0)
+        copia.update(barras_copiadas)
+        if sin_barra:
+            avisos.append(f"sin su barra en el proyecto (no se unen): {', '.join(sorted(set(sin_barra))[:20])}")
+        # 4. Alimentadores nuevos: su cubículo de cabecera en la barra del proyecto.
+        tmp_alims = _por_nombre(tmp, 'ElmFeeder')
+        alims_base = _por_nombre(red_base, 'ElmFeeder')
+        for nombre in nuevos.get('ElmFeeder') or []:
+            if nombre in alims_base:                  # 022:RF-103
+                informe.setdefault('ya_estaban', {}).setdefault('ElmFeeder', []).append(nombre)
+                continue
+            o = tmp_alims.get(nombre)
+            cab_tmp = getattr(o, 'obj_id', None) if o is not None else None
+            if cab_tmp is None:
+                continue
+            elemento = getattr(cab_tmp, 'obj_id', None)
+            barra = barras.get(barras_map.get(cab_tmp.GetParent().loc_name, cab_tmp.GetParent().loc_name))
+            cub = next((x for x in _cubiculos(barra) if elemento is not None and _misma(getattr(x, 'obj_id', None),
+                        copia.get((elemento.GetClassName(), elemento.loc_name)))), None) if barra is not None else None
+            if cub is None:
+                avisos.append(f'{nombre}: no se halló su cabecera en el proyecto; el alimentador no se crea')
+                continue
+            alim = _carpeta_de_alimentadores(app, red).CreateObject('ElmFeeder', nombre)
+            alim.obj_id = cub
+            alim.iorient = int(getattr(o, 'iorient', 0) or 0)
+            copia[('ElmFeeder', nombre)] = alim
+        # 5. Cambios en lo que ya existe, en la red base (022:RF-102): atributos, tipo, fases de barras y cubículos, y el
+        #    nodo de cada extremo (Pisco: SE30302 pasó de monofásica a trifásica; SEC_1091_1062826 se partió y acaba en un
+        #    nodo nuevo).
+        cambiados = dif.get('cambiados') or {}
+        # Los cubículos por (elemento, lado): en la copia de Pisco ``GetCubicle`` y ``bus1``/``bus2`` daban ``None`` con
+        # los cubículos en su sitio; se buscan por lo que apuntan.
+        cubiculo: dict[tuple[str, int], Any] = {}
+        for x in _cubiculos(red_base):
+            o = getattr(x, 'obj_id', None)
+            if o is not None:
+                cubiculo[(o.GetFullName(), int(getattr(x, 'obj_bus', 0) or 0))] = x
+        for nombre, d in (cambiados.get('ElmTerm') or {}).items():
+            b = barras.get(nombre)
+            if b is not None and 'phtech' in d:
+                b.phtech = int(float(d['phtech'][1]))
+                informe['cambiados'].setdefault('ElmTerm', []).append(nombre)
+        for clase, por_elemento in cambiados.items():
+            if clase not in CONECTADOS:
+                continue
+            del_proyecto = _por_nombre(red_base, clase)
+            originales = _por_nombre(tmp, clase)
+            for nombre, d in por_elemento.items():
+                e = del_proyecto.get(nombre, como=originales.get(nombre))
+                if e is None:
+                    continue
+                _avisar_etapas(app, e, [a for a in d if not a.startswith(('barra', 'fases'))] or list(d), avisos)
+                for atributo, (_viejo, valor) in d.items():
+                    if atributo == 'tipo' or atributo.startswith(('barra', 'fases')):
+                        continue
+                    _poner(e, atributo, valor, avisos)
+                if 'tipo' in d and originales.get(nombre) is not None:
+                    t = _tipo(originales[nombre], biblioteca, tipos, avisos)
+                    if t is not None:
+                        e.typ_id = t
+                for lado in sorted({k[5:] for k in d if k.startswith('barra')} | {k[5:] for k in d if k.startswith('fases')}):
+                    cub = cubiculo.get((e.GetFullName(), int(lado)))
+                    if cub is None:
+                        avisos.append(f'{clase} {nombre}: sin cubículo en el lado {lado}')
+                        continue
+                    if f'barra{lado}' in d:
+                        destino = d[f'barra{lado}'][1]
+                        barra_tmp = tmp_barras.get(destino)
+                        barra = barra_del_proyecto(barra_tmp) if barra_tmp is not None else None
+                        if barra is None:
+                            avisos.append(f'{clase} {nombre}: no está su barra nueva {destino}')
+                        else:
+                            cub = _mover_cubiculo(cub, barra, e, int(lado))
+                    if f'fases{lado}' in d and cub is not None:
+                        for k, v in zip(('it2p1', 'it2p2', 'it2p3'), d[f'fases{lado}'][1].split(',')):
+                            _poner(cub, k, v, avisos)
+                informe['cambiados'].setdefault(clase, []).append(nombre)
+        copia.update(barras_copiadas)                 # también las barras que se copiaron para los extremos
+        # 6. 022:RF-108: el trazado y el punto son datos del archivo. Pisco (2026-12-03): 8 tramos SEC_1091_* con otro
+        #    extremo y otro largo conservaban el trazado viejo, y la verificación del «Caso base» los daba «sin su
+        #    trazado GPS» y no verificaba ningún alimentador. Solo lo que está en los dos, por nombre (las barras, con su
+        #    pareja del GPS); lo que el operador añadió a mano no viene en el archivo y no se toca.
+        informe['gps_actualizado'] = _sincronizar_gps(tmp, red_base, barras_map, avisos, app)
+        # 7. 022:RF-109: la red de una SET nueva, creada y activa en todos los casos, con sus elementos.
+        informe['redes_nuevas'] = _redes_a_su_sitio(app, tmp, red_base, avisos)
+        # 8. 115:RF-4: los alimentadores, en su carpeta, también los que una actualización anterior dejó en una red.
+        informe['alimentadores_a_su_carpeta'] = _alimentadores_a_su_carpeta(app, red_base, avisos)
+        # 9. 022:RF-110: la etiqueta del alimentador de cada elemento, la del archivo nuevo.
+        from convertersmartgrid.adaptadores.validate import parse_dgs
+        from convertersmartgrid.aplicacion.actualizacion_red import alimentadores_de
+
+        informe['etiquetas_de_alimentador'] = _etiquetas_de_alimentador(
+            red_base, alimentadores_de(parse_dgs(plan['dgs'])), avisos)
+        casos['base'].Activate()
+        for (clase, nombre) in copia:
+            informe['copiados'].setdefault(clase, []).append(nombre)
+        if _AMBIGUOS:
+            avisos.append('nombres repetidos en dos carpetas, que no se tocan: '
+                          + ', '.join(sorted(_AMBIGUOS)[:20]))
+        flujo = flujo_de_carga(app)
+        informe['flujo_caso_base'] = {k: flujo.get(k) for k in ('converged', 'ldf_valid', 'return_code') if k in flujo}
+    finally:
+        if inicial is not None:
+            inicial.Activate()
+        try:
+            tmp.Delete()                              # el temporal es del conversor y de esta orden
+        except Exception:  # noqa: BLE001 - si no se puede, se dice; no tapa el resultado
+            avisos.append(f"no se pudo borrar el proyecto temporal {informe['temporal']}: bórrelo a mano")
+    return informe, 0
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description='Actualiza por diferencias la red de un proyecto de DIgSILENT con un DGS '
+                                            'más nuevo, sin reconvertir ni tocar los cambios del operador (spec 022)')
+    p.add_argument('--plan', required=True)
+    p.add_argument('--output-json', required=True)
+    args = p.parse_args(argv)
+    plan = json.loads(Path(args.plan).read_text(encoding='utf-8'))
+    salida = Path(args.output_json)
+    from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, conectar
+
+    try:
+        app = conectar('actualizar_red_pf.py')
+    except PFNoDisponible as exc:
+        print(f'ERROR: {exc}')
+        return 3
+    try:
+        informe, codigo = ejecutar(app, plan)
+    except Exception as exc:  # noqa: BLE001 - el informe queda siempre escrito (008:RF-17)
+        informe, codigo = {'project': plan.get('project'), 'error': repr(exc), 'traza': traceback.format_exc()}, 1
+    salida.write_text(json.dumps(informe, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    copiados = {k: len(v) for k, v in (informe.get('copiados') or {}).items()}
+    print(f"Actualización de {plan.get('project')}: copiados {copiados}; cambiados "
+          f"{ {k: len(v) for k, v in (informe.get('cambiados') or {}).items()} }; flujo del «Caso base» "
+          f"{informe.get('flujo_caso_base')}. Código {codigo}", flush=True)
+    for aviso in informe.get('avisos') or []:
+        print(f'  aviso: {aviso}', flush=True)
+    return codigo
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

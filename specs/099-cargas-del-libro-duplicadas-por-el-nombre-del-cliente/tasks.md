@@ -15,3 +15,8 @@
       `cargas_pf_aplicacion_db6ccd406524.json` da CH_20 como duplicada de CH_23 y no la crea, y reutiliza CH_23
       (`Carga_CH_23_CA191_20261107_182645`, creada el 2026-11-07). Relectura del proyecto en DIgSILENT: tres variaciones
       de carga, CH_10, CH_18 y CH_23, ninguna de CH_20.
+- [x] T6. Expedientes distintos, cargas distintas; la fila de totales se salta. (RF-9, RF-10)
+      Hecho cuando: `pytest -q tests/test_cargas_duplicadas_cliente.py -k "rf9 or rf10"` en verde y el libro V4 se lee
+      en la web sin repetidas.
+      Hecho el 2026-12-03: verde; con el V4 original el lector da 117 cargas, SUREXPORT dos veces con sus expedientes,
+      ninguna repetida, y Nasca toma 44 cargas en la web (`D:/csg/PM_IMPL/nasca_ica_20261203/nasca_con.log`).

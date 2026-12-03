@@ -62,6 +62,8 @@ oráculo propone el arranque, nunca da una calibración por buena (024, principi
 - RF-26: CUANDO empieza una calibración, EL SISTEMA dejará en 0 los ajustes del flujo que cambian lo que consumen las cargas (`iopt_lev`, `iopt_pq`) que
   vengan de antes, en «Sin proyecto» y en «Con proyecto», y lo dirá; los remedios pueden volver a ponerlos. El caso del operador no se toca. En Pisco (2026-11-03) `iopt_lev=1` heredado hacía que 19 alimentadores cuadraran y
   ninguno quedara válido: SE30037 escribía 2 524 kW y consumía 1 578 kW.
+  También vuelven a su valor de partida los demás remedios de la escalera que dejaron pasadas anteriores (`iStepAdapt` a 0,
+  `itrlx` sin sus multiplicaciones por 3): en Nasca (2026-12-02) el ComLdf tenía `itrlx=675` (25·3³) e `iStepAdapt=1`.
 - RF-27: EL SISTEMA guardará, al terminar cada calibración aunque falle o se cancele, lo que escribió en cada carga; una carga que sigue con eso no es un
   cambio manual (014:RF-10). En Pisco, lo escrito por corridas que no quedaron registradas salía «cambiado a mano» en 73 cargas de AL299 y tapaba a sus
   clientes fijos.
@@ -82,6 +84,8 @@ oráculo propone el arranque, nunca da una calibración por buena (024, principi
   frente a 4 289 kW medidos en cabecera. Usuario: «deben entrar todos, analizar las mediciones y corregirlas».
 - RF-15: EL SISTEMA comparará la Q escrita con el margen que deja la precisión de DIgSILENT en el modo P y cos φ (10⁻⁵ de la P), porque con
   un factor de potencia casi 1 un cos φ de precisión simple no reproduce una Q pequeña, y eso no es un fallo del reparto.
+  Aclaración (2026-12-03): los factores de Q de las escaladas se dan por iguales hasta un 0,1 % entre sí, la precisión del FP
+  medido; LL203 (Nasca) quedó sin validar con 44 de 160 escaladas a 0,09701 frente a 0,09695, sin efecto en el flujo.
 - RF-31: CUANDO la calibración se pide en modo automático y en DIgSILENT hay SED fijas sobre su transformador con ficha propuesta,
   EL SISTEMA pondrá esos transformadores en la misma pasada, antes de calibrar, en vez de calibrar en falso y repetir (cambia
   RF-8, que queda como respaldo). En PRUEBA_007 (2026-11-06), SE20497 pedía 1 429 kW en 160 kVA: cada calibración fallaba

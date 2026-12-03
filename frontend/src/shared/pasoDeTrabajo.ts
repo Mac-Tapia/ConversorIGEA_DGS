@@ -55,6 +55,10 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   system: 'sistema',
   // Cargas en DIgSILENT.
   pf_projects: 'pf-proyecto', pfd_diagnostico: 'pf-proyecto', pf_adoptar_fuente: 'pf-proyecto', pf_verificar_base: 'pf-proyecto',
+  // 028:RF-49: el traslado de los cambios del operador va tras verificar el «Caso base» y antes de calibrar.
+  pf_traslado_operador: 'pf-proyecto',
+  // 022:RF-100: la actualización por diferencias del proyecto existente, también antes de calibrar.
+  pf_actualizar_red: 'pf-proyecto',
   recalibrar: 'pf-calibracion', pf_escaneo: 'pf-calibracion', demanda_cabecera: 'pf-calibracion',
   demanda_comparar_fijas: 'pf-calibracion', demanda_clientes_index: 'pf-calibracion',
   demanda_cabecera_index: 'pf-calibracion', ajuste_simular: 'pf-calibracion', ajuste_aplicar: 'pf-calibracion',

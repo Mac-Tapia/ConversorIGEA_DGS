@@ -51,18 +51,21 @@ def test_recalibrar_lleva_los_clientes_a_su_maxima_al_guion(tmp_path, monkeypatc
 def test_la_web_ensena_los_dos_valores_ordena_marca_y_recalibra():
     """039:RF-9, 039:RF-10, 039:RF-11, 039:RF-12, 039:RF-13, 039:RF-14, 039:RF-15, 039:RF-17, 039:RF-18 — la tabla
     cruzada tiene las columnas de los dos valores y de la diferencia, el orden y el filtro por ella, la casilla
-    «a su máxima» con «Desmarcar todos», la selección guardada en el espacio y releída al abrir, el botón
-    «Recalibrar con estos criterios» por la ruta de recalibrar, y el informe lista los clientes a su máxima."""
+    «a su máxima» con «Desmarcar todos», la selección guardada en el espacio y releída al abrir, el único botón de la
+    ruta de recalibrar («Escanear y recalibrar», en 2.5) con los criterios de la tabla (aclaración de RF-17 del
+    2026-12-03: antes había otro en 2.3 con la misma acción), y el informe lista los clientes a su máxima."""
     demanda = (FRONT / 'features' / 'powerfactory' / 'DemandaMedida.tsx').read_text(encoding='utf-8')
     ajuste = (FRONT / 'features' / 'powerfactory' / 'AjusteCabecera.tsx').read_text(encoding='utf-8')
     api = (FRONT / 'api' / 'client.ts').read_text(encoding='utf-8')
     tipos = (FRONT / 'api' / 'types.ts').read_text(encoding='utf-8')
     for pieza in ('>Coincidente</th>', '>Su máxima del mes</th>', '>Diferencia</th>', '>A su máxima</th>', '>Criterio</th>',
                   'Diferencia de su máxima (kW), de mayor a menor', 'Diferencia de su máxima (%), de mayor a menor',
-                  'Diferencia mínima (%)', 'Desmarcar todos «a su máxima»', 'Recalibrar con estos criterios',
+                  'Diferencia mínima (%)', 'Desmarcar todos «a su máxima»', 'Escanear y recalibrar',
+                  'periodoTabla={periodo} maximoMesTabla={maximoMes} aSuMaxima={aSuMaxima}',
                   'aria-label={`Subir ${c.codigo} a su máxima del año`}', 'ws.fijas_a_su_maxima',
                   'api.demandaASuMaxima(ws.id, codigos)', 'a_su_maxima: aSuMaxima }', 'aSuMaxima={aSuMaxima}'):
         assert pieza in demanda, pieza
+    assert 'Recalibrar con estos criterios' not in demanda and demanda.count('api.recalibrar(') == 1
     # 039:RF-11: nada se marca solo; la selección cambia solo con la casilla y con «Desmarcar todos».
     assert demanda.count('void guardarASuMaxima(') == 2
     assert "json('PUT', { codigos })" in api and 'a_su_maxima?: string[] }) =>' in api

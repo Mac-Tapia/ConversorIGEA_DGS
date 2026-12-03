@@ -101,11 +101,13 @@ test('086:RF-62 la clave de los libros cambia al asignarlos, quitarlos o cambiar
   assert.equal(clave({ medidores, cabecera: undefined }), clave({ medidores }), 'quitar un libro');
 });
 
-test('086:RF-62 las dos lecturas de «Recalibrar» se repiten cuando cambian los libros del espacio', () => {
+// 039:RF-17 (aclaración del 2026-12-03): «Recalibrar con estos criterios» se unió al bloque de recalibrar; queda una
+// sola lectura, y se sigue repitiendo al cambiar los libros.
+test('086:RF-62 la lectura de «Recalibrar» se repite cuando cambian los libros del espacio', () => {
   const fuente = readFileSync(new URL('../src/features/powerfactory/DemandaMedida.tsx', import.meta.url), 'utf8');
   const efectos = [...fuente.matchAll(/useEffect\(\(\) => \{((?:(?!useEffect\()[\s\S])*?)\}, \[([^\]]*)\]\)/g)]
     .filter((m) => m[1].includes('api.recalibrarDatos'));
-  assert.equal(efectos.length, 2, 'el bloque de recalibrar y el de recalibrar con criterios');
+  assert.equal(efectos.length, 1, 'el único bloque de recalibrar');
   for (const m of efectos) assert.match(m[2], /\blibros\b/, m[2]);
-  assert.equal((fuente.match(/const libros = claveLibros\(ws\.demanda\)/g) ?? []).length, 2);
+  assert.equal((fuente.match(/const libros = claveLibros\(ws\.demanda\)/g) ?? []).length, 1);
 });

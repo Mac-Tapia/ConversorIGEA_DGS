@@ -1665,3 +1665,92 @@ def test_039_rf27_el_alimentador_que_mide_mas_que_su_barra_lleva_la_escala_propu
     sin_lectura = dm.MaximaCabecera(medidor='L-LL122', alimentador='LL202', kw=9296.0, fecha='2026-01-09 20:30:00')
     dm.escala_frente_a_su_barra([sin_lectura], [barra], {})
     assert sin_lectura.escala_propuesta is None
+
+
+def test_039_rf43_el_balance_con_sus_sed_prueba_la_escala_sin_barra():
+    """039:RF-43 — Nasca, 2026-12-03: L-LL121 (LL101) llevaba de media 12 314 kW con 4 335 kVA de SED (284 %), sin barra que
+    lo delatara. La media de un periodo no puede pasar la potencia instalada: la escala es la mayor que la deja creíble; la
+    de la barra (RF-27) va primero; la que cuadra no da nada, y sin barra solo se prueba ×0,1."""
+    ll101 = dm.MaximaCabecera(medidor='L-LL121', alimentador='LL101', kw=18000.0, fecha='2026-07-24 19:15:00')
+    ll101.promedio_kw = 12314.0
+    p = dm.escala_por_balance(ll101, 4335.0)
+    assert p['balance'] == 'kva' and p['factor'] == 0.1 and p['absoluto'] is True and p['kw_corregido'] == 1800.0
+    assert p['utilizacion'] == pytest.approx(12314 / 4335, abs=1e-3)
+    sano = dm.MaximaCabecera(medidor='L-LL124', alimentador='LL204', kw=4100.0, fecha='2026-07-24 19:15:00')
+    sano.promedio_kw = 3112.0
+    assert dm.escala_por_balance(sano, 4048.0) is None, 'el 77 % de sus SED cuadra'
+    assert dm.escala_por_balance(ll101, None) is None, 'sin potencia instalada no hay balance que lo pruebe'
+    enorme = dm.MaximaCabecera(medidor='L-X', alimentador='X', kw=9e9, fecha='2026-07-24 19:15:00')
+    enorme.promedio_kw = 9e9
+    # Más allá de una décima es la red la que falta (022:RF-55, RF-96), no la unidad: el balance no corrige.
+    assert dm.escala_por_balance(enorme, 100.0) is None
+    ll202 = dm.MaximaCabecera(medidor='L-LL122', alimentador='LL202', kw=9296.0, fecha='2026-01-09 20:30:00')
+    ll202.escala_propuesta = {'factor': 0.1, 'absoluto': True, 'barra': 'B-LL2', 'barra_kw': 3139.0, 'desde': '2026-01'}
+    ll202.promedio_kw = 1.0
+    assert dm.escala_por_balance(ll202, 1e6) == {**ll202.escala_propuesta, 'balance': 'barra'}, 'la barra primero'
+
+
+def test_039_rf43_la_maxima_registra_la_correccion_antes_de_calibrar_y_no_corrige_dos_veces(monkeypatch):
+    """039:RF-43 — el flujo de la máxima registra la escala que prueba el balance, como la del operador (RF-26 y RF-39), y
+    lo dice; el medidor que ya tiene una corrección y sigue sin cuadrar no se corrige encima: se avisa."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+
+    registradas: list[tuple] = []
+    vigentes = [{'medidor': 'L-LL123', 'factor': 0.1, 'absoluto': True}]
+    monkeypatch.setattr(services, 'correcciones_vigentes', lambda ws, lista: list(vigentes))
+    monkeypatch.setattr(services, 'registrar_correccion_cabecera',
+                        lambda ws, m, f, a, desde='', motivo='': registradas.append((m, f, a, desde, motivo)))
+    log: list[str] = []
+    ctx = SimpleNamespace(log=log.append)
+    ll101 = dm.MaximaCabecera(medidor='L-LL121', alimentador='LL101', kw=18000.0, fecha='2026-07-24 19:15:00')
+    ll101.promedio_kw = 12314.0
+    ll203 = dm.MaximaCabecera(medidor='L-LL123', alimentador='LL203', kw=9000.0, fecha='2026-07-24 19:15:00')
+    ll203.promedio_kw = 8000.0
+    ll204 = dm.MaximaCabecera(medidor='L-LL124', alimentador='LL204', kw=4100.0, fecha='2026-07-24 19:15:00')
+    ll204.promedio_kw = 3112.0
+    central = dm.MaximaCabecera(medidor='G-1', alimentador='Central NA205', kw=1e6, fecha='2026-07-24 19:15:00')
+    central.promedio_kw = 1e6
+    kva = {'LL101': 4335.0, 'LL203': 3000.0, 'LL204': 4048.0}
+    hecho = services._corregir_por_balance(None, ctx, [ll101, ll203, ll204, central], kva_de=kva.get)
+    assert hecho == ['L-LL121']
+    assert registradas[0][:4] == ('L-LL121', 0.1, True, '') and 'automática por balance' in registradas[0][4]
+    assert any('L-LL121' in t and 'factor 0.1' in t for t in log), log
+    assert any('ya tiene una corrección' in a for a in ll203.avisos), 'no se corrige dos veces'
+    assert not ll204.avisos and not central.avisos
+
+
+def test_039_rf43_sin_fuente_los_kva_salen_del_dgs_del_proyecto_una_vez(monkeypatch):
+    """039:RF-43 — Nasca (2026-12-03): el trabajo de la máxima no tenía la fuente y LL101 pasó sin balance. Sin kVA de la
+    entrada, los del DGS del proyecto, leídos una sola vez; con la entrada, la entrada; sin proyecto, nada."""
+    from convertersmartgrid.presentacion.web import services
+
+    lecturas: list[str] = []
+    entrada = {'NA101': {'S1': 100.0, 'S2': 150.0}}
+    monkeypatch.setattr(services, '_kva_de_la_entrada', lambda ws, f: (entrada.get(f, {}), ''))
+    monkeypatch.setattr(services, '_kva_por_alimentador_del_dgs',
+                        lambda ws, p: lecturas.append(p) or {dm.clave_codigo('LL101'): 4335.0, dm.clave_codigo('NA101'): 1.0})
+    kva = services._kva_instalado_de(None, 'P_NASCA')
+    assert kva('NA101') == 250.0, 'la entrada manda'
+    assert kva('LL101') == 4335.0 and kva('ll-101') == 4335.0 and kva('XX') is None
+    assert lecturas == ['P_NASCA'], 'el DGS se lee una vez'
+    assert services._kva_instalado_de(None, None)('LL101') is None
+
+
+def test_039_rf45_la_hora_que_acaba_el_dia_1_a_las_0_es_del_mes_anterior():
+    """039:RF-45: LL204 (Nasca, 2026-12-03): la hora que acaba el 01/07 a las 00:00 es del 30 de junio; la máxima de
+    julio es la mayor hora entera de julio."""
+    from datetime import datetime, timedelta
+
+    from convertersmartgrid.aplicacion.demanda_medida import mayor_sostenida
+
+    t0 = datetime(2026, 6, 30, 22, 0)
+    serie = {t0 + timedelta(minutes=15 * k): 100.0 for k in range(16)}
+    for k in range(4, 9):                       # 30/06 23:00 a 01/07 00:00: la punta de junio
+        serie[t0 + timedelta(minutes=15 * k)] = 5000.0
+    serie[datetime(2026, 7, 1, 1, 0)] = 300.0
+    fecha, kw, sostenida = mayor_sostenida(serie, '2026-07')
+    assert sostenida and fecha.month == 7 and fecha > datetime(2026, 7, 1, 0, 0)
+    assert kw < 5000.0
+    assert mayor_sostenida(serie, '2026-06')[1] == 5000.0

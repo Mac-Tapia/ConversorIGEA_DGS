@@ -215,15 +215,17 @@ def _regla_actual(entorno: EntornoAgente, regla: str) -> dict[str, Any]:
 def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: MASAC, *, registro: RegistroExperiencia | None = None,
                        modulo: str = 'obras', regla: str = 'escalera', puertas: Mapping[str, bool] | None = None,
                        estructura: Any = None, evaluador: Any = None, protegidos: Iterable[str] = (),
-                       contexto: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                       contexto: Mapping[str, Any] | None = None, demanda: Any = None) -> dict[str, Any]:
     """Lo que propone el agente junto a la regla actual, sin aplicar nada, con la explicación de cada decisión.
 
     La red de entrada no cambia: si su huella cambiara, la propuesta no vale (114:RF-9). Las acciones que el operador ya
-    deshizo, leídas del registro, cuestan caro en el entorno (114:RF-10).
+    deshizo, leídas del registro, cuestan caro en el entorno (114:RF-10). ``demanda`` es el pronóstico que ve el
+    alimentador, si la política se entrenó con él (114:RF-47).
     """
     huella = huella_grafo(grafo)
     deshechas = registro.deshechas() if registro else set()
-    entorno = EntornoAgente(grafo, p, estructura=estructura, evaluador=evaluador, protegidos=protegidos, deshechas=deshechas)
+    entorno = EntornoAgente(grafo, p, estructura=estructura, evaluador=evaluador, protegidos=protegidos, deshechas=deshechas,
+                            demanda=demanda)
     obs, _info = entorno.reset()
     if entorno.dimensiones() != politica.dims:
         raise SombraError(f'La política se entrenó con otros huecos de acción {politica.dims} que los de esta red '

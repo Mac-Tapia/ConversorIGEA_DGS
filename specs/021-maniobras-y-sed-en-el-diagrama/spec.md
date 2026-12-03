@@ -319,6 +319,11 @@ tensión se suba a la fuente en pu en DIgSILENT»)
   fija (``constq``) y dirá su control anterior. El de NA205 controlaba la tensión, ignoraba la Q escrita (−0,6 Mvar
   medidos) y pedía 7,4 Mvar: el flujo de todo el sistema Nasca no convergía y la calibración acababa en la adaptación
   automática del modelo, que la validación rechaza.
+- RF-89: CUANDO la barra de la central no tenga la línea de su entrada y solo la una a la red un transformador (la
+  central tras el suyo), EL SISTEMA medirá las zonas en la barra del otro lado de ese transformador, sin contar la
+  inyección de la central como salida. NA205 (Nasca, 2026-12-03): con la central en CT_B10KV y su transformador de
+  12,5 MVA a 22,9 kV, «aguas abajo» medía siempre lo que genera la central (9 655 kW frente a 9 114 medidos), sus 61
+  escaladas quedaban en cero y no se calibraba ningún alimentador del sistema.
 - Aclaración de RF-86 (26-11): la auditoría de completitud (RF-9) descuenta esas cargas en número, kW y kvar y lo dice
   («+ trafomix con su SED debajo N»); sin ello la aceptación de SM115 desde VNR-GIS paraba en «cargas: entrada 89 ≠ ElmLod
   74» y «kW: 3 665 ≠ 3 515».

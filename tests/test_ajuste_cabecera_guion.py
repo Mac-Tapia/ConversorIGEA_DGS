@@ -2749,3 +2749,67 @@ def test_015_rf76_la_escalada_sin_servicio_queda_fuera_del_reparto_aunque_la_fue
     kva = guion.kva_para_reparto({'SE1': None, 'SE2': 100.0}, {'SE1': 'sin servicio', 'SE2': 'pf'},
                                  {'SE1': 160.0, 'SE2': 250.0})
     assert kva == {'SE1': None, 'SE2': 250.0}
+
+
+def test_083_rf26_los_remedios_de_pasadas_anteriores_vuelven_a_su_partida(guion):
+    """083:RF-26 — Nasca (2026-12-02): tras tres pasadas fallidas el ComLdf tenía ``iopt_lev=1``, ``iStepAdapt=1`` e
+    ``itrlx=675`` (25·3³), y la recalibración partía de la adaptación automática del modelo. Al empezar, vuelven a 0, 0 y
+    25 y se dice; un ``itrlx`` que puso el operador (40) no se toca."""
+    class Ldf:
+        iopt_lev, iopt_pq, iStepAdapt, itrlx = 1, 0, 1, 675
+
+        def GetAttribute(self, k):
+            return getattr(self, k)
+
+    ldf = Ldf()
+    app = type('A', (), {'GetFromStudyCase': lambda self, c: ldf})()
+    assert guion.ajustes_heredados_a_cero(app) == {'iopt_lev': 1, 'iStepAdapt': 1, 'itrlx': 675}
+    assert (ldf.iopt_lev, ldf.iStepAdapt, ldf.itrlx) == (0, 0, 25)
+    assert guion.ajustes_heredados_a_cero(app) == {}, 'una segunda vez no hay nada heredado'
+    ldf.itrlx = 40
+    assert guion.ajustes_heredados_a_cero(app) == {} and ldf.itrlx == 40
+
+
+def test_039_rf44_bancos_de_la_calibracion_con_la_medida_erronea_se_retiran(guion):
+    """039:RF-44: LL101 (Nasca, 2026-12-03) con 45 bancos de 300 kvar de una calibración con su medidor diez veces alto;
+    medidos 1 722 kW, los bancos de la calibración se retiran antes de calibrar y los de otro alimentador o del operador
+    no se tocan."""
+    assert guion.bancos_imposibles(13_500.0, {'kw': 1722.0, 'kvar': 500.0})
+    assert not guion.bancos_imposibles(900.0, {'kw': 1722.0, 'kvar': 500.0})
+    assert not guion.bancos_imposibles(900.0, {'kw': 0.0, 'kvar': 0.0})
+
+    borrados = []
+
+    class Obj(SimpleNamespace):
+        def Delete(self):
+            borrados.append(self.loc_name)
+            return 0
+
+        def GetFullName(self):
+            return self.loc_name
+
+    proyecto = Obj(loc_name='P')
+    cubs = {}
+
+    def banco(nombre, kvar):
+        cubs[nombre] = Obj(loc_name=f'Cub_{nombre}')
+        return Obj(loc_name=nombre, qcapn=kvar / 1000.0, ncapa=1, bus1=cubs[nombre])
+
+    bancos = [banco(f'BC_CAL_LL101_{k}', 300.0) for k in range(1, 46)]
+    otros = [banco('BC_CAL_LL202_1', 300.0), banco('EBCLL1_1', 300.0)]
+    proyecto.GetContents = lambda patron, rec=0: bancos + otros
+    app = SimpleNamespace(GetActiveProject=lambda: proyecto, GetActiveNetworkVariations=lambda: [],
+                          GetRecordingStage=lambda: None)
+    import convertersmartgrid.adaptadores.pf_arnes as arnes
+    original = arnes.proyecto_de
+    arnes.proyecto_de = lambda o: proyecto
+    try:
+        hecho = guion.retirar_bancos_de_la_calibracion(app, [
+            {'feeder': 'LL101', 'objetivo': {'kw': 1722.0, 'kvar': 500.0}},
+            {'feeder': 'LL202', 'objetivo': {'kw': 840.0, 'kvar': 200.0}}])
+    finally:
+        arnes.proyecto_de = original
+    assert sorted(hecho['retirados']) == ['LL101'] and len(hecho['retirados']['LL101']) == 45
+    assert 'BC_CAL_LL202_1' not in borrados and 'EBCLL1_1' not in borrados
+    assert 'Cub_BC_CAL_LL101_1' in borrados
+    assert any('LL101: 45 bancos de una calibración anterior retirados' in a for a in hecho['avisos'])

@@ -328,6 +328,25 @@ def parametros_de(datos: Mapping[str, Any]) -> ParametrosAgente:
     return ParametrosAgente(**{**dict(datos), 'obras': ParametrosObras(**dict(datos['obras']))})
 
 
+def tamanos_de_observacion(p: ParametrosAgente, demanda: Any = None) -> dict[str, int]:
+    """El tamaño de la observación de cada nivel; ``demanda`` (con su ``tam``) añade su tramo al alimentador (114:RF-47).
+
+    Sale de los parámetros, sin armar el entorno: así se sabe, antes de medir la red, si una política guardada se
+    entrenó viendo el pronóstico o sin él.
+    """
+    extra = int(getattr(demanda, 'tam', 0) or 0) if demanda is not None else 0
+    # 114:RF-39: por cada hueco del alimentador, su señal, si ya se hizo y su costo; con su costo acumulado.
+    return {'alimentador': 12 + 3 * 3 * p.obras.candidatos + extra,
+            'set': 11 + 2 * p.max_tomas + 3 * p.max_transferencias,
+            'sistema': 11 + p.max_consignas + 3 * p.max_transferencias}
+
+
+def dimensiones_de(p: ParametrosAgente, demanda: Any = None) -> dict[str, tuple[int, int]]:
+    """Observación y acciones de cada nivel, lo que fija el tamaño de su actor (114:RF-13, RF-47)."""
+    tam, niveles = tamanos_de_observacion(p, demanda), acciones_por_nivel(p)
+    return {n: (tam[n], niveles[n]) for n in NIVELES}
+
+
 def acciones_por_nivel(p: ParametrosAgente) -> dict[str, int]:
     """Cuántas acciones tiene el actor de cada nivel, contando «no hacer nada»."""
     k = p.obras.candidatos
@@ -485,15 +504,18 @@ class EntornoAgente(_BaseParalela):
     ``evaluador`` es lo que resuelve cada paso: el motor abierto (por defecto), el barrido del oráculo o un
     ``OraculoPINN`` ya entrenado; cualquiera con ``predecir(grafo)``. ``protegidos`` son elementos que el operador
     cambió: no se ofrecen (aclaración de 114:RF-9). ``deshechas`` son acciones que el operador ya deshizo: se pueden
-    elegir, pero cuestan caro (114:RF-10).
+    elegir, pero cuestan caro (114:RF-10). ``demanda`` es el pronóstico por año y el crecimiento de los fijos de cada
+    alimentador (``coordinacion_agentes.ContextoDemanda``): con él, el alimentador lo ve en su observación (114:RF-47).
     """
 
     metadata = {'name': 'convertersmartgrid_obras_v0', 'render_modes': []}
 
     def __init__(self, grafo: Mapping[str, Any], p: ParametrosAgente, *, estructura: Any = None, evaluador: Any = None,
                  protegidos: Iterable[str] = (), deshechas: Iterable[tuple[str, str, str]] = (),
-                 escenario: Callable[[dict[str, Any], np.random.Generator], dict[str, Any]] | None = None) -> None:
+                 escenario: Callable[[dict[str, Any], np.random.Generator], dict[str, Any]] | None = None,
+                 demanda: Any = None) -> None:
         self.original, self.p = grafo, p
+        self.demanda = demanda
         self.evaluador = evaluador if evaluador is not None else MotorAbierto()
         self.protegidos = {str(x) for x in protegidos}
         self.deshechas = {tuple(x) for x in deshechas}
@@ -503,9 +525,7 @@ class EntornoAgente(_BaseParalela):
         self.agents: list[str] = []
         self.niveles = acciones_por_nivel(p)
         self.lagrange = Lagrange()
-        # 114:RF-39: por cada hueco del alimentador, su señal, si ya se hizo y su costo; con su costo acumulado.
-        self._obs_tam = {'alimentador': 12 + 3 * 3 * p.obras.candidatos, 'set': 11 + 2 * p.max_tomas + 3 * p.max_transferencias,
-                         'sistema': 11 + p.max_consignas + 3 * p.max_transferencias}
+        self._obs_tam = tamanos_de_observacion(p, demanda)
         self._espacios_obs = {a: _espacio_observacion(self._obs_tam[ag.nivel], self.niveles[ag.nivel])
                               for a, ag in self.estructura.items()}
         self._espacios_acc = {a: _espacio_accion(self.niveles[ag.nivel]) for a, ag in self.estructura.items()}
@@ -886,6 +906,12 @@ class EntornoAgente(_BaseParalela):
                         senal = e.carga_rama.get(x.elemento, 0.0) / 100
                     # 114:RF-39: su costo: una terna vale de 10 a 90 bancos y el actor no lo veía.
                     obs += [senal, float(i in self.hechas[nombre]), x.costo / self.escala]
+                if self.demanda is not None:
+                    # 114:RF-47: la demanda de cada año del pronóstico aceptado con su intervalo, el crecimiento de sus
+                    # fijos y el año que sorteó el escenario de este episodio.
+                    sorteo = self.grafo.get('escenario_demanda') or {}
+                    obs += self.demanda.vector(ag.codigo, int(sorteo.get('anio') or 0),
+                                               float((sorteo.get('factores') or {}).get(ag.codigo, 1.0)))
             else:
                 debajo = ag.alimentadores if ag.nivel == 'set' else [s for s in self.estructura if
                                                                     self.estructura[s].superior == nombre]
