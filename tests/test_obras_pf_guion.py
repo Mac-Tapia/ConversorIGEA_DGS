@@ -1669,7 +1669,7 @@ def test_tras_la_primera_que_cumple_hay_un_tope_de_variantes(monkeypatch):
     perfil = {**PERFIL_ESCALERA, 'escalera': {**PERFIL_ESCALERA['escalera'], 'variantes_tras_cumplir': 2}}
     variantes = [{'nombre': f'terna {i}', 'obras': [_obra_terna(alims[0], [CON])], 'costo_base': 1.0, 'escalones': ['terna']}
                  for i in range(6)]
-    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=[], parametros=perfil, basta_una=True, alternativas=3)
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=[], parametros=perfil, basta_una=True, alternativas=5)
     informe, codigo = guion.evaluar(app, plan)
     assert codigo == 0, informe
     assert len(informe['variantes']) == 3 and any('variantes más desde la primera que cumple' in a for a in informe['avisos'])
@@ -1746,7 +1746,8 @@ def test_042_rf133_el_guion_mide_ano_a_ano_y_dice_el_primero_que_falla(monkeypat
     _actual_no_cumple(monkeypatch)
     monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
     f = alims[0]
-    veredictos = iter([(True, []), (True, []), (False, ['B7 a 0,93 p.u.'])])
+    # 042:RF-135: primero el año 4, que falla; después los anteriores en orden.
+    veredictos = iter([(False, ['B7 a 0,93 p.u.']), (True, []), (True, []), (False, ['B7 a 0,93 p.u.'])])
     monkeypatch.setattr(eo, 'definitiva', lambda *a, **k: next(veredictos, (True, [])))
     horizonte = eo.plan_anual_de_corto_plazo(f, {1: 1.02, 2: 1.04, 3: 1.06, 4: 1.08}, eo.parametros(PERFIL_ESCALERA))
     variantes = [{'nombre': 'primera', 'obras': [_obra_terna(f, [CON])], 'costo_base': 1.0}]
@@ -1758,3 +1759,57 @@ def test_042_rf133_el_guion_mide_ano_a_ano_y_dice_el_primero_que_falla(monkeypat
     h = fila['horizonte']
     assert h['anual'] and h['aguanta_anios'] == 2 and h['anio_que_falla'] == 3 and not h['definitiva'], h
     assert sorted(h['por_anio'], key=int) == ['1', '2', '3'] and h['por_anio']['3']['motivos'] == ['B7 a 0,93 p.u.']
+
+
+def test_042_rf135_para_con_las_tres_mas_baratas_aunque_sean_del_mismo_tipo(monkeypatch):
+    """042:RF-135 — usuario, 2026-12-02: «una vez llegado a la solución no es necesario que se haga toda la escalera; el
+    objetivo es tener 3 alternativas». Con tres variantes del mismo tipo que cumplen, la escalera para en cuanto las que
+    quedan ya no pueden costar menos; antes seguía hasta tener tres tipos de obra distintos."""
+    app, alims = _calibrada_con_escenario(random.Random(61))
+    _actual_no_cumple(monkeypatch)
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    variantes = [{'nombre': f'terna {i}', 'obras': [_obra_terna(alims[0], [CON])], 'costo_base': float(i),
+                  'escalones': ['terna']} for i in range(1, 7)]
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=[], parametros=PERFIL_ESCALERA, basta_una=True,
+                 alternativas=3)
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    assert [f['nombre'] for f in informe['variantes']] == ['terna 1', 'terna 2', 'terna 3'], informe['variantes']
+    assert 'ninguna de las 3 que quedan puede costar menos' in informe.get('parada', '')
+
+
+def test_042_rf135_si_aguanta_el_ultimo_anio_basta_un_flujo(monkeypatch):
+    """042:RF-135 — con la demanda que no baja de un año al siguiente, se mide primero el último año: si aguanta, aguanta
+    los anteriores; si no, se miden los anteriores en orden y se dice el primero que falla (042:RF-133)."""
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+
+    app, alims = _calibrada_con_escenario(random.Random(62))
+    _actual_no_cumple(monkeypatch)
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    f = alims[0]
+    llamadas = []
+    monkeypatch.setattr(eo, 'definitiva', lambda *a, **k: (llamadas.append(1), (True, []))[1])
+    horizonte = eo.plan_anual_de_corto_plazo(f, {1: 1.02, 2: 1.04, 3: 1.06, 4: 1.08}, eo.parametros(PERFIL_ESCALERA))
+    plan = _plan(alims, variantes=[{'nombre': 'primera', 'obras': [_obra_terna(f, [CON])], 'costo_base': 1.0}],
+                 sorteos=[], barras_cargas=[], parametros=PERFIL_ESCALERA, alternativas=1, horizonte=horizonte)
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    h = informe['variantes'][0]['horizonte']
+    assert h['definitiva'] and h['aguanta_anios'] == 4 and len(llamadas) == 1, (h, len(llamadas))
+    assert guion.demanda_no_baja(horizonte, [1, 2, 3, 4])
+    assert not guion.demanda_no_baja({'factores': {'1': {f: 1.1}, '2': {f: 1.0}}}, [1, 2])
+
+
+def test_042_rf135_las_tres_alternativas_se_sortean(monkeypatch):
+    """042:RF-135 — usuario, 2026-12-02: «sí, sorteos a las tres»: las alternativas se desarrollan completas; antes solo
+    se sorteaba la más barata y las otras quedaban sin sortear."""
+    app, alims = _calibrada_con_escenario(random.Random(63))
+    _actual_no_cumple(monkeypatch)
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    variantes = [{'nombre': f'terna {i}', 'obras': [_obra_terna(alims[0], [CON])], 'costo_base': float(i),
+                  'escalones': [f'clase{i}']} for i in range(1, 4)]
+    plan = _plan(alims, variantes=variantes, sorteos=[{'factores': {a: 0.9 for a in alims}} for _ in range(3)],
+                 barras_cargas=[], parametros=PERFIL_ESCALERA, alternativas=3)
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    assert all(f.get('fraccion') is not None for f in informe['variantes']), informe['variantes']

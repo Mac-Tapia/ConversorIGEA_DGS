@@ -721,13 +721,14 @@ def _opcion(nombre, escalones, anual, fraccion=None, maxima=True):
 
 
 def test_hasta_3_alternativas_de_menor_a_mayor_costo_anual():
-    """042:RF-55, 042:RF-56, 042:RF-58 — una por clase de obra, de menor a mayor costo; 098:RF-45: se elige en el
-    primer escalón que cumple (la sección), aunque el paso a 22,9 kV cueste menos."""
+    """042:RF-55, 042:RF-56, 042:RF-58, 042:RF-135 — las 3 variantes más baratas que cumplen, aunque sean del mismo tipo
+    de obra (usuario, 2026-12-02), de menor a mayor costo; 098:RF-45: se elige en el primer escalón que cumple (la
+    sección), aunque el paso a 22,9 kV cueste menos."""
     d = eo.elegir([_opcion('sección', ('seccion',), 900.0, 1.0), _opcion('sección mayor', ('seccion',), 950.0),
                    _opcion('22,9 kV', ('nivel',), 700.0, 1.0), _opcion('terna', ('terna',), 1200.0),
                    _opcion('sección + terna', ('seccion', 'terna'), 1500.0), _opcion('no', ('terna',), 10.0, maxima=False)], P)
     assert d['elegida'] == 'sección'
-    assert [(a['numero'], a['nombre']) for a in d['alternativas']] == [(1, '22,9 kV'), (2, 'sección'), (3, 'terna')]
+    assert [(a['numero'], a['nombre']) for a in d['alternativas']] == [(1, '22,9 kV'), (2, 'sección'), (3, 'sección mayor')]
     assert [a['elegida'] for a in d['alternativas']] == [False, True, False]
 
 

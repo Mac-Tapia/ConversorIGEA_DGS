@@ -276,3 +276,7 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T89. Sin sorteos, también mandan los años que aguanta. (RF-134)
       Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf134` en verde con su rojo por aserción en la base.
       Hecho el 2026-12-02: rojo por aserción sobre e4dc494f (elegía los bancos de 0 años) y verde.
+- [x] T90. La escalera para con las 3 más baratas que cumplen, desarrolladas completas con sus años y sus sorteos. (RF-135)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion.py -k rf135` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-02: rojo por aserción de las tres pruebas en la base (medía las 6 variantes, 4 flujos por año y
+      sorteaba solo la primera) y verde.

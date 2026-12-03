@@ -378,6 +378,17 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   también ahí la regla de los años (RF-37, RF-129): la que llega al periodo y, si ninguna, la que aguanta más años; a
   igualdad, el escalón y el costo. AL105 (Pisco, 2026-12-02): se aplicaron unos bancos que aguantaban 0 años frente a la
   sección de 70 mm², que aguantaba 4 y era definitiva.
+- RF-135: EL SISTEMA dejará de medir variantes de un alimentador en cuanto tenga las `escalera.alternativas` (3) más
+  baratas que cumplen, variantes aunque sean del mismo tipo de obra, y ninguna de las que quedan pueda costar menos que la
+  última de ellas por su costo sin pérdidas; SI ninguna aguanta el periodo, ENTONCES seguirá hasta la primera que lo
+  aguanta y parará ahí. Las alternativas se desarrollan completas, cada una con su máxima, su valle si lleva bancos, los
+  años que aguanta (primero el último año si la demanda no baja: si aguanta, aguanta los anteriores) y sus sorteos, y se
+  presentan de menor a mayor costo; la elegida sigue la regla de los años (RF-37, RF-129, RF-134), no por fuerza la más
+  barata. Sustituye a RF-55 (tres tipos de obra), a RF-57 (sortear solo hasta la primera) y, en el orden de los años, a
+  RF-133. Usuario, 2026-12-02: «una vez llegado a la solución no es necesario que se haga toda la escalera; el objetivo
+  es tener 3 alternativas… no se deben hacer cálculos por gusto»; «las alternativas se deben clasificar en orden de
+  costos, no necesariamente se debe seleccionar la de menor costo, ya los tres se deben desarrollar»; «sí, sorteos a las
+  tres». En Chincha (2026-12-02), 41 de los 56 min de DIgSILENT eran la evaluación de las variantes.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

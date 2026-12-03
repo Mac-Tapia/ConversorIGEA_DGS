@@ -1468,12 +1468,13 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
     también (098:RF-37), cada una con su plazo.
     """
     largo_nombre = (largo or {}).get('nombre')
-    por_clase: dict[frozenset, Mapping[str, Any]] = {}
+    por_clase: dict[Any, Mapping[str, Any]] = {}
     for t in tabla:
         if (not t.get('maxima') or t.get('valle') is False or (t.get('costo') or {}).get('costo_anual') is None
                 or (t.get('fraccion') is not None and t['fraccion'] < p.cumplimiento and t.get('nombre') != elegida)):
             continue
-        clase = frozenset(t.get('escalones') or ())
+        # 042:RF-135: cada variante es una alternativa, aunque sea del mismo tipo de obra que otra.
+        clase = t.get('nombre')
         actual = por_clase.get(clase)
         if (actual is None or (t.get('nombre') == elegida)
                 or (actual.get('nombre') != elegida and t['costo']['costo_anual'] < actual['costo']['costo_anual'])):

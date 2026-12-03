@@ -5006,11 +5006,36 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
 
         def alcance_anual():
             """042:RF-133: año a año, del 1 al periodo, con la demanda de cada año y las cargas nuevas que ya entraron;
-            aguanta hasta el último año seguido que cumple, y se dice el primero que falla."""
+            aguanta hasta el último año seguido que cumple, y se dice el primero que falla.
+
+            042:RF-135: si la demanda no baja de un año al siguiente, primero el último: si aguanta, aguanta los
+            anteriores y basta un flujo; si no, se miden los anteriores en orden."""
             por_anio: dict[str, Any] = {}
             aguanta = 0
+            anios = list(horizonte['anios'])
             with _Sorteo(app, alims, feeders, existentes) as s:
-                for anio in horizonte['anios']:
+                if len(anios) > 1 and demanda_no_baja(horizonte, anios):
+                    ultimo = anios[-1]
+                    s.escalar(horizonte['factores'][str(ultimo)],
+                              por_nombre_nuevas=(horizonte.get('nuevas') or {}).get(str(ultimo)))
+                    bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True), p,
+                                               largo_plazo=False)
+                    if bien:
+                        por_anio = {str(a): {'cumple': True, 'motivos': [], 'deducido_del_anio': ultimo}
+                                    for a in anios[:-1]}
+                        por_anio[str(ultimo)] = {'cumple': True, 'motivos': []}
+                        return {'definitiva': True, 'aguanta_anios': ultimo, 'motivos': [], 'por_anio': por_anio,
+                                'anual': True, 'mas_corto': min(anios), 'probados': [str(ultimo)]}
+                    anios = anios[:-1] + [ultimo]          # el último ya falló; se mide de nuevo solo si llegan todos
+                    falla_ultimo = list(motivos)
+                else:
+                    falla_ultimo = None
+                for anio in anios:
+                    if falla_ultimo is not None and anio == anios[-1]:
+                        por_anio[str(anio)] = {'cumple': False, 'motivos': falla_ultimo}
+                        return {'definitiva': False, 'aguanta_anios': aguanta, 'motivos': falla_ultimo,
+                                'anio_que_falla': anio, 'por_anio': por_anio, 'anual': True,
+                                'mas_corto': min(horizonte['anios']), 'probados': sorted(por_anio, key=int)}
                     s.escalar(horizonte['factores'][str(anio)],
                               por_nombre_nuevas=(horizonte.get('nuevas') or {}).get(str(anio)))
                     bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True), p,
@@ -5024,10 +5049,33 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             return {'definitiva': True, 'aguanta_anios': aguanta, 'motivos': [], 'por_anio': por_anio, 'anual': True,
                     'mas_corto': min(horizonte['anios']), 'probados': sorted(por_anio, key=int)}
 
+        k_perdidas = float(plan.get('costo_por_kw_perdido') or 0.0)
+        confirmadas: list[float] = []                                       # 042:RF-135: costo anual de cada una
+        buscando_definitiva = False
+
+        def confirmar(v, fila) -> None:
+            confirmadas.append(float(v['costo_base']) + k_perdidas * float(fila.get('perdidas_kw') or 0.0))
+
+        def ya_basta(resto) -> bool:
+            """042:RF-135: con las alternativas del perfil que cumplen (variantes, aunque sean del mismo tipo) se para en
+            cuanto ninguna de las que quedan puede costar menos que la última de ellas: su costo sin pérdidas ya no
+            baja de ahí. Si ninguna aguanta el periodo se sigue hasta la primera que aguanta, y ahí se para."""
+            nonlocal buscando_definitiva
+            n = int(plan['alternativas'])
+            if len(confirmadas) < n:
+                return False
+            if horizonte and not hay_definitiva:
+                buscando_definitiva = True
+                return False
+            if buscando_definitiva:
+                return True
+            tope = sorted(confirmadas)[n - 1]
+            return not any(float(x['costo_base']) < tope for x in resto if x.get('costo_base') is not None)
+
         medidas_sin_regulador: dict[str, tuple[str, dict]] = {}                       # 098:RF-34
         # 098:RF-32: las ya medidas con la misma huella (la web las da): no se miden, pero cuentan para parar.
         conocidas = {str(x.get('nombre')): x for x in plan.get('ya_medidas') or [] if x.get('nombre')}
-        for v in variantes:
+        for i_v, v in enumerate(variantes):
             if cancelado():
                 informe['cancelado'] = True
                 break
@@ -5047,7 +5095,8 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                         fila['error'] = fila['error'] or error
                     hay_definitiva = hay_definitiva or bool((fila.get('horizonte') or {}).get('definitiva'))
                     clases_que_cumplen.add(frozenset(v.get('escalones') or ()))
-                    if len(clases_que_cumplen) >= int(plan['alternativas']) and (hay_definitiva or not horizonte):
+                    confirmar(v, fila)
+                    if ya_basta(variantes[i_v + 1:]):                               # 042:RF-135
                         break
                 elif plan.get('basta_una') and cumple_aqui and (fila.get('fraccion') or 0) >= p.cumplimiento:   # 073:RF-18
                     if horizonte and not fila.get('horizonte'):                     # 042:RF-129
@@ -5126,7 +5175,10 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                     hay_definitiva = hay_definitiva or bool((fila['horizonte'] or {}).get('definitiva'))
                     print(f"  {v['nombre']}: alcance {fila['horizonte']}", flush=True)
                 clases_que_cumplen.add(clase)
-                if len(clases_que_cumplen) >= int(plan['alternativas']) and (hay_definitiva or not horizonte):
+                confirmar(v, fila)
+                if ya_basta(variantes[i_v + 1:]):                                   # 042:RF-135
+                    informe['parada'] = (f"{len(confirmadas)} alternativas que cumplen y ninguna de las "
+                                         f"{len(variantes) - i_v - 1} que quedan puede costar menos")
                     break
             elif (plan.get('basta_una') and fila['maxima'] and v.get('costo_base') is not None
                     and fila.get('valle') is not False):                                # 073:RF-18
@@ -5167,12 +5219,16 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             elif fila['maxima'] and fila.get('valle') is False:                        # 073:RF-18
                 fila['sin_sortear'] = 'no cumple en valle: los sorteos no lo compensan, no se sortea'
         ganadora = None
+        # 042:RF-135: las alternativas se desarrollan completas, con sus sorteos; sin ``alternativas``, solo la primera.
+        a_sortear = int(plan.get('alternativas') or 1)
+        pasan = 0
         for v, fila in candidatas:
             if informe['cancelado'] or cancelado():
                 informe['cancelado'] = True
                 break
-            if ganadora is not None:
-                fila['sin_sortear'] = f"no se sortea: «{ganadora}» cuesta menos y ya cumple"
+            if pasan >= a_sortear:
+                fila['sin_sortear'] = (f"no se sortea: «{ganadora}» cuesta menos y ya cumple" if a_sortear == 1 else
+                                       f'no se sortea: ya hay {a_sortear} alternativas que cumplen en los sorteos')
                 continue
             if fila.get('reutilizada') and fila.get('fraccion') is not None:
                 pass                                       # 098:RF-32: sus sorteos ya se hicieron con la misma red
@@ -5184,7 +5240,8 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 fila['sorteos_fallidos'] = list(fallidos)                     # 063:RF-28
             print(f"  {v['nombre']}: sorteos {100 * (fila['fraccion'] or 0):.0f} %", flush=True)
             if (fila['fraccion'] or 0) >= p.cumplimiento:
-                ganadora = fila['nombre']
+                pasan += 1
+                ganadora = ganadora or fila['nombre']
         informe['tiempos_medida'] = TIEMPOS                                     # 042:RF-89
         if horizonte and not hay_definitiva and clases_que_cumplen:
             informe['avisos'].append('Ninguna alternativa es definitiva a la vida útil dentro del tope de variantes.')
@@ -5196,6 +5253,20 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         if inicial is not None and app.GetActiveStudyCase() is not inicial:
             inicial.Activate()
     return informe, 0
+
+
+def demanda_no_baja(horizonte: dict, anios: list) -> bool:
+    """042:RF-135: los factores de cada alimentador no bajan de un año al siguiente y las cargas nuevas de un año siguen
+    en los siguientes; entonces, si aguanta el último año, aguanta los anteriores."""
+    factores = horizonte.get('factores') or {}
+    nuevas = horizonte.get('nuevas') or {}
+    for a, b in zip(anios, anios[1:]):
+        fa, fb = factores.get(str(a)) or {}, factores.get(str(b)) or {}
+        if any(float(fb.get(x, 0.0)) < float(v) for x, v in fa.items()):
+            return False
+        if not set(nuevas.get(str(a)) or ()) <= set(nuevas.get(str(b)) or ()):
+            return False
+    return True
 
 
 def _media_de(barra):
