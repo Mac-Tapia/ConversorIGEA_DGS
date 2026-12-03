@@ -304,3 +304,38 @@ def test_lo_nuevo_se_situa_con_las_barras_de_su_diagrama(guion):
     diagrama = guion.Diagrama(Obj('P', hijos=[hoja_a, hoja_b]))
     x, _y = diagrama._escala((LAT + 0.0002, LON0 + 0.0002), hoja_a)(0.0, 0.0)
     assert x < 1_000.0, 'en el marco de la hoja A, no en el de B'
+
+
+def test_025_rf87_la_linea_de_otra_carga_nueva_no_es_un_tramo(guion):
+    """025:RF-87 — Nasca (2026-12-03): una carga nueva partía LNE_PREDIO_MINERA_DEL_NORTE_E_I_R_L_, la línea de
+    conexión de otra carga nueva, y aplicar las cargas acababa con «no tiene barras en sus extremos». La línea LNE_…
+    más cercana a la carga no se elige; se toma un tramo de la red."""
+    app = _app(alimentadores=('F1',))
+    b1 = _barra(app, 'F1_B1')
+    red = b1.GetParent()
+    bd = red.CreateObject('ElmTerm', 'NODE_T_OTRA')
+    bd.uknom, bd.GPSlat, bd.GPSlon = 10.0, LAT + 0.004, LON0 + 0.0015
+    ld = red.CreateObject('ElmLne', 'LNE_OTRA')
+    ld.typ_id, ld.nlnum, ld.outserv, ld.dline = _lineas(app)['F1_L1'].typ_id, 1, 0, 0.5
+    ld.GPScoords = [[b1.GPSlat, b1.GPSlon], [bd.GPSlat, bd.GPSlon]]
+    for lado, b in ((0, b1), (1, bd)):
+        cub = b.CreateObject('StaCubic', f'c{lado}_LNE_OTRA')
+        cub.obj_id, cub.obj_bus = ld, lado
+    elm = next(a for a in app.proyecto.GetContents('*.ElmFeeder', 1) if a.loc_name == 'F1')
+    elm._objs.extend([bd, ld])
+    app.creados.clear()
+    fila = _nueva('N1', alimentador='F1', lat=LAT + 0.0035, lon=LON0 + 0.0015)
+    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[fila]), simular=True)
+    (r,) = informe['feeders'][0]['crearian']
+    assert rc == 0 and r['tramo'] != 'LNE_OTRA'
+
+
+def test_025_rf87_un_tramo_sin_barras_no_detiene_las_cargas(guion):
+    """025:RF-87 — si el tramo ya partido no tiene barras, la carga va a la barra elegida para ella, sin error."""
+    app = _app(alimentadores=('F1',))
+    barra = _barra(app, 'F1_B2')
+    sin_barras = type('Linea', (), {'bus1': None, 'bus2': None, 'typ_id': None})()
+    r = {'partir': {'linea': sin_barras, 'tramo': 'LNE_X', 'fraccion': 0.5}, 'barra': barra, 'distancia_m': 30.0,
+         'fila': {'lat': LAT, 'lon': LON0}, 'criterio': 'punto de la troncal más cercano'}
+    hecho = guion._a_un_extremo(r, 'Carga_N0')
+    assert hecho['partir'] is None and hecho['barra'] is barra and 'LNE_X' in hecho['criterio']

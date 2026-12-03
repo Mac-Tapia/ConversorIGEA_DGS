@@ -1250,10 +1250,13 @@ def _troncales(alims: Alimentadores):
                 # ElmFeeder traía SEC_1091_315216 con un extremo fuera, y aplicar las cargas
                 # acababa con «KeyError: 'SEC_1091_315216'».
                 en_red = red.por_nombre()
+                # 025:RF-87: ni la línea de conexión de otra carga nueva (LNE_…): es de su variación y, con ella
+                # apagada, no tiene barras. Nasca (2026-12-03) partía LNE_PREDIO_MINERA_DEL_NORTE_E_I_R_L_ y
+                # aplicar las cargas acababa con «el tramo … no tiene barras en sus extremos».
                 tramos = tuple(n for n in sorted(lineas)
                                if n in en_red
                                and not int(getattr(lineas[n], 'outserv', 0) or 0)
-                               and not n.startswith('Enlace_'))
+                               and not n.startswith(('Enlace_', 'LNE_')))
                 cache[f] = (red, tramos, lineas)
         return cache[f]
     return de
@@ -3223,7 +3226,10 @@ def _a_un_extremo(r: dict, quien: str) -> dict:
     extremos = [t for t in (getattr(getattr(linea, lado, None), 'cterm', None) for lado in ('bus1', 'bus2'))
                 if t is not None]
     if not extremos:
-        raise RuntimeError(f"el tramo {p['tramo']} no tiene barras en sus extremos")
+        # 025:RF-87: un tramo sin barras (objeto de una variación apagada) no tumba todas las cargas: esta va a la
+        # barra de la red elegida para ella.
+        return {**r, 'partir': None,
+                'criterio': f"{r.get('criterio') or 'barra más cercana'} (el tramo {p['tramo']} no tiene barras)"}
     punto = (float(fila['lat']), float(fila['lon']))
     con_gps = [(distancia_m(gps_de(t), punto), t) for t in extremos if gps_de(t)]
     if con_gps:

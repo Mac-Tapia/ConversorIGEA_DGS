@@ -407,6 +407,10 @@ independiente»; CH_8 de TM195 colgaba de NODE_T_CH_3, el nodo que crea la varia
   016:RF-77).
 - RF-48: EL SISTEMA medirá cada carga nueva con las variaciones de las demás cargas nuevas
   inactivas, de modo que desactivar una no cambie la conexión de ninguna otra.
+- RF-87: EL SISTEMA no tomará como tramo donde conectar una carga nueva la línea de conexión de otra carga nueva
+  (`LNE_…`), que es de su variación; y SI un tramo elegido no tiene barras en sus extremos, ENTONCES conectará la
+  carga en la barra de la red elegida para ella en vez de detener todas las cargas. Nasca, 2026-12-03: aplicar las
+  cargas del V4 acababa con «el tramo LNE_PREDIO_MINERA_DEL_NORTE_E_I_R_L_ no tiene barras en sus extremos».
 
 Cargar datos nuevos desde la web (usuario, 2026-10-23: «todos los campos deben estar
 habilitados para el ingreso o cargado de nuevos datos o archivos de entrada desde la web»)

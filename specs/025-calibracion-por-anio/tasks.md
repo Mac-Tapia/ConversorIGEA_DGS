@@ -231,3 +231,8 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: `pytest tests/test_cargas_pf_guion_007.py -k rf86` en rojo sobre N5 y en verde con el arreglo.
       Hecho en DIG2-T27U (22-11): rojo por aserción (rojo_125606, 1 failed) y verde con el arreglo (cargas, trazabilidad,
       capas e inventario).
+- [x] T31. La línea de conexión de otra carga nueva no es un tramo, y un tramo sin barras no detiene las cargas. (RF-87)
+      Hecho cuando: `pytest -q tests/test_cargas_pf_guion_016.py -k rf87` en rojo por aserción sobre 66f01cce y en verde
+      con el arreglo, y las cargas del V4 se aplican en Nasca.
+      Cerrada el 2026-12-03 en código: rojo (2 failed) y verde (19 passed); la aplicación en Nasca queda en
+      `D:/csg/PM_IMPL/nasca_ica_20261203/nasca_con2.log`.
