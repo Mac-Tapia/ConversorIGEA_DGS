@@ -136,3 +136,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T30. Las hojas de cada libro de clientes se reconocen una vez por libro. (RF-48)
       Hecho cuando: `pytest -q tests/test_hojas_de_clientes_una_vez.py` en verde y en rojo sin el arreglo. Hecho el
       2026-12-04: rojo (2 failed) y verde con las 183 de la demanda y los clientes.
+- [x] T31. La corrección que no cubre la máxima va a toda la hoja; la máxima que no pasa su balance no se calibra; el
+      que rompe el flujo común se aparta y siguen los demás. (RF-49, RF-50, RF-51)
+      Hecho cuando: `pytest -q tests/test_demanda_medida.py -k "rf27 or rf43 or rf49 or rf50"` y
+      `pytest -q tests/test_retoma_calibracion.py -k 039` en verde. Hecho el 2026-12-04: verdes, con las 145 del cuadre.

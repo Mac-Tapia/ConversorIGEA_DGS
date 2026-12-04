@@ -3393,6 +3393,8 @@ def demanda_cabecera(ws: Workspace, ctx: JobContext, pares: list[tuple[str, str]
             raise UserError(str(exc)) from exc
         _tension_en_pu(ws, res)
         _tension_de_sus_barras(ws, ctx, res, libros, periodo)
+        # 039:RF-50: la que aun corregida no cuadra queda apartada de la calibración.
+        _corregir_por_balance(ws, ctx, res, kva_de=_kva_instalado_de(ws, project), solo_apartar=True)
     if instante is None:
         _potencia_de_su_barra(ws, ctx, res, libros, periodo, project)           # 022:RF-113, máxima propia
     for r in res:
@@ -3571,7 +3573,7 @@ def _kva_por_alimentador_del_dgs(ws: Workspace, project: str) -> dict[str, float
 
 
 def _corregir_por_balance(ws: Workspace, ctx: JobContext, res: list,
-                          kva_de: Callable[[str], float | None] | None = None) -> list[str]:
+                          kva_de: Callable[[str], float | None] | None = None, solo_apartar: bool = False) -> list[str]:
     """039:RF-43: el medidor de cabecera cuyo balance prueba que su hoja está en otra unidad se corrige solo.
 
     El balance es el de la barra de su SET (RF-27) o, sin ella, el de la potencia instalada de sus SED en la fuente
@@ -3582,11 +3584,14 @@ def _corregir_por_balance(ws: Workspace, ctx: JobContext, res: list,
     balances; no es posible que los alimentadores tengan una potencia como la que se veía en los medidores de los LL».
     Devuelve los medidores corregidos.
     """
-    from ...aplicacion.demanda_medida import escala_por_balance
+    from ...aplicacion.demanda_medida import escala_por_balance, periodo_de_fecha
 
     if kva_de is None:
         kva_de = _kva_instalado_de(ws, None)
-    ya = {str(c.get('medidor') or '').strip() for c in correcciones_vigentes(ws, 'correcciones_cabecera')}
+    de_medidor: dict[str, list[dict]] = {}
+    for c in correcciones_vigentes(ws, 'correcciones_cabecera'):
+        de_medidor.setdefault(str(c.get('medidor') or '').strip(), []).append(c)
+    ya = set(de_medidor)
     corregidos: list[str] = []
     for r in res:
         if r.error or r.kw is None or str(r.alimentador).lower().startswith('central '):
@@ -3600,11 +3605,33 @@ def _corregir_por_balance(ws: Workspace, ctx: JobContext, res: list,
         else:
             prueba = (f"lleva de media {propuesta['media_kw']:,.0f} kW, el {100 * propuesta['utilizacion']:,.0f} % de los "
                       f"{propuesta['kva_instalado']:,.0f} kVA de sus SED")
-        if not propuesta.get('factor') or r.medidor in ya:
+        if r.medidor in ya:
+            # 039:RF-49 (Nasca, 2026-12-04): L-LL124 (LL204) tenía su corrección desde 2026-07 y la máxima propia de
+            # 2026 cayó el 19-06, sin corregir: 5 348 kW en vez de ~535. La hoja entera está en la otra unidad, así que
+            # la corrección que no cubre el mes de la máxima se extiende a toda la hoja y la máxima se lee otra vez.
+            mes = periodo_de_fecha(r.fecha) or ''
+            propias = de_medidor[r.medidor]
+            cubre = any(not str(c.get('desde') or '') or (mes and str(c.get('desde')) <= mes) for c in propias)
+            if not cubre and mes and not solo_apartar:
+                ultima = propias[-1]
+                registrar_correccion_cabecera(
+                    ws, r.medidor, float(ultima.get('factor') or 1.0), bool(ultima.get('absoluto', True)), '',
+                    f"toda la hoja (039:RF-49): la corrección desde {ultima.get('desde')} no cubría la máxima del {mes}; "
+                    + prueba)
+                de_medidor[r.medidor] = [*propias, {**ultima, 'desde': ''}]
+                corregidos.append(r.medidor)
+                ctx.log(f"  {r.alimentador}: {r.medidor} {prueba}: su corrección empezaba en {ultima.get('desde')} y la "
+                        f'máxima es de {mes}; se extiende a toda la hoja.')
+                continue
+        if not propuesta.get('factor') or r.medidor in ya or solo_apartar:
+            # 039:RF-50: una máxima que su barra o sus SED no pueden llevar no se calibra (usuario, 2026-12-04: «si
+            # existe demanda de medición que un alimentador no podría llevar, no se debía calibrar con eso; para eso
+            # existe el balance»). Antes solo se avisaba y LL204, con 5 348 kW, rompió el flujo común de los 13 de Nasca.
             aviso = (f'{r.alimentador}: {r.medidor} {prueba}; '
                      + ('ya tiene una corrección y sigue sin cuadrar' if r.medidor in ya
                         else 'ninguna escala de hoja lo deja creíble')
-                     + ': revise el medidor o su equivalencia antes de calibrar.')
+                     + ': no se calibra hasta corregir su medida; sigue con la demanda que tiene.')
+            r.balance_imposible = aviso
             r.avisos.append(aviso)
             ctx.log(f'  aviso: {aviso}')
             continue
@@ -3839,6 +3866,9 @@ def _demanda_por_barra(ws: Workspace, ctx: JobContext, pares: list[tuple[str, st
             res, info, avisos, de_barra, instantes = ctx.en_proceso(
                 maximas_por_barra, libros, alias, barras, pares, periodo, list(avisos_base), comun_60kv=sistema_60kv,
                 balances=balances, correcciones=correcciones_vigentes(ws, 'correcciones_cabecera'))
+            # 039:RF-50: la que aun corregida no cuadra queda apartada de la calibración.
+            escala_frente_a_su_barra(res, barras, {(r.alimentador, r.medidor): r for r in de_barra})
+            _corregir_por_balance(ws, ctx, res, kva_de=_kva_instalado_de(ws, project), solo_apartar=True)
         # 022:RF-113: la barra de media cuyos alimentadores no miden potencia (PU202 y PU203, Nasca) da la suya.
         avisos += repartir_barra_sin_medida(res, info, _kva_instalado_de(ws, project))
     except DemandaError as exc:
@@ -5429,6 +5459,13 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                 raise UserError(motivo)
             avisos.append(motivo + ' No se calibra.')
             continue
+        if fila.get('balance_imposible'):
+            # 039:RF-50 (Nasca, 2026-12-04): una máxima que su barra o sus SED no pueden llevar no entra al flujo común;
+            # LL204 con 5 348 kW dejó sin calibrar a los 13. Los demás se calibran; él sigue con la demanda que tiene.
+            if not varios and not (alim_fila and sistema_del_proyecto(ws, project) is not None):
+                raise UserError(str(fila['balance_imposible']))
+            avisos.append(str(fila['balance_imposible']))
+            continue
         alimentador = str(fila.get('alimentador') or '').strip()
         pre = f'{alimentador}: ' if varios and alimentador else ''
         # Spec 021: con central, el objetivo es por zonas y en el registro de la máxima de
@@ -5692,6 +5729,9 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             # de los casos de este año (025:RF-20).
             'ultima_calibracion': (ws.calibraciones.get(clave_calibracion(project, anio_casos))
                                    or {}).get(alimentador),
+            # 028:RF-51: lo alcanzado por la calibración interrumpida con esta misma medida.
+            'retoma': retoma_del_plan(ws, project, anio_casos, alimentador, firma_de_calibracion(
+                ws, objetivo.medidor, objetivo.kw, objetivo.kvar, objetivo.fecha, criterio_fijas)),
         }
         # 035:RF-21, RF-22: con una calibración anterior en estos casos, es la recalibración
         # n.º k y cuadra P y Q; la primera (0) solo la P.
@@ -5956,6 +5996,43 @@ def _guardar_calibracion(ws: Workspace, project: str, feeder: str, informe: dict
         ws.save()
 
 
+def _firma_del_informe(ws: Workspace, informe: dict) -> str:
+    """028:RF-47: con qué medida, instante y criterio se calibró un alimentador."""
+    objetivo = informe.get('objetivo') or {}
+    return firma_de_calibracion(ws, objetivo.get('medidor') or '', objetivo.get('kw'), objetivo.get('kvar'),
+                                objetivo.get('fecha'), informe.get('criterio_fijas'))
+
+
+def _guardar_retoma(ws: Workspace, project: str, feeder: str, informe: dict, anio_casos: int | None) -> None:
+    """028:RF-51: lo alcanzado por una calibración que no terminó, para retomarla y no empezar de nuevo.
+
+    Usuario, 2026-12-04, al cancelar Ica para que Nasca fuera primero: «debe validar que lo de Ica no se pierda nada al
+    retornar; eso debería ser para cualquier alimentador, sistema o empresa: cada vez que se interrumpe o se pasa a otro
+    proyecto». Lo que se calibró y guardó ya no se repite (028:RF-47); lo que quedó a medias guarda el factor del último
+    flujo bueno con la firma de su medida. La calibración que vale lo borra.
+    """
+    clave = clave_calibracion(project, anio_casos)
+    calibrado = (ws.calibraciones.get(clave) or {}).get(feeder) or {}
+    factor = informe.get('factor_escala')
+    with ws.lock:
+        por_feeder = ws.retomas.setdefault(clave, {})
+        if calibrado.get('cuadrado') and calibrado.get('firma') == _firma_del_informe(ws, informe):
+            if por_feeder.pop(feeder, None) is not None:
+                ws.save()
+            return
+        if informe.get('error') or not isinstance(factor, (int, float)) or factor <= 0 or not informe.get('objetivo'):
+            return
+        por_feeder[feeder] = {'factor_escala': float(factor), 'firma': _firma_del_informe(ws, informe),
+                              'cancelado': bool(informe.get('cancelado')), 'recorded_at': time.time()}
+        ws.save()
+
+
+def retoma_del_plan(ws: Workspace, project: str, anio_casos: int | None, feeder: str, firma: str) -> dict | None:
+    """028:RF-51: la retoma de un alimentador, solo si es de la misma medida; con otra, se empieza de nuevo."""
+    retoma = (ws.retomas.get(clave_calibracion(project, anio_casos)) or {}).get(feeder)
+    return retoma if retoma and retoma.get('firma') == firma else None
+
+
 def _correr_guion_ajuste(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
                         paths: list[str], reports: list[Path], flag: Path, *,
                         simular: bool) -> tuple[list[dict], int]:
@@ -6009,6 +6086,7 @@ def _correr_guion_ajuste(ws: Workspace, ctx: JobContext, project: str, feeders: 
             ctx.log(f"{feeder}: no quedó calibrado: {motivo_de_informe(informe)} Vea el diagnóstico.")
         if not simular:
             _guardar_calibracion(ws, project, feeder, informe, **anios)
+            _guardar_retoma(ws, project, feeder, informe, anios['anio_casos'])          # 028:RF-51
         informes.append(informe)
     for pendiente in veredicto_calibracion(informes)['pendientes']:       # 081:RF-19: lo que dice el trabajo, en su Registro
         ctx.log(f"{pendiente['alimentador']}: {pendiente['estado']}: {pendiente['motivo']}")

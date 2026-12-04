@@ -989,6 +989,9 @@ class MaximaCabecera:
     #: 039:RF-27: la escala que se propone cuando el alimentador mide más que la barra de su SET (factor, valor
     #: absoluto, barra y su kW, desde qué mes); ``None`` si cuadra o no hay barra con que comparar.
     escala_propuesta: dict[str, Any] | None = None
+    #: 039:RF-50: por qué su máxima no pasa el balance y no se pudo corregir (ya tenía una corrección que la cubre, o
+    #: ninguna escala de hoja la deja creíble); el alimentador no entra a la calibración común hasta corregirla.
+    balance_imposible: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {f.name: copy.deepcopy(getattr(self, f.name)) for f in fields(self)
@@ -1383,9 +1386,10 @@ def escala_frente_a_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any
         if barra_kw <= 0 or kw <= HOLGURA_BARRA * barra_kw:
             continue
         factor = next((f for f in ESCALAS_DE_HOJA if kw * f <= HOLGURA_BARRA * barra_kw), None)
-        mes = periodo_de_fecha(r.fecha) if r.fecha else None
+        # 039:RF-49: la unidad es de la hoja, no del mes de la máxima: la corrección vale para toda ella. Nasca, 04-12:
+        # la de L-LL124 se registró «desde 2026-07» y la máxima de todo 2026 tomó el 19-06 sin corregir (5 348 kW).
         r.escala_propuesta = {'factor': factor, 'absoluto': True, 'barra': b.clave, 'barra_kw': round(barra_kw, 1),
-                              'medidores_barra': [x.medidor for x in lecturas], 'desde': mes or '',
+                              'medidores_barra': [x.medidor for x in lecturas], 'desde': '',
                               'kw_corregido': round(kw * factor, 1) if factor else None}
         r.avisos.append(
             f'{r.medidor} mide {kw:,.0f} kW, más que la barra {b.clave} que lo alimenta '

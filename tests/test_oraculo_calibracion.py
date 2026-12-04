@@ -93,13 +93,14 @@ def test_vale_para_cualquier_numero_de_alimentadores(n):
 
 
 def test_con_central_en_un_tramo_usa_el_arranque_de_siempre():
-    """083:RF-6, 083:RF-4 — sus zonas se miden de otra forma: lo dice y no toca los repartos; un fallo tampoco bloquea."""
+    """083:RF-37 (cambia RF-6), 083:RF-4 — con central el oráculo se intenta igual, por sus zonas; un fallo no bloquea:
+    lo dice y no toca los repartos."""
     from apoyo import cargar_herramienta
 
     guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_oraculo_guion', tools_en_path=True)
     reps = {'F': _reparto()}
     salen, inf = guion._arranque_del_oraculo(None, None, {'F': {'central': True}}, reps, {}, (), 0.01)
-    assert salen is reps and 'hay central en un tramo' in inf['motivo'] and inf['modelo'] is None
+    assert salen is reps and 'hay central en un tramo' not in inf['motivo'] and inf['modelo'] is None and inf['motivo']
     salen, inf = guion._arranque_del_oraculo(None, None, {'F': {'central': False}}, reps, {}, (), 0.01)
     assert salen is reps and inf['modelo'] is None and inf['motivo']
 

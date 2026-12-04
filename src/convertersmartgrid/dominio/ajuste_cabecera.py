@@ -1900,6 +1900,8 @@ def cuadrar_conjunto(
             if paso is not None:
                 res.metodos['broyden'] = res.metodos.get('broyden', 0) + 1
             for n_k, k in enumerate(ajustables):
+                if (res.imposibles.get(k) or {}).get('estado') == NO_CONVERGE_SOLO:
+                    continue                                    # 039:RF-51: apartado con su último reparto bueno
                 r, y = actual[k], m.kw[k]
                 puntos[k].append((r.a, y))  # type: ignore[arg-type]
                 if abs(_rel(y, objetivos[k].kw)) <= tolerancia and (k not in con_q or q_listas[k]):  # type: ignore[arg-type]
@@ -1959,6 +1961,21 @@ def cuadrar_conjunto(
                 continue
             res.fijas_sospechosas = True
             mitades = MITADES
+        culpable = _clave_que_rompe_el_flujo(actual, res.repartos, ajustables, res.imposibles)
+        if culpable is not None:
+            # 039:RF-51 (Nasca, 2026-12-04): LL204 subió su factor a 1,73 tras una máxima de 5 348 kW y el flujo común dejó
+            # de converger; las mitades y los remedios, para todos, dejaron sin calibrar a los 13. Usuario: «un alimentador
+            # no debe parar un sistema; busca la manera de que continúe el sistema y a la vez se corrija». Primero se aparta
+            # el que se disparó, con su último reparto bueno, y los demás siguen; los remedios quedan para lo que no es suyo.
+            k, bueno = culpable
+            res.imposibles[k] = {
+                'clave': k, 'estado': NO_CONVERGE_SOLO, 'escaladas_factor': bueno.a, 'factor_que_rompe': actual[k].a,
+                'texto': (f'{k}: con su factor en {actual[k].a:.3g} el flujo común deja de converger (el último bueno, '
+                          f'{bueno.a:.3g}); se aparta con ese reparto y los demás siguen: revise su medida de cabecera.')}
+            res.fijas_sospechosas = True
+            actual = meta = {**actual, k: bueno}
+            mitades = 0
+            continue
         if mitades < MITADES:
             if not res.remedios:
                 res.remedios.append({'remedio': ESCALERA[0][0], 'cambios': []})
@@ -1993,6 +2010,29 @@ def cuadrar_conjunto(
         # La red queda con los últimos repartos que convergieron (006:RF-18, RF-56).
         res.medida = flujo(res.repartos)
     return res
+
+
+#: 039:RF-51: la clave apartada porque con su factor el flujo común deja de converger.
+NO_CONVERGE_SOLO = 'NO_CONVERGE_SOLO'
+#: Un factor que pasa de 1,2 veces el del último flujo bueno es el salto que puede romper el flujo común.
+SALTO_QUE_ROMPE = 1.2
+
+
+def _clave_que_rompe_el_flujo(actual: Mapping[str, Reparto], buenos: Mapping[str, Reparto] | None,
+                              ajustables: Sequence[str], apartadas: Mapping[str, Any]) -> tuple[str, Reparto] | None:
+    """039:RF-51: con varios alimentadores y un flujo bueno anterior, el que más subió su factor desde ese flujo.
+
+    Sin flujo bueno no hay con qué comparar; con uno solo, apartarlo es parar, y eso ya lo hacen las mitades y los remedios.
+    Un salto pequeño (≤ ``SALTO_QUE_ROMPE``) no se le achaca a nadie.
+    """
+    if not buenos or len([k for k in ajustables if k not in apartadas]) < 2:
+        return None
+    saltos = sorted(((actual[k].a / buenos[k].a, k) for k in ajustables
+                     if k not in apartadas and k in buenos and buenos[k].a > 0 and k in actual), reverse=True)
+    # Solo si se dispara uno solo: si suben varios a la vez, no es de uno y siguen los remedios de la red.
+    if not saltos or saltos[0][0] <= SALTO_QUE_ROMPE or (len(saltos) > 1 and saltos[1][0] > SALTO_QUE_ROMPE):
+        return None
+    return saltos[0][1], buenos[saltos[0][1]]
 
 
 def causa_imposible(clave: str, r: Reparto, kw: float, carga_kw: float | None, objetivo_kw: float) -> dict[str, Any]:

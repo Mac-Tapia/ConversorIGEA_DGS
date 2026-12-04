@@ -1658,7 +1658,7 @@ def test_039_rf27_el_alimentador_que_mide_mas_que_su_barra_lleva_la_escala_propu
     lejos = dm.MaximaCabecera(medidor='L-X', alimentador='LL204', kw=-250000.0, fecha='2026-02-01 10:00:00')
     dm.escala_frente_a_su_barra([ll202, ll204, lejos], [barra], de_barra)
     assert ll202.escala_propuesta == {'factor': 0.1, 'absoluto': True, 'barra': 'B-LL2', 'barra_kw': 3139.0,
-                                      'medidores_barra': ['B-LL2T1'], 'desde': '2026-01', 'kw_corregido': 929.6}
+                                      'medidores_barra': ['B-LL2T1'], 'desde': '', 'kw_corregido': 929.6}, '039:RF-49: toda la hoja'
     assert any('otra unidad' in a and 'factor 0.1' in a for a in ll202.avisos), ll202.avisos
     assert ll204.escala_propuesta is None and not ll204.avisos
     assert lejos.escala_propuesta['factor'] == 0.01, 'la mayor escala con la que cabe'
@@ -1718,6 +1718,8 @@ def test_039_rf43_la_maxima_registra_la_correccion_antes_de_calibrar_y_no_corrig
     assert registradas[0][:4] == ('L-LL121', 0.1, True, '') and 'automática por balance' in registradas[0][4]
     assert any('L-LL121' in t and 'factor 0.1' in t for t in log), log
     assert any('ya tiene una corrección' in a for a in ll203.avisos), 'no se corrige dos veces'
+    assert ll203.balance_imposible and 'no se calibra' in ll203.balance_imposible, '039:RF-50: no se calibra con ella'
+    assert ll101.balance_imposible is None and ll204.balance_imposible is None
     assert not ll204.avisos and not central.avisos
 
 
@@ -1736,6 +1738,51 @@ def test_039_rf43_sin_fuente_los_kva_salen_del_dgs_del_proyecto_una_vez(monkeypa
     assert kva('LL101') == 4335.0 and kva('ll-101') == 4335.0 and kva('XX') is None
     assert lecturas == ['P_NASCA'], 'el DGS se lee una vez'
     assert services._kva_instalado_de(None, None)('LL101') is None
+def test_039_rf49_la_correccion_que_no_cubre_la_maxima_se_extiende_a_toda_la_hoja(monkeypatch):
+    """039:RF-49 — Nasca, 2026-12-04: L-LL124 (LL204) tenía su corrección desde 2026-07 y la máxima propia de 2026 cayó el
+    19-06, sin corregir (5 348 kW en vez de ~535). La corrección que no cubre el mes de la máxima se extiende a toda la
+    hoja, con su mismo factor, y el medidor se lee otra vez; la que ya la cubre no se toca."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+
+    registradas: list[tuple] = []
+    vigentes = [{'medidor': 'L-LL124', 'factor': 0.1, 'absoluto': True, 'desde': '2026-07'}]
+    monkeypatch.setattr(services, 'correcciones_vigentes', lambda ws, lista: list(vigentes))
+    monkeypatch.setattr(services, 'registrar_correccion_cabecera',
+                        lambda ws, m, f, a, desde='', motivo='': registradas.append((m, f, a, desde, motivo)))
+    ctx = SimpleNamespace(log=lambda *_: None)
+    ll204 = dm.MaximaCabecera(medidor='L-LL124', alimentador='LL204', kw=5348.5, fecha='2026-06-19 19:15:00')
+    ll204.promedio_kw = 5000.0
+    hecho = services._corregir_por_balance(None, ctx, [ll204], kva_de={'LL204': 1200.0}.get)
+    assert hecho == ['L-LL124'] and registradas[0][:4] == ('L-LL124', 0.1, True, '')
+    assert 'toda la hoja' in registradas[0][4] and ll204.balance_imposible is None
+    # Con la que ya cubre el mes de la máxima y sigue sin cuadrar: no se extiende, se aparta (RF-50).
+    registradas.clear()
+    vigentes[0]['desde'] = '2026-01'
+    otra = dm.MaximaCabecera(medidor='L-LL124', alimentador='LL204', kw=5348.5, fecha='2026-06-19 19:15:00')
+    otra.promedio_kw = 5000.0
+    assert services._corregir_por_balance(None, ctx, [otra], kva_de={'LL204': 1200.0}.get) == []
+    assert not registradas and otra.balance_imposible
+
+
+def test_039_rf50_la_segunda_pasada_solo_aparta(monkeypatch):
+    """039:RF-50 — tras leer lo corregido, la máxima que aún no cuadra no se corrige otra vez sin leerla: se aparta, para que
+    no entre al flujo común de los demás."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+
+    registradas: list[tuple] = []
+    monkeypatch.setattr(services, 'correcciones_vigentes', lambda ws, lista: [])
+    monkeypatch.setattr(services, 'registrar_correccion_cabecera', lambda *a, **k: registradas.append(a))
+    ll101 = dm.MaximaCabecera(medidor='L-LL121', alimentador='LL101', kw=18000.0, fecha='2026-07-24 19:15:00')
+    ll101.promedio_kw = 12314.0
+    hecho = services._corregir_por_balance(None, SimpleNamespace(log=lambda *_: None), [ll101],
+                                           kva_de={'LL101': 4335.0}.get, solo_apartar=True)
+    assert hecho == [] and not registradas
+    assert ll101.balance_imposible and 'no se calibra' in ll101.balance_imposible
+    assert ll101.to_dict()['balance_imposible'] == ll101.balance_imposible, 'viaja con la máxima al plan'
 
 
 def test_039_rf45_la_hora_que_acaba_el_dia_1_a_las_0_es_del_mes_anterior():

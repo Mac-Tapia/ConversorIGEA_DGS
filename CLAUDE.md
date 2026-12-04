@@ -54,7 +54,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 025 Calibración por año de medición | cumplida | T27 cerrada (22-11, en DIgSILENT) y T30; todas sus tareas cerradas |
   | 026 Asistente de órdenes en lenguaje natural que conoce, vigila y mejora el conversor | cumplida | T16 cerrada (21-11, e2e F04 ampliada de MEJ19b); todas sus tareas cerradas |
   | 027 Cierre del agente en producción: datos, entrenamiento robusto, verificación y operación | aprobada | T11 (T26 cerrada el 22-11 sin Codex, por orden del usuario) |
-  | 028 Escaneo del alimentador antes de recalibrar | aprobada | falta T24 (los equipos del operador puestos en operación) |
+  | 028 Escaneo del alimentador antes de recalibrar | aprobada | falta T24 (los equipos del operador puestos en operación) y T25 (DIgSILENT: Ica retomada sin perder nada) |
   | 029 Crecimiento de la demanda por alimentador desde la medición de cabecera | cumplida |  |
   | 030 Los años del PIDE en casos y escenarios de DIgSILENT | aprobada | falta T4 (todos los casos por año del corto plazo) |
   | 031 Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | cumplida | T5 y T11 cerradas (23-11, corrida en la GPU); todas sus tareas cerradas |
@@ -109,7 +109,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 080 Acceso directo a los paquetes VNR-GIS de cada distribuidora | cumplida | T19 cerrada (22-11, en DIgSILENT); todas sus tareas cerradas |
   | 081 Los fallos reales no se repiten: comprobaciones permanentes, solución con los oráculos y mejora continua | cumplida |  |
   | 082 El oráculo calcula todo lo del modelo, y por fases | cumplida |  |
-  | 083 El oráculo antes de calibrar y recalibrar | cumplida | |
+  | 083 El oráculo antes de calibrar y recalibrar | implementada | falta T26 (DIgSILENT: Nasca con el oráculo y NA205 en sus zonas) |
   | 084 Seis reglas del operador pasan de notas a requisitos con prueba | cumplida |  |
   | 085 Órdenes del maestro con grupos apartados, y la puerta de órdenes sin humanas suficientes | cumplida |  |
   | 086 Puesta en operación comercial: versión 1.0 instalable, segura y probada de punta a punta | aprobada | T9, T36, T40, T32, T34 (T41, opcional: no bloquea) |

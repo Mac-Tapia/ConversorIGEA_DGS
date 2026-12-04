@@ -127,3 +127,6 @@ cuando el usuario ponga a mano la central de NA295.
       Hecho cuando: `pytest -q tests/test_escaneo.py -k rf50` en verde (hecho el 2026-12-03: `revisar_operacion`) y, en
       DIgSILENT, el escaneo lee el estado de cada banco, regulador y tramo del operador y la variación `Operacion_<sello>`
       corrige lo que no opera en «Sin proyecto» de Pisco antes de su calibración.
+- [ ] T25. La calibración interrumpida se retoma desde su último flujo bueno. (RF-51)
+      Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 028` en verde (hecho el 2026-12-04) y, en DIgSILENT,
+      Ica, cancelada el 04-12 para que Nasca fuera primero, vuelve sin repetir lo calibrado ni empezar de nuevo lo demás.

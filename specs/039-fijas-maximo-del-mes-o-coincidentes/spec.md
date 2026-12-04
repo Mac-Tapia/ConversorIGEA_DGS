@@ -247,6 +247,19 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   vez por alimentador; SI el libro cambia, ENTONCES lo leerá de nuevo. Pisco, 2026-12-04: con 22 alimentadores el plan
   del ajuste pasó más de 5 minutos leyendo las mismas hojas sin avanzar.
 
+- RF-49: (Nasca, 2026-12-04: L-LL124, de LL204, tenía su corrección desde 2026-07 y la máxima propia de 2026 cayó el
+  19-06, sin corregir: 5 348 kW en vez de ~535) CUANDO el balance de una máxima (RF-27, RF-43) falle en un medidor que ya
+  tiene una corrección que no cubre el mes de esa máxima, EL SISTEMA extenderá esa corrección a toda la hoja, con su
+  mismo factor, lo dirá y leerá la máxima otra vez. La escala que propone la barra (RF-27) es de toda la hoja.
+- RF-50: (usuario, 2026-12-04: «si existe demanda de medición que un alimentador no podría llevar, no se debía calibrar
+  con eso; para eso existe el balance») SI la máxima de un alimentador sigue sin pasar su balance después de corregirla,
+  o ninguna escala la deja creíble, ENTONCES EL SISTEMA no la calibrará: con varios alimentadores lo dirá con su causa y
+  calibrará los demás, y el apartado seguirá con la demanda que tiene; solo, se parará con esa causa.
+- RF-51: (usuario, 2026-12-04: «un alimentador no debe parar un sistema; busca la manera de que continúe el sistema y a
+  la vez se corrija»; Nasca: LL204 subió su factor a 1,73 y el flujo común dejó de converger para los 13) CUANDO un
+  flujo común de varios alimentadores deje de converger y uno solo haya subido su factor más de 1,2 veces desde el
+  último flujo bueno, EL SISTEMA apartará ese alimentador con su último reparto bueno y su causa, antes de las mitades y
+  de los remedios que cambian la red de todos, y seguirá con los demás.
 ## Relación con otras specs
 
 - Con «coincidente», RF-4 cambia 035:RF-19 y 004:RF-67: un libro de otro mes, o una hoja sin el

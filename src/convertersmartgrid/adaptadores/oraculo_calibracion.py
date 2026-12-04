@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from ..dominio.ajuste_cabecera import MedidaConjunta, Objetivo, Reparto, cuadrar_conjunto
+from ..dominio.ajuste_cabecera import NO_CONVERGE_SOLO, MedidaConjunta, Objetivo, Reparto, cuadrar_conjunto
 from .digital_twin.motores_flujo import resolver_con
 from .optimizacion_oraculo import S_BASE, Oraculo
 
@@ -35,6 +35,8 @@ class Arranque:
     motivo: str = ''
     factores: dict[str, float] = field(default_factory=dict)
     sin_cuadre: dict[str, dict[str, float]] = field(default_factory=dict)   # 083:RF-28
+    #: 039:RF-51, 083:RF-37: los que rompen el flujo común en el oráculo, con su causa; llegan apartados a DIgSILENT.
+    apartados: dict[str, dict[str, Any]] = field(default_factory=dict)
     flujo: Any = None                   # 083:RF-20: para las muestras del reparto probabilístico
     representacion: str = 'equilibrado'                                      # 083:RF-32
     ramas_por_fases: dict[int, int] = field(default_factory=dict)            # 083:RF-32
@@ -42,7 +44,7 @@ class Arranque:
     desviacion_frente_a_desequilibrado: str | None = None                    # 083:RF-32
 
     def informe(self) -> dict[str, Any]:
-        return {'sin_cuadre': self.sin_cuadre, 'modelo': self.modelo, 'motor': self.motor, 'evaluaciones': self.evaluaciones, 'segundos': round(self.segundos, 2),
+        return {'sin_cuadre': self.sin_cuadre, 'apartados': self.apartados, 'modelo': self.modelo, 'motor': self.motor, 'evaluaciones': self.evaluaciones, 'segundos': round(self.segundos, 2),
                 'cuadrado': self.cuadrado, 'v_min': self.v_min, 'motivo': self.motivo, 'factores': self.factores,
                 'representacion': self.representacion, 'ramas_por_fases': dict(self.ramas_por_fases),
                 'ramas_sin_fases': self.ramas_sin_fases,
@@ -192,6 +194,7 @@ def arranque_con_oraculo(grafo: Mapping[str, Any], nodo_de_sed: Mapping[str, Map
         # corrección (083:RF-30) la decide el flujo de DIgSILENT con su tope, no el modelo aproximado del oráculo.
         salida.repartos = {k: replace(repartos[k], a=r.a, b=r.b) for k, r in res.repartos.items()}
         salida.factores = {k: round(r.a, 6) for k, r in res.repartos.items()}
+        salida.apartados = {k: dict(c) for k, c in res.imposibles.items() if c.get('estado') == NO_CONVERGE_SOLO}
         if res.medida is not None and res.medida.converge:
             # 083:RF-28: el que sigue por encima con sus escaladas casi en cero no puede cuadrar: sus fijas y pérdidas ya pasan.
             for k, r in res.repartos.items():

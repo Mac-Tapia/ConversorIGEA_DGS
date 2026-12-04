@@ -223,6 +223,12 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   tras el flujo. Lo que se puede corregir lo corregirá, antes de calibrar, en una variación propia (`Operacion_…`)
   activa en «Sin proyecto», sin tocar las del operador, y lo dirá equipo a equipo; lo que no (un equipo sin barra, una
   isla sin fuente) lo dirá con su motivo. Sin nombres de equipos, alimentadores ni empresas en el código.
+- RF-51: (usuario, 2026-12-04, al cancelar Ica para que Nasca fuera primero: «debe validar que lo de Ica no se pierda
+  nada al retornar; eso debería ser para cualquier alimentador, sistema o empresa, cada vez que se interrumpe o se pasa a
+  otro proyecto») CUANDO una calibración termine sin quedar calibrada, por cancelación o por no cuadrar, EL SISTEMA
+  guardará por alimentador el factor de su último flujo bueno con la firma de su medida (RF-47); la siguiente
+  calibración con la misma medida arrancará de él, también sobre el arranque del oráculo, y la que quede calibrada lo
+  borrará. Lo ya calibrado no se repite (RF-47).
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

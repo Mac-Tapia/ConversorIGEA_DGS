@@ -328,6 +328,9 @@ class Workspace:
     # La calibración ya no deja variación en DIgSILENT donde leerla, y sin ella no se ve
     # qué cambió el operador a mano (014:RF-10).
     calibraciones: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: 028:RF-51: por proyecto y alimentador, el factor del último flujo bueno de una calibración interrumpida, con la
+    #: firma de su medida; la siguiente con la misma medida arranca de él en vez de empezar de nuevo.
+    retomas: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: 028: el último escaneo de cada proyecto de DIgSILENT (generadores, bancos, variaciones).
     escaneo: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Spec 025, RF-17: año de medición de los casos sin año («Sin proyecto», «Con
@@ -441,6 +444,7 @@ class Workspace:
             'pf_projects': self.pf_projects,
             'pf_project_bindings': self.pf_project_bindings,
             'calibraciones': self.calibraciones,
+            'retomas': self.retomas,
             'escaneo': self.escaneo,
             'anios_casos': self.anios_casos,
             'pf_inventory': self.pf_inventory,
@@ -502,6 +506,7 @@ class Workspace:
         ws.pf_projects = dict(data.get('pf_projects') or {})
         ws.pf_project_bindings = dict(data.get('pf_project_bindings') or {})
         ws.calibraciones = dict(data.get('calibraciones') or {})
+        ws.retomas = dict(data.get('retomas') or {})
         ws.escaneo = dict(data.get('escaneo') or {})
         ws.anios_casos = {str(k): int(v) for k, v in (data.get('anios_casos') or {}).items()}
         ws.pf_inventory = dict(data.get('pf_inventory') or {})

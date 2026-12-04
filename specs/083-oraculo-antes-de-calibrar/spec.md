@@ -1,6 +1,6 @@
 # Spec 083 — El oráculo antes de calibrar y recalibrar
 
-Estado: cumplida (reabierta y cerrada el 2026-11-19 con MEJ3-CALIB por orden del usuario; su corrida en DIgSILENT va en 086 T105) · Fecha: 2026-11-03 · Origen: petición del usuario
+Estado: implementada (reabierta y cerrada el 2026-11-19 con MEJ3-CALIB por orden del usuario; su corrida en DIgSILENT va en 086 T105) · Fecha: 2026-11-03 · Origen: petición del usuario
 
 ## Contexto y objetivo
 
@@ -21,7 +21,7 @@ oráculo propone el arranque, nunca da una calibración por buena (024, principi
 - RF-4: SI el oráculo no converge o falla, ENTONCES EL SISTEMA lo dirá y calibrará con el arranque de siempre: nada se bloquea.
 - RF-5: EL SISTEMA guardará en el informe el modelo usado, sus evaluaciones, sus segundos y los factores hallados, para medir la
   ganancia en flujos de DIgSILENT.
-- RF-6: EL SISTEMA no usará este arranque en un alimentador con central en su tramo, cuyas zonas se miden de otra forma: lo dirá.
+- RF-6: (cambiada por RF-37) EL SISTEMA usará este arranque también en un alimentador con central en su tramo, con sus zonas medidas cada una por su lado, y lo dirá.
 - RF-7: SI un flujo no converge y ninguno ha convergido, ENTONCES EL SISTEMA probará las escaladas casi en cero; SI tampoco converge,
   la causa no son las escaladas: lo señalará y pasará al remedio siguiente sin gastar los medios caminos. En Pisco (2026-11-03), 15
   de 18 flujos no convergían con 20 SED fijas por encima de su transformador.
@@ -121,6 +121,13 @@ oráculo propone el arranque, nunca da una calibración por buena (024, principi
   prueba de corte del 2026-11-20, con ellas apagadas, el escaneo no vio la central ni los 8 bancos y el plan siguiente
   calibró sin ellos. Las variaciones del operador no se tocan.
 
+- RF-37: (cambia RF-6; Nasca, 2026-12-04: la central de NA205 apagaba el oráculo para todo el proyecto y LL204, con una máxima que
+  su red no podía llevar, llegó a DIgSILENT sin que nada lo viera; usuario: «los errores de Nasca, solo de los LL, debió
+  fijarse también el oráculo» y «el oráculo sí debería ejecutarse también con centrales») CUANDO un proyecto tenga
+  alimentadores con central, EL SISTEMA ejecutará el oráculo igual, con cada uno de esos alimentadores en sus dos zonas
+  (sus SED y sus tramos aguas arriba y aguas abajo de la central) y la central con su generación en el grafo. El
+  alimentador o la zona que el oráculo aparte por romper el flujo común (039:RF-51) entrará en DIgSILENT quieto, con su
+  último reparto bueno y su causa, y los demás se cuadrarán sin él.
 ## Fuera de alcance
 
 - Entrenar la PINN con redes nuevas: es del gobierno de modelos (045, 071).

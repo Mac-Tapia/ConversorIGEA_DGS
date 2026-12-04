@@ -3661,6 +3661,7 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
             float(plan.get('tolerancia', 0.01)), para_muestras)
         if not informe['oraculo_arranque'].get('arranque'):
             de_uno = _desde_la_ultima_calibracion(de_uno, {feeder: plan})
+        de_uno = _desde_la_retoma(de_uno, {feeder: plan})                                         # 028:RF-51
         reparto = de_uno[feeder]
         res = cuadrar(reparto, objetivo, flujo,
                       tolerancia=float(plan.get('tolerancia', 0.01)),
@@ -4607,6 +4608,18 @@ class Cronometro:
         self.ultimo = ahora
 
 
+def _desde_la_retoma(repartos: dict, planes: dict) -> dict:
+    """028:RF-51: el factor del último flujo bueno de la calibración interrumpida con la misma medida, también sobre el
+    arranque del oráculo: es lo que ya midió DIgSILENT (Ica, 2026-12-04, cancelada para que Nasca fuera primero)."""
+    salen = dict(repartos)
+    for f, plan in planes.items():
+        a = (plan.get('retoma') or {}).get('factor_escala')
+        if f in salen and isinstance(a, (int, float)) and a > 0 and not getattr(salen[f], 'causa', None):
+            salen[f] = salen[f].con_factores(float(a))
+            print(f'  {f}: se retoma la calibración interrumpida desde su factor {a:.4g}.', flush=True)
+    return salen
+
+
 def _desde_la_ultima_calibracion(repartos: dict, planes: dict) -> dict:
     """Al recalibrar, el factor de la última calibración de cada alimentador, si lo guardó (083:RF-9)."""
     salen = dict(repartos)
@@ -4736,19 +4749,33 @@ def _arranque_del_oraculo(app, alims, preps: dict, repartos: dict, objetivos: di
 
     Nada se bloquea por él: si falla o no cuadra, lo dice y la calibración arranca como siempre (083:RF-4).
     """
-    if any(p['central'] for p in preps.values()):
-        return repartos, {'modelo': None, 'motivo': 'hay central en un tramo: arranque de siempre'}
+    # 083:RF-37 (Nasca, 2026-12-04): la central de NA205 apagaba el oráculo para todo el proyecto, y LL204, con una máxima
+    # de 5 348 kW que su red no puede llevar, llegó a DIgSILENT sin que nada lo viera antes. Usuario: «los errores de Nasca,
+    # solo de los LL, debió fijarse también el oráculo»; «el oráculo sí debería ejecutarse también con centrales». El grafo
+    # ya lleva la central con su generación (021:RF-35): el alimentador con central entra con sus dos zonas, como en
+    # DIgSILENT, cada una con sus SED y sus tramos (aguas abajo, los de ``parte.tramos``).
     try:
         from convertersmartgrid.adaptadores.oraculo_calibracion import arranque_con_oraculo
+        from convertersmartgrid.dominio.ajuste_cabecera import ZONAS as ZONAS_CENTRAL
         from digital_twin_snapshot_pf import _barra, _id, clave_pf
         from digital_twin_snapshot_pf import grafo as leer_grafo
 
         proyecto = app.GetActiveProject()
         raiz = clave_pf(proyecto)
         g = leer_grafo(app, proyecto, raiz, list(preps))
-        nodos = {f: {sed: _barra(getattr(obj, 'bus1', None), raiz) for sed, obj in p['cargas'].items()}
-                 for f, p in preps.items()}
-        ramas = {f: [_id(o, raiz) for clase in ('ElmLne', 'ElmTr2') for o in alims.objetos(f, clase)] for f in preps}
+        nodos, ramas = {}, {}
+        for f, p in preps.items():
+            objetos = [o for clase in ('ElmLne', 'ElmTr2') for o in alims.objetos(f, clase)]
+            if not p['central']:
+                nodos[f] = {sed: _barra(getattr(obj, 'bus1', None), raiz) for sed, obj in p['cargas'].items()}
+                ramas[f] = [_id(o, raiz) for o in objetos]
+                continue
+            abajo = set(p['zc']['parte'].tramos)                               # 083:RF-37: sus zonas
+            for z in ZONAS_CENTRAL:
+                nodos[_clave_zona(f, z)] = {sed: _barra(getattr(obj, 'bus1', None), raiz)
+                                            for sed, obj in p['zc']['zonas'][z].items()}
+                ramas[_clave_zona(f, z)] = [_id(o, raiz) for o in objetos
+                                            if (getattr(o, 'loc_name', None) in abajo) == (z == 'abajo')]
         pinn = None
         try:
             from convertersmartgrid.adaptadores.digital_twin.buffer import BuferEpisodios
@@ -5070,6 +5097,19 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
         crono.marca('oráculo')
         if not del_oraculo.get('arranque'):
             repartos = _desde_la_ultima_calibracion(repartos, {f: p['plan'] for f, p in preps.items()})  # 083:RF-9
+        # 083:RF-37, 039:RF-51: el que en el oráculo rompe el flujo común entra en DIgSILENT quieto, con su último reparto
+        # bueno, y los demás se cuadran sin él; ninguno espera a que DIgSILENT lo descubra.
+        # Una zona de central se aparta por su alimentador (``NA205|abajo`` es de NA205).
+        apartados = {k: c for k, c in (del_oraculo.get('apartados') or {}).items()
+                     if k.split('|')[0] in informes and k in repartos}
+        if apartados:
+            quietas = set(quietas) | set(apartados)
+            for k, causa in apartados.items():
+                informes[k.split('|')[0]]['imposible'] = causa
+                informes[k.split('|')[0]]['avisos'].append(
+                    f"{causa.get('texto')} Lo vio el oráculo antes de DIgSILENT.")  # 083:RF-37
+                print(f"  oráculo: {causa.get('texto')}", flush=True)
+        repartos = _desde_la_retoma(repartos, {f: p['plan'] for f, p in preps.items() if f not in apartados})  # 028:RF-51
         for inf in informes.values():
             inf['oraculo_arranque'] = del_oraculo                     # 083:RF-5
         res = cuadrar_conjunto(repartos, objetivos, flujo, quietas=quietas,

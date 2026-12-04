@@ -63,3 +63,6 @@
       Hecho el 2026-11-21 (d8, MEJ21): rojo por aserción sobre dac543a5 (D:/csg/PM_IMPL/MEJ21_CORTE/rojo_235146.log, 4
       failed) y verde (D:/csg/PM_IMPL/MEJ21_CORTE/verde_d8_20261121_065543.log: 1123 passed; sus 2 fallos eran estas
       dos casillas abiertas en una spec cumplida). La repetición nativa en DIgSILENT va en la 086 T33.
+- [ ] T26. [DIgSILENT] El oráculo también con centrales, y lo que aparta llega apartado a DIgSILENT. (RF-37)
+      Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 083` en verde (hecho el 2026-12-04) y, en DIgSILENT,
+      la recalibración de Nasca dice el veredicto del oráculo con NA205 en sus zonas.
