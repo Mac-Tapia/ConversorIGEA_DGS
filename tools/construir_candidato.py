@@ -763,8 +763,11 @@ def firmas_authenticode(rutas: Iterable[Path]) -> dict[str, tuple[str, str]]:
     import os
 
     # Las rutas van por el entorno: con «-Command», PowerShell no pasa a $args lo que sigue a la orden.
+    # 086:RF-39 (rc7, 2026-12-04): sin el ``PSModulePath`` de quien la llama. Armado desde pwsh 7, la PowerShell de Windows
+    # heredaba sus módulos, no cargaba ``Microsoft.PowerShell.Security`` y no había candidato.
+    entorno = {k: v for k, v in os.environ.items() if k.upper() != 'PSMODULEPATH'}
     r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', orden],
-                       env={**os.environ, 'CSG_RUTAS_FIRMA': chr(10).join(rutas)},
+                       env={**entorno, 'CSG_RUTAS_FIRMA': chr(10).join(rutas)},
                        capture_output=True, text=True, encoding='utf-8', errors='replace', check=False)
     if r.returncode:
         raise CE.EntregaError(f'No se pudo leer la firma Authenticode: {r.stderr.strip()[-500:]}')

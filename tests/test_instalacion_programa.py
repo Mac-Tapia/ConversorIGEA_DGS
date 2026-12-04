@@ -2301,3 +2301,20 @@ def test_086_rf44_quitar_un_apartado_de_desarrollo_deja_lo_demas():
     texto = '# M\n\n## Uso\n\nuno\n\n---\n\n## Para quien prepara una versión\n\nISCC\n\n### Sub\n\ndos\n\n## Final\n\ntres\n'
     salida = CC.sin_secciones_de_desarrollo(texto, ['Para quien prepara una versión'])
     assert 'ISCC' not in salida and 'dos' not in salida and '## Uso' in salida and '## Final\n\ntres' in salida
+
+
+def test_086_rf39_la_firma_se_lee_aunque_se_arme_desde_pwsh(monkeypatch, tmp_path):
+    """086:RF-39 — 2026-12-04, rc7: armado desde pwsh 7, la PowerShell de Windows heredaba su ``PSModulePath`` y no cargaba
+    ``Microsoft.PowerShell.Security``: «No se pudo leer la firma Authenticode» y ningún candidato. La orden va sin él."""
+    vistos = {}
+
+    def correr(orden, **kw):
+        vistos.update(kw.get('env') or {})
+        return subprocess.CompletedProcess(orden, 0, stdout='[]', stderr='')
+
+    monkeypatch.setenv('PSModulePath', r'C:\Program Files\PowerShell\7\Modules')
+    monkeypatch.setattr(CC.subprocess, 'run', correr)
+    fichero = tmp_path / 'python.exe'
+    fichero.write_bytes(b'x')
+    CC.firmas_authenticode([fichero])
+    assert 'CSG_RUTAS_FIRMA' in vistos and 'PSMODULEPATH' not in {k.upper() for k in vistos}

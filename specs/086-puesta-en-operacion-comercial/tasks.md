@@ -201,6 +201,11 @@
   `test_una_calibracion_que_no_vale_se_avisa_con_su_causa`.
   Rebase sobre 9d483349 (puerta C, 2026-11-16): la calibración del corpus entregado se escribe con `write_json_atomic`,
   la escritura atómica única de 001:RF-5 (`tests/test_json_atomico.py`), y no con `write_text`.
+  Armado de la rc7 (2026-12-04): desde pwsh 7, `firmas_authenticode` llamaba a la PowerShell de Windows con el
+  `PSModulePath` heredado, no cargaba `Microsoft.PowerShell.Security` y no había candidato («No se pudo leer la firma
+  Authenticode»). Va sin él: `test_086_rf39_la_firma_se_lee_aunque_se_arme_desde_pwsh` (rojo en 68adf4e0, verde con los
+  166 de `tests/test_instalacion_programa.py`). Python 3.12.10 embebido y Ollama 0.40.16 descargados de su origen, con la
+  huella de `config/entrega.json`.
 - [x] T41 Una persona ajena al proyecto instala y convierte siguiendo el manual. (RF-44)
   Hecho cuando: lo consigue sin ayuda, o lo que no entendió queda corregido en el manual.
   Avance (2026-11-21, MEJ33 de d8; revisor ajeno con origen maestro, sin leer el código): sobre el producto instalado
