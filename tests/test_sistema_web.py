@@ -1347,3 +1347,28 @@ def test_050_rf54_no_espera_al_ciclo_de_aprendizaje(herramienta, monkeypatch):
     monkeypatch.setattr(web, 'esperar', lambda t: esperados.append(t['id']))
     web._esperar_a_los_demas()
     assert esperados == ['b']
+
+
+def test_083_rf38_el_resumen_dice_el_veredicto_del_oraculo(herramienta, capsys):
+    """083:RF-38 — Nasca, 2026-12-04: la recalibración con NA205 en sus zonas terminó bien, pero el veredicto del oráculo
+    quedaba solo en el informe: ni el resumen ni la web lo decían, y la 083 T26 no se podía comprobar. Se dice una vez por
+    proyecto, con sus zonas, lo que apartó y su causa, y lo que no cuadra."""
+    oraculo = {'modelo': 'fisico', 'evaluaciones': 42, 'segundos': 3.5, 'cuadrado': False, 'motivo': 'no cuadra',
+               'factores': {'NA101': 1.0, 'NA205|arriba': 0.9, 'NA205|abajo': 1.1},
+               'apartados': {'LL204': {'texto': 'su red no lleva 5 348 kW'}},
+               'sin_cuadre': {'NA104': {'oraculo_kw': 10.0, 'medida_kw': 20.0, 'fijas_kw': 30.0}}}
+    herramienta._resumen({'result': {'informes': [
+        {**VALIDO, 'feeder': 'NA101', 'oraculo_arranque': oraculo},
+        {**VALIDO, 'feeder': 'NA205', 'oraculo_arranque': oraculo}]}})
+    out = capsys.readouterr().out
+    assert out.count('oráculo (fisico)') == 1
+    assert '42 evaluaciones' in out and 'no cuadra' in out
+    assert 'NA205 en sus zonas (arriba, abajo)' in out
+    assert 'apartó LL204: su red no lleva 5 348 kW' in out
+    assert 'NA104 no puede cuadrar' in out
+
+
+def test_083_rf38_sin_oraculo_lo_dice(herramienta, capsys):
+    """083:RF-38 — un informe sin veredicto del oráculo lo dice, para que no pase por uno que cuadró."""
+    herramienta._resumen({'result': {'informes': [{**VALIDO, 'feeder': 'NA101'}]}})
+    assert 'oráculo: el informe no trae su veredicto' in capsys.readouterr().out

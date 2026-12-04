@@ -190,6 +190,40 @@ FUERA_DE_SERVICIO: dict[str, str] = {}
 SOLO_RED: dict[str, str] = {}
 
 
+def _veredicto_del_oraculo(informes: list) -> None:
+    """El veredicto del oráculo, una vez por proyecto: zonas, apartados y lo que no cuadra (083:RF-38).
+
+    Nasca, 2026-12-04: la recalibración con NA205 en sus dos zonas terminó bien, pero el veredicto quedaba solo en el
+    informe; ni este resumen ni la web lo decían y la 083 T26 no se podía comprobar.
+    """
+    calibrados = [i for i in informes if i.get('status') not in ('FUERA_DE_SERVICIO', 'SOLO_RED')]
+    vistos: list[dict] = []
+    for inf in calibrados:
+        o = inf.get('oraculo_arranque')
+        if not isinstance(o, dict) or any(o == v for v in vistos):   # el mismo veredicto vale para todo el proyecto
+            continue
+        vistos.append(o)
+        if not o.get('modelo'):
+            print(f"  oráculo: no se ejecutó ({o.get('motivo') or 'sin causa'}).", flush=True)
+            continue
+        print(f"  oráculo ({o['modelo']}): {o.get('evaluaciones')} evaluaciones en {o.get('segundos')} s; "
+              f"{'cuadra' if o.get('cuadrado') else o.get('motivo') or 'no cuadra'}.", flush=True)
+        zonas: dict[str, list[str]] = {}
+        for clave in o.get('factores') or {}:
+            if '|' in str(clave):
+                f, z = str(clave).split('|', 1)
+                zonas.setdefault(f, []).append(z)
+        for f, zs in sorted(zonas.items()):
+            print(f"  oráculo: {f} en sus zonas ({', '.join(zs)}).", flush=True)
+        for k, c in sorted((o.get('apartados') or {}).items()):
+            print(f"  oráculo: apartó {k}: {(c or {}).get('texto') if isinstance(c, dict) else c}.", flush=True)
+        for k, x in sorted((o.get('sin_cuadre') or {}).items()):
+            print(f"  oráculo: {k} no puede cuadrar: da {x.get('oraculo_kw')} kW y mide {x.get('medida_kw')} kW.",
+                  flush=True)
+    if calibrados and not vistos:
+        print('  oráculo: el informe no trae su veredicto.', flush=True)
+
+
 def _resumen(estado: dict) -> tuple[int, int]:
     """Imprime el resultado de la calibración; devuelve (válidos, con fallos)."""
     validos = fallidos = 0
@@ -209,6 +243,7 @@ def _resumen(estado: dict) -> tuple[int, int]:
     if FUERA_DE_SERVICIO:
         print('Fuera de servicio, sin medición de cabecera válida: '
               + '; '.join(f'{f} ({c})' for f, c in sorted(FUERA_DE_SERVICIO.items())), flush=True)
+    _veredicto_del_oraculo(resultado.get('informes', []))
     for inf in resultado.get('informes', []):
         if inf.get('status') == 'FUERA_DE_SERVICIO':                         # 022:RF-112: ni válido ni fallido
             continue

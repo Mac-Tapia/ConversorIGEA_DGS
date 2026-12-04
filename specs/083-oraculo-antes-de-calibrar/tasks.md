@@ -66,3 +66,8 @@
 - [ ] T26. [DIgSILENT] El oráculo también con centrales, y lo que aparta llega apartado a DIgSILENT. (RF-37)
       Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 083` en verde (hecho el 2026-12-04) y, en DIgSILENT,
       la recalibración de Nasca dice el veredicto del oráculo con NA205 en sus zonas.
+      La del 2026-12-04 (06:39, 13 válidos, NA205 VALIDO/VALIDO) no lo decía: el veredicto quedaba solo en el informe. Su
+      código va en la T27; esta se cierra con la recalibración de NA205 que lo muestre.
+- [x] T27. El resumen de la calibración del sistema dice el veredicto del oráculo, sus zonas y lo que aparta. (RF-38)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf38` en verde.
+      Hecho el 2026-12-04: rojo (2 failed, sin `_veredicto_del_oraculo`) y verde (79 passed en `tests/test_sistema_web.py`).

@@ -128,6 +128,10 @@ oráculo propone el arranque, nunca da una calibración por buena (024, principi
   (sus SED y sus tramos aguas arriba y aguas abajo de la central) y la central con su generación en el grafo. El
   alimentador o la zona que el oráculo aparte por romper el flujo común (039:RF-51) entrará en DIgSILENT quieto, con su
   último reparto bueno y su causa, y los demás se cuadrarán sin él.
+- RF-38: (Nasca, 2026-12-04: la recalibración con NA205 en sus zonas terminó bien, pero el veredicto del oráculo quedaba solo
+  en el informe y nada lo decía) CUANDO termine la calibración de un sistema, EL SISTEMA dirá en su resumen, una vez por
+  proyecto, el veredicto del oráculo: modelo, evaluaciones y si cuadra, los alimentadores con central en sus zonas, lo que
+  apartó con su causa y lo que no puede cuadrar; y si el informe no trae veredicto, lo dirá.
 ## Fuera de alcance
 
 - Entrenar la PINN con redes nuevas: es del gobierno de modelos (045, 071).
