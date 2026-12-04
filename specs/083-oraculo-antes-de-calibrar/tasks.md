@@ -63,11 +63,16 @@
       Hecho el 2026-11-21 (d8, MEJ21): rojo por aserción sobre dac543a5 (D:/csg/PM_IMPL/MEJ21_CORTE/rojo_235146.log, 4
       failed) y verde (D:/csg/PM_IMPL/MEJ21_CORTE/verde_d8_20261121_065543.log: 1123 passed; sus 2 fallos eran estas
       dos casillas abiertas en una spec cumplida). La repetición nativa en DIgSILENT va en la 086 T33.
-- [ ] T26. [DIgSILENT] El oráculo también con centrales, y lo que aparta llega apartado a DIgSILENT. (RF-37)
+- [x] T26. [DIgSILENT] El oráculo también con centrales, y lo que aparta llega apartado a DIgSILENT. (RF-37)
       Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 083` en verde (hecho el 2026-12-04) y, en DIgSILENT,
       la recalibración de Nasca dice el veredicto del oráculo con NA205 en sus zonas.
       La del 2026-12-04 (06:39, 13 válidos, NA205 VALIDO/VALIDO) no lo decía: el veredicto quedaba solo en el informe. Su
       código va en la T27; esta se cierra con la recalibración de NA205 que lo muestre.
+      Hecho el 2026-12-04 (18:35, web de desarrollo con 91a6f766, proyecto 20261201-185159_CSG_TXT_SISTEMA_NASCA, solo
+      NA205 con su máxima propia de 2026): «oráculo (fisica): 3 evaluaciones en 0.94 s; cuadra», «oráculo: NA205 en sus
+      zonas (arriba, abajo)», NA205 OK con 2 flujos y validación VALIDO/VALIDO; las centrales CT_BH4 NA, CTNA_BH1 y
+      CTNA_BH2 en la barra CT_B10KV. Los otros 12 alimentadores conservan su calibración. Registro:
+      D:/csg/PM_IMPL/nasca_ica_20261203/na205_t26.log.
 - [x] T27. El resumen de la calibración del sistema dice el veredicto del oráculo, sus zonas y lo que aparta. (RF-38)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf38` en verde.
       Hecho el 2026-12-04: rojo (2 failed, sin `_veredicto_del_oraculo`) y verde (79 passed en `tests/test_sistema_web.py`).

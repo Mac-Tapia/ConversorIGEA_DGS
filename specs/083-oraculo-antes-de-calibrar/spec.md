@@ -1,6 +1,6 @@
 # Spec 083 — El oráculo antes de calibrar y recalibrar
 
-Estado: implementada (reabierta y cerrada el 2026-11-19 con MEJ3-CALIB por orden del usuario; su corrida en DIgSILENT va en 086 T105) · Fecha: 2026-11-03 · Origen: petición del usuario
+Estado: cumplida (2026-12-04: T26 en DIgSILENT, NA205 de Nasca con el oráculo en sus zonas; reabierta y cerrada el 2026-11-19 con MEJ3-CALIB por orden del usuario) · Fecha: 2026-11-03 · Origen: petición del usuario
 
 ## Contexto y objetivo
 
