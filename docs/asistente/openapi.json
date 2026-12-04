@@ -5062,6 +5062,13 @@
             "default": false,
             "title": "Sistema 60Kv",
             "type": "boolean"
+          },
+          "topes": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Topes",
+            "type": "object"
           }
         },
         "title": "DemandaMedidoresIn",

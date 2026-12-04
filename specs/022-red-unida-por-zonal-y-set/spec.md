@@ -505,6 +505,13 @@ Informe
   sistema y la orden pide otro proyecto de ese mismo sistema, ENTONCES EL SISTEMA parará antes de actualizar la red,
   verificar o recalibrar, y dirá cuál está vinculado y que se vincule el que corresponde o se importe uno nuevo. Sin
   proyecto vinculado, el proyecto pedido se calibra como siempre (101:RF-17).
+- RF-116: (Chincha, 2026-12-04: PE104 y PN106 tenían su máxima de 2026 en febrero, 5 912 y 6 589 kW, cuando aún llevaban
+  parte de lo que hoy lleva la SET CHN Chincha Nueva, que empezó a medir el 27 de julio; su red en la fuente vigente da
+  3 561 y 3 606 kW a su placa y no se calibraban; regla deducida de «la máxima de cada alimentador del año» y «todos
+  deberían salir válidos») SI con la máxima propia un alimentador mide más de lo que su red puede dar (RF-55, RF-95) y
+  ningún vecino de su SET lleva su red (RF-96), ENTONCES EL SISTEMA buscará otra vez, una sola vez, su máxima propia
+  tras su último registro por encima de lo que su red da a su placa, si tras él queda al menos un mes medido; lo dirá
+  con esa fecha, y si no queda un mes, el alimentador sigue sin calibrar con su aviso.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

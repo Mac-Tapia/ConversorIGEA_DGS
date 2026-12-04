@@ -3333,13 +3333,15 @@ def demanda_cabecera(ws: Workspace, ctx: JobContext, pares: list[tuple[str, str]
                      centrales_set: dict[str, str] | None = None,
                      coincidente: bool = False,
                      centrales: dict[str, dict[str, str]] | None = None,
-                     sistema_60kv: bool = False, project: str | None = None) -> dict:
+                     sistema_60kv: bool = False, project: str | None = None,
+                     topes: dict[str, float] | None = None) -> dict:
     """Máxima de cada medidor en la medición de cabecera (RF-24 a RF-32). Es un trabajo:
     abrir los libros cuesta segundos (P7). Se cancela entre medidores.
 
     ``periodo``: la máxima de ese mes (013:RF-11). ``instante``: el registro de esa fecha
     y hora en todos los medidores, para calibrar a la vez (021:RF-50). ``coincidente``: en un
-    proyecto de alimentadores, ese instante es el de su mayor demanda conjunta (028:RF-28).
+    proyecto de alimentadores, ese instante es el de su mayor demanda conjunta (028:RF-28). ``topes``: medidor → lo que
+    su red de hoy da a su placa; su máxima propia se busca tras su último registro por encima (022:RF-116).
     """
     from ...aplicacion.demanda_medida import DemandaError, instante_coincidente, maximas
 
@@ -3379,7 +3381,7 @@ def demanda_cabecera(ws: Workspace, ctx: JobContext, pares: list[tuple[str, str]
     try:
         res = maximas(libros, pares, alias=alias, periodo=periodo, instante=instante,
                       cancelado=ctx.cancel.is_set, correcciones=correcciones_vigentes(ws, 'correcciones_cabecera'),     # 039:RF-26
-                      progreso=lambda i, n, m: ctx.progress(i, n, m))
+                      progreso=lambda i, n, m: ctx.progress(i, n, m), topes=topes)                      # 022:RF-116
     except DemandaError as exc:
         raise UserError(str(exc)) from exc
     _tension_en_pu(ws, res)                                                     # 021:RF-74 a RF-76
@@ -3388,7 +3390,8 @@ def demanda_cabecera(ws: Workspace, ctx: JobContext, pares: list[tuple[str, str]
         # Con la corrección registrada, la máxima, la curva y la tensión de barra se leen otra vez con ella.
         try:
             res = maximas(libros, pares, alias=alias, periodo=periodo, instante=instante,
-                          cancelado=ctx.cancel.is_set, correcciones=correcciones_vigentes(ws, 'correcciones_cabecera'))
+                          cancelado=ctx.cancel.is_set, correcciones=correcciones_vigentes(ws, 'correcciones_cabecera'),
+                          topes=topes)
         except DemandaError as exc:
             raise UserError(str(exc)) from exc
         _tension_en_pu(ws, res)
@@ -5659,6 +5662,7 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                                                     bool(implicados)) if not central else (True, ''))
         if not se_calibra:
             red_insuficiente.append({'alimentador': alimentador, 'medido_kw': objetivo.kw,                # 022:RF-96
+                                     'medidor': objetivo.medidor,
                                      'capacidad_kw': _capacidad_de_la_red(kva_entrada, fixed, fp_cargas,
                                                                           bool(implicados))})
             if not varios:

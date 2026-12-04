@@ -992,6 +992,9 @@ class MaximaCabecera:
     #: 039:RF-50: por qué su máxima no pasa el balance y no se pudo corregir (ya tenía una corrección que la cubre, o
     #: ninguna escala de hoja la deja creíble); el alimentador no entra a la calibración común hasta corregirla.
     balance_imposible: str | None = None
+    #: 022:RF-116: desde cuándo se buscó su máxima propia porque antes medía más de lo que su red de hoy da a su placa
+    #: (fecha del último registro por encima de ese tope); ``None`` si se buscó en todo el periodo.
+    desde_tope: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {f.name: copy.deepcopy(getattr(self, f.name)) for f in fields(self)
@@ -1007,6 +1010,29 @@ def _iso(fecha: Any) -> str | None:
 # =========================================================================== máxima sostenida
 #: 004:RF-112: la máxima de diseño es la mayor media de una hora seguida de registros, no el mayor registro suelto.
 VENTANA_SOSTENIDA_MIN = 60
+#: 022:RF-116: lo que debe quedar del periodo tras el último registro que su red no puede dar para buscar ahí su máxima.
+DIAS_MINIMOS_TRAS_EL_TOPE = 30
+
+
+def serie_tras_el_tope(serie: Mapping[datetime, float], periodo: str | None,
+                       tope_kw: float) -> tuple[dict[datetime, float] | None, datetime | None]:
+    """022:RF-116: la serie desde el último registro del periodo por encima de ``tope_kw``, y esa fecha.
+
+    Chincha, 2026-12-04: PE104 medía 5 912 kW en febrero con una red en la fuente vigente de 3 561 kW a su placa (5 055
+    con la carga cíclica); la SET CHN Chincha Nueva empezó a medir el 27 de julio con parte de su red, y desde agosto
+    PE104 lleva unos 2 400 kW. Su máxima propia del año es la de la red que tiene hoy: la de después de su último registro
+    por encima de lo que esa red da a su placa (con el límite cíclico quedaba en 4 956 kW, el 21 de julio, con la de
+    antes).
+    ``(None, None)`` si ningún registro lo pasa o si tras él no quedan :data:`DIAS_MINIMOS_TRAS_EL_TOPE` días medidos.
+    """
+    del_periodo = sorted(f for f in serie if en_periodo(f, periodo))
+    encima = [f for f in del_periodo if serie[f] > tope_kw]
+    if not encima or not del_periodo:
+        return None, None
+    ultimo = encima[-1]
+    if del_periodo[-1] - ultimo < timedelta(days=DIAS_MINIMOS_TRAS_EL_TOPE):
+        return None, ultimo
+    return {f: kw for f, kw in serie.items() if f > ultimo}, ultimo
 
 
 def intervalo_de_registro(fechas: Iterable[datetime]) -> timedelta | None:
@@ -1109,7 +1135,8 @@ def _media(xs: Sequence[float | None]) -> float | None:
 
 def maxima_de_registros(registros: Sequence[Registro], resultado: MaximaCabecera,
                         periodo: str | None = None,
-                        instante: datetime | None = None, *, sostenida: bool = True) -> MaximaCabecera:
+                        instante: datetime | None = None, *, sostenida: bool = True,
+                        tope_kw: float | None = None) -> MaximaCabecera:
     """La máxima sostenida con su fecha; kVAR, kVA, FP y tensión de la **misma** hora (RF-27, RF-28, RF-30, RF-112).
 
     La máxima de diseño es la mayor media de una hora seguida de registros (4 de 15 min), y su fecha y hora, la de
@@ -1172,6 +1199,19 @@ def maxima_de_registros(registros: Sequence[Registro], resultado: MaximaCabecera
         con_atipicos = mayor_sostenida(serie, periodo, intervalo, minutos_ventana) if atipicos else None
     else:
         serie_propia, con_atipicos = serie, None
+    if instante is None and tope_kw:
+        # 022:RF-116: la máxima propia de la red de hoy, tras su último registro que esa red no puede dar.
+        tras, ultimo = serie_tras_el_tope(serie_propia, periodo, tope_kw)
+        if tras is not None:
+            serie_propia, con_atipicos = tras, None
+            resultado.desde_tope = _iso(ultimo)
+            resultado.avisos.append(
+                f'Hasta el {_iso(ultimo)} midió más de lo que su red de hoy da a su placa ({tope_kw:,.0f} kW): su máxima '
+                'propia se busca desde entonces, con la red que tiene.')
+        elif ultimo is not None:
+            resultado.avisos.append(
+                f'Midió más de lo que su red de hoy da a su placa ({tope_kw:,.0f} kW) hasta el {_iso(ultimo)} y después '
+                f'quedan menos de {DIAS_MINIMOS_TRAS_EL_TOPE} días medidos: no hay una máxima propia de esa red.')
     propia = mayor_sostenida(serie_propia, periodo, intervalo, minutos_ventana)
     if con_atipicos is not None and propia is not None and con_atipicos[1] > propia[1]:
         resultado.maxima_con_transferencias = {'fecha': _iso(con_atipicos[0]), 'kw': con_atipicos[1]}
@@ -1661,6 +1701,8 @@ class Cabecera:
         self.sostenida = True
         #: 039:RF-26: las correcciones del operador de los medidores de cabecera, del espacio.
         self.correcciones = list(correcciones or ())
+        #: 022:RF-116: medidor (por :func:`clave_codigo`) → lo que su red de hoy puede dar, en kW.
+        self.topes: dict[str, float] = {}
         #: Libros abiertos, del usado hace más tiempo al último.
         self._abiertos: dict[Path, Any] = {}
         self._nombres: dict[Path, list[str]] = {}
@@ -1778,7 +1820,8 @@ class Cabecera:
         if aviso:
             res.avisos.append(aviso)
         calculados, conservados = q_negativa_con_fp(registros)
-        maxima_de_registros(registros, res, periodo, instante, sostenida=self.sostenida)
+        maxima_de_registros(registros, res, periodo, instante, sostenida=self.sostenida,
+                            tope_kw=self.topes.get(clave_codigo(res.medidor)))                      # 022:RF-116
         if calculados:
             res.columnas['kvar'] = 'calculado con el FP de los registros con kVAR negativo'
         if conservados:
@@ -1887,7 +1930,8 @@ def maximas(rutas: Iterable[Path | str], medidores: Sequence[tuple[str, str]], *
             cancelado: Callable[[], bool] = lambda: False,
             progreso: Callable[[int, int, str], None] = lambda *_a: None,
             cabecera: Cabecera | None = None, sostenida: bool = True,
-            correcciones: Iterable[Mapping[str, Any]] | None = None) -> list[MaximaCabecera]:
+            correcciones: Iterable[Mapping[str, Any]] | None = None,
+            topes: Mapping[str, float] | None = None) -> list[MaximaCabecera]:
     """Máxima de cada ``(alimentador, medidor)``, por separado, sin sumar (RF-29, RF-32).
 
     ``sostenida``: la máxima y el valor en un instante son la media de una hora seguida (004:RF-112); con
@@ -1903,10 +1947,11 @@ def maximas(rutas: Iterable[Path | str], medidores: Sequence[tuple[str, str]], *
     if correcciones is not None:                                                         # 039:RF-26
         cabecera.correcciones = list(correcciones)
     antes, cabecera.sostenida = cabecera.sostenida, sostenida
+    topes_antes, cabecera.topes = cabecera.topes, {clave_codigo(m): float(kw) for m, kw in (topes or {}).items() if kw}
     try:
         return _maximas_con(cabecera, medidores, periodo, instante, cancelado, progreso)
     finally:
-        cabecera.sostenida = antes
+        cabecera.sostenida, cabecera.topes = antes, topes_antes
 
 
 def _maximas_con(cabecera: 'Cabecera', medidores: Sequence[tuple[str, str]], periodo: str | None,

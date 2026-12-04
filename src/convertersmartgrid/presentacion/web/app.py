@@ -515,6 +515,8 @@ class DemandaMedidoresIn(BaseModel):
     centrales: dict[str, dict[str, str]] = Field(default_factory=dict)
     # 028:RF-31: análisis de sistema eléctrico: el instante común de sus barras de 60 kV (con por_barra).
     sistema_60kv: bool = False
+    # 022:RF-116: medidor → lo que su red de hoy da a su placa (kW); su máxima propia, tras su último registro por encima.
+    topes: dict[str, float] = Field(default_factory=dict)
 
 
 class DemandaClientesIn(BaseModel):
@@ -2455,7 +2457,8 @@ def create_app(
                                                                coincidente=body.coincidente,
                                                                centrales=body.centrales,
                                                                sistema_60kv=body.sistema_60kv,
-                                                               project=body.project),          # 039:RF-43
+                                                               project=body.project,          # 039:RF-43
+                                                               topes=body.topes or None),     # 022:RF-116
                                    'project': (body.project or '').strip() or None})   # 091:RF-14
 
     @app.get('/api/workspaces/{wid}/demanda/centrales')

@@ -236,3 +236,8 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho cuando: `pytest -q tests/test_sistema_web.py tests/test_comprobacion_flujo.py -k rf114` en verde.
 - [x] T35. Otro proyecto del mismo sistema que el vinculado no se actualiza ni se recalibra. (RF-115)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf115` en verde.
+- [x] T36. La máxima propia del que no cabe en su red, tras su último registro por encima de su placa. (RF-116)
+      Hecho cuando: `pytest -q tests/test_maxima_tras_el_tope.py` en verde; con la medición real de Chincha, PE104
+      queda en 2 391 kW (1 de septiembre) y PN106 en 2 002 kW (6 de octubre). Hecho el 2026-12-04.
+- [ ] T37. [DIgSILENT] Chincha con PE104 y PN106 calibrados en su máxima de la red de hoy. (RF-116)
+      Hecho cuando: el informe de la calibración de Chincha los da válidos con esa máxima.

@@ -477,7 +477,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
            a_su_maxima: list[str] | None = None, proyecto_existente: str | None = None,
            del_archivo: bool = False, correcciones: list[tuple[str, float]] | None = None,
            maxima: str = 'comun', reconstruidos: frozenset[str] = frozenset(),
-           recalibrar_todo: bool = False) -> int:
+           recalibrar_todo: bool = False, topes: dict[str, float] | None = None) -> int:
     red = list(dict.fromkeys(a.strip().upper() for a in red or [] if a.strip()))
     if bool(red) == bool(zonal) or (grupo and not red) or (red and reconstruir):
         print('ERROR: elija --zonal o --red; --grupo requiere --red y --reconstruir requiere --zonal.')
@@ -711,7 +711,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         'coincidente': bool(red) and comun, 'centrales': {a: {k: c[k] for k in ('generacion', 'llegada', 'salida')}
                                                           for a, c in del_perfil.items()},
         # 039:RF-43: el balance de cada medidor con los kVA de sus SED los toma del DGS del proyecto si no hay fuente.
-        'project': proyecto}))
+        'project': proyecto, 'topes': dict(topes or {})}))                       # 022:RF-116
     if not _terminado(maxima):
         return 2
     res = maxima.get('result') or {}
@@ -764,7 +764,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
                       transformadores=transformadores, tension_pu=tension_pu, bancos=bancos,
                       solo=solo, libros=libros, criterio_fijas=criterio_fijas, maximo_mes=maximo_mes,
                       a_su_maxima=a_su_maxima, maxima='propia' if not comun else 'comun',
-                      reconstruidos=reconstruidos | frozenset(reconstruir))
+                      reconstruidos=reconstruidos | frozenset(reconstruir), topes=topes)
     if 'clientes' in libros and 'suministros' in libros and (not periodo or len(periodo) == 7):
         # Con un año entero no hay un mes que cruzar aquí: el plan cruza cada alimentador
         # con el libro del mes de su máxima (025:RF-10). Como el front (035:RF-1), con la
@@ -813,7 +813,25 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
                       reconstruir=sorted(set(reconstruidos) | set(auto)), libros=libros, criterio_fijas=criterio_fijas,
                       maximo_mes=maximo_mes, a_su_maxima=a_su_maxima,
                       proyecto_existente=proyecto_existente, del_archivo=del_archivo, correcciones=correcciones,
-                      maxima='propia' if not comun else 'comun', reconstruidos=reconstruidos | frozenset(auto))
+                      maxima='propia' if not comun else 'comun', reconstruidos=reconstruidos | frozenset(auto),
+                      topes=topes)
+    # 022:RF-116 (Chincha, 2026-12-04): PE104 y PN106 medían en febrero lo que hoy lleva también la SET CHN, que empezó a
+    # medir en julio, y su red de la fuente vigente no puede darlo; sin un vecino que lleve su red, su máxima propia se
+    # busca otra vez, una vez, tras su último registro por encima de lo que esa red da a su placa: con el límite de la
+    # carga cíclica, PE104 quedaba en 4 956 kW el 21 de julio, aún con la red de antes; con su placa, 2 391 kW en
+    # septiembre, la de su red de hoy.
+    nuevos = {str(x['medidor']): float(x['capacidad_kw']) for x in plan.get('red_insuficiente') or []
+              if not x.get('donantes') and x.get('medidor') and x.get('capacidad_kw')
+              and str(x['medidor']) not in (topes or {})}
+    if nuevos and not comun:
+        print('Máxima propia tras el último registro por encima de lo que su red da a su placa: '
+              + ', '.join(f'{m} ({kw:,.0f} kW)' for m, kw in sorted(nuevos.items())), flush=True)
+        return correr(web, zonal, demanda_dir=demanda_dir, periodo=periodo, reconvertir=False,
+                      transformadores=transformadores, tension_pu=tension_pu, bancos=bancos, solo=solo,
+                      set_electrica=set_electrica, libros=libros, criterio_fijas=criterio_fijas,
+                      maximo_mes=maximo_mes, a_su_maxima=a_su_maxima, proyecto_existente=proyecto_existente,
+                      del_archivo=del_archivo, maxima='propia', reconstruidos=reconstruidos,
+                      recalibrar_todo=recalibrar_todo, topes={**(topes or {}), **nuevos})
     token = plan['token']
     ultimo = None
     if transformadores:

@@ -1,0 +1,96 @@
+"""022:RF-116: la máxima propia de la red de hoy, tras el último registro que esa red no puede dar.
+
+Chincha, 2026-12-04: PE104 medía 5 912 kW en febrero y su red de la fuente vigente solo puede dar 5 055 kW; la SET CHN
+Chincha Nueva empezó a medir el 27 de julio con parte de su red y desde agosto PE104 lleva unos 2 400 kW. Series
+sintéticas; ningún dato de una empresa.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+from apoyo import cargar_herramienta
+
+from convertersmartgrid.aplicacion.demanda_medida import (MaximaCabecera, Registro, maxima_de_registros,
+                                                          serie_tras_el_tope)
+
+
+def _serie(hasta_cambio: float, despues: float, cambio: datetime, fin: datetime) -> list[Registro]:
+    """Registros de 15 minutos del año: ``hasta_cambio`` kW antes de ``cambio`` y ``despues`` desde entonces."""
+    out, f = [], datetime(2026, 1, 1)
+    while f <= fin:
+        kw = hasta_cambio if f < cambio else despues
+        # Una punta diaria a las 19:00 para que la máxima sostenida tenga fecha.
+        if f.hour == 19:
+            kw *= 1.05
+        out.append(Registro(fecha=f, valores={'kw': kw, 'kvar': kw * 0.3}))
+        f += timedelta(minutes=15)
+    return out
+
+
+def test_022_rf116_la_maxima_se_busca_tras_el_ultimo_registro_por_encima_del_tope():
+    """022:RF-116 — con un tope de 5 055 kW, la máxima de 2026 es la de después del cambio de red, y se dice."""
+    regs = _serie(5600.0, 2300.0, datetime(2026, 7, 27), datetime(2026, 10, 31, 23, 45))
+    sin = maxima_de_registros(regs, MaximaCabecera(medidor='L-X', alimentador='X'), '2026')
+    assert sin.kw == pytest.approx(5600.0 * 1.05) and sin.desde_tope is None
+    con = maxima_de_registros(regs, MaximaCabecera(medidor='L-X', alimentador='X'), '2026', tope_kw=5055.0)
+    assert con.kw == pytest.approx(2300.0 * 1.05)
+    assert datetime.fromisoformat(str(con.fecha)) >= datetime(2026, 7, 27) and con.desde_tope.startswith('2026-07-26')
+    assert any('red de hoy' in a for a in con.avisos)
+
+
+def test_022_rf116_sin_un_mes_tras_el_tope_no_cambia():
+    """022:RF-116 — si tras el último registro por encima no queda un mes medido, la máxima es la de siempre."""
+    regs = _serie(5600.0, 2300.0, datetime(2026, 10, 20), datetime(2026, 10, 31, 23, 45))
+    con = maxima_de_registros(regs, MaximaCabecera(medidor='L-X', alimentador='X'), '2026', tope_kw=5055.0)
+    assert con.kw == pytest.approx(5600.0 * 1.05) and con.desde_tope is None
+    assert any('menos de 30 días' in a for a in con.avisos)
+    # Nada por encima del tope: la serie entera.
+    serie = {r.fecha: r.valores['kw'] for r in regs}
+    assert serie_tras_el_tope(serie, '2026', 9000.0) == (None, None)
+
+
+@pytest.fixture(scope='module')
+def herramienta():
+    return cargar_herramienta('sistema_web.py', 'sistema_web_tope')
+
+
+def test_022_rf116_sistema_web_repite_la_busqueda_con_el_tope(herramienta):
+    """022:RF-116 — el que no cabe en su red y no tiene vecino donante vuelve a buscar su máxima con lo que su red da a
+    su placa como tope, una vez; con donante va a la reconstrucción (022:RF-96)."""
+    from test_sistema_web import LIBROS, VALIDO, WebFalsa
+
+    class Web(WebFalsa):
+        def __init__(self):
+            super().__init__(proyecto='P_PISCO', informes=[VALIDO])
+            self.busquedas, self.planes = [], 0
+
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/cabecera/buscar':
+                self.busquedas.append(kw['json'])
+            if ruta == '/demanda/ajuste/plan':
+                self.llamadas.append(('POST', ruta))
+                self.planes += 1
+                if self.planes == 1:
+                    return {'token': 't', 'avisos': [], 'red_insuficiente': [
+                        {'alimentador': 'PI192', 'medidor': 'L-PI192', 'medido_kw': 5912.0, 'capacidad_kw': 3561.0,
+                         'donantes': []}]}
+                return {'token': 't', 'avisos': []}
+            if ruta == '/powerfactory/caso-base':
+                self.llamadas.append(('POST', ruta))
+                return {'id': ruta, 'title': ruta}
+            return super().post(ruta, **kw)
+
+    web = Web()
+    web.actualizar = lambda *a, **k: {'tocados': []}
+    original = herramienta.actualizar_red_del_proyecto
+    herramienta.actualizar_red_del_proyecto = lambda *_a, **_k: {'tocados': []}
+    try:
+        herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026', reconvertir=False,
+                           transformadores=False, tension_pu=None, bancos=True, libros=LIBROS, maxima='propia')
+    finally:
+        herramienta.actualizar_red_del_proyecto = original
+    assert len(web.busquedas) == 2, 'una búsqueda más, con el tope'
+    assert web.busquedas[0]['topes'] == {} and web.busquedas[1]['topes'] == {'L-PI192': 3561.0}
+    assert web.planes == 2
