@@ -67,6 +67,12 @@ NECESARIOS = ('medidores', 'cabecera')
 PLAZO_SINCRONO_S = 3600.0
 
 
+def _es_aprendizaje(trabajo: dict) -> bool:
+    """050:RF-54: el ciclo de aprendizaje es libre e independiente: ninguna calibración lo espera. Se reconoce por su
+    carril o, si una web no lo trae, por su tipo (``aprendizaje:automatico``, TM103 de Chincha el 2026-12-04)."""
+    return trabajo.get('lane') == 'aprendizaje' or str(trabajo.get('kind') or '').startswith('aprendizaje')
+
+
 class Web:
     """La API de la web con reintentos: el servidor ocupado puede cortar una consulta."""
 
@@ -112,7 +118,7 @@ class Web:
                  if t.get('status') not in TERMINADOS and t.get('id') != propio
                  and (t.get('lane') == carril.group(1) if carril
                       # 050:RF-54: el ciclo de aprendizaje va en su carril y nunca ocupa el de un paso del conversor.
-                      else t.get('lane') != 'aprendizaje')]
+                      else not _es_aprendizaje(t))]
         for trabajo in otros:
             print(f"  su carril lo tiene «{trabajo.get('title')}»: se espera a que termine", flush=True)
             self.esperar(trabajo)
@@ -537,8 +543,11 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
             print(f'  aviso: {aviso}', flush=True)
     # El trabajo de la web que lanzó este proceso (el botón «Recalibrar», el asistente) no se
     # espera: se esperaba a sí mismo y el «Recalibrar» de Chincha no empezó nunca (2026-10-28).
+    # 050:RF-54: tampoco el ciclo de aprendizaje, que va en su carril y sin DIgSILENT: la recalibración de TM103
+    # (Chincha, 2026-12-04) estuvo parada esperándolo hasta que se canceló a mano.
     propio = os.environ.get('CSG_TRABAJO_PROPIO', '')
-    for trabajo in [t for t in web.get('')['jobs'] if t['status'] not in TERMINADOS and t['id'] != propio]:
+    for trabajo in [t for t in web.get('')['jobs'] if t['status'] not in TERMINADOS and t['id'] != propio
+                    and not _es_aprendizaje(t)]:
         print(f"Esperando «{trabajo['title']}»…", flush=True)
         web.esperar(trabajo)
     if not web.get('').get('loaded'):

@@ -64,7 +64,10 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
   `tools/sistema_web.py` solo esperará a los trabajos de su mismo carril. Usuario, 2026-12-04: «el ciclo de aprendizaje
   debería tener su propio carril; no debería afectar en nada al conversor, según su flujo de trabajo y su arquitectura»;
   esa madrugada un ciclo lanzado a las 02:07:56 tomó el carril `engine` del espacio de Pisco y su recalibración se
-  quedó esperando, porque la web rechazaba la orden con 409 y el ciclo, sin nada en cola, no cedía (RF-48).
+  quedó esperando, porque la web rechazaba la orden con 409 y el ciclo, sin nada en cola, no cedía (RF-48). Tampoco
+  al empezar: `sistema_web` no espera a ningún ciclo del espacio, reconocido por su carril o, si una web no lo trae,
+  por su tipo `aprendizaje:*`. Usuario, 2026-12-04 (TM103 de Chincha, parada detrás del ciclo hasta cancelarlo a
+  mano): «su carril del ciclo de aprendizaje no debió parar la calibración; ya es libre e independiente».
 - RF-49: CUANDO elija el espacio del ciclo (RF-37), EL SISTEMA descartará los espacios que anotó la aceptación de la versión (100:RF-24) y los que nombran sus variables.
 - RF-50: CUANDO el ciclo suelte el carril (RF-48), EL SISTEMA lo dirá en el Registro con su motivo, terminará el trabajo sin darlo por fallido ni por usados sus datos (RF-46) y dejará que la vigilancia lo pida otra vez.
 - RF-51: CUANDO una etapa del ciclo termine bloqueada, EL SISTEMA dirá en el ciclo su motivo tal como lo dio la

@@ -1349,6 +1349,28 @@ def test_050_rf54_no_espera_al_ciclo_de_aprendizaje(herramienta, monkeypatch):
     assert esperados == ['b']
 
 
+def test_050_rf54_la_calibracion_no_empieza_esperando_al_ciclo_de_aprendizaje(herramienta):
+    """050:RF-54 — TM103 (Chincha, 2026-12-04): antes de empezar, ``correr`` esperaba a todo lo del espacio y se quedó
+    parada detrás del ciclo que la web lanza sola, hasta cancelarlo a mano. El ciclo es independiente: ni por su carril
+    ni, si una web no lo trae, por su tipo."""
+    web = WebFalsa(informes=[VALIDO])
+    original = web.get
+
+    def get(ruta, **kw):
+        estado = original(ruta, **kw)
+        if ruta == '':
+            estado['jobs'] += [{'id': 'ciclo', 'title': 'Ciclo conjunto de aprendizaje', 'status': 'running',
+                                'lane': 'aprendizaje', 'kind': 'aprendizaje:automatico'},
+                               {'id': 'ciclo_sin_carril', 'title': 'Ciclo', 'status': 'queued',
+                                'kind': 'aprendizaje:automatico'}]
+        return estado
+
+    web.get = get
+    assert _correr(herramienta, web) == 0
+    assert web.esperados[0] == 'v'
+    assert 'ciclo' not in web.esperados and 'ciclo_sin_carril' not in web.esperados
+
+
 def test_083_rf38_el_resumen_dice_el_veredicto_del_oraculo(herramienta, capsys):
     """083:RF-38 — Nasca, 2026-12-04: la recalibración con NA205 en sus zonas terminó bien, pero el veredicto del oráculo
     quedaba solo en el informe: ni el resumen ni la web lo decían, y la 083 T26 no se podía comprobar. Se dice una vez por
