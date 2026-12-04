@@ -599,6 +599,29 @@ def test_018_rf9_rf10_espacio_nuevo_usa_la_ejecucion_con_la_que_se_acepto(tmp_pa
     assert list(ws.demanda) == ['medidores']
 
 
+def test_018_rf23_la_misma_fuente_cargada_otra_vez_no_se_descarta_al_adoptar(tmp_path):
+    """018:RF-23 — Chincha (2026-12-04): tras reiniciar la web, cargar la fuente creaba otra ejecución con la misma
+    huella; adoptar la del vínculo la descartaba y el plan se hacía sin la red. Con la misma huella se queda, como la
+    ejecución del vínculo; con otra, se descarta como antes."""
+    from convertersmartgrid.adaptadores.powerfactory_binding import record_project_binding
+    from convertersmartgrid.presentacion.web import services
+
+    raiz = tmp_path / 'web'
+    registro = raiz / 'vinculos_pf.json'
+    origen = _espacio_origen_en_disco(raiz).active_run()
+    record_project_binding(_espacio(tmp_path, 'fuera', registro), _binding(
+        source_run_id=origen.run_id, source_fingerprint=origen.fingerprint,
+        dgs_sha256={'IN191': sha256_file(origen.root / 'salida' / 'IN191.dgs')}))
+    red = object()
+    for huella, queda in ((origen.fingerprint, True), ('otra', False)):
+        ws = _espacio_sin_fuente(raiz, registro)
+        ws.dataset, ws.loaded_run_id, ws.loaded_source_fingerprint = red, 'carga-de-las-13-22', huella
+        services.adoptar_fuente_del_vinculo(ws, 'Oct/IN191')
+        assert (ws.dataset is red) is queda, huella
+        assert ws.active_run_id == origen.run_id
+        assert ws.loaded_run_id == (origen.run_id if queda else None)
+
+
 def test_018_rf10_ejecucion_con_otra_huella_no_se_usa(tmp_path):
     """018:RF-10 — una carpeta con el mismo identificador pero otra huella no es la fuente
     aceptada: no se ofrece, y pedirla no cambia nada."""

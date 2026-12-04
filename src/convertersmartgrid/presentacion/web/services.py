@@ -2298,8 +2298,15 @@ def adoptar_fuente_del_vinculo(ws: Workspace, project: str) -> dict[str, Any]:
             }
     with ws.lock:
         if ws.loaded_run_id and ws.loaded_run_id != run_id:
-            # La red en memoria es de otra ejecución: dejarla haría creer que está cargada.
-            ws.invalidate()
+            if ws.dataset is not None and ws.loaded_source_fingerprint and (
+                    ws.loaded_source_fingerprint == binding.get('source_fingerprint')):
+                # 018:RF-23: la misma fuente cargada otra vez (otra ejecución, la misma huella) es la red del vínculo: se
+                # queda. Chincha, 2026-12-04: tras reiniciar la web, cargar creaba la ejecución 13:22, adoptar la de 10:25
+                # la descartaba y el plan tomaba los kVA de todo el sistema: PE104 «cabía» con 179 742 kVA.
+                ws.loaded_run_id = run_id
+            else:
+                # La red en memoria es de otra ejecución: dejarla haría creer que está cargada.
+                ws.invalidate()
         ws.active_run_id = run_id
         if calibracion and project not in ws.calibraciones:
             ws.calibraciones[project] = calibracion

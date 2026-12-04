@@ -55,3 +55,6 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: `pytest -q tests/test_carpeta_por_empresa.py -k rf22` en verde con su rojo por aserción en la base.
       Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/018_rf22_rojo.log; verde las 19 de la carpeta
       por empresa. La web lo usa al reiniciarse.
+- [x] T16. Adoptar la ejecución del vínculo conserva la red cargada con la misma huella de fuente. (RF-23)
+      Hecho cuando: `pytest -q tests/test_powerfactory_binding.py -k rf23` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-04: rojo por aserción en la base (1 fallida); verde las 43 de `tests/test_powerfactory_binding.py`.

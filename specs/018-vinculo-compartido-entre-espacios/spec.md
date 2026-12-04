@@ -1,6 +1,6 @@
 # Spec 018 - Vínculo de proyectos de DIgSILENT compartido entre espacios de trabajo
 
-Estado: cumplida (2026-12-01: RF-22, T15) · antes cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
+Estado: cumplida (2026-12-04: RF-23, T16; 2026-12-01: RF-22, T15) · antes cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
 2026-10-15 - Origen: PROJECT_BINDING_MISSING sobre CA191 en un espacio de trabajo que no
 aceptó el proyecto (2026-10-15)
 
@@ -160,3 +160,8 @@ de proyectos, que era de la carpeta anterior, y falló con PROJECT_BINDING_FOLDE
 - RF-22: CUANDO cambie la empresa del espacio (la que decide su carpeta de DIgSILENT), EL SISTEMA descartará la lectura de
   proyectos de la carpeta anterior, para que la siguiente comprobación de un vínculo no la tome por la carpeta actual; la
   próxima lectura será de la carpeta nueva.
+- RF-23: (Chincha, 2026-12-04) CUANDO se adopte la ejecución del vínculo de un proyecto y la red cargada en memoria sea
+  de otra ejecución con la misma huella de fuente, EL SISTEMA conservará esa red como la de la ejecución del vínculo; solo
+  con otra huella la descartará. (Tras reiniciar la web, cargar la fuente creaba otra ejecución, adoptar la del vínculo
+  la descartaba y la calibración se planeaba sin la red: los kVA salían del DGS de todo el sistema, 179 742 kVA, y PE104
+  y PN106, que miden más de lo que su red puede dar, se calibraban.)
