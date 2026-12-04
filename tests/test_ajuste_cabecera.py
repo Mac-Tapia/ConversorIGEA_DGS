@@ -970,6 +970,24 @@ def test_015_rf74_una_hermana_con_energia_en_la_fuente_es_otro_cliente():
     assert r.origen['SE1-2'] == 'cliente' and r.origen['SE1-3'] == 'escala'
 
 
+def test_095_rf9_el_grupo_se_reparte_por_sus_transformadores_de_digsilent():
+    """095:RF-9 — la fija de un cliente con hermanas se reparte por los kVA que tienen hoy en DIgSILENT, no por los de la
+    fuente: la principal agrandada (083:RF-31) lleva su parte y las hermanas pequeñas, la suya. Las escaladas siguen
+    con los de la fuente (095:RF-4). Sin los kVA de DIgSILENT de todo el grupo, los de la fuente."""
+    objetivo = ac.Objetivo(1000.0, 200.0, 'M1', 'A1')
+    fijas = fijas_de([_cliente('900001', 'SE1', 490.0, 1.0, 0.25)], objetivo)
+    cargas = {s: (0.0, 0.0) for s in ('SE1', 'SE1-2', 'SE1-3', 'SE9')}
+    fuente = {'SE1': 50.0, 'SE1-2': 50.0, 'SE1-3': 50.0, 'SE9': 500.0}
+    pf = {'SE1': 1260.0, 'SE1-2': 50.0, 'SE1-3': 50.0, 'SE9': 2000.0}
+    r = reparto_inicial(objetivo, fijas, cargas, fuente, fp=0.98, kva_grupos=pf)
+    d = r.demandas
+    assert d['SE1-2'].kw == pytest.approx(490.0 * 50 / 1360) and d['SE1'].kw == pytest.approx(490.0 * 1260 / 1360)
+    assert sum(d[s].kw for s in ('SE1', 'SE1-2', 'SE1-3')) == pytest.approx(490.0)
+    assert r.base['SE9'][0] == pytest.approx(500.0 * 0.98), 'las escaladas, por la fuente (095:RF-4)'
+    sin = reparto_inicial(objetivo, fijas, cargas, fuente, fp=0.98, kva_grupos={'SE1': 1260.0})
+    assert sin.demandas['SE1-2'].kw == pytest.approx(490.0 / 3)
+
+
 def test_015_rf75_kva_del_grupo_de_la_fuente():
     """015:RF-75 — los kVA de la SED y de sus hermanas «<sed>-n» en la fuente."""
     grupo = _funcion('kva_de_grupo')

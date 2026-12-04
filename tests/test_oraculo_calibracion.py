@@ -325,6 +325,15 @@ def test_oraculo_para_las_muestras_con_los_factores_cuadrados_y_su_entrada(tmp_p
     ruta = guion.guardar_entrada_del_oraculo(_grafo(), nodos, ramas, {}, {'F': _reparto()}, {'F': Objetivo(1200.0, 200.0, 'M')})
     datos = json.loads(ruta.read_text(encoding='utf-8'))
     assert set(datos) == {'grafo', 'nodos', 'ramas', 'trafos', 'repartos', 'objetivos'} and datos['repartos']['F']['a'] == 1.0
+    # 083:RF-24: la copia se reproduce: con su ``origen`` el reparto releído da las mismas demandas (Chincha, 2026-12-04:
+    # sin él no daba ninguna carga y «convergía» vacía).
+    from convertersmartgrid.dominio.ajuste_cabecera import Reparto
+
+    r = datos['repartos']['F']
+    releido = Reparto(fijas={s: tuple(v) for s, v in r['fijas'].items()}, base={s: tuple(v) for s, v in r['base'].items()},
+                      origen=r['origen'], kva=r['kva'], a=r['a'], b=r['b'], solo_kw=r['solo_kw'])
+    assert releido.demandas and {s: d.kw for s, d in releido.demandas.items()} == pytest.approx(
+        {s: d.kw for s, d in _reparto().demandas.items()})
 
 
 def test_las_muestras_en_digsilent_paran_al_tope_de_tiempo():

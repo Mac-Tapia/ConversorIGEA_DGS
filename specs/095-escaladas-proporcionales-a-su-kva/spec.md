@@ -37,6 +37,11 @@ y la parte de 041:RF-3 que saca la pendiente de las fijas o del perfil (spec cum
 - RF-8: CUANDO escribe el reparto en DIgSILENT, EL SISTEMA dará a cada escalada el factor de escala que le deja el piso,
   con su P y Q base sin cambiar, y la validación nativa comparará la proporcionalidad de las escaladas descontando esa
   relación.
+- RF-9: (Chincha, 2026-12-04; el usuario: «el oráculo lo debió corregir») CUANDO reparte la fija de un cliente entre su
+  SED y sus hermanas «<sed>-n» (015:RF-74), EL SISTEMA usará los kVA de los transformadores que tienen en DIgSILENT, y
+  los de la fuente solo si alguno del grupo no lo trae: RF-4 vale para las escaladas, no para la potencia medida de un
+  cliente, que pasa por los transformadores que hay. (SE20701: 490 kW, 50 + 50 + 50 kVA en la fuente y la principal
+  puesta en 1 260 kVA por 083:RF-31; cada hermana de 50 kVA llevaba 163 kW y el oráculo no convergía en CA101.)
 
 ## Fuera de alcance
 

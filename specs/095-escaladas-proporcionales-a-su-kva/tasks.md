@@ -20,3 +20,10 @@ Lee: `specs/095-escaladas-proporcionales-a-su-kva/spec.md` y `plan.md`.
       tests/test_reparto_probabilistico.py tests/test_fijas_imposibles.py` en verde, con el rojo por aserción de
       `tests/test_piso_escaladas.py` antes del cambio.
       Hecho el 2026-12-03: rojo 5 fallidas por aserción, verde 5 de 5 (evidencia en el commit que lo integra).
+- [x] T5 GRUPO-POR-SUS-TRANSFORMADORES (04-12). La fija de un grupo se reparte por los kVA de DIgSILENT, en la
+      calibración con y sin central; la entrada guardada del oráculo lleva su origen y sus kVA (083:RF-24). (RF-9)
+      Hecho cuando: `tests/test_ajuste_cabecera.py` (095:RF-9) y `tests/test_oraculo_calibracion.py` en verde, con su
+      rojo antes del cambio, y la entrada del oráculo de Chincha converge con los grupos repartidos así.
+      Hecho el 2026-12-04: rojo 1 fallida por TypeError y 1 por aserción; verde 288 de 288 en las seis pruebas de la
+      calibración; la entrada del oráculo de Chincha del 04-12, sin DIgSILENT: no convergía y converge con los grupos
+      por sus transformadores (CA101 solo, v mínima 0,87).

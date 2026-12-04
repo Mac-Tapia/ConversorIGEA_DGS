@@ -404,8 +404,12 @@ def reparto_inicial(objetivo: Objetivo, fijas: Mapping[str, Fija],
                     cargas: Mapping[str, tuple[float, float]],
                     kva: Mapping[str, Any] | None = None,
                     fp: float | None = None,
-                    kwh: Mapping[str, Any] | None = None) -> Reparto:
+                    kwh: Mapping[str, Any] | None = None,
+                    kva_grupos: Mapping[str, Any] | None = None) -> Reparto:
     """El reparto que da el objetivo sin pérdidas, con el factor de escala de DIgSILENT.
+
+    ``kva_grupos``: los kVA de los transformadores que hay en DIgSILENT, con que la fija de un cliente se reparte entre su
+    SED y sus hermanas (095:RF-9); sin ellos, los de ``kva``.
 
     ``cargas`` tiene una entrada por cada carga de SED del alimentador en DIgSILENT, con el
     nombre que tiene allí y su P y Q (kW, kVAR): es la lista de SED. Las fijas (clientes
@@ -438,9 +442,14 @@ def reparto_inicial(objetivo: Objetivo, fijas: Mapping[str, Fija],
     for sed, suyas in grupos.items():
         p, q = fijas_pf[sed]
         miembros = [sed, *suyas]
-        total = sum(kvas[m] or 0.0 for m in miembros)
+        # 095:RF-9: la potencia del cliente pasa por los transformadores que tiene hoy en DIgSILENT. Chincha, 2026-12-04:
+        # SE20701 con 490 kW y 50 + 50 + 50 kVA en la fuente; 083:RF-31 le puso 1 260 kVA y el reparto por la fuente
+        # daba 163 kW a cada hermana de 50 kVA: el oráculo no convergía en CA101 y DIgSILENT las veía al 500 %.
+        fisicos = {m: _kva_valido((kva_grupos or {}).get(m)) for m in miembros}
+        pesos = fisicos if all(fisicos.values()) else kvas
+        total = sum(pesos[m] or 0.0 for m in miembros)
         for m in miembros:
-            parte = (kvas[m] or 0.0) / total if total > 0 else (1.0 if m == sed else 0.0)
+            parte = (pesos[m] or 0.0) / total if total > 0 else (1.0 if m == sed else 0.0)
             fijas_pf[m] = (p * parte, q * parte)
         avisos.append(f"{sed}: su grupo ({', '.join(suyas)}) es de su cliente: la fija se reparte por kVA y no se "
                       'escala.')

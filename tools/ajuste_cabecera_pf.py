@@ -2745,7 +2745,7 @@ def _preparar_central(app, plan: dict, informe: dict, *, elm, feeder: str, carga
              if not any(k in fijas_z[z] for z in zonas)]
     try:
         repartos = {z: reparto_inicial(o, fijas_z[z], {s: potencia(c) for s, c in zonas[z].items()},
-                                       kva_reparto, fp=fp_cargas)
+                                       kva_reparto, fp=fp_cargas, kva_grupos=kva)          # 095:RF-9
                     for z, o in (('arriba', objetivo.arriba), ('abajo', objetivo.abajo))}
     except AjusteError as exc:
         return {**informe, 'error': f'{feeder} con central: {exc}'}, 2
@@ -3332,7 +3332,8 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
         reparto = reparto_inicial(objetivo, fijas_libro,                        # 095:RF-4: kVA de la fuente
                                   {s: potencia(o) for s, o in cargas.items()},
                                   kva_para_reparto(kva, kva_origen, plan.get('kva_entrada') or {}),
-                                  fp=fp_cargas, kwh=plan.get('kwh_entrada'))    # 015:RF-74
+                                  fp=fp_cargas, kwh=plan.get('kwh_entrada'),    # 015:RF-74
+                                  kva_grupos=kva)                               # 095:RF-9: los de DIgSILENT
     except AjusteError as exc:
         return {**informe, 'error': str(exc), 'ambiguas': ambiguas}, 2
     if (reparto.causa or {}).get('estado') == 'NO_CALIBRABLE':
@@ -4643,8 +4644,10 @@ def guardar_entrada_del_oraculo(grafo, nodos, ramas, trafos, repartos, objetivos
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_text(json.dumps({
             'grafo': grafo, 'nodos': nodos, 'ramas': ramas, 'trafos': trafos,
-            'repartos': {f: {'a': r.a, 'b': r.b, 'base': r.base, 'fijas': r.fijas, 'solo_kw': r.solo_kw}
-                         for f, r in repartos.items()},
+            # 083:RF-24: con ``origen`` y ``kva``: sin ellos ``Reparto.demandas`` no da ninguna carga y la copia
+            # «convergía» vacía (Chincha, 2026-12-04).
+            'repartos': {f: {'a': r.a, 'b': r.b, 'base': r.base, 'fijas': r.fijas, 'solo_kw': r.solo_kw,
+                             'origen': r.origen, 'kva': r.kva} for f, r in repartos.items()},
             'objetivos': {f: {'kw': o.kw, 'kvar': o.kvar} for f, o in objetivos.items()}}, default=str), encoding='utf-8')
         if not ruta.is_file() or ruta.stat().st_size == 0:
             print(f'  oráculo: su entrada no quedó en {ruta}.', flush=True)
