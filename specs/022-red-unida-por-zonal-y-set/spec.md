@@ -499,6 +499,12 @@ Informe
   ninguna carga en la red del proyecto (ni SED ni cliente), ENTONCES EL SISTEMA lo dejará en servicio con solo su línea,
   no lo contará como válido ni como fallido, dirá lo que mide su cabecera para revisar la fuente, y no lo volverá a pedir
   como pendiente (RF-111).
+- RF-115: (Chincha, 2026-12-04: el vínculo nombraba un proyecto que ya no estaba en DIgSILENT; la cola pasó a otro
+  Chincha con `--proyecto` y este tomó por diferencias la red de la fuente, con una SET nueva y SED movidas, cuando
+  solo se pedía recalibrar; su «Caso base» dejó de converger) SI el espacio tiene vinculado un proyecto para el
+  sistema y la orden pide otro proyecto de ese mismo sistema, ENTONCES EL SISTEMA parará antes de actualizar la red,
+  verificar o recalibrar, y dirá cuál está vinculado y que se vincule el que corresponde o se importe uno nuevo. Sin
+  proyecto vinculado, el proyecto pedido se calibra como siempre (101:RF-17).
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

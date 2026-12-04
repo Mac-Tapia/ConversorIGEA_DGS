@@ -889,6 +889,23 @@ def test_101_rf17_rf16_039_rf30_proyecto_existente_del_archivo_y_correccion(herr
     assert '/convert/sistema' not in [r for _m, r in web2.llamadas]
 
 
+def test_022_rf115_otro_proyecto_del_mismo_sistema_no_se_toca(herramienta, capsys):
+    """022:RF-115 — Chincha (2026-12-04): con el vínculo en un proyecto y ``--proyecto`` en otro del mismo sistema, se
+    para antes de actualizar la red, verificar o recalibrar; nada llega a DIgSILENT."""
+    web = WebFalsa(proyecto='P_VINCULADO', informes=[VALIDO])
+    rc = herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-01', reconvertir=False,
+                            transformadores=False, tension_pu=None, bancos=True, libros=LIBROS,
+                            proyecto_existente='P_OTRO')
+    assert rc == 2
+    assert not [r for m, r in web.llamadas if m == 'POST' and r != '/load'], web.llamadas
+    assert 'P_VINCULADO' in capsys.readouterr().out
+    # El mismo que el vínculo sigue como siempre.
+    igual = WebFalsa(proyecto='P_OTRO', informes=[VALIDO])
+    herramienta.correr(igual, 'Pisco', demanda_dir=Path('libros'), periodo='2026-01', reconvertir=False,
+                       transformadores=False, tension_pu=None, bancos=True, libros=LIBROS, proyecto_existente='P_OTRO')
+    assert [r for m, r in igual.llamadas if m == 'POST' and r != '/load'], 'el vinculado pasa la comprobación'
+
+
 
 def test_018_rf18_sistema_de_un_proyecto_convertido_en_otro_espacio(monkeypatch):
     """018:RF-18, 101:RF-17 — LL202 (27-11), convertido en otro espacio, daba «no se encontraron los alimentadores del

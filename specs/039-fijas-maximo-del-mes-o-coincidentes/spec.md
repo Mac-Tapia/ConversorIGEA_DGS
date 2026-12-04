@@ -260,6 +260,15 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   flujo común de varios alimentadores deje de converger y uno solo haya subido su factor más de 1,2 veces desde el
   último flujo bueno, EL SISTEMA apartará ese alimentador con su último reparto bueno y su causa, antes de las mitades y
   de los remedios que cambian la red de todos, y seguirá con los demás.
+- RF-52: (cambia RF-35 y RF-42; Ica, 2026-12-04: SM119 es casi solo su cliente, el 99,9 % de la energía de su
+  cabecera, y en el registro de su máxima la cabecera medía 704 kW y el cliente 78 kW; con la fija a escala 1 no podía
+  cuadrar nunca) CUANDO un cliente sea su alimentador (RF-35, RF-42) y su registro del instante de la máxima no llegue a
+  la mitad de lo que su parte de la energía dice que lleva, EL SISTEMA pondrá su fija en esa parte de la medida de
+  cabecera, con su mismo factor de potencia, y lo dirá con su registro; si su registro la explica, su medida manda.
+- RF-53: (amplía 086:RF-124; Ica, 2026-12-04: IC103, con +0,4 % en kW y su Q en tolerancia, y los otros 28 de la
+  recalibración quedaron sin calibrar por SM119) CUANDO el cuadre conjunto pare porque solo quedan alimentadores que no
+  pueden cuadrar, EL SISTEMA dará por cuadrada la Q de cada uno de los demás que la cumpla en ese mismo flujo, como al
+  cuadrar todos, para que valgan por sí mismos (RF-47) y no se repitan (028:RF-47).
 ## Relación con otras specs
 
 - Con «coincidente», RF-4 cambia 035:RF-19 y 004:RF-67: un libro de otro mes, o una hoja sin el

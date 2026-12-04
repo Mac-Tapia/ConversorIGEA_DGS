@@ -884,6 +884,61 @@ CAUSA_EQUIVALENCIA_DUDOSA = 'EQUIVALENCIA_DUDOSA'
 #: fracción de los registros o más: no son registros sueltos (maniobras, 039:RF-34) sino la misma medida.
 FRACCION_REGISTROS_EQUIVALENCIA = 0.05
 CAUSA_HIPOTESIS = 'HIPOTESIS'
+#: 039:RF-52: la fija de un cliente dedicado que no llega a esta parte de lo que su energía dice que lleva en el instante
+#: no es su consumo de ese registro: es un registro que falta o está corrido.
+PARTE_MINIMA_DEDICADO = 0.5
+
+
+def fija_dedicada_desde_cabecera(fijas: Mapping[str, Fija], diagnosticos: Iterable[Mapping[str, Any] | None],
+                                 objetivo: Objetivo) -> tuple[dict[str, Fija], list[str]]:
+    """039:RF-52: el cliente que es su alimentador lleva, en el instante de la máxima, lo que mide su cabecera.
+
+    Ica, 2026-12-04: SM119 es casi solo su cliente (99,9 % de la energía de su cabecera) y en el registro de la máxima
+    (10-06 09:00) la cabecera medía 704 kW y el cliente 78 kW. Con la fija a escala 1 (RF-35, RF-42) no podía cuadrar
+    nunca, y el bloque de los 30 de Ica quedó «sin cuadrar todos». El medidor de cabecera es el del cliente: su fija pasa
+    a la parte de la cabecera que dice su energía, con su mismo factor de potencia, y se dice. Si su registro ya la
+    explica, no se toca.
+    """
+    salen = dict(fijas)
+    avisos: list[str] = []
+    for diag in diagnosticos:
+        if not diag or diag.get('causa') not in (CAUSA_DEDICADO, CAUSA_EQUIVALENCIA_DUDOSA):
+            continue
+        fraccion = diag.get('fraccion_energia')
+        codigo = clave_codigo(diag.get('cliente'))
+        if not isinstance(fraccion, (int, float)) or not codigo or objetivo.kw <= 0:
+            continue
+        for clave, fija in salen.items():
+            propias = [d for d in fija.derivaciones if clave_codigo(d.get('cliente')) == codigo]
+            if not propias:
+                continue
+            p = sum(float(d.get('p_kw') or 0.0) for d in propias)
+            esperado = min(float(fraccion), 1.0) * objetivo.kw
+            if p >= PARTE_MINIMA_DEDICADO * esperado:
+                break
+            factor = esperado / p if p > 0 else None
+            nuevas = []
+            for d in fija.derivaciones:
+                if d not in propias:
+                    nuevas.append(d)
+                    continue
+                q = float(d.get('q_kvar') or 0.0)
+                p_d = float(d.get('p_kw') or 0.0)
+                p_n = p_d * factor if factor else esperado / len(propias)
+                q_n = q * factor if factor else p_n * objetivo.tan_phi
+                nuevas.append({**d, 'p_kw': p_n, 'q_kvar': q_n, 'metodo': 'cabecera_dedicada',
+                               'p_registro_kw': p_d})
+            texto = (f"{diag.get('cliente')}: es su alimentador ({fraccion:.1%} de la energía de su cabecera) y en el "
+                     f'registro de la máxima mide {p:,.1f} kW frente a {objetivo.kw:,.1f} kW de su cabecera: su fija toma '
+                     f'{esperado:,.1f} kW de la cabecera, que es su medidor.')   # 039:RF-52
+            salen[clave] = replace(fija, kw=fija.kw - p + esperado,
+                                   kvar=sum(float(d.get('q_kvar') or 0.0) for d in nuevas),
+                                   derivaciones=nuevas, avisos=[*fija.avisos, texto])
+            avisos.append(texto)
+            break
+    return salen, avisos
+
+
 #: 039:RF-24 (b): el filtro de Hampel (Hampel, 1974; Pearson, 2002): mediana de ``HAMPEL_VENTANA`` registros a cada lado
 #: y atípico si se aparta más de ``HAMPEL_UMBRAL`` veces 1,4826 × la desviación absoluta mediana. Es la versión local del
 #: residuo normalizado mayor de la estimación de estado: un registro aislado, no una tendencia.
@@ -1947,6 +2002,11 @@ def cuadrar_conjunto(
             if res.imposibles and not pendientes:
                 # 086:RF-124: las demás ya cumplen y las imposibles no cambian con más flujos.
                 res.motivo = 'sin cuadrar todos: ' + '; '.join(c['texto'] for c in res.imposibles.values())
+                # 039:RF-53 (Ica, 2026-12-04): su Q también cumple, y se dice como al cuadrar todos. Sin la marca,
+                # IC103 (+0,4 % en kW) y los demás de la recalibración quedaron sin calibrar por SM119.
+                for k in con_q:
+                    if k not in res.imposibles and q_listas[k]:
+                        res.q_estado.setdefault(k, Q_CUADRADA)
                 break
             actual = meta = nuevo
             continue

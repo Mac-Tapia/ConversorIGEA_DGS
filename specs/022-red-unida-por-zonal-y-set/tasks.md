@@ -234,3 +234,5 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       con B-PU2T1 repartida por kVA, con su cabecera cerrada otra vez, y los dos pasan a «Con proyecto».
 - [x] T34. El alimentador sin ninguna carga en la red queda en servicio con su línea y no es un fallo. (RF-114)
       Hecho cuando: `pytest -q tests/test_sistema_web.py tests/test_comprobacion_flujo.py -k rf114` en verde.
+- [x] T35. Otro proyecto del mismo sistema que el vinculado no se actualiza ni se recalibra. (RF-115)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf115` en verde.

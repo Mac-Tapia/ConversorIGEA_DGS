@@ -5370,8 +5370,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
 
     import zlib
 
-    from ...dominio.ajuste_cabecera import (N_PROBABILISTICO, AjusteError, Objetivo, fijas_de, objetivo_de,
-                                   probabilistico_del_perfil)
+    from ...dominio.ajuste_cabecera import (N_PROBABILISTICO, AjusteError, Objetivo, fija_dedicada_desde_cabecera,
+                                            fijas_de, objetivo_de, probabilistico_del_perfil)
     from ...aplicacion.demanda_medida import (clave_codigo, consigna_de_la_fuente, origen_de_la_tension, periodo_de_fecha,
                                   tension_medida_de_la_fuente)
     from ...dominio.perfil_empresa import (PerfilError, bancos_kvar_por_tension, datos_perfil, factor_potencia_cargas,
@@ -5630,6 +5630,12 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
         # 039:RF-42 (usuario, 2026-12-04): la equivalencia dudosa ya no aparta al alimentador; con su medidor se calibra
         # como dedicado a su cliente (``mantener_fija``) y su diagnóstico va en los avisos de arriba.
         fixed = fijas_de(clientes, objetivo, fp_min_fijas)
+        # 039:RF-52: el cliente que es su alimentador y cuyo registro de la máxima no explica su cabecera (SM119, Ica).
+        fixed, avisos_dedicado = fija_dedicada_desde_cabecera(
+            fixed, [ev.get('diagnostico') for ev in evidencia_fijas.values()], objetivo)
+        for aviso in avisos_dedicado:
+            if pre + aviso not in avisos:
+                avisos.append(pre + aviso)
         # 039:RF-18, RF-19: los clientes a su máxima, con lo que se escribe en su SED como fija; las
         # escaladas llenan lo que falta hasta la cabecera, como con cualquier fija.
         nombres = {str(c.get('codigo') or ''): c.get('nombre') for c in clientes}

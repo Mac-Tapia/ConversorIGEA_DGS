@@ -517,6 +517,15 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     if proyecto_existente and reconvertir:
         print('ERROR: --proyecto calibra un proyecto existente: no admite --reconvertir.')
         return 2
+    # 022:RF-115 (Chincha, 2026-12-04): el vínculo nombraba un proyecto que ya no estaba en DIgSILENT, la cola pasó a
+    # otro Chincha con --proyecto y este tomó por diferencias la red de la fuente (SET nueva, SED movidas, sin vuelta
+    # atrás) cuando solo se pedía recalibrar. Sin vínculo (LL202, 101:RF-17) se sigue como siempre.
+    vinculado = (web.get('').get('pf_projects') or {}).get(grupo)
+    if proyecto_existente and vinculado and vinculado != proyecto_existente:
+        print(f'ERROR: {grupo} está vinculado a {vinculado} en este espacio y {proyecto_existente} es otro proyecto del '
+              'mismo sistema: no se actualiza ni se recalibra. Vincule el que corresponde o importe uno nuevo con '
+              '--reconvertir.', flush=True)
+        return 2
     existia = proyecto is not None and not reconvertir
     if proyecto is None or reconvertir:
         if 'medidores' in libros:
