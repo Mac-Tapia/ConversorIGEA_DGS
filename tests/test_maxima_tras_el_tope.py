@@ -94,3 +94,48 @@ def test_022_rf116_sistema_web_repite_la_busqueda_con_el_tope(herramienta):
     assert len(web.busquedas) == 2, 'una búsqueda más, con el tope'
     assert web.busquedas[0]['topes'] == {} and web.busquedas[1]['topes'] == {'L-PI192': 3561.0}
     assert web.planes == 2
+
+
+def test_022_rf117_el_plan_sin_ajustes_dice_los_que_no_caben():
+    """022:RF-117 — sin ningún alimentador que calibrar, el plan devuelve los que no caben en su red, sin token; sin
+    ninguno, el error de siempre."""
+    from convertersmartgrid.presentacion.web import services
+
+    fila = {'alimentador': 'PI192', 'medidor': 'L-PI192', 'medido_kw': 5912.0, 'capacidad_kw': 3561.0, 'donantes': []}
+    plan = services.plan_sin_ajustes([fila], ['aviso'])
+    assert plan['token'] is None and plan['red_insuficiente'] == [fila] and plan['avisos'] == ['aviso']
+    with pytest.raises(services.UserError, match='Ningún alimentador se puede calibrar'):
+        services.plan_sin_ajustes([], ['aviso'])
+
+
+def test_022_rf117_sistema_web_repite_con_el_tope_cuando_no_queda_ninguno(herramienta):
+    """022:RF-117 — Chincha, 2026-12-04: al recalibrar solo PE104 y PN106 ninguno cabía y el plan no traía token; la
+    búsqueda se repite con el tope igual, y si el segundo plan tampoco trae ninguno, se para con su causa."""
+    from test_sistema_web import LIBROS, VALIDO, WebFalsa
+
+    class Web(WebFalsa):
+        def __init__(self):
+            super().__init__(proyecto='P_PISCO', informes=[VALIDO])
+            self.busquedas, self.planes = [], 0
+
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/cabecera/buscar':
+                self.busquedas.append(kw['json'])
+            if ruta == '/demanda/ajuste/plan':
+                self.llamadas.append(('POST', ruta))
+                self.planes += 1
+                return {'token': None, 'avisos': [], 'feeders': [], 'ajustes': [], 'red_insuficiente': [
+                    {'alimentador': 'PI192', 'medidor': 'L-PI192', 'medido_kw': 5912.0, 'capacidad_kw': 3561.0,
+                     'donantes': []}]}
+            return super().post(ruta, **kw)
+
+    web = Web()
+    original = herramienta.actualizar_red_del_proyecto
+    herramienta.actualizar_red_del_proyecto = lambda *_a, **_k: {'tocados': []}
+    try:
+        rc = herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026', reconvertir=False,
+                                transformadores=False, tension_pu=None, bancos=True, libros=LIBROS, maxima='propia')
+    finally:
+        herramienta.actualizar_red_del_proyecto = original
+    assert [b['topes'] for b in web.busquedas] == [{}, {'L-PI192': 3561.0}]
+    assert web.planes == 2 and rc == 2

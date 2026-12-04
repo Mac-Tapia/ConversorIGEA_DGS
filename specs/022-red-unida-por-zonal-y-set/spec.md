@@ -512,6 +512,11 @@ Informe
   ningún vecino de su SET lleva su red (RF-96), ENTONCES EL SISTEMA buscará otra vez, una sola vez, su máxima propia
   tras su último registro por encima de lo que su red da a su placa, si tras él queda al menos un mes medido; lo dirá
   con esa fecha, y si no queda un mes, el alimentador sigue sin calibrar con su aviso.
+- RF-117: (Chincha, 2026-12-04: al recalibrar solo PE104 y PN106, ninguno cabía y el plan cortaba con «Ningún alimentador
+  se puede calibrar» sin decir cuáles no cabían, y RF-116 no se repetía) CUANDO ningún alimentador pedido se puede
+  calibrar y alguno no cabe en su red, EL SISTEMA devolverá el plan sin token con los que no caben, para su
+  reconstrucción (RF-96) o su máxima con la red de hoy (RF-116); si tras eso tampoco queda ninguno, parará diciendo
+  cuánto mide cada uno y cuánto da su red.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

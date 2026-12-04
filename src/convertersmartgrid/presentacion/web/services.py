@@ -5102,6 +5102,18 @@ def donantes_de_la_red(insuficientes: list[dict[str, Any]], fracciones: Mapping[
     return out
 
 
+def plan_sin_ajustes(red_insuficiente: list[dict[str, Any]], avisos: list[str]) -> dict[str, Any]:
+    """El plan sin ningún alimentador que calibrar (022:RF-117): con los que no caben en su red, la lista sin token, para
+    que quien lo pidió los reconstruya (RF-96) o busque su máxima con la red de hoy (RF-116); sin ellos, el error.
+
+    Chincha (2026-12-04): al recalibrar solo PE104 y PN106, los dos no cabían y el plan cortaba con «Ningún alimentador
+    se puede calibrar» antes de decir cuáles no cabían: RF-116 no se repetía nunca cuando no quedaba otro que calibrar.
+    """
+    if red_insuficiente:
+        return {'token': None, 'red_insuficiente': red_insuficiente, 'feeders': [], 'ajustes': [], 'avisos': avisos}
+    raise UserError('Ningún alimentador se puede calibrar. ' + ' '.join(avisos))
+
+
 def capacidad_de_calibrar(alimentador: str, medido_kw: float, kva_entrada: dict[str, float], fijas: dict,
                           fp: float | None, reconstruido: bool = False) -> tuple[bool, str]:
     """Si un alimentador se calibra frente a lo que su red puede dar (022:RF-55, RF-95), y lo que se dice.
@@ -5812,9 +5824,6 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
     if not ajustes and not paths and al_dia:
         # 028:RF-47: todo al día: no hay nada que calibrar, y no es un error.
         return {'token': None, 'al_dia': al_dia, 'feeders': [], 'ajustes': [], 'avisos': avisos}
-    if not ajustes and not paths:
-        raise UserError('Ningún alimentador se puede calibrar. ' + ' '.join(avisos))
-    feeders = [a['feeder'] for a in ajustes] or list(fuera_de_servicio)
     if red_insuficiente:
         # 022:RF-96: solo con un donante de su misma SET (ver ``donantes_de_la_red``); sin él, es su medidor.
         try:
@@ -5837,6 +5846,9 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             avisos.append('Su medida no cabe en su red y ningún vecino de su SET tiene clientes que midan más que su '
                           'cabecera: ' + ', '.join(x['alimentador'] for x in sin)
                           + '; no se reconstruye: revise su medidor.')
+    if not ajustes and not paths:
+        return plan_sin_ajustes(red_insuficiente, avisos)                                # 022:RF-117
+    feeders = [a['feeder'] for a in ajustes] or list(fuera_de_servicio)
     # 022:RF-52, RF-53: en un proyecto por sistema eléctrico, lo que pasa con cada alimentador se dice.
     if sistema is not None:
         calibrados = {a['feeder'].upper() for a in ajustes}

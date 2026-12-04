@@ -239,5 +239,9 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
 - [x] T36. La máxima propia del que no cabe en su red, tras su último registro por encima de su placa. (RF-116)
       Hecho cuando: `pytest -q tests/test_maxima_tras_el_tope.py` en verde; con la medición real de Chincha, PE104
       queda en 2 391 kW (1 de septiembre) y PN106 en 2 002 kW (6 de octubre). Hecho el 2026-12-04.
-- [ ] T37. [DIgSILENT] Chincha con PE104 y PN106 calibrados en su máxima de la red de hoy. (RF-116)
+- [ ] T37. [DIgSILENT] Chincha con PE104 y PN106 calibrados en su máxima de la red de hoy. (RF-116, RF-117)
       Hecho cuando: el informe de la calibración de Chincha los da válidos con esa máxima.
+- [x] T38. El plan sin ningún alimentador que calibrar devuelve los que no caben, y la herramienta repite con el tope o
+      para con su causa. (RF-117)
+      Hecho cuando: `pytest -q tests/test_maxima_tras_el_tope.py` en verde con el rojo de las dos de RF-117 en la base.
+      Hecho el 2026-12-04: rojo 2 fallidas en la base; verde 82 de 82 con `tests/test_sistema_web.py`.

@@ -832,7 +832,13 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
                       maximo_mes=maximo_mes, a_su_maxima=a_su_maxima, proyecto_existente=proyecto_existente,
                       del_archivo=del_archivo, maxima='propia', reconstruidos=reconstruidos,
                       recalibrar_todo=recalibrar_todo, topes={**(topes or {}), **nuevos})
-    token = plan['token']
+    token = plan.get('token')
+    if not token:
+        # 022:RF-117: ninguno que calibrar y nada que repetir (ya con su tope o sin red que lo dé).
+        print('ERROR: ningún alimentador se puede calibrar: ' + ', '.join(
+            f"{x.get('alimentador')} ({float(x.get('medido_kw') or 0):,.0f} kW medidos, su red da "
+            f"{float(x.get('capacidad_kw') or 0):,.0f} kW)" for x in plan.get('red_insuficiente') or []), flush=True)
+        return 2
     ultimo = None
     if transformadores:
         # 022:RF-62: los de todos los alimentadores y una sola recalibración del proyecto.
