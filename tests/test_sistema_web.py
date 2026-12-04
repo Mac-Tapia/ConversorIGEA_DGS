@@ -1125,6 +1125,35 @@ def test_022_rf112_solo_fuera_de_servicio_no_para_el_sistema(herramienta, capsys
     herramienta.FUERA_DE_SERVICIO.clear()
 
 
+def test_022_rf114_el_alimentador_sin_cargas_no_para_el_sistema(herramienta, capsys):
+    """022:RF-114 — Pisco, 2026-12-04: SI114, 127 m de línea sin ninguna SED, salía «None, None flujos» y el sistema
+    terminaba con «1 con fallos». No hay qué repartir: se dice y el sistema sigue."""
+    herramienta.FUERA_DE_SERVICIO.clear()
+    web = WebFalsa(informes=[VALIDO, {'feeder': 'SI114', 'status': 'SOLO_RED', 'cuadrado': False,
+                                      'solo_red': {'texto': 'SI114: su red no tiene ninguna SED ni cliente'}}])
+    assert _correr(herramienta, web) == 0
+    salida = capsys.readouterr().out
+    assert 'SI114: solo red, sin cargas que calibrar' in salida and '0 con fallos.' in salida
+    assert herramienta.SOLO_RED == {'SI114': 'SI114: su red no tiene ninguna SED ni cliente'}
+    assert 'SI114' not in herramienta.SIN_VALIDAR
+
+
+def test_022_rf114_el_guion_no_reparte_en_un_alimentador_sin_cargas(monkeypatch):
+    """022:RF-114 — el guion no llega al reparto («No hay demanda que escalar») si el alimentador no tiene ninguna carga:
+    devuelve su informe «solo red», sin error y con código 0."""
+    from apoyo import cargar_herramienta
+
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf114', tools_en_path=True)
+    monkeypatch.setattr(guion, 'cargas_sed', lambda alims, feeder: ({}, []))
+    objetivo = {'kw': 24.0, 'kvar': -22.2, 'medidor': 'L-SI114', 'alimentador': 'SI114', 'fecha': '2026-08-04 10:15:00'}
+
+    informe, rc = guion._preparar_alimentador(None, {'objetivo': objetivo}, {'feeder': 'SI114', 'avisos': []},
+                                              alims=None, feeder='SI114', simular=True, cancelado=lambda: False)
+
+    assert rc == 0 and informe['status'] == 'SOLO_RED' and 'error' not in informe
+    assert informe['objetivo'] == objetivo and 'SI114: su red no tiene ninguna SED ni cliente' in informe['avisos'][-1]
+
+
 def test_022_rf112_el_guion_abre_la_cabecera_en_el_escenario(monkeypatch):
     """022:RF-112 — el guion abre el interruptor del cubículo de cabecera; sin interruptor, deja la rama fuera de
     servicio; sin cubículo, lo dice. Un plan solo de cabeceras no calibra y da un informe por alimentador."""
@@ -1286,3 +1315,18 @@ def test_022_rf112_el_elegido_sin_medida_valida_va_al_plan_y_nunca_una_lista_vac
     herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-07', reconvertir=False,
                        transformadores=False, tension_pu=None, bancos=True, libros=LIBROS, solo=['PI192'])
     assert web.medidores == ['L-PI192']
+
+
+def test_050_rf54_no_espera_al_ciclo_de_aprendizaje(herramienta, monkeypatch):
+    """050:RF-54 — con su carril ocupado, ``sistema_web`` espera a los trabajos del conversor, nunca a un ciclo de
+    aprendizaje, que va en su propio carril."""
+    web = object.__new__(herramienta.Web)
+    web.espacio, web.pausa = 'e', 0
+    esperados = []
+    monkeypatch.delenv('CSG_TRABAJO_PROPIO', raising=False)
+    monkeypatch.setattr(web, '_pedir', lambda *_a, **_k: {'jobs': [
+        {'id': 'a', 'title': 'Ciclo conjunto de aprendizaje', 'status': 'running', 'lane': 'aprendizaje'},
+        {'id': 'b', 'title': 'Leer proyectos de DIgSILENT', 'status': 'running', 'lane': 'digsilent'}]})
+    monkeypatch.setattr(web, 'esperar', lambda t: esperados.append(t['id']))
+    web._esperar_a_los_demas()
+    assert esperados == ['b']

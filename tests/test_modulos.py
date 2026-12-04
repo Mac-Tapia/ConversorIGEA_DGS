@@ -137,7 +137,7 @@ def test_escritor_recibe_el_modelo_preparado_y_auditado(tmp_path, monkeypatch):
 
 
 def test_estudio_de_powerfactory_va_al_carril_unico():
-    """002:RF-14 — estudio con PowerFactory y sesión, en el carril en serie."""
+    """002:RF-14, RF-42 — estudio con PowerFactory y sesión toman el recurso único de DIgSILENT."""
     class ConPf:
         usa_powerfactory = True
         def ejecutar(self, ctx, **k): ...
@@ -146,9 +146,9 @@ def test_estudio_de_powerfactory_va_al_carril_unico():
         usa_powerfactory = False
         def ejecutar(self, ctx, **k): ...
 
-    assert rm.carril_de(Modulo('a', 'estudio', '1.0', ConPf)) == 'powerfactory'
-    assert rm.carril_de(Modulo('b', 'sesion', '1.0', SinPf)) == 'powerfactory'
-    assert rm.carril_de(Modulo('c', 'estudio', '1.0', SinPf)) == 'engine'
+    assert rm.usa_digsilent(Modulo('a', 'estudio', '1.0', ConPf)) is True
+    assert rm.usa_digsilent(Modulo('b', 'sesion', '1.0', SinPf)) is True
+    assert rm.usa_digsilent(Modulo('c', 'estudio', '1.0', SinPf)) is False
 
 
 def test_la_web_no_instala_ni_edita_modulos(tmp_path):
@@ -261,7 +261,7 @@ def test_estudio_sin_powerfactory_es_un_trabajo_cancelable():
     trabajos = JobManager(lambda *a: None)
     try:
         trabajo = rm.lanzar_estudio(trabajos, 'w', Modulo('largo', 'estudio', '1.0', Largo), que='paso')
-        assert trabajo.lane == 'engine' and empezo.wait(20)
+        assert trabajo.lane == 'obras' and not trabajo.usa_digsilent and empezo.wait(20)
         assert trabajos.cancel(trabajo.id)
         soltar.set()
         for _ in range(400):

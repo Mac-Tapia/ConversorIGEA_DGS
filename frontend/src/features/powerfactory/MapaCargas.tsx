@@ -37,7 +37,7 @@ export function MapaCargas({ project, alimentadores = [], anio = null }: {
   }, [ws.id, project, clave, refresco]);
 
   if (!project) return null;
-  const ocupado = Boolean(active.powerfactory);
+  const ocupado = Boolean(active.cargas);
   const actualizar = () => void startJob(() => mapaCargas.actualizar(ws.id, project, alimentadores, anio));
   // 017:RF-124 ampliada: la carga aplicada desde otro espacio (SECA0001, 2026-11-13) se da de alta aquí.
   const darDeAlta = async (d: DiferenciaMapa) => {

@@ -58,15 +58,15 @@ def test_fallo_al_emitir_running_no_mata_el_carril(tmp_path):
     manager = JobManager(observador)
     corrio = {'primero': False, 'segundo': False}
     try:
-        primero = manager.submit('esp', 'prueba', 'Primero', lambda _ctx: corrio.__setitem__('primero', True))
+        primero = manager.submit('esp', 'prueba', 'Primero', lambda _ctx: corrio.__setitem__('primero', True), lane='conversion')
         _esperar_fin(primero)
         assert primero.status == FAILED, f'el trabajo quedó «{primero.status}» con el inicio sin publicar'
         assert primero.error and 'no se ejecutó' in primero.error
         assert corrio['primero'] is False, 'se ejecutó un trabajo cuyo inicio no se pudo observar'
-        segundo = manager.submit('esp', 'prueba', 'Segundo', lambda _ctx: corrio.__setitem__('segundo', True))
+        segundo = manager.submit('esp', 'prueba', 'Segundo', lambda _ctx: corrio.__setitem__('segundo', True), lane='conversion')
         _esperar_fin(segundo)
         assert segundo.status == DONE and corrio['segundo'], 'el carril murió con el fallo del observador'
-        assert manager._threads['engine'].is_alive()
+        assert manager._threads['conversion'].is_alive()
     finally:
         manager.shutdown(timeout_s=2)
 
@@ -82,17 +82,17 @@ def test_fallo_al_emitir_terminal_no_bloquea_el_siguiente(tmp_path, estado_final
         return {'ok': True}
 
     try:
-        primero = manager.submit('esp', 'prueba', 'Primero', cuerpo)
+        primero = manager.submit('esp', 'prueba', 'Primero', cuerpo, lane='conversion')
         _esperar_fin(primero)
         assert primero.status == estado_final
         consultado = manager.get(primero.id)
         assert consultado is not None and consultado.status == estado_final, 'el resultado dejó de ser consultable'
         if estado_final == DONE:
             assert consultado.result == {'ok': True}
-        siguiente = manager.submit('esp', 'prueba', 'Siguiente', lambda _ctx: 7)
+        siguiente = manager.submit('esp', 'prueba', 'Siguiente', lambda _ctx: 7, lane='conversion')
         _esperar_fin(siguiente)
         assert siguiente.status == DONE and siguiente.result == 7, 'el carril se paró tras el fallo del final'
-        assert manager._threads['engine'].is_alive()
+        assert manager._threads['conversion'].is_alive()
     finally:
         manager.shutdown(timeout_s=2)
 
@@ -104,7 +104,7 @@ def test_diario_inaccesible_rechaza_antes_del_efecto(tmp_path):
     corrio = threading.Event()
     try:
         with pytest.raises(OSError, match='recibo durable'):
-            manager.submit('esp', 'prueba', 'Sin recibo', lambda _ctx: corrio.set())
+            manager.submit('esp', 'prueba', 'Sin recibo', lambda _ctx: corrio.set(), lane='conversion')
         assert not corrio.wait(0.3), 'se ejecutó un trabajo sin su recibo durable'
         assert manager.list() == [], 'quedó admitido un trabajo sin recibo'
         assert manager.en_curso() == 0
@@ -115,7 +115,7 @@ def test_diario_inaccesible_rechaza_antes_del_efecto(tmp_path):
 def test_sin_diario_se_admite_como_siempre(tmp_path):
     manager = JobManager(lambda *_a: None)
     try:
-        job = manager.submit('esp', 'prueba', 'Sin diario', lambda _ctx: 'hecho')
+        job = manager.submit('esp', 'prueba', 'Sin diario', lambda _ctx: 'hecho', lane='conversion')
         _esperar_fin(job)
         assert job.status == DONE and job.result == 'hecho'
     finally:
@@ -137,10 +137,10 @@ def test_diario_que_falla_al_empezar_no_deja_el_trabajo_en_curso(tmp_path, monke
 
     monkeypatch.setattr(manager._diario, 'anotar', anotar)
     try:
-        job = manager.submit('esp', 'prueba', 'Diario roto', lambda _ctx: corrio.set())
+        job = manager.submit('esp', 'prueba', 'Diario roto', lambda _ctx: corrio.set(), lane='conversion')
         _esperar_fin(job)
         assert job.status == FAILED and not corrio.is_set()
-        siguiente = manager.submit('esp', 'prueba', 'Siguiente', lambda _ctx: 1)
+        siguiente = manager.submit('esp', 'prueba', 'Siguiente', lambda _ctx: 1, lane='conversion')
         _esperar_fin(siguiente)
         assert siguiente.status == DONE
     finally:

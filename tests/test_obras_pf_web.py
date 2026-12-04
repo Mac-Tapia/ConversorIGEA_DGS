@@ -72,7 +72,7 @@ def test_bibliotecas_en_el_carril_de_powerfactory_y_guardadas(client):
     estado = _trabajo(client, client.post(f'/api/workspaces/{wid}/pf/obras/bibliotecas', json={
         'project': 'P', 'feeders': ['A1'], 'otro_proyecto': 'Otro'}))
     assert estado['status'] == 'done', estado
-    assert estado['lane'] == 'powerfactory'
+    assert estado['usa_digsilent']
     recibido = estado['result']['informe']['recibido']
     assert recibido['otro_proyecto'] == 'Otro' and recibido['feeders'] == ['A1'] and 'folder' in recibido
     leidas = client.get(f'/api/workspaces/{wid}/pf/obras/bibliotecas').json()
@@ -143,7 +143,7 @@ def test_escalera_es_un_trabajo_de_digsilent_con_su_anio(client, monkeypatch):
     assert client.post(url, json={'project': 'P', 'feeders': ['A1'], 'tipo_cambio': 0}).status_code == 422
     r = client.post(url, json={'project': 'P', 'feeders': ['A1'], 'anio_casos': 2025, 'tipo_cambio': 3.495,
                                'capex': 'D:/libros/capex.xlsx'})
-    assert r.json()['lane'] == 'powerfactory'
+    assert r.json()['usa_digsilent']
     estado = _trabajo(client, r)
     assert estado['status'] == 'done', estado
     # 025:RF-53: el libro CAPEX llega por su ruta.

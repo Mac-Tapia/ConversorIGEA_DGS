@@ -692,7 +692,7 @@ def test_tarea_nueva_por_su_ruta_con_confirmacion(api, monkeypatch, tarea, funci
     assert llamadas == [('P1', ['F1'])]
     trabajos = [j.public() for j in app.state.jobs.list(wid)]
     hijo = next(j for j in trabajos if ruta_titulo in j['title'] and j['kind'] != 'asistente')
-    assert hijo['lane'] == 'powerfactory'
+    assert hijo['usa_digsilent']
 
 
 def test_tarea_nueva_con_otra_fuente_no_se_ejecuta(api, monkeypatch):

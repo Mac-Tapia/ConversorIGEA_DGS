@@ -1311,7 +1311,7 @@ def test_web_uses_same_gates_and_protects_artifacts(tmp_path, monkeypatch):
             '/api/vnr/export/dgs', json={'canonical': _production_ready_model().to_dict()},
         )
         assert submitted.status_code == 202
-        assert submitted.json()['lane'] == 'engine'
+        assert not submitted.json()['usa_digsilent']
         job = esperar_trabajo(client, submitted.json())
         assert job['status'] == 'done', job
         assert job['result']['readiness'] == 'EXPORT_READY'

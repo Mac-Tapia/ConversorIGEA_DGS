@@ -49,8 +49,8 @@ test('104:RF-31 una revisión de fondo no desactiva «Cargar / listar alimentado
   const { panel } = await cargar();
   // Lo de fondo no es un trabajo de la cola: con la revisión en marcha, no hay nada en ningún carril.
   assert.doesNotMatch(botonCargar(panel({})), /disabled/);
-  // Un trabajo del operador en el motor sí lo desactiva, como siempre.
-  assert.match(botonCargar(panel({ engine: { id: 'j', lane: 'engine', status: 'running' } })), /disabled/);
+  // Un trabajo del operador en el carril de la conversión sí lo desactiva, como siempre (002:RF-40).
+  assert.match(botonCargar(panel({ conversion: { id: 'j', lane: 'conversion', status: 'running' } })), /disabled/);
 });
 
 test('104:RF-31 el aviso de libros no usa la cola ni la barra de trabajos', () => {

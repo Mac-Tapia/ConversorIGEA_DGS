@@ -102,3 +102,23 @@ van después de T7. T11 reordena `frontend/src` y pide probar la web en el naveg
       Hecho cuando: falla por aserción sobre b0f95bdc (CAPAS-002 v5 superada: 81 cargas de pruebas y 25 guiones de la
       aplicación sin fichero) y pasa sobre 8d42bc30, con `test_capas`, `test_inventario` y `test_trazabilidad_specs` en verde.
       Hecho en la fila RUTAS-TOOLS (f7, 17-11); evidencias en D:/csg/PM_IMPL/RUTAS_TOOLS.
+- [x] T15. Un carril por módulo y DIgSILENT como recurso único de la web. (RF-40, RF-41, RF-42, RF-43, RF-44, RF-45)
+      Hecho cuando: las pruebas `-k "002 and rf4"` en verde, rojas por aserción sobre 8f33a7ab: una conversión arranca con
+      una calibración y un ciclo de aprendizaje en curso; dos trabajos de DIgSILENT de módulos distintos van uno tras
+      otro, y el segundo dice a quién espera; un trabajo cancelado mientras espera no toma DIgSILENT; la reserva de la
+      086:RF-132 se mantiene; la arquitectura generada lista los carriles de la tabla.
+      Hecho en `tests/test_carriles_por_modulo.py`; evidencias en D:/csg/PM_IMPL/carriles_002 (rojo.log, verde.log).
+- [ ] T16. En la web real: una conversión nueva corre mientras una recalibración actualiza demandas en DIgSILENT. (RF-41, RF-42)
+      Hecho cuando: en la web reiniciada con este cambio, con `tools/sistema_web.py` recalibrando un sistema en un espacio
+      de prueba, una conversión pedida desde la web empieza y termina sin esperar, y un segundo trabajo de DIgSILENT dice en
+      su registro a quién espera; las dos corridas quedan con su registro como evidencia.
+- [x] T17. El flujo de punta a punta por módulos, documentado y probado. (RF-46)
+      Hecho cuando: `tests/test_carriles_por_modulo.py -k rf46` en verde, rojo por aserción sobre 8f33a7ab: cada paso que
+      encola `tools/sistema_web.py` es un tipo con carril y ninguno va en el carril de la recalibración que lo manda; la
+      sección «Flujo de punta a punta por módulos» de `docs/ARQUITECTURA.md` dice de cada tipo el carril y si toma DIgSILENT
+      como `web/jobs.py`, con todos los pasos de `tools/sistema_web.py`; la vista dinámica `FlujoPuntaAPunta` en el DSL.
+      Hecho con T15; evidencias en D:/csg/PM_IMPL/carriles_002.
+- [ ] T18. La preparación de la calibración, por alimentador en paralelo y lista mientras otro sistema usa DIgSILENT. (RF-47)
+      Hecho cuando: una prueba sintética con varios alimentadores sorteados da el mismo plan del ajuste, byte a byte, con
+      uno y con varios procesos, y mide el tiempo de los dos; y otra comprueba que la máxima y el plan de un sistema se
+      calculan en el carril `demanda` mientras otro trabajo tiene DIgSILENT.

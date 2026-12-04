@@ -59,7 +59,7 @@ async function cargar() {
 }
 
 const expediente = {
-  id: 'j2', kind: 'pit_expediente', status: 'done', workspace_id: 'W', lane: 'engine', title: 'Expediente PIT',
+  id: 'j2', kind: 'pit_expediente', status: 'done', workspace_id: 'W', lane: 'planeamiento', title: 'Expediente PIT',
   result: { tipo: 'DE DIAGNÓSTICO, no presentable a Osinergmin', estado: 'incompleto',
     carpeta_relativa: 'expedientes_pit/AD-X/2025-2029',
     salidas_relativas: { resumen: 'expedientes_pit/AD-X/2025-2029/resumen.json' },
@@ -93,7 +93,7 @@ test('107 T13 el libro de la red en los cuatro formatos, y los botones apagados 
   assert.match(html, /<button[^>]*disabled=""[^>]*>Diagnosticar<\/button>/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Armar el expediente<\/button>/);
   assert.ok(!html.includes('Registrar observaciones'), 'sin expediente no se registran observaciones');
-  const ocupado = pintar({}, { engine: { id: 'otro' } });
+  const ocupado = pintar({}, { planeamiento: { id: 'otro' } });
   assert.ok(ocupado.includes('Hay otro trabajo del motor en curso.'));
 });
 

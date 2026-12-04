@@ -163,5 +163,4 @@ def registrar_rutas_vnr(app: FastAPI, *, ws_or_404, submit, guardar_subida: Call
             finally:
                 shutil.rmtree(temporal, ignore_errors=True)
 
-        return submit(ws, 'vnr_estudio', f'Estudio VNR (Guía 232-2017), sector {sector}, {sector_sicodi}', trabajo,
-                      lane='engine')
+        return submit(ws, 'vnr_estudio', f'Estudio VNR (Guía 232-2017), sector {sector}, {sector_sicodi}', trabajo)

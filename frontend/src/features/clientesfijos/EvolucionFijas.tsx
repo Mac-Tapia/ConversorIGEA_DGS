@@ -56,7 +56,7 @@ export function EvolucionFijas() {
   }, [estado, filtro]);
   const enCurso = Object.values(jobs).find((j) => j.kind === TIPO && j.workspace_id === ws.id
     && ['queued', 'running'].includes(j.status));
-  const ocupado = Boolean(active.engine);
+  const ocupado = Boolean(active.demanda);
   const rangoMal = Boolean(desde && hasta && hasta < desde);
   const conmutar = (a: string) => setElegidos((x) => (x.includes(a) ? x.filter((y) => y !== a) : [...x, a]));
   const lanzar = () => startJob(() => evolucionFijas.lanzar(ws.id, {

@@ -44,7 +44,7 @@ export function OptionsPanel() {
   const [crs, setCrs] = useState(o.source_crs ?? '');
   const [target, setTarget] = useState(o.target_crs);
   const [crsWarning, setCrsWarning] = useState('');
-  const locked = Boolean(active.engine);
+  const locked = Boolean(active.conversion);
   const [fondo, setFondo] = useState<SalidaRed | null>(null);
 
   useEffect(() => {

@@ -29,10 +29,10 @@ La web y el CLI son dos presentaciones del mismo motor. La web lanza los guiones
 entrada y un informe JSON de salida.
 
 ```text
- Operador ─► Navegador ─► web/seguridad ─► web/app (FastAPI) ─► web/services ─► web/jobs (5 carriles)
+ Operador ─► Navegador ─► web/seguridad ─► web/app (FastAPI) ─► web/services ─► web/jobs (un carril por módulo)
                                                                                  │
    ┌─────────────────────────────┬───────────────────────────────┬───────────────┴──────────┐
-   ▼ engine                      ▼ powerfactory                  ▼ asistente                ▼ control
+   ▼ conversion, demanda…        ▼ recurso DIgSILENT             ▼ asistente                ▼ control
  motor de conversión           guiones *_pf.py                 interpreta, planifica,     solo cancela
  sources ► reglas ► model      ─ pf_arnes (turno exclusivo)    espera confirmación y
  ► oráculo ► dgs ► validate    ─ pf_servidor (conexión viva)   encola en los otros
@@ -205,11 +205,20 @@ anterior. `estadistica_ordenes.py` registra cada orden para contrastar versiones
 ## Web
 
 - **Nada largo dentro de una petición** (P7). `web/jobs.py` encola; el navegador sigue el progreso por WebSocket y puede cancelar.
-- **Seis carriles**, cada uno con un hilo: `engine` (motor en el proceso),
-  `powerfactory` (guiones de DIgSILENT, en serie), `asistente` (solo
-  espera: sus pasos encolan en los otros dos), `control` (solo cancela, para poder parar lo que corre con el asistente ocupado,
-  070:RF-33), `correo` (envío de informes por correo, que espera a la red y no al motor ni a DIgSILENT; sin relanzar tras
-  un reinicio, 110:RF-9) y `red` (búsqueda de la publicación oficial del VNR-GIS, que también espera a la red, 080:RF-61).
+- **Dieciséis carriles**, cada uno con un hilo: uno por módulo (002:RF-40), y el carril de un trabajo sale de su tipo en
+  `CARRIL_DE_TIPO`: `conversion` (leer la fuente, reconstruir, convertir y el catálogo), `digsilent` (importar, leer,
+  verificar, escanear y actualizar la red), `demanda` (libros, máximas y fijas), `calibracion` (ajuste a la máxima y
+  transformadores), `recalibracion` (solo espera: sus pasos, de `tools/sistema_web.py`, van al carril de su módulo),
+  `cargas` (cargas nuevas), `obras` (obras, estudios e informes), `planeamiento` (PIDE, PIT, VAD y VNR), `gemelo` (gemelo y
+  pronóstico), `agentes` (agentes en sombra), `asistente` (solo espera: sus pasos encolan en los demás),
+  `aprendizaje` (ciclo de aprendizaje y Colab, 050:RF-54), `correo` (envío de informes, que espera a la red; sin relanzar tras un
+  reinicio, 110:RF-9), `red` (publicación oficial del VNR-GIS, 080:RF-61), `control` (solo cancela, para parar lo que corre
+  con el asistente ocupado, 070:RF-33) y `datos` (copias, descargas y nube).
+- **DIgSILENT, un recurso y no un carril** (002:RF-42 a RF-44): PowerFactory admite una sola aplicación por proceso. Cada
+  trabajo que lo usa (`USAN_DIGSILENT`, o la ruta con `digsilent=` cuando depende de la orden) lo toma al empezar, en orden de
+  llegada en toda la web, y lo suelta al terminar, falle o se cancele; mientras espera, su avance dice quién lo tiene. Lo que
+  no lo usa no espera. Una recalibración no lo toma: lo toman sus pasos, y en su espacio nadie más lo pide hasta que termina
+  (086:RF-132). Debajo sigue el turno de máquina del arnés (019, 064).
 - **Puerta** (`web/seguridad.py`, 086:RF-17 a RF-21): un solo middleware ASGI comprueba Host, Origin y token, también en el
   WebSocket, y pone la política de contenido, de modo que una ruta nueva nace cerrada. En el navegador el token va en una cookie
   `HttpOnly`; los programas locales lo mandan en cabecera (`sesion_web.py`). Ver [`SEGURIDAD_Y_PRIVACIDAD.md`](SEGURIDAD_Y_PRIVACIDAD.md).
@@ -242,6 +251,33 @@ anterior. `estadistica_ordenes.py` registra cada orden para contrastar versiones
 **Interfaz** (`frontend/src`): pestañas Resultados, Cargas en DIgSILENT, Catálogo de parámetros, Sistema completo, Estudio VNR y Asistente.
 «Cargas en DIgSILENT» sigue los pasos 1 · Proyecto, 2 · Alimentadores y calibración, 3 · Integración de nuevas, 4 · Obras y estudios
 y 5 · PIDE. La web se prueba en el navegador real.
+
+## Flujo de punta a punta por módulos
+
+002:RF-46. Cada paso va en el carril de su módulo y solo DIgSILENT es común (recurso, RF-42). Los módulos no se esperan: el
+siguiente lee lo que el anterior dejó en el espacio (ficheros, JSON, el resultado guardado del trabajo). `tools/sistema_web.py`
+recorre estos pasos para un sistema entero desde el trabajo `recalibrar` (carril `recalibracion`, que solo espera); la web
+los lanza igual, uno a uno.
+
+| Paso | Tipos | Carril | DIgSILENT | Deja persistido | Lo consume |
+| --- | --- | --- | --- | --- | --- |
+| Fuente | `load` | `conversion` | no | Ejecución fuente custodiada y dataset del espacio | Conversión y demanda |
+| Conversión | `convert`, `convert_group` | `conversion` | no | `.dgs` y `batch_manifest.json` en las salidas | Importación |
+| Importación y flujo | `powerfactory` | `digsilent` | sí | Proyecto importado y vínculo del espacio | Caso base y calibración |
+| Proyectos y Caso base | `pf_projects`, `pf_verificar_base` | `digsilent` | sí | Lista de proyectos; informe JSON del Caso base | Calibración |
+| Escaneo antes de recalibrar | `pf_escaneo` | `digsilent` | sí | Escaneo del alimentador (028) | Plan del ajuste |
+| Libros de demanda | `demanda_cabecera_index`, `demanda_clientes_index` | `demanda` | no | Índices de los libros del espacio | Máximas y cruce de clientes |
+| Máximas | `demanda_cabecera` | `demanda` | no | Máxima de cada alimentador, en el resultado del trabajo | Plan del ajuste |
+| Calibración en «Sin proyecto» | `ajuste_simular`, `ajuste_aplicar`, `ajuste_transformadores` | `calibracion` | sí | Informe del ajuste y variación calibrada | Cargas nuevas y obras |
+| Cargas nuevas y actualización de demandas en «Cargas nuevas» | `cargas_simular`, `cargas_aplicar` | `cargas` | sí | Variación por carga e informe del lote | Obras |
+| Obras en «Con proyecto» | `obras_con_proyecto` | `obras` | sí | Escalera, obras aplicadas y episodios (114:RF-45) | Estudios y aprendizaje |
+| Cambios del operador | `pf_traslado_operador`, `pf_actualizar_red` | `digsilent` | sí | Red del proyecto actualizada | Recalibración siguiente |
+| Estudios | `estudios` | `obras` | sí | Resultados de los casos | Informes |
+| Informes | `informe_estudio` | `obras` | no | Informe y su libro | Operador y correo |
+| Aprendizaje | `aprendizaje:*` | `aprendizaje` | no | Modelos candidatos y su evaluación | Asistente y agentes |
+
+Van en la misma petición, sin trabajo: los libros (`/demanda/{tipo}/path`), el cruce de clientes
+(`/demanda/clientes/cruzar`) y los planes del ajuste y del lote (`/demanda/ajuste/plan`, `/lote/plan`).
 
 ## Configuración por empresa
 
@@ -441,11 +477,11 @@ El oráculo solo ordena y filtra: **toda obra se confirma con DIgSILENT**.
   sin suponerse.
 - **PIT** (`pit/`): producto aparte del PIDE (107:RF-1), con su norma, horizonte, formatos y expediente, aunque comparte con él la
   red, los motores y los costos. Sus rutas van en un `APIRouter` propio (`web/rutas_pit.py`, `/api/pit/…`). El diagnóstico, las
-  alternativas y el expediente son trabajos en cola: `engine` con el motor abierto, `powerfactory` con DIgSILENT. Lo que se puede
+  alternativas y el expediente son trabajos del carril `planeamiento`; con DIgSILENT toman además su recurso (002:RF-42). Lo que se puede
   comprobar antes de encolar (rutas, área, libro de la red y alternativas) da 422 sin encolar.
 - **VAD** (`vad/`): estudio de costos con la empresa modelo eficiente, aparte del PIDE y del PIT (108:RF-1). Su registro vive en
   `<espacio>/vad/<id>/estudio.json` y nunca toca las carpetas de los otros dos. El armado (`vad/trabajo.py`) es un trabajo del carril
-  `engine`, cancelable entre sistemas, por `web/vad_api.py` (crear el estudio y armar con el caso subido; 070:RF-86). El
+  `planeamiento`, cancelable entre sistemas, por `web/vad_api.py` (crear el estudio y armar con el caso subido; 070:RF-86). El
   paquete se importa sin pandapower ni openpyxl, y cada submódulo tiene su capa.
 - **VNR según la Guía** (RCD 232-2017-OS/CD; 108:RF-20 a RF-25): `tools/normativa/generar_guia_vnr_232.py` comprueba la huella
   del PDF y escribe, reproducible, la regla citada en `config/normativa/rcd_232_2017.json` y sus anexos en `config/vnr/`
@@ -594,7 +630,8 @@ Lo que este documento decía el 2026-11-02 y dejó de ser cierto. Se conserva li
 | Decía | Hoy |
 | --- | --- |
 | `97 excepciones sobre` 210 módulos | Bajaron; la cifra vigente está en el catálogo |
-| `**Tres carriles**` | Seis: `engine`, `powerfactory`, `asistente`, `control`, `correo` y `red` |
+| `**Tres carriles**` | Uno por módulo desde el 2026-12-04 (002:RF-40), y DIgSILENT como recurso; la lista, en «Web» |
+| `powerfactory` (guiones de DIgSILENT, en serie) | Desde el 2026-12-04 no es un carril: los guiones van en el carril de su módulo y DIgSILENT es un recurso único, uno tras otro y diciendo a quién espera (002:RF-42) |
 | `Estado a 2026-11-02: **aprobada, sin implementar**.`, del planeamiento | Conectado a la web, sin aceptación real |
 | `**Multihorizonte con cuantiles** (046): **solo especificado**` | Tiene código y va por la tarea `pronostico` |
 | `Sin reranker`, del RAG | `asistente/reranker.py` existe; actúa solo si su evaluación sellada lo adoptó |
@@ -612,10 +649,11 @@ Lo que el C4 dibuja desde el 2026-11-25 (090:RF-20 a RF-25), con el paso a paso 
   (arranque del oráculo), el preflight, el plano sin licencia, el gemelo, el PIT y el VAD; `dominio/matriz_estudios.py` dice
   qué motor calcula cada estudio. DIgSILENT sigue siendo el que confirma lo que se entrega.
 - **PIT** (107): la red del área desde su ámbito, el diagnóstico de cada año con la norma vigente, las alternativas y el
-  expediente con la forma oficial. Corre en `engine` con el motor abierto o en `powerfactory` con DIgSILENT si hay licencia.
+  expediente con la forma oficial. Corre en `planeamiento` con el motor abierto, o tomando el recurso DIgSILENT si hay licencia.
 - **VAD** (108): la empresa modelo eficiente, sistema por sistema, en cuatro etapas; dimensiona con pandapower y calcula la red
   real y la óptima por separado.
 - **VNR de la Guía 232-2017** (108): un módulo aparte del VAD y del adaptador de entrada VNR-GIS. Toma el modelo común del
   espacio, de la fuente que se cargó, lo zonifica por densidad, aplica el cambio de tecnología del Anexo 6, adapta la red y lo
   valoriza con el SICODI.
-- **Carriles**: los seis de `presentacion/web/jobs.py`, cada uno con lo que corre en él, en la vista «Carriles» del C4.
+- **Carriles**: los de `presentacion/web/jobs.py`, uno por módulo, en la vista «Carriles» del C4; sus tipos de trabajo y
+  los que toman DIgSILENT, generados de `CARRIL_DE_TIPO` en el catálogo (002:RF-45).

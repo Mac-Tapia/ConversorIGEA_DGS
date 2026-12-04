@@ -92,7 +92,7 @@ def test_el_asistente_completa_el_estudio_por_la_ruta_de_la_web(api, monkeypatch
     fin = _esperar(cliente, cliente.post(f"/api/workspaces/{wid}/asistente/{plan['id']}/confirmar").json()['id'])
     assert fin['status'] == 'done', fin['error']
     hijo = next(j.public() for j in app.state.jobs.list(wid) if j.kind == 'pide')
-    assert hijo['status'] == 'done' and hijo['lane'] == 'powerfactory', hijo.get('error')
+    assert hijo['status'] == 'done' and hijo['usa_digsilent'], hijo.get('error')
     resultado = hijo['result']
     assert resultado['estudio']['anio_base'] == 2030
     assert len(resultado['informes_planeamiento']) == 7

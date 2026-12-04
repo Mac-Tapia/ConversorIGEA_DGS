@@ -62,7 +62,7 @@ def test_la_web_pide_la_propuesta_en_sombra_y_la_lee_sin_aplicar_nada(client):
     antes = huella_grafo(RED)
     r = client.post(f'/api/workspaces/{wid}/agente/sombra', json={'project': 'PRUEBA114', 'banco_kvar': 300})
     assert r.status_code == 202, r.text
-    assert r.json()['lane'] == 'asistente'
+    assert r.json()['lane'] == 'agentes'  # 002:RF-40
     job = esperar_trabajo(client, r.json())
     assert job['status'] == 'done', job
     assert job['result']['aplicada'] is False and job['result']['entrenada'] is False

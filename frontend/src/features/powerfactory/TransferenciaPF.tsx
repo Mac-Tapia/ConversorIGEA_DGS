@@ -28,7 +28,7 @@ export function TransferenciaPF({ project, feeders }: { project: string; feeders
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [casos, setCasos] = useState<string[]>(['Sin proyecto']);
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.obras);
   const ultima = Object.values(jobs).filter((j) => j.kind === 'transferencia' && j.result).pop();
   const r = (ultima?.result ?? null) as TransferenciaResultado | null;
   // 013:RF-9, RF-22: la máxima de cabecera de 2.2, buscada con un periodo elegido.

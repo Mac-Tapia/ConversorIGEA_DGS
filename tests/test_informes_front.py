@@ -52,7 +52,8 @@ def test_al_elegir_la_carga_y_factor_de_carga_medido():
 def test_generar_se_desactiva_con_trabajos_y_cancelar_lo_dice():
     """017:RF-98 / 017:RF-99 — «Generar» se desactiva mientras corre el motor o DIgSILENT y dice
     por qué; al cancelar, la página dice que no se escribió ningún informe."""
-    assert 'const engineBusy = Boolean(active.engine || active.powerfactory);' in INFORMES
+    # 002:RF-40: los informes van en el carril de obras; DIgSILENT lo turna el servidor y el trabajo dice a quién espera.
+    assert 'const engineBusy = Boolean(active.obras);' in INFORMES
     assert INFORMES.count('disabled={busy || Boolean(motivo)}') == 2
     assert INFORMES.count('Espere a que termine el trabajo en curso.') == 2
     assert 'Cancelado: no se escribió ningún informe.' in INFORMES

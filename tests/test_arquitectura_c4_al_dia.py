@@ -269,7 +269,8 @@ def test_090_rf25_arquitectura_dice_los_carriles_del_codigo_y_enlaza_el_pseudoco
     """090:RF-25 — la cifra de los carriles y sus nombres son los de LANES; motores, PIT, VAD y VNR explicados."""
     texto = (ROOT / "docs" / "ARQUITECTURA.md").read_text(encoding="utf-8")
     carriles = _carriles_del_codigo()
-    palabras = {4: "Cuatro", 5: "Cinco", 6: "Seis", 7: "Siete", 8: "Ocho"}
+    # 002:RF-40: un carril por módulo desde el 2026-12-04.
+    palabras = {4: "Cuatro", 5: "Cinco", 6: "Seis", 7: "Siete", 8: "Ocho", 15: "Quince", 16: "Dieciséis", 17: "Diecisiete"}
     vineta = re.search(r"^- \*\*(\w+) carriles\*\*, cada uno con un hilo:(.*?)(?=^- )", texto, re.M | re.S)
     assert vineta and vineta.group(1) == palabras[len(carriles)], "la cifra de carriles de ARQUITECTURA.md no es la del código"
     assert sorted(re.findall(r"`(\w+)` \(", vineta.group(2))) == sorted(carriles)

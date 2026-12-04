@@ -30,7 +30,7 @@ export function ReconstructionPanel() {
   const all = selected.length === 0;
   const targets = all ? [] : selected;
   const stale = ws.loaded_run_id !== ws.active_run_id;
-  const disabled = Boolean(active.engine) || busy || Boolean(pending) || stale || !ws.loaded;
+  const disabled = Boolean(active.conversion) || busy || Boolean(pending) || stale || !ws.loaded;
 
   // Diagnosticar y reconstruir son trabajos (spec 001, RF-8): el resultado que se
   // muestra es el del último que terminó bien en este espacio, como en «Lote».

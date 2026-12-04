@@ -31,5 +31,4 @@ def registrar_rutas_equipo(app: FastAPI, *, ws_or_404, submit) -> None:
         ws = ws_or_404(wid)
         services.asistente_plan(ws, plan_id)
         return submit(ws, 'asistente_revision', 'Revisar propuesta por roles',
-            lambda ctx: services.asistente_revisar_plan(ws, ctx, plan_id, max_rondas=body.max_rondas),
-            lane='asistente')
+            lambda ctx: services.asistente_revisar_plan(ws, ctx, plan_id, max_rondas=body.max_rondas))

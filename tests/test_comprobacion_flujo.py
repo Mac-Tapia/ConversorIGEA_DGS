@@ -142,7 +142,7 @@ def test_trabajo_calibracion_sin_ninguno_es_no_converge():
 def _terminar(resultado):
     eventos = []
     jobs = JobManager(lambda *a: eventos.append(a))
-    job = jobs.submit('ws', 'ajuste_aplicar', 'Calibración', lambda _ctx: resultado, lane='engine')
+    job = jobs.submit('ws', 'ajuste_aplicar', 'Calibración', lambda _ctx: resultado, lane='conversion')
     limite = time.monotonic() + 10
     while job.status not in FINISHED and time.monotonic() < limite:
         time.sleep(.01)
@@ -298,3 +298,16 @@ def test_039_rf47_la_calibracion_que_solo_cayo_por_otro_alimentador_vale():
     assert not calibracion_valida({**por_otro, 'error': 'sin informe'})
     por_zonas = {**por_otro, 'validacion_posterior_nativa': {'Z1': {'status': 'VALIDO'}, 'Z2': {'status': 'VALIDO'}}}
     assert calibracion_valida(por_zonas)
+
+
+def test_022_rf114_el_alimentador_sin_cargas_no_se_pide_otra_vez():
+    """022:RF-114 — Pisco, 04-12: SI114 no tiene ninguna SED; sin nada que calibrar, la recalibración siguiente no lo
+    vuelve a pedir como pendiente."""
+    from convertersmartgrid.dominio.ajuste_cabecera import SOLO_RED, solo_red
+    from convertersmartgrid.dominio.comprobacion_flujo import calibracion_valida
+
+    informe = solo_red('SI114', {'kw': 24.0, 'kvar': -22.2})
+    assert informe['status'] == SOLO_RED and not informe['cuadrado']
+    assert '24.0 kW y -22.2 kVAR' in informe['aviso'] and 'en servicio' in informe['aviso']
+    assert calibracion_valida({k: v for k, v in informe.items() if k != 'aviso'})
+    assert not calibracion_valida({**informe, 'error': 'otro'}), 'un error sigue siendo un fallo'

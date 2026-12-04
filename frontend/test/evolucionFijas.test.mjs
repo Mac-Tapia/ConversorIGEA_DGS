@@ -139,7 +139,7 @@ async function pintarPestana(trabajos = {}) {
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', r.outputFiles[0].text)(createRequire(import.meta.url), mod, mod.exports);
   const activo = Object.values(trabajos)[0];
-  return mod.exports.pintar(trabajos, activo ? { engine: activo } : {});
+  return mod.exports.pintar(trabajos, activo ? { demanda: activo } : {});
 }
 
 test('105:RF-21 — la pestaña se pinta sin red cargada, con alimentadores, meses y el botón bloqueado mientras corre', async () => {

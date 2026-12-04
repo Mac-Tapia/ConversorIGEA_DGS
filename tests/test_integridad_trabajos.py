@@ -189,7 +189,7 @@ def test_shutdown_espera_admision_anterior_y_no_deja_jobs_detras_del_sentinel(tm
     jobs = modulo.JobManager(lambda *_: None, diario=tmp_path / 'diario')
     def admitir():
         try:
-            resultado.append(jobs.submit('W', 'k', 'CPU', lambda ctx: ctx.check_cancel()))
+            resultado.append(jobs.submit('W', 'k', 'CPU', lambda ctx: ctx.check_cancel(), lane='conversion'))
         except RuntimeError as exc:
             errores.append(str(exc))
     entrada = threading.Thread(target=admitir)
@@ -235,7 +235,7 @@ def test_no_admitir_sucesor_sin_su_recibo_durable(tmp_path, monkeypatch):
     try:
         with pytest.raises(OSError, match='sucesor|durable'):
             jobs.submit('W', 'k', 'sucesor', lambda ctx: efectos.append('no ejecutar'),
-                relanzado_de='ancestro')
+                relanzado_de='ancestro', lane='conversion')
         assert efectos == [] and jobs.list() == []
     finally:
         jobs.shutdown(timeout_s=2)
@@ -249,7 +249,7 @@ def test_cancelacion_avisa_si_no_puede_persistirse(tmp_path, monkeypatch):
     def f(ctx):
         ocupado.set()
         liberar.wait(5)
-    job = jobs.submit('W', 'k', 'CPU', f)
+    job = jobs.submit('W', 'k', 'CPU', f, lane='conversion')
     assert ocupado.wait(5)
     real = util.write_json_atomic
     def sin_disco(*a, **kw):
@@ -278,7 +278,7 @@ def test_shutdown_cierra_workers_aunque_falle_emitir_cancelacion(tmp_path):
         ocupado.set()
         assert ctx.cancel.wait(5)
         assert liberar.wait(5)
-    jobs.submit('W', 'k', 'CPU', f)
+    jobs.submit('W', 'k', 'CPU', f, lane='conversion')
     assert ocupado.wait(5)
     try:
         with pytest.raises(OSError, match='notificación|cierre'):
@@ -296,9 +296,9 @@ def test_shutdown_no_espera_workers_bajo_el_turno_de_admision(tmp_path):
         ocupado.set()
         assert ctx.cancel.wait(5)
         with pytest.raises(RuntimeError, match='cerrando'):
-            jobs.submit('W', 'k', 'paso posterior', lambda _: None)
+            jobs.submit('W', 'k', 'paso posterior', lambda _: None, lane='conversion')
         rechazo.set()
-    jobs.submit('W', 'k', 'CPU', f)
+    jobs.submit('W', 'k', 'CPU', f, lane='conversion')
     assert ocupado.wait(5)
     jobs.shutdown(timeout_s=2)
     assert rechazo.is_set()

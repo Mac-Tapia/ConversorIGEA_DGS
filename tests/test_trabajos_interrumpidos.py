@@ -175,7 +175,7 @@ def test_trabajo_terminado_no_bloquea_otra_recuperacion(tmp_path):
     finally:
         _matar_de_golpe(proceso)
     jobs = JobManager(lambda *a: None, diario=tmp_path / '_trabajos')
-    otro = jobs.submit(WID, 'k', 't', lambda ctx: ctx.anotar_proceso(os.getpid()))
+    otro = jobs.submit(WID, 'k', 't', lambda ctx: ctx.anotar_proceso(os.getpid()), lane='conversion')
     _esperar(jobs, otro)
     assert otro.status == 'done'
     assert [j.id for j in jobs.reanudables()] == [servidor['id']]
@@ -422,7 +422,7 @@ def test_un_emit_roto_no_pierde_cancelacion_persistida(tmp_path):
         if datos.get('cancel_requested'):
             raise OSError('navegador desconectado')
     jobs = JobManager(emitir, diario=tmp_path / '_trabajos')
-    job = jobs.submit(WID, 'k', 't', lambda ctx: (iniciado.set(), seguir.wait(10)))
+    job = jobs.submit(WID, 'k', 't', lambda ctx: (iniciado.set(), seguir.wait(10)), lane='conversion')
     assert iniciado.wait(5)
     try:
         with pytest.raises(OSError, match='desconectado'):
@@ -477,8 +477,8 @@ def _matar_a_media_corrida(tmp_path, diario: Path) -> tuple[str, str]:
             time.sleep(0.05)
             print(job.id, flush=True)
             time.sleep(60)
-        job = j.submit({WID!r}, 'calibrar', 'Calibrar el proyecto', f, lane='powerfactory')
-        cola = j.submit({WID!r}, 'estudio', 'Estudio en cola', lambda c: None, lane='powerfactory')
+        job = j.submit({WID!r}, 'calibrar', 'Calibrar el proyecto', f, lane='digsilent')
+        cola = j.submit({WID!r}, 'estudio', 'Estudio en cola', lambda c: None, lane='digsilent')
         print(cola.id, flush=True)
         time.sleep(60)
     '''), encoding='utf-8')
@@ -563,11 +563,11 @@ def test_terminar_con_normalidad_retira_su_diario(tmp_path):
         ctx.log('otra')
         raise ValueError('falla')
 
-    uno = jobs.submit(WID, 'k', 't', bien)
-    dos = jobs.submit(WID, 'k', 't', mal)
+    uno = jobs.submit(WID, 'k', 't', bien, lane='conversion')
+    dos = jobs.submit(WID, 'k', 't', mal, lane='conversion')
     assert (diario / f'{uno.id}.json').exists() or uno.status != 'queued'
-    tres = jobs.submit(WID, 'k', 't', lambda c: hecho.wait(5))
-    cancelado = jobs.submit(WID, 'k', 't', lambda c: None)
+    tres = jobs.submit(WID, 'k', 't', lambda c: hecho.wait(5), lane='conversion')
+    cancelado = jobs.submit(WID, 'k', 't', lambda c: None, lane='conversion')
     jobs.cancel(cancelado.id)
     hecho.set()
     _esperar(jobs, uno, dos, tres, cancelado)
@@ -584,7 +584,7 @@ def test_el_trabajo_de_un_servidor_vivo_no_se_marca_interrumpido(tmp_path):
     diario = tmp_path / '_trabajos'
     jobs = JobManager(lambda *a: None, diario=diario)
     seguir, empezado = threading.Event(), threading.Event()
-    job = jobs.submit(WID, 'k', 't', lambda c: (empezado.set(), seguir.wait(10)))
+    job = jobs.submit(WID, 'k', 't', lambda c: (empezado.set(), seguir.wait(10)), lane='conversion')
     assert empezado.wait(5)
     try:
         assert JobManager(lambda *a: None, diario=diario).list() == []
@@ -627,9 +627,9 @@ def test_diario_ilegible_o_que_falla_no_impide_arrancar_ni_trabajar(tmp_path, mo
     with monkeypatch.context() as m:
         m.setattr('convertersmartgrid.dominio.util.write_json_atomic', sin_disco)
         with pytest.raises(OSError, match='recibo durable'):
-            jobs.submit(WID, 'k', 't', lambda c: corridas.append(1))
+            jobs.submit(WID, 'k', 't', lambda c: corridas.append(1), lane='conversion')
     assert corridas == [] and jobs.list() == []
-    job = jobs.submit(WID, 'k', 't', lambda c: 7)
+    job = jobs.submit(WID, 'k', 't', lambda c: 7, lane='conversion')
     _esperar(jobs, job)
     jobs.shutdown(10)
     assert job.status == 'done' and job.result == 7
@@ -649,7 +649,7 @@ def test_el_espacio_ausente_no_impide_arrancar(tmp_path):
         raise OSError('sin espacio')
 
     job = JobManager(falla, diario=diario).get('aaa')
-    assert job.status == INTERRUMPIDO and job.lane == 'engine'
+    assert job.status == INTERRUMPIDO and job.lane == 'conversion'  # 002:RF-40: «engine» se lee como conversión
 
 
 def test_los_interrumpidos_antiguos_no_se_acumulan(tmp_path, monkeypatch):
@@ -688,5 +688,5 @@ def test_el_contrato_de_la_api_admite_el_estado(estado):
     from convertersmartgrid.presentacion.web import api_contract
     from convertersmartgrid.presentacion.web.jobs import Job
 
-    job = Job('k', 't', WID, 'engine', lambda c: None, status=estado)
+    job = Job('k', 't', WID, 'conversion', lambda c: None, status=estado)
     assert api_contract.JobRespuesta.model_validate(job.public()).status == estado

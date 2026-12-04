@@ -54,7 +54,7 @@ def cliente(tmp_path, monkeypatch):
     monkeypatch.setattr(costos_fuentes, 'leer_sicodi', lambda *a, **k: _Tabla())
     ws = WorkspaceStore(tmp_path / 'web').create()
 
-    def submit(w, kind, title, fn, *, lane='engine'):
+    def submit(w, kind, title, fn, *, lane='conversion'):
         job = Job(kind, title, w.id, lane, fn)
         job.result, job.status = fn(JobContext(job, lambda *a: None)), 'done'
         return job.public()

@@ -100,7 +100,7 @@ def test_aplicar_el_libro_es_un_trabajo_de_digsilent(client, tmp_path):
     assert _subir(client, wid, _libro(tmp_path)).status_code == 200
     r = client.post(f'/api/workspaces/{wid}/pf/datos-empresa/aplicar', json={'project': 'P', 'feeders': ['A1']})
     estado = esperar_trabajo(client, r.json())
-    assert estado['status'] == 'done' and estado['lane'] == 'powerfactory', estado
+    assert estado['status'] == 'done' and estado['usa_digsilent'], estado
     recibido = estado['result']['informe']['recibido']
     assert recibido['libro']['nombre'] == 'libro_1.xlsx' and recibido['feeders'] == ['A1']
     assert client.app.state.store.get(wid).datos_empresa['P']['aplicado']

@@ -400,7 +400,7 @@ export function Asistente() {
         <button className="btn btn-primary" disabled={enviando || !texto.trim()} onClick={() => void enviar()}>
           {enviando ? 'Interpretando…' : 'Enviar'}
         </button>
-        <button className="btn btn-ghost" disabled={Boolean(active.engine)}
+        <button className="btn btn-ghost" disabled={Boolean(active.aprendizaje)}
           title="Reentrena el Transformer de órdenes y, si hay informes reales, el clasificador. Solo pasa a uso lo que aprueben sus puertas; si no, sigue el modelo actual"
           onClick={() => startJob(() => api.asistenteEntrenar(ws.id))}>Reentrenar</button>
       </div>

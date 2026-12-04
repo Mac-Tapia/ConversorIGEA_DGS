@@ -60,7 +60,7 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
   // 101:RF-16: recalibrar desde los transformadores del archivo, sin los que agrandó una calibración anterior.
   const [delArchivo, setDelArchivo] = useState(false);
   const [plan, setPlan] = useState<AjustePlan | null>(null);
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.calibracion);
 
   const filas = useMemo(() => ((maxima?.result?.resultados ?? []) as MaximaCabecera[]).filter((r) => !r.error), [maxima]);
   // Un grupo por alimentador marcado con máxima, en el orden de los marcados.
@@ -688,7 +688,7 @@ function SedSobrecargadas({ inf, token }: { inf: AjusteInforme; token: string | 
   const mas100 = sobre.filter((x) => (x.nivel ? x.nivel === 'sobre_100' : x.carga_pct > 100)).length;
   const conPropuesta = sobre.filter((x) => x.propuesta?.kva != null);
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(conPropuesta.map((x) => x.sed)));
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.calibracion);
   const causa = inf.sobrecarga_causa_probable;
   const fichas = inf.fichas_transformador_sed;
   const alternar = (sed: string) => setMarcadas((m) => {

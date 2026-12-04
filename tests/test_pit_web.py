@@ -4,6 +4,7 @@ La app de la prueba registra solo este router (``web/app.py`` no se toca en la T
 el trabajo al momento con su progreso y su cancelación."""
 from __future__ import annotations
 
+from convertersmartgrid.presentacion.web.jobs import carril_de
 import json
 import threading
 
@@ -28,9 +29,9 @@ class _Cola:
     def __init__(self):
         self.trabajos = []
 
-    def submit(self, ws, kind, title, fn, *, lane='engine'):
+    def submit(self, ws, kind, title, fn, *, lane=None, digsilent=None):
         ctx = _Ctx()
-        self.trabajos.append({'kind': kind, 'lane': lane, 'resultado': fn(ctx), 'ctx': ctx})
+        self.trabajos.append({'kind': kind, 'lane': lane or carril_de(kind), 'digsilent': bool(digsilent), 'resultado': fn(ctx), 'ctx': ctx})
         return type('Job', (), {'id': f'j{len(self.trabajos)}'})()
 
 
@@ -62,7 +63,7 @@ def _cliente(tmp_path, caso, normativa=None, fuentes=None):
 
 
 def test_diagnostico_en_cola_con_progreso(tmp_path):
-    """107:RF-3 — el diagnóstico es un trabajo del carril engine, con progreso por año y su salida en el PIT."""
+    """107:RF-3 — el diagnóstico es un trabajo del carril de planeamiento (002:RF-40), con progreso por año y su salida en el PIT."""
     caso = perfil_b(15)
     cliente, cola = _cliente(tmp_path, caso)
     r = cliente.post('/api/pit/diagnostico', json={'workspace_id': 'ws1', 'area': caso['area'],
@@ -70,7 +71,7 @@ def test_diagnostico_en_cola_con_progreso(tmp_path):
                                                    'proyeccion': 'proyeccion.json'})
     assert r.status_code == 200 and r.json()['job'] == 'j1'
     t = cola.trabajos[0]
-    assert t['lane'] == 'engine' and len(t['ctx'].avance) == len(caso['anios'])
+    assert t['lane'] == 'planeamiento' and not t['digsilent'] and len(t['ctx'].avance) == len(caso['anios'])
     assert 'expedientes_pit' in t['resultado']['salida'] and t['resultado']['completo'] is False
 
 
@@ -114,7 +115,7 @@ def _pedido(caso, **cambios):
 
 
 def test_expediente_en_cola_de_punta_a_punta(tmp_path):
-    """107:RF-1, RF-9 y RF-14 (P10c) — POST /api/pit/expediente encola el armado en el carril engine, con progreso
+    """107:RF-1, RF-9 y RF-14 (P10c) — POST /api/pit/expediente encola el armado en el carril de planeamiento, con progreso
     por pasos, y deja el expediente en el espacio; sin alternativas sale «DE DIAGNÓSTICO, no presentable a
     Osinergmin» con su pendiente, y sin carpeta de fuentes dice por qué no hay libro F-000."""
     from test_pit_formatos import NORMATIVA
@@ -124,7 +125,7 @@ def test_expediente_en_cola_de_punta_a_punta(tmp_path):
     assert r.status_code == 200, r.text
     assert r.json()['job'] == 'j1'
     t = cola.trabajos[0]
-    assert t['kind'] == 'pit_expediente' and t['lane'] == 'engine' and len(t['ctx'].avance) == 6
+    assert t['kind'] == 'pit_expediente' and t['lane'] == 'planeamiento' and not t['digsilent'] and len(t['ctx'].avance) == 6
     resultado = t['resultado']
     assert resultado['tipo'] == 'DE DIAGNÓSTICO, no presentable a Osinergmin' and resultado['estado'] == 'incompleto'
     assert 'sin alternativas: no hay comparación ni programa' in {p['causa'] for p in resultado['pendientes']}

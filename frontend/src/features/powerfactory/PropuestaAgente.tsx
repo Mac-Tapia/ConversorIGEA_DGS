@@ -20,7 +20,7 @@ export function PropuestaAgente({ project, feeders }: { project: string; feeders
     void run(() => api.agenteSombra(ws.id, project)).then((r) => { if (r) setEstado(r); });
   }, [run, ws.id, project]);
   useEffect(leer, [leer, hechas]);
-  const ocupado = Boolean(active.asistente) || decidiendo;
+  const ocupado = Boolean(active.agentes) || decidiendo;
   const decidir = async (id: string, accion: 'confirmar' | 'deshacer') => {
     setDecidiendo(true);
     try {

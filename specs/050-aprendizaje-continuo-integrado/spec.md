@@ -59,6 +59,12 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
 - RF-46: CUANDO un ciclo automático termine bien, EL SISTEMA dará por usados los datos que lo dispararon, para no lanzarlo otra vez con los mismos.
 - RF-47: SI la GPU la tiene otro proceso vivo cuando la vigilancia pide el ciclo, ENTONCES EL SISTEMA no lo encolará, anotará quién la tiene (RF-43) y lo encolará en una vuelta siguiente con la GPU libre.
 - RF-48: MIENTRAS corre el ciclo, SI otro trabajo de la web queda en cola o en curso o la GPU la toma otro proceso, ENTONCES EL SISTEMA pedirá parar al ciclo y lo terminará si no ha parado en 30 s, de modo que suelte el carril.
+- RF-54: EL SISTEMA encolará el ciclo en un carril propio de la web («aprendizaje»), distinto del de la conversión, la
+  calibración y DIgSILENT, de modo que ninguna orden del conversor se rechace ni espere por un ciclo en curso, y
+  `tools/sistema_web.py` solo esperará a los trabajos de su mismo carril. Usuario, 2026-12-04: «el ciclo de aprendizaje
+  debería tener su propio carril; no debería afectar en nada al conversor, según su flujo de trabajo y su arquitectura»;
+  esa madrugada un ciclo lanzado a las 02:07:56 tomó el carril `engine` del espacio de Pisco y su recalibración se
+  quedó esperando, porque la web rechazaba la orden con 409 y el ciclo, sin nada en cola, no cedía (RF-48).
 - RF-49: CUANDO elija el espacio del ciclo (RF-37), EL SISTEMA descartará los espacios que anotó la aceptación de la versión (100:RF-24) y los que nombran sus variables.
 - RF-50: CUANDO el ciclo suelte el carril (RF-48), EL SISTEMA lo dirá en el Registro con su motivo, terminará el trabajo sin darlo por fallido ni por usados sus datos (RF-46) y dejará que la vigilancia lo pida otra vez.
 - RF-51: CUANDO una etapa del ciclo termine bloqueada, EL SISTEMA dirá en el ciclo su motivo tal como lo dio la

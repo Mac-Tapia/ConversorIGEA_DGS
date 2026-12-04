@@ -41,8 +41,8 @@ def test_muerte_real_del_trabajador_libera_carril_y_conserva_error(tmp_path):
     """086:RF-9 / 027:RF-25 — la muerte sin finally del hijo falla solo su trabajo y deja atender el siguiente."""
     manager = jobs.JobManager(lambda *a: None, diario=tmp_path / '_trabajos')
     listo = threading.Event()
-    fallido = manager.submit('propio', 'muere', 'Trabajador propio', lambda ctx: ctx.en_proceso(muere_sin_finalizar))
-    siguiente = manager.submit('propio', 'sigue', 'Siguiente propio', lambda ctx: listo.set() or {'ok': True})
+    fallido = manager.submit('propio', 'muere', 'Trabajador propio', lambda ctx: ctx.en_proceso(muere_sin_finalizar), lane='conversion')
+    siguiente = manager.submit('propio', 'sigue', 'Siguiente propio', lambda ctx: listo.set() or {'ok': True}, lane='conversion')
     try:
         assert listo.wait(15)
         limite = time.monotonic() + 5
@@ -68,7 +68,7 @@ def cliente(tmp_path, monkeypatch):
 
 def _contexto(app):
     eventos = []
-    job = jobs.Job(kind='prueba', title='prueba', workspace_id='w', lane='engine', fn=lambda c: None)
+    job = jobs.Job(kind='prueba', title='prueba', workspace_id='w', lane='conversion', fn=lambda c: None)
     return jobs.JobContext(job, lambda w, k, d: eventos.append((k, d))), eventos
 
 

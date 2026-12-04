@@ -264,7 +264,7 @@ def test_simular_y_aplicar_en_el_carril_de_powerfactory(client):
     token = _plan(client, wid, job, tolerancia=0.02).json()['token']
     for accion, modo in (('simular', 'simular'), ('aplicar', 'aplicar')):
         trabajo = client.post(f'/api/workspaces/{wid}/demanda/ajuste/{token}/{accion}')
-        assert trabajo.status_code == 202 and trabajo.json()['lane'] == 'powerfactory'
+        assert trabajo.status_code == 202 and trabajo.json()['usa_digsilent']
         estado = esperar_trabajo(client, trabajo.json())
         assert estado['status'] == 'done', estado
         informe = estado['result']['informe']
@@ -670,7 +670,7 @@ def test_implementar_transformadores_en_el_carril_y_recalibra(client):
     r = client.post(f'/api/workspaces/{wid}/demanda/ajuste/{token}/transformadores',
                     json={'feeder': 'A1', 'sed': ['S1']})
 
-    assert r.status_code == 202 and r.json()['lane'] == 'powerfactory'
+    assert r.status_code == 202 and r.json()['usa_digsilent']
     assert r.json()['kind'] == 'ajuste_transformadores'
     estado = esperar_trabajo(client, r.json())
     assert estado['status'] == 'done', estado

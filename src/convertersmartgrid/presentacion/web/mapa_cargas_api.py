@@ -160,8 +160,7 @@ def registrar_rutas_mapa(app: FastAPI, *, ws_or_404, submit) -> None:
         """017:RF-124: «Actualizar desde DIgSILENT», en el carril de DIgSILENT y sin escribir en el proyecto."""
         ws = ws_or_404(wid)
         return submit(ws, 'mapa_cargas_digsilent', f'Ubicación de las cargas nuevas · {body.project}',
-                      lambda ctx: leer_en_digsilent(ws, ctx, body.project, body.alimentadores, body.anio),
-                      lane='powerfactory')
+                      lambda ctx: leer_en_digsilent(ws, ctx, body.project, body.alimentadores, body.anio))
 
     @app.post('/api/workspaces/{wid}/mapa-cargas/alta')
     def mapa_cargas_alta(wid: str, body: ConfirmarPuntoPeticion) -> dict:

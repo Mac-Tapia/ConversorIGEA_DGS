@@ -229,7 +229,7 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             job = jobs.submit(p.workspace_id, 'pit_diagnostico', f'Diagnóstico PIT {area.codigo} (DIgSILENT)',
                               lambda ctx: _estudio_digsilent(ctx, p.workspace_id, plan, limites, salida_pf,
                                                              'pit_diagnostico'),
-                              lane='powerfactory')
+                              digsilent=True)                                    # 002:RF-42
             return {'job': job.id}
 
         def trabajo(ctx) -> dict[str, Any]:
@@ -250,8 +250,7 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                     'huecos_tension': diag.huecos_tension, 'referencias': diag.referencias,
                     **_estado_del_diagnostico(diag)}                                # 107:RF-24
 
-        job = jobs.submit(p.workspace_id, 'pit_diagnostico', f'Diagnóstico PIT {area.codigo}', trabajo,
-                          lane='engine')
+        job = jobs.submit(p.workspace_id, 'pit_diagnostico', f'Diagnóstico PIT {area.codigo}', trabajo)
         return {'job': job.id}
 
     @r.post('/expediente')
@@ -312,7 +311,7 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             return out
 
         job = jobs.submit(p.workspace_id, 'pit_expediente', f'Expediente PIT {area.codigo} {p.periodo}', trabajo,
-                          lane='powerfactory' if plan is not None else 'engine')
+                          digsilent=plan is not None)                              # 002:RF-42: con su guion
         return {'job': job.id}
 
     @r.post('/observaciones')

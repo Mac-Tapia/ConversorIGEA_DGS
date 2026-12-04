@@ -1,7 +1,7 @@
 """Spec 070, T17 a T20: el asistente hace lo de las specs 107 a 112 por sus rutas de la web (RF-79).
 
 ``-k pit`` (T17): el diagnóstico y el expediente del PIT. La orden nombra el libro de la red y la proyección; el asistente
-los sube al espacio por ``/api/pit/entradas``, pide el trabajo del carril engine y lo sigue hasta su resultado.
+los sube al espacio por ``/api/pit/entradas``, pide el trabajo del carril de planeamiento y lo sigue hasta su resultado.
 """
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ def test_070_rf79_pit_sin_ficheros_ni_area_lo_dice_el_plan(web):
 
 def test_070_rf79_pit_el_diagnostico_sube_los_ficheros_y_sigue_su_trabajo(web, tmp_path):
     """070:RF-79 — la orden con el área, los años y los dos ficheros: el plan espera la confirmación; confirmado, sube
-    los ficheros al espacio por la ruta del PIT, pide el diagnóstico al carril engine y deja su resultado."""
+    los ficheros al espacio por la ruta del PIT, pide el diagnóstico al carril de planeamiento y deja su resultado."""
     cliente, app, caso = web
     red, proyeccion = _ficheros(tmp_path, caso)
     wid = cliente.post('/api/workspaces').json()['id']
@@ -282,7 +282,8 @@ def test_070_rf79_plano_abre_una_variacion_cambia_la_maniobra_y_la_estudia(tmp_p
     extras = {'plano': {'alimentador': alimentador, 'maniobra': m['codigo'], 'estado': nuevo, 'caso': 'Caso base'}}
     r = ejecutar(pasos('plano_maniobra', {'proyecto': 'P'}, extras), ClienteWeb(cliente, 'http://testserver', 'w1'))
     assert r['completo'], (seed, r)
-    assert trabajos[-1]['kind'] == 'plano_estudiar' and trabajos[-1]['lane'] == 'engine'
+    assert trabajos[-1]['kind'] == 'plano_estudiar' and trabajos[-1]['lane'] == 'obras'
+    assert not trabajos[-1]['usa_digsilent']
     v = cliente.get(f'{BASE}/variaciones', params={'alimentador': alimentador}).json()['variaciones']
     assert [e for e in v[0]['ediciones'] if e['tipo'] == 'maniobra'] == [
         {'tipo': 'maniobra', 'codigo': m['codigo'], 'estado': nuevo, 'antes': m['estado']}], (seed, v)

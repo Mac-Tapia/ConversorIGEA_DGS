@@ -57,7 +57,7 @@ function Libro({ tipo, titulo, ayuda }: (typeof LIBROS)[number]) {
   const tipoTrabajo = tipo === 'clientes' ? 'demanda_clientes_index' : 'demanda_cabecera_index';
   const indexando = Object.values(jobs).some((j) => j.kind === tipoTrabajo
     && (j.status === 'queued' || j.status === 'running'));
-  const engineBusy = Boolean(active.engine);
+  const engineBusy = Boolean(active.demanda);
   const indexar = () => startJob(() => (tipo === 'clientes'
     ? api.demandaClientesIndexar(ws.id) : api.demandaCabeceraIndexar(ws.id)));
 
@@ -350,7 +350,7 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
   const [externos, setExternos] = useState<MedidoresExternos | null>(null);
   const [centrales, setCentrales] = useState<Record<string, CentralTermica>>({});
   const toast = useToast();
-  const engineBusy = Boolean(active.engine);
+  const engineBusy = Boolean(active.demanda);
   const estadoClientes = estadoCatalogoClientes(ws.demanda?.clientes, periodo, anio);
   // 025:RF-4: los años de la cabecera y de los clientes; sin carpetas de año, ninguno.
   const anios = useMemo(() => [...new Set([...(ws.demanda?.cabecera?.anios ?? []),
@@ -643,7 +643,7 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
         <button className="btn" disabled={!feeders.length || !ws.demanda?.medidores || buscando} onClick={buscar}>
           Buscar medidores de {cuales}
         </button>
-        <button className="btn btn-ghost" disabled={!project || !feeders.length || Boolean(active.powerfactory)}
+        <button className="btn btn-ghost" disabled={!project || !feeders.length || Boolean(active.digsilent)}
           onClick={escanear}
           title="Lee en DIgSILENT, sin cambiar nada, los generadores (centrales), bancos, variaciones y cargas cambiadas a mano de cada alimentador">
           Escanear en DIgSILENT</button>
@@ -1445,7 +1445,7 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
           <SelectorCriterio valor={criterioFijas} cambiar={elegirCriterio} />
           {/* «Escanear y recalibrar»: el de 2.4 es «Recalibrar (n.º k)» con la máxima elegida arriba; dos rótulos
               iguales para dos acciones distintas confundían (usuario, 2026-12-03). */}
-          <button className="btn btn-pf" disabled={!listo || Boolean(active.asistente) || Boolean(active.powerfactory)}
+          <button className="btn btn-pf" disabled={!listo || Boolean(active.recalibracion)}
             title="Escanea el proyecto, busca la máxima del periodo y recalibra «Sin proyecto» con el criterio de las fijas, los alimentadores con su máximo del mes y los clientes a su máxima de la tabla de 2.3"
             onClick={() => startJob(() => api.recalibrar(ws.id, {
               project, periodo: periodoUsado, zonal: zonal.trim(), demanda_dir: carpeta.trim(), transformadores,
@@ -1458,7 +1458,7 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
         ? `${cuenta(aSuMaxima.length, 'cliente', 'clientes')} a su máxima` : 'ningún cliente a su máxima'}
         {!periodo.trim() && periodoTabla ? `; periodo ${periodoTabla}, el de 2.3` : ''}.</small>}
       {!error && <AlimentadoresMaximoMes alimentadores={candidatos} marcados={marcadosMes} cambiar={setMaximoMesR}
-        disabled={Boolean(active.powerfactory)} />}
+        disabled={Boolean(active.recalibracion)} />}
       {!error && !alimentadores.length && delSistema.length > 0 && (
         <fieldset className="step-box" aria-label="Alimentadores a recalibrar">
           <legend className="small">Solo estos alimentadores (sin marcar ninguno, todos). El instante es el del sistema y
@@ -1466,7 +1466,7 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
           <div className="row">
             {delSistema.map((a) => (
               <label key={a} className="row small">
-                <input type="checkbox" checked={solo.includes(a)} disabled={Boolean(active.powerfactory)}
+                <input type="checkbox" checked={solo.includes(a)} disabled={Boolean(active.recalibracion)}
                   onChange={(e) => setSolo((s) => e.target.checked ? [...s, a] : s.filter((x) => x !== a))} /> {a}
               </label>
             ))}

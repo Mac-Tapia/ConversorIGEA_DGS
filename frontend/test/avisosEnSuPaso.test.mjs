@@ -50,7 +50,7 @@ async function cargar() {
 let n = 0;
 const trabajo = (kind, status, extra = {}) => {
   n += 1;
-  return { id: `j${n}`, kind, status, workspace_id: 'W', lane: 'engine', title: extra.title ?? `T ${kind}`,
+  return { id: `j${n}`, kind, status, workspace_id: 'W', lane: 'conversion', title: extra.title ?? `T ${kind}`,
     created_at: extra.created_at ?? n, finished_at: extra.finished_at ?? n, error: extra.error ?? 'motivo', ...extra };
 };
 const porId = (...js) => Object.fromEntries(js.map((j) => [j.id, j]));
@@ -172,7 +172,7 @@ test('086:RF-72 «Reintentar» solo en los que se repiten con sus mismos datos, 
     'recalibrar lleva proyecto, periodo y alimentadores: se repite desde su botón');
   assert.ok(paso('pf-proyecto', porId(trabajo('pf_projects', 'failed'))).includes('>Reintentar<'));
   assert.ok(REPETIBLES.includes('load'));
-  const ocupado = paso('alimentadores', porId(trabajo('load', 'interrumpido')), { active: { engine: { id: 'x' } } });
+  const ocupado = paso('alimentadores', porId(trabajo('load', 'interrumpido')), { active: { conversion: { id: 'x' } } });
   assert.match(ocupado, /<button[^>]*disabled=""[^>]*>Reintentar/);
 });
 

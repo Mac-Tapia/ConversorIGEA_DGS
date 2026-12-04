@@ -43,7 +43,7 @@ def _ajuste(client, wid, proyecto='P'):
          'objetivo': {'kw': 800.0, 'kvar': 200.0}},
     ]}
     jobs = client.app.state.jobs
-    job = jobs.submit(wid, 'ajuste_aplicar', 'Ajuste', lambda _ctx: resultado, lane='powerfactory')
+    job = jobs.submit(wid, 'ajuste_aplicar', 'Ajuste', lambda _ctx: resultado, lane='digsilent')
     estado = esperar_trabajo(client, job.public())
     assert estado['status'] == 'done', estado
     return job.id
@@ -235,7 +235,7 @@ def test_casos_y_luego_cada_estudio_sin_y_con_proyecto(client):
     token = _plan(client, wid, _ajuste(client, wid)).json()['token']
     estado = esperar_trabajo(client, _ejecutar(client, wid, token))
     assert estado['status'] == 'done', estado
-    assert estado['lane'] == 'powerfactory'
+    assert estado['usa_digsilent']
     res = estado['result']
     assert res['casos']['recibido']['base']['variaciones'] == ['Ajuste_A1_1', 'Ajuste_A3_1']
     assert [(e['caso'], e['estudio']) for e in res['estudios']] == [
@@ -378,7 +378,7 @@ def test_transferencia_en_el_carril_de_powerfactory_con_su_fichero(client):
         'project': 'P', 'feeders': ['A1', 'A2'], 'casos': [SIN, CON], 'cabecera_job_id': job})
     estado = esperar_trabajo(client, r.json())
     assert estado['status'] == 'done', estado
-    assert estado['lane'] == 'powerfactory'
+    assert estado['usa_digsilent']
     recibido = estado['result']['informe']['recibido']
     assert recibido['casos'] == [SIN, CON] and recibido['feeders'] == ['A1', 'A2']
     assert recibido['seccionadores'] == []            # sin entrada cargada (RF-129)
@@ -430,7 +430,7 @@ def test_guiones_del_proyecto_listados(client):
     estado = esperar_trabajo(client, client.post(f'/api/workspaces/{wid}/pf/guiones',
                                                  json={'project': 'P'}).json())
     assert estado['status'] == 'done', estado
-    assert estado['lane'] == 'powerfactory'
+    assert estado['usa_digsilent']
     (g,) = estado['result']['guiones']
     assert g['nombre'] == 'Revisar' and g['parametros'][0]['nombre'] == 'umbral'
 

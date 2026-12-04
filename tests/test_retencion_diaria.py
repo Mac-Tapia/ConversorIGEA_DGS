@@ -145,7 +145,7 @@ def test_trabajo_activo_aplaza_y_no_cancela(tmp_path):
     def trabajo(ctx):
         listo.set()
         soltar.wait(5)
-    job = jobs.submit(ws.id, 'contrato', 'Contrato', trabajo)
+    job = jobs.submit(ws.id, 'contrato', 'Contrato', trabajo, lane='conversion')
     assert listo.wait(3)
     try:
         assert manager.revisar_si_vence()['estado'] == 'aplazada'
@@ -166,7 +166,7 @@ def test_mantenimiento_bloquea_admision_simultanea():
     t.start()
     assert dentro.wait(2)
     def admitir():
-        jobs.submit('espacio', 'contrato', 'Contrato', lambda _: None)
+        jobs.submit('espacio', 'contrato', 'Contrato', lambda _: None, lane='conversion')
         admitido.set()
     otro = threading.Thread(target=admitir)
     otro.start()

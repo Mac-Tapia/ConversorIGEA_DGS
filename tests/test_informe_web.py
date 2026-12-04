@@ -265,7 +265,7 @@ def test_cargas_del_proyecto_de_transmision_en_el_carril_de_digsilent(client, tm
 
     monkeypatch.setattr(services, '_guion_pf', guion)
     job = client.post(f'/api/workspaces/{wid}/informes/transformador/cargas', json={'transmision': 'TX1'})
-    assert job.status_code == 202 and job.json()['lane'] == 'powerfactory'
+    assert job.status_code == 202 and job.json()['usa_digsilent']
     fin = esperar_trabajo(client, job.json())
     assert fin['status'] == 'done', fin
     assert planes[0][0] == 'transformador_set_pf.py' and planes[0][2] == ('--listar',)
@@ -574,7 +574,7 @@ def test_el_boton_prepara_los_casos_y_corre_los_flujos_en_el_mismo_trabajo(clien
                                               json={**FACTIBILIDAD, 'preparar_casos': True}).json())
     assert fin['status'] == 'done', fin.get('error')
     assert llamadas == [('plan', 'PRY', ['AL01'], ['flujo', 'flujo_desequilibrado']), ('ejecutar', 'tk')]
-    assert fin['lane'] == 'powerfactory', 'prepara en DIgSILENT: va a su carril (063:RF-1)'
+    assert fin['usa_digsilent'], 'prepara en DIgSILENT: va a su carril (063:RF-1)'
     assert fin['result']['estudios'][1] == 'estudio_con_flujo_desequilibrado_tk.json'
     resumen = json.loads((salida / fin['result']['json']).read_text(encoding='utf-8'))
     assert json.dumps(resumen, ensure_ascii=False).count('Cargas nuevas') >= 1, 'el estado sin obras entra'
@@ -591,7 +591,7 @@ def test_ampliacion_nis_y_ficha_llegan_del_formulario_al_word(client, tmp_path):
               'punto_ficha': {'pcc_mva': 48.5, 'utm_x': 410000.5, 'utm_y': 8400000.25}}
     fin = esperar_trabajo(client, client.post(f'/api/workspaces/{wid}/informes/factibilidad', json=cuerpo).json())
     assert fin['status'] == 'done', fin.get('error')
-    assert fin['lane'] == 'engine', 'solo escribir no ocupa el carril de DIgSILENT'
+    assert not fin['usa_digsilent'], 'solo escribir no ocupa el carril de DIgSILENT'
     documento = docx.Document(salida / fin['result']['informe'])
     texto = '\n'.join(p.text for p in documento.paragraphs)
     celdas = ' '.join(c.text for t in documento.tables for fila in t.rows for c in fila.cells)

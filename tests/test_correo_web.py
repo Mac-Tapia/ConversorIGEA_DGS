@@ -1,6 +1,7 @@
 """Spec 110: rutas del correo montadas en una FastAPI de prueba, con el proveedor y las credenciales simulados."""
 from __future__ import annotations
 
+from convertersmartgrid.presentacion.web.jobs import carril_de
 import json
 import logging
 import re
@@ -53,7 +54,8 @@ class Montaje:
         self.pendientes = []
         self.cola_rechaza = cola_rechaza
 
-        def submit(ws, kind, title, fn, *, lane='engine', reanudar=None):
+        def submit(ws, kind, title, fn, *, lane=None, digsilent=None, reanudar=None):
+            lane = lane or carril_de(kind)
             assert reanudar is None, 'un envío nunca se relanza solo (110:RF-9)'
             if self.cola_rechaza:
                 self.cola_rechaza -= 1

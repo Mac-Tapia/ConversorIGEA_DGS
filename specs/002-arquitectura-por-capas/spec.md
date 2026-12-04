@@ -1,6 +1,6 @@
 # Spec 002 — Arquitectura por capas y módulos enchufables
 
-Estado: cumplida (2026-11-17, T7, T9 y T12 con CAPAS-002: cada módulo en su capa y la línea base de la 001 idéntica) · aprobada (2026-10-08) · Fecha: 2026-10-08 · Depende de: spec 001 cumplida
+Estado: aprobada (2026-12-04: RF-40 a RF-47, un carril por módulo, DIgSILENT como recurso y el flujo de punta a punta por módulos; T15 y T17 hechas, falta T16 en la web real y T18, la preparación de la calibración en paralelo) · antes cumplida (2026-11-17, T7, T9 y T12 con CAPAS-002: cada módulo en su capa y la línea base de la 001 idéntica) · aprobada (2026-10-08) · Fecha: 2026-10-08 · Depende de: spec 001 cumplida
 
 ## Contexto y objetivo
 
@@ -158,6 +158,52 @@ Compatibilidad
   (`cargar_herramienta`, `spec_from_file_location`) y la aplicación (`_script`, `guion_pf` y las listas de guiones del
   arnés de DIgSILENT) existe en `tools/`; SI uno no existe, ENTONCES la prueba fallará con la lista de los que faltan
   (CAPAS-002 v5, 17-11: 116 nombres de guiones reescritos como módulos de su capa).
+
+Un carril por módulo (usuario, 2026-12-04: «el conversor debe ser independiente, seguir su flujo sin atraso, sin
+depender de nada»; «cada módulo también tiene que tener su propio carril; no deberían mezclarse; deben ser
+independientes; pueden compartir trabajos y archivos, pero cada uno con su propio carril; debe estar separado,
+organizado, modular»; «la actualización de demandas debería tener su propio carril, no debería mezclarse con el flujo
+de una conversión nueva». Esa madrugada un ciclo de aprendizaje en `engine` detuvo la recalibración de Pisco, y una
+conversión, una carga de libros o un estudio esperaban unos detrás de otros en los dos carriles comunes):
+
+- RF-40: EL SISTEMA asignará a cada módulo de la web su propio carril, con su cola y su hilo: conversión, DIgSILENT
+  (importar, leer, verificar, escanear y actualizar la red), demanda (libros, máximas y cruce de clientes), calibración
+  (ajuste, recalibración y transformadores), cargas nuevas, obras y estudios, planeamiento (PIDE, PIT, VAD y VNR),
+  gemelo, agentes, asistente, aprendizaje, correo, red, control y datos (copias y descargas). El carril de un trabajo se
+  deducirá de su tipo en una sola tabla, sin que cada ruta lo escriba.
+- RF-41: CUANDO un módulo reciba una orden mientras otro módulo trabaja, EL SISTEMA la ejecutará sin esperarlo ni
+  rechazarla; SI su propio carril está ocupado, ENTONCES la rechazará con 409 diciendo qué trabajo del mismo carril
+  la ocupa, como hasta ahora.
+- RF-42: EL SISTEMA tratará DIgSILENT como un recurso único, no como un carril: todo trabajo que lo use lo pedirá al
+  empezar y lo soltará al terminar, en orden de llegada, y mientras espera dirá en su avance qué trabajo lo tiene. Los
+  pasos que no usan DIgSILENT de otros módulos seguirán en paralelo.
+- RF-43: CUANDO se cancele un trabajo que espera DIgSILENT, EL SISTEMA lo terminará sin haberlo tomado; y si el que lo
+  tiene termina, falla o se cancela, lo soltará siempre.
+- RF-44: EL SISTEMA mantendrá la reserva de DIgSILENT de una recalibración por pasos (086:RF-132): entre dos pasos
+  de `tools/sistema_web.py` ningún otro trabajo tomará DIgSILENT en su espacio.
+- RF-45: EL SISTEMA listará en la arquitectura (090:RF-22, RF-25) cada carril con sus tipos de trabajo, generados de
+  la tabla de RF-40, y el recurso DIgSILENT con quién lo usa.
+- Aclaración de RF-40 (2026-12-04, T15): la recalibración tiene un carril propio, `recalibracion`, aparte del de
+  calibración: solo espera a sus pasos de `tools/sistema_web.py`, que entran por la web en los carriles de cada módulo, y
+  en el de calibración se esperaría a sí misma (su paso `ajuste_aplicar` quedaría en cola detrás de ella). Por lo mismo,
+  el asistente y los agentes llevan los suyos.
+
+Flujo de punta a punta por módulos (usuario, 2026-12-04: «actualiza todo el flujo de trabajo de punta a punta del
+conversor según la arquitectura moderna»):
+
+- RF-46: EL SISTEMA documentará y probará el flujo de punta a punta (fuente → conversión → importación y Caso base →
+  demanda y máximas → calibración en «Sin proyecto» y actualización de demandas en «Con proyecto» y «Cargas nuevas»
+  (025:RF-88) → cargas nuevas → obras en «Con proyecto» → estudios e informes → aprendizaje) con cada paso en el carril de
+  su módulo, diciendo cuáles toman el recurso DIgSILENT; los módulos se comunicarán por sus resultados guardados en el
+  espacio (ficheros, JSON, el resultado del trabajo), sin esperarse unos a otros.
+
+Calibración por alimentador en paralelo (usuario, 2026-12-04: «¿cuál es la limitación para que haga la recalibración en
+bloque o varios alimentadores en paralelo?». DIgSILENT sigue siendo uno por proceso, con su base local monousuario y el
+turno del arnés, 019 y 064: eso no cambia):
+
+- RF-47: EL SISTEMA calculará por alimentador en paralelo la preparación de la calibración que no usa DIgSILENT (máximas,
+  fijas en su instante y plan del ajuste), con el mismo plan, byte a byte, con uno o con varios procesos; y la preparación
+  de un sistema correrá en su carril mientras otro sistema tiene DIgSILENT, de modo que llegue listo para aplicar.
 
 ## Requisitos no funcionales
 

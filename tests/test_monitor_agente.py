@@ -49,7 +49,7 @@ def test_fallo_publicacion_no_deja_trabajo_huerfano():
     def fallar(*args):raise OSError('disco no disponible')
     m=JobManager(fallar)
     try:
-        with pytest.raises(OSError):m.submit('w','contrato','no ejecutar',lambda ctx:pytest.fail('ejecutó'))
+        with pytest.raises(OSError):m.submit('w','contrato','no ejecutar',lambda ctx:pytest.fail('ejecutó'), lane='conversion')
         assert m.list()==[] and m.en_curso()==0
     finally:m.shutdown()
 
@@ -68,7 +68,7 @@ def test_monitor_api_trabajo_real_y_persistencia(tmp_path,monkeypatch):
             p=tmp_path/'resultado.txt';p.write_text('operación real de contrato',encoding='utf-8')
             ctx.progress(1,1,'archivo guardado')
             return {'bytes':p.stat().st_size}
-        job=app.state.jobs.submit(wid,'archivo_contrato','Guardar archivo de prueba',operacion)
+        job=app.state.jobs.submit(wid,'archivo_contrato','Guardar archivo de prueba',operacion, lane='conversion')
         for _ in range(200):
             if job.status in ('done','failed'):break
             time.sleep(.01)

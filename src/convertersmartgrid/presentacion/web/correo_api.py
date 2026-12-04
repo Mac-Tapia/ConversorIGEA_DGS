@@ -44,7 +44,6 @@ KIND = 'correo_envio'
 #: Sin las cuentas de la 109 (o sin registrar la aplicación): lo que dice el recibo, sin fallar (110:RF-2; 109:RF-19).
 SIN_CUENTA = ('Sin cuenta conectada: configure config/nube.json y conecte su cuenta de Google o de Microsoft con el '
               'permiso de enviar (ver docs/CORREO_OAUTH.md).')
-LANE = 'correo'
 _ES_ID = frozenset('0123456789abcdef')
 
 
@@ -174,7 +173,7 @@ def registrar_rutas_correo(app: FastAPI, *, ws_or_404, submit,
         informe = borr.extra.get('informe') or 'informe'
         try:
             # 086:RF-70: el kind va literal en submit, para que la web le encuentre su paso (avisosEnSuPaso.test.mjs).
-            job = submit(ws, 'correo_envio', f'Envío de correo de {informe}', trabajo, lane=LANE)
+            job = submit(ws, 'correo_envio', f'Envío de correo de {informe}', trabajo)
         except Exception:
             # Sin trabajo, la reserva no debe bloquear otro intento: queda cancelada y se dice por qué.
             diario.marcar(clave, 'cancelado', motivo='no se pudo poner el envío en cola')

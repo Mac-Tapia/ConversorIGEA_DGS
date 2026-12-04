@@ -92,7 +92,10 @@ class JobRespuesta(Respuesta):
     kind: str
     title: str
     workspace_id: str
-    lane: Literal['engine', 'powerfactory', 'asistente', 'control', 'correo', 'red']
+    # 002:RF-40: los de ``jobs.LANES``, en su orden (``tests/test_carriles_por_modulo.py`` lo comprueba).
+    lane: Literal['conversion', 'digsilent', 'demanda', 'calibracion', 'recalibracion', 'cargas', 'obras',
+                  'planeamiento', 'gemelo', 'agentes', 'asistente', 'aprendizaje', 'correo', 'red', 'control', 'datos']
+    usa_digsilent: bool = Field(default=False, title='Usa DIgSILENT', description='002:RF-42: si toma el recurso DIgSILENT al empezar.')
     status: Literal['queued', 'running', 'done', 'parcial', 'no_converge', 'failed', 'cancelled', 'interrumpido']
     progress: ProgresoRespuesta | None
     result: Any = Field(description='Resultado variable según kind; incluye informes nativos y extensiones.')

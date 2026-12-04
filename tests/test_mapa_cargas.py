@@ -6,6 +6,7 @@ ubicación y el punto de fijación de diseño cuando el usuario verificó en DIg
 """
 from __future__ import annotations
 
+from convertersmartgrid.presentacion.web.jobs import USAN_DIGSILENT, carril_de
 import io
 import json
 import time
@@ -392,8 +393,10 @@ def web(tmp_path, monkeypatch):
 
     hechos = []
 
-    def submit(ws, kind, title, fn, *, lane='engine'):
-        job = Job(kind, title, ws.id, lane, fn)
+    def submit(ws, kind, title, fn, *, lane=None, digsilent=None):
+        # Como JobManager.submit (002:RF-42): sin ``digsilent=``, el recurso sale del tipo.
+        job = Job(kind, title, ws.id, lane or carril_de(kind), fn,
+                  usa_digsilent=kind in USAN_DIGSILENT if digsilent is None else bool(digsilent))
         ctx = JobContext(job, lambda *_a: None)
         job.result, job.status = fn(ctx), 'done'
         hechos.append(job)
@@ -447,7 +450,7 @@ def test_rutas_del_mapa_actualizar_y_usar_el_punto(web, monkeypatch):
 
     monkeypatch.setattr(services, '_guion_pf', guion_pf)
     job = cliente.post(f'{base}/digsilent', json={'project': 'PRY'})
-    assert job.status_code == 202 and job.json()['lane'] == 'powerfactory'
+    assert job.status_code == 202 and job.json()['usa_digsilent']
     script, plan, cancelable = planes[0]
     assert script == 'ubicacion_cargas_pf.py' and plan['folder'] == 'carpeta' and plan['feeders'] == ['AL1']
     assert plan['cargas'] == [{'sed': 'SE1', 'alimentador': 'AL1', 'variacion': 'Carga_SE1_AL1_1'}]

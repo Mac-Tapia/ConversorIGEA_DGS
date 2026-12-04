@@ -143,16 +143,27 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 }
             }
 
-            jobs = container "Colas de trabajo" "Carriles engine, powerfactory, asistente, control, correo y red; el de control solo cancela." "Hilos y colas de Python" {
+            jobs = container "Colas de trabajo" "Carriles conversion, digsilent, demanda, calibracion, recalibracion, cargas, obras, planeamiento, gemelo, agentes, asistente, aprendizaje, correo, red, control y datos; el de control solo cancela." "Hilos y colas de Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/presentacion/web/jobs.py"
                 tags "Queue"
                 properties {
-                    "Carril engine" "En el proceso: conversión, flujo abierto, PIT y VAD sin DIgSILENT, VNR de la Guía y estudio del plano."
-                    "Carril powerfactory" "Guiones tools/*_pf.py, uno a la vez en la máquina con el turno exclusivo de DIgSILENT."
-                    "Carril asistente" "Solo espera: cada paso del plan confirmado encola en engine o powerfactory."
-                    "Carril control" "Solo cancela, para parar lo que corre con el asistente ocupado (070:RF-33)."
+                    "Carril conversion" "Leer la fuente, reconstruir, convertir y el catálogo (002:RF-40)."
+                    "Carril digsilent" "Importar, leer, verificar, escanear y actualizar la red; toma el recurso DIgSILENT."
+                    "Carril demanda" "Libros, máximas, fijas y cruce de clientes, sin DIgSILENT."
+                    "Carril calibracion" "Ajuste a la máxima y transformadores; toma el recurso DIgSILENT."
+                    "Carril recalibracion" "Solo espera: sus pasos (tools/sistema_web.py) van al carril de su módulo; reserva DIgSILENT en su espacio (086:RF-132)."
+                    "Carril cargas" "Cargas nuevas y su mapa; toma el recurso DIgSILENT."
+                    "Carril obras" "Obras, estudios, protecciones, confiabilidad e informes; DIgSILENT según la orden."
+                    "Carril planeamiento" "PIDE, PIT, VAD y VNR de la Guía; DIgSILENT según la orden."
+                    "Carril gemelo" "Gemelo, pronóstico, evaluación y deriva."
+                    "Carril agentes" "Agentes que proponen en sombra."
+                    "Carril asistente" "Solo espera: cada paso del plan confirmado encola en el carril de su módulo."
+                    "Carril aprendizaje" "Ciclo de aprendizaje, entrenamiento del asistente y Colab, aparte del conversor (050:RF-54)."
                     "Carril correo" "Envío de informes; espera a la red, no al motor ni a DIgSILENT (110)."
                     "Carril red" "Búsqueda de la publicación oficial del VNR-GIS; espera a la red (080:RF-61)."
+                    "Carril control" "Solo cancela, para parar lo que corre con el asistente ocupado (070:RF-33)."
+                    "Carril datos" "Copia de los datos, descargas y nube."
+                    "Recurso DIgSILENT" "No es un carril: un dueño en toda la web, en orden de llegada; lo toman los tipos de USAN_DIGSILENT y, según la orden, los de DIGSILENT_SEGUN_LA_ORDEN (002:RF-42)."
                 }
             }
 
@@ -564,14 +575,17 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         custody -> engine "Entrega la copia fija"
         custody -> vnr "Entrega el paquete VNR custodiado"
         vnr -> engine "Exporta al modelo común"
-        jobs -> engine "Ejecuta en carril engine"
-        jobs -> nativeRunner "Ejecuta en carril powerfactory"
-        jobs -> assistant "Ejecuta en carril asistente; control solo cancela"
+        jobs -> engine "Ejecuta en el carril conversion"
+        jobs -> nativeRunner "Ejecuta con el recurso DIgSILENT, desde el carril de su módulo"
+        jobs -> calibration "Ejecuta en los carriles demanda y calibracion"
+        jobs -> optimizer "Ejecuta en el carril obras"
+        jobs -> assistant "Ejecuta en los carriles asistente y agentes; control solo cancela"
         jobs -> mailer "Ejecuta en carril correo"
         jobs -> vnr "Ejecuta en carril red la búsqueda de la publicación oficial"
-        jobs -> pit "Ejecuta en carril engine o powerfactory"
-        jobs -> vad "Ejecuta en carril engine"
-        jobs -> vnrGuia "Ejecuta en carril engine"
+        jobs -> pit "Ejecuta en el carril planeamiento, con DIgSILENT según la orden"
+        jobs -> vad "Ejecuta en el carril planeamiento"
+        jobs -> vnrGuia "Ejecuta en el carril planeamiento"
+        jobs -> modelGovernance "Ejecuta en el carril aprendizaje"
         engine -> dgs "Escribe modelo con esquema versionado"
         dgs -> workspaceStore "Publica DGS, validación y manifiesto"
         dgs -> nativeRunner "Entrega el DGS validado"
@@ -832,7 +846,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         dynamic conversor "PowerFactory" "Del DGS a la aceptación nativa y los estudios" {
             frontend -> security "1. Solicitar operación"
             security -> api "2. Comprobar origen y token"
-            api -> jobs "3. Encolar en powerfactory"
+            api -> jobs "3. Encolar en el carril de su módulo y pedir el recurso DIgSILENT"
             jobs -> nativeRunner "4. Lanzar proceso aislado"
             nativeRunner -> oracle "5. Consultar preflight pandapower"
             oracle -> nativeRunner "6. Informar avisos sin omitir DGS"
@@ -854,13 +868,25 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             autoLayout lr
         }
 
-        dynamic conversor "Carriles" "Cada trabajo largo va a su carril; un hilo por carril" {
-            api -> jobs "1. Encolar el trabajo"
-            jobs -> engine "2. engine: conversión y cálculo en el proceso"
-            jobs -> nativeRunner "3. powerfactory: un guion a la vez"
-            jobs -> assistant "4. asistente: el plan confirmado; control solo cancela"
-            jobs -> mailer "5. correo: envío con recibo"
-            jobs -> vnr "6. red: publicación oficial del VNR-GIS"
+        dynamic conversor "Carriles" "Un carril por módulo, un hilo por carril; DIgSILENT es un recurso" {
+            api -> jobs "1. Encolar en el carril de su tipo (002:RF-40)"
+            jobs -> engine "2. conversion: leer y convertir en el proceso"
+            jobs -> calibration "3. demanda y calibracion: libros, máximas y ajuste"
+            jobs -> nativeRunner "4. el recurso DIgSILENT: un dueño, en orden de llegada"
+            jobs -> assistant "5. asistente: el plan confirmado; control solo cancela"
+            jobs -> mailer "6. correo: envío con recibo"
+            jobs -> vnr "7. red: publicación oficial del VNR-GIS"
+            autoLayout lr
+        }
+
+        dynamic conversor "FlujoPuntaAPunta" "De la fuente al aprendizaje, cada paso en su carril (002:RF-46)" {
+            api -> jobs "1. Recalibrar: carril recalibracion; sus pasos vuelven por la API"
+            jobs -> engine "2. conversion: fuente y DGS"
+            jobs -> nativeRunner "3. digsilent: importación y Caso base, con el recurso"
+            jobs -> calibration "4. demanda y calibracion: máximas y ajuste en «Sin proyecto»"
+            jobs -> optimizer "5. cargas y obras: cargas nuevas y «Con proyecto», con el recurso"
+            nativeRunner -> workspaceStore "6. Cada paso deja su informe en el espacio y el siguiente lo lee"
+            jobs -> modelGovernance "7. aprendizaje: con los episodios guardados"
             autoLayout lr
         }
 

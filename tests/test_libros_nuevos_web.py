@@ -122,7 +122,7 @@ def test_libro_que_repite_el_mes_anterior_queda_inactivo(client, tmp_path):
 def _operador_ocupado(app, wid):
     """Un trabajo del operador en el motor que dura hasta que se suelte."""
     soltar = threading.Event()
-    job = app.state.jobs.submit(wid, 'prueba', 'Trabajo del operador', lambda ctx: soltar.wait(60), lane='engine')
+    job = app.state.jobs.submit(wid, 'prueba', 'Trabajo del operador', lambda ctx: soltar.wait(60), lane='conversion')
     return job, soltar
 
 

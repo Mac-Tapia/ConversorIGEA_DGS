@@ -76,7 +76,7 @@ def test_cada_peticion_lleva_su_referencia_y_su_trabajo_la_hereda(tmp_path):
 
     def encolar():
         vista['ruta'] = _actual()
-        job = app.state.jobs.submit('W', 'prueba', 'Prueba', lambda _ctx: vista.update(trabajo=_actual()))
+        job = app.state.jobs.submit('W', 'prueba', 'Prueba', lambda _ctx: vista.update(trabajo=_actual()), lane='conversion')
         return job.public()
 
     app.add_api_route('/api/_prueba_traza', encolar, methods=['GET'])
@@ -101,7 +101,7 @@ def test_el_trabajo_guarda_la_referencia_en_su_diario_y_la_recupera(tmp_path):
     jobs = JobManager(lambda *_a: None, diario=tmp_path / 'diario')
     soltar = threading.Event()
     with _en_traza(REFERENCIA):
-        heredado = jobs.submit('W', 'prueba', 'Con petición', lambda _ctx: soltar.wait(ESPERA_S))
+        heredado = jobs.submit('W', 'prueba', 'Con petición', lambda _ctx: soltar.wait(ESPERA_S), lane='conversion')
     suelto = jobs.submit('W', 'prueba', 'Sin petición', lambda _ctx: None, lane='control')
     try:
         assert heredado.public().get('traza') == REFERENCIA
@@ -129,7 +129,7 @@ def test_el_guion_del_motor_recibe_la_referencia(tmp_path):
     with _en_traza(REFERENCIA):
         # Sin ``PF_PYTHON``: un guion cualquiera, nunca el camino de DIgSILENT.
         entorno = {k: v for k, v in os.environ.items() if k != 'PF_PYTHON'}
-        job = jobs.submit('W', 'guion', 'Guion', lambda ctx: ctx.run_process(orden, env=entorno))
+        job = jobs.submit('W', 'guion', 'Guion', lambda ctx: ctx.run_process(orden, env=entorno), lane='conversion')
     _esperar(lambda: job.status in FINISHED)
     assert any(e.get('text', '').strip() == f'motor {REFERENCIA}' for e in eventos), eventos
 
@@ -144,7 +144,7 @@ def test_el_proceso_aparte_del_motor_tiene_la_referencia(tmp_path):
 
     jobs = JobManager(lambda *_a: None)
     with _en_traza(REFERENCIA):
-        job = jobs.submit('W', 'motor', 'Motor', lambda ctx: ctx.en_proceso(_ocupado_con_traza))
+        job = jobs.submit('W', 'motor', 'Motor', lambda ctx: ctx.en_proceso(_ocupado_con_traza), lane='conversion')
     _esperar(lambda: job.status in FINISHED, 60.0)
     assert job.result == REFERENCIA, job.error
 

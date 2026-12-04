@@ -81,7 +81,7 @@ def create_router(root: Path | str, jobs: Any, settings: Settings | None = None)
     router = APIRouter(prefix='/api/vnr')
 
     def submit(kind: str, title: str, fn) -> dict:
-        return jobs.submit(VNR_JOBS, kind, title, lambda _ctx: fn(), lane='engine').public()
+        return jobs.submit(VNR_JOBS, kind, title, lambda _ctx: fn()).public()
 
     def source_for(body: SourceIn | DatabaseIn) -> str:
         source_id = getattr(body, 'source_id', '')

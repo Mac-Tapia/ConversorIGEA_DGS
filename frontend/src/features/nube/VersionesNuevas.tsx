@@ -78,7 +78,7 @@ export function VersionesNuevas() {
     }
   }, [jobs, ws.id, leer]);
 
-  const ocupado = Boolean(active.engine);
+  const ocupado = Boolean(active.datos);
   const nuevas = vinculos.filter((v) => v.estado === 'nueva').length;
   const etiquetas = Object.fromEntries(Object.entries(health.slots).map(([k, s]) => [k, s.etiqueta.split(' —')[0]]));
   const aceptar = async (vid: string) => {

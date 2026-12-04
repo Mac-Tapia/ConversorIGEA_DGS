@@ -193,7 +193,7 @@ def registrar_rutas_entradas(app: FastAPI, *, ws_or_404, submit,
                 shutil.rmtree(temporal, ignore_errors=True)
 
         titulo = f'Leer {ESQUEMAS[clave].titulo.lower()}: ' + ', '.join(n for _r, n in ficheros)
-        return submit(ws, 'entradas_estudios', titulo, trabajo, lane='engine')
+        return submit(ws, 'entradas_estudios', titulo, trabajo)
 
     @app.put(ruta + '/{clave}')
     def entradas_guardar(wid: str, clave: str, body: GuardarEntradaPeticion) -> dict:

@@ -502,6 +502,24 @@ def reparto_inicial(objetivo: Objetivo, fijas: Mapping[str, Fija],
 CALIBRACION_IMPOSIBLE, NO_CALIBRABLE = 'IMPOSIBLE', 'NO_CALIBRABLE'
 #: 039:RF-38: todas sus SED son de clientes fijos: se calibra con ellas a escala 1 y el flujo dice si vale.
 SOLO_FIJAS = 'SOLO_FIJAS'
+#: 022:RF-114: el alimentador sin ninguna carga en la red. Pisco, 2026-12-04: SI114 es un tramo de 127 m que sale de la
+#: barra y no llega a ninguna SED; su cabecera mide 24 kW y −22 kVAR, y la recalibración lo daba como fallo («No hay
+#: demanda que escalar») y paraba el sistema con «1 con fallos». No hay demanda que repartir: no es un fallo.
+SOLO_RED = 'SOLO_RED'
+
+
+def solo_red(alimentador: str, objetivo: Mapping[str, Any]) -> dict[str, Any]:
+    """022:RF-114: el informe del alimentador sin ninguna SED ni cliente en la red: su estado y lo que mide su cabecera.
+
+    Queda en servicio con su línea, que es lo que la cabecera tiene conectado; se dice para revisar la fuente.
+    """
+    kw, kvar = objetivo.get('kw'), objetivo.get('kvar')
+    medida = (f'{float(kw):,.1f} kW' + (f' y {float(kvar):,.1f} kVAR' if kvar is not None else '')
+              if kw is not None else 'sin medida')
+    texto = (f'{alimentador}: su red no tiene ninguna SED ni cliente; queda en servicio con solo su línea y sin demanda '
+             f'que repartir. Su cabecera mide {medida}: revise en la fuente si le falta red.')
+    return {'status': SOLO_RED, 'cuadrado': False, 'solo_red': {'objetivo': dict(objetivo), 'texto': texto},
+            'aviso': texto}
 
 
 def dedicado_valido(medido_kw: float, flujo_kw: float, perdidas_kw: float | None) -> tuple[bool, str]:

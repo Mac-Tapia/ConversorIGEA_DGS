@@ -171,13 +171,13 @@ def test_api_exposes_diagnose_and_reconstruct_endpoints(tmp_path, monkeypatch):
             f'/api/workspaces/{ws.id}/diagnose', json={'feeders': ['F-A'], 'all': False},
         )
         assert diagnosed.status_code == 202
-        assert diagnosed.json()['lane'] == 'engine'
+        assert not diagnosed.json()['usa_digsilent']
         diagnosed = esperar_trabajo(client, diagnosed.json())
         reconstructed = client.post(
             f'/api/workspaces/{ws.id}/reconstruct', json={'feeders': ['F-A'], 'all': False},
         )
         assert reconstructed.status_code == 202
-        assert reconstructed.json()['lane'] == 'engine'
+        assert not reconstructed.json()['usa_digsilent']
         reconstructed = esperar_trabajo(client, reconstructed.json())
 
         assert diagnosed['status'] == 'done'

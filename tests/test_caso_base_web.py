@@ -110,7 +110,7 @@ def test_verificar_el_caso_base_es_un_trabajo_y_guarda_cada_estado(client):
     assert client.post(url, json={'project': ' ', 'feeders': ['CA191']}).status_code == 422
     for feeders in (['CA191'], ['PE194', 'SINGEO']):
         trabajo = client.post(url, json={'project': 'P', 'feeders': feeders})
-        assert trabajo.status_code == 202 and trabajo.json()['lane'] == 'powerfactory'
+        assert trabajo.status_code == 202 and trabajo.json()['usa_digsilent']
         estado = esperar_trabajo(client, trabajo.json())
         assert estado['status'] == 'done', estado
     resultado = {x['feeder']: x for x in estado['result']['feeders']}
@@ -170,7 +170,7 @@ def test_018_rf10_usar_la_fuente_del_vinculo_es_un_trabajo_del_motor(client):
     url = f'/api/workspaces/{wid}/powerfactory/adoptar-fuente'
     assert client.post(url, json={'project': ' '}).status_code == 422
     trabajo = client.post(url, json={'project': 'NUNCA_ACEPTADO'})
-    assert trabajo.status_code == 202 and trabajo.json()['lane'] == 'engine'
+    assert trabajo.status_code == 202 and not trabajo.json()['usa_digsilent']
     estado = esperar_trabajo(client, trabajo.json())
     assert estado['status'] == 'failed' and 'PROJECT_BINDING_MISSING' in estado['error']
     assert client.app.state.store.get(wid).active_run_id is None

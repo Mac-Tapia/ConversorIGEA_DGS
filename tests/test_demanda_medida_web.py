@@ -79,7 +79,7 @@ def _perfil_clientes_mensuales(tmp_path, monkeypatch):
 def _indexar_clientes(client, wid):
     respuesta = client.post(f'/api/workspaces/{wid}/demanda/clientes/indexar')
     assert respuesta.status_code == 202, respuesta.text
-    assert respuesta.json()['lane'] == 'engine'
+    assert not respuesta.json()['usa_digsilent']
     estado = esperar_trabajo(client, respuesta.json())
     assert estado['status'] == 'done', estado
     return client.get(f'/api/workspaces/{wid}').json()
@@ -113,7 +113,7 @@ def test_maxima_de_cabecera_es_un_trabajo(client):
     job = client.post(f'/api/workspaces/{wid}/demanda/cabecera/buscar', json={'medidores': [
         {'alimentador': 'A1', 'medidor': 'M1'}, {'alimentador': 'A1', 'medidor': 'M2'},
         {'alimentador': 'A1', 'medidor': 'NO'}]})
-    assert job.status_code == 202 and job.json()['lane'] == 'engine'
+    assert job.status_code == 202 and not job.json()['usa_digsilent']
     estado = esperar_trabajo(client, job.json())
     assert estado['status'] == 'done', estado
     res = estado['result']['resultados']

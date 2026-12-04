@@ -8147,12 +8147,22 @@
           },
           "lane": {
             "enum": [
-              "engine",
-              "powerfactory",
+              "conversion",
+              "digsilent",
+              "demanda",
+              "calibracion",
+              "recalibracion",
+              "cargas",
+              "obras",
+              "planeamiento",
+              "gemelo",
+              "agentes",
               "asistente",
-              "control",
+              "aprendizaje",
               "correo",
-              "red"
+              "red",
+              "control",
+              "datos"
             ],
             "title": "Lane",
             "type": "string"
@@ -8210,6 +8220,12 @@
               }
             ],
             "title": "Traza"
+          },
+          "usa_digsilent": {
+            "default": false,
+            "description": "002:RF-42: si toma el recurso DIgSILENT al empezar.",
+            "title": "Usa DIgSILENT",
+            "type": "boolean"
           },
           "workspace_id": {
             "title": "Workspace Id",

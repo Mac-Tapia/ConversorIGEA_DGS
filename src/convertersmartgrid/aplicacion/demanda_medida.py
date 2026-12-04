@@ -1367,7 +1367,7 @@ def escala_frente_a_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any
     LL202 en 9,3 MW la calibración agrandó 81 transformadores, dio 0,70 p.u. en media tensión y propuso una terna de
     25 km. Se compara con la máxima de la barra en el periodo (la suma de sus medidores, ya con sus correcciones), que
     nunca es menor que lo que pasa por uno de sus alimentadores. Aquí solo se calcula la escala; la registra el flujo de
-    la máxima (039:RF-43, desde el 2026-12-03). ``barras`` y ``maxima_de`` como en :func:`tension_de_su_barra`.
+    la máxima (039:RF-48, desde el 2026-12-03). ``barras`` y ``maxima_de`` como en :func:`tension_de_su_barra`.
     """
     de_feeder = {str(f).upper(): b for b in barras for f in getattr(b, 'alimentadores', ())}
     for r in res:
@@ -1395,18 +1395,18 @@ def escala_frente_a_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any
                else 'revise el medidor antes de calibrar.'))
 
 
-#: 039:RF-43: la media de un periodo entero no puede pasar la potencia instalada de las SED del alimentador; la máxima
+#: 039:RF-48: la media de un periodo entero no puede pasar la potencia instalada de las SED del alimentador; la máxima
 #: puede, un rato, por la carga cíclica (022:RF-95), la media no. Hasta el doble puede ser la red que no da su medida (022:RF-55);
 #: más, solo la unidad de la hoja (LL101: el 284 %).
 UTILIZACION_MEDIA_IMPOSIBLE = 2.0
-#: 039:RF-43: la utilización media hasta la que una escala deja la medida creíble (la de ``ajuste_cabecera_pf``, 015:RF-77).
+#: 039:RF-48: la utilización media hasta la que una escala deja la medida creíble (la de ``ajuste_cabecera_pf``, 015:RF-77).
 UTILIZACION_MEDIA_PLAUSIBLE = 0.6
-#: 039:RF-43: la única escala que el balance con los kVA, sin barra, puede probar.
+#: 039:RF-48: la única escala que el balance con los kVA, sin barra, puede probar.
 ESCALA_POR_KVA = 0.1
 
 
 def escala_por_balance(r: MaximaCabecera, kva_instalado: float | None) -> dict[str, Any] | None:
-    """039:RF-43: la escala de la hoja de un medidor de cabecera que su balance prueba, o ``None`` si cuadra.
+    """039:RF-48: la escala de la hoja de un medidor de cabecera que su balance prueba, o ``None`` si cuadra.
 
     Dos balances, en este orden: la barra de su SET (RF-27, ``r.escala_propuesta``), y, sin barra que lo pruebe, la
     potencia instalada de sus SED: una media del periodo por encima de ella es imposible. Nasca, 2026-12-03: L-LL121

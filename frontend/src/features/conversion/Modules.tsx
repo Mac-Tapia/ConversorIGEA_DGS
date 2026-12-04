@@ -111,7 +111,7 @@ export function CatalogTab() {
         <div className="step-box">
           <h3>1 · Generar catálogo y auditar</h3>
           <AvisosTrabajo paso="catalogo" />
-          <button className="btn" disabled={!ws.loaded || Boolean(active.engine)}
+          <button className="btn" disabled={!ws.loaded || Boolean(active.conversion)}
             onClick={() => startJob(() => api.catalogBuild(ws.id, selected))}>
             Auditar {selected.length ? cuenta(selected.length, 'seleccionado', 'seleccionados') : 'todos'}
           </button>
@@ -212,7 +212,7 @@ export function SystemTab() {
           <h3>¿Qué datos faltan?</h3>
           <p className="muted small">Qué estudios se pueden sustentar hoy y qué dato falta para los demás. No toca DIgSILENT;
             tarda segundos.</p>
-          <button className="btn" disabled={!ready || Boolean(active.engine)} onClick={() => launch('missing-data')}>
+          <button className="btn" disabled={!ready || Boolean(active.conversion)} onClick={() => launch('missing-data')}>
             {/* Usuario, 2026-12-03: «no debe haber dos botones repetidos»; con esta pestaña abierta se veían a la vez dos
                 «Diagnosticar» con acciones distintas: este y el de la reconstrucción de los alimentadores. */}
             Ver qué datos faltan</button>
@@ -220,12 +220,12 @@ export function SystemTab() {
         <div className="step-box">
           <h3>Red unida en una sola grid</h3>
           <p className="muted small">Genera SISTEMA.dgs, lo importa y corre el flujo.</p>
-          <button className="btn btn-pf" disabled={!ready || Boolean(active.powerfactory)} onClick={() => launch('grid')}>Convertir TODO a una grid</button>
+          <button className="btn btn-pf" disabled={!ready || Boolean(active.digsilent)} onClick={() => launch('grid')}>Convertir TODO a una grid</button>
         </div>
         <div className="step-box">
           <h3>Escenario base año 0 + diagnóstico</h3>
           <p className="muted small">Caso ANIO_0_BASE, escenario, flujo y estudios.</p>
-          <button className="btn btn-pf" disabled={!ready || Boolean(active.powerfactory)} onClick={() => launch('base')}>Construir año 0</button>
+          <button className="btn btn-pf" disabled={!ready || Boolean(active.digsilent)} onClick={() => launch('base')}>Construir año 0</button>
         </div>
       </div>
       <PfWarning />

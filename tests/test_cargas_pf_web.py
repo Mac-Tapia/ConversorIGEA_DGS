@@ -218,7 +218,7 @@ def test_simular_es_un_trabajo_que_no_aplica(client):
     wid = _wid(client)
     token = _plan(client, wid, feeders=['F1', 'F2'], demandas=DEMANDAS).json()['token']
     job = client.post(f'/api/workspaces/{wid}/lote/{token}/simular')
-    assert job.status_code == 202 and job.json()['lane'] == 'powerfactory'
+    assert job.status_code == 202 and job.json()['usa_digsilent']
     estado = esperar_trabajo(client, job.json())
     assert estado['status'] == 'done', estado
     informe = estado['result']['informe']
@@ -338,7 +338,7 @@ def test_verificar_convergencia_es_un_trabajo(client, tmp_path, monkeypatch):
     for proyecto, converge in (('P', True), ('NO_CONVERGE', False)):
         vincular_proyecto(client, wid, proyecto, ['F1', 'F2'])
         trabajo = client.post(url, json={'project': proyecto, 'feeders': ['F1', 'F2', 'F1']})
-        assert trabajo.status_code == 202 and trabajo.json()['lane'] == 'powerfactory'
+        assert trabajo.status_code == 202 and trabajo.json()['usa_digsilent']
         estado = esperar_trabajo(client, trabajo.json())
         assert estado['status'] == 'done', estado
         informe = estado['result']['informe']
@@ -356,7 +356,7 @@ def _ajuste(client, wid, kind='ajuste_aplicar', project='P', informes=None):
         {'feeder': 'F2', 'error': 'F2 no tiene ElmFeeder con cabecera'},
     ]
     resultado = {'project': project, 'informes': informes, 'informe': informes[0]}
-    job = client.app.state.jobs.submit(wid, kind, 'ajuste', lambda ctx: resultado, lane='powerfactory')
+    job = client.app.state.jobs.submit(wid, kind, 'ajuste', lambda ctx: resultado, lane='digsilent')
     assert esperar_trabajo(client, job.public())['status'] == 'done'
     return job.id
 

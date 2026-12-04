@@ -12,7 +12,7 @@ async function pintar(ocupado=false){
  import {CargasTab} from './src/features/powerfactory/CargasTab';
  export const pintar=(ocupado)=>renderToStaticMarkup(createElement(Ctx.Provider,{value:{
   ws:{id:'Prueba',options:{},inputs:{}},health:{edicion:{producto:true,beta:[]}},
-  active:ocupado?{powerfactory:{id:'activo'}}:{},run:async f=>f(),startJob:async()=>undefined,
+  active:ocupado?{digsilent:{id:'activo'}}:{},run:async f=>f(),startJob:async()=>undefined,
   jobs:{proyectos:{kind:'pf_projects',status:'done',result:{exists:true,folder:'Empresa de prueba',projects:[
    {name:'SI293',path:'Empresa A/SI293',feeders:['F1']},
    {name:'SI293',path:'Empresa B/SI293',feeders:['F2']}]}}}}},createElement(CargasTab)));`,

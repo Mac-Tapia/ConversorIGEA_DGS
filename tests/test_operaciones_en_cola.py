@@ -141,7 +141,7 @@ def test_080_rf61_la_busqueda_vnr_va_en_su_carril_y_no_bloquea_la_entrada(client
         assert r.status_code == 202 and r.json()['lane'] == 'red'
         assert entered.wait(2)
         zipjob = client.post(f'/api/workspaces/{wid}/outputs/archive', json={'feeders': ['A']})
-        assert zipjob.status_code == 202 and zipjob.json()['lane'] == 'engine'
+        assert zipjob.status_code == 202 and not zipjob.json()['usa_digsilent']
         assert _finished(client, zipjob.json()['id'])['status'] == 'done'
     finally:
         release.set()

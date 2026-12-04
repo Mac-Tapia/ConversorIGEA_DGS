@@ -33,7 +33,7 @@ def registrar_rutas_evolucion(app: FastAPI, *, ws_or_404, submit, rutas_locales:
         evolucion_fijas.fuentes(ws, body.desde, body.hasta, con_cabecera=False)   # sin libros, error antes de encolar
         return submit(ws, 'clientes_fijos_evolucion', f'Evolución de clientes fijos: {", ".join(body.alimentadores)}',
                       lambda ctx: evolucion_fijas.calcular(ws, ctx, body.alimentadores, body.desde, body.hasta,
-                                                           con_cabecera=body.con_cabecera), lane='engine')
+                                                           con_cabecera=body.con_cabecera))
 
     @app.get(ruta + '/curva', response_model=CurvaClienteFijoRespuesta, response_model_exclude_unset=True)
     def evolucion_curva(wid: str, cliente: str = Query(min_length=1, max_length=64)) -> dict:

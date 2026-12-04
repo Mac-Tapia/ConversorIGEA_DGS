@@ -59,7 +59,7 @@ export function PlanoRed() {
   const elegidos = useMemo(() => alimentadoresDelPlano(actual, extra, opciones), [actual, extra, opciones]);
   const claveElegidos = elegidos.join('|');
   const anadibles = useMemo(() => alimentadoresAnadibles(opciones, actual, filtro), [opciones, actual, filtro]);
-  const ocupado = Boolean(active.engine || active.powerfactory);
+  const ocupado = Boolean(active.obras);
 
   useEffect(() => {
     if (!actual) return;

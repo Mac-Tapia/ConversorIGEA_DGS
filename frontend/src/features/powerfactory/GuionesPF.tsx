@@ -21,7 +21,7 @@ export function GuionesPF({ project }: { project: string }) {
   const [elegido, setElegido] = useState('');
   const [valores, setValores] = useState<Record<string, string>>({});
   const [casos, setCasos] = useState<string[]>([...CASOS_OBRA]);
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.digsilent);
   const todos = Object.values(jobs);
   const lectura = todos.filter((j) => j.kind === 'guiones_listar' && j.status === 'done' && j.result).pop();
   const guiones = (lectura?.result?.guiones ?? []) as GuionOperador[];

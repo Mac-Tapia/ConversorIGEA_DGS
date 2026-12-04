@@ -9,7 +9,7 @@ import pytest
 
 from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
 from convertersmartgrid.presentacion.web import app
-from convertersmartgrid.presentacion.web.jobs import JobManager
+from convertersmartgrid.presentacion.web.jobs import JobManager, carril_de
 
 
 def _plan(tmp_path):
@@ -70,7 +70,7 @@ def _con_carril_ocupado(jobs):
         ocupado.set()
         assert liberar.wait(5)
 
-    jobs.submit('operador', 'aprendizaje:otra_solicitud', 'otro ciclo en engine', mantener)
+    jobs.submit('operador', 'aprendizaje:otra_solicitud', 'otro ciclo', mantener, lane='aprendizaje')
     assert ocupado.wait(2)
     return liberar
 
@@ -89,7 +89,7 @@ def test_sin_ninguna_variable_el_ciclo_arranca_con_el_plan_del_equipo(tmp_path, 
     liberar = _con_carril_ocupado(jobs)
     try:
         trabajo = app.encolar_ciclo_aprendizaje(jobs, ['episodios nuevos'])
-        assert trabajo not in (None, False) and trabajo.kind.startswith('aprendizaje:') and trabajo.lane == 'engine'
+        assert trabajo not in (None, False) and trabajo.kind.startswith('aprendizaje:') and trabajo.lane == 'aprendizaje'
         jobs.cancel(trabajo.id)
     finally:
         liberar.set()
@@ -131,7 +131,7 @@ def test_cola_deduplica_plan_vivo_y_admite_cancelacion_publica(tmp_path, monkeyp
         uno = app.encolar_ciclo_aprendizaje(jobs, ['episodios nuevos'])
         dos = app.encolar_ciclo_aprendizaje(jobs, ['órdenes nuevas'])
         assert uno.id == dos.id and uno.id != primero.id
-        assert uno.lane == 'engine' and uno.workspace_id == 'espacio-operador'
+        assert uno.lane == 'aprendizaje' and uno.workspace_id == 'espacio-operador'
         assert len(jobs.list()) == 2
         cancelado = jobs.cancel(uno.id)
         assert cancelado.cancel.is_set()
@@ -205,7 +205,7 @@ def test_operador_en_otro_carril_pospone_admision_de_aprendizaje(tmp_path, monke
     def mantener(_ctx):
         ocupado.set()
         assert liberar.wait(5)
-    jobs.submit('operador', 'pf_projects', 'trabajo de contrato sin motor', mantener, lane='powerfactory')
+    jobs.submit('operador', 'pf_projects', 'trabajo de contrato sin motor', mantener, lane='digsilent')
     assert ocupado.wait(2)
     try:
         assert app.encolar_ciclo_aprendizaje(jobs, ['datos nuevos']) is False
@@ -230,12 +230,12 @@ def test_067_rf41_el_reentreno_automatico_deja_su_recibo_y_sigue_activo(tmp_path
         def list(self):
             return []
 
-        def submit(self, espacio, tipo, titulo, funcion, lane):
+        def submit(self, espacio, tipo, titulo, funcion, lane=None, digsilent=None):
             self.funcion = funcion
-            return SimpleNamespace(espacio=espacio, kind=tipo, lane=lane)
+            return SimpleNamespace(espacio=espacio, kind=tipo, lane=lane or carril_de(tipo))
 
     trabajos = Trabajos()
-    assert app.encolar_ciclo_aprendizaje(trabajos, ['órdenes nuevas']).lane == 'engine'
+    assert app.encolar_ciclo_aprendizaje(trabajos, ['órdenes nuevas']).lane == 'aprendizaje'
     ctx = SimpleNamespace(check_cancel=lambda: None, job=SimpleNamespace(id='j1'), log=lambda _m: None,
                           run_process=lambda *_a, **_k: 0)
     assert trabajos.funcion(ctx) == {'ultimo_ciclo': {'estado': 'terminado'}}
@@ -244,3 +244,18 @@ def test_067_rf41_el_reentreno_automatico_deja_su_recibo_y_sigue_activo(tmp_path
     assert filas[-1]['responsable'] == 'vigilancia' and filas[-1]['alcance']['espacio'] == 'espacio-operador'
     assert filas[-1]['entradas']['motivos'] == ['órdenes nuevas']
     assert filas[-1]['revision']['decision'] == 'automatico_por_defecto'
+
+
+def test_050_rf54_el_ciclo_en_curso_no_detiene_al_conversor():
+    """050:RF-54 — con un ciclo de aprendizaje corriendo en su carril, una orden del conversor en su carril arranca sin
+    esperarlo. El 2026-12-04 el ciclo tomaba ``engine`` y la recalibración de Pisco quedó detrás de él."""
+    jobs = JobManager(lambda *_args: None)
+    liberar = _con_carril_ocupado(jobs)
+    corrio = threading.Event()
+    try:
+        orden = jobs.submit('operador', 'recalibrar', 'Ajustar a la máxima', lambda _ctx: corrio.set())
+        assert orden.lane == 'recalibracion'  # 002:RF-40
+        assert corrio.wait(2), 'la orden del conversor esperó al ciclo de aprendizaje'
+    finally:
+        liberar.set()
+        jobs.shutdown(timeout_s=2)

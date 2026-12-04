@@ -817,7 +817,7 @@ def _contexto_real():
     from convertersmartgrid.presentacion.web.jobs import Job, JobContext
 
     registro: list[str] = []
-    job = Job(kind='pf_projects', title='prueba', workspace_id='w', lane='powerfactory',
+    job = Job(kind='pf_projects', title='prueba', workspace_id='w', lane='digsilent',
               fn=lambda _ctx: None)
     ctx = JobContext(job, lambda _w, tipo, datos: registro.append(datos.get('text', ''))
                      if tipo == 'log' else None)
@@ -1204,9 +1204,9 @@ def test_100_rf16_la_web_pasa_a_la_importacion_los_proyectos_de_sus_trabajos_pen
     retener, visto = threading.Event(), []
     try:
         jobs.submit('A', 'ajuste', 'Ajustar ZZ901 a la máxima · 20411125-232931_CSG_TXT_ZZ901',
-                    lambda _ctx: retener.wait(5), lane='engine')
+                    lambda _ctx: retener.wait(5), lane='conversion')
         b = jobs.submit('B', 'pf', 'Importar ZZ901', lambda ctx: visto.extend(services.proyectos_con_trabajos_pendientes(ctx)),
-                        lane='powerfactory')
+                        lane='digsilent')
         for _ in range(100):
             if b.status in ('done', 'failed'):
                 break

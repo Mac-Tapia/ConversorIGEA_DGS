@@ -109,7 +109,7 @@ function DocumentosSolicitante({ tipo, varios, titulo, onLeido }: {
           : <>PDF, TXT o imagen (JPG, PNG){varios ? ', uno o varios' : ''}: soltar o <u>elegir</u></>}</span>
       </FileDrop>
       <div className="row">
-        <button className="btn btn-sm" disabled={!files.length || corriendo || Boolean(active.engine)} onClick={leer}>
+        <button className="btn btn-sm" disabled={!files.length || corriendo || Boolean(active.obras)} onClick={leer}>
           Leer {files.length > 1 ? `los ${files.length} documentos` : 'el documento'}
         </button>
         {files.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => { setFiles([]); setJobId(null); }}>Quitar</button>}
@@ -265,7 +265,7 @@ export function InformesPF({ project, feeders }: { project: string; feeders: str
   const recargar = () => setRecargas((n) => n + 1);
   // 017:RF-98: tampoco mientras corre DIgSILENT: un estudio a medias dejaría el informe con
   // los resultados del flujo anterior.
-  const engineBusy = Boolean(active.engine || active.powerfactory);
+  const engineBusy = Boolean(active.obras);
 
   const cabeceraJob = Object.values(jobs).filter((j) => j.kind === 'demanda_cabecera' && j.result).pop();
   const maximas = (cabeceraJob?.result?.resultados ?? []) as MaximaCabecera[];
@@ -560,7 +560,7 @@ function InformeFactibilidad({ project, feeders, ctx, busy, limites, limitesOk, 
   // T10: la carga de la barra de la SET en el proyecto de transmisión y su caso; el
   // cálculo suma a esa carga el Δ de cabecera de los flujos de 4.2 y rellena el devanado.
   const { active } = useApp();
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.obras);
   const jobCargas = Object.values(jobs).filter((j) => j.kind === 'informe_trafo_cargas').pop();
   const ad08 = (jobCargas?.status === 'done' ? jobCargas.result : null) as TrafoCargas | null;
   const jobTrafo = Object.values(jobs).filter((j) => j.kind === 'informe_trafo').pop();

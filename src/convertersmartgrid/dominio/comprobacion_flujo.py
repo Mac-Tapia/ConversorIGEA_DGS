@@ -69,6 +69,9 @@ def calibracion_valida(informe: Mapping[str, Any]) -> bool:
         return False
     if informe.get('cuadrado'):
         return True
+    if informe.get('status') == 'SOLO_RED':
+        # 022:RF-114: sin ninguna carga en la red no hay nada que calibrar: no se pide otra vez.
+        return True
     if informe.get('status') != 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO':
         return False
     validacion = informe.get('validacion_posterior_nativa') or {}

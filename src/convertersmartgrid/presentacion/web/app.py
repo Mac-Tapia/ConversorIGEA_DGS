@@ -45,7 +45,7 @@ from ...adaptadores.preview import politica_pagina_generada
 from ...dominio.runtime_paths import rutas_runtime, staging_publicacion, temporal_administrado
 from . import services
 from .copia_datos import carpeta_recordada, estado_copia
-from .jobs import CEDIDO, FINISHED, JobManager, TrabajoRechazado
+from .jobs import CEDIDO, FINISHED, JobManager, TrabajoRechazado, carril_de
 from .seguridad import AlcanceEdicion, PresupuestoIngreso, TrazaPeticion, instalar_seguridad
 from .api_contract import (JobRespuesta, HealthRespuesta, EspacioRespuesta, VersionRespuesta, DiagnosticoRespuesta,
     ResumenEspacioRespuesta, EntradaAsignadaRespuesta, AutoEntradasRespuesta,
@@ -302,7 +302,8 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
                                                   'cuando la suelte.'], solo_si_cambia=True, disparadores=motivos)
             return False
         ac.olvidar_bloqueo(raiz_ap, 'gpu')
-        return jobs.submit(espacio, kind, 'Ciclo conjunto de aprendizaje', ejecutar, lane='engine')
+        # 050:RF-54: su carril propio; ninguna orden del conversor espera ni se rechaza por un ciclo en curso.
+        return jobs.submit(espacio, kind, 'Ciclo conjunto de aprendizaje', ejecutar)
 
 
 def arrancar_vigilancia(jobs: JobManager):
@@ -314,7 +315,7 @@ def arrancar_vigilancia(jobs: JobManager):
         if j is None:
             return
         try:
-            jobs.submit(j.workspace_id, j.kind, f'{j.title} (reintento)', j.fn, lane=j.lane)
+            jobs.submit(j.workspace_id, j.kind, f'{j.title} (reintento)', j.fn, lane=j.lane, digsilent=j.usa_digsilent)
         except TrabajoRechazado:
             # 086:RF-86: con la copia de los datos en marcha no entra; se olvida el aviso para reintentarlo después.
             v.reintentados.discard(job_id)
@@ -1210,8 +1211,10 @@ def create_app(
     # cerrojo; reentrante porque la subida de los PDF publica y encola dentro de él.
     encolando = threading.RLock()
 
-    def submit(ws: Workspace, kind: str, title: str, fn, *, lane: str = 'engine',
+    def submit(ws: Workspace, kind: str, title: str, fn, *, lane: str | None = None, digsilent: bool | None = None,
                reanudar: dict | None = None, relanzado_de: str | None = None) -> dict:
+        # 002:RF-40: el carril sale del tipo; ``lane`` y ``digsilent``, solo donde el tipo no basta (JobManager.submit).
+        lane = lane or carril_de(kind)
         with encolando:
             if store.get(ws.id) is None:
                 # El espacio se borró entre que la petición lo leyó y llegó aquí: un trabajo sobre una carpeta
@@ -1223,12 +1226,13 @@ def create_app(
             except TrabajoRechazado as exc:
                 raise HTTPException(409, str(exc)) from exc
             # 047:RF-24: los vectores del índice ceden ante cualquier orden, no la rechazan.
+            # 002:RF-41: solo el propio carril del módulo; los demás módulos no lo ocupan.
             busy = [j for j in jobs.active(ws.id) if j.lane == lane and j.kind != 'asistente_indice']
             if busy:
-                raise HTTPException(409, f'Ya hay un trabajo en curso en este espacio: «{busy[0].title}». '
-                                         'Espere a que termine o cancélelo.')
+                raise HTTPException(409, f'Ya hay un trabajo en curso en este espacio: «{busy[0].title}» '
+                                         f'(carril «{lane}»). Espere a que termine o cancélelo.')
             try:
-                return jobs.submit(ws.id, kind, title, fn, lane=lane, reanudar=reanudar,
+                return jobs.submit(ws.id, kind, title, fn, lane=lane, digsilent=digsilent, reanudar=reanudar,
                                    relanzado_de=relanzado_de).public()
             except TrabajoRechazado as exc:
                 # 086:RF-86: mientras se copian los datos nada los cambia; lo decide la cola (jobs.EXCLUSIVOS).
@@ -1392,7 +1396,7 @@ def create_app(
             return {**vnr_publications(), 'refresh': report}
 
         # 080:RF-61: en el carril «red», no en el del motor: buscar en internet no bloquea la carga de la entrada.
-        return submit(ws_or_404(wid), 'vnr_publications', 'Buscar publicación oficial VNR', refresh, lane='red')
+        return submit(ws_or_404(wid), 'vnr_publications', 'Buscar publicación oficial VNR', refresh)
 
     # ------------------------------------------------------------ espacios
     @app.get('/api/workspaces', response_model=list[ResumenEspacioRespuesta], response_model_exclude_unset=True)
@@ -2149,8 +2153,7 @@ def create_app(
         targets = services.powerfactory_targets(ws, body.feeders)
         services.check_powerfactory_flow(ws, targets)
         return submit(ws, 'powerfactory', f'DIgSILENT: import + flujo ({len(targets)})',
-                      lambda ctx: services.powerfactory_flow(ws, ctx, targets),
-                      lane='powerfactory')
+                      lambda ctx: services.powerfactory_flow(ws, ctx, targets))
 
     # ------------------------------------------------------------ cargas en DIgSILENT
     # Spec 004: un módulo aparte de la conversión. No pide entradas cargadas: la web
@@ -2195,7 +2198,7 @@ def create_app(
     def pf_projects(wid: str) -> dict:
         ws = ws_or_404(wid)
         return submit(ws, 'pf_projects', 'Leer proyectos de DIgSILENT',
-                      lambda ctx: services.pf_projects(ws, ctx), lane='powerfactory')
+                      lambda ctx: services.pf_projects(ws, ctx))
 
     # Spec 028, RF-9: escanear alimentadores antes de recalibrar (solo lectura).
     @app.post('/api/workspaces/{wid}/powerfactory/escanear', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
@@ -2204,8 +2207,7 @@ def create_app(
         quien = body.feeders[0] if len(body.feeders) == 1 else f'{len(body.feeders)} alim.'
         return submit(ws, 'pf_escaneo', f'Escanear {quien} · {body.project}',
                       lambda ctx: services.escanear_alimentadores(ws, ctx, body.project, body.feeders,
-                                                                  body.anio),
-                      lane='powerfactory')
+                                                                  body.anio))
 
     # 028:RF-49: los cambios del operador de otro proyecto de la misma red, en «Sin proyecto» de este.
     @app.post('/api/workspaces/{wid}/powerfactory/trasladar-operador', status_code=202, response_model=JobRespuesta,
@@ -2213,8 +2215,7 @@ def create_app(
     def pf_trasladar_operador(wid: str, body: TrasladoOperadorIn) -> dict:
         ws = ws_or_404(wid)
         return submit(ws, 'pf_traslado_operador', f'Trasladar cambios del operador · {body.project}',
-                      lambda ctx: services.trasladar_operador(ws, ctx, body.project, body.cambios),
-                      lane='powerfactory')
+                      lambda ctx: services.trasladar_operador(ws, ctx, body.project, body.cambios))
 
     @app.post('/api/workspaces/{wid}/powerfactory/actualizar-red', status_code=202, response_model=JobRespuesta,
               response_model_exclude_unset=True)
@@ -2222,7 +2223,7 @@ def create_app(
         """022:RF-100 a RF-104: el proyecto ya importado toma por diferencias la red de la conversión activa."""
         ws = ws_or_404(wid)
         return submit(ws, 'pf_actualizar_red', f'Actualizar la red · {body.project}',
-                      lambda ctx: services.actualizar_red(ws, ctx, body.project), lane='powerfactory')
+                      lambda ctx: services.actualizar_red(ws, ctx, body.project))
 
     # Spec 028, RF-21: recalibrar, aparte de la calibración inicial. Corre ``sistema_web.py``,
     # que usa el carril de DIgSILENT por la API: va en el carril del asistente, o se esperaría a sí mismo.
@@ -2252,8 +2253,7 @@ def create_app(
                                                               transformadores=body.transformadores,
                                                               criterio_fijas=body.criterio_fijas, solo=solo,
                                                               maximo_mes=body.maximo_mes,
-                                                              a_su_maxima=body.a_su_maxima),
-                      lane='asistente', relanzado_de=relanzado_de,
+                                                              a_su_maxima=body.a_su_maxima), relanzado_de=relanzado_de,
                       # 096:RF-5: con su petición se relanza solo si la web cae a medias.
                       reanudar={'tipo': 'recalibrar', 'datos': body.model_dump()})
 
@@ -2342,8 +2342,7 @@ def create_app(
         if not body.project.strip():
             raise HTTPException(422, 'Elija el proyecto de DIgSILENT.')
         return submit(ws, 'pf_adoptar_fuente', f'Usar la fuente de {body.project.strip()}',
-                      lambda ctx: services.adoptar_fuente_del_vinculo(ws, body.project),
-                      lane='engine')
+                      lambda ctx: services.adoptar_fuente_del_vinculo(ws, body.project))
 
     # Spec 015, RF-1 a RF-14: verificar el «Caso base» del proyecto, repetible tras corregir.
     @app.post('/api/workspaces/{wid}/powerfactory/caso-base', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
@@ -2352,8 +2351,7 @@ def create_app(
         if not body.project.strip():
             raise HTTPException(422, 'Elija el proyecto de DIgSILENT.')
         return submit(ws, 'pf_verificar_base', f'Verificar el Caso base · {body.project.strip()}',
-                      lambda ctx: services.pf_verificar_base(ws, ctx, body.project, body.feeders),
-                      lane='powerfactory')
+                      lambda ctx: services.pf_verificar_base(ws, ctx, body.project, body.feeders))
 
     # Spec 008, RF-18: el flujo de carga con lo activo, antes de integrar cargas.
     @app.post('/api/workspaces/{wid}/powerfactory/verificar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
@@ -2362,8 +2360,7 @@ def create_app(
         if not body.project.strip():
             raise HTTPException(422, 'Elija el proyecto de DIgSILENT.')
         return submit(ws, 'pf_verificar', f'Verificar la convergencia · {body.project.strip()}',
-                      lambda ctx: services.pf_verificar(ws, ctx, body.project, body.feeders),
-                      lane='powerfactory')
+                      lambda ctx: services.pf_verificar(ws, ctx, body.project, body.feeders))
 
     @app.post('/api/workspaces/{wid}/lote/plan')
     def lote_plan(
@@ -2405,8 +2402,7 @@ def create_app(
         verbo = 'Simular' if simular else 'Aplicar'
         title = f"{verbo} cargas · {plan['project']} ({len(plan['feeders'])} alim.)"
         return submit(ws, 'cargas_simular' if simular else 'cargas_aplicar', title,
-                      lambda ctx: services.cargas_ejecutar(ws, ctx, token, simular=simular),
-                      lane='powerfactory')
+                      lambda ctx: services.cargas_ejecutar(ws, ctx, token, simular=simular))
 
     @app.post('/api/workspaces/{wid}/lote/{token}/simular', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def lote_simular(wid: str, token: str) -> dict:
@@ -2420,7 +2416,7 @@ def create_app(
         services.informe_de_aplicacion(ws, token)                                  # antes de encolar
         plan = services.plan_para_deshacer(ws, token)
         return submit(ws, 'cargas_deshacer', f"Deshacer cargas · {plan['project']}",
-                      lambda ctx: services.cargas_deshacer(ws, ctx, token), lane='powerfactory')
+                      lambda ctx: services.cargas_deshacer(ws, ctx, token))
 
     @app.post('/api/workspaces/{wid}/lote/{token}/apply', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def lote_apply(wid: str, token: str) -> dict:
@@ -2592,8 +2588,7 @@ def create_app(
         quien = plan['feeders'][0] if len(plan['feeders']) == 1 else f"{len(plan['feeders'])} alim."
         return submit(ws, 'ajuste_simular' if simular else 'ajuste_aplicar',
                       f"{verbo} {quien} a la máxima · {plan['project']}",
-                      lambda ctx: services.ajuste_ejecutar(ws, ctx, token, simular=simular),
-                      lane='powerfactory')
+                      lambda ctx: services.ajuste_ejecutar(ws, ctx, token, simular=simular))
 
     @app.post('/api/workspaces/{wid}/demanda/ajuste/{token}/simular', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def ajuste_simular(wid: str, token: str) -> dict:
@@ -2619,8 +2614,7 @@ def create_app(
         quien = next(iter(cambios)) if len(cambios) == 1 else f'{len(cambios)} alim.'
         return submit(ws, 'ajuste_transformadores',
                       f"Transformadores nuevos y calibración de {quien} · {plan['project']}",
-                      lambda ctx: services.ajuste_transformadores_varios(ws, ctx, token, cambios),
-                      lane='powerfactory')
+                      lambda ctx: services.ajuste_transformadores_varios(ws, ctx, token, cambios))
 
     def _ajuste_aplicado(wid: str, job_id: str | None) -> dict | None:
         """El resultado del ajuste de la base (spec 007, RF-1; spec 011, RF-12).
@@ -2687,7 +2681,7 @@ def create_app(
             except UserError as exc:
                 raise HTTPException(422, str(exc)) from exc
             return submit(ws, 'pide', f'PIDE anual · {project}',
-                          lambda ctx: services.pide_anual_ejecutar(ws, ctx, plan), lane='powerfactory')
+                          lambda ctx: services.pide_anual_ejecutar(ws, ctx, plan))
         if body.anual is not None:
             raise HTTPException(422, 'Seleccione el modo anual para usar sus fuentes y obras.')
         if body.plazo == 'largo_plazo' and body.implementar:                   # 072:RF-35
@@ -2707,8 +2701,7 @@ def create_app(
                           anio_presentacion=body.anio_presentacion, formato_01=body.formato_01,
                           # 025:RF-67 (H4): solo si el operador lo envía; sin él, la llamada es la de siempre (072:RF-18).
                           **({'tipo_cambio': body.tipo_cambio} if body.tipo_cambio is not None else {}),
-                          **({'plazo': body.plazo} if body.plazo else {})),
-                      lane='powerfactory')
+                          **({'plazo': body.plazo} if body.plazo else {})))
 
     @app.get('/api/planeamiento/tipos')
     def planeamiento_tipos(anio_presentacion: int | None = Query(None, ge=ANIO_PRESENTACION_MIN,
@@ -2735,8 +2728,7 @@ def create_app(
                           ws, ctx, project, [str(f) for f in body.get('feeders') or []],
                           n=int(body.get('n') or 20), segundos=body.get('segundos'),
                           caso=str(body.get('caso') or 'sin_proyecto'),
-                          equilibrado=bool(body.get('equilibrado'))),
-                      lane='powerfactory')
+                          equilibrado=bool(body.get('equilibrado'))))
 
     @app.post('/api/workspaces/{wid}/digital-twin/temporal', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def gemelo_temporal(wid: str, body: dict[str, Any]) -> dict:
@@ -2755,8 +2747,7 @@ def create_app(
                           sin_medidor={str(k): float(v) for k, v in (body.get('sin_medidor') or {}).items()},
                           fijas_kw={str(k): float(v) for k, v in (body.get('fijas_kw') or {}).items()},
                           perdidas_pct=float(body.get('perdidas_pct') or 0.0),
-                          umbral_pct=float(body.get('umbral_pct') or 10.0)),
-                      lane='engine')
+                          umbral_pct=float(body.get('umbral_pct') or 10.0)))
 
     @app.post('/api/workspaces/{wid}/digital-twin/entrenar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def gemelo_entrenar(wid: str, body: dict[str, Any] | None = None) -> dict:
@@ -2795,8 +2786,7 @@ def create_app(
             raise HTTPException(409, 'La lista de etapas cambió desde que se mostró: revísela y confirme de nuevo.')
         trabajo = submit(ws, 'agente_proyecto', f'Agente · proyecto desde cero · {body.sistema}',
                          lambda ctx: services.agente_proyecto(ws, ctx, datos, base, getattr(app.state, 'asistente_http', None),
-                                                              reiniciar=body.reiniciar),
-                         lane='asistente')
+                                                              reiniciar=body.reiniciar))
         services.agente_proyecto_anotar(ws, datos, lista)
         return trabajo
 
@@ -2824,9 +2814,9 @@ def create_app(
         plan = services.asistente_plan(ws, plan_id)['plan']
         if plan.tarea == 'cancelar_trabajo':                                   # 070:RF-33
             return submit(ws, 'asistente_control', f'Asistente · {plan.tarea}',
-                          lambda ctx: services.asistente_cancelar(ws, ctx, plan_id, jobs.cancel), lane='control')
+                          lambda ctx: services.asistente_cancelar(ws, ctx, plan_id, jobs.cancel))
         return submit(ws, 'asistente', f'Asistente · {plan.tarea}',
-                      lambda ctx: services.asistente_ejecutar(ws, ctx, plan_id, base, http), lane='asistente')
+                      lambda ctx: services.asistente_ejecutar(ws, ctx, plan_id, base, http))
 
     @app.post('/api/workspaces/{wid}/asistente/orden', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def asistente_orden(wid: str, body: AsistenteOrdenIn, request: Request) -> dict:
@@ -2849,8 +2839,7 @@ def create_app(
                 # paso automático; no se espera a él ni se bloquea a sí misma.
                 result['trabajo'] = jobs.submit(
                     ws.id, 'asistente', f"Asistente · {plan['tarea']}",
-                    lambda child: services.asistente_ejecutar(ws, child, plan['id'], base, http),
-                    lane='asistente').public()
+                    lambda child: services.asistente_ejecutar(ws, child, plan['id'], base, http)).public()
             ctx.progress(1, 1, 'Orden interpretada')
             if plan.get('tarea') == 'pregunta':
                 _programar_vectores(ws)
@@ -2878,7 +2867,7 @@ def create_app(
                        for j in jobs.list())
 
         jobs.submit(ws.id, 'asistente_indice', 'Asistente · vectores del índice',
-                    lambda ctx: services.asistente_calcular_vectores(ctx, ceder), lane='asistente')
+                    lambda ctx: services.asistente_calcular_vectores(ctx, ceder))
 
     @app.get('/api/workspaces/{wid}/asistente/planes')
     def asistente_planes(wid: str) -> dict:
@@ -3076,7 +3065,7 @@ def create_app(
             raise HTTPException(409, str(exc)) from exc
         titulo = entrenar_colab.TITULOS.get(body.familia, body.familia)
         return submit(ws, 'colab_preparar', f'Colab · {titulo}',
-                      lambda ctx: entrenar_colab.preparar(ws, ctx, body.familia, body.proyecto), lane='asistente')
+                      lambda ctx: entrenar_colab.preparar(ws, ctx, body.familia, body.proyecto))
 
     @app.get('/api/asistente/aceptacion')
     def asistente_aceptacion() -> dict:
@@ -3153,8 +3142,7 @@ def create_app(
         ws = ws_or_404(wid)
         return submit(ws, 'obras_bibliotecas', f'Leer tipos de DIgSILENT · {body.project.strip()}',
                       lambda ctx: services.obras_bibliotecas(ws, ctx, body.project, body.feeders,
-                                                             body.otro_proyecto, body.clases),
-                      lane='powerfactory')
+                                                             body.otro_proyecto, body.clases))
 
     @app.get('/api/workspaces/{wid}/pf/obras/bibliotecas')
     def obras_bibliotecas_leidas(wid: str) -> dict:
@@ -3168,8 +3156,7 @@ def create_app(
                       lambda ctx: services.obras_ejecutar(ws, ctx, body.project, body.feeders,
                                                           body.ids, body.otro_proyecto,
                                                           simular=simular,
-                                                          anio_casos=body.anio_casos),
-                      lane='powerfactory')
+                                                          anio_casos=body.anio_casos))
 
     @app.post('/api/workspaces/{wid}/pf/obras/simular', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def obras_simular(wid: str, body: ObrasIn) -> dict:
@@ -3186,8 +3173,7 @@ def create_app(
         if not body.variaciones:
             raise HTTPException(422, 'Nombre las variaciones de obra que quiere retirar.')
         return submit(ws, 'obras_retirar', f'Retirar obras · {body.project.strip()}',
-                      lambda ctx: services.retirar_obras(ws, ctx, body.project, body.feeders, body.variaciones),
-                      lane='powerfactory')
+                      lambda ctx: services.retirar_obras(ws, ctx, body.project, body.feeders, body.variaciones))
 
     @app.get('/api/workspaces/{wid}/capex/vigente', response_model=CapexVigenteRespuesta)
     def capex_vigente(wid: str) -> dict:
@@ -3202,16 +3188,14 @@ def create_app(
                       lambda ctx: services.obras_escalera(ws, ctx, body.project, body.feeders,
                                                           anio_casos=body.anio_casos,
                                                           tipo_cambio=body.tipo_cambio,
-                                                          capex=services.capex_o_vigente(ws, body.capex)),
-                      lane='powerfactory')
+                                                          capex=services.capex_o_vigente(ws, body.capex)))
 
     @app.post('/api/workspaces/{wid}/pf/obras/aparte', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def obras_aparte(wid: str, body: ObraAparteIn) -> dict:
         """042:RF-114: aplica en «Con proyecto» la obra aparte elegida por el operador."""
         ws = ws_or_404(wid)
         return submit(ws, 'obras_aplicar', f'Aplicar obra aparte · {body.project.strip()} · {body.feeder.strip()}',
-                      lambda ctx: services.aplicar_obra_aparte(ws, ctx, body.project, body.feeder, body.nombre),
-                      lane='powerfactory')
+                      lambda ctx: services.aplicar_obra_aparte(ws, ctx, body.project, body.feeder, body.nombre))
 
     @app.post('/api/workspaces/{wid}/pf/obras/con-proyecto', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def obras_con_proyecto(wid: str, body: ObrasIn) -> dict:
@@ -3228,8 +3212,7 @@ def create_app(
                           set_nueva_nombre=body.set_nueva_nombre,
                           directo_set_nueva=body.directo_set_nueva, cargas=body.cargas or None,
                           escalera_primero=body.escalera_primero, rehacer_obras=body.rehacer_obras,
-                          solo_conjunto=body.solo_conjunto),
-                      lane='powerfactory', relanzado_de=relanzado_de,
+                          solo_conjunto=body.solo_conjunto), relanzado_de=relanzado_de,
                       # 096:RF-9: su petición, para reanudarlo a petición del operador (no se relanza solo).
                       reanudar={'tipo': 'con_proyecto', 'datos': body.model_dump()})
 
@@ -3240,7 +3223,7 @@ def create_app(
         opciones = body.model_dump(exclude={'project', 'feeders'})
         return submit(ws, 'set_nueva_operacion', f'Operación de SET existente · {body.project}',
                       lambda ctx: services.set_nueva_operacion(ws, ctx, body.project, body.feeders,
-                                                               **opciones), lane='powerfactory')
+                                                               **opciones))
 
     @app.get('/api/pf/estudios')
     def estudios_catalogo() -> dict:
@@ -3279,7 +3262,7 @@ def create_app(
             _save_upload(destino, f)
             rutas.append(destino)
         return submit(ws, 'protecciones_ajustes', f'Leer {cuenta(len(rutas), "fichero", "ficheros")} de ajustes de protecciones',
-                      lambda ctx: services.protecciones_ajustes_leer(ws, ctx, project, rutas), lane='engine')
+                      lambda ctx: services.protecciones_ajustes_leer(ws, ctx, project, rutas))
 
     @app.put('/api/workspaces/{wid}/pf/protecciones/dispositivos')
     def protecciones_dispositivos_guardar(wid: str, body: DispositivosProteccionIn) -> dict:
@@ -3292,7 +3275,7 @@ def create_app(
         ws = ws_or_404(wid)
         return submit(ws, 'protecciones_capacidades', f'Capacidades de protecciones · {body.project.strip()}',
                       lambda ctx: services.protecciones_capacidades(ws, ctx, body.project, body.feeders,
-                                                                    body.ejecutar_ordenes), lane='powerfactory')
+                                                                    body.ejecutar_ordenes))
 
     @app.post('/api/workspaces/{wid}/pf/protecciones/ejecutar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def protecciones_ejecutar(wid: str, body: ProteccionesFallasIn) -> dict:
@@ -3301,7 +3284,7 @@ def create_app(
         plan = services.protecciones_preparar(ws, body.project, body.feeders, body.caso, body.periodo,
                                               [f.model_dump() for f in body.fallas])
         return submit(ws, 'protecciones_fallas', f"Protecciones · {plan['caso']} · {plan['project']}",
-                      lambda ctx: services.protecciones_ejecutar(ws, ctx, plan), lane='powerfactory')
+                      lambda ctx: services.protecciones_ejecutar(ws, ctx, plan))
 
     @app.post('/api/workspaces/{wid}/pf/pfd', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def pfd_importar(wid: str, file: UploadFile = File(...), reimportar: bool = Form(False),
@@ -3323,8 +3306,7 @@ def create_app(
         _save_upload(destino, file)
         return submit(ws, 'pfd_diagnostico', f'Importar {nombre} en DIgSILENT',
                       lambda ctx: services.pfd_importar(ws, ctx, destino, reimportar=reimportar,
-                                                        expediente=carpeta),
-                      lane='powerfactory')
+                                                        expediente=carpeta))
 
     @app.get('/api/workspaces/{wid}/pf/datos-empresa')
     def datos_empresa_estado(wid: str, project: str = '') -> dict:
@@ -3351,8 +3333,7 @@ def create_app(
         """012:RF-21: el libro en la variación «Datos de confiabilidad», como trabajo."""
         ws = ws_or_404(wid)
         return submit(ws, 'datos_confiabilidad', f'Datos de confiabilidad · {body.project.strip()}',
-                      lambda ctx: services.datos_empresa_aplicar(ws, ctx, body.project, body.feeders),
-                      lane='powerfactory')
+                      lambda ctx: services.datos_empresa_aplicar(ws, ctx, body.project, body.feeders))
 
     @app.post('/api/workspaces/{wid}/pf/estudios/plan')
     def estudios_plan(wid: str, body: EstudiosIn) -> dict:
@@ -3383,13 +3364,13 @@ def create_app(
         if plan is None or plan.get('kind') != 'estudios':
             raise HTTPException(404, 'El plan de los estudios ya no existe: vuelva a prepararlo.')
         return submit(ws, 'estudios', f"Estudios · {plan['project']} ({len(plan['feeders'])} alim.)",
-                      lambda ctx: services.estudios_ejecutar(ws, ctx, token), lane='powerfactory')
+                      lambda ctx: services.estudios_ejecutar(ws, ctx, token))
 
     @app.post('/api/workspaces/{wid}/pf/guiones', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def guiones_listar(wid: str, body: GuionesIn) -> dict:
         ws = ws_or_404(wid)
         return submit(ws, 'guiones_listar', f'Leer guiones · {body.project.strip()}',
-                      lambda ctx: services.guiones_listar(ws, ctx, body.project), lane='powerfactory')
+                      lambda ctx: services.guiones_listar(ws, ctx, body.project))
 
     @app.post('/api/workspaces/{wid}/pf/guiones/ejecutar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def guion_ejecutar(wid: str, body: GuionIn) -> dict:
@@ -3399,8 +3380,7 @@ def create_app(
                                      'hará en el proyecto lo que diga su código.')
         return submit(ws, 'guion_ejecutar', f'Guion {body.nombre.strip()} · {body.project.strip()}',
                       lambda ctx: services.guion_ejecutar(ws, ctx, body.project, body.nombre, body.origen,
-                                                          body.parametros, body.casos, body.limite_s),
-                      lane='powerfactory')
+                                                          body.parametros, body.casos, body.limite_s))
 
     @app.post('/api/workspaces/{wid}/informes/estudio', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def informe_estudio(wid: str, body: InformeEstudioIn) -> dict:
@@ -3408,7 +3388,7 @@ def create_app(
         ws = ws_or_404(wid)
         formulario = body.model_dump()
         return submit(ws, 'informe_estudio', f'Informe de estudio · {body.alimentador}',
-                      lambda ctx: services.informe_estudio(ws, ctx, formulario), lane='engine')
+                      lambda ctx: services.informe_estudio(ws, ctx, formulario))
 
     @app.get('/api/workspaces/{wid}/informes')
     def informes_contexto(wid: str, project: str, feeder: list[str] = Query(default=[]),
@@ -3460,7 +3440,7 @@ def create_app(
 
         def encolar(rutas: list[Path]) -> dict:
             return submit(ws, 'informe_documentos', f'Leer {cuenta(len(rutas), "documento", "documentos")} del solicitante',
-                          lambda ctx: services.informe_documentos(ws, ctx, tipo, rutas), lane='engine')
+                          lambda ctx: services.informe_documentos(ws, ctx, tipo, rutas))
 
         return _reemplazar_carpeta(ws, carpeta, files, 'documento.pdf', encolar,
                                    lectores=frozenset({'informe_documentos'}))
@@ -3470,8 +3450,7 @@ def create_app(
         """Spec 017, T10: cargas de barra y casos del proyecto de transmisión."""
         ws = ws_or_404(wid)
         return submit(ws, 'informe_trafo_cargas', 'Cargas del proyecto de transmisión',
-                      lambda ctx: services.transformador_set_listar(ws, ctx, body.transmision),
-                      lane='powerfactory')
+                      lambda ctx: services.transformador_set_listar(ws, ctx, body.transmision))
 
     @app.post('/api/workspaces/{wid}/informes/transformador', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def informes_trafo(wid: str, body: TransformadorCalcularIn) -> dict:
@@ -3479,8 +3458,7 @@ def create_app(
         ws = ws_or_404(wid)
         return submit(ws, 'informe_trafo', f'Transformador de la SET · {body.carga}',
                       lambda ctx: services.transformador_set_calcular(
-                          ws, ctx, body.project, body.alimentador, body.carga, body.caso, body.transmision),
-                      lane='powerfactory')
+                          ws, ctx, body.project, body.alimentador, body.carga, body.caso, body.transmision))
 
     @app.post('/api/workspaces/{wid}/informes/factibilidad', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def informe_factibilidad(wid: str, body: InformeFactibilidadIn) -> dict:
@@ -3489,11 +3467,10 @@ def create_app(
         formulario = body.model_dump(mode='json')
         # RF-96: la carga se comprueba antes de poner el trabajo en cola.
         services.carga_del_informe(ws, body.project, body.alimentador, body.sed)
-        # 063:RF-1: si prepara los casos usa DIgSILENT, así que va a su carril; solo escribir,
-        # al del motor.
+        # 063:RF-1: si prepara los casos usa DIgSILENT y toma el recurso (002:RF-42); solo escribir, no.
         return submit(ws, 'informe_factibilidad', f'Informe de factibilidad · {body.sed}',
                       lambda ctx: services.informe_factibilidad(ws, ctx, formulario),
-                      lane='powerfactory' if body.preparar_casos else 'engine')
+                      digsilent=body.preparar_casos)
 
     @app.post('/api/workspaces/{wid}/informes/ubicacion')
     def informe_vista_ubicacion(wid: str, body: VistaUbicacionIn) -> dict:
@@ -3510,8 +3487,7 @@ def create_app(
         return submit(ws, 'transferencia', f"Transferencia · {' ↔ '.join(body.feeders)}",
                       lambda ctx: services.transferencia_ejecutar(ws, ctx, body.project, body.feeders,
                                                                   body.casos, body.limites,
-                                                                  body.cabecera_job_id),
-                      lane='powerfactory')
+                                                                  body.cabecera_job_id))
 
     @app.post('/api/workspaces/{wid}/demanda/excel')
     def demanda_excel(wid: str, body: DemandaExcelIn) -> FileResponse:
@@ -3532,14 +3508,14 @@ def create_app(
     def demanda_clientes_indexar(wid: str) -> dict:
         ws = ws_or_404(wid)
         return submit(ws, 'demanda_clientes_index', 'Actualizar libros de clientes',
-                      lambda ctx: services.demanda_clientes_indexar(ws, ctx), lane='engine')
+                      lambda ctx: services.demanda_clientes_indexar(ws, ctx))
 
     @app.post('/api/workspaces/{wid}/demanda/cabecera/indexar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def demanda_cabecera_indexar(wid: str) -> dict:
         """025:RF-28, RF-32: el índice por año abre libros de cientos de MB; es un trabajo."""
         ws = ws_or_404(wid)
         return submit(ws, 'demanda_cabecera_index', 'Actualizar libros de cabecera',
-                      lambda ctx: services.demanda_cabecera_indexar(ws, ctx), lane='engine')
+                      lambda ctx: services.demanda_cabecera_indexar(ws, ctx))
 
     # ---------------------------------------------------------------- spec 104: libros nuevos de demanda
     @app.get('/api/workspaces/{wid}/demanda/libros-nuevos', response_model=LibrosNuevosRespuesta)
@@ -3643,9 +3619,9 @@ def create_app(
     def system(wid: str, action: Literal['grid', 'base', 'missing-data']) -> dict:
         ws = ws_or_404(wid)
         services.system_command(ws, action)  # valida entradas y guion antes de encolar
-        title, lane = services.SYSTEM_ACTIONS[action]
+        title, usa_digsilent = services.SYSTEM_ACTIONS[action]
         return submit(ws, 'system', title, lambda ctx: services.run_system(ws, ctx, action),
-                      lane=lane)
+                      digsilent=usa_digsilent)                                   # 002:RF-42: según la acción
 
     from .equipo_api import registrar_rutas_equipo
 

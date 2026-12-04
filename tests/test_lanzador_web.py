@@ -231,7 +231,7 @@ def test_el_servidor_anota_sus_trabajos_en_curso(tmp_path, monkeypatch):
     monkeypatch.setenv(jobs.VARIABLE_REGISTRO, str(tmp_path))
     gestor = jobs.JobManager(lambda *_a: None)
     suelta = threading.Event()
-    job = gestor.submit('w', 'k', 't', lambda ctx: suelta.wait(5))
+    job = gestor.submit('w', 'k', 't', lambda ctx: suelta.wait(5), lane='conversion')
     assert jobs.trabajos_anotados(os.getpid()) == 1
     suelta.set()
     for _ in range(100):
@@ -314,7 +314,7 @@ def test_cierre_solo_desde_el_lanzador_local(tmp_path, monkeypatch):
     cerrado = threading.Event()
     app_mod.al_pedir_cierre(cerrado.set)
     soltar = threading.Event()
-    app.state.jobs.submit('ws', 'prueba', 'Trabajo largo', lambda _ctx: soltar.wait(10))
+    app.state.jobs.submit('ws', 'prueba', 'Trabajo largo', lambda _ctx: soltar.wait(10), lane='conversion')
     try:
         r = local.post('/api/sistema/cerrar', headers=cabecera)
         assert r.status_code == 409 and '1 trabajo' in r.json()['detail']

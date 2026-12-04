@@ -119,7 +119,7 @@ def test_ruta_de_la_web_guarda_el_escaneo_y_la_central_toma_su_barra(tmp_path, m
         wid = c.post('/api/workspaces').json()['id']
         assert c.post(f'/api/workspaces/{wid}/powerfactory/escanear', json={'project': 'P', 'feeders': []}).status_code == 422
         job = c.post(f'/api/workspaces/{wid}/powerfactory/escanear', json={'project': 'P', 'feeders': ['A1']}).json()
-        assert job['lane'] == 'powerfactory'
+        assert job['usa_digsilent']
         estado = esperar_trabajo(c, job)
         assert estado['status'] == 'done', estado
         assert estado['result']['resumen']['A1']['generadores_del_operador'] == 1
@@ -305,7 +305,7 @@ def test_generador_del_operador_sin_central(ajuste):
 
 def test_boton_recalibrar_y_su_ruta(tmp_path, monkeypatch):
     """028:RF-21 / 028:RF-22 / 028:RF-23 / 028:RF-24 — la ruta saca el sistema del proyecto y la carpeta de
-    los libros, corre ``sistema_web.py`` sin reconvertir en el carril del asistente y rechaza un
+    los libros, corre ``sistema_web.py`` sin reconvertir en el carril de la recalibración y rechaza un
     proyecto que no es de un sistema; el front tiene su botón aparte."""
     from pathlib import Path
 
@@ -334,7 +334,7 @@ def test_boton_recalibrar_y_su_ruta(tmp_path, monkeypatch):
                       json={'project': 'X_SISTEMA_CHINCHA', 'periodo': 'julio'}).status_code == 422
         job = c.post(f'/api/workspaces/{wid}/demanda/recalibrar',
                      json={'project': '20261028_CSG_SISTEMA_CHINCHA', 'periodo': '2026-07'}).json()
-        assert job['lane'] == 'asistente'
+        assert job['lane'] == 'recalibracion'  # 002:RF-40: su carril; sus pasos van en los de cada módulo
         fin = esperar_trabajo(c, job)
         assert fin['status'] == 'done' and fin['result']['texto'] == 'recalibrado y válido'
         # 028:RF-24: el proyecto de dos alimentadores unidos, por su grupo y sin barra.

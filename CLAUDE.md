@@ -28,7 +28,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | Spec | Estado | Pendiente |
   | --- | --- | --- |
   | 001 Reorganización: una responsabilidad, un sitio | cumplida |  |
-  | 002 Arquitectura por capas y módulos enchufables | cumplida |  |
+  | 002 Arquitectura por capas y módulos enchufables | aprobada | falta T16 (en la web real: una conversión corre mientras una recalibración actualiza demandas en DIgSILENT) y T18 (la preparación de la calibración por alimentador en paralelo) |
   | 003 Integración web y retiro de la GUI (rama `feat/integracion-web-retiro-gui`) | retirada |  |
   | 004 Cargas en un proyecto existente de DIgSILENT | cumplida | T30 aceptada por el usuario (22-11, desde la web); todas sus tareas cerradas |
   | 005 Carpeta de proyectos importados en DIgSILENT | cumplida |  |

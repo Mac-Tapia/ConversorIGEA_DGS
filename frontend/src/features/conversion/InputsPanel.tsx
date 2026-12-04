@@ -71,7 +71,7 @@ function VnrDiscovery() {
           {item.official_page && <> · <a href={item.official_page} target="_blank" rel="noreferrer">Página de la resolución</a></>}
         </span>
       </div>
-      <button className="btn btn-sm" disabled={Boolean(active.engine)} onClick={async () => {
+      <button className="btn btn-sm" disabled={Boolean(active.conversion)} onClick={async () => {
         await startJob(() => api.vnrDownload(ws.id, item.publication_id));
       }}>Descargar y usar</button>
     </div>
@@ -121,7 +121,8 @@ function EmpresaEspacio() {
   const [empresa, setEmpresa] = useState(ws.options.empresa_espacio ?? '');
   const [guardando, setGuardando] = useState(false);
   const montada = useRef(true);
-  const bloqueada = Boolean(active.engine || active.powerfactory) || guardando;
+  // 081:RF-51: la empresa la usan todos los módulos; con uno cualquiera trabajando en el espacio, no cambia (002:RF-40).
+  const bloqueada = Object.values(active).some(Boolean) || guardando;
   const modificada = empresa.trim() !== (ws.options.empresa_espacio ?? '');
 
   useEffect(() => {
@@ -172,7 +173,7 @@ function Slot({ slot }: { slot: string }) {
   const [uploading, setUploading] = useState<number | null>(null);
   const [pathMode, setPathMode] = useState(false);
   const [path, setPath] = useState('');
-  const locked = Boolean(active.engine);
+  const locked = Boolean(active.conversion);
 
   const afterAssign = async (res: { warning: string; workspace: typeof ws } | undefined) => {
     if (!res) return;
@@ -339,11 +340,11 @@ export function InputsPanel() {
         {/* 086 F-12, WCAG 2.1.1: aria-disabled y no disabled, para que el foco siga en la opción elegida mientras el motor trabaja. */}
         <div className="segmented" role="radiogroup" aria-label="Alternativa de entrada">
           <button role="radio" aria-checked={marcado === 'txt'} className={marcado === 'txt' ? 'on' : ''}
-            aria-disabled={Boolean(active.engine) || undefined} onClick={() => !active.engine && setMode('txt')}>TXT</button>
+            aria-disabled={Boolean(active.conversion) || undefined} onClick={() => !active.conversion && setMode('txt')}>TXT</button>
           <button role="radio" aria-checked={marcado === 'mdb'} className={marcado === 'mdb' ? 'on' : ''}
-            aria-disabled={Boolean(active.engine) || undefined} onClick={() => !active.engine && setMode('mdb')}>Base Access (.mdb)</button>
+            aria-disabled={Boolean(active.conversion) || undefined} onClick={() => !active.conversion && setMode('mdb')}>Base Access (.mdb)</button>
           <button role="radio" aria-checked={marcado === 'vnr'} className={marcado === 'vnr' ? 'on' : ''}
-            aria-disabled={Boolean(active.engine) || undefined} onClick={() => !active.engine && setMode('vnr')}>VNR-GIS</button>
+            aria-disabled={Boolean(active.conversion) || undefined} onClick={() => !active.conversion && setMode('vnr')}>VNR-GIS</button>
         </div>
       </header>
       {/* 086:RF-70: lo de las publicaciones de VNR-GIS, en este paso. */}
@@ -352,7 +353,7 @@ export function InputsPanel() {
       <EmpresaEspacio key={ws.id} />
 
       {mode === 'txt' && (
-        <FileDrop entrada="txt_lote" onFiles={auto} multiple accept=".txt" disabled={Boolean(active.engine)}>
+        <FileDrop entrada="txt_lote" onFiles={auto} multiple accept=".txt" disabled={Boolean(active.conversion)}>
           <div className="auto-drop">
             <strong>Suelte aquí los TXT de la entrega</strong>
             <span className="muted">Cada uno va a su casilla por las tablas que trae dentro, no por el nombre.</span>

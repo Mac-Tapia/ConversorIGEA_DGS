@@ -264,7 +264,7 @@ export default function App() {
     selected, setSelected, active, run, startJob, refresh: w.refresh, refreshHealth: leerHealth,
     librosNuevosSeq: w.librosNuevosSeq,
   };
-  const running = [active.engine, active.powerfactory, active.asistente].filter(Boolean) as Job[];
+  const running = Object.values(active).filter(Boolean) as Job[];
   // RF-2: sin entradas, solo las pestañas que no las necesitan.
   // 086:RF-16: un asistente en beta apagado no se ofrece.
   const tabs = TABS.filter((t) => (w.state!.loaded || !t.entradas) && (t.id !== 'asistente' || betaActiva(health, 'asistente')));

@@ -67,7 +67,7 @@ export function EstudioVad() {
   useEffect(leer, [leer, terminado]);
   useEffect(leerDetalle, [leerDetalle, terminado]);
 
-  const ocupado = Boolean(active.engine);
+  const ocupado = Boolean(active.planeamiento);
   const crear = () => run(async () => {
     const e = await vad.crear(ws.id, { grupo: Number(grupo), periodo: periodo.trim(), version_tdr: tdr.trim() });
     setElegido(e.id);

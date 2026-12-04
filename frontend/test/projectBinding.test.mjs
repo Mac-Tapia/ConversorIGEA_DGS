@@ -49,7 +49,8 @@ for (const mode of ['txt', 'mdb', 'vnr']) {
   });
 }
 
-for (const lane of ['engine', 'powerfactory']) {
+// 002:RF-40: con un carril cualquiera del espacio ocupado.
+for (const lane of ['conversion', 'digsilent', 'demanda']) {
   test(`081:RF-51 la empresa no cambia mientras trabaja ${lane}`, async () => {
     const render = await panelDeEntrada();
     const html = render('txt', null, { [lane]: { id: 'trabajo' } });

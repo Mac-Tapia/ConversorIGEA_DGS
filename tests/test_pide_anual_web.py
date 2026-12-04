@@ -74,7 +74,7 @@ def test_fuentes_custodiadas_y_controlador_unico_en_carril_pf(api, monkeypatch):
     r = c.post(f'/api/workspaces/{wid}/pide', json=cuerpo(uploaded.json()))
     assert r.status_code == 202, r.text
     fin = esperar(c, r.json()['id'])
-    assert fin['lane'] == 'powerfactory' and fin['status'] == 'done', fin
+    assert fin['usa_digsilent'] and fin['status'] == 'done', fin
     assert calls[0][0] == 'pide_pf.py' and calls[0][1]['modo'] == 'anual'
     assert calls[0][2]['cancelable'] is True
     assert fin['result']['fuentes']['original_perfil_sha256'] == uploaded.json()['fuentes']['original_perfil_sha256']

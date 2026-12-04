@@ -493,6 +493,12 @@ Informe
   y lo dirá. SI alguno de esos alimentadores estaba fuera de servicio por RF-112, ENTONCES EL SISTEMA cerrará otra vez su
   cabecera en los mismos escenarios, lo sacará de los fuera de servicio y lo llevará a «Con proyecto». Un alimentador
   fuera de servicio se calibra otra vez cuando se pide por su nombre.
+- RF-114: (Pisco, 2026-12-04: SI114 es un tramo de 127 m que sale de la barra y no llega a ninguna SED; su cabecera mide
+  24 kW y −22 kVAR, y la recalibración lo daba como fallo, «No hay demanda que escalar», y paraba el sistema; regla
+  deducida de «nada a medias» y «el conversor debe seguir su flujo sin depender de nada») SI un alimentador no tiene
+  ninguna carga en la red del proyecto (ni SED ni cliente), ENTONCES EL SISTEMA lo dejará en servicio con solo su línea,
+  no lo contará como válido ni como fallido, dirá lo que mide su cabecera para revisar la fuente, y no lo volverá a pedir
+  como pendiente (RF-111).
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

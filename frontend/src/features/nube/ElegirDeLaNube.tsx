@@ -15,7 +15,7 @@ export function ElegirDeLaNube({ cuentas }: { cuentas: CuentaNube[] }) {
   const [proveedor, setProveedor] = useState<ProveedorNube>(cuentas[0]?.nombre ?? 'google');
   const [destino, setDestino] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const ocupado = Boolean(active.engine);
+  const ocupado = Boolean(active.datos);
   const casillas = Object.entries(health.slots).map(([k, s]) => ({ clave: k, etiqueta: s.etiqueta.split(' —')[0] }));
 
   const alElegir = useCallback(async (ids: string[], p: ProveedorNube) => {

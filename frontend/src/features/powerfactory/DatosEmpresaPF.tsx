@@ -16,7 +16,7 @@ export function DatosEmpresaPF({ project, feeders, libro, onCambio }: {
   project: string; feeders: string[]; libro: DatosEmpresa | null | undefined; onCambio: () => void;
 }) {
   const { ws, run, startJob, active } = useApp();
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.obras);
 
   const subir = async (file: File) => {
     if (await run(() => api.datosEmpresaSubir(ws.id, project, file))) onCambio();

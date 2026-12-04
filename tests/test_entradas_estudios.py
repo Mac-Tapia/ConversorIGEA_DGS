@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from apoyo import cargar_herramienta
+from convertersmartgrid.presentacion.web.jobs import USAN_DIGSILENT, carril_de
 from convertersmartgrid.adaptadores import entradas_estudios as ee
 from convertersmartgrid.aplicacion.estudios_pf import estudios_no_ofrecidos, estudios_ofrecidos, validar_estudios
 from convertersmartgrid.aplicacion.studies import ESTUDIOS
@@ -199,8 +200,9 @@ def cliente(tmp_path):
 
     ws = WorkspaceStore(tmp_path / 'web').create()
 
-    def submit(w, kind, title, fn, *, lane='engine'):
-        job = Job(kind, title, w.id, lane, fn)
+    def submit(w, kind, title, fn, *, lane=None, digsilent=None):
+        job = Job(kind, title, w.id, lane or carril_de(kind), fn,
+                  usa_digsilent=kind in USAN_DIGSILENT if digsilent is None else bool(digsilent))
         job.result, job.status = fn(JobContext(job, lambda *a: None)), 'done'
         return job.public()
 

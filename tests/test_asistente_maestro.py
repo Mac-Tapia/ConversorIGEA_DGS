@@ -757,7 +757,7 @@ def test_consulta_no_escribe_ni_abre_digsilent(api, monkeypatch):
     wid, _ws = espacio(cliente, app)
     r = consultar(cliente, wid, monkeypatch, '¿qué proyectos tengo?')
     assert not r['encontrado']
-    assert not [j for j in app.state.jobs.list(wid) if j.lane == 'powerfactory']
+    assert not [j for j in app.state.jobs.list(wid) if j.usa_digsilent]
 
 
 @pytest.mark.parametrize('texto, dato', [

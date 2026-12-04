@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -99,11 +100,19 @@ class Web:
                 time.sleep(self.pausa)
         raise RuntimeError(f'{metodo} {ruta}: sin intentos')  # solo con reintentos=0
 
-    def _esperar_a_los_demas(self) -> None:
-        """086:RF-132: espera a los trabajos del espacio que no son de este proceso, sin cortarlos."""
+    def _esperar_a_los_demas(self, rechazo: str = '') -> None:
+        """086:RF-132: espera a los trabajos del espacio que no son de este proceso, sin cortarlos.
+
+        002:RF-41: solo a los del carril que la web dijo ocupado («carril «demanda»» en su 409); los de otros módulos
+        no ocupan el del paso. Sin carril en el rechazo (una web anterior), a todos salvo el aprendizaje.
+        """
         propio = os.environ.get('CSG_TRABAJO_PROPIO', '')
+        carril = re.search(r'carril «(\w+)»', rechazo)
         otros = [t for t in self._pedir('GET', f'/api/workspaces/{self.espacio}').get('jobs') or []
-                 if t.get('status') not in TERMINADOS and t.get('id') != propio]
+                 if t.get('status') not in TERMINADOS and t.get('id') != propio
+                 and (t.get('lane') == carril.group(1) if carril
+                      # 050:RF-54: el ciclo de aprendizaje va en su carril y nunca ocupa el de un paso del conversor.
+                      else t.get('lane') != 'aprendizaje')]
         for trabajo in otros:
             print(f"  su carril lo tiene «{trabajo.get('title')}»: se espera a que termine", flush=True)
             self.esperar(trabajo)
@@ -117,7 +126,7 @@ class Web:
             # siguiente recibía «Ya hay un trabajo en curso»: la recalibración se caía a media corrida. Ahora espera.
             if (r.status_code == 409 and metodo == 'POST' and 'Ya hay un trabajo en curso' in r.text
                     and vuelta < self.ESPERAS_CARRIL):
-                self._esperar_a_los_demas()
+                self._esperar_a_los_demas(r.text)
                 continue
             break
         if r.status_code >= 300:
@@ -177,12 +186,15 @@ def _terminado(estado: dict) -> bool:
 SIN_VALIDAR: list[str] = []
 #: 022:RF-112: los alimentadores sin medición de cabecera válida que quedaron fuera de servicio, con su causa.
 FUERA_DE_SERVICIO: dict[str, str] = {}
+#: 022:RF-114: los alimentadores sin ninguna carga en la red, en servicio con su línea, con lo que dice su informe.
+SOLO_RED: dict[str, str] = {}
 
 
 def _resumen(estado: dict) -> tuple[int, int]:
     """Imprime el resultado de la calibración; devuelve (válidos, con fallos)."""
     validos = fallidos = 0
     SIN_VALIDAR.clear()
+    SOLO_RED.clear()
     resultado = estado.get('result') or {}
     sistema = resultado.get('sistema') or {}
     if sistema.get('sin_medidor'):
@@ -199,6 +211,11 @@ def _resumen(estado: dict) -> tuple[int, int]:
               + '; '.join(f'{f} ({c})' for f, c in sorted(FUERA_DE_SERVICIO.items())), flush=True)
     for inf in resultado.get('informes', []):
         if inf.get('status') == 'FUERA_DE_SERVICIO':                         # 022:RF-112: ni válido ni fallido
+            continue
+        if inf.get('status') == 'SOLO_RED':
+            # 022:RF-114: sin ninguna carga en la red no hay qué calibrar (Pisco, SI114): ni válido ni fallido.
+            SOLO_RED[str(inf.get('feeder'))] = str((inf.get('solo_red') or {}).get('texto') or '')
+            print(f"  {inf.get('feeder')}: solo red, sin cargas que calibrar", flush=True)
             continue
         val = inf.get('validacion_posterior_nativa') or {}
         estados = ([val.get('status')] if 'status' in val
@@ -817,7 +834,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     print(f'{cuenta(validos, "válido", "válidos")}, {fallidos} con fallos.')
     # 022:RF-112: Nasca (2026-12-04) solo tenía por calibrar PU202 y PU203, los dos sin medida de cabecera y fuera de
     # servicio; «0 válidos, 0 con fallos» paraba el sistema antes de las cargas nuevas aunque nada había fallado.
-    return 0 if (validos or FUERA_DE_SERVICIO) and not fallidos else 1
+    return 0 if (validos or FUERA_DE_SERVICIO or SOLO_RED) and not fallidos else 1
 
 
 def aplicar_cargas_nuevas(web: Web, proyecto: str, feeders: list[str], libro: Path) -> int:

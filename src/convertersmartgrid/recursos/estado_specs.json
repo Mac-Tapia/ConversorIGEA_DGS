@@ -1,7 +1,7 @@
 {
  "estados": {
   "001": "cumplida",
-  "002": "cumplida",
+  "002": "aprobada",
   "003": "retirada",
   "004": "cumplida",
   "005": "cumplida",
@@ -116,6 +116,6 @@
   "114": "aprobada",
   "115": "aprobada"
  },
- "huella_readme": "c2fcf0793a46ed1e1a3bf5e8486fb8ad37cdb5de415ba401b17ddd47df8c02a8",
+ "huella_readme": "4d68dff9aa963ad3349dccb64adf88503a38701116f395976f08d88475041c4d",
  "version": 1
 }

@@ -914,9 +914,10 @@ def test_mientras_se_copia_no_entra_ningun_trabajo_tampoco_los_del_servidor():
             soltar.wait(20)
         copia = jobs.submit('espacio', 'copia_datos', 'Copia de los datos', copiar)
         assert dentro.wait(20)
-        for espacio, kind, carril in (('_vnr', 'vnr_export_dgs', 'engine'), ('otro', 'pf_verificar', 'powerfactory')):
+        # 002:RF-40: cada uno en el carril de su tipo (conversión y DIgSILENT).
+        for espacio, kind in (('_vnr', 'vnr_export_dgs'), ('otro', 'pf_verificar')):
             with pytest.raises(TrabajoRechazado, match='copia de los datos'):
-                jobs.submit(espacio, kind, 'Otro', lambda _ctx: None, lane=carril)
+                jobs.submit(espacio, kind, 'Otro', lambda _ctx: None)
         assert [j.id for j in jobs.list() if j.status not in ('done', 'failed', 'cancelled')] == [copia.id]
         assert otro.status == 'done'
     finally:

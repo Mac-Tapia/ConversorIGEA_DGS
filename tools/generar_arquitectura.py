@@ -262,7 +262,7 @@ def documento(fuente: Fuente) -> str:
     salida += _tabla(('Capa', 'Abrev.', 'Módulos'), [(c, NOMBRES_CAPA.get(c, '—'), n) for c, n in sorted(reparto.items(), key=lambda e: (-e[1], e[0]))])
     salida += ['', f'{len(modulos)} módulos y {len(deuda["excepciones"])} excepciones en la deuda de `tools/arquitectura.py`.', '']
 
-    salida += ['### Carriles de trabajos', '', ', '.join(f'`{c}`' for c in constante(fuente.leer(S + 'presentacion/web/jobs.py'), 'LANES')) + '.', '']
+    salida += _carriles(fuente.leer(S + 'presentacion/web/jobs.py'))
     # 090:RF-20: el C4 dibuja un motor por cada clave de MOTORES; el 25-11 no tenía ninguno y solo nombraba pandapower.
     motores = claves_de_diccionario(fuente.leer(S + 'adaptadores/digital_twin/motores_flujo.py'), 'MOTORES')
     salida += ['### Motores abiertos de flujo', '', ', '.join(f'`{m}`' for m in motores)
@@ -306,6 +306,26 @@ def documento(fuente: Fuente) -> str:
     otros = [f for f in todos if f.startswith(OTROS) or (PurePosixPath(f).parent == PurePosixPath('.') and re.match(r'(requirements|constraints|run_gui)', f))]
     salida += ['', '### Configuración, dependencias y entrega', '', *_tabla(('Fichero',), [(f'`{f}`',) for f in otros])]
     return '\n'.join(salida) + '\n'
+
+
+def _carriles(jobs: str) -> list[str]:
+    """002:RF-45: cada carril con sus tipos de trabajo y el recurso DIgSILENT con quién lo usa, de la tabla de
+    ``web/jobs.py``. La primera línea, solo los nombres: la lee ``tools/generar_c4.py``."""
+    carriles = constante(jobs, 'LANES')
+    de_tipo, de_prefijo = constante(jobs, 'CARRIL_DE_TIPO'), constante(jobs, 'CARRIL_DE_PREFIJO')
+    siempre, segun = set(constante(jobs, 'USAN_DIGSILENT')), set(constante(jobs, 'DIGSILENT_SEGUN_LA_ORDEN'))
+    tipos = {c: sorted([k for k, v in de_tipo.items() if v == c] + [p + '*' for p, v in de_prefijo.items() if v == c])
+             for c in carriles}
+
+    def lista(nombres) -> str:
+        return ', '.join(f'`{n}`' for n in sorted(nombres)) or '—'
+
+    salida = ['### Carriles de trabajos', '', ', '.join(f'`{c}`' for c in carriles) + '.', '']
+    salida += _tabla(('Carril', 'Tipos de trabajo', 'Toman DIgSILENT'),
+                     [(f'`{c}`', lista(tipos[c]), lista(t for t in tipos[c] if t in siempre | segun)) for c in carriles])
+    salida += ['', f'DIgSILENT es un recurso único, no un carril: lo toman siempre {lista(siempre)}; según la orden, '
+                   f'{lista(segun)}.', '']
+    return salida
 
 
 def _asistente(fuente: Fuente) -> list[str]:

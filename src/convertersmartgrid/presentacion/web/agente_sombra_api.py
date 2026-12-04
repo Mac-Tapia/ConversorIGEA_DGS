@@ -30,8 +30,7 @@ def registrar_rutas_agente(app: FastAPI, *, ws_or_404, submit) -> None:
         agente_sombra.red_del_proyecto(agente_sombra.exigir_vinculado(ws, body.project), body.caso, body.feeders)
         agente_sombra.exigir_politica_de_obras()         # 114:RF-57: sin política MAPPO-GAT, se dice antes de encolar
         return submit(ws, 'agente_sombra', f'Propuesta del agente (en sombra) · {body.project.strip()}',
-                      lambda ctx: agente_sombra.proponer(ws, ctx, body.project, body.feeders, body.caso, body.banco_kvar),
-                      lane='asistente')
+                      lambda ctx: agente_sombra.proponer(ws, ctx, body.project, body.feeders, body.caso, body.banco_kvar))
 
     @app.get(ruta, response_model=AgenteSombraEstadoRespuesta, response_model_exclude_unset=True)
     def agente_sombra_leer(wid: str, project: str = Query(min_length=1, max_length=200)) -> dict:

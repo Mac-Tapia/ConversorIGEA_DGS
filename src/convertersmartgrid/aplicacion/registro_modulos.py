@@ -198,11 +198,10 @@ def resolucion_del_proceso() -> Resolucion | None:
 
 
 # -------------------------------------------------------------- estudios (RF-14, RF-30)
-def carril_de(modulo: Modulo) -> str:
-    """Lo que usa PowerFactory va al carril único en serie; lo demás, al del motor."""
-    if modulo.puerto == 'sesion' or getattr(modulo.implementacion, 'usa_powerfactory', False):
-        return 'powerfactory'
-    return 'engine'
+def usa_digsilent(modulo: Modulo) -> bool:
+    """Si toma el recurso DIgSILENT, único en la web (002:RF-42); el carril lo da el puerto, que es el tipo del
+    trabajo (002:RF-40)."""
+    return modulo.puerto == 'sesion' or bool(getattr(modulo.implementacion, 'usa_powerfactory', False))
 
 
 def lanzar_estudio(trabajos: Any, espacio: str, modulo: Modulo, **parametros: Any) -> Any:
@@ -212,7 +211,7 @@ def lanzar_estudio(trabajos: Any, espacio: str, modulo: Modulo, **parametros: An
     implementacion = modulo.implementacion
     return trabajos.submit(espacio, modulo.puerto, modulo.nombre,
                            lambda ctx: implementacion().ejecutar(ctx, **parametros),
-                           lane=carril_de(modulo))
+                           digsilent=usa_digsilent(modulo))
 
 
 # -------------------------------------------------------------- instalación (RF-28)

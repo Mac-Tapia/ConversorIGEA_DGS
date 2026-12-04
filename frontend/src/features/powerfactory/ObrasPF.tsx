@@ -55,7 +55,7 @@ export function ObrasPF({ project, feeders }: { project: string; feeders: string
   const [tipoCable, setTipoCable] = useState('');
   const [todaTroncal, setTodaTroncal] = useState(false);
   const [cede, setCede] = useState('');
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.obras);
   const todos = Object.values(jobs);
 
   const lectura = todos.filter((j) => j.kind === 'obras_bibliotecas' && j.status === 'done'

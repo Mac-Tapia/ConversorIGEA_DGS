@@ -58,7 +58,7 @@ function GroupsList() {
                 {g.dgs && <a className="link" href={api.fileUrl(ws.id, `${g.name}.dgs`, true)}>Descargar</a>}
                 {g.dgs && <GuardarSalida url={api.fileUrl(ws.id, `${g.name}.dgs`, true)} nombre={`${g.name}.dgs`} rel={`${g.name}.dgs`} />}
                 {g.dgs && (
-                  <button className="link" disabled={Boolean(active.powerfactory)} onClick={async () => {
+                  <button className="link" disabled={Boolean(active.digsilent)} onClick={async () => {
                     if (await confirm('DIgSILENT PowerFactory', <p>Se importará <b>{g.name}.dgs</b> en PowerFactory y se correrá el flujo.</p>)) {
                       await run(() => startJob(() => api.powerfactoryFlow(ws.id, [g.name])));
                     }
@@ -84,8 +84,8 @@ export function FeedersPanel() {
   const [errorEstructura, setErrorEstructura] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'feeder', dir: 1 });
   const anchor = useRef<string | null>(null);
-  const engineBusy = Boolean(active.engine);
-  const pfBusy = Boolean(active.powerfactory);
+  const engineBusy = Boolean(active.conversion);
+  const pfBusy = Boolean(active.digsilent);
 
   const rows = useMemo(() => {
     const f = filter.trim().toLowerCase();

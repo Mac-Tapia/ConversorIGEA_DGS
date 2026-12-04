@@ -107,3 +107,5 @@ ni DIgSILENT. No hay entrenamiento real: las tareas «b» siguen abiertas y dice
 - [ ] T12. Los episodios de los agentes abren el ciclo y la cooperación se evalúa en conjunto. (RF-52, RF-53)
       Hecho cuando: los episodios de una corrida real cuentan como datos nuevos del ciclo, que incluye a MASAC y
       MAPPO-GAT, y una versión que empeora el conjunto no se publica, con las pruebas 050:RF-52 y RF-53 en verde.
+- [x] T13. El ciclo de aprendizaje en su carril propio: ninguna orden del conversor espera ni se rechaza por él. (RF-54)
+      Hecho cuando: `pytest -q tests/test_aprendizaje_cola.py tests/test_plan_automatico_aprendizaje.py tests/test_sistema_web.py -k "rf54 or aprendizaje"` en verde.

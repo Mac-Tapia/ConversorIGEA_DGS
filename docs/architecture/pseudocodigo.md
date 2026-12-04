@@ -156,16 +156,16 @@ web: VNR del espacio (no es el adaptador de entrada VNR-GIS)
 
 ```text
 web: cada petición larga es un trabajo; nunca se calcula dentro de la petición
-  encolar(carril, trabajo)                                  src/convertersmartgrid/presentacion/web/jobs.py::JobManager.submit
+  encolar(trabajo) en el carril de su tipo, uno por módulo  src/convertersmartgrid/presentacion/web/jobs.py::JobManager.submit
+                                                            src/convertersmartgrid/presentacion/web/jobs.py::carril_de
+     conversion, digsilent, demanda, calibracion, recalibracion, cargas, obras, planeamiento, gemelo, agentes,
+     asistente, aprendizaje, correo, red, control, datos
   un hilo por carril, en serie dentro del carril            src/convertersmartgrid/presentacion/web/jobs.py::JobManager._worker
-     engine        conversión, flujo abierto, PIT y VAD sin DIgSILENT, VNR de la Guía, plano
-     powerfactory  guiones *_pf.py, uno a la vez en la máquina
-     asistente     solo espera: sus pasos encolan en engine o powerfactory
-     control       solo cancela, para parar lo que corre con el asistente ocupado
-     correo        envío de informes; espera a la red, no al motor ni a DIgSILENT
-     red           búsqueda de la publicación oficial del VNR-GIS; espera a la red
+  si el tipo usa DIgSILENT entonces esperar el recurso, en orden de llegada, diciendo quién lo tiene
+                                                            src/convertersmartgrid/presentacion/web/jobs.py::RecursoDIgSILENT.tomar
   correr, informar avance por WebSocket y dejar el diario
                                                             src/convertersmartgrid/presentacion/web/jobs.py::JobManager._run
+  soltar DIgSILENT al terminar, falle o se cancele          src/convertersmartgrid/presentacion/web/jobs.py::RecursoDIgSILENT.soltar
   cancelar: pide parar; si aún espera, queda cancelado ya   src/convertersmartgrid/presentacion/web/jobs.py::JobManager.cancel
 ```
 

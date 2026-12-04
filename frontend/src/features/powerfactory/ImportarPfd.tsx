@@ -16,7 +16,7 @@ export function ImportarPfd({ onImportado }: { onImportado: () => void }) {
   const { ws, startJob, active, jobs } = useApp();
   const [reimportar, setReimportar] = useState(false);
   const [expediente, setExpediente] = useState('');
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.digsilent);
   const ultimo = Object.values(jobs).filter((j) => j.kind === 'pfd_diagnostico' && j.status === 'done' && j.result).pop();
   const resultado = (ultimo?.result ?? null) as PfdResultado | null;
   const r = resultado?.resumen;

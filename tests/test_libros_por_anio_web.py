@@ -66,7 +66,7 @@ def _asignar_e_indexar(client, wid, carpeta: Path) -> dict:
 def _indexar(client, wid) -> dict:
     r = client.post(f'/api/workspaces/{wid}/demanda/cabecera/indexar')
     assert r.status_code == 202, r.text
-    assert r.json()['lane'] == 'engine'
+    assert not r.json()['usa_digsilent']
     estado = esperar_trabajo(client, r.json())
     assert estado['status'] == 'done', estado
     return client.get(f'/api/workspaces/{wid}').json()['demanda']['cabecera']

@@ -23,7 +23,7 @@ def test_operacion_set_se_encola_en_powerfactory_sin_recrear_set(tmp_path, monke
                               'conciliar_fases': True, 'salidas': [{'nombre': 'Salida_1'}],
                               'verificar_flujos': True})
         assert r.status_code == 202, r.text
-        assert r.json()['lane'] == 'powerfactory'
+        assert r.json()['usa_digsilent']
         fin = esperar_trabajo(client, r.json())
         assert fin['status'] == 'done', fin
         assert vistos[0][0:2] == ('P', ['F1', 'F2'])

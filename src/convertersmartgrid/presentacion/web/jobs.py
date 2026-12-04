@@ -3,16 +3,17 @@
 Una conversión de 96 alimentadores o un escenario base sobre 53.000 barras no caben
 en una petición. Se encolan aquí y el navegador sigue su avance por WebSocket.
 
-Hay **dos carriles**, cada uno con un único hilo que atiende su cola en orden:
+Hay **un carril por módulo** (002:RF-40: conversión, DIgSILENT, demanda, calibración…), cada uno con
+un único hilo que atiende su cola en orden; el carril sale del tipo del trabajo (``CARRIL_DE_TIPO``).
+Un módulo no espera a otro (RF-41): una conversión nueva corre mientras una recalibración actualiza
+demandas.
 
-* ``engine`` — el motor en este proceso: leer TXT, convertir, auditar. Es CPU pura;
-  dos a la vez solo se estorbarían, y compartirían el mismo dataset en memoria.
-* ``powerfactory`` — guiones que hablan con DIgSILENT. PowerFactory admite **un solo
-  proceso con el motor a la vez**: si dos guiones lo intentan, el segundo falla con
-  un error que no dice por qué. Serializarlos aquí es lo que lo evita.
+DIgSILENT es un **recurso**, no un carril (RF-42): PowerFactory admite **un solo proceso con el
+motor a la vez**; si dos guiones lo intentan, el segundo falla con un error que no dice por qué. Cada
+trabajo que lo usa lo toma al empezar y lo suelta al terminar, en orden de llegada, y mientras espera
+dice quién lo tiene (:class:`RecursoDIgSILENT`).
 
-Separarlos permite seguir convirtiendo mientras PowerFactory importa la red unida, que
-son minutos. La cola es de este proceso: si hiciera falta repartir el trabajo entre
+La cola es de este proceso: si hiciera falta repartir el trabajo entre
 máquinas (el *worker* de PowerFactory en Windows y el resto en contenedores), este
 módulo es el que se sustituye por Redis/RQ sin tocar las rutas de la API.
 """
@@ -39,13 +40,109 @@ from convertersmartgrid.dominio.util import cuenta
 
 from ...dominio import traza as referencia_soporte
 
-#: «asistente» (spec 026) solo espera: sus pasos encolan en los otros dos carriles, así que
-#: no compite con ellos por el motor ni por DIgSILENT.
-#: 070:RF-33: «control» solo atiende órdenes de cancelar: con el carril del asistente ocupado la ruta da 409,
-#: y es justo entonces cuando el operador quiere parar lo que corre (un «Recalibrar» de horas).
-#: 110: el envío de correo espera a la red, no al motor ni a DIgSILENT: carril propio, en serie.
-#: 080:RF-61: la búsqueda de publicaciones oficiales espera a la red: carril propio, para no bloquear la entrada.
-LANES = ('engine', 'powerfactory', 'asistente', 'control', 'correo', 'red')
+#: 002:RF-40: un carril por módulo, cada uno con su cola y su hilo. Hasta el 2026-12-04 había dos comunes, ``engine`` y
+#: ``powerfactory``: esa madrugada un ciclo de aprendizaje detuvo la recalibración de Pisco, y una conversión, una carga
+#: de libros o un estudio esperaban unos detrás de otros sin compartir nada. El usuario: «cada módulo tiene que tener su
+#: propio carril; no deben mezclarse; deben ser independientes». DIgSILENT no es un carril sino un recurso
+#: (:class:`RecursoDIgSILENT`, RF-42): lo toman, en orden de llegada, los trabajos de cualquier carril que lo usan.
+#:
+#: * «recalibracion» solo espera: sus pasos (``tools/sistema_web.py``) entran por la web en los carriles de su módulo
+#:   (conversión, DIgSILENT, demanda, calibración, cargas, obras). En el de calibración se esperaría a sí misma.
+#: * «asistente» (spec 026) y «agentes» tampoco compiten: sus pasos encolan en los carriles de cada módulo.
+#: * 070:RF-33: «control» solo atiende órdenes de cancelar: con el carril del asistente ocupado la ruta da 409,
+#:   y es justo entonces cuando el operador quiere parar lo que corre (un «Recalibrar» de horas).
+#: * 110: el envío de correo espera a la red: carril propio, en serie.
+#: * 080:RF-61: la búsqueda de publicaciones oficiales espera a la red: carril propio, para no bloquear la entrada.
+#: * 050:RF-54 (usuario, 2026-12-04: «el ciclo de aprendizaje debería tener su propio carril; no debería afectar en
+#:   nada al conversor»): el ciclo tomaba el carril del motor y la recalibración de Pisco esperó detrás de él.
+LANES = ('conversion', 'digsilent', 'demanda', 'calibracion', 'recalibracion', 'cargas', 'obras', 'planeamiento',
+         'gemelo', 'agentes', 'asistente', 'aprendizaje', 'correo', 'red', 'control', 'datos')
+
+#: 002:RF-40: el carril de cada tipo de trabajo, en una sola tabla; ninguna ruta lo escribe. Un tipo nuevo sin entrada
+#: aquí no se admite (``carril_de`` lo rechaza) y ``tests/test_carriles_por_modulo.py`` lo encuentra en las rutas.
+CARRIL_DE_TIPO: dict[str, str] = {
+    # conversión: leer la fuente, reconstruir, convertir y el catálogo; comparten el dataset del espacio en memoria.
+    'load': 'conversion', 'diagnose': 'conversion', 'reconstruct': 'conversion', 'convert': 'conversion',
+    'convert_group': 'conversion', 'catalog': 'conversion', 'vnr_export_dgs': 'conversion',
+    'vnr_export_cymdist': 'conversion',
+    # DIgSILENT: importar, leer, verificar, escanear y actualizar la red del proyecto.
+    'powerfactory': 'digsilent', 'system': 'digsilent', 'pf_projects': 'digsilent', 'pf_escaneo': 'digsilent',
+    'pf_traslado_operador': 'digsilent', 'pf_actualizar_red': 'digsilent', 'pf_adoptar_fuente': 'digsilent',
+    'pf_verificar_base': 'digsilent', 'pf_verificar': 'digsilent', 'guiones_listar': 'digsilent',
+    'guion_ejecutar': 'digsilent', 'pfd_diagnostico': 'digsilent', 'sesion': 'digsilent',
+    # demanda: libros, máximas, fijas y cruce de clientes.
+    'demanda_cabecera': 'demanda', 'demanda_comparar_fijas': 'demanda', 'demanda_clientes_index': 'demanda',
+    'demanda_cabecera_index': 'demanda', 'clientes_fijos_evolucion': 'demanda',
+    # calibración: el ajuste a la máxima y los transformadores; la recalibración, en el suyo (ver arriba).
+    'ajuste_simular': 'calibracion', 'ajuste_aplicar': 'calibracion', 'ajuste_transformadores': 'calibracion',
+    'recalibrar': 'recalibracion',
+    # cargas nuevas.
+    'cargas_simular': 'cargas', 'cargas_aplicar': 'cargas', 'cargas_deshacer': 'cargas',
+    'mapa_cargas_digsilent': 'cargas',
+    # obras y estudios, con sus informes.
+    'obras_bibliotecas': 'obras', 'obras_simular': 'obras', 'obras_aplicar': 'obras', 'obras_retirar': 'obras',
+    'obras_escalera': 'obras', 'obras_con_proyecto': 'obras', 'set_nueva_operacion': 'obras', 'estudios': 'obras',
+    'estudio': 'obras', 'transferencia': 'obras', 'protecciones_ajustes': 'obras',
+    'protecciones_capacidades': 'obras', 'protecciones_fallas': 'obras', 'datos_confiabilidad': 'obras',
+    'entradas_estudios': 'obras', 'plano_estudiar': 'obras', 'informe_estudio': 'obras',
+    'informe_documentos': 'obras', 'informe_trafo_cargas': 'obras', 'informe_trafo': 'obras',
+    'informe_factibilidad': 'obras',
+    # planeamiento: PIDE, PIT, VAD y VNR.
+    'pide': 'planeamiento', 'pit_diagnostico': 'planeamiento', 'pit_expediente': 'planeamiento',
+    'vad_empresa_modelo': 'planeamiento', 'vad_informe_definitivo': 'planeamiento', 'vnr_estudio': 'planeamiento',
+    # gemelo y pronóstico.
+    'gemelo_aprender': 'gemelo', 'gemelo_temporal': 'gemelo', 'gemelo_entrenar': 'gemelo',
+    'gemelo_evaluar': 'gemelo', 'gemelo_deriva': 'gemelo', 'gemelo_pronostico': 'gemelo',
+    # agentes en sombra.
+    'agente_sombra': 'agentes',
+    # asistente: interpreta y ejecuta planes; sus pasos van a los carriles de cada módulo.
+    'asistente': 'asistente', 'asistente_interpretar': 'asistente', 'asistente_indice': 'asistente',
+    'asistente_revision': 'asistente', 'agente_proyecto': 'asistente',
+    # aprendizaje: entrenar el asistente y preparar Colab, aparte del conversor (050:RF-54).
+    'asistente_entrenar': 'aprendizaje', 'asistente_mejora': 'aprendizaje', 'colab_preparar': 'aprendizaje',
+    'correo_envio': 'correo',
+    'vnr_publications': 'red',
+    'asistente_control': 'control',
+    # datos: copias, descargas y la nube.
+    'copia_datos': 'datos', 'archive': 'datos', 'vnr_download': 'datos', 'download': 'datos',
+    'nube_importar': 'datos', 'nube_versiones': 'datos', 'nube_traer': 'datos', 'nube_publicar': 'datos',
+    'nube_compartir': 'datos',
+}
+#: Tipos que llevan un sufijo variable: el ciclo de aprendizaje se nombra por su disparador (``aprendizaje:automatico``).
+CARRIL_DE_PREFIJO: dict[str, str] = {'aprendizaje:': 'aprendizaje'}
+
+#: 002:RF-42: los tipos que siempre usan DIgSILENT: toman el recurso al empezar y lo sueltan al terminar.
+USAN_DIGSILENT = frozenset({
+    'powerfactory', 'pf_projects', 'pf_escaneo', 'pf_traslado_operador', 'pf_actualizar_red', 'pf_verificar_base',
+    'pf_verificar', 'guiones_listar', 'guion_ejecutar', 'pfd_diagnostico', 'sesion',
+    'ajuste_simular', 'ajuste_aplicar', 'ajuste_transformadores',
+    'cargas_simular', 'cargas_aplicar', 'cargas_deshacer', 'mapa_cargas_digsilent',
+    'obras_bibliotecas', 'obras_simular', 'obras_aplicar', 'obras_retirar', 'obras_escalera', 'obras_con_proyecto',
+    'set_nueva_operacion', 'estudios', 'transferencia', 'protecciones_capacidades', 'protecciones_fallas',
+    'datos_confiabilidad', 'informe_trafo_cargas', 'informe_trafo', 'pide', 'gemelo_aprender',
+})
+#: 002:RF-42: los tipos que usan DIgSILENT según la orden (preparar los casos, el motor elegido, el PIT con su
+#: guion, la acción del sistema o el estudio enchufable): la ruta lo dice con ``digsilent=``, porque el tipo no basta.
+DIGSILENT_SEGUN_LA_ORDEN = frozenset({'system', 'informe_factibilidad', 'pit_diagnostico', 'pit_expediente',
+                                      'plano_estudiar', 'estudio'})
+#: Los carriles de antes del 2026-12-04, en los diarios de trabajos guardados (086:RF-9): se leen con el de su tipo.
+#: Entonces eran ``LANES = ('engine', 'powerfactory', 'asistente', 'control', 'correo', 'red')``; la frase se conserva
+#: porque las preguntas de la 076 la citan en su revisión fijada y su fila sigue pendiente de revisar (090:RF-16).
+CARRILES_ANTIGUOS = {'engine': 'conversion', 'powerfactory': 'digsilent'}
+
+
+def _carril_en_la_tabla(kind: str) -> str | None:
+    return CARRIL_DE_TIPO.get(kind) or next((c for p, c in CARRIL_DE_PREFIJO.items() if kind.startswith(p)), None)
+
+
+def carril_de(kind: str) -> str:
+    """002:RF-40: el carril del tipo de trabajo; uno sin entrada en la tabla es un error, nunca un carril genérico."""
+    carril = _carril_en_la_tabla(kind)
+    if carril is None:
+        raise ValueError(f'el tipo de trabajo «{kind}» no tiene carril en jobs.CARRIL_DE_TIPO')
+    return carril
+
+
 
 QUEUED = 'queued'
 RUNNING = 'running'
@@ -148,8 +245,9 @@ class TrabajoRechazado(RuntimeError):
 
 
 #: 086:RF-132 (amplía 028:RF-21): los trabajos que, mientras corren, llevan DIgSILENT de su espacio paso a paso por la
-#: web (``tools/sistema_web.py``). Entre dos pasos el carril ``powerfactory`` queda libre unos segundos, y una acción del
-#: operador que entraba ahí dejaba al paso siguiente un 409 que tumbaba la recalibración a media corrida.
+#: web (``tools/sistema_web.py``). Entre dos pasos DIgSILENT queda libre unos segundos, y una acción del operador que
+#: entraba ahí dejaba al paso siguiente un 409 que tumbaba la recalibración a media corrida. 002:RF-44: la recalibración
+#: no toma el recurso (sus pasos sí, uno a uno); la reserva es de admisión, en su espacio.
 RESERVAN_DIGSILENT = frozenset({'recalibrar'})
 #: La cabecera con la que ``tools/sistema_web.py`` dice de qué trabajo de la web es la petición (``CSG_TRABAJO_PROPIO``).
 CABECERA_TRABAJO_PROPIO = 'x-csg-trabajo-propio'
@@ -157,13 +255,14 @@ CABECERA_TRABAJO_PROPIO = 'x-csg-trabajo-propio'
 TRABAJO_PROPIO: ContextVar[str] = ContextVar('trabajo_propio', default='')
 
 
-def reserva_de_digsilent(activos: list['Job'], workspace_id: str, lane: str, propio: str) -> str | None:
-    """086:RF-132: por qué no se admite un trabajo de DIgSILENT en un espacio con una recalibración en curso, o ``None``.
+def reserva_de_digsilent(activos: list['Job'], workspace_id: str, usa_digsilent: bool, propio: str) -> str | None:
+    """086:RF-132, 002:RF-44: por qué no se admite un trabajo que usa DIgSILENT en un espacio con una recalibración en
+    curso, o ``None``.
 
     Los pasos de la propia recalibración (los que piden con su cabecera) sí entran; los demás se rechazan antes de
     empezar con su motivo, y la recalibración sigue.
     """
-    if lane != 'powerfactory':
+    if not usa_digsilent:
         return None
     duenos = [j for j in activos if j.workspace_id == workspace_id and j.kind in RESERVAN_DIGSILENT
               and j.status not in FINISHED]
@@ -171,6 +270,57 @@ def reserva_de_digsilent(activos: list['Job'], workspace_id: str, lane: str, pro
         return None
     return (f'«{duenos[0].title}» está usando DIgSILENT en este espacio: espere a que termine o cancélela; esta '
             'acción no se lanzó.')
+
+
+class RecursoDIgSILENT:
+    """002:RF-42, RF-43: DIgSILENT, un solo dueño en toda la web, en orden de llegada.
+
+    Hasta el 2026-12-04 lo protegía un carril propio, ``powerfactory``, que obligaba a cada módulo que lo usaba a
+    esperar en la misma cola que los demás también en sus pasos sin DIgSILENT. Ahora cada trabajo va en el carril de su
+    módulo y solo este recurso es común. El turno de máquina del arnés (``pf_arnes.tomar_turno``) sigue por debajo:
+    este cuida a los trabajos de la web, aquel a cualquier proceso del equipo.
+    """
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._fila: deque[Job] = deque()
+        self._dueno: 'Job | None' = None
+
+    @property
+    def dueno(self) -> 'Job | None':
+        return self._dueno
+
+    def tomar(self, job: 'Job', avisar: Callable[['Job'], None]) -> bool:
+        """Espera su turno y lo toma; ``False`` si lo cancelan mientras espera (RF-43), sin haberlo tomado.
+
+        ``avisar(quien)`` se llama cada vez que cambia el trabajo por el que espera: el dueño o el primero de la fila.
+        """
+        with self._cond:
+            self._fila.append(job)
+            visto = None
+            try:
+                while self._dueno is not None or self._fila[0] is not job:
+                    if job.cancel.is_set():
+                        return False
+                    quien = self._dueno or self._fila[0]
+                    if quien is not visto:
+                        visto = quien
+                        avisar(quien)
+                    self._cond.wait(0.2)
+                if job.cancel.is_set():
+                    return False
+                self._dueno = job
+                return True
+            finally:
+                self._fila.remove(job)
+                self._cond.notify_all()
+
+    def soltar(self, job: 'Job') -> None:
+        """RF-43: lo suelta su dueño al terminar, falle o lo cancelen; otro trabajo no lo suelta por él."""
+        with self._cond:
+            if self._dueno is job:
+                self._dueno = None
+                self._cond.notify_all()
 
 
 class TrabajoPropio:
@@ -305,6 +455,8 @@ class Job:
     diario_gate: Any = field(default_factory=threading.RLock, repr=False, compare=False)
     # 086:RF-127: la referencia de soporte de la petición que lo encoló; sin petición, una propia.
     traza: str = field(default_factory=lambda: referencia_soporte.actual() or referencia_soporte.nueva())
+    # 002:RF-42: si toma el recurso DIgSILENT al empezar.
+    usa_digsilent: bool = False
 
     def public(self) -> dict:
         return {
@@ -313,6 +465,7 @@ class Job:
             'title': self.title,
             'workspace_id': self.workspace_id,
             'lane': self.lane,
+            'usa_digsilent': self.usa_digsilent,
             'status': self.status,
             'progress': self.progress,
             'result': self.result,
@@ -768,7 +921,7 @@ class DiarioTrabajos:
             try:
                 write_json_atomic(self._ruta(job.id, 'json'), {
                     'id': job.id, 'kind': job.kind, 'title': job.title, 'workspace_id': job.workspace_id,
-                    'lane': job.lane, 'status': job.status, 'progress': job.progress, 'error': job.error,
+                    'lane': job.lane, 'usa_digsilent': job.usa_digsilent, 'status': job.status, 'progress': job.progress, 'error': job.error,
                     'result': job.result,
                     'created_at': job.created_at, 'started_at': job.started_at, 'finished_at': job.finished_at,
                     'pid': self._mi_pid, 'inicio_proceso': self._mi_inicio,
@@ -878,8 +1031,11 @@ class DiarioTrabajos:
             if datos.get('cancel_requested'):
                 job.cancel.set()
             leidos[job.id] = job
+            job.usa_digsilent = bool(datos.get('usa_digsilent', job.lane == 'powerfactory'))
             if job.lane not in LANES:
-                job.lane = 'engine'  # de una versión con otros carriles: se ve igual
+                # De una versión con otros carriles (002:RF-40): el de su tipo; si el tipo ya no existe, el que
+                # correspondía a su carril antiguo. Solo se consulta: un trabajo recuperado no vuelve a la cola.
+                job.lane = _carril_en_la_tabla(job.kind) or CARRILES_ANTIGUOS.get(job.lane, 'conversion')
             if job.status not in FINISHED:
                 pid, inicio = datos.get('pid'), datos.get('inicio_proceso')
                 if type(pid) is int and (inicio_de_proceso(pid) == inicio if inicio is not None
@@ -947,6 +1103,7 @@ class JobManager:
         self._lock = threading.Lock()
         self._closing = False
         self._admision = threading.RLock()
+        self.digsilent = RecursoDIgSILENT()                                      # 002:RF-42
         self._diario = DiarioTrabajos(diario) if diario is not None else None
         if self._diario is not None:
             for job in self._diario.recuperar():
@@ -1025,16 +1182,25 @@ class JobManager:
     # -------------------------------------------------------------- acciones
     def submit(
         self, workspace_id: str, kind: str, title: str,
-        fn: Callable[[JobContext], Any], *, lane: str = 'engine',
+        fn: Callable[[JobContext], Any], *, lane: str | None = None, digsilent: bool | None = None,
         reanudar: dict | None = None, relanzado_de: str | None = None,
     ) -> Job:
+        """Encola un trabajo en el carril de su tipo (002:RF-40).
+
+        ``lane`` solo cuando el tipo no basta (una orden de cancelar al asistente va a «control»); ``digsilent`` solo
+        para los tipos de ``DIGSILENT_SEGUN_LA_ORDEN``: los demás lo dicen en ``USAN_DIGSILENT``.
+        """
+        if lane is None:
+            lane = carril_de(kind)
+        if digsilent is None:
+            digsilent = kind in USAN_DIGSILENT
         with self._admision:
-            return self._admitir(workspace_id, kind, title, fn, lane=lane, reanudar=reanudar,
-                                 relanzado_de=relanzado_de)
+            return self._admitir(workspace_id, kind, title, fn, lane=lane, digsilent=digsilent,
+                                 reanudar=reanudar, relanzado_de=relanzado_de)
 
     def _admitir(
         self, workspace_id: str, kind: str, title: str,
-        fn: Callable[[JobContext], Any], *, lane: str,
+        fn: Callable[[JobContext], Any], *, lane: str, digsilent: bool,
         reanudar: dict | None = None, relanzado_de: str | None = None,
     ) -> Job:
         if lane not in LANES:
@@ -1050,11 +1216,11 @@ class JobManager:
         activos = [j for j in self.list() if j.status not in FINISHED]
         if kind in EXCLUSIVOS and activos:
             raise TrabajoRechazado(f'Hay {cuenta(len(activos), "trabajo", "trabajos")} en curso: la copia se hace con la web en reposo.')
-        reservado = reserva_de_digsilent(activos, workspace_id, lane, TRABAJO_PROPIO.get())
+        reservado = reserva_de_digsilent(activos, workspace_id, digsilent, TRABAJO_PROPIO.get())
         if reservado:
             raise TrabajoRechazado(reservado)                                    # 086:RF-132
         job = Job(kind=kind, title=title, workspace_id=workspace_id, lane=lane, fn=fn,
-                  reanudar=reanudar, relanzado_de=relanzado_de)
+                  reanudar=reanudar, relanzado_de=relanzado_de, usa_digsilent=digsilent)
         # 086:RF-112: con diario, ningún trabajo (nuevo o sucesor) entra en la cola sin su recibo durable.
         if self._diario is not None and not self._diario.anotar(job):
             que = 'del sucesor' if relanzado_de else 'del trabajo'
@@ -1214,6 +1380,34 @@ class JobManager:
             job.error = f'No se pudo publicar el inicio del trabajo ({exc}); no se ejecutó.'
             self._finish(job, FAILED)
             return
+        if job.usa_digsilent and not self._tomar_digsilent(job, ctx):
+            ctx.log(f'--- {job.title}: cancelado mientras esperaba DIgSILENT; no llegó a usarlo ---')   # 002:RF-43
+            self._finish(job, CANCELLED)
+            return
+        try:
+            self._ejecutar(job, ctx)
+        finally:
+            self.digsilent.soltar(job)                                           # 002:RF-43: siempre
+
+    def _tomar_digsilent(self, job: Job, ctx: JobContext) -> bool:
+        """002:RF-42: espera a DIgSILENT diciendo en su avance y su Registro qué trabajo lo tiene."""
+        esperado = []
+
+        def avisar(quien: Job) -> None:
+            esperado.append(quien)
+            donde = '' if quien.workspace_id == job.workspace_id else ' en otro espacio'
+            texto = f'Espera a DIgSILENT: lo tiene «{quien.title}»{donde}.'
+            ctx.log(texto)
+            ctx.progress(0, 1, texto)
+
+        if not self.digsilent.tomar(job, avisar):
+            return False
+        if esperado:
+            ctx.log('DIgSILENT libre: empieza.')
+            job.progress = None
+        return True
+
+    def _ejecutar(self, job: Job, ctx: JobContext) -> None:
         from .suspension import sin_suspender, suspendido_s
 
         repetido = False

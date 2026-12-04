@@ -43,7 +43,7 @@ export function EstudioVnr() {
 
   const enCurso = Object.values(jobs).some((j) => j.kind === TIPO && j.workspace_id === ws.id
     && ['queued', 'running'].includes(j.status));
-  const ocupado = Boolean(active.engine);
+  const ocupado = Boolean(active.planeamiento);
   const conRed = Boolean(canonical || red?.canonical);
   const listo = Boolean(conRed && sicodi && sectorSicodi.trim() && resolucion.trim() && Number(anio) > 1990
     && moneda.trim());

@@ -29,7 +29,7 @@ export function EntrenarEnColab() {
         equipo.</p>}
       {panel && colab?.disponible && <div className="stack">
         <ul className="stack">
-          {panel.filas.map((f) => <FilaColab key={f.familia} fila={f} jobs={jobs} ocupado={Boolean(active.asistente)}
+          {panel.filas.map((f) => <FilaColab key={f.familia} fila={f} jobs={jobs} ocupado={Boolean(active.aprendizaje)}
             preparar={(proyecto) => void preparar(f.familia, proyecto)}
             previa={(proyecto) => run(() => api.colabPreviaFila(ws.id, f.familia, proyecto))} />)}
         </ul>

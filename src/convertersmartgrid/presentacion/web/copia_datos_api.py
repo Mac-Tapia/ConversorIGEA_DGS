@@ -97,4 +97,4 @@ def registrar_rutas_copia(app: FastAPI, *, ws_or_404, submit, en_curso: Callable
             return {'ruta': manifiesto['ruta'], 'bytes': manifiesto['bytes_total'],
                     'ficheros': len(manifiesto['ficheros']), 'nombres': manifiesto['nombres']}
 
-        return submit(ws, 'copia_datos', 'Copia de los datos', trabajo, lane='engine')
+        return submit(ws, 'copia_datos', 'Copia de los datos', trabajo)

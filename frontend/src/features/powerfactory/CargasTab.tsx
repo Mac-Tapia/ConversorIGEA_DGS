@@ -209,7 +209,10 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
   const { tipos, error: errorTipos } = useTiposAnalisis(anioPresentacion);
 
   const hayNuevas = Boolean(nuevas || nueva);
-  const pfBusy = Boolean(active.powerfactory);
+  // 002:RF-40: cada paso mira el carril de su módulo; DIgSILENT lo turna el servidor y el trabajo dice a quién espera.
+  const pfBusy = Boolean(active.cargas);
+  const digsilentBusy = Boolean(active.digsilent);
+  const obrasBusy = Boolean(active.obras);
   const todos = Object.values(jobs);
 
   // El resultado del último «Leer proyectos» que terminó bien. Usar la fuente del vínculo
@@ -243,13 +246,13 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
   // para que un fallo no se repita en bucle.
   const adoptados = useRef(new Set<string>());
   useEffect(() => {
-    if (!current || usoFuente !== 'automatico' || adoptando || active.engine) return;
+    if (!current || usoFuente !== 'automatico' || adoptando || active.digsilent) return;
     const clave = ruta(current);
     if (adoptados.current.has(clave)) return;
     adoptados.current.add(clave);
     void startJob(() => api.pfAdoptarFuente(ws.id, clave));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, usoFuente, adoptando, active.engine]);
+  }, [current, usoFuente, adoptando, active.digsilent]);
   // RF-4: filtrar por parte de la ruta; el elegido sigue en la lista aunque no coincida.
   const q = buscaProyecto.trim().toLowerCase();
   const filtrados = projects.filter((p) => !q || ruta(p).toLowerCase().includes(q) || ruta(p) === project);
@@ -301,7 +304,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
       if (vivo) setAvanceDisco(avance ?? null);
       if (!vivo || !ajuste) return;
       setAjusteDisco({ id: ajuste.id, kind: 'ajuste_aplicar', title: 'Ajuste guardado', workspace_id: ws.id,
-        lane: 'powerfactory', status: 'done', progress: null, result: ajuste, error: null,
+        lane: 'calibracion', usa_digsilent: true, status: 'done', progress: null, result: ajuste, error: null,
         created_at: ajuste.finished_at, started_at: null, finished_at: ajuste.finished_at, cancel_requested: false });
     }).catch(() => undefined);
     return () => { vivo = false; };
@@ -486,7 +489,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
       <div className="step-box" id={pref + DESTINO.proyecto} tabIndex={-1}>
         <h3>1 · Proyecto de DIgSILENT</h3>
         <div className="row">
-          <button className="btn" disabled={pfBusy} onClick={() => startJob(() => api.pfProjects(ws.id))}>
+          <button className="btn" disabled={digsilentBusy} onClick={() => startJob(() => api.pfProjects(ws.id))}>
             {projects.length ? 'Volver a leer proyectos' : 'Leer proyectos de DIgSILENT'}
           </button>
         </div>
@@ -560,7 +563,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
         ) : current && usoFuente === 'boton' ? (
           <div className="alert alert-warn">
             <p>{textoCausaVinculo(current)}</p>
-            <button className="btn btn-sm" disabled={Boolean(active.engine)}
+            <button className="btn btn-sm" disabled={Boolean(active.digsilent)}
               onClick={() => startJob(() => api.pfAdoptarFuente(ws.id, ruta(current)))}>
               Usar la fuente con la que se aceptó ({current.binding?.source_run_id})
             </button>
@@ -580,7 +583,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
               al importar el DGS (antes, con el oráculo y las cargas del archivo); aquí no se corre el flujo. Si falla algo
               físico, corríjalo en el «Caso base» de DIgSILENT y vuelva a verificar; sin él verificado no se calibra.</Ayuda>
             <div className="row">
-              <button className="btn" disabled={pfBusy || !order.length}
+              <button className="btn" disabled={digsilentBusy || !order.length}
                 onClick={() => startJob(() => api.pfVerificarBase(ws.id, project, order))}
                 title="Lee y compara; solo corrige el grupo y la tensión de baja de los transformadores">
                 Verificar el Caso base{order.length ? ` (${quien})` : ''}
@@ -652,7 +655,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
 
           <h4>3.0 · Convergencia</h4>
           <div className="row">
-            <button className="btn" disabled={pfBusy || !project} onClick={() => startJob(() => api.pfVerificar(ws.id, project, order))}
+            <button className="btn" disabled={digsilentBusy || !project} onClick={() => startJob(() => api.pfVerificar(ws.id, project, order))}
               title="Flujo de carga con las variaciones activas; no escribe en el proyecto">
               Verificar la convergencia en DIgSILENT
             </button>
@@ -769,7 +772,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
       </div>}
 
       {resultado && <Informe resultado={resultado} cancelado={lastRun?.status === 'cancelled'} capexVigente={capexVigente}
-        escalera={escalera} conProyecto={obrasEnSuBloque ? null : conProyecto} ocupado={pfBusy}
+        escalera={escalera} conProyecto={obrasEnSuBloque ? null : conProyecto} ocupado={obrasBusy}
         onEscalera={(feeders, tipoCambio, capex) => startJob(() => api.obrasEscalera(ws.id, {
           project: resultado.informe.project, feeders, anio_casos: resultado.informe.anio_casos ?? null,
           tipo_cambio: tipoCambio, capex }))}
@@ -788,7 +791,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
 
       {/* 086:RF-77: sin cargas nuevas integradas, el estado actual calibrado también puede violar límites. */}
       {obrasEnSuBloque && (
-        <ObrasEstadoActual project={project} feeders={order} ocupado={pfBusy} conProyecto={conProyecto} capexVigente={capexVigente}
+        <ObrasEstadoActual project={project} feeders={order} ocupado={obrasBusy} conProyecto={conProyecto} capexVigente={capexVigente}
           cargas={avanceDisco?.cargas ?? []}
           onCorregir={(tipoCambio, capex, rehacer) => startJob(() => api.obrasConProyecto(ws.id, {
             project, feeders: order, anio_casos: null, tipo_cambio: tipoCambio, capex,
@@ -797,7 +800,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
 
       {verObras && current && order.length > 0 && betaActiva(health, 'set_nueva') && <>
         <AvisoBeta clave="set_nueva" />
-        <OperacionSet wsId={ws.id} project={project} feeders={order} ocupado={pfBusy}
+        <OperacionSet wsId={ws.id} project={project} feeders={order} ocupado={obrasBusy}
           jobs={todos} startJob={startJob} />
       </>}
 

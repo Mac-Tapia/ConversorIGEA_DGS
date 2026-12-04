@@ -281,7 +281,7 @@ test('MEJ6 M1 el monitor presenta los datos como lista en español, sin claves e
   const { datos, filasLegibles, sinRutas } = await cargarMej6();
   assert.equal(typeof filasLegibles, 'function', 'el monitor no tiene la lista legible');
   const trabajo = {
-    id: 'j1', kind: 'agente_proyecto', status: 'done', lane: 'engine', cancel_requested: false,
+    id: 'j1', kind: 'agente_proyecto', status: 'done', lane: 'asistente', cancel_requested: false,
     created_at: 1763600000, finished_at: 1763600100, error: null,
     result: { informe: 'C:\\Usuarios\\alguien\\espacios\\w1\\salida\\informe.docx', rutas: ['/home/x/a.xlsx'] },
   };

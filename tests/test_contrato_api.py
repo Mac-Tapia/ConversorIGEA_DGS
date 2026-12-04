@@ -29,7 +29,7 @@ def generador():
 def test_job_real_preserva_envoltorio_y_resultado_extensible():
     """065:RF-17; 002:RF-16 — el resultado nativo es variable; su sobre es un contrato fijo."""
     from convertersmartgrid.presentacion.web.jobs import Job, JobContext
-    job = Job('conversion', 'Convertir', 'w', 'engine', lambda ctx: None)
+    job = Job('convert', 'Convertir', 'w', 'conversion', lambda ctx: None)
     JobContext(job, lambda *args: None).progress(1, 3, 'alimentador')
     job.result = {'informe_nativo': {'tension': [1.0, None]}, 'avisos': []}
     assert modelos().JobRespuesta.model_validate(job.public()).model_dump() == job.public()

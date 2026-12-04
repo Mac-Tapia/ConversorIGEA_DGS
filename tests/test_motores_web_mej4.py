@@ -8,6 +8,7 @@ conecta con DIgSILENT ni pide la GPU.
 """
 from __future__ import annotations
 
+from convertersmartgrid.presentacion.web.jobs import carril_de
 import inspect
 import json
 import os
@@ -48,9 +49,10 @@ class _Cola:
     def __init__(self):
         self.trabajos = []
 
-    def submit(self, ws, kind, title, fn, *, lane='engine'):
+    def submit(self, ws, kind, title, fn, *, lane=None, digsilent=None):
         ctx = _Ctx()
-        self.trabajos.append({'kind': kind, 'lane': lane, 'title': title, 'resultado': fn(ctx), 'ctx': ctx})
+        self.trabajos.append({'kind': kind, 'lane': lane or carril_de(kind), 'digsilent': bool(digsilent),
+                              'title': title, 'resultado': fn(ctx), 'ctx': ctx})
         return SimpleNamespace(id=f'j{len(self.trabajos)}')
 
 
@@ -87,7 +89,7 @@ def _pit(tmp_path, *, licencia=True, digsilent=None, casos=True):
 
 
 def test_107_rf23_el_pit_con_digsilent_encola_su_guion_en_el_carril_de_digsilent(tmp_path):
-    """107:RF-23 — con DIgSILENT disponible, el diagnóstico encola ``tools/pit_pf.py`` en el carril «powerfactory»,
+    """107:RF-23 — con DIgSILENT disponible, el diagnóstico encola ``tools/pit_pf.py`` con el recurso de DIgSILENT (002:RF-42),
     con el proyecto y el caso de cada año del perfil, y lee su informe de vuelta con el motor que lo dio."""
     assert 'digsilent' in inspect.signature(crear_router).parameters, 'crear_router no recibe cómo lanzar pit_pf.py'
     planes = []
@@ -101,7 +103,7 @@ def test_107_rf23_el_pit_con_digsilent_encola_su_guion_en_el_carril_de_digsilent
                                                    'motor': 'digsilent'})
     assert r.status_code == 200, r.text
     t = cola.trabajos[-1]
-    assert t['kind'] == 'pit_diagnostico' and t['lane'] == 'powerfactory'
+    assert t['kind'] == 'pit_diagnostico' and t['lane'] == 'planeamiento' and t['digsilent']
     wid, plan, _nombre = planes[-1]
     assert wid == 'ws1' and plan['project'] == 'TRANSMISION_AREA' and plan['folder'] == 'PIT'
     assert plan['anios'] == {str(a): f'Caso {a}' for a in caso['anios']} and plan['area'] == caso['area']
@@ -132,7 +134,7 @@ def test_107_rf23_sin_proyecto_o_sin_caso_no_se_encola(tmp_path):
         'workspace_id': 'ws1', 'area': caso['area'], 'anios': caso['anios'][:1], 'motor': 'digsilent',
         'casos_pf': {str(caso['anios'][0]): 'Mi caso'}})
     assert r.status_code == 200, r.text
-    assert cola.trabajos[-1]['lane'] == 'powerfactory'
+    assert cola.trabajos[-1]['lane'] == 'planeamiento' and cola.trabajos[-1]['digsilent']
 
 
 def test_107_rf24_digsilent_que_no_converge_no_termina_done():
@@ -199,7 +201,7 @@ def test_111_rf29_el_operador_elige_el_motor_y_disponible_no_es_licencia(tmp_pat
     _vista, v = _abrir(cliente, alimentador)
     r = cliente.post(f'{BASE}/variaciones/{v["id"]}/estudiar', json={'project': 'P', 'motor': 'abierto'})
     assert r.status_code == 202, r.text
-    assert trabajos[-1]['lane'] == 'engine' and fuente.planes == []
+    assert trabajos[-1]['lane'] == 'obras' and not trabajos[-1]['usa_digsilent'] and fuente.planes == []
     fuente.lic = False
     r = cliente.post(f'{BASE}/variaciones/{v["id"]}/estudiar', json={'project': 'P', 'motor': 'DIgSILENT'})
     assert r.status_code == 422 and 'no está disponible' in r.json()['detail']
@@ -313,12 +315,12 @@ def test_086_rf134_una_accion_de_digsilent_espera_o_se_rechaza_antes_de_empezar(
     empezar con su motivo; los pasos de la propia recalibración (su cabecera) entran; otro espacio no se ve afectado."""
     assert hasattr(J, 'reserva_de_digsilent'), 'la cola no reserva DIgSILENT para la recalibración'
     activos = [_job('r1', 'recalibrar')]
-    motivo = J.reserva_de_digsilent(activos, 'w1', 'powerfactory', '')
+    motivo = J.reserva_de_digsilent(activos, 'w1', True, '')
     assert motivo and 'Recalibrar · P' in motivo and 'espere' in motivo
-    assert J.reserva_de_digsilent(activos, 'w1', 'powerfactory', 'r1') is None
-    assert J.reserva_de_digsilent(activos, 'w2', 'powerfactory', '') is None
-    assert J.reserva_de_digsilent(activos, 'w1', 'engine', '') is None
-    assert J.reserva_de_digsilent([_job('r1', 'recalibrar', status='done')], 'w1', 'powerfactory', '') is None
+    assert J.reserva_de_digsilent(activos, 'w1', True, 'r1') is None
+    assert J.reserva_de_digsilent(activos, 'w2', True, '') is None
+    assert J.reserva_de_digsilent(activos, 'w1', False, '') is None
+    assert J.reserva_de_digsilent([_job('r1', 'recalibrar', status='done')], 'w1', True, '') is None
     assert 'app.add_middleware(TrabajoPropio)' in APP
 
 

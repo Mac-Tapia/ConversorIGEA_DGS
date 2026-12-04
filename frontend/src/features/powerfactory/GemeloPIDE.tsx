@@ -94,7 +94,7 @@ export function GemeloPIDE({ project, feeders, plazo = null, anio: anioExterno, 
   const aplicar = implementar && plazoPeticion !== 'largo_plazo';
   const [n, setN] = useState(20);
   const [episodios, setEpisodios] = useState<EpisodioResumen[]>([]);
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.planeamiento || active.gemelo);
   const ultima = Object.values(jobs).filter((j) => j.kind === 'pide' && j.result &&
     (j.result as { project?: string }).project === project).pop();
   const r = (ultima?.result ?? null) as PideResultado | PideAnualResultado | null;

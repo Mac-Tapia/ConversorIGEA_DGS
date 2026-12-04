@@ -6,6 +6,7 @@ doble que contesta con los nombres de la identidad del plano. Toda regla eléctr
 """
 from __future__ import annotations
 
+from convertersmartgrid.presentacion.web.jobs import carril_de
 import hashlib
 import importlib
 import importlib.util
@@ -108,9 +109,10 @@ def _montar(tmp_path, layout='reducido', **opciones):
     fuente = Fuente(ds, modelos, **opciones)
     trabajos: list[dict] = []
 
-    def submit(ws_, kind, title, fn, lane='engine'):
+    def submit(ws_, kind, title, fn, lane=None, digsilent=None):
+        lane = lane or carril_de(kind)
         resultado = fn(SimpleNamespace(log=lambda *_a, **_k: None, progress=lambda *_a, **_k: None))
-        trabajo = {'id': f'j{len(trabajos)}', 'kind': kind, 'title': title, 'workspace_id': 'w1', 'lane': lane,
+        trabajo = {'id': f'j{len(trabajos)}', 'kind': kind, 'title': title, 'workspace_id': 'w1', 'lane': lane, 'usa_digsilent': bool(digsilent),
                    'status': 'done', 'progress': None, 'result': resultado, 'error': None, 'created_at': 0.0,
                    'started_at': 0.0, 'finished_at': 0.0, 'cancel_requested': False}
         trabajos.append(trabajo)
@@ -230,7 +232,7 @@ def test_111_rf17_sin_licencia_se_estudia_con_el_motor_abierto_en_su_carril(tmp_
     cliente, _ws, _f, trabajos, alimentador, seed = _montar(tmp_path, layout)
     _vista, v = _abrir(cliente, alimentador)
     r = cliente.post(f'{BASE}/variaciones/{v["id"]}/estudiar', json={'project': 'P'})
-    assert r.status_code == 202 and trabajos[-1]['lane'] == 'engine'
+    assert r.status_code == 202 and trabajos[-1]['lane'] == 'obras' and not trabajos[-1]['usa_digsilent']
     capas = cliente.get(f'{BASE}/resultados', params={'variacion': v['id']}).json()
     assert capas['pintable'], (seed, capas)
     assert capas['motor'] == 'abierto' and capas['capas']['tension']['leyenda']['motor'] == 'abierto'
@@ -246,7 +248,7 @@ def test_111_rf17_con_licencia_y_vinculo_se_estudia_en_digsilent(tmp_path):
     v = cliente.patch(f'{BASE}/variaciones/{v["id"]}', json={'version': 0, 'edicion': {
         'tipo': 'maniobra', 'codigo': m['codigo'], 'estado': 'abierto'}}).json()
     r = cliente.post(f'{BASE}/variaciones/{v["id"]}/estudiar', json={'project': 'P'})
-    assert r.status_code == 202 and trabajos[-1]['lane'] == 'powerfactory'
+    assert r.status_code == 202 and trabajos[-1]['lane'] == 'obras' and trabajos[-1]['usa_digsilent']
     plan = fuente.planes[-1]
     assert plan['native_action_context']['action'] == 'plano' and plan['feeders'] == [alimentador]
     assert plan['ediciones'][0]['nombre_pf'] == m['nombre_pf'] and plan['variacion']['version'] == v['version']
@@ -259,7 +261,7 @@ def test_111_rf17_con_licencia_y_sin_vinculo_no_va_a_digsilent(tmp_path):
     cliente, _ws, fuente, trabajos, alimentador, _seed = _montar(tmp_path, licencia=True, vinculado=False)
     _vista, v = _abrir(cliente, alimentador)
     assert cliente.post(f'{BASE}/variaciones/{v["id"]}/estudiar', json={'project': 'P'}).status_code == 202
-    assert trabajos[-1]['lane'] == 'engine' and fuente.planes == []
+    assert trabajos[-1]['lane'] == 'obras' and not trabajos[-1]['usa_digsilent'] and fuente.planes == []
 
 
 def test_111_rf19_comparar_dos_casos_de_motores_distintos_por_la_api(tmp_path):

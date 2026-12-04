@@ -395,16 +395,16 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
     <details id="pseudo-carriles" class="c4-pseudo-block">
       <summary>Colas de trabajo por carril</summary>
       <pre><code>web: cada petición larga es un trabajo; nunca se calcula dentro de la petición
-  encolar(carril, trabajo)                                  src/convertersmartgrid/presentacion/web/jobs.py::JobManager.submit
+  encolar(trabajo) en el carril de su tipo, uno por módulo  src/convertersmartgrid/presentacion/web/jobs.py::JobManager.submit
+                                                            src/convertersmartgrid/presentacion/web/jobs.py::carril_de
+     conversion, digsilent, demanda, calibracion, recalibracion, cargas, obras, planeamiento, gemelo, agentes,
+     asistente, aprendizaje, correo, red, control, datos
   un hilo por carril, en serie dentro del carril            src/convertersmartgrid/presentacion/web/jobs.py::JobManager._worker
-     engine        conversión, flujo abierto, PIT y VAD sin DIgSILENT, VNR de la Guía, plano
-     powerfactory  guiones *_pf.py, uno a la vez en la máquina
-     asistente     solo espera: sus pasos encolan en engine o powerfactory
-     control       solo cancela, para parar lo que corre con el asistente ocupado
-     correo        envío de informes; espera a la red, no al motor ni a DIgSILENT
-     red           búsqueda de la publicación oficial del VNR-GIS; espera a la red
+  si el tipo usa DIgSILENT entonces esperar el recurso, en orden de llegada, diciendo quién lo tiene
+                                                            src/convertersmartgrid/presentacion/web/jobs.py::RecursoDIgSILENT.tomar
   correr, informar avance por WebSocket y dejar el diario
                                                             src/convertersmartgrid/presentacion/web/jobs.py::JobManager._run
+  soltar DIgSILENT al terminar, falle o se cancele          src/convertersmartgrid/presentacion/web/jobs.py::RecursoDIgSILENT.soltar
   cancelar: pide parar; si aún espera, queda cancelado ya   src/convertersmartgrid/presentacion/web/jobs.py::JobManager.cancel</code></pre>
     </details>
     <details id="pseudo-asistente" class="c4-pseudo-block">
@@ -476,7 +476,7 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
         frontend: { label: 'Interfaz web', tech: 'React + TypeScript', path: 'frontend/src', kind: 'web', detail: 'Selección, seguimiento, confirmación y descarga; compilada en frontend/dist.' },
         security: { label: 'Puerta de seguridad', tech: 'Middleware ASGI', path: 'src/convertersmartgrid/presentacion/web/seguridad.py', kind: 'engine', detail: 'Host, Origin, token de sesión, política de contenido, edición y salidas a la red.' },
         api: { label: 'API web', tech: 'FastAPI, 188 + 13 rutas', path: 'src/convertersmartgrid/presentacion/web/app.py', kind: 'engine', detail: 'REST y WebSocket; valida pedidos y coordina trabajos. La web no calcula: llama al motor o lanza un guion.' },
-        jobs: { label: 'Colas de trabajo', tech: 'Un hilo por carril', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Carriles engine, powerfactory, asistente, control, correo y red; un hilo por carril; el de PowerFactory va en serie y el de control solo cancela.' },
+        jobs: { label: 'Colas de trabajo', tech: 'Un hilo por carril', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Carriles conversion, digsilent, demanda, calibracion, recalibracion, cargas, obras, planeamiento, gemelo, agentes, asistente, aprendizaje, correo, red, control y datos; un hilo por carril; el de PowerFactory va en serie y el de control solo cancela.' },
         custody: { label: 'Custodia de fuentes', tech: 'Copias fijas + SHA-256', path: 'src/convertersmartgrid/presentacion/web/source_runs.py', kind: 'store', detail: 'Fija una ejecución fuente inmutable con su alcance y sus huellas, sin mezclar fuentes.' },
         workspace: { label: 'Espacios de trabajo', tech: 'Ficheros por espacio', path: 'output/web', kind: 'store', detail: 'Entradas, opciones, ejecuciones, DGS, planes, informes y descargas de cada espacio.' },
         vnr: { label: 'Adaptador VNR-GIS', tech: 'Python, modelo común', path: 'src/convertersmartgrid/adaptadores/entrada/vnr', kind: 'engine', detail: 'Descubre, valida y exporta el VNR al mismo modelo común; su DGS sale del mismo escritor.' },
@@ -507,12 +507,22 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
         normativa: { label: 'Biblioteca normativa', tech: 'Vigencia y cita de cada regla', path: 'src/convertersmartgrid/aplicacion/biblioteca_normativa.py', kind: 'engine', detail: 'Normas nacionales e internacionales con su vigencia, sus modificaciones y la cita de cada regla; vale para toda empresa, estudio y módulo, y para el asistente.' },
         bench: { label: 'Benchmarks anonimizados', tech: 'Desidentificados, solo en local', path: 'specs/112-datasets-de-referencia-anonimizados-y-benchmarks/spec.md', kind: 'ai', detail: 'Datos de referencia desidentificados, solo en local, y protocolos por cohortes de empresa y de tiempo.' },
         // Carriles de presentacion/web/jobs.py (090:RF-22): uno por carril de LANES.
-        lane_engine: { label: 'Carril engine', tech: 'En el proceso', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Conversión, flujo abierto, PIT y VAD sin DIgSILENT, VNR de la Guía y estudio del plano.' },
-        lane_powerfactory: { label: 'Carril powerfactory', tech: 'Un guion a la vez', path: 'src/convertersmartgrid/adaptadores/pf_arnes.py', kind: 'store', detail: 'Guiones tools/*_pf.py con el turno exclusivo de DIgSILENT en la máquina.' },
-        lane_asistente: { label: 'Carril asistente', tech: 'Solo espera', path: 'src/convertersmartgrid/aplicacion/asistente/ejecutor.py', kind: 'store', detail: 'Ejecuta el plan confirmado: cada paso encola en engine o powerfactory.' },
-        lane_control: { label: 'Carril control', tech: 'Solo cancela', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Para lo que corre aunque el carril del asistente esté ocupado (070:RF-33).' },
+        lane_conversion: { label: 'Carril conversion', tech: 'En el proceso', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Leer la fuente, reconstruir, convertir y el catálogo (002:RF-40).' },
+        lane_digsilent: { label: 'Carril digsilent', tech: 'Toma el recurso', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Importar, leer, verificar, escanear y actualizar la red del proyecto.' },
+        lane_demanda: { label: 'Carril demanda', tech: 'Sin DIgSILENT', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'store', detail: 'Libros, máximas, fijas y cruce de clientes.' },
+        lane_calibracion: { label: 'Carril calibracion', tech: 'Toma el recurso', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Ajuste a la máxima y transformadores.' },
+        lane_recalibracion: { label: 'Carril recalibracion', tech: 'Solo espera', path: 'tools/sistema_web.py', kind: 'store', detail: 'Recalibra un sistema por la web: cada paso va al carril de su módulo; reserva DIgSILENT en su espacio (086:RF-132).' },
+        lane_cargas: { label: 'Carril cargas', tech: 'Toma el recurso', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Cargas nuevas y su mapa.' },
+        lane_obras: { label: 'Carril obras', tech: 'Según la orden', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Obras, estudios, protecciones, confiabilidad e informes.' },
+        lane_planeamiento: { label: 'Carril planeamiento', tech: 'Según la orden', path: 'src/convertersmartgrid/presentacion/web/rutas_pit.py', kind: 'store', detail: 'PIDE, PIT, VAD y VNR de la Guía.' },
+        lane_gemelo: { label: 'Carril gemelo', tech: 'GPU', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Gemelo, pronóstico, evaluación y deriva.' },
+        lane_agentes: { label: 'Carril agentes', tech: 'En sombra', path: 'src/convertersmartgrid/presentacion/web/agente_sombra_api.py', kind: 'store', detail: 'Agentes que proponen en sombra.' },
+        lane_asistente: { label: 'Carril asistente', tech: 'Solo espera', path: 'src/convertersmartgrid/aplicacion/asistente/ejecutor.py', kind: 'store', detail: 'Ejecuta el plan confirmado: cada paso encola en el carril de su módulo.' },
+        lane_aprendizaje: { label: 'Carril aprendizaje', tech: 'Aparte del conversor', path: 'src/convertersmartgrid/presentacion/web/app.py', kind: 'store', detail: 'Ciclo de aprendizaje, entrenamiento del asistente y Colab (050:RF-54).' },
         lane_correo: { label: 'Carril correo', tech: 'Espera a la red', path: 'src/convertersmartgrid/presentacion/web/correo_api.py', kind: 'store', detail: 'Envío de informes, en serie; no espera al motor ni a DIgSILENT (110).' },
         lane_red: { label: 'Carril red', tech: 'Espera a la red', path: 'src/convertersmartgrid/presentacion/web/app.py', kind: 'store', detail: 'Búsqueda de la publicación oficial del VNR-GIS, sin bloquear la entrada (080:RF-61).' },
+        lane_control: { label: 'Carril control', tech: 'Solo cancela', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Para lo que corre aunque el carril del asistente esté ocupado (070:RF-33).' },
+        lane_datos: { label: 'Carril datos', tech: 'Copias y descargas', path: 'src/convertersmartgrid/presentacion/web/copia_datos_api.py', kind: 'store', detail: 'Copia de los datos, descargas y nube.' },
         // Motores abiertos (090:RF-20): uno por clave de MOTORES en motores_flujo.py, y pandapower.
         motor_zbus: { label: 'Z-bus', tech: 'zbus · por defecto', path: 'src/convertersmartgrid/adaptadores/digital_twin/flujo.py', kind: 'engine', detail: 'Punto fijo sobre la red factorizada; el más rápido con la red poco cargada.' },
         motor_anderson: { label: 'Anderson', tech: 'anderson · disponible', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'El mismo punto fijo acelerado; no mejoró al Z-bus en las medidas, así que no es el de por defecto.' },
@@ -670,23 +680,41 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
         },
         lanes: {
           pseudo: ['carriles'],
-          title: 'Carriles de trabajo: un hilo por carril',
-          width: 1740,
-          height: 680,
+          title: 'Carriles de trabajo: uno por módulo; DIgSILENT, un recurso',
+          width: 1640,
+          height: 1320,
           nodes: [
-            n('api',20,295,150), n('jobs',240,295,180),
-            n('lane_engine',620,20,210,80), n('lane_powerfactory',620,130,210,80), n('lane_asistente',620,240,210,80),
-            n('lane_control',620,350,210,80), n('lane_correo',620,460,210,80), n('lane_red',620,570,210,80),
-            n('engine',1030,20,230,80), n('native',1030,130,230,80), n('assistant',1030,295,230,80), n('mailer',1030,460,230,80), n('vnr',1030,570,230,80),
-            n('flowEngines',1460,20,260,80), n('powerfactory',1460,130,260,80)
+            n('api',20,600,150), n('jobs',220,600,180),
+            n('lane_conversion',460,20,200,70), n('lane_digsilent',460,140,200,70), n('lane_demanda',460,260,200,70),
+            n('lane_calibracion',460,380,200,70), n('lane_recalibracion',460,500,200,70), n('lane_cargas',460,620,200,70),
+            n('lane_obras',460,740,200,70), n('lane_planeamiento',460,860,200,70),
+            n('lane_gemelo',700,20,200,70), n('lane_agentes',700,140,200,70), n('lane_asistente',700,260,200,70),
+            n('lane_aprendizaje',700,380,200,70), n('lane_correo',700,500,200,70), n('lane_red',700,620,200,70),
+            n('lane_control',700,740,200,70), n('lane_datos',700,860,200,70),
+            n('engine',1000,20,240,70), n('calibration',1000,140,240,70), n('native',1000,260,240,70), n('studies',1000,380,240,70),
+            n('planning',1000,500,240,70), n('twin',1000,620,240,70), n('assistant',1000,740,240,70), n('governance',1000,860,240,70),
+            n('mailer',1000,980,240,70), n('vnr',1000,1100,240,70), n('workspace',1000,1220,240,70),
+            n('powerfactory',1340,260,260,70)
           ],
           edges: [
-            e('api','jobs','1. Encolar'), e('jobs','lane_engine','2. engine'), e('lane_engine','engine','Conversión y cálculo'), e('engine','flowEngines','Flujo abierto'),
-            e('jobs','lane_powerfactory','3. powerfactory'), e('lane_powerfactory','native','Un guion a la vez'), e('native','powerfactory','Turno exclusivo'),
-            e('jobs','lane_asistente','4. asistente'), e('lane_asistente','assistant','Ejecuta el plan'),
-            e('jobs','lane_control','5. control'), e('lane_control','assistant','Cancela'),
-            e('jobs','lane_correo','6. correo'), e('lane_correo','mailer','Envío con recibo'),
-            e('jobs','lane_red','7. red'), e('lane_red','vnr','Publicación oficial')
+            e('api','jobs','1. Encolar por su tipo'),
+            e('jobs','lane_conversion','conversion'), e('lane_conversion','engine','Leer y convertir'),
+            e('jobs','lane_digsilent','digsilent'), e('lane_digsilent','native','Toma el recurso'),
+            e('jobs','lane_demanda','demanda'), e('lane_demanda','calibration','Libros y máximas'),
+            e('jobs','lane_calibracion','calibracion'), e('lane_calibracion','native','Toma el recurso'),
+            e('jobs','lane_recalibracion','recalibracion'), e('lane_recalibracion','api','Pasos por la web'),
+            e('jobs','lane_cargas','cargas'), e('lane_cargas','native','Toma el recurso'),
+            e('jobs','lane_obras','obras'), e('lane_obras','studies','Obras y estudios'),
+            e('jobs','lane_planeamiento','planeamiento'), e('lane_planeamiento','planning','PIDE, PIT, VAD y VNR'),
+            e('jobs','lane_gemelo','gemelo'), e('lane_gemelo','twin','Gemelo y pronóstico'),
+            e('jobs','lane_agentes','agentes'), e('lane_agentes','assistant','Agentes en sombra'),
+            e('jobs','lane_asistente','asistente'), e('lane_asistente','api','Pasos del plan'),
+            e('jobs','lane_aprendizaje','aprendizaje'), e('lane_aprendizaje','governance','Ciclo de aprendizaje'),
+            e('jobs','lane_correo','correo'), e('lane_correo','mailer','Envío con recibo'),
+            e('jobs','lane_red','red'), e('lane_red','vnr','Publicación oficial'),
+            e('jobs','lane_control','control'), e('lane_control','assistant','Cancela'),
+            e('jobs','lane_datos','datos'), e('lane_datos','workspace','Copias y nube'),
+            e('native','powerfactory','Un dueño, en orden de llegada')
           ]
         },
         engines: {

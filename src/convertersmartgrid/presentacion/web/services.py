@@ -6731,10 +6731,11 @@ def clear_catalog(ws: Workspace) -> None:
 # Sistema completo
 # ---------------------------------------------------------------------------
 
+#: Título y si usa DIgSILENT (002:RF-42); el carril, el del tipo ``system``.
 SYSTEM_ACTIONS = {
-    'grid': ('Red unida en una sola grid', 'powerfactory'),
-    'base': ('Escenario base año 0', 'powerfactory'),
-    'missing-data': ('Datos que faltan para el año 0', 'engine'),
+    'grid': ('Red unida en una sola grid', True),
+    'base': ('Escenario base año 0', True),
+    'missing-data': ('Datos que faltan para el año 0', False),
 }
 
 

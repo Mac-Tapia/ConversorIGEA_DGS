@@ -29,7 +29,7 @@ export function DeshacerLotes() {
     .filter((j: Job) => j.kind === 'cargas_deshacer' && j.status === 'done')
     .map((j: Job) => j.result?.token as string | undefined));
   if (!aplicados.length) return null;
-  const ocupado = Boolean(active.powerfactory);
+  const ocupado = Boolean(active.cargas);
 
   const deshacer = async (j: Job) => {
     const { creadas, actualizadas } = cuentas(j.result.informe);

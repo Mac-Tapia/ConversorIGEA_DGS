@@ -18,7 +18,7 @@ export function DescargaZip({ feeders = [], disabled = false, children }: {
       window.location.assign(job.result.download);
     }
   }, [job]);
-  return <button className="btn btn-sm" disabled={disabled || Boolean(busy) || Boolean(active.engine)}
+  return <button className="btn btn-sm" disabled={disabled || Boolean(busy) || Boolean(active.datos || active.conversion)}
     onClick={async () => {
       const created = await startJob(() => api.zipArchive(ws.id, feeders));
       if (created) setId(created.id);

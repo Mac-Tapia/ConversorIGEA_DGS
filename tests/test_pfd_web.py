@@ -76,7 +76,7 @@ def test_el_pfd_se_sube_al_espacio_y_se_diagnostica_en_la_carpeta_de_su_empresa(
                                      'avisos_proyecto': [repetido] * veces + [unico]})
     assert r.status_code == 202, r.text
     estado = esperar_trabajo(client, r.json())
-    assert estado['status'] == 'done' and estado['lane'] == 'powerfactory', (SEMILLA, estado)
+    assert estado['status'] == 'done' and estado['usa_digsilent'], (SEMILLA, estado)
     ws = client.app.state.store.get(wid)
     assert (ws.root / services.CARPETA_PFD / nombre).is_file(), SEMILLA
     resumen = estado['result']['resumen']

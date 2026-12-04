@@ -86,7 +86,7 @@ export function EstudiosPF({ project, feeders, ajusteJobId, faltaRecalibrar = []
   const [plan, setPlan] = useState<EstudiosPlan | null>(null);
   // Spec 012: objetivo y máximos de reconectadores, crecimiento conjunto y contingencias PV.
   const [opciones, setOpciones] = useState<OpcionesEstudios>({ objetivo: 'ens', max_total: 3, max_por_alimentador: 1 });
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.obras);
 
   // 012:RF-19, RF-4: el catálogo depende del libro del proyecto y de la licencia.
   const cargar = useCallback(() => {
@@ -402,7 +402,7 @@ function ProteccionesPF({ project, feeders }: { project: string; feeders: string
   const [barras, setBarras] = useState('');
   const [tipo, setTipo] = useState<FallaProteccion['tipo']>('trifasica');
   const [periodo, setPeriodo] = useState('');
-  const pfBusy = Boolean(active.powerfactory);
+  const pfBusy = Boolean(active.obras);
   // Se vuelve a leer al terminar cada trabajo de protecciones del espacio.
   const hechos = Object.values(jobs).filter((j) => j.kind.startsWith('protecciones_') && j.status === 'done').length;
 

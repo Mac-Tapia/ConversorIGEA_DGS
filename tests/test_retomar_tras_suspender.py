@@ -66,7 +66,7 @@ def test_sin_suspension_o_cancelado_no_se_repite(reloj):
     """096:RF-4 — un fallo sin suspensión, o de un trabajo cancelado, no se repite."""
     m = J.JobManager(lambda *a: None)
     fn, llamadas = _fallar_tras_dormir(reloj, 5, dormir_s=1.0)
-    job = _esperar(m, m.submit('w', 'k', 'sin dormir', fn).id)
+    job = _esperar(m, m.submit('w', 'k', 'sin dormir', fn, lane='conversion').id)
     assert job.status == J.FAILED and len(llamadas) == 1
 
     intentos = []
@@ -76,7 +76,7 @@ def test_sin_suspension_o_cancelado_no_se_repite(reloj):
         ctx.job.cancel.set()
         reloj['s'] += 600.0
         raise RuntimeError('cortado')
-    job = _esperar(m, m.submit('w', 'k', 'cancelado', cancelado).id)
+    job = _esperar(m, m.submit('w', 'k', 'cancelado', cancelado, lane='conversion').id)
     assert job.status == J.FAILED and len(intentos) == 1
 
 

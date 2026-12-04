@@ -3108,6 +3108,13 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
         'algoritmo': 'SELECCION_NATIVA_DEL_ALIMENTADOR',
         'cargas_activas_unicas': len(cargas), 'nombres_ambiguos': len(ambiguas),
     })
+    if not cargas and not ambiguas:
+        # 022:RF-114: sin ninguna carga en la red (Pisco, SI114: 127 m de línea y ninguna SED) no hay nada que repartir;
+        # se dice, sin contarlo como un fallo de la calibración.
+        from convertersmartgrid.dominio.ajuste_cabecera import solo_red
+        hecho = solo_red(feeder, plan.get('objetivo') or {})
+        aviso = hecho.pop('aviso')
+        return {**informe, **hecho, 'objetivo': plan.get('objetivo'), 'avisos': [*informe['avisos'], aviso]}, 0
     # 020:RF-16 a RF-24: los transformadores nuevos que marcó el operador, antes de leer
     # los kVA, para que la calibración ya cuente con ellos (RF-25).
     if plan.get('transformadores') and not simular:

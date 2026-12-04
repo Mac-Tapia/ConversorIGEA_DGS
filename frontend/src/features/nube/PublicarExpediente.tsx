@@ -69,7 +69,7 @@ export function PublicarExpediente({ cuentas, seleccion, nombreInicial = '', par
   const [error, setError] = useState<string | null>(null);
   const [estado, setEstado] = useState<string | null>(null);
   const vistos = useRef(new Set<string>());
-  const ocupado = Boolean(active.engine);
+  const ocupado = Boolean(active.datos);
 
   const leerRecibos = useCallback(async () => {
     try {

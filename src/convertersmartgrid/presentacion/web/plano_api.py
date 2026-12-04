@@ -403,9 +403,9 @@ def registrar_rutas_plano(app: FastAPI, *, ws_or_404, submit, fuente: Any = None
         except ValueError as exc:
             # 111:RF-29: pedir DIgSILENT sin poder usarlo es un error antes de encolar, no un cambio de motor callado.
             raise HTTPException(422, str(exc)) from exc
-        carril = 'powerfactory' if motor['motor'] == 'DIgSILENT' else 'engine'
         return submit(ws, 'plano_estudiar', f'Plano · {v["alimentador"]} · {v["caso"]} ({motor["texto"]})',
-                      lambda ctx: estudiar(fuente, ws, ctx, vid, body.project, body.motor), lane=carril)
+                      lambda ctx: estudiar(fuente, ws, ctx, vid, body.project, body.motor),
+                      digsilent=motor['motor'] == 'DIgSILENT')                   # 002:RF-42: según el motor
 
     @app.get(f'{base}/resultados', response_model=CapasPlanoRespuesta)
     def resultados(wid: str, variacion: str = Query(..., min_length=1)) -> dict:

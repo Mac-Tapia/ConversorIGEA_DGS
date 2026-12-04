@@ -11,8 +11,8 @@ export interface AppCtx {
   jobs: Record<string, Job>;
   selected: string[];
   setSelected: (s: string[]) => void;
-  /** Trabajo activo por carril, si lo hay. */
-  active: { engine?: Job; powerfactory?: Job; asistente?: Job; control?: Job; correo?: Job; red?: Job };
+  /** Trabajo activo por carril, si lo hay: uno por módulo (002:RF-40). */
+  active: Partial<Record<Job['lane'], Job>>;
   /** Ejecuta una llamada mostrando el error del servidor como aviso. */
   run: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
   /** Encola un trabajo y lo sigue en el Registro. */

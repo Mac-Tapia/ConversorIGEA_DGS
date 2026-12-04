@@ -20,6 +20,7 @@ from apoyo import cargar_herramienta
 from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
 from convertersmartgrid.dominio.contratos_aprendizaje import puertas_de_familia
 from convertersmartgrid.presentacion.web import app
+from convertersmartgrid.presentacion.web.jobs import carril_de
 
 from test_preparar_ciclo_aprendizaje import FECHA, _observaciones, pc
 
@@ -75,8 +76,9 @@ class _Trabajos:
     def list(self):
         return self.previos + self.encolados
 
-    def submit(self, espacio, tipo, titulo, funcion, lane):
-        trabajo = SimpleNamespace(workspace_id=espacio, kind=tipo, title=titulo, fn=funcion, lane=lane, status='queued')
+    def submit(self, espacio, tipo, titulo, funcion, lane=None, digsilent=None):
+        trabajo = SimpleNamespace(workspace_id=espacio, kind=tipo, title=titulo, fn=funcion,
+                                  lane=lane or carril_de(tipo), status='queued')
         self.encolados.append(trabajo)
         return trabajo
 
@@ -131,7 +133,7 @@ def test_050_rf36_rf46_sin_plan_la_vigilancia_lo_prepara_encola_el_ciclo_y_da_po
     trabajos = _Trabajos([previo])
     trabajo = app.encolar_ciclo_aprendizaje(trabajos, ['45 órdenes nuevas'])
     assert trabajo not in (None, False), 'sin plan la vigilancia debe prepararlo, no bloquearse'
-    assert trabajo.workspace_id == 'espacioviejo' and trabajo.lane == 'engine'
+    assert trabajo.workspace_id == 'espacioviejo' and trabajo.lane == 'aprendizaje'
     assert not (almacen / 'aprendizaje' / 'bloqueos.jsonl').exists()
     ordenes = []
     trabajo.fn(_ctx(ordenes))
@@ -328,7 +330,7 @@ def test_050_rf48_run_process_para_el_guion_al_ceder(tmp_path):
     from convertersmartgrid.presentacion.web import jobs as jb
 
     assert hasattr(jb, 'CEDIDO'), 'run_process no sabe ceder el carril (050 T10)'
-    job = jb.Job(kind='aprendizaje:automatico', title='Ciclo', workspace_id='w', lane='engine', fn=lambda c: None)
+    job = jb.Job(kind='aprendizaje:automatico', title='Ciclo', workspace_id='w', lane='conversion', fn=lambda c: None)
     ctx = jb.JobContext(job, lambda *_a: None)
     cancelar = tmp_path / 'cancelar'
     obediente = ('import pathlib, sys, time\nprint("empieza", flush=True)\n'

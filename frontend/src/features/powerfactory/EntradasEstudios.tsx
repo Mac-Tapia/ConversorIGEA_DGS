@@ -21,7 +21,7 @@ export function EntradasEstudios({ project, noOfrecidos, onCambio }: {
   const { ws, run, startJob, jobs, active } = useApp();
   const [estado, setEstado] = useState<EntradasEstado | null>(null);
   const [leyendo, setLeyendo] = useState<Record<string, string>>({});
-  const engineBusy = Boolean(active.engine);
+  const engineBusy = Boolean(active.obras);
 
   const cargar = useCallback(() => {
     if (!project) return;

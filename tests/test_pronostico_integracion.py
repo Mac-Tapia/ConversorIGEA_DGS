@@ -59,7 +59,8 @@ def test_ningun_camino_lo_lanza_por_defecto():
     for ruta in SRC.rglob('*.py'):
         if 'gemelo_pronostico' in ruta.read_text(encoding='utf-8'):
             fuera.append(ruta.relative_to(SRC).as_posix())
-    assert sorted(fuera) == ['presentacion/web/app.py', 'presentacion/web/services.py']
+    # 002:RF-40: ``web/jobs.py`` solo lo nombra en la tabla de carriles; no lo lanza.
+    assert sorted(fuera) == ['presentacion/web/app.py', 'presentacion/web/jobs.py', 'presentacion/web/services.py']
 
 
 def _xlsx(ruta: Path, dias: int) -> Path:

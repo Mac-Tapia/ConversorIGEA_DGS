@@ -858,7 +858,7 @@ def test_libros_de_demanda_con_un_trabajo_en_curso_responden_409(_web):
     ruta = Path(app.state.store.get(wid).demanda['estructura']['path'])
     huella = _sha(ruta)
     liberar = threading.Event()
-    app.state.jobs.submit(wid, 'recalibrar', 'Recalibrar · P1', _bloqueante(liberar), lane='powerfactory')
+    app.state.jobs.submit(wid, 'recalibrar', 'Recalibrar · P1', _bloqueante(liberar), lane='digsilent')
     try:
         r = cliente.post(url, files=[('files', ('estructura.xlsx', _libro_estructura(['B1'])))])
         assert r.status_code == 409 and 'Recalibrar' in r.json()['detail']

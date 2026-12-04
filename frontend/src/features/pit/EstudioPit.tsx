@@ -67,7 +67,7 @@ export function EstudioPit() {
 
   // 107:RF-23: con DIgSILENT el trabajo va a su carril, y la red y la demanda son las del proyecto de transmisión.
   const conMotorPf = motor === 'digsilent';
-  const ocupado = Boolean(conMotorPf ? active.powerfactory : active.engine);
+  const ocupado = Boolean(active.planeamiento);
   const anios = leerAnios(aniosTexto);
   const listo = Boolean(area && anios && (conMotorPf || (libro && proyeccion)));
   const pf = conMotorPf && proyectoPf.trim() ? { proyecto_pf: proyectoPf.trim() } : {};
