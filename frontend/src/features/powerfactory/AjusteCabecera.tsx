@@ -139,6 +139,8 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
     }));
     if (!p) return;
     setPlan(p);
+    // 022:RF-117: sin token, ninguno cabe en su red; sus avisos dicen cuánto mide y cuánto da (TM103, 2026-12-04).
+    if (!p.token) return;
     await startJob(() => (simular ? api.ajusteSimular : api.ajusteAplicar)(ws.id, p.token));
   };
   const quien = grupos.length === 1 ? grupos[0].alimentador : `${grupos.length} alimentadores`;

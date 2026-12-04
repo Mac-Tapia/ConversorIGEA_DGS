@@ -516,7 +516,9 @@ Informe
   se puede calibrar» sin decir cuáles no cabían, y RF-116 no se repetía) CUANDO ningún alimentador pedido se puede
   calibrar y alguno no cabe en su red, EL SISTEMA devolverá el plan sin token con los que no caben, para su
   reconstrucción (RF-96) o su máxima con la red de hoy (RF-116); si tras eso tampoco queda ninguno, parará diciendo
-  cuánto mide cada uno y cuánto da su red.
+  cuánto mide cada uno y cuánto da su red. Vale también con un solo alimentador pedido (Chincha, 2026-12-04: TM103
+  solo daba error 400 y su ventana de RF-118 no se buscaba), y la web, con un plan sin token, no lanza el ajuste y
+  deja a la vista sus avisos.
 - RF-118: (Chincha, 2026-12-04: TM103 tomó en septiembre parte de la carga de TM105, que su red de la fuente no tiene, y
   en octubre aún medía 509 kW de mediana con 256 kW de red a su placa; ya reconstruido con la red de TM104 seguía sin
   caber) CUANDO aplica RF-116 y tras el último registro por encima no queda un mes, EL SISTEMA buscará la máxima en la

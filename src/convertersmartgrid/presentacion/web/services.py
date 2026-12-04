@@ -5684,8 +5684,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                                      'medidor': objetivo.medidor,
                                      'capacidad_kw': _capacidad_de_la_red(kva_entrada, fixed, fp_cargas,
                                                                           bool(implicados))})
-            if not varios:
-                raise UserError(motivo)
+            # 022:RF-117 también con uno solo: TM103 (Chincha, 2026-12-04) cortaba aquí con 400 y su máxima con el
+            # tope (RF-116, RF-118) no se buscaba. El plan sin token lo dice (``plan_sin_ajustes``).
             avisos.append(motivo)
             continue
         if motivo:

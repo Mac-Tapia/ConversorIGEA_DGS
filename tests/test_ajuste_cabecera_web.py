@@ -983,7 +983,11 @@ def test_medida_por_encima_de_lo_que_da_la_red_no_se_calibra(client, monkeypatch
     assert services._capacidad_de_la_red({}, {}, 0.98) is None
     wid, job = _maxima(client)
     r = _plan(client, wid, job)
-    assert r.status_code == 400 and 'su red puede dar' in r.json()['detail']
+    # 022:RF-117 con uno solo (TM103, 2026-12-04): el plan sin token dice cuál no cabe, para su máxima con el tope.
+    assert r.status_code == 200, r.text
+    uno = r.json()
+    assert uno['token'] is None and [x['alimentador'] for x in uno['red_insuficiente']] == ['A1']
+    assert any(a.startswith('A1: su medidor da') and 'su red puede dar' in a for a in uno['avisos'])
     wid, job = _maxima_dos(client)
     body = _plan(client, wid, job).json()
     assert body['feeders'] == ['A2']

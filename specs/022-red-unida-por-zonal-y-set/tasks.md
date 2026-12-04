@@ -258,3 +258,9 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       PE104 2 391 kW y PN106 2 002 kW como en T36.
 - [ ] T40. [DIgSILENT] TM103 de Chincha calibrado en su ventana. (RF-118)
       Hecho cuando: el informe de la calibración de Chincha da TM103 válido con esa máxima.
+- [x] T41. Con un solo alimentador que no cabe, el plan también devuelve los que no caben sin token, y la web no lanza
+      el ajuste sin token. (RF-117)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k medida_por_encima` y
+      `node --test frontend/test/planSinToken.test.mjs` en verde, con su rojo en la base.
+      Hecho el 2026-12-04 (TM103 solo daba 400 «no se calibra: revise el medidor» y su ventana no se buscaba): rojo de las
+      dos en la base; verde 75 con `tests/test_maxima_tras_el_tope.py`, y el frontend 364 de 364 con `typecheck`.

@@ -12,7 +12,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
 | Herramientas y guiones | `tools/` | 140 |
 | Interfaz | `frontend/src/` | 128 |
-| Pruebas de la interfaz | `frontend/test/` | 71 |
+| Pruebas de la interfaz | `frontend/test/` | 72 |
 | Pruebas | `tests/` | 719 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 345 |
@@ -1300,6 +1300,14 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/ubicacionCarga.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/vadPanel.test.mjs` | — | 108 | Pruebas de la pestaña del VAD sin navegador: matriz de cobertura de las rutas del VAD (llamada, control y prueba del servidor), el panel con un… |
 | `test/sinPluralEntreParentesis.test.mjs` | — | 086, 110 | Ningún texto de la interfaz con «palabra(s)» o «palabra(es)»: recorre los literales de `frontend/src` con el analizador de TypeScript (deja fuera… |
+
+### Sin subsistema asignado
+
+Ficheros nuevos: asígnelos en `docs/architecture/subsistemas.json`.
+
+| Fichero | Capa | Specs | Papel |
+| --- | --- | --- | --- |
+| `frontend/test/planSinToken.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 
 ### Configuración, dependencias y entrega
 
