@@ -28,6 +28,7 @@ import calendar
 import collections.abc
 import copy
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -956,6 +957,8 @@ class MaximaCabecera:
     fuera_de_curva: int = 0
     # 013:RF-14: con un mes elegido, la máxima de todo lo leído y su mes ``{fecha, kw, mes}``.
     maxima_periodo: dict[str, Any] | None = None
+    # 086:RF-143: la máxima que daban sus registros de maniobra o transferencia ``{fecha, kw}``, solo como referencia.
+    maxima_con_transferencias: dict[str, Any] | None = None
     # 021:RF-71 a RF-76: la tensión de línea del mismo registro, como viene en la hoja (V o kV)
     # y de qué columna; en kV y en pu cuando se conoce la nominal del alimentador (``poner_tension``).
     tension: float | None = None
@@ -1072,11 +1075,26 @@ def mayor_sostenida(serie: Mapping[datetime, float], periodo: str | None = None,
     return f, medias[f], sostenida
 
 
+#: 086:RF-143: lo mínimo que debe cubrir un registro para separar una transferencia de un pico propio: una semana. Con
+#: menos, lo raro y lo propio no se distinguen y la máxima es la de siempre.
+DIAS_PARA_ATIPICOS = 7
+
+
+def atipicos_de_serie(serie: Mapping[datetime, float]) -> set[datetime]:
+    """Los registros de maniobra o transferencia de un medidor (:func:`registros_de_maniobra`), si cubre una semana."""
+    fechas = [f for f in serie if isinstance(f, datetime)]
+    if not fechas or max(fechas) - min(fechas) < timedelta(days=DIAS_PARA_ATIPICOS):
+        return set()
+    return registros_de_maniobra([[(f, kw, None) for f, kw in serie.items()]])
+
+
 def sostenida_de_curva(curva: Sequence[tuple[datetime, float, float | None]],
                        periodo: str | None = None) -> dict[str, Any] | None:
     """La máxima sostenida de una curva ``(fecha, kW, kVAR)``: ``{fecha, kw, sostenida}`` (004:RF-112, 028:RF-32)."""
     serie = {f: kw for f, kw, _q in curva or [] if isinstance(f, datetime) and kw is not None}
-    hallada = mayor_sostenida(serie, periodo)
+    # 086:RF-143: la misma máxima propia que la tabla, sin sus registros de maniobra o transferencia.
+    atipicos = atipicos_de_serie(serie)
+    hallada = mayor_sostenida({f: kw for f, kw in serie.items() if f not in atipicos}, periodo)
     if hallada is None:
         return None
     return {'fecha': hallada[0], 'kw': hallada[1], 'sostenida': hallada[2]}
@@ -1140,10 +1158,28 @@ def maxima_de_registros(registros: Sequence[Registro], resultado: MaximaCabecera
 
     pico = pico_en(periodo)
     minutos_ventana = VENTANA_SOSTENIDA_MIN if sostenida else 0
-    propia = mayor_sostenida(serie, periodo, intervalo, minutos_ventana)
+    if instante is None:
+        # 086:RF-143 (Pisco, 2026-12-04): la máxima propia es la de su propia carga, no la de una transferencia. Con la
+        # máxima de todo 2026, PA110 (mediana 59 kW, p95 305) daba 3 731 kW a las 04:15 llevando la carga de otro, PI116
+        # 5 034 kW (p95 808) y AL104 4 714 kW (p99 1 907); esa carga quedaba dos veces en la red y el flujo de Pisco no
+        # convergía desde su segunda iteración. Fuera, como en el instante común (028:RF-39), lo que pasa de 3 rangos
+        # intercuartílicos de su propio registro.
+        atipicos = atipicos_de_serie(serie)
+        serie_propia = {f: kw for f, kw in serie.items() if f not in atipicos} if atipicos else serie
+        con_atipicos = mayor_sostenida(serie, periodo, intervalo, minutos_ventana) if atipicos else None
+    else:
+        serie_propia, con_atipicos = serie, None
+    propia = mayor_sostenida(serie_propia, periodo, intervalo, minutos_ventana)
+    if con_atipicos is not None and propia is not None and con_atipicos[1] > propia[1]:
+        resultado.maxima_con_transferencias = {'fecha': _iso(con_atipicos[0]), 'kw': con_atipicos[1]}
+        resultado.avisos.append(
+            f'{cuenta(len(atipicos), "registro", "registros")} de maniobra o transferencia de carga (más de '
+            f'{RANGOS_IQR:g} rangos intercuartílicos sobre lo normal de su medidor) no cuentan para su máxima propia: '
+            f'sin ellos {propia[1]:,.1f} kW el {_iso(propia[0])}, con ellos {con_atipicos[1]:,.1f} kW el '
+            f'{_iso(con_atipicos[0])}.')
     if periodo and len(periodo) == 7 and instante is None:
         # 013:RF-14: la del periodo entero, para ver si el mes elegido es el de la máxima; también sostenida.
-        del_todo = mayor_sostenida(serie, None, intervalo, minutos_ventana)
+        del_todo = mayor_sostenida(serie_propia, None, intervalo, minutos_ventana)
         if del_todo is not None:
             resultado.maxima_periodo = {'fecha': _iso(del_todo[0]), 'kw': del_todo[1],
                                         'mes': periodo_de_fecha(del_todo[0])}
@@ -1179,7 +1215,7 @@ def maxima_de_registros(registros: Sequence[Registro], resultado: MaximaCabecera
     else:
         fin = propia[0] if propia is not None else None
     if fin is not None:
-        ventana = [validos[f] for f in (ventana_que_termina(serie, fin, intervalo, n) or [fin])]
+        ventana = [validos[f] for f in (ventana_que_termina(serie_propia, fin, intervalo, n) or [fin])]
     elif instante is None and pico is not None:
         ventana = [pico]                    # registros sin fecha: no hay horas que contar; el mayor, como antes
     else:
@@ -2435,7 +2471,48 @@ def aplicar_correccion(cliente: ClienteImportante, correccion: Mapping[str, Any]
 _HOJAS_NO_DE_CLIENTE = {'resumen', 'data', 'resultados', 'buscar', 'maestro lib', 'no exportados'}
 
 
-def _hojas_por_contenido(libro: Any, codigos: Iterable[str]) -> dict[str, str]:
+#: 039:RF-48: claves de la cabecera de cada hoja, por libro (ruta, tamaño y fecha); se calculan una vez por libro.
+_CLAVES_POR_LIBRO: dict[tuple[str, int, int], list[tuple[str, list[str]]]] = {}
+_CLAVES_POR_LIBRO_MAX = 64
+
+
+def _claves_de_las_hojas(libro: Any, path: Path | str | None) -> list[tuple[str, list[str]]]:
+    """Cada hoja de cliente con las claves de sus primeras filas, en el orden del libro.
+
+    039:RF-48: con la máxima propia cada alimentador busca sus fijas en su propio instante, y el plan leía todas las hojas
+    de cada libro de clientes una vez por alimentador: Pisco, 22 alimentadores, pasó más de 5 minutos en esto el
+    2026-12-04. Con la ruta se guardan por libro y se leen una sola vez mientras el fichero no cambie.
+    """
+    clave_libro = None
+    if path is not None:
+        try:
+            st = Path(path).stat()
+            clave_libro = (str(Path(path).resolve()), st.st_size, st.st_mtime_ns)
+        except OSError:
+            clave_libro = None
+    if clave_libro is not None and clave_libro in _CLAVES_POR_LIBRO:
+        return _CLAVES_POR_LIBRO[clave_libro]
+    por_hoja: list[tuple[str, list[str]]] = []
+    for hoja in libro.sheet_names:
+        if normalizar(hoja) in _HOJAS_NO_DE_CLIENTE:
+            continue
+        claves = []
+        for fila in itertools.islice(iterar_filas_de_hoja(libro, hoja), 6):
+            for celda in fila:
+                texto = str(celda).strip()
+                if texto.endswith('.0'):
+                    texto = texto[:-2]
+                if texto:
+                    claves.append(clave_codigo(texto))
+        por_hoja.append((hoja, claves))
+    if clave_libro is not None:
+        if len(_CLAVES_POR_LIBRO) >= _CLAVES_POR_LIBRO_MAX:
+            _CLAVES_POR_LIBRO.pop(next(iter(_CLAVES_POR_LIBRO)))
+        _CLAVES_POR_LIBRO[clave_libro] = por_hoja
+    return por_hoja
+
+
+def _hojas_por_contenido(libro: Any, codigos: Iterable[str], path: Path | str | None = None) -> dict[str, str]:
     """Código de cliente → hoja, por lo que dice cada hoja en su cabecera (083:RF-14).
 
     Los libros sin «maestro_lib» llevan el código del cliente en sus primeras filas, y el nombre de la hoja no lo dice
@@ -2443,17 +2520,10 @@ def _hojas_por_contenido(libro: Any, codigos: Iterable[str]) -> dict[str, str]:
     """
     buscados = {clave_codigo(c) for c in codigos}
     hojas: dict[str, str] = {}
-    for hoja in libro.sheet_names:
-        if normalizar(hoja) in _HOJAS_NO_DE_CLIENTE:
-            continue
-        for fila in filas_de_hoja(libro, hoja)[:6]:
-            for celda in fila:
-                texto = str(celda).strip()
-                if texto.endswith('.0'):
-                    texto = texto[:-2]
-                clave = clave_codigo(texto) if texto else ''
-                if clave in buscados and hoja not in hojas.values():
-                    hojas.setdefault(clave, hoja)
+    for hoja, claves in _claves_de_las_hojas(libro, path):
+        for clave in claves:
+            if clave in buscados and hoja not in hojas.values():
+                hojas.setdefault(clave, hoja)
     return hojas
 
 
@@ -2890,7 +2960,7 @@ def _hojas_de_clientes(libro: Any, path: Path | str, alias=ALIAS) -> dict[str, s
     """Hoja → código de cliente por la cabecera de cada hoja y los códigos de «resumen» (083:RF-14)."""
     resumen = leer_clientes(path, alias)[0] if _hojas_resumen(libro.sheet_names) else []
     claves = {clave_codigo(c.codigo): c.codigo for c in resumen}
-    return {h: claves[k] for k, h in _hojas_por_contenido(libro, claves).items()}
+    return {h: claves[k] for k, h in _hojas_por_contenido(libro, claves, path).items()}
 
 
 def registros_de_maxima(path: Path | str, pot_de: Mapping[str, float | None],
@@ -2920,7 +2990,7 @@ def registros_de_maxima(path: Path | str, pot_de: Mapping[str, float | None],
     # 083:RF-14: solo en los libros sin «maestro_lib»; con él, el que no está no tiene hoja. Buscarlo por
     # contenido le daba al cliente sin hoja la de otro que lleva su número en sus datos (suite, 2026-11-03).
     if not pares and (faltan := [c for c in pot_de if clave_codigo(c) not in hoja_de]):
-        hoja_de.update(_hojas_por_contenido(libro, faltan))
+        hoja_de.update(_hojas_por_contenido(libro, faltan, path))
     out: dict[str, tuple[str, float, float | None] | None] = {}
     for codigo, pot in pot_de.items():
         hoja = hoja_de.get(clave_codigo(codigo))
@@ -4082,6 +4152,43 @@ def maximas_por_barra(libros, alias, barras, pares, periodo, avisos, *, progreso
             if r.fecha and not r.error and r.fecha != comun['fecha'].isoformat(sep=' '):
                 instantes[duenio(r.alimentador).upper()] = datetime.fromisoformat(r.fecha)
     return res, info, avisos, de_barra, instantes
+
+
+def repartir_barra_sin_medida(res: Sequence[MaximaCabecera], info: Sequence[Mapping[str, Any]],
+                              kva_de: Callable[[str], float | None]) -> list[str]:
+    """022:RF-113: los alimentadores de una barra de media sin ninguna potencia propia toman la de su barra, repartida
+    por sus kVA instalados.
+
+    Nasca, 2026-12-04: las hojas PU2 y PU3 de PU202 y PU203 solo traen la tensión (``Vll bc``, ``Vll ca``), y quedaban
+    fuera de servicio; el medidor de su barra, B-PU2T1 (SET 53, 22,9 kV), sí mide kW y kVAR, y son los dos únicos
+    alimentadores de esa barra: su suma es la de la barra. Solo cuando ninguno de la barra tiene medida propia, para no
+    restar a ciegas. Sin kVA de alguno, a partes iguales. Cambia ``res`` en su sitio y devuelve los avisos.
+    """
+    avisos: list[str] = []
+    for barra in info:
+        kw, kvar, alims = barra.get('kw'), barra.get('kvar'), [str(a).upper() for a in barra.get('alimentadores') or []]
+        if barra.get('alta') or not alims or kw is None or kw <= 0 or kvar is None:
+            continue
+        filas = [r for r in res if r.alimentador.upper() in alims]
+        if {r.alimentador.upper() for r in filas} != set(alims) or not all(r.error for r in filas):
+            continue
+        kvas = {r.alimentador: kva_de(r.alimentador) for r in filas}
+        total = sum(v for v in kvas.values() if v)
+        iguales = not total or any(not v for v in kvas.values())
+        for r in filas:
+            parte = 1 / len(filas) if iguales else kvas[r.alimentador] / total
+            causa = r.error
+            r.kw, r.kvar, r.fecha, r.error = kw * parte, kvar * parte, barra['fecha'], None
+            r.kva = math.hypot(r.kw, r.kvar)
+            r.fp = r.kw / r.kva if r.kva else None
+            r.registros = max(r.registros, 1)
+            r.columnas = {**r.columnas, 'kw': f"barra {barra['clave']}", 'kvar': f"barra {barra['clave']}"}
+            r.avisos = [*r.avisos, f'sin potencia propia ({causa}); {parte:.1%} de la barra {barra["clave"]}']
+        avisos.append(f"{', '.join(r.alimentador for r in filas)}: sin potencia propia; se calibran con su barra "
+                      f"{barra['clave']} ({', '.join(barra.get('medidores') or [])}: {kw:,.1f} kW, {kvar:,.1f} kvar el "
+                      f"{barra['fecha']}), repartida " + ('a partes iguales' if iguales else 'por sus kVA instalados')
+                      + '.')
+    return avisos
 
 
 # =========================================================================== estructura en Excel

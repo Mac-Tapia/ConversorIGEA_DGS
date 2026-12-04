@@ -85,3 +85,9 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: `frontend/test/ejeTiempo.test.mjs` (006:RF-48) en rojo por aserción con la curva anterior y en verde
       con la nueva, `npm test`, `tsc` y `npm run build` en verde. Hecho el 2026-11-27: rojo «la curva no usa las marcas
       que llegan al último registro»; verde 342 pruebas del frontend, `tsc`, lint y build.
+- [x] T19. LIBRO-ENTRADAS (usuario, 2026-12-03, Pisco): libro `entradas_calibracion_<proyecto>.xlsx` con las máximas de
+      cabecera y los clientes fijos de la calibración y la recalibración, escrito al aplicar y rehecho con
+      `tools/entradas_calibracion.py`. (RF-49)
+      Hecho cuando: `tests/test_entradas_calibracion.py` (006:RF-49) en verde y el libro de Pisco
+      (20261201-204727) rehecho con los ajustes de sus dos espacios. Hecho el 2026-12-03: 2 pruebas en verde; Pisco,
+      18 alimentadores (25 filas de máximas, calibración del 01-12 y recalibración del 03-12) y 75 clientes fijos, en 8 s.

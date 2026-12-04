@@ -400,6 +400,7 @@ deuda = "docs/implementacion065/deuda_arquitectura.json"
 "convertersmartgrid.adaptadores.oraculo" = "adaptadores"
 "convertersmartgrid.adaptadores.pronostico_demanda" = "adaptadores"
 "convertersmartgrid.adaptadores.evolucion_clientes" = "adaptadores"
+"convertersmartgrid.adaptadores.entradas_calibracion" = "adaptadores"
 "convertersmartgrid.adaptadores.archivo_informes" = "adaptadores"
 # Spec 110: el paquete son los contratos (puertos); el borrador lee los informes del disco con archivo_informes.
 "convertersmartgrid.puertos.correo" = "puertos"

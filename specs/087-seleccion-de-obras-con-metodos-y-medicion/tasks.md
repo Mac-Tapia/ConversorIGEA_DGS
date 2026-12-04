@@ -90,3 +90,22 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
 - [x] T39. Verificar las obras antes de la conjunta, no retirar la aprobada y no repetir una ronda igual. (RF-61)
       Hecho cuando: `confirmar_conjunto` dice qué falta, la ronda la vuelve a aplicar y para con la misma respuesta.
       Cerrada el 2026-11-25: rojo válido y verde en sus pruebas.
+- [x] T40. La etiqueta factible del modelo de obras, los bancos una sola vez, la corrección desde la fuente con la
+      carga de las líneas, y la tensión mínima de las barras juzgadas. (RF-62, RF-63, RF-64, RF-65, RF-66, RF-67, RF-68, RF-69)
+      Hecho cuando: `pytest -q tests/test_oraculo_precision_087.py tests/test_modelo_obras.py tests/test_seleccion_por_oraculo.py`
+      en verde, con el rojo de cada aserción guardado antes.
+      Cerrada el 2026-12-03: rojo por aserción y verde en `tests/test_oraculo_precision_087.py` (registros fuera de git,
+      `rojo_A..D.log` y `verde_A..D.log` de la card oraculo-precision-087). En el grafo de Pisco el sesgo medio del oráculo
+      sin corregir pasa de +0,0351 a +0,0222 p.u. con RF-66; con RF-67, 2 613 barras por proporción y 705 por diferencia,
+      sin tope (antes 487 corregidas y 349 en el tope).
+- [ ] T41. [DIgSILENT] El acuerdo del oráculo con DIgSILENT en «factible», por sistema. (RF-62, RF-66, RF-67, RF-68)
+      Hecho cuando: en el «Con proyecto» de al menos un sistema, por la web, el oráculo y DIgSILENT coinciden en
+      «factible» en al menos el 95 % de las variantes medidas, contado con las filas nuevas de `variantes_medidas.jsonl`.
+- [x] T42. La conjunta que no converge aísla sus cargas, y la ronda va solo a sus alimentadores o pide corregir la
+      carga. (RF-70, RF-71, RF-72)
+      Hecho cuando: `pytest -q tests/test_conjunto_no_converge.py` en verde con su rojo por aserción.
+      Cerrada el 2026-12-03: rojo por aserción y verde (registros fuera de git, `rojo_087.log` y `verde_nuevas.log` de
+      la card cargas-ubicacion-y-conjunto, en `D:/csg/PM_IMPL/UBICACION/`).
+- [x] T43. Solo la confirmación conjunta, desde la web y desde `tools/sistema_web.py`. (RF-73)
+      Hecho cuando: `pytest -q tests/test_conjunto_no_converge.py -k rf73` en verde con su rojo por aserción.
+      Cerrada el 2026-12-03: rojo por aserción y verde (los mismos registros de T42).

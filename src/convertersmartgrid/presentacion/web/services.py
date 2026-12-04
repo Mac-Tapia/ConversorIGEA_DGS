@@ -2687,19 +2687,29 @@ def _verificar_ubicaciones_del_plan(ws: Workspace, plan: dict, crs: str) -> None
     """004:RF-72 a RF-74: aparta del plan las cargas nuevas fuera de la zona de su alimentador, con su propuesta, y deja
     en las demás su nodo más cercano y su distancia. El tope del perfil (``cargas_nuevas.distancia_max_al_nodo_m``)
     manda sobre el radio del alimentador."""
-    from ...aplicacion.cargas_pf import a_wgs84, nodos_de_la_geografia, verificar_ubicaciones, zona_del_alimentador
+    from ...aplicacion.cargas_pf import (ampliaciones_por_nombre, a_wgs84, nodos_del_alimentador, verificar_ubicaciones,
+                                         zona_del_alimentador)
     from ...dominio.perfil_empresa import datos_perfil
 
     plan['ubicaciones_rechazadas'] = []
     tope = (datos_perfil().get('cargas_nuevas') or {}).get('distancia_max_al_nodo_m')
     plan['distancia_max_al_nodo_m'] = tope            # 004:RF-75: el mismo tope para el guion
+    # 040:RF-14 a RF-16: antes de medir, cada ampliación por su nombre va al punto de la fila de su cliente. Nasca
+    # (2026-12-03): «SU-<a> a <b> kW-<cliente>-…» traía un punto a 127 km y se creó con 55 km de línea.
+    plan['nuevas'], avisos_amp = ampliaciones_por_nombre(plan['nuevas'])
+    plan['avisos'] += avisos_amp
     con_punto = sorted({str(f.get('alimentador') or '').strip() for f in plan['nuevas'] if f.get('lat') is not None})
     if not con_punto:
         return
     zonas = {}
     for f, (ruta, fuente) in _geografias_del_proyecto(ws, plan['project'], [f for f in con_punto if f]).items():
         try:
-            zonas[f] = zona_del_alimentador(f, nodos_de_la_geografia(ruta), tope, fuente)
+            # 004:RF-119: en una red unida, solo los nodos del alimentador; Nasca (2026-12-03) armaba la zona con el
+            # sistema entero, de 172 km de radio. Sin saber cuáles son, la mide el guion (RF-75).
+            nodos = nodos_del_alimentador(ruta, f)
+            if nodos is None:
+                continue
+            zonas[f] = zona_del_alimentador(f, nodos, tope, fuente)
         except (OSError, ValueError) as exc:
             plan['avisos'].append(f'{f}: no se pudo leer la geografía de la red convertida ({exc}); la ubicación de '
                                   'sus cargas nuevas la comprueba DIgSILENT.')
@@ -3214,32 +3224,6 @@ def sistema_del_proyecto(ws: Workspace, project: str, *, todos: bool = False) ->
             'tipo': (ws.groups.get(grupo) or {}).get('tipo') or ('unida' if grupo in ws.groups else 'alimentador')}
 
 
-def _demanda_del_archivo(ws: Workspace, project: str, seds) -> dict[str, list[float]]:
-    """039:RF-42: la P y la Q del archivo (kW, kvar) de cada carga de esas SED, leídas del DGS convertido del proyecto.
-
-    Es la demanda con que entró el alimentador en DIgSILENT («Caso base», 032), la que tiene un alimentador sin medida.
-    Sin el DGS, nada: el guion lo dice y no escribe.
-    """
-    from ...adaptadores.validate import parse_dgs
-    from ...aplicacion.demanda_medida import clave_codigo
-
-    sistema = sistema_del_proyecto(ws, project, todos=True) or {}
-    ruta = (ws.groups.get(sistema.get('grupo') or '') or {}).get('dgs')
-    if not ruta or not Path(ruta).is_file():
-        return {}
-    claves = {clave_codigo(s) for s in seds or ()}
-    out: dict[str, list[float]] = {}
-    for fila in (parse_dgs(ruta).get('ElmLod') or {}).get('rows_dict') or []:
-        nombre = str(fila.get('loc_name') or '').strip()
-        # La carga de una SED con varios transformadores lleva su número (SE4DROK-2): es de esa SED.
-        if clave_codigo(nombre) in claves or clave_codigo(nombre.rsplit('-', 1)[0]) in claves:
-            try:
-                out[nombre] = [float(fila.get('plini') or 0) * 1000.0, float(fila.get('qlini') or 0) * 1000.0]
-            except ValueError:
-                continue
-    return out
-
-
 def sin_medidor_de_cabecera(ws: Workspace, alimentadores: list[str]) -> list[str]:
     """022:RF-97: los alimentadores que la tabla de equivalencias no asocia a ningún medidor de cabecera.
 
@@ -3409,6 +3393,8 @@ def demanda_cabecera(ws: Workspace, ctx: JobContext, pares: list[tuple[str, str]
             raise UserError(str(exc)) from exc
         _tension_en_pu(ws, res)
         _tension_de_sus_barras(ws, ctx, res, libros, periodo)
+    if instante is None:
+        _potencia_de_su_barra(ws, ctx, res, libros, periodo, project)           # 022:RF-113, máxima propia
     for r in res:
         if r.error:
             ctx.log(f'  {r.medidor}: {r.error}')
@@ -3674,6 +3660,47 @@ def _tension_de_sus_barras(ws: Workspace, ctx: JobContext, res: list, libros, pe
             ctx.log(f'  aviso: {r.avisos[-1]}')
 
 
+def _potencia_de_su_barra(ws: Workspace, ctx: JobContext, res: list, libros, periodo: str | None,
+                          project: str | None) -> None:
+    """022:RF-113 con la máxima propia (086:RF-126): los alimentadores de una barra de media sin ninguna potencia propia
+    toman la máxima de su barra en el periodo, repartida por sus kVA. Nasca, 2026-12-04: PU202 y PU203 (hojas PU2 y PU3
+    solo con tensión) y su barra B-PU2T1 con kW y kVAR. Sin estructura o sin libro de medidores no se supone nada."""
+    from ...aplicacion.demanda_medida import (DemandaError, barras_de_calibracion, leer_medidores_de_barra, maxima_de_barra,
+                                              maximas, repartir_barra_sin_medida)
+
+    sin = sorted({str(r.alimentador).upper() for r in res
+                  if r.error and not str(r.alimentador).lower().startswith('central ')})
+    if not sin:
+        return
+    try:
+        estructura = estructura_del_espacio(ws)
+        if estructura is None:
+            return
+        medidores = leer_medidores_de_barra(_demanda_ruta(ws, 'medidores'), demanda_alias())
+        todos = sorted({str(r.alimentador).upper() for r in res if not str(r.alimentador).lower().startswith('central ')})
+        barras, _avisos = barras_de_calibracion(estructura, medidores, todos, _kv_alimentadores(ws), {})
+        barras = [b for b in barras if not getattr(b, 'alta', False) and b.medidores
+                  and set(map(str.upper, b.alimentadores)) <= set(sin)]
+        pares = [(b.clave, m) for b in barras for m in b.medidores]
+        if not pares:
+            return
+        lecturas = maximas(libros, pares, alias=demanda_alias(), periodo=periodo, cancelado=ctx.cancel.is_set,
+                           correcciones=correcciones_vigentes(ws, 'correcciones_cabecera'))
+    except (DemandaError, UserError, OSError, ValueError) as exc:
+        ctx.log(f'  aviso: potencia de las barras de SET no leída: {exc}')
+        return
+    curva = {(r.alimentador, r.medidor): r.curva for r in lecturas if r.curva}
+    info = []
+    for b in barras:
+        curvas = [curva[(b.clave, m)] for m in b.medidores if curva.get((b.clave, m))]
+        mx = maxima_de_barra(curvas, periodo) if len(curvas) == len(b.medidores) else None
+        if mx is not None:
+            info.append({'clave': b.clave, 'alta': False, 'alimentadores': b.alimentadores, 'medidores': b.medidores,
+                         'kw': mx['kw'], 'kvar': mx['kvar'], 'fecha': mx['fecha'].isoformat(sep=' ')})
+    for aviso in repartir_barra_sin_medida(res, info, _kva_instalado_de(ws, project)):
+        ctx.log(f'  aviso: {aviso}')
+
+
 def _con_tension_de_la_fuente(res: list, barras: list[dict] | None) -> list[dict]:
     """Cada máxima con la tensión medida que iría a la fuente de su alimentador (021:RF-79, RF-85): la
     regla es del servidor, y 2.4 la muestra tal cual en su campo «Tensión en la fuente»."""
@@ -3763,7 +3790,7 @@ def _demanda_por_barra(ws: Workspace, ctx: JobContext, pares: list[tuple[str, st
 
     from ...aplicacion.demanda_medida import (DemandaError, balances_de_linea, barras_de_calibracion, centrales_en_su_set,
                                   escala_frente_a_su_barra, leer_medidores_de_barra, leer_medidores_de_linea,
-                                  maximas_por_barra)
+                                  maximas_por_barra, repartir_barra_sin_medida)
 
     estructura = estructura_del_espacio(ws)
     if estructura is None:
@@ -3812,6 +3839,8 @@ def _demanda_por_barra(ws: Workspace, ctx: JobContext, pares: list[tuple[str, st
             res, info, avisos, de_barra, instantes = ctx.en_proceso(
                 maximas_por_barra, libros, alias, barras, pares, periodo, list(avisos_base), comun_60kv=sistema_60kv,
                 balances=balances, correcciones=correcciones_vigentes(ws, 'correcciones_cabecera'))
+        # 022:RF-113: la barra de media cuyos alimentadores no miden potencia (PU202 y PU203, Nasca) da la suya.
+        avisos += repartir_barra_sin_medida(res, info, _kva_instalado_de(ws, project))
     except DemandaError as exc:
         raise UserError(str(exc)) from exc
     _tension_en_pu(ws, res)                                                     # 021:RF-74 a RF-76
@@ -5364,8 +5393,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
     red_insuficiente: list[dict[str, Any]] = []
     #: 022:RF-96: alimentador → la mayor fracción de la energía de su cabecera que mide un cliente fijo suyo.
     fracciones_clientes: dict[str, float] = {}
-    #: 039:RF-42: alimentador de la equivalencia dudosa → la demanda del archivo de cada SED suya, para escribirla.
-    a_demanda_del_archivo: dict[str, dict[str, list[float]]] = {}
+    #: 022:RF-112: alimentador sin una medición de cabecera válida → su causa; queda fuera de servicio, sin calibrar.
+    fuera_de_servicio: dict[str, str] = {}
     #: 028:RF-47: los ya calibrados con la misma huella, que no se repiten.
     al_dia: list[str] = []
     # 025:RF-14, RF-17, RF-18: el año de la medición decide en qué casos se calibra. Los
@@ -5421,9 +5450,14 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             else:
                 objetivo = objetivo_de(fila)
         except AjusteError as exc:
-            if not varios:
+            # 022:RF-112: en un proyecto por sistema, también uno solo queda fuera de servicio en vez de parar.
+            if not varios and not (alimentador and sistema_del_proyecto(ws, project) is not None):
                 raise UserError(str(exc)) from exc
-            # RF-14: un medidor sin máxima no impide ajustar los demás alimentadores.
+            # RF-14: un medidor sin máxima no impide ajustar los demás alimentadores. 022:RF-112 (Pisco, 2026-12-03:
+            # AL107 y SI114 sin kW positivo, PI101 sin registro en el instante del sistema): sin medición válida, fuera
+            # de servicio y sin calibrar.
+            if alimentador:
+                fuera_de_servicio[alimentador] = str(exc)
             avisos.append(f"{fila.get('alimentador') or fila['medidor']}: no se ajusta. {exc}")
             continue
         alimentador = objetivo.alimentador.strip()
@@ -5556,18 +5590,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             fraccion = (ev.get('diagnostico') or {}).get('fraccion_energia')                    # 022:RF-96
             if fraccion is not None:
                 fracciones_clientes[alimentador] = max(float(fraccion), fracciones_clientes.get(alimentador, 0.0))
-        dudosa = next((ev['diagnostico'] for ev in evidencia_fijas.values()
-                       if (ev.get('diagnostico') or {}).get('accion') == 'revisar_equivalencia'), None)
-        if dudosa is not None:
-            # 039:RF-42 (usuario, 2026-12-01): con la equivalencia dudosa no se calibra con esa medida; queda con la
-            # demanda del archivo, como un alimentador sin medidor, y se dice para corregir la tabla.
-            motivo = f"{alimentador}: el medidor {objetivo.medidor} no parece su cabecera. " + dudosa['texto']
-            if not varios:
-                raise UserError(motivo)
-            if motivo not in avisos:
-                avisos.append(motivo)
-            a_demanda_del_archivo[alimentador] = _demanda_del_archivo(ws, project, kva_entrada)
-            continue
+        # 039:RF-42 (usuario, 2026-12-04): la equivalencia dudosa ya no aparta al alimentador; con su medidor se calibra
+        # como dedicado a su cliente (``mantener_fija``) y su diagnóstico va en los avisos de arriba.
         fixed = fijas_de(clientes, objetivo, fp_min_fijas)
         # 039:RF-18, RF-19: los clientes a su máxima, con lo que se escribe en su SED como fija; las
         # escaladas llenan lo que falta hasta la cabecera, como con cualquier fija.
@@ -5693,18 +5717,47 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                         'client_evidence': client_period.to_dict(),
                         # 021:RF-83: qué consigna va a su fuente y de dónde sale.
                         'tension_fuente': tension, 'tension_fuente_origen': origen_de_la_tension(tension)})
-    if not ajustes and al_dia:
+    # 022:RF-112: en un proyecto por sistema eléctrico, los que la tabla de equivalencias no asocia a ningún medidor de
+    # cabecera (022:RF-97) también quedan fuera de servicio; nunca por no tener una calibración en este espacio (Pisco,
+    # 2026-12-03: AL209 y CHI201, calibrados en otro espacio, salían «sin medidor»).
+    sistema = sistema_del_proyecto(ws, project)
+    if sistema is not None:
+        sistema['sin_medidor'] = sin_medidor_de_cabecera(ws, list(sistema['alimentadores']))
+        for a in sistema['sin_medidor']:
+            fuera_de_servicio.setdefault(a, 'sin medidor de cabecera en la tabla de equivalencias')
+    if not ajustes and fuera_de_servicio and (varios or sistema is not None):
+        # 022:RF-112: nada que calibrar, pero sí cabeceras que abrir: un plan por alimentador, solo para eso.
+        for a, causa in fuera_de_servicio.items():
+            path = ws.plans_dir / f'ajuste_cabecera_{token}_{len(paths) + 1}.json'
+            write_json_atomic(path, {
+                'schema': 'convertersmartgrid-ajuste-cabecera-v2', 'project': project.strip(),
+                'folder': carpeta_de(ws, project), 'feeder': a, 'stamp': stamp,
+                'project_binding': project_binding.as_dict(),
+                'native_action_context': native_action_context(ws, project, [a], 'ajuste'),
+                'anio_casos': anio_casos, 'anio_medicion': anio_medicion, 'caso': caso_calibracion,
+                'solo_fuera_de_servicio': True, 'fuera_de_servicio': {a: causa}})
+            paths.append(str(path))
+    elif paths:
+        # 022:RF-113: los que se calibran ahora y una calibración anterior dejó fuera de servicio (PU202 y PU203, Nasca,
+        # 2026-12-04, que pasan a calibrarse con su barra) vuelven a servicio: el guion cierra su cabecera otra vez.
+        from ...adaptadores.entradas_calibracion import fuera_de_servicio_anterior
+
+        anterior = fuera_de_servicio_anterior(project.strip())
+        en_servicio = sorted({str(a['feeder']) for a in ajustes if str(a['feeder']).upper() in anterior})
+        if fuera_de_servicio or en_servicio:
+            primero = json.loads(Path(paths[0]).read_text(encoding='utf-8'))
+            primero['fuera_de_servicio'] = fuera_de_servicio
+            primero['en_servicio'] = en_servicio
+            write_json_atomic(Path(paths[0]), primero)
+            if en_servicio:
+                avisos.append(f"{', '.join(en_servicio)}: estaban fuera de servicio y ahora se calibran; su cabecera se "
+                              'cierra otra vez.')
+    if not ajustes and not paths and al_dia:
         # 028:RF-47: todo al día: no hay nada que calibrar, y no es un error.
         return {'token': None, 'al_dia': al_dia, 'feeders': [], 'ajustes': [], 'avisos': avisos}
-    if not ajustes:
+    if not ajustes and not paths:
         raise UserError('Ningún alimentador se puede calibrar. ' + ' '.join(avisos))
-    feeders = [a['feeder'] for a in ajustes]
-    if a_demanda_del_archivo and paths:
-        # 039:RF-42: en los mismos flujos que los calibrados, con la demanda del archivo; nunca con la calibración que
-        # dejó un intento anterior (Ica, 2026-12-01: SM119 y SM220 «conservaban su última calibración», sin validar).
-        primero = json.loads(Path(paths[0]).read_text(encoding='utf-8'))
-        primero['a_demanda_del_archivo'] = a_demanda_del_archivo
-        write_json_atomic(Path(paths[0]), primero)
+    feeders = [a['feeder'] for a in ajustes] or list(fuera_de_servicio)
     if red_insuficiente:
         # 022:RF-96: solo con un donante de su misma SET (ver ``donantes_de_la_red``); sin él, es su medidor.
         try:
@@ -5727,40 +5780,46 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             avisos.append('Su medida no cabe en su red y ningún vecino de su SET tiene clientes que midan más que su '
                           'cabecera: ' + ', '.join(x['alimentador'] for x in sin)
                           + '; no se reconstruye: revise su medidor.')
-    # 022:RF-52, RF-53: en un proyecto por sistema eléctrico, los que no tienen medidor se
-    # dicen y quedan con la demanda del archivo, en los mismos flujos que los calibrados.
-    sistema = sistema_del_proyecto(ws, project)
+    # 022:RF-52, RF-53: en un proyecto por sistema eléctrico, lo que pasa con cada alimentador se dice.
     if sistema is not None:
-        calibrados = {f.upper() for f in feeders}
-        sistema['calibrados'] = feeders
-        # 028:RF-41: los que ya tienen calibración y no se eligieron no se escriben: conservan la suya. Pisco
+        calibrados = {a['feeder'].upper() for a in ajustes}
+        sistema['calibrados'] = [a['feeder'] for a in ajustes]
+        # 028:RF-41: los que no se eligieron y tienen medición no se escriben: conservan su calibración. Pisco
         # (2026-11-05, solo AL299 y PA297) decía de los otros 20 «sin medidor… con la demanda del archivo».
+        fuera = {a.upper() for a in fuera_de_servicio}
+        sistema['fuera_de_servicio'] = dict(fuera_de_servicio)                           # 022:RF-112
         previas = {a.upper() for a in (ws.calibraciones.get(clave_calibracion(project, anio_casos)) or {})}
-        archivo = {a.upper() for a in a_demanda_del_archivo}                             # 039:RF-42
-        sistema['demanda_del_archivo'] = [a for a in sistema['alimentadores'] if a.upper() in archivo]
+        if not sistema['sin_medidor']:
+            # Sin la tabla de equivalencias no se sabe quién no tiene medidor: los no medidos ni calibrados se dicen,
+            # sin sacarlos de servicio por una suposición (022:RF-112).
+            sistema['sin_medidor'] = [a for a in sistema['alimentadores'] if a.upper() not in calibrados
+                                      and a.upper() not in previas and a.upper() not in fuera]
+        sin = {a.upper() for a in sistema['sin_medidor']}
         sistema['conservan'] = [a for a in sistema['alimentadores']
-                                if a.upper() not in calibrados and a.upper() in previas and a.upper() not in archivo]
-        sistema['sin_medidor'] = [a for a in sistema['alimentadores']
-                                  if a.upper() not in calibrados and a.upper() not in previas
-                                  and a.upper() not in archivo]
+                                if a.upper() not in calibrados and a.upper() not in fuera and a.upper() not in sin]
         sistema.pop('medidores', None)
-        if sistema['demanda_del_archivo']:
-            avisos.append(f"{sistema['grupo']}: {', '.join(sistema['demanda_del_archivo'])} no se calibran con su medidor "
-                          'de cabecera, que no parece suyo: quedan con la demanda del archivo, en los mismos flujos que '
-                          'los calibrados.')
+        if sistema['sin_medidor'] and not set(sin) <= fuera:
+            avisos.append(f"{sistema['grupo']}: {len(sistema['sin_medidor'])} de {len(sistema['alimentadores'])} "
+                          f"alimentadores sin medidor en esta medición ({', '.join(sistema['sin_medidor'])}): no se "
+                          'calibran.')
         if sistema['conservan']:
             avisos.append(f"{sistema['grupo']}: {', '.join(sistema['conservan'])} no se recalibran y conservan su "
                           'última calibración.')
-        if sistema['sin_medidor']:
-            avisos.append(f"{sistema['grupo']}: {len(sistema['sin_medidor'])} de "
-                          f"{len(sistema['alimentadores'])} alimentadores sin medidor "
-                          f"({', '.join(sistema['sin_medidor'])}) quedan con la demanda del "
-                          'archivo, en los mismos flujos que los calibrados.')
+    if fuera_de_servicio:
+        avisos.append('Fuera de servicio y sin calibrar, sin una medición de cabecera válida: '
+                      + '; '.join(f'{a} ({c})' for a, c in fuera_de_servicio.items()) + '.')
     with ws.lock:
         ws.cargas_planes[token] = {'path': paths[0], 'paths': paths, 'project': project.strip(),
                                    'feeders': feeders, 'applicable': True,
                                    'kind': 'ajuste_cabecera', 'sistema': sistema,
                                    'anio_casos': anio_casos}
+    if not ajustes:
+        # 022:RF-112 (Nasca, 2026-12-03: PU202 y PU203, los únicos elegidos, sin medida válida): solo cabeceras que
+        # abrir; sin ningún ajuste del que tomar el objetivo, el plan reventaba al responder (IndexError).
+        return {'token': token, 'project': project.strip(), 'feeders': feeders, 'ajustes': [], 'avisos': avisos,
+                'sistema': sistema, 'fuera_de_servicio': dict(fuera_de_servicio),
+                'native_action_context': action_context, 'anio_medicion': anio_medicion, 'anio_casos': anio_casos,
+                'caso': caso_calibracion, 'criterio_fijas': criterio_general, 'criterios': {}}
     primero = ajustes[0]
     return {'token': token, 'project': project.strip(), 'feeder': primero['feeder'],
             'red_insuficiente': red_insuficiente,                                        # 022:RF-96
@@ -5953,7 +6012,9 @@ def _correr_guion_ajuste(ws: Workspace, ctx: JobContext, project: str, feeders: 
         informes.append(informe)
     for pendiente in veredicto_calibracion(informes)['pendientes']:       # 081:RF-19: lo que dice el trabajo, en su Registro
         ctx.log(f"{pendiente['alimentador']}: {pendiente['estado']}: {pendiente['motivo']}")
-    if not simular and paths:
+    if not simular:
+        _libro_de_entradas(ws, ctx, project)                              # 006:RF-49
+    if not simular and paths and not primero.get('solo_fuera_de_servicio'):      # 022:RF-112: sin calibración, sin episodio
         # 024:RF-1 / RF-30: un episodio de «Sin proyecto» por proyecto, aceptado solo si
         # todos sus alimentadores cuadran con la medida.
         fallos = any(i.get('error') for i in informes)
@@ -5963,6 +6024,27 @@ def _correr_guion_ajuste(ws: Workspace, ctx: JobContext, project: str, feeders: 
                  'cuadrado': all(i.get('cuadrado') for i in informes)},
                 caso='sin_proyecto', rutas={'plan': Path(paths[0]), 'resultado': reports[0]})
     return informes, rc
+
+
+def _libro_de_entradas(ws: Workspace, ctx: JobContext, project: str) -> Path | None:
+    """006:RF-49: el libro de las máximas y los clientes fijos con que se calibró y recalibró el proyecto.
+
+    Reúne los ajustes aplicados de todos los espacios, porque el proyecto de DIgSILENT es uno (018): Pisco se calibró el
+    01-12 en un espacio y se recalibró el 03-12 en otro. Un fallo al escribirlo no deshace la calibración: se dice.
+    """
+    from ...adaptadores.entradas_calibracion import libro_del_proyecto
+
+    nombre = re.sub(r'[^A-Za-z0-9_.-]+', '_', str(project))
+    destino = ws.out_dir / f'entradas_calibracion_{nombre}.xlsx'
+    try:
+        espacios = sorted(p for p in Path(ws.root).parent.iterdir() if p.is_dir())
+        resumen = libro_del_proyecto(project, espacios, destino)
+    except (OSError, ValueError) as exc:
+        ctx.log(f'Libro de entradas de la calibración: no se escribió ({exc}).')
+        return None
+    ctx.log(f"Libro de entradas de la calibración: {destino.name} ({resumen['alimentadores']} alimentadores, "
+            f"{resumen['clientes_fijos']} clientes fijos).")
+    return destino
 
 
 def _verdad_de_la_calibracion(ctx: JobContext, informes: list[dict]) -> dict:
@@ -10041,19 +10123,37 @@ def _modelo_de_obras(ctx: JobContext):
         ctx.log(f'Sin modelo de obras: {exc} (087:RF-19).')
         return None
     ctx.log(f"Modelo de obras {'en uso' if r['pasa'] else 'sin usar'}: {r['motivo']} (087:RF-19).")
+    if r.get('antiguas') and not r['pasa']:
+        # 087:RF-65: Pisco (2026-12-03), las filas de antes guardaban la elegida como «cumple»: hasta reentrenar con las
+        # de la etiqueta buena, el modelo no ordena nada y las obras van por costo.
+        ctx.log(f"Modelo de obras sin usar: {r['antiguas']} filas tienen la etiqueta antigua (la elegida, no la factible) "
+                'y no cuentan; se reentrena solo con las mediciones nuevas, y hasta entonces se mide por costo (087:RF-65).')
     return r['modelo']
 
 
 def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict) -> list[dict]:
-    """087:RF-17: lo que se sabía de cada variante medida y si cumplió en DIgSILENT, sin nombres."""
+    """087:RF-17: lo que se sabía de cada variante medida y si cumplió en DIgSILENT, sin nombres.
+
+    087:RF-62 a RF-64: Pisco (2026-12-03), ``cumple`` era «fue la elegida» y con dos factibles en una tanda el modelo
+    aprendía que la otra no cumplía. Ahora es la factible de DIgSILENT; la que no se aplicó donde se mide no es un
+    resultado, cada variante cuenta una vez, y van la elegida y los motivos del oráculo y de DIgSILENT, sin nombres."""
     from ...dominio import modelo_obras as mo
 
     por = {v.nombre: v for v in tanda}
     predicho = {t['nombre']: t for t in e.get('tabla') or []}
     elegida = fila.get('elegida')
     elegida = elegida.get('nombre') if isinstance(elegida, dict) else elegida
-    return [mo.fila_medida(project, f'{project}/{f}', mo.rasgos_de(por[t['nombre']], predicho.get(t['nombre'])), t['nombre'] == elegida)
-            for t in fila.get('tabla') or [] if t.get('nombre') in por]
+    filas, vistas = [], set()
+    for t in fila.get('tabla') or []:
+        nombre = t.get('nombre')
+        if nombre not in por or nombre in vistas or t.get('no_aplicada'):
+            continue
+        vistas.add(nombre)
+        o = predicho.get(nombre) or {}
+        filas.append(mo.fila_medida(project, f'{project}/{f}', mo.rasgos_de(por[nombre], o), bool(t.get('factible')),
+                                    elegida=nombre == elegida, motivo_oraculo=o.get('motivos') or (),
+                                    motivo_digsilent=t.get('motivo') or ''))
+    return filas
 
 
 def _plan_de_etapas(seleccion: dict) -> list[dict]:
@@ -10112,6 +10212,164 @@ def _registrar_corrida(ctx: JobContext, project: str, resultado: dict, t0: float
 
 #: 087:RF-47: rondas de rehacer obras tras una confirmación conjunta que no cumple; más no arreglan lo que dos no arreglaron.
 RONDAS_CONJUNTO = 2
+
+
+def _solas_que_no_convergen(ws: Workspace, project: str) -> list[str]:
+    """087:RF-72: las variaciones de carga nueva que, en la última aplicación de cargas del proyecto, solas tampoco
+    convergían (025:RF-43, ``no_convergen_juntas`` del informe del guion)."""
+    raiz, salida = getattr(ws, 'root', None), getattr(ws, 'out_dir', None)
+    if raiz is None:
+        return []
+    carpetas = [raiz / 'salida', *sorted((raiz / 'runs').glob('*/salida')), *([salida] if salida else [])]
+    informes = sorted({p.resolve(): p for c in carpetas if Path(c).is_dir()
+                       for p in Path(c).glob('cargas_pf_aplicacion_*.json')}.values(), key=lambda p: p.stat().st_mtime)
+    for fichero in reversed(informes):
+        try:
+            datos = json.loads(fichero.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if str(datos.get('project') or '').strip() == project.strip():
+            return list((datos.get('no_convergen_juntas') or {}).get('solas_que_no_convergen') or [])
+    return []
+
+
+def _carga_mal_ubicada(ws: Workspace, project: str, carga: Mapping[str, Any], aplicadas: Sequence[Mapping[str, Any]]) -> str | None:
+    """087:RF-71: por qué una carga nueva que rompe la conjunta está mal puesta, o ``None``: fuera de la zona de su
+    alimentador (004:RF-119) o ampliación por su nombre (040:RF-14) lejos de la carga de su cliente (040:RF-16).
+
+    Nasca (2026-12-03): la ampliación de un cliente, con su punto a 127 km, se conectó a su alimentador con 55 km de
+    línea y la conjunta no convergía; ninguna obra lo arregla: se corrige la carga."""
+    from ...aplicacion.cargas_pf import (ampliacion_por_nombre, distancia_es, distancia_gps_m,
+                                         mismo_cliente, nodos_del_alimentador, verificar_ubicacion, zona_del_alimentador)
+
+    f = str(carga.get('alimentador') or '')
+    punto = (carga.get('lat'), carga.get('lon'))
+    if f and None not in punto:
+        ruta = (_geografias_del_proyecto(ws, project, [f]).get(f) or (None, ''))[0]
+        try:
+            nodos = nodos_del_alimentador(ruta, f) if ruta else None
+        except (OSError, ValueError):
+            nodos = None
+        if nodos:
+            u = verificar_ubicacion(dict(carga), zona_del_alimentador(f, nodos))
+            if u['fuera']:
+                return u['mensaje']
+    a = ampliacion_por_nombre(str(carga.get('sed') or ''))
+    if a is None or None in punto:
+        return None
+    ref = next((c for c in aplicadas if c is not carga and str(c.get('alimentador') or '') == f
+                and c.get('lat') is not None and c.get('lon') is not None
+                and not ampliacion_por_nombre(str(c.get('sed') or ''))
+                and mismo_cliente(a['cliente'], str(c.get('cliente') or c.get('sed') or ''))), None)
+    if ref is None:
+        return None
+    d = distancia_gps_m((float(punto[0]), float(punto[1])), (float(ref['lat']), float(ref['lon'])))
+    if d <= 1.0:                                      # el mismo punto de 040:RF-1
+        return None
+    return (f"{carga.get('sed')}: ampliación de {a['cliente']}, a {distancia_es(d)} de la carga de su cliente "
+            f"{ref.get('sed')}: va en su punto; vuelva a aplicar el libro de cargas nuevas.")
+
+
+def _afectados_del_conjunto(ws: Workspace, ctx: JobContext, project: str, conjunto: Mapping[str, Any],
+                            por_alim: Mapping[str, list[dict]], por_feeder: dict) -> list[str]:
+    """087:RF-47 con RF-70 y RF-71: los alimentadores cuya obra se rehace en la ronda.
+
+    Sin converger, todos salen con motivos; la ronda va solo a los de las cargas que rompen la conjunta, y la de un
+    alimentador cuya carga está mal puesta no se hace: se pide corregir la carga. Nasca (2026-12-03): la ronda empezó la
+    escalera de los 17 alimentadores, 150 variantes cada uno, por una carga a 55 km del suyo."""
+    nc = conjunto.get('no_converge') or {}
+    if not nc:
+        return [f for f in (conjunto.get('por_alimentador') or {}) if f in por_alim]
+    culpables = list(nc.get('culpables') or [])
+    ctx.log('Confirmación conjunta: el flujo no converge; lo rompen ' + (', '.join(culpables) or 'cargas sin aislar')
+            + (f"; DIgSILENT: {' | '.join(str(m) for m in (nc.get('mensajes') or [])[:5])}" if nc.get('mensajes') else '')
+            + ' (087:RF-70).')
+    todas = [c for cs in por_alim.values() for c in cs]
+    afectados = [f for f in nc.get('alimentadores') or [] if f in por_alim]
+    for f in list(afectados):
+        for c in [c for c in por_alim[f] if str(c.get('variacion')) in culpables]:
+            motivo = _carga_mal_ubicada(ws, project, c, todas)
+            if motivo:
+                por_feeder.setdefault(f, {})['corregir_carga'] = {'sed': c.get('sed'), 'variacion': c.get('variacion'),
+                                                                  'motivo': motivo}
+                ctx.log(f"{f}: {c.get('sed')} rompe la conjunta y está mal puesta: {motivo} Hay que corregir la carga; no se buscan "
+                        'obras para ella (087:RF-71).')
+                if f in afectados:
+                    afectados.remove(f)
+    return afectados
+
+
+def _rondas_del_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], conjunto: dict, *,
+                         por_alim: Mapping[str, list[dict]], elegidas: dict, todas_las_cargas: list[str], memo: dict,
+                         opciones: dict, por_feeder: dict, escalera: dict | None) -> tuple[dict, dict | None]:
+    """087:RF-45 a RF-47, RF-61, RF-70, RF-71: si el sistema entero no cumple, se rehace solo la obra de los afectados,
+    con las cargas nuevas de los demás activas, y se confirma otra vez. Como mucho RONDAS_CONJUNTO: no se insiste."""
+    anterior: str | None = None
+    for ronda in range(1, RONDAS_CONJUNTO + 1):
+        afectados = _afectados_del_conjunto(ws, ctx, project, conjunto, por_alim, por_feeder)
+        if conjunto.get('cumple') or not afectados:
+            break
+        # 087:RF-61: la misma respuesta que la ronda anterior no se arregla repitiéndola: se para y se dice.
+        firma = json.dumps(conjunto.get('por_alimentador'), sort_keys=True, ensure_ascii=False, default=str)
+        if firma == anterior:
+            ctx.log('Confirmación conjunta: la ronda dio lo mismo que la anterior; no se repite (087:RF-61). Vea sus '
+                    'motivos: la obra elegida no alcanza con las cargas de todos o falta una obra de la SET.')
+            break
+        anterior = firma
+        faltan = conjunto.get('faltan_obras') or {}
+        for f in afectados:
+            ctx.check_cancel()
+            if f in faltan and elegidas.get(f):
+                # 087:RF-61: se vuelve a aplicar la elegida, sin evaluar de nuevo sus variantes (042:RF-29).
+                ctx.log(f'{f}: se vuelve a aplicar «{elegidas[f]}», que no estaba activa en «Con proyecto» (087:RF-61).')
+                obras_escalera(ws, ctx, project, [f], cargas_activas=todas_las_cargas, aplicar=True, basta_una=True,
+                               memo=memo, solo={f: elegidas[f]}, **opciones)
+                continue
+            # 087:RF-61: la obra aprobada (confirmada en DIgSILENT y aplicada) no se retira para rehacerla: se busca lo que
+            # falte encima de ella, que sigue activa. Pisco (2026-11-25): la ronda apartó la terna de AL209 para medirla de
+            # nuevo, se canceló a mitad y el alimentador quedó sin obra en el proyecto.
+            ctx.log(f'{f}: con su obra aprobada activa, se busca lo que falta con las cargas nuevas de los demás '
+                    f'(087:RF-47, RF-61, ronda {ronda}).')
+            hecha = obras_escalera(ws, ctx, project, [f], cargas_activas=todas_las_cargas, aplicar=True,
+                                   basta_una=True, memo=memo, por_alternativas=True, **opciones)
+            de_f = next(iter(hecha.get('alimentadores') or []), {})
+            por_feeder.setdefault(f, {})['conjunto'] = {'ronda': ronda, 'elegida': de_f.get('elegida'),
+                                                        'aplicada': de_f.get('aplicada')}
+            if escalera is not None:
+                escalera['alimentadores'] = [x for x in escalera.get('alimentadores') or [] if x.get('alimentador') != f]
+                escalera['alimentadores'].append(de_f)
+        conjunto = confirmar_conjunto(ws, ctx, project, feeders, memo=memo, esperadas=elegidas, **opciones)
+    return conjunto, escalera
+
+
+def solo_confirmacion_conjunta(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
+                               anio_casos: int | None = None, tipo_cambio: float | None = None,
+                               capex: str | None = None) -> dict:
+    """087:RF-73: solo la confirmación conjunta de «Con proyecto», con las obras aprobadas activas y sus rondas (RF-70,
+    RF-71), sin evaluar de nuevo la escalera de ningún alimentador (RF-61). Nasca (2026-12-03): corregida la carga mal
+    puesta, lo que faltaba era confirmar el sistema, no repetir 17 escaleras."""
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    aplicadas = [c for c in _cargas_nuevas_aplicadas(ws, project) if c.get('variacion')]
+    por_alim: dict[str, list[dict]] = {}
+    for c in aplicadas:
+        f = next((x for x in feeders if clave_codigo(x) == clave_codigo(c.get('alimentador'))), None)
+        if f is not None:
+            por_alim.setdefault(f, []).append(c)
+    opciones = {'anio_casos': anio_casos, 'tipo_cambio': tipo_cambio, 'capex': capex}
+    memo = {**_memo_de_medidas(ws), 'dir_base': tempfile.mkdtemp(prefix='csg_base_')}
+    por_feeder: dict[str, dict] = {}
+    ctx.log(f'Solo la confirmación conjunta de {len(feeders)} alimentadores, con sus obras aprobadas (087:RF-73).')
+    try:
+        conjunto = confirmar_conjunto(ws, ctx, project, feeders, memo=memo, **opciones)
+        conjunto, escalera = _rondas_del_conjunto(
+            ws, ctx, project, feeders, conjunto, por_alim=por_alim, elegidas={},
+            todas_las_cargas=[str(c['variacion']) for c in aplicadas], memo=memo, opciones=opciones,
+            por_feeder=por_feeder, escalera=None)
+    finally:
+        shutil.rmtree(memo['dir_base'], ignore_errors=True)                           # 087:RF-28
+    return {'project': project.strip(), 'solo_conjunto': True, 'conjunto': conjunto, 'por_alimentador': por_feeder,
+            'escalera': escalera, 'orden': [], 'caben': 0, 'a_set_nueva': []}
 
 def _alternativas_de_los_escalones(filas: Sequence[Mapping[str, Any]], elegida_fila: Mapping[str, Any]) -> list[dict]:
     """042:RF-58 con 098:RF-46: las alternativas de los escalones que cumplen, sin repetir, de menor a mayor costo anual,
@@ -10380,6 +10638,13 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     if aplicadas:
         _reponer_cargas_nuevas(ws, ctx, project, feeders, anio_casos, [str(c['variacion']) for c in aplicadas])
     opciones = {'anio_casos': anio_casos, 'tipo_cambio': tipo_cambio, 'capex': capex}
+    # 087:RF-72: la carga que la aplicación dejó sin converger ni sola va primero en la escalera de su alimentador.
+    solas = set(_solas_que_no_convergen(ws, project))
+    if solas and aplicadas:
+        aplicadas.sort(key=lambda c: str(c.get('variacion')) not in solas)
+        ctx.log('Cargas nuevas que solas no convergen tras su aplicación: '
+                + ', '.join(str(c.get('sed')) for c in aplicadas if str(c.get('variacion')) in solas)
+                + '; su alimentador empieza por ellas (087:RF-72).')
     por_alim: dict[str, list[dict]] = {}
     for c in aplicadas:
         f = next((x for x in feeders if clave_codigo(x) == clave_codigo(c.get('alimentador'))), str(c.get('alimentador')))
@@ -10438,7 +10703,15 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                     escalera['alimentadores'] = list(escalera.get('alimentadores') or []) + list(
                         r['escalera'].get('alimentadores') or [])
     _sin_cargas_de([f for f in sin_cargas if f not in reciben])
-    for f, cs in sorted(por_alim.items()):
+    # 042:RF-139 (Nasca, 2026-12-03): DIgSILENT toma el primer alimentador que el oráculo entrega. Antes los recorría en
+    # orden alfabético y esperó a LL202 desde las 16:48 mientras el oráculo, en el orden de la orden, entregaba NA102,
+    # NA203 y NA205: más de una hora parado con tres alimentadores listos. Usuario: «el oráculo, cuando termina, pasa a
+    # DIgSILENT; así estaba hecho».
+    pendientes = sorted(por_alim)
+    while pendientes:
+        f = en_curso.siguiente(pendientes) if en_curso else pendientes[0]
+        pendientes.remove(f)
+        cs = por_alim[f]
         _avance(f"{f}: escalera con {_cuenta(len(cs), 'carga nueva', 'cargas nuevas')}", 1)   # 042:RF-138
         e_or = en_curso.de(f) if en_curso else de_oraculo.get(f)                       # 087:RF-59
         if e_or and modelo is not None:
@@ -10678,41 +10951,19 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     # 087:RF-45 a RF-47: todo el sistema junto; si no cumple, se rehace solo la obra del alimentador afectado, ahora con
     # las cargas nuevas de los demás activas, y se confirma otra vez. Como mucho RONDAS_CONJUNTO: no se insiste.
     conjunto = confirmar_conjunto(ws, ctx, project, feeders, memo=memo, esperadas=elegidas, **opciones)
-    anterior: str | None = None
-    for ronda in range(1, RONDAS_CONJUNTO + 1):
-        afectados = [f for f in (conjunto.get('por_alimentador') or {}) if f in por_alim]
-        if conjunto.get('cumple') or not afectados:
-            break
-        # 087:RF-61: la misma respuesta que la ronda anterior no se arregla repitiéndola: se para y se dice.
-        firma = json.dumps(conjunto.get('por_alimentador'), sort_keys=True, ensure_ascii=False, default=str)
-        if firma == anterior:
-            ctx.log('Confirmación conjunta: la ronda dio lo mismo que la anterior; no se repite (087:RF-61). Vea sus '
-                    'motivos: la obra elegida no alcanza con las cargas de todos o falta una obra de la SET.')
-            break
-        anterior = firma
-        faltan = conjunto.get('faltan_obras') or {}
-        for f in afectados:
-            ctx.check_cancel()
-            if f in faltan and elegidas.get(f):
-                # 087:RF-61: se vuelve a aplicar la elegida, sin evaluar de nuevo sus variantes (042:RF-29).
-                ctx.log(f'{f}: se vuelve a aplicar «{elegidas[f]}», que no estaba activa en «Con proyecto» (087:RF-61).')
-                obras_escalera(ws, ctx, project, [f], cargas_activas=todas_las_cargas, aplicar=True, basta_una=True,
-                               memo=memo, solo={f: elegidas[f]}, **opciones)
-                continue
-            # 087:RF-61: la obra aprobada (confirmada en DIgSILENT y aplicada) no se retira para rehacerla: se busca lo que
-            # falte encima de ella, que sigue activa. Pisco (2026-11-25): la ronda apartó la terna de AL209 para medirla de
-            # nuevo, se canceló a mitad y el alimentador quedó sin obra en el proyecto.
-            ctx.log(f'{f}: con su obra aprobada activa, se busca lo que falta con las cargas nuevas de los demás '
-                    f'(087:RF-47, RF-61, ronda {ronda}).')
-            hecha = obras_escalera(ws, ctx, project, [f], cargas_activas=todas_las_cargas, aplicar=True,
-                                   basta_una=True, memo=memo, por_alternativas=True, **opciones)
-            de_f = next(iter(hecha.get('alimentadores') or []), {})
-            por_feeder.setdefault(f, {})['conjunto'] = {'ronda': ronda, 'elegida': de_f.get('elegida'),
-                                                        'aplicada': de_f.get('aplicada')}
-            if escalera is not None:
-                escalera['alimentadores'] = [x for x in escalera.get('alimentadores') or [] if x.get('alimentador') != f]
-                escalera['alimentadores'].append(de_f)
-        conjunto = confirmar_conjunto(ws, ctx, project, feeders, memo=memo, esperadas=elegidas, **opciones)
+    conjunto, escalera = _rondas_del_conjunto(ws, ctx, project, feeders, conjunto, por_alim=por_alim, elegidas=elegidas,
+                                              todas_las_cargas=todas_las_cargas, memo=memo, opciones=opciones,
+                                              por_feeder=por_feeder, escalera=escalera)
+    if not conjunto.get('cumple') and conjunto.get('no_converge'):
+        # 087:RF-72: mientras la conjunta no converja, el alimentador cuya carga sola tampoco converge no cumple.
+        for f, cs in por_alim.items():
+            if cs and str(cs[0].get('variacion')) in solas:
+                por_feeder.setdefault(f, {}).update(cumple=False, primera_carga=cs[0].get('sed'))
+                ctx.log(f"{f}: «Con proyecto» no cumple mientras la confirmación conjunta no converja; su escalera empezó "
+                        f"por {cs[0].get('sed')}, que sola tampoco converge (087:RF-72).")
+    for f, cs in por_alim.items():
+        if cs and str(cs[0].get('variacion')) in solas:
+            por_feeder.setdefault(f, {}).setdefault('primera_carga', cs[0].get('sed'))
     shutil.rmtree(memo['dir_base'], ignore_errors=True)                               # 087:RF-28
     mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), medidas)                  # 087:RF-17
     campos = ('sed', 'alimentador', 'kw', 'kvar', 'barra', 'variacion', 'tramo_partido', 'lat', 'lon')
@@ -10864,7 +11115,8 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
     if ora.desvio:                                                                     # 098:RF-30
         ctx.log(f"Oráculo frente a DIgSILENT en {ora.desvio['barras']} barras de media: desvío medio "
                 f"{ora.desvio['medio_pu']:+.4f} p.u., máximo {ora.desvio['max_pu']:+.4f} p.u.; cada barra se corrige "
-                'con lo medido (098:RF-30).')
+                f"con lo medido, {ora.desvio.get('proporcion', 0)} por la proporción de su caída desde su fuente y "
+                f"{ora.desvio.get('desplazamiento', 0)} por diferencia (098:RF-30, 087:RF-67).")
     # RF-14: los sorteos por la cadena de Markov de la curva de cabecera del año.
     instantes: dict = {}
     for f, curva in (comun.get('curvas') or {}).items():
@@ -11026,6 +11278,21 @@ class _SeleccionEnCurso:
             if self._error is not None:
                 raise self._error
             return self._listos.get(alimentador)
+
+    def siguiente(self, pendientes: Sequence[str]) -> str:
+        """042:RF-139: de ``pendientes``, el primero que el oráculo entregó; si ninguno está listo, espera al primero que
+        llegue. Si el oráculo terminó sin alguno, el primero de la lista (087:RF-4: DIgSILENT lo mide sin elección)."""
+        with self._cond:
+            while True:
+                listo = next((f for f in self._listos if f in pendientes), None)
+                if listo is not None:
+                    return listo
+                if self._fin:
+                    if self._error is not None:
+                        raise self._error
+                    return pendientes[0]
+                self._cond.wait(timeout=5.0)
+                self._ctx.check_cancel()
 
     def alimentadores(self) -> dict[str, dict]:
         self._hilo.join()
@@ -11701,7 +11968,7 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
                            capex: str | None = None, alimentadores_nuevos: int = 4,
                            set_nueva_nombre: str = '', directo_set_nueva: bool = False,
                            cargas: list[str] | None = None, escalera_primero: bool = False,
-                           rehacer_obras: bool = False) -> dict:
+                           rehacer_obras: bool = False, solo_conjunto: bool = False) -> dict:
     """«Con proyecto» optimizado: escalera carga a carga y SET nueva para las que no caben (spec 042).
 
     Con ``directo_set_nueva``, sin escalera: muchas cargas que bancos y ternas no resuelven van a
@@ -11711,6 +11978,9 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
     from ...aplicacion.escalera_optima import BIBLIOTECA_TIPOS
     from ...dominio.perfil_empresa import datos_perfil
 
+    if solo_conjunto:                                                                  # 087:RF-73
+        return solo_confirmacion_conjunta(ws, ctx, project, feeders, anio_casos=anio_casos, tipo_cambio=tipo_cambio,
+                                          capex=capex)
     t0_corrida, fecha_corrida = time.monotonic(), time.strftime('%Y-%m-%dT%H:%M:%S')
     marcados = {clave_codigo(f) for f in feeders}
     pedidas = {clave_codigo(n) for n in (cargas or [])}

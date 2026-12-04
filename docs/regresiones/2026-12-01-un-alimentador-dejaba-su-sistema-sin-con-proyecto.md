@@ -16,4 +16,4 @@ El alimentador de solo fijas con sus fijas en la banda de dedicado vale con la d
 - `tests/test_fijas_imposibles.py::test_039_rf41_el_fallo_del_reparto_no_invalida_a_los_demas`
 - `tests/test_sistema_web.py::test_039_rf41_el_sistema_sigue_a_con_proyecto_sin_los_que_no_valen`
 - `tests/test_ajuste_proyecto_guion.py::test_081_rf19_el_motivo_es_el_fallo_de_su_alimentador_y_no_el_primer_aviso_comun`
-- `tests/test_fijas_imposibles.py::test_039_rf42_el_cliente_que_pasa_su_cabecera_en_muchos_registros_es_equivalencia_dudosa`
+- `tests/test_fijas_imposibles.py::test_039_rf42_el_cliente_que_pasa_su_cabecera_en_muchos_registros_se_calibra_como_dedicado`

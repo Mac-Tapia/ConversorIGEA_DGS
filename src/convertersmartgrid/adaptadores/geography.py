@@ -320,10 +320,15 @@ def geography_to_dict(geo: GeographyManifest, model: FeederModel | None = None) 
         'regulators': sum(1 for c in getattr(model, 'couplers', ()) or ()
                           if getattr(c, 'regulador', None) is not None),
     }
+    # 004:RF-120: en una red unida, de qué alimentador es cada nodo. Nasca (2026-12-03): sin esto la zona de NA203 se
+    # armó con los nodos de todo el sistema (radio de 172 km) y una carga a unos 127 km de NA203 se conectó con 55 km.
+    de_nodo = getattr(combinado, 'feeder_of_node', None) if combinado is not None else None
+    pertenencia = ({n: list(fs) for n, fs in sorted(de_nodo.items()) if n in geo.nodes and fs} if de_nodo else {})
     return {
         'format': 'convertersmartgrid-geography-v1',
         'feeder': geo.feeder,
         **({'redes': redes} if redes else {}),
+        **({'alimentadores_de_nodo': pertenencia} if pertenencia else {}),
         'network_id': geo.network_id,
         'source_node': geo.source_node,
         'expected_counts': expected,

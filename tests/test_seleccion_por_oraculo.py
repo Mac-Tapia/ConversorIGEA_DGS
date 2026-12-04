@@ -48,7 +48,8 @@ def _con_seleccion(monkeypatch, seleccion, cumple_en):
         if aplicar:
             return {'alimentadores': []}
         nombres = llamadas[-1]['variantes']
-        tabla = [{'nombre': n, 'maxima': n == cumple_en, 'fraccion': 1.0 if n == cumple_en else None} for n in nombres]
+        tabla = [{'nombre': n, 'maxima': n == cumple_en, 'fraccion': 1.0 if n == cumple_en else None,
+                  'factible': n == cumple_en} for n in nombres]
         return {'alimentadores': [{'alimentador': feeders[0], 'elegida': cumple_en if cumple_en in nombres else None, 'tabla': tabla}]}
 
     monkeypatch.setattr(services, 'obras_escalera', escalera)
@@ -176,6 +177,49 @@ def test_087_rf59_digsilent_confirma_cada_alimentador_mientras_el_oraculo_elige_
     assert orden_eventos.index('digsilent F1') < orden_eventos.index('oraculo F2'), orden_eventos
     assert r['por_alimentador']['F1']['cumple'] and r['por_alimentador']['F2']['cumple']
     assert r['metodo'] == 'oraculo' and r['oraculo']['flujos'] == 7
+
+
+def test_042_rf139_digsilent_toma_el_primero_que_entrega_el_oraculo(monkeypatch):
+    """042:RF-139 — Nasca, 2026-12-03: el oráculo entregó NA102, NA203 y NA205 y DIgSILENT, en orden alfabético, esperó
+    a LL202 más de una hora. Aquí el oráculo no entrega LL202 hasta que DIgSILENT confirme NA102."""
+    import threading
+
+    confirmado = threading.Event()
+    eventos: list[str] = []
+
+    def eleccion(nombre):
+        v = _v(f'{nombre}_v0')
+        return {'orden': [v], 'tabla': [{'nombre': v.nombre, 'cumple': True, 'costo_anual': 1000.0, 'v_min': 0.97}],
+                'bayesiana': {}, 'pareto': {'frente': []}, 'perdidas_energia': {}, 'ya_cumple': False}
+
+    def elegir(listo):
+        listo('NA102', eleccion('NA102'))
+        confirmado.wait(timeout=5)
+        eventos.append('oraculo LL202')
+        listo('LL202', eleccion('LL202'))
+        return {}
+
+    en_curso = services._SeleccionEnCurso(_Ctx(), 3, elegir, 0.0, lambda: 2)
+    aplicadas = [{'sed': 'A', 'alimentador': 'NA102', 'kw': 100.0, 'variacion': 'Carga_A'},
+                 {'sed': 'B', 'alimentador': 'LL202', 'kw': 100.0, 'variacion': 'Carga_B'}]
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: aplicadas)
+    monkeypatch.setattr(services, '_reponer_cargas_nuevas', lambda *a, **k: None)
+    monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *a, **k: en_curso)
+
+    def escalera(ws, ctx, project, feeders, *, aplicar=False, variantes_de=None, **k):
+        nombres = [v.nombre for v in (variantes_de or {}).get(feeders[0], [])]
+        if nombres and not aplicar:
+            eventos.append(f'digsilent {feeders[0]}')
+        if aplicar:
+            if feeders[0] == 'NA102':
+                confirmado.set()
+            return {'alimentadores': []}
+        tabla = [{'nombre': n, 'maxima': True, 'fraccion': 1.0, 'factible': True, 'costo_anual': 1000.0} for n in nombres]
+        return {'alimentadores': [{'alimentador': feeders[0], 'elegida': nombres[0] if nombres else None, 'tabla': tabla}]}
+    monkeypatch.setattr(services, 'obras_escalera', escalera)
+
+    services.escalera_por_alimentador(object(), _Ctx(), 'P', ['NA102', 'LL202'])
+    assert 'digsilent NA102' in eventos and eventos.index('digsilent NA102') < eventos.index('oraculo LL202'), eventos
 
 
 def test_087_rf59_el_oraculo_avisa_cada_alimentador_y_toma_el_candado():
@@ -567,7 +611,9 @@ def test_lo_medido_se_guarda_sin_nombres(monkeypatch, tmp_path):
     services.escalera_por_alimentador(object(), _Ctx(), 'P', ['F1'])
     filas = mo.leer(tmp_path / 'variantes_medidas.jsonl')
     assert len(filas) == 3 and sum(f['cumple'] for f in filas) == 1
-    assert all(set(f) == {'sistema', 'grupo', 'rasgos', 'cumple'} and set(f['rasgos']) == set(mo.RASGOS) for f in filas)
+    # 087:RF-62, RF-64: la etiqueta, si fue la elegida y los motivos en clases; ningún nombre.
+    assert all(set(f) == {'sistema', 'grupo', 'rasgos', 'cumple', 'etiqueta', 'elegida', 'motivo_oraculo', 'motivo_digsilent'}
+               and set(f['rasgos']) == set(mo.RASGOS) for f in filas)
     assert 'v1' not in (tmp_path / 'variantes_medidas.jsonl').read_text(encoding='utf-8')
 
 

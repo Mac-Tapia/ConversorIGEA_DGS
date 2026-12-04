@@ -810,8 +810,10 @@ def test_015_rf71_escaladas_casi_en_cero_se_avisan_con_sus_sed_y_su_causa():
     o, r = _casi_cero_ejemplo(6174.0)
     casi = ac.escaladas_casi_cero_del_reparto(r, o)
     assert r.a == pytest.approx(98.0 / (10675.0 * o.fp)) and casi is not None
-    bajo = sorted(s for s, d in r.demandas.items() if d.origen == 'escala' and d.kw < 1.0)
-    assert bajo and casi['cantidad'] == len(bajo) and sorted(casi['sed']) == bajo
+    # 095:RF-5: el piso las levanta a 1 kW (y a las que, al pagar lo subido, bajarían de él) y se nombran como
+    # levantadas; con las fijas del máximo de cada mes el factor sigue invalidando (095:RF-7).
+    bajo = sorted(s for s, d in r.demandas.items() if d.origen == 'escala' and r.a * r.base[s][0] < 1.0)
+    assert bajo and casi['cantidad'] == 0 and set(bajo) <= set(casi['levantadas'])
     assert casi['factor_anormal'] and casi['invalida'] and casi['fijas_kw'] == 6174.0
     for parte in ('el alimentador del ejemplo', 'por debajo de 1 kW', 'fijas suman 6,174.0 kW', '6,272.0 kW', bajo[0]):
         assert parte in casi['aviso'], (parte, casi['aviso'])
@@ -827,7 +829,8 @@ def test_015_rf71_una_sed_pequena_bajo_1_kw_con_factor_normal_se_avisa_sin_inval
     o = objetivo_de(_maxima(alimentador='A1', kw=1000.0, kvar=200.0))
     r = reparto_inicial(o, {}, {'S1': (0.0, 0.0), 'S2': (0.0, 0.0)}, {'S1': 2.0, 'S2': 4000.0})
     casi = ac.escaladas_casi_cero_del_reparto(r, o)
-    assert casi and casi['sed'] == ['S1'] and not casi['factor_anormal'] and not casi['invalida'], casi
+    # 095:RF-5: con el piso, la SED pequeña queda en 1 kW y se nombra como levantada.
+    assert casi and casi['sed'] + casi['levantadas'] == ['S1'] and not casi['factor_anormal'] and not casi['invalida']
 
 
 def test_015_rf71_alimentador_poco_cargado_sin_fijas_se_avisa_sin_invalidar():

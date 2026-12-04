@@ -221,3 +221,9 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde y `- [x]`.
       Hecho cuando: `tests/test_demanda_medida.py` (004:RF-45) en verde con su rojo por aserción.
       Hecho el 2026-11-26: rojo `D:/csg/PM_IMPL/CANAL_CON_HOJA/rojo.log` (IN111_V19 «sin columna de kW», como en la
       web), verde 111 passed (`verde.log`).
+- [x] T40. La zona de cada alimentador en una red unida, con la pertenencia de sus nodos, y la variación de la fila
+      rechazada se elimina. (RF-119, RF-120, RF-121)
+      Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k "rf119 or rf120 or rf121"` en verde con su
+      rojo por aserción.
+      Cerrada el 2026-12-03: rojo por aserción y verde (registros fuera de git, `rojo_cargas.log` y `verde_nuevas.log`
+      de la card cargas-ubicacion-y-conjunto, en `D:/csg/PM_IMPL/UBICACION/`).

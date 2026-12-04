@@ -710,3 +710,6 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       (RF-142)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf142` en verde con su rojo por aserción en la base.
       Cerrada el 2026-12-01: rojo por aserción («ERROR: None») y verde.
+- [x] T119. La máxima propia sin los registros de maniobra o transferencia. (RF-143)
+      Hecho cuando: `pytest -q tests/test_maxima_propia_sin_transferencias.py` en verde, rojo por aserción sobre 8f33a7ab,
+      y las pruebas de la demanda medida sin regresiones.

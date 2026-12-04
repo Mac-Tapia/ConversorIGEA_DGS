@@ -929,7 +929,7 @@ def test_proyecto_por_sistema_calibra_todos_y_dice_los_sin_medidor(client):
     assert body['feeders'] == ['A1', 'A2']
     assert body['sistema']['calibrados'] == ['A1', 'A2']
     assert body['sistema']['sin_medidor'] == ['B9']
-    assert any('B9' in a and 'quedan con la demanda del archivo' in a for a in body['avisos'])
+    assert any('B9' in a and 'sin medidor en esta medición' in a for a in body['avisos'])
     estado = esperar_trabajo(client, client.post(
         f"/api/workspaces/{wid}/demanda/ajuste/{body['token']}/aplicar").json())
     assert estado['status'] == 'done', estado

@@ -411,6 +411,12 @@ independiente»; CH_8 de TM195 colgaba de NODE_T_CH_3, el nodo que crea la varia
   (`LNE_…`), que es de su variación; y SI un tramo elegido no tiene barras en sus extremos, ENTONCES conectará la
   carga en la barra de la red elegida para ella en vez de detener todas las cargas. Nasca, 2026-12-03: aplicar las
   cargas del V4 acababa con «el tramo LNE_PREDIO_MINERA_DEL_NORTE_E_I_R_L_ no tiene barras en sus extremos».
+- RF-88: CUANDO se calibre o se recalibre un proyecto (uno o varios alimentadores, de cualquier sistema y empresa), EL
+  SISTEMA escribirá la demanda calibrada de «Sin proyecto» también en «Con proyecto» y en «Cargas nuevas», con las
+  variaciones que «Sin proyecto» no tiene (cargas nuevas, obras) desactivadas mientras escribe y activas otra vez al
+  terminar, aunque falle; sin rehacer ni tocar las cargas nuevas ni las obras. Usuario, 2026-12-04: «solo debería
+  ser la recalibrada en todos los casos, solo actualizar sin rehacer nada»; «actualizar demandas con el cierre del
+  año»; «¿y por qué el caso con cargas no?»; «debe desactivar las variaciones para no afectar el cuadre».
 
 Cargar datos nuevos desde la web (usuario, 2026-10-23: «todos los campos deben estar
 habilitados para el ingreso o cargado de nuevos datos o archivos de entrada desde la web»)

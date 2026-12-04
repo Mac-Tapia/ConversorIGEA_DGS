@@ -664,6 +664,24 @@ def _centrales_apagadas(app):
             v.Activate()
 
 
+def nombres_de_variaciones_activas(app) -> set[str]:
+    """Nombres de las variaciones activas en el caso de estudio activo."""
+    return {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+
+
+def variaciones_que_no_tiene_sin(app, de_sin: set[str]) -> list:
+    """025:RF-88: apaga en el caso activo las variaciones que «Sin proyecto» no tiene, y las devuelve para reactivarlas.
+
+    La demanda calibrada se escribe en «Con proyecto» y «Cargas nuevas» con la misma red que se calibró: las cargas
+    nuevas y las obras de sus variaciones no entran en el cuadre ni se tocan (usuario, 2026-12-04). Vale para cualquier
+    sistema, alimentador y empresa: se compara con las variaciones activas de «Sin proyecto», no con un nombre fijo.
+    """
+    apartadas = [v for v in (app.GetActiveNetworkVariations() or []) if v.loc_name not in de_sin]
+    for v in apartadas:
+        v.Deactivate()
+    return apartadas
+
+
 def _apartar_cargas_nuevas(app, estado: dict) -> list[str]:
     """Saca de la red del caso activo las variaciones de carga nueva (014:RF-6, RF-7).
 
@@ -1528,6 +1546,9 @@ def escribir_reparto(cargas: dict, rep, omitir=frozenset()) -> list[dict]:
     # 035:RF-7: con la Q cuadrada aparte, su base va por b/a y un solo scale0 (= a) da a P y
     # a Q su factor: DIgSILENT no tiene otro factor de escala solo para la Q de una carga.
     k_q = rep.b / rep.a if not rep.solo_kw and rep.a else 1.0
+    # 095:RF-8: con el piso, cada escalada lleva su propio scale0 (el común en las que no tocó); la base no cambia, así
+    # que el operador sigue viendo en plini lo de su fuente y los cambios a mano se detectan igual (014:RF-10).
+    escalas = rep.escalas() if hasattr(rep, 'escalas') else {}
     for sed, d in rep.demandas.items():
         if sed in omitir:
             continue
@@ -1536,14 +1557,15 @@ def escribir_reparto(cargas: dict, rep, omitir=frozenset()) -> list[dict]:
             if sed in rep.base:
                 bp, bq = rep.base[sed]
                 bq *= k_q
+                escala = escalas.get(sed, rep.a)
                 if not all(_cerca(a, b) for a, b in zip(potencia(obj), (bp, bq))):
                     escribir_carga(obj, bp / 1000.0, bq / 1000.0)
-                obj.scale0 = rep.a
+                obj.scale0 = escala
                 # 014:RF-4: la base también en el escenario de este caso (CA191: «Con
                 # proyecto» se quedaba con la del archivo, ver ``potencia``).
                 escrita = potencia(obj)
-                error = (f'scale0={factor_de_escala(obj)}, esperado {rep.a}'
-                         if not math.isclose(factor_de_escala(obj), rep.a, rel_tol=1e-6)
+                error = (f'scale0={factor_de_escala(obj)}, esperado {escala}'
+                         if not math.isclose(factor_de_escala(obj), escala, rel_tol=1e-6)
                          else f'base {escrita[0]:.3f}/{escrita[1]:.3f} kW/kvar en el escenario, '
                               f'esperada {bp:.3f}/{bq:.3f}'
                          if not (_cerca(escrita[0], bp)
@@ -1672,6 +1694,10 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
     fisicas: list[dict] = []
     sin_resultado: list[str] = []
     fp_distinto: list[dict] = []
+    # 095:RF-7, RF-8: el piso da a cada escalada levantada (y a las que pagaron lo subido) su propio factor; aquí se
+    # comparan con el común quitándoles esa relación, que es la del reparto, no un reparto distinto.
+    escalas = reparto.escalas() if hasattr(reparto, 'escalas') else {}
+    piso = reparto.piso() if hasattr(reparto, 'piso') else None
     for sed, demanda in reparto.demandas.items():
         obj = cargas.get(sed)
         if obj is None:
@@ -1688,6 +1714,7 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
             errores.append(f'i_scale={actual_i_scale}, esperado {esperado_i_scale}')
         if escalable:
             base_p, base_q = reparto.base[sed]
+            rel = escalas[sed] / reparto.a if sed in escalas and reparto.a else 1.0
             if abs(base_p) <= 1e-12:
                 if not _cerca(p_kw, 0.0):
                     errores.append(f'P={p_kw:.6f} kW con base P nula')
@@ -1695,12 +1722,12 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                 # 014:RF-10: la cambiada a mano conserva su demanda y no lleva el factor común;
                 # en Chincha (2026-10-18) SE20027, con su transformador nuevo, era la primera y
                 # hacía «no proporcionales» a las demás.
-                factores_p.append((sed, p_kw / base_p))
+                factores_p.append((sed, p_kw / base_p / rel))
             if abs(base_q) <= 1e-12:
                 if not _cerca(q_kvar, 0.0):
                     errores.append(f'Q={q_kvar:.6f} kVAR con base Q nula')
             elif sed not in manuales:
-                factores_q.append((sed, q_kvar / base_q))
+                factores_q.append((sed, q_kvar / base_q / rel))
                 margen_q[sed] = abs(base_p / base_q) * MARGEN_Q_DE_P * abs(factores_p[-1][1] if factores_p else 1.0)
         else:
             if not _cerca(p_kw, demanda.kw):
@@ -1857,7 +1884,8 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
         'escaladas': len(escaladas),
         'con_escala': sum(1 for d in escaladas if d['i_scale'] == 1),
         'con_potencia': len(escaladas) - len(sin_potencia),
-        'consumen': (sum(1 for d in escaladas if (d['p_consumida_kw'] or 0) >= ESCALADA_CASI_CERO_KW)
+        'consumen': (sum(1 for d in escaladas if (d['p_consumida_kw'] or 0) >= ESCALADA_CASI_CERO_KW
+                         or d['sed'] in ((piso or {}).get('levantadas') or ()))                 # 095:RF-7
                      if medida.converge else None),
         'factor_comun': factor_p,
         'sin_potencia_instalada': sin_potencia,
@@ -1870,7 +1898,8 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                                or 'El alimentador', con_kw,
                                factor_p if factor_p is not None else getattr(reparto, 'a', None),
                                sum(d['p_kw'] for d in detalles if d['clase'] == 'FIJA'), objetivo.kw,
-                               fijas_coincidentes=fijas_coincidentes)                     # 039:RF-41
+                               fijas_coincidentes=fijas_coincidentes,                     # 039:RF-41
+                               piso=piso)                                                 # 095:RF-6, RF-7
     participacion['casi_cero'] = casi
     if casi and casi['invalida'] and dedicado:
         # 039:RF-40: Ica (2026-12-01): las fijas llenaban la cabecera (412,7 de 412,7 kW) y el alimentador valía con sus
@@ -1907,9 +1936,26 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
 def sincronizar_con_proyecto(app, con, sin, cargas: dict, reparto, omitir, apagar) -> dict:
     """Deja en el escenario de «Con proyecto» la demanda calibrada de «Sin proyecto» (014:RF-4).
 
-    Solo escribe las cargas que difieren; las cambiadas a mano (``omitir``) no se tocan.
+    Solo escribe las cargas que difieren; las cambiadas a mano (``omitir``) no se tocan. También sirve para «Cargas
+    nuevas» (025:RF-88): ``con`` es el caso que se actualiza, y sus variaciones que «Sin proyecto» no tiene (cargas
+    nuevas, obras) se apartan mientras se escribe y se devuelven después.
     """
+    sin.Activate()
+    de_sin = nombres_de_variaciones_activas(app)
     con.Activate()
+    apartadas = variaciones_que_no_tiene_sin(app, de_sin)
+    try:
+        return _sincronizar_en_el_caso(app, sin, cargas, reparto, omitir, apagar)
+    finally:
+        if apartadas:
+            con.Activate()
+            for v in apartadas:
+                v.Activate()
+            sin.Activate()
+
+
+def _sincronizar_en_el_caso(app, sin, cargas: dict, reparto, omitir, apagar) -> dict:
+    """El cuerpo de :func:`sincronizar_con_proyecto`, con el caso ya activo y sus variaciones apartadas."""
     escenario = app.GetActiveScenario()
     distintas = []
     for sed, d in reparto.demandas.items():
@@ -3548,9 +3594,15 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
             # máxima capacidad (015:RF-66) o uno creado a mano.
             informe['sin_a_con'] = sin_a_con_proyecto(app, casos_del_proyecto(app, anio_del_plan(plan)))
             informe['avisos'] += informe['sin_a_con']['avisos']
+        # 025:RF-88: «Cargas nuevas» con la misma demanda calibrada, sin tocar sus cargas nuevas ni sus obras.
+        nuevas = caso_cargas_nuevas(app, anio_del_plan(plan))
+        if nuevas is not None:
+            informe['cargas_nuevas'] = sincronizar_con_proyecto(
+                app, nuevas, sin, cargas, reparto_nativo, {m['sed'] for m in manuales}, apagar)
         if inicial is not None and app.GetActiveStudyCase() is not inicial:
             inicial.Activate()
-        return informe, 0 if not (informe.get('con_proyecto') or {}).get('fallos') else 2
+        return informe, 0 if not ((informe.get('con_proyecto') or {}).get('fallos')
+                                  or (informe.get('cargas_nuevas') or {}).get('fallos')) else 2
     informe['decision_carga_nativa'] = {
         'status': 'REQUIERE_DISTRIBUCION', 'accion': 'DISTRIBUIR_Y_CUADRAR',
         'bloquea': False,
@@ -4059,10 +4111,14 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
     con lo que movió el segundo. Con un plan, o al simular (no hay flujos), cada uno como
     siempre (RF-60). Devuelve un ``(informe, código)`` por plan, en su orden.
     """
+    if all(p.get('solo_fuera_de_servicio') for p in planes):
+        # 022:RF-112: nada que calibrar, solo cabeceras que abrir (Pisco, 2026-12-03: los cinco pendientes sin medición).
+        return _solo_fuera_de_servicio(app, planes, simular=simular)
     bancos = any(p.get('completar_bancos') for p in planes)            # 021:RF-64
     barra = any(p.get('barra_set') for p in planes)                     # 022:RF-41b
     if simular:
         return [ejecutar(app, p, simular=simular, cancelado=cancelado) for p in planes]
+    abiertos = _abrir_en_sin_proyecto(app, planes)                      # 022:RF-112
     # 098:RF-3: la transferencia del operador, desactivada mientras se calibra; vuelve a estar en el ``finally``,
     # también si algo revienta o se cancela (098:RF-5). Igual con uno, con todos los del proyecto (021:RF-54) y por SET.
     global _RED_DE_LA_FUENTE
@@ -4112,6 +4168,9 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
     if red is not None:
         _anotar_la_transferencia(red, planes, resultados)                  # 098:RF-7
     for i, (inf, _rc) in enumerate(resultados or []):
+        if isinstance(inf, dict) and abiertos:                                  # 022:RF-112
+            inf.setdefault('avisos', []).extend(abiertos['avisos'])
+            inf.update(fuera_de_servicio=abiertos['fuera_de_servicio'], en_servicio=abiertos.get('en_servicio') or {})
         if isinstance(inf, dict) and i < len(planes):
             anotar_kva_de_la_fuente(inf, planes[i].get('kva_entrada') or {})   # 015:RF-75
             if bancos_retirados:                                                # 039:RF-44
@@ -4802,7 +4861,6 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
             informes[f]['avisos'] += [a for a in por_fuente.avisos if a not in informes[f]['avisos']]
         if f in tensiones:
             informes[f]['tension_fuente'] = {**tensiones[f], 'texto': origen_de_la_tension(tensiones[f])}
-    _a_demanda_del_archivo(app, proyecto, planes, informes)                       # 039:RF-42
     # 032:RF-14: los conductores de todo el proyecto con su ficha, antes del primer flujo.
     crono.marca('consigna y unidades')
     _conductores_con_ficha(app, validos[0], [p['feeder'] for p in validos], alims,
@@ -5059,30 +5117,19 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
         # 039:RF-41 (usuario, 2026-12-01): un alimentador que no vale solo por el reparto de sus escaladas no estropea el
         # flujo común: no vale él y los demás siguen. En los sistemas de ese día, 2 o 3 así dejaban sin validar a 17, 23 y
         # 30 alimentadores y sin «Con proyecto».
-        solos = [f for f in invalidos if _fallo_solo_de_su_reparto(informes[f])]
-        for f in solos:
-            informes[f]['cuadrado'] = False
-            informes[f]['avisos'].append(f'{f} no vale por el reparto de sus escaladas; los demás alimentadores del '
-                                         'proyecto no dependen de ello y su calibración vale.')
-        invalidos = [f for f in invalidos if f not in solos]
-        if invalidos:
-            # Una calibración del proyecto: si lo que consume una no es lo escrito, no vale
-            # para ninguno y las cargas vuelven a como estaban (015:RF-49).
-            for f, p in preps.items():
-                inf = informes[f]
-                inf['cuadrado'] = False
-                if f not in invalidos:
-                    inf['status'] = 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO'
-                    # 081:RF-19: su motivo es el de los que fallaron, no el primer aviso común (24-11: los 17 decían
-                    # «AL104: … no falta ningún banco» y fallaban PA109 y PA110).
-                    inf['motivo'] = inf.get('motivo') or ('la calibración del proyecto no es válida por '
-                                                          + ', '.join(invalidos) + '; vea su diagnóstico.')
-                # 015:RF-69: el reparto que cuadró se queda; volver atrás dejaba las escaladas
-                # en cero, con la demanda del archivo (SL194 + SM197, 2026-10-28).
-                inf['calibracion_sin_validar'] = True
-                inf['avisos'].append('La calibración del proyecto no es válida por '
-                                     + ', '.join(invalidos) + ', pero el reparto que cuadró queda '
-                                     'grabado: cada SED no fija con su parte.')
+        # 039:RF-47 (usuario, 2026-12-03: «por uno solo no debió invalidar los demás; solo debió quedar y corregir de forma
+        # inmediata el que está fallando»): cada alimentador vale por su propia validación, también cuando otro falla
+        # por lo que consumen sus cargas. Antes (015:RF-49) Pisco quedó el 01-12 con 0 válidos de 17 por AL108 y PA110,
+        # aunque los otros 15 cuadraban con su medida y su validación era VALIDO.
+        for f in invalidos:
+            inf = informes[f]
+            inf['cuadrado'] = False
+            # 015:RF-69: el reparto que cuadró se queda; volver atrás dejaba las escaladas en cero, con la demanda del
+            # archivo (SL194 + SM197, 2026-10-28).
+            inf['calibracion_sin_validar'] = True
+            causa = 'el reparto de sus escaladas' if _fallo_solo_de_su_reparto(inf) else 'lo que consumen sus cargas'
+            inf['avisos'].append(f'{f} no vale por {causa}; los demás alimentadores del proyecto se validan cada uno con '
+                                 'su medida y la suya vale.')
         if res.repartos is not None and not solo_medir:
             _devolver_la_transferencia()                                     # 098:RF-6
             escenario.Save()
@@ -5091,41 +5138,61 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
                 informes[f]['escenarios'] = [{'escenario': escenario.loc_name,
                                               'cargas': len(p['cargas']) - len(p['con_manual']),
                                               'fallos': []}]
-            if con is not None:
-                # 014:RF-31: lo hecho a mano en «Sin proyecto», también en «Con proyecto».
-                sincronia = sin_a_con_proyecto(app, casos_del_proyecto(app, anio))
-                # 014:RF-4: «Con proyecto» con la misma demanda y las mismas centrales.
-                con.Activate()
+            # 025:RF-88 (usuario, 2026-12-04: «¿y por qué el caso con cargas no?»; «es como estar actualizando todas las
+            # demandas sin deshacer nada; siempre va a ocurrir: actualizar demandas con el cierre del año»): la demanda
+            # calibrada va también a «Cargas nuevas», que solo se rehacía al insertar una carga (025:RF-79) y se quedaba con
+            # la demanda de antes. Solo las SED; las cargas nuevas y las obras están en sus variaciones y no se tocan.
+            sincronia = None
+            de_sin = nombres_de_variaciones_activas(app)        # «Sin proyecto» sigue activo aquí
+            for caso_extra in [c for c in (con, caso_cargas_nuevas(app, anio)) if c is not None]:
+                if caso_extra is con:
+                    # 014:RF-31: lo hecho a mano en «Sin proyecto», también en «Con proyecto».
+                    sincronia = sin_a_con_proyecto(app, casos_del_proyecto(app, anio))
+                # 014:RF-4: «Con proyecto» (y «Cargas nuevas») con la misma demanda y las mismas centrales.
+                caso_extra.Activate()
                 esc_con = app.GetActiveScenario()
                 fallos_con = {f: [] for f in preps}
+                # 025:RF-88 (usuario, 2026-12-04: «para ser actualización de las demandas máximas en los casos con cargas
+                # y proyecto debe desactivar las variaciones para no afectar el cuadre»): las variaciones que «Sin
+                # proyecto» no tiene (cargas nuevas, obras) se apartan mientras se escribe y se devuelven después.
+                apartadas = variaciones_que_no_tiene_sin(app, de_sin) if esc_con is not None else []
                 if esc_con is not None:
-                    gens = {o.loc_name: o for o in (app.GetCalcRelevantObjects('*.ElmGenstat') or [])}
-                    for f, p in preps.items():
-                        if p['central']:
-                            zs = p['zc']['zonas']
-                            with _centrales_apagadas(app):              # 015:RF-37
-                                fallos_con[f] = [x for z in ZONAS for x in escribir_reparto(
-                                    zs[z], reps[_clave_zona(f, z)], p['con_manual'])]
-                            o = p['zc']['objetivo']
-                            gen = gens.get(informes[f]['central'].get('generador'))
-                            if gen is not None:
-                                gen.pgini = o.generacion_kw / 1000.0
-                                gen.qgini = o.generacion_kvar / 1000.0
+                    try:
+                        gens = {o.loc_name: o for o in (app.GetCalcRelevantObjects('*.ElmGenstat') or [])}
+                        for f, p in preps.items():
+                            if p['central']:
+                                zs = p['zc']['zonas']
+                                with _centrales_apagadas(app):              # 015:RF-37
+                                    fallos_con[f] = [x for z in ZONAS for x in escribir_reparto(
+                                        zs[z], reps[_clave_zona(f, z)], p['con_manual'])]
+                                o = p['zc']['objetivo']
+                                gen = gens.get(informes[f]['central'].get('generador'))
+                                if gen is not None:
+                                    gen.pgini = o.generacion_kw / 1000.0
+                                    gen.qgini = o.generacion_kvar / 1000.0
+                                else:
+                                    informes[f]['avisos'].append(
+                                        '«Con proyecto» no tiene la central: active su variación '
+                                        f"{informes[f]['central'].get('variacion')}.")
                             else:
-                                informes[f]['avisos'].append(
-                                    '«Con proyecto» no tiene la central: active su variación '
-                                    f"{informes[f]['central'].get('variacion')}.")
-                        else:
-                            with _centrales_apagadas(app):              # 015:RF-37
-                                fallos_con[f] = escribir_reparto(p['cargas'], reps[f],
-                                                                 p['con_manual'])
-                        for obj in p['apagar'].values():
-                            obj.outserv = 1
-                    esc_con.Save()
+                                with _centrales_apagadas(app):              # 015:RF-37
+                                    fallos_con[f] = escribir_reparto(p['cargas'], reps[f],
+                                                                     p['con_manual'])
+                            for obj in p['apagar'].values():
+                                obj.outserv = 1
+                        esc_con.Save()
+                    finally:
+                        for v in apartadas:
+                            v.Activate()
                 for f, p in preps.items():
                     inf = informes[f]
-                    inf['sin_a_con'] = sincronia
-                    inf['avisos'] += sincronia['avisos']
+                    if caso_extra is con:
+                        inf['sin_a_con'] = sincronia
+                        inf['avisos'] += sincronia['avisos']
+                    if apartadas:
+                        inf['avisos'].append(f'«{caso_extra.loc_name}»: demanda actualizada con '
+                                             + ', '.join(sorted(v.loc_name for v in apartadas))
+                                             + ' apartadas mientras se escribía; activas otra vez.')
                     if esc_con is not None:
                         inf['escenarios'].append({'escenario': esc_con.loc_name,
                                                   'cargas': len(p['cargas']) - len(p['con_manual']),
@@ -5247,37 +5314,109 @@ def aviso_de_instantes(fechas: dict) -> str:
             + '. Esos instantes no ocurrieron juntos: los flujos del proyecto suman demandas de momentos distintos.')
 
 
-def _a_demanda_del_archivo(app, proyecto, planes: list[dict], informes: dict) -> dict[str, int]:
-    """039:RF-42: los alimentadores de la equivalencia dudosa, con la demanda del archivo y escala 1, en el escenario de
-    la calibración, para que los flujos del sistema los lleven así y no con la calibración de un intento anterior.
+def _fuera_de_servicio(app, proyecto, causas: dict[str, str], *, abrir: bool = True) -> dict[str, str]:
+    """022:RF-112: los alimentadores sin una medición de cabecera válida, con su cabecera abierta en el escenario de la
+    calibración: no se calibran ni entran en los flujos del sistema.
 
-    Ica (2026-12-01): SM119 y SM220 no se calibraban con su medidor, que no era su cabecera, pero se quedaban con el
-    reparto sin validar de una pasada anterior. Devuelve cuántas cargas se escribieron de cada uno.
+    Usuario, 2026-12-03: «los que no tienen medición no deberían pasar, en este caso solo desactivarlos, y no es
+    necesario calibrar si no tienen fuente». Pisco: AL107 y SI114 sin kW positivo en su máxima, y PA110 y PA218 con el
+    medidor de un cliente, no el de su cabecera. Se abre el interruptor del cubículo con que se define su
+    ``ElmFeeder``; sin interruptor, la rama de la cabecera queda fuera de servicio. Se escribe en el escenario activo.
+    Devuelve lo hecho por alimentador.
+
+    ``abrir=False`` (022:RF-113) lo deshace: PU202 y PU203 (Nasca, 2026-12-04) quedaron fuera de servicio sin potencia
+    propia y vuelven a servicio al calibrarse con su barra.
     """
-    archivo: dict[str, dict] = {}
+    verbo = 'abrir' if abrir else 'cerrar'
+    alims = Alimentadores(app, proyecto, list(causas))
+    hecho: dict[str, str] = {}
+    for f in causas:
+        elm = alims.elm.get(f)
+        cubiculo = getattr(elm, 'obj_id', None) if elm is not None else None
+        if cubiculo is None:
+            hecho[f] = f'sin ElmFeeder ni cubículo de cabecera: no se pudo {verbo}'
+            continue
+        interruptores = list(cubiculo.GetContents('*.StaSwitch') or [])
+        if interruptores:
+            for sw in interruptores:
+                sw.on_off = 0 if abrir else 1
+            hecho[f] = 'cabecera abierta' if abrir else 'cabecera cerrada otra vez'
+            continue
+        rama = getattr(cubiculo, 'obj_id', None)
+        if rama is None:
+            hecho[f] = f'el cubículo de cabecera no tiene rama: no se pudo {verbo}'
+            continue
+        rama.outserv = 1 if abrir else 0
+        hecho[f] = f"{rama.loc_name} {'fuera de servicio' if abrir else 'en servicio otra vez'}"
+    return hecho
+
+
+def _causas_fuera_de_servicio(planes: list[dict]) -> dict[str, str]:
+    causas: dict[str, str] = {}
     for p in planes:
-        archivo.update(p.get('a_demanda_del_archivo') or {})
-    if not archivo:
+        causas.update(p.get('fuera_de_servicio') or {})
+    return causas
+
+
+def _abrir_en_sin_proyecto(app, planes: list[dict]) -> dict:
+    """022:RF-112: abre las cabeceras de los alimentadores sin medición válida en «Sin proyecto» y en «Con proyecto» del
+    año del plan, cada uno en su escenario, que se guarda; el caso activo vuelve a ser el que era. Devuelve lo hecho y
+    el aviso, o nada si no hay ninguno."""
+    causas = _causas_fuera_de_servicio(planes)
+    # 022:RF-113: los que una calibración anterior dejó fuera de servicio y ahora se calibran.
+    volver = {f: 'se calibra' for p in planes for f in p.get('en_servicio') or [] if f not in causas}
+    if not causas and not volver:
         return {}
-    alims = Alimentadores(app, proyecto, list(archivo))
-    hechas: dict[str, int] = {}
-    for f, valores in archivo.items():
-        cargas, _ = cargas_sed(alims, f)
-        n = 0
-        for nombre, (p_kw, q_kvar) in (valores or {}).items():
-            obj = cargas.get(nombre)
-            if obj is None:
+    proyecto = activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
+    if proyecto is None:
+        return {}
+    anio = anio_del_plan(planes[0])
+    inicial = app.GetActiveStudyCase()
+    hecho: dict[str, str] = {}
+    cerrados: dict[str, str] = {}
+    casos = []
+    try:
+        for clave in ('sin', 'con'):
+            caso = caso_del_sistema(app, clave, anio)
+            if caso is None:
                 continue
-            escribir_carga(obj, float(p_kw) / 1000.0, float(q_kvar) / 1000.0)
-            obj.scale0 = 1.0
-            n += 1
-        hechas[f] = n
-    texto = ('Con la demanda del archivo, sin calibrar con su medidor de cabecera: '
-             + ', '.join(f'{f} ({n} cargas)' for f, n in hechas.items()) + '.')
-    for inf in informes.values():
-        inf['avisos'].append(texto)
-        inf['demanda_del_archivo'] = hechas
-    return hechas
+            caso.Activate()
+            escenario = app.GetActiveScenario()
+            if escenario is None:
+                continue
+            if causas:
+                hecho = _fuera_de_servicio(app, proyecto, causas)
+            if volver:
+                cerrados = _fuera_de_servicio(app, proyecto, volver, abrir=False)
+            escenario.Save()
+            casos.append(nombre_caso(clave, anio))
+    finally:
+        if inicial is not None:
+            inicial.Activate()
+    if not casos:
+        hecho = {f: 'sin «Sin proyecto» con escenario: no se pudo abrir' for f in causas}
+        cerrados = {f: 'sin «Sin proyecto» con escenario: no se pudo cerrar' for f in volver}
+    en = f" (en {', '.join(f'«{c}»' for c in casos)})" if casos else ''
+    avisos = []
+    if hecho:
+        avisos.append('Fuera de servicio, sin medición de cabecera válida' + en + ': '
+                      + '; '.join(f'{f} ({causas[f]}; {hecho[f]})' for f in hecho) + '.')
+    if cerrados:
+        avisos.append('En servicio otra vez, porque ahora se calibran' + en + ': '
+                      + '; '.join(f'{f} ({cerrados[f]})' for f in cerrados) + '.')
+    return {'fuera_de_servicio': {f: {'causa': causas[f], 'hecho': hecho[f]} for f in hecho},
+            'en_servicio': cerrados, 'avisos': avisos, 'casos': casos}
+
+
+def _solo_fuera_de_servicio(app, planes: list[dict], *, simular: bool) -> list[tuple[dict, int]]:
+    """022:RF-112: planes sin nada que calibrar, solo cabeceras que abrir; un informe por plan, sin cuadre."""
+    abiertos = ({'fuera_de_servicio': {f: {'causa': c, 'hecho': 'simulado: no se abre'}
+                                       for f, c in _causas_fuera_de_servicio(planes).items()}, 'avisos': []}
+                if simular else _abrir_en_sin_proyecto(app, planes))
+    return [({'project': p.get('project'), 'feeder': p.get('feeder'), 'modo': 'simular' if simular else 'aplicar',
+              'status': 'FUERA_DE_SERVICIO', 'cuadrado': False, 'cancelado': False,
+              'avisos': list(abiertos.get('avisos') or []),
+              'fuera_de_servicio': abiertos.get('fuera_de_servicio') or {}}, 0) for p in planes]
 
 
 #: 039:RF-41: los fallos de validación que son del reparto de un alimentador y no del flujo común del proyecto.

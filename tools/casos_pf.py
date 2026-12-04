@@ -273,6 +273,27 @@ def cargas_que_no_convergen_juntas(app, caso, converge) -> dict | None:
             'solas_que_no_convergen': sorted(solas_no), 'basta_quitar_una_de': sorted(basta_quitar)}
 
 
+def por_que_no_converge(app, caso, flujo, feeders: list[str]) -> dict | None:
+    """087:RF-70: si el caso no converge, lo que dice DIgSILENT y qué cargas nuevas lo rompen, con sus alimentadores.
+
+    Nasca (2026-12-03): cada alimentador cumplía por separado, la confirmación conjunta no convergía en ninguno y la web
+    empezó a rehacer la escalera de los 17, 150 variantes cada uno; una sola carga, a 55 km de su alimentador, lo
+    rompía. ``flujo(app) -> (converge, mensajes)`` corre el flujo del caso activo (``cargas_pf.flujo_con_mensajes``).
+    Las culpables son las que solas tampoco convergen; si no hay, las que basta quitar; si tampoco, todas (025:RF-43).
+    ``None`` si converge."""
+    caso.Activate()
+    converge, mensajes = flujo(app)
+    if converge:
+        return None
+    juntas = cargas_que_no_convergen_juntas(app, caso, lambda a: bool(flujo(a)[0])) or {
+        'caso': caso.loc_name, 'cargas': [], 'solas_que_no_convergen': [], 'basta_quitar_una_de': []}
+    culpables = juntas['solas_que_no_convergen'] or juntas['basta_quitar_una_de'] or juntas['cargas']
+    de = {v: _de_alimentador(v, 'Carga_', list(feeders)) for v in culpables}
+    return {**juntas, 'mensajes': list(mensajes), 'culpables': list(culpables),
+            'de_alimentador': {v: f for v, f in de.items() if f},
+            'alimentadores': sorted({f for f in de.values() if f})}
+
+
 def operador_a_con_proyecto(app, casos: dict, variaciones=None) -> list[str]:
     """Activa en «Con proyecto» las variaciones del operador activas en «Sin proyecto».
 

@@ -10339,6 +10339,11 @@
             "title": "Set Nueva Nombre",
             "type": "string"
           },
+          "solo_conjunto": {
+            "default": false,
+            "title": "Solo Conjunto",
+            "type": "boolean"
+          },
           "tipo_cambio": {
             "anyOf": [
               {

@@ -13,3 +13,10 @@ Lee: `specs/095-escaladas-proporcionales-a-su-kva/spec.md` y `plan.md`.
 - [x] T3 REPARTO-POR-LA-FUENTE (27-11). El kVA de la fuente para el reparto de las escaladas. (RF-4)
       Hecho cuando: `tests/test_ajuste_cabecera_guion.py` (095:RF-4) en verde con su rojo por aserción.
       Hecho el 2026-11-27 (evidencia en el commit que lo integra).
+- [x] T4 PISO-DE-LAS-ESCALADAS (03-12). Un piso de 1 kW por escalada con potencia instalada dentro del reparto, por
+      kVA y probabilístico; sin aplicarlo si no alcanza; la validación no cuenta las levantadas; el guion escribe el
+      factor de escala de cada una. (RF-5, RF-6, RF-7, RF-8)
+      Hecho cuando: `pytest -q tests/test_piso_escaladas.py tests/test_ajuste_cabecera.py tests/test_ajuste_cabecera_guion.py
+      tests/test_reparto_probabilistico.py tests/test_fijas_imposibles.py` en verde, con el rojo por aserción de
+      `tests/test_piso_escaladas.py` antes del cambio.
+      Hecho el 2026-12-03: rojo 5 fallidas por aserción, verde 5 de 5 (evidencia en el commit que lo integra).

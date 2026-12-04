@@ -469,6 +469,30 @@ Informe
   §19.3: atributo guardado del proyecto, con prefijo `p`) el alimentador que le da el archivo nuevo, si es uno solo y
   distinto del que tiene, y lo dirá; lo que el archivo no trae (lo del operador) y los proyectos sin esa extensión no se
   tocan. Se repara también en un proyecto ya al día, una vez.
+- RF-111: (Pisco, 2026-12-03: la recalibración del 03-12 tomó solo los 7 alimentadores que cambiaban. PA110, sin validar
+  el 01-12, y AL107, SI114, PA218 y PI101, nunca calibrados, se quedaron así, rotulados «sin medidor». Usuario: «no se
+  debe hacer dos veces el mismo trabajo que ya fue terminado») CUANDO recalibre un proyecto existente sin una lista de
+  alimentadores, EL SISTEMA calibrará los que cambian más los que tienen medidor y no tienen una calibración aplicada
+  válida (039:RF-47) en ningún espacio, dirá cuáles y por qué, y no repetirá los que ya valen. SI ninguno cambia y todos
+  valen, ENTONCES no recalibrará (salvo `--recalibrar-todo`). CUANDO se pida «Con proyecto» de un alimentador sin
+  calibración válida, EL SISTEMA lo calibrará antes, en la misma orden.
+- RF-112: (usuario, 2026-12-03: «los que no tienen medición no deberían pasar, en este caso solo desactivarlos, y no es
+  necesario calibrar si no tienen fuente»; Pisco: AL107 y SI114 sin kW positivo en su máxima, PA110 y PA218 con el
+  medidor de un cliente, PI101 sin registro en el instante del sistema) SI un alimentador del proyecto no tiene una
+  medición de cabecera válida (sin medidor en la tabla de equivalencias, 022:RF-97; una máxima que no se puede usar; o un
+  medidor que no parece su cabecera, 039:RF-42), ENTONCES EL SISTEMA no lo calibrará, abrirá su cabecera (el interruptor
+  del cubículo de su `ElmFeeder` o, sin él, la rama) en los escenarios de «Sin proyecto» y «Con proyecto», lo dejará fuera
+  de «Con proyecto» y dirá su causa; no volverá a pedirlo como pendiente (RF-111) mientras no se calibre. Nunca se le
+  supone sin medidor por no tener una calibración en el espacio (AL209 y CHI201, calibrados en otro espacio). Si los
+  únicos por calibrar quedan fuera de servicio y nada falla, el sistema sigue con sus cargas nuevas y su «Con proyecto»
+  (Nasca, 2026-12-04: «0 válidos, 0 con fallos» paraba antes de las cargas del V4).
+- RF-113: (usuario, 2026-12-04: «sí, hazlo», tras ver que las hojas PU2 y PU3 de PU202 y PU203, en Nasca, solo traen
+  la tensión, mientras su barra de 22,9 kV en la SET 53, con el medidor B-PU2T1, mide kW y kVAR) SI ninguno de los
+  alimentadores de una barra de media tiene potencia propia en su medición y su barra sí la mide en el instante, ENTONCES
+  EL SISTEMA los calibrará con la de su barra, repartida por sus kVA instalados (a partes iguales si falta el de alguno),
+  y lo dirá. SI alguno de esos alimentadores estaba fuera de servicio por RF-112, ENTONCES EL SISTEMA cerrará otra vez su
+  cabecera en los mismos escenarios, lo sacará de los fuera de servicio y lo llevará a «Con proyecto». Un alimentador
+  fuera de servicio se calibra otra vez cuando se pide por su nombre.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

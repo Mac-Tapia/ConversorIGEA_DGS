@@ -1,6 +1,6 @@
 # Spec 040 — Cargas del bloque sin duplicados, y ampliaciones de clientes existentes
 
-Estado: implementada (2026-12-03: RF-13 en código; falta T7 en DIgSILENT) · cumplida (2026-10-31) · Fecha: 2026-10-31 · Origen: revisión de NA293 + NA295 en DIgSILENT con el
+Estado: implementada (2026-12-03: RF-13 en código y RF-14 a RF-18, las ampliaciones por su nombre, con sus pruebas, T8; falta T7 en DIgSILENT) · cumplida (2026-10-31) · Fecha: 2026-10-31 · Origen: revisión de NA293 + NA295 en DIgSILENT con el
 usuario, 2026-10-31 («antes de implementar las nuevas cargas en digsilent primero debes revisar y
 verificar si existe o no existe esa carga nueva en físico digsilent ya sea por ubicación, nombre o
 siglas»; «las cargas nuevas son algunas ampliación de potencia en el mismo punto del cliente
@@ -88,6 +88,26 @@ Variaciones que reconocer por su alimentador
   variaciones de carga nueva de todos los alimentadores del proyecto y en la red de «Con proyecto» del proyecto entero,
   no solo en su alimentador ni en los elegidos; si ya existe, no la crea y dice dónde está. El mismo punto se sigue
   buscando solo en su alimentador (RF-2). Cambia 014:RF-24, que la buscaba solo en su alimentador.
+
+Ampliaciones que el libro de solicitudes dice por su nombre (Nasca, 2026-12-03): la fila «SU-1790.15 a 3077.54
+kW-<cliente> SRL-<lugar>-<ciudad>» trae 1 287,39 kW = 3 077,54 − 1 790,15 y unas coordenadas a unos 127 km de su
+alimentador; el mismo cliente tiene otra fila, «EMPRESA <cliente> S.C.R.L», en el mismo alimentador y a 303 m de su red.
+Se creó como carga nueva con una SED propia y una línea de 55 km, y «Con proyecto» no convergía.
+
+- RF-14: EL SISTEMA reconocerá como ampliación por su nombre la fila que se llame «SU-<a> a <b> kW-<cliente>-<lugar>»
+  (con o sin «SU-», con punto o coma decimal y «kW» tras <a> o no), con <b> mayor que <a>: es la ampliación de <cliente>
+  por <b> − <a> kW, y el aviso lo dirá con las tres cifras.
+- RF-15: EL SISTEMA comparará el cliente de RF-14 con el de las demás filas con el normalizador de 099:RF-2 (sin «SU-…kW-»,
+  sin el lugar que sigue al cliente, sin S.A.C., S.C.R.L., SRL ni E.I.R.L., sin tildes ni mayúsculas), sin otro
+  normalizador.
+- RF-16: CUANDO otra fila del libro del mismo cliente y del mismo alimentador tiene coordenadas, EL SISTEMA pondrá la
+  ampliación en el punto de esa fila, con un aviso que diga a cuánto estaba el punto del libro, y no creará una SED en las
+  coordenadas que traía; la ampliación y esa fila no serán duplicadas por estar en el mismo punto (099:RF-9).
+- RF-17: SI una ampliación de RF-14 no tiene otra fila del mismo cliente en su alimentador y su punto queda fuera de la
+  zona del alimentador (004:RF-73), ENTONCES EL SISTEMA la rechazará como error de fila, y el error dirá que es una
+  ampliación de <cliente> sin otra carga suya en el alimentador.
+- RF-18: CUANDO una ampliación de RF-14 llega al guion, EL SISTEMA la tomará por ampliación de la SED existente de su
+  alimentador cuya carga sea del mismo cliente (RF-15), como RF-3 a RF-5: su carga en la barra de baja de esa SED.
 
 ## Relación con otras specs
 

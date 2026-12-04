@@ -222,6 +222,13 @@ def sed_desconectadas(desconectados: Iterable[Mapping[str, Any]],
     return dict(por_clave.values())
 
 
+#: 015:RF-71: una escalada que consume menos de esto está casi en cero (usuario, 2026-11-06: un alimentador real tenía 39 bajo 1 kW).
+#: 095:RF-5: también el piso de cada escalada con potencia instalada en el reparto.
+ESCALADA_CASI_CERO_KW = 1.0
+#: 015:RF-71: un factor común de las escaladas (fracción de su potencia instalada) por debajo de esto es anormal.
+FACTOR_ESCALADAS_ANORMAL = 0.05
+
+
 @dataclass(frozen=True)
 class DemandaSed:
     sed: str
@@ -249,6 +256,53 @@ class Reparto:
     causa: dict[str, Any] | None = None
     #: 015:RF-74: la SED del cliente → sus hermanas «<sed>-n», que llevan su parte de la fija y no se escalan.
     grupos: dict[str, list[str]] = field(default_factory=dict)
+    #: 095:RF-5: el mínimo de cada escalada con potencia instalada, en kW; 0 lo apaga.
+    piso_kw: float = ESCALADA_CASI_CERO_KW
+
+    def _relaciones_piso(self) -> tuple[dict[str, float] | None, dict[str, Any] | None]:
+        """095:RF-5, RF-6: por escalada, su kW con el piso frente a ``a × base``, y lo que dice :meth:`piso`.
+
+        Las escaladas con potencia instalada que con el factor común quedan bajo el piso suben a él, y lo subido se
+        descuenta de las demás en proporción a su base (su potencia instalada, o la de la muestra en el probabilístico
+        de la 041): la suma de las escaladas no cambia, ni el cuadre con la cabecera. Si al descontar otra baja del
+        piso, sube también (se repite hasta que ninguna baja). Si los pisos de todas pasan de lo que hay para ellas,
+        no se aplica (RF-6). Sin ninguna bajo el piso, ``(None, None)``: el reparto es el proporcional de siempre.
+        """
+        piso = float(self.piso_kw or 0.0)
+        if piso <= 0 or self.a <= 0:
+            return None, None
+        con = {s: bp for s, (bp, _bq) in self.base.items() if bp > 0}
+        if not con or all(self.a * bp >= piso for bp in con.values()):
+            return None, None
+        disponible = self.a * sum(con.values())
+        info = {'piso_kw': piso, 'con_potencia': len(con), 'pisos_kw': piso * len(con), 'disponible_kw': disponible}
+        if piso * len(con) > disponible:
+            bajo = sorted(s for s, bp in con.items() if self.a * bp < piso)
+            return None, {**info, 'aplicado': False, 'alcanza': False, 'levantadas': [], 'bajo_el_piso': bajo}
+        levantadas: set[str] = set()
+        k = self.a
+        while True:
+            resto = {s: bp for s, bp in con.items() if s not in levantadas}
+            if not resto:
+                break
+            k = (disponible - piso * len(levantadas)) / sum(resto.values())
+            nuevas = {s for s, bp in resto.items() if k * bp < piso}
+            if not nuevas:
+                break
+            levantadas |= nuevas
+        rel = {s: (piso / (self.a * bp) if s in levantadas else k / self.a) for s, bp in con.items()}
+        return rel, {**info, 'aplicado': True, 'alcanza': True, 'levantadas': sorted(levantadas),
+                     'factor_resto': k}
+
+    def piso(self) -> dict[str, Any] | None:
+        """095:RF-5, RF-6: el piso de las escaladas, si alguna queda bajo él: si se aplicó o no alcanza, las levantadas,
+        los kW de todos los pisos frente a lo disponible para las escaladas; ``None`` si ninguna queda bajo el piso."""
+        return self._relaciones_piso()[1]
+
+    def escalas(self) -> dict[str, float]:
+        """El factor de escala de DIgSILENT de cada escalada, con el piso (095:RF-8): ``a`` en todas sin piso."""
+        rel = self._relaciones_piso()[0] or {}
+        return {s: self.a * rel.get(s, 1.0) for s in self.base}
 
     def con_factores(self, a: float, b: float | None = None) -> Reparto:
         """El mismo reparto con otros factores; en «solo kW» el kVAR sigue al kW (RF-14)."""
@@ -296,11 +350,13 @@ class Reparto:
 
     @property
     def demandas(self) -> dict[str, DemandaSed]:
+        rel = self._relaciones_piso()[0]                    # 095:RF-5
         out = {}
         for sed in self.origen:
             if sed in self.base:
                 bp, bq = self.base[sed]
-                kw, kvar = self.a * bp, self.b * bq
+                r = rel.get(sed, 1.0) if rel else 1.0
+                kw, kvar = self.a * bp * r, self.b * bq * r
             else:
                 kw, kvar = self.fijas[sed]
             out[sed] = DemandaSed(sed, kw, kvar, self.origen[sed], self.kva.get(sed))
@@ -496,29 +552,30 @@ def diferencia_de_medidores(clave: str, medido_kw: float, flujo_kw: float, perdi
     return {'texto': (f'{clave}: {texto} Vale sin escaladas que calibrar: revise el medidor del cliente o el de la '
                       'cabecera.'),
             'perdidas_kw': perdidas_kw, 'tolerancia': desvio * (1.0 + 1e-6) + 1e-9, 'diferencia_medidores': True}
-#: 015:RF-71: una escalada que consume menos de esto está casi en cero (usuario, 2026-11-06: un alimentador real tenía 39 bajo 1 kW).
-ESCALADA_CASI_CERO_KW = 1.0
-#: 015:RF-71: un factor común de las escaladas (fracción de su potencia instalada) por debajo de esto es anormal.
-FACTOR_ESCALADAS_ANORMAL = 0.05
 
 
 def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: float | None, fijas_kw: float | None,
                         cabecera_kw: float | None, *, umbral_kw: float = ESCALADA_CASI_CERO_KW,
                         factor_anormal: float = FACTOR_ESCALADAS_ANORMAL,
-                        fijas_coincidentes: bool = False) -> dict[str, Any] | None:
+                        fijas_coincidentes: bool = False,
+                        piso: Mapping[str, Any] | None = None) -> dict[str, Any] | None:
     """Las escaladas casi en cero de un alimentador y su causa (015:RF-71), o ``None`` si no hay ninguna.
 
     ``escaladas``: el kW de cada escalada con potencia instalada (escrito o consumido en el flujo). Un factor común por
     debajo de ``factor_anormal`` no da la calibración por válida; una escalada bajo ``umbral_kw`` con el factor normal
-    (una SED muy pequeña) se avisa sin invalidar.
+    (una SED muy pequeña) se avisa sin invalidar. ``piso``: lo que dice :meth:`Reparto.piso` (095:RF-5 a RF-7).
     """
     if not escaladas:
         # 039:RF-38: sin escaladas (todas sus SED fijas) no hay factor que juzgar: salía «0 de 0 SED escaladas …
         # anormalmente bajo».
         return None
-    bajo = sorted((s for s, kw in escaladas.items() if kw < umbral_kw), key=lambda s: (escaladas[s], s))
+    # 095:RF-7: las que el piso levantó no están casi en cero, aunque el flujo las lea en 0,9999 kW.
+    levantadas = sorted(s for s in ((piso or {}).get('levantadas') or ()) if s in escaladas) \
+        if (piso or {}).get('aplicado') else []
+    bajo = sorted((s for s, kw in escaladas.items() if kw < umbral_kw and s not in levantadas),
+                  key=lambda s: (escaladas[s], s))
     anormal = factor is not None and 0 <= factor < factor_anormal
-    if not bajo and not anormal:
+    if not bajo and not anormal and not levantadas:
         return None
     fraccion = fijas_kw / cabecera_kw if fijas_kw is not None and cabecera_kw else None
     # El factor que tendrían las escaladas sin ninguna fija: factor = (cabecera − fijas) / P base, así que la cabecera
@@ -535,14 +592,36 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
     # máximos de días distintos y no dice que sea dedicado; ahí sigue la regla del usuario de ese día.
     dedicado = (anormal and not poco_cargado and fijas_coincidentes and fraccion is not None
                 and fraccion >= FRACCION_DEDICADO[0])
+    # 095:RF-7 (2026-12-03): con las fijas coincidentes y el piso aplicado, ninguna escalada queda casi en cero, que es la
+    # regla del usuario del 06-11, y el factor bajo se avisa sin invalidar. Un alimentador real con sus fijas en el 82 %
+    # de la cabecera (un cliente de 3,5 MW que se queda fijo, 039:RF-28) dejaba el factor en 0,0493 y 20 de 156 escaladas
+    # bajo 1 kW. Con las fijas del máximo de cada mes no: ahí el factor bajo dice que las fijas suman máximos de días
+    # distintos (AL299, 015:RF-71), y el piso no lo arregla.
+    # PA217, la misma noche: con el reparto probabilístico (041) ninguna escalada quedaba bajo 1 kW sin el piso, que no
+    # levantaba ninguna, y el factor de 0,0484 seguía invalidando. Lo que pide la regla es que ninguna quede casi en
+    # cero, la levante el piso o no.
+    no_alcanza = bool(piso) and not (piso or {}).get('alcanza', True)
+    con_piso = anormal and not poco_cargado and not dedicado and fijas_coincidentes and not bajo and not no_alcanza
     n = len(bajo)
-    partes = [f'{clave}: {n} de {len(escaladas)} SED escaladas '
+    partes = [f'{clave}: ninguna de {len(escaladas)} SED escaladas queda por debajo de {umbral_kw:g} kW'
+              if not n and levantadas else
+              f'{clave}: {n} de {len(escaladas)} SED escaladas '
               f"{'queda' if n == 1 else 'quedan'} por debajo de {umbral_kw:g} kW"]
     if factor is not None:
         partes.append(f"con un factor de escala de {factor:.4f}{', anormalmente bajo' if anormal else ''}")
     texto = ' '.join(partes)
     if bajo:
         texto += ': ' + ', '.join(bajo[:50]) + (f' y {n - 50} más' if n > 50 else '')
+    if levantadas:
+        m = len(levantadas)
+        texto += (f"; el piso de {piso['piso_kw']:g} kW por SED levantó {m} "
+                  f"{'escalada' if m == 1 else 'escaladas'} ({', '.join(levantadas[:50])}"
+                  f"{f' y {m - 50} más' if m > 50 else ''}), descontado de las demás en proporción a su potencia")
+    if no_alcanza:
+        # 095:RF-6: ni subiendo cada escalada a 1 kW alcanza lo que queda para ellas: el piso no se aplica.
+        texto += (f"; ni con un piso de {piso['piso_kw']:g} kW por SED alcanza: las {piso['con_potencia']} escaladas "
+                  f"con potencia instalada pedirían {piso['pisos_kw']:,.1f} kW y quedan {piso['disponible_kw']:,.1f} kW "
+                  'para ellas')
     if fijas_kw is not None and cabecera_kw:
         texto += f'. Las fijas suman {fijas_kw:,.1f} kW frente a {cabecera_kw:,.1f} kW de cabecera ({fraccion:.0%})'
         if poco_cargado:
@@ -551,14 +630,19 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
         elif dedicado:
             texto += (': el alimentador es dedicado a sus clientes fijos y sus escaladas quedan al mínimo; la '
                       'calibración vale.')
+        elif con_piso:
+            texto += (f": {'con el piso ' if levantadas else ''}ninguna escalada queda casi en cero y la calibración "
+                      'vale, pero conviene revisar las fijas y el instante de sus registros.')
         elif anormal:
             texto += ' y dejan casi nada para repartir; revise las fijas y el instante de sus registros.'
+    invalida = anormal and not poco_cargado and not dedicado and not con_piso
     if not texto.endswith('.'):
-        texto += '.' if anormal and not poco_cargado else '; la calibración vale, pero conviene revisar sus potencias instaladas.'
+        texto += '.' if invalida else '; la calibración vale, pero conviene revisar sus potencias instaladas.'
     return {'clave': clave, 'umbral_kw': umbral_kw, 'cantidad': n, 'escaladas': len(escaladas), 'sed': bajo,
-            'factor': factor, 'factor_anormal': anormal, 'invalida': anormal and not poco_cargado and not dedicado,
+            'factor': factor, 'factor_anormal': anormal, 'invalida': invalida,
             'poco_cargado': poco_cargado, 'dedicado': dedicado, 'fijas_kw': fijas_kw,
-            'cabecera_kw': cabecera_kw, 'fraccion_fijas': fraccion, 'aviso': texto}
+            'cabecera_kw': cabecera_kw, 'fraccion_fijas': fraccion, 'levantadas': levantadas,
+            'piso': dict(piso) if piso else None, 'aviso': texto}
 
 
 def escaladas_casi_cero_del_reparto(reparto: Reparto, objetivo: Objetivo) -> dict[str, Any] | None:
@@ -566,7 +650,7 @@ def escaladas_casi_cero_del_reparto(reparto: Reparto, objetivo: Objetivo) -> dic
     d = reparto.demandas
     escaladas = {s: d[s].kw for s, (p, _q) in reparto.base.items() if p > 0}
     return escaladas_casi_cero(objetivo.alimentador or objetivo.medidor or 'El alimentador', escaladas, reparto.a,
-                               sum(p for p, _q in reparto.fijas.values()), objetivo.kw)
+                               sum(p for p, _q in reparto.fijas.values()), objetivo.kw, piso=reparto.piso())
 
 
 # =========================================================================== plausibilidad de las fijas
@@ -899,13 +983,16 @@ def diagnostico_fija_imposible(codigo: str, cliente: Iterable[tuple[Any, float, 
         comunes = sum(1 for t, kw, *_r in cliente if t in cab and kw is not None)
         fraccion_registros = n / comunes if comunes else 0.0
         if fraccion_registros >= FRACCION_REGISTROS_EQUIVALENCIA:
-            return {**base, 'causa': CAUSA_EQUIVALENCIA_DUDOSA, 'accion': 'revisar_equivalencia',
+            # 039:RF-42 (usuario, 2026-12-04: «la calibración es su máxima de cada alimentador y, si existen sus
+            # medidores, no debería haber esa respuesta»): Pisco, PA110 y PA218 tienen su medidor de cabecera con todo
+            # 2026 medido y quedaban fuera de servicio. Se calibran con su medida como alimentador dedicado (RF-35) y
+            # se avisa, para revisar la tabla de equivalencias.
+            return {**base, 'causa': CAUSA_EQUIVALENCIA_DUDOSA, 'accion': 'mantener_fija',
                     'fraccion_energia': fraccion_energia, 'fraccion_registros': fraccion_registros,
                     'texto': (f"{codigo}: mide el {fraccion_energia:.1%} de la energía de su cabecera y la pasa en "
-                              f"{regs}, el {fraccion_registros:.0%} del mes: su cabecera no mide además las otras SED "
-                              'ni las pérdidas, así que el medidor asociado mide a este cliente y no la salida del '
-                              'alimentador. No se calibra con esa medida: queda con la demanda del archivo. Revise la '
-                              'tabla de equivalencias de los medidores de cabecera.')}
+                              f"{regs}, el {fraccion_registros:.0%} del mes: el alimentador es casi solo este cliente; "
+                              'se calibra con su medidor de cabecera y la fija se queda con su medida a escala 1. '
+                              'Revise la tabla de equivalencias de los medidores de cabecera.')}
         return {**base, 'causa': CAUSA_DEDICADO, 'accion': 'mantener_fija', 'fraccion_energia': fraccion_energia,
                 'texto': (f"{codigo}: es su alimentador (su energía es el {fraccion_energia:.1%} de la de su cabecera); "
                           f"pasa su cabecera en {regs} por la diferencia entre los dos medidores: su fija se queda con "

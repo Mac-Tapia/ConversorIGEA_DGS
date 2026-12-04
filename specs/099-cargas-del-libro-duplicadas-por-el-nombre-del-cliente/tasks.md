@@ -20,3 +20,7 @@
       en la web sin repetidas.
       Hecho el 2026-12-03: verde; con el V4 original el lector da 117 cargas, SUREXPORT dos veces con sus expedientes,
       ninguna repetida, y Nasca toma 44 cargas en la web (`D:/csg/PM_IMPL/nasca_ica_20261203/nasca_con.log`).
+- [x] T7. Una variación de carga nueva, de una sola fila. (RF-11)
+      Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k rf11` en verde con su rojo por aserción.
+      Cerrada el 2026-12-03: rojo por aserción y verde (registros fuera de git, `rojo_cargas.log` y `verde_nuevas.log`
+      de la card cargas-ubicacion-y-conjunto, en `D:/csg/PM_IMPL/UBICACION/`).

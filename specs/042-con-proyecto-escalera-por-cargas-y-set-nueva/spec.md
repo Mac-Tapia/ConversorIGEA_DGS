@@ -403,6 +403,10 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
 - RF-138: MIENTRAS corre «Con proyecto», EL SISTEMA dirá en la web el alimentador que se mide y cuántos van de los
   marcados, y al final la confirmación conjunta del sistema. Usuario, 2026-12-03: «corrige el avance por alimentador en
   la web»; Ica, 30 alimentadores y casi 2 h, solo decía «trabajando…».
+- RF-139: MIENTRAS el oráculo elige en su hilo (087:RF-59), EL SISTEMA dará a DIgSILENT el primer alimentador que el
+  oráculo entregue, sin esperar a otro que aún no tiene. Nasca, 2026-12-03: DIgSILENT recorría los alimentadores en
+  orden alfabético y esperó a LL202 desde las 16:48, mientras el oráculo ya había entregado NA102, NA203 y NA205: más de
+  una hora parado. Usuario: «el oráculo, cuando termina, pasa a DIgSILENT; así estaba hecho».
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

@@ -36,6 +36,11 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho el 2026-12-03: `creadas_de_la_fila` busca el nombre en los demás alimentadores del índice, el índice
       recorre las variaciones de todos los `ElmFeeder` del proyecto y `nombres_en_red` lee la red entera del caso;
       44 pruebas de cargas en verde.
+- [x] T8. Ampliaciones por su nombre: en el punto de otra fila del mismo cliente, o error de fila; en el guion, en la SED
+      existente del mismo cliente. (RF-14 a RF-18)
+      Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k "040"` en verde con su rojo por aserción.
+      Cerrada el 2026-12-03: rojo por aserción y verde (registros fuera de git, `rojo_cargas.log` y `verde_nuevas.log`
+      de la card cargas-ubicacion-y-conjunto, en `D:/csg/PM_IMPL/UBICACION/`).
 - [ ] T7. [DIgSILENT] Pisco por sistema: ninguna carga del V4 se crea dos veces. (RF-13)
       Hecho cuando: el paso 2 de Pisco (cargas V4 y «Con proyecto») por la web dice en `ya_en_digsilent` las que ya
       estaban y no deja dos variaciones de la misma carga.

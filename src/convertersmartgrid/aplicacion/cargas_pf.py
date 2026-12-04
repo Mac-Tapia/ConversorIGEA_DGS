@@ -18,7 +18,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
 
 from ..dominio.cargas_plantilla import (
     LoadTemplateError, SUPPORTED_SUFFIXES, normalise_header, parse_number, power_conflict,
@@ -453,7 +453,7 @@ def leer_hoja_nuevas(
 #: 099:RF-2: palabras que no distinguen a un cliente: el tipo de solicitud, la razón social y los conectores.
 #: Son del castellano de cualquier libro de solicitudes, no de una empresa.
 PALABRAS_GENERICAS = frozenset({
-    'su', 'suministro', 'sac', 'saa', 'sa', 'srl', 'eirl', 'sociedad', 'anonima', 'cerrada', 'empresa', 'cliente',
+    'su', 'suministro', 'sac', 'saa', 'sa', 'srl', 'scrl', 'eirl', 'sociedad', 'anonima', 'cerrada', 'empresa', 'cliente',
     'de', 'del', 'el', 'la', 'los', 'las', 'y', 'e', 'en', 'a', 'al', 'para', 'con', 'por',
     'distrito', 'provincia', 'departamento', 'region', 'sector', 'nuevo', 'nueva', 'ampliacion', 'carga'})
 
@@ -528,8 +528,8 @@ def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = 1.0) -> dict[
         for i, fila in enumerate(grupo):
             nombre = fila.get('descripcion') or fila.get('sed') or ''
             for posterior in reversed(grupo[i + 1:]):
-                if _expedientes_distintos(fila, posterior):
-                    continue                                                         # 099:RF-9
+                if _expedientes_distintos(fila, posterior) or _ampliacion_de_la_otra(fila, posterior):
+                    continue                                                         # 099:RF-9, 040:RF-16
                 if posterior['sed'] != fila['sed'] and (_mismo_punto(fila, posterior, radio_m) or mismo_cliente(
                         nombre, posterior.get('descripcion') or posterior.get('sed') or '')):
                     queda[fila['sed']] = posterior['sed']
@@ -672,9 +672,184 @@ def nodos_de_la_geografia(ruta: Path | str) -> list[tuple[str, Any, Any]]:
     media, con el nombre que tienen sus barras en el DGS."""
     import json
 
-    datos = json.loads(Path(ruta).read_text(encoding='utf-8'))
+    return _nodos_de(json.loads(Path(ruta).read_text(encoding='utf-8')))
+
+
+def _nodos_de(datos: dict) -> list[tuple[str, Any, Any]]:
     return [(str(n), p.get('lat'), p.get('lon')) for n, p in sorted((datos.get('nodes') or {}).items())
             if isinstance(p, dict)]
+
+
+def pertenencia_del_dgs(lineas: Iterable[str]) -> dict[str, list[str]]:
+    """Barra → alimentadores del DGS de una red unida, desde la cabecera de cada uno (004:RF-120).
+
+    La cabecera es la barra del cubículo de su ``ElmFeeder`` o, si ese cubículo está en la barra de la SET (la red unida
+    por SET, 022:RF-14), el otro extremo de su interruptor de cabecera. Desde ella se recorren los tramos, acopladores y
+    transformadores cerrados (098:RF-16), sin entrar en una barra con red externa, en la barra de SET de otro
+    alimentador ni en otra cabecera: los enlaces entre alimentadores van abiertos (combine) y no se cruzan. Para las
+    geografías unidas de antes de RF-120, que no dicen la pertenencia: Nasca (2026-12-03) no se reconvierte para esto.
+    """
+    from collections import deque
+
+    from ..dominio.transferencia_operador import red_del_dgs
+
+    lineas = list(lineas)
+    red = red_del_dgs(lineas)
+    terminales: dict[str, str] = {}
+    cubiculos: dict[str, tuple[str, str]] = {}
+    clases: dict[str, tuple[str, str]] = {}
+    feeders: list[tuple[str, str]] = []
+    xnets: set[str] = set()
+    tabla, campos = None, []
+    for linea in lineas:
+        if linea.startswith('$$'):
+            partes = linea.strip()[2:].split(';')
+            tabla, campos = partes[0], [x.split('(')[0].replace(':MATRIX', '') for x in partes[1:]]
+            continue
+        texto = linea.strip()
+        if tabla is None or not texto or texto.startswith('*'):
+            continue
+        fila = dict(zip(campos, texto.split(';')))
+        fid = fila.get('FID') or ''
+        if not fid:
+            continue
+        clases[fid] = (tabla, fila.get('loc_name') or '')
+        if tabla == 'ElmTerm':
+            terminales[fid] = fila.get('loc_name') or ''
+        elif tabla == 'StaCubic':
+            cubiculos[fid] = (fila.get('fold_id') or '', fila.get('obj_id') or '')
+        elif tabla == 'ElmFeeder':
+            feeders.append((fila.get('loc_name') or '', fila.get('obj_id') or ''))
+        elif tabla == 'ElmXnet':
+            xnets.add(fid)
+    con_red = {terminales[b] for b, obj in cubiculos.values() if obj in xnets and b in terminales}
+    vecinos: dict[str, set[str]] = {}
+    for (clase, nombre), (a, b) in red.ramas.items():
+        if nombre in red.abiertos.get(clase, ()):
+            continue
+        vecinos.setdefault(a, set()).add(b)
+        vecinos.setdefault(b, set()).add(a)
+    cabeceras: dict[str, str] = {}
+    barras_de_feeder: set[str] = set()
+    for nombre, cub in feeders:
+        barra_fid, obj = cubiculos.get(cub, ('', ''))
+        barra = terminales.get(barra_fid)
+        if not nombre or barra is None:
+            continue
+        clase, nombre_obj = clases.get(obj, ('', ''))
+        extremos = red.ramas.get((clase, nombre_obj)) if clase == 'ElmCoup' else None
+        if barra in con_red and extremos is not None:
+            barras_de_feeder.add(barra)
+            barra = extremos[1] if extremos[0] == barra else extremos[0]
+        cabeceras[nombre] = barra
+    frontera = con_red | barras_de_feeder | set(cabeceras.values())
+    out: dict[str, set[str]] = {}
+    for nombre, cabecera in sorted(cabeceras.items()):
+        vistos, cola = {cabecera}, deque([cabecera])
+        while cola:
+            for m in sorted(vecinos.get(cola.popleft(), ())):
+                if m not in vistos and (m not in frontera or m == cabecera):
+                    vistos.add(m)
+                    cola.append(m)
+        for n in vistos:
+            out.setdefault(n, set()).add(nombre)
+    return {n: sorted(fs) for n, fs in sorted(out.items())}
+
+
+def nodos_del_alimentador(ruta: Path | str, alimentador: str) -> list[tuple[str, Any, Any]] | None:
+    """Los nodos de ``alimentador`` en la geografía ``ruta`` (004:RF-119, RF-120); ``None`` si no se sabe cuáles son.
+
+    La geografía propia del alimentador da todos sus nodos. La de una red unida da solo los suyos: por la pertenencia
+    que escribe la conversión o, en una de antes, por la que se deduce del DGS de la misma conversión
+    (:func:`pertenencia_del_dgs`). Sin ninguna de las dos, ``None``: la zona no se arma con el sistema entero (Nasca,
+    2026-12-03, radio de 172 km); la mide el guion con las barras del alimentador en DIgSILENT (RF-75)."""
+    import json
+
+    ruta = Path(ruta)
+    datos = json.loads(ruta.read_text(encoding='utf-8'))
+    nodos = _nodos_de(datos)
+    clave = str(alimentador).strip().upper()
+    propio = str(datos.get('feeder') or '').strip().upper()
+    # La geografía de un solo alimentador: la suya por su nombre, o una sin «feeder» (la de antes, siempre de uno).
+    if (propio == clave or not propio
+            or ruta.name.upper() == f'{clave}_GEOGRAPHY.JSON') and not datos.get('alimentadores_de_nodo'):
+        return nodos
+    de = datos.get('alimentadores_de_nodo')
+    if not isinstance(de, dict):
+        dgs = ruta.with_name(ruta.name.removesuffix('_geography.json') + '.dgs')
+        if not dgs.is_file():
+            return None
+        # El DGS va en la página de códigos de DIgSILENT (022:RF-9) y sus nombres, recortados a 40 caracteres.
+        de = pertenencia_del_dgs(dgs.read_text(encoding='cp1252', errors='replace').splitlines())
+    propios = [(n, la, lo) for n, la, lo in nodos
+               if clave in {str(f).strip().upper() for f in (de.get(n) or de.get(n[:40]) or ())}]
+    return propios or None
+
+
+#: 040:RF-14: «SU-<a> a <b> kW-<cliente>-<lugar>», como lo escribe un libro de solicitudes: con o sin «SU-», con punto
+#: o coma decimal, con «kW» tras <a> o no. «SU-480KWa1000KW-…» también.
+_AMPLIACION = re.compile(r'^\s*(?:SU\s*[-–]\s*)?(?P<a>\d+(?:[.,]\d+)?)\s*(?:kw)?\s*a\s*(?P<b>\d+(?:[.,]\d+)?)\s*kw'
+                         r'\s*[-–]\s*(?P<resto>.+?)\s*$', re.IGNORECASE)
+
+
+def ampliacion_por_nombre(nombre: str) -> dict | None:
+    """040:RF-14: la ampliación que dice el nombre de una fila: su cliente, la potencia de antes, la de después y el
+    incremento; ``None`` si el nombre no es de una ampliación o <b> no pasa de <a>.
+
+    Nasca (2026-12-03): «SU-1790.15 a 3077.54 kW-<cliente> SRL-<lugar>-<ciudad>» trae 1 287,39 kW, el incremento, y
+    se creó como carga nueva aparte, con una SED y 55 km de línea, aunque su cliente tenía otra fila en el alimentador."""
+    m = _AMPLIACION.match(nombre or '')
+    if m is None:
+        return None
+    antes, despues = (float(m.group(k).replace(',', '.')) for k in ('a', 'b'))
+    partes = [p.strip() for p in re.split(r'\s*[-–]\s*', m.group('resto')) if p.strip()]
+    if despues <= antes or not partes:
+        return None
+    return {'cliente': partes[0], 'lugar': partes[1:], 'kw_antes': antes, 'kw_despues': despues,
+            'incremento_kw': round(despues - antes, 6)}
+
+
+def ampliaciones_por_nombre(filas: list[dict]) -> tuple[list[dict], list[str]]:
+    """040:RF-15, RF-16: cada ampliación por su nombre (RF-14), en el punto de la fila de su cliente en su alimentador.
+
+    El cliente se compara con :func:`mismo_cliente` (099:RF-2), sin otro normalizador. Con esa fila, la ampliación
+    toma su punto (Lat/Lon y CoordX/CoordY) y lo dice; sin ella, sigue con sus coordenadas y la zona decide (RF-17). En
+    las dos queda ``ampliacion`` en la fila, con ``de`` (la fila de su cliente o ``None``). Devuelve ``(filas, avisos)``
+    sin cambiar las demás filas."""
+    de_cada = {i: a for i, f in enumerate(filas)
+               if (a := ampliacion_por_nombre(f.get('sed') or '') or ampliacion_por_nombre(f.get('descripcion') or ''))}
+    salida: list[dict] = []
+    avisos: list[str] = []
+    for i, fila in enumerate(filas):
+        a = de_cada.get(i)
+        if a is None:
+            salida.append(fila)
+            continue
+        suyo = str(fila.get('alimentador') or '').strip().upper()
+        ref = next((g for j, g in enumerate(filas)
+                    if j != i and j not in de_cada and str(g.get('alimentador') or '').strip().upper() == suyo
+                    and g.get('lat') is not None and g.get('lon') is not None
+                    and mismo_cliente(a['cliente'], g.get('descripcion') or g.get('sed') or '')), None)
+        cifras = (f"de {numero_es(a['kw_antes'], 2)} a {numero_es(a['kw_despues'], 2)} kW "
+                  f"({numero_es(a['incremento_kw'], 2)} kW más)")
+        if ref is None:
+            salida.append({**fila, 'ampliacion': {**a, 'de': None}})
+            avisos.append(f"{fila['sed']}: ampliación de {a['cliente']} {cifras}, sin otra fila suya en "
+                          f"{fila.get('alimentador') or 'su alimentador'}: se ubica por sus coordenadas.")
+            continue
+        libro = {k: fila.get(k) for k in ('lat', 'lon', 'coord_x', 'coord_y')}
+        lejos = (f", a {distancia_es(distancia_gps_m((float(fila['lat']), float(fila['lon'])), (float(ref['lat']), float(ref['lon']))))} del que traía el libro"
+                 if fila.get('lat') is not None and fila.get('lon') is not None else '')
+        salida.append({**fila, 'lat': ref['lat'], 'lon': ref['lon'], 'coord_x': ref.get('coord_x'),
+                       'coord_y': ref.get('coord_y'), 'ampliacion': {**a, 'de': ref['sed'], 'punto_del_libro': libro}})
+        avisos.append(f"{fila['sed']}: ampliación de {a['cliente']} {cifras}: va en el punto de {ref['sed']} "
+                      f"({fila.get('alimentador')}){lejos}; no se crea una SED en las coordenadas del libro.")
+    return salida, avisos
+
+
+def _ampliacion_de_la_otra(a: dict, b: dict) -> bool:
+    """040:RF-16: una ampliación por su nombre y la fila de su cliente, en el mismo punto, no son repetidas."""
+    return any((x.get('ampliacion') or {}).get('de') == y.get('sed') for x, y in ((a, b), (b, a)))
 
 
 def _variantes_de_un_digito(valor: float) -> list[float]:
@@ -779,6 +954,12 @@ def verificar_ubicaciones(filas: list[dict], zonas: dict[str, ZonaAlimentador | 
             siguen.append(fila)
             continue
         u = verificar_ubicacion(fila, zona, a_gps)
+        amp = fila.get('ampliacion') or {}
+        if u['fuera'] and amp and not amp.get('de'):
+            # 040:RF-17: una ampliación sin otra fila de su cliente en el alimentador no se crea como carga nueva
+            # aparte con el punto lejos (Nasca, 2026-12-03: 55 km de línea); el operador corrige el punto o el libro.
+            u = {**u, 'mensaje': (f"{fila['sed']}: ampliación de {amp['cliente']} sin otra carga suya en "
+                                  f"{fila.get('alimentador')}. {u['mensaje']}")}
         if u['fuera']:
             rechazadas.append({'sed': fila['sed'], 'hoja': fila.get('hoja'), **u})
         else:

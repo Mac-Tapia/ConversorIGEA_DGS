@@ -113,7 +113,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 084 Seis reglas del operador pasan de notas a requisitos con prueba | cumplida |  |
   | 085 Órdenes del maestro con grupos apartados, y la puerta de órdenes sin humanas suficientes | cumplida |  |
   | 086 Puesta en operación comercial: versión 1.0 instalable, segura y probada de punta a punta | aprobada | T9, T36, T40, T32, T34 (T41, opcional: no bloquea) |
-  | 087 Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora | cumplida |  |
+  | 087 Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora | implementada | falta T41 (DIgSILENT: el oráculo y DIgSILENT de acuerdo en «factible» en al menos el 95 % por sistema) |
   | 088 Q negativa desde el factor de potencia | cumplida |  |
   | 089 Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método | aprobada | falta T7 |
   | 090 La arquitectura se cataloga sola: todos los módulos, el asistente y su equipo | cumplida |  |
@@ -222,8 +222,10 @@ además `CSG_DEMANDA_DIR`.
 ## Probar en DIgSILENT
 
 - Siempre por la web, como el operador: un sistema eléctrico entero con
-  `.venv/Scripts/python.exe tools/sistema_web.py --espacio <id> --zonal Pisco --demanda-dir <DATOS>/referencia_retirada_20261102 --periodo 2026-07`
-  (convierte, importa y calibra; retoma lo hecho). Nada de guiones del scratchpad que
+  `.venv/Scripts/python.exe tools/sistema_web.py --espacio <id> --zonal Pisco --demanda-dir <DATOS>/referencia_retirada_20261102 --periodo 2026`
+  (convierte, importa y calibra; retoma lo hecho). Cada alimentador con su máxima propia de todo el año y sus fijas en
+  ese instante (`--maxima propia`, por defecto); antes de lanzar, mirar con qué máxima está calibrado cada uno y no usar
+  `--recalibrar-todo` salvo que se pida: la huella (028:RF-47) salta lo que ya está. Nada de guiones del scratchpad que
   repitan la API.
 - Tras cambiar `src/convertersmartgrid/presentacion/web/` o `src/convertersmartgrid/*.py` que use la web, reiniciarla: parar
   el proceso del puerto 8765 y abrir el acceso directo «ConverterSmartGrid» del escritorio.

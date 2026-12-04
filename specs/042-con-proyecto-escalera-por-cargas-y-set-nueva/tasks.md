@@ -294,3 +294,7 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       verde con él, y la barra de trabajos de la web lo enseña en el «Con proyecto» de Nasca.
       Cerrada el 2026-12-03 en código: rojo y verde; la corrida de Nasca lo escribe en
       `D:/csg/PM_IMPL/nasca_ica_20261203/nasca_con2.log` («avance: i/n · alimentador»).
+- [x] T94. DIgSILENT toma el primer alimentador que entrega el oráculo, no el siguiente por orden alfabético. (RF-139)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf139` en rojo por aserción sin el arreglo y en
+      verde con él. Hecho el 2026-12-03: rojo `D:/csg/PM_IMPL/RF139/rojo.log` («oraculo LL202, digsilent LL202,
+      digsilent NA102»: esperó a LL202 con NA102 listo), verde `D:/csg/PM_IMPL/RF139/verde.log` (33 pasan).

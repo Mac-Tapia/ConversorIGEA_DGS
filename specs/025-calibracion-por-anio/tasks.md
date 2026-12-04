@@ -236,3 +236,6 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       con el arreglo, y las cargas del V4 se aplican en Nasca.
       Cerrada el 2026-12-03 en código: rojo (2 failed) y verde (19 passed); la aplicación en Nasca queda en
       `D:/csg/PM_IMPL/nasca_ica_20261203/nasca_con2.log`.
+- [x] T32. La recalibración deja la demanda en «Con proyecto» y «Cargas nuevas» con sus variaciones apartadas mientras
+      escribe. (RF-88)
+      Hecho cuando: `pytest -q tests/test_recalibracion_casos_025.py` en verde.

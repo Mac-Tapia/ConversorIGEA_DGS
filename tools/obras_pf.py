@@ -69,13 +69,14 @@ from typing import Any, Callable
 from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico
 from cargas_pf import (
     Alimentadores, activar_proyecto, adaptar_banco, cabecera_de, cifras_de_banco, clave_pf, crear_variacion,
-    error_inesperado, es_cable, completar_diagrama, distancia_m, fases_de_barra, flujo_de_carga, gps_de,
+    error_inesperado, es_cable, completar_diagrama, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
+    gps_de,
     leer_cabecera, leer_red, medir_estado,
     nombre_libre, nombre_pf, partir_tramo, trazado_de,
 )
 from casos_pf import (
     NOMBRES, anio_del_plan, casos_del_proyecto, con_o_copia, crear_con_proyecto, es_de_carga_nueva,
-    nombre_caso, sin_a_con_proyecto,
+    nombre_caso, por_que_no_converge, sin_a_con_proyecto,
 )
 from estudios_pf import medida
 from _plural import cuenta, plural  # noqa: E402
@@ -4954,6 +4955,11 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         con_actual = medida_para_criterio(app, alims, feeders)
         if plan.get('solo_confirmar'):
             informe['conjunto'] = confirmar_conjunto(con_actual)                 # 087:RF-45
+            if not con_actual.get('converge'):
+                # 087:RF-70: sin converger, todos los alimentadores salen culpables; antes de ninguna ronda, qué cargas
+                # nuevas lo rompen y qué dice DIgSILENT. Nasca (2026-12-03) rehacía la escalera de los 17 por una.
+                informe['conjunto']['no_converge'] = por_que_no_converge(app, casos['con'], flujo_con_mensajes,
+                                                                         list(feeders))
             return informe, 0
         # 087:RF-44: al aplicar la obra ya elegida no hay sorteos (042:RF-59) y sin ellos «ya cumple» con la máxima
         # salía al 100 %: CHI291 (Pisco, 2026-11-04) se dio por resuelto con su sección elegida y sin aplicarla.

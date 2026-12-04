@@ -67,8 +67,11 @@ def test_081_rf19_el_motivo_es_el_fallo_de_su_alimentador_y_no_el_primer_aviso_c
     (f1, _), (f2, _) = guion.ejecutar_proyecto(
         _app(escenario=True), [_de(_plan(), 'F1', 300.0), _de(_plan(), 'F2', 220.0)])
     assert f1['status'] == 'FALLO_VALIDACION_NATIVA' and f1['motivo'] == tipo['aviso'], f1.get('motivo')
-    assert f2['status'] == 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO'
-    assert 'no es válida por F1' in f2['motivo'], f2.get('motivo')
+    # 039:RF-47 (usuario, 2026-12-03: «por uno solo no debió invalidar los demás»): F2 vale con su propia validación,
+    # también cuando F1 falla por lo que consumen sus cargas.
+    assert f2['status'] != 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO' and f2['cuadrado'], f2
+    assert not f2.get('calibracion_sin_validar'), f2
+    assert any(a.startswith('F1 no vale') for a in f1['avisos']), f1['avisos']
     # 039:RF-41 (usuario, 2026-12-01): el fallo del reparto de F1 (escaladas casi en cero) es solo suyo: F2 vale.
     tipo.update(fallo='ESCALADAS_CASI_CERO', aviso='F1: escaladas casi en cero.')
     (f1, _), (f2, _) = guion.ejecutar_proyecto(

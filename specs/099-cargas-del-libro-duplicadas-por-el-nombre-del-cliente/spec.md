@@ -1,6 +1,6 @@
 # Spec 099 — Cargas del libro duplicadas por el nombre del cliente
 
-Estado: cumplida (2026-11-08: T3 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, estudio de CA191 + CHN192: «considera uno solo de
+Estado: cumplida (2026-12-03: RF-11, una variación por fila, con su código y sus pruebas, T7. 2026-11-08: T3 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, estudio de CA191 + CHN192: «considera uno solo de
 Tierra Larga, la CH_23; la otra es duplicado; los duplicados no deben considerarse» y «debe hacer la comparativa con el
 nombre del cliente».
 
@@ -61,5 +61,10 @@ Operador que aplica las cargas nuevas en bloque desde la web («Cargas en DIgSIL
   (PA217) va con dos expedientes y 1900 y 1600 kW, y la segunda se rechazaba por repetir el nombre.
 - RF-10: EL SISTEMA saltará, con un aviso, la fila con demanda sin cliente, alimentador, barra ni expediente: es la fila
   de totales al pie del libro (V4, 2026-12-03), no una carga, y salía como error «sin barra ni coordenadas».
+- RF-11: EL SISTEMA no dará a dos filas del libro la misma variación de carga nueva: la que lleva el nombre entero de la
+  fila es de esa fila y otra no la tomará por su nombre recortado (040:RF-12), la que una fila reemplaza (004:RF-76) no la
+  reutilizará otra, y una carga creada con otro expediente (guardado en su huella) no es la de la fila. Nasca
+  (2026-12-03): dos filas del mismo cliente en NA205, con expedientes distintos, quedaron las dos activas: la primera
+  reemplazaba la variación anterior y la segunda, con el nombre recortado igual, la reutilizaba.
 
 - `grep -rnoE "099:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-10.

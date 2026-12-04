@@ -661,6 +661,8 @@ class ObrasIn(BaseModel):
     # Spec 025, RF-53: el libro CAPEX de la empresa, por su ruta en este equipo.
     capex: str = Field('', max_length=1000)
     rehacer_obras: bool = False                  # 042:RF-60
+    # 087:RF-73: solo la confirmación conjunta, con las obras aprobadas activas y sus rondas (Nasca, 2026-12-03).
+    solo_conjunto: bool = False
     # Spec 052, RF-19: el nombre de la SET nueva (p. ej. «SET <sitio>»).
     set_nueva_nombre: str = Field('', max_length=40)
     # Sin escalera: todas las cargas nuevas a la SET nueva (usuario, 2026-11-01).
@@ -3225,7 +3227,8 @@ def create_app(
                           alimentadores_nuevos=body.alimentadores_nuevos,
                           set_nueva_nombre=body.set_nueva_nombre,
                           directo_set_nueva=body.directo_set_nueva, cargas=body.cargas or None,
-                          escalera_primero=body.escalera_primero, rehacer_obras=body.rehacer_obras),
+                          escalera_primero=body.escalera_primero, rehacer_obras=body.rehacer_obras,
+                          solo_conjunto=body.solo_conjunto),
                       lane='powerfactory', relanzado_de=relanzado_de,
                       # 096:RF-9: su petición, para reanudarlo a petición del operador (no se relanza solo).
                       reanudar={'tipo': 'con_proyecto', 'datos': body.model_dump()})

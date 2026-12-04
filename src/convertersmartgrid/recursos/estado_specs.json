@@ -86,7 +86,7 @@
   "084": "cumplida",
   "085": "cumplida",
   "086": "aprobada",
-  "087": "cumplida",
+  "087": "implementada",
   "088": "cumplida",
   "089": "aprobada",
   "090": "cumplida",
@@ -116,6 +116,6 @@
   "114": "aprobada",
   "115": "aprobada"
  },
- "huella_readme": "efec3cc42a54c9c303176dcc7461f4f1ab812569e066406f193e7a4ac26b602e",
+ "huella_readme": "c2fcf0793a46ed1e1a3bf5e8486fb8ad37cdb5de415ba401b17ddd47df8c02a8",
  "version": 1
 }

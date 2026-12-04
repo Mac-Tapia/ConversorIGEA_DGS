@@ -175,6 +175,8 @@ def _terminado(estado: dict) -> bool:
 
 #: 039:RF-41: los alimentadores que no valieron en la última calibración, para seguir a «Con proyecto» sin ellos.
 SIN_VALIDAR: list[str] = []
+#: 022:RF-112: los alimentadores sin medición de cabecera válida que quedaron fuera de servicio, con su causa.
+FUERA_DE_SERVICIO: dict[str, str] = {}
 
 
 def _resumen(estado: dict) -> tuple[int, int]:
@@ -184,8 +186,20 @@ def _resumen(estado: dict) -> tuple[int, int]:
     resultado = estado.get('result') or {}
     sistema = resultado.get('sistema') or {}
     if sistema.get('sin_medidor'):
-        print(f"Sin medidor (demanda del archivo): {', '.join(sistema['sin_medidor'])}")
+        print(f"Sin medidor de cabecera: {', '.join(sistema['sin_medidor'])}")
     for inf in resultado.get('informes', []):
+        for f, d in (inf.get('fuera_de_servicio') or {}).items():           # 022:RF-112
+            FUERA_DE_SERVICIO[str(f)] = str((d or {}).get('causa') or '')
+    for inf in resultado.get('informes', []):
+        # 022:RF-113: el que estaba fuera de servicio y ahora se calibró (PU202 y PU203 con su barra) vuelve a las obras.
+        if inf.get('status') != 'FUERA_DE_SERVICIO' and inf.get('feeder'):
+            FUERA_DE_SERVICIO.pop(str(inf['feeder']), None)
+    if FUERA_DE_SERVICIO:
+        print('Fuera de servicio, sin medición de cabecera válida: '
+              + '; '.join(f'{f} ({c})' for f, c in sorted(FUERA_DE_SERVICIO.items())), flush=True)
+    for inf in resultado.get('informes', []):
+        if inf.get('status') == 'FUERA_DE_SERVICIO':                         # 022:RF-112: ni válido ni fallido
+            continue
         val = inf.get('validacion_posterior_nativa') or {}
         estados = ([val.get('status')] if 'status' in val
                    else [x.get('status') for x in val.values() if isinstance(x, dict)])
@@ -400,6 +414,41 @@ def nombre_del_grupo(zonal: str | None, *, red: list[str] | None = None, grupo: 
     return f'SISTEMA_{zonal.upper()}'
 
 
+def sin_calibracion_valida(proyecto: str, alimentadores: list[str]) -> dict[str, str]:
+    """022:RF-111: los ``alimentadores`` del proyecto sin una calibración aplicada que valga, con su motivo.
+
+    Se mira la última calibración aplicada de cada uno en todos los espacios de la web, porque el proyecto de DIgSILENT
+    es uno (018): Pisco se calibró el 01-12 en un espacio y se recalibró el 03-12 en otro. Vale la que cuadró o la que
+    solo cayó por otro alimentador (039:RF-47).
+    """
+    from convertersmartgrid.adaptadores.entradas_calibracion import ajustes_del_proyecto
+    from convertersmartgrid.dominio.comprobacion_flujo import calibracion_valida
+    from convertersmartgrid.dominio.runtime_paths import raiz_datos_web
+
+    raiz = raiz_datos_web()
+    espacios = sorted(p for p in raiz.iterdir() if p.is_dir()) if raiz.is_dir() else []
+    ultimo: dict[str, dict] = {}
+    fuera: dict[str, str] = {}
+    for ajuste in sorted(ajustes_del_proyecto(proyecto, espacios, fuera_de_servicio=True), key=lambda a: a['fecha']):
+        alim = str(ajuste['informe'].get('feeder') or '').upper()
+        ultimo[alim] = ajuste['informe']
+        fuera.pop(alim, None)                       # calibrado después: ya no está fuera de servicio
+        for f, d in (ajuste['informe'].get('fuera_de_servicio') or {}).items():
+            fuera[str(f).upper()] = str((d or {}).get('causa') or 'sin medición de cabecera válida')
+    FUERA_DE_SERVICIO.clear()
+    faltan = {}
+    for alimentador in alimentadores:
+        informe = ultimo.get(alimentador.upper())
+        if alimentador.upper() in fuera:
+            # 022:RF-112: sin medición válida se dejó fuera de servicio; no se calibra otra vez ni pasa a las obras.
+            FUERA_DE_SERVICIO[alimentador] = fuera[alimentador.upper()]
+        elif informe is None:
+            faltan[alimentador] = 'nunca calibrado'
+        elif not calibracion_valida(informe):
+            faltan[alimentador] = str(informe.get('status') or 'no cuadró')
+    return faltan
+
+
 def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | None,
            reconvertir: bool, transformadores: bool, tension_pu: float | None,
            bancos: bool, solo: list[str] | None = None, trasladar: Path | None = None,
@@ -466,13 +515,15 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         if proyecto is None:
             return 2
     print(f'Proyecto: {proyecto}', flush=True)
+    por_actualizacion = existia and solo is None                       # 022:RF-111: sin --alimentadores
     if existia:
         # 022:RF-100 a RF-104: el proyecto ya importado toma por diferencias el archivo que se acaba de convertir, sin
         # reconvertir; solo se recalibran los alimentadores que cambian, y los demás se quedan como están.
         cambios = actualizar_red_del_proyecto(web, proyecto)
         if cambios is None:
             return 2
-        if solo is None and cambios.get('tocados'):
+        # 028:RF-47: con --recalibrar-todo, todos; Pisco (2026-12-04, máxima propia de 2026) se quedó en los 7 que cambiaban.
+        if solo is None and cambios.get('tocados') and not recalibrar_todo:
             solo = sorted(cambios['tocados'])
             print(f"  Se recalibran solo los que cambian: {', '.join(solo)}", flush=True)
     # 086:RF-13: aquí pasan importar, retomar y la vuelta de ``--reconstruir``: al retomar no se verificaba
@@ -532,6 +583,20 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     if red and set(red) != {a.upper() for a in sistema['alimentadores']}:
         print(f'ERROR: los alimentadores de {proyecto} no coinciden con --red.')
         return 2
+    if por_actualizacion and not recalibrar_todo:
+        # 022:RF-111 (Pisco, 2026-12-03): además de los que cambian, los que no tienen una calibración válida, en ningún
+        # espacio. El 03-12 se recalibraron solo los 7 que cambiaban, y PA110 (sin validar el 01-12) y AL107, SI114,
+        # PA218 y PI101 (nunca calibrados) se quedaron así, rotulados «sin medidor». Lo que ya vale no se repite.
+        faltan = sin_calibracion_valida(proyecto, list(sistema.get('medidores') or {}))
+        nuevos = {a: m for a, m in faltan.items() if a.upper() not in {s.upper() for s in solo or []}}
+        if nuevos:
+            print('  Sin una calibración válida, se calibran también: '
+                  + ', '.join(f'{a} ({m})' for a, m in sorted(nuevos.items())), flush=True)
+        if solo is None and not faltan:
+            print('  Todos los alimentadores con medidor tienen una calibración válida y la red no cambió: no se '
+                  'recalibra (--recalibrar-todo para rehacerla).', flush=True)
+            return 0
+        solo = sorted({*(solo or []), *faltan})
     # ``solo``: una parte del sistema, con el resto en los mismos flujos y la demanda del
     # archivo, para aislar qué alimentador impide converger (Chincha, 2026-10-18).
     # 028:RF-41: la máxima se busca con todos los medidores del sistema, y solo el plan se limita a los elegidos.
@@ -640,9 +705,17 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # Los de una central («Central NA295», 022:RF-88) solo traen su curva al mismo instante:
     # no son cabeceras de alimentador y el plan los rechazaba (PROJECT_BINDING_FEEDER_MISMATCH,
     # Nasca, 2026-10-27), como ya los deja fuera la web al elegir los del ajuste.
+    # 022:RF-112 (Nasca, 2026-12-03): los elegidos sin medida válida (PU202 y PU203, sin registro en el instante del
+    # sistema) también van al plan, que los deja fuera de servicio con su causa. Fuera de la lista, el plan recibía una
+    # lista vacía, la tomaba por «todos» y paraba en los tres medidores de la central de NA205.
     medidores = [x['medidor'] for x in res.get('resultados', [])
-                 if not x.get('error') and not str(x.get('alimentador') or '').lower().startswith('central ')
+                 if x.get('medidor') and not str(x.get('alimentador') or '').lower().startswith('central ')
+                 and (not x.get('error') or (elegidos and str(x.get('alimentador') or '').upper() in elegidos))
                  and (not elegidos or str(x.get('alimentador') or '').upper() in elegidos)]        # 028:RF-41
+    if elegidos and not medidores:
+        print(f"Ninguno de {', '.join(sorted(elegidos))} tiene medidor en la máxima: no hay nada que calibrar.",
+              flush=True)
+        return 0
     if reconstruir:
         # 022:RF-57 a RF-61: con las medidas de esta máxima, se reconvierte uniendo cada uno a
         # la red de su vecino, se importa de nuevo y se calibra el proyecto nuevo.
@@ -742,7 +815,9 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         validos, fallidos = _resumen(ultimo)
     _escribir_resumen(ultimo)
     print(f'{cuenta(validos, "válido", "válidos")}, {fallidos} con fallos.')
-    return 0 if validos and not fallidos else 1
+    # 022:RF-112: Nasca (2026-12-04) solo tenía por calibrar PU202 y PU203, los dos sin medida de cabecera y fuera de
+    # servicio; «0 válidos, 0 con fallos» paraba el sistema antes de las cargas nuevas aunque nada había fallado.
+    return 0 if (validos or FUERA_DE_SERVICIO) and not fallidos else 1
 
 
 def aplicar_cargas_nuevas(web: Web, proyecto: str, feeders: list[str], libro: Path) -> int:
@@ -776,7 +851,8 @@ def aplicar_cargas_nuevas(web: Web, proyecto: str, feeders: list[str], libro: Pa
 
 
 def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: float | None = None,
-                 capex: str | None = None, rehacer_obras: bool = False, obra_integral: bool = False) -> int:
+                 capex: str | None = None, rehacer_obras: bool = False, obra_integral: bool = False,
+                 solo_conjunto: bool = False) -> int:
     """042:RF-31: «Con proyecto» del sistema ya calibrado, sin nadie mirando, y su estadística (081:RF-72).
 
     Pisco (2026-11-03): el usuario pidió que lo que falta se lance y cierre solo. Si ya corre un «Con proyecto»
@@ -796,7 +872,9 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
             # 087:RF-54: a la obra integral sin repetir la escalera ya hecha (usuario, 2026-11-04, CHI291).
             **({'directo_set_nueva': True} if obra_integral else {'escalera_primero': True}),
             **({'tipo_cambio': tipo_cambio} if tipo_cambio else {}), **({'capex': capex} if capex else {}),
-            **({'rehacer_obras': True} if rehacer_obras else {})})
+            **({'rehacer_obras': True} if rehacer_obras else {}),
+            # 087:RF-73: solo la confirmación conjunta, con las obras aprobadas activas y sin evaluar escaleras.
+            **({'solo_conjunto': True} if solo_conjunto else {})})
     else:
         print(f"«Con proyecto» de {proyecto}: se espera el trabajo {trabajo['id']} ya lanzado", flush=True)
     if trabajo.get('started_at'):
@@ -969,9 +1047,11 @@ def main(argv=None) -> int:
     p.add_argument('--reconstruir', nargs='+', metavar='COD',
                    help='Unir estos a la red vecina por el tramo que falta y repartir por medida '
                         '(022:RF-57 a RF-61); reconvierte e importa de nuevo')
-    p.add_argument('--maxima', choices=('comun', 'propia'), default='comun',
-                   help='Instante de la calibración: el común del análisis o la máxima propia de cada alimentador, '
-                        'no coincidente (086:RF-126)')
+    # 086:RF-126 (usuario, 2026-12-04: «desde el inicio dije que iba a ser con su máxima de cada alimentador y sus fijas
+    # en el coincidente de cada alimentador»): por defecto, la propia; Pisco y Nasca se calibraron con el común de julio.
+    p.add_argument('--maxima', choices=('comun', 'propia'), default='propia',
+                   help='Instante de la calibración: la máxima propia de cada alimentador, no coincidente, con sus fijas '
+                        'en ese instante (por defecto), o el común del análisis (086:RF-126)')
     p.add_argument('--criterio-fijas', choices=('coincidente', 'maximo_mes'), default='coincidente',
                    help='Fijas en el instante de la máxima de cabecera o en su máximo del mes (039:RF-1)')
     p.add_argument('--maximo-mes', nargs='+', metavar='COD', default=[],
@@ -1006,6 +1086,9 @@ def main(argv=None) -> int:
                         'proyecto de la misma red: el escaneo de ese proyecto (028:RF-49)')
     p.add_argument('--obra-integral', action='store_true',
                    help='Con --con-proyecto, sin escalera: alimentador nuevo o SET nueva según la zona (087:RF-54)')
+    p.add_argument('--solo-conjunto', action='store_true',
+                   help='Con --con-proyecto, solo la confirmación conjunta del sistema, con sus obras aprobadas y las '
+                        'rondas donde no converge; sin evaluar de nuevo ninguna escalera (087:RF-73)')
     args = p.parse_args(argv)
     _RESUMEN[:] = [args.resumen_json] if args.resumen_json else []
     try:
@@ -1020,12 +1103,36 @@ def main(argv=None) -> int:
               'Espere a que termine o cancélelo, y vuelva a lanzar esta orden.')
         return 1
     web = Web(args.url, args.espacio)
-    if args.con_proyecto and args.proyecto:
+    pendientes = (sin_calibracion_valida(args.proyecto, list(args.con_proyecto))
+                  if args.con_proyecto and args.proyecto and args.zonal else {})
+    for f in [f for f in args.alimentadores or [] if f in FUERA_DE_SERVICIO]:
+        # 022:RF-113: el pedido por su nombre se calibra otra vez (PU202 y PU203, Nasca, 2026-12-04, con su barra).
+        pendientes[f] = f'fuera de servicio ({FUERA_DE_SERVICIO.pop(f)}): se calibra otra vez'
+    if args.recalibrar_todo:
+        # 022:RF-113: al recalibrar todo, lo de antes no decide: Pisco (2026-12-04), con la máxima propia de 2026, PA110 y
+        # PA218 se calibran con su medidor (039:RF-42); quién queda fuera lo dice esta calibración, después.
+        pendientes = {**pendientes, **{f: f'fuera de servicio ({c}): se calibra otra vez'
+                                       for f, c in FUERA_DE_SERVICIO.items()}}
+        FUERA_DE_SERVICIO.clear()
+    if FUERA_DE_SERVICIO and args.con_proyecto:
+        # 022:RF-112 (usuario, 2026-12-03): sin medición válida, fuera de servicio y fuera de «Con proyecto».
+        print('Fuera de servicio, sin medición de cabecera válida, y fuera de «Con proyecto»: '
+              + '; '.join(f'{f} ({c})' for f, c in sorted(FUERA_DE_SERVICIO.items())), flush=True)
+        args.con_proyecto = [f for f in args.con_proyecto if f not in FUERA_DE_SERVICIO]
+        if not args.con_proyecto:
+            return 0
+    if pendientes:
+        # 022:RF-111: «Con proyecto» nunca sobre un alimentador sin calibrar; se calibra antes, en la misma orden, y solo
+        # él. Pisco (03-12) buscó obras con PA110 sin validar.
+        print('Sin una calibración válida, se calibran antes de «Con proyecto»: '
+              + ', '.join(f'{a} ({m})' for a, m in sorted(pendientes.items())), flush=True)
+    if args.con_proyecto and args.proyecto and not pendientes and not args.recalibrar_todo and not args.alimentadores:
         try:
             if args.cargas_nuevas and aplicar_cargas_nuevas(web, args.proyecto, args.con_proyecto, args.cargas_nuevas):
                 return 1
             return con_proyecto(web, args.proyecto, args.con_proyecto, tipo_cambio=args.tipo_cambio, capex=args.capex,
-                                rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral)
+                                rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral,
+                                solo_conjunto=args.solo_conjunto)
         except (RuntimeError, TimeoutError, requests.RequestException) as exc:
             print(f'ERROR: {exc}')
             return 2
@@ -1050,7 +1157,10 @@ def main(argv=None) -> int:
                     set_electrica=args.set_electrica, proyecto_existente=args.proyecto,
                     del_archivo=args.transformadores_del_archivo, recalibrar_todo=args.recalibrar_todo,
                     correcciones=[(m, float(f)) for m, f in args.corregir_cabecera], maxima=args.maxima)
-        con_proyecto_de = list(args.con_proyecto or [])
+        con_proyecto_de = [f for f in args.con_proyecto or [] if f not in FUERA_DE_SERVICIO]     # 022:RF-112
+        if FUERA_DE_SERVICIO and args.con_proyecto and not con_proyecto_de:
+            print('Todos los pedidos para «Con proyecto» quedaron fuera de servicio: ninguno pasa a las obras.', flush=True)
+            return rc if rc != 1 else 0
         if rc == 1 and con_proyecto_de and SIN_VALIDAR and [f for f in con_proyecto_de if f not in SIN_VALIDAR]:
             # 039:RF-41 (usuario, 2026-12-01): los que no valen no impiden que el resto del sistema pase a «Con proyecto».
             print(f"Sin validar, fuera de «Con proyecto» y para revisar: {', '.join(SIN_VALIDAR)}; los demás siguen.",
@@ -1061,14 +1171,15 @@ def main(argv=None) -> int:
         # CA191 + CHN192 (098 T6, 2026-11-08): con --con-proyecto y sin --proyecto calibraba y terminaba sin
         # «Con proyecto», aunque la ayuda dice «tras calibrar». Sigue con el proyecto recién calibrado (042:RF-31).
         grupo = nombre_del_grupo(args.zonal, red=args.red, grupo=args.grupo, set_electrica=args.set_electrica)
-        proyecto = (web.get('').get('pf_projects') or {}).get(grupo)
+        proyecto = args.proyecto or (web.get('').get('pf_projects') or {}).get(grupo)
         if not proyecto:
             print(f'ERROR: no hay proyecto de DIgSILENT de {grupo} para «Con proyecto»')
             return 2
         if args.cargas_nuevas and aplicar_cargas_nuevas(web, proyecto, con_proyecto_de, args.cargas_nuevas):
             return 1
         rc_obras = con_proyecto(web, proyecto, con_proyecto_de, tipo_cambio=args.tipo_cambio, capex=args.capex,
-                                rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral)
+                                rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral,
+                                solo_conjunto=args.solo_conjunto)
         return rc_obras or rc                                                   # 039:RF-41: los sin validar se dicen
     except (RuntimeError, TimeoutError, DemandaError, requests.RequestException) as exc:
         print(f'ERROR: {exc}')

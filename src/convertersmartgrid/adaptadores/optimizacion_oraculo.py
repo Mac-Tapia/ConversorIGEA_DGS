@@ -97,6 +97,9 @@ class Oraculo:
         self.rama_de = {nombre_corto(str(r.get('id'))): i for i, r in enumerate(self._ramas)}
         self._lineas = {str(r.get('id')) for r in self._ramas if r.get('clase', 'ElmLne') == 'ElmLne'}
         self.correccion: dict[str, float] = {}
+        self.desplazamiento: dict[str, float] = {}          # 087:RF-67: barras de caída despreciable
+        self.tension_fuente: dict[str, float] = {}          # 087:RF-67: la de la fuente de cada barra corregida
+        self.correccion_corriente: dict[str, float] = {}    # 087:RF-68: por línea
         self.desvio: dict[str, Any] | None = None
         self._corregir_con_lo_medido()
 
@@ -105,29 +108,74 @@ class Oraculo:
 
         CA191 + CHN192 (2026-11-07): el oráculo, equilibrado, daba 0,888 p.u. en 12431 y 0,817 en 12020 donde
         DIgSILENT (flujo desequilibrado, ``iopt_net=1``) medía 0,829 y 0,730, y daba por cercanas variantes que
-        DIgSILENT dejaba muy lejos. El grafo se lee con todas las cargas nuevas activas y con el flujo hecho: por barra,
-        ``k = (1 − u_medida) / (1 − u_oráculo)``, acotado, y cada medida después da ``1 − k·(1 − u)``. Sin
+        DIgSILENT dejaba muy lejos. El grafo se lee con todas las cargas nuevas activas y con el flujo hecho. Sin
         ``u_medida`` (otras lecturas) no cambia nada.
+
+        087:RF-67: la caída se cuenta desde la tensión de la fuente de cada barra, ``k = (u_f − u_medida) / (u_f −
+        u_oráculo)``, y cada medida después da ``u_f − k·(u_f − u)``. Pisco (2026-12-03): con la caída desde 1,0 p.u. y
+        fuentes entre 1,013 y 1,047, de 3 327 barras solo se corregían 487 (las que bajaban de 1,0), y 349 de ellas en el
+        tope de 3,0. Sin tope: una proporción solo se calcula donde la caída del oráculo es de al menos ``CAIDA_MIN_PU``,
+        y en las demás, cuya caída no se distingue de cero, se suma la diferencia medida (un desplazamiento), que una obra
+        no amplifica. Las barras sin tensión en DIgSILENT (``u_medida`` 0) no corrigen nada.
+
+        087:RF-68: la caída es la suma de corriente por impedancia hasta la fuente; si DIgSILENT mide ``k`` veces la caída
+        del oráculo con las mismas impedancias, la fase que la causa lleva ``k`` veces la corriente. Cada línea toma la
+        ``k`` de su extremo de aguas abajo (el de menor tensión en el oráculo) para su carga.
         """
         medidas = {nombre_corto(n): float(d['u_medida']) for n, d in self._nodos.items()
-                   if d.get('u_medida') is not None and float(d.get('kv') or 0.0) >= KV_MEDIA_MIN}
+                   if d.get('u_medida') is not None and float(d['u_medida']) > 0 and not d.get('fuente')
+                   and float(d.get('kv') or 0.0) >= KV_MEDIA_MIN}
         if not medidas:
             return
         base = self.medir([], len(self.nuevas))
         if not base.converge:
             return
-        k, desvios = {}, []
+        fuente = self._tension_de_su_fuente()
+        k, desplazamiento, ref, desvios = {}, {}, {}, []
         for b, um in medidas.items():
-            uo = base.u.get(b)
-            if uo is None:
+            uo, uf = base.u.get(b), fuente.get(b)
+            if uo is None or uf is None:
                 continue
             desvios.append(uo - um)
-            if 1.0 - uo > 1e-4:
-                k[b] = min(max((1.0 - um) / (1.0 - uo), CORRECCION_MIN), CORRECCION_MAX)
-        self.correccion = k
+            caida_or, caida_med = uf - uo, uf - um
+            if caida_or >= CAIDA_MIN_PU and caida_med > 0:
+                k[b], ref[b] = caida_med / caida_or, uf
+            else:
+                desplazamiento[b] = um - uo
+        self.correccion, self.desplazamiento, self.tension_fuente = k, desplazamiento, ref
+        self.correccion_corriente = {}
+        for r in self._ramas:
+            if r.get('clase', 'ElmLne') != 'ElmLne' or not r.get('cerrada', True):
+                continue
+            a, b = nombre_corto(str(r.get('desde'))), nombre_corto(str(r.get('hasta')))
+            if a not in base.u or b not in base.u:
+                continue
+            abajo = a if base.u[a] < base.u[b] else b
+            if abajo in k:
+                self.correccion_corriente[nombre_corto(str(r.get('id')))] = k[abajo]
         self.desvio = {'barras': len(desvios),
                        'medio_pu': round(sum(desvios) / len(desvios), 4) if desvios else None,
-                       'max_pu': round(max(desvios, key=abs), 4) if desvios else None}
+                       'max_pu': round(max(desvios, key=abs), 4) if desvios else None,
+                       'proporcion': len(k), 'desplazamiento': len(desplazamiento)}
+
+    def _tension_de_su_fuente(self) -> dict[str, float]:
+        """087:RF-67: por barra (nombre corto), la consigna de la fuente de la que cuelga, la más cercana en saltos."""
+        from collections import deque
+
+        m = self._sistema([], [])[0]
+        vecinos: dict[int, list[int]] = {}
+        for u, w in zip(m.aristas[0], m.aristas[1], strict=True):
+            vecinos.setdefault(int(u), []).append(int(w))
+        consigna = m.x[:, 4]
+        de: dict[int, float] = {int(i): float(consigna[i]) for i in np.flatnonzero(m.fuente)}
+        cola = deque(sorted(de))
+        while cola:
+            u = cola.popleft()
+            for w in vecinos.get(u, []):
+                if w not in de:
+                    de[w] = de[u]
+                    cola.append(w)
+        return {nombre_corto(m.ids[i]): v for i, v in de.items()}
 
     # ------------------------------------------------------------------ el grafo de una variante
     def _ramas_con(self, obras: Sequence[Mapping[str, Any]], avisos: list[str]) -> list[dict]:
@@ -224,8 +272,12 @@ class Oraculo:
         m, sis, ramas = self._sistema(obras, avisos)
         pos = {n: i for i, n in enumerate(m.ids)}
         fq = factor if factor_q is None else factor_q
+        # 087:RF-66: ``q_mvar`` es la neta de los bancos (045:RF-3) y el resolvedor ya los pone como admitancia
+        # (``m.s_shunt``): aquí va la carga bruta, y el banco no se escala con la demanda (``escalar_nodo``). Pisco
+        # (2026-12-03): con la neta, cada banco contaba dos veces y el sesgo frente a DIgSILENT era de +0,035 p.u.
         s = np.array([complex(float(self._nodos[n].get('p_mw') or 0.0) * factor,
-                              float(self._nodos[n].get('q_mvar') or 0.0) * fq) for n in m.ids]) / S_BASE
+                              (float(self._nodos[n].get('q_mvar') or 0.0)
+                               + float(self._nodos[n].get('banco_q_mvar') or 0.0)) * fq) for n in m.ids]) / S_BASE
         # 087:RF-60: en el flujo van las k cargas nuevas de todos los alimentadores; ``alimentador`` solo decide qué se le
         # exige (``barras_de``). Pisco (2026-11-25): con solo las suyas, la SET compartida no bajaba y el sistema entero no
         # cumplía al juntarlas.
@@ -256,12 +308,16 @@ class Oraculo:
         # transformador al 104 % y por una barra de baja ya fuera de límites.
         media = np.array([float(self._nodos[n].get('kv') or 0.0) >= KV_MEDIA_MIN for n in m.ids])
         energ = m.alimentado & ~m.fuente & media
-        if self.correccion:                                                   # 098:RF-30
+        if self.correccion or self.desplazamiento:                            # 098:RF-30, 087:RF-67
             v = v.copy()
             for i, n in enumerate(m.ids):
-                f = self.correccion.get(nombre_corto(n))
+                c = nombre_corto(n)
+                f = self.correccion.get(c)
                 if f is not None:
-                    v[i] = 1.0 - f * (1.0 - v[i])
+                    uf = self.tension_fuente[c]
+                    v[i] = uf - f * (uf - v[i])
+                elif c in self.desplazamiento:
+                    v[i] = v[i] + self.desplazamiento[c]
         u = {nombre_corto(n): float(v[i]) for i, n in enumerate(m.ids) if m.alimentado[i] and media[i]}
         carga = {}
         if len(m.z):
@@ -270,7 +326,8 @@ class Oraculo:
             corriente = np.abs(vc[a] - vc[b]) / np.abs(m.z)
             for e in range(0, len(m.ramas), 2):            # cada rama llega en los dos sentidos
                 if m.inom[e] > 0 and m.ramas[e] in self._lineas:
-                    carga[nombre_corto(m.ramas[e])] = float(100.0 * corriente[e] / m.inom[e])
+                    corto = nombre_corto(m.ramas[e])
+                    carga[corto] = float(100.0 * corriente[e] / m.inom[e]) * self.correccion_corriente.get(corto, 1.0)   # 087:RF-68
         return Medida(True, u, carga, sol.perdidas_pu * S_BASE * 1000.0,
                       float(v[energ].min()) if energ.any() else None, aproximada, oraculo)
 
@@ -331,6 +388,8 @@ class Oraculo:
         nuevo = Oraculo({'nodos': nodos, 'ramas': ramas_g}, self.nuevas, self.tipos, self.exponente)
         # 098:RF-30: la corrección es de la red leída; con la SET nueva se conserva la de cada barra, no se recalcula.
         nuevo.correccion, nuevo.desvio = dict(self.correccion), self.desvio
+        nuevo.desplazamiento, nuevo.tension_fuente = dict(self.desplazamiento), dict(self.tension_fuente)   # 087:RF-67
+        nuevo.correccion_corriente = dict(self.correccion_corriente)                                        # 087:RF-68
         return nuevo
 
     # ------------------------------------------------------------------ criterio con k cargas
@@ -379,8 +438,12 @@ class Oraculo:
                 c, s_ = self.medir(obras, k, f, alimentador), self.medir([], 0, f)
                 buenos += cumple(s_.para_criterio(), c.para_criterio(), barras, p)[0]
             fraccion = buenos / len(factores)
+        # 087:RF-69: Pisco (2026-12-03), la ``v_min`` guardada era la de todo el sistema y no explicaba el rechazo: el
+        # criterio juzga las barras de las cargas nuevas, y su mínima va aparte.
+        juzgadas = [con.u[b] for b in barras if b in con.u]
         return {'maxima': ok, 'fraccion': fraccion, 'motivos': motivos,
                 'perdidas_kw': con.perdidas_kw, 'v_min': con.v_min, 'aproximada': con.aproximada,
+                'v_min_juzgadas': min(juzgadas) if juzgadas else None,
                 **self.en_valle(obras, k, p, valle, alimentador)}
 
 
@@ -937,7 +1000,8 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
     con la bayesiana primero si cumple y cuesta menos (RF-12), el frente (RF-13) y el reparto de
     Shapley del costo de la elegida entre sus cargas (RF-15). ``progreso``: ver :func:`seleccion_por_alimentador`."""
     campos = ('maxima', 'fraccion', 'motivos', 'perdidas_kw', 'v_min', 'aproximada', 'valle', 'valle_motivos',
-              'valle_u_max', 'valle_nodo', 'valle_fecha', 'valle_sin_comprobar', 'valle_casos')   # 073:RF-30
+              'valle_u_max', 'valle_nodo', 'valle_fecha', 'valle_sin_comprobar', 'valle_casos',   # 073:RF-30
+              'v_min_juzgadas')                                                                    # 087:RF-69
     # Explorar (bayesiana, frente, Shapley) con el flujo físico, en milisegundos; el PINN juzga solo
     # las candidatas (RF-17). Con el PINN en cada combinación, NA293 + NA295 (2026-11-01) pasaba de 7 min.
     rapido = _con_solo(oraculo, frozenset(str(c.get('variacion')) for c in oraculo.nuevas))
@@ -1020,8 +1084,10 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
 
 
 # =========================================================================== 098:RF-21 a RF-27: transferir por un enlace que ya existe
-#: 098:RF-30: cuánto puede corregir el oráculo la caída de una barra con lo medido en DIgSILENT.
-CORRECCION_MIN, CORRECCION_MAX = 0.5, 3.0
+#: 087:RF-67: la caída del oráculo desde su fuente a partir de la cual la de DIgSILENT se toma en proporción (098:RF-30);
+#: por debajo, la proporción entre dos caídas casi nulas no significa nada y se suma la diferencia. Sustituye al tope de
+#: 0,5 a 3,0, que en Pisco (2026-12-03) dejaba 349 de 487 barras sin llegar a lo medido.
+CAIDA_MIN_PU = 0.002
 #: Transferencias que el oráculo deja pasar a la combinación con la escalera y a DIgSILENT (098:RF-26).
 TRANSFERENCIAS_A_CONFIRMAR = 3
 #: Búsqueda bayesiana de bancos con la topología de cada transferencia: menos que la de la escalera, porque se repite

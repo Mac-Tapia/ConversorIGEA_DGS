@@ -221,3 +221,14 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf110` en verde.
       Hecho el 2026-12-03: pasa (la carga movida a PO101, la ya bien, la del operador y la clase sin la extensión); la
       corrida de Pisco de T28 lo aplica en DIgSILENT.
+- [ ] T31. [DIgSILENT] La recalibración de un proyecto existente toma los que cambian y los que no tienen una calibración
+      válida en ningún espacio, sin repetir los que valen; «Con proyecto» calibra antes al que no la tiene. (RF-111)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf111` en verde y, por la web, Pisco calibra solo PA110,
+      AL107, SI114, PA218 y PI101, cada uno con su resultado o su causa.
+- [ ] T32. [DIgSILENT] Sin medición de cabecera válida, fuera de servicio, sin calibrar y fuera de «Con proyecto».
+      (RF-112)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf112` y `tests/test_fijas_imposibles.py -k rf42` en verde
+      y, por la web, Pisco deja AL107, SI114, PA110, PA218 y PI101 con la cabecera abierta, cada uno con su causa.
+- [ ] T33. [DIgSILENT] Sin potencia propia, con la de su barra; el que estaba fuera de servicio vuelve. (RF-113)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf113` en verde y, por la web, Nasca calibra PU202 y PU203
+      con B-PU2T1 repartida por kVA, con su cabecera cerrada otra vez, y los dos pasan a «Con proyecto».

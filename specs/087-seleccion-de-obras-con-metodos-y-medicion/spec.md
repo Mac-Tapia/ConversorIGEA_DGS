@@ -1,6 +1,6 @@
 # Spec 087 — Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora
 
-Estado: cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
+Estado: implementada (2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas; falta T41 en DIgSILENT. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
 
 ## Contexto y objetivo
 Pisco (2026-11-04): la evaluación por alimentador (042:RF-24) prueba cada variante en DIgSILENT, a cerca de 1 min cada una, hasta 150 por
@@ -124,6 +124,21 @@ sistema?»; «sí, implementa»):
   lo que falte encima de ella. Y SI una ronda da la misma respuesta que la anterior, ENTONCES no se repetirá y se dirá.
   Pisco (2026-11-25): AL209 quedó sin obra en el proyecto y cada ronda daba lo mismo hasta los decimales; usuario:
   «lo ya hecho y definido debe cerrar: DIgSILENT verifica y corrige; no se debe volver a repetir».
+- RF-70: SI la confirmación conjunta no converge (todos los alimentadores salen «no converge»), ENTONCES EL SISTEMA,
+  antes de cualquier ronda de RF-47, aislará qué cargas nuevas lo rompen (025:RF-43: cada una sola y el caso sin cada
+  una) y dará los mensajes de DIgSILENT del flujo que no convergió. Nasca (2026-12-03): cada alimentador cumplía por
+  separado, la conjunta no convergía en ninguno y empezó a rehacer la escalera de los 17, 150 variantes cada uno; una
+  sola carga, mal ubicada, lo rompía.
+- RF-71: CUANDO RF-70 halla las cargas que lo rompen, EL SISTEMA hará la ronda solo para sus alimentadores; SI una de
+  ellas queda fuera de la zona de su alimentador (004:RF-119) o es una ampliación por su nombre (040:RF-14) lejos de su
+  cliente, ENTONCES lo dirá con la carga y el motivo, no hará la ronda de ese alimentador y pedirá corregir la carga
+  (040:RF-16) en vez de buscar obras.
+- RF-72: SI la aplicación de las cargas dejó una carga que sola tampoco converge (025:RF-43), ENTONCES EL SISTEMA
+  empezará por ella la escalera de su alimentador y no dará por cumplido «Con proyecto» mientras la confirmación
+  conjunta no converja.
+- RF-73: EL SISTEMA dejará pedir solo la confirmación conjunta de «Con proyecto», con las obras aprobadas activas y sin
+  evaluar de nuevo la escalera de ningún alimentador (RF-61), con las rondas de RF-70 y RF-71; y la orden de un sistema
+  entero por la web (`tools/sistema_web.py`) lo pedirá tras volver a aplicar el libro de cargas nuevas.
 - Determinismo: con la misma semilla, misma red y mismo perfil, el oráculo, Optuna, Markov y el árbol dan el mismo resultado.
 - Universal: nada de este método depende de una empresa, sistema o tensión (constitución 13).
 - Escala: nada fijado al número de alimentadores (constitución 2).
@@ -140,3 +155,29 @@ Cada RF citado por una prueba (`grep -rnoE "087:RF-[0-9]+" tests | sort -u`), su
 
 ## Dudas abiertas
 Ninguna: los umbrales se dan en el perfil y sus valores por defecto se anotan como supuestos (042:RF-39).
+
+## Precisión del oráculo (2026-12-03)
+Usuario (2026-12-03): el oráculo tiene que ser tan preciso que entregue la obra ya estudiada y DIgSILENT solo la verifique.
+Un diagnóstico de solo lectura del oráculo y del conjunto del modelo de obras, sobre el grafo de Pisco, halló cuatro
+fallos. El desequilibrio, juzgar cada alimentador solo con sus cargas y el rendimiento quedan fuera de este bloque.
+
+- RF-62: EL SISTEMA guardará como resultado de cada variante medida (RF-17) si DIgSILENT la dio por factible, no si fue la
+  elegida. Pisco (2026-12-03): con dos factibles en una tanda, el modelo aprendía que la que no se eligió no cumplía.
+- RF-63: EL SISTEMA no guardará como medida la variante que no se aplicó donde se mide, y guardará cada variante una sola
+  vez por evaluación.
+- RF-64: EL SISTEMA guardará con cada variante medida si fue la elegida y las clases de los motivos del oráculo y de
+  DIgSILENT, sin nombres de barra, de tramo ni de variante.
+- RF-65: MIENTRAS el conjunto solo tenga filas con la etiqueta anterior a RF-62, EL SISTEMA no usará el modelo de obras y
+  lo dirá en el Registro del trabajo con el número de filas que no cuentan.
+- RF-66: EL SISTEMA contará en el flujo del oráculo los bancos de cada nodo una sola vez, como admitancia, con la carga
+  bruta del nodo escalada por la demanda y el banco sin escalar. Pisco (2026-12-03): la Q del grafo ya es neta de sus
+  bancos (045:RF-3) y el resolvedor los volvía a poner; el sesgo de tensión frente a DIgSILENT era de +0,035 p.u. y
+  contados una vez es de +0,022.
+- RF-67: CUANDO el oráculo se corrige con la tensión medida en DIgSILENT (098:RF-30), EL SISTEMA tomará la caída de cada
+  barra desde la tensión de su propia fuente, en proporción si la caída del oráculo llega a 0,002 p.u. y por diferencia
+  si no, sin tope, y sin usar las barras sin tensión en DIgSILENT. Pisco (2026-12-03): con la caída desde 1,0 p.u. y
+  fuentes entre 1,013 y 1,047, de 3 327 barras se corregían 487, y 349 de ellas se quedaban en el tope de 3,0.
+- RF-68: CUANDO el oráculo se corrige con lo medido (RF-67), EL SISTEMA multiplicará la carga de cada línea por la
+  proporción de la caída de su extremo de aguas abajo.
+- RF-69: EL SISTEMA dará por variante, en la tabla del oráculo y en los rasgos del modelo de obras, la tensión mínima de
+  las barras que juzga el criterio, además de la de todo el sistema.

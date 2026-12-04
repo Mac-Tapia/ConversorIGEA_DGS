@@ -281,3 +281,20 @@ def test_081_rf19_el_motivo_sale_de_los_fallos_de_la_validacion_y_no_de_un_aviso
                                   {'tipo': 'CABECERA_FUERA_TOLERANCIA', 'actual_kw': 9283.2, 'objetivo_kw': 10371.5}]}})
     assert 'CABECERA_FUERA_TOLERANCIA' in otro and 'ficha' not in otro, otro
     assert 'ficha' not in motivo_de_informe({'status': 'FALLO_VALIDACION_NATIVA', 'avisos': [fichas]})
+
+
+def test_039_rf47_la_calibracion_que_solo_cayo_por_otro_alimentador_vale():
+    """039:RF-47 — Pisco, 01-12: 15 de 17 alimentadores cuadraban con su validación VALIDO y quedaron como
+    FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO por AL108 y PA110; el 03-12 no se recalibraron ni se debían repetir."""
+    from convertersmartgrid.dominio.comprobacion_flujo import calibracion_valida
+
+    por_otro = {'cuadrado': False, 'status': 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO', 'tolerancia': 0.01,
+                'desvio': {'kw': -0.0098}, 'validacion_posterior_nativa': {'status': 'VALIDO'}}
+    assert calibracion_valida(por_otro)
+    assert calibracion_valida({'cuadrado': True})
+    assert not calibracion_valida({**por_otro, 'desvio': {'kw': 0.02}}), 'fuera de su tolerancia'
+    assert not calibracion_valida({**por_otro, 'validacion_posterior_nativa': {'status': 'REQUIERE_DISTRIBUCION'}})
+    assert not calibracion_valida({**por_otro, 'status': 'FALLO_VALIDACION_NATIVA'}), 'el que falla por sí mismo'
+    assert not calibracion_valida({**por_otro, 'error': 'sin informe'})
+    por_zonas = {**por_otro, 'validacion_posterior_nativa': {'Z1': {'status': 'VALIDO'}, 'Z2': {'status': 'VALIDO'}}}
+    assert calibracion_valida(por_zonas)

@@ -14,26 +14,59 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-RASGOS = ('n_obras', 'bancos', 'km_seccion', 'km_terna', 'reguladores', 'costo_anual', 'perdidas_kw', 'v_min', 'oraculo_cumple')
+RASGOS = ('n_obras', 'bancos', 'km_seccion', 'km_terna', 'reguladores', 'costo_anual', 'perdidas_kw', 'v_min', 'oraculo_cumple',
+          'v_min_juzgadas')
 #: La fracción de mediciones que debe ahorrar el modelo frente al orden por costo para usarlo (087:RF-19).
 MEJORA_MINIMA = 0.10
 SEMILLA = 2026
+#: 087:RF-62, RF-65: qué dice ``cumple`` en cada fila. Antes del 2026-12-03 las filas no la traían y ``cumple`` era «fue la
+#: elegida»: con dos factibles en una tanda, el modelo aprendía que la otra no cumplía. Solo entrenan las de esta etiqueta.
+ETIQUETA = 'factible'
+
+#: 087:RF-64: las clases del motivo de un rechazo, sin nombres. Los motivos de ``escalera_optima.cumple`` y de
+#: ``escalera_optima.elegir`` nombran barras y tramos, y en el fichero no entra ningún nombre (087:RF-17).
+CLASES_DE_MOTIVO = (('no converge', 'no_converge'), ('aislad', 'aisladas'), ('la carga nueva en', 'tension_carga_nueva'),
+                    ('sale de los límites', 'tension_fuera'), ('baja más', 'tension_baja_mas'),
+                    ('sube más', 'tension_sube_mas'), (' pasa al ', 'cargabilidad'), ('se carga más', 'cargabilidad'),
+                    ('en valle no', 'valle'), ('de los sorteos', 'sorteos'), ('sin costo', 'sin_costo'),
+                    ('no se sorteó', 'sin_sortear'))
+
+
+def clases_de_motivo(motivos: Any) -> list[str]:
+    """087:RF-64: las clases de un motivo (texto o lista de textos), ordenadas y sin repetir; ``'otro'`` si no se reconoce."""
+    textos = [motivos] if isinstance(motivos, str) else list(motivos or [])
+    clases: set[str] = set()
+    for t in (str(x) for x in textos if x):
+        de_este = {clase for clave, clase in CLASES_DE_MOTIVO if clave in t}
+        clases |= de_este or {'otro'}
+    return sorted(clases)
 
 
 def rasgos_de(variante: Any, oraculo: Mapping[str, Any] | None) -> dict[str, float]:
-    """087:RF-17: lo que se sabe de una variante antes de medirla; sin dato del oráculo, 0."""
+    """087:RF-17: lo que se sabe de una variante antes de medirla; sin dato del oráculo, 0.
+
+    087:RF-69: ``v_min`` es la de todo el sistema y ``v_min_juzgadas`` la de las barras que juzga el criterio, la que
+    decide el rechazo; sin ella (tablas de antes), la del sistema."""
     o = oraculo or {}
     c = getattr(variante, 'cantidades', {}) or {}
+    v_min = float(o.get('v_min') or 0.0)
     return {'n_obras': float(len(getattr(variante, 'obras', ()) or ())), 'bancos': float(c.get('bancos') or 0.0),
             'km_seccion': float(c.get('seccion') or 0.0), 'km_terna': float(c.get('terna') or 0.0),
             'reguladores': float(c.get('regulador') or 0.0), 'costo_anual': float(o.get('costo_anual') or 0.0),
-            'perdidas_kw': float(o.get('perdidas_kw') or 0.0), 'v_min': float(o.get('v_min') or 0.0),
-            'oraculo_cumple': 1.0 if o.get('cumple') else 0.0}
+            'perdidas_kw': float(o.get('perdidas_kw') or 0.0), 'v_min': v_min,
+            'oraculo_cumple': 1.0 if o.get('cumple') else 0.0,
+            'v_min_juzgadas': float(o['v_min_juzgadas']) if o.get('v_min_juzgadas') is not None else v_min}
 
 
-def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: bool) -> dict[str, Any]:
-    """087:RF-17: una variante medida en DIgSILENT: ``grupo`` es su alimentador dentro de esa evaluación."""
-    return {'sistema': str(sistema), 'grupo': str(grupo), 'rasgos': {k: float(rasgos[k]) for k in RASGOS}, 'cumple': bool(cumple)}
+def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: bool, *, elegida: bool = False,
+                motivo_oraculo: Any = (), motivo_digsilent: Any = ()) -> dict[str, Any]:
+    """087:RF-17: una variante medida en DIgSILENT: ``grupo`` es su alimentador dentro de esa evaluación.
+
+    087:RF-62, RF-64: ``cumple`` es si DIgSILENT la dio por factible (``etiqueta``); ``elegida``, si fue la que se
+    eligió; los motivos del oráculo y de DIgSILENT, en clases sin nombres."""
+    return {'sistema': str(sistema), 'grupo': str(grupo), 'rasgos': {k: float(rasgos[k]) for k in RASGOS}, 'cumple': bool(cumple),
+            'etiqueta': ETIQUETA, 'elegida': bool(elegida), 'motivo_oraculo': clases_de_motivo(motivo_oraculo),
+            'motivo_digsilent': clases_de_motivo(motivo_digsilent)}
 
 
 def anadir(ruta: Path | str, filas: Iterable[Mapping[str, Any]]) -> None:
@@ -66,11 +99,19 @@ def _mediciones_hasta_cumplir(filas: Sequence[Mapping[str, Any]], orden: Sequenc
 
 
 def entrenar(filas: Sequence[Mapping[str, Any]], min_sistemas: int = 3) -> dict[str, Any]:
-    """087:RF-18, RF-19: valida dejando fuera un sistema entero y, si supera al orden por costo, entrena con todo."""
+    """087:RF-18, RF-19: valida dejando fuera un sistema entero y, si supera al orden por costo, entrena con todo.
+
+    087:RF-65: solo con las filas de la etiqueta buena (``ETIQUETA``); las de antes no cuentan y el motivo lo dice."""
+    antiguas = sum(1 for f in filas if f.get('etiqueta') != ETIQUETA)
+    filas = [f for f in filas if f.get('etiqueta') == ETIQUETA]
     sistemas = sorted({f['sistema'] for f in filas})
-    base = {'sistemas': len(sistemas), 'filas': len(filas), 'pasa': False, 'modelo': None}
+    base = {'sistemas': len(sistemas), 'filas': len(filas), 'antiguas': antiguas, 'pasa': False, 'modelo': None}
     if len(sistemas) < max(2, int(min_sistemas)):
-        return {**base, 'motivo': f'hay {len(sistemas)} sistemas y hacen falta {min_sistemas}'}
+        motivo = f'hay {len(sistemas)} sistemas y hacen falta {min_sistemas}'
+        if antiguas:
+            motivo += (f'; {antiguas} filas tienen la etiqueta antigua (la elegida, no la factible) y no cuentan hasta '
+                       f'reentrenar con mediciones nuevas')
+        return {**base, 'motivo': motivo}
     if len({f['cumple'] for f in filas}) < 2:
         return {**base, 'motivo': 'solo hay una clase de resultado'}
     total_modelo = total_costo = 0

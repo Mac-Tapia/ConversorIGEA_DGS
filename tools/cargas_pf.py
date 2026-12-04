@@ -965,27 +965,48 @@ def _en_el_punto(carga, punto: tuple[float, float]) -> bool:
     return distancia_m((float(lat), float(lon)), punto) <= MISMO_PUNTO_M
 
 
-def entradas_del_indice(indice: dict, candidatos: list[str], nombre: str) -> list[dict]:
+def entradas_del_indice(indice: dict, candidatos: list[str], nombre: str,
+                        exactas_de_otras: set | frozenset = frozenset()) -> list[dict]:
     """Las cargas nuevas ya creadas con ``nombre`` en esos alimentadores (014:RF-27, RF-29).
 
     040:RF-12: si no hay ninguna con el nombre entero, la que DIgSILENT guardó recortada para
     añadirle su sufijo: «Cesar_Alberto_Monge_Marquez_SE5032(2)» es «…_SE50324» (NA293,
     2026-10-31), y sin esto se buscaba por el punto y se tomaba la variación de otra fila.
+
+    099:RF-11: la recortada que es el nombre entero de otra fila del libro (``exactas_de_otras``) es de esa fila. Nasca
+    (2026-12-03): «<cliente> S.A.C. <expediente>» tomaba por su prefijo la carga de «<cliente> S.A.C.», y las dos
+    filas acababan con la misma variación, activa dos veces en «Con proyecto».
     """
     exactas = [indice[(f, nombre)] for f in candidatos if (f, nombre) in indice]
     if exactas:
         return exactas
     return [d for (f, n), d in sorted(indice.items(), key=lambda x: x[0])
-            if f in candidatos and d.get('recortado') and nombre.startswith(n)]
+            if f in candidatos and d.get('recortado') and nombre.startswith(n) and (f, n) not in exactas_de_otras]
 
 
-def creadas_de_la_fila(fila: dict, candidatos: list[str], indice: dict) -> tuple[list[dict], str]:
+def _de_otro_expediente(d: dict, fila: dict) -> bool:
+    """099:RF-11: la huella de la carga guarda un expediente distinto del de la fila: es la carga de otra solicitud."""
+    h = huella_de(d['carga']) or {}
+    a, b = str(h.get('expediente') or '').strip(), str(fila.get('expediente') or '').strip()
+    return bool(a and b and a != b)
+
+
+def creadas_de_la_fila(fila: dict, candidatos: list[str], indice: dict,
+                       ya: dict | None = None) -> tuple[list[dict], str]:
     """Las cargas nuevas ya creadas para la fila: por su nombre (014:RF-27) o, si no, en su mismo punto (014:RF-30).
 
     099:RF-5: también para borrar la de una fila repetida. CH_20 (CA191, 2026-11-07) se creó el 2026-11-05 con su
     descripción, «Carga_SU-1770KW-Ti_CA191_…», y por la sigla no se hallaba: quedó activa y con CH_23 el flujo no
-    convergía."""
-    halladas = entradas_del_indice(indice, candidatos, nombre_pf(fila['sed']))
+    convergía.
+
+    099:RF-11: ni la de otro expediente por su huella, ni la recortada que reclama otra fila por su nombre entero, ni
+    una variación que otra fila de este envío ya reemplaza (``ya['exactas']``, ``ya['reemplazadas']``)."""
+    ya = ya or {}
+    otras = frozenset(ya.get('exactas') or ())
+    fuera = set(ya.get('reemplazadas') or ())
+    halladas = entradas_del_indice(indice, candidatos, nombre_pf(fila['sed']), otras)
+    halladas = [d for d in halladas if not _de_otro_expediente(d, fila)
+                and not (fuera and set(d['variaciones']) <= fuera)]
     criterio = 'ya existe'
     if not halladas:
         # 040:RF-13 (usuario, 2026-12-03: «antes de insertar se debe verificar si ya existe o no en DIgSILENT… nada debe
@@ -994,13 +1015,16 @@ def creadas_de_la_fila(fila: dict, candidatos: list[str], indice: dict) -> tuple
         # alimentador de su SET, no se veía desde la corrida de su alimentador solo y se creaba otra. El mismo punto se
         # sigue buscando solo en su alimentador: en otro es otra carga (040:RF-2).
         otros = sorted({f for f, _n in indice} - set(candidatos))
-        halladas = entradas_del_indice(indice, otros, nombre_pf(fila['sed']))
+        halladas = [d for d in entradas_del_indice(indice, otros, nombre_pf(fila['sed']), otras)
+                    if not _de_otro_expediente(d, fila) and not (fuera and set(d['variaciones']) <= fuera)]
         if halladas:
             criterio = f"ya existe en {', '.join(sorted({d['feeder'] for d in halladas}))}"
-    if not halladas and fila.get('lat') is not None:
+    # 040:RF-16: una ampliación movida al punto de su cliente no es la carga de ese cliente por estar en su punto.
+    if not halladas and fila.get('lat') is not None and not (fila.get('ampliacion') or {}).get('de'):
         punto = (float(fila['lat']), float(fila['lon']))
-        halladas = [d for (f, _n), d in sorted(indice.items(), key=lambda x: x[0])
-                    if f in candidatos and _en_el_punto(d['carga'], punto)]
+        halladas = [d for (f, n), d in sorted(indice.items(), key=lambda x: x[0])
+                    if f in candidatos and (f, n) not in otras and _en_el_punto(d['carga'], punto)
+                    and not _de_otro_expediente(d, fila) and not (fuera and set(d['variaciones']) <= fuera)]
         if halladas:
             otros = ', '.join(sorted({SUFIJO_PF.sub('', d['carga'].loc_name) for d in halladas}))
             criterio = f'ya existe en el mismo punto, como {otros},'
@@ -1020,8 +1044,10 @@ def ya_creada(fila: dict, candidatos: list[str], existentes: set[str], ya: dict 
     nombre = nombre_pf(sed)
     indice = (ya or {}).get('indice') or {}
     en_red = (ya or {}).get('red')
-    halladas, criterio = creadas_de_la_fila(fila, candidatos, indice)
-    variaciones = sorted({v for d in halladas for v in d['variaciones']})
+    halladas, criterio = creadas_de_la_fila(fila, candidatos, indice, ya)
+    # 099:RF-11: la variación que otra fila de este envío reemplaza no se reutiliza (NA205, Nasca, 2026-12-03).
+    fuera = set((ya or {}).get('reemplazadas') or ())
+    variaciones = sorted({v for d in halladas for v in d['variaciones']} - fuera)
     if variaciones:
         conserva, sobran = variaciones[0], variaciones[1:]
         no_creada = {'sed': sed, 'motivo': f'{criterio} en la variación {conserva}: se reutiliza, '
@@ -1054,7 +1080,9 @@ def huella_de_la_fila(fila: dict) -> dict:
     return {'lat': fila.get('lat'), 'lon': fila.get('lon'), 'kw': fila.get('kw'), 'kvar': fila.get('kvar'),
             'kva': fila.get('kva_instalado'), 'barra': fila.get('barra') or '',
             # 004:RF-77: las coordenadas como se escribieron, para decir dónde está la que ya existe.
-            'coord_x': fila.get('coord_x'), 'coord_y': fila.get('coord_y')}
+            'coord_x': fila.get('coord_x'), 'coord_y': fila.get('coord_y'),
+            # 099:RF-11: el expediente, para no tomar por suya la carga de otra solicitud del mismo cliente.
+            'expediente': str(fila.get('expediente') or '').strip()}
 
 
 def ficha_de_existente(carga, feeder: str | None, variaciones: list[str], accion: str,
@@ -1129,8 +1157,8 @@ def reemplazo_de(fila: dict, candidatos: list[str], ya: dict | None) -> dict | N
 
     SE0001 (PA297, 2026-11-12) se creó con un dígito de menos en Y, cerca del Polo Sur; al corregirla se reutilizaba
     la mal puesta por su nombre."""
-    halladas, _criterio = creadas_de_la_fila(fila, candidatos, (ya or {}).get('indice') or {})
-    variaciones = sorted({v for d in halladas for v in d['variaciones']})
+    halladas, _criterio = creadas_de_la_fila(fila, candidatos, (ya or {}).get('indice') or {}, ya)
+    variaciones = sorted({v for d in halladas for v in d['variaciones']} - set((ya or {}).get('reemplazadas') or ()))
     if not variaciones:
         return None
     cambios = cambios_de_la_carga(halladas[0]['carga'], fila)
@@ -1206,6 +1234,17 @@ def ampliacion_de(fila: dict, existentes: list[dict], radio_m: float = AMPLIACIO
         if s is not None:
             d = distancia_m(s['gps'], punto) if (s['gps'] and punto) else None
             return {**s, 'distancia_m': d, 'criterio': f"su nombre lleva la SED {s['sed']}"}
+    cliente = (fila.get('ampliacion') or {}).get('cliente')
+    if cliente:
+        # 040:RF-18: la ampliación por su nombre (RF-14) es de la SED existente de su cliente, a cualquier distancia:
+        # Nasca (2026-12-03) creaba una SED con 55 km de línea para «SU-<a> a <b> kW-<cliente>-…» con su cliente ya
+        # conectado en el alimentador.
+        from convertersmartgrid.aplicacion.cargas_pf import mismo_cliente
+
+        s = next((s for s in existentes if mismo_cliente(cliente, s['sed'])), None)
+        if s is not None:
+            d = distancia_m(s['gps'], punto) if (s['gps'] and punto) else None
+            return {**s, 'distancia_m': d, 'criterio': f"es ampliación de {cliente}, de la SED {s['sed']}"}
     if punto is None:
         return None
     cerca = sorted((distancia_m(s['gps'], punto), s['sed'], i)
@@ -1374,7 +1413,7 @@ def tipo_de_linea_con_fases(proyecto, typ_folder, tipo, n: int):
 
 def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict | None = None,
                     minima_m: float | None = None, repetidas: list[dict] | None = None,
-                    tope_m: float | None = None):
+                    tope_m: float | None = None, rechazadas: list[dict] | None = None):
     """Cada carga nueva → cómo se conecta, o el motivo para no crearla. Solo lectura.
 
     Devuelve (resueltas por alimentador, no creadas, avisos). Solo se buscan barras en
@@ -1427,6 +1466,25 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
     # 099:RF-8: las repetidas que la web ya quitó del plan no llegan como filas; solo se borra lo que se creó para ellas.
     previas = [r for r in repetidas or [] if r.get('sed') not in {f['sed'] for f in nuevas}]
     superadas.update({r['sed']: r.get('cuenta') or '' for r in previas})
+    if ya is not None:
+        # 099:RF-11: una variación, una fila. La carga cuyo nombre entero es el de una fila es de esa fila, y la variación
+        # que una fila reemplaza no la reutiliza otra: en NA205 (Nasca, 2026-12-03) una carga quedó activa dos veces.
+        ya['exactas'] = {(f, nombre_pf(x['sed'])) for x in nuevas for f in alims.elegidos
+                         if (f, nombre_pf(x['sed'])) in indice}
+        ya['reemplazadas'] = set()                       # de este envío: una segunda pasada empieza de cero
+    # 004:RF-121: la carga creada antes para una fila que ahora la web rechaza por su ubicación no se queda activa en
+    # «Con proyecto». Nasca (2026-12-03): la ampliación creada a 55 km seguía en su variación tras corregir el libro.
+    # Solo por su nombre: su punto es justo lo que está mal.
+    for r in rechazadas or []:
+        if r.get('sed') in {f['sed'] for f in nuevas}:
+            continue
+        suyo = str(r.get('alimentador') or '').strip().upper()
+        donde = [marcados[suyo]] if suyo in marcados else list(alims.elegidos)
+        halladas = entradas_del_indice(indice, donde, nombre_pf(r['sed']), (ya or {}).get('exactas') or frozenset())
+        variaciones = sorted({v for d in halladas for v in d['variaciones']})
+        if variaciones:
+            no_creadas.append({'sed': r['sed'], 'alimentador': r.get('alimentador'), 'rechazada': True,
+                               'motivo': r.get('mensaje') or 'su ubicación se rechazó', 'eliminar': variaciones})
     for fila in previas + list(nuevas):
         sed = fila['sed']
         if sed in superadas:
@@ -1434,7 +1492,7 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
             suyo = str(fila.get('alimentador') or '').strip()
             dup = {'sed': sed, 'alimentador': suyo or None, 'duplicada_de': vigente,
                    'motivo': f'el mismo cliente que {vigente}, posterior en el libro: cuenta {vigente}'}
-            halladas, _criterio = creadas_de_la_fila(fila, list(alims.elegidos), indice)
+            halladas, _criterio = creadas_de_la_fila(fila, list(alims.elegidos), indice, ya)
             variaciones = sorted({v for d in halladas for v in d['variaciones']})
             if variaciones:
                 dup['eliminar'] = variaciones                              # 040:RF-6, 099:RF-5
@@ -1465,12 +1523,16 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
                 continue
             fila = {**fila, 'ubicacion': u}
         nombre = nombre_pf(sed)
-        entrada = next(iter(entradas_del_indice(indice, candidatos, nombre)), None)
+        entrada = next(iter(entradas_del_indice(indice, candidatos, nombre, (ya or {}).get('exactas') or frozenset())),
+                       None)
         # 040:RF-1, RF-2: el mismo punto en el mismo alimentador del libro es la misma carga
         # («Fundo Luciana» y «SU Fundo Luciana…» en NA293); en otro alimentador, no.
         clave = suyo.upper()
+        # 040:RF-16: la ampliación que la web movió al punto de su cliente no es duplicada de él por el punto.
+        de_quien = (fila.get('ampliacion') or {}).get('de')
         primera = next((n for p, n in vistas.get(clave, [])
-                        if punto_fila is not None and distancia_m(p, punto_fila) <= MISMO_PUNTO_M), None)
+                        if punto_fila is not None and distancia_m(p, punto_fila) <= MISMO_PUNTO_M
+                        and n != de_quien), None)
         if primera is not None:
             dup = {'sed': sed, 'alimentador': suyo or None, 'duplicada_de': primera,
                    'motivo': f'duplicada de {primera}: mismo alimentador y mismo punto en el libro'}
@@ -1528,6 +1590,7 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
             if ya is not None:                                                  # 004:RF-77
                 # En ``ya``, el del trabajo: la fila puede ser una copia (la de su ubicación, 004:RF-73).
                 ya.setdefault('en_digsilent', []).append({**reemplazo['existente'], 'sed': sed})
+                ya.setdefault('reemplazadas', set()).update(reemplazo['variaciones'])      # 099:RF-11
         repetida = None if reemplazo is not None else ya_creada(fila, candidatos, existentes, ya)
         if repetida is not None:
             no_creadas.append(repetida[0])
@@ -2700,7 +2763,9 @@ def variaciones_que_sobran(no_creadas: list[dict], resueltas: dict, por_nombre: 
                 out[n] = {'variacion': n, 'sed': sed, 'motivo': motivo}
 
     for x in no_creadas:
-        if x.get('duplicada_de'):
+        if x.get('rechazada'):
+            motivo = f"su fila se rechazó por su ubicación: {x.get('motivo')}"
+        elif x.get('duplicada_de'):
             motivo = f"fila duplicada de {x['duplicada_de']} en el libro"
         elif x.get('reutilizada') and str(x.get('motivo', '')).startswith('ampliación'):
             motivo = 'la ampliación se creó antes como SED nueva'
@@ -2824,7 +2889,8 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
     resueltas, no_creadas, avisos = resolver_nuevas(alims, proyecto, plan.get('nuevas') or [], ya,
                                                     minima_m=plan.get('minima_m'),
                                                     repetidas=plan.get('repetidas_del_libro'),
-                                                    tope_m=plan.get('distancia_max_al_nodo_m'))      # 004:RF-73
+                                                    tope_m=plan.get('distancia_max_al_nodo_m'),      # 004:RF-73
+                                                    rechazadas=plan.get('ubicaciones_rechazadas'))   # 004:RF-121
     informe['reutilizadas'] = [x for x in no_creadas if x.get('reutilizada')]
     # 004:RF-77: antes de conectar, lo que ya está en DIgSILENT, con su nombre, su punto y su potencia.
     informe['ya_en_digsilent'] = (

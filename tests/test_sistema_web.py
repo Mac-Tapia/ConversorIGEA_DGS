@@ -158,7 +158,7 @@ def test_convierte_importa_y_calibra_el_sistema(herramienta, capsys):
     assert rutas.index('/convert/sistema') < rutas.index('/powerfactory/flow') < rutas.index(
         '/powerfactory/caso-base') < rutas.index('/demanda/ajuste/plan') < rutas.index('/demanda/ajuste/t/aplicar')
     salida = capsys.readouterr().out
-    assert 'Proyecto: P_PISCO' in salida and 'Sin medidor (demanda del archivo): PI191' in salida
+    assert 'Proyecto: P_PISCO' in salida and 'Sin medidor de cabecera: PI191' in salida
     assert '1 válido, 0 con fallos.' in salida
 
 
@@ -1057,3 +1057,232 @@ def test_028_rf47_con_la_calibracion_al_dia_no_se_calibra_y_se_sigue(herramienta
     assert rc == 0 and 'Calibración: al día (PI192)' in salida, salida
     assert not [r for m, r in web.llamadas if m == 'POST' and r.endswith('/aplicar')], 'no calibra nada'
     assert web.plan_pedido.get('recalibrar_todo') is False
+
+
+def test_022_rf111_se_calibran_los_que_no_tienen_una_calibracion_valida(herramienta, monkeypatch, tmp_path):
+    """022:RF-111, 039:RF-47 — Pisco, 2026-12-03: la recalibración del 03-12 (en otro espacio) tomó solo los 7 que
+    cambiaban; PA110, sin validar el 01-12, y los nunca calibrados se quedaron así. Lo que ya vale no se repite."""
+    import json
+
+    monkeypatch.setenv('CSG_WEB_DATA', str(tmp_path))
+
+    def ajuste(espacio, n, feeder, **informe):
+        salida = tmp_path / espacio / 'salida'
+        salida.mkdir(parents=True, exist_ok=True)
+        datos = {'project': 'P', 'feeder': feeder, 'modo': 'aplicar', 'objetivo': {'kw': 1.0, 'kvar': 0.0}, **informe}
+        (salida / f'ajuste_cabecera_aplicacion_t{espacio}_{n}.json').write_text(json.dumps(datos), encoding='utf-8')
+
+    valida_por_si = {'cuadrado': False, 'status': 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO', 'tolerancia': 0.01,
+                     'desvio': {'kw': 0.003}, 'validacion_posterior_nativa': {'status': 'VALIDO'}}
+    ajuste('a', 1, 'AL104', **valida_por_si)
+    ajuste('a', 2, 'PA110', cuadrado=False, status='FALLO_VALIDACION_NATIVA', desvio={'kw': 0.007},
+           validacion_posterior_nativa={'status': 'REQUIERE_DISTRIBUCION'})
+    ajuste('b', 1, 'AL105', cuadrado=True, status='OK')
+
+    faltan = herramienta.sin_calibracion_valida('P', ['AL104', 'AL105', 'PA110', 'PI101'])
+
+    assert faltan == {'PA110': 'FALLO_VALIDACION_NATIVA', 'PI101': 'nunca calibrado'}
+
+
+def test_022_rf112_sin_medicion_valida_fuera_de_servicio_y_fuera_de_con_proyecto(herramienta, monkeypatch, tmp_path):
+    """022:RF-112 — usuario, 2026-12-03: «los que no tienen medición no deberían pasar, en este caso solo desactivarlos,
+    y no es necesario calibrar si no tienen fuente». Pisco: AL107 y SI114 sin kW positivo, PA110 y PA218 con el medidor
+    de un cliente. El que quedó fuera de servicio no vuelve a pedirse como pendiente ni pasa a «Con proyecto»; el que se
+    calibró después, sí cuenta como calibrado."""
+    import json
+
+    monkeypatch.setenv('CSG_WEB_DATA', str(tmp_path))
+    salida = tmp_path / 'a' / 'salida'
+    salida.mkdir(parents=True)
+    fuera = {'AL107': {'causa': 'la máxima de cabecera no tiene un kW positivo', 'hecho': 'cabecera abierta'},
+             'PA218': {'causa': 'el medidor X no parece su cabecera', 'hecho': 'cabecera abierta'}}
+    (salida / 'ajuste_cabecera_aplicacion_t1_1.json').write_text(json.dumps(
+        {'project': 'P', 'feeder': 'AL107', 'modo': 'aplicar', 'status': 'FUERA_DE_SERVICIO', 'cuadrado': False,
+         'fuera_de_servicio': fuera}), encoding='utf-8')
+
+    faltan = herramienta.sin_calibracion_valida('P', ['AL107', 'PA218', 'PI101'])
+
+    assert faltan == {'PI101': 'nunca calibrado'}
+    assert herramienta.FUERA_DE_SERVICIO == {'AL107': fuera['AL107']['causa'], 'PA218': fuera['PA218']['causa']}
+    # Un informe «FUERA_DE_SERVICIO» no cuenta como válido ni como fallido, y su causa se dice.
+    herramienta.SIN_VALIDAR.clear()
+    validos, fallidos = herramienta._resumen({'result': {'informes': [
+        {'feeder': 'AL107', 'status': 'FUERA_DE_SERVICIO', 'fuera_de_servicio': fuera}]}})
+    assert (validos, fallidos) == (0, 0) and herramienta.SIN_VALIDAR == []
+
+
+def test_022_rf112_solo_fuera_de_servicio_no_para_el_sistema(herramienta, capsys):
+    """022:RF-112 — Nasca, 2026-12-04: solo quedaban PU202 y PU203 por calibrar, los dos sin medida de cabecera; la
+    calibración los dejó fuera de servicio y el guion salía con 1 («0 válidos, 0 con fallos») antes de las cargas
+    nuevas. Nada falló: el sistema sigue."""
+    herramienta.FUERA_DE_SERVICIO.clear()
+    fuera = {'PI192': {'causa': 'sin máxima de cabecera', 'hecho': 'cabecera abierta'}}
+    web = WebFalsa(informes=[{'feeder': 'PI192', 'status': 'FUERA_DE_SERVICIO', 'cuadrado': False,
+                              'fuera_de_servicio': fuera}])
+    assert _correr(herramienta, web) == 0
+    salida = capsys.readouterr().out
+    assert '0 válidos, 0 con fallos.' in salida and 'PI192 (sin máxima de cabecera)' in salida
+    herramienta.FUERA_DE_SERVICIO.clear()
+
+
+def test_022_rf112_el_guion_abre_la_cabecera_en_el_escenario(monkeypatch):
+    """022:RF-112 — el guion abre el interruptor del cubículo de cabecera; sin interruptor, deja la rama fuera de
+    servicio; sin cubículo, lo dice. Un plan solo de cabeceras no calibra y da un informe por alimentador."""
+    from types import SimpleNamespace
+
+    from apoyo import cargar_herramienta
+
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf112', tools_en_path=True)
+    sw = SimpleNamespace(on_off=1)
+    rama = SimpleNamespace(outserv=0, loc_name='LNE_CAB')
+    con_interruptor = SimpleNamespace(obj_id=SimpleNamespace(GetContents=lambda patron: [sw]))
+    sin_interruptor = SimpleNamespace(obj_id=SimpleNamespace(GetContents=lambda patron: [], obj_id=rama))
+    alims = SimpleNamespace(elm={'AL107': con_interruptor, 'SI114': sin_interruptor})
+    monkeypatch.setattr(guion, 'Alimentadores', lambda app, proyecto, feeders: alims)
+
+    hecho = guion._fuera_de_servicio(None, 'P', {'AL107': 'a', 'SI114': 'b', 'PA218': 'c'})
+
+    assert sw.on_off == 0 and rama.outserv == 1
+    assert hecho['AL107'] == 'cabecera abierta' and hecho['SI114'] == 'LNE_CAB fuera de servicio'
+    assert 'no se pudo abrir' in hecho['PA218']
+    planes = [{'project': 'P', 'feeder': 'AL107', 'solo_fuera_de_servicio': True, 'fuera_de_servicio': {'AL107': 'a'}}]
+    (informe, rc), = guion.ejecutar_proyecto(None, planes, simular=True)
+    assert rc == 0 and informe['status'] == 'FUERA_DE_SERVICIO' and informe['fuera_de_servicio']['AL107']['causa'] == 'a'
+
+
+def test_022_rf113_sin_potencia_propia_se_calibran_con_su_barra_repartida_por_kva():
+    """022:RF-113 — Nasca, 2026-12-04: las hojas PU2 y PU3 solo traen tensión; B-PU2T1, su barra de 22,9 kV, mide
+    730,5 kW y son sus dos únicos alimentadores. Toman la barra, repartida por sus kVA; con uno que sí mide, nada."""
+    from convertersmartgrid.aplicacion.demanda_medida import MaximaCabecera, repartir_barra_sin_medida
+
+    def filas():
+        return [MaximaCabecera(medidor='PU2', alimentador='PU202', error='sin columna de kW'),
+                MaximaCabecera(medidor='PU3', alimentador='PU203', error='sin columna de kW')]
+
+    barra = {'clave': 'SET 53 22.9 kV', 'alta': False, 'alimentadores': ['PU202', 'PU203'], 'medidores': ['B-PU2T1'],
+             'kw': 730.5, 'kvar': 120.0, 'fecha': '2026-07-20 21:15:00'}
+    res = filas()
+    avisos = repartir_barra_sin_medida(res, [barra], {'PU202': 300.0, 'PU203': 100.0}.get)
+    assert [r.error for r in res] == [None, None]
+    assert res[0].kw == pytest.approx(730.5 * 0.75) and res[1].kvar == pytest.approx(30.0)
+    assert res[0].fecha == '2026-07-20 21:15:00' and 'B-PU2T1' in avisos[0] and 'kVA' in avisos[0]
+    sin_kva = filas()
+    repartir_barra_sin_medida(sin_kva, [barra], lambda _a: None)
+    assert sin_kva[0].kw == pytest.approx(730.5 / 2)
+    uno_mide = filas()
+    uno_mide[1].error, uno_mide[1].kw = None, 200.0
+    assert repartir_barra_sin_medida(uno_mide, [barra], lambda _a: 1.0) == [] and uno_mide[0].error
+
+
+def test_022_rf113_con_la_maxima_propia_tambien_toman_la_de_su_barra(monkeypatch):
+    """022:RF-113, 086:RF-126 — usuario, 2026-12-04: cada alimentador con su máxima propia de 2026. PU202 y PU203 no
+    miden potencia: toman la máxima de su barra B-PU2T1 en el periodo, repartida por kVA."""
+    import threading
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion import demanda_medida as dm
+    from convertersmartgrid.presentacion.web import services
+
+    barra = SimpleNamespace(clave='SET 53 22.9 kV', alta=False, medidores=['B-PU2T1'], alimentadores=['PU202', 'PU203'])
+    curva = [(datetime(2026, 3, 2, 20, 0), 700.0, 100.0), (datetime(2026, 7, 20, 21, 15), 730.0, 120.0)]
+    monkeypatch.setattr(services, 'estructura_del_espacio', lambda ws: object())
+    monkeypatch.setattr(services, '_demanda_ruta', lambda ws, clave: Path('medidores.xlsx'))
+    monkeypatch.setattr(services, 'demanda_alias', lambda: {})
+    monkeypatch.setattr(services, '_kv_alimentadores', lambda ws: {})
+    monkeypatch.setattr(services, 'correcciones_vigentes', lambda ws, clave: [])
+    monkeypatch.setattr(services, '_kva_instalado_de', lambda ws, p: {'PU202': 100.0, 'PU203': 100.0}.get)
+    monkeypatch.setattr(dm, 'leer_medidores_de_barra', lambda ruta, alias: [])
+    monkeypatch.setattr(dm, 'barras_de_calibracion', lambda *a, **k: ([barra], []))
+    monkeypatch.setattr(dm, 'maximas', lambda *a, **k: [dm.MaximaCabecera(medidor='B-PU2T1', alimentador=barra.clave,
+                                                                          curva=curva)])
+    res = [dm.MaximaCabecera(medidor='PU2', alimentador='PU202', error='sin columna de kW'),
+           dm.MaximaCabecera(medidor='PU3', alimentador='PU203', error='sin columna de kW')]
+    log: list[str] = []
+    services._potencia_de_su_barra(None, SimpleNamespace(cancel=threading.Event(), log=log.append), res, [], '2026', 'P')
+    assert [r.error for r in res] == [None, None] and res[0].kw == pytest.approx(365.0)
+    assert res[0].fecha.startswith('2026-07-20') and any('B-PU2T1' in x for x in log)
+
+
+def test_028_rf47_recalibrar_todo_no_se_queda_en_los_que_cambian(herramienta, monkeypatch, capsys):
+    """028:RF-47, 022:RF-113 — Pisco, 2026-12-04, con la máxima propia de 2026 y --recalibrar-todo: la actualización de
+    la red dejó la calibración en los 7 alimentadores que cambiaban. Con --recalibrar-todo van todos."""
+    monkeypatch.setattr(herramienta, 'actualizar_red_del_proyecto', lambda web, p: {'tocados': {'PX999': {}}})
+    for todo in (False, True):
+        herramienta.correr(WebFalsa(informes=[VALIDO]), 'Pisco', demanda_dir=Path('libros'), periodo='2026',
+                           reconvertir=False, transformadores=False, tension_pu=None, bancos=True, libros=LIBROS,
+                           proyecto_existente='P_PISCO', recalibrar_todo=todo)
+        salida = capsys.readouterr().out
+        assert ('Se recalibran solo los que cambian: PX999' in salida) is not todo, salida[-600:]
+
+
+def test_022_rf113_el_guion_cierra_otra_vez_la_cabecera_y_vuelve_a_con_proyecto(herramienta, monkeypatch):
+    """022:RF-113 — el que estaba fuera de servicio y ahora se calibra: su cabecera se cierra otra vez, y la calibración
+    lo saca de los fuera de servicio para que pase a «Con proyecto»."""
+    from types import SimpleNamespace
+
+    from apoyo import cargar_herramienta
+
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf113', tools_en_path=True)
+    sw = SimpleNamespace(on_off=0)
+    rama = SimpleNamespace(outserv=1, loc_name='LNE_CAB')
+    alims = SimpleNamespace(elm={'PU202': SimpleNamespace(obj_id=SimpleNamespace(GetContents=lambda patron: [sw])),
+                                 'PU203': SimpleNamespace(obj_id=SimpleNamespace(GetContents=lambda patron: [],
+                                                                                 obj_id=rama))})
+    monkeypatch.setattr(guion, 'Alimentadores', lambda app, proyecto, feeders: alims)
+    hecho = guion._fuera_de_servicio(None, 'P', {'PU202': 'x', 'PU203': 'x'}, abrir=False)
+    assert sw.on_off == 1 and rama.outserv == 0
+    assert hecho == {'PU202': 'cabecera cerrada otra vez', 'PU203': 'LNE_CAB en servicio otra vez'}
+
+    herramienta.FUERA_DE_SERVICIO.clear()
+    herramienta.FUERA_DE_SERVICIO.update({'PU202': 'sin columna de kW', 'AL107': 'sin kW'})
+    herramienta._resumen({'result': {'informes': [{**VALIDO, 'feeder': 'PU202'}]}})
+    assert herramienta.FUERA_DE_SERVICIO == {'AL107': 'sin kW'}
+    herramienta.FUERA_DE_SERVICIO.clear()
+
+
+def test_022_rf113_fuera_de_servicio_anterior_se_quita_al_calibrar(tmp_path):
+    """022:RF-113 — la última calibración aplicada decide: fuera de servicio hasta que una lo calibra."""
+    import json
+    import os
+
+    from convertersmartgrid.adaptadores.entradas_calibracion import fuera_de_servicio_anterior
+
+    salida = tmp_path / 'e' / 'salida'
+    salida.mkdir(parents=True)
+    fuera = {'PU202': {'causa': 'sin columna de kW'}, 'PU203': {'causa': 'sin columna de kW'}}
+    a = salida / 'ajuste_cabecera_aplicacion_t1_1.json'
+    a.write_text(json.dumps({'project': 'P', 'feeder': 'PU202', 'modo': 'aplicar', 'status': 'FUERA_DE_SERVICIO',
+                             'fuera_de_servicio': fuera}), encoding='utf-8')
+    assert set(fuera_de_servicio_anterior('P', [tmp_path / 'e'])) == {'PU202', 'PU203'}
+    b = salida / 'ajuste_cabecera_aplicacion_t2_1.json'
+    b.write_text(json.dumps({'project': 'P', 'feeder': 'PU202', 'modo': 'aplicar', 'objetivo': {'kw': 1.0},
+                             'fuera_de_servicio': {}}), encoding='utf-8')
+    os.utime(b, (a.stat().st_mtime + 10, a.stat().st_mtime + 10))
+    assert fuera_de_servicio_anterior('P', [tmp_path / 'e']) == {'PU203': 'sin columna de kW'}
+
+
+def test_022_rf112_el_elegido_sin_medida_valida_va_al_plan_y_nunca_una_lista_vacia(herramienta):
+    """022:RF-112 — Nasca, 2026-12-03: PU202 y PU203, los únicos por calibrar, no tenían registro en el instante del
+    sistema; ``sistema_web`` los dejaba fuera de la lista, pedía el plan con una lista vacía, el plan la tomaba por
+    «todos» y paraba en los tres medidores de una central. El elegido con error va al plan (que lo deja fuera de
+    servicio); la central, nunca."""
+    class Web(WebFalsa):
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/ajuste/plan':
+                self.medidores = kw['json']['medidores']
+                return {'token': 't', 'avisos': []}
+            return super().post(ruta, **kw)
+
+        def esperar(self, trabajo):
+            r = super().esperar(trabajo)
+            if trabajo['id'] == '/demanda/cabecera/buscar':
+                r['result']['resultados'] = [
+                    {'medidor': 'L-PI192', 'alimentador': 'PI192', 'error': 'sin registro en el instante'},
+                    {'medidor': 'CT_Z', 'alimentador': 'Central PI192', 'kw': 5.0}]
+            return r
+
+    web = Web(informes=[VALIDO])
+    herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-07', reconvertir=False,
+                       transformadores=False, tension_pu=None, bancos=True, libros=LIBROS, solo=['PI192'])
+    assert web.medidores == ['L-PI192']

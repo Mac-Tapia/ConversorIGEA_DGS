@@ -1,6 +1,6 @@
 # Spec 004 — Cargas en un proyecto existente de DIgSILENT
 
-Estado: cumplida (2026-11-22: T30 aceptada por el usuario desde la web; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-111; y con MEJ11-MAXIMA: RF-112 a RF-116) · antes implementada (2026-11-17: código cerrado; queda T30 en DIgSILENT); antes aprobada (2026-11-14: RF-81 a RF-107, importar y diagnosticar un .pfd, T27 a T31; cumplida el 2026-11-12: RF-72 a RF-80, la ubicación de la carga nueva antes de conectarla; 2026-11-08: T20 en DIgSILENT, un alimentador de prueba con dos cargas nuevas y su transformador al 81 %, aceptado por el usuario; 2026-11-06: faltaba T20, RF-68 y RF-69 del transformador de ficha; antes cumplida el 2026-10-14, verificación RF por RF; RF-58 a RF-61 el 2026-10-21); aprobada el 2026-10-08; cambio «Demanda medida» (RF-22 a RF-41) aprobado el 2026-10-08 · Fecha: 2026-10-08 · Origen: revisión del módulo de cargas del 2026-10-08
+Estado: cumplida (2026-12-03: RF-119 a RF-121, la zona por alimentador en una red unida, con su código y sus pruebas, T40. 2026-11-22: T30 aceptada por el usuario desde la web; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-111; y con MEJ11-MAXIMA: RF-112 a RF-116) · antes implementada (2026-11-17: código cerrado; queda T30 en DIgSILENT); antes aprobada (2026-11-14: RF-81 a RF-107, importar y diagnosticar un .pfd, T27 a T31; cumplida el 2026-11-12: RF-72 a RF-80, la ubicación de la carga nueva antes de conectarla; 2026-11-08: T20 en DIgSILENT, un alimentador de prueba con dos cargas nuevas y su transformador al 81 %, aceptado por el usuario; 2026-11-06: faltaba T20, RF-68 y RF-69 del transformador de ficha; antes cumplida el 2026-10-14, verificación RF por RF; RF-58 a RF-61 el 2026-10-21); aprobada el 2026-10-08; cambio «Demanda medida» (RF-22 a RF-41) aprobado el 2026-10-08 · Fecha: 2026-10-08 · Origen: revisión del módulo de cargas del 2026-10-08
 
 ## Contexto y objetivo
 
@@ -471,6 +471,21 @@ el mismo nombre en carpetas distintas).
   diagnosticará (RF-81 a RF-107) en la carpeta de DIgSILENT de la empresa del espacio como trabajo del carril de
   DIgSILENT, con la opción de importarlo en un proyecto nuevo (RF-84), y mostrará el resumen de cada proyecto, los
   avisos agrupados (RF-117) y el informe para descargar; un fichero que no es `.pfd` se rechaza al subirlo.
+
+La zona de RF-73 es la del alimentador, también en una red unida (Nasca, 2026-12-03): una ampliación del libro de
+solicitudes llegó con un punto a unos 127 km de su alimentador y se conectó con una línea de 55 288 m, porque la zona se
+armó con todos los nodos del sistema (radio de 172 km, tope de 345 km). «Con proyecto» dejó de converger en todos los
+alimentadores: la barra de esa carga quedaba en 0,565 p.u. y sus tramos al 239 %.
+
+- RF-119: CUANDO el proyecto sale de una red unida, EL SISTEMA armará la zona de cada alimentador (RF-73) solo con los
+  nodos de ese alimentador, nunca con los de todo el sistema.
+- RF-120: EL SISTEMA escribirá en la geografía de una red unida a qué alimentador pertenece cada nodo; SI una geografía
+  unida de antes no lo trae, ENTONCES lo deducirá del DGS de la misma conversión, desde la cabecera de cada alimentador
+  por sus tramos y acopladores cerrados, sin pasar por la barra de una SET ni por la cabecera de otro; y si tampoco se
+  puede, la ubicación la medirá el guion con las barras de ese alimentador en DIgSILENT (RF-75).
+- RF-121: SI una fila se rechaza por su ubicación (RF-73) y una aplicación anterior ya le creó una variación de carga
+  nueva, ENTONCES EL SISTEMA desactivará y eliminará esa variación como 040:RF-6 y lo dirá en el informe: la carga mal
+  puesta no se queda en «Con proyecto».
 
 ## Requisitos no funcionales
 

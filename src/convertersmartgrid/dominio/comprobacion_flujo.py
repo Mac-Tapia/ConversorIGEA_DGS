@@ -57,6 +57,28 @@ def texto_tras_flujo(tras: Mapping[str, Any]) -> str:
 NO_QUEDO_BIEN = ('NO_CONVERGE', 'VIOLACION_FISICA', 'FALLO_VALIDACION_NATIVA', 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO')
 
 
+def calibracion_valida(informe: Mapping[str, Any]) -> bool:
+    """039:RF-47: el alimentador quedó calibrado por sí mismo.
+
+    Vale si cuadró. También vale si solo cayó por otro alimentador del proyecto
+    (``FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO``, la regla anterior de la 015:RF-49), con su propia validación ``VALIDO`` y
+    su desvío de kW dentro de la tolerancia. Así quedaron 15 de los 17 alimentadores de Pisco el 01-12, por AL108 y PA110.
+    El usuario, el 2026-12-03: «no se debe hacer dos veces el mismo trabajo que ya fue terminado».
+    """
+    if informe.get('error'):
+        return False
+    if informe.get('cuadrado'):
+        return True
+    if informe.get('status') != 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO':
+        return False
+    validacion = informe.get('validacion_posterior_nativa') or {}
+    partes = ([validacion] if 'status' in validacion else [v for v in validacion.values() if isinstance(v, Mapping)])
+    desvio = (informe.get('desvio') or {}).get('kw')
+    tolerancia = informe.get('tolerancia') or 0.01
+    return (bool(partes) and all(p.get('status') == 'VALIDO' for p in partes)
+            and desvio is not None and abs(float(desvio)) <= float(tolerancia))
+
+
 #: Los avisos que dicen por qué no quedó calibrado, antes que los informativos.
 _ETIQUETAS_DE_FALLO = ('VALIDACION_FISICA', 'SOBRECARGA', 'NO cumple')
 #: Avisos que nunca son el motivo de un fallo: dicen lo que se hizo, no lo que falló (081:RF-19, 26-11).

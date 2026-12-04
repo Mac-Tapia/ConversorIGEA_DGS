@@ -141,6 +141,16 @@ Cuadre con las pérdidas
   vez que se carguen nuevos datos históricos») EL eje horizontal de la curva rotulará el día 1 de cada mes en tramos
   de más de dos meses (cada pocos meses en tramos de años, sin pasar de unas diez marcas) y siempre el último día con
   registros, de modo que cada histórico nuevo mueve el final del eje con él.
+- RF-49: (usuario, 2026-12-03, Pisco: «crea un libro Excel de las máximas de demanda de cada alimentador con su P, Q,
+  fecha y fp y la tensión en barra, y otra hoja que relacione su alimentador con los clientes fijos; deben ser los datos
+  de entrada de calibración y recalibración») CUANDO se aplique una calibración o una recalibración, EL SISTEMA escribirá
+  en la salida del espacio el libro `entradas_calibracion_<proyecto>.xlsx`. Su hoja «Máximas de cabecera» llevará una fila
+  por alimentador y tipo de ajuste: medidor, fecha y hora de la máxima, P, Q, S, fp y su carácter, la tensión medida en
+  la barra (kV y p.u.) y los clientes fijos con su P y su Q. También dirá si cuadró, el estado que devolvió la validación
+  y cuál es el ajuste vigente. Su hoja «Clientes fijos» llevará cada suministro fijo con su SED, el alimentador en que se
+  calibró, el que dice su libro y el de la red, y su P, Q, fp y fecha del registro. Reunirá los ajustes aplicados del
+  proyecto en todos los espacios: Pisco se calibró el 01-12 en un espacio y se recalibró el 03-12 en otro. La orden
+  `tools/entradas_calibracion.py` lo rehará para un proyecto ya calibrado.
 
 Convergencia
 

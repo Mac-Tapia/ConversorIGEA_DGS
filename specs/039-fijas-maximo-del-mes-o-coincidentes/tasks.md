@@ -128,3 +128,11 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: `pytest -q tests/test_demanda_medida.py -k rf43` en verde y, por la web, Nasca con L-LL121 corregido
       en la máxima y LL101 recalibrado sin pérdidas imposibles.
       Avance el 2026-12-03: las dos pruebas pasan (el balance con las SED, la barra primero, sin corregir dos veces).
+- [x] T29. Cada alimentador de una calibración conjunta vale por su propia validación; la anterior que cayó solo por
+      otro se tiene por válida. (RF-47)
+      Hecho cuando: `pytest -q tests/test_ajuste_proyecto_guion.py -k rf19` y `tests/test_comprobacion_flujo.py -k rf47`
+      en verde. Hecho el 2026-12-03: rojo por aserción («FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO» en F2 con un fallo de
+      consumo en F1), verde con la regla; con los informes reales de Pisco del 01-12 valen 15 de 17 (fallan AL108 y PA110).
+- [x] T30. Las hojas de cada libro de clientes se reconocen una vez por libro. (RF-48)
+      Hecho cuando: `pytest -q tests/test_hojas_de_clientes_una_vez.py` en verde y en rojo sin el arreglo. Hecho el
+      2026-12-04: rojo (2 failed) y verde con las 183 de la demanda y los clientes.

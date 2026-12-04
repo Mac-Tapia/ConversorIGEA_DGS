@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 490 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 491 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
-| Herramientas y guiones | `tools/` | 139 |
+| Herramientas y guiones | `tools/` | 140 |
 | Interfaz | `frontend/src/` | 128 |
 | Pruebas de la interfaz | `frontend/test/` | 71 |
-| Pruebas | `tests/` | 707 |
+| Pruebas | `tests/` | 715 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 345 |
 
-`web/services.py` tiene 16766 líneas y 547 funciones, pendiente de partir (002).
+`web/services.py` tiene 17036 líneas y 553 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 90 |
+| cumplida | 89 |
 | aprobada | 19 |
-| implementada | 5 |
+| implementada | 6 |
 | retirada | 1 |
 
-115 specs con 4492 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+115 specs con 4526 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 203 |
+| adaptadores | Ada | 204 |
 | aplicacion | Apl | 139 |
 | dominio | Dom | 76 |
 | presentacion | Pre | 54 |
 | puertos | Pue | 5 |
 
-477 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+478 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -407,6 +407,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/trafos_sed.py` | Apl | 020 | Transformador nuevo para una SED fija sobrecargada: la menor potencia de la tabla de fichas del perfil (por tensión primaria) con la máxima en el… |
 | `dominio/economia.py` | Dom | 004 | Datos de la evaluación técnico-económica (`ComTececo`). |
 | `adaptadores/evolucion_clientes.py` | Ada | 105 | Evolución de los clientes fijos de uno o varios alimentadores con los lectores del pronóstico: conciliación de fuentes, indicadores, mes copiado,… |
+| `adaptadores/entradas_calibracion.py` | Ada | 006 | Libro Excel de las entradas de la calibración y la recalibración de un proyecto: máxima de cabecera de cada alimentador (P, Q, S, fp, fecha y hora,… |
 | `dominio/meses_copiados.py` | Dom | 105 | Mes de cada registro de 15 minutos y detección del libro mensual que repite el mes anterior, día a día, por mayoría de las series. |
 | `dominio/evolucion_mensual.py` | Dom | 105 | Indicadores mensuales de una serie (máximas con su instante, medias, energías, FP, factor de carga, registros) y su crecimiento, variación, tendencia… |
 | `dominio/conciliacion_clientes.py` | Dom | 105 | Veredicto de cada cliente frente a sus fuentes, cadenas de renumeración, renumeraciones posibles por CL o SED y fijos por encima de la cabecera. |
@@ -888,6 +889,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `powerfactory_acceptance.py` | — | 034, 010, 015, 054, 078 | Puerta de aceptación: importa un DGS en PowerFactory, o adopta un proyecto existente, y verifica su «Caso base» frente al archivo original. |
 | `casos_pf.py` | — | 011, 014, 015, 016, 025, 037, 073 | Guion de DIgSILENT: los casos «Caso base», «Sin proyecto» y «Con proyecto», cada uno con su escenario y sus variaciones. |
 | `ajuste_cabecera_pf.py` | — | 006, 008, 011, 014, 015, 020, 021, 022, 025, 032, 035, 039, 041, 094, 095, 091 | Guion de DIgSILENT: ajusta un alimentador a su máxima de cabecera, en el escenario de «Sin proyecto». |
+| `entradas_calibracion.py` | — | 006 | Rehace el libro de entradas de la calibración de un proyecto ya calibrado, con los ajustes de todos los espacios o de los que se indiquen. |
 | `cargas_pf.py` | — | 004, 007, 008, 011, 016, 022, 035, 040, 054, 099 | Guion de DIgSILENT: demandas y cargas nuevas en un proyecto existente. |
 | `obras_pf.py` | — | 011, 103, 016, 042, 048, 073, 098 | Guion de DIgSILENT de las obras de mejora: con `--bibliotecas`, alimentadores y tipos de las tres bibliotecas. |
 | `estudios_pf.py` | — | 011, 017, 130, 131, 135, 012, 037 | Guion de DIgSILENT: un estudio en un caso, sin escalado por alimentador y sin aplicar lo que proponen los optimizadores. |

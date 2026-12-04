@@ -200,9 +200,11 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   y 30 alimentadores y sin «Con proyecto».
 - RF-42: (usuario, 2026-12-01, «revisar la equivalencia») CUANDO un cliente mida entre el 90 % y el 105 % de la
   energía de su cabecera (RF-35) y la pase, más allá de la tolerancia de medida (RF-33), en el 5 % o más de los
-  registros del mes, EL SISTEMA no calibrará ese alimentador con esa medida: la cabecera mide también las demás SED y
-  las pérdidas, así que el medidor asociado mide al cliente y no la salida del alimentador. Quedará con la demanda del
-  archivo y se dirá, con las dos cifras, para revisar la tabla de equivalencias. Por el número del medidor no se decide:
+  registros del mes, EL SISTEMA lo calibrará con su medidor de cabecera como alimentador dedicado a ese cliente (RF-35:
+  la fija con su medida a escala 1) y lo dirá, con las dos cifras, para revisar la tabla de equivalencias. Desde el
+  2026-12-04 (usuario: «la calibración es su máxima de cada alimentador y, si existen sus medidores, no debería haber
+  esa respuesta»; Pisco: PA110 y PA218, con todo 2026 medido, quedaban fuera de servicio); antes no se calibraba con esa
+  medida y quedaba fuera de servicio (022:RF-112) o con la demanda del archivo. Por el número del medidor no se decide:
   las cabeceras de LL202 y LL203 son L-LL122 y L-LL123. Ese día, en Chincha, Pisco e Ica, cuatro clientes con el 96,5 %
   al 101 % de la energía de su cabecera la pasaban en 292 a 1 260 registros.
 - RF-43: (usuario, 2026-12-03: «esto debe ser para todos los medidores que presenten estos casos: hacer análisis y
@@ -233,6 +235,17 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   adaptarlos») CUANDO, con «coincidente», una fija tenga hoja pero no el registro del instante, EL SISTEMA la llevará con
   su máxima del mes (su POT y el ERI de ese registro), lo dirá y calibrará su alimentador; solo la fija sin ningún
   registro sigue diciéndose sin calibrar.
+- RF-47: (cambia RF-41 y 015:RF-49; usuario, 2026-12-03: «por uno solo no debió invalidar los demás; solo debió quedar y
+  corregir de forma inmediata el que está fallando; no se debe hacer dos veces el mismo trabajo que ya fue terminado»)
+  EL SISTEMA validará cada alimentador de una calibración conjunta con su propia medida y su propia validación. SI uno
+  falla, por su reparto o por lo que consumen sus cargas, ENTONCES solo ese quedará sin validar, con su causa, y los
+  demás valdrán. Una calibración anterior que cayó solo por otro alimentador (`FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO`,
+  con su validación `VALIDO` y su desvío dentro de la tolerancia) se tendrá por válida y no se repetirá. Pisco, el 01-12,
+  quedó con 0 válidos de 17 por AL108 y PA110; con esta regla valen 15.
+- RF-48: CUANDO la calibración busque las fijas de varios alimentadores, cada uno en su propio instante (máxima propia),
+  EL SISTEMA reconocerá las hojas de cada libro de clientes una sola vez por libro (su ruta, tamaño y fecha) y no una
+  vez por alimentador; SI el libro cambia, ENTONCES lo leerá de nuevo. Pisco, 2026-12-04: con 22 alimentadores el plan
+  del ajuste pasó más de 5 minutos leyendo las mismas hojas sin avanzar.
 
 ## Relación con otras specs
 

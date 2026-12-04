@@ -506,8 +506,8 @@ def test_039_rf41_desde_el_90_por_ciento_de_fijas_es_dedicado_y_vale():
 
 def test_039_rf41_el_fallo_del_reparto_no_invalida_a_los_demas():
     """039:RF-41 — en los sistemas del 2026-12-01, dos o tres alimentadores con las escaladas casi en cero dejaban sin
-    validar a todos (015:RF-49). Ese fallo es del reparto de ese alimentador, no del flujo común; un fallo de consumo sí
-    sigue invalidando el proyecto."""
+    validar a todos (015:RF-49). Ese fallo es del reparto de ese alimentador, no del flujo común. Desde 039:RF-47 ningún
+    fallo invalida a los demás; esta clasificación solo nombra la causa en el aviso del que falla."""
     from apoyo import cargar_herramienta
 
     guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf41', tools_en_path=True)
@@ -518,74 +518,34 @@ def test_039_rf41_el_fallo_del_reparto_no_invalida_a_los_demas():
         return {'validacion_posterior_nativa': {'status': 'REQUIERE_DISTRIBUCION',
                                                 'fallos': [{'tipo': t} for t in tipos]}}
     assert solo(inf('ESCALADAS_CASI_CERO'))
-    assert not solo(inf('ESCALADAS_CASI_CERO', 'CARGA_NO_CONSUME')), 'con un fallo de consumo, sí invalida'
+    assert not solo(inf('ESCALADAS_CASI_CERO', 'CARGA_NO_CONSUME')), 'con un fallo de consumo, la causa es el consumo'
     assert not solo(inf()), 'sin fallos que lo expliquen, no se da por local'
     por_zonas = {'validacion_posterior_nativa': {'Z1': inf('ESCALADAS_CASI_CERO')['validacion_posterior_nativa']}}
     assert solo(por_zonas)
 
 
-def test_039_rf42_el_cliente_que_pasa_su_cabecera_en_muchos_registros_es_equivalencia_dudosa():
-    """039:RF-42 — usuario, 2026-12-01: en Chincha, Pisco e Ica cuatro clientes medían del 96,5 % al 101 % de la energía
-    de su cabecera y la pasaban en 292 a 1 260 registros del mes: la cabecera no mide además las otras SED ni las
-    pérdidas, el medidor asociado es el del cliente. No se calibra con esa medida; con excesos sueltos (2 %), es un
-    alimentador dedicado (RF-35)."""
+def test_039_rf42_el_cliente_que_pasa_su_cabecera_en_muchos_registros_se_calibra_como_dedicado():
+    """039:RF-42 — usuario, 2026-12-04: «la calibración es su máxima de cada alimentador y, si existen sus medidores, no
+    debería haber esa respuesta». Pisco: PA110 y PA218, con su medidor y todo 2026 medido, quedaban fuera de servicio
+    porque su cliente medía el 99,6 % y el 100,2 % de su energía. Se calibran con su medida como dedicados (RF-35), con
+    el aviso de revisar la tabla; con excesos sueltos (2 %), dedicado sin más."""
     diagnostico = _funcion(ac, 'diagnostico_fija_imposible')
     cabecera = _curva(2, lambda i: _diaria(i, 370.0, 30.0))
     cliente = [(t, kw * 1.03, q) for t, kw, q in cabecera]           # lo pasa en todos los registros
     r = diagnostico('900001', cliente, cabecera, vecinas={}, candidatos=[])
-    assert r['causa'] == 'EQUIVALENCIA_DUDOSA' and r['accion'] == 'revisar_equivalencia', r
-    assert r['fraccion_registros'] >= 0.05 and 'equivalencias' in r['texto'], r['texto']
+    assert r['causa'] == 'EQUIVALENCIA_DUDOSA' and r['accion'] == 'mantener_fija', r
+    assert r['fraccion_registros'] >= 0.05 and 'equivalencias' in r['texto'] and 'se calibra' in r['texto'], r['texto']
     sueltos = [(t, kw * 1.01 * (1.06 if i % 96 in (4, 5) else 1.0), q) for i, (t, kw, q) in enumerate(cabecera)]
     assert diagnostico('900001', sueltos, cabecera, vecinas={}, candidatos=[])['causa'] == 'ALIMENTADOR_DEDICADO'
 
 
-def test_039_rf42_la_web_no_calibra_con_la_medida_dudosa():
-    """039:RF-42 — el plan aparta al alimentador de la equivalencia dudosa (queda con la demanda del archivo) y lo dice."""
+def test_039_rf42_la_equivalencia_dudosa_no_deja_fuera_de_servicio():
+    """039:RF-42, 022:RF-112 — con su medidor no queda fuera de servicio ni con la demanda del archivo: el plan ya no
+    aparta al alimentador por la equivalencia dudosa."""
     import inspect
 
     from convertersmartgrid.presentacion.web import services
 
-    fuente = inspect.getsource(services)
-    assert "accion') == 'revisar_equivalencia'" in fuente, 'falta 039:RF-42 en el plan de la calibración'
-    assert "('mantener_fija', 'revisar_equivalencia')" in fuente, 'la evidencia no reconoce la equivalencia dudosa'
-
-
-def test_039_rf42_queda_con_la_demanda_del_archivo_y_no_con_una_calibracion_anterior(tmp_path, monkeypatch):
-    """039:RF-42 — Ica (2026-12-01): SM119 y SM220 no se calibraban con su medidor, pero «conservaban su última
-    calibración», la de un intento sin validar. Quedan con la demanda del archivo: la del DGS convertido, también la de
-    cada transformador de una SED con varios, escrita con escala 1 en los mismos flujos que los calibrados."""
-    import inspect
-    from types import SimpleNamespace
-
-    from apoyo import cargar_herramienta
-    from convertersmartgrid.presentacion.web import services
-
-    lector = getattr(services, '_demanda_del_archivo', None)
-    assert lector is not None, 'falta 039:RF-42: no se sabe cuál es la demanda del archivo'
-    dgs = tmp_path / 'S.dgs'
-    dgs.write_text('$$General;ID(a:40);Descr(a:40)\n1;x\n'
-                   '$$ElmLod;ID(a:40);loc_name(a:40);plini(r);qlini(r)\n'
-                   '1;SE1;0.1;0.02\n2;SE2-2;0.05;0.01\n3;SE9;0.3;0.1\n', encoding='latin-1')
-    monkeypatch.setattr(services, 'sistema_del_proyecto', lambda ws, project, todos=False: {'grupo': 'G'})
-    ws = SimpleNamespace(groups={'G': {'dgs': str(dgs)}})
-    assert lector(ws, 'P', ['SE1', 'SE2']) == {'SE1': [100.0, 20.0], 'SE2-2': [50.0, 10.0]}
-
-    fuente = inspect.getsource(services)
-    assert "a.upper() not in archivo" in fuente, 'el de la equivalencia dudosa no conserva su calibración'
-
-    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf42b', tools_en_path=True)
-    escrito = {}
-
-    class Carga:
-        scale0 = 0.4
-
-    cargas = {'SE1': Carga(), 'SE2-2': Carga()}
-    monkeypatch.setattr(guion, 'Alimentadores', lambda app, proyecto, feeders: object())
-    monkeypatch.setattr(guion, 'cargas_sed', lambda alims, f: (cargas, []))
-    monkeypatch.setattr(guion, 'escribir_carga', lambda obj, p, q: escrito.__setitem__(id(obj), (p, q)))
-    informes = {'A1': {'avisos': []}}
-    hechas = guion._a_demanda_del_archivo(None, 'P', [{'a_demanda_del_archivo': {
-        'SM1': {'SE1': [100.0, 20.0], 'SE2-2': [50.0, 10.0], 'SE7': [1.0, 0.0]}}}], informes)
-    assert hechas == {'SM1': 2}
-    assert escrito[id(cargas['SE1'])] == (0.1, 0.02) and all(c.scale0 == 1.0 for c in cargas.values())
-    assert 'demanda del archivo' in informes['A1']['avisos'][0]
+    fuente = inspect.getsource(services.ajuste_plan)
+    assert 'no parece su cabecera' not in fuente and "== 'revisar_equivalencia'" not in fuente
+    assert not hasattr(services, '_demanda_del_archivo'), 'la demanda del archivo ya no se escribe (022:RF-112)'

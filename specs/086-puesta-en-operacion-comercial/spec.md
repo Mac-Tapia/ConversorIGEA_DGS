@@ -622,6 +622,12 @@ mientras los demás casos pasaban a 1,0278.
   trabajo, por alimentador, y `tools/sistema_web.py` la escribirá en su error; nunca «ERROR: None». Aceptación del
   2026-11-27: los tres intentos del caso VNR-GIS por alimentador dijeron solo «ERROR: None», y la causa (la auditoría
   de completitud) estaba en el manifiesto, que la web no devolvía.
+- RF-143: (precisa RF-126) CUANDO se busque la máxima propia de un alimentador (no coincidente), EL SISTEMA no
+  contará los registros de maniobra o transferencia de carga de su medidor, los que pasan de 3 rangos
+  intercuartílicos sobre lo normal de su propio registro (el criterio de 021:RF-32 y 028:RF-39), y dirá en su aviso
+  cuántos son y la máxima que daban, que queda solo como referencia. Pisco, 2026-12-04: con la máxima de todo 2026,
+  PA110 (mediana 59 kW) daba 3 731 kW a las 04:15, PI116 5 034 kW (p95 808) y AL104 4 714 kW (p99 1 907), llevando la
+  carga de otros alimentadores; esa carga quedaba dos veces en la red y el flujo no convergía desde su segunda iteración.
 ## Fuera de alcance
 
 Multiusuario en servidor, instalación por equipo (U7, después de la 1.0), otros países, cortocircuito y protecciones (049, que no existen y hay que
