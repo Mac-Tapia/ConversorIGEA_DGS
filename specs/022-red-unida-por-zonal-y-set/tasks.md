@@ -249,3 +249,12 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       para con su causa. (RF-117)
       Hecho cuando: `pytest -q tests/test_maxima_tras_el_tope.py` en verde con el rojo de las dos de RF-117 en la base.
       Hecho el 2026-12-04: rojo 2 fallidas en la base; verde 82 de 82 con `tests/test_sistema_web.py`.
+- [x] T39. La máxima en la ventana más reciente de un mes en que su red le basta, y el reconstruido que sigue sin caber
+      con su tope. (RF-118)
+      Hecho cuando: `pytest -q tests/test_maxima_tras_el_tope.py` en verde con su rojo en la base; con la medición real,
+      TM103 en su ventana y PE104 y PN106 sin cambiar.
+      Hecho el 2026-12-04: rojo 3 fallidas en la base; verde 195 con `tests/test_sistema_web.py` y
+      `tests/test_demanda_medida.py`; con la medición real de Chincha, TM103 171,5 kW (30-07, ventana del 18-06 al 16-08),
+      PE104 2 391 kW y PN106 2 002 kW como en T36.
+- [ ] T40. [DIgSILENT] TM103 de Chincha calibrado en su ventana. (RF-118)
+      Hecho cuando: el informe de la calibración de Chincha da TM103 válido con esa máxima.

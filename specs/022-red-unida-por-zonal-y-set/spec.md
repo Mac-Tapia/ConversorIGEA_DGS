@@ -517,6 +517,11 @@ Informe
   calibrar y alguno no cabe en su red, EL SISTEMA devolverá el plan sin token con los que no caben, para su
   reconstrucción (RF-96) o su máxima con la red de hoy (RF-116); si tras eso tampoco queda ninguno, parará diciendo
   cuánto mide cada uno y cuánto da su red.
+- RF-118: (Chincha, 2026-12-04: TM103 tomó en septiembre parte de la carga de TM105, que su red de la fuente no tiene, y
+  en octubre aún medía 509 kW de mediana con 256 kW de red a su placa; ya reconstruido con la red de TM104 seguía sin
+  caber) CUANDO aplica RF-116 y tras el último registro por encima no queda un mes, EL SISTEMA buscará la máxima en la
+  ventana más reciente de al menos un mes sin registros por encima, y dirá sus dos fechas y que la red debe actualizarse
+  con la de hoy; RF-116 se aplicará también al que ya se reconstruyó con la red de su vecino y sigue sin caber.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

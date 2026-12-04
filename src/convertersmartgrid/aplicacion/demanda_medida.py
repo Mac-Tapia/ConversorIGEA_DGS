@@ -995,6 +995,8 @@ class MaximaCabecera:
     #: 022:RF-116: desde cuándo se buscó su máxima propia porque antes medía más de lo que su red de hoy da a su placa
     #: (fecha del último registro por encima de ese tope); ``None`` si se buscó en todo el periodo.
     desde_tope: str | None = None
+    #: 022:RF-118: hasta cuándo, si la ventana en que su red le basta no llega al final del periodo.
+    hasta_tope: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {f.name: copy.deepcopy(getattr(self, f.name)) for f in fields(self)
@@ -1015,24 +1017,35 @@ DIAS_MINIMOS_TRAS_EL_TOPE = 30
 
 
 def serie_tras_el_tope(serie: Mapping[datetime, float], periodo: str | None,
-                       tope_kw: float) -> tuple[dict[datetime, float] | None, datetime | None]:
-    """022:RF-116: la serie desde el último registro del periodo por encima de ``tope_kw``, y esa fecha.
+                       tope_kw: float) -> tuple[dict[datetime, float] | None, datetime | None, datetime | None]:
+    """022:RF-116, RF-118: la serie de la ventana más reciente del periodo, de al menos
+    :data:`DIAS_MINIMOS_TRAS_EL_TOPE` días, sin registros por encima de ``tope_kw``; con el registro por encima que la
+    abre y el que la cierra (``None`` si llega al final del periodo).
 
     Chincha, 2026-12-04: PE104 medía 5 912 kW en febrero con una red en la fuente vigente de 3 561 kW a su placa (5 055
     con la carga cíclica); la SET CHN Chincha Nueva empezó a medir el 27 de julio con parte de su red, y desde agosto
     PE104 lleva unos 2 400 kW. Su máxima propia del año es la de la red que tiene hoy: la de después de su último registro
     por encima de lo que esa red da a su placa (con el límite cíclico quedaba en 4 956 kW, el 21 de julio, con la de
     antes).
-    ``(None, None)`` si ningún registro lo pasa o si tras él no quedan :data:`DIAS_MINIMOS_TRAS_EL_TOPE` días medidos.
+    022:RF-118 (Chincha, 2026-12-04): TM103 tomó en septiembre parte de la carga de TM105 y en octubre aún medía 509 kW de
+    mediana con una red en la fuente de 256 kW a su placa: tras su último registro por encima no quedaba un mes y no se
+    calibraba. Su red de la fuente es la de antes de esa transferencia; la ventana más reciente de un mes en que cabe va
+    del 18 de junio al 16 de agosto (242 kW). Para PE104 y PN106 la ventana más reciente es la que llega al final, como
+    antes.
+    ``(None, None, None)`` si ningún registro lo pasa; ``(None, último, None)`` si no hay ninguna ventana de un mes.
     """
     del_periodo = sorted(f for f in serie if en_periodo(f, periodo))
     encima = [f for f in del_periodo if serie[f] > tope_kw]
     if not encima or not del_periodo:
-        return None, None
-    ultimo = encima[-1]
-    if del_periodo[-1] - ultimo < timedelta(days=DIAS_MINIMOS_TRAS_EL_TOPE):
-        return None, ultimo
-    return {f: kw for f, kw in serie.items() if f > ultimo}, ultimo
+        return None, None, None
+    minimo = timedelta(days=DIAS_MINIMOS_TRAS_EL_TOPE)
+    # La que llega al final primero; si no, entre dos registros por encima, de la más reciente a la más antigua.
+    if del_periodo[-1] - encima[-1] >= minimo:
+        return {f: kw for f, kw in serie.items() if f > encima[-1] and en_periodo(f, periodo)}, encima[-1], None
+    for antes, despues in zip(reversed(encima[:-1]), reversed(encima[1:])):
+        if despues - antes >= minimo:
+            return {f: kw for f, kw in serie.items() if antes < f < despues}, antes, despues
+    return None, encima[-1], None
 
 
 def intervalo_de_registro(fechas: Iterable[datetime]) -> timedelta | None:
@@ -1201,17 +1214,28 @@ def maxima_de_registros(registros: Sequence[Registro], resultado: MaximaCabecera
         serie_propia, con_atipicos = serie, None
     if instante is None and tope_kw:
         # 022:RF-116: la máxima propia de la red de hoy, tras su último registro que esa red no puede dar.
-        tras, ultimo = serie_tras_el_tope(serie_propia, periodo, tope_kw)
-        if tras is not None:
+        tras, ultimo, hasta = serie_tras_el_tope(serie_propia, periodo, tope_kw)
+        if tras is not None and hasta is None:
             serie_propia, con_atipicos = tras, None
             resultado.desde_tope = _iso(ultimo)
             resultado.avisos.append(
                 f'Hasta el {_iso(ultimo)} midió más de lo que su red de hoy da a su placa ({tope_kw:,.0f} kW): su máxima '
                 'propia se busca desde entonces, con la red que tiene.')
+        elif tras is not None:
+            # 022:RF-118: la ventana más reciente de un mes en que su red de la fuente le basta.
+            serie_propia, con_atipicos = tras, None
+            resultado.desde_tope = _iso(ultimo)
+            resultado.hasta_tope = _iso(hasta)
+            resultado.avisos.append(
+                f'Mide más de lo que su red de la fuente da a su placa ({tope_kw:,.0f} kW) desde el {_iso(hasta)} (carga '
+                f'que su red de la fuente no tiene, de una transferencia o de una ampliación); su máxima propia se busca '
+                f'entre el {_iso(ultimo)} y el {_iso(hasta)}, la ventana más reciente de un mes en que esa red le basta. '
+                'Actualice la red con la de hoy para calibrarlo con lo que lleva ahora.')
         elif ultimo is not None:
             resultado.avisos.append(
-                f'Midió más de lo que su red de hoy da a su placa ({tope_kw:,.0f} kW) hasta el {_iso(ultimo)} y después '
-                f'quedan menos de {DIAS_MINIMOS_TRAS_EL_TOPE} días medidos: no hay una máxima propia de esa red.')
+                f'Midió más de lo que su red de hoy da a su placa ({tope_kw:,.0f} kW) hasta el {_iso(ultimo)} y no hay '
+                f'una ventana de {DIAS_MINIMOS_TRAS_EL_TOPE} días medidos en que le baste: no hay una máxima propia de '
+                'esa red.')
     propia = mayor_sostenida(serie_propia, periodo, intervalo, minutos_ventana)
     if con_atipicos is not None and propia is not None and con_atipicos[1] > propia[1]:
         resultado.maxima_con_transferencias = {'fecha': _iso(con_atipicos[0]), 'kw': con_atipicos[1]}

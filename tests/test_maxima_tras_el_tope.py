@@ -45,10 +45,29 @@ def test_022_rf116_sin_un_mes_tras_el_tope_no_cambia():
     regs = _serie(5600.0, 2300.0, datetime(2026, 10, 20), datetime(2026, 10, 31, 23, 45))
     con = maxima_de_registros(regs, MaximaCabecera(medidor='L-X', alimentador='X'), '2026', tope_kw=5055.0)
     assert con.kw == pytest.approx(5600.0 * 1.05) and con.desde_tope is None
-    assert any('menos de 30 días' in a for a in con.avisos)
+    assert any('no hay una ventana de 30 días' in a for a in con.avisos)
     # Nada por encima del tope: la serie entera.
     serie = {r.fecha: r.valores['kw'] for r in regs}
-    assert serie_tras_el_tope(serie, '2026', 9000.0) == (None, None)
+    assert serie_tras_el_tope(serie, '2026', 9000.0) == (None, None, None)
+
+
+def test_022_rf118_la_ventana_mas_reciente_en_que_su_red_le_basta():
+    """022:RF-118 — TM103 (Chincha, 2026-12-04): 100 kW hasta el 16 de agosto, una transferencia que su red de la fuente no
+    tiene desde entonces (1 200 kW) y menos de un mes al final: su máxima es la de la ventana más reciente de un mes en
+    que su red le basta, con las dos fechas en el aviso."""
+    out, f = [], datetime(2026, 1, 1)
+    while f <= datetime(2026, 10, 31, 23, 45):
+        kw = 1200.0 if f >= datetime(2026, 8, 16) else (600.0 if datetime(2026, 6, 1) <= f < datetime(2026, 6, 18) else 100.0)
+        if f.hour == 19:
+            kw *= 1.05
+        out.append(Registro(fecha=f, valores={'kw': kw, 'kvar': kw * 0.3}))
+        f += timedelta(minutes=15)
+    con = maxima_de_registros(out, MaximaCabecera(medidor='L-X', alimentador='X'), '2026', tope_kw=256.0)
+    assert con.kw == pytest.approx(105.0)
+    assert con.desde_tope.startswith('2026-06-17') and con.hasta_tope.startswith('2026-08-16')
+    assert any('ventana más reciente' in a for a in con.avisos)
+    tras, desde, hasta = serie_tras_el_tope({r.fecha: r.valores['kw'] for r in out}, '2026', 256.0)
+    assert min(tras) > desde and max(tras) < hasta
 
 
 @pytest.fixture(scope='module')
@@ -94,6 +113,44 @@ def test_022_rf116_sistema_web_repite_la_busqueda_con_el_tope(herramienta):
     assert len(web.busquedas) == 2, 'una búsqueda más, con el tope'
     assert web.busquedas[0]['topes'] == {} and web.busquedas[1]['topes'] == {'L-PI192': 3561.0}
     assert web.planes == 2
+
+
+def test_022_rf118_el_reconstruido_que_sigue_sin_caber_busca_con_el_tope(herramienta):
+    """022:RF-118 — TM103 ya reconstruido con la red de TM104 seguía sin caber y, como «tenía donante», ni se reconstruía
+    otra vez ni buscaba su máxima con el tope: ahora la busca, una vez."""
+    from test_sistema_web import LIBROS, VALIDO, WebFalsa
+
+    class Web(WebFalsa):
+        def __init__(self):
+            super().__init__(proyecto='P_PISCO', informes=[VALIDO])
+            self.busquedas, self.planes = [], 0
+
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/cabecera/buscar':
+                self.busquedas.append(kw['json'])
+            if ruta == '/demanda/ajuste/plan':
+                self.llamadas.append(('POST', ruta))
+                self.planes += 1
+                if self.planes == 1:
+                    return {'token': 't', 'avisos': [], 'red_insuficiente': [
+                        {'alimentador': 'PI192', 'medidor': 'L-PI192', 'medido_kw': 1601.0, 'capacidad_kw': 256.0,
+                         'donantes': ['PI191']}]}
+                return {'token': 't', 'avisos': []}
+            if ruta == '/powerfactory/caso-base':
+                self.llamadas.append(('POST', ruta))
+                return {'id': ruta, 'title': ruta}
+            return super().post(ruta, **kw)
+
+    web = Web()
+    original = herramienta.actualizar_red_del_proyecto
+    herramienta.actualizar_red_del_proyecto = lambda *_a, **_k: {'tocados': []}
+    try:
+        herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026', reconvertir=False,
+                           transformadores=False, tension_pu=None, bancos=True, libros=LIBROS, maxima='propia',
+                           reconstruidos=frozenset({'PI192'}))
+    finally:
+        herramienta.actualizar_red_del_proyecto = original
+    assert [b['topes'] for b in web.busquedas] == [{}, {'L-PI192': 256.0}]
 
 
 def test_022_rf117_el_plan_sin_ajustes_dice_los_que_no_caben():
