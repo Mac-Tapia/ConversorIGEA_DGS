@@ -407,7 +407,14 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   oráculo entregue, sin esperar a otro que aún no tiene. Nasca, 2026-12-03: DIgSILENT recorría los alimentadores en
   orden alfabético y esperó a LL202 desde las 16:48, mientras el oráculo ya había entregado NA102, NA203 y NA205: más de
   una hora parado. Usuario: «el oráculo, cuando termina, pasa a DIgSILENT; así estaba hecho».
-- Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
+- RF-140: SI un tramo de la troncal o del camino de una carga es de una o dos fases (`nlnph` de su tipo), ENTONCES EL SISTEMA no
+  le cambiará el tipo: la sección y el conductor de la terna del perfil solo pasan los tramos trifásicos a un conductor
+  nuevo, y la terna se añade de su mismo tipo en los demás; la lectura de la escalera dirá las fases de cada tramo (`fases`)
+  y, sin el dato, se supone trifásico. Además, una variante que no se pudo aplicar (su flujo no convergió) dirá en su
+  motivo lo que informó DIgSILENT en lugar de «no cumple con la máxima: » vacío. NJA202 (Electro Oriente, 2026-12-04, 086
+  T32): los 23 tramos monofásicos y los 3 bifásicos del camino de 98 km pasaban a un tipo trifásico y el flujo de «Con
+  proyecto» no convergía (`rc` 1, ninguna tensión) en las 9 variantes, todas con sección; con solo los 309 trifásicos
+  converge (0,568 → 0,939 p.u. de mínima, sin otra obra), y la escalera se quedó con «ninguna obra corrige».- Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.
 - Las aperturas reutilizan el enlace y el corte de tramos de la 016.

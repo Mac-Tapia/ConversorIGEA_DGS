@@ -3708,6 +3708,19 @@ def _resultado(obj, atributo: str) -> float | None:
     return float(v) if isinstance(v, (int, float)) and math.isfinite(float(v)) else None
 
 
+def fases_de_tipo(tipo) -> int:
+    """042:RF-140: las fases (1, 2 o 3) del tipo de un tramo, ``nlnph``; sin el dato, 3.
+
+    NJA202 (2026-12-04): los 23 tramos monofásicos y los 3 bifásicos del camino de 98 km pasaban a un tipo trifásico con
+    la sección y el flujo de «Con proyecto» dejaba de converger (``rc`` 1, ninguna tensión); solo con los trifásicos,
+    converge. La escalera lee las fases para no cambiarles el tipo."""
+    try:
+        n = int(getattr(tipo, 'nlnph', 3) or 3)
+    except (TypeError, ValueError):
+        return 3
+    return n if n in (1, 2, 3) else 3
+
+
 def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
     """042:RF-32: activa en «Con proyecto» las variaciones de ``variaciones`` que estén desactivadas."""
     informe: dict[str, Any] = {'project': plan.get('project'), 'modo': 'reponer_cargas', 'repuestas': [], 'avisos': []}
@@ -4169,6 +4182,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                                'cable': bool(es_cable(ln)),                # 084:RF-16
                                'inom_a': (float(getattr(tipo, 'sline', 0) or 0) * 1000
                                           if tipo is not None else None),
+                               'fases': fases_de_tipo(tipo),                             # 042:RF-140
                                'maniobra': maniobra_del_tramo(ln)})                      # 098:RF-11
         tramos_red += puentes_de_la_red(app)                                  # 042:RF-44
         margen = None                  # 098:RF-21: el de cada vecino, una vez para todos
@@ -4193,6 +4207,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                 if tipo is not None:
                     t['tipo'] = tipo.loc_name
                     t['inom_a'] = float(getattr(tipo, 'sline', 0) or 0) * 1000
+                    t['fases'] = fases_de_tipo(tipo)                       # 042:RF-140
                     t['cable'] = bool(es_cable(ln))                        # 084:RF-16
                     # 042:RF-128: para la ubicación óptima del banco en la troncal, la impedancia del tramo (Ω, con sus
                     # circuitos en paralelo) y la reactiva que lleva en el flujo (kvar).

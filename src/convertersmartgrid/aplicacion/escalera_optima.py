@@ -454,6 +454,17 @@ class Variante:
     caminos: int = 0
 
 
+def trifasico(t: Mapping[str, Any]) -> bool:
+    """042:RF-140: el tramo es de tres fases; sin el dato de la lectura (``fases``), se supone que sí.
+
+    NJA202 (2026-12-04): la sección y el conductor de la terna cambiaban el tipo de los 23 tramos monofásicos y los 3
+    bifásicos del camino de 98 km a uno trifásico y el flujo de «Con proyecto» no convergía en las 9 variantes."""
+    try:
+        return int(t.get('fases') or 3) >= 3
+    except (TypeError, ValueError):
+        return True
+
+
 def _troncal_hasta(troncal: Sequence[Mapping[str, Any]], i: int) -> list[Mapping[str, Any]]:
     return list(troncal[:i + 1])
 
@@ -769,6 +780,8 @@ def obra_terna(alim: str, tramos: Sequence[Mapping[str, Any]], ternas: Mapping[s
         if tipo is None:
             avisar(f"{alim}: sin el conductor {clase} de escalera.conductor_terna en la biblioteca, la terna de "
                    f"{t['nombre']} se añade de su mismo tipo.")
+        elif not trifasico(t):
+            continue                       # 042:RF-140: una o dos fases: la terna se añade de su tipo, sin cambiarlo
         elif not t.get('inom_a'):
             continue                       # sin su conductor leído, lo decide la simulación con el de DIgSILENT (RF-99)
         elif float(t['inom_a']) < _amperios(tipo):
@@ -976,7 +989,9 @@ def _escalon_seccion(alim, kv, troncal, cargas, tipos, avisos, factor: float = 1
             # 063:RF-30: solo los tramos de menor corriente nominal que la del conductor nuevo; los
             # de igual o mayor sección se quedan. Sin el dato del tramo (una lectura anterior), todos.
             nueva_a = float(tipo['datos']['sline']) * 1000
-            cambian = [t for t in tramos if t.get('inom_a') is None or float(t['inom_a']) < nueva_a * (1 - 1e-9)]
+            # 042:RF-140: solo los de tres fases; los monofásicos y bifásicos de cola conservan su tipo.
+            cambian = [t for t in tramos if trifasico(t)
+                       and (t.get('inom_a') is None or float(t['inom_a']) < nueva_a * (1 - 1e-9))]
             if not cambian or any(float(t.get('corriente_a') or 0) > nueva_a for t in cambian):
                 continue
             out.append(Variante(f"sección {tipo['nombre']} en {len(cambian)} tramos hasta {tramos[-1]['nombre']} "
@@ -1014,7 +1029,7 @@ def _ternas_que_faltan(t: Mapping[str, Any], v: Variante, capacidades: Mapping[s
 
 def _seccion_que_basta(t: Mapping[str, Any], aptos: Sequence[Mapping[str, Any]], limite: float) -> Mapping[str, Any] | None:
     """042:RF-94: el menor conductor aéreo normalizado que deja el tramo ``t`` bajo ``limite``; ``None`` si es cable o ninguno basta."""
-    if t.get('cable') or not t.get('inom_a'):
+    if t.get('cable') or not t.get('inom_a') or not trifasico(t):                     # 042:RF-140
         return None
     actual, carga = float(t['inom_a']), float(t['carga_pct'])
     for tipo in aptos:                                           # de menor a mayor capacidad
@@ -1725,7 +1740,10 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
         elif e.get('maxima') and e.get('fraccion') is None:
             motivo = 'cumple con la máxima; ' + str(e.get('sin_sortear') or 'no se sorteó')    # RF-71
         elif not e.get('maxima'):
-            motivo = 'no cumple con la máxima: ' + '; '.join(e.get('motivos') or [])
+            # 042:RF-140: una obra que no se pudo aplicar (el flujo no convergió) no trae motivos de la medida: se dice lo
+            # que informó DIgSILENT, no una frase vacía (NJA202, 2026-12-04).
+            motivo = 'no cumple con la máxima: ' + '; '.join(
+                e.get('motivos') or [str(e.get('no_aplicada') or e.get('error') or '')])
         else:
             motivo = (f"cumple en el {100 * (e.get('fraccion') or 0):.0f} % de los sorteos "
                       f"(pide {100 * p.cumplimiento:.0f} %)")

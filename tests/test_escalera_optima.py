@@ -1336,3 +1336,63 @@ def test_042_rf137_alternativas_por_valor_presente_a_10_anios_como_el_pit():
                                   anio_entrada=2)
     assert tarde['vp_inversion'] == pytest.approx(1000.0 / (1 + r) ** 2) and 'pérdidas medidas' in tarde['vp_falta']
     assert eo.costo_comparable({'costo': {'costo_anual': 7.0}}) == 7.0, 'sin valor presente, el costo anual'
+
+
+def _con_fases(troncal, fases):
+    """Los mismos tramos con las ``fases`` que se dan al final (monofásicos o bifásicos de cola)."""
+    n = len(troncal)
+    return [{**t, 'fases': fases if i >= n - 2 else 3} for i, t in enumerate(troncal)]
+
+
+def test_042_rf140_la_seccion_no_cambia_los_tramos_monofasicos_ni_bifasicos():
+    """042:RF-140 — NJA202 (2026-12-04): los 23 tramos monofásicos y los 3 bifásicos del camino de 98 km pasaban a un tipo
+    trifásico con la sección, y el flujo de «Con proyecto» no convergía en ninguna de las 9 variantes. Con solo los
+    trifásicos converge. La sección cambia los tramos de tres fases; los de una o dos se quedan con su tipo."""
+    kv = 22.9
+    troncal = [{'nombre': f'T{i}', 'largo_m': 500.0, 'corriente_a': 90.0, 'inom_a': 100.0, 'cable': False,
+                'tipo': 'AX035', 'desde': f'B{i}', 'hasta': f'B{i + 1}'} for i in range(6)]
+    for fases in (1, 2):
+        mixta = _con_fases(troncal, fases)
+        cargas = [{'barra': 'B', 'existe': True, 'camino': mixta}]
+        vs, _ = eo.variantes('F', kv, mixta, cargas, _tipos(kv), P, banco_kvar=None)
+        secciones = [o for v in vs for o in v.obras if o['clase'] == 'seccion']
+        assert secciones
+        for o in secciones:
+            assert o['tramos'] == ['T0', 'T1', 'T2', 'T3'], (fases, o['tramos'])
+            assert [n['tramo'] for n in o['nodos']] == o['tramos']
+    # Sin el dato (una lectura anterior), todos se tratan como trifásicos.
+    cargas = [{'barra': 'B', 'existe': True, 'camino': troncal}]
+    vs, _ = eo.variantes('F', kv, troncal, cargas, _tipos(kv), P, banco_kvar=None)
+    assert all(len(o['tramos']) == 6 for v in vs for o in v.obras if o['clase'] == 'seccion')
+
+
+def test_042_rf140_el_conductor_de_la_terna_tampoco_cambia_el_tipo_de_los_monofasicos():
+    """042:RF-140 — con ``escalera.conductor_terna``, el tramo más delgado pasa al conductor del perfil, trifásico; en un
+    tramo de una o dos fases la terna se añade de su mismo tipo y el tipo no cambia."""
+    kv = 22.9
+    troncal = [{'nombre': f'T{i}', 'largo_m': 500.0, 'corriente_a': 90.0, 'inom_a': 100.0, 'cable': False,
+                'tipo': 'AX035', 'desde': f'B{i}', 'hasta': f'B{i + 1}'} for i in range(5)]
+    mixta = _con_fases(troncal, 1)
+    p = _p_terna(conductor_terna={'aereo': 'AX120', 'cable': 'CX120'})
+    obra, _km = eo.obra_terna('F', mixta, p.ternas, eo.tipos_de_terna(_biblioteca_terna(kv), kv, p))
+    assert obra['tramos'] == [t['nombre'] for t in mixta], 'la terna lleva todos los tramos'
+    assert set(obra['cambia_tipo']) == {'T0', 'T1', 'T2'}, obra['cambia_tipo']
+
+
+def test_042_rf140_el_refuerzo_de_sobrecargados_no_pasa_un_monofasico_a_trifasico():
+    """042:RF-140 — un tramo monofásico sobrecargado no se refuerza con un cambio de sección trifásico."""
+    t = {'nombre': 'M1', 'cable': False, 'inom_a': 100.0, 'carga_pct': 120.0, 'fases': 1}
+    aptos = eo.conductores_aptos(_tipos(22.9), 22.9, None, 1.0)
+    assert eo._seccion_que_basta(t, aptos, 100.0) is None
+    assert eo._seccion_que_basta({**t, 'fases': 3}, aptos, 100.0) is not None
+
+
+def test_042_rf140_la_variante_que_no_se_pudo_aplicar_dice_por_que_no_cumple():
+    """042:RF-140 — NJA202 (2026-12-04): «…: no cumple con la máxima: » salía sin motivo cuando la obra no se pudo aplicar
+    (el flujo no convergió); la tabla dice lo que informó DIgSILENT."""
+    texto = 'no aplicada: Obra_seccion_F quedó inactiva en «Con proyecto»: Con la obra, el flujo no converge'
+    r = eo.elegir([{'nombre': 'sección X en 3 tramos', 'maxima': False, 'motivos': [], 'fraccion': None,
+                    'escalones': ('seccion',), 'no_aplicada': texto, 'error': texto}], P)
+    assert r['elegida'] is None
+    motivo = r['tabla'][0]['motivo']
+    assert motivo.startswith('no cumple con la máxima: ') and 'el flujo no converge' in motivo, motivo
