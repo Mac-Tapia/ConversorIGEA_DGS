@@ -1593,3 +1593,37 @@ class DecisionAgenteRespuesta(Respuesta):
     estado: Literal['propuesta', 'confirmada', 'deshecha']
     confirmo: str | None
     aplicada: Literal[False]
+
+
+class TasasManualesPeticion(BaseModel):
+    """031:RF-40: tasas anuales escritas a mano, en fracción (0,035 es 3,5 %/año); ``null`` borra la de ese nombre."""
+    model_config = ConfigDict(extra='forbid')
+    space: str
+    project: str
+    alimentadores: dict[str, float | None] | None = None
+    clientes: dict[str, float | None] | None = None
+    autor: str = ''
+
+
+class TasasGuardadasRespuesta(Respuesta):
+    alimentadores: dict[str, float]
+    clientes: dict[str, float]
+    autor: str
+    fecha: str
+
+
+class TasaAlimentadorRespuesta(Respuesta):
+    """031:RF-42: de dónde sale el corto plazo del alimentador; sin histórico sólido la web propone la tasa manual."""
+    origen: str
+    aviso: str
+    historico_solido: bool
+    motivo: str
+    tasa_manual: float | None
+
+
+class TasasDemandaRespuesta(Respuesta):
+    project: str
+    periodo: int
+    tasa_perfil: float
+    tasas: TasasGuardadasRespuesta
+    alimentadores: dict[str, TasaAlimentadorRespuesta]

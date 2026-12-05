@@ -13,22 +13,22 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Herramientas y guiones | `tools/` | 140 |
 | Interfaz | `frontend/src/` | 128 |
 | Pruebas de la interfaz | `frontend/test/` | 72 |
-| Pruebas | `tests/` | 720 |
+| Pruebas | `tests/` | 721 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 345 |
 
-`web/services.py` tiene 17195 líneas y 562 funciones, pendiente de partir (002).
+`web/services.py` tiene 17436 líneas y 574 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 88 |
+| cumplida | 87 |
 | aprobada | 20 |
-| implementada | 6 |
+| implementada | 7 |
 | retirada | 1 |
 
-115 specs con 4566 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+115 specs con 4578 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -56,7 +56,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `cargas` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` |
 | `obras` | `datos_confiabilidad`, `entradas_estudios`, `estudio`, `estudios`, `informe_documentos`, `informe_estudio`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_ajustes`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` | `datos_confiabilidad`, `estudio`, `estudios`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` |
 | `planeamiento` | `pide`, `pit_diagnostico`, `pit_expediente`, `vad_empresa_modelo`, `vad_informe_definitivo`, `vnr_estudio` | `pide`, `pit_diagnostico`, `pit_expediente` |
-| `gemelo` | `gemelo_aprender`, `gemelo_deriva`, `gemelo_entrenar`, `gemelo_evaluar`, `gemelo_pronostico`, `gemelo_temporal` | `gemelo_aprender` |
+| `gemelo` | `gemelo_aprender`, `gemelo_deriva`, `gemelo_entrenar`, `gemelo_evaluar`, `gemelo_pronostico`, `gemelo_temporal`, `proyeccion_anual` | `gemelo_aprender` |
 | `agentes` | `agente_sombra` | — |
 | `asistente` | `agente_proyecto`, `asistente`, `asistente_indice`, `asistente_interpretar`, `asistente_revision` | — |
 | `aprendizaje` | `aprendizaje:*`, `asistente_entrenar`, `asistente_mejora`, `colab_preparar` | — |
@@ -73,7 +73,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-188 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+190 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -102,6 +102,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 | `runs` | espacio | 2 |
 | `source-scope` | espacio | 2 |
 | `vnr` | espacio | 2 |
+| `demanda` | general | 2 |
 | `perfil` | general | 2 |
 | `salidas` | general | 2 |
 | `workspaces` | general | 2 |

@@ -411,7 +411,7 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   le cambiará el tipo: la sección y el conductor de la terna del perfil solo pasan los tramos trifásicos a un conductor
   nuevo, y la terna se añade de su mismo tipo en los demás; la lectura de la escalera dirá las fases de cada tramo (`fases`)
   y, sin el dato, se supone trifásico. Además, una variante que no se pudo aplicar (su flujo no convergió) dirá en su
-  motivo lo que informó DIgSILENT en lugar de «no cumple con la máxima: » vacío. NJA202 (Electro Oriente, 2026-12-04, 086
+  motivo lo que informó DIgSILENT en lugar de «no cumple con la máxima: » vacío. NJA202 (otra empresa, 2026-12-04, 086
   T32): los 23 tramos monofásicos y los 3 bifásicos del camino de 98 km pasaban a un tipo trifásico y el flujo de «Con
   proyecto» no convergía (`rc` 1, ninguna tensión) en las 9 variantes, todas con sección; con solo los 309 trifásicos
   converge (0,568 → 0,939 p.u. de mínima, sin otra obra), y la escalera se quedó con «ninguna obra corrige».- Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a

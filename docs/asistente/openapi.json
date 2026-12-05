@@ -13459,6 +13459,186 @@
         "title": "SourceScopeIn",
         "type": "object"
       },
+      "TasaAlimentadorRespuesta": {
+        "additionalProperties": false,
+        "description": "031:RF-42: de dónde sale el corto plazo del alimentador; sin histórico sólido la web propone la tasa manual.",
+        "properties": {
+          "aviso": {
+            "title": "Aviso",
+            "type": "string"
+          },
+          "historico_solido": {
+            "title": "Historico Solido",
+            "type": "boolean"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "origen": {
+            "title": "Origen",
+            "type": "string"
+          },
+          "tasa_manual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tasa Manual"
+          }
+        },
+        "required": [
+          "origen",
+          "aviso",
+          "historico_solido",
+          "motivo",
+          "tasa_manual"
+        ],
+        "title": "TasaAlimentadorRespuesta",
+        "type": "object"
+      },
+      "TasasDemandaRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "alimentadores": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TasaAlimentadorRespuesta"
+            },
+            "title": "Alimentadores",
+            "type": "object"
+          },
+          "periodo": {
+            "title": "Periodo",
+            "type": "integer"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "tasa_perfil": {
+            "title": "Tasa Perfil",
+            "type": "number"
+          },
+          "tasas": {
+            "$ref": "#/components/schemas/TasasGuardadasRespuesta"
+          }
+        },
+        "required": [
+          "project",
+          "periodo",
+          "tasa_perfil",
+          "tasas",
+          "alimentadores"
+        ],
+        "title": "TasasDemandaRespuesta",
+        "type": "object"
+      },
+      "TasasGuardadasRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "alimentadores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Alimentadores",
+            "type": "object"
+          },
+          "autor": {
+            "title": "Autor",
+            "type": "string"
+          },
+          "clientes": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Clientes",
+            "type": "object"
+          },
+          "fecha": {
+            "title": "Fecha",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alimentadores",
+          "clientes",
+          "autor",
+          "fecha"
+        ],
+        "title": "TasasGuardadasRespuesta",
+        "type": "object"
+      },
+      "TasasManualesPeticion": {
+        "additionalProperties": false,
+        "description": "031:RF-40: tasas anuales escritas a mano, en fracción (0,035 es 3,5 %/año); ``null`` borra la de ese nombre.",
+        "properties": {
+          "alimentadores": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alimentadores"
+          },
+          "autor": {
+            "default": "",
+            "title": "Autor",
+            "type": "string"
+          },
+          "clientes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientes"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "space": {
+            "title": "Space",
+            "type": "string"
+          }
+        },
+        "required": [
+          "space",
+          "project"
+        ],
+        "title": "TasasManualesPeticion",
+        "type": "object"
+      },
       "TipoObraRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -15309,6 +15489,90 @@
           }
         },
         "summary": "Copia Previa"
+      }
+    },
+    "/api/demanda/tasas": {
+      "get": {
+        "operationId": "demanda_tasas_api_demanda_tasas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "space",
+            "required": true,
+            "schema": {
+              "title": "Space",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasasDemandaRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demanda Tasas"
+      },
+      "put": {
+        "operationId": "demanda_tasas_guardar_api_demanda_tasas_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TasasManualesPeticion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasasDemandaRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demanda Tasas Guardar"
       }
     },
     "/api/entrenamiento/colab": {

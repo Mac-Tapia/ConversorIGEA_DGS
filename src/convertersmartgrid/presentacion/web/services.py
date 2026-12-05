@@ -30,7 +30,7 @@ from copy import copy, deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Callable
 
 from ...aplicacion.asistente.equipo import recibo_directo
@@ -6193,6 +6193,10 @@ def ajuste_ejecutar(ws: Workspace, ctx: JobContext, token: str, *, simular: bool
     if not all(Path(p).is_file() for p in paths):
         raise UserError('El plan del ajuste ya no existe: vuelva a prepararlo.')
     _require_pf()                     # sin DIgSILENT se dice antes de empezar
+    # 031:RF-31: la proyección anual entra antes de calibrar y la calibración la espera; el usuario (2026-12-05): «¿de qué
+    # sirve que ingrese después de la calibración? Los pronósticos deben ingresar antes». Si no se puede hacer, lo dice y
+    # el año 00 se calibra con lo medido.
+    asegurar_proyeccion_anual(ws, ctx, plan['project'], list(plan['feeders']))
     escaneo = _escanear_sin_bloquear(ws, ctx, plan['project'], list(plan['feeders']),
                                      plan.get('anio_casos'))                      # 028:RF-16
     modo = 'simulacion' if simular else 'aplicacion'
@@ -6382,6 +6386,7 @@ def ajuste_transformadores_varios(ws: Workspace, ctx: JobContext, token: str,
     plan = ws.cargas_planes.get(token)
     if plan is None or plan.get('kind') != 'ajuste_cabecera':
         raise UserError('El plan del ajuste ya no existe: vuelva a prepararlo.')
+    asegurar_proyeccion_anual(ws, ctx, plan['project'], list(plan['feeders']))   # 031:RF-31: antes de recalibrar
     copias: dict[str, str] = {}
     for feeder, cambios in cambios_por.items():
         path, sufijo = _plan_y_sufijo(plan, feeder)
@@ -7525,8 +7530,9 @@ def carpeta_de_proyeccion(ws: Workspace, project: str) -> Path:
 
 
 def _corto_plazo_anual(ws: Workspace, project: str, feeder: str, p) -> dict[str, Any]:
-    """042:RF-133: el plan año a año del corto plazo de un alimentador: la demanda proyectada aceptada (o su tasa) y cada
-    carga nueva desde su año de ingreso, por su nombre en DIgSILENT."""
+    """042:RF-133: el plan año a año del corto plazo de un alimentador: la demanda del modelo elegido (031:RF-32, aceptado
+    o no, con su estado en el aviso), la tasa manual del operador si la escribió (031:RF-40) o, sin pronóstico, la tasa;
+    y cada carga nueva desde su año de ingreso, por su nombre en DIgSILENT."""
     from ...adaptadores.proyeccion_anual import alcance_anual
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion.obras_pf import nombre_pf
@@ -7627,11 +7633,8 @@ def _pronostico_primero(ws: Workspace, ctx: JobContext, project: str, feeders: l
     entonces con la tasa de siempre, para no alterar lo ya entregado.
     """
     from ...adaptadores import proyeccion_anual as pa
-    from ...aplicacion.escalera_optima import periodo_de_corto_plazo
-    from ...dominio.perfil_empresa import estructura_empresa
 
-    carpeta = _carpeta_de_proyeccion(ws, project)
-    aceptada = pa.proyeccion_aceptada(carpeta, project)
+    aceptada = pa.proyeccion_aceptada(_carpeta_de_proyeccion(ws, project), project)
     if aceptada is not None:
         tasas = {a: r for a, r in pa.tasas_de_la_proyeccion(aceptada).items() if a in feeders}
         ev = aceptada['evaluacion_leida']
@@ -7641,28 +7644,262 @@ def _pronostico_primero(ws: Workspace, ctx: JobContext, project: str, feeders: l
     if estudio is None:
         avisos.append('Sin año de presentación no se pronostica: el PIDE sigue con la tasa del perfil o de la cabecera.')
         return None
+    hecho = _proyectar_el_proyecto(ws, ctx, project, feeders, perfil, avisos, anio_base=estudio.anio_base,
+                                   anio_fin=max(estudio.largo_plazo), rotulo='PIDE: pronosticando los años del estudio antes de abrir sus casos (031:RF-1)',
+                                   sigue='el PIDE sigue con la tasa del perfil o de la cabecera')
+    if hecho is None:
+        return None
+    avisos.append(f"Proyección anual en {hecho['referencia']['ruta']}, sin aceptar: no cambia los años de este estudio hasta que el operador la acepte.")
+    return None
+
+
+def _proyectar_el_proyecto(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], perfil: dict, avisos: list[str], *,
+                           anio_base: int, anio_fin: int, rotulo: str, sigue: str) -> dict | None:
+    """031:RF-1, RF-31: la proyección anual de un proyecto con los libros, las exógenas y la estructura del espacio, en un
+    proceso aparte; la misma para el PIDE y para lo que sigue a una calibración válida. Sin datos que basten no se para
+    nada: se dice con ``sigue`` y devuelve ``None``."""
+    from ...adaptadores import proyeccion_anual as pa
+    from ...aplicacion.escalera_optima import periodo_de_corto_plazo
+    from ...dominio.perfil_empresa import estructura_empresa
+
     exo = exogenas_del_espacio(ws, ctx)      # 089:RF-127: las mismas que el pronóstico de 15 minutos
     fuentes = _fuentes_de_demanda(ws, feeders, exo['carpeta'])
     if fuentes is None:
-        avisos.append('Sin los libros de cabecera y medidores en este espacio no se pronostica: el PIDE sigue con la tasa del perfil o de la cabecera.')
+        avisos.append(f'Sin los libros de cabecera y medidores en este espacio no se pronostica: {sigue}.')
         return None
     e = estructura_empresa()
     sistema_de = {a: fila.sistema for a in feeders if e is not None and (fila := e.alimentador(a)) is not None and fila.sistema}
     sistemas = {} if e is None else {k: {'nombre': v.nombre, 'sector': v.sector} for k, v in e.sistemas.items()}
-    ctx.log('PIDE: pronosticando los años del estudio antes de abrir sus casos (031:RF-1), sin GPU…')
+    ctx.log(f'{rotulo}, sin GPU…')
     try:
-        hecho = _en_proceso_con_reintento(ctx, avisos, 'la proyección anual', pa.pronosticar_estudio, fuentes, carpeta=carpeta, proyecto=project,
-                                          anio_base=estudio.anio_base, anio_corto=periodo_de_corto_plazo(perfil), anio_fin=max(estudio.largo_plazo),
+        hecho = _en_proceso_con_reintento(ctx, avisos, 'la proyección anual', pa.pronosticar_estudio, fuentes,
+                                          carpeta=_carpeta_de_proyeccion(ws, project), proyecto=project,
+                                          anio_base=anio_base, anio_corto=periodo_de_corto_plazo(perfil), anio_fin=anio_fin,
                                           empresa=perfil.get('empresa'), sistema_de=sistema_de, sistemas=sistemas, formato_01=(perfil.get('planificacion') or {}).get('formato_01'),
                                           exogenas_anuales=exo['anual'], region=exo['region'])
     except (ValueError, OSError) as exc:                  # sin datos que basten no se para el estudio: se dice
-        avisos.append(f'La proyección anual no se pudo hacer: {exc}; el PIDE sigue con la tasa.')
+        avisos.append(f'La proyección anual no se pudo hacer: {exc}; {sigue}.')
         return None
     if not hecho:
-        avisos.append('La proyección anual no terminó; el PIDE sigue con la tasa del perfil o de la cabecera.')
+        avisos.append(f'La proyección anual no terminó; {sigue}.')
         return None
-    avisos.append(f"Proyección anual en {hecho['referencia']['ruta']}, sin aceptar: no cambia los años de este estudio hasta que el operador la acepte.")
-    return None
+    return hecho
+
+
+def _anios_de_la_proyeccion(ws: Workspace, project: str, perfil: dict) -> dict[str, int] | None:
+    """031:RF-31: los años de la proyección que sigue a la calibración, sin estudio de presentación: el año de la medición
+    calibrada como base (el año 00), el corto plazo y el fin del largo plazo del perfil (``planificacion.anios_horizonte``)
+    o, si el perfil no lo da, de la metodología del PIDE. ``None`` si no consta el año de la medición."""
+    from ...aplicacion.escalera_optima import periodo_de_corto_plazo
+
+    anio_base, _aviso = anio_de_los_casos(ws, project)
+    if not anio_base:
+        return None
+    horizonte = [int(a) for a in (perfil.get('planificacion') or {}).get('anios_horizonte') or [] if a is not None and int(a) > 0]
+    if not horizonte:
+        try:
+            metodologia = json.loads((project_root() / 'config' / 'pide_universal_2017.json').read_text(encoding='utf-8'))
+            horizonte = [int(a) for a in (metodologia.get('horizonte') or {}).get('largo_plazo') or [] if int(a) > 0]
+        except (OSError, ValueError, TypeError):
+            horizonte = []
+    corto = periodo_de_corto_plazo(perfil)
+    fin = max(horizonte, default=0)
+    if fin <= corto:
+        return None
+    return {'anio_base': int(anio_base), 'anio_corto': corto, 'anio_fin': fin}
+
+
+def _alimentadores_del_proyecto(ws: Workspace, project: str, feeders: Iterable[str] = ()) -> list[str]:
+    """031:RF-31: los alimentadores de un proyecto: los pedidos más los que ya calibró en cualquier año.
+
+    La proyección se guarda una por proyecto: si la calibración de dos alimentadores la rehiciera solo con esos dos, los
+    demás del sistema perderían la suya. Se proyecta siempre la unión, ordenada para que la huella no cambie.
+    """
+    nombres = {str(f).strip() for f in feeders if str(f).strip()}
+    for clave, por_alimentador in dict(ws.calibraciones or {}).items():
+        if str(clave).split('@', 1)[0].strip() == project and isinstance(por_alimentador, Mapping):
+            nombres.update(str(f).strip() for f in por_alimentador if str(f).strip())
+    return sorted(nombres)
+
+
+def proyeccion_pendiente(ws: Workspace, ctx: JobContext, project: str, feeders: Iterable[str] = ()) -> dict[str, Any] | None:
+    """031:RF-31: si falta la proyección anual del proyecto para la medición vigente, antes de calibrarlo.
+
+    Pisco (2026-12-05) estaba calibrado y validado sin proyección anual, y su escalera siguió con la tasa del perfil. El
+    usuario: «los pronósticos deben ingresar antes de la calibración, para cada año en cada caso». Devuelve
+    ``{'project', 'feeders'}`` si hay que proyectar, o ``None`` si ya está para esta medición o faltan datos; entonces lo
+    dice: el año 00 se calibra con lo medido y los siguientes irán con la tasa. El «Caso base» no se toca (089:RF-28).
+    """
+    from ...adaptadores import proyeccion_anual as pa
+    from ...dominio.perfil_empresa import datos_perfil
+
+    project = str(project or '').strip()
+    if not project:
+        return None
+    feeders = _alimentadores_del_proyecto(ws, project, feeders)
+    anios = _anios_de_la_proyeccion(ws, project, datos_perfil())
+    fuentes = _fuentes_de_demanda(ws, feeders)
+    if anios is None or fuentes is None:
+        ctx.log('Proyección anual: ' + ('no consta el año de la medición' if anios is None else
+                                        'sin los libros de cabecera y medidores del espacio')
+                + '; la calibración del año 00 sigue con lo medido y los años siguientes irán con la tasa (031:RF-31).')
+        return None
+    try:
+        huella = pa.huella_de_la_medicion(fuentes, project, anios, feeders)
+    except (OSError, ValueError) as exc:
+        ctx.log(f'Proyección anual: los libros de demanda no se leen ({exc}); la calibración del año 00 sigue con lo '
+                'medido y los años siguientes irán con la tasa (031:RF-31).')
+        return None
+    if pa.medicion_al_dia(_carpeta_de_proyeccion(ws, project), huella):
+        ctx.log('Proyección anual: ya está hecha con esta misma medición; no se repite (031:RF-31).')
+        return None
+    return {'project': project, 'feeders': feeders}
+
+
+def proyecciones_pendientes(ws: Workspace, ctx: JobContext, project: str | None = None,
+                            feeders: Iterable[str] = ()) -> list[dict[str, Any]]:
+    """031:RF-31: al cargar o indexar la medición, los proyectos del espacio cuya proyección falta para ella.
+
+    Con ``project``, solo ese; sin él, todos los que el espacio ya calibró o tienen su año de medición fijado.
+    """
+    if project and str(project).strip():
+        proyectos = [str(project).strip()]
+    else:
+        proyectos = sorted(({str(c).split('@', 1)[0].strip() for c in dict(ws.calibraciones or {})}
+                            | {str(c).strip() for c in dict(ws.anios_casos or {})}) - {''})
+    pendientes = []
+    for nombre in proyectos:
+        pendiente = proyeccion_pendiente(ws, ctx, nombre, feeders if project else ())
+        if pendiente is not None:
+            pendientes.append(pendiente)
+    return pendientes
+
+
+def proyectar_lo_pendiente(ws: Workspace, ctx: JobContext,
+                           pendientes: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """031:RF-31: el trabajo que sigue a la carga de la medición: proyecta cada proyecto pendiente, uno tras otro."""
+    return [proyeccion_anual_del_proyecto(ws, ctx, str(p['project']), list(p.get('feeders') or [])) for p in pendientes]
+
+
+def proyeccion_anual_del_proyecto(ws: Workspace, ctx: JobContext, project: str, feeders: list[str]) -> dict[str, Any]:
+    """031:RF-31, RF-36: la proyección anual de un proyecto, con el año de su medición y los del perfil.
+
+    La lanzan la carga de la medición, la calibración antes de empezar y «Con proyecto» si no la encuentra. Con la misma
+    medición no se vuelve a hacer; sin libros o sin año de la medición se dice y no se para nada.
+    """
+    project = project.strip()
+    feeders = _alimentadores_del_proyecto(ws, project, feeders)
+    carpeta = _carpeta_de_proyeccion(ws, project)
+    # La que encola la carga de la medición y la que pide una calibración que empieza mientras tanto no se hacen dos
+    # veces: la segunda espera aquí y, con la misma huella, encuentra la de la primera.
+    with _CANDADOS_PROYECCION_LOCK:
+        candado = _CANDADOS_PROYECCION.setdefault(str(carpeta), threading.Lock())
+    with candado:
+        return _proyeccion_anual_sin_candado(ws, ctx, project, feeders, carpeta)
+
+
+#: 031:RF-31: un candado por carpeta de proyección (espacio y proyecto).
+_CANDADOS_PROYECCION: dict[str, threading.Lock] = {}
+_CANDADOS_PROYECCION_LOCK = threading.Lock()
+
+
+def _proyeccion_anual_sin_candado(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
+                                  carpeta: Path) -> dict[str, Any]:
+    from ...adaptadores import proyeccion_anual as pa
+    from ...dominio.perfil_empresa import datos_perfil
+
+    perfil = datos_perfil()
+    avisos: list[str] = []
+    anios = _anios_de_la_proyeccion(ws, project, perfil)
+    if anios is None:
+        avisos.append('Sin el año de la medición no se proyecta: el año 00 se calibra con lo medido y los años '
+                      'siguientes van con la tasa del perfil.')
+    else:
+        fuentes = _fuentes_de_demanda(ws, feeders)
+        try:
+            huella = pa.huella_de_la_medicion(fuentes, project, anios, feeders) if fuentes is not None else None
+        except (OSError, ValueError):
+            huella = None                                  # lo dice _proyectar_el_proyecto al no poder leerlos
+        if huella is not None and pa.medicion_al_dia(carpeta, huella):
+            avisos.append('La proyección anual ya está hecha con esta misma medición: no se repite.')
+        else:
+            hecho = _proyectar_el_proyecto(ws, ctx, project, feeders, perfil, avisos, anio_base=anios['anio_base'],
+                                           anio_fin=anios['anio_fin'], rotulo=f'Proyección anual de {project} antes de calibrar '
+                                           f"(año base {anios['anio_base']}, 031:RF-31)",
+                                           sigue='el corto plazo sigue con la tasa del perfil')
+            if hecho is not None and huella is not None:
+                pa.anotar_medicion(carpeta, huella, hecho['referencia'])
+    corto = pa.proyeccion_del_corto_plazo(carpeta, project, int(anios['anio_corto']) if anios else 1)
+    if corto['aviso']:
+        avisos.append(corto['aviso'])
+    for aviso in avisos:
+        ctx.log(f'Proyección anual: {aviso}')
+    return {'project': project, 'feeders': list(feeders), 'anios': anios, 'origen': corto['origen'], 'avisos': avisos}
+
+
+def _tasa_y_periodo_del_perfil() -> tuple[float, int]:
+    from ...aplicacion import escalera_optima as eo
+    from ...dominio.perfil_empresa import datos_perfil
+
+    perfil = datos_perfil()
+    tasa = float((perfil.get('planificacion') or {}).get('crecimiento_demanda_anual') or eo.TASA_CRECIMIENTO_DE_REFERENCIA)
+    return tasa, int(eo.periodo_de_corto_plazo(perfil))
+
+
+def tasas_del_proyecto(ws: Workspace, project: str) -> dict[str, Any]:
+    """031:RF-40, RF-42: las tasas manuales guardadas del proyecto y, por alimentador, de dónde sale su corto plazo y si
+    su histórico es sólido; con ``historico_solido`` en falso la web propone escribir la tasa a mano, nada más."""
+    from ...adaptadores import proyeccion_anual as pa
+
+    project = str(project or '').strip()
+    if not project:
+        raise UserError('Indique el proyecto.')
+    carpeta = _carpeta_de_proyeccion(ws, project)
+    tasa_perfil, periodo = _tasa_y_periodo_del_perfil()
+    tasas = pa.leer_tasas_manuales(carpeta)
+    alimentadores = {}
+    for feeder in _alimentadores_del_proyecto(ws, project, tasas['alimentadores']):
+        alcance = pa.alcance_anual(carpeta, project, feeder, periodo, tasa_perfil)
+        alimentadores[feeder] = {'origen': alcance['origen'], 'aviso': alcance['aviso'],
+                                 'historico_solido': alcance['historico_solido'], 'motivo': alcance['motivo'],
+                                 'tasa_manual': tasas['alimentadores'].get(feeder)}
+    return {'project': project, 'periodo': periodo, 'tasa_perfil': tasa_perfil, 'tasas': tasas,
+            'alimentadores': alimentadores}
+
+
+def guardar_tasas_del_proyecto(ws: Workspace, project: str, *, alimentadores: Mapping[str, Any] | None = None,
+                               clientes: Mapping[str, Any] | None = None, autor: str = '') -> dict[str, Any]:
+    """031:RF-40, RF-41: guarda las tasas manuales (``None`` borra una) antes de recalibrar; no recalibra nada: la
+    recalibración por año toma las vigentes al lanzarse, y su huella cambia solo en los alimentadores tocados."""
+    from ...adaptadores import proyeccion_anual as pa
+
+    project = str(project or '').strip()
+    if not project:
+        raise UserError('Indique el proyecto.')
+    try:
+        pa.guardar_tasas_manuales(_carpeta_de_proyeccion(ws, project), alimentadores=alimentadores, clientes=clientes,
+                                  autor=autor, fecha=datetime.now().isoformat(timespec='seconds'))
+    except pa.ProyeccionError as exc:
+        raise UserError(str(exc)) from exc
+    return tasas_del_proyecto(ws, project)
+
+
+def asegurar_proyeccion_anual(ws: Workspace, ctx: JobContext, project: str, feeders: list[str]) -> dict[str, Any] | None:
+    """031:RF-31, RF-36: la calibración y «Con proyecto» no empiezan sin intentarla: si no hay proyección para la medición
+    vigente, la hacen primero y esperan a que termine; si no se puede, lo dicen y siguen.
+
+    Un espacio sin carpeta de planes ni calibraciones (el de una prueba de la escalera, o uno a medio crear) no tiene
+    dónde proyectar: se dice y la calibración sigue con lo medido; la proyección nunca la para."""
+    # Se mira el espacio antes, en vez de atrapar AttributeError: un fallo real dentro de la proyección no debe pasar
+    # por «espacio sin datos» (la puerta de la 031 del 05-12 cayó en diez pruebas con dobles sin estas tablas).
+    if any(getattr(ws, campo, None) is None for campo in ('calibraciones', 'anios_casos')):
+        ctx.log('Proyección anual: el espacio no permite proyectar (sin calibraciones ni años de medición); el año 00 '
+                'se calibra con lo medido y los años siguientes irán con la tasa.')
+        return None
+    pendiente = proyeccion_pendiente(ws, ctx, project, feeders)
+    if pendiente is None:
+        return None
+    return proyeccion_anual_del_proyecto(ws, ctx, pendiente['project'], pendiente['feeders'])
 
 
 def _en_proceso_con_reintento(ctx: JobContext, avisos: list[str], que: str, fn, *args, **kwargs):
@@ -12090,6 +12327,8 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
         return solo_confirmacion_conjunta(ws, ctx, project, feeders, anio_casos=anio_casos, tipo_cambio=tipo_cambio,
                                           capex=capex)
     t0_corrida, fecha_corrida = time.monotonic(), time.strftime('%Y-%m-%dT%H:%M:%S')
+    # 031:RF-36: los años del corto plazo leen la proyección de la medición vigente; si falta, se hace antes de medir.
+    asegurar_proyeccion_anual(ws, ctx, project, list(feeders))
     marcados = {clave_codigo(f) for f in feeders}
     pedidas = {clave_codigo(n) for n in (cargas or [])}
     evaluadas = [c for c in _cargas_nuevas_aplicadas(ws, project)
@@ -16176,6 +16415,8 @@ def recalibrar_sistema(ws: Workspace, ctx: JobContext, project: str, periodo: st
         cmd += ['--a-su-maxima', *dict.fromkeys(str(c).strip() for c in a_su_maxima if str(c).strip())]
     resumen = ws.out_dir / f'recalibrar_resumen_{ctx.job.id}.json'
     cmd += ['--resumen-json', str(resumen)]                                     # 081:RF-21
+    # 031:RF-31: la proyección anual antes de recalibrar; el guion espera a que esté (o a saber que no se puede).
+    asegurar_proyeccion_anual(ws, ctx, project, list(solo or base.get('alimentadores') or []))
     rc = ctx.run_process(cmd, cwd=str(project_root()), env=_entorno_del_trabajo(ctx))
     if rc not in (0, 1):
         raise UserError(f'La recalibración de {zonal} no llegó al final (código {rc}): vea el Registro.')

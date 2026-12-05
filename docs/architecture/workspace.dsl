@@ -131,7 +131,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 tags "API"
             }
 
-            api = container "API web" "REST y WebSocket: 188 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
+            api = container "API web" "REST y WebSocket: 190 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/presentacion/web/app.py"
                 tags "API"
                 cmpWeb = component "Web" "Rutas, servicios, colas, seguridad, custodia, doctor, soporte y las API del PIT, VAD, VNR, normativa, nube y correo (44 ficheros)." "Python" {
@@ -808,10 +808,10 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         jobs -> pit "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
         jobs -> vad "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
         jobs -> vnrGuia "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
-        jobs -> twin "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
-        jobs -> mdlPinn "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
-        jobs -> forecast "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
-        jobs -> mdlGru "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
+        jobs -> twin "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
+        jobs -> mdlPinn "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
+        jobs -> forecast "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
+        jobs -> mdlGru "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
         jobs -> agtMasac "Ejecuta en el carril agentes" "tipos: agente_sombra"
         jobs -> agtMappoGat "Ejecuta en el carril agentes" "tipos: agente_sombra"
         jobs -> assistant "Ejecuta en el carril asistente" "tipos: agente_proyecto, asistente, asistente_indice, asistente_interpretar, asistente_revision"

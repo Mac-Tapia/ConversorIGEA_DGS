@@ -151,7 +151,9 @@ def test_089_rf127_el_corto_y_el_largo_plazo_usan_las_mismas_exogenas(tmp_path, 
     # Las dos vías, la misma función y el mismo registro.
     import inspect
     assert 'exogenas_del_espacio(ws, ctx)' in inspect.getsource(entrenar_colab._dataset_pronostico)
-    pide = inspect.getsource(services._pronostico_primero)
+    # 031:RF-31: el PIDE y la calibración proyectan con la misma función.
+    pide = inspect.getsource(services._proyectar_el_proyecto)
+    assert '_proyectar_el_proyecto(' in inspect.getsource(services._pronostico_primero)
     assert 'exogenas_del_espacio(ws, ctx)' in pide and "exogenas_anuales=exo['anual'], region=exo['region']" in pide
     # La firma de la proyección anual cambia con el calendario o la temperatura, como la de 15 minutos.
     from convertersmartgrid.adaptadores import proyeccion_anual as pa

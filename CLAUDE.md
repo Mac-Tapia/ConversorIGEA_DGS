@@ -57,7 +57,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 028 Escaneo del alimentador antes de recalibrar | aprobada | falta T24 (los equipos del operador puestos en operación) y T25 (DIgSILENT: Ica retomada sin perder nada) |
   | 029 Crecimiento de la demanda por alimentador desde la medición de cabecera | cumplida |  |
   | 030 Los años del PIDE en casos y escenarios de DIgSILENT | aprobada | falta T4 (todos los casos por año del corto plazo) |
-  | 031 Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | cumplida | T5 y T11 cerradas (23-11, corrida en la GPU); todas sus tareas cerradas |
+  | 031 Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | implementada | falta T13 (DIgSILENT: Pisco con la proyección hecha antes de recalibrar); T12 y T14 cerradas (05-12, RF-31 a RF-42: la proyección entra antes de calibrar con el modelo elegido, la tasa manual como opción y la Tabla N.° 1 del art. 7 de la RM 428-2017) |
   | 032 «Caso base» con los datos originales; fichas y potencias en «Sin proyecto» | cumplida |  |
   | 033 Trazabilidad y estado de las specs | cumplida |  |
   | 034 Motor base de conversión y contrato universal de fuentes | cumplida |  |

@@ -1078,14 +1078,24 @@ def _mw_coincidente(series: Sequence[_Serie], anio: int, medidos: Mapping[str, s
     return None if maximo is None else maximo / 1000
 
 
+#: 031:RF-38: RM N.° 428 del MEM (metodología del PIDE), art. 7.2: el histórico son los últimos 10 años, que terminan en el año base (año 00).
+ANIOS_DE_HISTORICO = 10
+
+
+def ventana_historica(anio_base: int) -> range:
+    """031:RF-38 (art. 7.2): los años calendario del histórico del PIDE, del año base menos nueve al año base."""
+    return range(int(anio_base) - ANIOS_DE_HISTORICO + 1, int(anio_base) + 1)
+
+
 def formato_01_de_cabecera(objetivos: Iterable[Objetivo], *, sistema_de: Mapping[str, str], sistemas: Mapping[str, Mapping[str, str]] | None = None,
-                           empresa: str = '') -> list[SistemaFormato]:
+                           empresa: str = '', anio_base: int | None = None) -> list[SistemaFormato]:
     """La tabla del Formato 01 de cada sistema con la medición de cabecera, sin decir nunca más de lo medido (031:RF-15).
 
     La comparación entre años va por pares (alimentador, mes) comunes: en un sistema real, 3 de sus 18 alimentadores traían dos
     años y los demás solo el último, y sumar lo de cada año daba +334 %. Por eso tampoco es «año completo» el que tiene sus 12 meses
-    con solo una parte de los alimentadores del sistema.
+    con solo una parte de los alimentadores del sistema. Con ``anio_base``, solo los años de :func:`ventana_historica` (RF-38).
     """
+    ventana = set(ventana_historica(anio_base)) if anio_base is not None else None
     por_sistema: dict[str, list[_Serie]] = {}
     for o in objetivos:
         if o.clase == 'cabecera' and o.magnitud == 'kW' and sistema_de.get(o.ident):
@@ -1100,8 +1110,11 @@ def formato_01_de_cabecera(objetivos: Iterable[Objetivo], *, sistema_de: Mapping
         pares: dict[int, dict[tuple[str, int], float]] = {}
         for nombre, valores in energia.items():
             for m, v in valores.items():
-                pares.setdefault(_anio(m), {})[(nombre, _calendario(m))] = v
+                if ventana is None or _anio(m) in ventana:
+                    pares.setdefault(_anio(m), {})[(nombre, _calendario(m))] = v
         anios_lista = sorted(pares)
+        if not anios_lista:
+            continue
         todos = set.intersection(*(set(pares[a]) for a in anios_lista))
         del_sistema = max(1, sum(1 for c in sistema_de.values() if c == codigo))
         filas = []
@@ -1168,6 +1181,80 @@ def escribir_formato_01(ruta: Path | str, sistemas: Sequence[SistemaFormato]) ->
         libro.save(tmp)
         tmp.replace(ruta)
     return ruta
+
+
+#: 031:RF-39: RM N.° 428 del MEM (metodología del PIDE), art. 7.8 y Tabla N.° 1: los años del resumen de la proyección.
+ANIOS_TABLA_N1 = (0, 4, 8, 12, 16, 20)
+
+
+def proyeccion_por_sistema(datos: Mapping[str, Any], sistemas: Sequence[SistemaFormato], *, sistema_de: Mapping[str, str],
+                           anio_00: int, anio_medido: int, anio_fin: int = 20) -> list[dict[str, Any]]:
+    """031:RF-39 (art. 7.4, 7.7 y 7.8): energía (MW.h), demanda máxima (MW) y factor de carga de cada sistema, del año 00
+    a ``anio_fin``, a nivel de lo que entra en media tensión.
+
+    La máxima medida del sistema en ``anio_medido`` (coincidente, del Formato 01 de cabecera, solo si es año completo) se
+    lleva a cada año con la suma de la demanda proyectada de sus cargas frente a la medida (``p_base_kw``). El factor de
+    carga y el de coincidencia (art. 7.7) son los medidos en ese año y se mantienen: se dicen, no se inventan otros. Un
+    sistema sin año completo medido no tiene fila: se dice por qué.
+    """
+    salida = []
+    for sistema in sistemas:
+        alimentadores = {a for a, s in sistema_de.items() if s == sistema.codigo}
+        medido = next((a for a in sistema.anios if a.anio == int(anio_medido)), None)
+        base_kw, por_anio = 0.0, {}
+        for fila in (*datos.get('filas_corto_plazo', ()), *datos.get('filas', ())):
+            if fila.get('alimentador') not in alimentadores:
+                continue
+            if fila.get('anio') == 1:
+                base_kw += float(fila.get('p_base_kw') or 0.0)
+            por_anio[int(fila['anio_calendario'])] = por_anio.get(int(fila['anio_calendario']), 0.0) + float(fila['p_kw'])
+        fila_sistema = {'codigo': sistema.codigo, 'nombre': sistema.nombre, 'sector': sistema.sector, 'anio_00': int(anio_00),
+                        'anio_medido': int(anio_medido), 'anios': {}, 'avisos': []}
+        if medido is None or not medido.completo or not medido.mw or not medido.mwh_medidos:
+            fila_sistema['avisos'].append(f'{sistema.codigo}: sin año {anio_medido} completo medido en cabecera; la Tabla N.° 1 '
+                                          'no se encadena con lo medido')
+            salida.append(fila_sistema)
+            continue
+        if base_kw <= 0:
+            fila_sistema['avisos'].append(f'{sistema.codigo}: la proyección no trae sus cargas con la P medida de la que parten')
+            salida.append(fila_sistema)
+            continue
+        factor_carga = medido.mwh_medidos / (8760.0 * medido.mw)
+        fila_sistema.update(factor_carga=round(factor_carga, 4), factor_coincidencia=round(medido.mw / (base_kw / 1000), 4))
+        for k in range(0, int(anio_fin) + 1):
+            anio = int(anio_00) + k
+            if anio == int(anio_medido):
+                mw, origen = medido.mw, 'medido'
+            elif anio in por_anio:
+                mw, origen = medido.mw * por_anio[anio] / base_kw, 'proyectado'
+            else:
+                continue
+            fila_sistema['anios'][k] = {'anio_calendario': anio, 'mw': round(mw, 4), 'mwh': round(mw * 8760.0 * factor_carga, 1),
+                                        'factor_carga': round(factor_carga, 4), 'origen': origen}
+        faltan = [k for k in range(0, int(anio_fin) + 1) if k not in fila_sistema['anios']]
+        if faltan:
+            fila_sistema['avisos'].append(f"{sistema.codigo}: sin demanda en los años {', '.join(f'{k:02d}' for k in faltan)}")
+        salida.append(fila_sistema)
+    return salida
+
+
+def tabla_n1(por_sistema: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """031:RF-39 (art. 7.8): la Tabla N.° 1, resumen de la energía (MW.h) y la demanda máxima (MW) de cada sistema en los
+    años 00, 04, 08, 12, 16 y 20, con su fila «Total». Un año que falta queda vacío, no en cero."""
+    columnas = (['Código', 'Nombre', 'Sector'] + [f'Energía (MW.h) Año {k:02d}' for k in ANIOS_TABLA_N1]
+                + [f'Demanda Máxima (MW) Año {k:02d}' for k in ANIOS_TABLA_N1])
+    filas, totales = [], {('mwh', k): [] for k in ANIOS_TABLA_N1} | {('mw', k): [] for k in ANIOS_TABLA_N1}
+    for s in por_sistema:
+        anios = s.get('anios') or {}
+        valores = {(c, k): (anios.get(k) or {}).get(c) for c in ('mwh', 'mw') for k in ANIOS_TABLA_N1}
+        for clave, v in valores.items():
+            totales[clave].append(v)
+        filas.append([s['codigo'], s.get('nombre') or s['codigo'], s.get('sector') or '']
+                     + [valores[('mwh', k)] for k in ANIOS_TABLA_N1] + [valores[('mw', k)] for k in ANIOS_TABLA_N1])
+    total = ['Total', '', ''] + [None if not v or None in v else round(sum(v), 4)
+                                 for v in [totales[('mwh', k)] for k in ANIOS_TABLA_N1] + [totales[('mw', k)] for k in ANIOS_TABLA_N1]]
+    return {'columnas': columnas, 'filas': filas + [total],
+            'nota': 'La información corresponde a lo ingresado a media tensión (RM N.° 428 del MEM (metodología del PIDE), Tabla N.° 1).'}
 
 
 def leer_meses_formato_01(ruta: Path | str) -> dict[str, dict[int, dict[str, Any]]]:
@@ -1544,7 +1631,9 @@ def proyectar(dataset: Dataset, competencia: Mapping[str, Any], *, proyecto: str
                     'q_q05_kvar': None if q05 is None else round(q05, 3), 'q_q95_kvar': None if q95 is None else round(q95, 3),
                     'modelo_p': d['grupo_p']['ganador'], 'modelo_q': d['grupo_q']['ganador'], 'validado': delante <= d['validados'],
                     'origen_anio': 'modelo' if delante <= max(1, d['validados']) else 'tasa_de_largo_plazo',
-                    'banda_extrapolada': bool((bp and bp[2]) or (bq and bq[2])), 'instante_base': d['p'][1], 'base': d['p'][2]}
+                    'banda_extrapolada': bool((bp and bp[2]) or (bq and bq[2])), 'instante_base': d['p'][1], 'base': d['p'][2],
+                    # 031:RF-39: la P medida de la que parte, para encadenar la Tabla N.° 1 con el año medido del sistema.
+                    'p_base_kw': round(max(0.0, d['p'][0] * parte), 3)}
             if reparto:
                 fila.update(reparto=reparto, parte=round(parte, 6))
             if d['nota']:
@@ -1635,12 +1724,12 @@ def tasas_de_la_proyeccion(datos: Mapping[str, Any]) -> dict[str, float]:
     return salida
 
 
-def factores_anuales_de_la_proyeccion(datos: Mapping[str, Any], alimentador: str, periodo: int) -> dict[int, float] | None:
-    """042:RF-133: la demanda proyectada de un alimentador en cada año 1 a ``periodo`` frente a la de su primer año emitido
-    (el año del análisis), en su P; ``None`` si la proyección no lo trae o le falta algún año del periodo."""
+def _factores_de_filas(datos: Mapping[str, Any], periodo: int, cuenta: Callable[[Mapping[str, Any]], bool]) -> dict[int, float] | None:
+    """La P sumada de las filas que ``cuenta`` acepta, en cada año 1 a ``periodo`` frente a la de su primer año emitido;
+    ``None`` si no hay filas o le falta algún año del periodo."""
     valores: dict[int, float] = {}
     for fila in (*datos.get('filas_corto_plazo', ()), *datos['filas']):
-        if fila['alimentador'] == alimentador:
+        if cuenta(fila):
             valores[fila['anio']] = valores.get(fila['anio'], 0.0) + float(fila['p_kw'])
     if not valores:
         return None
@@ -1650,19 +1739,331 @@ def factores_anuales_de_la_proyeccion(datos: Mapping[str, Any], alimentador: str
     return {k: valores[base + k] / valores[base] for k in range(1, int(periodo) + 1)}
 
 
+def factores_anuales_de_la_proyeccion(datos: Mapping[str, Any], alimentador: str, periodo: int) -> dict[int, float] | None:
+    """042:RF-133: la demanda proyectada de un alimentador en cada año 1 a ``periodo`` frente a la de su primer año emitido
+    (el año del análisis), en su P; ``None`` si la proyección no lo trae o le falta algún año del periodo."""
+    return _factores_de_filas(datos, periodo, lambda fila: fila['alimentador'] == alimentador)
+
+
+def proyeccion_emitida(carpeta: Path | str | None, proyecto: str) -> dict | None:
+    """031:RF-33: la última proyección emitida del proyecto, aceptada o no, con su evaluación leída por su huella.
+
+    La aceptada (``vigente.json``) es la única que vale para el PIDE y el largo plazo (RF-7); esta otra la lee el corto
+    plazo para saber cuántos años tiene validados contra lo ocurrido. Una huella rota, otro proyecto o un modelo distinto
+    del evaluado dan ``None``: nunca a medias.
+    """
+    if carpeta is None or not (Path(carpeta) / 'proyeccion.json').is_file():
+        return None
+    try:
+        datos = json.loads((Path(carpeta) / 'proyeccion.json').read_text(encoding='utf-8'))
+        evaluacion = leer_json_con_huella(datos['evaluacion'], 'evaluación anual')
+        if (datos['proyecto'] != proyecto or evaluacion.get('uso') != 'planeamiento_anual'
+                or evaluacion.get('modelo') != datos['modelo'] or evaluacion.get('dataset_sha256') != datos['dataset_sha256']
+                or not isinstance(datos.get('filas'), list)):
+            return None
+        return {**datos, 'evaluacion_leida': evaluacion}
+    except (PideError, KeyError, OSError, TypeError, ValueError):
+        return None
+
+
+#: 031:RF-40: límites de una tasa anual escrita a mano por el operador, en fracción (-20 % a +50 %): fuera de ellos es un
+#: error de tecleo (3,5 en lugar de 0,035), no una decisión de planeamiento.
+TASA_MANUAL_MINIMA, TASA_MANUAL_MAXIMA = -0.20, 0.50
+ARCHIVO_TASAS_MANUALES = 'tasas_manuales.json'
+
+
+def validar_tasa_manual(valor: Any, quien: str) -> float:
+    """031:RF-40: una tasa manual finita entre -20 % y +50 % al año; si no, dice cuál y por qué."""
+    try:
+        tasa = float(valor)
+    except (TypeError, ValueError):
+        raise ProyeccionError(f'{quien}: la tasa debe ser un número en fracción anual (0,035 es 3,5 %/año), no {valor!r}') from None
+    if not math.isfinite(tasa) or not TASA_MANUAL_MINIMA <= tasa <= TASA_MANUAL_MAXIMA:
+        raise ProyeccionError(f'{quien}: la tasa {valor!r} está fuera de {100 * TASA_MANUAL_MINIMA:.0f} % a '
+                              f'+{100 * TASA_MANUAL_MAXIMA:.0f} % anual; se escribe en fracción (0,035 es 3,5 %/año)')
+    return tasa
+
+
+def leer_tasas_manuales(carpeta: Path | str | None) -> dict[str, Any]:
+    """031:RF-40: las tasas que el operador escribió a mano en la web, por alimentador y por cliente fijo."""
+    vacio = {'alimentadores': {}, 'clientes': {}, 'autor': '', 'fecha': ''}
+    if carpeta is None:
+        return vacio
+    try:
+        datos = json.loads((Path(carpeta) / ARCHIVO_TASAS_MANUALES).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return vacio
+    if not isinstance(datos, dict):
+        return vacio
+    salida = dict(vacio)
+    for grupo in ('alimentadores', 'clientes'):
+        valores = datos.get(grupo) if isinstance(datos.get(grupo), dict) else {}
+        # Un fichero tocado a mano con una tasa fuera de rango no entra: la web la rechazaría igual.
+        salida[grupo] = {str(k): float(v) for k, v in valores.items()
+                         if isinstance(v, (int, float)) and math.isfinite(v) and TASA_MANUAL_MINIMA <= v <= TASA_MANUAL_MAXIMA}
+    salida['autor'], salida['fecha'] = str(datos.get('autor') or ''), str(datos.get('fecha') or '')
+    return salida
+
+
+def guardar_tasas_manuales(carpeta: Path | str, *, alimentadores: Mapping[str, Any] | None = None,
+                           clientes: Mapping[str, Any] | None = None, autor: str = '', fecha: str = '') -> dict[str, Any]:
+    """031:RF-40: guarda las tasas manuales del proyecto; un valor ``None`` borra esa tasa. Valida todas antes de escribir:
+    una fuera de rango no deja las demás a medias. No recalibra nada (031:RF-41)."""
+    actuales = leer_tasas_manuales(carpeta)
+    nuevas = {'alimentadores': dict(actuales['alimentadores']), 'clientes': dict(actuales['clientes'])}
+    for grupo, cambios in (('alimentadores', alimentadores), ('clientes', clientes)):
+        for nombre, valor in dict(cambios or {}).items():
+            nombre = str(nombre).strip()
+            if not nombre:
+                raise ProyeccionError(f'una tasa de {grupo} sin nombre')
+            if valor is None:
+                nuevas[grupo].pop(nombre, None)
+            else:
+                nuevas[grupo][nombre] = validar_tasa_manual(valor, nombre)
+    Path(carpeta).mkdir(parents=True, exist_ok=True)
+    _escribir_json(Path(carpeta) / ARCHIVO_TASAS_MANUALES, {**nuevas, 'autor': str(autor or ''), 'fecha': str(fecha or '')})
+    return leer_tasas_manuales(carpeta)
+
+
+def _tasa_manual(tasas: Mapping[str, float], nombre: str) -> float | None:
+    """La tasa manual de un alimentador o cliente, por su nombre o, si no, por su código normalizado."""
+    if nombre in tasas:
+        return tasas[nombre]
+    clave = clave_codigo(nombre)
+    return next((v for k, v in sorted(tasas.items()) if clave_codigo(k) == clave), None)
+
+
+def huella_de_las_tasas(carpeta: Path | str | None, alimentador: str, clientes: Iterable[str] = ()) -> str:
+    """031:RF-41: la huella de las tasas manuales que tocan a un alimentador (la suya y las de sus clientes fijos).
+
+    La recalibración por año la suma a su huella: cambiar la tasa de un alimentador obliga a recalibrar solo ese, y nada
+    se recalibra por cambiarla."""
+    tasas = leer_tasas_manuales(carpeta)
+    propias = {'alimentador': _tasa_manual(tasas['alimentadores'], alimentador),
+               'clientes': {c: _tasa_manual(tasas['clientes'], c) for c in sorted({str(c) for c in clientes})}}
+    return hashlib.sha256(json.dumps(propias, sort_keys=True).encode('utf-8')).hexdigest()
+
+
+def historico_del_alimentador(corto: Mapping[str, Any], factores: Mapping[int, float] | None,
+                              alimentador: str, periodo: int) -> dict[str, Any]:
+    """031:RF-42: si el histórico de un alimentador es sólido para su corto plazo, y por qué no, para que la web proponga
+    la tasa manual: una proyección aceptada o validada en todo el corto plazo que lo trae; si no, pocos años medidos o la
+    validación no llega al corto plazo."""
+    if corto.get('origen') in ('proyeccion_aceptada', 'corto_plazo_validado') and factores:
+        return {'historico_solido': True, 'motivo': corto['aviso']}
+    if corto.get('origen') == 'sin_validar':
+        motivo = (f"validada en {corto.get('validados', 0)} de {corto.get('horizonte', 0)} años, menos que los "
+                  f'{int(periodo)} del corto plazo: pocos años medidos o la validación no pasa')
+    elif corto.get('datos'):
+        motivo = f'la proyección no trae a {alimentador} en todos los años del corto plazo'
+    else:
+        motivo = 'sin proyección para esta medición'
+    return {'historico_solido': False, 'motivo': motivo}
+
+
+def proyeccion_del_corto_plazo(carpeta: Path | str | None, proyecto: str, periodo: int) -> dict[str, Any]:
+    """031:RF-32: la proyección que usan los años del corto plazo (escalera, casos por año, cargas nuevas).
+
+    La aceptada (RF-7), tal cual; si no, la última emitida del modelo elegido, con su estado en ``origen``
+    (``corto_plazo_validado`` o ``sin_validar``) y en ``aviso``: un sistema real (orden del usuario del 5 de diciembre)
+    estaba calibrado y validado y su escalera seguía con la tasa del perfil porque su proyección no tenía validados sus
+    20 años. Solo sin proyección emitida ``datos`` es ``None``.
+    """
+    aceptada = proyeccion_aceptada(carpeta, proyecto)
+    if aceptada is not None:
+        return {'datos': aceptada, 'origen': 'proyeccion_aceptada', 'modelo': aceptada['modelo'],
+                'aviso': f"el corto plazo usa la demanda proyectada aceptada ({aceptada['modelo']}), año a año."}
+    emitida = proyeccion_emitida(carpeta, proyecto)
+    if emitida is None:
+        return {'datos': None, 'origen': 'sin_proyeccion', 'aviso': ''}
+    ev = emitida['evaluacion_leida']
+    validados = int(ev.get('horizonte_validado_anios') or 0)
+    horizonte = int(ev.get('anios_a_validar') or ev.get('horizonte_anios') or 0)
+    if validados >= int(periodo):
+        return {'datos': emitida, 'origen': 'corto_plazo_validado', 'modelo': emitida['modelo'], 'validados': validados,
+                'horizonte': horizonte,
+                'aviso': f"proyección {emitida['modelo']} validada en {validados} de {horizonte} años, usada solo en el corto "
+                         f"plazo ({int(periodo)} años); el largo plazo y el PIDE esperan su aceptación."}
+    # 031:RF-32 (usuario, 5 de diciembre: «su flujo es usar los pronósticos que hizo el modelo elegido»): el ganador de la
+    # competición se usa igual; que no esté validado en todo el corto plazo se dice, no hace caer a la tasa del perfil.
+    return {'datos': emitida, 'origen': 'sin_validar', 'modelo': emitida['modelo'], 'validados': validados,
+            'horizonte': horizonte,
+            'aviso': f"proyección {emitida['modelo']} del modelo elegido, validada en {validados} de {horizonte} años, "
+                     f'menos que el corto plazo ({int(periodo)}): se usa igual, y la tasa manual queda como opción; el '
+                     'largo plazo y el PIDE esperan su aceptación.'}
+
+
 def alcance_anual(carpeta: Path | str | None, proyecto: str, alimentador: str, periodo: int,
                   tasa_perfil: float) -> dict[str, Any]:
-    """042:RF-133: el factor de la demanda de cada año del periodo de corto plazo: el de la proyección aceptada (031:RF-11)
-    o, sin ella, ``(1 + tasa)^año`` con la del perfil, y lo dice."""
-    datos = proyeccion_aceptada(carpeta, proyecto)
+    """042:RF-133: el factor de la demanda de cada año del periodo de corto plazo: el de la proyección del corto plazo
+    (031:RF-32: la aceptada o la validada en esos años) o, sin ella, ``(1 + tasa)^año`` con la del perfil, y lo dice."""
+    corto = proyeccion_del_corto_plazo(carpeta, proyecto, periodo)
+    datos = corto['datos']
     factores = factores_anuales_de_la_proyeccion(datos, alimentador, periodo) if datos else None
+    historico = historico_del_alimentador(corto, factores, alimentador, periodo)
+    manual = _tasa_manual(leer_tasas_manuales(carpeta)['alimentadores'], alimentador)
+    if manual is not None:
+        # 031:RF-40: la tasa que el operador escribe en la web manda; es su decisión explícita cuando el histórico no
+        # basta (usuario, 5 de diciembre: «debe haber la opción de ingresar en un campo de la web la tasa a mano»).
+        aviso = f'{alimentador}: el corto plazo sigue con la tasa manual del operador, {100 * manual:.2f} %/año'
+        if factores:
+            equivalente = factores[max(factores)] ** (1 / max(factores)) - 1
+            aviso += f"; la proyección ({datos['modelo']}) daba {100 * equivalente:.2f} %/año"
+        return {'factores': {k: (1.0 + manual) ** k for k in range(1, int(periodo) + 1)}, 'origen': 'manual',
+                'tasa': manual, 'aviso': aviso + '.', **historico}
     if factores:
-        return {'factores': factores, 'origen': 'proyeccion_aceptada', 'modelo': datos['modelo'],
-                'aviso': f"el corto plazo usa la demanda proyectada aceptada ({datos['modelo']}), año a año."}
+        return {'factores': factores, 'origen': corto['origen'], 'modelo': datos['modelo'], 'aviso': corto['aviso'], **historico}
     tasa = float(tasa_perfil or 0.0)
+    # 031:RF-32: la tasa solo cuando el modelo no pronosticó este alimentador (sin datos), y se dice.
+    motivo = (f'la proyección {datos["modelo"]} no trae a {alimentador} en todos los años del corto plazo' if datos
+              else f'sin pronóstico del modelo para {alimentador}')
     return {'factores': {k: (1.0 + tasa) ** k for k in range(1, int(periodo) + 1)}, 'origen': 'perfil', 'tasa': tasa,
-            'aviso': f'sin proyección aceptada de {alimentador}, el corto plazo sigue con la tasa del perfil, '
-                     f'{100 * tasa:.2f} %/año.'}
+            'aviso': f'{motivo}, el corto plazo sigue con la tasa del perfil, {100 * tasa:.2f} %/año.', **historico}
+
+
+def tasas_del_corto_plazo(carpeta: Path | str | None, proyecto: str, alimentador: str, periodo: int, tasa_perfil: float,
+                          tasa_alimentador: float | None = None) -> dict[str, Any]:
+    """031:RF-37: la tasa anual de un alimentador en cada año 1 a ``periodo`` del corto plazo, con su origen.
+
+    De la proyección aceptada o de la validada en el corto plazo (RF-32), año a año (``factor_k / factor_k-1 - 1``); sin
+    ella, la del alimentador medida en su cabecera (029) si se da, y si no, la del perfil, y lo dice. Con ella crecen
+    en los años siguientes las SED escaladas que el operador actualiza con el libro en bloque y las que reciben una
+    medición nueva (calibradas en el año 0 con su valor coincidente en la máxima del alimentador): el usuario, el 5 de diciembre,
+    «una tasa determinada en la proyección de su alimentador».
+    """
+    alcance = alcance_anual(carpeta, proyecto, alimentador, periodo, tasa_perfil)
+    historico = {k: alcance[k] for k in ('historico_solido', 'motivo')}
+    if alcance['origen'] != 'perfil':                  # la manual (RF-40), la aceptada o la validada en el corto plazo
+        factores = {0: 1.0, **alcance['factores']}
+        tasas = {k: factores[k] / factores[k - 1] - 1.0 for k in range(1, int(periodo) + 1)}
+        return {'alimentador': alimentador, 'tasas': tasas, 'origen': alcance['origen'], 'modelo': alcance.get('modelo'),
+                'aviso': alcance['aviso'], **historico}
+    if tasa_alimentador is not None and math.isfinite(float(tasa_alimentador)):
+        t = float(tasa_alimentador)
+        motivo = alcance['aviso'].split(', el corto plazo sigue')[0]
+        return {'alimentador': alimentador, 'tasas': {k: t for k in range(1, int(periodo) + 1)}, 'origen': 'alimentador',
+                'aviso': f'{motivo}, el corto plazo de {alimentador} sigue con la tasa medida en su cabecera, '
+                         f'{100 * t:.2f} %/año.', **historico}
+    t = float(tasa_perfil or 0.0)
+    return {'alimentador': alimentador, 'tasas': {k: t for k in range(1, int(periodo) + 1)}, 'origen': 'perfil',
+            'aviso': alcance['aviso'], **historico}
+
+
+def valor_por_anio(valor_base: float, tasas: Mapping[int, float]) -> dict[int, float]:
+    """031:RF-37: un valor del año 0 (una SED actualizada o medida) en cada año, con las tasas de su alimentador:
+    ``V × Π (1 + tasa_k)``, que con una tasa fija es ``V × (1 + tasa)^N``."""
+    salida = {0: _base_positiva(valor_base, 'el valor del año 0')}
+    for k in sorted(tasas):
+        salida[k] = salida[k - 1] * (1.0 + float(tasas[k]))
+    return salida
+
+
+def _base_positiva(valor: Any, que: str) -> float:
+    try:
+        base = float(valor)
+    except (TypeError, ValueError):
+        base = float('nan')
+    if not math.isfinite(base) or base < 0:
+        raise ProyeccionError(f'{que}: hace falta un valor medido finito y no negativo, no {valor!r}')
+    return base
+
+
+def maximas_del_corto_plazo(carpeta: Path | str | None, proyecto: str, alimentador: str, periodo: int,
+                            tasa_perfil: float, maxima_base_kw: float) -> dict[str, Any]:
+    """031:RF-34: la máxima de un alimentador en cada año del corto plazo, en kW, para recalibrar cada «Año 0k».
+
+    El año 0 es la máxima medida con que se calibró (el «Caso base» no cambia, 089:RF-28); cada año siguiente, esa máxima
+    por el factor de :func:`alcance_anual` (la tasa manual del operador si la escribió, si no el modelo elegido; la del
+    perfil solo sin pronóstico),
+    así que ``maximas[k] / maximas[0]`` es el mismo factor que lee la escalera. Usuario (5 de diciembre): «el año base es con
+    la máxima del mismo año base, pero los años siguientes se deben calibrar con las máximas de los pronósticos».
+    """
+    base = _base_positiva(maxima_base_kw, f'{alimentador}: la máxima del año base')
+    alcance = alcance_anual(carpeta, proyecto, alimentador, periodo, tasa_perfil)
+    maximas = {0: base, **{k: base * f for k, f in sorted(alcance['factores'].items())}}
+    return {'alimentador': alimentador, 'maximas_kw': maximas, 'factores': alcance['factores'], 'origen': alcance['origen'],
+            'modelo': alcance.get('modelo'), 'tasa': alcance.get('tasa'), 'aviso': alcance['aviso'],
+            'historico_solido': alcance['historico_solido'], 'motivo': alcance['motivo']}
+
+
+def fijas_del_corto_plazo(carpeta: Path | str | None, proyecto: str, alimentador: str, periodo: int, tasa_perfil: float,
+                          fijas: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """031:RF-35: la P de cada cliente fijo de un alimentador en cada año del corto plazo, en kW.
+
+    ``fijas``: ``{'cliente', 'p_kw'}`` (lo calibrado en el año 0) y, si se conoce, ``'potencia_kva'``. Con la proyección
+    del corto plazo (RF-32), el cliente con serie propia crece con ella; sin serie, con la de su alimentador (escaladas o,
+    sin clientes, su cabecera); y el que no trae P calibrada se reparte en proporción a su potencia instalada entre los
+    que tampoco la traen, con la serie de su alimentador (RF-12). Sin proyección, la tasa del perfil, y se dice. La tasa
+    manual de un cliente manda sobre todo; la de su alimentador, sobre todo menos su serie propia (RF-40). Usuario
+    (5 de diciembre): «con las cargas en bloque de esos años y las fijas también en ese año».
+    """
+    corto = proyeccion_del_corto_plazo(carpeta, proyecto, periodo)
+    datos = corto['datos']
+    anios = range(1, int(periodo) + 1)
+    tasa = float(tasa_perfil or 0.0)
+    del_perfil = {k: (1.0 + tasa) ** k for k in anios}
+
+    def serie(clase: str, ident: str) -> dict[int, float] | None:
+        if not datos:
+            return None
+        return _factores_de_filas(datos, periodo, lambda fila: fila.get('clase') == ('cliente' if clase == 'cliente' else 'escaladas')
+                                  and str(fila.get('carga') or '').split(':', 1)[0] == clase
+                                  and clave_codigo(str(fila.get('carga') or '').split(':', 1)[-1]) == clave_codigo(ident))
+
+    del_alimentador = (serie('escaladas', alimentador) or serie('cabecera', alimentador)
+                       or (factores_anuales_de_la_proyeccion(datos, alimentador, periodo) if datos else None))
+    sin_base = [f for f in fijas if f.get('p_kw') is None]
+    kva_sin_base = sum(float(f.get('potencia_kva') or 0) for f in sin_base)
+    escaladas_kw = None
+    if sin_base and datos:
+        valores: dict[int, float] = {}
+        for fila in (*datos.get('filas_corto_plazo', ()), *datos['filas']):
+            if fila.get('alimentador') == alimentador and fila.get('clase') == 'escaladas':
+                valores[fila['anio']] = valores.get(fila['anio'], 0.0) + float(fila['p_kw'])
+        if valores and all(min(valores) + k in valores for k in anios):
+            escaladas_kw = {k: valores[min(valores) + k] for k in anios}
+    salida: dict[str, dict[str, Any]] = {}
+    avisos: list[str] = []
+    manuales = leer_tasas_manuales(carpeta)
+    manual_alimentador = _tasa_manual(manuales['alimentadores'], alimentador)
+    for fija in sorted(fijas, key=lambda f: str(f.get('cliente'))):
+        cliente = str(fija.get('cliente') or '').strip()
+        if not cliente:
+            raise ProyeccionError(f'{alimentador}: un cliente fijo sin código')
+        if fija.get('p_kw') is None:
+            kva = float(fija.get('potencia_kva') or 0)
+            if escaladas_kw is None or kva <= 0 or kva_sin_base <= 0:
+                avisos.append(f'{cliente}: sin P calibrada ni potencia instalada con que repartir: no se imputa')
+                continue
+            parte = kva / kva_sin_base
+            salida[cliente] = {'p_kw': {k: escaladas_kw[k] * parte for k in anios}, 'origen': 'reparto_por_potencia',
+                               'parte': round(parte, 6),
+                               'nota': f'repartido con la serie de {alimentador} en proporción a su potencia instalada'}
+            continue
+        base = _base_positiva(fija['p_kw'], f'{cliente}: la P calibrada')
+        propia = serie('cliente', cliente)
+        manual_cliente = _tasa_manual(manuales['clientes'], cliente)
+        if manual_cliente is not None:
+            # 031:RF-40: la tasa que el operador escribió para este cliente manda sobre su serie y la de su alimentador.
+            factores, origen = {k: (1.0 + manual_cliente) ** k for k in anios}, 'manual'
+            antes = propia or del_alimentador
+            if antes:
+                avisos.append(f'{cliente}: tasa manual {100 * manual_cliente:.2f} %/año; el modelo daba '
+                              f'{100 * (antes[max(antes)] ** (1 / max(antes)) - 1):.2f} %/año')
+        elif propia:
+            factores, origen = propia, 'serie_propia'
+        elif manual_alimentador is not None:
+            # Sin serie propia el cliente sigue a su alimentador, y la del alimentador es la que escribió el operador.
+            factores, origen = {k: (1.0 + manual_alimentador) ** k for k in anios}, 'manual_del_alimentador'
+        elif del_alimentador:
+            factores, origen = del_alimentador, 'serie_del_alimentador'
+        else:
+            factores, origen = del_perfil, 'perfil'
+        salida[cliente] = {'p_kw': {0: base, **{k: base * factores[k] for k in anios}}, 'origen': origen}
+    aviso = corto['aviso'] if datos else (f'sin pronóstico del modelo para {alimentador}, sus fijas crecen con la tasa '
+                                          f'del perfil, {100 * tasa:.2f} %/año, salvo las que tienen tasa manual.')
+    return {'alimentador': alimentador, 'fijas': salida, 'origen': corto['origen'] if datos else 'perfil',
+            'aviso': aviso, 'avisos': avisos}
 
 
 def tasa_de_alcance(carpeta: Path | str | None, proyecto: str, alimentadores: Sequence[str], tasa_perfil: float) -> dict[str, Any]:
@@ -1678,11 +2079,39 @@ def tasa_de_alcance(carpeta: Path | str | None, proyecto: str, alimentadores: Se
 
 def _firma_de_fuentes(fuentes: Fuentes, parametros: Mapping[str, Any]) -> str:
     """Si los libros y lo pedido no cambian, lo pronosticado sigue valiendo: leerlos otra vez cuesta horas."""
+    return hashlib.sha256(json.dumps({'libros': _fichas_de_libros(fuentes), 'pedido': parametros}, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+
+
+def _fichas_de_libros(fuentes: Fuentes) -> list:
     from ..aplicacion.cabecera_ancha import libros_de
 
     rutas = [r for r in (*([fuentes.cabecera] if isinstance(fuentes.cabecera, (str, Path)) else fuentes.cabecera), fuentes.clientes) if r]
-    fichas = [(p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in libros_de(rutas)]
-    return hashlib.sha256(json.dumps({'libros': sorted(fichas), 'pedido': parametros}, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+    return sorted((p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in libros_de(rutas))
+
+
+def huella_de_la_medicion(fuentes: Fuentes, proyecto: str, anios: Mapping[str, int],
+                          alimentadores: Iterable[str] = ()) -> str:
+    """031:RF-31: la medición de un proyecto (sus libros de cabecera y clientes, por nombre, tamaño y fecha), los años
+    pedidos y sus alimentadores; solo mira el disco, para decidir al cargar la medición o antes de calibrar sin leer
+    ningún libro. Un alimentador nuevo en el proyecto cambia la huella y la proyección se rehace con él."""
+    return hashlib.sha256(json.dumps({'libros': _fichas_de_libros(fuentes), 'proyecto': proyecto, 'anios': dict(anios),
+                                      'alimentadores': sorted({str(a) for a in alimentadores})},
+                                     sort_keys=True, default=str).encode('utf-8')).hexdigest()
+
+
+def medicion_al_dia(carpeta: Path | str, huella: str) -> bool:
+    """031:RF-31: si ya hay una proyección emitida para esta misma medición."""
+    try:
+        anotada = json.loads((Path(carpeta) / 'medicion.json').read_text(encoding='utf-8'))
+        return anotada.get('huella') == huella and (Path(carpeta) / 'proyeccion.json').is_file()
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def anotar_medicion(carpeta: Path | str, huella: str, referencia: Mapping[str, str]) -> None:
+    """031:RF-31: la medición con que se emitió la proyección de ``referencia``."""
+    Path(carpeta).mkdir(parents=True, exist_ok=True)
+    _escribir_json(Path(carpeta) / 'medicion.json', {'huella': huella, 'proyeccion': dict(referencia)})
 
 
 def pronostico_al_dia(carpeta: Path | str, firma: str) -> dict[str, str] | None:
@@ -1737,7 +2166,8 @@ def pronosticar_estudio(fuentes: Fuentes, *, carpeta: Path | str, proyecto: str,
     if formato_01:
         series, notas = formato_01_propio(leer_formato_01(formato_01), empresa=empresa, sistemas=None if not sistema_de else sorted(set(sistema_de.values())))
     else:
-        tablas = formato_01_de_cabecera(dataset.objetivos, sistema_de=sistema_de or {}, sistemas=sistemas, empresa=empresa or '')
+        tablas = formato_01_de_cabecera(dataset.objetivos, sistema_de=sistema_de or {}, sistemas=sistemas, empresa=empresa or '',
+                                        anio_base=anio_base)                                       # 031:RF-38
         if tablas:
             construido = escribir_formato_01(carpeta / 'formato_01_construido.xlsx', tablas)
             try:
@@ -1753,4 +2183,12 @@ def pronosticar_estudio(fuentes: Fuentes, *, carpeta: Path | str, proyecto: str,
     referencia = escribir_proyeccion(carpeta, proyeccion, evaluacion)
     if evaluacion['estado'] == 'aceptado':
         fijar_vigente(carpeta, referencia)
+    if sistema_de:
+        # 031:RF-39 (art. 7.4 y 7.8): energía, demanda máxima y factor de carga por sistema, y su Tabla N.° 1, con lo
+        # medido en cabecera; en su propio fichero, para no tocar las huellas que lee el PIDE.
+        anclas = formato_01_de_cabecera(dataset.objetivos, sistema_de=sistema_de, sistemas=sistemas, empresa=empresa or '')
+        por_sistema = proyeccion_por_sistema(proyeccion, anclas, sistema_de=sistema_de, anio_00=anio_base,
+                                             anio_medido=int(evaluacion['anio_ultimo_dato']), anio_fin=anio_fin)
+        _escribir_json(carpeta / 'tabla_n1.json', {'por_sistema': por_sistema, 'tabla_n1': tabla_n1(por_sistema),
+                                                    'proyeccion': referencia})
     return {'referencia': referencia, 'reutilizada': False, 'evaluacion': evaluacion}

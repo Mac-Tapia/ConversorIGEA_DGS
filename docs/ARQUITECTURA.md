@@ -269,6 +269,7 @@ los lanza igual, uno a uno.
 | Libros de demanda | `demanda_cabecera_index`, `demanda_clientes_index` | `demanda` | no | Índices de los libros del espacio | Máximas y cruce de clientes |
 | Máximas | `demanda_cabecera` | `demanda` | no | Máxima de cada alimentador, en el resultado del trabajo | Plan del ajuste |
 | Calibración en «Sin proyecto» | `ajuste_simular`, `ajuste_aplicar`, `ajuste_transformadores` | `calibracion` | sí | Informe del ajuste y variación calibrada | Cargas nuevas y obras |
+| Proyección anual al cargar la medición y antes de calibrar (031:RF-31) | `proyeccion_anual` | `gemelo` | no | Proyección, evaluación, `tabla_n1.json` y `tasas_manuales.json` en `planes/proyeccion_anual/<proyecto>` | La calibración, que la espera, y los años del corto plazo de «Con proyecto» |
 | Cargas nuevas y actualización de demandas en «Cargas nuevas» | `cargas_simular`, `cargas_aplicar` | `cargas` | sí | Variación por carga e informe del lote | Obras |
 | Obras en «Con proyecto» | `obras_con_proyecto` | `obras` | sí | Escalera, obras aplicadas y episodios (114:RF-45) | Estudios y aprendizaje |
 | Cambios del operador | `pf_traslado_operador`, `pf_actualizar_red` | `digsilent` | sí | Red del proyecto actualizada | Recalibración siguiente |

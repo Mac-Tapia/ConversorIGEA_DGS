@@ -57,6 +57,7 @@ from .api_contract import FormatoPeticion, LibrosNuevosRespuesta, RevisarLibrosR
 from .api_contract import CorreccionesMedidorRespuesta                                  # 039:RF-23
 from .api_contract import CapexVigenteRespuesta  # 042:RF-113
 from .api_contract import CuadroPerdidasRespuesta  # 017:RF-156
+from .api_contract import TasasDemandaRespuesta, TasasManualesPeticion  # 031:RF-40
 from .api_contract import (ColabEstadoRespuesta, ColabPrepararPeticion, ColabPreviaRespuesta,  # 113
                            ColabPaqueteRespuesta, ColabTraerRespuesta, ColabPanelRespuesta, ColabFilaPeticion,
                            ColabPreviaFilaRespuesta)
@@ -2517,7 +2518,7 @@ def create_app(
         if body.coincidente:                                                   # 070:RF-57
             services.comprobar_analisis_por_alimentadores(services.alimentadores_del_analisis(pares))
         return submit(ws, 'demanda_cabecera', f'Máxima de cabecera ({cuenta(len(pares), "medidor", "medidores")})',
-                      lambda ctx: {**services.demanda_cabecera(ws, ctx, pares, periodo=body.periodo,
+                      lambda ctx: _proyeccion_tras_la_medicion(ws, ctx, {**services.demanda_cabecera(ws, ctx, pares, periodo=body.periodo,
                                                                instante=body.instante,
                                                                por_barra=body.por_barra,
                                                                centrales_tramo=body.centrales_tramo,
@@ -2527,7 +2528,41 @@ def create_app(
                                                                sistema_60kv=body.sistema_60kv,
                                                                project=body.project,          # 039:RF-43
                                                                topes=body.topes or None),     # 022:RF-116
-                                   'project': (body.project or '').strip() or None})   # 091:RF-14
+                                   'project': (body.project or '').strip() or None},   # 091:RF-14
+                                                                   (body.project or '').strip() or None,
+                                                                   services.alimentadores_del_analisis(pares)))
+
+    # 031:RF-40 a RF-42: tasas de crecimiento escritas a mano, antes de recalibrar. Usuario (2026-12-05): «si las
+    # proyecciones no tienen todavía histórico sólido, debe haber la opción de ingresar en un campo de la web la tasa de
+    # crecimiento a mano». Guardarlas no recalibra nada.
+    @app.get('/api/demanda/tasas', response_model=TasasDemandaRespuesta)
+    def demanda_tasas(space: str = Query(...), project: str = Query(...)) -> dict:
+        return services.tasas_del_proyecto(ws_or_404(space), project)
+
+    @app.put('/api/demanda/tasas', response_model=TasasDemandaRespuesta)
+    def demanda_tasas_guardar(body: TasasManualesPeticion) -> dict:
+        ws = ws_or_404(body.space)
+        try:
+            return services.guardar_tasas_del_proyecto(ws, body.project, alimentadores=body.alimentadores,
+                                                       clientes=body.clientes, autor=body.autor)
+        except UserError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    def _proyeccion_tras_la_medicion(ws, ctx, resultado, project: str | None = None, feeders=()):
+        """031:RF-31: al cargar o indexar la medición y al calcular sus máximas, la proyección anual de los proyectos que
+        no la tienen para esta medición, en su propio trabajo (carril del pronóstico), para que esté antes de calibrar.
+        El usuario (2026-12-05): «los pronósticos deben ingresar antes de la calibración, para cada año en cada caso».
+        Si no se puede encolar, se dice: la calibración la hará antes de empezar."""
+        pendientes = services.proyecciones_pendientes(ws, ctx, project, feeders)
+        if pendientes:
+            try:
+                trabajo = submit(ws, 'proyeccion_anual',
+                                 f"Proyección anual · {', '.join(p['project'] for p in pendientes)}",
+                                 lambda c: services.proyectar_lo_pendiente(ws, c, pendientes))
+                ctx.log(f"Proyección anual con esta medición en el trabajo {trabajo['id']} (031:RF-31).")
+            except HTTPException as exc:
+                ctx.log(f'Proyección anual sin encolar ({exc.detail}): la calibración la hará antes de empezar (031:RF-31).')
+        return resultado
 
     @app.get('/api/workspaces/{wid}/demanda/centrales')
     def demanda_centrales(wid: str) -> dict:
@@ -3579,14 +3614,14 @@ def create_app(
     def demanda_clientes_indexar(wid: str) -> dict:
         ws = ws_or_404(wid)
         return submit(ws, 'demanda_clientes_index', 'Actualizar libros de clientes',
-                      lambda ctx: services.demanda_clientes_indexar(ws, ctx))
+                      lambda ctx: _proyeccion_tras_la_medicion(ws, ctx, services.demanda_clientes_indexar(ws, ctx)))
 
     @app.post('/api/workspaces/{wid}/demanda/cabecera/indexar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def demanda_cabecera_indexar(wid: str) -> dict:
         """025:RF-28, RF-32: el índice por año abre libros de cientos de MB; es un trabajo."""
         ws = ws_or_404(wid)
         return submit(ws, 'demanda_cabecera_index', 'Actualizar libros de cabecera',
-                      lambda ctx: services.demanda_cabecera_indexar(ws, ctx))
+                      lambda ctx: _proyeccion_tras_la_medicion(ws, ctx, services.demanda_cabecera_indexar(ws, ctx)))
 
     # ---------------------------------------------------------------- spec 104: libros nuevos de demanda
     @app.get('/api/workspaces/{wid}/demanda/libros-nuevos', response_model=LibrosNuevosRespuesta)

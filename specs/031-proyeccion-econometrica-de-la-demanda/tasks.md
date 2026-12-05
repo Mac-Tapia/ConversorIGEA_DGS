@@ -54,3 +54,20 @@
       `32_031T11_pide_n10`, informe en `GPU_BLOQUE/031_T11_noche/corrida_p6`, fuera de git): N-HiTS, TFT, PatchTST y
       TiDE entrenan y emiten en los cuatro grupos y en sus cuatro orígenes, con contexto de 364 días, sin ningún
       «requires at least 364 training timestamp(s)» y sin `memoria_gpu`.
+- [x] T12. La proyección anual antes de calibrar: al cargar la medición se encola, y la calibración la asegura y la espera; sin repetirla con la misma medición; «Con proyecto» la hace primero si falta; el corto plazo usa el modelo elegido, con las máximas, las fijas y la tasa de cada alimentador en cada año. (RF-31, RF-32, RF-33, RF-34, RF-35, RF-36, RF-37, RF-14)
+      Hecho cuando: `pytest -q tests/test_proyeccion_desde_calibracion.py tests/test_proyeccion_anual.py` en verde, con su rojo por aserción sobre la base.
+      Hecho el 2026-12-05 (rama `feat/031-proyeccion-desde-la-calibracion`, desde e7f2ca65): sobre la base, las 17 pruebas
+      de `tests/test_proyeccion_desde_calibracion.py` en rojo (por aserción: el corto plazo seguía con la tasa del perfil
+      con la proyección validada, la calibración arrancaba el guion sin proyección y la carga de la medición no la
+      encolaba; las demás, por funciones y rutas que no existían) y las 17 en verde con el cambio. Se engancha en
+      `app._proyeccion_tras_la_medicion` (tras `demanda_cabecera`, `demanda_cabecera_index` y `demanda_clientes_index`,
+      trabajo `proyeccion_anual` en el carril `gemelo`) y en `services.asegurar_proyeccion_anual`, al empezar
+      `ajuste_ejecutar` (simular y aplicar), `ajuste_transformadores_varios`, `recalibrar_sistema` y
+      `con_proyecto_optimizar`; un candado por proyecto evita hacerla dos veces.
+- [ ] T13. [DIgSILENT] Pisco: al cargar su medición por la web la proyección queda hecha antes de recalibrar, y «Con proyecto» usa el modelo elegido en sus años (o la tasa manual donde el operador la escriba). (RF-31, RF-32, RF-40)
+      Hecho cuando: el Registro del trabajo de Pisco dice la proyección emitida antes de la calibración y la escalera cita el origen del modelo («aceptada» o «validada en N de M años»).
+- [x] T14. La norma del PIDE en la proyección (RM N.° 428-2017-MEM/DM, art. 7) y la tasa manual como opción: histórico de 10 años, energía, demanda máxima y factor de carga por sistema con su Tabla N.° 1, tasas manuales por alimentador y cliente fijo con su ruta, su huella y el aviso del histórico. (RF-38, RF-39, RF-40, RF-41, RF-42)
+      Hecho cuando: `pytest -q tests/test_proyeccion_desde_calibracion.py` en verde, con su rojo por aserción sobre la base.
+      Hecho el 2026-12-05, en el mismo cambio que la T12 (mismas 17 pruebas, rojo y verde). Rutas: `GET` y `PUT
+      /api/demanda/tasas`; fichero `tasas_manuales.json` en la carpeta de la proyección; `tabla_n1.json` junto a cada
+      proyección emitida con la estructura de sistemas.

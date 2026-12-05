@@ -1,6 +1,6 @@
 # Spec 031 — Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas
 
-Estado: cumplida (2026-11-23: T5 y T11 cerradas con la corrida en la GPU; RF-30, un año de contexto con relleno; 2026-11-20: RF-24 a RF-26, las redes caben en la GPU, T9; RF-27 a RF-29, horizonte largo en la serie diaria, T10) · Fecha: 2026-11-08 · Origen: usuario, 2026-10-28 (reserva) y 2026-11-08: «primero se deberían pronosticar y esos pronósticos deberían ser usados en cada año de estudio del PIDE» y «deben pronosticar todos los años requeridos en PIDE, pero debe hacer el mejor modelo con las métricas».
+Estado: implementada (2026-12-05: RF-31 a RF-42, la proyección entra antes de calibrar con el modelo elegido, la tasa manual como opción, y el histórico de 10 años, la energía, la demanda y el factor de carga por sistema con su Tabla N.° 1 de la RM N.° 428-2017-MEM/DM, art. 7; T12 y T14 cerradas; falta T13 en DIgSILENT; 2026-11-23: T5 y T11 cerradas con la corrida en la GPU; RF-30, un año de contexto con relleno; 2026-11-20: RF-24 a RF-26, las redes caben en la GPU, T9; RF-27 a RF-29, horizonte largo en la serie diaria, T10) · Fecha: 2026-11-08 · Origen: usuario, 2026-10-28 (reserva) y 2026-11-08: «primero se deberían pronosticar y esos pronósticos deberían ser usados en cada año de estudio del PIDE» y «deben pronosticar todos los años requeridos en PIDE, pero debe hacer el mejor modelo con las métricas».
 
 ## Contexto y objetivo
 
@@ -42,6 +42,68 @@ El PIDE anual ya exige una proyección por carga y año, con huella y evaluació
   para las que tienen menos historia, y contará ese relleno en la memoria de las ventanas (RF-24). Con la 031 T5
   (2026-11-22) ninguna red emitió el PIDE: la serie más corta tenía 100 días y la red pedía 364. Meta del operador
   (2026-11-23): las series del PIDE, de un año.
+- RF-31: CUANDO se carguen o indexen por la web los libros de demanda (cabecera o clientes) o se calculen sus máximas,
+  EL SISTEMA encolará en un trabajo aparte, sin DIgSILENT, la proyección anual de cada proyecto del espacio que no la
+  tenga para esa medición, con los mismos libros, exógenas, estructura y perfil que el PIDE (RF-1), el año de la
+  medición como año base, el corto plazo del perfil y el fin del largo plazo del perfil (o de la metodología); y ANTES
+  de calibrar (simular o aplicar el ajuste, los transformadores nuevos, recalibrar el sistema y `tools/sistema_web.py`,
+  que pasa por ellos) la asegurará: SI falta, ENTONCES la hará primero y la calibración esperará a que termine. SI ya
+  hay una emitida para la misma medición (huella de los libros de demanda, de esos años y de los alimentadores del
+  proyecto, todos los que ha calibrado), ENTONCES no la repetirá, y dos pedidos a la vez no la hacen dos veces; y SI
+  faltan los libros o el año de la medición, ENTONCES lo dirá: el año 00 se calibra con lo medido y los años siguientes
+  irán con la tasa. La calibración y el «Caso base» siguen con lo medido (089:RF-28, RF-14). Usuario (2026-12-05), con
+  Pisco calibrado y validado sin proyección anual: «¿de qué sirve que ingrese después de la calibración? Los pronósticos
+  deben ingresar antes de la calibración, para cada año en cada caso». RM N.° 428-2017-MEM/DM (prepublicada), art. 7.2:
+  el año 00 es el año base.
+- RF-32: Los años del corto plazo (la escalera de «Con proyecto», sus casos por año, «Sin proyecto» de los años
+  siguientes al «Caso base» y «Cargas nuevas») usarán el pronóstico del modelo elegido por métricas (RF-4), para cada
+  alimentador y cliente fijo, aunque no esté aceptado: aceptada (RF-7), validada en todo el corto plazo o validada en
+  menos años, y EL SISTEMA dirá cuál en `origen` y `aviso` («validada en N de M años»); la tasa medida en la cabecera
+  (029) o la del perfil quedan solo para el alimentador que el modelo no pronosticó, y lo dirá. El largo plazo y el
+  PIDE siguen exigiendo RF-7 (RF-11). Usuario (2026-12-05): «es una opción de manual, pero su flujo es usar los
+  pronósticos que hizo el modelo elegido».
+- RF-33: EL SISTEMA leerá la proyección sin aceptar del proyecto por la huella de su evaluación, con el mismo proyecto,
+  modelo y dataset que la evaluación, y SI algo no coincide, ENTONCES no la usará.
+- RF-34: EL SISTEMA dará, por alimentador y año del corto plazo, la máxima en kW con que se recalibra cada año: en el año
+  0, la máxima medida con que se calibró; en los siguientes, esa máxima por el factor de RF-32 o de la tasa manual
+  (RF-40), el mismo que lee la escalera, con su origen y su aviso. Usuario (2026-12-05): «el año base es con la máxima
+  del mismo año base, pero los años siguientes se deben calibrar con las máximas de los pronósticos». Art. 7.4.
+- RF-35: EL SISTEMA dará la P de cada cliente fijo de un alimentador en cada año del corto plazo: lo calibrado en el año
+  0 por el factor de su serie propia; sin ella, por el de la serie de su alimentador; y SI no trae P calibrada, ENTONCES
+  repartida con las escaladas de su alimentador en proporción a su potencia instalada (RF-12); sin pronóstico, con la
+  tasa del perfil y lo dirá. Usuario (2026-12-05): los años siguientes, «con las cargas en bloque de esos años y las
+  fijas también en ese año». Art. 7.3: los grandes consumidores se analizan aparte, cada uno con su serie.
+- RF-36: CUANDO se lance «Con proyecto» y no haya proyección para la medición vigente, EL SISTEMA la generará primero,
+  con la misma función que RF-31, en vez de caer a la tasa del perfil sin intentarlo.
+- RF-37: EL SISTEMA dará la tasa anual de cada alimentador en cada año del corto plazo, con su origen (manual, del
+  modelo elegido según RF-32, la medida en su cabecera (029) o la del perfil) y lo dirá; y un valor del año 0 crecerá en
+  el año N como V × Π(1 + tasa_k) con la tasa de su propio alimentador. Con ella crecen las SED escaladas que el
+  operador actualiza con el libro en bloque y las que reciben una medición nueva (calibradas en el año 0 con su valor
+  coincidente en la máxima del alimentador). Usuario (2026-12-05): «una tasa determinada en la proyección de su
+  alimentador». Art. 7.3: tasas de crecimiento por sistema.
+- RF-38: CUANDO se construya el Formato 01 con la medición de cabecera para una proyección con año base, EL SISTEMA
+  tomará como histórico solo los 10 años que terminan en el año base (año 00), ni anteriores ni posteriores. Art. 7.2.
+- RF-39: CUANDO se emita una proyección con la estructura de sistemas, EL SISTEMA dará por sistema eléctrico, a nivel de
+  lo que entra en media tensión, la energía (MW.h), la demanda máxima (MW) y el factor de carga del año 00 y de cada
+  año 01 a 20: el año medido con lo medido en cabecera (máxima coincidente del sistema y su energía, solo de un año
+  completo), y los siguientes llevados con la demanda proyectada de sus cargas frente a la medida de la que parten,
+  con los factores de carga y de coincidencia medidos (art. 7.7), dichos y sin inventar otros; y la Tabla N.° 1 con
+  los años 00, 04, 08, 12, 16 y 20 y su total. SI un sistema no tiene año completo medido, ENTONCES no tendrá fila y
+  lo dirá. Art. 7.4 y 7.8.
+- RF-40: DONDE el operador escriba en la web una tasa anual de crecimiento para un alimentador o un cliente fijo de un
+  proyecto, EL SISTEMA la guardará con su autor y fecha, en fracción y solo entre -20 % y +50 % (SI no, ENTONCES la
+  rechazará con 422 y dirá por qué, sin tocar las demás), y la usará en el corto plazo por encima del modelo, con
+  origen `manual` y un aviso que muestre la del modelo; la de un cliente manda sobre su serie propia y la de su
+  alimentador, y la de un alimentador sobre todo menos la serie propia de sus clientes; un valor nulo la borra y
+  vuelve el modelo. Usuario (2026-12-05): «si las proyecciones no tienen todavía histórico sólido, debe haber la
+  opción de ingresar en un campo de la web la tasa de crecimiento a mano […] y lo mismo en la tabla cruzada: una
+  columna para ingresar las tasas de crecimiento por cliente; todo esto se debe hacer antes de recalibrar».
+- RF-41: CUANDO el operador cambie una tasa manual, EL SISTEMA no recalibrará nada por sí solo; la recalibración por año
+  tomará las tasas vigentes al lanzarse, con una huella de las tasas de cada alimentador (la suya y las de sus clientes
+  fijos) que cambia solo en los alimentadores afectados, para que se recalibren solo esos.
+- RF-42: EL SISTEMA dirá por alimentador si su histórico es sólido para el corto plazo (proyección aceptada o validada
+  en todo el corto plazo que lo trae) y, si no, el motivo (sin proyección, pocos años o la validación no pasa), para
+  que la web proponga la tasa manual; no cambia nada por sí solo.
 
 ## Fuera de alcance
 

@@ -93,6 +93,7 @@ CARRIL_DE_TIPO: dict[str, str] = {
     # gemelo y pronóstico.
     'gemelo_aprender': 'gemelo', 'gemelo_temporal': 'gemelo', 'gemelo_entrenar': 'gemelo',
     'gemelo_evaluar': 'gemelo', 'gemelo_deriva': 'gemelo', 'gemelo_pronostico': 'gemelo',
+    'proyeccion_anual': 'gemelo',                       # 031:RF-31: la que sigue a la carga de la medición
     # agentes en sombra.
     'agente_sombra': 'agentes',
     # asistente: interpreta y ejecuta planes; sus pasos van a los carriles de cada módulo.
