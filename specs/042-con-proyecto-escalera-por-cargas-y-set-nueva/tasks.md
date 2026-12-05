@@ -298,3 +298,8 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf139` en rojo por aserción sin el arreglo y en
       verde con él. Hecho el 2026-12-03: rojo `D:/csg/PM_IMPL/RF139/rojo.log` («oraculo LL202, digsilent LL202,
       digsilent NA102»: esperó a LL202 con NA102 listo), verde `D:/csg/PM_IMPL/RF139/verde.log` (33 pasan).
+- [x] T95. La sección y la terna no cambian el tipo de los tramos monofásicos ni bifásicos; el motivo de lo que no se aplicó. (RF-140)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py tests/test_obras_pf_guion.py -k rf140` en rojo por aserción sin
+      el arreglo y en verde con él, y en DIgSILENT, sobre una copia de NJA202, la sección en los 309 trifásicos converge.
+      Hecho el 2026-12-04: rojo `D:/csg/PM_IMPL/RF140/rojo.log` (4 y 1 fallidas), verde `D:/csg/PM_IMPL/RF140/verde_rf140.log`
+      (5 pasan); en la copia, con la sección N212003G en 335 tramos `rc` 1 y en los 309 trifásicos mínima 0,9392 p.u. (copia borrada).

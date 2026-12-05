@@ -1813,3 +1813,22 @@ def test_042_rf135_las_tres_alternativas_se_sortean(monkeypatch):
     informe, codigo = guion.evaluar(app, plan)
     assert codigo == 0, informe
     assert all(f.get('fraccion') is not None for f in informe['variantes']), informe['variantes']
+
+def test_042_rf140_los_datos_de_la_escalera_dicen_las_fases_de_cada_tramo():
+    """042:RF-140 — NJA202 (2026-12-04): la sección pasaba a trifásico los tramos monofásicos y bifásicos del camino y el
+    flujo no convergía. La lectura dice las fases (``nlnph`` del tipo) de cada tramo de la troncal y de los caminos."""
+    app, alims = _calibrada_con_escenario(random.Random(12))
+    f = alims[0]
+    elm = next(e for e in app.proyecto.GetContents('*.ElmFeeder', 1) if e.loc_name == f)
+    esperada = guion.leer_troncal(elm, f)[0]
+    lineas = {ln.loc_name: ln for ln in elm.GetObjs('ElmLne')}
+    ultimo = lineas[list(esperada)[-1]]
+    ultimo.typ_id.nlnph = 1
+    con_gps = [b.loc_name for b in elm.GetObjs('ElmTerm') if guion.gps_de(b)]
+    informe, codigo = guion.datos_escalera(app, _plan(alims, barras={f: con_gps[-1:]}, tension_min_pu=0.95))
+    assert codigo == 0, informe
+    d = informe['alimentadores'][f]
+    assert all(t['fases'] == int(lineas[t['nombre']].typ_id.nlnph) for t in d['troncal'])
+    assert next(t for t in d['troncal'] if t['nombre'] == ultimo.loc_name)['fases'] == 1
+    for camino in d['caminos'].values():
+        assert all('fases' in t for t in camino)
