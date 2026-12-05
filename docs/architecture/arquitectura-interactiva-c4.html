@@ -86,6 +86,13 @@
       fill: var(--muted-foreground);
       font-size: 12px;
     }
+    #csg-c4-flow .c4-node-estado {
+      fill: var(--foreground);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    /* 090:RF-28: solo lo promovido y en uso va con trazo lleno; lo demás dice su estado con trazo discontinuo. */
+    #csg-c4-flow .c4-node[data-estado]:not([data-estado="en uso (promovido en el registro)"]) rect { stroke-dasharray: 4 3; }
     #csg-c4-flow .c4-edge-visible {
       fill: none;
       stroke: var(--muted-foreground);
@@ -189,7 +196,8 @@
       <button id="tab-components" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="components">Componentes</button>
       <button id="tab-conversion" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="conversion">Datos a DGS</button>
       <button id="tab-powerfactory" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="powerfactory">DGS a PowerFactory</button>
-      <button id="tab-intelligence" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="intelligence">IA y decisión</button>
+      <button id="tab-intelligence" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="intelligence">Inteligencia</button>
+      <button id="tab-learning" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="learning">Memoria y aprendizaje</button>
       <button id="tab-lanes" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="lanes">Carriles</button>
       <button id="tab-engines" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="engines">Motores de flujo</button>
       <button id="tab-regulatory" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="regulatory">PIT, VAD y VNR</button>
@@ -421,6 +429,67 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
   si un paso falla entonces revisar el error y proponer la corrección
                                                             src/convertersmartgrid/aplicacion/asistente/ejecutor.py::revisar_tras_error</code></pre>
     </details>
+    <details id="pseudo-aprendizaje" class="c4-pseudo-block">
+      <summary>Memoria y ciclo de aprendizaje</summary>
+      <pre><code>cada corrida de la web deja su episodio en el búfer del gemelo (_digital_twin: objetos JSON y episodios.sqlite3)
+y cada orden confirmada o corregida en el almacén del asistente (_asistente)
+vigilancia, en cada vuelta mientras la web está abierta  src/convertersmartgrid/presentacion/web/app.py::arrancar_vigilancia
+  episodios, órdenes ← nuevos desde el último ciclo, contando sin abrirlos
+                                                            src/convertersmartgrid/presentacion/web/services.py::asistente_nuevos
+  si episodios ≥ 10 o órdenes ≥ 20 entonces aviso (026:RF-23)
+                                                            src/convertersmartgrid/aplicacion/asistente/vigilancia.py::revisar_modelos
+  encolar(aprendizaje, ciclo): su carril propio; el conversor no espera (050:RF-54)
+                                                            src/convertersmartgrid/presentacion/web/app.py::encolar_ciclo_aprendizaje
+ciclo de aprendizaje                                        src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::ejecutar_ciclo
+  instantánea ← copia congelada y verificada de los episodios, las órdenes y un libro de cabecera
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::congelar_instantanea
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::verificar_instantanea
+  para cada familia de ORDEN_MODELOS: su vista con particiones por observación, entrenar en el turno de GPU
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::preparar_vistas
+  puertas: preflight, retención por contexto, reapertura y evaluación conjunta (y la física de la PINN y la GRU)
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::evaluar_conjunto
+  registrar el candidato con su decisión: PROMOVIDO, RECHAZADO, BLOQUEADO_POR_DATOS o ERROR_ENTORNO
+                                                            src/convertersmartgrid/aplicacion/model_registry.py::RegistroModelo.registrar_candidato
+  si pasa todas sus puertas y reabre en un proceso nuevo entonces ponerlo en uso
+                                                            src/convertersmartgrid/aplicacion/model_registry.py::RegistroModelo.promover
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::publicar_conjunto
+  pendiente de integrar (otra rama): un ciclo que evalúa sin promover da por usados sus datos (050:RF-55)
+Colab (113), hoy a mano
+  la web prepara el paquete anonimizado de la familia en Drive
+                                                            src/convertersmartgrid/presentacion/web/entrenar_colab.py::preparar
+                                                            src/convertersmartgrid/aplicacion/entrenamiento_remoto.py::preparar_paquete
+  el operador ejecuta el cuaderno en Colab
+  «traer» comprueba la huella y deja el candidato sin activar   src/convertersmartgrid/aplicacion/entrenamiento_remoto.py::traer_candidatos
+  el estudio del candidato se hace en esta máquina          src/convertersmartgrid/aplicacion/informe_colab.py::estudiar_candidato
+  la orden de la puerta local se devuelve como texto: nada la ejecuta sola
+fuera del ciclo y del registro: MASAC y MAPPO-GAT (050 T12), el pronóstico de 15 min (089) y la proyección anual (031)</code></pre>
+    </details>
+    <details id="pseudo-madrl" class="c4-pseudo-block">
+      <summary>Agentes MADRL en sombra</summary>
+      <pre><code>el operador pide la propuesta de obras en sombra (carril agentes)
+  director ← versiones de cada aporte: política, PINN u oráculo físico, proyección aceptada y crecimiento de fijos
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::Director.coordinar
+  demanda ← la proyección aceptada del año y el crecimiento de los fijos (114:RF-47)
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::contexto_de_demanda
+  evaluador ← la PINN en uso si pasa su puerta; si no, el flujo físico (114:RF-48)
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::elegir_evaluador
+  MAPPO-GAT propone obra a obra con la probabilidad del actor y el valor del crítico
+                                                            src/convertersmartgrid/adaptadores/mappo_sombra.py::proponer_mappo_en_sombra
+  se mide junto a la regla actual (la escalera), sin aplicar nada (114:RF-7)
+                                                            src/convertersmartgrid/adaptadores/masac_sombra.py::quien_acierta
+  el asistente explica la propuesta                         src/convertersmartgrid/adaptadores/coordinacion_agentes.py::explicar_propuesta
+  cada decisión queda como episodio con su procedencia      src/convertersmartgrid/adaptadores/coordinacion_agentes.py::AlmacenEpisodios.guardar
+MASAC en las transferencias de 2 o 3 alimentadores (114:RF-59 a RF-62)
+  entorno ← los alimentadores, su SET y su coordinador; acciones: solo las transferencias en maniobras
+                                                            src/convertersmartgrid/adaptadores/masac_transferencias.py::entorno_de_estudio
+  referencia ← la mejor combinación de transferencias, recorriéndolas todas mientras sean pocas
+                                                            src/convertersmartgrid/adaptadores/masac_transferencias.py::referencia_exhaustiva
+entrenar: solo en Colab o a mano, fuera del ciclo y del registro
+                                                            tools/masac_agente.py::main
+                                                            tools/madrl_entrenar.py::main
+la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa se confirma en DIgSILENT en un proyecto de prueba
+                                                            src/convertersmartgrid/adaptadores/madrl_puerta.py::decidir</code></pre>
+    </details>
   </section>
 <!-- pseudocodigo:fin -->
 
@@ -533,7 +602,7 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
         // Componentes (subsistemas de docs/architecture/subsistemas.json; uno por componente de workspace.dsl)
         cInterfaz: { label: 'Interfaz común', tech: '91 ficheros', path: 'frontend/src', kind: 'web', detail: 'Compilación, cliente tipado de la API y piezas comunes de las pestañas.' },
         cInterfazConversion: { label: 'Conversión y perfil', tech: '7 ficheros', path: 'frontend/src/features/conversion', kind: 'web', detail: 'Entradas, alimentadores, opciones, reconstrucción y perfil de la empresa.' },
-        cInterfazEstudios: { label: 'Cargas, estudios, obras e informes', tech: '32 ficheros', path: 'frontend/src/features/powerfactory', kind: 'web', detail: '«Cargas en DIgSILENT», demanda, estudios, obras e informes.' },
+        cInterfazEstudios: { label: 'Cargas, estudios, obras e informes', tech: '33 ficheros', path: 'frontend/src/features/powerfactory', kind: 'web', detail: '«Cargas en DIgSILENT», demanda, estudios, obras e informes.' },
         cInterfazRegulatorio: { label: 'Módulos regulatorios', tech: '4 ficheros', path: 'frontend/src/features/pit', kind: 'web', detail: 'Pestañas del PIT, del VAD, del VNR y de la biblioteca normativa.' },
         cInterfazNube: { label: 'Nube y correo', tech: '5 ficheros', path: 'frontend/src/features/nube', kind: 'web', detail: 'Elegir fuentes de la nube, publicar expedientes y ver versiones nuevas.' },
         cInterfazAsistente: { label: 'Asistente en la web', tech: '10 ficheros', path: 'frontend/src/features/asistente', kind: 'web', detail: 'Órdenes, equipo, monitor, tarjeta del operador y aprendizaje.' },
@@ -570,6 +639,33 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
         cHerrOper: { label: 'Operación, datos y aceptación', tech: '37 ficheros', path: 'tools/sistema_web.py', kind: 'engine', detail: 'Flujo completo por la web, informes de casos guardados y aceptación nativa.' },
         cHerrModelos: { label: 'Modelos, asistente y MADRL', tech: '40 ficheros', path: 'tools/digital_twin_entrenar.py', kind: 'ai', detail: 'Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL.' },
         cHerrCalidad: { label: 'Calidad y entrega', tech: '20 ficheros', path: 'tools/arquitectura.py', kind: 'engine', detail: 'Capas, arquitectura generada, contrato de la API, estado de specs, suite por tandas y candidato.' },
+        // Inteligencia (090:RF-27): una familia por cada una de ORDEN_MODELOS y un agente por política MADRL; su estado
+        // real (RF-28) lo pone tools/generar_c4.py --escribir desde docs/architecture/estado_inteligencia.json.
+        fam_transformer: { label: 'Intérprete Transformer', tech: 'PyTorch: codificador + cabezas', path: 'src/convertersmartgrid/aplicacion/asistente/transformer.py', kind: 'ai', estado: 'candidato rechazado por sus puertas', evidencia: '2026-12-04 · en uso: prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26) · _asistente/aprendizaje/ciclos/c79b46e1…/etapas/transformer.json: RECHAZADO (prueba: acierto_tarea 0.714 bajo 0.95 con 7 ejemplos; prueba: f1_datos 0.000 bajo 0.85 con 7 ejemplos; reales: acierto_tarea 0.714 bajo 0.98 con 7 ejemplos; reales: f1_datos 0.000 bajo 0.95 con 7 ejemplos; retroceso o comparación inválida frente al modelo en uso: acierto_tarea; retroceso o comparación inválida frente al modelo en uso: f1_datos; cobertura incompleta de familias esperadas; referencia i…', detail: 'Familia transformer (069, 070): lleva cada orden a una tarea y sus datos.' },
+        fam_clasificador: { label: 'Clasificador de informes', tech: 'PyTorch', path: 'src/convertersmartgrid/aplicacion/asistente/clasificador.py', kind: 'ai', estado: 'en uso (promovido en el registro)', evidencia: '2026-11-24 · en uso: reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json) · el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9', detail: 'Familia clasificador: tipo y subtipo de cada informe.' },
+        fam_gru: { label: 'GRU de cabecera', tech: 'PyTorch (CUDA), en local', path: 'src/convertersmartgrid/adaptadores/digital_twin/temporal_entrenamiento.py', kind: 'ai', estado: 'aprobado sin puesta en uso', evidencia: '2026-11-08 · en uso: ninguno · _asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T7, 089 T18, 089 T19', detail: 'Familia gru (046): compiten GRU, N-HiTS, TFT y PatchTST sobre un libro de cabecera congelado; el ganador va al registro. Excluida de Colab a propósito.' },
+        fam_pinn: { label: 'PINN-GNN', tech: 'PyTorch (CUDA) + GNN', path: 'src/convertersmartgrid/adaptadores/digital_twin/oraculo.py', kind: 'ai', estado: 'bloqueado por datos', evidencia: '2026-12-04 · en uso: 20261130-132743-0bf4 (_digital_twin/modelos/promovido.json) · _asistente/aprendizaje/ciclos/c79b46e1…/etapas/pinn.json: BLOQUEADO_POR_DATOS (3 episodios de prueba de otra red, menos de 10; sin partición independiente de validacion (060:RF-1); sin partición independiente de calibracion (060:RF-1)); tareas abiertas: 083 T26', detail: 'Familia pinn (045): aprende el flujo de los episodios y corrige al motor abierto, que queda de respaldo.' },
+        fam_evolutivos: { label: 'Evolutivos', tech: 'GA, NSGA-II, evolución diferencial', path: 'src/convertersmartgrid/adaptadores/digital_twin/evolutivo.py', kind: 'ai', estado: 'candidato rechazado por sus puertas', evidencia: '2026-11-08 · en uso: ninguno · _asistente/model_registry/evolutivos/latest.json: RECHAZADO (evaluación de configuraciones sobre captura; faltan contraste nativo independiente y retención)', detail: 'Familia evolutivos (048): optimizadores con el oráculo como evaluador; DIgSILENT confirma los mejores.' },
+        fam_embeddings: { label: 'Vectores (embeddings)', tech: 'Recuperador contrastivo', path: 'src/convertersmartgrid/aplicacion/asistente/embeddings.py', kind: 'ai', estado: 'código y pruebas sin corrida real', evidencia: '— · en uso: ninguno · sin decisión en el registro ni en el último ciclo', detail: 'Familia embeddings: búsqueda con citas; hoy se usa nomic-embed-text de Ollama sin afinar (097).' },
+        fam_qlora: { label: 'QLoRA del LLM local', tech: 'PEFT QLoRA + Ollama', path: 'src/convertersmartgrid/aplicacion/asistente/llm_destilacion.py', kind: 'ai', estado: 'pendiente de Colab', evidencia: '2026-11-01 · en uso: ninguno · _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30', detail: 'Familia qlora (047): destila las respuestas del maestro en un LLM pequeño; necesita GPU con memoria.' },
+        agt_masac: { label: 'MASAC', tech: 'Transferencias de 2 o 3 alimentadores', path: 'src/convertersmartgrid/adaptadores/masac_transferencias.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28', detail: 'Agente masac (114): SAC discreto multiagente con CTDE; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
+        agt_mappo_gat: { label: 'MAPPO-GAT', tech: 'Obras de la escalera, GATv2 + PPO', path: 'src/convertersmartgrid/adaptadores/mappo_sombra.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28', detail: 'Agente mappo_gat (074, 114:RF-55): propone obra a obra en sombra; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
+        director: { label: 'Director de los agentes', tech: 'Versiones, demanda y evaluador', path: 'src/convertersmartgrid/adaptadores/coordinacion_agentes.py', kind: 'ai', detail: 'Une cada propuesta con el oráculo o el flujo físico, la proyección aceptada, el crecimiento de fijos y la explicación del asistente (114:RF-45 a RF-54).' },
+        oraculoCal: { label: 'Oráculo antes de calibrar', tech: 'Motor abierto + PINN', path: 'src/convertersmartgrid/adaptadores/oraculo_calibracion.py', kind: 'ai', detail: 'Factores de arranque de cada alimentador antes de gastar flujos de DIgSILENT (083).' },
+        optuna: { label: 'Optuna', tech: 'Hiperparámetros', path: 'src/convertersmartgrid/adaptadores/digital_twin/hiperparametros.py', kind: 'ai', detail: 'Busca los hiperparámetros de cada candidato con su presupuesto.' },
+        pnl: { label: 'PNL', tech: 'Pyomo + IPOPT', path: 'src/convertersmartgrid/adaptadores/digital_twin/adaptador_pnl.py', kind: 'ai', detail: 'Programación no lineal continua (048); sin Pyomo o IPOPT queda ERROR_ENTORNO.' },
+        pron15: { label: 'Pronóstico de 15 min', tech: 'Spec 089, sin registro', path: 'src/convertersmartgrid/adaptadores/pronostico_demanda.py', kind: 'ai', detail: 'Se entrena en la consola o en Colab; no guarda pesos ni va al registro: deja competicion.json. La web solo regenera su dataset.' },
+        vigilancia: { label: 'Vigilancia de datos nuevos', tech: '10 episodios o 20 órdenes', path: 'src/convertersmartgrid/aplicacion/asistente/vigilancia.py', kind: 'ai', detail: 'Cuenta episodios y órdenes nuevas sin abrirlos y pide un ciclo (026:RF-23).' },
+        ciclo: { label: 'Ciclo de aprendizaje', tech: 'Instantánea, vistas, GPU', path: 'src/convertersmartgrid/aplicacion/aprendizaje_continuo.py', kind: 'ai', detail: 'Congela y verifica la instantánea y entrena cada familia en el turno de GPU (050). Pendiente de integrar: un ciclo que evalúa sin promover dará por usados sus datos (050:RF-55).' },
+        puertas: { label: 'Puertas', tech: 'Preflight, retención, reapertura', path: 'src/convertersmartgrid/dominio/contratos_aprendizaje.py', kind: 'ai', detail: 'Las puertas comunes de toda familia y la física de la PINN y la GRU (050:RF-34).' },
+        registro: { label: 'Registro de modelos', tech: 'Candidatos por huella', path: 'src/convertersmartgrid/aplicacion/model_registry.py', kind: 'ai', detail: 'PROMOVIDO, RECHAZADO, BLOQUEADO_POR_DATOS o ERROR_ENTORNO, con su decisión (043).' },
+        enUso: { label: 'Modelo en uso', tech: 'Un puntero por familia', path: 'src/convertersmartgrid/aplicacion/asistente/modelos_en_uso.py', kind: 'ai', detail: 'Solo lo promovido y reabierto, o un uso provisional que decide el usuario (067, 085).' },
+        colab: { label: 'Entrenamiento en Colab', tech: 'Paquete anonimizado en Drive', path: 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py', kind: 'ai', detail: 'La web prepara el paquete; el cuaderno se ejecuta a mano y «traer» deja el candidato sin activar (113).' },
+        evalLocal: { label: 'Evaluación local', tech: 'Manual', path: 'src/convertersmartgrid/aplicacion/informe_colab.py', kind: 'ai', detail: 'Estudia el candidato traído en esta máquina; la orden de la puerta local se devuelve como texto y nada la ejecuta sola.' },
+        assistantStore: { label: 'Almacén del asistente', tech: '_asistente: órdenes, dataset, registro', path: 'src/convertersmartgrid/aplicacion/asistente/almacen.py', kind: 'store', detail: 'Órdenes (ejemplos y maestro), dataset, corpus del LLM, registro de modelos, ciclos y paquetes de Colab.' },
+        agentEpisodes: { label: 'Episodios de los agentes', tech: 'JSONL por fuente', path: 'src/convertersmartgrid/adaptadores/coordinacion_agentes.py', kind: 'store', detail: 'Un JSONL por fuente y distribuidora con la procedencia de cada episodio (114:RF-45).' },
+        demandStore: { label: 'Cabecera y libros de demanda', tech: 'Excel + Parquet', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'store', detail: 'Libros por año de cada espacio y el dataset del pronóstico de 15 min en Parquet.' },
+        bases: { label: 'Bases de la conversión', tech: 'VNR-GIS, Access y SQLite', path: 'src/convertersmartgrid/adaptadores/entrada/vnr', kind: 'external', detail: 'Solo alimentan la conversión de redes: ningún modelo ni Colab las lee.' },
         // Despliegue
         browser: { label: 'Navegador', tech: '127.0.0.1:8765', path: 'http://127.0.0.1:8765/', kind: 'web', detail: 'Acceso local a la interfaz y a la API.' },
         python: { label: 'Proceso web', tech: 'Python 3.12: API, motor, IA', path: 'pyproject.toml', kind: 'engine', detail: 'API, colas, motor y asistente en un proceso local.' },
@@ -673,15 +769,60 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
           edges: [e('frontend','api','1. Solicitar'), e('api','jobs','2. Encolar'), e('jobs','native','3. Lanzar aislado'), e('native','oracle','4. Preflight consultivo'), e('oracle','native','5. Avisar y continuar'), e('native','powerfactory','6. Importar, calibrar y estudiar'), e('powerfactory','native','7. Guardar y releer'), e('native','workspace','8. Guardar evidencia'), e('workspace','frontend','9. Presentar evidencia')]
         },
         intelligence: {
-          pseudo: ['asistente'],
-          title: 'Flujo de IA y decisión humana',
-          nodes: [n('native',20,260,145), n('twin',180,260,145), n('episodes',340,260,145), n('optimizer',500,260,145), n('assistant',660,260,145), n('operator',820,260,145), n('api',1000,260,145)],
-          edges: [e('native','twin','1. Capturar'), e('twin','episodes','2. Persistir'), e('episodes','twin','3. Entrenar/evaluar'), e('twin','optimizer','4. Evaluar alternativas'), e('optimizer','assistant','5. Explicar'), e('operator','assistant','6. Confirmar o rechazar'), e('assistant','api','7. Ejecutar por API')]
+          pseudo: ['madrl', 'asistente'],
+          title: 'Inteligencia: gemelo, oráculo, agentes MADRL, LLM y optimizadores, con su estado real',
+          width: 1960,
+          height: 980,
+          boundary: [
+            { x: 20, y: 30, w: 1920, h: 205, label: 'Gemelo digital y oráculo' },
+            { x: 20, y: 270, w: 1920, h: 205, label: 'Agentes MADRL: proponen en sombra' },
+            { x: 20, y: 510, w: 1920, h: 205, label: 'LLM y asistente' },
+            { x: 20, y: 750, w: 1920, h: 205, label: 'Optimizadores' }
+          ],
+          nodes: [
+            n('episodes',40,90,210,112), n('fam_pinn',280,90,210,112), n('oraculoCal',520,90,210,112), n('flowEngines',760,90,210,112), n('calibration',1000,90,210,112),
+            n('agentEpisodes',40,330,210,112), n('agt_mappo_gat',280,330,210,112), n('agt_masac',520,330,210,112), n('director',760,330,210,112), n('forecast',1000,330,210,112),
+            n('fam_gru',1240,330,210,112), n('assistantStore',40,570,210,112), n('fam_transformer',280,570,210,112), n('fam_clasificador',520,570,210,112), n('fam_embeddings',760,570,210,112),
+            n('fam_qlora',1000,570,210,112), n('llm',1240,570,210,112), n('assistant',1480,570,210,112), n('operator',1720,570,210,112), n('optuna',280,810,210,112),
+            n('pnl',520,810,210,112), n('fam_evolutivos',760,810,210,112), n('optimizer',1000,810,210,112)
+          ],
+          edges: [
+            e('episodes','fam_pinn','Episodios'), e('fam_pinn','oraculoCal','Corrige'), e('oraculoCal','flowEngines','Respaldo físico'),
+            e('oraculoCal','calibration','Antes de calibrar'), e('agt_mappo_gat','director','Obras'), e('agt_masac','director','Transferencias'),
+            e('director','oraculoCal','Mide cada paso'), e('director','forecast','Proyección'), e('director','llm','Explica'),
+            e('agentEpisodes','agt_mappo_gat','Imitación'), e('agt_masac','agentEpisodes','Registra'), e('fam_gru','forecast','Gana en local'),
+            e('agt_mappo_gat','assistant','Propone en sombra'), e('assistantStore','fam_transformer','Órdenes'), e('fam_transformer','assistant','Interpreta'),
+            e('fam_clasificador','assistant','Informes'), e('fam_embeddings','assistant','Busca'), e('fam_qlora','llm','Adaptador'),
+            e('llm','assistant','Inferencia'), e('operator','assistant','Confirma o rechaza'), e('optuna','fam_evolutivos','Hiperparámetros'),
+            e('pnl','fam_evolutivos','Afina'), e('fam_evolutivos','oraculoCal','Evalúa'), e('fam_evolutivos','optimizer','Alternativas')
+          ]
+        },
+        learning: {
+          pseudo: ['aprendizaje'],
+          title: 'Memoria y aprendizaje: de la corrida al modelo en uso, con lo que hoy es manual',
+          width: 1960,
+          height: 700,
+          nodes: [
+            n('native',40,50,210,112), n('episodes',280,50,210,112), n('vigilancia',520,50,210,112), n('lane_aprendizaje',760,50,210,112), n('ciclo',1000,50,210,112),
+            n('puertas',1240,50,210,112), n('registro',1480,50,210,112), n('enUso',1720,50,210,112), n('assistant',40,290,210,112), n('assistantStore',280,290,210,112),
+            n('colab',1000,290,210,112), n('evalLocal',1240,290,210,112), n('pron15',1240,530,210,112), n('calibration',40,530,210,112), n('demandStore',280,530,210,112),
+            n('fam_gru',520,530,210,112), n('agt_mappo_gat',760,530,210,112), n('agt_masac',1000,530,210,112), n('bases',1480,530,210,112), n('engine',1720,530,210,112)
+          ],
+          edges: [
+            e('native','episodes','1. Cada corrida deja su episodio'), e('episodes','vigilancia','2. Cuenta los nuevos'), e('vigilancia','lane_aprendizaje','3. 10 episodios o 20 órdenes'),
+            e('lane_aprendizaje','ciclo','4. En su carril'), e('episodes','ciclo','5. Instantánea'), e('ciclo','puertas','6. Candidatos'),
+            e('puertas','registro','7. Decisión'), e('registro','enUso','8. Solo lo promovido'), e('assistant','assistantStore','Órdenes confirmadas'),
+            e('assistantStore','vigilancia','Cuenta órdenes'), e('assistantStore','ciclo','Órdenes y dataset'), e('registro','assistantStore','model_registry'),
+            e('calibration','demandStore','Libros por año'), e('demandStore','ciclo','Un libro de cabecera'), e('demandStore','fam_gru','Cabecera'),
+            e('ciclo','colab','Paquete anonimizado'), e('colab','evalLocal','Vuelta manual'), e('evalLocal','puertas','Manual: orden como texto'),
+            e('colab','agt_mappo_gat','A mano, sin registro'), e('colab','agt_masac','A mano, sin registro'), e('colab','pron15','Sin pesos ni registro'),
+            e('bases','engine','Solo la conversión')
+          ]
         },
         lanes: {
           pseudo: ['carriles'],
           title: 'Carriles de trabajo: uno por módulo; DIgSILENT, un recurso',
-          width: 1640,
+          width: 1960,
           height: 1320,
           nodes: [
             n('api',20,600,150), n('jobs',220,600,180),
@@ -694,7 +835,10 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
             n('engine',1000,20,240,70), n('calibration',1000,140,240,70), n('native',1000,260,240,70), n('studies',1000,380,240,70),
             n('planning',1000,500,240,70), n('twin',1000,620,240,70), n('assistant',1000,740,240,70), n('governance',1000,860,240,70),
             n('mailer',1000,980,240,70), n('vnr',1000,1100,240,70), n('workspace',1000,1220,240,70),
-            n('powerfactory',1340,260,260,70)
+            n('powerfactory',1340,260,260,70),
+            n('fam_pinn',1680,20,240,100), n('fam_gru',1680,140,240,100), n('agt_masac',1680,260,240,100),
+            n('agt_mappo_gat',1680,380,240,100), n('fam_transformer',1680,500,240,100), n('ciclo',1680,620,240,100),
+            n('colab',1680,740,240,100), n('cloudConn',1680,860,240,100)
           ],
           edges: [
             e('api','jobs','1. Encolar por su tipo'),
@@ -714,7 +858,10 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
             e('jobs','lane_red','red'), e('lane_red','vnr','Publicación oficial'),
             e('jobs','lane_control','control'), e('lane_control','assistant','Cancela'),
             e('jobs','lane_datos','datos'), e('lane_datos','workspace','Copias y nube'),
-            e('native','powerfactory','Un dueño, en orden de llegada')
+            e('native','powerfactory','Un dueño, en orden de llegada'),
+            e('lane_gemelo','fam_pinn','PINN'), e('lane_gemelo','fam_gru','GRU'), e('lane_agentes','agt_masac','MASAC en sombra'),
+            e('lane_agentes','agt_mappo_gat','MAPPO-GAT en sombra'), e('lane_asistente','fam_transformer','Interpreta'),
+            e('lane_aprendizaje','ciclo','Ciclo'), e('lane_aprendizaje','colab','Paquete de Colab'), e('lane_datos','cloudConn','Nube')
           ]
         },
         engines: {
@@ -826,7 +973,8 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
       function showDetail(item, labelOverride) {
         const title = labelOverride || item.label || 'Relación';
         detailTitle.textContent = title;
-        detailText.textContent = item.detail || item.description || '';
+        detailText.textContent = item.estado ? `${item.detail} Estado real: ${item.estado}. ${item.evidencia || ''}`
+          : (item.detail || item.description || '');
         const access = item.path || `${item.from} -> ${item.to}`;
         detailAccess.textContent = access;
         const isUrl = /^https?:\/\//.test(access);
@@ -852,6 +1000,8 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
       function drawNode(node) {
         const attrs = { class: 'c4-node', 'data-node-id': node.id, 'data-kind': node.kind, role: 'button', tabindex: '0', 'aria-label': `${node.label}. ${node.tech}` };
         if (node.status === PLAN) attrs['data-status'] = PLAN;
+        // 090:RF-28: el estado real de cada familia y agente, el de docs/architecture/estado_inteligencia.json.
+        if (node.estado) { attrs['data-estado'] = node.estado; attrs['aria-label'] += `. Estado real: ${node.estado}`; }
         const group = svgEl('g', attrs);
         group.appendChild(svgEl('rect', { x: node.x, y: node.y, width: node.w, height: node.h }));
         const title = svgEl('text', { class: 'c4-node-title', x: node.x + 14, y: node.y + 25 });
@@ -866,6 +1016,11 @@ pandapower (preflight y VAD sobre el FeederModel; PIT sobre la red del área):
         const compact = node.path.length > 28 ? `${node.path.slice(0, 26)}...` : node.path;
         path.textContent = compact;
         group.append(title, tech, path);
+        if (node.estado) {
+          const estado = svgEl('text', { class: 'c4-node-estado', x: node.x + 14, y: node.y + node.h - 46 });
+          estado.textContent = node.estado;
+          group.append(estado);
+        }
         const activate = () => { clearActive(); group.classList.add('is-active'); showDetail(node); };
         group.addEventListener('click', activate);
         group.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } });

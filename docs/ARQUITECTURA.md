@@ -657,3 +657,59 @@ Lo que el C4 dibuja desde el 2026-11-25 (090:RF-20 a RF-25), con el paso a paso 
   valoriza con el SICODI.
 - **Carriles**: los de `presentacion/web/jobs.py`, uno por módulo, en la vista «Carriles» del C4; sus tipos de trabajo y
   los que toman DIgSILENT, generados de `CARRIL_DE_TIPO` en el catálogo (002:RF-45).
+
+## Inteligencia: gemelo, oráculo, agentes MADRL, LLM y optimizadores (090:RF-27 a RF-29)
+
+Lo que el C4 dibuja desde el 2026-12-04, tal como es hoy y no como se espera que sea. Las vistas «Inteligencia» y «Memoria y
+aprendizaje» de la [página interactiva](architecture/arquitectura-interactiva-c4.html) y de `architecture/workspace.dsl`
+llevan un elemento por cada familia de `ORDEN_MODELOS` y por cada agente MADRL, con su código y su estado real; su paso a
+paso, en los bloques «aprendizaje» y «madrl» de [`architecture/pseudocodigo.md`](architecture/pseudocodigo.md).
+
+- **Gemelo digital y oráculo.** La **PINN-GNN** (familia `pinn`, `digital_twin/oraculo.py`) aprende el flujo de los episodios y
+  corrige al motor abierto, que queda siempre de respaldo. El **oráculo antes de calibrar** (083, `oraculo_calibracion.py`)
+  da los factores de arranque de cada alimentador sin gastar flujos de DIgSILENT.
+- **Pronóstico.** Hay tres, sin un modelo compartido: la **GRU** del ciclo (familia `gru`, 046), donde compiten GRU, N-HiTS,
+  TFT y PatchTST en local con GPU sobre un libro de cabecera congelado (excluida de Colab a propósito); el **de 15 min**
+  (089), que se entrena en la consola o en Colab, no guarda pesos ni va al registro y deja `competicion.json`; y la
+  **proyección anual** (031), en CPU dentro del PIDE, sin registro.
+- **Agentes MADRL** (`adaptadores/*_politica.py` con `FAMILIA`): **MAPPO-GAT** (`mappo_gat`, 074 y 114:RF-55) propone las
+  obras de la escalera obra a obra y **MASAC** (`masac`, 114) las transferencias de 2 o 3 alimentadores. Los dos proponen en
+  sombra y no actúan; el **director** (`coordinacion_agentes.py`) les da la proyección aceptada, el oráculo o el flujo físico
+  y la explicación del asistente. Se entrenan solo en Colab o a mano: están fuera del ciclo y del registro (050 T12).
+- **LLM y asistente.** El **intérprete Transformer** (`transformer`) lleva cada orden a su tarea; el **clasificador**
+  (`clasificador`) reconoce los informes; los **vectores** (`embeddings`) buscan con citas, aunque hoy la búsqueda usa
+  nomic-embed-text de Ollama sin afinar; la **QLoRA** (`qlora`) destila al maestro en el LLM local de Ollama y necesita una
+  GPU con memoria.
+- **Optimizadores.** Los **evolutivos** (`evolutivos`: genético, NSGA-II y evolución diferencial) con el oráculo como
+  evaluador, **Optuna** para sus hiperparámetros y la **PNL** (Pyomo + IPOPT) para afinar en continuo; DIgSILENT confirma.
+- **Ciclo de aprendizaje.** Cada corrida deja su episodio en el búfer del gemelo (`_digital_twin`) y cada orden confirmada en
+  el almacén del asistente (`_asistente`); la vigilancia los cuenta sin abrirlos y, con 10 episodios o 20 órdenes, encola el
+  ciclo en el carril `aprendizaje`; el ciclo congela una instantánea, entrena cada familia, la pasa por sus puertas, la anota
+  en el registro y solo lo promovido y reabierto entra en uso. Pendiente de integrar, en otra rama: que un ciclo que evalúa
+  sin promover dé por usados sus datos (050:RF-55).
+- **Colab** (113), hoy a mano: la web prepara el paquete anonimizado en Drive, el cuaderno se ejecuta a mano y «traer» deja el
+  candidato sin activar; la orden de la puerta local se devuelve como texto y nada la ejecuta sola.
+- **Memoria.** El almacén del asistente, el búfer de episodios, los episodios de los agentes y la medición de cabecera con los
+  libros de demanda son almacenes del C4, cada uno con quien escribe en él y quien lee de él. Las bases de VNR-GIS, Access y
+  SQLite solo alimentan la conversión: ningún modelo ni Colab las lee.
+- **Carriles.** Cada carril de `LANES` llega en el C4 a los elementos que corren en él, con sus tipos de trabajo.
+
+### Estado real
+
+<!-- estado-inteligencia:inicio -->
+
+Deducido el 2026-12-04 por `python tools/generar_c4.py --estado-desde <carpeta _asistente>` de _asistente/model_registry, _asistente/modelos/*/promovido.json, _digital_twin/modelos*/promovido.json, _asistente/aprendizaje/ciclos/c79b46e1…/ciclo.json, las tareas abiertas de specs/; lo escribe `python tools/generar_c4.py --escribir` desde `docs/architecture/estado_inteligencia.json`.
+
+| Elemento | Tipo | Estado real | En uso | Desde | Evidencia |
+| --- | --- | --- | --- | --- | --- |
+| `transformer` | familia | candidato rechazado por sus puertas | prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26) | 2026-12-04 | _asistente/aprendizaje/ciclos/c79b46e1…/etapas/transformer.json: RECHAZADO (prueba: acierto_tarea 0.714 bajo 0.95 con 7 ejemplos; prueba: f1_datos 0.000 bajo 0.85 con 7 ejemplos; reales: acierto_tarea 0.714 bajo 0.98 con 7 ejemplos; reales: f1_datos 0.000 bajo 0.95 con 7 ejemplos; retroceso o comparación inválida frente al modelo en uso: acierto_tarea; retroceso o comparación inválida frente al modelo en uso: f1_datos; cobertura incompleta de familias esperadas; referencia incompleta para las f… |
+| `clasificador` | familia | en uso (promovido en el registro) | reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json) | 2026-11-24 | el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9 |
+| `gru` | familia | aprobado sin puesta en uso | ninguno | 2026-11-08 | _asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T7, 089 T18, 089 T19 |
+| `pinn` | familia | bloqueado por datos | 20261130-132743-0bf4 (_digital_twin/modelos/promovido.json) | 2026-12-04 | _asistente/aprendizaje/ciclos/c79b46e1…/etapas/pinn.json: BLOQUEADO_POR_DATOS (3 episodios de prueba de otra red, menos de 10; sin partición independiente de validacion (060:RF-1); sin partición independiente de calibracion (060:RF-1)); tareas abiertas: 083 T26 |
+| `evolutivos` | familia | candidato rechazado por sus puertas | ninguno | 2026-11-08 | _asistente/model_registry/evolutivos/latest.json: RECHAZADO (evaluación de configuraciones sobre captura; faltan contraste nativo independiente y retención) |
+| `embeddings` | familia | código y pruebas sin corrida real | ninguno | — | sin decisión en el registro ni en el último ciclo |
+| `qlora` | familia | pendiente de Colab | ninguno | 2026-11-01 | _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30 |
+| `mappo_gat` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28 |
+| `masac` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28 |
+
+<!-- estado-inteligencia:fin -->

@@ -28,6 +28,11 @@ import numpy as np
 from .madrl_obras import ORDEN_LAGRANGE
 from .masac_entorno import NIVELES, EntornoAgente, jugar
 
+#: 090:RF-27: el nombre del agente y de su método, como los de ``madrl_politica`` para MAPPO-GAT: el catálogo generado
+#: y el C4 nombran cada agente MADRL por estas dos constantes, no por una lista escrita a mano.
+FAMILIA = 'masac'
+NOMBRE_METODO = 'MASAC con CTDE'
+
 #: Lo que dice cada modelo guardado de cómo se entrenó (114:RF-14).
 IMPLEMENTACION = 'masac_pytorch_propio (formulación de BenchMARL; BenchMARL 1.5.2 no admite torchrl 0.14.1)'
 
@@ -332,7 +337,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
 def evaluar_masac(entorno: EntornoAgente, agente: MASAC) -> dict[str, Any]:
     """La política sin azar, una vez: lo que se compara con el azar, la escalera, NSGA-II y la PPO de la 074."""
     ep = jugar(entorno, lambda a, o, m: agente.actuar(entorno.estructura[a].nivel, o, m, deterministico=True))
-    return {**entorno.resultado('masac'), 'retorno': float(sum(p['recompensa'] for p in ep.pasos))}
+    return {**entorno.resultado(FAMILIA), 'retorno': float(sum(p['recompensa'] for p in ep.pasos))}
 
 
 def evaluar_azar(entorno: EntornoAgente, episodios: int, semilla: int) -> dict[str, Any]:
@@ -353,7 +358,7 @@ def guardar_masac(carpeta: Path, agente: MASAC, **extra) -> dict[str, Any]:
     torch = _torch()
     carpeta.mkdir(parents=True, exist_ok=True)
     torch.save(agente.estado(), carpeta / 'masac.pt')
-    manifiesto = {'politica': 'masac', 'implementacion': IMPLEMENTACION, 'dims': {n: list(d) for n, d in agente.dims.items()},
+    manifiesto = {'politica': FAMILIA, 'implementacion': IMPLEMENTACION, 'dims': {n: list(d) for n, d in agente.dims.items()},
                   'tam_estado': agente.tam_estado, 'config': asdict(agente.cfg),
                   'dispositivo_entrenamiento': agente.dispositivo.type, **extra}
     from ..dominio.util import write_json_atomic

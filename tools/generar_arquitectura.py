@@ -32,7 +32,10 @@ FUENTES = ('pyproject.toml', 'CODIGO_FUENTE.md', MAPA, 'docs/implementacion065/d
            S + 'aplicacion/asistente/tareas.py', S + 'aplicacion/asistente/equipo.py', S + 'aplicacion/asistente/revision_roles.py',
            S + 'aplicacion/asistente/orquestador.py', S + 'aplicacion/asistente/interprete.py', S + 'aplicacion/asistente/transformer.py',
            S + 'dominio/contratos_aprendizaje.py', S + 'dominio/edicion.py', S + 'presentacion/web/jobs.py', S + 'presentacion/web/app.py', S + 'presentacion/web/services.py',
-           S + 'adaptadores/digital_twin/motores_flujo.py', 'src/convertersmartgrid/adaptadores/entrada/vnr/web/app.py')
+           S + 'adaptadores/digital_twin/motores_flujo.py', 'src/convertersmartgrid/adaptadores/entrada/vnr/web/app.py',
+           S + 'adaptadores/masac_politica.py', S + 'adaptadores/madrl_politica.py')
+#: 090:RF-27: un agente MADRL es cada política de ``adaptadores/`` con su ``FAMILIA`` y su ``NOMBRE_METODO``.
+_POLITICA_MADRL = re.compile(r'^' + re.escape(S) + r'adaptadores/\w+_politica\.py$')
 _RUTA = re.compile(r'@(?:router|app)\.(?:get|post|put|patch|delete|websocket)\(\s*f?[\'"]([^\'"]+)')
 _FILA = re.compile(r'^\| `([^`]+)` \| (.*) \| ([^|]*) \|\s*$', re.M)
 _RF = re.compile(r'^- (RF-\d+[a-z]?):', re.M)
@@ -360,6 +363,25 @@ def _asistente(fuente: Fuente) -> list[str]:
     salida += ['', '### Familias de modelos', '', 'Orden de entrenamiento: ' + ', '.join(f'`{m}`' for m in orden) + '.', '',
                'Con puntero en uso gobernado por `asistente/modelos_en_uso.py`: ' + ', '.join(f'`{k}` ({v})' for k, v in sorted(familias.items())) + '.',
                'Qué modelo está en uso vive en `output/`, fuera de git: ver [`ARQUITECTURA.md`](ARQUITECTURA.md#modelos-024-026-043-045-046-060-069-075-079-085).']
+    salida += ['', '### Agentes MADRL', '', '; '.join(f'`{f}` ({m}) en `{r[len(S):]}`' for f, m, r in agentes_madrl(fuente)) + '.']
+    return salida
+
+
+def agentes_madrl(fuente: Fuente) -> list[tuple[str, str, str]]:
+    """090:RF-27: cada política de ``adaptadores/`` con ``FAMILIA`` y ``NOMBRE_METODO``: el agente, su método y su fichero.
+
+    El 2026-12-04 el usuario no veía los MADRL en la arquitectura: MASAC y MAPPO-GAT no estaban en el C4. Se leen del
+    código, como los motores y los carriles, para que un agente nuevo no se quede fuera."""
+    salida = []
+    for ruta in fuente.ficheros():
+        if not _POLITICA_MADRL.match(ruta):
+            continue
+        texto = fuente.leer(ruta)
+        nombres = _asignaciones(texto)
+        if 'FAMILIA' in nombres and 'NOMBRE_METODO' in nombres:
+            salida.append((constante(texto, 'FAMILIA'), constante(texto, 'NOMBRE_METODO'), ruta))
+    if not salida:
+        raise ValueError('ninguna política de adaptadores/ declara FAMILIA y NOMBRE_METODO')
     return salida
 
 

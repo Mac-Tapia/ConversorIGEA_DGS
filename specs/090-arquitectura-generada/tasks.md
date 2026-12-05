@@ -29,3 +29,16 @@
       en verde, y `node frontend/scripts/exportar-c4.mjs` termina con 0 y una página del PDF por vista.
       Hecho el 2026-11-25: 76 pruebas de `tests/test_arquitectura_c4_al_dia.py` y `tests/test_interactive_architecture.py` en verde, y la
       exportación con 10 PNG y el PDF de 21 páginas (portada, 10 vistas y 10 bloques).
+- [x] T9. La inteligencia en el C4 tal como es: un elemento por familia del ciclo y por agente MADRL, con su código y su
+      estado real deducido del registro, de los punteros, del último ciclo y de las tareas abiertas
+      (`docs/architecture/estado_inteligencia.json`); el ciclo de aprendizaje con sus puertas, su registro, Colab y la
+      evaluación local; cada carril con sus elementos; la memoria del conversor como almacenes; el pseudocódigo del
+      aprendizaje y de los agentes; la sección de la inteligencia con la tabla «Estado real» en `docs/ARQUITECTURA.md`; y las
+      PNG y el PDF regenerados con `node frontend/scripts/exportar-c4.mjs`. (RF-27 a RF-29)
+      Hecho cuando: `.venv/Scripts/python.exe -m pytest -rfs tests/test_arquitectura_c4_al_dia.py tests/test_interactive_architecture.py tests/test_arquitectura_generada.py tests/test_inventario.py tests/test_docs_vivos.py`
+      en verde, y `node frontend/scripts/exportar-c4.mjs` termina con 0 y una página del PDF por vista y por bloque.
+      Hecho el 2026-12-04: 260 pruebas de esos cinco ficheros en verde (antes del DSL, la página y el pseudocódigo, 5 fallidas
+      y 4 con error en las de RF-23 y RF-27 a RF-29), y la exportación con 11 PNG y el PDF de 24 páginas (portada, 11 vistas y
+      12 bloques). El estado real lo dedujo `--estado-desde` del registro del árbol principal: el clasificador en uso; el
+      Transformer, candidato rechazado (sigue el uso provisional); la GRU aprobada sin puesta en uso; la PINN bloqueada por
+      datos; los evolutivos rechazados; los vectores sin corrida real; QLoRA pendiente de Colab; MAPPO-GAT y MASAC en sombra.

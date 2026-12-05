@@ -26,7 +26,9 @@ MAPA = ROOT / "docs" / "architecture" / "subsistemas.json"
 _COMPONENTE = re.compile(r'(\w+) = component "([^"]+)" "([^"]*)" "[^"]*" \{(.*?)\n {16}\}', re.S)
 _URL = re.compile(r'https://github\.com/[^/\s"]+/[^/\s"]+/(?:tree|blob)/([0-9a-f]+)/([^"\s]+)')
 _FICHEROS = ("docs/architecture/workspace.dsl", "docs/architecture/arquitectura-interactiva-c4.html",
-             "docs/ARQUITECTURA_CATALOGO.md", "docs/architecture/subsistemas.json", "docs/architecture/pseudocodigo.md")
+             "docs/ARQUITECTURA_CATALOGO.md", "docs/architecture/subsistemas.json", "docs/architecture/pseudocodigo.md",
+             "docs/ARQUITECTURA.md", "docs/architecture/estado_inteligencia.json",
+             "src/convertersmartgrid/aplicacion/model_registry.py")
 PSEUDO = ROOT / "docs" / "architecture" / "pseudocodigo.md"
 
 
@@ -45,6 +47,10 @@ def copia(tmp_path):
     for rel in {r for r, _ in re.findall(r"((?:src|tools)/[\w/]+\.py)::(\w+)", PSEUDO.read_text(encoding="utf-8"))}:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, tmp_path / rel)
+    # 090:RF-27: y el código que nombra cada familia y cada agente.
+    for rel in set(re.findall(r'"Código" "([^"]+)"', DSL.read_text(encoding="utf-8"))):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
     for spec in (ROOT / "specs").glob("[0-9][0-9][0-9]-*/spec.md"):
         destino = tmp_path / "specs" / spec.parent.name / "spec.md"
         destino.parent.mkdir(parents=True, exist_ok=True)
@@ -55,6 +61,9 @@ def copia(tmp_path):
 def _componentes(texto: str) -> dict[str, dict]:
     salida = {}
     for ident, nombre, descripcion, cuerpo in _COMPONENTE.findall(texto):
+        # 090:RF-27: los componentes de la inteligencia (familias, agentes y piezas del ciclo) no son grupos de ficheros.
+        if '"Inteligencia" "' in cuerpo:
+            continue
         sub = re.search(r'"Subsistemas" "([^"]+)"', cuerpo)
         n = re.search(r"\((\d+) ficheros\)", descripcion)
         salida[ident] = {"nombre": nombre, "grupos": sub.group(1).split(" | ") if sub else [],
@@ -236,7 +245,7 @@ def test_090_rf23_cada_funcion_citada_por_el_pseudocodigo_existe(c4):
     texto = PSEUDO.read_text(encoding="utf-8")
     bloques = c4.pseudocodigo(texto)
     assert [i for i, _, _ in bloques] == ["conversion", "powerfactory", "calibracion", "con-proyecto", "motores", "pit",
-                                         "vad", "vnr-guia", "carriles", "asistente"]
+                                         "vad", "vnr-guia", "carriles", "asistente", "aprendizaje", "madrl"]
     for ident, _, codigo in bloques:
         assert c4.citas(codigo), f"el bloque {ident} no cita ninguna función"
     assert c4.citas_sin_codigo(texto, ROOT) == []
@@ -301,3 +310,172 @@ def test_090_rf26_exportacion_del_c4_con_una_pagina_por_vista_y_por_bloque(c4):
         assert titulo.split(" ")[0] in texto
     for vista in vistas:
         assert (ROOT / "docs" / "architecture" / f"c4_vista_{vista}.png").is_file(), vista
+
+
+# ====================================================================== 090:RF-27 a RF-29
+def _asignacion(ruta: str, nombre: str):
+    import ast
+    for nodo in _ast_de(ruta).body:
+        objetivo = nodo.targets[0] if isinstance(nodo, ast.Assign) else getattr(nodo, "target", None)
+        if getattr(objetivo, "id", None) == nombre:
+            return ast.literal_eval(nodo.value)
+    return None
+
+
+def _familias_del_codigo() -> list[str]:
+    return list(_asignacion("src/convertersmartgrid/dominio/contratos_aprendizaje.py", "ORDEN_MODELOS"))
+
+
+def _agentes_del_codigo() -> list[str]:
+    salida = []
+    for ruta in sorted((ROOT / "src/convertersmartgrid/adaptadores").glob("*_politica.py")):
+        rel = ruta.relative_to(ROOT).as_posix()
+        if _asignacion(rel, "FAMILIA") and _asignacion(rel, "NOMBRE_METODO"):
+            salida.append(_asignacion(rel, "FAMILIA"))
+    return salida
+
+
+def test_090_rf27_cada_familia_y_agente_del_codigo_en_el_catalogo_el_dsl_y_la_pagina(c4):
+    """090:RF-27 — ORDEN_MODELOS y cada política MADRL: en el catálogo, un componente con su código y un nodo en la página."""
+    familias, agentes = _familias_del_codigo(), _agentes_del_codigo()
+    assert {"masac", "mappo_gat"} <= set(agentes), agentes
+    catalogo = (ROOT / "docs" / "ARQUITECTURA_CATALOGO.md").read_text(encoding="utf-8")
+    linea = re.search(r"^### Agentes MADRL\n\n(.+)$", catalogo, re.M)
+    assert linea and sorted(re.findall(r"`([^`/]+)` \(", linea.group(1))) == sorted(agentes)
+    dsl, html = DSL.read_text(encoding="utf-8"), HTML.read_text(encoding="utf-8")
+    elementos = c4.elementos_ia(dsl)
+    assert sorted(n for n, e in elementos.items() if e["tipo"] == "familia") == sorted(familias)
+    assert sorted(n for n, e in elementos.items() if e["tipo"] == "agente") == sorted(agentes)
+    for nombre, e in elementos.items():
+        assert e["tech"], f"{nombre} sin tecnología"
+        assert (ROOT / e["props"]["Código"]).is_file(), f"{nombre}: {e['props'].get('Código')}"
+    assert sorted(re.findall(r"^\s*fam_(\w+): \{ label:", html, re.M)) == sorted(familias)
+    assert sorted(re.findall(r"^\s*agt_(\w+): \{ label:", html, re.M)) == sorted(agentes)
+    for nombre in ("MASAC", "MAPPO-GAT", "PINN", "GRU", "QLoRA", "Ollama", "Optuna", "NSGA-II", "PNL", "Colab"):
+        assert nombre in dsl and nombre in html, nombre
+
+
+def test_090_rf27_relaciones_del_ciclo_de_colab_y_de_los_agentes(c4):
+    """090:RF-27 — búfer → ciclo → puertas → registro → en uso, Colab con evaluación local, agentes con oráculo,
+    pronóstico y LLM, y el oráculo antes de calibrar; y la vuelta de Colab y los agentes fuera del registro, dichos."""
+    dsl = DSL.read_text(encoding="utf-8")
+    relaciones = set(re.findall(r'^\s*(\w+) -> (\w+) "', dsl, re.M))
+    agentes = [e["id"] for e in c4.elementos_ia(dsl).values() if e["tipo"] == "agente"]
+    for a, b in c4.RELACIONES_DSL:
+        for origen in (agentes if a == "agente" else [a]):
+            assert (origen, b) in relaciones, f"{origen} -> {b}"
+    vuelta = re.search(r'^\s*pzColab -> pzEvalLocal "([^"]+)"', dsl, re.M).group(1)
+    assert "manual" in vuelta.lower(), "la vuelta desde Colab es manual y el C4 debe decirlo"
+    assert not any(b == "pzRegistro" for a, b in relaciones if a in agentes), "los agentes no están en el registro"
+
+
+@pytest.mark.parametrize("quitar, nombre", [('"Familia" "pinn"', "pinn"), ('"Agente" "masac"', "masac")])
+def test_090_rf27_el_comprobador_nombra_la_familia_o_el_agente_que_falta(c4, copia, capsys, quitar, nombre):
+    """090:RF-27 — sin su componente en el DSL o sin su nodo en la página, --comprobar sale con 2 y lo nombra."""
+    dsl, html = copia / _FICHEROS[0], copia / _FICHEROS[1]
+    original_dsl, original_html = dsl.read_text(encoding="utf-8"), html.read_text(encoding="utf-8")
+    assert quitar in original_dsl
+    dsl.write_text(original_dsl.replace(quitar, '"Otra" "x"', 1), encoding="utf-8")
+    assert c4.main(["--comprobar", "--raiz", str(copia)]) == 2
+    assert f"'{nombre}'" in capsys.readouterr().out
+    dsl.write_text(original_dsl, encoding="utf-8")
+    prefijo = "fam" if "Familia" in quitar else "agt"
+    html.write_text(re.sub(rf"^\s*{prefijo}_{nombre}: \{{ label:.*\n", "", original_html, count=1, flags=re.M), encoding="utf-8")
+    assert c4.main(["--comprobar", "--raiz", str(copia)]) == 2
+    assert f"'{nombre}'" in capsys.readouterr().out
+    html.write_text(original_html, encoding="utf-8")
+    dsl.write_text(re.sub(r'^\s*pzRegistro -> pzEnUso .*\n', "", original_dsl, count=1, flags=re.M), encoding="utf-8")
+    assert c4.main(["--comprobar", "--raiz", str(copia)]) == 2
+    assert "pzRegistro -> pzEnUso" in capsys.readouterr().out
+
+
+def test_090_rf28_estado_real_de_cada_familia_y_agente_en_el_dsl_la_pagina_y_la_arquitectura(c4):
+    """090:RF-28 — el fichero de estado cubre cada familia y agente con un estado conocido, y el C4 dice el mismo."""
+    real = json.loads((ROOT / "docs" / "architecture" / "estado_inteligencia.json").read_text(encoding="utf-8"))
+    elementos = real["elementos"]
+    assert sorted(elementos) == sorted(_familias_del_codigo() + _agentes_del_codigo())
+    assert all(e["estado"] in c4.ESTADOS and e["evidencia"] and e["en_uso"] for e in elementos.values())
+    dsl, html = DSL.read_text(encoding="utf-8"), HTML.read_text(encoding="utf-8")
+    for nombre, e in c4.elementos_ia(dsl).items():
+        assert e["props"]["Estado real"] == elementos[nombre]["estado"], nombre
+    for prefijo, nombre, estado in re.findall(r"^\s*(fam|agt)_(\w+): \{.*estado: '([^']*)'", html, re.M):
+        assert estado == elementos[nombre]["estado"], nombre
+    arquitectura = (ROOT / "docs" / "ARQUITECTURA.md").read_text(encoding="utf-8")
+    tabla = arquitectura.split("<!-- estado-inteligencia:inicio -->", 1)[1].split("<!-- estado-inteligencia:fin -->", 1)[0]
+    for nombre, e in elementos.items():
+        assert f"| `{nombre}` |" in tabla and e["estado"] in tabla, nombre
+
+
+def _registro(raiz: Path, modelo: str, puntero: str, estado: str, decision: dict) -> None:
+    ident = (modelo + puntero).encode().hex()[:64].ljust(64, "0")
+    carpeta = raiz / "model_registry" / modelo
+    (carpeta / "candidates" / ident).mkdir(parents=True)
+    (carpeta / "candidates" / ident / "decision.json").write_text(json.dumps(decision), encoding="utf-8")
+    (carpeta / puntero).write_text(json.dumps({"candidate_id": ident, "status": estado}), encoding="utf-8")
+
+
+def test_090_rf28_el_estado_sale_del_registro_de_los_punteros_y_del_ultimo_ciclo(c4, tmp_path):
+    """090:RF-28 — cada regla, sembrada: en uso, rechazado, bloqueado por el ciclo, aprobado sin puntero, sin corrida,
+    error de entorno con Colab pendiente, uso provisional del usuario y agentes en sombra."""
+    asistente, gemelo = tmp_path / "_asistente", tmp_path / "_digital_twin"
+    _registro(asistente, "clasificador", "active.json", "PROMOVIDO", {"status": "PROMOVIDO"})
+    _registro(asistente, "clasificador", "latest.json", "RECHAZADO", {"status": "RECHAZADO", "fallos": ["acierto bajo"]})
+    _registro(asistente, "evolutivos", "latest.json", "RECHAZADO", {"status": "RECHAZADO", "reason": "sin contraste"})
+    _registro(asistente, "pronostico_cabecera", "latest.json", "PROMOVIDO", {"status": "PROMOVIDO"})
+    _registro(asistente, "qlora", "latest.json", "ERROR_ENTORNO", {"status": "ERROR_ENTORNO", "fallos": ["memoria"]})
+    _registro(asistente, "pinn", "latest.json", "PROMOVIDO", {"status": "PROMOVIDO"})
+    (gemelo / "modelos").mkdir(parents=True)
+    (gemelo / "modelos" / "promovido.json").write_text(json.dumps({"version": "20261130-0bf4"}), encoding="utf-8")
+    (asistente / "modelos" / "ordenes").mkdir(parents=True)
+    (asistente / "modelos" / "ordenes" / "promovido.json").write_text(json.dumps({"version": "prov-8fd8"}), encoding="utf-8")
+    ciclo = asistente / "aprendizaje" / "ciclos" / ("c" * 64)
+    (ciclo / "etapas").mkdir(parents=True)
+    (ciclo / "ciclo.json").write_text(json.dumps({"etapas": [
+        {"model": "transformer", "status": "RECHAZADO", "reason": "acierto 0.714 bajo 0.95"},
+        {"model": "pinn", "status": "BLOQUEADO_POR_DATOS"}]}), encoding="utf-8")
+    (ciclo / "etapas" / "pinn.json").write_text(json.dumps({"status": "BLOQUEADO_POR_DATOS", "motivo": "3 episodios"}),
+                                                encoding="utf-8")
+    real = c4.estado_real(asistente, None, ROOT, _familias_del_codigo(), ["masac", "mappo_gat"])["elementos"]
+    assert real["clasificador"]["estado"] == c4.EN_USO
+    assert real["evolutivos"]["estado"] == c4.RECHAZADO and "sin contraste" in real["evolutivos"]["evidencia"]
+    assert real["gru"]["estado"] == c4.APROBADO
+    assert real["embeddings"]["estado"] == c4.SIN_CORRIDA
+    assert real["pinn"]["estado"] == c4.BLOQUEADO and real["pinn"]["en_uso"].startswith("20261130-0bf4")
+    assert real["transformer"]["estado"] == c4.RECHAZADO and "provisional" in real["transformer"]["en_uso"]
+    # La QLoRA sin memoria en esta máquina se cierra en Colab si su spec tiene una tarea de Colab abierta.
+    colab = any("[Colab]" in t for t in c4._tareas_abiertas(ROOT, c4.SPECS_DE["qlora"]))
+    assert real["qlora"]["estado"] == (c4.PENDIENTE_COLAB if colab else c4.SIN_CORRIDA)
+    assert real["masac"]["estado"] == real["mappo_gat"]["estado"] == c4.EN_SOMBRA
+
+
+def test_090_rf29_cada_carril_con_sus_elementos_y_sus_tipos_de_trabajo(c4, copia, capsys):
+    """090:RF-29 — una relación «Ejecuta en el carril X» por carril, con los tipos de CARRIL_DE_TIPO; sin ella, se nombra."""
+    dsl = DSL.read_text(encoding="utf-8")
+    carriles, de_tipo = _carriles_del_codigo(), _asignacion("src/convertersmartgrid/presentacion/web/jobs.py", "CARRIL_DE_TIPO")
+    hallados = re.findall(r'^\s*jobs -> (\w+) "Ejecuta en el carril (\w+)" "tipos: ([^"]*)"', dsl, re.M)
+    assert sorted({c for _, c, _ in hallados}) == sorted(carriles)
+    for _, carril, tipos in hallados:
+        esperados = {t for t, c in de_tipo.items() if c == carril}
+        assert esperados <= set(tipos.split(", ")), carril
+    for carril, destinos in (("gemelo", {"twin", "forecast"}), ("agentes", {"agtMasac", "agtMappoGat"}),
+                             ("aprendizaje", {"pzCiclo", "pzColab"}), ("datos", {"cloudConn", "workspaceStore"})):
+        assert destinos <= {d for d, c, _ in hallados if c == carril}, carril
+    copia_dsl = copia / _FICHEROS[0]
+    copia_dsl.write_text(re.sub(r'^\s*jobs -> \w+ "Ejecuta en el carril control".*\n', "", dsl, flags=re.M), encoding="utf-8")
+    assert c4.main(["--comprobar", "--raiz", str(copia)]) == 2
+    assert "'control'" in capsys.readouterr().out
+
+
+def test_090_rf29_la_memoria_como_almacenes_y_el_aprendizaje_de_punta_a_punta(c4):
+    """090:RF-29 — cada almacén con quien escribe y quien lee, y la vista «Aprendizaje» en el orden del código."""
+    dsl = DSL.read_text(encoding="utf-8")
+    relaciones = re.findall(r'^\s*(\w+) -> (\w+) "', dsl, re.M)
+    for almacen in c4.ALMACENES:
+        assert re.search(rf"^\s*{almacen} = container ", dsl, re.M), almacen
+        assert any(b == almacen for _, b in relaciones) and any(a == almacen for a, _ in relaciones), almacen
+    vista = c4._dynamic(dsl, "Aprendizaje")
+    assert vista and "10 episodios o 20 órdenes" in vista
+    pasos = [b for _, b in re.findall(r'^\s*(\w+) -> (\w+) "', vista, re.M) if b in c4.PASOS_APRENDIZAJE]
+    assert list(dict.fromkeys(pasos)) == list(c4.PASOS_APRENDIZAJE)
+    html = HTML.read_text(encoding="utf-8")
+    assert 'data-view="learning"' in html
