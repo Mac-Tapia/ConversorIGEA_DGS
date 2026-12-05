@@ -81,7 +81,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Interfaz: conversión y perfil de la empresa"
                     }
                 }
-                cmpInterfazEstudios = component "Cargas, estudios, obras e informes" "«Cargas en DIgSILENT», demanda, estudios, obras e informes (32 ficheros)." "React + TypeScript" {
+                cmpInterfazEstudios = component "Cargas, estudios, obras e informes" "«Cargas en DIgSILENT», demanda, estudios, obras e informes (33 ficheros)." "React + TypeScript" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/frontend/src/features/powerfactory"
                     tags "Web"
                     properties {
@@ -333,6 +333,32 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Motor: obras y optimización"
                     }
                 }
+                mdlEvolutivos = component "Evolutivos" "Familia evolutivos (048): algoritmo genético, NSGA-II y evolución diferencial con el oráculo como evaluador; los mejores se confirman en DIgSILENT." "NumPy + pymoo" {
+                    tags "AI,Modelo"
+                    properties {
+                        "Inteligencia" "familia"
+                        "Familia" "evolutivos"
+                        "Código" "src/convertersmartgrid/adaptadores/digital_twin/evolutivo.py"
+                        "Estado real" "candidato rechazado por sus puertas"
+                        "En uso" "ninguno"
+                        "Desde" "2026-11-08"
+                        "Evidencia" "_asistente/model_registry/evolutivos/latest.json: RECHAZADO (evaluación de configuraciones sobre captura; faltan contraste nativo independiente y retención)"
+                    }
+                }
+                pzOptuna = component "Optuna" "Busca los hiperparámetros de cada candidato con su presupuesto." "Optuna" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/digital_twin/hiperparametros.py"
+                    }
+                }
+                pzPnl = component "PNL" "Programación no lineal continua (048): afina bancos y tomas del mejor candidato; sin Pyomo o IPOPT queda ERROR_ENTORNO." "Pyomo + IPOPT" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/digital_twin/adaptador_pnl.py"
+                    }
+                }
             }
 
             studies = container "Estudios eléctricos" "Flujo, N-1, protecciones y transferencia con los módulos nativos de DIgSILENT." "Python" {
@@ -438,11 +464,56 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Gemelo digital: `digital_twin/`"
                     }
                 }
+                mdlPinn = component "PINN-GNN" "Familia pinn: red de grafos informada por la física; aprende el flujo de los episodios y corrige al motor abierto, que queda de respaldo." "PyTorch (CUDA) + GNN" {
+                    tags "AI,Modelo"
+                    properties {
+                        "Inteligencia" "familia"
+                        "Familia" "pinn"
+                        "Código" "src/convertersmartgrid/adaptadores/digital_twin/oraculo.py"
+                        "Estado real" "bloqueado por datos"
+                        "En uso" "20261130-132743-0bf4 (_digital_twin/modelos/promovido.json)"
+                        "Desde" "2026-12-04"
+                        "Evidencia" "_asistente/aprendizaje/ciclos/c79b46e1…/etapas/pinn.json: BLOQUEADO_POR_DATOS (3 episodios de prueba de otra red, menos de 10; sin partición independiente de validacion (060:RF-1); sin partición independiente de calibracion (060:RF-1)); tareas abiertas: 083 T26"
+                    }
+                }
+                pzOraculo = component "Oráculo antes de calibrar" "Factores de arranque de cada alimentador antes de gastar flujos de DIgSILENT (083): motor abierto y, si pasa su puerta, la PINN." "Motores abiertos + PINN con respaldo físico" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/oraculo_calibracion.py"
+                    }
+                }
             }
 
-            forecast = container "Pronóstico de demanda" "Un módulo con datos que crecen cada mes: compiten modelos ingenuos, GRU, N-HiTS, TFT y PatchTST; ninguno se pone en uso solo." "Python + PyTorch" {
+            forecast = container "Pronóstico de demanda" "Tres pronósticos sin un modelo compartido: la GRU del ciclo (046), el de 15 min (089) y la proyección anual del PIDE (031); ninguno se pone en uso solo." "Python + PyTorch" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/adaptadores/pronostico_demanda.py"
                 tags "AI"
+                mdlGru = component "GRU de cabecera" "Familia gru (046): compiten GRU, N-HiTS, TFT y PatchTST con GPU sobre un libro de cabecera congelado en la instantánea; el ganador va al registro. Excluida de Colab a propósito." "PyTorch (CUDA)" {
+                    tags "AI,Modelo"
+                    properties {
+                        "Inteligencia" "familia"
+                        "Familia" "gru"
+                        "Código" "src/convertersmartgrid/adaptadores/digital_twin/temporal_entrenamiento.py"
+                        "Estado real" "aprobado sin puesta en uso"
+                        "En uso" "ninguno"
+                        "Desde" "2026-11-08"
+                        "Evidencia" "_asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T7, 089 T18, 089 T19"
+                    }
+                }
+                pzPronostico15 = component "Pronóstico de 15 min" "Spec 089: se entrena desde la consola o en Colab, sin pesos guardados ni registro; deja competicion.json. La web solo regenera su dataset Parquet." "Python + PyTorch" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/pronostico_demanda.py"
+                    }
+                }
+                pzProyeccion = component "Proyección anual" "Spec 031: en CPU dentro del PIDE, sin registro; la lee la escalera para sus años y los agentes para su entorno." "Python" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/proyeccion_anual.py"
+                    }
+                }
             }
 
             bench = container "Benchmarks anonimizados" "Datos de referencia desidentificados, solo en local, y protocolos por cohortes de empresa y de tiempo." "Python" {
@@ -492,6 +563,54 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Asistente: conocimiento y RAG"
                     }
                 }
+                mdlTransformer = component "Intérprete Transformer" "Familia transformer (069, 070): codificador preentrenado con sus cabezas que lleva cada orden a una tarea y sus datos." "PyTorch: codificador + cabezas" {
+                    tags "AI,Modelo"
+                    properties {
+                        "Inteligencia" "familia"
+                        "Familia" "transformer"
+                        "Código" "src/convertersmartgrid/aplicacion/asistente/transformer.py"
+                        "Estado real" "candidato rechazado por sus puertas"
+                        "En uso" "prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26)"
+                        "Desde" "2026-12-04"
+                        "Evidencia" "_asistente/aprendizaje/ciclos/c79b46e1…/etapas/transformer.json: RECHAZADO (prueba: acierto_tarea 0.714 bajo 0.95 con 7 ejemplos; prueba: f1_datos 0.000 bajo 0.85 con 7 ejemplos; reales: acierto_tarea 0.714 bajo 0.98 con 7 ejemplos; reales: f1_datos 0.000 bajo 0.95 con 7 ejemplos; retroceso o comparación inválida frente al modelo en uso: acierto_tarea; retroceso o comparación inválida frente al m…"
+                    }
+                }
+                mdlClasificador = component "Clasificador de informes" "Familia clasificador: reconoce el tipo y el subtipo de un informe para el asistente." "PyTorch" {
+                    tags "AI,Modelo"
+                    properties {
+                        "Inteligencia" "familia"
+                        "Familia" "clasificador"
+                        "Código" "src/convertersmartgrid/aplicacion/asistente/clasificador.py"
+                        "Estado real" "en uso (promovido en el registro)"
+                        "En uso" "reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json)"
+                        "Desde" "2026-11-24"
+                        "Evidencia" "el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9"
+                    }
+                }
+                mdlEmbeddings = component "Vectores (embeddings)" "Familia embeddings: recuperador contrastivo para la búsqueda con citas; hoy la búsqueda usa nomic-embed-text de Ollama sin afinar (097)." "sentence-transformers / Ollama" {
+                    tags "AI,Modelo"
+                    properties {
+                        "Inteligencia" "familia"
+                        "Familia" "embeddings"
+                        "Código" "src/convertersmartgrid/aplicacion/asistente/embeddings.py"
+                        "Estado real" "código y pruebas sin corrida real"
+                        "En uso" "ninguno"
+                        "Desde" "—"
+                        "Evidencia" "sin decisión en el registro ni en el último ciclo"
+                    }
+                }
+                mdlQlora = component "QLoRA del LLM local" "Familia qlora (047): destila las respuestas del maestro en un LLM pequeño con QLoRA; necesita GPU con memoria: Colab." "PEFT QLoRA + Ollama" {
+                    tags "AI,Modelo"
+                    properties {
+                        "Inteligencia" "familia"
+                        "Familia" "qlora"
+                        "Código" "src/convertersmartgrid/aplicacion/asistente/llm_destilacion.py"
+                        "Estado real" "pendiente de Colab"
+                        "En uso" "ninguno"
+                        "Desde" "2026-11-01"
+                        "Evidencia" "_asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30"
+                    }
+                }
             }
 
             modelGovernance = container "Gobierno de modelos" "Registro de candidatos, puertas, puntero en uso, un turno de GPU para toda la máquina y ciclo de aprendizaje." "Python + JSON + SHA-256" {
@@ -502,6 +621,55 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                     tags "AI"
                     properties {
                         "Subsistemas" "Motor: gobierno de modelos"
+                    }
+                }
+                pzVigilancia = component "Vigilancia de datos nuevos" "Cuenta episodios del gemelo y órdenes del operador sin abrirlos; con 10 episodios o 20 órdenes pide un ciclo (026:RF-23)." "Python" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/aplicacion/asistente/vigilancia.py"
+                    }
+                }
+                pzCiclo = component "Ciclo de aprendizaje" "Congela y verifica una instantánea, prepara una vista por familia con sus particiones y entrena en el turno de GPU (050)." "Python + PyTorch (CUDA)" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/aplicacion/aprendizaje_continuo.py"
+                    }
+                }
+                pzPuertas = component "Puertas" "Preflight, retención por contexto, reapertura y evaluación conjunta; las físicas, además, su puerta física (050:RF-34)." "Python" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/dominio/contratos_aprendizaje.py"
+                    }
+                }
+                pzRegistro = component "Registro de modelos" "Candidatos inmutables por huella con su decisión: PROMOVIDO, RECHAZADO, BLOQUEADO_POR_DATOS o ERROR_ENTORNO (043)." "JSON + SHA-256" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/aplicacion/model_registry.py"
+                    }
+                }
+                pzEnUso = component "Modelo en uso" "Un solo puntero por familia: solo entra lo promovido y reabierto, o un uso provisional que decide el usuario (067, 085)." "Python + JSON" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/aplicacion/asistente/modelos_en_uso.py"
+                    }
+                }
+                pzColab = component "Entrenamiento en Colab" "La web prepara el paquete anonimizado de cada familia en Drive; el cuaderno se ejecuta a mano y «traer» deja el candidato sin activar (113)." "Colab Pro + Drive" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/aplicacion/entrenamiento_remoto.py"
+                    }
+                }
+                pzEvalLocal = component "Evaluación local" "Estudia el candidato traído de Colab en esta máquina; la orden de la puerta local se devuelve como texto y nada la ejecuta sola." "Python" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/aplicacion/informe_colab.py"
                     }
                 }
             }
@@ -537,6 +705,41 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 }
             }
 
+            agents = container "Agentes MADRL" "Proponen en sombra y no actúan: MAPPO-GAT para las obras de la escalera y MASAC para las transferencias de 2 o 3 alimentadores; fuera del ciclo y del registro (050 T12)." "Python + PyTorch" {
+                tags "AI"
+                agtMasac = component "MASAC" "Agente masac (114): SAC discreto multiagente con CTDE para las transferencias de carga entre 2 o 3 alimentadores; se entrena en Colab o a mano." "PyTorch: actor compartido y crítico central" {
+                    tags "AI,Agente"
+                    properties {
+                        "Inteligencia" "agente"
+                        "Agente" "masac"
+                        "Código" "src/convertersmartgrid/adaptadores/masac_transferencias.py"
+                        "Estado real" "en sombra (propone y no actúa)"
+                        "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
+                        "Desde" "—"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28"
+                    }
+                }
+                agtMappoGat = component "MAPPO-GAT" "Agente mappo_gat (074, 114:RF-55): GATv2 compartida y PPO lagrangiano; propone obra a obra la escalera en sombra; se entrena en Colab o a mano." "PyTorch: GATv2 + PPO" {
+                    tags "AI,Agente"
+                    properties {
+                        "Inteligencia" "agente"
+                        "Agente" "mappo_gat"
+                        "Código" "src/convertersmartgrid/adaptadores/mappo_sombra.py"
+                        "Estado real" "en sombra (propone y no actúa)"
+                        "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
+                        "Desde" "—"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28"
+                    }
+                }
+                pzDirector = component "Director de los agentes" "Une las versiones de cada propuesta: el oráculo o el flujo físico, la proyección aceptada y el crecimiento de fijos, y la explicación del asistente (114:RF-45 a RF-54)." "Python" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/coordinacion_agentes.py"
+                    }
+                }
+            }
+
             workspaceStore = container "Espacios y entregables" "Entradas, planes, DGS, informes y descargas de cada espacio." "Ficheros" {
                 url "http://127.0.0.1:8765/"
                 properties {
@@ -545,8 +748,23 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 tags "Store"
             }
 
-            episodeStore = container "Búfer de episodios" "JSON inmutable por huella, objetos e índice SQLite." "JSON + SQLite" {
+            episodeStore = container "Búfer de episodios" "CSG_TWIN_DATA o _digital_twin: objetos JSON inmutables por huella como evidencia y episodios.sqlite3 como índice." "JSON + SQLite" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/adaptadores/digital_twin/buffer.py"
+                tags "Store"
+            }
+
+            assistantStore = container "Almacén del asistente" "CSG_ASISTENTE_DATA o _asistente: órdenes (ejemplos y maestro), dataset, corpus del LLM, registro de modelos, ciclos de aprendizaje y paquetes de Colab." "JSONL + JSON + SHA-256" {
+                properties {
+                    "Local path" "output/web/_asistente"
+                }
+                tags "Store"
+            }
+
+            agentEpisodeStore = container "Episodios de los agentes" "Un JSONL por fuente y distribuidora con la procedencia de cada episodio; nunca se mezclan (114:RF-45)." "JSONL" {
+                tags "Store"
+            }
+
+            demandStore = container "Medición de cabecera y libros de demanda" "Libros por año de cada espacio y el dataset del pronóstico de 15 min en Parquet (<espacio>/out/pronostico/dataset)." "Excel + Parquet" {
                 tags "Store"
             }
 
@@ -575,17 +793,38 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         custody -> engine "Entrega la copia fija"
         custody -> vnr "Entrega el paquete VNR custodiado"
         vnr -> engine "Exporta al modelo común"
-        jobs -> engine "Ejecuta en el carril conversion"
-        jobs -> nativeRunner "Ejecuta con el recurso DIgSILENT, desde el carril de su módulo"
-        jobs -> calibration "Ejecuta en los carriles demanda y calibracion"
-        jobs -> optimizer "Ejecuta en el carril obras"
-        jobs -> assistant "Ejecuta en los carriles asistente y agentes; control solo cancela"
-        jobs -> mailer "Ejecuta en carril correo"
-        jobs -> vnr "Ejecuta en carril red la búsqueda de la publicación oficial"
-        jobs -> pit "Ejecuta en el carril planeamiento, con DIgSILENT según la orden"
-        jobs -> vad "Ejecuta en el carril planeamiento"
-        jobs -> vnrGuia "Ejecuta en el carril planeamiento"
-        jobs -> modelGovernance "Ejecuta en el carril aprendizaje"
+        // 090:RF-29: un «Ejecuta en el carril X» por carril y elemento; sus tipos de trabajo los pone generar_c4.py --escribir
+        // desde la tabla CARRIL_DE_TIPO de presentacion/web/jobs.py (por el catálogo). DIgSILENT es un recurso, no un carril.
+        jobs -> engine "Ejecuta en el carril conversion" "tipos: catalog, convert, convert_group, diagnose, load, reconstruct, vnr_export_cymdist, vnr_export_dgs"
+        jobs -> nativeRunner "Ejecuta en el carril digsilent" "tipos: guion_ejecutar, guiones_listar, pf_actualizar_red, pf_adoptar_fuente, pf_escaneo, pf_projects, pf_traslado_operador, pf_verificar, pf_verificar_base, pfd_diagnostico, powerfactory, sesion, system"
+        jobs -> calibration "Ejecuta en el carril demanda" "tipos: clientes_fijos_evolucion, demanda_cabecera, demanda_cabecera_index, demanda_clientes_index, demanda_comparar_fijas"
+        jobs -> calibration "Ejecuta en el carril calibracion" "tipos: ajuste_aplicar, ajuste_simular, ajuste_transformadores"
+        jobs -> calibration "Ejecuta en el carril recalibracion" "tipos: recalibrar"
+        jobs -> optimizer "Ejecuta en el carril cargas" "tipos: cargas_aplicar, cargas_deshacer, cargas_simular, mapa_cargas_digsilent"
+        jobs -> optimizer "Ejecuta en el carril obras" "tipos: datos_confiabilidad, entradas_estudios, estudio, estudios, informe_documentos, informe_estudio, informe_factibilidad, informe_trafo, informe_trafo_cargas, obras_aplicar, obras_bibliotecas, obras_con_proyecto, obras_escalera, obras_retirar, obras_simular, plano_estudiar, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, set_nueva_operacion, transferencia"
+        jobs -> studies "Ejecuta en el carril obras" "tipos: datos_confiabilidad, entradas_estudios, estudio, estudios, informe_documentos, informe_estudio, informe_factibilidad, informe_trafo, informe_trafo_cargas, obras_aplicar, obras_bibliotecas, obras_con_proyecto, obras_escalera, obras_retirar, obras_simular, plano_estudiar, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, set_nueva_operacion, transferencia"
+        jobs -> reports "Ejecuta en el carril obras" "tipos: datos_confiabilidad, entradas_estudios, estudio, estudios, informe_documentos, informe_estudio, informe_factibilidad, informe_trafo, informe_trafo_cargas, obras_aplicar, obras_bibliotecas, obras_con_proyecto, obras_escalera, obras_retirar, obras_simular, plano_estudiar, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, set_nueva_operacion, transferencia"
+        jobs -> planning "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> pit "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> vad "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> vnrGuia "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> twin "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
+        jobs -> mdlPinn "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
+        jobs -> forecast "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
+        jobs -> mdlGru "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal"
+        jobs -> agtMasac "Ejecuta en el carril agentes" "tipos: agente_sombra"
+        jobs -> agtMappoGat "Ejecuta en el carril agentes" "tipos: agente_sombra"
+        jobs -> assistant "Ejecuta en el carril asistente" "tipos: agente_proyecto, asistente, asistente_indice, asistente_interpretar, asistente_revision"
+        jobs -> mdlTransformer "Ejecuta en el carril asistente" "tipos: agente_proyecto, asistente, asistente_indice, asistente_interpretar, asistente_revision"
+        jobs -> pzCiclo "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar"
+        jobs -> pzColab "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar"
+        jobs -> modelGovernance "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar"
+        jobs -> mailer "Ejecuta en el carril correo" "tipos: correo_envio"
+        jobs -> vnr "Ejecuta en el carril red" "tipos: vnr_publications"
+        jobs -> assistant "Ejecuta en el carril control" "tipos: asistente_control"
+        jobs -> cloudConn "Ejecuta en el carril datos" "tipos: archive, copia_datos, download, nube_compartir, nube_importar, nube_publicar, nube_traer, nube_versiones, vnr_download"
+        jobs -> workspaceStore "Ejecuta en el carril datos" "tipos: archive, copia_datos, download, nube_compartir, nube_importar, nube_publicar, nube_traer, nube_versiones, vnr_download"
+        jobs -> nativeRunner "Toma el recurso DIgSILENT desde el carril de su módulo"
         engine -> dgs "Escribe modelo con esquema versionado"
         dgs -> workspaceStore "Publica DGS, validación y manifiesto"
         dgs -> nativeRunner "Entrega el DGS validado"
@@ -639,6 +878,69 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         cloudConn -> nube "Sube, comparte y vigila cambios"
         cloudConn -> mailer "Entrega el enlace privado del expediente"
         mailer -> correo "Envía con recibo"
+
+        // ------------------------------------------------------------------ 090:RF-27 a RF-29: inteligencia, aprendizaje y memoria
+        // Lo que hay hoy, sin el futuro: la vuelta desde Colab es manual, los agentes no entran al ciclo ni al registro, el
+        // pronóstico de 15 min no publica nada y las bases de VNR-GIS, Access y SQLite solo alimentan la conversión.
+        nativeRunner -> episodeStore "Cada corrida de la web deja su episodio"
+        episodeStore -> pzVigilancia "Cuenta los episodios nuevos sin abrirlos"
+        assistant -> assistantStore "Escribe órdenes confirmadas, correcciones y decisiones"
+        assistantStore -> pzVigilancia "Cuenta las órdenes nuevas"
+        pzVigilancia -> jobs "Con 10 episodios o 20 órdenes, encola el ciclo en el carril aprendizaje"
+        episodeStore -> pzCiclo "Instantánea congelada y verificada de los episodios"
+        assistantStore -> pzCiclo "Órdenes, dataset y procedencia"
+        demandStore -> pzCiclo "Un libro de cabecera congelado (una carpeta queda fuera del plan)"
+        pzCiclo -> mdlTransformer "Entrena y mide"
+        pzCiclo -> mdlClasificador "Entrena y mide"
+        pzCiclo -> mdlGru "Entrena y mide con GPU local"
+        pzCiclo -> mdlPinn "Entrena y mide"
+        pzCiclo -> mdlEvolutivos "Mide sus configuraciones"
+        pzCiclo -> mdlEmbeddings "Entrena y mide"
+        pzCiclo -> mdlQlora "Entrena y mide si cabe en la GPU"
+        pzCiclo -> pzPuertas "Cada candidato"
+        pzPuertas -> pzRegistro "Decisión con sus huellas"
+        pzRegistro -> assistantStore "Guarda candidatos y punteros en model_registry"
+        pzRegistro -> pzEnUso "Solo lo promovido y reabierto"
+        pzEnUso -> assistant "Modelo en uso del intérprete y del clasificador"
+        pzEnUso -> twin "PINN en uso del oráculo"
+        pzCiclo -> pzColab "La web prepara el paquete anonimizado en Drive"
+        pzColab -> pzEvalLocal "Vuelta manual: el cuaderno se ejecuta a mano y «traer» deja el candidato sin activar"
+        pzEvalLocal -> pzPuertas "Manual: la orden de la puerta local se devuelve como texto; nada la ejecuta"
+        pzColab -> agtMasac "Entrena a mano en Colab, fuera del ciclo y del registro"
+        pzColab -> agtMappoGat "Entrena a mano en Colab, fuera del ciclo y del registro"
+        pzColab -> pzPronostico15 "Entrena en Colab o en la consola; no guarda pesos ni va al registro"
+        assistantStore -> mdlTransformer "Órdenes para entrenar"
+        assistantStore -> mdlClasificador "Informes etiquetados"
+        assistantStore -> mdlEmbeddings "Consultas y pasajes"
+        assistantStore -> mdlQlora "Corpus sellado del maestro"
+        episodeStore -> mdlPinn "Episodios con su flujo"
+        episodeStore -> mdlEvolutivos "Casos de aprendizaje"
+        calibration -> demandStore "Lee e indexa libros y cabeceras por año"
+        demandStore -> mdlGru "Serie de cabecera"
+        demandStore -> pzPronostico15 "Dataset en Parquet"
+        demandStore -> pzProyeccion "Máximas por año"
+        mdlTransformer -> cmpAsisNucleo "Interpreta cada orden"
+        mdlEmbeddings -> cmpAsisRag "Vectores de búsqueda"
+        mdlQlora -> llm "Adaptador del LLM local"
+        mdlPinn -> pzOraculo "Corrección aprendida, con el flujo físico de respaldo"
+        pzOraculo -> flowEngines "Flujo con el motor abierto"
+        pzOraculo -> calibration "Factores de arranque antes de calibrar (083)"
+        pzOptuna -> mdlEvolutivos "Hiperparámetros"
+        mdlEvolutivos -> pzOraculo "Evalúa cada candidato"
+        pzPnl -> mdlEvolutivos "Afina en continuo el mejor"
+        mdlEvolutivos -> cmpObras "Alternativas que DIgSILENT confirma"
+        agtMasac -> pzDirector "Pide versiones, demanda y evaluador"
+        agtMappoGat -> pzDirector "Pide versiones, demanda y evaluador"
+        pzDirector -> pzOraculo "Mide cada paso con el oráculo o el flujo físico (114:RF-48)"
+        pzDirector -> forecast "Proyección aceptada y crecimiento de fijos (114:RF-47)"
+        pzDirector -> llm "Explica la propuesta y traduce órdenes por el asistente (114:RF-49)"
+        agtMasac -> agentEpisodeStore "Registra cada decisión en sombra"
+        agtMappoGat -> agentEpisodeStore "Registra cada decisión en sombra"
+        optimizer -> agentEpisodeStore "Las obras de la escalera confirmadas, como episodio (114:RF-45)"
+        agentEpisodeStore -> agtMappoGat "Imitación de lo que eligió la escalera"
+        agentEpisodeStore -> agtMasac "Episodios con procedencia"
+        agtMappoGat -> assistant "Propuesta en sombra junto a la regla actual"
+        agtMasac -> assistant "Transferencias propuestas en sombra"
 
         // ------------------------------------------------------------------ relaciones entre componentes
         cmpInterfaz -> cmpWeb "Llama a la API"
@@ -718,6 +1020,10 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                     containerInstance forecast
                     containerInstance assistant
                     containerInstance modelGovernance
+                    containerInstance agents
+                    containerInstance assistantStore
+                    containerInstance agentEpisodeStore
+                    containerInstance demandStore
                     containerInstance workspaceStore
                     containerInstance episodeStore
                     containerInstance operationStore
@@ -833,6 +1139,16 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             autoLayout lr
         }
 
+        component agents "Componentes-Agentes" "Agentes MADRL y su director" {
+            include *
+            autoLayout lr
+        }
+
+        component forecast "Componentes-Pronostico" "Los tres pronósticos de demanda" {
+            include *
+            autoLayout lr
+        }
+
         dynamic conversor "Conversion" "De la fuente al DGS validado" {
             fuentes -> api "1. Ingresar fuente"
             api -> custody "2. Custodiar y fijar huellas"
@@ -868,6 +1184,29 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             autoLayout lr
         }
 
+        // 090:RF-29: el aprendizaje de punta a punta, con sus pasos reales. Pendiente de integrar (otra rama): un ciclo que
+        // evalúa sin promover da por usados sus datos (050:RF-55); hoy la vigilancia vuelve a contarlos.
+        dynamic modelGovernance "Aprendizaje" "De la corrida al modelo en uso, en el carril aprendizaje" {
+            nativeRunner -> episodeStore "1. Cada corrida de la web deja su episodio"
+            episodeStore -> pzVigilancia "2. La vigilancia cuenta los nuevos: 10 episodios o 20 órdenes (026:RF-23)"
+            pzVigilancia -> jobs "3. Encola el ciclo en su carril"
+            episodeStore -> pzCiclo "4. Instantánea congelada y verificada"
+            pzCiclo -> pzPuertas "5. Cada candidato pasa sus puertas"
+            pzPuertas -> pzRegistro "6. Decisión con sus huellas"
+            pzRegistro -> pzEnUso "7. Solo lo promovido y reabierto entra en uso"
+            autoLayout lr
+        }
+
+        dynamic agents "Agentes" "Los agentes proponen en sombra con el oráculo, el pronóstico y el LLM" {
+            agtMappoGat -> pzDirector "1. Pide versiones, demanda y evaluador"
+            pzDirector -> forecast "2. Proyección aceptada y crecimiento de fijos"
+            pzDirector -> pzOraculo "3. Mide cada paso"
+            pzDirector -> llm "4. Explica la propuesta"
+            agtMappoGat -> assistant "5. Propone en sombra junto a la regla actual"
+            agtMappoGat -> agentEpisodeStore "6. Registra la decisión"
+            autoLayout lr
+        }
+
         dynamic conversor "Carriles" "Un carril por módulo, un hilo por carril; DIgSILENT es un recurso" {
             api -> jobs "1. Encolar en el carril de su tipo (002:RF-40)"
             jobs -> engine "2. conversion: leer y convertir en el proceso"
@@ -886,7 +1225,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             jobs -> calibration "4. demanda y calibracion: máximas y ajuste en «Sin proyecto»"
             jobs -> optimizer "5. cargas y obras: cargas nuevas y «Con proyecto», con el recurso"
             nativeRunner -> workspaceStore "6. Cada paso deja su informe en el espacio y el siguiente lo lee"
-            jobs -> modelGovernance "7. aprendizaje: con los episodios guardados"
+            jobs -> modelGovernance "7. aprendizaje: la vigilancia encola el ciclo con los episodios guardados; vista «Aprendizaje»"
             autoLayout lr
         }
 
@@ -956,6 +1295,12 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 shape Cylinder
                 background #f4f7fa
                 color #11263d
+            }
+            element "Modelo" {
+                shape RoundedBox
+            }
+            element "Agente" {
+                shape Hexagon
             }
             element "en implementación" {
                 border dashed

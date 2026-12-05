@@ -1007,7 +1007,8 @@
     "src/features/powerfactory/solicitudLeida.ts",
     "src/features/powerfactory/tensionFuente.ts",
     "src/features/powerfactory/tablaMaxima.ts",
-    "src/features/powerfactory/ubicacionCarga.ts"
+    "src/features/powerfactory/ubicacionCarga.ts",
+    "test/planSinToken.test.mjs"
    ]
   },
   {

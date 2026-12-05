@@ -11,7 +11,13 @@ por cada motor abierto del catálogo, y en la página un nodo ``lane_<nombre>`` 
 y los nombra, porque su texto se escribe a mano. Y copia a la página, entre sus marcas, el pseudocódigo de
 ``docs/architecture/pseudocodigo.md``.
 
-Uso: python tools/generar_c4.py --escribir | --comprobar
+Y la inteligencia (090:RF-27 a RF-29): un componente por cada familia del ciclo de aprendizaje y por cada agente MADRL
+del catálogo, con su código, las relaciones del ciclo, de Colab y de los agentes, cada carril con sus elementos y la
+memoria del conversor como almacenes; y el estado real de cada familia y agente, que ``--estado-desde`` deduce del
+registro de modelos, de los punteros en uso, del último ciclo y de las tareas abiertas, y que ``--escribir`` pone en
+el DSL, en la página y en la tabla «Estado real» de ``docs/ARQUITECTURA.md``.
+
+Uso: python tools/generar_c4.py --escribir | --comprobar | --estado-desde <carpeta _asistente> [--gemelo <carpeta>]
 """
 from __future__ import annotations
 
@@ -34,6 +40,44 @@ PSEUDO_INICIO, PSEUDO_FIN = '<!-- pseudocodigo:inicio -->', '<!-- pseudocodigo:f
 MOTORES_APARTE = ('pandapower',)
 EN_IMPL = 'en implementación'
 ORDEN = 'python tools/generar_c4.py --escribir'
+ARQ = 'docs/ARQUITECTURA.md'
+ESTADO = 'docs/architecture/estado_inteligencia.json'
+ESTADO_INICIO, ESTADO_FIN = '<!-- estado-inteligencia:inicio -->', '<!-- estado-inteligencia:fin -->'
+ORDEN_ESTADO = 'python tools/generar_c4.py --estado-desde <carpeta _asistente>'
+
+# ------------------------------------------------------------------ 090:RF-27 a RF-29: la inteligencia
+#: 090:RF-28: los únicos estados que dice el C4. El usuario, el 2026-12-04: «debe sincerarse de cómo es realmente el
+#: diseño»; el C4 del 25-11 dibujaba el gemelo y el asistente como si todo estuviera en uso.
+EN_USO, RECHAZADO, BLOQUEADO = 'en uso (promovido en el registro)', 'candidato rechazado por sus puertas', 'bloqueado por datos'
+EN_SOMBRA, APROBADO, SIN_CORRIDA = 'en sombra (propone y no actúa)', 'aprobado sin puesta en uso', 'código y pruebas sin corrida real'
+PENDIENTE_COLAB = 'pendiente de Colab'
+ESTADOS = (EN_USO, RECHAZADO, BLOQUEADO, EN_SOMBRA, APROBADO, SIN_CORRIDA, PENDIENTE_COLAB)
+#: Las specs cuyas tareas abiertas dicen lo que le falta a cada elemento. Se escriben aquí: el código no dice qué spec
+#: cierra cada familia. Una familia o un agente que no esté aquí no tiene tareas que citar, y no por eso falla.
+SPECS_DE = {'transformer': ('069', '070'), 'clasificador': ('043',), 'gru': ('046', '089'), 'pinn': ('045', '083'),
+            'evolutivos': ('048',), 'embeddings': ('097',), 'qlora': ('047', '113'), 'masac': ('114',),
+            'mappo_gat': ('074', '114')}
+#: Los punteros de los modelos en uso que no viven en el registro (``web/services.py::asistente_estado_modelos``).
+PUNTEROS = {'transformer': ('asistente', 'modelos/ordenes/promovido.json'),
+            'clasificador': ('asistente', 'modelos/informes/promovido.json'),
+            'pinn': ('gemelo', 'modelos/promovido.json'), 'gru': ('gemelo', 'modelos_temporales/promovido.json')}
+#: 090:RF-27: las relaciones que el C4 no puede perder, entre identificadores del DSL. «agente» es cada componente con
+#: la propiedad «Agente»: cada uno se coordina con el oráculo, el pronóstico y el LLM a través del director (114:RF-50).
+RELACIONES_DSL = (('episodeStore', 'pzCiclo'), ('pzCiclo', 'pzPuertas'), ('pzPuertas', 'pzRegistro'),
+                  ('pzRegistro', 'pzEnUso'), ('pzCiclo', 'pzColab'), ('pzColab', 'pzEvalLocal'),
+                  ('pzEvalLocal', 'pzPuertas'), ('pzOraculo', 'calibration'), ('agente', 'pzDirector'),
+                  ('pzDirector', 'pzOraculo'), ('pzDirector', 'forecast'), ('pzDirector', 'llm'))
+#: Las mismas en la página, entre sus nodos; ``agente`` es cada ``agt_<nombre>``.
+RELACIONES_PAGINA = (('episodes', 'ciclo'), ('ciclo', 'puertas'), ('puertas', 'registro'), ('registro', 'enUso'),
+                     ('ciclo', 'colab'), ('colab', 'evalLocal'), ('evalLocal', 'puertas'), ('oraculoCal', 'calibration'),
+                     ('agente', 'director'), ('director', 'oraculoCal'), ('director', 'forecast'), ('director', 'llm'))
+#: 090:RF-29: la memoria del conversor; cada almacén con quien escribe en él y quien lee de él.
+ALMACENES = ('assistantStore', 'episodeStore', 'agentEpisodeStore', 'demandStore')
+#: 090:RF-29: los pasos del aprendizaje de punta a punta, en su orden, en la vista dinámica «Aprendizaje».
+PASOS_APRENDIZAJE = ('pzVigilancia', 'pzCiclo', 'pzPuertas', 'pzRegistro', 'pzEnUso')
+_BLOQUE = re.compile(r'^( *)(\w+) = component "([^"]+)" "([^"]*)" "([^"]*)" \{\n(.*?)\n\1\}', re.M | re.S)
+_RELACION = re.compile(r'^\s*(\w+) -> (\w+) "', re.M)
+_CARRIL_DSL = re.compile(r'^(\s*jobs -> (\w+) "Ejecuta en el carril (\w+)")(?: "[^"]*")?[ \t]*$', re.M)
 
 
 class SinCifra(ValueError):
@@ -62,6 +106,19 @@ def cifras(raiz: Path) -> dict:
     motores = re.findall(r'`([^`/]+)`', linea_motores.split(' en `', 1)[0])
     if not motores:
         raise SinCifra('el catálogo no nombra ningún motor abierto')
+    # 090:RF-27: las familias y los agentes, como el catálogo los lee del código.
+    familias = re.findall(r'`([^`]+)`', _busca(r'^Orden de entrenamiento: (.+)$', cat, 'las familias de modelos en el catálogo').group(1))
+    agentes = re.findall(r'`([^`]+)` \(([^)]+)\) en `([^`]+)`',
+                         _busca(r'^### Agentes MADRL\n\n(.+)$', cat, 'los agentes MADRL en el catálogo').group(1))
+    if not familias or not agentes:
+        raise SinCifra('el catálogo no nombra ninguna familia de modelos o ningún agente MADRL')
+    # 090:RF-29: los tipos de trabajo de cada carril, de la tabla del catálogo (la de ``CARRIL_DE_TIPO``).
+    tabla = cat.split('### Carriles de trabajos', 1)[1].split('\n### ', 1)[0]
+    tipos = {c: re.findall(r'`([^`]+)`', t) for c, t in re.findall(r'^\| `(\w+)` \| ([^|]+) \|', tabla, flags=re.M)}
+    ruta_estado = raiz / ESTADO
+    if not ruta_estado.is_file():
+        raise SinCifra(f'falta {ESTADO}: {ORDEN_ESTADO}')
+    estado_real = json.loads(ruta_estado.read_text(encoding='utf-8'))
     estados = {}
     for spec in sorted((raiz / 'specs').glob('[0-9][0-9][0-9]-*/spec.md')):
         m = re.search(r'^Estado: *(\w+)', spec.read_text(encoding='utf-8'), flags=re.M)
@@ -77,6 +134,7 @@ def cifras(raiz: Path) -> dict:
         'lista_carriles': carriles, 'motores': motores,
         'pseudocodigo': pseudocodigo((raiz / PSEUDO).read_text(encoding='utf-8')),
         'estados': estados,
+        'familias': familias, 'agentes': agentes, 'tipos_carril': tipos, 'estado_real': estado_real,
     }
 
 
@@ -102,6 +160,285 @@ def comprobar_nombres(dsl: str, pagina: str, c: dict) -> None:
     _exige_nombres('motores', c['motores'], re.findall(r'^\s*"Motor ([^"]+)" ', dsl, flags=re.M), DSL, MOTORES_APARTE)
     _exige_nombres('carriles', c['lista_carriles'], re.findall(r"^\s*lane_(\w+): \{ label:", pagina, flags=re.M), HTML)
     _exige_nombres('motores', c['motores'], re.findall(r"^\s*motor_(\w+): \{ label:", pagina, flags=re.M), HTML, MOTORES_APARTE)
+
+
+def elementos_ia(dsl: str) -> dict[str, dict]:
+    """090:RF-27: los componentes del DSL con «Familia» o «Agente»: nombre → identificador, tipo y propiedades."""
+    salida = {}
+    for _ind, ident, nombre, _desc, tech, cuerpo in _BLOQUE.findall(dsl):
+        props = dict(re.findall(r'^\s*"([^"]+)" "([^"]*)"\s*$', cuerpo, flags=re.M))
+        for tipo in ('Familia', 'Agente'):
+            if tipo in props:
+                salida[props[tipo]] = {'id': ident, 'tipo': tipo.lower(), 'nombre': nombre, 'tech': tech, 'props': props}
+    return salida
+
+
+def _dynamic(dsl: str, clave: str) -> str | None:
+    m = re.search(rf'^\s*dynamic \w+ "{clave}" "[^"]*" \{{\n(.*?)^\s*autoLayout', dsl, flags=re.M | re.S)
+    return m.group(1) if m else None
+
+
+def comprobar_inteligencia(dsl: str, pagina: str, c: dict) -> None:
+    """090:RF-27 a RF-29: familias, agentes, relaciones, estado real, carriles y memoria; nombra lo que falta o sobra."""
+    elementos = elementos_ia(dsl)
+    familias, agentes = c['familias'], [a[0] for a in c['agentes']]
+    _exige_nombres('familias', familias, [n for n, e in elementos.items() if e['tipo'] == 'familia'], DSL)
+    _exige_nombres('agentes', agentes, [n for n, e in elementos.items() if e['tipo'] == 'agente'], DSL)
+    _exige_nombres('familias', familias, re.findall(r"^\s*fam_(\w+): \{ label:", pagina, flags=re.M), HTML)
+    _exige_nombres('agentes', agentes, re.findall(r"^\s*agt_(\w+): \{ label:", pagina, flags=re.M), HTML)
+
+    def faltan(requeridas, hechas, agentes_ids) -> list[str]:
+        salida = []
+        for a, b in requeridas:
+            for origen in (agentes_ids if a == 'agente' else [a]):
+                if (origen, b) not in hechas:
+                    salida.append(f'{origen} -> {b}')
+        return salida
+
+    # Solo las relaciones del modelo: una vista dinámica repite el paso con su número, y si se contara, borrar la
+    # relación del modelo no lo vería nadie (la vista se quedaría con una flecha que el modelo ya no tiene).
+    modelo = re.split(r'^\s*views \{', dsl, maxsplit=1, flags=re.M)[0]
+    sin = faltan(RELACIONES_DSL, set(_RELACION.findall(modelo)), [elementos[a]['id'] for a in agentes])
+    if sin:
+        raise SinCifra(f'{DSL}: faltan las relaciones de la inteligencia {sin}; añádalas a mano, y luego {ORDEN}')
+    sin = faltan(RELACIONES_PAGINA, set(re.findall(r"e\('(\w+)','(\w+)'", pagina)), [f'agt_{a}' for a in agentes])
+    if sin:
+        raise SinCifra(f'{HTML}: faltan las relaciones de la inteligencia {sin}; añádalas a mano, y luego {ORDEN}')
+
+    # 090:RF-28: cada familia y cada agente con su estado, y solo los estados que el C4 sabe decir.
+    del_fichero = c['estado_real'].get('elementos') or {}
+    _exige_nombres('estados reales', familias + agentes, list(del_fichero), ESTADO)
+    raros = sorted(n for n, e in del_fichero.items() if e.get('estado') not in ESTADOS)
+    if raros:
+        raise SinCifra(f'{ESTADO}: estados que no son ninguno de {list(ESTADOS)}: {raros}; {ORDEN_ESTADO}')
+
+    # 090:RF-29: cada carril con al menos un elemento, sin carriles que el código ya no tiene.
+    en_dsl = [m[2] for m in _CARRIL_DSL.findall(dsl)]
+    _exige_nombres('carriles sin «Ejecuta en el carril»', c['lista_carriles'], list(dict.fromkeys(en_dsl)), DSL)
+    relaciones = _RELACION.findall(modelo)
+    for almacen in ALMACENES:
+        escriben = [a for a, b in relaciones if b == almacen]
+        leen = [b for a, b in relaciones if a == almacen]
+        if not escriben or not leen:
+            raise SinCifra(f'{DSL}: el almacén {almacen} sin quien escribe ({escriben}) o sin quien lee ({leen}); '
+                           f'añádalo a mano, y luego {ORDEN}')
+    vista = _dynamic(dsl, 'Aprendizaje')
+    pasos = [b for _a, b in re.findall(r'^\s*(\w+) -> (\w+) "', vista or '', flags=re.M)]
+    orden = [p for p in pasos if p in PASOS_APRENDIZAJE]
+    if list(dict.fromkeys(orden)) != list(PASOS_APRENDIZAJE):
+        raise SinCifra(f'{DSL}: la vista dinámica «Aprendizaje» no lleva {list(PASOS_APRENDIZAJE)} en su orden '
+                       f'(lleva {orden}); corríjala a mano, y luego {ORDEN}')
+
+
+def _limpio(texto: str, tope: int = 400) -> str:
+    """Un valor que cabe en una propiedad del DSL, en una cadena de la página y en una celda de Markdown."""
+    texto = re.sub(r'\s+', ' ', str(texto)).replace('"', '«').replace("'", '’').replace('|', '/').replace('\\', '/')
+    return texto if len(texto) <= tope else texto[:tope - 1] + '…'
+
+
+def _sustituye_prop(cuerpo: str, prop: str, valor: str, quien: str) -> str:
+    nuevo, n = re.subn(rf'^(\s*"{prop}" )"[^"]*"', lambda m: f'{m.group(1)}"{valor}"', cuerpo, count=1, flags=re.M)
+    if not n:
+        raise SinCifra(f'el elemento «{quien}» del DSL sin la propiedad «{prop}»')
+    return nuevo
+
+
+def _estado_en_dsl(texto: str, c: dict) -> str:
+    """090:RF-28: «Estado real», «En uso», «Desde» y «Evidencia» de cada familia y agente, del fichero de estado."""
+    del_fichero = c['estado_real'].get('elementos') or {}
+
+    def bloque(m: re.Match) -> str:
+        props = dict(re.findall(r'^\s*"([^"]+)" "([^"]*)"\s*$', m.group(6), flags=re.M))
+        nombre = props.get('Familia') or props.get('Agente')
+        if nombre is None or nombre not in del_fichero:
+            return m.group(0)
+        e, cuerpo = del_fichero[nombre], m.group(6)
+        for prop, valor in (('Estado real', e['estado']), ('En uso', e['en_uso']), ('Desde', e['fecha']),
+                            ('Evidencia', e['evidencia'])):
+            cuerpo = _sustituye_prop(cuerpo, prop, _limpio(valor), m.group(3))
+        return m.group(0).replace(m.group(6), cuerpo, 1)
+
+    return _BLOQUE.sub(bloque, texto)
+
+
+def _carriles_en_dsl(texto: str, c: dict) -> str:
+    """090:RF-29: cada «Ejecuta en el carril X» lleva como tecnología los tipos de trabajo de ese carril."""
+    def tipos(m: re.Match) -> str:
+        lista = c['tipos_carril'].get(m.group(3))
+        return m.group(0) if lista is None else f'{m.group(1)} "{_limpio("tipos: " + ", ".join(lista), 2000)}"'
+    return _CARRIL_DSL.sub(tipos, texto)
+
+
+def _estado_en_pagina(texto: str, c: dict) -> str:
+    del_fichero = c['estado_real'].get('elementos') or {}
+
+    def nodo(m: re.Match) -> str:
+        e = del_fichero.get(m.group(2))
+        if e is None:
+            return m.group(0)
+        linea = m.group(0)
+        for campo, valor in (('estado', e['estado']), ('evidencia', f"{e['fecha']} · en uso: {e['en_uso']} · {e['evidencia']}")):
+            linea, n = re.subn(rf"({campo}: ')[^']*(')", lambda x: f'{x.group(1)}{_limpio(valor, 600)}{x.group(2)}', linea, count=1)
+            if not n:
+                raise SinCifra(f"el nodo {m.group(1)}_{m.group(2)} de la página sin «{campo}: '…'»")
+        return linea
+
+    return re.sub(r"^ +(fam|agt)_(\w+): \{.*$", nodo, texto, flags=re.M)
+
+
+def tabla_estado(c: dict) -> str:
+    """090:RF-28: la tabla «Estado real» de ``docs/ARQUITECTURA.md``, entre sus marcas."""
+    real = c['estado_real']
+    filas = ['| Elemento | Tipo | Estado real | En uso | Desde | Evidencia |', '| --- | --- | --- | --- | --- | --- |']
+    for nombre in c['familias'] + [a[0] for a in c['agentes']]:
+        e = (real.get('elementos') or {}).get(nombre)
+        if e is None:
+            continue
+        filas.append(f"| `{nombre}` | {e['tipo']} | {_limpio(e['estado'])} | {_limpio(e['en_uso'])} | {e['fecha']} | "
+                     f"{_limpio(e['evidencia'], 600)} |")
+    return '\n'.join([ESTADO_INICIO, '', f"Deducido el {real.get('fecha')} por `{ORDEN_ESTADO}` de "
+                      f"{', '.join(real.get('fuentes') or [])}; lo escribe `{ORDEN}` desde `{ESTADO}`.", '', *filas, '',
+                      ESTADO_FIN])
+
+
+def arquitectura_al_dia(texto: str, c: dict) -> str:
+    if texto.count(ESTADO_INICIO) != 1 or texto.count(ESTADO_FIN) != 1:
+        raise SinCifra(f'{ARQ} sin una sola pareja de marcas {ESTADO_INICIO} … {ESTADO_FIN}')
+    antes, resto = texto.split(ESTADO_INICIO, 1)
+    return antes + tabla_estado(c) + resto.split(ESTADO_FIN, 1)[1]
+
+
+def _json(ruta: Path) -> dict | None:
+    try:
+        dato = json.loads(ruta.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return dato if isinstance(dato, dict) else None
+
+
+def _fecha(ruta: Path) -> str:
+    from datetime import datetime
+    return datetime.fromtimestamp(ruta.stat().st_mtime).strftime('%Y-%m-%d')
+
+
+def _tareas_abiertas(raiz: Path, specs: tuple[str, ...]) -> list[str]:
+    """Las tareas sin marcar de esas specs, «NNN Tn» y con «[Colab]» las que se cierran en Colab."""
+    salida = []
+    for spec in specs:
+        for tareas in sorted((raiz / 'specs').glob(f'{spec}-*/tasks.md')):
+            for t, resto in re.findall(r'^- \[ \] (T\d+\w*)\.?(.*)$', tareas.read_text(encoding='utf-8'), flags=re.M):
+                salida.append(f'{spec} {t}' + (' [Colab]' if 'colab' in resto.lower() else ''))
+    return salida
+
+
+def _registros_de(raiz: Path) -> dict:
+    """``_REGISTROS_DE_FAMILIA`` de ``model_registry.py``, leído sin importar el paquete."""
+    cuerpo = ast.parse((raiz / 'src/convertersmartgrid/aplicacion/model_registry.py').read_text(encoding='utf-8')).body
+    for nodo in cuerpo:
+        objetivo = nodo.targets[0] if isinstance(nodo, ast.Assign) else getattr(nodo, 'target', None)
+        if getattr(objetivo, 'id', None) == '_REGISTROS_DE_FAMILIA':
+            return ast.literal_eval(nodo.value)
+    return {}
+
+
+def estado_real(asistente: Path, gemelo: Path | None, raiz: Path, familias: list[str], agentes: list[str]) -> dict:
+    """090:RF-28: el estado de cada familia y agente con su evidencia, de lo que hay en disco; nunca de lo que se espera.
+
+    Por familia: el último ciclo de ``aprendizaje/ciclos`` que la entrenó manda sobre el registro, porque es más
+    reciente; si no la entrenó, la última decisión del registro (``latest.json`` de sus nombres). El puntero en uso es
+    ``active.json`` del registro o el ``promovido.json`` de su carpeta. Por agente: si el registro no tiene uno activo,
+    propone en sombra (114:RF-7). Las tareas abiertas de sus specs completan la evidencia."""
+    asistente = Path(asistente)
+    gemelo = Path(gemelo) if gemelo else asistente.parent / '_digital_twin'
+    registro = asistente / 'model_registry'
+    raices = {'asistente': asistente, 'gemelo': gemelo}
+    ciclos = sorted((asistente / 'aprendizaje' / 'ciclos').glob('*/ciclo.json'), key=lambda p: p.stat().st_mtime)
+    ciclo = _json(ciclos[-1]) if ciclos else None
+    etapas = {e.get('model'): e for e in (ciclo or {}).get('etapas', []) if isinstance(e, dict)}
+    alias = _registros_de(raiz)
+
+    def corto(ruta: Path) -> str:
+        for nombre, base in (('_asistente', asistente), ('_digital_twin', gemelo)):
+            try:
+                rel = ruta.relative_to(base).as_posix()
+            except ValueError:
+                continue
+            return f'{nombre}/' + re.sub(r'([0-9a-f]{8})[0-9a-f]{56}', r'\1…', rel)
+        return ruta.name
+
+    elementos, fechas = {}, []
+    for f in familias:
+        decision = fuente = None
+        if f in etapas and ciclos:
+            e = etapas[f]
+            detalle = _json(ciclos[-1].parent / 'etapas' / f'{f}.json') or {}
+            fuente = ciclos[-1].parent / 'etapas' / f'{f}.json' if detalle else ciclos[-1]
+            decision = {'status': e.get('status') or detalle.get('status'),
+                        'motivo': detalle.get('motivo') or e.get('reason') or ''}
+        ultimos = [registro / n / 'latest.json' for n in alias.get(f, (f,)) if (registro / n / 'latest.json').is_file()]
+        ultimo = max(ultimos, key=lambda p: p.stat().st_mtime) if ultimos else None
+        if decision is None and ultimo is not None:
+            dato = _json(ultimo) or {}
+            cand = registro / ultimo.parent.name / 'candidates' / str(dato.get('candidate_id')) / 'decision.json'
+            d = _json(cand) or {}
+            fuente = ultimo
+            decision = {'status': dato.get('status'), 'motivo': d.get('reason') or '; '.join(d.get('fallos') or ())}
+        activos = [registro / n / 'active.json' for n in alias.get(f, (f,)) if (registro / n / 'active.json').is_file()]
+        puntero = raices[PUNTEROS[f][0]] / PUNTEROS[f][1] if f in PUNTEROS else None
+        version = (_json(puntero) or {}).get('version') if puntero and puntero.is_file() else None
+        if version and version.startswith('prov-'):
+            en_uso, promovido = f'{version}, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26)', False
+        elif version:
+            en_uso, promovido = f'{version} ({corto(puntero)})', True
+        elif activos:
+            dato = _json(activos[0]) or {}
+            en_uso, promovido = f"{str(dato.get('candidate_id'))[:16]} ({corto(activos[0])})", True
+        else:
+            en_uso, promovido = 'ninguno', False
+        tareas = _tareas_abiertas(raiz, SPECS_DE.get(f, ()))
+        status = (decision or {}).get('status')
+        if status == 'BLOQUEADO_POR_DATOS':
+            estado = BLOQUEADO
+        elif status == 'ERROR_ENTORNO':
+            estado = PENDIENTE_COLAB if any('[Colab]' in t for t in tareas) else SIN_CORRIDA
+        elif promovido:
+            estado = EN_USO
+        elif status == 'RECHAZADO':
+            estado = RECHAZADO
+        elif status == 'PROMOVIDO':
+            estado = APROBADO
+        else:
+            estado = SIN_CORRIDA
+        partes = [f"{corto(fuente)}: {status}" + (f" ({decision['motivo']})" if decision and decision['motivo'] else '')
+                  if fuente else 'sin decisión en el registro ni en el último ciclo']
+        if estado == EN_USO and status != 'PROMOVIDO' and fuente:
+            # El clasificador del 04-12: el promovido sigue en uso y el candidato siguiente no pasó; las dos cosas son ciertas.
+            partes[0] = 'el último candidato no lo sustituye: ' + partes[0]
+        if tareas:
+            partes.append('tareas abiertas: ' + ', '.join(tareas))
+        fecha = _fecha(fuente) if fuente else '—'
+        if fuente:
+            fechas.append(fecha)
+        elementos[f] = {'tipo': 'familia', 'estado': estado, 'en_uso': en_uso, 'fecha': fecha,
+                        'evidencia': _limpio('; '.join(partes), 500)}
+    for a in agentes:
+        activos = registro / a / 'active.json'
+        tareas = _tareas_abiertas(raiz, SPECS_DE.get(a, ()))
+        if activos.is_file():
+            estado, en_uso, fecha = EN_USO, corto(activos), _fecha(activos)
+            fechas.append(fecha)
+        else:
+            estado, en_uso, fecha = EN_SOMBRA, 'ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)', '—'
+        partes = [f'sin candidato en {corto(registro)}' if not activos.is_file() else f'promovido en {corto(activos)}']
+        if tareas:
+            partes.append('tareas abiertas: ' + ', '.join(tareas))
+        elementos[a] = {'tipo': 'agente', 'estado': estado, 'en_uso': en_uso, 'fecha': fecha,
+                        'evidencia': _limpio('; '.join(partes), 500)}
+    fuentes = ['_asistente/model_registry', '_asistente/modelos/*/promovido.json', '_digital_twin/modelos*/promovido.json']
+    if ciclos:
+        fuentes.append(corto(ciclos[-1]))
+    fuentes.append('las tareas abiertas de specs/')
+    return {'fecha': max(fechas) if fechas else '—', 'fuentes': fuentes, 'elementos': elementos}
 
 
 _CITA = re.compile(r'((?:src|tools)/[\w/]+\.py)::([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)')
@@ -218,6 +555,7 @@ def dsl_al_dia(texto: str, c: dict) -> str:
         return f'{m.group(1)}({sum(c["ficheros"][g] for g in sub.group(1).split(" | "))} ficheros)'
 
     texto = re.sub(r'(component "([^"]+)" "[^"]*?)\(\d+ ficheros\)', ficheros, texto)
+    texto = _carriles_en_dsl(_estado_en_dsl(texto, c), c)
     return '\n'.join(_marca_por_estado(texto.split('\n'), c['estados']))
 
 
@@ -255,6 +593,7 @@ def html_al_dia(texto: str, dsl: str, c: dict) -> str:
         return f"{m.group(1)}{componentes[m.group(2)]} ficheros'"
 
     texto = re.sub(r"^( +c[A-Z]\w*: \{ label: '([^']+)', tech: ')\d+ ficheros'", nodo, texto, flags=re.M)
+    texto = _estado_en_pagina(texto, c)
 
     def plan(m: re.Match) -> str:
         spec = m.group(1)
@@ -270,13 +609,19 @@ def generar(raiz: Path) -> dict[str, str]:
     dsl = dsl_al_dia((raiz / DSL).read_text(encoding='utf-8'), c)
     pagina = html_al_dia((raiz / HTML).read_text(encoding='utf-8'), dsl, c)
     comprobar_nombres(dsl, pagina, c)
+    comprobar_inteligencia(dsl, pagina, c)
+    sin_codigo = sorted(f"{n}: {e['props'].get('Código')}" for n, e in elementos_ia(dsl).items()
+                        if not e['props'].get('Código') or not (raiz / e['props']['Código']).is_file())
+    if sin_codigo:
+        raise SinCifra(f'{DSL}: familias o agentes sin «Código» que exista: {sin_codigo}; corríjalo a mano, y luego {ORDEN}')
+    arquitectura = arquitectura_al_dia((raiz / ARQ).read_text(encoding='utf-8'), c)
     faltan = citas_sin_codigo((raiz / PSEUDO).read_text(encoding='utf-8'), raiz)
     if faltan:
         raise SinCifra(f'{PSEUDO} cita funciones que no existen: {faltan}; corrija la cita y luego {ORDEN}')
     sin_vista = vistas_sin_pestana(pagina)
     if sin_vista:
         raise SinCifra(f'{HTML}: pestañas sin su vista en «views»: {sin_vista}')
-    return {DSL: dsl, HTML: pagina}
+    return {DSL: dsl, HTML: pagina, ARQ: arquitectura}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -284,8 +629,27 @@ def main(argv: list[str] | None = None) -> int:
     grupo = p.add_mutually_exclusive_group(required=True)
     grupo.add_argument('--escribir', action='store_true', help='reescribe las cifras del DSL y de la página')
     grupo.add_argument('--comprobar', action='store_true', help='sale con 1 si alguna cifra no está al día')
+    grupo.add_argument('--estado-desde', type=Path, metavar='ASISTENTE',
+                       help=f'deduce el estado real de cada familia y agente de la carpeta del asistente y escribe {ESTADO} (090:RF-28)')
+    p.add_argument('--gemelo', type=Path, help='carpeta del gemelo (por defecto, _digital_twin junto a la del asistente)')
     p.add_argument('--raiz', type=Path, default=RAIZ, help='raíz del repositorio')
     args = p.parse_args(argv)
+    if args.estado_desde is not None:
+        if not args.estado_desde.is_dir():
+            print(f'generar_c4: no existe la carpeta del asistente {args.estado_desde}')
+            return 2
+        cat = (args.raiz / CATALOGO).read_text(encoding='utf-8')
+        try:
+            familias = re.findall(r'`([^`]+)`', _busca(r'^Orden de entrenamiento: (.+)$', cat, 'las familias en el catálogo').group(1))
+            agentes = re.findall(r'^`([^`]+)` \(|; `([^`]+)` \(', _busca(r'^### Agentes MADRL\n\n(.+)$', cat, 'los agentes en el catálogo').group(1))
+        except SinCifra as exc:
+            print(f'generar_c4: {exc}')
+            return 2
+        agentes = [a or b for a, b in agentes]
+        dato = estado_real(args.estado_desde, args.gemelo, args.raiz, familias, agentes)
+        (args.raiz / ESTADO).write_text(json.dumps(dato, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+        print(f'{ESTADO}: ' + ', '.join(f"{n} {e['estado']}" for n, e in dato['elementos'].items()))
+        return 0
     try:
         nuevos = generar(args.raiz)
     except SinCifra as exc:

@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 6 |
 | retirada | 1 |
 
-115 specs con 4551 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+115 specs con 4554 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -264,6 +264,10 @@ Orden de entrenamiento: `transformer`, `clasificador`, `gru`, `pinn`, `evolutivo
 
 Con puntero en uso gobernado por `asistente/modelos_en_uso.py`: `clasificador` (informes), `transformer` (ordenes).
 Qué modelo está en uso vive en `output/`, fuera de git: ver [`ARQUITECTURA.md`](ARQUITECTURA.md#modelos-024-026-043-045-046-060-069-075-079-085).
+
+### Agentes MADRL
+
+`mappo_gat` (MAPPO-GAT lagrangiano) en `adaptadores/madrl_politica.py`; `masac` (MASAC con CTDE) en `adaptadores/masac_politica.py`.
 
 ## Ficheros
 
@@ -1240,6 +1244,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/features/powerfactory/tensionFuente.ts` | — | 021 | El campo «Tensión en la fuente» de 2.4: relleno con la tensión medida en pu, su nota de dónde sale y lo que tocó el operador. |
 | `src/features/powerfactory/tablaMaxima.ts` | — | 004, 116, 028 | Cómo se lee la tabla de la máxima de 2.2: su ámbito, el instante común, si la máxima propia va de referencia, la fila fuera del instante y el factor… |
 | `src/features/powerfactory/ubicacionCarga.ts` | — | 004 | La ubicación de una carga nueva en la web: el rechazo con su propuesta junto al formulario, el nodo más cercano y la línea de conexión. |
+| `test/planSinToken.test.mjs` | — | 022, 117 | Pruebas del ajuste de cabecera sin navegador: un plan sin token, porque ningún alimentador cabe en su red, no lanza el trabajo y deja sus avisos a la… |
 
 ### Interfaz: pruebas de `frontend/test/`
 
@@ -1300,14 +1305,6 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/ubicacionCarga.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/vadPanel.test.mjs` | — | 108 | Pruebas de la pestaña del VAD sin navegador: matriz de cobertura de las rutas del VAD (llamada, control y prueba del servidor), el panel con un… |
 | `test/sinPluralEntreParentesis.test.mjs` | — | 086, 110 | Ningún texto de la interfaz con «palabra(s)» o «palabra(es)»: recorre los literales de `frontend/src` con el analizador de TypeScript (deja fuera… |
-
-### Sin subsistema asignado
-
-Ficheros nuevos: asígnelos en `docs/architecture/subsistemas.json`.
-
-| Fichero | Capa | Specs | Papel |
-| --- | --- | --- | --- |
-| `frontend/test/planSinToken.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 
 ### Configuración, dependencias y entrega
 

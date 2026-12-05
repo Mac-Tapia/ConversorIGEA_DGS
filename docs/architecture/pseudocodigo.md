@@ -184,3 +184,68 @@ operador escribe una orden en la web                        src/convertersmartgr
   si un paso falla entonces revisar el error y proponer la corrección
                                                             src/convertersmartgrid/aplicacion/asistente/ejecutor.py::revisar_tras_error
 ```
+
+## aprendizaje — Memoria y ciclo de aprendizaje
+
+```text
+cada corrida de la web deja su episodio en el búfer del gemelo (_digital_twin: objetos JSON y episodios.sqlite3)
+y cada orden confirmada o corregida en el almacén del asistente (_asistente)
+vigilancia, en cada vuelta mientras la web está abierta  src/convertersmartgrid/presentacion/web/app.py::arrancar_vigilancia
+  episodios, órdenes ← nuevos desde el último ciclo, contando sin abrirlos
+                                                            src/convertersmartgrid/presentacion/web/services.py::asistente_nuevos
+  si episodios ≥ 10 o órdenes ≥ 20 entonces aviso (026:RF-23)
+                                                            src/convertersmartgrid/aplicacion/asistente/vigilancia.py::revisar_modelos
+  encolar(aprendizaje, ciclo): su carril propio; el conversor no espera (050:RF-54)
+                                                            src/convertersmartgrid/presentacion/web/app.py::encolar_ciclo_aprendizaje
+ciclo de aprendizaje                                        src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::ejecutar_ciclo
+  instantánea ← copia congelada y verificada de los episodios, las órdenes y un libro de cabecera
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::congelar_instantanea
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::verificar_instantanea
+  para cada familia de ORDEN_MODELOS: su vista con particiones por observación, entrenar en el turno de GPU
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::preparar_vistas
+  puertas: preflight, retención por contexto, reapertura y evaluación conjunta (y la física de la PINN y la GRU)
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::evaluar_conjunto
+  registrar el candidato con su decisión: PROMOVIDO, RECHAZADO, BLOQUEADO_POR_DATOS o ERROR_ENTORNO
+                                                            src/convertersmartgrid/aplicacion/model_registry.py::RegistroModelo.registrar_candidato
+  si pasa todas sus puertas y reabre en un proceso nuevo entonces ponerlo en uso
+                                                            src/convertersmartgrid/aplicacion/model_registry.py::RegistroModelo.promover
+                                                            src/convertersmartgrid/aplicacion/aprendizaje_continuo.py::publicar_conjunto
+  pendiente de integrar (otra rama): un ciclo que evalúa sin promover da por usados sus datos (050:RF-55)
+Colab (113), hoy a mano
+  la web prepara el paquete anonimizado de la familia en Drive
+                                                            src/convertersmartgrid/presentacion/web/entrenar_colab.py::preparar
+                                                            src/convertersmartgrid/aplicacion/entrenamiento_remoto.py::preparar_paquete
+  el operador ejecuta el cuaderno en Colab
+  «traer» comprueba la huella y deja el candidato sin activar   src/convertersmartgrid/aplicacion/entrenamiento_remoto.py::traer_candidatos
+  el estudio del candidato se hace en esta máquina          src/convertersmartgrid/aplicacion/informe_colab.py::estudiar_candidato
+  la orden de la puerta local se devuelve como texto: nada la ejecuta sola
+fuera del ciclo y del registro: MASAC y MAPPO-GAT (050 T12), el pronóstico de 15 min (089) y la proyección anual (031)
+```
+
+## madrl — Agentes MADRL en sombra
+
+```text
+el operador pide la propuesta de obras en sombra (carril agentes)
+  director ← versiones de cada aporte: política, PINN u oráculo físico, proyección aceptada y crecimiento de fijos
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::Director.coordinar
+  demanda ← la proyección aceptada del año y el crecimiento de los fijos (114:RF-47)
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::contexto_de_demanda
+  evaluador ← la PINN en uso si pasa su puerta; si no, el flujo físico (114:RF-48)
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::elegir_evaluador
+  MAPPO-GAT propone obra a obra con la probabilidad del actor y el valor del crítico
+                                                            src/convertersmartgrid/adaptadores/mappo_sombra.py::proponer_mappo_en_sombra
+  se mide junto a la regla actual (la escalera), sin aplicar nada (114:RF-7)
+                                                            src/convertersmartgrid/adaptadores/masac_sombra.py::quien_acierta
+  el asistente explica la propuesta                         src/convertersmartgrid/adaptadores/coordinacion_agentes.py::explicar_propuesta
+  cada decisión queda como episodio con su procedencia      src/convertersmartgrid/adaptadores/coordinacion_agentes.py::AlmacenEpisodios.guardar
+MASAC en las transferencias de 2 o 3 alimentadores (114:RF-59 a RF-62)
+  entorno ← los alimentadores, su SET y su coordinador; acciones: solo las transferencias en maniobras
+                                                            src/convertersmartgrid/adaptadores/masac_transferencias.py::entorno_de_estudio
+  referencia ← la mejor combinación de transferencias, recorriéndolas todas mientras sean pocas
+                                                            src/convertersmartgrid/adaptadores/masac_transferencias.py::referencia_exhaustiva
+entrenar: solo en Colab o a mano, fuera del ciclo y del registro
+                                                            tools/masac_agente.py::main
+                                                            tools/madrl_entrenar.py::main
+la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa se confirma en DIgSILENT en un proyecto de prueba
+                                                            src/convertersmartgrid/adaptadores/madrl_puerta.py::decidir
+```
