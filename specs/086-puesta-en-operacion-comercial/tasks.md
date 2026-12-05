@@ -148,7 +148,7 @@
   2026-10-31, remite a `specs/`, al manual de comandos y a `tools/`, y le falta la 1.0 instalada (instalador y actualizaciones,
   todo activo, perfil desde la web, copia de datos, fondo de mapa, avisos por paso, el asistente y el complemento de IA).
   Sin certificado todavía (trámite del usuario): `firmar` está probado con un doble de signtool.
-- [ ] T40 [DIgSILENT] Con el `setup.exe`, en este equipo y sin nada de desarrollo en el entorno: instalar, actualizar y volver atrás, y una importación real en DIgSILENT con el Python del programa. Construir y probar el complemento de IA. (RF-36, RF-37, RF-38, RF-39)
+- [x] T40 [DIgSILENT] Con el `setup.exe`, en este equipo y sin nada de desarrollo en el entorno: instalar, actualizar y volver atrás, y una importación real en DIgSILENT con el Python del programa. Construir y probar el complemento de IA. (RF-36, RF-37, RF-38, RF-39)
   Hecho cuando: el instalador conserva los datos, una importación real termina con el Python del programa, y el complemento instala con huella y carga sus modelos.
   Hecho (2026-11-04): compilado con Inno Setup 6.7.3 (129 MB, 17 s), instalado con `PATH` solo de System32 (158 s, 519 MB), doctor «listo para trabajar» en edición de producto, y `import powerfactory` con el Python del programa, sin abrir el motor. Falta lo demás: la sesión de la 042 ocupa DIgSILENT.
   Avance parcial (2026-11-08, P01/P22): `tests/test_complemento_integral.py`
@@ -206,6 +206,13 @@
   Authenticode»). Va sin él: `test_086_rf39_la_firma_se_lee_aunque_se_arme_desde_pwsh` (rojo en 68adf4e0, verde con los
   166 de `tests/test_instalacion_programa.py`). Python 3.12.10 embebido y Ollama 0.40.16 descargados de su origen, con la
   huella de `config/entrega.json`.
+  Cerrada (2026-12-05) con la rc8 (218f7690): `setup.exe` de la rc8 sobre la rc7 (rc=0, actual 1.0.0rc8, anterior
+  1.0.0rc7; los espacios de antes siguen en la web), el complemento de IA instalado (rc=0) con multilingual-e5-base,
+  qwen3:8b y Ollama, y el doctor «listo para trabajar». La vuelta atrás se ensayó con la rc7. Importación real por la web
+  instalada (su Python embebido, `versiones\1.0.0rc8\python\python.exe`), en un espacio nuevo y en la carpeta
+  ACEPTACION: SM115 de los TXT convertido e importado, «flujo convergido (return_code 0)»; el proyecto de prueba y el
+  espacio se borraron después. Evidencia local (fuera de git): `D:/csg/PM_IMPL/instalar_rc8.log`, `t40_rc8.json`,
+  `t40_rc8.log` y `t40_borrar_copia.log`.
 - [x] T41 Una persona ajena al proyecto instala y convierte siguiendo el manual. (RF-44)
   Hecho cuando: lo consigue sin ayuda, o lo que no entendió queda corregido en el manual.
   Avance (2026-11-21, MEJ33 de d8; revisor ajeno con origen maestro, sin leer el código): sobre el producto instalado
