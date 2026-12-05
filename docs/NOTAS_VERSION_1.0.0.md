@@ -206,8 +206,11 @@ calibración por año con bancos y tramos de dos conductores (025 T27); el asist
 - Solo Perú en la 1.0 (decisión D1): 60 Hz, soles y normas peruanas, salvo lo que diga el perfil de la empresa.
 - Un puesto local por licencia, sin servidor multiusuario (D2): la web escucha solo en `127.0.0.1` y se instala por usuario de
   Windows.
-- Solo Windows de 64 bits: Windows 11 probado; Windows 10, sin probar. El instalador y su desinstalador van firmados con el
-  certificado del editor (OV o firma en la nube); un candidato sin firmar es de prueba y no se entrega.
+- Solo Windows de 64 bits: Windows 11 probado; Windows 10, sin probar.
+- La 1.0 se entrega sin firma de código (decisión del 2026-12-04: es la primera versión). Al abrir el instalador, Windows
+  SmartScreen avisa de un «editor desconocido»: pulse «Más información» y «Ejecutar de todas formas». Antes, compruebe el
+  instalador con `SHA256SUMS`, que llega por otro canal: `Get-FileHash <instalador> -Algorithm SHA256` debe dar la misma suma.
+  Desde la versión siguiente, el instalador y su desinstalador irán firmados con el certificado del editor.
 - El programa instalado trae sus manuales en `documentos`, y el menú de inicio abre el de instalación (086:RF-89, RF-90).
 - La pantalla «Acerca de» muestra las notas de la versión instalada, que salen de `__version__` del paquete (086:RF-92, RF-93).
 - Se entrega directamente, por correo o enlace privado: instalador, complemento, notas, licencias y `SHA256SUMS`, que va por otro

@@ -62,7 +62,9 @@ Se marcan con su recomendación; hasta que se respondan, el plan sigue con la re
     **Sustituida el 2026-11-15 por LIC-MIT** (véase la aclaración de RF-44 de esa fecha).
   - U2 **Firma de código** con un certificado OV o un servicio de firma en la nube; el certificado nunca va en git y su trámite es del
     usuario. Un candidato final sin firmar no se entrega; uno de prueba lo avisa. Sustituye a «firma de código si D2 no la exige» de
-    «Fuera de alcance».
+    «Fuera de alcance». Enmienda del 2026-12-04 (usuario, ante la pregunta del certificado: «es la primera versión»): la 1.0
+    sale sin firmar; sus notas dicen que Windows SmartScreen avisará al instalar y que la integridad se comprueba con
+    `SHA256SUMS`, enviado por otro canal. La firma vuelve a ser obligatoria desde la versión siguiente.
   - U3 El Python del programa es el **3.12 oficial de python.org**, el último 3.12 con binarios de Windows que carga la API de
     DIgSILENT (3.12.10), firmado por la PSF, en lugar del 3.12.16 compilado aquí; su firma se comprueba al armar.
   - U4 **Entrega directa** (correo o enlace privado): instalador, complemento, notas, licencias y `SHA256SUMS`, que genera una
