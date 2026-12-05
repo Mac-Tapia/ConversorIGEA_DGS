@@ -211,7 +211,11 @@ def main(argv=None) -> int:
         print(json.dumps({'ok': False, 'estado': 'bloqueado', 'motivo': str(exc)}, ensure_ascii=False))
         return 2
     print(json.dumps(salida, ensure_ascii=False, indent=2, default=str))
-    return 0 if salida.get('estado') not in ('bloqueado',) else 2
+    if salida.get('estado') != 'bloqueado':
+        return 0
+    # 050:RF-55: con sus etapas corridas, el ciclo evaluó sus datos aunque no promueva nada (la PINN bloqueada por datos
+    # y el Transformer rechazado, 04-12 15:53); otro código para que la web los dé por usados y no lo repita con ellos.
+    return ac.CICLO_EVALUADO if salida.get('etapas') else 2
 
 
 if __name__ == '__main__':

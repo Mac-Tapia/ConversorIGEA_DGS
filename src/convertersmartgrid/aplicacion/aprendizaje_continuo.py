@@ -85,6 +85,9 @@ PARAMETROS_PLAN = frozenset({'semillas', 'zona_horaria', 'cadencia_min', 'horizo
 #: dejan unos 10 GiB del equipo de 16 GiB a la web, DIgSILENT y el sistema (el 19-11 la suite y dos colas a la vez
 #: acabaron en rc=137 por memoria). La GPU se usa porque la PINN y la GRU solo entrenan en CUDA (045, 046).
 PRESUPUESTO_AUTOMATICO = {'tiempo_s': 14400, 'memoria_gib': 6.0, 'usa_gpu': True}
+#: 050:RF-55: código de salida de ``tools/aprendizaje_continuo.py plan`` cuando el ciclo corrió sus etapas y no promovió
+#: nada (candidato rechazado, familia bloqueada por datos): evaluó sus datos y no se repite con ellos.
+CICLO_EVALUADO = 3
 #: 050:RF-44: la marca, junto al plan, de que ese plan lo preparó el sistema y puede rehacerlo; sin ella es del operador.
 MARCA_PLAN_AUTOMATICO = 'plan.automatico.json'
 

@@ -80,6 +80,13 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
 - RF-53: EL ciclo evaluará la cooperación: el pronóstico que usa el agente, el oráculo que mide sus pasos y el LLM que lo
   explica se evalúan juntos sobre evidencia reservada (RF-7); si una versión nueva de uno empeora el conjunto, no se
   publica aunque pase su puerta individual.
+- RF-55: CUANDO un ciclo automático corra sus etapas y no promueva ningún modelo (un candidato rechazado por sus
+  puertas, una familia bloqueada por datos), EL SISTEMA dará por usados los datos que evaluó, como en RF-46, y el
+  siguiente ciclo esperará a que la vigilancia vea datos nuevos suficientes (026:RF-23); uno que se bloquee antes de
+  sus etapas, ceda (RF-50) o se cancele no los gasta. Usuario, 2026-12-04: «la actualización se debe hacer de forma
+  automática: el conversor debe hacer un nuevo entrenamiento cuando se tenga un dataset bastante para un nuevo
+  entrenamiento». Ese día el ciclo de las 15:53 evaluó y no promovió nada, salió con 2 y las mismas 45 órdenes lo
+  relanzaron en cada vuelta y en cada reinicio de la web.
 
 ## Requisitos no funcionales
 

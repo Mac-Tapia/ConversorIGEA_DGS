@@ -149,6 +149,43 @@ def test_050_rf36_rf46_sin_plan_la_vigilancia_lo_prepara_encola_el_ciclo_y_da_po
     assert (alm.leer_json('vigilancia') or {}).get('ordenes') == 6
 
 
+def test_050_rf55_un_ciclo_que_evaluo_sin_promover_da_por_usados_sus_datos(tmp_path, monkeypatch):
+    """050:RF-55 — 04-12, 15:53: la PINN bloqueada por datos y el Transformer rechazado; el ciclo salía con 2, las 45
+    órdenes seguían «nuevas» y la vigilancia lo relanzaba con ellas en cada vuelta. Evaluado (código
+    ``CICLO_EVALUADO``), sus datos se dan por usados; uno que no llegó a sus etapas (código 2) no los gasta."""
+    from convertersmartgrid.aplicacion.asistente import almacen as alm
+    _web_, almacen = _web(tmp_path, monkeypatch)
+
+    def ctx_con(codigo, ordenes):
+        base = _ctx(ordenes)
+        preparar = base.run_process
+
+        def run_process(cmd, **k):
+            r = preparar(cmd, **k)
+            return codigo if str(cmd[1]).endswith('aprendizaje_continuo.py') else r
+        return SimpleNamespace(**{**vars(base), 'run_process': run_process})
+
+    trabajo = app.encolar_ciclo_aprendizaje(_Trabajos(), ['45 órdenes nuevas'])
+    try:
+        trabajo.fn(ctx_con(2, []))
+    except ValueError:
+        pass
+    assert (alm.leer_json('vigilancia') or {}).get('ordenes') is None, 'un ciclo sin etapas no gasta sus datos'
+    trabajo = app.encolar_ciclo_aprendizaje(_Trabajos(), ['45 órdenes nuevas'])
+    trabajo.fn(ctx_con(ac.CICLO_EVALUADO, []))
+    assert (alm.leer_json('vigilancia') or {}).get('ordenes') == 6
+
+
+def test_050_rf55_la_herramienta_distingue_el_ciclo_evaluado(tmp_path, monkeypatch):
+    """050:RF-55 — ``aprendizaje_continuo.py plan`` sale con ``CICLO_EVALUADO`` si el ciclo bloqueado corrió sus
+    etapas, y con 2 si se bloqueó antes de entrenar."""
+    ciclo_cli = cargar_herramienta('aprendizaje_continuo.py')
+    import inspect
+    fuente = inspect.getsource(ciclo_cli.main)
+    assert "ac.CICLO_EVALUADO if salida.get('etapas') else 2" in fuente
+    assert ac.CICLO_EVALUADO not in (0, 2, 125)
+
+
 def test_050_rf43_el_mismo_bloqueo_se_anota_una_sola_vez(tmp_path, monkeypatch):
     """050:RF-43 — un plan del operador que no carga se anota la primera vez y cuando cambia su motivo, no en cada
     vuelta de la vigilancia (antes, una línea igual por minuto)."""

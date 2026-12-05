@@ -279,6 +279,14 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
         ctx.check_cancel()
         if codigo == CEDIDO:
             raise _CicloCedido('se paró el entrenamiento para dejar pasar a otro; se retoma desde su última etapa')
+        if codigo == ac.CICLO_EVALUADO:
+            # 050:RF-55: evaluó sus datos y ningún modelo pasó sus puertas; se dan por usados para que el siguiente
+            # ciclo espere a datos nuevos suficientes (026:RF-23). Antes, las mismas 45 órdenes lo relanzaban en cada
+            # vuelta de la vigilancia y en cada reinicio de la web (04-12), con el mismo resultado.
+            services.asistente_marcar_entrenado(True)
+            services.asistente_marcar_entrenado(False)
+            ctx.log('El ciclo evaluó sus datos y no promovió ningún modelo; el siguiente esperará a datos nuevos.')
+            return ac.estado_aprendizaje(actual['raiz'])
         if codigo != 0:
             raise ValueError(f'Ciclo conjunto bloqueado o fallido (código {codigo}); revise sus fases y motivos.')
         # 050:RF-46: los datos que lo dispararon ya se usaron; si no, la vigilancia lo pediría otra vez con ellos.

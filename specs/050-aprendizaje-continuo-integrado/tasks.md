@@ -109,3 +109,6 @@ ni DIgSILENT. No hay entrenamiento real: las tareas «b» siguen abiertas y dice
       MAPPO-GAT, y una versión que empeora el conjunto no se publica, con las pruebas 050:RF-52 y RF-53 en verde.
 - [x] T13. El ciclo de aprendizaje en su carril propio: ninguna orden del conversor espera ni se rechaza por él. (RF-54)
       Hecho cuando: `pytest -q tests/test_aprendizaje_cola.py tests/test_plan_automatico_aprendizaje.py tests/test_sistema_web.py -k "rf54 or aprendizaje"` en verde.
+- [x] T14. Un ciclo que evaluó sin promover da por usados sus datos y el siguiente espera a datos nuevos. (RF-55)
+      Hecho cuando: `pytest -q tests/test_plan_automatico_aprendizaje.py -k rf55` en verde, con su rojo antes del
+      cambio. Motivo: el 04-12 el ciclo de las 15:53 se relanzaba con las mismas 45 órdenes en cada vuelta.
