@@ -1,5 +1,27 @@
 # Notas de la versión
 
+## 1.0.0rc8 (candidata, sin aceptar)
+
+Candidata a la 1.0.0. Se entrega sin firma de código: Windows SmartScreen puede avisar al instalar; compruebe el
+instalador con su `SHA256SUMS` antes de ejecutarlo.
+
+Cambia en «Con proyecto»:
+
+- La sección y la terna ya no cambian el tipo de los tramos monofásicos ni bifásicos: el flujo de un alimentador largo
+  con colas de una o dos fases dejaba de converger en todas las obras.
+- Una obra que no se pudo aplicar dice lo que informó DIgSILENT, no un motivo vacío.
+
+Cambia en el aprendizaje de los modelos:
+
+- La calibración no espera al ciclo de aprendizaje: va en su propio carril.
+- Un ciclo que evaluó sus datos y no promovió nada no se repite con los mismos datos.
+- Los episodios de los agentes de obras, los libros nuevos de cabecera y lo traído de Colab abren el ciclo solos; lo
+  traído de Colab pasa su puerta local sin que nadie la lance, y el pronóstico deja un único candidato registrado.
+
+La arquitectura muestra el estado real de cada modelo y agente, sus carriles y su memoria.
+
+Pendiente de aceptar: la prueba en un equipo limpio, y las corridas en DIgSILENT con esta versión congelada.
+
 ## 1.0.0rc7 (candidata, sin aceptar)
 
 Candidata a la 1.0.0, con lo probado de punta a punta en un sistema eléctrico real de 17 alimentadores.
