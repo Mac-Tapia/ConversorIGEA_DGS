@@ -112,7 +112,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 083 El oráculo antes de calibrar y recalibrar | cumplida | T26 cerrada (04-12, en DIgSILENT: NA205 con el oráculo en sus zonas); todas sus tareas cerradas |
   | 084 Seis reglas del operador pasan de notas a requisitos con prueba | cumplida |  |
   | 085 Órdenes del maestro con grupos apartados, y la puerta de órdenes sin humanas suficientes | cumplida |  |
-  | 086 Puesta en operación comercial: versión 1.0 instalable, segura y probada de punta a punta | aprobada | T9, T36, T32, T34 (T41, opcional: no bloquea); T40 cerrada (05-12, rc8 instalada e importación real) |
+  | 086 Puesta en operación comercial: versión 1.0 instalable, segura y probada de punta a punta | aprobada | T9, T36, T34 (T41, opcional: no bloquea); T40 y T32 cerradas (05-12, con la rc8 instalada: importación real y NJA202 aprobado por el usuario) |
   | 087 Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora | implementada | falta T41 (DIgSILENT: el oráculo y DIgSILENT de acuerdo en «factible» en al menos el 95 % por sistema) |
   | 088 Q negativa desde el factor de potencia | cumplida |  |
   | 089 Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método | aprobada | falta T7 |

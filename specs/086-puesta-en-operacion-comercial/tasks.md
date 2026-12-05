@@ -403,8 +403,14 @@ No hacen falta para la 1.0: 025 T21 (PA297 vetado; reformular según D6), 027 T1
 - [x] T31 Suite completa sin omitidas sobre el candidato, con líneas base y determinismo. (058 T5, 025 T22, 065 T13) (RF-46)
   Hecho cuando: cero fallos, cero omitidas.
   Evidencia: suite completa del 2026-11-12 sobre 6306cc65 con las doce variables de datos reales y `-rs`: 8 682 aprobadas, 0 fallidas, 0 omitidas (59 min; `.git/puerta_calidad/6306cc65….json`). Las líneas base y el determinismo (`workers` 1 y >1) están dentro de esa suite.
-- [ ] T32 [DIgSILENT] Instalación con el `setup.exe` en este equipo, con su DIgSILENT, y corrida de otra empresa de punta a punta hasta el informe. (RF-46)
+- [x] T32 [DIgSILENT] Instalación con el `setup.exe` en este equipo, con su DIgSILENT, y corrida de otra empresa de punta a punta hasta el informe. (RF-46)
   Hecho cuando: sin tocar el código, solo su perfil, sale un informe que un ingeniero da por bueno.
+  Cerrada (2026-12-05) con la rc8 instalada por su `setup.exe` (218f7690): NJA202 de otra empresa, desde su paquete
+  VNR-GIS y con solo su perfil, calibrado y «Con proyecto» por la web instalada (trabajo 940922715263, rc=0). La
+  escalera eligió la sección N212003G en 309 tramos trifásicos y la terna hasta W2862682 (97,81 km), definitiva, que
+  aguanta 4 años, a 1 164 900 por año, y se aplicó con 13 órdenes de obras sin fallos (042:RF-140). El usuario, como
+  ingeniero, dio el informe por bueno el 2026-12-05 («sí, apruebo»). Evidencia local (fuera de git, datos de la
+  distribuidora): `D:/csg/PM_IMPL/t32_rc8.json`, `t32_rc8.log` y `t32_rc8_sistema_web.log`.
 - [x] T33 [DIgSILENT] Ensayo de corte a media calibración y a media importación, matando los procesos con las demás sesiones paradas. (RF-46)
   Hecho cuando: ningún espacio se pierde, el trabajo se ve interrumpido y se retoma sin trabajo repetido ni datos mezclados.
   Corrida del 2026-11-20 (parte de la calibración): reprodujo dos fallos, las variaciones del conversor apagadas tras el
