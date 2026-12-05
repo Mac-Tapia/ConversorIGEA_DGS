@@ -1288,3 +1288,381 @@ def estado_aprendizaje(raiz: Path | str) -> dict[str, Any]:
     if errores_diario:
         fases['preparacion'] = {'estado': 'bloqueado', 'motivo': 'Hay diarios ilegibles: no se acredita el último ciclo.'}
     return {'fases': fases, 'ultimo_ciclo': ultimo, 'conjunto_activo': activo, 'bloqueos': bloqueos}
+
+# ------------------------------------------------------------------ familias vinculadas (050:RF-56 a RF-66)
+# Usuario, 2026-12-04: «la actualización de los modelos debe ser automática; el conversor reentrena cuando hay datos
+# suficientes y los datasets quedan vinculados de verdad con los modelos de pronóstico, MADRL y Colab». Hasta entonces
+# MASAC y MAPPO-GAT solo corrían en Colab o a mano, el pronóstico 089 solo dejaba su ``competicion.json`` y «traer»
+# dejaba el candidato de Colab con ``activado: False`` sin que nada pasara su puerta local.
+
+#: 050:RF-59: las dos familias de agentes de obras que aprenden de los mismos episodios (114:RF-45).
+FAMILIAS_AGENTES = ('masac_obras', 'madrl_obras')
+ESQUEMA_DATASET_AGENTES = 'convertersmartgrid-agent-episodes-dataset-v1'
+ESQUEMA_PUERTA_TRAIDO = 'convertersmartgrid-colab-local-gate-v1'
+#: 050:RF-62: junto a la carpeta del candidato traído (no dentro: sus artefactos van verificados por su huella), la
+#: decisión de su puerta local; sin ella, el candidato sigue pendiente.
+SUFIJO_PUERTA = '.puerta_local.json'
+#: 050:RF-56: lo que es un libro de la medición de cabecera; el resto de una carpeta (notas, temporales) no cuenta.
+EXTENSIONES_CABECERA = ('.xlsx', '.xlsm', '.xls', '.xlsb', '.csv')
+#: 050:RF-63: la medida con que la puerta conjunta compara con el miembro activo de la familia (RF-7: «alta» si
+#: mejora al subir; si no, al bajar). MASAC y MAPPO-GAT: el costo de lo que eligen; el pronóstico: su WAPE de prueba.
+METRICAS_CONJUNTAS = {'masac_obras': {'costo': 'baja'}, 'madrl_obras': {'costo': 'baja'},
+                      'pronostico_demanda': {'wape_prueba': 'baja'}}
+#: 050:RF-64: las familias cuya puerta local no corre sola, con lo que le falta para medir aquí.
+SIN_PUERTA_AUTOMATICA = {
+    'madrl_obras': 'su puerta mide en redes no vistas selladas antes de aplicar (074:RF-13): la lanza el operador con '
+                   '«madrl_puerta.py aplicar»',
+    'asistente_redaccion': 'su puerta pide el corpus sellado entero de este equipo: la lanza el operador con '
+                           '«asistente_qlora.py evaluar»',
+    'interprete_ordenes_cruzada': 'su puerta pide el corpus entero de la validación cruzada: la lanza el operador con '
+                                  '«asistente_entrenar.py --examinar-colab»',
+}
+
+
+def lineas_de_episodios(carpeta: Path | str) -> dict[str, int]:
+    """050:RF-56: las líneas de cada fichero de episodios de los agentes, por ``fuente/empresa``, sin abrirlas como
+    JSON (los grafos van aparte, por su huella, y no son episodios)."""
+    carpeta = Path(carpeta)
+    salida: dict[str, int] = {}
+    for ruta in sorted(carpeta.glob('*/*.jsonl')) if carpeta.is_dir() else ():
+        with ruta.open('rb') as f:
+            salida[f'{ruta.parent.name}/{ruta.stem}'] = sum(1 for linea in f if linea.strip())
+    return salida
+
+
+def libros_de_cabecera(ruta: Path | str | None) -> dict[str, str]:
+    """050:RF-56: cada libro de la medición de cabecera con su tamaño y su fecha, sin abrirlo: un mes nuevo es un libro
+    nuevo y el mes en curso que crece cambia de tamaño."""
+    if not ruta:
+        return {}
+    ruta = Path(ruta)
+    if ruta.is_file():
+        libros = [ruta]
+    elif ruta.is_dir():
+        libros = [p for p in sorted(ruta.rglob('*')) if p.is_file() and p.suffix.lower() in EXTENSIONES_CABECERA
+                  and not p.name.startswith('~$')]
+    else:
+        return {}
+    base = ruta.parent if ruta.is_file() else ruta
+    salida = {}
+    for p in libros:
+        st = p.stat()
+        salida[p.relative_to(base).as_posix()] = f'{st.st_size}:{st.st_mtime_ns}'
+    return salida
+
+
+def cabeceras_de_espacios(raiz_web: Path | str, excluir: Iterable[str] = ()) -> dict[str, dict[str, str | None]]:
+    """050:RF-56: la medición de cabecera y el libro de medidores que cada espacio guardado tiene cargados.
+
+    050:RF-49: nunca los de la aceptación de la versión, ni las carpetas internas (``_asistente``, ``_digital_twin``)."""
+    raiz_web = Path(raiz_web)
+    excluir = set(excluir)
+    salida = {}
+    for carpeta in sorted(raiz_web.iterdir()) if raiz_web.is_dir() else ():
+        ws = carpeta / 'workspace.json'
+        if not carpeta.is_dir() or carpeta.name.startswith('_') or carpeta.name in excluir or not ws.is_file():
+            continue
+        try:
+            demanda = (json.loads(ws.read_text(encoding='utf-8')) or {}).get('demanda') or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        cabecera = (demanda.get('cabecera') or {}).get('path') if isinstance(demanda, dict) else None
+        if cabecera and Path(cabecera).exists():
+            medidores = (demanda.get('medidores') or {}).get('path')
+            salida[carpeta.name] = {'cabecera': str(cabecera),
+                                    'medidores': str(medidores) if medidores and Path(medidores).exists() else None}
+    return salida
+
+
+def candidatos_sin_puerta(traidos: Path | str) -> list[Path]:
+    """050:RF-62: los candidatos traídos de Colab (``<familia>/<carpeta>``) que aún no pasaron su puerta local."""
+    traidos = Path(traidos)
+    return [c for c in sorted(traidos.glob('*/*')) if traidos.is_dir() and c.is_dir()
+            and not c.name.startswith('.') and (c / 'candidato.json').is_file()
+            and not c.with_name(c.name + SUFIJO_PUERTA).is_file()]
+
+
+def datos_vinculados(*, episodios: Path | str, cabeceras: Mapping[str, Mapping[str, Any]],
+                     traidos: Path | str) -> dict[str, Any]:
+    """050:RF-56: lo que hay ahora de las familias vinculadas, para compararlo con el corte de lo ya usado."""
+    return {'agentes': lineas_de_episodios(episodios),
+            'cabecera': {ws: libros_de_cabecera(r.get('cabecera')) for ws, r in sorted(cabeceras.items())},
+            'colab': [c.relative_to(Path(traidos)).as_posix() for c in candidatos_sin_puerta(traidos)]}
+
+
+def nuevos_vinculados(actual: Mapping[str, Any], corte: Mapping[str, Any]) -> dict[str, int]:
+    """050:RF-56: las líneas nuevas de episodios, los libros nuevos o cambiados y los candidatos sin puerta.
+
+    Sin corte, todo es nuevo: los episodios ya guardados nunca entraron en un ciclo."""
+    agentes_antes = corte.get('agentes') or {}
+    agentes = sum(max(0, n - int(agentes_antes.get(k, 0))) for k, n in (actual.get('agentes') or {}).items())
+    cab_antes = corte.get('cabecera') or {}
+    cabecera = sum(1 for ws, libros in (actual.get('cabecera') or {}).items()
+                   for nombre, huella_libro in libros.items() if (cab_antes.get(ws) or {}).get(nombre) != huella_libro)
+    return {'agentes': agentes, 'cabecera': cabecera, 'colab': len(actual.get('colab') or [])}
+
+
+def espacios_con_cabecera_nueva(actual: Mapping[str, Any], corte: Mapping[str, Any]) -> list[str]:
+    """050:RF-60: los espacios cuya medición de cabecera cambió desde que se registró su pronóstico."""
+    antes = corte.get('cabecera') or {}
+    return [ws for ws, libros in sorted((actual.get('cabecera') or {}).items()) if libros and libros != antes.get(ws)]
+
+
+def corte_tras_vinculados(actual: Mapping[str, Any], corte: Mapping[str, Any],
+                          informe: Mapping[str, Any]) -> dict[str, Any]:
+    """050:RF-58: el corte avanza con lo que la etapa usó bien: los episodios si los anotó y la cabecera de cada
+    espacio cuyo pronóstico registró; lo demás sigue pendiente."""
+    nuevo = {'agentes': dict(corte.get('agentes') or {}), 'cabecera': dict(corte.get('cabecera') or {})}
+    if (informe.get('agentes') or {}).get('estado') in ('anotado', 'sin_episodios'):
+        nuevo['agentes'] = dict(actual.get('agentes') or {})
+    for fila in informe.get('pronostico') or []:
+        ws = fila.get('espacio')
+        if fila.get('estado') == 'registrado' and ws in (actual.get('cabecera') or {}):
+            nuevo['cabecera'][ws] = dict(actual['cabecera'][ws])
+    return nuevo
+
+
+def manifiesto_episodios_agentes(carpeta: Path | str) -> dict[str, Any]:
+    """050:RF-59: el dataset de episodios de los agentes, con las líneas y la huella de cada fichero por fuente y
+    empresa (114:RF-45: nunca se mezclan)."""
+    carpeta = Path(carpeta)
+    lineas = lineas_de_episodios(carpeta)
+    por_fichero = {k: {'lineas': n, 'sha256': _sha(carpeta / f'{k}.jsonl')} for k, n in sorted(lineas.items())}
+    return {'schema': ESQUEMA_DATASET_AGENTES, 'por_fichero': por_fichero, 'lineas': sum(lineas.values()),
+            'huella': _huella(por_fichero), 'entrenamiento': 'colab',
+            'motivo': 'el entrenamiento de MASAC y MAPPO-GAT se cierra en Colab (orden del 2026-11-28)'}
+
+
+def anotar_dataset_agentes(registro: RegistroModelo, carpeta: Path | str) -> dict[str, Any]:
+    """050:RF-59: el dataset de episodios queda en 043 de MASAC y de MAPPO-GAT; sin episodios, se dice y no se anota."""
+    manifiesto = manifiesto_episodios_agentes(carpeta)
+    if not manifiesto['lineas']:
+        return {'estado': 'sin_episodios', 'motivo': 'los agentes aún no tienen episodios guardados'}
+    for familia in FAMILIAS_AGENTES:
+        registro.anotar_dataset(familia, manifiesto)
+    return {'estado': 'anotado', 'familias': list(FAMILIAS_AGENTES), 'lineas': manifiesto['lineas'],
+            'huella': manifiesto['huella'], 'entrenamiento': 'colab'}
+
+
+def nombre_pronostico(espacio: str, clase: str, magnitud: str) -> str:
+    """050:RF-60: el nombre en 043 del pronóstico de un espacio, clase y magnitud: un único candidato activo por cada
+    uno, sin mezclar las series de dos distribuidoras."""
+    return f'pronostico_{clase}_{magnitud.lower()}_{hashlib.sha256(str(espacio).encode("utf-8")).hexdigest()[:12]}'
+
+
+def _finito(valor: Any) -> float | None:
+    return float(valor) if isinstance(valor, (int, float)) and math.isfinite(valor) else None
+
+
+def registrar_pronostico(registro: RegistroModelo, *, espacio: str, clase: str, magnitud: str,
+                         competicion: Mapping[str, Any], informe: Path | str) -> dict[str, Any]:
+    """050:RF-60, RF-61: el método de perfil ganador en 043, con la huella del dataset y la del informe; se promueve
+    solo si su WAPE de prueba es menor que el de la referencia ingenua estacional en los mismos instantes."""
+    informe = Path(informe)
+    nombre = nombre_pronostico(espacio, clase, magnitud)
+    perfil = competicion.get('mejor_perfil')
+    wape = _finito(((competicion.get('perfiles') or {}).get(perfil) or {}).get('wape_prueba'))
+    ingenuo = _finito(((competicion.get('referencias') or {}).get('ingenuo_estacional') or {}).get('wape_prueba'))
+    motivos = []
+    if not perfil or wape is None:
+        motivos.append('la competición no midió ningún perfil en la prueba')
+    elif ingenuo is None:
+        motivos.append('falta la referencia ingenua estacional en la prueba: no hay contra qué medir')
+    elif not wape < ingenuo:
+        motivos.append(f'{perfil} no mejora a la referencia ingenua estacional (WAPE {wape:.4g} frente a {ingenuo:.4g})')
+    aprobado = not motivos
+    activo = registro.activo(nombre)
+    if aprobado and activo is not None:
+        tipo = registro.detalle(nombre, activo['candidate_id'], verificar_artefactos=False)['model_manifest'].get('tipo')
+        if tipo == 'modelo':
+            # Un modelo de Colab que ganó al perfil en su puerta no lo sustituye un perfil medido después.
+            aprobado = False
+            motivos.append('queda en uso el modelo de Colab, que ya ganó a los perfiles en su puerta')
+    sha_informe = _sha(informe)
+    decision = {'status': (EstadoModelo.PROMOVIDO if aprobado else EstadoModelo.RECHAZADO).value,
+                'gates': {'approved': aprobado, 'gana_al_ingenuo': wape is not None and ingenuo is not None
+                          and wape < ingenuo},
+                'diagnostico': motivos or [f'{perfil} gana a la referencia ingenua estacional']}
+    c = registro.registrar_candidato(
+        nombre, model_manifest={'familia': 'pronostico_demanda', 'espacio': espacio, 'clase': clase,
+                                'magnitud': magnitud, 'metodo': perfil, 'tipo': 'perfil', 'origen': 'local'},
+        dataset_manifest={'huella_dataset': competicion.get('huella_dataset'),
+                          'origenes': list(competicion.get('origenes') or []),
+                          'objetivos': competicion.get('objetivos')},
+        metrics={'wape_prueba': wape, 'wape_ingenuo': ingenuo}, decision=decision,
+        smoke_reload={'ok': _sha(informe) == sha_informe, 'sha256': sha_informe,
+                      'como': 'el informe releído con su huella: un método de perfil no tiene pesos'},
+        artifacts=[informe])
+    if aprobado:
+        registro.promover(nombre, c['candidate_id'])
+    return {'registro': nombre, 'candidate_id': c['candidate_id'], 'status': c['status'], 'metodo': perfil,
+            'motivos': motivos, 'activado': aprobado}
+
+
+def espacio_de_ruta(ruta: Path | str) -> str | None:
+    """050:RF-65: el espacio de la web al que pertenece una carpeta preparada (la que tiene su ``workspace.json``)."""
+    for carpeta in (Path(ruta), *Path(ruta).parents):
+        if (carpeta / 'workspace.json').is_file():
+            return carpeta.name
+    return None
+
+
+def _wape(reales: Any, pron: Any, validos: Any) -> float | None:
+    import numpy as np
+
+    suma = float(np.abs(reales[validos]).sum())
+    return float(np.abs(pron[validos] - reales[validos]).sum()) / suma if suma else None
+
+
+def examinar_pronostico_traido(carpeta: Path | str, manifiesto: Mapping[str, Any], preparado: Mapping[str, Any], *,
+                               mejora_wape: float) -> dict[str, Any]:
+    """050:RF-65: la puerta local del pronóstico de Colab, medida otra vez en la CPU con los pares de prueba que trae.
+
+    Pasa si su dataset es el del paquete preparado aquí y el ganador baja el WAPE del perfil elegido en la mejora
+    fijada por la 089 (``PUERTA['mejora_wape']``), en los mismos instantes."""
+    import numpy as np
+
+    from .informe_colab import leer_pares
+
+    carpeta = Path(carpeta)
+    origen = Path(str(preparado.get('origen') or ''))
+    espacio = espacio_de_ruta(origen) if str(origen) else None
+    if espacio is None or not (origen / 'dataset.json').is_file():
+        return {'falta': 'falta el dataset del pronóstico que se preparó en este equipo para el paquete'}
+    rutas = sorted(carpeta.rglob('competicion.json'))
+    if not rutas:
+        return {'falta': 'el candidato no trae su competicion.json'}
+    comp = json.loads(rutas[0].read_text(encoding='utf-8'))
+    nombre = nombre_pronostico(espacio, str(comp.get('clase') or 'cabecera'), str(comp.get('magnitud') or 'kW'))
+    base = {'registro': nombre, 'reapertura': {'ok': False}, 'metricas': {}}
+    local = json.loads((origen / 'dataset.json').read_text(encoding='utf-8')).get('huella')
+    if comp.get('huella_dataset') != local:
+        return {**base, 'pasa': False, 'motivos': ['entrenado con otro dataset que el del paquete preparado aquí']}
+    pares = comp.get('pares_prueba') or {}
+    ruta = rutas[0].parent / str(pares.get('fichero') or 'competicion_pares.npz')
+    if not ruta.is_file() or _sha(ruta) != pares.get('sha256'):
+        return {**base, 'pasa': False, 'motivos': ['los pares de prueba faltan o no coinciden con su huella']}
+    ganador, perfil = comp.get('ganador'), comp.get('mejor_perfil')
+    if not ganador:
+        return {**base, 'pasa': False, 'reapertura': {'ok': True},
+                'motivos': [f'en Colab ningún modelo superó la puerta: queda el perfil {perfil}']}
+    datos = leer_pares(ruta)
+    reales, modelos = datos['reales'], datos['modelos']
+    if ganador not in modelos or perfil not in modelos:
+        return {**base, 'pasa': False, 'motivos': [f'los pares no traen {ganador} y {perfil} para medirlos']}
+    validos = np.isfinite(reales) & np.isfinite(modelos[ganador]) & np.isfinite(modelos[perfil])
+    w_g, w_p = _wape(reales, modelos[ganador], validos), _wape(reales, modelos[perfil], validos)
+    metricas = {'wape_prueba': w_g, 'wape_perfil': w_p}
+    reapertura = {'ok': True, 'pares_sha256': pares.get('sha256')}
+    if w_g is None or w_p is None:
+        return {**base, 'pasa': False, 'metricas': metricas, 'reapertura': reapertura,
+                'motivos': ['los pares de prueba no tienen demanda que medir']}
+    pasa = w_g <= w_p * (1 - mejora_wape)
+    motivos = [] if pasa else [f'{ganador} no mejora al perfil {perfil} en la mejora fijada '
+                               f'(WAPE {w_g:.4g} frente a {w_p:.4g})']
+    return {**base, 'pasa': pasa, 'motivos': motivos, 'metricas': metricas, 'reapertura': reapertura,
+            'tipo': 'modelo', 'metodo': ganador}
+
+
+def puerta_local_de_traido(carpeta: Path | str, *, registro: RegistroModelo, preparados: Mapping[str, Any],
+                           examinadores: Mapping[str, Callable[..., Mapping[str, Any]]]) -> dict[str, Any]:
+    """050:RF-62 a RF-64, RF-66, RF-53: la puerta local de un candidato traído de Colab, sin el operador.
+
+    Queda en 043 bajo su familia con su decisión, su diagnóstico y la huella de su ``candidato.json``; se promueve solo
+    si pasa la puerta individual, reabre y no empeora al miembro activo (RF-7: un empate tampoco). Lo que no se puede
+    medir aquí queda bloqueado por datos con lo que falta. Al terminar, su decisión queda junto a la carpeta."""
+    carpeta = Path(carpeta)
+    ruta_candidato = carpeta / 'candidato.json'
+    m = json.loads(ruta_candidato.read_text(encoding='utf-8'))
+    familia = str(m.get('familia') or '')
+    preparado = preparados.get(familia) or {}
+    nombre, r, motivos = familia, {}, []
+    if preparado.get('huella') != m.get('paquete'):
+        motivos = [f"el paquete {str(m.get('paquete'))[:8]} no es el último que se preparó de {familia} en este equipo"
+                   f" ({str(preparado.get('huella') or 'ninguno')[:8]}): su dato local ya no se conoce"]
+    elif familia not in examinadores:
+        motivos = [SIN_PUERTA_AUTOMATICA.get(familia, f'{familia} no tiene puerta local automática')]
+    else:
+        r = dict(examinadores[familia](carpeta, m, preparado) or {})
+        nombre = str(r.get('registro') or familia)
+        if r.get('falta'):
+            motivos = [str(r['falta'])]
+    fila: dict[str, Any] = {'schema': ESQUEMA_PUERTA_TRAIDO, 'candidato': carpeta.name, 'familia': familia,
+                            'registro': nombre, 'examinado': _ahora(), 'registrado_por_su_puerta': False}
+    if r.get('registrado'):
+        # 050:RF-66: la PINN y el intérprete registran desde su propia puerta: se anota su decisión, no otra.
+        hecho = dict(r['registrado'])
+        fila.update(registrado_por_su_puerta=True, status=str(hecho.get('status') or 'RECHAZADO'),
+                    candidate_id=hecho.get('candidate_id'), activado=bool(hecho.get('promovido')),
+                    motivos=[str(x) for x in (hecho.get('motivo'), *(hecho.get('fallos') or ())) if x])
+        _escribir(carpeta.with_name(carpeta.name + SUFIJO_PUERTA), fila)
+        return fila
+    if motivos:
+        estado, aprobado, smoke, metricas = EstadoModelo.BLOQUEADO_POR_DATOS, False, {'ok': False,
+            'motivo': 'no se examinó'}, {}
+    else:
+        metricas = dict(r.get('metricas') or {})
+        smoke = dict(r.get('reapertura') or {'ok': False})
+        motivos = [str(x) for x in r.get('motivos') or ()]
+        aprobado = r.get('pasa') is True and smoke.get('ok') is True
+        if r.get('pasa') is True and smoke.get('ok') is not True:
+            motivos.append('el candidato no reabrió en un proceso nuevo')
+        if aprobado:
+            activo = registro.activo(nombre)
+            vigente = (registro.detalle(nombre, activo['candidate_id'], verificar_artefactos=False)['metrics']
+                       if activo else None)
+            conjunta = evaluar_conjunto(metricas, vigente, metricas=METRICAS_CONJUNTAS.get(familia, {}))
+            if not conjunta['aprobado']:
+                aprobado = False
+                motivos += [f'conjunto: {f}' for f in conjunta['fallos']]
+        estado = EstadoModelo.PROMOVIDO if aprobado else EstadoModelo.RECHAZADO
+    c = registro.registrar_candidato(
+        nombre, model_manifest={'familia': familia, 'origen': 'colab', 'tipo': r.get('tipo', 'modelo'),
+                                'metodo': r.get('metodo'), 'revision': m.get('revision'), 'paquete': m.get('paquete'),
+                                'semilla': m.get('semilla'), 'candidato': carpeta.name,
+                                'candidato_sha256': _sha(ruta_candidato)},
+        dataset_manifest={'paquete': m.get('paquete'), 'origen_local': preparado.get('origen'),
+                          'dataset_vigente': registro.dataset_vigente(nombre)},
+        metrics=metricas, decision={'status': estado.value, 'gates': {'approved': aprobado,
+                                    'individual': r.get('pasa') is True}, 'diagnostico': motivos},
+        smoke_reload=smoke, artifacts=[ruta_candidato])
+    if aprobado:
+        registro.promover(nombre, c['candidate_id'])
+    fila.update(status=c['status'], candidate_id=c['candidate_id'], activado=aprobado, motivos=motivos)
+    _escribir(carpeta.with_name(carpeta.name + SUFIJO_PUERTA), fila)
+    return fila
+
+
+def ejecutar_vinculados(*, registro: RegistroModelo, episodios: Path | str | None, traidos: Path | str | None,
+                        preparados: Mapping[str, Any], examinadores: Mapping[str, Callable[..., Mapping[str, Any]]],
+                        cabeceras: Mapping[str, Mapping[str, Any]] | None = None,
+                        competir: Callable[[str, Mapping[str, Any]], Iterable[Mapping[str, Any]]] | None = None,
+                        log: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
+    """050:RF-59, RF-60, RF-62: la etapa de las familias vinculadas del ciclo: anota los episodios de los agentes,
+    registra el pronóstico de cada espacio con cabecera nueva y pasa la puerta local de lo traído de Colab.
+
+    Un espacio o un candidato que falla no para a los demás: queda en el informe con su motivo (RF-58)."""
+    informe: dict[str, Any] = {'agentes': {'estado': 'sin_carpeta'}, 'pronostico': [], 'colab': []}
+    if episodios is not None:
+        informe['agentes'] = anotar_dataset_agentes(registro, episodios)
+        log(f"Agentes de obras: {informe['agentes']['estado']}.")
+    for espacio, rutas in sorted((cabeceras or {}).items()):
+        if competir is None:
+            break
+        try:
+            for r in competir(espacio, rutas):
+                hecho = registrar_pronostico(registro, espacio=espacio, clase=r['clase'], magnitud=r['magnitud'],
+                                             competicion=r['competicion'], informe=r['informe'])
+                informe['pronostico'].append({'espacio': espacio, 'estado': 'registrado', **hecho})
+                log(f"Pronóstico {r['clase']} {r['magnitud']} de {espacio}: {hecho['status']} ({hecho['metodo']}).")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            informe['pronostico'].append({'espacio': espacio, 'estado': 'error', 'motivo': str(exc)})
+            log(f'Pronóstico de {espacio}: {exc}')
+    for carpeta in candidatos_sin_puerta(traidos) if traidos is not None else ():
+        try:
+            informe['colab'].append(puerta_local_de_traido(carpeta, registro=registro, preparados=preparados,
+                                                           examinadores=examinadores))
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            informe['colab'].append({'candidato': carpeta.name, 'estado': 'error', 'motivo': str(exc)})
+        log(f"Colab {carpeta.parent.name}/{carpeta.name}: {informe['colab'][-1].get('status', 'error')}.")
+    return informe

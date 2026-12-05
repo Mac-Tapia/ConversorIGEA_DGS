@@ -149,6 +149,50 @@ class _CicloCedido(Exception):
     """050:RF-48: el ciclo suelta el carril; el motivo es para el Registro."""
 
 
+def etapa_vinculados(ctx, ceder: Callable[[], str | None], raiz_ap: Path) -> dict | None:
+    """050:RF-58 a RF-66: la etapa del ciclo de las familias vinculadas, en su proceso aparte y cediendo como el resto.
+
+    Anota los episodios de los agentes en 043 de MASAC y MAPPO-GAT, registra el pronóstico 089 de los espacios con
+    cabecera nueva y pasa la puerta local de lo traído de Colab (``aprendizaje_continuo.py vinculados``). El corte
+    avanza solo con lo que la etapa usó bien (RF-58): si falla, sus datos siguen pendientes y el ciclo común sigue.
+    """
+    from ...aplicacion import aprendizaje_continuo as ac
+    from ...aplicacion.asistente import almacen
+    from ...adaptadores.powerfactory_env import tools_dir
+    from .agente_sombra import episodios_de_agentes
+
+    episodios = episodios_de_agentes()
+    actual = services.aprendizaje_datos_vinculados(episodios)
+    corte = (almacen.leer_json('vigilancia') or {}).get('vinculados') or {}
+    if not any(ac.nuevos_vinculados(actual, corte).values()):
+        return None
+    informe = Path(raiz_ap) / 'vinculados' / f'{ctx.job.id}.json'
+    orden = [sys.executable, str(tools_dir() / 'aprendizaje_continuo.py'), 'vinculados',
+             '--registro', str(almacen.raiz() / 'model_registry'), '--episodios', str(episodios),
+             '--traidos', str(services.traidos_de_colab()), '--preparados', str(services.registro_colab()),
+             '--salida', str(informe)]
+    rutas = services.cabeceras_de_espacios()
+    for espacio in ac.espacios_con_cabecera_nueva(actual, corte):
+        if espacio in rutas:
+            orden += ['--cabecera', f"{espacio}={rutas[espacio]['cabecera']}"]
+            if rutas[espacio].get('medidores'):
+                orden += ['--medidores', f"{espacio}={rutas[espacio]['medidores']}"]
+    ctx.log('Familias vinculadas del ciclo: episodios de los agentes, pronóstico de cabecera y candidatos de Colab.')
+    codigo = ctx.run_process(orden, cwd=str(project_root()), ceder=ceder)
+    ctx.check_cancel()
+    if codigo == CEDIDO:
+        raise _CicloCedido('se paró la etapa de las familias vinculadas para dejar pasar a otro')
+    try:
+        datos = json.loads(informe.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        datos = None
+    if codigo != 0 or not isinstance(datos, dict):
+        ctx.log(f'La etapa de las familias vinculadas no terminó bien (código {codigo}); sus datos siguen pendientes.')
+        return None
+    services.aprendizaje_marcar_vinculados(actual, datos)                 # 050:RF-58
+    return datos
+
+
 def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
                               gpu_de_otro: Callable[[], str | None] | None = None,
                               al_ceder: Callable[[], Any] | None = None):
@@ -267,6 +311,17 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
         ceder = motivo_para_ceder(ctx)
         if (motivo := ceder()) is not None:         # 050:RF-48: lo que llegó mientras esperaba en la cola
             raise _CicloCedido(motivo)
+        # 050:RF-59 a RF-66: después del ciclo común, también si se bloqueó: los agentes, el pronóstico y lo traído de
+        # Colab no dependen de que las siete familias tengan plan. Un ciclo que cede o se cancela no la corre.
+        try:
+            resultado = comun(ctx, ceder)
+        except ValueError:
+            etapa_vinculados(ctx, ceder, raiz_ap)
+            raise
+        etapa_vinculados(ctx, ceder, raiz_ap)
+        return resultado
+
+    def comun(ctx, ceder):
         actual = preparar_plan(ctx) if preparar else plan
         if (motivo := ceder()) is not None:
             raise _CicloCedido(motivo)
@@ -317,6 +372,7 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
 def arrancar_vigilancia(jobs: JobManager):
     """La vigilancia del asistente mientras la web está abierta (026:RF-22 a RF-25)."""
     from ...aplicacion.asistente.vigilancia import Vigilante
+    from . import agente_sombra
 
     def reintentar(job_id: str) -> None:
         j = jobs.get(job_id)
@@ -334,12 +390,16 @@ def arrancar_vigilancia(jobs: JobManager):
                   # 071:RF-6: ve los datos nuevos salvo la orden de parar; se pregunta en cada vuelta, para que
                   # la orden valga sin reiniciar la web.
                   contar_nuevos=lambda: services.asistente_nuevos() if autoentrenamiento_activo() else (0, 0),
+                  # 050:RF-56: los agentes de obras, la cabecera y lo traído de Colab, con la misma orden de parar.
+                  contar_vinculados=lambda: services.aprendizaje_nuevos_vinculados(agente_sombra.episodios_de_agentes()) if autoentrenamiento_activo()
+                  else {},
                   repo=project_root(), proceso_vivo=_suite_viva,
                   ciclo=lambda motivos: encolar_ciclo_aprendizaje(jobs, motivos, al_ceder=olvidar_avisos_del_ciclo))
 
     def olvidar_avisos_del_ciclo() -> None:
         # 050:RF-50: un ciclo que cedió el carril no gastó sus avisos; la vuelta siguiente lo pide otra vez.
-        v.vistos.difference_update({k for k in list(v.vistos) if k.startswith(('gemelo:', 'asistente:'))})
+        v.vistos.difference_update({k for k in list(v.vistos)
+                                    if k.startswith(('gemelo:', 'asistente:', 'agentes:', 'cabecera:', 'colab:'))})
     v.arrancar()
     return v
 

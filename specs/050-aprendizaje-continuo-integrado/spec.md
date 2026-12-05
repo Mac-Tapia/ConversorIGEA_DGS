@@ -87,6 +87,36 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
   automática: el conversor debe hacer un nuevo entrenamiento cuando se tenga un dataset bastante para un nuevo
   entrenamiento». Ese día el ciclo de las 15:53 evaluó y no promovió nada, salió con 2 y las mismas 45 órdenes lo
   relanzaron en cada vuelta y en cada reinicio de la web.
+- RF-56: CUANDO la vigilancia cuente los datos nuevos (RF-4), EL SISTEMA contará también las líneas nuevas de los
+  episodios de los agentes de obras, por fuente y empresa, y los libros nuevos o cambiados de la medición de cabecera de
+  cada espacio, desde el corte de lo ya usado, sin abrir los episodios ni los libros.
+- RF-57: CUANDO haya al menos `MINIMO_EPISODIOS_AGENTES` episodios nuevos de los agentes, `MINIMO_LIBROS_CABECERA`
+  libros de cabecera nuevos o cambiados o `MINIMO_CANDIDATOS_COLAB` candidatos traídos de Colab sin puerta local, EL
+  SISTEMA pedirá el ciclo común con ese motivo, como con los episodios del gemelo y las órdenes (026:RF-23).
+- RF-58: CUANDO la etapa de las familias vinculadas del ciclo termine bien, EL SISTEMA avanzará el corte de los episodios
+  de los agentes, de los libros de cabecera y de los candidatos traídos que examinó; si la etapa cede o falla, no lo
+  avanzará (RF-46, RF-50).
+- RF-59: CUANDO corra el ciclo con episodios de los agentes, EL SISTEMA anotará en el registro 043 de MASAC y de
+  MAPPO-GAT el dataset de episodios de su próximo entrenamiento, con las líneas y la huella de cada fichero por fuente y
+  empresa, y dirá que ese entrenamiento se cierra en Colab.
+- RF-60: CUANDO corra el ciclo con la medición de cabecera de un espacio, EL SISTEMA medirá en la CPU los métodos de
+  perfil del pronóstico 089 y registrará en 043, por espacio, clase y magnitud, un único candidato: el método ganador,
+  con la huella del dataset y la de su informe.
+- RF-61: EL SISTEMA promoverá el método de perfil de RF-60 solo si su WAPE de prueba es menor que el de la referencia
+  ingenua estacional en los mismos instantes; si no, lo registrará rechazado con ese motivo.
+- RF-62: CUANDO se traiga un candidato de Colab, EL SISTEMA lo dejará pendiente de su puerta local, y el ciclo siguiente
+  se la pasará solo, sin que el operador la lance.
+- RF-63: CUANDO un candidato traído termine su puerta local, EL SISTEMA lo registrará en 043 bajo su familia con su
+  decisión, su diagnóstico y la huella de su `candidato.json`, y lo promoverá solo si pasa su puerta individual y la
+  conjunta (RF-7, RF-53).
+- RF-64: SI el paquete de un candidato traído no es el último que se preparó de su familia en este equipo, o falta el
+  dato local con que su puerta mide, ENTONCES EL SISTEMA lo registrará bloqueado por datos con lo que falta, sin
+  activarlo.
+- RF-65: CUANDO vuelva de Colab un candidato del pronóstico 089, su puerta local medirá de nuevo en la CPU con los pares
+  de prueba que trae, y pasará solo si su dataset es el del paquete preparado aquí y el ganador mejora al perfil elegido
+  en la mejora fijada por la 089.
+- RF-66: SI la puerta local de una familia ya registra su candidato en 043 (la PINN y el intérprete), ENTONCES EL
+  SISTEMA anotará su decisión sin registrarlo otra vez.
 
 ## Requisitos no funcionales
 
@@ -150,6 +180,20 @@ y la aceptación de la 100 esperó detrás («su carril lo tiene «Ciclo conjunt
 hasta que se canceló a mano. Además eligió como espacio uno de la aceptación, porque fue el del último trabajo de la web.
 «Otro proceso» es cualquiera que no sea la web, uno de sus antecesores o lo que lanzó el propio ciclo. El ciclo cedido se
 retoma desde su última etapa terminada (la reanudación del coordinador), no desde cero.
+
+Aclaración de RF-56 a RF-66 (usuario, 2026-12-04: «la actualización de los modelos debe ser automática; el conversor
+reentrena cuando hay datos suficientes y los datasets quedan vinculados de verdad con los modelos de pronóstico, MADRL y
+Colab»). Hasta entonces MASAC y MAPPO-GAT solo corrían en Colab o a mano, fuera del ciclo y del registro 043; el
+pronóstico 089 no guardaba más que su `competicion.json`, sin registro, y la web no lo entrenaba nunca; y «traer» dejaba
+el candidato de Colab con `activado: False` sin que nada pasara su puerta local. Los umbrales son constantes con nombre
+junto a la vigilancia: 10 episodios de los agentes, como los del gemelo (026:RF-23), porque cada uno es un alimentador
+entero medido por DIgSILENT; 1 libro de cabecera, porque cada libro es un mes nuevo o el mes en curso que creció; y 1
+candidato traído, porque cada uno ya costó una corrida de Colab. El entrenamiento de MASAC, MAPPO-GAT y las redes del
+pronóstico se cierra en Colab (orden del 2026-11-28): el ciclo local anota su dataset, mide lo que se mide en la CPU y
+pasa la puerta local de lo que vuelve. La puerta conjunta de RF-63 compara con el miembro activo de la familia, en las
+medidas que su puerta da, con la regla de RF-7 (un empate no acredita mejora); la evaluación conjunta del pronóstico que
+usa el agente, el oráculo que mide sus pasos y el LLM que lo explica, sobre una corrida real, sigue en la T12. La
+proyección anual 031 y la GRU 046 con más de un libro de cabecera quedan como estaban (RF-39).
 
 ## Fuera de alcance
 

@@ -40,6 +40,11 @@ def raiz_agente() -> Path:
     return raiz_datos_web() / '_agente_masac'
 
 
+def episodios_de_agentes() -> Path:
+    """050:RF-56: donde la escalera de la web deja los episodios de los agentes de obras (114:RF-45)."""
+    return raiz_agente() / 'episodios'
+
+
 def _registro():
     from ...adaptadores.masac_sombra import RegistroExperiencia
 

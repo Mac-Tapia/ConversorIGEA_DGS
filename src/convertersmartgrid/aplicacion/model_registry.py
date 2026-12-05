@@ -259,6 +259,26 @@ class RegistroModelo:
         filas = [json.loads(x) for x in ruta.read_text(encoding='utf-8').splitlines() if x.strip()]
         return next((f for f in reversed(filas) if f.get('candidate_id') == candidate_id), None)
 
+    def anotar_dataset(self, modelo: str, manifiesto: dict[str, Any]) -> dict[str, Any]:
+        """050:RF-59: el dataset con que entrenará el próximo candidato de una familia que se entrena fuera (Colab).
+
+        Va aparte de los candidatos: no es una decisión de puertas, sino el vínculo entre los datos y el modelo que
+        saldrá de ellos; un candidato traído lo copia en su ``dataset_manifest``."""
+        if not isinstance(manifiesto, dict) or not isinstance(manifiesto.get('huella'), str):
+            raise ValueError('el dataset anotado necesita su huella')
+        self._reemplazar_json(self._modelo(modelo) / 'dataset.json', manifiesto)
+        return manifiesto
+
+    def dataset_vigente(self, modelo: str) -> dict[str, Any] | None:
+        """050:RF-59: el último dataset anotado de una familia, o ``None``."""
+        ruta = self._modelo(modelo) / 'dataset.json'
+        if not ruta.is_file():
+            return None
+        dato = json.loads(ruta.read_text(encoding='utf-8'))
+        if not isinstance(dato, dict):
+            raise ValueError('dataset anotado ilegible')
+        return dato
+
     def ultimo(self, modelo: str) -> dict[str, Any] | None:
         """Última decisión; no implica que el candidato esté activo."""
         ruta = self._modelo(modelo) / 'latest.json'

@@ -151,10 +151,31 @@ def _revisar_un_trabajo(t: Mapping[str, Any], ahora: float, reintentados: set[st
     return avisos
 
 
+#: 050:RF-57: episodios nuevos de los agentes de obras que piden el ciclo; como los del gemelo (026:RF-23), porque
+#: cada uno es un alimentador entero medido por DIgSILENT al terminar su escalera (114:RF-45).
+MINIMO_EPISODIOS_AGENTES = 10
+#: 050:RF-57: libros de cabecera nuevos o cambiados: cada libro es un mes nuevo o el mes en curso que creció.
+MINIMO_LIBROS_CABECERA = 1
+#: 050:RF-57: candidatos traídos de Colab sin puerta local: cada uno ya costó una corrida de Colab.
+MINIMO_CANDIDATOS_COLAB = 1
+#: 050:RF-57: qué dice el aviso de cada familia vinculada, con su umbral.
+_VINCULADOS = (('agentes', MINIMO_EPISODIOS_AGENTES, 'episodios nuevos de los agentes de obras (MASAC y MAPPO-GAT)'),
+               ('cabecera', MINIMO_LIBROS_CABECERA, 'libros nuevos o cambiados de la medición de cabecera (pronóstico 089)'),
+               ('colab', MINIMO_CANDIDATOS_COLAB, 'candidatos traídos de Colab sin su puerta local'))
+
+
 def revisar_modelos(*, episodios_nuevos: int, ordenes_nuevas: int, minimo_episodios: int = 10,
-                    minimo_ordenes: int = 20) -> list[Aviso]:
-    """Reentrenar cuando hay bastante nuevo (RF-23); las puertas deciden si se promueve."""
+                    minimo_ordenes: int = 20, vinculados: Mapping[str, int] | None = None) -> list[Aviso]:
+    """Reentrenar cuando hay bastante nuevo (RF-23); las puertas deciden si se promueve.
+
+    050:RF-57: también los episodios de los agentes, la cabecera y lo traído de Colab (``vinculados``), cada uno con
+    su umbral con nombre, piden el ciclo común."""
     avisos = []
+    for clave, minimo, que in _VINCULADOS:
+        n = int((vinculados or {}).get(clave) or 0)
+        if n >= minimo:
+            avisos.append(Aviso(f'{clave}:{n}', 'info', f'{n} {que}: requieren preparar un ciclo de aprendizaje.',
+                                'entrenar_vinculados'))
     if episodios_nuevos >= minimo_episodios:
         avisos.append(Aviso(f'gemelo:{episodios_nuevos}', 'info',
                             f'{episodios_nuevos} episodios nuevos del gemelo: requieren preparar un ciclo de aprendizaje.',
@@ -488,6 +509,8 @@ class Vigilante:
     #: 050:RF-4: si está, los datos nuevos del gemelo y del asistente lanzan un solo ciclo común,
     #: con sus motivos, en lugar de dos entrenamientos que leen el búfer en momentos distintos.
     ciclo: Callable[[list[str]], Any] | None = None
+    #: 050:RF-56: lo nuevo de los agentes de obras, la cabecera y lo traído de Colab, por familia vinculada.
+    contar_vinculados: Callable[[], Mapping[str, int]] | None = None
     _parar: threading.Event = field(default_factory=threading.Event)
 
     def tic(self, ahora: float | None = None, fecha: datetime | None = None) -> list[Aviso]:
@@ -498,8 +521,10 @@ class Vigilante:
         # 086:RF-15 (usuario, 2026-11-13): igual en las dos ediciones; hasta entonces el producto ni reentrenaba ni
         # lanzaba la suite. Lo automático sigue pidiendo su permiso (071:RF-6, ``contar_nuevos``).
         episodios, ordenes = self.contar_nuevos()
-        avisos += revisar_modelos(episodios_nuevos=episodios, ordenes_nuevas=ordenes)
+        vinculados = self.contar_vinculados() if self.contar_vinculados is not None else None
+        avisos += revisar_modelos(episodios_nuevos=episodios, ordenes_nuevas=ordenes, vinculados=vinculados)
         nuevos, motivos_ciclo = [], []
+        del_ciclo = ('entrenar_gemelo', 'entrenar_asistente', 'entrenar_vinculados')
         for a in avisos:
             if a.clave in self.vistos:
                 continue
@@ -507,7 +532,7 @@ class Vigilante:
             if a.accion == 'reintentar' and a.trabajo:
                 self.reintentados.add(a.trabajo)
                 self.reintentar(a.trabajo)
-            elif a.accion in ('entrenar_gemelo', 'entrenar_asistente') and self.ciclo is not None:
+            elif a.accion in del_ciclo and self.ciclo is not None:
                 motivos_ciclo.append(a.texto)
             elif a.accion == 'entrenar_gemelo':
                 self.entrenar_gemelo()
@@ -520,8 +545,7 @@ class Vigilante:
             if admitida is False:
                 # Sin plan o con datos incompletos, arreglar la causa debe permitir
                 # solicitar de nuevo el mismo lote; no se marca como atendido.
-                self.vistos.difference_update(a.clave for a in nuevos
-                    if a.accion in ('entrenar_gemelo', 'entrenar_asistente'))
+                self.vistos.difference_update(a.clave for a in nuevos if a.accion in del_ciclo)
         fecha = fecha or datetime.now().astimezone()
         filas = almacen.leer('suite', 1)
         interrumpida = revisar_suite(filas, self.proceso_vivo)

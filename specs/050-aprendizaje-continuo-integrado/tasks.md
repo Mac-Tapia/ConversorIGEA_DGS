@@ -107,8 +107,39 @@ ni DIgSILENT. No hay entrenamiento real: las tareas «b» siguen abiertas y dice
 - [ ] T12. Los episodios de los agentes abren el ciclo y la cooperación se evalúa en conjunto. (RF-52, RF-53)
       Hecho cuando: los episodios de una corrida real cuentan como datos nuevos del ciclo, que incluye a MASAC y
       MAPPO-GAT, y una versión que empeora el conjunto no se publica, con las pruebas 050:RF-52 y RF-53 en verde.
+      Avance 2026-12-04 (rama `aprendizaje/datos-de-pronostico-y-madrl`): el código de RF-52 y RF-53 está con T15 a T18
+      (los episodios de los agentes cuentan para la vigilancia por fuente y empresa, el ciclo los anota en 043 de MASAC y
+      MAPPO-GAT, y la puerta local de un candidato traído no lo publica si empeora la medida del miembro activo). Pruebas
+      `test_050_rf52_*` y `test_050_rf53_*` de `tests/test_vinculos_aprendizaje.py`. Falta la corrida real: episodios de
+      una escalera por la web que abren el ciclo y la evaluación conjunta de pronóstico, oráculo y LLM sobre ella.
 - [x] T13. El ciclo de aprendizaje en su carril propio: ninguna orden del conversor espera ni se rechaza por él. (RF-54)
       Hecho cuando: `pytest -q tests/test_aprendizaje_cola.py tests/test_plan_automatico_aprendizaje.py tests/test_sistema_web.py -k "rf54 or aprendizaje"` en verde.
 - [x] T14. Un ciclo que evaluó sin promover da por usados sus datos y el siguiente espera a datos nuevos. (RF-55)
       Hecho cuando: `pytest -q tests/test_plan_automatico_aprendizaje.py -k rf55` en verde, con su rojo antes del
       cambio. Motivo: el 04-12 el ciclo de las 15:53 se relanzaba con las mismas 45 órdenes en cada vuelta.
+- [x] T15. La vigilancia cuenta los episodios de los agentes, los libros de cabecera y los candidatos traídos, con
+      umbrales con nombre, y el corte avanza solo cuando su etapa termina bien. (RF-52, RF-56, RF-57, RF-58)
+      Hecho cuando: `pytest -q tests/test_vinculos_aprendizaje.py -k "rf52 or rf56 or rf57 or rf58"` en verde, con su
+      rojo por aserción antes del código.
+      Hecho el 2026-12-04: rojo por aserción de las 14 pruebas en D:/csg/PM_IMPL/vinculos_20261204/rojo.log y verde en
+      D:/csg/PM_IMPL/vinculos_20261204/verde_sin_turno.log y verde_con_turno.log, con tests/test_capas.py y
+      tests/test_inventario.py.
+- [x] T16. El ciclo anota en 043 de MASAC y MAPPO-GAT el dataset de episodios de su próximo entrenamiento en Colab.
+      (RF-52, RF-59)
+      Hecho cuando: `pytest -q tests/test_vinculos_aprendizaje.py -k rf59` en verde, con su rojo por aserción.
+      Hecho el 2026-12-04: rojo por aserción de las 14 pruebas en D:/csg/PM_IMPL/vinculos_20261204/rojo.log y verde en
+      D:/csg/PM_IMPL/vinculos_20261204/verde_sin_turno.log y verde_con_turno.log, con tests/test_capas.py y
+      tests/test_inventario.py.
+- [x] T17. El pronóstico 089 con un único candidato registrado por espacio, clase y magnitud: el método de perfil
+      ganador medido en la CPU, con sus huellas, promovido solo si gana a la referencia ingenua. (RF-60, RF-61)
+      Hecho cuando: `pytest -q tests/test_vinculos_aprendizaje.py -k "rf60 or rf61"` en verde, con su rojo por aserción.
+      Hecho el 2026-12-04: rojo por aserción de las 14 pruebas en D:/csg/PM_IMPL/vinculos_20261204/rojo.log y verde en
+      D:/csg/PM_IMPL/vinculos_20261204/verde_sin_turno.log y verde_con_turno.log, con tests/test_capas.py y
+      tests/test_inventario.py.
+- [x] T18. El candidato traído de Colab pasa solo su puerta local en el ciclo, queda en 043 con su decisión y su
+      diagnóstico y se promueve solo si pasa la individual y la conjunta. (RF-53, RF-62, RF-63, RF-64, RF-65, RF-66)
+      Hecho cuando: `pytest -q tests/test_vinculos_aprendizaje.py -k "rf53 or rf62 or rf63 or rf64 or rf65 or rf66"` en
+      verde, con su rojo por aserción.
+      Hecho el 2026-12-04: rojo por aserción de las 14 pruebas en D:/csg/PM_IMPL/vinculos_20261204/rojo.log y verde en
+      D:/csg/PM_IMPL/vinculos_20261204/verde_sin_turno.log y verde_con_turno.log, con tests/test_capas.py y
+      tests/test_inventario.py.

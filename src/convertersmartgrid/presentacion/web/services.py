@@ -16540,6 +16540,57 @@ def asistente_nuevos() -> tuple[int, int]:
     return episodios - int(antes.get('episodios', episodios)), ordenes - int(antes.get('ordenes', 0))
 
 
+def cabeceras_de_espacios() -> dict[str, dict]:
+    """050:RF-56: la cabecera y los medidores de cada espacio guardado, sin los de la aceptación (050:RF-49)."""
+    from ...aplicacion import aprendizaje_continuo as ac
+    from ...aplicacion.asistente import almacen
+    from ...aplicacion.sello_aceptacion import carpeta_aceptacion, espacios_de_aceptacion
+
+    try:
+        excluir = espacios_de_aceptacion(carpeta_aceptacion(project_root()))
+    except (OSError, ValueError):
+        excluir = set()
+    return ac.cabeceras_de_espacios(almacen.raiz().parent, excluir=excluir)
+
+
+def traidos_de_colab() -> Path:
+    """050:RF-62: donde «traer» deja los candidatos de Colab (``colab_traer``)."""
+    from ...aplicacion.asistente import almacen
+
+    return almacen.raiz() / 'colab' / 'traidos'
+
+
+def aprendizaje_datos_vinculados(episodios: Path) -> dict:
+    """050:RF-56: lo que hay ahora de los agentes de obras, la cabecera de cada espacio y lo traído de Colab.
+
+    ``episodios`` llega de ``agente_sombra.episodios_de_agentes``: ``agente_sombra`` ya usa ``services`` y leerlo de
+    aquí cerraría un ciclo entre los dos módulos (002:RF-4).
+    """
+    from ...aplicacion import aprendizaje_continuo as ac
+
+    return ac.datos_vinculados(episodios=episodios, cabeceras=cabeceras_de_espacios(),
+                               traidos=traidos_de_colab())
+
+
+def aprendizaje_nuevos_vinculados(episodios: Path) -> dict[str, int]:
+    """050:RF-56: lo nuevo de cada familia vinculada desde el corte de ``vigilancia.json`` (como ``asistente_nuevos``)."""
+    from ...aplicacion import aprendizaje_continuo as ac
+    from ...aplicacion.asistente import almacen
+
+    corte = (almacen.leer_json('vigilancia') or {}).get('vinculados') or {}
+    return ac.nuevos_vinculados(aprendizaje_datos_vinculados(episodios), corte)
+
+
+def aprendizaje_marcar_vinculados(actual: dict, informe: dict) -> None:
+    """050:RF-58: avanza el corte con lo que la etapa del ciclo usó bien; lo demás sigue pendiente."""
+    from ...aplicacion import aprendizaje_continuo as ac
+    from ...aplicacion.asistente import almacen
+
+    antes = almacen.leer_json('vigilancia') or {}
+    antes['vinculados'] = ac.corte_tras_vinculados(actual, antes.get('vinculados') or {}, informe)
+    almacen.guardar_json('vigilancia', antes)
+
+
 def asistente_marcar_entrenado(gemelo: bool) -> None:
     """Lo que ya se usó para reentrenar, para no volver a lanzarlo cada minuto."""
     from ...aplicacion.asistente import almacen
