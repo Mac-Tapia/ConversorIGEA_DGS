@@ -256,8 +256,12 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho el 2026-12-04: rojo 3 fallidas en la base; verde 195 con `tests/test_sistema_web.py` y
       `tests/test_demanda_medida.py`; con la medición real de Chincha, TM103 171,5 kW (30-07, ventana del 18-06 al 16-08),
       PE104 2 391 kW y PN106 2 002 kW como en T36.
-- [ ] T40. [DIgSILENT] TM103 de Chincha calibrado en su ventana. (RF-118)
+- [x] T40. [DIgSILENT] TM103 de Chincha calibrado en su ventana. (RF-118)
       Hecho cuando: el informe de la calibración de Chincha da TM103 válido con esa máxima.
+      Hecho el 2026-12-04 (18:09, web de desarrollo con 91a6f766, proyecto 20261204-120029_CSG_TXT_SISTEMA_CHINCHA):
+      su medidor da 1 601 kW y su red 256 kW; la máxima propia sale de la ventana más reciente en que le basta su red
+      (256 kW). TM103 AVISO_KVAR, 1 flujo, desvío +0,97 %, validación VALIDO; el oráculo cuadra. Chincha: 26 de 28
+      válidos (CA103 y TM101 sin medidor de cabecera). Registro: D:/csg/PM_IMPL/chincha_20261204/tm103b.log.
 - [x] T41. Con un solo alimentador que no cabe, el plan también devuelve los que no caben sin token, y la web no lanza
       el ajuste sin token. (RF-117)
       Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k medida_por_encima` y

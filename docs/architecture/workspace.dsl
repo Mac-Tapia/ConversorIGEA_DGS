@@ -261,9 +261,8 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
 
             flowEngines = container "Motores abiertos de flujo" "Flujo de potencia sin licencia sobre la misma red: Z-bus, Anderson, Newton, power-grid-model y OpenDSS para la distribución, y pandapower para el preflight, el VAD y el PIT; el resultado dice qué motor lo calculó." "Python: numpy, lightsim2grid, power-grid-model, dss-python, pandapower" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py"
-                tags "Engine,en implementación"
+                tags "Engine"
                 properties {
-                    "Estado" "en implementación"
                     "Spec" "083"
                     "Motor zbus" "Z-bus: punto fijo sobre la red factorizada; el de «auto», el más rápido con la red poco cargada."
                     "Motor anderson" "El mismo punto fijo con aceleración de Anderson; disponible, no por defecto."
