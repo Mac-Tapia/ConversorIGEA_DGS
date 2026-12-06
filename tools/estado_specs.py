@@ -11,7 +11,8 @@ Uso:
 
 El recurso ``src/convertersmartgrid/recursos/estado_specs.json`` lleva el estado de cada spec y la huella del README
 del que sale (100:RF-13): la entrega excluye ``specs/`` (``config/entrega.json``) y sin él la matriz estudio × motor
-del programa instalado diría «sin validar» también de lo validado.
+del programa instalado diría «sin validar» también de lo validado. Lleva también las tareas abiertas de cada spec, con
+su marca de DIgSILENT, para el semáforo por vertical (100:RF-30).
 """
 from __future__ import annotations
 
@@ -239,10 +240,14 @@ def tabla(raiz: Path = RAIZ) -> str:
 
 
 def recurso(raiz: Path = RAIZ, readme: str | None = None) -> str:
-    """El contenido del recurso de la entrega: ``{spec: estado}`` y la huella SHA-256 del README del que sale."""
+    """El contenido del recurso de la entrega: ``{spec: estado}``, las tareas abiertas de cada spec con su marca de
+    DIgSILENT (100:RF-30) y la huella SHA-256 del README del que sale."""
     readme = tabla(raiz) if readme is None else readme
+    specs = leer_specs(raiz)
     datos = {'version': 1, 'huella_readme': hashlib.sha256(readme.encode('utf-8')).hexdigest(),
-             'estados': {s.numero: s.estado for s in leer_specs(raiz)}}
+             'estados': {s.numero: s.estado for s in specs},
+             'abiertas': {s.numero: [{'id': t.id, 'digsilent': t.digsilent} for t in s.abiertas]
+                          for s in specs if s.abiertas}}
     return json.dumps(datos, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
 
 

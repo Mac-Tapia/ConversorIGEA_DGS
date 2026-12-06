@@ -65,7 +65,8 @@ GOBIERNO = ('tests/test_inventario.py', 'tests/test_trazabilidad_specs.py', 'tes
 VARIABLES = ('CSG_RED', 'CSG_LOADS', 'CSG_EQUIPMENT', 'CSG_MDB', 'CSG_EQUIPMENT_MDB', 'CSG_DEMANDA_DIR',
              'CSG_VNR_BAK', 'CSG_SOLICITUD_PDF', 'CSG_SOLICITUD_DIR', 'CSG_EVIDENCIA_NATIVA', 'CSG_MCP_PYTHON',
              'CSG_PF_PYTHON_39', 'CSG_ASISTENTE_REAL', 'CSG_CATALOGO_PROYECTO',
-             'CSG_SICODI', 'CSG_INTERRUPCIONES', 'CSG_TERMINOS_PROHIBIDOS', 'CSG_RED_SISTEMA')
+             'CSG_SICODI', 'CSG_INTERRUPCIONES', 'CSG_TERMINOS_PROHIBIDOS', 'CSG_RED_SISTEMA',
+             'CSG_CONCORDANCIA_OBRAS', 'CSG_ANTECEDENTES')
 
 #: 106:RF-13: lo que cambia lo que ven todas las pruebas: con uno de estos, la puerta del commit corre la suite entera.
 DE_TODA_LA_SUITE = ('tests/conftest.py', 'pyproject.toml')
@@ -137,6 +138,14 @@ HORAS_VEREDICTO_ARBOL = 12.0
 VARIABLE_HORAS_VEREDICTO = 'CSG_PUERTA_HORAS_VEREDICTO'
 #: La forma del veredicto de árbol: otra forma no se interpreta, se repite la suite.
 FORMATO_VEREDICTO_ARBOL = 1
+#: 102:RF-49 a RF-55 (orden del usuario del 05-12, 17:55: «adaptable y flexible»): la forma del veredicto de un árbol
+#: CON FALLIDAS, y cuántas diferencias se encadenan desde una suite entera antes de volver a correrla.
+FORMATO_VEREDICTO_FALLIDAS = 1
+MAX_DIFERENCIAS_ENCADENADAS = 3
+#: 102:RF-51: lo que, cambiado entre el árbol que cayó y el del arreglo, ven todas las pruebas: la diferencia no basta.
+#: Por nombre de fichero (en cualquier carpeta) y por prefijo (requirements.txt, requirements-mcp.txt…).
+DE_LA_SUITE_POR_NOMBRE = ('conftest.py', 'pytest.ini', 'setup.cfg', 'tox.ini')
+DE_LA_SUITE_POR_PREFIJO = ('requirements',)
 #: 102:RF-11 v2 (condición de 0d, 2026-11-15): las únicas ramas en las que el gancho del commit reutiliza un veredicto
 #: de árbol: la rama de trabajo y la del integrador (wt_integra comete en ella y la funde por avance rápido en la de
 #: trabajo). En main, en cualquier otra rama o sin rama, nunca: «main exige la completa»; y la subida a main
@@ -171,6 +180,94 @@ SELECCION_REPARTO = 'not gpu and not serie and not a_solas'
 SELECCION_A_SOLAS = 'a_solas'
 #: Código de pytest sin pruebas que elegir: en una parte de la suite repartida no es un fallo (el junit lo confirma).
 _SIN_PRUEBAS = 5
+
+#: 102:RF-44: las sesiones de la puerta del COMMIT. «sin_gpu» y «gpu» corren a la vez; «a_solas», después y sin nada más.
+#: Hasta el 05-12 el commit corría sus ficheros en UNA sesión: con un solo fichero de GPU, esa sesión pedía el turno de
+#: la máquina y las demás puertas esperaban en serie aunque la CPU y la memoria daban para todas.
+SESION_SIN_GPU = 'sin_gpu'
+SESION_GPU = 'gpu'
+SESION_A_SOLAS = 'a_solas'
+#: 102:RF-47: caídas nativas de Windows vistas el 05-12 con seis puertas a la vez: pytest muere sin dejar su junit.
+CAIDAS_NATIVAS = {0xC00000FD: 'desbordamiento de pila', 0xC0000005: 'violación de acceso',
+                  0xC0000409: 'rotura del búfer de pila'}
+
+
+def _codigo(rc: int | None) -> str:
+    """El código de salida legible: los de Windows en hexadecimal (3221225477 → 0xC0000005, violación de acceso)."""
+    if rc is None:
+        return 'desconocido'
+    if rc < 0 or rc > 0xFFFF:
+        sin_signo = rc & 0xFFFFFFFF
+        nombre = CAIDAS_NATIVAS.get(sin_signo)
+        return f'0x{sin_signo:08X}' + (f', {nombre}' if nombre else '')
+    return str(rc)
+
+
+def marcas_del_conftest(raiz: Path = RAIZ) -> tuple[tuple[str, ...], dict[str, str]] | None:
+    """102:RF-44: ``SEÑALES_GPU`` (106:RF-6) y ``EN_SERIE`` (fichero → recurso) de ``tests/conftest.py``, leídos con ``ast``
+    sin importarlo (el conftest crea carpetas y cambia el entorno al importarse). Una sola fuente: la puerta reparte con
+    las mismas reglas con las que el conftest marca. ``None`` si no se pueden leer."""
+    import ast
+
+    try:
+        arbol = ast.parse((raiz / 'tests' / 'conftest.py').read_text(encoding='utf-8'))
+    except (OSError, SyntaxError, ValueError):
+        return None
+    valores = {}
+    for nodo in arbol.body:
+        if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1 and isinstance(nodo.targets[0], ast.Name):
+            nombre, valor = nodo.targets[0].id, nodo.value
+        elif isinstance(nodo, ast.AnnAssign) and isinstance(nodo.target, ast.Name) and nodo.value is not None:
+            nombre, valor = nodo.target.id, nodo.value
+        else:
+            continue
+        if nombre in ('SEÑALES_GPU', 'EN_SERIE'):
+            try:
+                valores[nombre] = ast.literal_eval(valor)
+            except ValueError:
+                return None
+    try:
+        senales = tuple(str(s).lower() for s in valores['SEÑALES_GPU'])
+        en_serie = {str(f): str(fila[0]) for f, fila in valores['EN_SERIE'].items()}
+    except (KeyError, TypeError, AttributeError, IndexError):
+        return None
+    return (senales, en_serie) if senales else None
+
+
+def sesiones_del_commit(pruebas: Iterable[str], raiz: Path = RAIZ) -> list[list[tuple[str, list[str]]]] | None:
+    """102:RF-44: los ficheros de prueba del commit por tandas de sesiones (las de una tanda corren a la vez):
+    ``[[('sin_gpu', …), ('gpu', …)], [('a_solas', …)]]``, sin las sesiones vacías.
+
+    Por fichero, como marca el conftest (la marca ``gpu`` y la ``serie`` son de todo el módulo): «a_solas» los de
+    ``EN_SERIE`` con ese recurso; «gpu» los que nombran una de ``SEÑALES_GPU``, y con ellos los de «serie», que así no
+    corren a la vez que otro del mismo recurso (test_vnr_sqlserver es de GPU y de SQL Server) y van antes que los de GPU
+    (106:RF-22), sin el turno; «sin_gpu», el resto. ``None`` si no hay marcas que leer: una sola sesión, como antes."""
+    marcas = marcas_del_conftest(raiz)
+    if marcas is None:
+        return None
+    senales, en_serie = marcas
+    sin_gpu, gpu, serie, a_solas = [], [], [], []
+    for prueba in pruebas:
+        fichero = prueba.split('::', 1)[0]       # 102:RF-50: una fallida va con las marcas de su fichero
+        recurso = en_serie.get(Path(fichero).name)
+        try:
+            texto = (raiz / fichero).read_text(encoding='utf-8').lower()
+        except OSError:
+            texto = ''
+        if recurso == 'a_solas':
+            a_solas.append(prueba)
+        elif any(s in texto for s in senales):
+            gpu.append(prueba)
+        elif recurso:
+            serie.append(prueba)
+        else:
+            sin_gpu.append(prueba)
+    if gpu:
+        gpu = serie + gpu
+    else:
+        sin_gpu += serie
+    primera = [(s, f) for s, f in ((SESION_SIN_GPU, sin_gpu), (SESION_GPU, gpu)) if f]
+    return [t for t in (primera, [(SESION_A_SOLAS, a_solas)] if a_solas else []) if t]
 
 
 def _hay_xdist() -> bool:
@@ -564,6 +661,186 @@ def puerta_arbol(raiz: Path = RAIZ) -> int:
     return 0 if aprobada else 1
 
 
+# ------------------------------------------------- 102:RF-49 a RF-55: la puerta por diferencia tras una suite que cayó
+
+def ruta_veredicto_con_fallidas(arbol: str, raiz: Path = RAIZ) -> Path:
+    """102:RF-49: el veredicto del árbol que cayó. Aparte de ``arbol_*``: nadie lo puede leer como aprobado (RF-54)."""
+    return _carpeta_resultados(raiz) / f'fallidas_{arbol}.json'
+
+
+def _nodeid(prueba: str, raiz: Path) -> str | None:
+    """El nodeid de pytest de una prueba del junit (``tests.test_a.Clase::test_x[p]`` → ``tests/test_a.py::Clase::
+    test_x[p]``): el ``classname`` se recorre hasta el fichero que existe; lo que sobra son clases. ``None`` si no es
+    una prueba (la fallida «pytest» de una sesión sin junit o sin turno) o su fichero no aparece."""
+    clase, _, nombre = prueba.partition('::')
+    if not nombre or not clase or clase.startswith('pytest'):
+        return None
+    partes = clase.split('.')
+    for i in range(len(partes), 0, -1):
+        fichero = '/'.join(partes[:i]) + '.py'
+        if (raiz / fichero).is_file():
+            return '::'.join([fichero, *partes[i:], nombre])
+    return None
+
+
+def cubre_la_suite_entera(pruebas: list[str], raiz: Path = RAIZ) -> bool:
+    """102:RF-49: ``['tests']`` o una selección que ya nombra cada ``tests/test_*.py``. El 05-12 el lote 2 tocó tantos
+    módulos que su selección fueron los 638 ficheros, repartidos en sesiones: corrió la suite entera, cayó en una prueba
+    de tiempo y no guardó su veredicto, porque solo se reconocía ``['tests']``; el arreglo habría repetido las 2 h."""
+    if pruebas == ['tests']:
+        return True
+    carpeta = raiz / 'tests'
+    todas = {f.relative_to(raiz).as_posix() for f in carpeta.glob('test_*.py')} if carpeta.is_dir() else set()
+    return bool(todas) and todas <= set(pruebas)
+
+
+def guardar_veredicto_con_fallidas(arbol: str, juicio: dict, raiz: Path, entorno_pytest: Mapping[str, str], *,
+                                   base: dict | None = None) -> Path | None:
+    """102:RF-49, RF-53, RF-55: el veredicto del árbol ``arbol`` que cayó, o ``None`` si no hay una lista exacta de
+    fallidas que volver a correr (sesión caída, sin turno, una fallida que no es una prueba) o no hay rama. ``base``:
+    el veredicto del que esta corrida fue la diferencia (encadenada una más, con la suite de origen)."""
+    rama = rama_actual(raiz)
+    if juicio.get('caida') or not juicio.get('fallidas') or not juicio.get('total') or rama in ('', RAMA_PRINCIPAL):
+        return None
+    fallidas = [_nodeid(f['prueba'], raiz) for f in juicio['fallidas']]
+    if not all(fallidas):
+        return None
+    ahora = datetime.now().astimezone().isoformat(timespec='seconds')
+    datos = {'formato': FORMATO_VEREDICTO_FALLIDAS, 'arbol': arbol, 'rama': rama,
+             'cabeza': _git('rev-parse', 'HEAD', raiz=raiz).strip(), 'fecha': ahora,
+             'puerta': firma_de_la_puerta(), 'variables': variables_de_la_firma(raiz, entorno_pytest),
+             'entorno': entorno_de_la_firma(raiz), 'aprobada': False,
+             'fallidas': list(dict.fromkeys(fallidas)), 'motivos': juicio['fallidas'],
+             'omitidas': [o['prueba'] for o in juicio.get('omitidas') or []], 'total': juicio['total'],
+             'encadenadas': 0 if base is None else int(base['encadenadas']) + 1,
+             'origen': arbol if base is None else base['origen'],
+             'fecha_suite': ahora if base is None else base['fecha_suite'],
+             'total_suite': juicio['total'] if base is None else base['total_suite']}
+    from convertersmartgrid.dominio import util
+
+    ruta = ruta_veredicto_con_fallidas(arbol, raiz)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    util.write_json_atomic(ruta, datos)              # 001:RF-5
+    return ruta
+
+
+def _claves_de_la_suite(texto: str) -> object:
+    """102:RF-51: lo del pyproject que cambia lo que ven todas las pruebas: las dependencias y la configuración de
+    pytest. Lo demás (la tabla de capas, la versión…) no obliga a la suite entera."""
+    import tomllib
+
+    datos = tomllib.loads(texto)
+    proyecto = datos.get('project') or {}
+    herramientas = datos.get('tool') or {}
+    return ({k: proyecto.get(k) for k in ('dependencies', 'optional-dependencies', 'requires-python')},
+            datos.get('build-system'), {k: v for k, v in herramientas.items() if k.startswith('pytest')})
+
+
+def motivo_de_suite_entera(arbol_a: str, arbol_b: str, raiz: Path = RAIZ) -> tuple[str, list[str]]:
+    """102:RF-51: por qué el diff de A a B obliga a la suite entera ('' si no obliga) y los ficheros del diff que la
+    selección normal recibe (añadidos, cambiados o renombrados, como ``git diff --cached --diff-filter=ACMR``)."""
+    try:
+        salida = _git('diff-tree', '-r', '--name-status', '--no-renames', arbol_a, arbol_b, raiz=raiz)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return f'sin diff del árbol {arbol_a[:8]}: {exc}', []
+    todos, seleccion = [], []
+    for linea in salida.splitlines():
+        estado, _, ruta = linea.partition('\t')
+        if not ruta:
+            continue
+        todos.append(ruta)
+        if estado[:1] in 'ACMR':
+            seleccion.append(ruta)
+    for ruta in todos:
+        nombre = ruta.rsplit('/', 1)[-1]
+        if nombre in DE_LA_SUITE_POR_NOMBRE or nombre.startswith(DE_LA_SUITE_POR_PREFIJO) or ruta == LOCK_DE_DEPENDENCIAS:
+            return f'el diff cambia {ruta}, que ven todas las pruebas', seleccion
+    if 'pyproject.toml' in todos:
+        try:
+            antes, despues = (_claves_de_la_suite(_git('show', f'{a}:pyproject.toml', raiz=raiz))
+                              for a in (arbol_a, arbol_b))
+        # Sin uno de los dos o ilegible (TOMLDecodeError es ValueError): ante la duda, la suite entera.
+        except (OSError, subprocess.CalledProcessError, ValueError, AttributeError) as exc:
+            return f'pyproject.toml no se compara: {type(exc).__name__}', seleccion
+        if antes != despues:
+            return 'el diff cambia las dependencias o la configuración de pytest de pyproject.toml', seleccion
+    return '', seleccion
+
+
+def veredicto_con_fallidas(arbol: str, raiz: Path = RAIZ, entorno_pytest: Mapping[str, str] | None = None,
+                           ahora: datetime | None = None) -> tuple[dict | None, str]:
+    """102:RF-50, RF-53, RF-54: el veredicto con fallidas de esta rama y esta cabeza del que el árbol ``arbol`` del
+    índice puede ser la diferencia, o ``(None, motivo)``; ``(None, '')`` si la rama no tiene ninguno."""
+    rama = rama_actual(raiz)
+    if rama in ('', RAMA_PRINCIPAL):
+        return None, ''
+    try:
+        cabeza = _git('rev-parse', 'HEAD', raiz=raiz).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None, ''
+    candidatos = []
+    carpeta = _carpeta_resultados(raiz)
+    for ruta in carpeta.glob('fallidas_*.json') if carpeta.is_dir() else ():
+        try:
+            datos = json.loads(ruta.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if isinstance(datos, dict) and datos.get('rama') == rama:
+            candidatos.append(datos)
+    if not candidatos:
+        return None, ''
+    # La fecha va en segundos: una diferencia que cae en el mismo segundo que su base gana por encadenada.
+    datos = max(candidatos, key=lambda d: (str(d.get('fecha')),
+                                           d['encadenadas'] if isinstance(d.get('encadenadas'), int) else -1))
+    try:
+        if datos.get('formato') != FORMATO_VEREDICTO_FALLIDAS or datos.get('aprobada') is not False:
+            return None, 'otra forma de veredicto con fallidas'
+        if datos.get('cabeza') != cabeza:
+            return None, f"es de otra cabeza ({str(datos.get('cabeza'))[:8]}): no es el commit siguiente"
+        if datos.get('puerta') != firma_de_la_puerta():
+            return None, 'lo dio otra versión de tools/puerta_calidad.py'
+        esperadas = variables_de_la_firma(raiz, os.environ if entorno_pytest is None else entorno_pytest)
+        if (datos.get('variables') or {}) != esperadas:
+            guardadas = datos.get('variables') or {}
+            distintas = sorted(k for k in set(guardadas) | set(esperadas) if guardadas.get(k) != esperadas.get(k))
+            return None, f"otras variables: {', '.join(distintas)}"
+        if datos.get('entorno') != entorno_de_la_firma(raiz):
+            return None, 'otro entorno (Python, lock o paquetes)'
+        tope = float(os.environ.get(VARIABLE_HORAS_VEREDICTO) or HORAS_VEREDICTO_ARBOL)
+        edad = _edad_horas(datos['fecha_suite'], ahora)
+        if not 0 <= edad <= tope:
+            return None, f'la suite entera fue hace {edad:.1f} h, fuera de 0 a {tope:g} h'
+        if int(datos['encadenadas']) >= MAX_DIFERENCIAS_ENCADENADAS:
+            return None, (f"ya lleva {datos['encadenadas']} diferencias desde la suite entera, el máximo: toca otra "
+                          'suite entera')
+        if not datos.get('fallidas') or not all(isinstance(f, str) and '::' in f for f in datos['fallidas']):
+            return None, 'sin la lista exacta de fallidas'
+        motivo, ficheros = motivo_de_suite_entera(datos['arbol'], arbol, raiz)
+        if motivo:
+            return None, motivo
+    except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
+        return None, f'veredicto con fallidas mal formado: {type(exc).__name__}: {exc}'
+    return {**datos, 'ficheros_del_diff': ficheros}, ''
+
+
+def pruebas_de_la_diferencia(base: dict, raiz: Path = RAIZ) -> list[str]:
+    """102:RF-50, RF-51: la selección normal de los ficheros del diff (con las de gobierno; con las estructurales de las
+    capas si cambia el pyproject, que RF-51 ya dejó pasar) y las fallidas de la base cuyo fichero existe y no corre ya
+    entero. ``['tests']`` si la selección pidiera la suite entera."""
+    ficheros = list(base['ficheros_del_diff'])
+    elegidas = pruebas_del_commit([f for f in ficheros if f not in DE_TODA_LA_SUITE], raiz)
+    if elegidas == ['tests']:
+        return elegidas
+    if 'pyproject.toml' in ficheros:
+        elegidas += [e for e in ESTRUCTURALES_DE_CAPAS if (raiz / e).is_file()]
+    elegidas = list(dict.fromkeys(elegidas))
+    for nodeid in base['fallidas']:
+        fichero = nodeid.split('::', 1)[0]
+        if fichero not in elegidas and (raiz / fichero).is_file():
+            elegidas.append(nodeid)
+    return elegidas
+
+
 def _procesos_de_la_suite_entera() -> int:
     """102:RF-5: los procesos de la suite entera, dicho en la salida (con poca memoria o sin xdist, 1)."""
     procesos, motivo = procesos_de_la_suite()
@@ -592,56 +869,102 @@ def _unir(juicios: list[dict]) -> dict:
         return juicios[0]
     lentas = sorted((x for j in juicios for x in j.get('lentas') or []), key=lambda x: (-x['segundos'], x['prueba']))
     lentas = lentas[:LENTAS_GUARDADAS]
+    # 102:RF-46: una exigida falta solo si no corrió aprobada en NINGUNA sesión (cada junit ve solo las suyas).
+    exigidas = [e for e in juicios[0].get('exigidas_sin_correr') or []
+                if all(e in (j.get('exigidas_sin_correr') or []) for j in juicios)]
     unido = {'total': sum(j['total'] for j in juicios),
              'fallidas': [f for j in juicios for f in j['fallidas']],
              'omitidas': [o for j in juicios for o in j['omitidas']], 'lentas': lentas,
-             'mas_de_umbral': [x for x in lentas if x['segundos'] > UMBRAL_PRUEBA_LENTA_S]}
+             'mas_de_umbral': [x for x in lentas if x['segundos'] > UMBRAL_PRUEBA_LENTA_S],
+             'exigidas_sin_correr': exigidas}
+    if any(j.get('caida') for j in juicios):
+        unido['caida'] = True                   # 102:RF-55: una sesión sin junit no deja veredicto con fallidas
     if any('junits' in j for j in juicios):
         unido['junits'] = [x for j in juicios for x in j.get('junits') or []]
     return unido
 
 
+def _junit_legible(junit: Path) -> bool:
+    """102:RF-47: la sesión dejó su junit entero. Una caída nativa no lo deja, o lo deja a medias."""
+    try:
+        ET.parse(junit)
+    except (OSError, ET.ParseError):
+        return False
+    return True
+
+
 def _pytest(argumentos: list[str], entorno: Mapping[str, str], raiz: Path, exigidas: Iterable[str] = (), *,
-            conservar: Path | None = None, procesos: int = 1) -> dict:
+            conservar: Path | None = None, procesos: int = 1,
+            sesiones: list[list[tuple[str, list[str]]]] | None = None) -> dict:
     """pytest con su junit; ``conservar`` (ruta sin extensión) guarda una copia de cada junit, ``<nombre>.<sesión>.junit.xml``,
     y su sha256 va en ``juicio['junits']`` (102:RF-11). ``procesos`` > 1 reparte la suite entera (102:RF-5,
-    :func:`procesos_de_la_suite`); con 1, la orden de siempre."""
+    :func:`procesos_de_la_suite`); con 1, la orden de siempre. ``sesiones`` (102:RF-44, la puerta del commit) da las
+    tandas de sesiones con sus propios argumentos, en vez de ``argumentos`` y ``procesos``.
+
+    102:RF-47: una sesión que termina sin junit legible (una caída nativa) se reintenta una vez, sola y con sus mismos
+    argumentos; si vuelve a caer, es una fallida que nombra la sesión y sus dos códigos. Una sesión con junit no se
+    reintenta: sus fallidas son reales."""
     from convertersmartgrid.aplicacion.trabajadores_ml import SALIDA_SIN_TURNO_GPU, quien_tiene_la_gpu
 
     # 102:RF-19: sin las variables que git pone al gancho (GIT_INDEX_FILE, GIT_DIR…): heredadas, el «git worktree add»
     # de las pruebas del asistente usaba el índice de este repositorio y fallaba solo dentro de la puerta (2026-11-11).
     limpio = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-    env = {**limpio, **entorno}
-    tandas = _partes_de_la_suite(procesos)
-    if procesos > 1:
-        con_xdist = f', xdist -n {procesos - 1} --dist loadfile' if procesos > 2 else ''
-        print(f'Puerta: suite entera repartida en {procesos} procesos: «serie» ({SELECCION_SERIE}) a la vez '
-              f'que «reparto» ({SELECCION_REPARTO}{con_xdist}); después «a_solas» ({SELECCION_A_SOLAS}).', flush=True)
+    # 102:RF-48: una caída nativa (0xC0000005…) deja en la salida la traza de cada hilo, también fuera de una prueba.
+    env = {**limpio, 'PYTHONFAULTHANDLER': '1', **entorno}
+    if sesiones is not None:
+        tandas = sesiones
+    else:
+        tandas = [[(s, [*extra, *argumentos]) for s, extra in t] for t in _partes_de_la_suite(procesos)]
+        if procesos > 1:
+            con_xdist = f', xdist -n {procesos - 1} --dist loadfile' if procesos > 2 else ''
+            print(f'Puerta: suite entera repartida en {procesos} procesos: «serie» ({SELECCION_SERIE}) a la vez '
+                  f'que «reparto» ({SELECCION_REPARTO}{con_xdist}); después «a_solas» ({SELECCION_A_SOLAS}).', flush=True)
     juicios = []
     with tempfile.TemporaryDirectory() as tmp:
+        def lanzar(sesion: str, args: list[str], junit: Path):
+            """La sesión en marcha y cómo esperar su código: la «suite» de una sola sesión, con la orden de siempre."""
+            orden = _orden_pytest(junit, args)
+            if sesion == 'suite':
+                rc = subprocess.run(orden, cwd=raiz, env=env).returncode
+                return lambda: rc
+            return subprocess.Popen(orden, cwd=raiz, env=env).wait
+
         resultados = []
         for tanda in tandas:
-            if procesos <= 1:
-                junit = Path(tmp) / 'junit.xml'
-                resultados.append(('suite', junit, subprocess.run(_orden_pytest(junit, argumentos), cwd=raiz,
-                                                                  env=env).returncode))
-                continue
-            lanzados = []
-            for sesion, extra in tanda:
-                junit = Path(tmp) / f'junit.{sesion}.xml'
-                lanzados.append((sesion, junit, subprocess.Popen(_orden_pytest(junit, [*extra, *argumentos]), cwd=raiz,
-                                                                 env=env)))
-            resultados += [(sesion, junit, proceso.wait()) for sesion, junit, proceso in lanzados]
-        for sesion, junit, rc in resultados:
+            lanzados = [(s, a, Path(tmp) / f'junit.{s}.xml') for s, a in tanda]
+            esperas = [lanzar(s, a, j) for s, a, j in lanzados]
+            for (sesion, args, junit), esperar in zip(lanzados, esperas):
+                rc, rc_reintento = esperar(), None
+                if rc != SALIDA_SIN_TURNO_GPU and not _junit_legible(junit):
+                    print(f'Puerta: la sesión «{sesion}» murió sin junit (código {_codigo(rc)}); se reintenta una vez, '
+                          f'sola, con sus mismos {len(args)} argumentos.', flush=True)
+                    otro = Path(tmp) / f'junit.{sesion}.reintento.xml'
+                    rc_reintento = lanzar(sesion, args, otro)()
+                    print(f'Puerta: el reintento de «{sesion}» terminó con el código {_codigo(rc_reintento)}'
+                          f"{'' if _junit_legible(otro) else ', otra vez sin junit'}.", flush=True)
+                    if rc_reintento == SALIDA_SIN_TURNO_GPU or _junit_legible(otro):
+                        junit, rc, rc_reintento = otro, rc_reintento, None
+                resultados.append((sesion, junit, rc, rc_reintento))
+        for sesion, junit, rc, rc_reintento in resultados:
             if rc == SALIDA_SIN_TURNO_GPU:
                 # 106:RF-8: sin el turno de GPU no hay veredicto, y eso es un fallo con su dueño, nunca «0 fallidas».
                 from convertersmartgrid.aplicacion.training_coordinator import ruta_guardia_gpu
 
                 dueno = quien_tiene_la_gpu(ruta_guardia_gpu(env))   # la misma que calculó el conftest
-                return {'total': 0, 'omitidas': [],
-                        'fallidas': [{'prueba': 'pytest', 'motivo': f'sin el turno de GPU en su plazo: la tiene {dueno}'}]}
-            if not junit.is_file():
-                raise PuertaError(f'pytest ({sesion}) terminó con el código {rc} sin dejar resultado.')
+                donde = '' if sesion == 'suite' else f' (sesión «{sesion}»)'
+                return {'total': 0, 'omitidas': [], 'caida': True,
+                        'fallidas': [{'prueba': 'pytest',
+                                      'motivo': f'sin el turno de GPU en su plazo{donde}: la tiene {dueno}'}]}
+            if rc_reintento is not None:
+                # 102:RF-47: dos caídas seguidas no son azar: la puerta cae y nombra la sesión y sus códigos.
+                juicios.append({'total': 0, 'omitidas': [], 'lentas': [], 'mas_de_umbral': [], 'caida': True,
+                                'exigidas_sin_correr': list(exigidas),
+                                'fallidas': [{'prueba': f'pytest ({sesion})',
+                                              'motivo': f'la sesión «{sesion}» murió sin junit con el código '
+                                                        f'{_codigo(rc)} y, reintentada una vez, otra vez con el código '
+                                                        f'{_codigo(rc_reintento)}: su traza (PYTHONFAULTHANDLER) está '
+                                                        'en la salida'}]})
+                continue
             juicio = veredicto(junit, exigidas)
             if conservar is not None:
                 copia = conservar.with_name(f'{conservar.name}.{sesion}.junit.xml')
@@ -734,7 +1057,7 @@ def exigencias_mcp(ficheros: Iterable[str], raiz: Path = RAIZ,
 
 
 def puerta_commit(raiz: Path = RAIZ) -> int:
-    """102:RF-1 a RF-4; 077:RF-76."""
+    """102:RF-1 a RF-4, RF-44 a RF-47, RF-49 a RF-55; 077:RF-76."""
     ficheros = [f for f in _git('diff', '--cached', '--name-only', '--diff-filter=ACMR', raiz=raiz).splitlines() if f]
     pruebas = pruebas_del_commit(ficheros, raiz)
     print(f'Puerta del commit: {len(pruebas)} ficheros de prueba.')
@@ -771,10 +1094,50 @@ def puerta_commit(raiz: Path = RAIZ) -> int:
         return 0
     if arbol and ruta_veredicto_de_arbol(arbol, raiz).exists():
         print(f'Puerta del commit: el veredicto del árbol {arbol[:8]} no vale ({motivo}); se corren las pruebas.')
-    procesos = _procesos_de_la_suite_entera() if pruebas == ['tests'] else 1
-    if not _informar(_pytest(pruebas, entorno, raiz, exigidas=exigidas, procesos=procesos), omitidas_cuentan=False):
+    # 102:RF-50 a RF-54: si este árbol es el arreglo de uno cuya suite entera cayó (misma rama y cabeza, misma puerta,
+    # variables y entorno, en plazo), basta con sus fallidas, la selección del diff y las de gobierno.
+    base, motivo_base = (None, '') if not arbol else veredicto_con_fallidas(arbol, raiz, _entorno_de_pytest(entorno))
+    if motivo_base:
+        print(f'Puerta del commit: hay un veredicto con fallidas de esta rama, pero no vale ({motivo_base}).')
+    if base:
+        seleccion = pruebas_de_la_diferencia(base, raiz)
+        if seleccion == ['tests']:
+            base = None
+        else:
+            pruebas = seleccion
+            if exigidas and not any(p.split('::', 1)[0] == 'tests/test_mcp_conversor.py' for p in pruebas):
+                pruebas.append('tests/test_mcp_conversor.py')
+            print(f"Puerta del commit por diferencia: el árbol {base['arbol'][:8]} cayó con "
+                  f"{len(base['fallidas'])} fallidas; se corren esas, la selección de los {len(base['ficheros_del_diff'])} "
+                  f'ficheros de su diff y las de gobierno ({len(pruebas)} ficheros o pruebas).', flush=True)
+    procesos, sesiones = 1, None
+    if pruebas == ['tests']:
+        procesos = _procesos_de_la_suite_entera()       # 102:RF-5: la suite entera, con su reparto de siempre
+    else:
+        # 102:RF-44, RF-45: los ficheros del commit, sin GPU a la vez que los de GPU, que solos piden el turno.
+        sesiones = sesiones_del_commit(pruebas, raiz)
+        if sesiones:
+            partes = [' a la vez que '.join(f'«{s}» {len(f)}' + (' (la única que pide el turno de GPU)'
+                                                                if s == SESION_GPU else '') for s, f in t)
+                      for t in sesiones]
+            print('Puerta del commit: ' + '; después '.join(partes) + '.', flush=True)
+    juicio = _pytest(pruebas, entorno, raiz, exigidas=exigidas, procesos=procesos, sesiones=sesiones)
+    if not _informar(juicio, omitidas_cuentan=False):
+        guardado = None
+        if arbol and (cubre_la_suite_entera(pruebas, raiz) or base):
+            # 102:RF-49, RF-53, RF-55: la suite entera (o una diferencia) que cae deja su veredicto con fallidas.
+            guardado = guardar_veredicto_con_fallidas(arbol, juicio, raiz, _entorno_de_pytest(entorno), base=base)
+        if guardado:
+            print(f'Puerta del commit: veredicto con fallidas guardado ({guardado}); si el próximo commit de esta rama '
+                  'solo arregla, correrá sus fallidas y la selección de su diff, no la suite entera.')
         print('Commit detenido: corrija las pruebas que fallan.')
         return 1
+    if base:
+        # 102:RF-52: qué se reutilizó y cuánto se corrió ahora.
+        print(f"Puerta del commit por diferencia: aprobada reutilizando {ruta_veredicto_con_fallidas(base['arbol'], raiz)}"
+              f" (suite entera del {base['fecha_suite']}, {base['total_suite']} pruebas; {len(base['fallidas'])} fallidas; "
+              f"diferencia {int(base['encadenadas']) + 1} de {MAX_DIFERENCIAS_ENCADENADAS}); ahora corrió "
+              f"{juicio['total']} pruebas.")
     return 0
 
 

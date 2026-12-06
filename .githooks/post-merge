@@ -5,8 +5,10 @@
 # Fast-forward y --squash no crean fusión: el primero ya trae su catálogo, el segundo pasa por commit.
 [ "$1" = "1" ] && exit 0
 git rev-parse -q --verify HEAD^2 >/dev/null || exit 0
-sh "$(git rev-parse --show-toplevel)/.githooks/regenerar.sh"
-git diff --cached --quiet -- docs/ARQUITECTURA_CATALOGO.md && exit 0
+# 090:RF-34: con lo que trajo la fusión también se rehacen el C4 y sus imágenes, y entran en la fusión rehecha.
+# 002:RF-59: igual el contrato de los módulos (docs/CONTRATOS_MODULOS.md), que regenerar.sh rehace antes que el C4.
+CSG_C4_DESDE=HEAD^1 sh "$(git rev-parse --show-toplevel)/.githooks/regenerar.sh"
+git diff --cached --quiet && exit 0
 
 aviso() {
   echo "Aviso: no se pudo poner el catálogo en la fusión; python tools/generar_arquitectura.py --escribir" >&2

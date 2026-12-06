@@ -681,8 +681,13 @@ def _tipo_linea(nombre, kv, ka, aereo=True, origen='proyecto'):
 
 def _perfil_escalera(costos):
     return {'escalera': {'cumplimiento': 0.95, 'sorteos': 20, 'semilla': 1, 'tolerancia_pu': 0.005,
-                         'tolerancia_carga_pct': 1, 'max_variantes': 100, 'costos_unitarios': costos},
-            'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+                         'tolerancia_carga_pct': 1, 'max_variantes': 100, 'costos_unitarios': costos,
+                         # 086:RF-177: la lista la da el perfil; aquí, la del único tipo de la red falsa.
+                         'secciones_normalizadas': ['AAAC']},
+            # 086:RF-178: los criterios que antes completaba el código, ahora del perfil, con los mismos valores.
+            'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0,
+                              'factor_seguridad_set_sin_tasa': 1.25, 'crecimiento_demanda_anual': 0.03,
+                              'set_nueva_desde_kw': 10000, 'radio_zona_set_km': 10},
             'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
 
 

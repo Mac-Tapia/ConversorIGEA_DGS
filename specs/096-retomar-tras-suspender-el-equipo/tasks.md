@@ -36,3 +36,6 @@ ningún criterio nativo/humano/global. Evidencia externa y revisión exacta:
 - [x] T5. Reanudar «Con proyecto» a petición, sin rehacer lo aplicado. (RF-9)
       Hecho cuando: `POST /api/jobs/{id}/reanudar` lo relanza con su petición y `rehacer_obras` en falso, una sola vez.
       Cerrada el 2026-11-25: rojo válido por aserción y verde en sus pruebas.
+- [x] T6. «Reanudar» en el aviso del trabajo, en la web. (RF-10)
+      Hecho cuando: `frontend/test/e2e/f14_obras.e2e.mjs` (096:RF-10) cancela un «Con proyecto», pulsa «Reanudar» en su
+      aviso y ve el trabajo que lo continúa. Cerrada el 2026-12-05 (L7): f14 en verde con DIgSILENT simulado.

@@ -1,4 +1,4 @@
-"""Deep inventory of a loaded TXT dataset (production diagnostics)."""
+"""Inventario a fondo de la fuente cargada: TXT, base Access o copia VNR-GIS (diagnóstico de producción)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,28 @@ def cabecera_xy(dataset: DatasetRed, network_id: str) -> list[float] | None:
     return [x, y] if (x or y) else None
 
 
+#: 056:RF-9: los nombres con que el inventario habla de las tablas. Los del TXT son sus tablas y campos; una copia
+#: VNR-GIS o una base Access no los tiene, y el 2026-12-05 el inventario de la copia pública de otra empresa se
+#: titulaba «INVENTARIO TXT» con «RED:», «CARGA:» y «BD_Equipo:», y el operador no sabía qué fuente había cargado.
+TERMINOS_TXT = {
+    'alimentador': 'FEEDER=', 'tramo': 'SECTION', 'configuracion': 'LINE CONFIGURATION', 'nodo': 'NODE',
+    'codigo': 'LineCableID',
+    'sin_bloque': 'bloque FEEDER=', 'catalogo': 'BD_Equipo',
+    'completar': 'Complete el catálogo con el de otra entrega (--equipment-extra).',
+}
+TERMINOS_OTRA = {
+    'alimentador': 'alimentador', 'tramo': 'tramo', 'configuracion': 'configuración de tramo', 'nodo': 'nodos',
+    'codigo': 'tipos de tramo',
+    'sin_bloque': 'alimentador', 'catalogo': 'el catálogo de conductores',
+    'completar': 'Complete el catálogo de conductores de la empresa.',
+}
+
+
+def terminos(fuente: str | None) -> dict[str, str]:
+    """056:RF-9: los del TXT para los TXT (o sin fuente declarada); los neutros para cualquier otra."""
+    return TERMINOS_TXT if str(fuente or 'txt').lower() == 'txt' else TERMINOS_OTRA
+
+
 def build_dataset_inventory(
     dataset: DatasetRed,
     aliases: dict[str, str] | None = None,
@@ -36,6 +58,7 @@ def build_dataset_inventory(
     Returns a JSON-serializable report: totals, per-feeder stats, integrity issues,
     and how many independent DGS files this batch can produce.
     """
+    w = terminos(getattr(dataset, 'fuente', None))
     load_by_owner: Counter[str] = Counter()
     loads_orphan = 0
     for section_id, _device in dataset.customer_loads:
@@ -115,6 +138,10 @@ def build_dataset_inventory(
     feeder_rows: list[dict[str, Any]] = []
     convertible: list[str] = []
     stubs: list[str] = []
+    from ..dominio.naming import nombres_unicos
+
+    # 080:RF-64: el nombre de la tabla es el mismo del lote y de la resolución, único en la red cargada.
+    unicos = nombres_unicos(dataset.feeder_ids())
     for network_id in sorted(dataset.feeder_ids(), key=sort_key_feeder):
         sections = dataset.feeders.get(network_id, ())
         source = dataset.sources.get(network_id, {})
@@ -123,7 +150,7 @@ def build_dataset_inventory(
         n_sw = int(switch_by_owner.get(network_id, 0))
         n_secz = int(sectionalizer_by_owner.get(network_id, 0))
         n_inter = int(intermediate_by_owner.get(network_id, 0))
-        short = feeder_short_name(network_id)
+        short = unicos[network_id]
         convertible_flag = n_sec > 0
         if convertible_flag:
             convertible.append(short)
@@ -149,9 +176,10 @@ def build_dataset_inventory(
             'severity': 'warning',
             'code': 'empty_section_blocks',
             'message': (
-                f'{cuenta(len(stubs), "alimentador", "alimentadores")} con FEEDER=/SOURCE pero 0 filas SECTION '
-                f'(se convierten dibujando solo su barra de cabecera; no son redes '
-                f'modeladas): ' + ', '.join(stubs)
+                (f'{cuenta(len(stubs), "alimentador", "alimentadores")} con FEEDER=/SOURCE pero 0 filas SECTION '
+                 if w is TERMINOS_TXT else f'{cuenta(len(stubs), "alimentador", "alimentadores")} sin tramos ')
+                + '(se convierten dibujando solo su barra de cabecera; no son redes '
+                'modeladas): ' + ', '.join(stubs)
             ),
             'feeders': stubs,
         })
@@ -159,7 +187,7 @@ def build_dataset_inventory(
         issues.append({
             'severity': 'error',
             'code': 'section_without_line_configuration',
-            'message': f'{len(sections_missing_cfg)} SECTION sin LINE CONFIGURATION',
+            'message': f"{len(sections_missing_cfg)} {w['tramo']} sin {w['configuracion']}",
             'count': len(sections_missing_cfg),
             'samples': sections_missing_cfg[:20],
         })
@@ -167,7 +195,7 @@ def build_dataset_inventory(
         issues.append({
             'severity': 'error',
             'code': 'line_configuration_without_section',
-            'message': f'{len(cfg_missing_section)} LINE CONFIGURATION sin SECTION',
+            'message': f"{len(cfg_missing_section)} {w['configuracion']} sin {w['tramo']}",
             'count': len(cfg_missing_section),
             'samples': cfg_missing_section[:20],
         })
@@ -175,7 +203,7 @@ def build_dataset_inventory(
         issues.append({
             'severity': 'error',
             'code': 'section_missing_nodes',
-            'message': f'{len(sections_missing_nodes)} SECTION con nodos ausentes en NODE',
+            'message': f"{len(sections_missing_nodes)} {w['tramo']} con nodos ausentes en {w['nodo']}",
             'count': len(sections_missing_nodes),
             'samples': sections_missing_nodes[:20],
         })
@@ -183,28 +211,32 @@ def build_dataset_inventory(
         issues.append({
             'severity': 'warning',
             'code': 'loads_on_unknown_section',
-            'message': f'{loads_orphan} CUSTOMER LOADS en SectionID no presente en RED',
+            'message': (f'{loads_orphan} CUSTOMER LOADS en SectionID no presente en RED' if w is TERMINOS_TXT
+                        else f'{loads_orphan} cargas en un tramo que no está en la red'),
             'count': loads_orphan,
         })
     if placement_orphan:
         issues.append({
             'severity': 'warning',
             'code': 'load_placement_unknown_section',
-            'message': f'{placement_orphan} LOADS placement en SectionID ausente',
+            'message': (f'{placement_orphan} LOADS placement en SectionID ausente' if w is TERMINOS_TXT
+                        else f'{placement_orphan} ubicaciones de carga en un tramo ausente'),
             'count': placement_orphan,
         })
     if feeders_without_source:
         issues.append({
             'severity': 'error',
             'code': 'feeder_without_source',
-            'message': f'{len(feeders_without_source)} FEEDER sin SOURCE',
+            'message': f"{len(feeders_without_source)} {w['alimentador']} sin fuente" if w is TERMINOS_OTRA
+                       else f'{len(feeders_without_source)} FEEDER sin SOURCE',
             'feeders': [feeder_short_name(n) for n in feeders_without_source],
         })
     if sources_without_feeder:
         issues.append({
             'severity': 'warning',
             'code': 'source_without_feeder_block',
-            'message': f'{len(sources_without_feeder)} SOURCE sin bloque FEEDER=',
+            'message': f"{len(sources_without_feeder)} SOURCE sin {w['sin_bloque']}" if w is TERMINOS_TXT
+                       else f'{len(sources_without_feeder)} fuentes sin alimentador',
             'feeders': [feeder_short_name(n) for n in sources_without_feeder],
         })
     if missing_in_catalog:
@@ -224,14 +256,16 @@ def build_dataset_inventory(
             'severity': 'error' if grave else 'warning',
             'code': 'line_types_missing_from_bd_equipo',
             'message': (
-                f'{len(missing_in_catalog)} de {usados} LineCableID usados en RED no '
-                f'están en BD_Equipo: solo el {cobertura * 100:.0f} % de los tipos '
-                f'tiene catálogo.'
+                (f'{len(missing_in_catalog)} de {usados} LineCableID usados en RED no '
+                 f'están en BD_Equipo: solo el {cobertura * 100:.0f} % de los tipos '
+                 f'tiene catálogo.' if w is TERMINOS_TXT else
+                 f"{len(missing_in_catalog)} de {usados} {w['codigo']} no están en {w['catalogo']}: solo el "
+                 f'{cobertura * 100:.0f} % de los tipos tiene ficha.')
                 + (
                     ' El catálogo cargado NO corresponde con esta red. Convertir así '
                     'daría un modelo que converge pero con las impedancias de DEFAULT '
                     'en casi toda la red, y nada en el resultado lo delataría. '
-                    'Complete el catálogo con el de otra entrega (--equipment-extra).'
+                    + w['completar']
                     if grave else
                     ' Se resolverán por alias / vecino de catálogo / DEFAULT.'
                 )
@@ -246,6 +280,7 @@ def build_dataset_inventory(
 
     return {
         'format': 'convertersmartgrid-dataset-inventory-v1',
+        'fuente': str(getattr(dataset, 'fuente', None) or 'txt'),          # 056:RF-9
         'inputs': {
             'red': str(dataset.red_path),
             'loads': str(dataset.loads_path),
@@ -302,6 +337,9 @@ def format_inventory_report(inventory: dict[str, Any]) -> str:
     t = inventory['totals']
     c = inventory['conversion']
     inputs = inventory['inputs']
+    fuente = inventory.get('fuente') or 'txt'
+    if terminos(fuente) is not TERMINOS_TXT:
+        return _informe_otra_fuente(inventory, fuente)
     lines = [
         '=== INVENTARIO TXT ===',
         f"RED:       {inputs['red_name']}",
@@ -356,6 +394,57 @@ def format_inventory_report(inventory: dict[str, Any]) -> str:
             f"{row['feeder']:<10} {str(row['nominal_kv']):>6} {row['sections']:>7} "
             f"{row['loads']:>7} {row['switches']:>5} {status:<12}"
         )
+    lines.append('=== FIN INVENTARIO ===')
+    return '\n'.join(lines)
+
+
+def _informe_otra_fuente(inventory: dict[str, Any], fuente: str) -> str:
+    """056:RF-9: el inventario de una copia VNR-GIS o de una base Access, con su fuente y sin las tablas de los TXT."""
+    from ..dominio.model import palabras_de
+
+    t, c, inputs = inventory['totals'], inventory['conversion'], inventory['inputs']
+    nombres = list(dict.fromkeys(n for n in (inputs['red_name'], inputs['loads_name'], inputs['equipment_name']) if n))
+    lines = [
+        f"=== INVENTARIO {palabras_de(fuente)['fuente']} ===",
+        f"Fuente:                      {', '.join(nombres)}",
+        '',
+        '--- Totales leídos ---',
+        f"Alimentadores:               {t['feeders']}",
+        f"  Con tramos:                {t['convertible_feeders']}",
+        f"  Solo cabecera (sin tramos): {t['stub_feeders']}",
+        f"Fuentes:                     {t['sources']}",
+        f"Nodos:                       {t['nodes']}",
+        f"Tramos:                      {t['sections']}",
+        f"Cargas:                      {t['customer_loads']}",
+        f"Interruptores:               {t['switches']}",
+        f"Seccionalizadores:           {t['sectionalizers']}",
+        f"Puntos intermedios:          {t['intermediate_nodes']}",
+        f"Tipos de tramo distintos:    {t['distinct_line_cable_ids']}",
+        f"Tipos con ficha:             {t['catalog_line_cable_ids']}",
+        '',
+        '--- Conversión esperada ---',
+        f"Archivos .dgs a generar:     {c['expected_dgs_files']}",
+        ('Un DGS independiente por alimentador (tramos, cargas, SED, maniobras y geografía opcional); los '
+         'alimentadores sin tramos se dibujan con su barra de cabecera.'),
+    ]
+    if c['source_only_feeders']:
+        lines.append('Solo cabecera (sin tramos ni cargas; NO usar para flujo ni estudios): '
+                     + ', '.join(c['source_only_feeders']))
+    lines += ['', '--- Integridad ---']
+    integ = inventory['integrity']
+    lines.append(f"Errores: {integ['errors']}   Avisos: {integ['warnings']}")
+    for issue in integ['issues']:
+        lines.append(f"  [{issue['severity'].upper()}] {issue['message']}")
+        if issue.get('codes'):
+            lines.append('    Códigos: ' + ', '.join(issue['codes'][:20]))
+        if issue.get('samples'):
+            lines.append('    Muestras: ' + ', '.join(issue['samples'][:10]))
+    lines += ['', '--- Alimentadores (resumen) ---',
+              f"{'Nombre':<10} {'kV':>6} {'Tramos':>7} {'Cargas':>7} {'SW':>5} {'Estado':<12}"]
+    for row in inventory['feeders']:
+        status = 'convertible' if row['convertible'] else 'solo-cabecera'
+        lines.append(f"{row['feeder']:<10} {row['nominal_kv']!s:>6} {row['sections']:>7} "
+                     f"{row['loads']:>7} {row['switches']:>5} {status:<12}")
     lines.append('=== FIN INVENTARIO ===')
     return '\n'.join(lines)
 

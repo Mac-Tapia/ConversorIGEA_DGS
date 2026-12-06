@@ -6,6 +6,10 @@ import { alimentadoresDeSet, motivoNoEntra, setDeLaCentral, setsPorAnalisis } fr
 import { useApp } from '../../shared/context';
 import type { BarraDeSet, CentralDeBarra, CentralTermica, SetDeCentral, ComparacionFijas, CriterioFijas, Escaneo, SistemaDelProyecto, ClientesCruce, ClienteImportante, CorreccionCabecera, MaximaCabecera, MedidoresExternos, ValorFija, WorkspaceState } from '../../api/types';
 import { AjusteCabecera } from './AjusteCabecera';
+import { AvisosAntesDeLanzar, OpcionesRecalibrar, TrasladoOperador } from './BotonesOperador';
+import { RecalibrarPorAnio } from './RecalibrarPorAnio';
+import { CampoTasa, useTasas } from './TasaManual';
+import { CADENA_VACIA, cuerpoCadena, faltaEnCadena } from './operadorWeb';
 import { FileDrop, useToast } from '../../shared/ui';
 import { AvisosLibros } from './AvisosLibros';
 import { conPropiaDeReferencia, fmtFactor, fueraDelInstante, horaDeLaVentana, modoDeLaTabla, type ResultadoMaxima } from './tablaMaxima';
@@ -286,6 +290,8 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
   const [buscando, setBuscando] = useState(false);
   const [cruzando, setCruzando] = useState(false);
   const [cruce, setCruce] = useState<ClientesCruce | null>(null);
+  // 086:RF-165: la tasa manual opcional de cada cliente fijo; vacía, va el modelo.
+  const tasasClientes = useTasas(project);
   // Spec 006, RF-25/RF-26: Nis desmarcados en la tabla del cruce; vacío, todos conectados.
   const [desconectados, setDesconectados] = useState<Set<string>>(new Set());
   const [filtro, setFiltro] = useState('');
@@ -651,6 +657,8 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
       </div>
       {escaneo && <DetectadoEnElEscaneo escaneo={escaneo} centrales={centrales} />}
       {escaneo && <EscaneoTabla escaneo={escaneo} />}
+      {/* 086:RF-145 (D6): el traslado del operador tenía ruta y ningún botón. */}
+      <TrasladoOperador project={project} />
       <datalist id="demanda-alimentadores">{lista.map((a) => <option key={a} value={a} />)}</datalist>
       {buscados && (
         <div className="table-wrap table-short">
@@ -943,7 +951,7 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
       {cruce && <Cruce cruce={cruce} visibles={visibles} filtro={filtro} setFiltro={setFiltro}
         desconectados={desconectados} conmutar={conmutar} aSuMaxima={aSuMaxima} conmutarMaxima={conmutarMaxima}
         desmarcarTodos={() => void guardarASuMaxima([])} bloqueado={engineBusy || cruzando}
-        corregirMedidor={(c) => void corregirMedidor(c)} />}
+        corregirMedidor={(c) => void corregirMedidor(c)} tasas={tasasClientes} />}
       {comparacion && <CompararFijas comparacion={comparacion} />}
 
       <div className="row">
@@ -964,12 +972,16 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
           2.1 y otro en 2.3, visibles a la vez; el usuario: «no debe haber dos botones repetidos». */}
       <Recalibrar project={project} criterioFijas={criterioFijas} elegirCriterio={elegirCriterio}
         periodoTabla={periodo} maximoMesTabla={maximoMes} aSuMaxima={aSuMaxima} />
+      {/* 086:RF-159 a RF-163: con la máxima y las fijas pronosticadas de cada año (usuario, 05-12). */}
+      <RecalibrarPorAnio project={project} />
     </div>
   );
 }
 
 function Cruce({ cruce, visibles: todas, filtro, setFiltro, desconectados, conmutar, aSuMaxima, conmutarMaxima,
-  desmarcarTodos, bloqueado, corregirMedidor }: {
+  desmarcarTodos, bloqueado, corregirMedidor, tasas }: {
+  /** 086:RF-165: las tasas manuales de los clientes fijos. */
+  tasas: ReturnType<typeof useTasas>;
   cruce: ClientesCruce; visibles: ClienteImportante[]; filtro: string; setFiltro: (v: string) => void;
   desconectados: Set<string>; conmutar: (codigo: string) => void;
   /** 039:RF-12, RF-13: los clientes a su máxima y las acciones de marcar, desmarcar y desmarcar todos. */
@@ -1091,7 +1103,8 @@ function Cruce({ cruce, visibles: todas, filtro, setFiltro, desconectados, conmu
           </> : <>
             <th title="el registro de 15 minutos de su hoja en que se dio su Pot">Registro de su Pot</th>
             <th className="num" title="ERI de ese registro × 4">kVAR en él</th>
-          </>}</tr></thead>
+          </>}
+          <th title="Opcional: vacía, va el pronóstico del modelo">Tasa (%)</th></tr></thead>
         <tbody>{visibles.map((c) => (
           <tr key={c.codigo} className={desconectados.has(c.codigo) ? 'muted' : undefined}>
             <td><input type="checkbox" checked={!desconectados.has(c.codigo)} onChange={() => conmutar(c.codigo)}
@@ -1142,7 +1155,9 @@ function Cruce({ cruce, visibles: todas, filtro, setFiltro, desconectados, conmu
             </> : <>
               <td className="small">{c.fecha_registro || '— (ERI/EA del mes)'}</td>
               <td className="num">{c.q_registro_kvar == null ? '—' : fmtNum(c.q_registro_kvar, 2)}</td>
-            </>}</tr>
+            </>}
+            <td><CampoTasa tipo="clientes" clave={c.codigo} tasa={tasas.tasas.clientes[c.codigo]} guardar={tasas.guardar}
+              disabled={bloqueado} /></td></tr>
         ))}</tbody>
       </table>
     </div>
@@ -1401,10 +1416,21 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
   const [maximoMesR, setMaximoMesR] = useState<string[] | null>(null);
   const [carpeta, setCarpeta] = useState('');
   const [transformadores, setTransformadores] = useState(false);
+  // 086:RF-158 (D5): las opciones que solo daba ``sistema_web.py`` por consola, plegadas.
+  const [cadena, setCadena] = useState(CADENA_VACIA);
   const [error, setError] = useState('');
   const libros = claveLibros(ws.demanda);
   // Lo elegido se borra al cambiar de proyecto, no al cambiar los libros en «2.1».
-  useEffect(() => { setSolo([]); setMaximoMesR(null); }, [ws.id, project]);
+  useEffect(() => { setSolo([]); setMaximoMesR(null); setCadena(CADENA_VACIA); }, [ws.id, project]);
+  // 086:RF-158: los proyectos con escaneo guardado, para traer antes los cambios del operador.
+  const [origenes, setOrigenes] = useState<string[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    if (!project) { setOrigenes([]); return; }
+    api.pfCambiosOperador(ws.id, '', project).then((r) => { if (vivo) setOrigenes(r.origenes); })
+      .catch(() => { if (vivo) setOrigenes([]); });
+    return () => { vivo = false; };
+  }, [ws.id, project]);
   useEffect(() => {
     setError('');
     if (!project) return;
@@ -1421,7 +1447,9 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
   const candidatos = solo.length ? solo : delSistema.length ? delSistema : alimentadores;
   const marcadosMes = maximoMesR ?? maximoMesTabla;
   const periodoUsado = periodo.trim() || periodoTabla;
-  const listo = calibrado && Boolean(project) && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodoUsado) && !error;
+  const faltaCadena = faltaEnCadena(cadena);
+  const listo = calibrado && Boolean(project) && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodoUsado) && !error
+    && !faltaCadena;
   return (
     <div className="step-box">
       <h4>2.5 · Recalibrar «Sin proyecto»</h4>
@@ -1450,10 +1478,15 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
             onClick={() => startJob(() => api.recalibrar(ws.id, {
               project, periodo: periodoUsado, zonal: zonal.trim(), demanda_dir: carpeta.trim(), transformadores,
               criterio_fijas: criterioFijas, solo, maximo_mes: marcadosMes.filter((a) => candidatos.includes(a)),
-              a_su_maxima: aSuMaxima }))}>
+              a_su_maxima: aSuMaxima, ...cuerpoCadena(cadena) }))}>
             {solo.length ? `Escanear y recalibrar ${solo.join(' + ')}` : 'Escanear y recalibrar'}</button>
         </div>
       )}
+      {!error && <OpcionesRecalibrar estado={cadena} cambiar={setCadena} candidatos={candidatos} origenes={origenes}
+        disabled={Boolean(active.recalibracion)} />}
+      {faltaCadena && <small className="muted">{faltaCadena}</small>}
+      {/* 086:RF-154: informan; el botón sigue activo. */}
+      {!error && calibrado && <AvisosAntesDeLanzar accion="recalibrar" project={project} feeders={candidatos} />}
       {!error && <small className="muted">{criterioDe(criterioFijas).texto}; {aSuMaxima.length
         ? `${cuenta(aSuMaxima.length, 'cliente', 'clientes')} a su máxima` : 'ningún cliente a su máxima'}
         {!periodo.trim() && periodoTabla ? `; periodo ${periodoTabla}, el de 2.3` : ''}.</small>}

@@ -10,8 +10,13 @@
       (D:/csg/PM_IMPL/114/verde_masac_y_074.log, con las de la 074); rojo por aserción de cada RF con una mutación
       (D:/csg/PM_IMPL/114/rojo_mutaciones_1.log); con PettingZoo 1.27.0 aparte pasa `parallel_api_test`
       (D:/csg/PM_IMPL/114/comprobar_api.log).
-- [ ] T2. Escenarios desde VNR-GIS públicos con demanda generada desde las curvas propias. (RF-5)
+- [ ] T2. Escenarios desde VNR-GIS públicos con demanda generada desde las curvas propias. (RF-5, RF-93, RF-94, RF-95)
       Hecho cuando: prueba 114:RF-5 en verde con un paquete sintético; ensayo con dos distribuidoras reales.
+      Avance del 2026-12-05 (lote L14, `feat/l14-codigo-114`): `masac_escenarios.patron_de_curvas` (tasas entre años
+      consecutivos y valle por cuantil), `escenario_de_patron` (año, tasa y cargas nuevas sorteados, para
+      `EntornoAgente(escenario=...)`, solo en su red) y `validar_con_medidos`; pruebas 114:RF-5 y RF-93 a RF-95 de
+      `tests/test_masac_escenarios.py` en verde. Falta el ensayo con los paquetes de dos distribuidoras reales (sus
+      grafos del gemelo y las curvas propias de la distribuidora de prueba).
 - [x] T3. MASAC con BenchMARL y CTDE; inferencia local sin GPU. (RF-2, RF-3, RF-14)
       Hecho cuando: en un caso de juguete la política supera al azar y se compara con PPO (074), con semilla fija.
       Hecho el 2026-11-27 sin BenchMARL (RF-14: no importa con torchrl 0.14.1; D:/csg/PM_IMPL/114/deps_benchmarl.log),
@@ -36,6 +41,9 @@
       aplicar`, con `--instalar` de RF-58) y la corrida real se hace con ella.
 - [ ] T6. Comparación con MARLlib (MAPPO, MADDPG) en su entorno aparte. (RF-3)
       Hecho cuando: informe de la comparación en los mismos casos, con sus semillas.
+      Nota del 2026-12-05 (L14): no tiene código que hacer en el conversor sin el entorno aparte: MARLlib pide Python 3.9
+      y sus dependencias de entonces (ray, gym), que en este equipo no están (solo un CPython 3.9 suelto); la comparación
+      es un entrenamiento, que va por Colab (113) y no en este lote.
 - [ ] T7. [Colab] Entrenamiento de la fase 1 por el circuito de la 113. (RF-6, RF-12)
       Hecho cuando: candidato traído y examinado por sus puertas, con su evidencia aquí.
       Avance del 2026-11-28: el circuito está (T9) y ensayado en el equipo con una red sintética, en CPU y en CUDA, desde
@@ -44,6 +52,7 @@
       Avance del 2026-12-03: las corridas de Pisco en Colab (bdb72a42 y b3f3d3aa) dejaron MASAC fuera de norma en 0 de 3
       semillas y MAPPO-GAT en norma en 3 de 3: el candidato de obras de la fase 1 es la MAPPO-GAT con la imitación de
       la T27 (RF-55, RF-56); MASAC se entrena para las transferencias (T26, T28).
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «114 T7» del cuaderno, 113:RF-91).
 - [ ] T12. La escalera en el nivel de alimentador, con Pisco solo. (RF-33)
       Hecho cuando: `tests/test_masac_agente.py -k rf33` en verde con su rojo por aserción en la base, con las obras y
       los escenarios que deje la 074 T12; la T7 se cierra con un paquete de Pisco que ya los lleve. Desde el 2026-12-03,
@@ -60,14 +69,20 @@
       valle) en 2 s; con el banco automático declarado la escalera llega a norma en máxima y en valle (un banco nuevo y
       uno existente hecho automático), y de 39 agentes quedan 21. El costo del banco automático no está en el perfil
       (`escalera.costos_unitarios.banco_automatico`): sin él la web no lo ofrece y la factibilidad lo pide.
-- [ ] T14. Campaña de BenchMARL, flujo por subred, currículo y atención de AC-MASAC. (RF-40 a RF-43)
+- [ ] T14. Campaña de BenchMARL, flujo por subred, currículo y atención de AC-MASAC. (RF-40 a RF-43, RF-92)
       Hecho cuando: pruebas -k "rf40 or rf41 or rf42 or rf43" en verde con su rojo, y una corrida de Pisco en Colab con
       su paquete factible que llega a norma en las etapas que la escalera resuelve. Desde el 2026-12-03 la corrida es la
       de MASAC en las transferencias de un sistema real (T28), no la de las obras (RF-55, RF-59).
+      Avance del 2026-12-05 (L14): RF-41 con RF-92: `EntornoAgente(por_subred=True)` y `--por-subred` en `entrenar` y
+      `transferencias`; pruebas 114:RF-41 y RF-92 en verde. En la red real de la T13 el flujo entero tarda unos 0,1 s
+      con Z-bus, así que ahí la subred no ahorra; sirve en sistemas mayores. Faltan RF-40, RF-42 y RF-43 y la corrida.
 - [ ] T15. El control en los módulos del conversor, en sombra. (RF-44)
       Hecho cuando: cada módulo (a) a (d) tiene su entorno factible, su puerta frente al método actual y su prueba.
       El módulo (c), las transferencias, tiene su entorno desde la T26 (RF-59 a RF-62); falta su puerta frente a la
       escalera en un sistema real (T28).
+      Nota del 2026-12-05 (L14): (a), (b) y (d) piden un entorno por hora (las 24 del día de máxima, con la curva de
+      cada alimentador) y su regla de comparación de la 073, la 014 y la 094; no entran en este lote y quedan abiertas.
+      Para la (c), `tools/masac_agente.py estudios` (RF-91) da los estudios que admite la red real (T28).
 - [ ] T8. Fases siguientes (calibración, cargas nuevas, estudios, modelos, RAG, director): cada una con su ampliación de
       esta spec antes de implementarla. (RF-6)
       Hecho cuando: cada fase tiene sus RF y sus tareas en esta spec, aprobados por el usuario, y su puerta superada.
@@ -108,6 +123,8 @@
       para la red y, si no, el motor abierto, y lo dice (`elegir_evaluador`, `OraculoConRespaldo`). Pruebas 114:RF-47 y
       RF-48 en verde con su rojo por aserción. Falta: una política entrenada con el tramo de demanda (el paquete de
       Colab aún no lo lleva; la de la web propone sin él y lo dice) y el flujo por subred de RF-41 (T14).
+      Avance del 2026-12-05 (L14): el flujo por subred está (RF-41, RF-92, en la T14) y las redes sin demanda medida ya
+      tienen sus escenarios desde el patrón (RF-94, T2); queda la política entrenada con el tramo de demanda (Colab).
 - [ ] T19. El asistente explica, traduce órdenes y registra correcciones; el director coordina. (RF-49, RF-50)
       Hecho cuando: una propuesta del agente en sombra se explica en la web con lo que la confirmó y una corrección del
       operador queda como episodio, con las pruebas 114:RF-49 y RF-50 en verde.
@@ -116,20 +133,28 @@
       la explicación en su registro; deshacer o confirmar deja un episodio de corrección separado por la fuente. Pruebas
       114:RF-49 y RF-50 (y la de la web) en verde con su rojo por aserción. Falta: `tarea_del_agente` en el catálogo de
       tareas del asistente (070) y la confirmación de DIgSILENT en la explicación tras una corrida real.
+      Nota del 2026-12-05 (L14): `coordinacion_agentes.tarea_del_agente` ya traduce las órdenes; darla de alta en el
+      catálogo de tareas del asistente es de `aplicacion/asistente/` (070), fuera de los ficheros de este lote.
 - [x] T22. Contrato de versiones común a los agentes y a los modelos que los alimentan. (RF-53, RF-54)
       Hecho cuando: pruebas 114:RF-53 y RF-54 en verde con su rojo por aserción, y cada propuesta en sombra de la web
       queda registrada con sus versiones.
       Hecho el 2026-12-03: `ContratoVersiones`, `conflictos`, `publicable` y el aviso de la proyección emitida con otro
       ganador del ciclo común; la prueba de la web comprueba las versiones en el registro de experiencia. Rojo por
       aserción en D:/csg/PM_IMPL/114/rojos_coordinacion_20261203.log.
-- [ ] T20. Las tareas de RF-51 (a) a (d), cada una con su puerta frente al método actual. (RF-51)
+- [ ] T20. Las tareas de RF-51 (a) a (d), cada una con su puerta frente al método actual. (RF-51, RF-96)
       Hecho cuando: cada tarea en sombra en un sistema real con su puerta y su prueba 114:RF-51.
       Desde el 2026-12-03 la (a), las transferencias con las fallas del histórico, se entrena con MASAC en el entorno de
       la T26.
+      Avance del 2026-12-05 (L14): la (c) tiene su código (RF-96): `masac_escenarios.transferencias_no_declaradas` y
+      `cambios_por_set`, y la SET los ve con `EntornoAgente(cambios_perfil=...)`; pruebas 114:RF-96 en verde. La (b) son
+      los escenarios del crecimiento de los fijos de RF-47 (`escenario_de_demanda` con `crecimiento_de_evolucion`). La
+      (a) pide medir la energía no suministrada: con la falla, las barras sin fuente salen como isla y no como violación
+      (spec 024), así que un escenario N-1 parecería en norma; queda con la (d) y las puertas en un sistema real.
 - [ ] T21. [Colab] Un ciclo completo con los episodios de los cuatro sistemas. (RF-52)
       Hecho cuando: la 050 abre el ciclo con los episodios nuevos, el candidato vuelve de Colab, pasa o pierde la puerta
       local con su diagnóstico, y nada se publica sin ella. El candidato de obras es la MAPPO-GAT (RF-55, RF-56); el de
       las transferencias, MASAC (RF-59).
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «114 T21» del cuaderno, 113:RF-91).
 - [x] T23. Las obras en sombra con MAPPO-GAT, sin entrenar en la web ni volver a MASAC. (RF-55, RF-57, RF-58)
       Hecho cuando: `pytest tests/test_mappo_sombra.py tests/test_agente_sombra_web.py` en verde con su rojo por aserción
       en la base 65d90b5e.
@@ -160,6 +185,81 @@
       Hecho cuando: el paquete de Colab lleva los episodios de la T16 con los mismos seudónimos que su red, el candidato
       vuelve con su `metricas.csv`, pasa o pierde la puerta de la 074 con su diagnóstico y, si pasa, queda instalado en
       sombra.
-- [ ] T28. MASAC en las transferencias de un sistema real, frente a la referencia y a la escalera. (RF-59, RF-62)
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «114 T27» del cuaderno, 113:RF-91); el paquete de MAPPO-GAT ya lleva los episodios de la escalera del proyecto con los seudónimos de su red (113:RF-89).
+- [ ] T28. MASAC en las transferencias de un sistema real, frente a la referencia y a la escalera. (RF-59, RF-62, RF-91)
       Hecho cuando: `tools/masac_agente.py transferencias` en 2 alimentadores de un sistema y en 2 de sistemas distintos
       de una red real (`CSG_RED_SISTEMA`) acierta o empata con la referencia, con su informe.
+      Avance del 2026-12-05 (L14): `tools/masac_agente.py estudios` (RF-91) da los pares de la red con su referencia,
+      sin entrenar; prueba 114:RF-91 en verde, también con la red real. En el grafo del gemelo del sistema real de la T13
+      (`CSG_RED_SISTEMA`) no hay ningún estudio: sus 21 `ElmCoup` son las cabeceras y ninguna de sus 22 líneas abiertas
+      une dos alimentadores. Para correr la T28 hace falta un grafo que traiga los seccionadores de las líneas (el
+      gemelo los lee de DIgSILENT, `tools/digital_twin_snapshot_pf.py`) u otro sistema con enlaces, y el entrenamiento.
+- [x] T29. La metodología por entregable, sus huecos y los límites por nivel de tensión. (RF-68 a RF-70)
+      Hecho cuando: `pytest tests/test_metodologia_agentes.py -k "rf68 or rf69 or rf70"` en verde con su rojo en la base.
+      Hecho el 2026-12-03: `dominio/metodologia_entregables.py`; rojo en D:/csg/PM_IMPL/NORMA_AGENTES/rojo_1_sin_codigo.log (sin el módulo) y
+      verde en D:/csg/PM_IMPL/NORMA_AGENTES/verde_1_nuevas.log.
+- [x] T30. El catálogo de módulos estándar por clase de obra y el rechazo de lo que no está. (RF-71, RF-72)
+      Hecho cuando: `pytest tests/test_metodologia_agentes.py -k "rf71 or rf72"` en verde con su rojo en la base.
+      Hecho el 2026-12-03: `aplicacion/modulos_estandar.py`; con los registros de la T29.
+- [x] T31. Los agentes de obras con el catálogo, los límites y el costo del PIT, y la norma en su resultado. (RF-73, RF-74)
+      Hecho cuando: `pytest tests/test_metodologia_agentes.py -k "rf73 or rf74"` en verde con su rojo por aserción en la
+      base, y `tests/test_madrl_obras.py` sigue en verde.
+      Hecho el 2026-12-03: `ParametrosObras.modulos`, `entregable` y `citas`, `Accion.modulo` y el rechazo en
+      `madrl_obras.aplicar`; `adaptadores/agentes_norma.py`. Rojo sin los cambios en los existentes en
+      D:/csg/PM_IMPL/NORMA_AGENTES/rojo_2_sin_cambios_en_existentes.log; afectadas en D:/csg/PM_IMPL/NORMA_AGENTES/verde_2_afectadas.log.
+- [x] T32. Los límites del gemelo y del PINN desde la norma por nivel. (RF-75)
+      Hecho cuando: `pytest tests/test_metodologia_agentes.py -k rf75` en verde y las del gemelo siguen en verde.
+      Hecho el 2026-12-03: `evaluacion.limites_de_la_norma` y `registro`/`kv` en `limites_del_sistema` y
+      `integration.limites_combinados`. Enganche para el integrador: las llamadas de `services.py` a
+      `limites_combinados` (hoy sin registro) pasan el registro del espacio y la tensión del sistema.
+- [x] T33. Los optimizadores con la tasa, la vida y los límites de la metodología. (RF-76)
+      Hecho cuando: `pytest tests/test_metodologia_agentes.py -k rf76` en verde.
+      Hecho el 2026-12-03: `modulos_estandar.parametros_con_la_norma`. Enganche para el integrador:
+      `optimizacion_oraculo.py` (de la tarjeta de fases) toma hoy sus límites de `escalera_optima.Parametros`; con esta
+      función se los da la norma.
+- [x] T34. El asistente contesta la metodología de cada entregable y la selección de módulos del PIT con citas. (RF-77)
+      Hecho cuando: `pytest tests/test_metodologia_agentes.py -k rf77` en verde sobre la biblioteca de la entrega.
+      Hecho el 2026-12-03: `corpus_normativo.metodologia_de`; sin entrenar nada en la GPU.
+- [x] T35. La escalera del PIT con el flujo de distribución, sus vinculantes, su confirmación y sus episodios. (RF-78 a
+      RF-81, RF-85)
+      Hecho cuando: `pytest tests/test_pit_escalera_f100.py -k "rf78 or rf79 or rf80"` y
+      `tests/test_metodologia_agentes.py -k rf81` en verde con su rojo en la base.
+      Hecho el 2026-12-03: `adaptadores/pit/escalera.py`, `grupos` y `largo` en `escalera_optima.elegir` y el tipo
+      `obras_pit` en `coordinacion_agentes`.
+- [x] T36. Las cargas concentradas del PIT desde el F-100, una celda que cambia el diagnóstico y sin red de MT. (RF-82 a
+      RF-84)
+      Hecho cuando: `pytest tests/test_pit_escalera_f100.py -k "rf82 or rf83 or rf84"` en verde con su rojo en la base.
+      Hecho el 2026-12-03: `adaptadores/pit/demanda_f100.py`. Enganche para el integrador: `diagnostico.diagnosticar`
+      (tarjeta de fases) debe aceptar `demanda=` ya armada para las redes con varias barras de carga por SET (el .pfd).
+- [x] T37. Las obras del PIT aprobado por módulo, su costo y como vinculantes. (RF-85 a RF-87)
+      Hecho cuando: `pytest tests/test_pit_escalera_f100.py -k "rf86 or rf79"` en verde con su rojo en la base.
+      Hecho el 2026-12-03: `adaptadores/pit/obras_aprobadas.py`.
+- [x] T38. El modelo oficial del área registrado por periodo, sus casos por año y el plan de la sonda. (RF-88 a RF-90)
+      Hecho cuando: `pytest tests/test_pit_escalera_f100.py -k "rf88 or rf89"` en verde y
+      `tools/pit_modelo_area_pf.py --help` responde.
+      Hecho el 2026-12-03: `aplicacion/pit/modelo_area.py` y la sonda `tools/pit_modelo_area_pf.py`.
+- [ ] T39. [DIgSILENT] La sonda sobre una copia del modelo oficial del AD08: inventario y cargas del F-100 por año. (RF-89,
+      RF-90)
+      Hecho cuando: con DIgSILENT libre, `tools/pit_modelo_area_pf.py --leer` sobre una copia del proyecto importado del
+      .pfd del AD08 lista sus barras, sus cargas por barra, sus transformadores de tres devanados y sus casos; el plan de
+      `plan_de_cargas` con el F-121 del expediente corre el flujo de cada año y restituye el estado (`cambios` vacío);
+      la copia se borra al terminar.
+- [ ] T40. [DIgSILENT] La elegida de la escalera del PIT del AD08 confirmada en DIgSILENT. (RF-80)
+      Hecho cuando: la lista de `confirmacion_en_digsilent` se aplica en una copia del modelo del AD08 y DIgSILENT
+      confirma (o no, con su mensaje) que cumple en cada año; la copia se borra al terminar.
+- [ ] T41. Reproducción del PIT aprobado del AD08: la escalera llega a sus obras o explica cada diferencia. (RF-78, RF-85
+      a RF-87)
+      Hecho cuando: una prueba con los libros del expediente (variable `CSG_PIT_AD08_DIR`, fuera de git: F-100, F-300_400
+      y las alternativas de mínimo costo por SET) compara la elegida de la escalera con las obras del F-305 aprobado y con
+      sus Alt1/Alt2, y explica cada diferencia con su causa; sus episodios quedan con origen `pit_aprobado`.
+- [ ] T42. Integración de los enganches en los ficheros de la tarjeta de fases y en la web. (RF-73, RF-75, RF-76, RF-83)
+      Hecho cuando: el integrador une `diagnosticar(demanda=)`, el registro en `limites_combinados` de `services.py`,
+      `parametros_con_la_norma` en `optimizacion_oraculo.py` y `parametros_obras_de_la_norma` en
+      `agente_sombra.parametros_de_red`, con sus pruebas en verde.
+- [ ] T43. Los criterios de desempeño del PIT y las observaciones de Osinergmin como reglas citadas. (RF-69, RF-70)
+      Hecho cuando: los criterios N-1 (±10 % de tensión, sobrecarga hasta 120 %: pág. 101 de la propuesta del AD08) y las
+      lecciones de los Informes Técnicos 595 a 601-2026-GRT entran en la biblioteca solo con la norma que los da (texto de
+      la RCD 217-2013 en `D:/csg/NORMATIVA_OSINERGMIN/PIT_NORMA/`, hoy ausente) o como referencia rotulada, nunca como
+      constante.
+- [ ] T44. La tarjeta del agente en sombra pide el tamaño del banco cuando el perfil no lo da para la tensión de la red. (RF-97)
+      Hecho cuando: la e2e F14 propone con el perfil de la ficticia sin su banco de 10 kV, escribiendo el banco en la tarjeta.

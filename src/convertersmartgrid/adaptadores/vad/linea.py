@@ -13,7 +13,9 @@ Tramo A:
 
 1. resultados: el VAD por sistema y de la empresa (``resultados_vad.calcular_vad``), con los ``resultados`` de cada
    sistema del caso (su ámbito, su moneda, los valores de las fórmulas y sus variantes);
-2. PIDE: el VAD ajustado con el PIDE aprobado (``pide_vad.incorporar_pide``), con ``estudio.pide`` del caso;
+2. PIDE: el VAD ajustado con el PIDE aprobado (``pide_vad.incorporar_pide``), con ``estudio.pide`` del caso; con las
+   obras por año (contrato v2), la anualidad de cada una desde su año de entrada, sin lo que el VAD ya reconoce, y las
+   que entran después del corte del VNR nombradas en el informe (108:RF-29 a RF-34);
 3. calidad: la verificación del numeral 6.11 (``calidad.verificar_calidad``), con ``estudio.calidad``;
 4. explotación: los costos estándar por rubro (``costos_explotacion.costear``), con la ``explotacion`` de cada sistema;
 5. tablas: el libro de las Tablas de Resultados (``tablas_resultados.escribir_tablas``): la 13 con el VAD por sistema;
@@ -40,6 +42,8 @@ PASOS_LINEA = ('modelo_rural', 'dimensionamiento', 'costo_estandar', 'resultados
 LINEA = 'linea.json'
 CONTENIDO = 'contenido_informes.json'
 TABLAS = 'tablas_resultados.xlsx'
+#: 108:RF-30, RF-34: la anualidad año a año de las obras del PIDE (contrato v2) y su VNR para la TIR.
+PIDE_POR_ANIO = 'pide_por_anio.json'
 #: Las claves del caso: por sistema (en ``sistemas``) y del estudio (en ``estudio``).
 POR_SISTEMA = ('resultados', 'explotacion')
 DEL_ESTUDIO = ('dimensionamiento', 'costo', 'pide', 'calidad')
@@ -230,18 +234,37 @@ def armar_linea(ctx: Any, espacio: Path | str, id_estudio: str, entradas: Mappin
 
     # 2. PIDE: el VAD ajustado con el PIDE aprobado.
     def p_pide():
-        from ...aplicacion.vad.pide_vad import VadNivel, incorporar_pide, pide_desde_dict
+        from ...aplicacion.vad.pide_vad import (CONTRATO_V2, VadNivel, anio_de_corte, incorporar_pide,
+                                                lineas_fuera_del_vnr, pide_desde_dict)
         if 'pide' not in del_estudio:
             return sin_entrada('el caso no trae el PIDE aprobado («estudio.pide»)')
         d = _json(del_estudio['pide'])
         base = {str(n): VadNivel(**{k: float(x) for k, x in v.items()}) for n, v in (d.get('base') or {}).items()}
         if not base:
             return sin_entrada('el PIDE del caso no trae el VAD base por nivel («base»: {nivel: anualidad, oym, demanda})')
-        inc = incorporar_pide(registro, base, pide_desde_dict(d['pide']), ambito_fonafe=d.get('ambito_fonafe'),
-                              periodo=estudio.periodo, moneda=str(d.get('moneda') or ''), fecha=fecha)
+        # 108:RF-32 a RF-34: lo que el VAD ya reconoce, el corte del VNR y el VNR real los declara el caso, junto al PIDE.
+        corte = None if d.get('vnr_corte') is None else anio_de_corte(d['vnr_corte'])
+        vnr_real = d.get('vnr_real')
+        if vnr_real is not None and (isinstance(vnr_real, bool) or not isinstance(vnr_real, (int, float))):
+            raise VadError(f'«vnr_real» del PIDE del caso tiene que ser un número, no {vnr_real!r}')
+        pide = pide_desde_dict(d['pide'])
+        inc = incorporar_pide(registro, base, pide, ambito_fonafe=d.get('ambito_fonafe'),
+                              periodo=estudio.periodo, moneda=str(d.get('moneda') or ''), fecha=fecha,
+                              reconocidas=[str(x) for x in d.get('reconocidas_vad') or []], anio_corte_vnr=corte,
+                              vnr_real=vnr_real)
         for nivel, valor in inc.vad_ajustado.items():
             resultados[APARTADO_PIDE].append(Cifra(f'VAD ajustado con el PIDE, {nivel}', valor, '', origen='PIDE aprobado'))
-        return {'estado': 'OK' if inc.incorporado else 'NO_INCORPORADO', 'avisos': list(inc.avisos)}
+        salida: dict[str, Any] = {'estado': 'OK' if inc.incorporado else 'NO_INCORPORADO', 'avisos': list(inc.avisos)}
+        if pide.contrato == CONTRATO_V2:
+            fuera = inc.total.fuera_del_vnr if inc.total is not None else ()
+            resultados[APARTADO_PIDE].extend(lineas_fuera_del_vnr(fuera, anio_base=pide.anio_base, anio_corte_vnr=corte))
+            salida['fuera_del_vnr'] = [o.obra for o in fuera]
+            if inc.total is not None:
+                write_json_atomic(carpeta / PIDE_POR_ANIO, {
+                    'anio_base': pide.anio_base, 'anio_corte_vnr': corte,
+                    'total': asdict(inc.total), 'niveles': {n: asdict(a) for n, a in inc.por_anio.items()}})
+                salida['por_anio'] = PIDE_POR_ANIO
+        return salida
 
     # 3. Calidad: la verificación del numeral 6.11.
     def p_calidad():

@@ -245,7 +245,8 @@ def test_090_rf23_cada_funcion_citada_por_el_pseudocodigo_existe(c4):
     texto = PSEUDO.read_text(encoding="utf-8")
     bloques = c4.pseudocodigo(texto)
     assert [i for i, _, _ in bloques] == ["conversion", "powerfactory", "calibracion", "con-proyecto", "motores", "pit",
-                                         "vad", "vnr-guia", "carriles", "asistente", "aprendizaje", "madrl"]
+                                         "vad", "vnr-guia", "carriles", "asistente", "aprendizaje", "madrl",
+                                         "flujo-real", "pide-por-anio"]
     for ident, _, codigo in bloques:
         assert c4.citas(codigo), f"el bloque {ident} no cita ninguna función"
     assert c4.citas_sin_codigo(texto, ROOT) == []
@@ -479,3 +480,147 @@ def test_090_rf29_la_memoria_como_almacenes_y_el_aprendizaje_de_punta_a_punta(c4
     assert list(dict.fromkeys(pasos)) == list(c4.PASOS_APRENDIZAJE)
     html = HTML.read_text(encoding="utf-8")
     assert 'data-view="learning"' in html
+
+
+# ---------------------------------------------------------------------- 05-12: el diseño real, sin textos cortados
+def test_090_rf30_ningun_texto_se_sale_de_su_caja_y_el_comprobador_ve_el_que_no_cabe(c4):
+    """090:RF-30 — cada caja de cada vista cabe con su texto partido como lo parte la página; uno largo se nombra."""
+    pagina = HTML.read_text(encoding="utf-8")
+    assert c4.textos_que_no_caben(pagina) == []
+    largo = "Fuente TXT con un rótulo tan largo que ninguna caja de la vista de contexto lo puede llevar en tres líneas"
+    sembrada = pagina.replace("label: 'Fuente TXT'", f"label: '{largo}'", 1)
+    assert any("txtSource" in f for f in c4.textos_que_no_caben(sembrada))
+
+
+@pytest.mark.parametrize("ruta, ancho", [("src/convertersmartgrid/presentacion/web/agente_sombra_api.py", 18),
+                                         ("src/convertersmartgrid/adaptadores/oraculo_calibracion.py", 16),
+                                         ("output/web", 30)])
+def test_090_rf30_la_ruta_se_abrevia_por_carpetas_sin_puntos_suspensivos(c4, ruta, ancho):
+    """090:RF-30 — la ruta de una caja cabe en su ancho, sin «…» y con el nombre del fichero entero."""
+    lineas = c4.ruta_corta(ruta, ancho)
+    assert all(len(x) <= ancho for x in lineas) or len(lineas) == 1 and lineas[0] == ruta
+    assert not any("…" in x or "..." in x for x in lineas)
+    assert "".join(lineas).endswith(ruta.rsplit("/", 1)[-1])
+
+
+def test_090_rf31_contexto_con_las_tres_fuentes_drive_correo_y_colab(c4, copia, capsys):
+    """090:RF-31 — TXT, Access y VNR-GIS en el contexto y en el DSL; sin una, ``--comprobar`` la nombra."""
+    pagina = HTML.read_text(encoding="utf-8")
+    contexto = [i for i, _w, _h in c4.vistas_de_pagina(pagina)["context"]]
+    assert set(c4.FUENTES_PAGINA) <= set(contexto)
+    assert {"powerfactory", "cloud", "mail", "colabExt"} <= set(contexto)
+    nodos = c4.nodos_de_pagina(pagina)
+    assert nodos["cloud"]["label"] == "Google Drive" and "Opcional" in nodos["mail"]["tech"]
+    assert "licencia" in nodos["powerfactory"]["tech"]
+    dsl = DSL.read_text(encoding="utf-8")
+    for f in c4.FUENTES_DSL:
+        assert re.search(rf"^\s*{f} = softwareSystem ", dsl, re.M), f
+    ruta = copia / "docs/architecture/arquitectura-interactiva-c4.html"
+    ruta.write_text(ruta.read_text(encoding="utf-8").replace("n('mdbSource'", "n('mdbSourceX'"), encoding="utf-8")
+    assert c4.main(["--comprobar", "--raiz", str(copia)]) == 2
+    assert "mdbSource" in capsys.readouterr().out
+
+
+def test_090_rf32_vista_del_flujo_real_en_su_orden_con_su_carril(c4, copia, capsys):
+    """090:RF-32 — los pasos del flujo en su orden, cada uno con un carril de ``LANES``; dos cambiados se nombran."""
+    pagina = HTML.read_text(encoding="utf-8")
+    nodos = c4.nodos_de_pagina(pagina)
+    pasos = [i for i, _w, _h in c4.vistas_de_pagina(pagina)["flujo"]]
+    assert len(pasos) == len(c4.PASOS_FLUJO)
+    carriles = _carriles_del_codigo()
+    for p in pasos:
+        assert re.match(r"Carril (\w+) · ", nodos[p]["tech"]).group(1) in carriles, p
+    for modulo in ("escaneo", "proyeccion", "casosAnio", "oraculoEscalera"):
+        assert modulo in nodos and re.search(rf"^\s*{modulo} = container ", DSL.read_text(encoding="utf-8"), re.M), modulo
+    ruta = copia / "docs/architecture/arquitectura-interactiva-c4.html"
+    texto = ruta.read_text(encoding="utf-8")
+    texto = texto.replace("label: '1. Fuente'", "label: '@@'").replace("label: '2. Conversión'", "label: '1. Fuente'")
+    ruta.write_text(texto.replace("label: '@@'", "label: '2. Conversión'"), encoding="utf-8")
+    assert c4.main(["--comprobar", "--raiz", str(copia)]) == 2
+    assert "flujo" in capsys.readouterr().out
+
+
+def test_090_rf33_las_rutas_del_c4_salen_del_codigo(c4):
+    """090:RF-33 — las rutas de ``presentacion/web/`` (app.py y sus routers) contadas en el código son las del C4."""
+    decorador = re.compile(r"^\s*@\w+\.(?:get|post|put|patch|delete|websocket)\(", re.M)
+    web = ROOT / "src/convertersmartgrid/presentacion/web"
+    total = sum(len(decorador.findall(f.read_text(encoding="utf-8"))) for f in web.glob("*.py"))
+    c = c4.cifras(ROOT)
+    assert int(c["rutas"]) == total
+    assert f"FastAPI, {total} + {c['rutas_vnr']} rutas" in HTML.read_text(encoding="utf-8")
+
+
+def _raiz_de_imagenes(c4, tmp_path: Path) -> Path:
+    """Las entradas del dibujo, una PNG por pestaña, el PDF y su registro, como los deja la exportación."""
+    import hashlib
+
+    for rel in c4.ENTRADAS_IMAGENES:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
+    carpeta = tmp_path / "docs/architecture"
+    vistas = {}
+    for v in dict.fromkeys(re.findall(r'data-view="([^"]+)"', HTML.read_text(encoding="utf-8"))):
+        (carpeta / f"c4_vista_{v}.png").write_bytes(v.encode())
+        vistas[v] = {"png": f"c4_vista_{v}.png", "sha256": hashlib.sha256(v.encode()).hexdigest(), "fallos": []}
+    (carpeta / "plano_flujo_arquitectura_converter_smart_grid.pdf").write_bytes(b"%PDF")
+    (tmp_path / c4.EXPORTACION).write_text(json.dumps({
+        "huella": c4.huella_imagenes(tmp_path), "vistas": vistas,
+        "pdf": {"sha256": hashlib.sha256(b"%PDF").hexdigest()}}), encoding="utf-8")
+    return tmp_path
+
+
+def test_090_rf35_las_imagenes_versionadas_corresponden_a_su_diseno(c4, capsys):
+    """090:RF-35 — las PNG y el PDF del repositorio son los de la huella de sus entradas."""
+    rc = c4.main(["--comprobar-imagenes", "--raiz", str(ROOT)])
+    assert rc == 0, capsys.readouterr().out
+
+
+def test_090_rf35_una_entrada_cambiada_sin_redibujar_falla_la_frescura(c4, tmp_path, capsys):
+    """090:RF-35 — con la misma huella pasa; un cambio en el DSL, una PNG tocada o una vista sin PNG fallan."""
+    raiz = _raiz_de_imagenes(c4, tmp_path)
+    assert c4.imagenes_viejas(raiz) == []
+    dsl = raiz / "docs/architecture/workspace.dsl"
+    dsl.write_text(dsl.read_text(encoding="utf-8") + "\n// cambio\n", encoding="utf-8")
+    assert c4.main(["--comprobar-imagenes", "--raiz", str(raiz)]) == 1
+    salida = capsys.readouterr().out
+    assert "huella" in salida and "exportar-c4.mjs" in salida
+    raiz = _raiz_de_imagenes(c4, tmp_path / "otra")
+    (raiz / "docs/architecture/c4_vista_flujo.png").write_bytes(b"otra")
+    assert any("c4_vista_flujo.png" in f for f in c4.imagenes_viejas(raiz))
+    (raiz / "docs/architecture/c4_vista_flujo.png").unlink()
+    assert any("c4_vista_flujo.png" in f for f in c4.imagenes_viejas(raiz))
+
+
+def test_090_rf35_la_huella_no_depende_de_los_saltos_de_linea(c4, tmp_path):
+    """090:RF-35 — un checkout con CRLF da la misma huella: la CI de Windows no ve imágenes viejas que no lo son."""
+    raiz = _raiz_de_imagenes(c4, tmp_path)
+    huella = c4.huella_imagenes(raiz)
+    pseudo = raiz / "docs/architecture/pseudocodigo.md"
+    pseudo.write_bytes(pseudo.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    assert c4.huella_imagenes(raiz) == huella
+
+
+def test_090_rf34_con_la_misma_huella_no_se_redibuja():
+    """090:RF-34 — ``exportar-c4.mjs --si-cambia`` con las imágenes al día no abre el navegador ni toca ninguna PNG."""
+    import subprocess
+
+    node = shutil.which("node")
+    assert node, "090:RF-34 pide Node, el mismo que dibuja las imágenes"
+    pngs = sorted((ROOT / "docs/architecture").glob("c4_vista_*.png"))
+    antes = {p: p.stat().st_mtime_ns for p in pngs}
+    r = subprocess.run([node, "frontend/scripts/exportar-c4.mjs", "--si-cambia"], cwd=ROOT, capture_output=True,
+                       text=True, encoding="utf-8", timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "no se redibujan" in r.stdout
+    assert {p: p.stat().st_mtime_ns for p in pngs} == antes
+
+
+def test_090_rf34_los_ganchos_regeneran_el_c4_y_sus_imagenes_por_huella():
+    """090:RF-34 — el gancho de commit y el de fusión ponen al día el C4, su estado y sus imágenes, sin parar el commit."""
+    gancho = (ROOT / ".githooks/regenerar.sh").read_text(encoding="utf-8")
+    for orden in ("tools/generar_c4.py --escribir", "--estado-desde", "exportar-c4.mjs --si-cambia", "git add -- \"$f\""):
+        assert orden in gancho, orden
+    assert "Aviso: sin Node" in gancho and gancho.rstrip().endswith("exit 0")
+    assert "CSG_C4_DESDE=HEAD^1" in (ROOT / ".githooks/post-merge").read_text(encoding="utf-8")
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "tools/generar_c4.py --comprobar-imagenes" in ci

@@ -51,3 +51,19 @@ Decisión: el sello vive en los datos del programa y no en `specs/`: cerrar la T
 la entrega instalada no trae `specs/`. Se descarta comparar el árbol (`git write-tree`) en la web: con un fichero sin
 seguimiento cambiaría y una versión aceptada dejaría de valer; la revisión basta para «otra versión no vale». La web no
 reconoce la revisión de un programa instalado, que no trae git: allí vale el sello cuya versión pedida es la del paquete.
+
+## Semáforo por vertical (RF-25 a RF-32, T12)
+
+- `dominio/semaforo_verticales.py`, puro como la matriz: `VERTICALES` (clave, nombre, specs, si la aceptación la
+  recorre) y `semaforo(estados, abiertas, aceptacion_vigente, ultima_aceptacion, evidencias)`. Rojo antes que ámbar y
+  ámbar antes que verde; cada color con sus motivos.
+- `tools/estado_specs.py` escribe en el recurso, además de `estados`, `abiertas` (por spec, cada tarea con su número y
+  si es de DIgSILENT); la comprobación del recurso al día (RF-13) lo cubre.
+- `aplicacion/sello_aceptacion.ultimo_sello`: el sello aceptado más reciente de cualquier versión (RF-29).
+- `tools/semaforo_verticales.py`: lee el recurso, la carpeta de los sellos y, con `--informe`, un informe de
+  aceptación; texto o `--json`; sale con 1 si alguna vertical está en rojo (RF-32).
+- `presentacion/web/matriz_estudios_api.py`: `GET /api/estudios/semaforo` con `SemaforoVerticalesRespuesta` (RF-31).
+
+Decisión: el semáforo lee siempre el recurso y no `specs/`, porque el recurso es lo único que lleva el programa
+instalado y su prueba de RF-13 lo mantiene igual a lo que dicen las specs. Se descarta repetir el análisis de las tareas
+en `src/`: ese análisis vive en `tools/estado_specs.py` y la web no importa herramientas.

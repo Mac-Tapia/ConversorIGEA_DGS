@@ -1031,3 +1031,57 @@ def test_el_panel_elige_por_distribuidora_con_el_enlace_oficial():
     for texto in ('Distribuidora', 'Descargar y usar', 'Enlace oficial', 'Versiones anteriores',
                   'catalog?.portal', 'item.official_page', 'vigente', 'autoBuscada'):
         assert texto in panel, texto
+
+
+@pytest.mark.parametrize('valor, permitida', [('0', False), ('1', True)], ids=['apagada', 'encendida'])
+def test_la_api_dice_si_la_salida_al_portal_esta_encendida(cliente, monkeypatch, valor, permitida):
+    """080:RF-62 — `/api/vnr/publications` dice si la salida al portal está encendida y, apagada, cómo encenderla."""
+    monkeypatch.setenv('CSG_SALIDA_VNR_OFICIAL', valor)
+
+    salida = cliente.get('/api/vnr/publications').json()['salida']
+
+    assert salida['permitida'] is permitida
+    assert salida['variable'] == 'CSG_SALIDA_VNR_OFICIAL'
+    if permitida:
+        assert salida['motivo'] is None
+    else:
+        assert 'CSG_SALIDA_VNR_OFICIAL=1' in salida['motivo']
+
+
+def test_con_la_salida_apagada_la_busqueda_no_lee_ninguna_pagina(cliente, monkeypatch):
+    """080:RF-62 — web rc8 (05-12): con la salida apagada, cada página fallaba con su URL; ahora no se intenta ninguna."""
+    from convertersmartgrid.adaptadores.entrada.vnr.discovery import official
+
+    leidas: list[str] = []
+
+    def leer(url):
+        leidas.append(url)
+        raise AssertionError(f'se intentó leer {url} con la salida apagada')
+
+    monkeypatch.setattr(official, '_fetch_html', leer)
+    monkeypatch.setenv('CSG_SALIDA_VNR_OFICIAL', '0')
+    wid = cliente.post('/api/workspaces').json()['id']
+
+    r = cliente.post(f'/api/workspaces/{wid}/vnr/publications/refresh')
+
+    assert r.status_code == 202, r.text
+    estado = _espera(cliente, r.json()['id'])
+    assert estado['status'] == 'done', estado
+    informe = estado['result']['refresh']
+    assert leidas == [] and informe['errors'] == [] and informe['pages'] == []
+    assert 'CSG_SALIDA_VNR_OFICIAL=1' in informe['apagada']
+    assert estado['result']['salida']['permitida'] is False
+
+
+def test_el_panel_no_busca_con_la_salida_apagada_y_agrupa_los_fallos():
+    """080:RF-62 — sin búsqueda sola ni botón con la salida apagada; un solo aviso de páginas, sin URL, que no desborda."""
+    frontend = Path(__file__).resolve().parents[1] / 'frontend/src'
+    panel = (frontend / 'features/conversion/InputsPanel.tsx').read_text(encoding='utf-8')
+    assert '!salidaApagada) {' in panel, 'la búsqueda automática no mira la salida'
+    assert 'disabled={Boolean(active.red) || salidaApagada}' in panel
+    assert 'Búsqueda en internet apagada' in panel
+    assert 'No se pudieron leer ${errores.length} páginas' in panel
+    assert 'No se pudo leer ${e.page}' not in panel, 'vuelve a volcar la URL de cada página'
+    css = (frontend / 'shared/styles.css').read_text(encoding='utf-8')
+    regla = next(linea for linea in css.splitlines() if linea.startswith('.alert {'))
+    assert 'overflow-wrap: anywhere' in regla

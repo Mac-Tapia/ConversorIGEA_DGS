@@ -17,8 +17,8 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { carpetaLibrosE2E, carpetaNubeE2E, evidenciaDe, puertoE2E, puertoLibrosE2E, puertoNubeE2E,
-  pythonServidor } from './entorno.mjs';
+import { carpetaLibrosE2E, carpetaNubeE2E, carpetaPfE2E, evidenciaDe, puertoE2E, puertoLibrosE2E, puertoNubeE2E,
+  puertoPfE2E, pythonServidor } from './entorno.mjs';
 
 const FRONT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RAIZ = resolve(FRONT, '..');
@@ -31,6 +31,9 @@ mkdirSync(join(carpetaNube, 'sesiones'), { recursive: true });
 const puertoLibros = puertoLibrosE2E();
 const carpetaLibros = carpetaLibrosE2E();
 mkdirSync(join(carpetaLibros, 'sesiones'), { recursive: true });
+const puertoPf = puertoPfE2E();
+const carpetaPf = carpetaPfE2E();
+mkdirSync(join(carpetaPf, 'sesiones'), { recursive: true });
 
 /** El python del servidor (entorno.mjs): el del checkout o, en un worktree sin .venv, el del checkout primario. */
 const python = () => pythonServidor(RAIZ);
@@ -77,7 +80,11 @@ export default defineConfig({
     servidor(`"${join(RAIZ, 'tests', 'e2e_web_nube_simulada.py')}"`, puertoNube, carpetaNube),
     // 104 T6: la misma web con la vigilancia de libros nuevos encendida y un intervalo corto, para el recorrido F10.
     servidor(`-m convertersmartgrid.presentacion.web`, puertoLibros, carpetaLibros,
-      { CSG_LIBROS_NUEVOS: '1', CSG_LIBROS_INTERVALO_MIN: '0.05', CSG_DATASET_REPOSO_MIN: '0' })],
+      { CSG_LIBROS_NUEVOS: '1', CSG_LIBROS_INTERVALO_MIN: '0.05', CSG_DATASET_REPOSO_MIN: '0' }),
+    // L7 (002:RF-46): la misma web con DIgSILENT simulado (tests/e2e_web_pf_simulado.py), para los recorridos por módulo
+    // f11 a f16: calibración, escaneo, cargas, obras y agente, estudios e informes, y PIT. Nunca DIgSILENT real.
+    servidor(`"${join(RAIZ, 'tests', 'e2e_web_pf_simulado.py')}"`, puertoPf, carpetaPf,
+      { CSG_NUBE_CONFIG: join(carpetaPf, 'sin_nube', 'nube.json') })],
 });
 
 function servidor(programa, puertoDe, carpetaDe, extra = {}) {

@@ -311,6 +311,9 @@ class GobiernoEquipo:
         if ruta and Path(ruta).is_file():
             with Path(ruta).open('rb') as archivo:
                 instancia.archivos_entrada[str(Path(ruta).resolve())] = hashlib.file_digest(archivo, 'sha256').hexdigest()
+        # 043:RF-18: lo que se pidió y cómo se entendió, para la traza de la orden; no entra en la firma ni en el permiso.
+        instancia.orden = {'texto': plan.texto, 'interpretado_por': plan.interpretado_por,
+                           'confianza': float(plan.confianza), 'modo': plan.modo}
         instancia.confirmado = False
         instancia.listo = plan.listo
         instancia.lectura = (plan.tarea in TAREAS and not TAREAS[plan.tarea].escribe

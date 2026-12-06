@@ -1,6 +1,6 @@
 # Spec 002 — Arquitectura por capas y módulos enchufables
 
-Estado: aprobada (2026-12-04: RF-40 a RF-47, un carril por módulo, DIgSILENT como recurso y el flujo de punta a punta por módulos; T15 y T17 hechas, falta T16 en la web real y T18, la preparación de la calibración en paralelo) · antes cumplida (2026-11-17, T7, T9 y T12 con CAPAS-002: cada módulo en su capa y la línea base de la 001 idéntica) · aprobada (2026-10-08) · Fecha: 2026-10-08 · Depende de: spec 001 cumplida
+Estado: aprobada (2026-12-05: RF-48 a RF-52, la cadena de `tools/sistema_web.py` retoma por su huella, se cancela, deja su error escrito y recibe de la web las opciones de la consola; T19 hecha, falta T20 en la web real, y T16; RF-53 a RF-64 y T21, el contrato de cada módulo en un registro, generado y comprobado, y T22, su lista cerrada al integrar el lote 2; T18 hecha, la preparación de la calibración por alimentador en paralelo, RF-47; 2026-12-04: RF-40 a RF-47, un carril por módulo, DIgSILENT como recurso y el flujo de punta a punta por módulos; T15 y T17 hechas, falta T16 en la web real) · antes cumplida (2026-11-17, T7, T9 y T12 con CAPAS-002: cada módulo en su capa y la línea base de la 001 idéntica) · aprobada (2026-10-08) · Fecha: 2026-10-08 · Depende de: spec 001 cumplida
 
 ## Contexto y objetivo
 
@@ -204,6 +204,64 @@ turno del arnés, 019 y 064: eso no cambia):
 - RF-47: EL SISTEMA calculará por alimentador en paralelo la preparación de la calibración que no usa DIgSILENT (máximas,
   fijas en su instante y plan del ajuste), con el mismo plan, byte a byte, con uno o con varios procesos; y la preparación
   de un sistema correrá en su carril mientras otro sistema tiene DIgSILENT, de modo que llegue listo para aplicar.
+- Aclaración de RF-47 (2026-12-05, T18): la preparación de un alimentador sale solo de su plan del ajuste
+  (`dominio/ajuste_cabecera.preparar_alimentador`): sus fijas en el instante de la máxima (con las SED medidas de la
+  041:RF-9), el reparto previsto sobre las SED de la fuente con su kVA (095:RF-4) y el sorteo de la 041 sobre él (por
+  escalada, kW en P5, P50 y P95 y probabilidad de pasar de su kVA). `preparar_calibracion` la calcula de todos los planes
+  por procesos (en automático, en serie con menos de 24 alimentadores, donde arrancar los procesos cuesta más que lo que
+  ahorran, y con 4 procesos como mucho, el tope de la conversión), en el orden de los planes, y la web la escribe en
+  cada plan (`preparacion`) al prepararlo, fuera del turno de DIgSILENT. El guion sigue cuadrando con las cargas que lee de DIgSILENT: la preparación anticipa lo que no lo necesita.
+
+- RF-48: (usuario, 2026-12-05: «todo tiene que fluir sin tu intervención; el conversor operativo para cualquier alimentador, sistema y empresa; automático cada vez que se ejecute cualquier módulo») CUANDO un guion de DIgSILENT (`estudios_pf.py`, `escanear_alimentador_pf.py`) o un paso de la cadena
+  de `tools/sistema_web.py` reciba lo mismo que una vez anterior terminó bien, EL SISTEMA no lo repetirá: la huella es la
+  del plan sin su sello (`pf_arnes.huella_del_plan`), el informe anterior vale si tiene la misma huella y no trae error,
+  cancelación ni corte (`informe_que_vale`), y la web reutiliza los estudios ya terminados de una corrida cortada del
+  mismo proyecto; los de una corrida terminada no, porque el operador pudo cambiar DIgSILENT después.
+- RF-49: CUANDO se cancele la cadena o uno de sus pasos, EL SISTEMA lo hará entre dos unidades de trabajo (alimentador,
+  contingencia, alternativa o paso), nunca a mitad de una: el trabajo de la web avisa a su guion por `--cancel-file`,
+  `sistema_web.py` cancela por la web el trabajo en curso, no lanza otro y sale con el código 4, que la web da por
+  cancelado y no por fallo; lo hecho se conserva y la orden siguiente lo retoma (RF-48).
+- RF-50: EL SISTEMA dejará de cada paso de la cadena (conversión, escaneo, calibración, cargas nuevas, «Con proyecto»,
+  estudios e informe) su estado, su huella, su trabajo y su error en un registro por espacio y proyecto
+  (`<datos de la web>/<espacio>/cadena/<grupo>.json` o `--registro-cadena`), con una copia en `--resumen-json` que no
+  borra lo que escribió otro paso, y la web lo devolverá en el resultado del trabajo.
+- RF-51: EL SISTEMA hará cada paso de la cadena por las rutas de la web, en el carril de su módulo y con la reserva de
+  DIgSILENT de su trabajo (086:RF-132, 019, 064): ningún paso abre DIgSILENT por su cuenta.
+- RF-52: EL SISTEMA aceptará desde la web, en la recalibración, las opciones que antes solo daba la consola de
+  `sistema_web.py` (máxima, recalibrar todo, correcciones de cabecera, transformadores del archivo, traslado del operador
+  desde el escaneo guardado de otro proyecto, «Con proyecto» con cargas nuevas, CAPEX, tipo de cambio, rehacer, obra
+  integral, solo conjunto, estudios e informe), y las pasará tal cual como argumentos de la orden.
+
+Contrato de los módulos generado y comprobado (auditoría del Plan Maestro del 2026-12-05, L18: `config/modulos/vinculos.json`
+solo describía seis módulos; nadie decía qué necesita, qué escribe y dónde cada uno de los demás, y la matriz, la tabla de
+carriles, `docs/ARQUITECTURA.md` y el código se contradecían: la proyección se escribía en `planes/proyeccion_anual/`
+mientras la matriz la daba por cargada en `fuentes/`):
+
+- RF-53: EL SISTEMA declarará en un solo registro el contrato de cada módulo de la web: sus entradas (ruta, clase de fuente
+  de la empresa y origen), sus salidas (ruta, formato y si es entregable), sus tipos de trabajo y los recursos que toma.
+- RF-54: SI un tipo de trabajo de la tabla de carriles (RF-40) no pertenece a ningún módulo del registro, o pertenece a
+  más de uno, ENTONCES la comprobación de contratos fallará nombrando el tipo.
+- RF-55: SI un módulo de la matriz de vínculos no está en el registro, o un módulo del registro no está en la matriz,
+  ENTONCES la comprobación de contratos fallará nombrando el módulo.
+- RF-56: SI el código de la web o de la aplicación escribe en el espacio una ruta que ningún módulo declara (un nombre
+  tras `plans_dir`, `inputs_dir` o `root`, o el plan de un guion de DIgSILENT), ENTONCES la comprobación de contratos
+  fallará con el fichero, la línea y la ruta, leyendo el código con `ast` y sin importarlo.
+- RF-57: SI una clase de fuente de la empresa no la declara como entrada ningún módulo, o un módulo declara una clase que
+  no existe, ENTONCES la comprobación de contratos fallará nombrando la clase.
+- RF-58: CUANDO un flujo de prueba sube, carga y convierte por la web, EL SISTEMA comprobará que cada fichero que dejó en
+  el espacio y en la carpeta común lo declara el registro, y nombrará los que no.
+- RF-59: EL SISTEMA generará el documento de los contratos desde el registro, leído sin importar el producto, y lo
+  regenerará en cada commit y fusión junto con el catálogo de la arquitectura (090:RF-11, RF-13).
+- RF-60: SI el documento de los contratos no está al día con el registro y la tabla de carriles, ENTONCES la suite fallará
+  con la orden que lo regenera.
+- RF-61: EL SISTEMA declarará el recurso DIgSILENT en un módulo si y solo si alguno de sus tipos lo usa según la tabla de
+  carriles (RF-42); si no coinciden, la comprobación de contratos fallará nombrando el módulo.
+- RF-62: SI la matriz de vínculos dice que un módulo comparte o tiene como propia una clase de fuente de la empresa y su
+  contrato no la declara como entrada, ENTONCES la comprobación de contratos fallará nombrando el módulo y la clase.
+- RF-63: SI una entrada dice que viene de otro módulo y ese módulo no está en el registro, ENTONCES la comprobación de
+  contratos fallará nombrando los dos.
+- RF-64: DONDE se dé la carpeta de un espacio real, la herramienta de los contratos listará sus ficheros que no declara
+  ningún módulo, sin escribir en ella.
 
 ## Requisitos no funcionales
 
@@ -230,6 +288,11 @@ turno del arnés, 019 y 064: eso no cambia):
 - Empresa nueva sin perfil: entrada sin CRS (RF-32) y SED cuyo nombre empieza por `M`
   que son subestaciones reales (RF-33).
 - Entrada de una empresa en el hemisferio norte o en otra zona UTM (RF-32).
+- Una rama integrada que añade un tipo de trabajo, un módulo de la matriz o una carpeta del espacio sin su contrato: la
+  prueba nombra lo que falta para que el integrador lo complete en la misma fusión (RF-54 a RF-57).
+- Un nombre de plan compuesto entero en tiempo de ejecución (`f'{nombre}_{token}.json'`): se comprueba por los nombres
+  literales que recibe `guion_pf`, y el flujo de prueba y la herramienta sobre un espacio real cubren el resto (RF-56,
+  RF-58, RF-64).
 
 ## Fuera de alcance
 

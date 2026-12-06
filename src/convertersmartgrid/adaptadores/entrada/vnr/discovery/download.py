@@ -353,6 +353,25 @@ class DownloadManager:
 _UNSAFE_PATH = re.compile(r'^(?:[A-Za-z]:[\\/]|/|\\\\)')
 _TRAVERSAL = re.compile(r'(^|[/\\])\.\.([/\\]|$)')
 
+#: 081:RF-87 (A1 del §10.7): un fichero que descomprime más de esta tasa sobre lo que ocupa comprimido es una bomba.
+#: Un TXT, una copia ``.bak`` o una capa comprimen de 3 a 30 veces; 32 MiB de ceros caben en 32 kB (tasa 1 000) y
+#: pasaban, porque el único tope era el total declarado (8 GiB en el paquete), que llena el disco igual.
+TASA_MAXIMA_DESCOMPRESION = 100
+#: 081:RF-87: por debajo de este tamaño descomprimido la tasa no se mira: un fichero pequeño de ceros no llena nada.
+TAMANO_MINIMO_PARA_TASA = 16 * 1024 ** 2
+
+
+def _comprobar_tasa(nombre: str, descomprimido: int, comprimido: int) -> None:
+    """081:RF-87: rechaza con su nombre y su tasa un fichero que descomprime de forma desproporcionada."""
+    if descomprimido < TAMANO_MINIMO_PARA_TASA:
+        return
+    tasa = descomprimido / max(int(comprimido), 1)
+    if tasa > TASA_MAXIMA_DESCOMPRESION:
+        raise ArchiveSecurityError(
+            f'{nombre!r} tiene una tasa de descompresión de {tasa:,.0f} a 1 ({descomprimido} bytes desde '
+            f'{comprimido}), sobre el máximo de {TASA_MAXIMA_DESCOMPRESION}: es una bomba de descompresión y el '
+            'paquete no se extrae. Pida a la distribuidora el paquete original.')
+
 
 def inventory_zip(archive: Path | str) -> list[str]:
     """Inventario seguro de un ZIP: rechaza rutas absolutas y recorrido ``../``."""
@@ -390,6 +409,10 @@ def safe_extract_zip(
                 f'Tamaño descomprimido {total} bytes supera el límite de '
                 f'{uncompressed_limit_bytes} bytes.'
             )
+        # 081:RF-87: antes de escribir nada, como el tope total.
+        for info in zf.infolist():
+            if not info.is_dir():
+                _comprobar_tasa(info.filename, info.file_size, info.compress_size)
         for info in zf.infolist():
             if info.is_dir():
                 continue
@@ -519,6 +542,9 @@ def safe_extract_rar(
             raise ArchiveSecurityError(
                 f'Tamaño descomprimido {total} bytes supera el límite permitido.'
             )
+        for info in infos:                                                  # 081:RF-87, como en el ZIP
+            if int(getattr(info, 'compress_size', 0) or 0) > 0:             # sin tamaño comprimido no hay tasa
+                _comprobar_tasa(info.filename, int(getattr(info, 'file_size', 0)), int(info.compress_size))
         for info in infos:
             name = info.filename.replace('\\', '/')
             if _UNSAFE_PATH.match(name) or _TRAVERSAL.search(name):

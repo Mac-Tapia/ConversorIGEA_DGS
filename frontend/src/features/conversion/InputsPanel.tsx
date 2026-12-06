@@ -14,6 +14,17 @@ const ACCEPT: Record<string, string> = {
   mdb: '.mdb,.accdb', equipment_mdb: '.mdb,.accdb', study: '.zxst,.xst', aliases: '.json',
 };
 
+/** 080:RF-62: el nombre de la página (su último tramo), no la URL entera, que desbordaba el aviso. */
+function nombrePagina(url: string): string {
+  try {
+    const { hostname, pathname } = new URL(url);
+    const tramo = pathname.split('/').filter(Boolean).pop();
+    return tramo ? decodeURIComponent(tramo).replace(/\.aspx$/i, '') : hostname;
+  } catch {
+    return url;
+  }
+}
+
 function VnrDiscovery() {
   const { ws, run, startJob, jobs, active } = useApp();
   const [catalog, setCatalog] = useState<VnrPublications | null>(null);
@@ -46,8 +57,11 @@ function VnrDiscovery() {
   useEffect(() => { void discover(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const packages = catalog?.publications.filter((item) => item.convertible) ?? [];
+  // 080:RF-62: con la salida al portal apagada (086:RF-22) no se busca, ni sola ni con el botón: la web del rc8 (05-12)
+  // lo intentaba igual y apilaba un aviso largo por página, con su URL, que desbordaba la caja.
+  const salidaApagada = catalog?.salida?.permitida === false;
   useEffect(() => {
-    if (catalog && !packages.length && !autoBuscada.current && !active.red) {
+    if (catalog && !packages.length && !autoBuscada.current && !active.red && !salidaApagada) {
       autoBuscada.current = true;
       void discover(true);
     }
@@ -81,10 +95,16 @@ function VnrDiscovery() {
     <div className="vnr-discovery">
       <div className="row">
         <strong>Paquete oficial VNR-GIS</strong>
-        <button className="btn btn-sm" disabled={Boolean(active.red)} onClick={() => discover(true)}>
+        <button className="btn btn-sm" disabled={Boolean(active.red) || salidaApagada}
+          title={salidaApagada ? catalog?.salida?.motivo ?? undefined : undefined} onClick={() => discover(true)}>
           Buscar publicaciones
         </button>
       </div>
+      {salidaApagada && (
+        <p className="muted small" title={catalog?.salida?.motivo ?? undefined}>
+          Búsqueda en internet apagada. Para activarla, arranque con {catalog?.salida?.variable}=1.
+        </p>
+      )}
       {empresas.length > 0 && (
         <label className="field">
           <span>Distribuidora</span>
@@ -104,8 +124,18 @@ function VnrDiscovery() {
       {catalog && !packages.length && !refreshJob && autoBuscada.current && (
         <p className="alert alert-warn">No se encontró un paquete oficial de datos convertible. Los PDF regulatorios no se usan como red. Suba abajo el paquete completo verificado.</p>
       )}
-      {(fallo || errores.length > 0) && (
-        <p className="alert alert-warn pre">{[fallo, ...errores.map((e) => `No se pudo leer ${e.page}: ${e.error}`)].filter(Boolean).join('\n')}</p>
+      {fallo && <p className="alert alert-warn">{fallo}</p>}
+      {errores.length > 0 && (
+        // 080:RF-62, RF-17: un solo aviso con el recuento; qué páginas fallaron, plegado y por su nombre, sin URL.
+        <div className="alert alert-warn">
+          <p>{errores.length === 1 ? 'No se pudo leer 1 página' : `No se pudieron leer ${errores.length} páginas`} del portal.</p>
+          <details>
+            <summary className="small">Cuáles</summary>
+            <ul className="small">
+              {errores.map((e) => <li key={e.page} title={e.error}>{nombrePagina(e.page)}</li>)}
+            </ul>
+          </details>
+        </div>
       )}
       <p className="muted small">
         Son los paquetes públicos de Osinergmin{catalog?.portal && <> (<a href={catalog.portal} target="_blank" rel="noreferrer">portal oficial del VNR</a>)</>}.

@@ -179,7 +179,8 @@ def test_098_rf55_la_preparacion_comun_no_pide_cargas_nuevas(monkeypatch):
     monkeypatch.setattr(perfil_empresa, 'completar_planeamiento', lambda d, tc=None: ({}, []))
     monkeypatch.setattr(perfil_empresa, 'bancos_kvar_por_tension', lambda perfil: {})
     monkeypatch.setattr(eo, 'parametros', lambda perfil, tc=None: SimpleNamespace(
-        moneda='USD', escala_capex=1.0, migrar_desde_kv=None, migrar_a_kv=None, sorteos=1, semilla=0))
+        moneda='USD', escala_capex=1.0, migrar_desde_kv=None, migrar_a_kv=None, sorteos=1, semilla=0,
+        secciones=('AA05003D',)))   # 086:RF-177: las secciones las da el perfil, no el código
     monkeypatch.setattr(services, 'ajuste_aplicado_en_disco', lambda ws, project: {'informes': []})
     monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: [])
 

@@ -1,6 +1,6 @@
 # Spec 080 — Acceso directo a los paquetes VNR-GIS de cada distribuidora
 
-Estado: cumplida (2026-11-22: T19 cerrada en DIgSILENT; todas sus tareas cerradas) · antes aprobada · Fecha: 2026-11-02
+Estado: cumplida (2026-12-05: RF-62 a RF-64, T20 a T22) · antes cumplida (2026-11-22: T19 cerrada en DIgSILENT; todas sus tareas cerradas) · antes aprobada · Fecha: 2026-11-02
 
 ## Contexto y objetivo
 
@@ -131,6 +131,25 @@ Memoria de la lectura de la red BT (hallazgo del integrador, 2026-11-15: con `co
 
 - RF-60: CUANDO se lea la red BT de una copia de SQL Server de VNR-GIS, EL SISTEMA la pedirá al motor por bloques de un tamaño fijo, que no dependa de la empresa, y guardará solo las filas BT de las salidas MT pedidas (por su código de VNR-GIS o el operativo): de las demás salidas BT, solo dónde cae su SED, y de los tramos sin salida MT, su recuento y sus ejemplos. Así la memoria crecerá con lo que se pide y no con la red BT entera. Antes de leerla, estimará su memoria con las filas BT de las salidas pedidas, contadas en el motor (con las salidas como parámetros), por los bytes por fila medidos; si la estimación supera la memoria libre, dará el aviso `MEMORIA_BT_ESTIMADA_SUPERA_LA_LIBRE` con las filas, los bytes estimados y los libres, y seguirá leyendo por bloques (es un aviso, no un error; sin cuenta o sin saber la memoria libre, `MEMORIA_BT_SIN_ESTIMAR`). El modelo canónico y sus avisos serán los mismos que con las tablas enteras, y pedir después una salida cuya red BT no se leyó será un error, no una red BT vacía. CUANDO se exporte a capas una base entera (el CLI `bak-a-capas`), EL SISTEMA no tendrá en memoria el canónico entero: leerá la red MT una vez y la red BT una vez por tabla y por bloques, la guardará en un temporal en disco y armará y escribirá su capa por lotes de salidas MT y piezas de tramos de tamaño fijo, liberando cada una antes de la siguiente, sin una consulta al motor por salida. El pico de memoria de la cadena entera (lectura, modelo y GeoPackage) no crecerá con la red BT de la empresa, y el GeoPackage será el mismo que con el canónico entero: mismas capas, filas y atributos, y los mismos avisos. La estimación por `COUNT` (la memoria de dos piezas y el disco del temporal) se verá en el registro y, en el CLI, en la pantalla antes de leer, con «estimado X GiB, libre Y GiB»; si no cabe, `MEMORIA_BT_ESTIMADA_SUPERA_LA_LIBRE` o `DISCO_BT_ESTIMADO_SUPERA_EL_LIBRE` (aviso, no error). El aviso de la lectura por salidas también dejará su línea en el registro. En esa exportación, la red MT tampoco estará entera en memoria: sus tablas se leerán una vez cada una, por bloques de tamaño fijo y sin una consulta por salida, y las que crecen con la empresa (tramos, vértices, SED, enlaces y equipos) irán al mismo temporal en disco; su canónico se armará por lotes de salidas MT de tamaño fijo, con la misma regla por salida que con las tablas enteras (una salida repetida en la tabla, entera en un lote), y las filas de sus capas se guardarán en el temporal para escribir después cada capa de una vez. El pico de la cadena entera no crecerá con la red MT de la empresa, y el GeoPackage, los avisos, el resumen y el canónico MT serán los mismos que con las tablas enteras.
 - RF-61: MIENTRAS el sistema busque publicaciones oficiales de VNR-GIS en internet (RF-16 o el botón «Buscar»), EL SISTEMA lo hará en un carril propio de red y dejará libre la entrada: el operador podrá elegir la alternativa, escribir la empresa y subir su propio paquete o copia sin esperar a que la búsqueda termine o agote su tiempo.
+
+Búsqueda con la salida al portal apagada (usuario, 2026-12-05, web 1.0.0rc8: en la entrada VNR-GIS sin paquetes, la búsqueda automática de RF-16 corría con la salida `vnr_oficial` apagada por defecto, 086:RF-22; cada página fallaba con el mismo motivo y la web pintaba un aviso «No se pudo leer <URL>: <error con URL>» por página, que desbordaba la caja).
+
+- RF-62: SI la salida al portal de Osinergmin está apagada (086:RF-22), ENTONCES EL SISTEMA no intentará leer ninguna página: `/api/vnr/publications` dirá `salida` (`permitida`, el motivo y la variable que la enciende), la búsqueda (RF-16 y el botón) no se iniciará, el botón quedará desactivado con el motivo en su título, y la entrada dirá en una sola línea corta que la búsqueda en internet está apagada y con qué variable se enciende; un trabajo de búsqueda pedido igualmente terminará sin leer nada y sin errores por página. CUANDO, con la salida encendida, fallen páginas, EL SISTEMA dará un solo aviso con su número («No se pudieron leer N páginas») y, plegado, el nombre de cada una (RF-17) sin volcar su URL ni su error; ningún aviso se saldrá de su caja.
+
+Avisos que no engañan (prueba con otras empresas, 2026-12-05: al cargar una copia VNR-GIS, el registro decía «Puerta F
+(Serialización / round-trip): Round-trip falló» cuando todavía no se había escrito ni releído ningún DGS).
+
+- RF-63: CUANDO las puertas de RF-56 se evalúen sin una relectura del DGS, EL SISTEMA dirá en la puerta F que el round-trip
+  no se evaluó; «falló» quedará para una relectura que falla.
+
+Un nombre por alimentador (prueba con otras empresas, 2026-12-05: dos salidas distintas de la fuente, «NORTE» y «SER
+AC_NORTE», salían en la web con el mismo nombre «NORTE» y solo se podía convertir una; «FAB. RIOVERDE» salía « RIOVERDE»,
+con un espacio, y al convertirlo respondía «Feeder not found»).
+
+- RF-64: EL SISTEMA dará a cada alimentador de la red cargada un nombre único en todo el conjunto, sin espacios en sus
+  extremos: el nombre corto si nadie más lo tiene y, si dos lo comparten, el nombre corto con un sufijo determinista de su
+  identificador completo. La tabla de la web, el fichero del lote y la resolución de una selección usarán ese mismo
+  nombre, también al convertir uno solo de los que lo comparten, sin pisar el DGS del otro.
 
 ## Fuera de alcance
 

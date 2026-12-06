@@ -195,6 +195,26 @@ dependen de las entradas que cambiaron.
   con la ruta en `CSG_VAD_CASO` y el nombre de la empresa solo en el perfil local.
 - Cada prueba cita su requisito: `"""108:RF-n — …"""`. Ficheros: `tests/test_vad_*.py`.
 
+## Obras del PIDE con su año de entrada (enmienda del 2026-12-05; RF-29 a RF-34)
+
+- `dominio/obra_por_anio.py`: `ObraPorAnio` (obra, año de entrada, costo, alimentador, sistema, nivel), el contrato
+  mínimo con el motor por año de la 030, y `obras_desde_filas`, que lee las filas del contrato (`obra`, `anio_entrada`)
+  o las del motor (`nombre`, `anio`, una fila por variación) y junta las de la misma obra. (RF-29, RF-32)
+- `aplicacion/vad/pide_vad.py`: el contrato `pide_vad_v2` (año base y obras; `oym` y `demanda` por nivel) junto al
+  `v1`, que no cambia. `anualidad_por_anio` suma costo × FRC desde el año de entrada durante la vida útil, con
+  `vad.tasa_actualizacion` (remisión al art. 79 de la LCE) y `vad.vida_util_anios` por `regla_remitida`; aparta lo
+  reconocido y lo que entra hasta el corte del VNR; da la inversión y el VNR de cada año. `incorporar_pide` usa esa
+  serie como aΔVNR(n) con el `v2`. `lineas_fuera_del_vnr` y `anio_de_corte` dan el texto del informe y el año del
+  corte. (RF-29 a RF-34)
+- `adaptadores/vad/linea.py`: el paso PIDE lee del caso `reconocidas_vad`, `vnr_corte` y `vnr_real`, escribe
+  `pide_por_anio.json` y añade al apartado del PIDE del Anexo 3 las obras posteriores al corte. (RF-33, RF-34)
+- Decisión: un contrato nuevo (`v2`) en vez de cambiar el `v1`. Alternativa descartada: reinterpretar la serie
+  `inversion` del `v1` como acumulada, que cambiaría en silencio los VAD ya calculados.
+- Decisión: aΔVNR(n) es la anualidad de las obras en servicio el año n. Alternativa descartada: solo la de las obras
+  que entran ese año, que dejaría de cobrar una obra el año siguiente al de su entrada.
+- Pruebas: `tests/test_vad_pide_por_anio.py`, sintéticas, con un registro sintético y con el real; la línea con un
+  estudio sintético sin red.
+
 ## Riesgos
 
 - **Los anexos no transcritos pueden pedir datos que el conversor no tiene** (por ejemplo, estructuras o sector

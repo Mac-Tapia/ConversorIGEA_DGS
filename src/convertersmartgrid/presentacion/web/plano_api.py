@@ -76,10 +76,16 @@ class FuenteWeb:
     def alimentadores(self, ws) -> list[str]:
         """Los alimentadores con geografía de la conversión: los de la salida del espacio y, 111:RF-32, los de las
         conversiones y redes unidas anteriores de la misma fuente."""
-        propios = {p.name[:-len('_geography.json')] for p in Path(ws.out_dir).glob('*_geography.json')}
         candidatos = set((getattr(ws, 'conversions', None) or {}))
-        for grupo in (getattr(ws, 'groups', None) or {}).values():
+        unidas: set[str] = set()
+        for nombre, grupo in (getattr(ws, 'groups', None) or {}).items():
             candidatos |= {str(f) for f in _feeders(grupo)}
+            unidas.add(str(nombre))
+            if isinstance(grupo, dict) and grupo.get('dgs'):
+                unidas.add(Path(str(grupo['dgs'])).stem)
+        # 111:RF-33: la geografía de una red unida convertida en la misma ejecución no es un alimentador (2026-12-05,
+        # otra empresa: tras convertir su sistema, el plano respondía 400 «Feeder not found: SISTEMA_…»).
+        propios = {p.name[:-len('_geography.json')] for p in Path(ws.out_dir).glob('*_geography.json')} - unidas
         return sorted(propios | {f for f in candidatos - propios if self.ruta_geografia(ws, f) is not None})
 
     def modelo(self, ws, alimentador: str):

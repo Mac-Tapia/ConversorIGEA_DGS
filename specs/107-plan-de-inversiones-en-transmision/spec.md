@@ -1,6 +1,6 @@
 # Spec 107 — Plan de Inversiones en Transmisión (PIT) del sistema secundario y complementario
 
-Estado: cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
+Estado: aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
 «haz nuevos spec» para las brechas sin spec. G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md`.
 
 ## Contexto y objetivo
@@ -343,6 +343,43 @@ común.
   marcado, nunca con sus nominales qmin y qmax, y el motor abierto lo avisará. (Copia AD08 recién activada, sin flujo:
   el SVC de Trujillo, un reactor de 50 Mvar, salía capacitivo [0, 50], su barra subía a 1,21 p.u. donde DIgSILENT da
   0,97, y 5 212 barras quedaban fuera de 0,005 p.u.; con el flujo primero, 3.)
+
+### El PIT año a año (orden del usuario del 2026-12-05)
+
+«Esta misma metodología es para PIT, solo que según normativa.» La metodología es la de los estudios por año del corto
+plazo y del PIDE (spec 030, con la escalera de la 042): el año 1 con su demanda; cada año siguiente con la suya; las
+obras decididas se heredan con su año de entrada; solo se buscan obras para lo que aún no cumple, y cada año deja sus
+casos. En el PIT, los años, el horizonte, la demanda y los criterios son los de la norma (RF-20, RF-9, RF-5), sobre el
+área de demanda del perfil (RF-2). Esta ampliación no crea otra spec porque es el mismo producto PIT (memoria
+«Modificar lo que existe»), y el motor por año no se duplica: el PIT usa el de la 030.
+
+- RF-44: EL SISTEMA estudiará el PIT año a año con el mismo motor por año que el corto plazo y el PIDE (spec 030):
+  la misma regla de qué obras ve cada año, los mismos tres casos por año y la misma tabla de obras, y lo propio del
+  PIT (años, demanda, comparación de alternativas y criterios) saldrá de la norma.
+- RF-45: CUANDO se pida el estudio por años, EL SISTEMA recalibrará cada año del horizonte normativo con la demanda
+  de ese año del estudio PIT (RF-9): cada barra de carga de cada SET con la potencia de diagnóstico de ese año, más
+  las cargas nuevas que hayan entrado hasta él, y la regulatoria de cada SET al lado, sin mezclarlas, con el aviso de
+  su diferencia en % por SET y año.
+- RF-46: CUANDO el «Con proyecto» de un año no cumpla, EL SISTEMA buscará obras solo para lo que no cumple, entre las
+  alternativas del estudio que atienden esos elementos, sobre la red con las obras ya heredadas, y elegirá la de menor
+  valor presente en el horizonte de la norma (RF-5, art. 3.14) que deja cumplir el año.
+- RF-47: EL SISTEMA dará al «Con proyecto» de cada año todas las obras con año de entrada hasta él y ninguna
+  posterior, y dejará «Sin proyecto» y «Cargas nuevas» de cada año sin obras.
+- RF-48: SI lo que no cumple en un año es de un elemento que atiende una obra heredada, ENTONCES EL SISTEMA dirá que
+  esa obra dejó de aguantar en ese año, buscará entre las alternativas definitivas que la sustituyen, y la definitiva
+  elegida entrará en ese año con la sustituida retirada desde él.
+- RF-49: EL SISTEMA registrará el año de entrada de cada obra, y el programa (RF-6) y el unifilar (RF-15) lo usarán
+  como año de puesta en servicio y de ingreso de cada uno de sus cambios.
+- RF-50: EL SISTEMA dejará, por cada año, sus casos «Sin proyecto», «Cargas nuevas» y «Con proyecto» con su escenario
+  en la carpeta de ese año, y la tabla obra → año de entrada → caso y escenario en el resultado del estudio.
+- RF-51: EL SISTEMA tomará del registro normativo los años del estudio (art. 5.9.4, año 1 = primero pedido), el
+  horizonte de la comparación (art. 3.14) y la demanda mínima del N-1 (art. 12.3.1), y SI el registro no trae los años
+  o el horizonte, ENTONCES el estudio por años no correrá y nombrará la regla que falta, sin suponer años ni horizonte.
+- Aclaración de RF-46 y RF-48 (2026-12-05): una alternativa del estudio (aclaración de RF-5) puede declarar, como dato,
+  `atiende` (los ids de los elementos cuyo incumplimiento resuelve), `definitiva` (`true` en la de largo plazo) y
+  `sustituye` (los nombres de las obras que retira al entrar). Una sin `atiende` cuenta para cualquier incumplimiento.
+  SI ninguna alternativa deja cumplir el año, ENTONCES el año queda «no cumple» con lo que falta, y el siguiente sigue
+  con lo heredado.
 ## Requisitos no funcionales
 - Universal: cualquier área de demanda y titular. Las pruebas usan al menos dos perfiles sintéticos.
 - Determinismo: el mismo caso, con la misma norma y los mismos costos, da el mismo expediente.

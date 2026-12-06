@@ -172,7 +172,7 @@ print(json.dumps({'paquete': c.__file__, 'raiz': str(r), 'guiones': sorted(p.nam
     assert Path(d['paquete']).parent.parent == fuera.resolve() or Path(d['paquete']).is_relative_to(fuera)
     assert 'powerfactory_acceptance.py' in d['guiones'] and 'sistema_web.py' in d['guiones']
     assert all(d[k] for k in ('pide', 'vnr', 'costes', 'front', 'modelos', 'notas', 'producto'))
-    assert d['perfiles'] == ['ficticia', 'plantilla']
+    assert d['perfiles'] == ['ficticia', 'plantilla', 'referencia']   # 086:RF-174
     assert Path(d['perfil']).is_relative_to(tmp_path), 'el perfil de la empresa no puede vivir en la carpeta del programa'
 
 

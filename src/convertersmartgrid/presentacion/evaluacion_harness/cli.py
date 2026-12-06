@@ -40,8 +40,24 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('--salida', required=True)
     p = sub.add_parser('verificar')
     p.add_argument('--informe', required=True)
+    # 043:RF-25, RF-26: la tasa de éxito por tipo de orden y los fallos repetidos, desde las trazas del asistente.
+    p = sub.add_parser('trazas', help='mide las trazas del asistente: éxito por tipo de orden y fallos repetidos')
+    p.add_argument('--entrada', required=True, action='append',
+                   help='carpeta de trazas de un espacio o raíz de los espacios de la web (repetible)')
+    p.add_argument('--salida', required=True)
+    p.add_argument('--episodios', help='JSONL de episodios para el aprendizaje continuo (050)')
     args = parser.parse_args(argv)
     try:
+        if args.orden == 'trazas':
+            from ...aplicacion.evaluacion_harness.trazas import leer_trazas, medir_trazas, publicar_episodios
+
+            destino = Path(args.salida).resolve()
+            lista = leer_trazas(args.entrada)
+            digest = publicar(destino, medir_trazas(lista))
+            n = publicar_episodios(lista, args.episodios) if args.episodios else None
+            print(json.dumps({'salida': str(destino), 'sha256': digest, 'trazas': len(lista), 'episodios': n,
+                              'promocion_ejecutada': False}, ensure_ascii=False))
+            return 0
         if args.orden == 'verificar':
             r = leer_informe(Path(args.informe))
             if 'suites' in r and 'configuracion' in r:

@@ -112,14 +112,20 @@
     }
     #csg-c4-flow .c4-edge:hover .c4-edge-visible,
     #csg-c4-flow .c4-edge:focus .c4-edge-visible { stroke: var(--viz-series-1); stroke-width: 4; }
+    /* 090:RF-30: cada etiqueta de flecha va entera, con su fondo, en una capa encima de las cajas y donde no choca. */
     #csg-c4-flow .c4-edge-label {
       fill: var(--foreground);
       font-size: 12px;
-      paint-order: stroke;
-      stroke: var(--background);
-      stroke-width: 5px;
-      stroke-linejoin: round;
     }
+    #csg-c4-flow .c4-edge-label-bg {
+      fill: var(--background);
+      fill-opacity: 0.94;
+      stroke: var(--border);
+      stroke-width: 1;
+    }
+    #csg-c4-flow .c4-label.is-active .c4-edge-label { font-weight: 600; fill: var(--viz-series-1); }
+    #csg-c4-flow .c4-label.is-active .c4-edge-label-bg { stroke: var(--viz-series-1); }
+    #csg-c4-flow .c4-label { cursor: pointer; }
     #csg-c4-flow .c4-particle {
       fill: var(--viz-series-1);
       stroke: var(--background);
@@ -187,7 +193,7 @@
 
   <h2 class="c4-heading">Arquitectura C4 - ConverterSmartGrid</h2>
   <p class="c4-subtitle">Reproduce el flujo, selecciona una flecha o abre una caja para ver su acceso directo. Debajo, el pseudocódigo del flujo de cada vista.</p>
-  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 112). 478 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
+  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 28, 30, 31, 87, 107, 108, 112, 113). 504 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
 
   <div class="c4-toolbar">
     <div class="nav nav-pills c4-view-tabs" role="tablist" aria-label="Vista de arquitectura">
@@ -201,6 +207,7 @@
       <button id="tab-lanes" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="lanes">Carriles</button>
       <button id="tab-engines" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="engines">Motores de flujo</button>
       <button id="tab-regulatory" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="regulatory">PIT, VAD y VNR</button>
+      <button id="tab-flujo" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="flujo">Flujo real</button>
       <button id="tab-deployment" class="nav-link" type="button" role="tab" aria-controls="c4-stage" aria-selected="false" data-view="deployment">Despliegue</button>
     </div>
     <div class="c4-actions">
@@ -226,6 +233,7 @@
       <g id="c4-boundaries"></g>
       <g id="c4-edges"></g>
       <g id="c4-nodes"></g>
+      <g id="c4-labels"></g>
       <circle id="c4-particle" class="c4-particle" cx="0" cy="0" r="7" hidden></circle>
     </svg>
     <div id="c4-mobile-flow" class="c4-mobile-flow" aria-label="Flujo secuencial"></div>
@@ -490,6 +498,67 @@ entrenar: solo en Colab o a mano, fuera del ciclo y del registro
 la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa se confirma en DIgSILENT en un proyecto de prueba
                                                             src/convertersmartgrid/adaptadores/madrl_puerta.py::decidir</code></pre>
     </details>
+    <details id="pseudo-flujo-real" class="c4-pseudo-block">
+      <summary>El flujo de hoy, de la fuente al PIDE, PIT y VAD</summary>
+      <pre><code>sistema_web: un sistema eléctrico entero por la web (pasos 1 a 8)  tools/sistema_web.py::main
+                                                            tools/sistema_web.py::correr
+  1. cargar la fuente (TXT, MDB o VNR-GIS, una sola): encolar(conversion, load)
+  2. convertir el sistema o sus alimentadores: encolar(conversion, convert_group)
+                                                            tools/sistema_web.py::_convertir_e_importar
+  3. importar en DIgSILENT: encolar(digsilent, powerfactory); si el proyecto ya existe, «Red actualizada»
+                                                            tools/sistema_web.py::actualizar_red_del_proyecto
+     verificar el «Caso base»: encolar(digsilent, pf_verificar_base)
+                                                            tools/sistema_web.py::_caso_base_verificado
+  5a. indexar la cabecera y los clientes: encolar(demanda, demanda_cabecera_index, demanda_clientes_index)
+  4. escanear lo que cambió el operador: encolar(digsilent, pf_escaneo)
+                                                            src/convertersmartgrid/presentacion/web/services.py::escanear_alimentadores
+  5b. máxima propia del año y fijas en ese instante: encolar(demanda, demanda_cabecera)
+  6. calibrar el año 00 con lo medido: encolar(calibracion, ajuste_aplicar)
+                                                            src/convertersmartgrid/presentacion/web/services.py::ajuste_ejecutar
+     arranque ← oráculo antes de calibrar                   src/convertersmartgrid/adaptadores/oraculo_calibracion.py::arranque_con_oraculo
+  7. si hay libro de cargas nuevas entonces encolar(cargas, cargas_aplicar), cada una con su año de ingreso
+                                                            tools/sistema_web.py::aplicar_cargas_nuevas
+  8. si «Con proyecto» entonces encolar(obras, obras_con_proyecto): escalera año a año, con su año de entrada
+                                                            tools/sistema_web.py::con_proyecto
+                                                            src/convertersmartgrid/presentacion/web/services.py::con_proyecto_optimizar
+orquestador del asistente: el proyecto entero (pasos 9 a 12)
+                                                            src/convertersmartgrid/aplicacion/asistente/orquestador.py::ejecutar_proyecto
+  9. estudios en operación normal y contingencias N-1: encolar(obras, estudios)
+                                                            src/convertersmartgrid/presentacion/web/services.py::estudios_ejecutar
+  10. PIDE: encolar(planeamiento, pide); bloque pide-por-anio
+                                                            src/convertersmartgrid/presentacion/web/services.py::pide_ejecutar
+  11. informe de estudio con su libro: encolar(obras, informe_estudio)
+                                                            src/convertersmartgrid/presentacion/web/services.py::informe_estudio
+  12. PIT, VAD y VNR, cada uno opcional: encolar(planeamiento, pit_expediente, vad_empresa_modelo, vnr_estudio)
+nota: la proyección anual se genera en el paso 10, después de calibrar el año 00; la escalera del paso 8 solo la usa si
+ya hay una aceptada (de una corrida anterior); si no, sigue con la tasa del perfil.</code></pre>
+    </details>
+    <details id="pseudo-pide-por-anio" class="c4-pseudo-block">
+      <summary>Proyección, casos por año y PIDE, PIT y VAD por año</summary>
+      <pre><code>años ← año 00 = presentación − 1; detalle 04 a 07 y largo plazo 04, 08, 12, 16 y 20 (RM 428-2017, prepublicada)
+                                                            src/convertersmartgrid/dominio/estudio_planeamiento.py::estudio_de
+proyección anual, primero (031):                            src/convertersmartgrid/presentacion/web/services.py::_pronostico_primero
+  si hay una proyección aceptada por el operador entonces usar su modelo, el elegido por métricas
+                                                            src/convertersmartgrid/adaptadores/proyeccion_anual.py::proyeccion_aceptada
+  si no, pronosticar con los libros del espacio y dejarla sin aceptar; el PIDE sigue con la tasa del perfil
+                                                            src/convertersmartgrid/adaptadores/proyeccion_anual.py::pronosticar_estudio
+  factor de cada año ← el de la proyección aceptada o (1 + tasa del perfil)^año, que el operador puede fijar a mano
+                                                            src/convertersmartgrid/adaptadores/proyeccion_anual.py::alcance_anual
+casos por año (030), comunes al corto plazo y al PIDE:
+  para cada año: copiar «Sin proyecto», «Cargas nuevas» y «Con proyecto» a «PIDE/Año NN»
+      escalar cada carga con el factor del año sobre lo calibrado: los años siguientes no se recalibran
+                                                            tools/pide_pf.py::casos_del_anio
+      cada carga nueva entra en su año de ingreso           tools/pide_pf.py::fraccion_en
+  diagnóstico de cada año con las obras heredadas de los anteriores
+                                                            tools/pide_pf.py::_por_anios
+  cada obra con su año de entrada y su valor presente       src/convertersmartgrid/aplicacion/escalera_optima.py::con_valor_presente
+PIT: años de programación 1 a 5, 8 y 10 de la Norma Tarifas, relativos al primer año pedido
+                                                            src/convertersmartgrid/dominio/pit/norma.py::anios_de_programacion
+VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartgrid/aplicacion/vad/pide_vad.py::incorporar_pide
+  anualidad del VNR de la empresa modelo: aVNR = VNR × FRC  src/convertersmartgrid/adaptadores/vad/costos.py::avnr_ser
+  VNR de la Guía 232-2017: anualidad de contraste           src/convertersmartgrid/adaptadores/vad/costos.py::anualidad_vnr_real
+  la TIR solo se calcula en el PIDE                         src/convertersmartgrid/aplicacion/pide_economia.py::tir</code></pre>
+    </details>
   </section>
 <!-- pseudocodigo:fin -->
 
@@ -511,6 +580,7 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
       const frameRect = root.querySelector('#c4-frame');
       const nodeLayer = root.querySelector('#c4-nodes');
       const edgeLayer = root.querySelector('#c4-edges');
+      const labelLayer = root.querySelector('#c4-labels');
       const boundaryLayer = root.querySelector('#c4-boundaries');
       const particle = root.querySelector('#c4-particle');
       const detailTitle = root.querySelector('#c4-detail-title');
@@ -532,19 +602,27 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
       const common = {
         // Contexto
         operator: { label: 'Operador eléctrico', tech: 'Planifica y decide', path: 'http://127.0.0.1:8765/', kind: 'external', detail: 'Elige el alcance, confirma cada escritura y acepta o rechaza con evidencia.' },
-        sources: { label: 'Fuentes de la distribuidora', tech: 'TXT, Access y libros', path: 'src/convertersmartgrid/adaptadores/sources', kind: 'external', detail: 'Los TXT y libros de medición; cada fuente se carga por su ruta y nunca entra en git.' },
-        vnrSource: { label: 'Paquete VNR-GIS', tech: 'Osinergmin, copia .bak', path: 'src/convertersmartgrid/adaptadores/entrada/vnr', kind: 'external', detail: 'Base y capas del VNR; las copias .bak se restauran en SQL Server Express.' },
+        sources: { label: 'Fuente de la red', tech: 'TXT, Access (MDB) o VNR-GIS, una por vez', path: 'src/convertersmartgrid/adaptadores/sources', kind: 'external', detail: 'Tres lectores independientes (adapter_for: txt, mdb, vnr); una conversión usa una sola fuente y nunca entra en git.' },
+        // 090:RF-31: las tres fuentes de red, cada una con su lector, y los libros de demanda, que no son una fuente de red.
+        txtSource: { label: 'Fuente TXT', tech: 'RED, CARGA y BD_Equipo', path: 'src/convertersmartgrid/adaptadores/sources/txt.py', kind: 'external', detail: 'TxtSourceAdapter: las dos disposiciones de los TXT (reducida y completa).' },
+        mdbSource: { label: 'Fuente Access (MDB)', tech: 'Base .mdb y su catálogo', path: 'src/convertersmartgrid/adaptadores/sources/mdb.py', kind: 'external', detail: 'MdbSourceAdapter con read_access_dataset; la red y el catálogo de equipos pueden venir en dos bases.' },
+        vnrSource: { label: 'Fuente VNR-GIS', tech: 'Paquete o copia .bak', path: 'src/convertersmartgrid/adaptadores/sources/vnr.py', kind: 'external', detail: 'VnrSourceAdapter: el paquete VNR-GIS pasa al modelo común; las copias .bak se restauran en SQL Server Express.' },
+        demandBooks: { label: 'Libros de demanda', tech: 'Cabecera y medidores', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'external', detail: 'Medición de cabecera por año y libros de clientes: dan la máxima, las fijas y la proyección; no son una fuente de red.' },
+        colabExt: { label: 'Google Colab', tech: 'Entrena con el paquete anonimizado', path: 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py', kind: 'external', detail: 'La web deja el paquete anonimizado en la carpeta de Drive; el cuaderno se ejecuta a mano y lo que vuelve se trae a colab/traidos, sin activar (113).' },
+        rm428: { label: 'RM 428-2017-MEM/DM', tech: 'Prepublicada, de referencia', path: 'config/pide_universal_2017.json', kind: 'external', detail: 'Metodología del PIDE: años 04 a 07 en detalle y 04, 08, 12, 16 y 20 de largo plazo; el VAD entra con lo que ya reconoce (5.4). No se presenta como norma vigente.' },
+        normaTarifas: { label: 'Norma Tarifas (RCD 217-2013)', tech: 'Años 1 a 5, 8 y 10', path: 'config/normativa/rcd_217_2013.json', kind: 'external', detail: 'Años de programación de la demanda del PIT (art. 5.9.4) y horizonte de 10 años de sus alternativas.' },
         regulator: { label: 'Osinergmin / COES / MINEM', tech: 'Normas, costos y formatos', path: 'specs/README.md', kind: 'external', detail: 'Normas técnicas, costos oficiales y formatos del PIDE, del PIT y del VAD.' },
         system: { label: 'ConverterSmartGrid', tech: 'Local y auditable', path: 'README.md', kind: 'engine', detail: 'Convierte, valida, calibra, estudia y documenta redes de distribución en la máquina del operador.' },
-        powerfactory: { label: 'DIgSILENT PowerFactory', tech: '2021 o posterior, API nativa', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'Importa el DGS, verifica el Caso base, calibra, aplica obras y corre los estudios; cada resultado se relee.' },
+        powerfactory: { label: 'DIgSILENT PowerFactory', tech: 'Opcional (licencia)', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'Opcional, con licencia, versión 2021 o posterior. Importa el DGS, verifica el Caso base, calibra, aplica obras y corre los estudios; cada resultado se relee.' },
         llm: { label: 'LLM local', tech: 'Ollama en esta máquina', path: 'src/convertersmartgrid/aplicacion/asistente/ollama.py', kind: 'external', detail: 'Inferencia del asistente y de su revisión, solo en direcciones de la máquina.' },
-        cloud: { label: 'Nube del operador', tech: 'spec 109 cumplida', path: 'specs/109-fuentes-y-expedientes-en-la-nube-desde-la-web/spec.md', kind: 'external', detail: 'Google Drive y OneDrive con la cuenta del operador: fuentes, avisos de cambio y expedientes compartidos.' },
-        mail: { label: 'Correo del operador', tech: 'spec 110 cumplida', path: 'specs/110-envio-de-informes-por-correo-desde-la-web/spec.md', kind: 'external', detail: 'Gmail y Outlook con la cuenta del operador, con vista previa, confirmación y recibo.' },
-        deliverables: { label: 'Entregables', tech: 'DGS, PF, estudios e informes', path: 'docs/architecture/plano_flujo_arquitectura_converter_smart_grid.pdf', kind: 'store', detail: 'Artefactos para revisión, operación y decisión, cada uno con su huella.' },
+        // 090:RF-31: decisión del usuario del 05-12: la nube es solo almacenamiento en Google Drive; OneDrive y el correo, opcionales.
+        cloud: { label: 'Google Drive', tech: 'Almacenamiento; OneDrive opcional', spec: '109', path: 'src/convertersmartgrid/adaptadores/nube/google_drive.py', kind: 'external', detail: 'Almacenamiento con la cuenta del operador: fuentes con copia fija, expedientes y los paquetes de Colab. OneDrive (onedrive.py) queda opcional.' },
+        mail: { label: 'Correo', tech: 'Opcional: Gmail u Outlook', spec: '110', path: 'src/convertersmartgrid/adaptadores/correo/proveedores.py', kind: 'external', detail: 'Opcional: envía el informe con vista previa, confirmación y recibo, con la cuenta del operador.' },
+        deliverables: { label: 'Entregables', tech: 'DGS, PF, estudios e informes', path: 'output/web', kind: 'store', detail: 'Artefactos para revisión, operación y decisión, cada uno con su huella. El plano de esta arquitectura: docs/architecture/plano_flujo_arquitectura_converter_smart_grid.pdf.' },
         // Contenedores
         frontend: { label: 'Interfaz web', tech: 'React + TypeScript', path: 'frontend/src', kind: 'web', detail: 'Selección, seguimiento, confirmación y descarga; compilada en frontend/dist.' },
         security: { label: 'Puerta de seguridad', tech: 'Middleware ASGI', path: 'src/convertersmartgrid/presentacion/web/seguridad.py', kind: 'engine', detail: 'Host, Origin, token de sesión, política de contenido, edición y salidas a la red.' },
-        api: { label: 'API web', tech: 'FastAPI, 190 + 13 rutas', path: 'src/convertersmartgrid/presentacion/web/app.py', kind: 'engine', detail: 'REST y WebSocket; valida pedidos y coordina trabajos. La web no calcula: llama al motor o lanza un guion.' },
+        api: { label: 'API web', tech: 'FastAPI, 276 + 13 rutas', path: 'src/convertersmartgrid/presentacion/web/app.py', kind: 'engine', detail: 'REST y WebSocket; valida pedidos y coordina trabajos. La web no calcula: llama al motor o lanza un guion.' },
         jobs: { label: 'Colas de trabajo', tech: 'Un hilo por carril', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Carriles conversion, digsilent, demanda, calibracion, recalibracion, cargas, obras, planeamiento, gemelo, agentes, asistente, aprendizaje, correo, red, control y datos; un hilo por carril; el de PowerFactory va en serie y el de control solo cancela.' },
         custody: { label: 'Custodia de fuentes', tech: 'Copias fijas + SHA-256', path: 'src/convertersmartgrid/presentacion/web/source_runs.py', kind: 'store', detail: 'Fija una ejecución fuente inmutable con su alcance y sus huellas, sin mezclar fuentes.' },
         workspace: { label: 'Espacios de trabajo', tech: 'Ficheros por espacio', path: 'output/web', kind: 'store', detail: 'Entradas, opciones, ejecuciones, DGS, planes, informes y descargas de cada espacio.' },
@@ -558,10 +636,10 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         optimizer: { label: 'Obras y optimización', tech: 'Escalera, Optuna, NSGA-II', path: 'src/convertersmartgrid/aplicacion/escalera_optima.py', kind: 'ai', detail: 'Bancos, sección y terna hasta dejar la red en norma; DIgSILENT confirma cada obra.' },
         studies: { label: 'Estudios eléctricos', tech: 'Flujo, N-1, transferencia', path: 'src/convertersmartgrid/aplicacion/estudios_pf.py', kind: 'engine', detail: 'Estudios de la red en los casos del proyecto, con los módulos nativos de DIgSILENT.' },
         reports: { label: 'Informes', tech: 'Word, PDF y libro Excel', path: 'src/convertersmartgrid/adaptadores/informes.py', kind: 'engine', detail: 'Estudio y factibilidad con lo que guardó la corrida; cada informe con su libro.' },
-        planning: { label: 'PIDE y planeamiento', tech: 'Mercado, costos y formatos', path: 'src/convertersmartgrid/aplicacion/pide.py', kind: 'engine', detail: 'Largo plazo y PIDE de distribución: diagnóstico, obras, costos y formatos por módulo.' },
-        pit: { label: 'Plan de inversiones (PIT)', tech: 'spec 107 cumplida', path: 'specs/107-plan-de-inversiones-en-transmision/spec.md', kind: 'engine', detail: 'Producto aparte para la transmisión secundaria y complementaria; comparte red, motores, costos e informes, no el método.' },
-        vad: { label: 'Estudio de costos del VAD', tech: 'spec 108 cumplida', path: 'specs/108-estudio-de-costos-del-vad/spec.md', kind: 'engine', detail: 'Empresa modelo eficiente en cuatro etapas, sistema por sistema; dimensiona con pandapower y calcula la red real y la óptima por separado.' },
-        vnrGuia: { label: 'VNR de la Guía 232-2017', tech: 'spec 108 cumplida', path: 'src/convertersmartgrid/aplicacion/vad/vnr_guia.py', kind: 'engine', detail: 'Valor nuevo de reemplazo del modelo común del espacio: mapa de densidad, cambio de tecnología del Anexo 6, adaptación de la red y costos del SICODI. No es el adaptador de entrada VNR-GIS.' },
+        planning: { label: 'PIDE y planeamiento', tech: 'Años 04 a 07; 04, 08, 12, 16 y 20', spec: '072', status: PLAN, path: 'src/convertersmartgrid/aplicacion/pide.py', kind: 'engine', detail: 'PIDE y largo plazo con la metodología de la RM 428-2017 (prepublicada): proyección primero, casos por año sobre lo calibrado y diagnóstico con las obras heredadas (services.py::pide_ejecutar, tools/pide_pf.py).' },
+        pit: { label: 'Plan de inversiones (PIT)', tech: 'Años 1 a 5, 8 y 10 de la norma', spec: '107', status: PLAN, path: 'src/convertersmartgrid/presentacion/web/rutas_pit.py', kind: 'engine', detail: 'Producto aparte para la transmisión secundaria y complementaria; comparte red, motores, costos e informes, no el método.' },
+        vad: { label: 'Estudio de costos del VAD', tech: 'Empresa modelo; PIDE aprobado', spec: '108', status: PLAN, path: 'src/convertersmartgrid/aplicacion/vad/estudio.py', kind: 'engine', detail: 'Empresa modelo eficiente en cuatro etapas, sistema por sistema; dimensiona con pandapower y calcula la red real y la óptima por separado.' },
+        vnrGuia: { label: 'VNR de la Guía 232-2017', tech: 'Anualidad de contraste del VNR', spec: '108', status: PLAN, path: 'src/convertersmartgrid/aplicacion/vad/vnr_guia.py', kind: 'engine', detail: 'Valor nuevo de reemplazo del modelo común del espacio: mapa de densidad, cambio de tecnología del Anexo 6, adaptación de la red y costos del SICODI. No es el adaptador de entrada VNR-GIS.' },
         twin: { label: 'Gemelo digital', tech: 'PINN-GNN, GRU, flujo propio', path: 'src/convertersmartgrid/adaptadores/digital_twin/oraculo.py', kind: 'ai', detail: 'Aprende solo de episodios clasificados y filtra candidatos; DIgSILENT decide. Exige GPU.' },
         forecast: { label: 'Pronóstico de demanda', tech: 'Competencia de modelos', path: 'src/convertersmartgrid/adaptadores/pronostico_demanda.py', kind: 'ai', detail: 'Un módulo con datos que crecen cada mes: compiten modelos ingenuos, GRU, N-HiTS, TFT y PatchTST. Ninguno se pone en uso solo.' },
         episodes: { label: 'Búfer de episodios', tech: 'JSON + SQLite', path: 'src/convertersmartgrid/adaptadores/digital_twin/buffer.py', kind: 'store', detail: 'Episodios inmutables por huella; lo dudoso va a cuarentena sin repetir la acción.' },
@@ -570,11 +648,11 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         mcp: { label: 'MCP local', tech: 'stdio, solo lectura', path: 'tools/mcp_conversor.py', kind: 'ai', detail: 'Las lecturas del asistente para un cliente de esta máquina, entre ellas consultar_norma con su cita.' },
         journal: { label: 'Diario de operaciones', tech: 'SQLite + JSON + SHA-256', path: 'src/convertersmartgrid/aplicacion/asistente/observacion.py', kind: 'store', detail: 'Estados por espacio, contexto inicial y evidencias custodiadas; no promueve modelos.' },
         tooling: { label: 'Herramientas de órdenes', tech: 'Operación, calidad y modelos', path: 'tools/arquitectura.py', kind: 'engine', detail: 'Operación, aceptación, entrenamientos y calidad desde la línea de órdenes.' },
-        gisEditor: { label: 'Editor sobre el plano', tech: 'spec 111 cumplida', path: 'specs/111-editor-electrico-sobre-el-plano-gis/spec.md', kind: 'web', detail: 'Ver la red, elegir un equipo, proponer maniobras u obras y ver resultados en el mismo trazo, sin tocar el Caso base.' },
-        cloudConn: { label: 'Conector de nube', tech: 'spec 109 cumplida', path: 'specs/109-fuentes-y-expedientes-en-la-nube-desde-la-web/spec.md', kind: 'engine', detail: 'Elige fuentes en la nube, avisa de cambios y sube expedientes; cada estudio usa una copia fija con huella.' },
-        mailer: { label: 'Envío de informes', tech: 'spec 110 cumplida', path: 'specs/110-envio-de-informes-por-correo-desde-la-web/spec.md', kind: 'engine', detail: 'Envía el informe cerrado o un enlace privado a su expediente; queda un recibo.' },
+        gisEditor: { label: 'Editor sobre el plano', tech: 'Maniobras y obras sobre el plano', spec: '111', path: 'src/convertersmartgrid/presentacion/web/plano_api.py', kind: 'web', detail: 'Ver la red, elegir un equipo, proponer maniobras u obras y ver resultados en el mismo trazo, sin tocar el Caso base.' },
+        cloudConn: { label: 'Conector de nube', tech: 'Almacenamiento en Google Drive', spec: '109', path: 'src/convertersmartgrid/adaptadores/nube', kind: 'engine', detail: 'Almacenamiento en Google Drive (decisión del 05-12): fuentes con copia fija y huella, expedientes y paquetes de Colab. OneDrive queda opcional.' },
+        mailer: { label: 'Envío de informes', tech: 'Opcional, con recibo', spec: '110', path: 'src/convertersmartgrid/presentacion/web/correo_api.py', kind: 'engine', detail: 'Opcional. Envía el informe cerrado o un enlace privado a su expediente; queda un recibo.' },
         normativa: { label: 'Biblioteca normativa', tech: 'Vigencia y cita de cada regla', path: 'src/convertersmartgrid/aplicacion/biblioteca_normativa.py', kind: 'engine', detail: 'Normas nacionales e internacionales con su vigencia, sus modificaciones y la cita de cada regla; vale para toda empresa, estudio y módulo, y para el asistente.' },
-        bench: { label: 'Benchmarks anonimizados', tech: 'Desidentificados, solo en local', path: 'specs/112-datasets-de-referencia-anonimizados-y-benchmarks/spec.md', kind: 'ai', detail: 'Datos de referencia desidentificados, solo en local, y protocolos por cohortes de empresa y de tiempo.' },
+        bench: { label: 'Benchmarks anonimizados', tech: 'Desidentificados, solo en local', spec: '112', status: PLAN, path: 'src/convertersmartgrid/adaptadores/benchmarks', kind: 'ai', detail: 'Datos de referencia desidentificados, solo en local, y protocolos por cohortes de empresa y de tiempo.' },
         // Carriles de presentacion/web/jobs.py (090:RF-22): uno por carril de LANES.
         lane_conversion: { label: 'Carril conversion', tech: 'En el proceso', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Leer la fuente, reconstruir, convertir y el catálogo (002:RF-40).' },
         lane_digsilent: { label: 'Carril digsilent', tech: 'Toma el recurso', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Importar, leer, verificar, escanear y actualizar la red del proyecto.' },
@@ -600,14 +678,14 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         motor_dss: { label: 'OpenDSS', tech: 'dss · dss-python', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red equilibrada; puede crecer al desequilibrado con las fases (082).' },
         motor_pandapower: { label: 'pandapower', tech: 'Newton-Raphson', path: 'src/convertersmartgrid/adaptadores/pit/red_pandapower.py', kind: 'engine', detail: 'Preflight y dimensionamiento del VAD sobre el FeederModel, y la red del área del PIT con tomas, SVC y compensación.' },
         // Componentes (subsistemas de docs/architecture/subsistemas.json; uno por componente de workspace.dsl)
-        cInterfaz: { label: 'Interfaz común', tech: '91 ficheros', path: 'frontend/src', kind: 'web', detail: 'Compilación, cliente tipado de la API y piezas comunes de las pestañas.' },
+        cInterfaz: { label: 'Interfaz común', tech: '100 ficheros', path: 'frontend/src', kind: 'web', detail: 'Compilación, cliente tipado de la API y piezas comunes de las pestañas.' },
         cInterfazConversion: { label: 'Conversión y perfil', tech: '7 ficheros', path: 'frontend/src/features/conversion', kind: 'web', detail: 'Entradas, alimentadores, opciones, reconstrucción y perfil de la empresa.' },
         cInterfazEstudios: { label: 'Cargas, estudios, obras e informes', tech: '33 ficheros', path: 'frontend/src/features/powerfactory', kind: 'web', detail: '«Cargas en DIgSILENT», demanda, estudios, obras e informes.' },
         cInterfazRegulatorio: { label: 'Módulos regulatorios', tech: '4 ficheros', path: 'frontend/src/features/pit', kind: 'web', detail: 'Pestañas del PIT, del VAD, del VNR y de la biblioteca normativa.' },
         cInterfazNube: { label: 'Nube y correo', tech: '5 ficheros', path: 'frontend/src/features/nube', kind: 'web', detail: 'Elegir fuentes de la nube, publicar expedientes y ver versiones nuevas.' },
         cInterfazAsistente: { label: 'Asistente en la web', tech: '10 ficheros', path: 'frontend/src/features/asistente', kind: 'web', detail: 'Órdenes, equipo, monitor, tarjeta del operador y aprendizaje.' },
-        cInterfazPruebas: { label: 'Pruebas de la interfaz', tech: '55 ficheros', path: 'frontend/test', kind: 'web', detail: 'Pruebas sin navegador de las pestañas y de la lógica.' },
-        cWeb: { label: 'Web', tech: '44 ficheros', path: 'src/convertersmartgrid/presentacion/web', kind: 'web', detail: 'Rutas, servicios, colas, seguridad, custodia, doctor, soporte y las API del PIT, VAD, VNR, normativa, nube y correo.' },
+        cInterfazPruebas: { label: 'Pruebas de la interfaz', tech: '63 ficheros', path: 'frontend/test', kind: 'web', detail: 'Pruebas sin navegador de las pestañas y de la lógica.' },
+        cWeb: { label: 'Web', tech: '46 ficheros', path: 'src/convertersmartgrid/presentacion/web', kind: 'web', detail: 'Rutas, servicios, colas, seguridad, custodia, doctor, soporte y las API del PIT, VAD, VNR, normativa, nube y correo.' },
         cNube: { label: 'Nube', tech: '11 ficheros', path: 'src/convertersmartgrid/adaptadores/nube', kind: 'web', detail: 'Proveedores Google Drive y OneDrive, OAuth, cuentas, cofre y salida a la nube.' },
         cVnr: { label: 'VNR-GIS', tech: '52 ficheros', path: 'src/convertersmartgrid/adaptadores/entrada/vnr', kind: 'engine', detail: 'Conectores, descubrimiento, GIS, validación y puente al modelo común.' },
         cTransversales: { label: 'Transversales', tech: '20 ficheros', path: 'src/convertersmartgrid/dominio/runtime_paths.py', kind: 'engine', detail: 'Rutas de ejecución, nombres, perfil de empresa, privacidad, edición y salidas a la red.' },
@@ -616,40 +694,40 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         cReconstruccion: { label: 'Reconstrucción y catálogo', tech: '8 ficheros', path: 'src/convertersmartgrid/aplicacion/reconstruction_pipeline.py', kind: 'engine', detail: 'Completa lo que falta con el catálogo y anota cada supuesto.' },
         cModelo: { label: 'Modelo y reglas', tech: '9 ficheros', path: 'src/convertersmartgrid/dominio/model.py', kind: 'engine', detail: 'FeederModel, reglas comunes, puentes, fases y capacidades.' },
         cConversion: { label: 'Conversión, red unida y oráculo', tech: '8 ficheros', path: 'src/convertersmartgrid/aplicacion/batch.py', kind: 'engine', detail: 'Lote, red unida, enlaces, estructura y oráculo de convergencia.' },
-        cSalida: { label: 'Salida y módulos enchufables', tech: '21 ficheros', path: 'src/convertersmartgrid/adaptadores/dgs.py', kind: 'engine', detail: 'Esquemas versionados, escritor DGS, validación y módulos enchufables.' },
+        cSalida: { label: 'Salida y módulos enchufables', tech: '22 ficheros', path: 'src/convertersmartgrid/adaptadores/dgs.py', kind: 'engine', detail: 'Esquemas versionados, escritor DGS, validación y módulos enchufables.' },
         cEnlace: { label: 'Enlace con DIgSILENT', tech: '9 ficheros', path: 'src/convertersmartgrid/adaptadores/pf_arnes.py', kind: 'native', detail: 'Arnés de turno exclusivo, entorno, metadatos y vínculo fuente-proyecto.' },
-        cGuiones: { label: 'Guiones de DIgSILENT', tech: '43 ficheros', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'Importan, verifican, calibran, insertan cargas, aplican obras y corren estudios.' },
+        cGuiones: { label: 'Guiones de DIgSILENT', tech: '45 ficheros', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'Importan, verifican, calibran, insertan cargas, aplican obras y corren estudios.' },
         cDemanda: { label: 'Demanda y calibración', tech: '21 ficheros', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'engine', detail: 'Libros por año y libros nuevos, cabecera, cargas y reparto.' },
-        cObras: { label: 'Obras y optimización', tech: '23 ficheros', path: 'src/convertersmartgrid/aplicacion/obras_pf.py', kind: 'ai', detail: 'Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización.' },
+        cObras: { label: 'Obras y optimización', tech: '26 ficheros', path: 'src/convertersmartgrid/aplicacion/obras_pf.py', kind: 'ai', detail: 'Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización.' },
         cEstudios: { label: 'Estudios', tech: '12 ficheros', path: 'src/convertersmartgrid/aplicacion/estudios_pf.py', kind: 'engine', detail: 'Estudios de red, protecciones y transferencia.' },
-        cInformes: { label: 'Informes', tech: '16 ficheros', path: 'src/convertersmartgrid/adaptadores/informes.py', kind: 'engine', detail: 'Word, libros, mapas del informe y mapa de cargas.' },
+        cInformes: { label: 'Informes', tech: '18 ficheros', path: 'src/convertersmartgrid/adaptadores/informes.py', kind: 'engine', detail: 'Word, libros, mapas del informe y mapa de cargas.' },
         cNormativa: { label: 'Biblioteca normativa y fuentes de la empresa', tech: '5 ficheros', path: 'src/convertersmartgrid/aplicacion/biblioteca_normativa.py', kind: 'engine', detail: 'Registro normativo con esquema, huellas de términos, fuentes de la empresa y vínculos del .pfd.' },
-        cPide: { label: 'PIDE y planeamiento', tech: '15 ficheros', path: 'src/convertersmartgrid/dominio/estudio_planeamiento.py', kind: 'engine', detail: 'PIDE, economía, proyecciones de mercado y estudio de planeamiento.' },
-        cPit: { label: 'PIT', tech: '29 ficheros', path: 'src/convertersmartgrid/dominio/pit', kind: 'engine', detail: 'Ámbito y red del área de demanda, demanda regulatoria, diagnóstico con la norma, alternativas, formatos, expediente e informe.' },
-        cVad: { label: 'VAD', tech: '22 ficheros', path: 'src/convertersmartgrid/aplicacion/vad', kind: 'engine', detail: 'Caracterización, dimensionamiento con pandapower, costos, COyM, modelos urbano y rural, formatos y entregables.' },
+        cPide: { label: 'PIDE y planeamiento', tech: '19 ficheros', path: 'src/convertersmartgrid/dominio/estudio_planeamiento.py', kind: 'engine', detail: 'PIDE, economía, proyecciones de mercado y estudio de planeamiento.' },
+        cPit: { label: 'PIT', tech: '34 ficheros', path: 'src/convertersmartgrid/dominio/pit', kind: 'engine', detail: 'Ámbito y red del área de demanda, demanda regulatoria, diagnóstico con la norma, alternativas, formatos, expediente e informe.' },
+        cVad: { label: 'VAD', tech: '23 ficheros', path: 'src/convertersmartgrid/aplicacion/vad', kind: 'engine', detail: 'Caracterización, dimensionamiento con pandapower, costos, COyM, modelos urbano y rural, formatos y entregables.' },
         cVnrGuia: { label: 'VNR de la Guía', tech: '3 ficheros', path: 'src/convertersmartgrid/aplicacion/vad/vnr_guia.py', kind: 'engine', detail: 'Zonificación, equivalencias del Anexo 6, adaptación de la red MT, BT y SED, estudio y formatos del VNR.' },
-        cMotoresAbiertos: { label: 'Motores abiertos', tech: '6 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red factorizada, los cinco motores de distribución, la red del PIT en pandapower y la matriz de qué motor calcula cada estudio.' },
+        cMotoresAbiertos: { label: 'Motores abiertos', tech: '10 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red factorizada, los cinco motores de distribución, la red del PIT en pandapower y la matriz de qué motor calcula cada estudio.' },
         cGemelo: { label: 'Gemelo digital', tech: '28 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin', kind: 'ai', detail: 'Episodios, búfer, captura, oráculos, temporal, pronóstico y evolutivos.' },
         cBench: { label: 'Benchmarks anonimizados', tech: '18 ficheros', path: 'src/convertersmartgrid/adaptadores/benchmarks', kind: 'ai', detail: 'Seudónimos, geometría pública, cohortes, series, control de reidentificación y reproducción.' },
-        cAsisNucleo: { label: 'Núcleo y operación', tech: '18 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/tareas.py', kind: 'ai', detail: 'Tareas, intérprete, plan, planes guardados, ejecutor y orquestador.' },
+        cAsisNucleo: { label: 'Núcleo y operación', tech: '19 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/tareas.py', kind: 'ai', detail: 'Tareas, intérprete, plan, planes guardados, ejecutor y orquestador.' },
         cAsisModelos: { label: 'Modelos de órdenes y documentos', tech: '9 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/codificador_ordenes.py', kind: 'ai', detail: 'Transformer, codificador y clasificador de informes.' },
         cAsisDatos: { label: 'Datos y entrenamiento', tech: '25 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/ordenes_maestro.py', kind: 'ai', detail: 'Órdenes sintéticas, fijas y del maestro; currículos y destilación.' },
         cAsisRag: { label: 'Conocimiento y RAG', tech: '12 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/indice.py', kind: 'ai', detail: 'Índice con el corpus normativo, vectores, reordenación y evaluación de la recuperación.' },
-        cGobierno: { label: 'Gobierno de modelos', tech: '30 ficheros', path: 'src/convertersmartgrid/aplicacion/model_registry.py', kind: 'ai', detail: 'Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación.' },
-        cHerrOper: { label: 'Operación, datos y aceptación', tech: '37 ficheros', path: 'tools/sistema_web.py', kind: 'engine', detail: 'Flujo completo por la web, informes de casos guardados y aceptación nativa.' },
+        cGobierno: { label: 'Gobierno de modelos', tech: '33 ficheros', path: 'src/convertersmartgrid/aplicacion/model_registry.py', kind: 'ai', detail: 'Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación.' },
+        cHerrOper: { label: 'Operación, datos y aceptación', tech: '40 ficheros', path: 'tools/sistema_web.py', kind: 'engine', detail: 'Flujo completo por la web, informes de casos guardados y aceptación nativa.' },
         cHerrModelos: { label: 'Modelos, asistente y MADRL', tech: '40 ficheros', path: 'tools/digital_twin_entrenar.py', kind: 'ai', detail: 'Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL.' },
-        cHerrCalidad: { label: 'Calidad y entrega', tech: '20 ficheros', path: 'tools/arquitectura.py', kind: 'engine', detail: 'Capas, arquitectura generada, contrato de la API, estado de specs, suite por tandas y candidato.' },
+        cHerrCalidad: { label: 'Calidad y entrega', tech: '22 ficheros', path: 'tools/arquitectura.py', kind: 'engine', detail: 'Capas, arquitectura generada, contrato de la API, estado de specs, suite por tandas y candidato.' },
         // Inteligencia (090:RF-27): una familia por cada una de ORDEN_MODELOS y un agente por política MADRL; su estado
         // real (RF-28) lo pone tools/generar_c4.py --escribir desde docs/architecture/estado_inteligencia.json.
-        fam_transformer: { label: 'Intérprete Transformer', tech: 'PyTorch: codificador + cabezas', path: 'src/convertersmartgrid/aplicacion/asistente/transformer.py', kind: 'ai', estado: 'candidato rechazado por sus puertas', evidencia: '2026-12-04 · en uso: prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26) · _asistente/aprendizaje/ciclos/c79b46e1…/etapas/transformer.json: RECHAZADO (prueba: acierto_tarea 0.714 bajo 0.95 con 7 ejemplos; prueba: f1_datos 0.000 bajo 0.85 con 7 ejemplos; reales: acierto_tarea 0.714 bajo 0.98 con 7 ejemplos; reales: f1_datos 0.000 bajo 0.95 con 7 ejemplos; retroceso o comparación inválida frente al modelo en uso: acierto_tarea; retroceso o comparación inválida frente al modelo en uso: f1_datos; cobertura incompleta de familias esperadas; referencia i…', detail: 'Familia transformer (069, 070): lleva cada orden a una tarea y sus datos.' },
-        fam_clasificador: { label: 'Clasificador de informes', tech: 'PyTorch', path: 'src/convertersmartgrid/aplicacion/asistente/clasificador.py', kind: 'ai', estado: 'en uso (promovido en el registro)', evidencia: '2026-11-24 · en uso: reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json) · el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9', detail: 'Familia clasificador: tipo y subtipo de cada informe.' },
-        fam_gru: { label: 'GRU de cabecera', tech: 'PyTorch (CUDA), en local', path: 'src/convertersmartgrid/adaptadores/digital_twin/temporal_entrenamiento.py', kind: 'ai', estado: 'aprobado sin puesta en uso', evidencia: '2026-11-08 · en uso: ninguno · _asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T7, 089 T18, 089 T19', detail: 'Familia gru (046): compiten GRU, N-HiTS, TFT y PatchTST sobre un libro de cabecera congelado; el ganador va al registro. Excluida de Colab a propósito.' },
-        fam_pinn: { label: 'PINN-GNN', tech: 'PyTorch (CUDA) + GNN', path: 'src/convertersmartgrid/adaptadores/digital_twin/oraculo.py', kind: 'ai', estado: 'bloqueado por datos', evidencia: '2026-12-04 · en uso: 20261130-132743-0bf4 (_digital_twin/modelos/promovido.json) · _asistente/aprendizaje/ciclos/c79b46e1…/etapas/pinn.json: BLOQUEADO_POR_DATOS (3 episodios de prueba de otra red, menos de 10; sin partición independiente de validacion (060:RF-1); sin partición independiente de calibracion (060:RF-1)); tareas abiertas: 083 T26', detail: 'Familia pinn (045): aprende el flujo de los episodios y corrige al motor abierto, que queda de respaldo.' },
+        fam_transformer: { label: 'Intérprete Transformer', tech: 'PyTorch: codificador + cabezas', path: 'src/convertersmartgrid/aplicacion/asistente/transformer.py', kind: 'ai', estado: 'candidato rechazado por sus puertas', evidencia: '2026-12-05 · en uso: prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26) · _asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.956 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.928 bajo 0.98; maestro, ejecución sola: plan_igual 0.93 bajo 0.95; acierta menos que el modelo en uso en el total: 0.777 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28, 070 T31', detail: 'Familia transformer (069, 070): lleva cada orden a una tarea y sus datos.' },
+        fam_clasificador: { label: 'Clasificador de informes', tech: 'PyTorch', path: 'src/convertersmartgrid/aplicacion/asistente/clasificador.py', kind: 'ai', estado: 'en uso (promovido en el registro)', evidencia: '2026-11-24 · en uso: reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json) · el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9, 043 T13', detail: 'Familia clasificador: tipo y subtipo de cada informe.' },
+        fam_gru: { label: 'GRU de cabecera', tech: 'PyTorch (CUDA), en local', path: 'src/convertersmartgrid/adaptadores/digital_twin/temporal_entrenamiento.py', kind: 'ai', estado: 'aprobado sin puesta en uso', evidencia: '2026-11-08 · en uso: ninguno · _asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T18', detail: 'Familia gru (046): compiten GRU, N-HiTS, TFT y PatchTST sobre un libro de cabecera congelado; el ganador va al registro. Excluida de Colab a propósito.' },
+        fam_pinn: { label: 'PINN-GNN', tech: 'PyTorch (CUDA) + GNN', path: 'src/convertersmartgrid/adaptadores/digital_twin/oraculo.py', kind: 'ai', estado: 'en uso (promovido en el registro)', evidencia: '2026-11-30 · en uso: 20261130-132743-0bf4 (_digital_twin/modelos/promovido.json) · _asistente/model_registry/pinn/latest.json: PROMOVIDO', detail: 'Familia pinn (045): aprende el flujo de los episodios y corrige al motor abierto, que queda de respaldo.' },
         fam_evolutivos: { label: 'Evolutivos', tech: 'GA, NSGA-II, evolución diferencial', path: 'src/convertersmartgrid/adaptadores/digital_twin/evolutivo.py', kind: 'ai', estado: 'candidato rechazado por sus puertas', evidencia: '2026-11-08 · en uso: ninguno · _asistente/model_registry/evolutivos/latest.json: RECHAZADO (evaluación de configuraciones sobre captura; faltan contraste nativo independiente y retención)', detail: 'Familia evolutivos (048): optimizadores con el oráculo como evaluador; DIgSILENT confirma los mejores.' },
         fam_embeddings: { label: 'Vectores (embeddings)', tech: 'Recuperador contrastivo', path: 'src/convertersmartgrid/aplicacion/asistente/embeddings.py', kind: 'ai', estado: 'código y pruebas sin corrida real', evidencia: '— · en uso: ninguno · sin decisión en el registro ni en el último ciclo', detail: 'Familia embeddings: búsqueda con citas; hoy se usa nomic-embed-text de Ollama sin afinar (097).' },
         fam_qlora: { label: 'QLoRA del LLM local', tech: 'PEFT QLoRA + Ollama', path: 'src/convertersmartgrid/aplicacion/asistente/llm_destilacion.py', kind: 'ai', estado: 'pendiente de Colab', evidencia: '2026-11-01 · en uso: ninguno · _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30', detail: 'Familia qlora (047): destila las respuestas del maestro en un LLM pequeño; necesita GPU con memoria.' },
-        agt_masac: { label: 'MASAC', tech: 'Transferencias de 2 o 3 alimentadores', path: 'src/convertersmartgrid/adaptadores/masac_transferencias.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28', detail: 'Agente masac (114): SAC discreto multiagente con CTDE; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
-        agt_mappo_gat: { label: 'MAPPO-GAT', tech: 'Obras de la escalera, GATv2 + PPO', path: 'src/convertersmartgrid/adaptadores/mappo_sombra.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28', detail: 'Agente mappo_gat (074, 114:RF-55): propone obra a obra en sombra; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
+        agt_masac: { label: 'MASAC', tech: 'Transferencias de 2 o 3 alimentadores', path: 'src/convertersmartgrid/adaptadores/masac_transferencias.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44', detail: 'Agente masac (114): SAC discreto multiagente con CTDE; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
+        agt_mappo_gat: { label: 'MAPPO-GAT', tech: 'Obras de la escalera, GATv2 + PPO', path: 'src/convertersmartgrid/adaptadores/mappo_sombra.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44', detail: 'Agente mappo_gat (074, 114:RF-55): propone obra a obra en sombra; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
         director: { label: 'Director de los agentes', tech: 'Versiones, demanda y evaluador', path: 'src/convertersmartgrid/adaptadores/coordinacion_agentes.py', kind: 'ai', detail: 'Une cada propuesta con el oráculo o el flujo físico, la proyección aceptada, el crecimiento de fijos y la explicación del asistente (114:RF-45 a RF-54).' },
         oraculoCal: { label: 'Oráculo antes de calibrar', tech: 'Motor abierto + PINN', path: 'src/convertersmartgrid/adaptadores/oraculo_calibracion.py', kind: 'ai', detail: 'Factores de arranque de cada alimentador antes de gastar flujos de DIgSILENT (083).' },
         optuna: { label: 'Optuna', tech: 'Hiperparámetros', path: 'src/convertersmartgrid/adaptadores/digital_twin/hiperparametros.py', kind: 'ai', detail: 'Busca los hiperparámetros de cada candidato con su presupuesto.' },
@@ -666,7 +744,28 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         agentEpisodes: { label: 'Episodios de los agentes', tech: 'JSONL por fuente', path: 'src/convertersmartgrid/adaptadores/coordinacion_agentes.py', kind: 'store', detail: 'Un JSONL por fuente y distribuidora con la procedencia de cada episodio (114:RF-45).' },
         demandStore: { label: 'Cabecera y libros de demanda', tech: 'Excel + Parquet', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'store', detail: 'Libros por año de cada espacio y el dataset del pronóstico de 15 min en Parquet.' },
         bases: { label: 'Bases de la conversión', tech: 'VNR-GIS, Access y SQLite', path: 'src/convertersmartgrid/adaptadores/entrada/vnr', kind: 'external', detail: 'Solo alimentan la conversión de redes: ningún modelo ni Colab las lee.' },
+        inteligencia: { label: 'Inteligencia', tech: 'Gemelo, oráculo, asistente y agentes', path: 'src/convertersmartgrid/adaptadores/digital_twin', kind: 'ai', detail: 'Gemelo digital y oráculo, pronóstico y proyección, asistente con su LLM local y agentes MADRL en sombra; el estado real de cada modelo, en la vista Inteligencia.' },
+        regulatorio: { label: 'Módulos regulatorios', tech: 'PIDE, PIT, VAD y VNR (Guía 232)', path: 'src/convertersmartgrid/aplicacion/vad', kind: 'engine', detail: 'PIDE y largo plazo (RM 428-2017), PIT (Norma Tarifas), VAD con su empresa modelo y VNR de la Guía 232-2017; vista «PIT, VAD y VNR».' },
+        // 090:RF-32: los módulos del flujo de hoy que el C4 del 04-12 no dibujaba, leídos del código.
+        escaneo: { label: 'Escaneo del alimentador', tech: 'Antes de buscar la máxima', spec: '028', status: PLAN, path: 'src/convertersmartgrid/aplicacion/escaneo.py', kind: 'native', detail: 'Lee en DIgSILENT lo que el operador cambió y lo pone al día antes de recalibrar (services.py::escanear_alimentadores, tools/escanear_alimentador_pf.py).' },
+        proyeccion: { label: 'Proyección anual', tech: 'Modelo elegido por métricas', spec: '031', status: PLAN, path: 'src/convertersmartgrid/adaptadores/proyeccion_anual.py', kind: 'ai', detail: 'Compiten los modelos y gana el de mejores métricas; el operador la acepta. Sin proyección aceptada se usa la tasa del perfil, que el operador puede fijar a mano (alcance_anual). Hoy la lanza el PIDE antes de abrir los casos por año (services.py::_pronostico_primero), después de calibrar el año 00.' },
+        casosAnio: { label: 'Casos por año', tech: 'Escala lo calibrado por año', spec: '030', status: PLAN, path: 'tools/pide_pf.py', kind: 'native', detail: 'Copia «Sin proyecto», «Cargas nuevas» y «Con proyecto» a «PIDE/Año NN» y escala cada carga con el factor del año (proyección aceptada o (1+tasa)^año) sobre lo calibrado: los años siguientes no se recalibran (pide_pf.py::casos_del_anio). Es común al corto plazo y al PIDE.' },
+        oraculoEscalera: { label: 'Oráculo en la escalera', tech: 'Elige la obra; DIgSILENT confirma', spec: '087', status: PLAN, path: 'src/convertersmartgrid/adaptadores/optimizacion_oraculo.py', kind: 'ai', detail: 'Busca la combinación más barata que cumple y su frente de Pareto con NSGA-II antes de gastar flujos de DIgSILENT (052, 087).' },
+        // 090:RF-32: el flujo de hoy, en el orden en que lo corren tools/sistema_web.py y el orquestador del asistente.
+        paso01: { label: '1. Fuente', tech: 'Carril conversion · sistema_web', path: 'src/convertersmartgrid/adaptadores/sources/__init__.py', kind: 'external', detail: 'Carga una fuente (TXT, MDB o VNR-GIS): trabajo load en el carril conversion; lo coordina tools/sistema_web.py::correr.' },
+        paso02: { label: '2. Conversión', tech: 'Carril conversion · sistema_web', path: 'src/convertersmartgrid/aplicacion/batch.py', kind: 'engine', detail: 'convert_group en el carril conversion: un DGS validado por alimentador o la red unida (sistema_web.py::_convertir_e_importar).' },
+        paso03: { label: '3. Importación y Caso base', tech: 'Carril digsilent · sistema_web', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'powerfactory y pf_verificar_base en el carril digsilent; si el proyecto ya existe, «Red actualizada» por diferencias.' },
+        paso04: { label: '4. Escaneo', tech: 'Carril digsilent · sistema_web', path: 'src/convertersmartgrid/aplicacion/escaneo.py', kind: 'native', detail: 'pf_escaneo en el carril digsilent, tras indexar los libros y antes de buscar la máxima (028).' },
+        paso05: { label: '5. Libros y máximas', tech: 'Carril demanda · sistema_web', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'engine', detail: 'demanda_cabecera_index, demanda_clientes_index y demanda_cabecera en el carril demanda: la máxima propia del año y las fijas en ese instante.' },
+        paso06: { label: '6. Calibración del año 00', tech: 'Carril calibracion · sistema_web', path: 'tools/ajuste_cabecera_pf.py', kind: 'native', detail: 'ajuste_aplicar en el carril calibracion, con lo medido y el oráculo antes de calibrar (083).' },
+        paso07: { label: '7. Cargas nuevas y SED', tech: 'Carril cargas · sistema_web', path: 'src/convertersmartgrid/aplicacion/cargas_pf.py', kind: 'native', detail: 'cargas_aplicar en el carril cargas (sistema_web.py::aplicar_cargas_nuevas), con su año de ingreso.' },
+        paso08: { label: '8. Escalera de obras por año', tech: 'Carril obras · sistema_web', path: 'src/convertersmartgrid/aplicacion/escalera_optima.py', kind: 'ai', detail: 'obras_con_proyecto en el carril obras: año a año con su año de entrada; el factor de cada año es el de la proyección aceptada o, sin ella, el de la tasa del perfil (042:RF-133).' },
+        paso09: { label: '9. Estudios', tech: 'Carril obras · orquestador', path: 'tools/estudios_pf.py', kind: 'native', detail: 'estudios en el carril obras: operación normal y contingencias N-1 en los casos que se eligen; lo pide el orquestador del asistente.' },
+        paso10: { label: '10. PIDE: proyección y casos por año', tech: 'Carril planeamiento · orquestador', path: 'tools/pide_pf.py', kind: 'native', detail: 'pide en el carril planeamiento: primero la proyección anual (031), después los casos por año sobre lo calibrado (030) y el diagnóstico con las obras heredadas, años 04 a 07 y 04, 08, 12, 16 y 20 (RM 428-2017).' },
+        paso11: { label: '11. Informes', tech: 'Carril obras · orquestador', path: 'src/convertersmartgrid/adaptadores/informes.py', kind: 'engine', detail: 'informe_estudio en el carril obras: Word y su libro Excel con lo que guardó la corrida (017, 066).' },
+        paso12: { label: '12. PIT, VAD y VNR', tech: 'Carril planeamiento · orquestador', path: 'src/convertersmartgrid/aplicacion/asistente/orquestador.py', kind: 'engine', detail: 'pit_expediente (años 1 a 5, 8 y 10), vad_empresa_modelo (con el PIDE aprobado) y vnr_estudio (anualidad de contraste) en el carril planeamiento, cada uno opcional (ETAPAS_MODULOS).' },
         // Despliegue
+        driveSync: { label: 'Carpeta sincronizada de Drive', tech: 'Paquetes de Colab y expedientes', path: 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py', kind: 'external', detail: 'Fuera de la estación: el paquete anonimizado sube a Drive, Colab lo lee y lo que vuelve se trae a colab/traidos.' },
         browser: { label: 'Navegador', tech: '127.0.0.1:8765', path: 'http://127.0.0.1:8765/', kind: 'web', detail: 'Acceso local a la interfaz y a la API.' },
         python: { label: 'Proceso web', tech: 'Python 3.12: API, motor, IA', path: 'pyproject.toml', kind: 'engine', detail: 'API, colas, motor y asistente en un proceso local.' },
         ollama: { label: 'Ollama', tech: 'Opcional y local', path: 'src/convertersmartgrid/aplicacion/asistente/ollama.py', kind: 'ai', detail: 'Inferencia local; no es requisito del motor determinista.' },
@@ -678,30 +777,45 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
       const e = (from, to, label) => ({ from, to, label });
 
       // Rejillas de las vistas grandes: columnas y filas fijas para que las flechas pasen por los huecos.
-      const CW = 170, CH = 92;
+      const CW = 170, CH = 112;
       const cx = col => (col < 0 ? 20 : col > 6 ? 1790 : 240 + col * 220);
-      const ry = row => [20, 180, 330, 480, 630, 780][row];
+      const ry = row => [20, 190, 360, 530, 700, 870][row];
       const g = (id, col, row) => n(id, cx(col), ry(row), CW, CH);
-      const KW = 200, KH = 92;
-      const kx = col => 40 + col * 240;
+      const KW = 200, KH = 100;
+      const kx = col => 40 + col * 270;
       const band = i => 20 + i * 172;
       const k = (id, col, i) => n(id, kx(col), band(i) + 52, KW, KH);
-      const zone = (i, label) => ({ x: 20, y: band(i), w: 1920, h: 160, label, anchor: 'end' });
+      const zone = (i, label) => ({ x: 20, y: band(i), w: 2140, h: 160, label, anchor: 'end' });
 
       const views = {
         context: {
           pseudo: [],
-          title: 'Contexto del sistema',
-          nodes: [n('operator', 40, 50, 210), n('sources', 40, 190, 210), n('vnrSource', 40, 330, 210), n('regulator', 40, 470, 210), n('system', 465, 245, 270, 120), n('deliverables', 490, 470, 220), n('powerfactory', 950, 50, 210), n('llm', 950, 190, 210), n('cloud', 950, 330, 210), n('mail', 950, 470, 210)],
-          edges: [e('operator','system','Opera y confirma'), e('sources','system','Redes y mediciones'), e('vnrSource','system','Base y capas'), e('regulator','system','Normas y costos'), e('system','powerfactory','Importa y estudia'), e('system','llm','Inferencia local'), e('system','cloud','Expedientes'), e('system','mail','Informe con recibo'), e('system','deliverables','Publica evidencia')]
+          title: 'Contexto del sistema: tres fuentes independientes, DIgSILENT opcional y los módulos de dentro',
+          width: 1960,
+          height: 800,
+          boundary: { x: 500, y: 20, w: 900, h: 760, label: 'ConverterSmartGrid (equipo del operador)' },
+          nodes: [
+            n('operator',30,40,240), n('txtSource',30,170,240), n('mdbSource',30,300,240), n('vnrSource',30,430,240), n('demandBooks',30,560,240), n('regulator',30,690,240),
+            n('system',560,80,300,100), n('engine',560,330,300,100), n('flowEngines',560,580,300,100),
+            n('inteligencia',1040,80,300,100), n('regulatorio',1040,330,300,100), n('deliverables',1040,580,300,100),
+            n('powerfactory',1620,40,300), n('llm',1620,190,300), n('colabExt',1620,340,300), n('cloud',1620,490,300), n('mail',1620,640,300)
+          ],
+          edges: [
+            e('operator','system','Opera y confirma'), e('txtSource','engine','Red TXT'), e('mdbSource','engine','Base Access'), e('vnrSource','engine','Paquete VNR-GIS'),
+            e('demandBooks','system','Cabecera y medidores'), e('regulator','regulatorio','Normas y costos'),
+            e('system','engine','Convierte'), e('engine','flowEngines','Red común sin licencia'), e('system','inteligencia','Episodios y órdenes'),
+            e('system','regulatorio','Estudios por año'), e('regulatorio','deliverables','Formatos y expedientes'),
+            e('system','powerfactory','Opcional: importa y estudia'), e('inteligencia','llm','Inferencia local'), e('inteligencia','colabExt','Paquete anonimizado'),
+            e('deliverables','cloud','Almacena'), e('deliverables','mail','Opcional: informe')
+          ]
         },
         containers: {
           pseudo: [],
           title: 'Contenedores del sistema',
           grid: true,
           width: 1980,
-          height: 910,
-          boundary: { x: 225, y: 135, w: 1520, h: 755, label: 'ConverterSmartGrid (equipo del operador)' },
+          height: 1000,
+          boundary: { x: 225, y: 140, w: 1520, h: 845, label: 'ConverterSmartGrid (equipo del operador)' },
           nodes: [
             g('operator',-1,1), g('llm',-1,2), g('sources',2,0), g('cloud',5,0), g('mail',6,0), g('powerfactory',7,3), g('regulator',7,5),
             g('frontend',0,1), g('security',1,1), g('api',2,1), g('jobs',3,1), g('workspace',4,1), g('cloudConn',5,1), g('mailer',6,1),
@@ -717,7 +831,7 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
             e('native','oracle','Solicita'), e('oracle','native','Avisos; la importación continúa'), e('native','powerfactory','Plan JSON'),
             e('native','calibration','Calibra'), e('native','studies','Estudia'), e('native','twin','Captura'), e('calibration','optimizer','Red'),
             e('optimizer','planning','Alternativas'), e('studies','reports','Casos guardados'), e('planning','pit','Base común'), e('planning','vad','Base común'), e('regulator','planning','Costos'), e('regulator','normativa','Normas y vigencia'), e('normativa','planning','Reglas citadas'),
-            e('twin','episodes','Persiste'), e('twin','governance','Candidatos'), e('forecast','governance','Sin promover'), e('episodes','bench','Datos de referencia'),
+            e('twin','episodes','Persiste'), e('twin','governance','Candidatos'), e('forecast','governance','Sin promover'), e('episodes','bench','Referencia'),
             e('frontend','assistant','Órdenes'), e('frontend','gisEditor','Plano'), e('gisEditor','security','Maniobras'), e('assistant','api','Ejecuta tras confirmar'),
             e('llm','assistant','LLM'), e('mcp','assistant','Lecturas'), e('assistant','journal','Avances'), e('tooling','governance','Entrena y mide'),
             e('workspace','cloudConn','Sube'), e('cloudConn','cloud','Comparte'), e('cloudConn','mailer','Enlace'), e('mailer','mail','Envía con recibo'),
@@ -728,7 +842,7 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
           pseudo: [],
           title: 'Componentes por subsistema',
           grid: true,
-          width: 1960,
+          width: 2180,
           height: 1230,
           boundary: [
             zone(0, 'Interfaz'), zone(1, 'Web, nube, correo, herramientas y fachadas'), zone(2, 'Motor de conversión y adaptador VNR-GIS'),
@@ -759,54 +873,67 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         conversion: {
           pseudo: ['conversion'],
           title: 'Flujo de datos a DGS',
-          nodes: [n('sources',20,260,145), n('api',185,260,145), n('custody',350,260,145), n('engine',515,260,145), n('dgs',680,260,145), n('workspace',845,260,145), n('frontend',1010,260,155)],
-          edges: [e('sources','api','1. Ingresar fuente'), e('api','custody','2. Custodiar huellas'), e('custody','engine','3. Adaptar y modelar'), e('engine','dgs','4. Escribir DGS'), e('dgs','workspace','5. Validar y publicar'), e('workspace','frontend','6. Mostrar y descargar')]
+          width: 1780,
+          height: 560,
+          nodes: [n('txtSource',20,90,180,100), n('mdbSource',20,230,180,100), n('vnrSource',20,370,180,100), n('api',330,230,170,100), n('custody',600,230,170,100), n('engine',870,230,170,100), n('dgs',1140,230,170,100), n('workspace',1410,230,170,100), n('frontend',1600,420,170,100)],
+          edges: [e('txtSource','api','1. TXT'), e('mdbSource','api','1. o Access (MDB)'), e('vnrSource','api','1. o VNR-GIS'), e('api','custody','2. Custodiar huellas'), e('custody','engine','3. Adaptar y modelar'), e('engine','dgs','4. Escribir DGS'), e('dgs','workspace','5. Validar y publicar'), e('workspace','frontend','6. Mostrar y descargar')]
         },
         powerfactory: {
           pseudo: ['powerfactory', 'calibracion', 'con-proyecto'],
           title: 'Flujo DGS a PowerFactory',
-          nodes: [n('frontend',20,260,140), n('api',180,260,140), n('jobs',340,260,140), n('native',500,260,150), n('oracle',690,105,170), n('powerfactory',710,320,180), n('workspace',940,320,170)],
+          width: 1800,
+          height: 620,
+          nodes: [n('frontend',20,260,170), n('api',300,260,170), n('jobs',580,260,170), n('native',860,260,190), n('oracle',1160,60,200), n('powerfactory',1160,420,240), n('workspace',1560,260,200)],
           edges: [e('frontend','api','1. Solicitar'), e('api','jobs','2. Encolar'), e('jobs','native','3. Lanzar aislado'), e('native','oracle','4. Preflight consultivo'), e('oracle','native','5. Avisar y continuar'), e('native','powerfactory','6. Importar, calibrar y estudiar'), e('powerfactory','native','7. Guardar y releer'), e('native','workspace','8. Guardar evidencia'), e('workspace','frontend','9. Presentar evidencia')]
         },
         intelligence: {
           pseudo: ['madrl', 'asistente'],
           title: 'Inteligencia: gemelo, oráculo, agentes MADRL, LLM y optimizadores, con su estado real',
           width: 1960,
-          height: 980,
+          height: 1450,
+          // 090:RF-30: siete cajas por banda como mucho, con 90 px entre ellas para que cada etiqueta quepa entera.
           boundary: [
-            { x: 20, y: 30, w: 1920, h: 205, label: 'Gemelo digital y oráculo' },
-            { x: 20, y: 270, w: 1920, h: 205, label: 'Agentes MADRL: proponen en sombra' },
-            { x: 20, y: 510, w: 1920, h: 205, label: 'LLM y asistente' },
-            { x: 20, y: 750, w: 1920, h: 205, label: 'Optimizadores' }
+            { x: 20, y: 20, w: 1920, h: 230, label: 'Gemelo digital y oráculo' },
+            { x: 20, y: 270, w: 1920, h: 230, label: 'Pronóstico y proyección anual' },
+            { x: 20, y: 520, w: 1920, h: 230, label: 'Agentes MADRL: proponen en sombra' },
+            { x: 20, y: 770, w: 1920, h: 400, label: 'LLM y asistente' },
+            { x: 20, y: 1190, w: 1920, h: 240, label: 'Optimizadores' }
           ],
           nodes: [
-            n('episodes',40,90,210,112), n('fam_pinn',280,90,210,112), n('oraculoCal',520,90,210,112), n('flowEngines',760,90,210,112), n('calibration',1000,90,210,112),
-            n('agentEpisodes',40,330,210,112), n('agt_mappo_gat',280,330,210,112), n('agt_masac',520,330,210,112), n('director',760,330,210,112), n('forecast',1000,330,210,112),
-            n('fam_gru',1240,330,210,112), n('assistantStore',40,570,210,112), n('fam_transformer',280,570,210,112), n('fam_clasificador',520,570,210,112), n('fam_embeddings',760,570,210,112),
-            n('fam_qlora',1000,570,210,112), n('llm',1240,570,210,112), n('assistant',1480,570,210,112), n('operator',1720,570,210,112), n('optuna',280,810,210,112),
-            n('pnl',520,810,210,112), n('fam_evolutivos',760,810,210,112), n('optimizer',1000,810,210,112)
+            n('episodes',40,90,180,130), n('fam_pinn',310,90,180,130), n('oraculoCal',580,90,180,130), n('flowEngines',850,90,180,130), n('calibration',1120,90,180,130),
+            n('fam_gru',310,340,180,130), n('forecast',580,340,180,130), n('proyeccion',850,340,180,130), n('casosAnio',1390,340,180,130),
+            n('agentEpisodes',310,590,180,130), n('agt_mappo_gat',580,590,180,130), n('director',850,590,180,130), n('agt_masac',1120,590,180,130),
+            n('assistantStore',40,830,180,130), n('fam_transformer',330,830,180,130), n('assistant',700,830,200,130), n('fam_clasificador',1100,830,180,130),
+            n('fam_qlora',330,1010,180,130), n('llm',700,1010,200,130), n('fam_embeddings',1100,1010,180,130), n('operator',1400,1010,180,130),
+            n('optuna',40,1260,180,130), n('fam_evolutivos',310,1260,180,130), n('oraculoEscalera',580,1260,180,130), n('optimizer',850,1260,180,130), n('pnl',1120,1260,180,130)
           ],
           edges: [
             e('episodes','fam_pinn','Episodios'), e('fam_pinn','oraculoCal','Corrige'), e('oraculoCal','flowEngines','Respaldo físico'),
-            e('oraculoCal','calibration','Antes de calibrar'), e('agt_mappo_gat','director','Obras'), e('agt_masac','director','Transferencias'),
+            e('oraculoCal','calibration','Antes de calibrar'),
+            e('fam_gru','forecast','Gana en local'), e('forecast','proyeccion','Modelos que compiten'),
+            e('calibration','proyeccion','Año 00 calibrado'), e('proyeccion','casosAnio','Factor de cada año'),
+            e('agt_mappo_gat','director','Obras'), e('agt_masac','director','Transferencias'),
             e('director','oraculoCal','Mide cada paso'), e('director','forecast','Proyección'), e('director','llm','Explica'),
-            e('agentEpisodes','agt_mappo_gat','Imitación'), e('agt_masac','agentEpisodes','Registra'), e('fam_gru','forecast','Gana en local'),
+            e('agentEpisodes','agt_mappo_gat','Imitación'), e('agt_masac','agentEpisodes','Registra'),
             e('agt_mappo_gat','assistant','Propone en sombra'), e('assistantStore','fam_transformer','Órdenes'), e('fam_transformer','assistant','Interpreta'),
-            e('fam_clasificador','assistant','Informes'), e('fam_embeddings','assistant','Busca'), e('fam_qlora','llm','Adaptador'),
-            e('llm','assistant','Inferencia'), e('operator','assistant','Confirma o rechaza'), e('optuna','fam_evolutivos','Hiperparámetros'),
-            e('pnl','fam_evolutivos','Afina'), e('fam_evolutivos','oraculoCal','Evalúa'), e('fam_evolutivos','optimizer','Alternativas')
+            e('assistant','fam_clasificador','Clasifica informes'), e('assistant','fam_embeddings','Busca con citas'), e('fam_qlora','llm','Adaptador'),
+            e('llm','assistant','Inferencia'), e('operator','assistant','Confirma o rechaza'), e('operator','proyeccion','Acepta o fija la tasa'),
+            e('optuna','fam_evolutivos','Hiperparámetros'),
+            e('pnl','fam_evolutivos','Afina (sin uso en la web)'), e('fam_evolutivos','oraculoEscalera','NSGA-II'), e('oraculoEscalera','oraculoCal','Evalúa'),
+            e('oraculoEscalera','optimizer','Obra elegida')
           ]
         },
         learning: {
           pseudo: ['aprendizaje'],
           title: 'Memoria y aprendizaje: de la corrida al modelo en uso, con lo que hoy es manual',
           width: 1960,
-          height: 700,
+          height: 1010,
           nodes: [
-            n('native',40,50,210,112), n('episodes',280,50,210,112), n('vigilancia',520,50,210,112), n('lane_aprendizaje',760,50,210,112), n('ciclo',1000,50,210,112),
-            n('puertas',1240,50,210,112), n('registro',1480,50,210,112), n('enUso',1720,50,210,112), n('assistant',40,290,210,112), n('assistantStore',280,290,210,112),
-            n('colab',1000,290,210,112), n('evalLocal',1240,290,210,112), n('pron15',1240,530,210,112), n('calibration',40,530,210,112), n('demandStore',280,530,210,112),
-            n('fam_gru',520,530,210,112), n('agt_mappo_gat',760,530,210,112), n('agt_masac',1000,530,210,112), n('bases',1480,530,210,112), n('engine',1720,530,210,112)
+            n('native',40,40,200,130), n('episodes',340,40,200,130), n('vigilancia',640,40,200,130), n('lane_aprendizaje',940,40,200,130), n('ciclo',1240,40,200,130),
+            n('puertas',1540,40,200,130), n('assistant',40,300,200,130), n('assistantStore',340,300,200,130), n('colab',940,300,200,130), n('evalLocal',1240,300,200,130),
+            n('registro',1540,300,200,130), n('calibration',40,560,200,130), n('demandStore',340,560,200,130), n('fam_gru',640,560,200,130),
+            n('agt_mappo_gat',940,560,200,130), n('agt_masac',1240,560,200,130), n('enUso',1540,560,200,130),
+            n('pron15',940,830,200,130), n('bases',1240,830,200,130), n('engine',1540,830,200,130)
           ],
           edges: [
             e('native','episodes','1. Cada corrida deja su episodio'), e('episodes','vigilancia','2. Cuenta los nuevos'), e('vigilancia','lane_aprendizaje','3. 10 episodios o 20 órdenes'),
@@ -823,22 +950,23 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
           pseudo: ['carriles'],
           title: 'Carriles de trabajo: uno por módulo; DIgSILENT, un recurso',
           width: 1960,
-          height: 1320,
+          height: 1300,
+          // 090:RF-30: una columna de carriles, con 220 px hasta las colas para que el nombre de cada carril quepa entero.
           nodes: [
-            n('api',20,600,150), n('jobs',220,600,180),
-            n('lane_conversion',460,20,200,70), n('lane_digsilent',460,140,200,70), n('lane_demanda',460,260,200,70),
-            n('lane_calibracion',460,380,200,70), n('lane_recalibracion',460,500,200,70), n('lane_cargas',460,620,200,70),
-            n('lane_obras',460,740,200,70), n('lane_planeamiento',460,860,200,70),
-            n('lane_gemelo',700,20,200,70), n('lane_agentes',700,140,200,70), n('lane_asistente',700,260,200,70),
-            n('lane_aprendizaje',700,380,200,70), n('lane_correo',700,500,200,70), n('lane_red',700,620,200,70),
-            n('lane_control',700,740,200,70), n('lane_datos',700,860,200,70),
-            n('engine',1000,20,240,70), n('calibration',1000,140,240,70), n('native',1000,260,240,70), n('studies',1000,380,240,70),
-            n('planning',1000,500,240,70), n('twin',1000,620,240,70), n('assistant',1000,740,240,70), n('governance',1000,860,240,70),
-            n('mailer',1000,980,240,70), n('vnr',1000,1100,240,70), n('workspace',1000,1220,240,70),
-            n('powerfactory',1340,260,260,70),
-            n('fam_pinn',1680,20,240,100), n('fam_gru',1680,140,240,100), n('agt_masac',1680,260,240,100),
-            n('agt_mappo_gat',1680,380,240,100), n('fam_transformer',1680,500,240,100), n('ciclo',1680,620,240,100),
-            n('colab',1680,740,240,100), n('cloudConn',1680,860,240,100)
+            n('api',20,560,150,90), n('jobs',300,560,160,90),
+            n('lane_conversion',660,20,210,66), n('lane_digsilent',660,99,210,66), n('lane_demanda',660,178,210,66), n('lane_calibracion',660,257,210,66),
+            n('lane_recalibracion',660,336,210,66), n('lane_cargas',660,415,210,66), n('lane_obras',660,494,210,66), n('lane_planeamiento',660,573,210,66),
+            n('lane_gemelo',660,652,210,66), n('lane_agentes',660,731,210,66), n('lane_asistente',660,810,210,66), n('lane_aprendizaje',660,889,210,66),
+            n('lane_correo',660,968,210,66), n('lane_red',660,1047,210,66), n('lane_control',660,1126,210,66), n('lane_datos',660,1205,210,66),
+
+            n('engine',1020,20,240,92), n('calibration',1020,136,240,92), n('native',1020,252,240,92), n('studies',1020,368,240,92),
+            n('planning',1020,484,240,92), n('twin',1020,600,240,92), n('assistant',1020,716,240,92), n('governance',1020,832,240,92),
+            n('mailer',1020,948,240,92), n('vnr',1020,1064,240,92), n('workspace',1020,1180,240,92),
+            n('powerfactory',1380,252,260,92),
+
+            n('fam_pinn',1690,600,250,110), n('fam_gru',1690,730,250,110), n('agt_masac',1380,730,250,110),
+            n('agt_mappo_gat',1380,860,250,110), n('fam_transformer',1690,860,250,110), n('ciclo',1380,990,250,110),
+            n('colab',1690,990,250,110), n('cloudConn',1380,1160,250,110)
           ],
           edges: [
             e('api','jobs','1. Encolar por su tipo'),
@@ -846,22 +974,22 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
             e('jobs','lane_digsilent','digsilent'), e('lane_digsilent','native','Toma el recurso'),
             e('jobs','lane_demanda','demanda'), e('lane_demanda','calibration','Libros y máximas'),
             e('jobs','lane_calibracion','calibracion'), e('lane_calibracion','native','Toma el recurso'),
-            e('jobs','lane_recalibracion','recalibracion'), e('lane_recalibracion','api','Pasos por la web'),
+            e('jobs','lane_recalibracion','recalibracion'), e('lane_recalibracion','calibration','Pasos por la web'),
             e('jobs','lane_cargas','cargas'), e('lane_cargas','native','Toma el recurso'),
             e('jobs','lane_obras','obras'), e('lane_obras','studies','Obras y estudios'),
             e('jobs','lane_planeamiento','planeamiento'), e('lane_planeamiento','planning','PIDE, PIT, VAD y VNR'),
             e('jobs','lane_gemelo','gemelo'), e('lane_gemelo','twin','Gemelo y pronóstico'),
             e('jobs','lane_agentes','agentes'), e('lane_agentes','assistant','Agentes en sombra'),
-            e('jobs','lane_asistente','asistente'), e('lane_asistente','api','Pasos del plan'),
+            e('jobs','lane_asistente','asistente'), e('lane_asistente','assistant','Pasos del plan'),
             e('jobs','lane_aprendizaje','aprendizaje'), e('lane_aprendizaje','governance','Ciclo de aprendizaje'),
             e('jobs','lane_correo','correo'), e('lane_correo','mailer','Envío con recibo'),
             e('jobs','lane_red','red'), e('lane_red','vnr','Publicación oficial'),
             e('jobs','lane_control','control'), e('lane_control','assistant','Cancela'),
-            e('jobs','lane_datos','datos'), e('lane_datos','workspace','Copias y nube'),
+            e('jobs','lane_datos','datos'), e('lane_datos','workspace','Copias y Drive'),
             e('native','powerfactory','Un dueño, en orden de llegada'),
-            e('lane_gemelo','fam_pinn','PINN'), e('lane_gemelo','fam_gru','GRU'), e('lane_agentes','agt_masac','MASAC en sombra'),
-            e('lane_agentes','agt_mappo_gat','MAPPO-GAT en sombra'), e('lane_asistente','fam_transformer','Interpreta'),
-            e('lane_aprendizaje','ciclo','Ciclo'), e('lane_aprendizaje','colab','Paquete de Colab'), e('lane_datos','cloudConn','Nube')
+            e('twin','fam_pinn','PINN'), e('twin','fam_gru','GRU'), e('assistant','agt_masac','MASAC en sombra'),
+            e('assistant','agt_mappo_gat','MAPPO-GAT en sombra'), e('assistant','fam_transformer','Interpreta'),
+            e('governance','ciclo','Ciclo'), e('governance','colab','Paquete de Colab'), e('workspace','cloudConn','Drive')
           ]
         },
         engines: {
@@ -884,27 +1012,57 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
           ]
         },
         regulatory: {
-          pseudo: ['pit', 'vad', 'vnr-guia'],
-          title: 'PIT, VAD y VNR de la Guía con la norma vigente',
-          width: 1920,
-          height: 700,
+          pseudo: ['pide-por-anio', 'pit', 'vad', 'vnr-guia'],
+          title: 'PIDE, PIT, VAD y VNR por año, con su norma: RM 428-2017 (de referencia) y Norma Tarifas',
+          width: 1960,
+          height: 880,
           nodes: [
-            n('regulator',20,40,220), n('normativa',20,280,220,120), n('planning',440,40,230), n('pit',440,220,230), n('vnrGuia',440,440,230),
-            n('flowEngines',870,320,250,110), n('vad',870,520,250), n('native',1300,40,210), n('powerfactory',1700,40,200), n('workspace',1300,600,210)
+            n('regulator',20,40,250,100), n('rm428',20,230,250,100), n('normaTarifas',20,420,250,100), n('normativa',20,620,250,110),
+            n('proyeccion',430,40,250,130), n('casosAnio',430,330,250,130),
+            n('planning',860,40,260,110), n('pit',860,330,260,110), n('vnrGuia',860,620,260,110),
+            n('vad',1290,40,260,110), n('flowEngines',1290,330,260,110), n('native',1290,620,260,110),
+            n('workspace',1690,40,240,100), n('powerfactory',1690,620,240,110)
           ],
           edges: [
-            e('regulator','normativa','1. Normas'), e('regulator','planning','2. Costos'), e('normativa','pit','3. Reglas'),
-            e('planning','pit','4. Base común'), e('pit','flowEngines','5. Flujo abierto'), e('pit','native','6. Con licencia'), e('native','powerfactory','7. Guion del PIT'),
-            e('normativa','vnrGuia','8. Guía'), e('vnrGuia','vad','9. VNR'), e('vad','flowEngines','10. Dimensiona'), e('vad','workspace','11. Formatos')
+            e('regulator','normativa','1. Normas y vigencia'), e('rm428','planning','2. Metodología del PIDE'), e('normaTarifas','pit','3. Años de programación'),
+            e('proyeccion','casosAnio','4. Factor de cada año'), e('casosAnio','planning','5. Años 04 a 07; 04, 08, 12, 16 y 20'),
+            e('proyeccion','pit','6. Demanda de los años 1 a 5, 8 y 10'), e('normativa','pit','7. Reglas citadas'),
+            e('planning','vad','8. PIDE aprobado en series de 4 años'), e('pit','flowEngines','9. Flujo abierto'), e('pit','native','10. Con licencia'),
+            e('native','powerfactory','11. Guion del PIT'), e('normativa','vnrGuia','12. Guía 232-2017'), e('vnrGuia','vad','13. VNR de contraste'),
+            e('vad','flowEngines','14. Dimensiona'), e('vad','workspace','15. Formatos')
           ]
         },
         deployment: {
           pseudo: [],
-          title: 'Despliegue local',
+          title: 'Despliegue local, con la carpeta de Drive y Colab fuera de la estación',
           grid: true,
-          boundary: { x: 35, y: 50, w: 1130, h: 525, label: 'Estación Windows del operador' },
-          nodes: [n('browser',60,120), n('frontend',285,120), n('python',510,120), n('native',735,120), n('powerfactory',960,120, 180), n('workspace',60,400), n('episodes',285,400), n('sqlserver',510,400), n('ollama',735,400), n('gpu',960,400, 180)],
-          edges: [e('browser','frontend','HTTP'), e('frontend','python','REST'), e('python','native','Plan'), e('native','powerfactory','API'), e('python','workspace','Ficheros'), e('python','episodes','SQLite'), e('python','sqlserver','VNR'), e('python','ollama','Local'), e('python','gpu','CUDA')]
+          width: 1560,
+          height: 640,
+          boundary: { x: 35, y: 50, w: 1130, h: 560, label: 'Estación Windows del operador' },
+          nodes: [n('browser',60,120), n('frontend',285,120), n('python',510,120), n('native',735,120), n('powerfactory',960,120,180,112),
+                  n('workspace',60,430), n('episodes',285,430), n('sqlserver',510,430), n('ollama',735,430), n('gpu',960,430, 180),
+                  n('colabExt',1260,120,270,100), n('driveSync',1260,430,270,100)],
+          edges: [e('browser','frontend','HTTP'), e('frontend','python','REST'), e('python','native','Plan'), e('native','powerfactory','API'), e('python','workspace','Ficheros'),
+                  e('python','episodes','SQLite'), e('python','sqlserver','Copias del VNR'), e('python','ollama','Local'), e('python','gpu','CUDA'),
+                  e('python','driveSync','Paquete y expedientes'), e('driveSync','colabExt','Lee el paquete')]
+        },
+        // 090:RF-32: el flujo de hoy en el orden en que corre, cada paso con su carril y quién lo coordina.
+        flujo: {
+          pseudo: ['flujo-real'],
+          title: 'Flujo real de punta a punta: cada paso con su carril y quién lo coordina',
+          width: 1800,
+          height: 760,
+          nodes: [
+            n('paso01',40,60,300,110), n('paso02',510,60,300,110), n('paso03',980,60,300,110), n('paso04',1450,60,300,110),
+            n('paso05',40,330,300,110), n('paso06',510,330,300,110), n('paso07',980,330,300,110), n('paso08',1450,330,300,110),
+            n('paso09',40,600,300,110), n('paso10',510,600,300,110), n('paso11',980,600,300,110), n('paso12',1450,600,300,110)
+          ],
+          edges: [
+            e('paso01','paso02','Fuente custodiada'), e('paso02','paso03','DGS validado'), e('paso03','paso04','Proyecto vinculado'),
+            e('paso04','paso05','Red al día'), e('paso05','paso06','Máxima del año'), e('paso06','paso07','Año 00 calibrado'),
+            e('paso07','paso08','Cargas por año de ingreso'), e('paso08','paso09','Obras con su año de entrada'),
+            e('paso09','paso10','Casos estudiados'), e('paso10','paso11','Casos y diagnóstico por año'), e('paso11','paso12','Informe y libro')
+          ]
         }
       };
 
@@ -921,17 +1079,42 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         return element;
       }
 
-      function wrapLabel(text, maxChars) {
-        const words = text.split(' ');
+      // 090:RF-30: los textos de cada caja se parten por palabras y nunca se cortan. Las mismas cuentas, con los mismos
+      // anchos de letra, las hace tools/generar_c4.py::textos_de_caja, y su --comprobar falla si algo no cabe en su caja.
+      // El 05-12 el usuario vio «conversi», «src/convertersmartgrid/pre…» y etiquetas encimadas en la vista de carriles.
+      const ANCHO_LETRA = { titulo: 8.2, texto: 6.7, estado: 7.1, flecha: 6.6 };
+      const MARGEN_IZQ = 14, MARGEN_DER = 10, LINEA_FLECHA = 14;
+
+      function partir(text, maxChars) {
         const lines = [];
         let line = '';
-        words.forEach(word => {
+        String(text).split(/\s+/).filter(Boolean).forEach(word => {
           const trial = line ? `${line} ${word}` : word;
           if (trial.length > maxChars && line) { lines.push(line); line = word; }
           else { line = trial; }
         });
         if (line) lines.push(line);
-        return lines.slice(0, 3);
+        return lines;
+      }
+
+      // La ruta corta y entera: la del repositorio, la de dentro del paquete o el fichero con su carpeta; si ni el
+      // nombre del fichero cabe, se parte por sus «_» o «-», nunca a mitad de palabra. La ruta entera, en el título.
+      function rutaCorta(path, maxChars) {
+        const partes = path.split('/').filter(Boolean);
+        const formas = [path, path.replace(/^src\/convertersmartgrid\//, ''), partes.slice(-2).join('/'), partes[partes.length - 1] || path];
+        const forma = formas.find(f => f.length <= maxChars);
+        if (forma) return [forma];
+        return partir(formas[formas.length - 1].replace(/([_-])/g, '$1 '), maxChars).map(l => l.replace(/([_-]) /g, '$1'));
+      }
+
+      function textosDeCaja(node) {
+        const ancho = node.w - MARGEN_IZQ - MARGEN_DER;
+        return {
+          titulo: partir(node.label, Math.floor(ancho / ANCHO_LETRA.titulo)),
+          tech: partir(node.tech, Math.floor(ancho / ANCHO_LETRA.texto)),
+          estado: node.estado ? partir(node.estado, Math.floor(ancho / ANCHO_LETRA.estado)) : [],
+          ruta: rutaCorta(node.path, Math.floor(ancho / ANCHO_LETRA.texto))
+        };
       }
 
       // Devuelve el trazo ortogonal y dónde va su etiqueta. Hacia la derecha: por el lado; hacia atrás en la
@@ -1003,24 +1186,25 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         // 090:RF-28: el estado real de cada familia y agente, el de docs/architecture/estado_inteligencia.json.
         if (node.estado) { attrs['data-estado'] = node.estado; attrs['aria-label'] += `. Estado real: ${node.estado}`; }
         const group = svgEl('g', attrs);
-        group.appendChild(svgEl('rect', { x: node.x, y: node.y, width: node.w, height: node.h }));
-        const title = svgEl('text', { class: 'c4-node-title', x: node.x + 14, y: node.y + 25 });
-        wrapLabel(node.label, Math.max(16, Math.floor(node.w / 9))).forEach((line, index) => {
-          const span = svgEl('tspan', { x: node.x + 14, dy: index === 0 ? 0 : 18 });
+        const tooltip = svgEl('title');
+        tooltip.textContent = `${node.label} · ${node.tech}${node.estado ? ` · ${node.estado}` : ''}\n${node.path}`;
+        group.append(tooltip, svgEl('rect', { x: node.x, y: node.y, width: node.w, height: node.h }));
+        const textos = textosDeCaja(node);
+        const title = svgEl('text', { class: 'c4-node-title', x: node.x + MARGEN_IZQ, y: node.y + 22 });
+        textos.titulo.forEach((line, index) => {
+          const span = svgEl('tspan', { x: node.x + MARGEN_IZQ, dy: index === 0 ? 0 : 18 });
           span.textContent = line;
           title.appendChild(span);
         });
-        const tech = svgEl('text', { class: 'c4-node-tech', x: node.x + 14, y: node.y + node.h - 28 });
-        tech.textContent = node.tech;
-        const path = svgEl('text', { class: 'c4-node-path', x: node.x + 14, y: node.y + node.h - 11 });
-        const compact = node.path.length > 28 ? `${node.path.slice(0, 26)}...` : node.path;
-        path.textContent = compact;
-        group.append(title, tech, path);
-        if (node.estado) {
-          const estado = svgEl('text', { class: 'c4-node-estado', x: node.x + 14, y: node.y + node.h - 46 });
-          estado.textContent = node.estado;
-          group.append(estado);
-        }
+        group.append(title);
+        // De abajo arriba: la ruta, la tecnología y el estado real, una línea de 15 px cada una.
+        const abajo = [...textos.estado.map(t => ['c4-node-estado', t]), ...textos.tech.map(t => ['c4-node-tech', t]),
+                       ...textos.ruta.map(t => ['c4-node-path', t])];
+        abajo.forEach(([clase, texto], index) => {
+          const linea = svgEl('text', { class: clase, x: node.x + MARGEN_IZQ, y: node.y + node.h - 10 - 15 * (abajo.length - 1 - index) });
+          linea.textContent = texto;
+          group.append(linea);
+        });
         const activate = () => { clearActive(); group.classList.add('is-active'); showDetail(node); };
         group.addEventListener('click', activate);
         group.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } });
@@ -1031,17 +1215,86 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         const source = nodes.find(node => node.id === edge.from);
         const target = nodes.find(node => node.id === edge.to);
         const group = svgEl('g', { class: 'c4-edge', 'data-edge-index': index, role: 'button', tabindex: '0', 'aria-label': `${source.label} a ${target.label}: ${edge.label}` });
-        const geometry = edgeGeometry(source, target, Boolean(views[currentView].grid));
-        const d = geometry.d;
+        const d = edgeGeometry(source, target, Boolean(views[currentView].grid)).d;
         const visible = svgEl('path', { class: 'c4-edge-visible', d });
         const hit = svgEl('path', { class: 'c4-edge-hit', d });
-        const label = svgEl('text', { class: 'c4-edge-label', x: geometry.lx, y: geometry.ly, 'text-anchor': 'middle' });
         visible.setAttribute('id', `edge-${currentView}-${index}`);
-        label.textContent = edge.label;
         const activate = () => selectEdge(index, false);
         group.addEventListener('click', activate);
         group.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } });
-        group.append(visible, hit, label);
+        group.append(visible, hit);
+        return group;
+      }
+
+      // 090:RF-30: cada etiqueta busca, a lo largo de su flecha, el sitio que no pisa ninguna caja, ningún rótulo de zona
+      // ni otra etiqueta; se parte en líneas según el tramo donde cae. El sitio con menos choques gana, y la exportación
+      // (frontend/scripts/exportar-c4.mjs) mide en el navegador que ninguno quede.
+      function puntosDe(d) {
+        return [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+      }
+
+      function solape(a, b) {
+        const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+        return w > 0 && h > 0 ? w * h : 0;
+      }
+
+      function colocarEtiquetas(view, nodes) {
+        const ancho = view.width || 1200;
+        const alto = view.height || 620;
+        const cajas = nodes.map(n => ({ x: n.x - 3, y: n.y - 3, w: n.w + 6, h: n.h + 6 }));
+        const zonas = (Array.isArray(view.boundary) ? view.boundary : (view.boundary ? [view.boundary] : [])).map(b => {
+          const w = b.label.length * 8.4 + 12;
+          return { x: b.anchor === 'end' ? b.x + b.w - 18 - w : b.x + 12, y: b.y + 8, w, h: 26 };
+        });
+        const puestas = [];
+        return view.edges.map(edge => {
+          const source = nodes.find(node => node.id === edge.from);
+          const target = nodes.find(node => node.id === edge.to);
+          const pts = puntosDe(edgeGeometry(source, target, Boolean(view.grid)).d);
+          let mejor = null;
+          for (let j = 0; j < pts.length - 1; j += 1) {
+            const [x1, y1] = pts[j];
+            const [x2, y2] = pts[j + 1];
+            const largo = Math.hypot(x2 - x1, y2 - y1);
+            const horizontal = Math.abs(y2 - y1) < 1;
+            for (const maxChars of [...new Set([Math.max(10, Math.min(26, Math.floor((largo - 12) / ANCHO_LETRA.flecha))), 14, 10])]) {
+              const lineas = partir(edge.label, maxChars);
+              const w = Math.max(...lineas.map(l => l.length)) * ANCHO_LETRA.flecha + 10;
+              const h = lineas.length * LINEA_FLECHA + 6;
+              for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]) {
+                const px = x1 + (x2 - x1) * f;
+                const py = y1 + (y2 - y1) * f;
+                const sitios = horizontal
+                  ? [[px, py, 0], [px, py - h / 2 - 3, 1], [px, py + h / 2 + 3, 1], [px, py - h * 1.5 - 6, 2], [px, py + h * 1.5 + 6, 2]]
+                  : [[px, py, 0], [px - w / 2 - 4, py, 1], [px + w / 2 + 4, py, 1], [px, py - h - 4, 2], [px, py + h + 4, 2]];
+                for (const [cx, cy, lado] of sitios) {
+                  const r = { x: cx - w / 2, y: cy - h / 2, w, h };
+                  const fuera = (r.x < 2 || r.y < 2 || r.x + r.w > ancho - 2 || r.y + r.h > alto - 2) ? 1e6 : 0;
+                  const choques = cajas.reduce((s, c) => s + solape(r, c), 0) + zonas.reduce((s, z) => s + solape(r, z), 0)
+                    + puestas.reduce((s, p) => s + solape(r, p), 0);
+                  const coste = fuera + choques * 100 + lado * 3 + Math.abs(f - 0.5) * 4 + lineas.length * 2 + (horizontal ? 0 : 1.5) + (j === pts.length - 2 ? 0 : 0.5);
+                  if (!mejor || coste < mejor.coste) mejor = { coste, cx, cy, w, h, lineas };
+                }
+              }
+            }
+          }
+          puestas.push({ x: mejor.cx - mejor.w / 2, y: mejor.cy - mejor.h / 2, w: mejor.w, h: mejor.h });
+          return mejor;
+        });
+      }
+
+      function drawLabel(edge, index, sitio) {
+        const group = svgEl('g', { class: 'c4-label', 'data-edge-index': index });
+        group.append(svgEl('rect', { class: 'c4-edge-label-bg', x: sitio.cx - sitio.w / 2, y: sitio.cy - sitio.h / 2, width: sitio.w, height: sitio.h, rx: 4 }));
+        const text = svgEl('text', { class: 'c4-edge-label', x: sitio.cx, y: sitio.cy - sitio.h / 2 + 3 + 11, 'text-anchor': 'middle' });
+        sitio.lineas.forEach((linea, i) => {
+          const span = svgEl('tspan', { x: sitio.cx, dy: i === 0 ? 0 : LINEA_FLECHA });
+          span.textContent = linea;
+          text.appendChild(span);
+        });
+        group.append(text);
+        group.addEventListener('click', () => selectEdge(index, false));
         return group;
       }
 
@@ -1076,6 +1329,8 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         drawBoundary(view.boundary);
         nodeLayer.replaceChildren(...view.nodes.map(drawNode));
         edgeLayer.replaceChildren(...view.edges.map((edge, index) => drawEdge(edge, index, view.nodes)));
+        const sitios = colocarEtiquetas(view, view.nodes);
+        labelLayer.replaceChildren(...view.edges.map((edge, index) => drawLabel(edge, index, sitios[index])));
         renderMobile(view);
         openPseudo(view.pseudo || []);
         detailTitle.textContent = view.title;
@@ -1094,7 +1349,7 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
       }
 
       function clearActive() {
-        root.querySelectorAll('.c4-node.is-active, .c4-edge.is-active').forEach(element => element.classList.remove('is-active'));
+        root.querySelectorAll('.c4-node.is-active, .c4-edge.is-active, .c4-label.is-active').forEach(element => element.classList.remove('is-active'));
         particle.hidden = true;
       }
 
@@ -1125,6 +1380,7 @@ la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa
         const sourceNode = nodeLayer.querySelector(`[data-node-id="${edge.from}"]`);
         const targetNode = nodeLayer.querySelector(`[data-node-id="${edge.to}"]`);
         edgeGroup.classList.add('is-active');
+        labelLayer.querySelector(`[data-edge-index="${currentStep}"]`)?.classList.add('is-active');
         sourceNode.classList.add('is-active');
         targetNode.classList.add('is-active');
         showDetail({ from: edge.from, to: edge.to, description: `${common[edge.from].label} -> ${common[edge.to].label}`, path: `${common[edge.from].path} -> ${common[edge.to].path}` }, edge.label);

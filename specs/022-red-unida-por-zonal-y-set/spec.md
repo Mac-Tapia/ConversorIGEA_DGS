@@ -1,6 +1,6 @@
 # Spec 022 — Red unida por zonal y SET
 
-Estado: implementada (2026-12-03: RF-103 a RF-109 en código; falta T23 y T28 en DIgSILENT) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
+Estado: implementada (2026-12-05: RF-119 y T28, T31, T32 y T42 cerradas; 2026-12-03: RF-103 a RF-109 en código; falta T23 y T33 en DIgSILENT) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -524,6 +524,10 @@ Informe
   caber) CUANDO aplica RF-116 y tras el último registro por encima no queda un mes, EL SISTEMA buscará la máxima en la
   ventana más reciente de al menos un mes sin registros por encima, y dirá sus dos fechas y que la red debe actualizarse
   con la de hoy; RF-116 se aplicará también al que ya se reconstruyó con la red de su vecino y sigue sin caber.
+- RF-119: (Pisco, 2026-12-04: AL105, AL108, PA111, PA217, PI102, PO101 y SI112 se recalibraron válidos tras la
+  actualización del 03-12 y cada corrida siguiente los volvía a dar como pendientes y los recalibraba) CUANDO un
+  alimentador de los que cambió la última actualización (RF-107) tenga una calibración cuadrada posterior a ella, en
+  cualquier año del proyecto, EL SISTEMA dejará de devolverlo como pendiente.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

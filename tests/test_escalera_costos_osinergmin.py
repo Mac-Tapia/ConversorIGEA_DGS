@@ -23,7 +23,7 @@ CAB = ('EMPRESA\tSECTOR TIPICO\tCOD GRUPO\tGRUPO\tCOD FAMILIA\tFAMILIA\tCOD SUBF
        'COSTO TRANS\tCOSTO OBRA\tCOSTO GASTOS GNRAL\tCOSTO INGENIERIA\tCOSTO INTERCALARIO\tTOTAL')
 PERFIL = {'escalera': {'moneda': 'M', 'escala_capex': 1, 'costos_unitarios': {'bancos': 7.0}, 'cumplimiento': 0.95,
                        'sorteos': 200, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0},
-          'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+          'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
           'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
 CODIGOS = {'cambio_seccion': 'XX00001G', 'nueva_terna': 'XX00002G'}
 

@@ -1,6 +1,6 @@
 # Spec 102 — Puerta de calidad: ningún commit ni subida con la suite en rojo
 
-Estado: aprobada (2026-11-14: RF-24 a RF-29, H13; 2026-11-15 ampliada por orden del usuario con RF-11 y RF-5 aclarados, T18 a T20: queda T20, la comparación de la suite entera repartida con la de una sola sesión; antes cumplida 2026-11-10: T4 con la suite completa sin omitidas y GitHub Actions en verde) · Fecha: 2026-11-09 · Origen: usuario, 2026-11-09: «debe tener o implementar CI/CD, no quiero ver más
+Estado: aprobada (2026-12-05: RF-49 a RF-55, T29, la puerta por diferencia; RF-44 a RF-48, T28, la GPU del commit en su propia sesión; 2026-11-14: RF-24 a RF-29, H13; 2026-11-15 ampliada por orden del usuario con RF-11 y RF-5 aclarados, T18 a T20: queda T20, la comparación de la suite entera repartida con la de una sola sesión; antes cumplida 2026-11-10: T4 con la suite completa sin omitidas y GitHub Actions en verde) · Fecha: 2026-11-09 · Origen: usuario, 2026-11-09: «debe tener o implementar CI/CD, no quiero ver más
 fallas repetitivas; esas cosas ya se habían superado, pero veo que sigue fallando».
 
 ## Contexto y objetivo
@@ -138,6 +138,77 @@ Instalación
   fichero del commit elige: los textos de `src/` y `tools/` sin citas, el C4 al día con las specs, las fuentes de lo
   sellado y las fugas hacia los conjuntos sellados. (2026-11-25: la CI de 971caf65 falló en seis pruebas así.)
 - Aclaración de RF-29 (auditor 3e, 2026-11-14): en `main` la corrida nueva NO cancelará la anterior, para que cada commit de `main` conserve su corrida entera como evidencia de la etiqueta.
+
+### Métricas del harness (2026-12-05, Plan a producción PM-22)
+
+El 05-12 seis puertas corrieron a la vez y varias murieron sin JUnit, con los códigos nativos 0xC00000FD, 0xC0000005 y 0xC0000409; nadie
+lo supo hasta leer los registros a mano, uno por uno. Las puertas, los trabajos de la web y el turno de GPU ya dejan su
+rastro; faltaba sumarlo por puerta y por tipo de trabajo.
+
+- RF-36: CUANDO se pidan las métricas del harness, EL SISTEMA leerá solo lo que ya dejan las puertas y los trabajos (los veredictos guardados de la puerta, los registros de la cola de puertas, el diario de operaciones de cada espacio de la web y el registro del turno de GPU de la suite) sin correr pruebas ni escribir en ninguno de ellos.
+- RF-37: EL SISTEMA dará, por tipo de puerta y por tipo de trabajo de la web, el número de corridas y su duración mediana y máxima, con las pruebas fallidas y omitidas de las puertas, y los trabajos fallidos, parciales y cancelados de la web.
+- RF-38: SI pytest terminó sin dejar su resultado, ENTONCES EL SISTEMA contará esa corrida como caída sin resultado, aparte de las fallidas, con su código de salida en hexadecimal.
+- RF-39: EL SISTEMA dará la espera de cada corrida antes de empezar: en las puertas, la de su plaza en la cola y la del turno de GPU; en los trabajos de la web, la de su carril.
+- RF-40: EL SISTEMA contará como reintento cada corrida que sigue, sobre el mismo árbol de trabajo (en la web, el mismo espacio y tipo de trabajo), a una que no terminó bien.
+- RF-41: EL SISTEMA dará el tiempo de rojo a verde de los veredictos guardados: de un veredicto no aprobado al siguiente aprobado.
+- RF-42: CUANDO una puerta de la cola tenga su hora de inicio y de fin, EL SISTEMA dirá cuántas puertas corrían a la vez en algún momento de esa corrida.
+- RF-43: SI una fuente no existe o no se puede leer, ENTONCES EL SISTEMA la nombrará en el informe y seguirá con las demás, sin dar por cero lo que no leyó.
+
+### La GPU del commit en su propia sesión (2026-12-05)
+
+- RF-44: CUANDO la puerta del commit corra una lista de ficheros de prueba (no la suite entera), EL SISTEMA los
+  repartirá por fichero, con las marcas de `tests/conftest.py` (`SEÑALES_GPU` de 106:RF-6 y `EN_SERIE`), en una sesión
+  «sin_gpu» con los que no llevan la marca `gpu` a la vez que una sesión «gpu» con los que la llevan (y delante, los de
+  «serie», para que no corran a la vez que otro de su recurso), y después una sesión «a_solas» con los de a solas; una
+  sesión sin ficheros no se lanza. (05-12: un commit con 116 ficheros los corría en una sesión que tuvo el turno de GPU
+  desde las 06:52, y otras cuatro puertas esperaban en serie con la CPU y la memoria libres.)
+- RF-45: EL SISTEMA hará que, en la puerta del commit, solo la sesión «gpu» lleve pruebas con la marca `gpu`, de modo
+  que sea la única que pide el turno de la máquina, lo tenga solo mientras corren sus pruebas de GPU (106:RF-22) y, si
+  espera, diga quién lo tiene (106:RF-3).
+- RF-46: CUANDO terminen las sesiones de la puerta, EL SISTEMA dará un solo veredicto con la suma de sus junit:
+  cualquier fallida (y, en la subida, cualquier omitida) de cualquier sesión la detiene, y una prueba exigida que
+  corrió aprobada en una sesión no falta por no estar en las otras.
+- RF-47: SI una sesión de la puerta termina sin junit legible (las caídas nativas 0xC00000FD, 0xC0000005 y 0xC0000409
+  del 05-12, u otro código), ENTONCES EL SISTEMA la reintentará una sola vez, con sus mismos ficheros, lo dirá en la
+  salida, y si vuelve a caer la puerta caerá con una fallida que nombra la sesión y sus códigos. Una sesión con su
+  junit, aunque traiga fallidas, no se reintenta. Vale para todas las sesiones de la puerta, también la suite entera del
+  pre-push, cuyo reparto (RF-5) no cambia.
+- RF-48: EL SISTEMA lanzará cada sesión de pytest de la puerta con `PYTHONFAULTHANDLER=1`, para que una caída nativa
+  deje en la salida la traza de sus hilos.
+
+### La puerta por diferencia tras una suite que cayó (2026-12-05)
+
+El usuario (05-12, 17:55): la puerta debe ser «adaptable y flexible»; no repetir toda la suite (~100 min) por un arreglo
+pequeño tras una puerta que cayó en pocas pruebas. Hasta entonces, una suite entera con dos fallidas y un arreglo de una
+línea costaban otra suite entera.
+
+- RF-49: CUANDO la puerta del commit corra la suite entera de un árbol A (`git write-tree`) y caiga con fallidas, EL
+  SISTEMA guardará el veredicto de A «con fallidas» en `<git-common-dir>/puerta_calidad/fallidas_<A>.json`: el árbol, la
+  rama, la cabeza (HEAD), la lista exacta de las fallidas como nodeids de pytest sacados del junit, las omitidas, la
+  firma de la puerta y de las variables y del entorno (las mismas de RF-11), la fecha, el número de pruebas y cuántas
+  diferencias lleva encadenadas (cero).
+- RF-50: CUANDO el commit siguiente de la misma rama, con la misma cabeza, encuentre ese veredicto dentro de su plazo
+  (`HORAS_VEREDICTO_ARBOL`, contado desde la suite entera), dado por la misma puerta, con las mismas variables y el
+  mismo entorno, EL SISTEMA correrá solo las fallidas de A, las pruebas que la selección normal (RF-1, RF-2, RF-4)
+  elegiría para los ficheros del diff de A al árbol del índice B, y las de gobierno; una fallida cuyo fichero ya corre
+  entero no se repite, y una cuyo fichero ya no existe en B no se corre. Si todo pasa, el commit sigue.
+- RF-51: SI el diff de A a B cambia algo que ven todas las pruebas, ENTONCES EL SISTEMA no usará la diferencia y correrá
+  la suite entera: un `conftest.py`, `pytest.ini`, `setup.cfg`, `tox.ini`, un `requirements*` o el lock de las
+  dependencias, o en `pyproject.toml` las dependencias (`[project]` dependencies, optional-dependencies,
+  requires-python, `[build-system]`) o la configuración de pytest (`[tool.pytest*]`). Otro cambio del `pyproject.toml`,
+  como la tabla de capas, no la obliga: corre la diferencia con las estructurales de las capas. La propia puerta no
+  necesita regla: otra puerta tiene otra firma (RF-50).
+- RF-52: CUANDO la diferencia apruebe, EL SISTEMA dirá en la salida qué veredicto reutilizó (su fichero y la fecha de la
+  suite entera), cuántas fallidas tenía, cuántas diferencias lleva encadenadas y cuántas pruebas corrió ahora.
+- RF-53: SI la diferencia vuelve a caer, ENTONCES EL SISTEMA guardará el veredicto con fallidas de B, encadenado al de A
+  (una más, con la fecha y el árbol de la suite entera de origen); como mucho `MAX_DIFERENCIAS_ENCADENADAS` (3)
+  diferencias seguidas desde una suite entera, y la siguiente vuelve a ser la suite entera.
+- RF-54: EL SISTEMA no dará nunca por aprobado un veredicto con fallidas: no vale como veredicto de árbol (RF-11), el
+  mismo árbol sin cambios vuelve a correr sus fallidas, y ni la subida a `main` (RF-5 a RF-11) ni un commit en `main` o
+  sin rama usan la diferencia.
+- RF-55: SI la suite entera termina sin junit legible, con una sesión caída (RF-47), sin el turno de GPU o con una
+  fallida que no es una prueba (106:RF-16), ENTONCES EL SISTEMA no guardará veredicto con fallidas: no hay una lista
+  exacta que volver a correr.
 
 ## Requisitos no funcionales
 

@@ -442,6 +442,26 @@ def _num(obj, attr) -> float | None:
     return v if math.isfinite(v) else None
 
 
+def u_minima_de_fases(barra) -> float | None:
+    """La tensión de la peor fase de la barra (``m:u:A/B/C``, las que tiene); sin ellas, ``m:u`` (082:RF-29).
+
+    En el flujo desequilibrado (``iopt_net=1``, el de toda red con monofásicos) ``m:u`` no es la de la peor fase: la
+    escalera y la verificación juzgaban una tensión que no es la que la norma pide en cada fase (Pisco, 2026-12-03,
+    con 1 057 ramas de una o dos fases).
+    """
+    fases = tensiones_de_fases(barra)
+    return min(fases) if fases else None
+
+
+def tensiones_de_fases(barra) -> list[float]:
+    """Las tensiones de las fases que tiene la barra (``m:u:A/B/C``) o, sin ellas, ``[m:u]`` (082:RF-29)."""
+    fases = [u for f in 'ABC' if (u := _num(barra, f'm:u:{f}')) is not None and u > 0]
+    if fases:
+        return fases
+    u = _num(barra, 'm:u')
+    return [] if u is None else [u]
+
+
 def potencia(obj) -> tuple[float, float]:
     """kW y kVAR que tiene escritos la carga en el escenario activo, los que usa el flujo.
 
@@ -2394,19 +2414,22 @@ def flujo_de_carga(app, *, extremos: bool = True, monofasicos: bool | None = Non
         for bus in app.GetCalcRelevantObjects('*.ElmTerm'):
             try:
                 if bus.HasResults():
-                    tensiones.append((bus.GetAttribute('m:u'), bus.loc_name,
-                                      float(getattr(bus, 'uknom', 0) or 0) >= KV_MINIMO_MT))
+                    # 082:RF-29: la mínima con la peor fase y la máxima con la más alta, no ``m:u``.
+                    fases = tensiones_de_fases(bus)
+                    tensiones.append((min(fases) if fases else None, bus.loc_name,
+                                      float(getattr(bus, 'uknom', 0) or 0) >= KV_MINIMO_MT,
+                                      max(fases) if fases else None))
             except Exception:  # noqa: BLE001, S110
                 pass
         # 008:RF-29 (la regla de 063:RF-43 y RF-44): una barra a 0 p.u. es una isla sin fuente, no una caída
         # (un tramo fuera de servicio abierto por sus dos extremos, 080:RF-55, deja la suya así: «vm_min 0,0» en la
         # copia VNR-GIS del 17-11). La mínima y la máxima, en media tensión entre las barras con tensión.
-        out['sin_tension'] = sorted(n for u, n, _mt in tensiones if u is None or u <= UMBRAL_SIN_TENSION)
-        vivas = [t for t in tensiones if t[0] is not None and t[0] > UMBRAL_SIN_TENSION]
-        juzgadas = sorted([t for t in vivas if t[2]] or vivas)
+        out['sin_tension'] = sorted(n for _u, n, _mt, alta in tensiones if alta is None or alta <= UMBRAL_SIN_TENSION)
+        vivas = [t for t in tensiones if t[3] is not None and t[3] > UMBRAL_SIN_TENSION]
+        juzgadas = [t for t in vivas if t[2]] or vivas
         if juzgadas:
-            out.update(vm_min=juzgadas[0][0], vm_min_bus=juzgadas[0][1],
-                       vm_max=juzgadas[-1][0], vm_max_bus=juzgadas[-1][1])
+            baja, alta = min(juzgadas), max(juzgadas, key=lambda t: (t[3], t[1]))
+            out.update(vm_min=baja[0], vm_min_bus=baja[1], vm_max=alta[3], vm_max_bus=alta[1])
     return out
 
 
@@ -2533,7 +2556,8 @@ def estado_del_alimentador(alims, feeder: str) -> dict:
     for b in alims.objetos(feeder, 'ElmTerm'):
         try:
             if float(getattr(b, 'uknom', 0) or 0) >= 1.0 and b.HasResults():
-                tensiones.append((float(b.GetAttribute('m:u')), b.loc_name))
+                if (u := u_minima_de_fases(b)) is not None:                  # 082:RF-29
+                    tensiones.append((u, b.loc_name))
         except Exception:  # noqa: BLE001, S110
             pass
     sobre = []
@@ -2698,8 +2722,8 @@ def medir_estado(app, alims: Alimentadores, feeders: list[str]) -> dict:
                             perdidas_kw=medida.kw - kw_cargas)
             else:
                 fila['motivo'] = medida.motivo
-            tensiones = sorted((_num(b, 'm:u'), b.loc_name) for b in elm.GetObjs('ElmTerm')
-                               if b.HasResults() and _num(b, 'm:u') is not None)
+            tensiones = sorted((u, b.loc_name) for b in elm.GetObjs('ElmTerm')                  # 082:RF-29
+                               if b.HasResults() and (u := u_minima_de_fases(b)) is not None)
             if tensiones:
                 fila['vm_min'], fila['vm_min_bus'] = tensiones[0]
         out['feeders'][feeder] = fila

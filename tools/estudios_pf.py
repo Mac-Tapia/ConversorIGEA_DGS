@@ -47,6 +47,10 @@ hasta el último paso, medir, ``StopTrace``, referencia de Python §5.4.30), que
 red en su estado posterior a la falta con los resultados del módulo: así da las mismas
 medidas que el resto de estudios. Al terminar se borra el ``ComSimoutage`` creado.
 
+El arnés es el de los demás guiones (002:RF-48, RF-49): el informe lleva la huella del plan; con ``--retomar`` y el
+informe de la misma huella que terminó bien, se da tal cual sin volver a DIgSILENT; con ``--cancel-file`` el estudio
+para entre dos contingencias o dos alternativas y sale como cancelado, con lo leído.
+
 Códigos de salida: 0 hecho, 2 no se pudo (el informe dice por qué), 3 sin API.
 """
 
@@ -58,7 +62,7 @@ import traceback
 from pathlib import Path
 
 from cargas_pf import (
-    KV_MINIMO_MT, UMBRAL_SIN_TENSION, Alimentadores, _num, activar_proyecto, cabecera_de, clave_pf,
+    KV_MINIMO_MT, UMBRAL_SIN_TENSION, Alimentadores, _num, activar_proyecto, cabecera_de, clave_pf, u_minima_de_fases,
     crear_variacion, error_inesperado, etapas_al_dia, flujo_de_carga, gps_de, leer_cabecera, potencia,
     trazado_de, variaciones_activas,
 )
@@ -177,7 +181,7 @@ def medida(elm, app=None) -> dict:
     def objetos(clase):
         return list(app.GetCalcRelevantObjects(f'*.{clase}')) if app is not None else list(elm.GetObjs(clase))
 
-    barras = sorted((b.loc_name, _num(b, 'm:u')) for b in objetos('ElmTerm'))
+    barras = sorted((b.loc_name, u_minima_de_fases(b)) for b in objetos('ElmTerm'))
     barras = [(n, u) for n, u in barras if u is not None]
     elementos = []
     for clase in ('ElmLne', 'ElmTr2'):
@@ -289,7 +293,7 @@ def resumen_proyecto(app) -> dict:
     barras = [o for o in app.GetCalcRelevantObjects('*.ElmTerm') if not getattr(o, 'outserv', 0)]
     sin_resultado = []
     for obj in barras:
-        kv, u = _num(obj, 'uknom'), _num(obj, 'm:u')
+        kv, u = _num(obj, 'uknom'), u_minima_de_fases(obj)
         if kv is None or u is None:
             sin_resultado.append(obj.loc_name)
             continue
@@ -316,7 +320,7 @@ def geografia(elm, app=None) -> dict:
     barras, sin_gps = [], []
     for b in objetos('ElmTerm'):
         g = gps_de(b)
-        u = _num(b, 'm:u')
+        u = u_minima_de_fases(b)
         u = None if u is None else round(u, 4)
         kv = float(getattr(b, 'uknom', 0) or 0)
         if g is not None:
@@ -543,10 +547,11 @@ def tramos_troncales(app, feeders: list[str]) -> tuple[dict[str, list], list[str
     return tramos, [f for f in feeders if f not in tramos]
 
 
-def _contingencias(app, plan, alims, feeders, informe) -> str | None:
+def _contingencias(app, plan, alims, feeders, informe, cancelado=lambda: False) -> str | None:
     """RF-36, RF-43 a RF-45: troncal primero y N-1 de sus tramos con ``ComSimoutage``.
 
-    Devuelve el motivo si no se puede calcular.
+    Devuelve el motivo si no se puede calcular. ``cancelado`` se mira entre dos contingencias (002:RF-49): las ya
+    leídas quedan en el informe y el estudio sale como cancelado, no como resultado.
     """
     bbone = app.GetFromStudyCase('ComBbone')
     if bbone is None:
@@ -572,7 +577,10 @@ def _contingencias(app, plan, alims, feeders, informe) -> str | None:
                 falta.SetObjs([ln])
                 faltas.append((f, ln, falta))
         informe['codigo_orden'] = orden.Execute()
-        for f, ln, falta in faltas:
+        for n, (f, ln, falta) in enumerate(faltas):
+            if cancelado():                                                     # 002:RF-49
+                informe['cancelado'] = True
+                return f'cancelado tras leer {n} de {len(faltas)} contingencias: el N-1 no está completo'
             informe['contingencias'].append(_traza(app, alims, feeders, f, ln, falta))
     finally:
         orden.Delete()
@@ -595,7 +603,8 @@ def _traza(app, alims, feeders, feeder: str, linea, falta) -> dict:
         falta.StopTrace(0)
 
 
-def _alternativas(app, alims, feeders, alternativas: list[dict], todo, avisos: list) -> list[dict]:
+def _alternativas(app, alims, feeders, alternativas: list[dict], todo, avisos: list,
+                  cancelado=lambda: False) -> list[dict]:
     """017:RF-130: cada alternativa medida con solo las variaciones de sus obras activas.
 
     En CA191 (2026-10-16) «Con proyecto» tenía los bancos, la consigna y el cambio de
@@ -613,6 +622,9 @@ def _alternativas(app, alims, feeders, alternativas: list[dict], todo, avisos: l
     out = []
     try:
         for alt in alternativas:
+            if cancelado():                                                     # 002:RF-49
+                avisos.append(f'Cancelado: {len(alternativas) - len(out)} alternativas sin medir.')
+                break
             queridas = set(alt.get('variaciones') or [])
             # Solo las que el caso tenía activas: una obra apartada a mano no entra.
             faltan = sorted(queridas - nombres)
@@ -825,15 +837,23 @@ def retirar_variacion_del_estudio(app, temporal) -> None:
         grabando.Activate(1)
 
 
-def ejecutar(app, plan: dict) -> tuple[dict, int]:
-    """Un estudio en un caso. Devuelve (informe, código de salida)."""
+def ejecutar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
+    """Un estudio en un caso. Devuelve (informe, código de salida).
+
+    El informe lleva la huella del plan (002:RF-48), con la que la web lo retoma sin repetirlo; ``cancelado`` se mira
+    antes de empezar y entre dos unidades del estudio (contingencias, alternativas) (002:RF-49).
+    """
+    from convertersmartgrid.adaptadores.pf_arnes import huella_del_plan
+
     estudio, rol = plan['estudio'], plan['caso']
     pedido = str(plan.get('nombre_caso') or '').strip() if rol == ROL_POR_NOMBRE else ''
     nombre = pedido or ('Cargas nuevas' if rol == 'cargas' else NOMBRES.get(rol))
     informe = {'project': plan.get('project'), 'estudio': estudio, 'caso': nombre,
-               'avisos': [], 'medidas': {}}
+               'avisos': [], 'medidas': {}, 'huella': huella_del_plan(plan)}
     if estudio not in ORDENES:
         return {**informe, 'error': f'estudio desconocido: {estudio!r}'}, 2
+    if cancelado():
+        return {**informe, 'cancelado': True, 'error': 'cancelado antes de empezar: el estudio no se ejecutó'}, 2
     proyecto = activar_proyecto(app, plan['project'], plan.get('folder'))
     if proyecto is None:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r} en DIgSILENT"}, 2
@@ -929,14 +949,14 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
                               if alims.elm.get(f) is not None}
             if rol == 'con' and plan.get('alternativas'):
                 informe['alternativas'] = _alternativas(app, alims, feeders, plan['alternativas'],
-                                                        todo, informe['avisos'])
+                                                        todo, informe['avisos'], cancelado)
         elif estudio in ESTUDIOS_RED + ESTUDIOS_ENTRADAS:
             motivo = _estudio_de_red(app, plan, alims, feeders, informe)
             informe['medidas'] = base
             if motivo:
                 return {**informe, 'error': motivo}, 2
         elif estudio == 'contingencias':
-            motivo = _contingencias(app, plan, alims, feeders, informe)
+            motivo = _contingencias(app, plan, alims, feeders, informe, cancelado)
             informe['medidas'] = base
             if motivo:
                 return {**informe, 'error': motivo}, 2
@@ -1117,6 +1137,10 @@ def main(argv=None) -> int:
     p.add_argument('--output-json', required=True, help='Dónde dejar el informe')
     p.add_argument('--guion', action='store_true',
                    help='Guiones del operador: lista los del proyecto o ejecuta el del plan')
+    p.add_argument('--cancel-file', help='Si aparece, el estudio para entre dos contingencias o alternativas '
+                                         '(002:RF-49)')
+    p.add_argument('--retomar', help='Informe anterior del mismo estudio: con la misma huella y sin error, se da '
+                                     'tal cual sin volver a DIgSILENT (002:RF-48)')
     args = p.parse_args(argv)
     plan = json.loads(Path(args.plan).read_text(encoding='utf-8'))
     blocked = native_action_block_report(plan, ('estudios', 'guion'))
@@ -1127,15 +1151,24 @@ def main(argv=None) -> int:
         return 2
     # 019:RF-1 a RF-6: turno del motor de la máquina, reintento con el motor ocupado y
     # primera línea al responder, comunes a todos los guiones.
-    from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, conectar
+    from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, cancelado_por, conectar, huella_del_plan, \
+        informe_que_vale
 
+    previo = None if args.guion else informe_que_vale(args.retomar, huella_del_plan(plan))
+    if previo is not None:
+        # 002:RF-48: el mismo estudio, con el mismo plan, ya terminó bien en una corrida cortada: no se repite.
+        Path(args.output_json).write_text(json.dumps({**previo, 'retomado_de': Path(args.retomar).name}, indent=2,
+                                                     ensure_ascii=False, default=str) + '\n', encoding='utf-8')
+        print(f"Retomado sin repetir: {plan.get('estudio')} en «{previo.get('caso')}» ({Path(args.retomar).name})")
+        return 0
     try:
         app = conectar('estudios_pf.py')
     except PFNoDisponible as exc:
         print(f'ERROR: {exc}')
         return 3
+    cancelado = cancelado_por(args.cancel_file)
     try:
-        informe, codigo = (ejecutar_guion if args.guion else ejecutar)(app, plan)
+        informe, codigo = (ejecutar_guion(app, plan) if args.guion else ejecutar(app, plan, cancelado=cancelado))
     except Exception as exc:  # noqa: BLE001 - el informe dice el error en vez de perderse
         traceback.print_exc()
         informe, codigo = error_inesperado(plan, False, exc), 1

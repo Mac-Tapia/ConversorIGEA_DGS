@@ -35,7 +35,7 @@ def _dataset(args, pd_):
 
 def _modelos(args, dataset, pd_):
     from convertersmartgrid.aplicacion.training_coordinator import exigir_memoria_ml
-    from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu
+    from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu_si
 
     nombres = [x.strip() for x in args.modelos.split(',') if x.strip()]
     objetivos = [o for o in dataset.objetivos if o.clase == args.clase and o.magnitud == args.magnitud and o.curva]
@@ -48,9 +48,8 @@ def _modelos(args, dataset, pd_):
                                     pares=pares)
     if set(nombres) & set(pd_.REDES):
         exigir_memoria_ml(3., minimo_commit_gib=6.)
-        with turno_gpu('pronostico-demanda'):
-            resultado = correr()
-    else:
+    # 089:RF-134: también LightGBM en la GPU toma el turno de la 106; lo que corre en la CPU, no.
+    with turno_gpu_si('pronostico-demanda', pd_.pide_gpu(nombres, lightgbm_gpu=args.lightgbm_gpu)):
         resultado = correr()
     # 089:RF-122: lo ocurrido y lo pronosticado en la prueba, junto al informe, para el estudio de Colab (113:RF-39).
     if pares.get('reales'):

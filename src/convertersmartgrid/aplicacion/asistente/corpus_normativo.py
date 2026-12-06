@@ -162,3 +162,46 @@ def consultar_norma(repo: Path | str, clave: str | None = None, texto: str | Non
             'fuente': primero['fuente'], 'vigencia': primero['vigencia'], 'estado_spec': None,
             'sha256': hashlib.sha256(json.dumps(hallados, ensure_ascii=False, sort_keys=True,
                                                 default=str).encode('utf-8')).hexdigest()}
+
+
+#: 114:RF-77: lo que el asistente contesta de «cómo se seleccionan los módulos en el PIT», con el sitio del código que lo
+#: hace; las reglas que lo sostienen se citan desde la biblioteca (``fuente_costos``, ``criterio_seleccion``).
+SELECCION_DE_MODULOS_PIT = (
+    'Cada obra de una alternativa del PIT se traduce a un módulo estándar del catálogo vigente (la Base de Datos de '
+    'Módulos Estándar de transmisión declarada en el perfil, pit.costos; la clase de obra → módulo, en pit.modulos_obra), '
+    'y su inversión es el metrado por el costo exacto del módulo (aplicacion/modulos_estandar.costear_obras → '
+    'costos_fuentes.valorar_obra): lo que no está en el catálogo se rechaza y la alternativa queda incompleta. La '
+    'escalera del PIT (adaptadores/pit/escalera.py) propone las obras de lo que queda fuera de norma con las vinculantes '
+    '(el PIT aprobado y las del operador): transformador en paralelo o SET nueva para la capacidad de transformación, '
+    'terna para las líneas, compensación para la tensión; cada candidata se valora con COyM y pérdidas en valor presente '
+    'a la tasa de la LCE dentro del horizonte de comparación, y se elige la de mínimo costo total que cumple todos los '
+    'años (escalera_optima.elegir).')
+
+
+def metodologia_de(repo: Path | str, entregable: str, fecha: str | None = None) -> dict[str, Any]:
+    """114:RF-77: la herramienta del asistente para «¿cómo se calcula el <entregable>?»: su metodología
+    (``dominio/metodologia_entregables``) con cada regla citada como un fragmento del corpus (fuente y texto que
+    ``verificar`` acepta), su secuencia de cálculo y sus huecos; en el PIT, además, cómo se seleccionan los módulos."""
+    from ...dominio.metodologia_entregables import metodologia
+
+    registro = biblioteca(repo, fecha)
+    hoy = fecha or _hoy()
+    met = metodologia(registro, entregable, fecha)
+    citas = []
+    for aspecto, c in sorted(met.reglas.items()):
+        norma = registro.normas.get(c.acto)
+        regla = next((r for r in (norma.reglas if norma else ()) if r.clave == c.clave), None)
+        if norma is None or regla is None:
+            continue
+        citas.append({'aspecto': aspecto, 'fuente': fuente_de(norma, regla), 'texto': texto_de(norma, regla, hoy),
+                      'valor': c.valor, 'obligatoria': c.obligatoria})
+    out = {'herramienta': 'metodologia_de', 'entregable': entregable, 'existe': True, 'citas': citas,
+           'secuencia': met.como_dict()['secuencia'], 'huecos': list(met.huecos),
+           'fuente': citas[0]['fuente'] if citas else PREFIJO, 'vigencia': 'vigente', 'estado_spec': None}
+    if entregable == 'pit':
+        out['seleccion_de_modulos'] = {'texto': SELECCION_DE_MODULOS_PIT,
+                                       'citas': [c['fuente'] for c in citas
+                                                 if c['aspecto'] in ('fuente_costos', 'criterio_seleccion',
+                                                                     'horizonte_alternativas_anios',
+                                                                     'tasa_actualizacion')]}
+    return out

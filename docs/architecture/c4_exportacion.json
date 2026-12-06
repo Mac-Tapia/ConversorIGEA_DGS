@@ -1,0 +1,70 @@
+{
+  "huella": "a5789da499a951c0effb54b655fd734f0749a71eaf1f605600972126451ef925",
+  "vistas": {
+    "context": {
+      "png": "c4_vista_context.png",
+      "sha256": "997fd75496427fe236e8a2329eae039fe6caacfbd27c0a8128e9415ebb7e900b",
+      "fallos": []
+    },
+    "containers": {
+      "png": "c4_vista_containers.png",
+      "sha256": "c550ea66936853ab2c27098eb13f1f15c9a60bf186569357bbd935a53595c13d",
+      "fallos": []
+    },
+    "components": {
+      "png": "c4_vista_components.png",
+      "sha256": "244f3fca2d4e793eb08d3485d419d5ae217d1bc0d30fc245bbdc725499dd1cb9",
+      "fallos": []
+    },
+    "conversion": {
+      "png": "c4_vista_conversion.png",
+      "sha256": "4ed4766cc219efd0d64b685c51a42389b41e05ce2308d09f47b5b3233ab3c847",
+      "fallos": []
+    },
+    "powerfactory": {
+      "png": "c4_vista_powerfactory.png",
+      "sha256": "13d027548a7d7cb09449c5400965bfc75b894e79720a101b2eaf79dbc0921400",
+      "fallos": []
+    },
+    "intelligence": {
+      "png": "c4_vista_intelligence.png",
+      "sha256": "2d79959808114201113ffd576e92e112a28181716f43426a1972cdbb9fec85c6",
+      "fallos": []
+    },
+    "learning": {
+      "png": "c4_vista_learning.png",
+      "sha256": "54eddb0a5e11a35ae2a40d88f50c2b3c3cd8be267b995c3b1a1f5d6a44b3726a",
+      "fallos": []
+    },
+    "lanes": {
+      "png": "c4_vista_lanes.png",
+      "sha256": "71e9454693541b06a336c50a01fda6de2402e63161cc135fc6ceebbe3a23482c",
+      "fallos": []
+    },
+    "engines": {
+      "png": "c4_vista_engines.png",
+      "sha256": "cd09d26b30d9ce16744b98fa02be9240f7f2ad5023093622e088b78d8a3ecc60",
+      "fallos": []
+    },
+    "regulatory": {
+      "png": "c4_vista_regulatory.png",
+      "sha256": "3822e6b5866162cca93e636f1eb6f52faf5937fe0eab62084a8c3c72e1ac6639",
+      "fallos": []
+    },
+    "flujo": {
+      "png": "c4_vista_flujo.png",
+      "sha256": "ce56fe304ebb06e8e91fa01c4cb1cbd2231c87683e8697b6f93a6244433cae61",
+      "fallos": []
+    },
+    "deployment": {
+      "png": "c4_vista_deployment.png",
+      "sha256": "fa3bb9bcd7c00395d4e54ce3b9989b0b213c5763743a0c36c0ca73ad623ca1cf",
+      "fallos": []
+    }
+  },
+  "pdf": {
+    "archivo": "plano_flujo_arquitectura_converter_smart_grid.pdf",
+    "sha256": "b2e183f766bd5fbeedbd4b2797614d286185327a944f779ce1c3d98889942b0c",
+    "paginas": 27
+  }
+}

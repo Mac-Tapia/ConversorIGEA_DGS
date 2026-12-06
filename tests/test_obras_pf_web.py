@@ -158,7 +158,7 @@ def test_escalera_sin_tipo_de_cambio_no_empieza(client, monkeypatch):
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005,
                            'tolerancia_carga_pct': 1, 'moneda': 'USD', 'moneda_precios_perdidas': 'PEN',
                            'precio_perdidas_kwh': 0.14},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil', lambda *a, **k: perfil)
     tocado = []

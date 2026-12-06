@@ -74,6 +74,34 @@ def test_rf2_las_listas_de_la_actualizacion_salen_del_catalogo():
         assert not literal.search(texto.split('def ', 1)[0]), f
 
 
+def _listas_de_clases(ruta: Path) -> list[str]:
+    """Las tuplas, listas, conjuntos y diccionarios del fichero con dos o más clases de DIgSILENT escritas a mano."""
+    import ast
+
+    out = []
+    for nodo in ast.walk(ast.parse(ruta.read_text(encoding='utf-8'))):
+        elementos = (nodo.keys if isinstance(nodo, ast.Dict) else
+                     nodo.elts if isinstance(nodo, (ast.Tuple, ast.List, ast.Set)) else [])
+        clases = {e.value for e in elementos if isinstance(e, ast.Constant) and isinstance(e.value, str)
+                  and re.fullmatch(r'(Elm|Sta|Typ)\w+', e.value)}
+        if len(clases) >= 2:
+            out.append(f'{ruta.name}:{nodo.lineno} {sorted(clases)}')
+    return out
+
+
+def test_rf1_ninguna_lista_de_clases_a_mano_en_la_actualizacion():
+    """115:RF-1 — ``actualizacion_red.py`` no tiene ninguna lista de clases propia: las que compara, las que recorre un
+    alimentador y cómo se nombra cada una al operador (022:RF-105) salen del catálogo."""
+    assert _listas_de_clases(RAIZ / 'src' / 'convertersmartgrid' / 'aplicacion' / 'actualizacion_red.py') == []
+    assert _listas_de_clases(RAIZ / 'tools' / 'actualizar_red_pf.py') == []
+    nombres = catalogo_pf.nombres_para_el_operador()
+    assert set(nombres) <= set(catalogo_pf.clases())
+    assert list(nombres)[:4] == ['ElmTr2', 'ElmLne', 'ElmCoup', 'ElmTerm']
+    assert nombres['ElmTr2'] == ('SED', 'SED', True) and nombres['ElmLne'] == ('tramo', 'tramos', False)
+    assert actualizacion_red.frase_conteo({'nuevo': {'ElmXnet': 2, 'ElmShnt': 1}}) == (
+        '1 banco nuevo, 2 redes externas nuevas')
+
+
 def test_rf1_el_generador_reproduce_el_catalogo(tmp_path):
     """115:RF-1 — ``tools/catalogo_pf.py`` deja lo mismo que hay en el repositorio con los extractos del manual (fuera
     de git: ``CSG_MANUAL_PF``); sin ellos, al menos sus decisiones coinciden con el catálogo."""
@@ -93,3 +121,64 @@ def test_rf1_el_generador_reproduce_el_catalogo(tmp_path):
         salida = tmp_path / 'cat.json'
         assert tool.main(['--extractos', extractos, '--salida', str(salida)]) == 0
         assert json.loads(salida.read_text(encoding='utf-8')) == catalogo_pf.catalogo()
+
+
+# ------------------------------------------------------------------ 115:RF-8, los resultados con los nombres del catálogo
+def test_rf8_cada_resultado_de_la_web_con_su_variable_y_unidad_del_catalogo():
+    """115:RF-8 — m:u en p.u., c:loading en %, m:Psum en kW y m:I en A: cada variable que enseña la web está en el
+    catálogo (CommonResultVariables_LoadFlow y el TechRef de su clase) y su unidad se pasa a la de la web con su factor."""
+    from convertersmartgrid.dominio import variables_resultado as vr
+
+    v = vr.variables()
+    assert (v['tension']['variable'], v['tension']['unidad']) == ('m:u', 'p.u.')
+    assert (v['cargabilidad']['variable'], v['cargabilidad']['unidad']) == ('c:loading', '%')
+    assert (v['potencia_activa']['variable'], v['potencia_activa']['unidad'], v['potencia_activa']['factor']) == (
+        'm:Psum:bus1', 'kW', 1000.0)
+    assert v['potencia_activa']['unidad_catalogo'] == 'MW' and v['potencia_reactiva']['unidad_catalogo'] == 'Mvar'
+    assert (v['corriente']['unidad_catalogo'], v['corriente']['unidad']) == ('kA', 'A')
+    for clave, d in v.items():
+        assert vr.unidad_en_el_catalogo(d['clase'], d['variable']) == d['unidad_catalogo'], clave
+    assert vr.etiqueta('tension', 'Tensión mínima') == 'Tensión mínima (p.u.)'
+    with pytest.raises(KeyError, match='m:noexiste'):
+        vr.unidad_en_el_catalogo('ElmTerm', 'm:noexiste')
+
+
+def test_rf8_la_leyenda_del_plano_y_su_comparacion_con_la_variable_del_catalogo():
+    """115:RF-8 — cada capa del plano dice su variable de DIgSILENT y la unidad del catálogo, y la comparación de dos
+    casos nombra cada magnitud igual."""
+    from convertersmartgrid.adaptadores import resultados_plano as rp
+    from convertersmartgrid.aplicacion.estudios_pf import Limites
+    from convertersmartgrid.dominio import variables_resultado as vr
+
+    r = {'motor': 'abierto', 'caso': 'A', 'revision': 'r1', 'convergio': True, 'mensajes': [],
+         'barras': {'B1': {'u_pu': 0.97, 'kv': 10.0}}, 'tramos': {'T1': {'i_a': 12.0, 'carga_pct': 40.0}},
+         'equipos': {}}
+    capas = rp.capas(r, limites=Limites(0.95, 1.05, 100.0), revision='r1', caso='A')
+    v = vr.variables()
+    for clave in ('tension', 'corriente', 'cargabilidad'):
+        leyenda = capas['capas'][clave]['leyenda']
+        assert (leyenda.get('variable'), leyenda['unidad']) == (v[clave]['variable'], v[clave]['unidad']), clave
+        assert leyenda['magnitud'].startswith(v[clave]['nombre']), clave
+    comparacion = rp.comparar(r, {**r, 'caso': 'B'}, limites=Limites(0.95, 1.05, 100.0))
+    assert {k: (d['nombre'], d['variable'], d['unidad']) for k, d in (comparacion.get('variables') or {}).items()} == {
+        k: (v[k]['nombre'], v[k]['variable'], v[k]['unidad']) for k in ('tension', 'corriente', 'cargabilidad')}
+
+
+def test_rf8_web_mapas_e_informes_con_los_mismos_nombres_y_unidades():
+    """115:RF-8 — la web lleva las mismas variables que el catálogo (``shared/variablesResultado.ts``), las tablas y la
+    leyenda del plano las toman de ahí, y el resumen de los informes rotula sus columnas con ellas."""
+    from convertersmartgrid.adaptadores import informe_docx
+    from convertersmartgrid.dominio import variables_resultado as vr
+
+    ts = (RAIZ / 'frontend' / 'src' / 'shared' / 'variablesResultado.ts')
+    assert ts.is_file()
+    web = {m[0]: {'nombre': m[1], 'variable': m[2], 'unidad': m[3]} for m in re.findall(
+        r"(\w+): \{ nombre: '([^']+)', variable: '([^']+)', unidad: '([^']+)' \}", ts.read_text(encoding='utf-8'))}
+    assert web == {k: {c: d[c] for c in ('nombre', 'variable', 'unidad')} for k, d in vr.variables().items()}
+    for f in ('frontend/src/features/plano/CapasResultados.tsx', 'frontend/src/features/powerfactory/EstudiosPF.tsx'):
+        assert 'variablesResultado' in (RAIZ / f).read_text(encoding='utf-8'), f
+    rotulos = {k: t for k, t, _d in informe_docx._RESUMEN_RESULTADOS}
+    assert rotulos['vm_min'] == vr.etiqueta('tension', 'Tensión mínima')
+    assert rotulos['cargabilidad_max'] == vr.etiqueta('cargabilidad', 'Cargabilidad máxima')
+    assert rotulos['cabecera_kw'] == vr.etiqueta('potencia_activa', 'Potencia activa en cabecera')
+    assert rotulos['perdidas_kw'] == vr.etiqueta('perdidas')

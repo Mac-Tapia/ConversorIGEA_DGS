@@ -156,3 +156,18 @@
       anonimizadas a Colab («sí, autorizo que salgan anonimizadas a Colab»). La corrida completa puede ir allí con la
       familia `interprete_ordenes_cruzada`: `asistente_entrenar.py --preparar-colab CARPETA --validacion-cruzada` en el
       equipo, la orden de esa familia en Colab y `--examinar-colab` aquí, con lo sellado. Sigue pendiente la corrida.
+  Listo para Colab: lo lanza el usuario (2026-12-05, celda «070 T28» del cuaderno, 113:RF-91).
+- [x] T29 Comprobar el estado antes de un efecto y cortar el bucle sin progreso (auditoría del 05-12, R3; lote L4):
+  `ejecutor._preparar` y `_ejecutar` miran lo que el paso toma de los anteriores y la cancelación justo antes de un paso
+  con efecto; `ejecutar` lee las trazas de la orden (043:RF-22) y no la relanza tras tres fallos iguales en la última
+  hora; `orquestador` no marca hecha una etapa cuya orden vuelve cancelada. (RF-95, RF-96)
+  Hecho cuando: `tests/test_asistente_trazas.py -k "efecto or cancelada or bucle"` (070:RF-95, RF-96) en verde con su
+  rojo previo, y `tests/test_agente_orquestador.py`, `tests/test_asistente_equipo.py` y
+  `tests/test_orquestador_027_modulos.py` sin regresión.
+- [x] T30. El «Registro» pinta cada línea sin sus citas internas y «Guardar» la conserva (`frontend/src/app/LogPanel.tsx`).
+      (RF-97)
+      Hecho cuando: `frontend/test/e2e/f14_obras.e2e.mjs` (070:RF-97) pasa `comprobar_sin_citas` con un «Con proyecto» en
+      curso. Hecho el 2026-12-05 (L7).
+- [ ] T31. Las líneas de `ctx.log` de `src/convertersmartgrid/presentacion/web/` sin citas en su texto (la cita, en un
+      comentario), con una prueba estática como la de RF-78. (RF-97)
+      Hecho cuando: esa prueba recorre `presentacion/web/` sin ninguna cita en un `ctx.log`.

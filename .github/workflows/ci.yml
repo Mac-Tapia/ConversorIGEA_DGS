@@ -57,6 +57,9 @@ jobs:
       # 102:RF-28: errores de sintaxis y nombres sin definir, antes de la suite; ruff viene de requirements.txt.
       - name: Ruff
         run: .venv\Scripts\python -m ruff check --select E9,F63,F7,F82 .
+      # 090:RF-35: las PNG y el PDF del C4 corresponden a la huella de su diseño; si no, node frontend/scripts/exportar-c4.mjs.
+      - name: Imágenes del C4 al día
+        run: .venv\Scripts\python tools/generar_c4.py --comprobar-imagenes
       # 048 T3b: Ipopt oficial de COIN-OR, el mismo que en desarrollo, comprobado por su SHA-256 antes de usarlo.
       - name: Ipopt 3.14.20
         run: |

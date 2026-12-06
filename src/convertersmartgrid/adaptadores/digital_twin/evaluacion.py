@@ -11,6 +11,7 @@ acepta como obra (045:RF-1).
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -27,6 +28,9 @@ class Limites:
     tension_max_pu: float
     cargabilidad_max_pct: float
     transformador_max_pct: float | None
+    #: 114:RF-75: las reglas de la biblioteca que dieron los límites (``normativa:<acto>#<clave>``); vacío si salen del
+    #: perfil.
+    citas: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -37,13 +41,43 @@ class Evaluacion:
     bloqueos: tuple[str, ...] = field(default_factory=tuple)
 
 
-def limites_del_sistema(perfil: dict[str, Any], norma: str | None) -> Limites | None:
+def limites_de_la_norma(registro: Any, kv: float, *, perfil: dict[str, Any] | None = None, ser: bool = False,
+                        fecha: str | None = None) -> Limites | None:
+    """114:RF-75: los límites con que el gemelo y el PINN juzgan una red de ``kv``, desde la biblioteca normativa por
+    nivel de tensión (``dominio/metodologia_entregables.limites_por_nivel``): la tolerancia de la NTCSE (la NTCSER en un
+    SER) y, en AT y MAT, el factor de utilización. La cargabilidad de MT no la da la norma: la del perfil (``estudios``),
+    y el nombre de la norma lo dice («+perfil»). Sin tolerancia de tensión en la biblioteca, ``None`` (P13)."""
+    from ...dominio.metodologia_entregables import limites_por_nivel
+
+    lim = limites_por_nivel(registro, kv, ser=ser, fecha=fecha)
+    if lim.tension_min_pu is None or lim.tension_max_pu is None:
+        return None
+    carga, nombre = lim.cargabilidad_max_pct, ('NTCSER' if ser else 'NTCSE')
+    if carga is None:
+        carga = ((perfil or {}).get('estudios') or {}).get('cargabilidad_max_pct')
+        if carga is None:
+            return None
+        nombre += '+perfil'
+    trafo = (((perfil or {}).get('calibracion') or {}).get('transformadores_sed') or {}).get('umbral_carga_pct')
+    return Limites(f'{nombre} {lim.nivel}', float(lim.tension_min_pu), float(lim.tension_max_pu), float(carga),
+                   float(trafo) if trafo is not None else None, lim.fuentes())
+
+
+def limites_del_sistema(perfil: dict[str, Any], norma: str | None, *, registro: Any = None,
+                        kv: float | None = None) -> Limites | None:
     """Límites de ``norma`` en el perfil; ``None`` si el perfil no los trae.
+
+    114:RF-75: con ``registro`` y ``kv``, los de la biblioteca normativa por nivel (:func:`limites_de_la_norma`; la
+    NTCSER si ``norma`` lo es); si la biblioteca no los da, los del perfil como hasta aquí.
 
     La norma por defecto del perfil (``informes.norma``) usa ``estudios``; cualquier otra
     (la NTCSER de los sistemas rurales) va en ``normas.<nombre>``. Sin ella no se supone un
     valor: el episodio que la necesite queda en cuarentena.
     """
+    if registro is not None and kv is not None:
+        desde_norma = limites_de_la_norma(registro, kv, perfil=perfil, ser='NTCSER' in str(norma or '').upper())
+        if desde_norma is not None:
+            return desde_norma
     estudios = perfil.get('estudios') or {}
     principal = (perfil.get('informes') or {}).get('norma')
     norma = norma or principal
@@ -65,6 +99,42 @@ def limites_del_sistema(perfil: dict[str, Any], norma: str | None) -> Limites | 
 def _valores(flujo: dict, clave: str) -> dict | None:
     bloque = flujo.get(clave) or {}
     return None if 'ausente' in bloque else bloque.get('valores')
+
+
+def _numeros(bloque: Any, prefijo: str = '') -> list[tuple[str, Any]]:
+    """Los valores de un bloque del flujo, con su elemento, también los anidados (``lineas``, ``transformadores``)."""
+    if not isinstance(bloque, dict):
+        return []
+    out: list[tuple[str, Any]] = []
+    for clave, valor in bloque.items():
+        if isinstance(valor, dict):
+            out += _numeros(valor, f'{prefijo}{clave}/')
+        else:
+            out.append((str(clave).rsplit('\\', 1)[-1], valor))
+    return out
+
+
+def resultado_incompleto(flujo: dict) -> list[str]:
+    """081:RF-97, RF-98 (A11 del §10.7): por qué un flujo que dice converger no es un resultado.
+
+    Un motor puede declarar la convergencia con tensiones ``nan`` (082:RF-9, ``runpp_3ph``) o sin leer las corrientes.
+    Antes el «Caso base» se aceptaba igual: ``nan`` no está fuera de ninguna banda, y sin límites solo se miraban las
+    barras sin tensión. Un bloque que la lectura declara ``ausente`` es un hueco dicho, no un resultado roto.
+    """
+    tensiones = _valores(flujo, 'tensiones') or {}
+    if not tensiones:
+        return []
+    motivos = []
+    for clave, nombre in (('tensiones', 'tensión'), ('cargabilidad', 'cargabilidad')):
+        malos = [e for e, v in _numeros(_valores(flujo, clave) or {})
+                 if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v)]
+        if malos:
+            motivos.append(f'el flujo dice que convergió con {cuenta(len(malos), nombre + " no finita", nombre + " no finitas")}'
+                           f' (p. ej. {", ".join(malos[:3])})')
+    carga = flujo.get('cargabilidad')
+    if carga is None or (isinstance(carga, dict) and 'ausente' not in carga and not _numeros(carga.get('valores'))):
+        motivos.append('el flujo dice que convergió con tensiones y sin corrientes: falta la cargabilidad de las ramas')
+    return motivos
 
 
 def _sin_tension(flujo: dict) -> list[str]:
@@ -124,6 +194,8 @@ def evaluar(caso: Caso, flujo: dict[str, Any], *, convergio: bool, revertido: bo
         return Evaluacion(Clase.REJECTED, bloqueos=('acción revertida',))
     if not convergio:
         return Evaluacion(Clase.REJECTED, bloqueos=('el flujo no convergió',))
+    if incompleto := resultado_incompleto(flujo):                          # 081:RF-97, RF-98
+        return Evaluacion(Clase.REJECTED, bloqueos=tuple(incompleto))
     if not reabierto:
         return Evaluacion(Clase.QUARANTINE,
                           bloqueos=('sin reabrir y releer el proyecto en una sesión nueva',))

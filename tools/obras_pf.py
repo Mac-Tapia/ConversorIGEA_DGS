@@ -72,7 +72,7 @@ from cargas_pf import (
     error_inesperado, es_cable, completar_diagrama, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
     gps_de,
     leer_cabecera, leer_red, medir_estado,
-    nombre_libre, nombre_pf, partir_tramo, trazado_de,
+    nombre_libre, nombre_pf, partir_tramo, trazado_de, u_minima_de_fases,
 )
 from casos_pf import (
     NOMBRES, anio_del_plan, casos_del_proyecto, con_o_copia, crear_con_proyecto, es_de_carga_nueva,
@@ -1882,13 +1882,13 @@ def construir_set_nueva(ctx) -> None:
         fuera = []
         if flujo['converged']:
             for b in app.GetCalcRelevantObjects('*.ElmTerm'):
-                u = _resultado(b, 'm:u') if float(getattr(b, 'uknom', 0) or 0) >= 1.0 else None
+                u = u_minima_de_fases(b) if float(getattr(b, 'uknom', 0) or 0) >= 1.0 else None
                 if u is not None and not limites.tension_min_pu <= u <= limites.tension_max_pu:
                     fuera.append((u, b))
         return flujo, fuera
 
     def u_media() -> float | None:
-        return _resultado(mt, 'm:u')
+        return u_minima_de_fases(mt)
 
     def ajustar_toma() -> None:
         """RF-16: la toma fija que deja la media más cerca de la consigna, con la pendiente medida."""
@@ -2084,7 +2084,7 @@ def con_bancos(variante) -> bool:
 
 def _estado_de(elm) -> dict:
     """Tensión mínima de media y carga máxima de los tramos de un alimentador con el último flujo (098:RF-24)."""
-    us = [_resultado(b, 'm:u') for b in elm.GetObjs('ElmTerm') if float(getattr(b, 'uknom', 0) or 0) > 1.0]
+    us = [u_minima_de_fases(b) for b in elm.GetObjs('ElmTerm') if float(getattr(b, 'uknom', 0) or 0) > 1.0]
     cs = [_resultado(ln, 'c:loading') for ln in elm.GetObjs('ElmLne')]
     us, cs = [u for u in us if u is not None], [c for c in cs if c is not None]
     return {'u_min': round(min(us), 4) if us else None, 'carga_max_pct': round(max(cs), 1) if cs else None}
@@ -4174,7 +4174,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
             tipo = getattr(ln, 'typ_id', None)
             i = _resultado(ln, 'm:I:bus1') if flujo['converged'] else None
             tramos_red.append({'nombre': ln.loc_name, 'desde': a.loc_name, 'hasta': b.loc_name,
-                               'u': ({a.loc_name: _resultado(a, 'm:u'), b.loc_name: _resultado(b, 'm:u')}
+                               'u': ({a.loc_name: u_minima_de_fases(a), b.loc_name: u_minima_de_fases(b)}
                                      if flujo['converged'] else {}),                  # 042:RF-47
                                'largo_m': float(getattr(ln, 'dline', 0) or 0) * 1000,
                                'corriente_a': i * 1000 if i is not None else None,
@@ -4194,7 +4194,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
             # un alimentador sin cargas nuevas que viola límites también lleva su escalera. CHN192 (2026-11-07) quedó
             # en 0,73 p.u. en la zona que recibió y la escalera solo trabajó CA191.
             bajas = sorted((u, n) for n, b in barras.items() if float(getattr(b, 'uknom', 0) or 0) > 1.0
-                           and flujo['converged'] and vmin and (u := _resultado(b, 'm:u')) is not None and u < vmin)
+                           and flujo['converged'] and vmin and (u := u_minima_de_fases(b)) is not None and u < vmin)
             corriente, fuera = None, None
             for i, (t, ext) in enumerate(zip(troncal, extremos[f])):
                 ln = lineas.get(t['nombre'])
@@ -4214,7 +4214,8 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                     km, circuitos = float(getattr(ln, 'dline', 0) or 0), max(int(getattr(ln, 'nlnum', 1) or 1), 1)
                     t['r_ohm'] = float(getattr(tipo, 'rline', 0) or 0) * km / circuitos
                     t['x_ohm'] = float(getattr(tipo, 'xline', 0) or 0) * km / circuitos
-                q = _resultado(ln, 'm:Q:bus1') if ln is not None and flujo['converged'] else None
+                # 082:RF-29: la suma de sus fases; en el flujo desequilibrado ``m:Q`` es la de una fase.
+                q = _resultado(ln, 'm:Qsum:bus1') if ln is not None and flujo['converged'] else None
                 if q is not None:
                     t['q_kvar'] = q * 1000
                 if len(ext) == 2 and ext[1] in barras:
@@ -4222,7 +4223,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                 # 063:RF-31: los nodos de inicio y fin de cada tramo, para decir dónde va la obra.
                 if len(ext) == 2:
                     t['desde'], t['hasta'] = ext
-                us = [u for u in (_resultado(barras[b], 'm:u') for b in ext if b in barras) if u]
+                us = [u for u in (u_minima_de_fases(barras[b]) for b in ext if b in barras) if u]
                 if fuera is None and vmin and us and min(us) < vmin:
                     fuera = i
             puntos = posiciones[f]
@@ -4290,7 +4291,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
             if margen is None:
                 margen = {}
                 for g, otro in alims.elm.items():
-                    us = [_resultado(b, 'm:u') for b in otro.GetObjs('ElmTerm') if flujo['converged']
+                    us = [u_minima_de_fases(b) for b in otro.GetObjs('ElmTerm') if flujo['converged']
                           and float(getattr(b, 'uknom', 0) or 0) > 1.0]
                     cs = [_resultado(ln, 'c:loading') for ln in otro.GetObjs('ElmLne') if flujo['converged']]
                     us, cs = [u for u in us if u is not None], [c for c in cs if c is not None]
@@ -4341,14 +4342,27 @@ def datos_oraculo(app, plan: dict) -> tuple[dict, int]:
     inicial = app.GetActiveStudyCase()
     pedidas = {str(c.get('variacion')) for c in plan.get('nuevas') or []}
     activadas: list = []
+    ajenas: list = []
+    diario_apartadas = None
     try:
         casos['con'].Activate()
+        # 087:RF-74: la red que lee el oráculo es la que mide DIgSILENT en la escalera, sin la obra que se compara
+        # (098:RF-36). Pisco (2026-12-03, PA217): leída con Obra_terna_PA217, Obra_terna_PA217_2 y Obra_seccion_PA217
+        # activas, el oráculo daba 0,974 p.u. en la carga nueva SU-443 a cualquier variante, porque la medía sobre la
+        # terna de la corrida anterior; DIgSILENT, con ellas apartadas, medía 0,932 y las rechazaba: 9 de 9 en desacuerdo.
+        diario_apartadas = anotar_apartadas(plan, casos['con'], list(plan.get('apartar_obras') or []),
+                                            plan.get('operacion_apartadas'))
+        ajenas = _apartar_cargas_de(app, [], (), plan.get('apartar_obras'))
+        apartar_obras_con_su_operacion(app, plan, casos, diario_apartadas, informe['avisos'])
         activas = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
         carpeta = app.GetProjectFolder('scheme')
         for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta is not None else []):
             if v.loc_name in pedidas and v.loc_name not in activas:
                 v.Activate()
                 activadas.append(v)
+        if activadas or ajenas:
+            # 098:RF-30: ``u_medida`` es la del último flujo; con la red cambiada, la de esta red y no la de antes.
+            flujo_de_carga(app)
         raiz = snap.clave_pf(proyecto)
         grafo = snap.grafo(app, proyecto, raiz, list(plan.get('feeders') or []))
         # El largo de cada tramo, para el cambio de sección (052:RF-2).
@@ -4402,10 +4416,13 @@ def datos_oraculo(app, plan: dict) -> tuple[dict, int]:
         informe['grafo'] = grafo
         informe['nuevas'] = nuevas
     finally:
-        for v in activadas:
-            v.Deactivate()
-        if inicial is not None and app.GetActiveStudyCase() is not inicial:
-            inicial.Activate()
+        try:
+            for v in activadas:
+                v.Deactivate()
+        finally:
+            devolver_apartadas(app, plan, casos, diario_apartadas, ajenas)             # 087:RF-74, 098:RF-36
+            if inicial is not None and app.GetActiveStudyCase() is not inicial:
+                inicial.Activate()
     return informe, 0
 
 
@@ -4475,7 +4492,9 @@ def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False
         for b in objetos(f, 'ElmTerm'):
             try:
                 if float(getattr(b, 'uknom', 0) or 0) >= 1.0 and b.HasResults():
-                    out['u'][b.loc_name] = float(b.GetAttribute('m:u'))
+                    u = u_minima_de_fases(b)                    # 082:RF-29: la peor fase, lo que juzga la escalera
+                    if u is not None:
+                        out['u'][b.loc_name] = u
             except Exception:  # noqa: BLE001, S110 - sin resultado, no cuenta
                 pass
         for ln in objetos(f, 'ElmLne'):
@@ -5445,7 +5464,7 @@ def datos_vecinos(app, plan: dict) -> tuple[dict, int]:
         resumen: dict[str, dict[str, Any]] = {}
         for nombre, elm in todos.items():
             barras = [b for b in elm.GetObjs('ElmTerm') if float(getattr(b, 'uknom', 0) or 0) > 1.0]
-            u = [b.GetAttribute('m:u') for b in barras if flujo['converged'] and b.HasResults(0)]
+            u = [x for b in barras if flujo['converged'] and b.HasResults(0) and (x := u_minima_de_fases(b)) is not None]
             carga = [ln.GetAttribute('c:loading') for ln in elm.GetObjs('ElmLne') if flujo['converged'] and ln.HasResults(0)]
             cabecera = cabecera_de(elm)
             resumen[nombre] = {'gps': [(b.loc_name, g) for b in barras for g in [gps_de(b)] if g],

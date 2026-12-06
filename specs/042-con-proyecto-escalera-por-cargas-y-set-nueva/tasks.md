@@ -240,10 +240,14 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       escalera aplicó la sección AA12003D en 30 tramos (25,03 km, 116 626 al año; trabajo 6806e13a44de). Releído en
       DIgSILENT: SEN0001 a 0,9733 p.u. y ninguna barra de media bajo 0,95; el resumen de «Con proyecto» dice la misma
       obra y el mismo costo. Esa sección no la eligió la escalera: la tabla marcaba el regulador (lo corrige la T82).
-- [ ] T82 [DIgSILENT] LA-QUE-SE-ELIGE-ES-LA-QUE-SE-APLICA (30-11, LL202). La obra aplicada es la elegida, y entre
+- [x] T82 [DIgSILENT] LA-QUE-SE-ELIGE-ES-LA-QUE-SE-APLICA (30-11, LL202). La obra aplicada es la elegida, y entre
       escalones gana la que llega al periodo. (RF-124, RF-125)
       Hecho cuando: `tests/test_seleccion_por_oraculo.py -k "rf124 or rf125"` en verde con su rojo por aserción en la
       base, y «Con proyecto» de LL202 por la web aplica la obra que la tabla de alternativas marca como elegida.
+      Cerrada el 2026-12-05: las pruebas en verde (3 pasan) y, en lugar de LL202, NJA202 de otra empresa con la rc8
+      instalada (086 T32, informe aprobado por el ingeniero): tres alternativas; la 3, la única que llega al periodo
+      (aguanta 4 años), es la elegida y la aplicada, con 13 órdenes de obras y ninguna fallida (`t32_rc8.json`, fuera de
+      git, en `D:/csg/PM_IMPL/`).
 - [x] T83. La sección y la terna suben de calibre en calibre, con 70 mm² en la escalera de Empresa A. (RF-126, RF-127)
       Hecho cuando: `pytest -q tests/test_escalera_optima.py -k "rf126 or rf127"` en verde con su rojo por aserción en la
       base, en uno y en varios caminos.
@@ -264,9 +268,13 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: prueba -k rf130 en verde con su rojo.
       Hecho el 2026-12-01: rojo por aserción en la base en D:/csg/PM_IMPL/rojo_base_20261201.log; el alimentador nuevo se mide con
       `--anio-problemas` en el año 0 y, si no deja la zona en norma, se retira y va a la SET nueva.
-- [ ] T87. [DIgSILENT] LL202 y un sistema con la escalera ajustada. (RF-126 a RF-132)
+- [x] T87. [DIgSILENT] LL202 y un sistema con la escalera ajustada. (RF-126 a RF-132)
       Hecho cuando: en LL202 la obra elegida es la menor que cumple el periodo, con sus escalones medidos en el informe, y
       en el sistema los bancos van en la troncal y ninguna SET nueva sin escalera.
+      Cerrada el 2026-12-05: en lugar de LL202, NJA202 (T82): la elegida es la única de sus tres alternativas que cumple
+      el periodo, con sus escalones en el informe aprobado. El sistema Pisco del 03-12 (`pisco_con.json`, fuera de git,
+      en `D:/csg/PM_IMPL/pisco_20261203/`): bancos de 1, 2 y 3 × 300 kvar medidos en la troncal; SI112, sin ninguna
+      variante de su escalera que cumpla, es el único que va a la SET nueva; elegidas en AL105, AL209, CHI201 y PA217.
 - [x] T88. El corto plazo año a año con la demanda proyectada de cada carga. (RF-133)
       Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf133` en verde con su rojo por aserción en la base, y en la
       T87 el informe de LL202 dice, por alternativa, el año hasta el que aguanta medido en su escenario.

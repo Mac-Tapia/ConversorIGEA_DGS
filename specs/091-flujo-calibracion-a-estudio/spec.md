@@ -1,6 +1,6 @@
 # Spec 091 — De la calibración al estudio, en su orden y sin avisos que engañen
 
-Estado: cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
+Estado: implementada (2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
 
 Sustituye a la reserva del número 091 (rama `fix/091-flujo-calibracion`). Al integrarla, el integrador de `main`
 cambió tres cosas según las reglas del proyecto («Reconstruir, no bloquear» y «Cada fallo, una comprobación»): el
@@ -92,6 +92,15 @@ Lo que se informa
 - RF-33: no se usa (lo superó 086:RF-22: preparar_entorno_sin_red decide HF_HUB_OFFLINE).
 - RF-34: SI la foto del gemelo tras una acción no se puede hacer, ENTONCES EL SISTEMA dirá su motivo en el Registro de esa acción.
 - RF-35: SI el proceso de DIgSILENT que atendía una orden murió a mitad en los últimos 15 minutos, ENTONCES EL SISTEMA dirá que murió a mitad y que suele ser falta de memoria del equipo, y no que se compruebe la licencia (el 2026-11-24 el ajuste de un sistema entero falló así con el pronóstico en la GPU y la web dijo «compruebe su licencia»).
+
+- RF-36: (usuario, 2026-12-05: «todo tiene que fluir sin tu intervención; el conversor operativo para cualquier alimentador, sistema y empresa; automático cada vez que se ejecute cualquier módulo») CUANDO la orden de `tools/sistema_web.py` (o la recalibración de la web) pida estudios, EL SISTEMA, tras
+  la calibración o «Con proyecto», preparará y ejecutará esos estudios sobre la última calibración del proyecto y, si se
+  pide el informe, hará el resumen ejecutivo de esa corrida (017:RF-142), en ese orden y sin pasos a mano; un alimentador
+  sin validar no impide estudiar los demás.
+- RF-37: SI los estudios ya se hicieron con la misma huella (proyecto, alimentadores, estudios, la calibración y las obras
+  de «Con proyecto»), ENTONCES EL SISTEMA no los repetirá, ni el resumen de la misma corrida.
+- RF-38: SI un estudio falla, ENTONCES EL SISTEMA lo dejará escrito en su paso con su motivo, sin huella para que la orden
+  siguiente lo repita, conservará lo escrito por los pasos anteriores y la orden saldrá con el código 1.
 
 ## Fuera de alcance
 

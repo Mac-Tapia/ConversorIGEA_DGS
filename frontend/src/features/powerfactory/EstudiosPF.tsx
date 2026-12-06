@@ -12,12 +12,20 @@ import { MarcaDeCelda, useMatrizEstudios } from '../../shared/MarcaValidacion';
 import { marcaDe } from '../../shared/matrizEstudios';
 import { GuionesPF } from './GuionesPF';
 import { Ayuda, FileDrop, Modal } from '../../shared/ui';
+import { encabezado, type ClaveResultado } from '../../shared/variablesResultado';
 
+/** 115:RF-8: nombre y unidad de los resultados del flujo, del catálogo de DIgSILENT (su variable, en `title`). */
 const LIMITES: [keyof Limites, string][] = [
-  ['tension_min_pu', 'Tensión mínima (p.u.)'],
-  ['tension_max_pu', 'Tensión máxima (p.u.)'],
-  ['cargabilidad_max_pct', 'Cargabilidad máxima (%)'],
+  ['tension_min_pu', encabezado('tension', 'Tensión mínima').texto],
+  ['tension_max_pu', encabezado('tension', 'Tensión máxima').texto],
+  ['cargabilidad_max_pct', encabezado('cargabilidad', 'Cargabilidad máxima').texto],
 ];
+
+/** Encabezado numérico de un resultado del flujo con su variable de DIgSILENT (115:RF-8). */
+function Th({ clave, nombre }: { clave: ClaveResultado; nombre?: string }) {
+  const e = encabezado(clave, nombre);
+  return <th className="num" title={e.title}>{e.texto}</th>;
+}
 
 /** Los casos del conversor, con o sin el año de su calibración (025, 037:RF-3). */
 const CASO_DEL_CONVERSOR = /^(Sin proyecto|Cargas nuevas|Con proyecto)( \d{4})?$/;
@@ -625,9 +633,9 @@ function CuadroDePerdidas({ project }: { project: string }) {
       {cuadro && (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Proyecto</th><th>Alimentador</th><th>Caso</th><th className="num">Cabecera (kW)</th>
+            <thead><tr><th>Proyecto</th><th>Alimentador</th><th>Caso</th><Th clave="potencia_activa" nombre="Cabecera" />
               <th className="num">Pérdidas (kW)</th><th className="num">Pérdidas</th><th>Tramo más cargado</th>
-              <th className="num">Cargabilidad</th><th>Punto de MT más bajo</th><th className="num">Tensión (p.u.)</th>
+              <Th clave="cargabilidad" /><th>Punto de MT más bajo</th><Th clave="tension" />
               <th className="num">Caída en MT</th></tr></thead>
             <tbody>{cuadro.filas.map((r) => (
               <tr key={`${r.proyecto}-${r.alimentador}-${r.caso}`} className={r.converge ? '' : 'muted'}>

@@ -180,6 +180,8 @@ def test_trabajo_real_mantiene_bloqueo_de_fuentes_sin_lanzar_modelos(tmp_path, m
     import time
     from convertersmartgrid.presentacion.web.jobs import FINISHED
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    # 113:RF-88: el ciclo bloqueado corre su etapa vinculada, que trae lo de Drive: una carpeta vacía, nunca la real.
+    monkeypatch.setenv('CSG_DRIVE_COLAB', str(tmp_path / 'drive'))
     monkeypatch.setenv('CSG_AUTOENTRENAMIENTO', '1')
     monkeypatch.setenv('CSG_APRENDIZAJE_PLAN', str(_plan(tmp_path)))
     jobs = JobManager(lambda *_args: None)
@@ -222,6 +224,7 @@ def test_067_rf41_el_reentreno_automatico_deja_su_recibo_y_sigue_activo(tmp_path
 
     from convertersmartgrid.aplicacion.asistente import almacen
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    monkeypatch.setenv('CSG_DRIVE_COLAB', str(tmp_path / 'drive'))       # 113:RF-88: nunca la unidad real
     monkeypatch.delenv('CSG_AUTOENTRENAMIENTO', raising=False)
     monkeypatch.setenv('CSG_APRENDIZAJE_PLAN', str(_plan(tmp_path)))
     monkeypatch.setattr(ac, 'estado_aprendizaje', lambda _raiz: {'ultimo_ciclo': {'estado': 'terminado'}})

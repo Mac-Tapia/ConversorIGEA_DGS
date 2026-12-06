@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: implementada (2026-12-01: RF-126 a RF-133 en código; falta T82 y T87 en DIgSILENT, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están

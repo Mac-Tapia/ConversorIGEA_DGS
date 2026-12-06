@@ -76,6 +76,24 @@ Este cierre solo acredita los trabajadores/contratos de T7, no T3, 047 T7 ni 050
       conserva todos los casos programados, presupuesto agotado, cancelación durante la llamada, topes no válidos) en
       verde, con rojo previo por aserción, y las pruebas del harness sin regresión. Sin GPU ni modelo real: la
       evaluación runtime real sigue en T9. Evidencia: `D:/csg/INTEGRA_54/auditoria_c0/c6/`.
+- [x] T11. Trazas del asistente (auditoría del 05-12, R1; lote L4): `aplicacion/asistente/trazas.py` (nuevo) con la
+  traza, su registro por espacio, el saneado y la comprobación de entregables; `ejecutor.ejecutar` la abre, la publica
+  tras cada paso y la cierra también con la orden cancelada o fallida; `orquestador.ejecutar_proyecto` deja la del
+  proyecto con cada etapa como herramienta y por padre de las órdenes de sus etapas; `GobiernoEquipo` guarda lo que se
+  pidió y con qué confianza se entendió; la revisión diaria (`presentacion/web/retencion.py`) recorre
+  `asistente_trazas`. (RF-18 a RF-24)
+      Hecho cuando: `tests/test_asistente_trazas.py` (043:RF-18 a RF-24) en verde con su rojo previo, y las pruebas del
+      ejecutor, el orquestador y el equipo sin regresión.
+- [x] T12. Las trazas en el harness: `aplicacion/evaluacion_harness/trazas.py` (nuevo) mide el éxito por tipo de orden
+  con su intervalo de Wilson y los fallos repetidos, y convierte las trazas cerradas en episodios; la orden
+  `python -m convertersmartgrid.presentacion.evaluacion_harness.cli trazas --entrada <web> --salida informe.json
+  --episodios episodios.jsonl` publica el informe con su huella. (RF-25, RF-26)
+      Hecho cuando: `tests/test_asistente_trazas.py -k "tasa or episodios or harness"` en verde.
+- [ ] T13. El ciclo de la 050 cuenta los episodios de las órdenes (`episodios.jsonl` de T12) como datos nuevos de la
+  familia del asistente y los usa al reentrenarlo. (RF-26)
+      Hecho cuando: una prueba de `aprendizaje_continuo` con episodios de órdenes nuevos dispara el ciclo del asistente y
+      uno sin episodios nuevos no lo dispara. Fuera del lote L4: `aprendizaje_continuo.py` y `vigilancia.py` son de
+      otros dueños (feat/113), y aquí solo se deja el productor.
 
 T5: siete pruebas con Git y subprocesos reales pasaron; se verificaron las nueve
 copias públicas. Catálogo y reproducción en reutilización GitHub (retirado el 2026-11-24, en git: `git show 2fd22a65:docs/REUSO_GITHUB_IA_2026-10-31.md`).

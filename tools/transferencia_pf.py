@@ -61,7 +61,7 @@ from typing import Any
 from cargas_pf import (
     clave_pf,
     Alimentadores, _num, activar_proyecto, crear_variacion, error_inesperado, flujo_de_carga,
-    leer_cabecera, potencia,
+    leer_cabecera, potencia, u_minima_de_fases,
 )
 from casos_pf import NOMBRES, tres_casos
 from estudios_pf import medida
@@ -332,7 +332,7 @@ def _medir(elm_recibe, transferido: tuple) -> dict[str, Any]:
     m = medida(elm_recibe)
     nombres = {n for n, _ in m['barras']}
     for b in transferido[0]:
-        u = _num(b, 'm:u') if b.HasResults() else None
+        u = u_minima_de_fases(b) if b.HasResults() else None                    # 082:RF-29
         if u is not None and b.loc_name not in nombres:
             m['barras'].append((b.loc_name, u))
     vistos = {n for n, _c, _v in m['elementos']}

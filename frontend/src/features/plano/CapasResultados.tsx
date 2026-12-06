@@ -1,8 +1,11 @@
 import type { CapasPlano, ComparacionPlano } from '../../api/plano';
 import { textoValor } from './logicaPlano';
 import { TEXTOS } from './textosPlano';
+import { nombreDe, VARIABLES_RESULTADO, type ClaveResultado } from '../../shared/variablesResultado';
 
-const MAGNITUD: Record<string, string> = { tension: 'Tensión', corriente: 'Corriente', cargabilidad: 'Cargabilidad', estado: 'Estado' };
+/** 115:RF-8: las magnitudes del flujo con el nombre del catálogo de DIgSILENT; el estado no es un resultado del flujo. */
+const MAGNITUD: Record<string, string> = { estado: 'Estado' };
+const variableDe = (m: string) => (m in VARIABLES_RESULTADO ? VARIABLES_RESULTADO[m as ClaveResultado].variable : undefined);
 
 /** 111:RF-10, RF-13, RF-18: cada capa con su unidad, su umbral, el caso y el motor; un incumplimiento lleva icono y
  * texto, no solo color. Los umbrales y las bandas los da el servidor. */
@@ -24,7 +27,7 @@ export function CapasResultados({ capas, onHallazgo }: {
         const malos = capa.elementos.filter((e) => e.incumple);
         return (
           <section key={clave} aria-label={l.magnitud}>
-            <h4>{l.magnitud}{l.unidad ? ` (${l.unidad})` : ''}</h4>
+            <h4>{l.magnitud}{l.variable && <> <code title="Variable de DIgSILENT">{l.variable}</code></>}{l.unidad ? ` (${l.unidad})` : ''}</h4>
             <p className="muted">{umbral ? `Umbral: ${umbral} · ` : ''}{l.motor_texto}</p>
             {malos.length > 0 && (
               <ul className="lista-compacta">
@@ -59,7 +62,7 @@ export function Comparacion({ comparacion, onElegir }: { comparacion: Comparacio
             {distintos.slice(0, 200).map((e) => (
               <tr key={`${e.magnitud}|${e.codigo}`}>
                 <td><button type="button" className="link" onClick={() => onElegir(e.codigo)}>{e.codigo}</button></td>
-                <td>{MAGNITUD[e.magnitud] ?? e.magnitud}</td>
+                <td title={variableDe(e.magnitud)}>{MAGNITUD[e.magnitud] ?? nombreDe(e.magnitud)}</td>
                 <td className="num">{textoValor(e.a)}</td><td className="num">{textoValor(e.b)}</td>
                 <td className="num">{textoValor(e.diferencia)}{c.aviso_motores ? ' *' : ''}</td>
               </tr>

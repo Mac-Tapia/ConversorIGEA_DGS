@@ -286,3 +286,15 @@ La evidencia CPU de `correccion_p17_segunda_revision_20261108` registra rojo/ver
 revisión exacta y límites; no acredita PowerFactory real, aceptación eléctrica,
 ciencia ni T14/T13/T11/T9b. El fundamento académico del primer contraste se mantiene:
 perfil servido, cobertura y conservación son criterios distintos de convergencia.
+
+## Obras del PIDE aprobado como antecedente (RF-77 a RF-86, 2026-12-03)
+
+- `aplicacion/antecedentes.py`: `leer_cartera` reconoce la hoja y las columnas por sus rótulos (RF-77, RF-78) y compara
+  la suma con el total de control del antecedente (RF-80); `obras_vinculantes` da las del aprobado vigente del catálogo
+  de la 116 (RF-84).
+- `dominio/antecedentes.py`: `familia_de_obra` (RF-79), `aplicar_vinculantes` (RF-81 a RF-83) y `reproducir_cartera`
+  (RF-85, RF-86), puros.
+- `aplicacion/pide_economia.propuesta_pide` recibe `vinculantes` y `anio_00`: las pone primero, sin candidata en la
+  priorización, y quita las propuestas que cubren; `presentacion/web/services.py` se las pasa desde el espacio.
+- Decisión: la familia de la obra del PIDE se cruza con `ALTERNATIVAS_POR_CAUSA` por las causas que resuelve; descartado
+  comparar por el nombre de la obra, que cada consultor redacta a su modo.

@@ -603,3 +603,35 @@ adaptador VNR (integrador f9).
       Hecho el 2026-11-24 (d8): rojo en 92cfe1db (2 failed: los límites salían [0, 50] y sin aviso),
       D:/csg/PM_IMPL/N12/107_T14/rojo.log; verde, 54 passed, D:/csg/PM_IMPL/N12/107_T14/verde.log; en DIgSILENT, de 5 212
       barras fuera de tolerancia a 3 (T14).
+
+### El PIT año a año (2026-12-05, RF-44 a RF-51)
+
+- [x] T63. Estudio por años del PIT con el motor abierto (`adaptadores/pit/por_anio.py`): los años y el horizonte del
+      registro (`norma.anios_de_programacion` y `anios_de_alternativas`; sin su regla, error que la nombra); la demanda
+      de diagnóstico por SET y año (`agregar_demanda`, con las cargas nuevas acumuladas) y la regulatoria al lado
+      (F-112 de `demanda_cadena.cadena_regulatoria`) con su diferencia en %; los tres casos de cada año («Sin
+      proyecto» y «Cargas nuevas» sin obras, «Con proyecto» con las heredadas); la búsqueda de obras solo para lo que
+      no cumple, elegida por valor presente con `alternativas.evaluar` en el horizonte de la norma; la definitiva
+      cuando la corta deja de aguantar; el año de entrada en cada cambio, que leen `programa.programar` y
+      `unifilar.ingresos_de`; y la tabla obra → año → caso y escenario. `diagnosticar` acepta años ya resueltos
+      (`anios_resueltos`). (RF-44 a RF-51, RF-11)
+      Hecho cuando: `.venv/Scripts/python.exe -m pytest -rfs tests/test_pit_por_anio.py` en verde con los perfiles A y
+      B: los años salen del registro (dos registros con años distintos dan años distintos, y sin la regla el error la
+      nombra); una obra que entra en el año 2 está en el «Con proyecto» de los años 2 en adelante y no en el 1, ni en
+      «Sin proyecto» ni en «Cargas nuevas»; la demanda de cada año es la del estudio PIT, con la regulatoria aparte; la
+      corta que deja de aguantar da paso a la definitiva; y `por_anio.py` no lleva valores de un área
+      (`tools/comprobar_entrega.valores_fijos`). Más `tests/test_inventario.py` y `tests/test_trazabilidad_specs.py`.
+- [ ] T64. Conectar el estudio por años con el motor de la 030 y con la salida: cuando la rama
+      `feat/030-casos-por-anio-corto-plazo` publique su commit, `por_anio.py` usa su regla de herencia
+      (`pide_corto_plazo.obras_hasta`) y su nombre de casos (`NOMBRE_DEL_CASO`) en lugar de los suyos; `armado` escribe
+      `estudio_por_anios.json` y la tabla de obras en el expediente; `tools/pit_pf.py` recibe en su plan los casos y
+      escenarios de cada año en «PIT/Año NN» con las variaciones de las obras heredadas, como hace `tools/pide_pf.py`
+      con `corto_plazo`; y la ruta `/api/pit/expediente` acepta `por_anios`. (RF-44, RF-49, RF-50)
+      Hecho cuando: `tests/test_pit_por_anio.py`, `tests/test_pit_armado.py`, `tests/test_pit_pf_guion.py` (con el
+      doble `tests/fake_pf.py`: una carpeta por año con sus tres casos y escenarios) y `tests/test_pit_web.py` en verde.
+- [ ] T65. [DIgSILENT] Corrida real del PIT por años sobre una **copia** del proyecto de transmisión del área del
+      primer caso, desde la web: los años del registro, la demanda del estudio PIT de cada año, la escalera año a año
+      y una carpeta por año con sus tres casos y escenarios. (RF-44 a RF-51)
+      Hecho cuando: la evidencia (informe y registro) queda fuera de git con su huella; en DIgSILENT cada año tiene sus
+      tres casos, el «Con proyecto» de cada año lleva solo las obras con año de entrada hasta él, y la tabla obra → año
+      → caso y escenario del informe coincide con lo creado en el proyecto.

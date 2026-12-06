@@ -4,6 +4,18 @@ Spec 034: 034:RF-12.
 """
 from __future__ import annotations
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _perfil_de_referencia(tmp_path, monkeypatch):
+    """086:RF-176: los tamaños de banco por tensión ya no están en el código; los da el perfil de referencia."""
+    from convertersmartgrid.dominio.perfil_empresa import VARIABLE_RUTA
+
+    activo = tmp_path / 'perfil_empresa.json'
+    activo.write_text('{"perfil": "referencia"}', encoding='utf-8')
+    monkeypatch.setenv(VARIABLE_RUTA, str(activo))
+
 
 def _model():
     from convertersmartgrid.dominio.model import CapacitorBank, FeederModel, Node

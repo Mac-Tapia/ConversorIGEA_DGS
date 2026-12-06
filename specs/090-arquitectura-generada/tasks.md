@@ -42,3 +42,17 @@
       12 bloques). El estado real lo dedujo `--estado-desde` del registro del árbol principal: el clasificador en uso; el
       Transformer, candidato rechazado (sigue el uso provisional); la GRU aprobada sin puesta en uso; la PINN bloqueada por
       datos; los evolutivos rechazados; los vectores sin corrida real; QLoRA pendiente de Colab; MAPPO-GAT y MASAC en sombra.
+- [x] T10. El C4 con el diseño real y sus imágenes siempre al día: textos partidos que caben en su caja y etiquetas de las
+      flechas colocadas sin encimarse; el contexto con las tres fuentes, DIgSILENT opcional, Drive, correo y Colab; la vista
+      «Flujo real» de 12 pasos y la dinámica `FlujoReal`; el escaneo, la proyección, los casos por año y el oráculo de la
+      escalera; las rutas de los routers en el catálogo; el pseudocódigo del flujo real y del PIDE por año; ADR-013; la
+      exportación revisada en el navegador con su registro `c4_exportacion.json`; los ganchos que regeneran el C4 y sus
+      imágenes por huella y el paso de la CI. (RF-30 a RF-35)
+      Hecho cuando: `.venv/Scripts/python.exe -m pytest -rfs tests/test_arquitectura_c4_al_dia.py tests/test_interactive_architecture.py tests/test_arquitectura_generada.py tests/test_inventario.py tests/test_trazabilidad_specs.py tests/test_docs_vivos.py`
+      en verde, `node frontend/scripts/exportar-c4.mjs` termina con 0 sin textos mal puestos y
+      `python tools/generar_c4.py --comprobar-imagenes` dice «Imágenes del C4 al día».
+      Hecho el 2026-12-05: 365 pruebas de esos ficheros en verde, contando también `tests/test_puerta_calidad.py`; las dos
+      que fallaban eran esta casilla y el catálogo, regenerado en el mismo cambio. Antes, el informe del navegador daba
+      de 7 a 82 textos cortados o encimados por vista; ahora no da ninguno en las 12 vistas, a 1920x1080 y a 1366x768. La
+      exportación dejó 12 PNG y el PDF de 27 páginas (portada, 12 vistas y 14 bloques), y `--si-cambia` no redibuja
+      con la misma huella.

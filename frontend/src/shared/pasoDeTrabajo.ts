@@ -53,6 +53,8 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   vnr_estudio: 'vnr',
   plano_estudiar: 'plano',
   system: 'sistema',
+  // 086:RF-152: borrar las copias de prueba de DIgSILENT, desde la pestaña del sistema.
+  pf_borrar_copias: 'sistema',
   // Cargas en DIgSILENT.
   pf_projects: 'pf-proyecto', pfd_diagnostico: 'pf-proyecto', pf_adoptar_fuente: 'pf-proyecto', pf_verificar_base: 'pf-proyecto',
   // 028:RF-49: el traslado de los cambios del operador va tras verificar el «Caso base» y antes de calibrar.
@@ -63,6 +65,8 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   demanda_comparar_fijas: 'pf-calibracion', demanda_clientes_index: 'pf-calibracion',
   demanda_cabecera_index: 'pf-calibracion', ajuste_simular: 'pf-calibracion', ajuste_aplicar: 'pf-calibracion',
   ajuste_transformadores: 'pf-calibracion',
+  // 031:RF-31: la proyección anual que encola la carga de la medición va antes de calibrar; su aviso, en la calibración.
+  proyeccion_anual: 'pf-calibracion',
   pf_verificar: 'pf-nuevas', cargas_simular: 'pf-nuevas', cargas_aplicar: 'pf-nuevas', cargas_deshacer: 'pf-nuevas',
   obras_escalera: 'pf-nuevas', obras_con_proyecto: 'pf-nuevas', obras_retirar: 'pf-nuevas', set_nueva_operacion: 'pf-nuevas',
   // 114:RF-7: la propuesta del agente en sombra vive junto a las obras automáticas.

@@ -4,7 +4,7 @@
 Desde el 2026-12-03 (114:RF-55) la web propone las obras con MAPPO-GAT (``tools/madrl_entrenar.py``); MASAC se queda
 para comparar en las obras y para las transferencias de 2 o 3 alimentadores (114:RF-59).
 
-Seis órdenes, sin DIgSILENT:
+Siete órdenes, sin DIgSILENT:
 
 - ``juguete``: entrena MASAC con semilla fija en una red sintética pequeña (un alimentador) y lo compara con el azar,
   con la escalera, con NSGA-II y con la PPO GATv2 de la 074 en la misma red, medidos todos igual (máxima y valle).
@@ -20,6 +20,11 @@ Seis órdenes, sin DIgSILENT:
   usa MASAC para las obras (114:RF-57).
 - ``transferencias``: entrena MASAC en las maniobras de transferencia entre 2 o 3 alimentadores (de un sistema, o de
   dos sistemas por su SET) y lo compara con la mejor combinación, recorridas todas (114:RF-59 a RF-62).
+- ``estudios``: los pares de alimentadores de una red con una maniobra abierta entre ellos, de un sistema y entre
+  sistemas, y la referencia exhaustiva de los primeros, sin entrenar (114:RF-91): de ahí salen los de la T28.
+
+``entrenar`` y ``transferencias`` admiten ``--por-subred``: los pasos de los alimentadores se miden con el flujo de su
+subred y la red entera al terminar el episodio (114:RF-41).
 
 Uso:
     python tools/masac_agente.py juguete --semilla 1 --episodios 80 --salida <json> [--modelo-salida <carpeta>]
@@ -31,6 +36,7 @@ Uso:
     python tools/masac_agente.py examinar --modelo <carpeta> --grafo <json> --parametros <json> [--instalar <carpeta>]
     python tools/masac_agente.py transferencias --grafo <json> --parametros <json> --alimentadores A B [C] \
         --episodios 200 --semilla 11 [--acciones todas] [--metricas <csv>] [--salida <json>]
+    python tools/masac_agente.py estudios --grafo <json> --parametros <json> [--por-clase 1] [--salida <json>]
 """
 from __future__ import annotations
 
@@ -154,6 +160,33 @@ def comprobar_api(args) -> int:
     return 0
 
 
+def estudios(args) -> int:
+    """114:RF-91: los estudios de transferencia que admite la red y la referencia de los primeros, sin entrenar."""
+    from convertersmartgrid.adaptadores.masac_entorno import parametros_de
+    from convertersmartgrid.adaptadores.masac_transferencias import referencias_de_la_red
+
+    grafo = json.loads(args.grafo.read_text(encoding='utf-8'))
+    p = parametros_de(json.loads(args.parametros.read_text(encoding='utf-8')))
+    r = referencias_de_la_red(grafo, p, por_clase=args.por_clase)
+    print(f"{r['estudios']} pares con una maniobra abierta entre ellos: {r['mismo_sistema']} de un mismo sistema y "
+          f"{r['entre_sistemas']} entre sistemas.")
+    for e in r['elegidos']:
+        cabeza = ' y '.join(e['alimentadores']) + (' (mismo sistema)' if e['mismo_sistema'] else ' (entre sistemas)')
+        if 'referencia' in e:
+            ref = e['referencia']
+            print(f"{cabeza}: {ref['combinaciones']} combinaciones; la mejor, en norma {ref['en_norma']}, "
+                  f"{len(ref.get('obras') or [])} transferencias, pérdidas {ref['perdidas_mw']:.3f} MW")
+        else:
+            print(f"{cabeza}: {e['motivo']}")
+    if not r['estudios']:
+        print('La red no tiene ninguna maniobra abierta entre dos alimentadores: no hay transferencias que estudiar '
+              '(una transferencia solo se hace en un interruptor o un seccionador).')
+    if args.salida:
+        args.salida.parent.mkdir(parents=True, exist_ok=True)
+        args.salida.write_text(json.dumps(r, ensure_ascii=False, indent=2, default=float), encoding='utf-8')
+    return 0 if any('referencia' in e for e in r['elegidos']) else 2
+
+
 def sombra(args) -> int:
     from convertersmartgrid.adaptadores.madrl_obras import ParametrosObras
     from convertersmartgrid.adaptadores.masac_entorno import ParametrosAgente
@@ -211,7 +244,7 @@ def entrenar(args) -> int:
         turno = turno_gpu('masac-obras')
     else:
         turno = nullcontext()
-    entorno = EntornoAgente(grafo, p)
+    entorno = EntornoAgente(grafo, p, por_subred=args.por_subred)                    # 114:RF-41
     t0 = time.perf_counter()
     with turno:                                                  # 043:RF-6: la GPU, con el turno de todos
         cfg = ConfigMASAC(episodios=args.episodios, semilla=args.semilla, **_hiperparametros(args))   # 114:RF-31
@@ -245,8 +278,9 @@ def transferencias(args) -> int:
     grafo = json.loads(args.grafo.read_text(encoding='utf-8'))
     p = parametros_de(json.loads(args.parametros.read_text(encoding='utf-8')))
     try:
-        entorno = entorno_de_estudio(grafo, args.alimentadores, p, acciones=args.acciones)
-        referencia = referencia_exhaustiva(entorno)
+        referencia = referencia_exhaustiva(entorno_de_estudio(grafo, args.alimentadores, p, acciones=args.acciones))
+        # La referencia mide la red entera; el entorno del entrenamiento, por subred si se pide (114:RF-41).
+        entorno = entorno_de_estudio(grafo, args.alimentadores, p, acciones=args.acciones, por_subred=args.por_subred)
     except EntornoAgenteError as exc:
         print(f'ERROR: {exc}')
         return 2
@@ -268,8 +302,6 @@ def transferencias(args) -> int:
 
 def examinar(args) -> int:
     """114:RF-26, RF-27: la política traída de Colab en la red real, frente a la escalera y a NSGA-II."""
-    from dataclasses import asdict
-
     from convertersmartgrid.adaptadores.masac_entorno import parametros_de
     from convertersmartgrid.adaptadores.masac_politica import cargar_masac
     from convertersmartgrid.adaptadores.masac_sombra import SombraError, examinar_politica, instalar_politica
@@ -279,7 +311,10 @@ def examinar(args) -> int:
     p = parametros_de(datos)
     manifiesto = json.loads((args.modelo / 'modelo.json').read_text(encoding='utf-8'))
     r: dict = {'modelo': str(args.modelo), 'instalada': False}
-    if manifiesto.get('parametros') not in (None, asdict(p)):
+    # Se comparan los parámetros armados, no los diccionarios: desde el 2026-12-03 ParametrosObras guarda tuplas
+    # (``modulos``, ``citas``, 114:RF-73) que el JSON trae como listas, y un manifiesto anterior a esos campos vale con
+    # sus valores por defecto (sin catálogo de módulos).
+    if manifiesto.get('parametros') is not None and parametros_de(manifiesto['parametros']) != p:
         r.update(pasa=False, motivos=['la política se entrenó con otros límites y costos que los de esta red'])
     else:
         try:
@@ -344,6 +379,8 @@ def main(argv=None) -> int:
     e.add_argument('--salida', type=Path, help='JSON con la evaluación y la curva')
     e.add_argument('--modelo-salida', type=Path, required=True, help='Carpeta de la política y su manifiesto')
     e.add_argument('--metricas', type=Path, help='CSV con una fila por episodio (114:RF-66)')
+    e.add_argument('--por-subred', action='store_true',
+                   help='Los pasos de los alimentadores, con el flujo de su subred; la red entera al terminar (114:RF-41)')
     for campo, tipo in HIPERPARAMETROS.items():                 # 114:RF-31: sin ellos, los de ConfigMASAC
         e.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'ConfigMASAC.{campo}')
     t = sub.add_parser('transferencias', help='MASAC en las transferencias entre 2 o 3 alimentadores (114:RF-59)')
@@ -356,8 +393,15 @@ def main(argv=None) -> int:
     t.add_argument('--semilla', type=int, required=True)
     t.add_argument('--metricas', type=Path, help='CSV con una fila por episodio (114:RF-66)')
     t.add_argument('--salida', type=Path, help='JSON con la evaluación y la referencia')
+    t.add_argument('--por-subred', action='store_true',
+                   help='Los pasos de los alimentadores, con el flujo de su subred; la red entera al terminar (114:RF-41)')
     for campo, tipo in HIPERPARAMETROS.items():
         t.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'ConfigMASAC.{campo}')
+    d = sub.add_parser('estudios', help='Pares de alimentadores con transferencias y su referencia, sin entrenar (114:RF-91)')
+    d.add_argument('--grafo', type=Path, required=True, help='JSON con el grafo del oráculo')
+    d.add_argument('--parametros', type=Path, required=True, help='JSON con los límites, costos y huecos de acción')
+    d.add_argument('--por-clase', type=int, default=1, help='Cuántos de un mismo sistema y cuántos entre sistemas')
+    d.add_argument('--salida', type=Path)
     x = sub.add_parser('examinar', help='Puerta local: la política frente a la escalera y a NSGA-II en la red real')
     x.add_argument('--modelo', type=Path, required=True, help='Carpeta de la política traída')
     x.add_argument('--grafo', type=Path, required=True, help='La red del proyecto con sus nombres reales')
@@ -366,7 +410,7 @@ def main(argv=None) -> int:
     x.add_argument('--salida', type=Path)
     args = p.parse_args(argv)
     return {'juguete': juguete, 'comprobar-api': comprobar_api, 'sombra': sombra, 'entrenar': entrenar,
-            'examinar': examinar, 'transferencias': transferencias}[args.orden](args)
+            'examinar': examinar, 'transferencias': transferencias, 'estudios': estudios}[args.orden](args)
 
 
 if __name__ == '__main__':

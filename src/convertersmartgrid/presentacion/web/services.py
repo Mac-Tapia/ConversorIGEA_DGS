@@ -1680,13 +1680,43 @@ def _resultado_perfil(r) -> dict[str, Any]:
                        for f in r.faltan]}
 
 
+def _criterios_del_perfil(ruta: Path) -> dict[str, Any]:
+    """086:RF-180: cada criterio que el código ya no fija, con su valor, de dónde sale y lo que propone la referencia.
+
+    ``propio`` es el JSON del perfil activo tal cual, sin la herencia: la web lo edita y lo vuelve a subir entero.
+    """
+    from ...dominio.perfil_empresa import PerfilError, criterios_del_esquema, datos_perfil, perfil_de_referencia
+
+    try:
+        datos = datos_perfil()
+        propio = json.loads(ruta.read_text(encoding='utf-8')) if ruta.is_file() else {}
+    except (PerfilError, OSError, ValueError):
+        datos, propio = {}, {}
+    referencia = perfil_de_referencia()
+
+    def en(d, clave):
+        for parte in clave.split('.'):
+            d = d.get(parte) if isinstance(d, dict) else None
+        return d
+
+    criterios = []
+    for clave, c in criterios_del_esquema().items():
+        valor = en(datos, clave)
+        origen = 'perfil' if valor is not None else ('norma' if c['norma'] is not None else 'falta')
+        criterios.append({'clave': clave, 'funcion': c['funcion'], 'tipo': c['origen'], 'cita': c['cita'],
+                          'valor': valor if valor is not None else c['norma'], 'origen': origen,
+                          'referencia': en(referencia, clave)})
+    return {'criterios': criterios, 'propio': propio if isinstance(propio, dict) else {}}
+
+
 def perfil_estado() -> dict[str, Any]:
-    """086:RF-56: el perfil activo validado como «validar-perfil», para la web."""
+    """086:RF-56, RF-180: el perfil activo validado como «validar-perfil», con sus criterios, para la web."""
     from ...dominio.perfil_empresa import ruta_perfil_activo
     from ...adaptadores.perfil_esquema import validar_fichero
 
     ruta = ruta_perfil_activo()
-    return {'ruta': str(ruta), 'existe': ruta.is_file(), **_resultado_perfil(validar_fichero(None, None))}
+    return {'ruta': str(ruta), 'existe': ruta.is_file(), **_resultado_perfil(validar_fichero(None, None)),
+            **_criterios_del_perfil(ruta)}
 
 
 def perfil_guardar(perfil: bytes, estructura: bytes | None = None) -> dict[str, Any]:
@@ -1729,7 +1759,7 @@ def perfil_guardar(perfil: bytes, estructura: bytes | None = None) -> dict[str, 
     if nombre_estructura and estructura is not None:
         publicar_duradero(destino.parent / nombre_estructura, estructura)
     write_json_atomic(destino, datos, copia=True)
-    return {'ruta': str(destino), 'existe': True, **_resultado_perfil(r)}
+    return {'ruta': str(destino), 'existe': True, **_resultado_perfil(r), **_criterios_del_perfil(destino)}
 
 
 def perfil_info() -> dict[str, Any]:
@@ -5393,7 +5423,7 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
     import zlib
 
     from ...dominio.ajuste_cabecera import (N_PROBABILISTICO, AjusteError, Objetivo, fija_dedicada_desde_cabecera,
-                                            fijas_de, objetivo_de, probabilistico_del_perfil)
+                                            fijas_de, objetivo_de, preparar_calibracion, probabilistico_del_perfil)
     from ...aplicacion.demanda_medida import (clave_codigo, consigna_de_la_fuente, origen_de_la_tension, periodo_de_fecha,
                                   tension_medida_de_la_fuente)
     from ...dominio.perfil_empresa import (PerfilError, bancos_kvar_por_tension, datos_perfil, factor_potencia_cargas,
@@ -5472,6 +5502,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
     # 032:RF-14: las fichas de los conductores, una vez para todo el proyecto.
     fichas_conductores = fichas_conductores_de(ws)
     red_fuente = None                       # 098:RF-14: se lee una vez, con el primer plan
+    #: 002:RF-47: los planes se escriben con su preparación, que se calcula de todos a la vez y en paralelo.
+    por_escribir: list[tuple[Path, dict]] = []
     for fila in filas:
         alim_fila = str(fila.get('alimentador') or '').strip()
         if alim_fila in sin_verificar:
@@ -5775,7 +5807,7 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
         nombre = (f'ajuste_cabecera_{token}.json' if not varios
                   else f'ajuste_cabecera_{token}_{len(paths) + 1}.json')
         path = ws.plans_dir / nombre
-        write_json_atomic(path, plan)                                 # 001:RF-5 (H14)
+        por_escribir.append((path, plan))
         paths.append(str(path))
         ajustes.append({'feeder': alimentador, 'objetivo': plan['objetivo'],
                         'n_clientes': len(clientes), 'n_desconectados': len(apagados),
@@ -5786,6 +5818,12 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                         'client_evidence': client_period.to_dict(),
                         # 021:RF-83: qué consigna va a su fuente y de dónde sale.
                         'tension_fuente': tension, 'tension_fuente_origen': origen_de_la_tension(tension)})
+    # 002:RF-47: las fijas, el reparto previsto y el sorteo de cada alimentador no usan DIgSILENT: se preparan aquí, por
+    # alimentador en paralelo y fuera de su turno, y van en el plan. El resultado no depende del número de procesos.
+    preparados = preparar_calibracion([p for _, p in por_escribir])
+    for (path, plan), preparacion in zip(por_escribir, preparados, strict=True):
+        plan['preparacion'] = preparacion
+        write_json_atomic(path, plan)                                 # 001:RF-5 (H14)
     # 022:RF-112: en un proyecto por sistema eléctrico, los que la tabla de equivalencias no asocia a ningún medidor de
     # cabecera (022:RF-97) también quedan fuera de servicio; nunca por no tener una calibración en este espacio (Pisco,
     # 2026-12-03: AL209 y CHI201, calibrados en otro espacio, salían «sin medidor»).
@@ -6197,8 +6235,9 @@ def ajuste_ejecutar(ws: Workspace, ctx: JobContext, token: str, *, simular: bool
     # sirve que ingrese después de la calibración? Los pronósticos deben ingresar antes». Si no se puede hacer, lo dice y
     # el año 00 se calibra con lo medido.
     asegurar_proyeccion_anual(ws, ctx, plan['project'], list(plan['feeders']))
+    # 028:RF-16; 028:RF-52: al aplicar, los equipos del operador que no operan se ponen en operación antes de calibrar.
     escaneo = _escanear_sin_bloquear(ws, ctx, plan['project'], list(plan['feeders']),
-                                     plan.get('anio_casos'))                      # 028:RF-16
+                                     plan.get('anio_casos'), operacion=not simular)
     modo = 'simulacion' if simular else 'aplicacion'
     flag = ws.plans_dir / f'cancelar_{token}.flag'
     flag.unlink(missing_ok=True)
@@ -6218,6 +6257,7 @@ def ajuste_ejecutar(ws: Workspace, ctx: JobContext, token: str, *, simular: bool
                  'informe': informes[0], 'informes': informes,
                  'sistema': plan.get('sistema'),                                  # 022:RF-53
                  'escaneo': (escaneo or {}).get('resumen'),                       # 028:RF-16
+                 'operacion': (escaneo or {}).get('operacion'),                   # 028:RF-52
                  **_verdad_de_la_calibracion(ctx, informes)}
     if simular:                                                                   # 101:RF-13
         return resultado
@@ -6310,7 +6350,7 @@ def _transformadores_hasta_converger(ws: Workspace, ctx: JobContext, token: str,
             ctx.log(f"Ronda {ronda['ronda']} de transformadores nuevos sin terminar: {exc}")
             break
         resultado ={**resultado, **nuevo, 'sistema': resultado.get('sistema'),
-                     'escaneo': resultado.get('escaneo')}
+                     'escaneo': resultado.get('escaneo'), 'operacion': resultado.get('operacion')}
     resultado['transformadores_automaticos'] = rondas                              # 101:RF-9
     return resultado
 
@@ -7170,6 +7210,27 @@ def _registro_normativo_del_pide(avisos: list[str]):
         return None
 
 
+def _obras_del_pide_aprobado(ws: Workspace, plan_pide: dict, avisos: list[str]) -> tuple[list, int | None]:
+    """072:RF-81, RF-84; 116:RF-5: las obras del PIDE aprobado vigente del espacio, vinculantes en su año, y el año 00
+    del estudio (el anterior al de presentación, RF-1). Sin antecedente, el PIDE se propone como hasta ahora."""
+    from ...aplicacion.antecedentes import obras_vinculantes
+    from ...dominio.antecedentes import AntecedenteError
+
+    # Un espacio sin carpeta propia (el de las pruebas del PIDE, solo con out_dir y plans_dir) no tiene catálogo
+    # de antecedentes: el PIDE se propone como antes, sin pedir lo que no existe.
+    raiz = getattr(ws, 'root', None)
+    if raiz is None:
+        return [], None
+    try:
+        obras, de_la_cartera = obras_vinculantes(Path(raiz))
+    except (AntecedenteError, OSError, ValueError) as exc:
+        avisos.append(f'Obras del PIDE aprobado sin leer ({exc}): el PIDE se propone sin ellas.')
+        return [], None
+    avisos += de_la_cartera
+    presentacion = plan_pide.get('anio_presentacion')
+    return obras, (int(presentacion) - 1 if presentacion else None)
+
+
 def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                   capex: str | None = None, implementar: bool = True, anio_presentacion: int | None = None,
                   formato_01: str | None = None, plazo: str | None = None,
@@ -7278,7 +7339,8 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
                                      limite_s=LIMITE_ESTUDIO_S)
     if informe.get('error'):
         raise UserError(informe['error'])
-    propuesta = propuesta_pide(informe, plan_pide, costos=costos,
+    vinculantes, anio_00 = _obras_del_pide_aprobado(ws, plan_pide, avisos)
+    propuesta = propuesta_pide(informe, plan_pide, costos=costos, vinculantes=vinculantes, anio_00=anio_00,
                                bancos_kvar=bancos_kvar_por_tension(perfil),
                                factor_carga=plan_pide.get('factor_carga'),
                                precio_compra_kwh=plan_pide.get('precio_compra_kwh'),
@@ -8732,39 +8794,66 @@ def _red_de_la_fuente_del_plan(ws: Workspace, project: str) -> dict[str, Any]:
 
 
 def _escanear_sin_bloquear(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
-                           anio: int | None) -> dict | None:
-    """028:RF-16: antes de calibrar se escanea; si falla, se dice y se calibra igual."""
+                           anio: int | None, *, operacion: bool = False) -> dict | None:
+    """028:RF-16: antes de calibrar se escanea; si falla, se dice y se calibra igual. Con ``operacion`` (al aplicar la
+    calibración, 028:RF-52) los equipos del operador que no operan se ponen en operación antes."""
     try:
-        return escanear_alimentadores(ws, ctx, project, feeders, anio)
+        # 021:RF-58: el escaneo de la calibración no se corta; cancelar la recoge la calibración, que termina con el
+        # informe de cada alimentador. Solo el escaneo suelto para entre dos alimentadores (028:RF-54).
+        return escanear_alimentadores(ws, ctx, project, feeders, anio, operacion=operacion, cancelable=False)
     except (UserError, OSError, ValueError) as exc:
         ctx.log(f'Escaneo antes de calibrar no disponible: {exc}; se calibra igual (028:RF-16).')
         return None
 
 
 def escanear_alimentadores(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
-                           anio: int | None = None) -> dict[str, Any]:
+                           anio: int | None = None, *, operacion: bool = False,
+                           cancelable: bool = True) -> dict[str, Any]:
     """Lee en DIgSILENT, sin escribir, los generadores, bancos, variaciones y cargas cambiadas
-    de los alimentadores (028:RF-1 a RF-10) y lo guarda en el espacio para la calibración."""
+    de los alimentadores (028:RF-1 a RF-10) y lo guarda en el espacio para la calibración.
+
+    Con ``operacion`` pone además en operación, en su variación propia, los equipos del operador que no operan
+    (028:RF-50, RF-52). Se cancela entre dos alimentadores (028:RF-54) y el escaneo cortado se retoma por su huella
+    sin volver a leer lo ya leído (028:RF-55). Sin ``cancelable`` (el que precede a la calibración, 021:RF-58) no se
+    corta: la cancelación la recoge la calibración.
+    """
     from ...aplicacion.escaneo import resumen
+    from .jobs import JobCancelled
 
     if not project.strip() or not feeders:
         raise UserError('Elija el proyecto y al menos un alimentador para escanear.')
     plan = {'project': project.strip(), 'folder': carpeta_de(ws, project), 'feeders': list(feeders),
             'anio_casos': anio,
             'ultima_calibracion': ws.calibraciones.get(clave_calibracion(project.strip(), anio)) or {},
-            'tramos_dgs': [], **_red_de_la_fuente_del_plan(ws, project.strip())}       # 028:RF-17, 098:RF-14
-    _rc, informe, _report = _guion_pf(ws, ctx, 'escanear_alimentador_pf.py', plan, nombre='escaneo',
-                                      cancelable=False)
+            'tramos_dgs': [], **_red_de_la_fuente_del_plan(ws, project.strip()),       # 028:RF-17, 098:RF-14
+            'poner_en_operacion': bool(operacion)}                                       # 028:RF-52
+    anterior = ws.escaneo.get(project.strip()) or {}
+    ruta_anterior = ws.out_dir / str(anterior.get('informe_json') or '')
+    # 028:RF-55: solo el escaneo que se cortó se retoma; uno terminado se repite, porque es lo que ve lo que el operador
+    # cambió después en DIgSILENT. El guion comprueba que el plan sea el mismo (su huella).
+    args = (('--retomar', str(ruta_anterior)) if anterior.get('cancelado') and anterior.get('informe_json')
+            and ruta_anterior.is_file() else ())
+    _rc, informe, report = _guion_pf(ws, ctx, 'escanear_alimentador_pf.py', plan, nombre='escaneo', args=args,
+                                     cancelable=cancelable)                             # 028:RF-54
     if informe.get('error'):
         raise UserError(f"Escaneo de {project}: {informe['error']}")
+    informe['informe_json'] = report.name
     informe['resumen'] = resumen(informe)
     for f, r in informe['resumen'].items():
         ctx.log(f"Escaneo {f}: {_cuenta(r['generadores'], 'generador', 'generadores')} ({r['generadores_del_operador']} del operador), "
                 f"{_cuenta(r['bancos'], 'banco', 'bancos')} ({r['bancos_de_calibracion']} de la calibración), "
                 f"{_cuenta(r['cargas_cambiadas'], 'carga cambiada', 'cargas cambiadas')}")
+    op = informe.get('operacion') or {}
+    for motivo in op.get('corregidos') or []:
+        ctx.log(f"En operación ({op.get('variacion')}): {motivo} (028:RF-52)")
+    for motivo in op.get('sin_arreglo') or []:
+        ctx.log(f'Sin arreglo automático: {motivo} (028:RF-50)')
     with ws.lock:
         ws.escaneo[project.strip()] = informe
         ws.save()
+    if informe.get('cancelado'):
+        raise JobCancelled(f"Escaneo de {project} cancelado; quedan {', '.join(informe.get('pendientes') or [])}, y la "
+                           'próxima vez se retoma desde ellos.')  # 028:RF-55
     return informe
 
 
@@ -8876,9 +8965,10 @@ def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, An
                             '(115:RF-4).')
             ultima = {**ultima, **{r: True for r in REPARACIONES_DE_LA_ACTUALIZACION}}
             _guardar_ultima_actualizacion(ws, project, ultima)
-        if ultima.get('source_run_id') == anterior.source_run_id and ultima.get('tocados'):
-            ctx.log(f"  Siguen pendientes de la última actualización: {', '.join(ultima['tocados'])}.")
-            return {'project': project, 'al_dia': True, 'tocados': ultima['tocados'],
+        pendientes = pendientes_de_la_actualizacion(ultima, getattr(ws, 'calibraciones', None), project)
+        if ultima.get('source_run_id') == anterior.source_run_id and pendientes:
+            ctx.log(f"  Siguen pendientes de la última actualización: {', '.join(pendientes)}.")
+            return {'project': project, 'al_dia': True, 'tocados': pendientes,
                     'sin_cambios': ultima.get('sin_cambios') or [], 'pendientes_de_la_ultima': True,
                     'reparado': reparado}
         return {'project': project, 'al_dia': True, 'tocados': {}, 'sin_cambios': list(anterior.feeders),
@@ -8993,6 +9083,31 @@ def _ultima_actualizacion(ws: Workspace, project: str) -> dict[str, Any]:
         return json.loads(_ruta_ultima_actualizacion(ws, project).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
+
+
+def pendientes_de_la_actualizacion(ultima: dict[str, Any], calibraciones: dict[str, Any] | None,
+                                   project: str) -> list[str]:
+    """022:RF-107, RF-119: los alimentadores que cambió la última actualización y aún no tienen una calibración cuadrada
+    posterior a ella, en cualquier año de ``project``.
+
+    Pisco (2026-12-04): AL105, AL108, PA111, PA217, PI102, PO101 y SI112 se recalibraron válidos tras la actualización
+    del 03-12 y cada corrida los seguía dando como «pendientes de la última actualización» y los recalibraba otra vez.
+    Una actualización sin fecha (anterior a guardarla) los deja todos pendientes: no se supone nada.
+    """
+    tocados = list(ultima.get('tocados') or [])
+    fecha = ultima.get('fecha')
+    if not tocados or not isinstance(fecha, (int, float)):
+        return tocados
+    hechos: set[str] = set()
+    for clave, por_feeder in (calibraciones or {}).items():
+        # La clave de ``clave_calibracion``: el proyecto, o ``<proyecto>@<año>`` (025:RF-20).
+        if not isinstance(por_feeder, dict) or str(clave).split('@', 1)[0] != project.strip():
+            continue
+        for feeder, cal in por_feeder.items():
+            if (isinstance(cal, dict) and cal.get('cuadrado')
+                    and isinstance(cal.get('recorded_at'), (int, float)) and cal['recorded_at'] > fecha):
+                hechos.add(str(feeder).upper())
+    return [f for f in tocados if str(f).upper() not in hechos]
 
 
 def _guardar_ultima_actualizacion(ws: Workspace, project: str, datos: dict[str, Any]) -> None:
@@ -9621,8 +9736,8 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     from ...aplicacion.valle import frase_valle
     from ...aplicacion.pide_economia import EconomiaPideError, costos_por_alternativa
     from ...adaptadores.entrada.capex import leer_capex_con_procedencia
-    from ...dominio.perfil_empresa import (SECCIONES_DE_REFERENCIA, PerfilError, bancos_kvar_por_tension,
-                                  completar_planeamiento, datos_perfil)
+    from ...dominio.perfil_empresa import (PerfilError, bancos_kvar_por_tension, completar_planeamiento, datos_perfil,
+                                           exigir_del_perfil)
 
     # 025:RF-57, RF-67, RF-68: antes de tocar DIgSILENT, el perfil y el tipo de cambio que
     # escribió el operador tienen que bastar para costear.
@@ -9630,6 +9745,8 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         perfil, supuestos = completar_planeamiento(datos_perfil(), tipo_cambio)       # 042:RF-39
         p = eo.parametros(perfil, tipo_cambio)
         kvar = bancos_kvar_por_tension(perfil)
+        # 086:RF-177: los conductores de refuerzo son del catálogo de la empresa; antes, tres AAAC fijos.
+        secciones = list(p.secciones or exigir_del_perfil(perfil, 'escalera.secciones_normalizadas'))
     except (eo.EscaleraError, PerfilError) as exc:
         raise UserError(str(exc)) from exc
     if kvar is None:
@@ -9640,8 +9757,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         raise UserError('El proyecto no tiene calibración: calibre antes de la escalera (paso 2).')
     objetivos = {str(i.get('feeder')): i.get('objetivo') or {} for i in base.get('informes') or []}
     if anio_casos is None:
-        anio_casos = next((int(m.group(1)) for i in base.get('informes') or []
-                           if (m := re.search(r'(\d{4})$', str(i.get('caso') or '')))), None)
+        anio_casos = _anio_de_los_casos(base)
     cargas = _cargas_nuevas_aplicadas(ws, project)
     apartar_variaciones: list[str] = []
     if cargas_activas is not None:                                              # 042:RF-2
@@ -9712,7 +9828,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         costos = eo.costos_de_alternativas(costos_capex, p, oficiales)
         # 042:RF-30, RF-34, RF-40: lo que falta se crea, a la tensión de cada alimentador y para cualquier empresa.
         lectura = obras_bibliotecas(ws, ctx, project, feeders, otro_proyecto=eo.BIBLIOTECA_TIPOS,
-                                    secciones_nuevas=list(p.secciones or SECCIONES_DE_REFERENCIA),
+                                    secciones_nuevas=secciones,
                                     crear_reguladores=p.con_regulador)['informe']
         # 073: el valle de la medición del año; lo que no se pueda leer se dice y no bloquea.
         try:
@@ -10110,6 +10226,12 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     return salida
 
 
+def _anio_de_los_casos(base: Mapping[str, Any] | None) -> int | None:
+    """El año de los casos («Con proyecto 2026», 025:RF-14) por el caso con que se calibró; ``None`` si no lo lleva."""
+    return next((int(m.group(1)) for i in (base or {}).get('informes') or []
+                 if (m := re.search(r'(\d{4})$', str(i.get('caso') or '')))), None)
+
+
 #: 114:RF-45: quien guarda los episodios de los agentes al terminar la escalera. Lo apunta ``agente_sombra_api`` al montar
 #: sus rutas: importar aquí la web del agente cerraría un ciclo (ella lee de este módulo).
 AL_TERMINAR_ESCALERA: list[Callable[..., Any]] = []
@@ -10504,16 +10626,19 @@ def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict) -
 def _plan_de_etapas(seleccion: dict) -> list[dict]:
     """087:RF-14, RF-15, RF-29: cuándo construir la obra de cada alimentador, con su margen sin ella."""
     from ...dominio import planeamiento_etapas as pe
-    from ...dominio.perfil_empresa import TASA_CRECIMIENTO_DE_REFERENCIA, completar_planeamiento, datos_perfil
+    from ...dominio.perfil_empresa import completar_planeamiento, datos_perfil, exigir_del_perfil
 
-    plan = completar_planeamiento(datos_perfil())[0]['planificacion']
     obras = []
     for f, e in seleccion.items():
         fila = next((t for t in e.get('tabla') or [] if t.get('cumple') and t.get('costo_anual') is not None), None)
         if fila is not None:
             obras.append({'alimentador': f, 'nombre': fila['nombre'], 'costo_anual': fila['costo_anual'], 'margen': e.get('margen')})
-    return pe.plan_por_etapas(obras, float(plan.get('crecimiento_demanda_anual') or TASA_CRECIMIENTO_DE_REFERENCIA),
-                              int(plan.get('horizonte_anios') or 20), float(plan['tasa_regulada']))
+    if not obras:
+        return []
+    # 086:RF-177: el crecimiento se pide solo si hay obras que escalonar; sin obras no hay plan que lo necesite.
+    plan = completar_planeamiento(datos_perfil())[0]['planificacion']
+    tasa = float(exigir_del_perfil({'planificacion': plan}, 'planificacion.crecimiento_demanda_anual'))
+    return pe.plan_por_etapas(obras, tasa, int(plan.get('horizonte_anios') or 20), float(plan['tasa_regulada']))
 
 
 def _revision_del_codigo() -> str:
@@ -11006,7 +11131,8 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     # 087:RF-1: el oráculo (el PINN promovido o el flujo físico) ordena; DIgSILENT mide por tandas y es el que decide.
     # 087:RF-30: sin oráculo, para poder comparar los dos métodos sobre el mismo sistema.
     usar = (completar_planeamiento(datos_perfil())[0]['escalera']).get('usar_oraculo', True)
-    seleccion = (_seleccion_por_oraculo(ws, ctx, project, feeders, aplicadas, opciones, memo, en_segundo_plano=True)
+    seleccion = (_seleccion_por_oraculo(ws, ctx, project, feeders, aplicadas, opciones, memo, en_segundo_plano=True,
+                                        comparar=comparar)                              # 087:RF-74
                  if usar and aplicadas else {})
     # 087:RF-59: el oráculo elige en su hilo mientras DIgSILENT hace los sin cargas nuevas y confirma los ya elegidos.
     en_curso = seleccion if isinstance(seleccion, _SeleccionEnCurso) else None
@@ -11396,8 +11522,12 @@ class _SinOraculo(Exception):
     """El oráculo no puede hacer la búsqueda: se hace en DIgSILENT (052:RF-8)."""
 
 
-def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], orden: list[dict], comun: dict) -> dict:
-    """El oráculo de «Con proyecto» y las variantes de cada alimentador, de una sola lectura (052:RF-1, 087:RF-1)."""
+def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], orden: list[dict], comun: dict,
+                      comparar: Mapping[str, dict] | None = None) -> dict:
+    """El oráculo de «Con proyecto» y las variantes de cada alimentador, de una sola lectura (052:RF-1, 087:RF-1).
+
+    087:RF-74: ``comparar`` son las obras de una corrida anterior (098:RF-36); la escalera mide sin ellas, y el oráculo
+    se lee igual, sin ellas y sin lo que abrieron o cerraron."""
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion import obras_integrales as oi
     from ...adaptadores import optimizacion_oraculo as oo
@@ -11419,6 +11549,10 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
             'cargabilidad_max_pct': p.cargabilidad_max_pct,                           # 087:RF-5
             'nuevas': [{k: c.get(k) for k in ('sed', 'variacion', 'barra', 'alimentador', 'kw', 'kvar')}
                        for c in orden]}
+    viejas = [v for f, v in (comparar or {}).items() if f in feeders and v and v.get('variaciones')]
+    if viejas:                                                                          # 087:RF-74
+        plan['apartar_obras'] = sorted({str(n) for v in viejas for n in v['variaciones']})
+        plan['operacion_apartadas'] = [op for v in viejas for op in (v.get('operacion') or [])]
     rc, datos, _rep = _guion_pf(ws, ctx, 'obras_pf.py', plan, nombre='oraculo_datos', args=('--oraculo-datos',))
     if datos.get('error'):
         raise UserError(datos['error'])
@@ -11661,7 +11795,8 @@ class _SeleccionEnCurso:
 
 
 def _seleccion_por_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], aplicadas: list[dict],
-                           opciones: dict, memo: dict, en_segundo_plano: bool = False) -> dict | _SeleccionEnCurso:
+                           opciones: dict, memo: dict, en_segundo_plano: bool = False,
+                           comparar: Mapping[str, dict] | None = None) -> dict | _SeleccionEnCurso:
     """087:RF-1, RF-4: el orden de medir cada alimentador; vacío si el oráculo no puede, y entonces mide DIgSILENT todo.
 
     087:RF-59: con ``en_segundo_plano`` la lectura de la red se hace aquí (usa DIgSILENT) y la elección sigue en un hilo
@@ -11678,7 +11813,7 @@ def _seleccion_por_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
         comun = obras_escalera(ws, ctx, project, feeders, memo=memo, solo_comun=True, **opciones)
         if 'p' not in comun:
             raise _SinOraculo('ningún alimentador marcado tiene cargas nuevas')
-        prep = _preparar_oraculo(ws, ctx, project, feeders, sn.orden_de_cargas(aplicadas), comun)
+        prep = _preparar_oraculo(ws, ctx, project, feeders, sn.orden_de_cargas(aplicadas), comun, comparar)
         def progreso(texto: str) -> None:
             # 087:RF-58: una línea en el Registro y la cancelación atendida, también a mitad de un alimentador.
             ctx.check_cancel()
@@ -12012,11 +12147,10 @@ def _expreso_costo_y_area(perfil: Mapping[str, Any], capex: str | None, ramas: S
     """
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion import obras_integrales as oi
-    from ...dominio.perfil_empresa import TASA_CRECIMIENTO_DE_REFERENCIA
     from ...aplicacion.pide_economia import EconomiaPideError, costos_por_alternativa
     from ...adaptadores.entrada.capex import leer_capex_con_procedencia
     from ...aplicacion.set_nueva import distancia_m
-    from ...dominio.perfil_empresa import completar_planeamiento
+    from ...dominio.perfil_empresa import completar_planeamiento, exigir_del_perfil
 
     completo = completar_planeamiento(perfil)[0]
     costos_capex: dict = {}
@@ -12073,7 +12207,7 @@ def _expreso_costo_y_area(perfil: Mapping[str, Any], capex: str | None, ramas: S
              # 087:RF-36: las filas del libro de donde sale, o de dónde sale la referencia.
              'fuente_km': km_u.get('proyectos') or km_u.get('origen'), 'fuente_celda': celda_u.get('proyectos') or celda_u.get('origen')}
     plan = perfil.get('planificacion') or {}
-    tasa = float(plan.get('crecimiento_demanda_anual') or TASA_CRECIMIENTO_DE_REFERENCIA)
+    tasa = float(exigir_del_perfil(perfil, 'planificacion.crecimiento_demanda_anual'))        # 086:RF-177
     anios = int(plan.get('vida_util_anios') or 30)
     existentes_kw = sum(float(r.get('kw_existente') or 0.0) for r in ramas)
     area = oi.area_propuesta(nombre, nuevas, ramas, gps, existentes_kw, (1.0 + tasa) ** anios, anios)    # 087:RF-38
@@ -12102,12 +12236,12 @@ def set_nueva_proponer(ws: Workspace, ctx: JobContext, project: str, feeders: li
 
     if not a_set_nueva:
         return {'avisos': ['Todas las cargas nuevas caben en la red existente: no hace falta SET nueva.']}
-    from ...dominio.perfil_empresa import TASA_CRECIMIENTO_DE_REFERENCIA, completar_planeamiento
+    from ...dominio.perfil_empresa import PerfilError, completar_planeamiento
 
     perfil, supuestos = completar_planeamiento(datos_perfil())                        # 042:RF-39
     try:
         p = sn.parametros(perfil)
-    except sn.SetNuevaError as exc:
+    except (sn.SetNuevaError, PerfilError) as exc:                                    # 086:RF-177
         raise UserError(f'SET nueva: {exc}') from exc
     modulos, avisos_libro = sn.modulos_del_libro(capex, p.modulos_pit)                # 042:RF-33
     por_alim: dict[str, list[dict]] = {}
@@ -12209,7 +12343,10 @@ def set_nueva_proponer(ws: Workspace, ctx: JobContext, project: str, feeders: li
     else:
         tasas_det = _crecimiento_de_la_cabecera(ws, ctx, project, list(trasladado), avisos, todos=True) or {}
         tasas = {f: (tasas_det.get(f) or {}).get('tasa') for f in trasladado}
-    tasas, avisos_tasa = sn.tasas_completas(tasas, TASA_CRECIMIENTO_DE_REFERENCIA)    # 042:RF-41
+    try:
+        tasas, avisos_tasa = sn.tasas_completas(tasas, tasa_perfil)                   # 042:RF-41, 086:RF-177
+    except PerfilError as exc:
+        raise UserError(f'SET nueva: {exc}') from exc
     avisos.extend(x for x in supuestos + avisos_tasa if x not in avisos)
     nuevas_pq = (sum(float(c.get('kw') or 0) for c in a_set_nueva), sum(float(c.get('kvar') or 0) for c in a_set_nueva))
     try:
@@ -12370,11 +12507,19 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
     # salía «fallido» sin decir cuántas cargas cabían.
     # 042:RF-21, RF-22: por zona geográfica; SET nueva solo donde la zona la justifica.
     from ...aplicacion import set_nueva as sn
-    from ...dominio.perfil_empresa import completar_planeamiento
+    from ...dominio.perfil_empresa import PerfilError, completar_planeamiento, exigir_del_perfil
 
     plan_perfil = completar_planeamiento(datos_perfil())[0]['planificacion']           # 042:RF-39
-    zonas = sn.zonas_de_carga(escalera['a_set_nueva'], plan_perfil.get('radio_zona_set_km'))
-    umbral_set = plan_perfil.get('set_nueva_desde_kw')
+    # 086:RF-177: el radio y el umbral de la SET nueva son de la empresa; sin ellos no se propone ninguna y se dice cuál falta.
+    falta_set = None
+    try:
+        radio_set, umbral_set = ([exigir_del_perfil({'planificacion': plan_perfil}, f'planificacion.{c}')
+                                  for c in ('radio_zona_set_km', 'set_nueva_desde_kw')]
+                                 if escalera['a_set_nueva'] else (None, None))
+    except PerfilError as exc:
+        falta_set, radio_set, umbral_set = str(exc), None, None
+        ctx.log(falta_set)
+    zonas = [] if falta_set else sn.zonas_de_carga(escalera['a_set_nueva'], radio_set)
     oraculo = escalera.pop('_oraculo', None)
     por_zona = []
     diferidas: list[dict] = []
@@ -12409,6 +12554,8 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
                          'cargas': [c.get('sed') for c in zona], **hecho})
     set_nueva = por_zona[0] if len(por_zona) == 1 else {'zonas': por_zona,
                                                          'avisos': [a for z in por_zona for a in z.get('avisos') or []]}
+    if falta_set:
+        set_nueva['avisos'] = [falta_set, *set_nueva['avisos']]
     if diferidas:
         # 042:RF-23: los expresos antes que las SET nuevas, y un solo flujo con el plan completo.
         diferidas.sort(key=lambda o: o['clase'] != 'expreso')
@@ -12419,8 +12566,91 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
         set_nueva['plan_completo'] = (hecho.get('informe') or {}).get('plan_completo')
         set_nueva['obras'] = (hecho.get('informe') or {}).get('obras')
     resultado = {'project': project.strip(), 'escalera_por_cargas': escalera, 'set_nueva': set_nueva}
+    # 030:RF-16 a RF-20: con las obras ya decididas, cada año del corto plazo en su carpeta, con sus tres casos.
+    resultado['pide_por_anios'] = _pide_por_anios_tras_con_proyecto(
+        ws, ctx, project, feeders, anio_casos if anio_casos is not None else (escalera or {}).get('anio_casos'))
     _registrar_corrida(ctx, project, resultado, t0_corrida, fecha_corrida)            # 087:RF-21
     return resultado
+
+
+def _pide_por_anios_tras_con_proyecto(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
+                                      anio_casos: int | None) -> dict:
+    """030:RF-16: «Con proyecto» deja también los años del corto plazo en DIgSILENT; lo que falle se dice y no tumba lo
+    ya hecho: la escalera de un sistema entero tarda horas (Chincha, 56 min solo en un alimentador)."""
+    try:
+        return pide_corto_plazo_por_anios(ws, ctx, project, feeders, anio_casos=anio_casos)
+    except Exception as exc:  # noqa: BLE001 - se informa al operador y «Con proyecto» queda como está
+        ctx.log(f'Años del corto plazo en DIgSILENT: no se crearon ({exc}); «Con proyecto» queda hecho (030:RF-16).')
+        return {'error': str(exc)}
+
+
+def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
+                               anio_casos: int | None = None) -> dict:
+    """030:RF-16 a RF-20: «PIDE/Año 00» … «Año <periodo>» con «Sin proyecto», «Cargas nuevas» y «Con proyecto» y un
+    escenario por caso; la demanda de cada año con el factor que usa la escalera (RF-17), cada carga nueva con lo que
+    entró hasta ese año (RF-18), las obras desde su año (RF-19) y el diagnóstico de los tres casos de cada año (RF-20).
+
+    Usuario, 2026-12-03: «para todos los años debe haber todos los casos; va a ser para diagnósticos». El plan sale de
+    ``aplicacion.pide_corto_plazo``; ``tools/pide_pf.py`` lo aplica con las mismas carpetas del PIDE de largo plazo, que
+    se renuevan y no se duplican.
+    """
+    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
+    from ...adaptadores.proyeccion_anual import factores_anuales_de_la_proyeccion, proyeccion_aceptada
+    from ...aplicacion import escalera_optima as eo
+    from ...aplicacion import pide_corto_plazo as pcp
+    from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
+
+    project = project.strip()
+    contexto = native_action_context(ws, project, feeders, 'pide')
+    feeders = list(contexto['feeders'])
+    if anio_casos is None:
+        # Los casos de los que se copian los años son los del año de la calibración, como en la escalera (025:RF-14).
+        anio_casos = _anio_de_los_casos(ajuste_aplicado_en_disco(ws, project))
+    perfil = datos_perfil()
+    periodo = eo.periodo_de_corto_plazo(perfil)
+    limites = limites_combinados(perfil, normas_de(estructura_empresa(), feeders))
+    if limites is None:
+        raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
+    # 030:RF-17: la misma tasa de reserva que la escalera (``Parametros.tasa_largo_plazo``).
+    tasa_perfil = float((perfil.get('planificacion') or {}).get('crecimiento_demanda_anual')
+                        or eo.TASA_CRECIMIENTO_DE_REFERENCIA)
+    proyeccion = proyeccion_aceptada(_carpeta_de_proyeccion(ws, project), project)
+    propias = {f: (factores_anuales_de_la_proyeccion(proyeccion, f, periodo) if proyeccion else None) for f in feeders}
+    avisos: list[str] = []
+    medidas: dict = {}
+    faltan = [f for f in feeders if not propias[f]]
+    if faltan:
+        try:
+            medidas = _crecimiento_de_la_cabecera(ws, ctx, project, faltan, avisos, todos=True) or {}
+        except (UserError, KeyError, TypeError, ValueError, OSError) as exc:
+            avisos.append(f'Tasa de la cabecera sin leer: {exc}; los años siguen con la del perfil.')
+    factores = {f: pcp.factores_del_alimentador(f, periodo, proyeccion=propias[f],
+                                                tasa_alimentador=(medidas.get(f) or {}).get('tasa'),
+                                                tasa_perfil=tasa_perfil) for f in feeders}
+    ingreso = _ingreso_de_las_cargas(ws, project)
+    corto = pcp.plan_por_anios(feeders, periodo, factores, ingreso, alternativas_de_la_escalera(ws, project, feeders))
+    avisos += corto['avisos']
+    plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
+            'anios': corto['anios'], 'casos_por_anio': True, 'cargas_nuevas': ingreso, 'corto_plazo': corto,
+            **({'anio_casos': int(anio_casos)} if anio_casos else {}),
+            'limites': {'tension_min_pu': limites.tension_min_pu, 'tension_max_pu': limites.tension_max_pu,
+                        'cargabilidad_max_pct': limites.cargabilidad_max_pct,
+                        'transformador_max_pct': limites.transformador_max_pct},
+            'native_action_context': contexto}
+    for aviso in corto['avisos']:
+        ctx.log(f'Corto plazo por años: {aviso}')
+    ctx.log(f"Corto plazo en DIgSILENT: «PIDE/Año 00» a «Año {periodo:02d}» con sus casos y escenarios (030:RF-16)…")
+    _rc, informe, _report = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='pide_corto_plazo', cancelable=False,
+                                      limite_s=LIMITE_ESTUDIO_S)
+    if informe.get('error'):
+        raise UserError(informe['error'])
+    resumen = informe.get('resumen_por_anio') or pcp.resumen_por_anio(informe.get('anios') or [])
+    for linea in resumen:                                                                   # 030:RF-20
+        ctx.log(linea)
+    return {'anios': corto['anios'], 'origen': corto['origen'], 'obras': corto['obras'],
+            'sin_variacion': corto['sin_variacion'], 'resumen': resumen, 'avisos': avisos + list(informe.get('avisos') or []),
+            'diagnostico': [{'anio': a['anio'], 'factores': a.get('factores'), 'casos': a.get('diagnostico')}
+                            for a in informe.get('anios') or []]}
 
 
 VIGENCIA_EVALUACION_S = 24 * 3600
@@ -13386,6 +13616,28 @@ def _guardar_corrida(ws: Workspace, corrida: dict) -> None:
     write_json_atomic(ws.out_dir / f"estudios_corrida_{corrida['token']}.json", corrida)
 
 
+def _estudios_retomables(ws: Workspace, project: str, token: str) -> list[Path]:
+    """002:RF-48: los informes que terminaron bien en corridas de estudios del proyecto que no llegaron al final
+    (canceladas, fallidas o cortadas por un reinicio de la web, 086:RF-11), del más reciente al más antiguo.
+
+    Solo de corridas que no terminaron: una terminada no se reutiliza desde la web, porque el operador pudo cambiar
+    DIgSILENT a mano después; la cadena de ``sistema_web.py`` decide aparte con su propia huella (091:RF-37).
+    """
+    informes: list[Path] = []
+    for ruta in sorted(ws.out_dir.glob('estudios_corrida_*.json'), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            corrida = json.loads(ruta.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if (corrida.get('token') == token or corrida.get('project') != project
+                or corrida.get('estado') == 'terminada'):
+            continue
+        informes += [ws.out_dir / str(e['report']) for e in corrida.get('estudios') or []
+                     if e.get('report') and not e.get('error') and not e.get('no_terminado')
+                     and (ws.out_dir / str(e['report'])).is_file()]
+    return informes
+
+
 def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, corrida: dict) -> dict:
     """Los estudios de :func:`estudios_ejecutar`, con su registro al día (086:RF-11)."""
     from ...aplicacion.estudios_pf import (
@@ -13437,6 +13689,13 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
     total = len(pedidos) * len(plan['estudios'])
     resultados, informes, cancelado, n = [], [], False, 0
     red, capacidad, propuestas = [], [], []                   # spec 012
+    from ...adaptadores.pf_arnes import huella_del_plan, informe_que_vale
+
+    # 002:RF-48: lo que ya terminó bien en una corrida cortada del mismo proyecto, con la misma huella, no se repite.
+    retomables = _estudios_retomables(ws, plan['project'], token)
+    estado_proyecto = huella_del_plan({'base': plan.get('base'), 'cargas': _cargas_nuevas_aplicadas(ws, plan['project']),
+                                       'obras': [a.get('obra') for a in ws.obras_aplicadas
+                                                 if a.get('project') == plan['project']]})
     try:
         for rol, nombre_pedido in pedidos:
             etiqueta = nombres.get(rol, nombre_pedido)
@@ -13451,6 +13710,8 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                        'anio_casos': anio,
                        'tolerancia': plan['tolerancia'], 'stamp': token,
                        'native_action_context': plan['native_action_context'],
+                       # 002:RF-48: la calibración, las cargas nuevas y las obras de las que parte el estudio.
+                       'estado_proyecto': estado_proyecto,
                        # Spec 012: lo que necesitan sus guiones.
                        **{k: plan.get(k) for k in ('limites', 'opciones', 'libro', 'clases_equipo', 'entradas')}}
                 if rol == 'caso':
@@ -13460,9 +13721,19 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                     alternativas = _alternativas_del_proyecto(ws, plan['project'], feeders)
                     if len(alternativas) > 1:
                         sub['alternativas'] = alternativas
-                rc, inf, report = _guion_pf(ws, ctx, 'estudios_pf.py', sub,
-                                            nombre=f'estudio_{rol}_{estudio}', cancelable=False,
-                                            limite_s=plan['limite_s'])
+                huella = huella_del_plan(sub)
+                previo = next((r for r in retomables if informe_que_vale(r, huella) is not None), None)
+                if previo is not None:
+                    rc, inf, report = 0, {**informe_que_vale(previo, huella), 'retomado_de': previo.name}, previo
+                    ctx.log(f'{estudio} en «{etiqueta}»: ya terminado en una corrida cortada con el mismo plan; no se '
+                            f'repite ({previo.name}, 002:RF-48).')
+                else:
+                    # 002:RF-49: cancelar avisa al guion, que para entre dos contingencias o alternativas.
+                    rc, inf, report = _guion_pf(ws, ctx, 'estudios_pf.py', sub,
+                                                nombre=f'estudio_{rol}_{estudio}', cancelable=True,
+                                                limite_s=plan['limite_s'])
+                if inf.get('cancelado'):
+                    cancelado = True
                 if inf.get('no_terminado'):
                     ctx.log(f'{estudio} en «{etiqueta}»: {inf["error"]}; se sigue con el siguiente.')
                 elif estudio == 'flujo' and rol in CASO_DEL_ROL and not inf.get('error'):
@@ -13482,6 +13753,8 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                 _resultados_de_red(ws, estudio, etiqueta, inf, red, capacidad, propuestas)
                 corrida['estudios'] = informes
                 _guardar_corrida(ws, corrida)
+                if cancelado:
+                    break
             if cancelado:
                 break
     except JobCancelled:
@@ -16360,16 +16633,21 @@ def comprobar_solo_del_sistema(base: dict, solo: list[str] | None) -> list[str]:
 
 
 def _verdad_del_sistema(ruta: Path, rc: int) -> dict:
-    """La lista de lo que ``tools/sistema_web.py`` no dejó calibrado (081:RF-21); un código 1 nunca es «done»."""
-    if rc == 0:
-        return {'estado_trabajo': 'done', 'pendientes': []}
+    """La lista de lo que ``tools/sistema_web.py`` no dejó calibrado (081:RF-21); un código 1 nunca es «done».
+
+    002:RF-50: con el registro de la cadena, paso a paso con su estado y su error, en el resultado del trabajo.
+    """
     try:
         leido = json.loads(ruta.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         leido = {}
+    leido = leido if isinstance(leido, dict) else {}
+    cadena = {'cadena': leido['cadena']} if isinstance(leido.get('cadena'), dict) else {}
+    if rc == 0:
+        return {'estado_trabajo': 'done', 'pendientes': [], **cadena}
     estado = leido.get('estado_trabajo')
     return {'estado_trabajo': estado if estado in ('parcial', 'no_converge') else 'parcial',
-            'pendientes': leido.get('pendientes') or []}
+            'pendientes': leido.get('pendientes') or [], **cadena}
 
 
 def recalibrar_sistema(ws: Workspace, ctx: JobContext, project: str, periodo: str, *,
@@ -16378,12 +16656,19 @@ def recalibrar_sistema(ws: Workspace, ctx: JobContext, project: str, periodo: st
                        criterio_fijas: str | None = None,
                        solo: list[str] | None = None,
                        maximo_mes: list[str] | None = None,
-                       a_su_maxima: list[str] | None = None) -> dict:
+                       a_su_maxima: list[str] | None = None,
+                       cadena: Mapping[str, Any] | None = None) -> dict:
     """Recalibra «Sin proyecto» del sistema sobre el proyecto ya importado: escaneo, máxima del
     periodo y calibración, sin reconvertir (028:RF-16, RF-21). Es ``tools/sistema_web.py`` sin
     ``--reconvertir``, el mismo recorrido del operador. ``solo``: los alimentadores del sistema
-    que se recalibran; los demás conservan su última calibración (028:RF-40, RF-41)."""
+    que se recalibran; los demás conservan su última calibración (028:RF-40, RF-41).
+
+    ``cadena``: las opciones que antes solo daba la consola (002:RF-52), de :func:`opciones_de_la_cadena`. Cancelar
+    avisa a la cadena con un fichero: termina el trabajo de la web en curso y sale; lo hecho queda (002:RF-49).
+    """
     import sys
+
+    from .jobs import JobCancelled
 
     base = recalibrar_datos(ws, project)
     solo = comprobar_solo_del_sistema(base, solo)
@@ -16413,16 +16698,73 @@ def recalibrar_sistema(ws: Workspace, ctx: JobContext, project: str, periodo: st
     if a_su_maxima is not None:
         # 039:RF-16, RF-17: la selección de la tabla; sin ella, el guion usa la guardada en el espacio.
         cmd += ['--a-su-maxima', *dict.fromkeys(str(c).strip() for c in a_su_maxima if str(c).strip())]
+    cmd += opciones_de_la_cadena(ws, ctx.job.id, cadena)                       # 002:RF-52
     resumen = ws.out_dir / f'recalibrar_resumen_{ctx.job.id}.json'
     cmd += ['--resumen-json', str(resumen)]                                     # 081:RF-21
     # 031:RF-31: la proyección anual antes de recalibrar; el guion espera a que esté (o a saber que no se puede).
     asegurar_proyeccion_anual(ws, ctx, project, list(solo or base.get('alimentadores') or []))
-    rc = ctx.run_process(cmd, cwd=str(project_root()), env=_entorno_del_trabajo(ctx))
+    ws.plans_dir.mkdir(parents=True, exist_ok=True)
+    flag = ws.plans_dir / f'cancelar_cadena_{ctx.job.id}.flag'
+    cmd += ['--cancel-file', str(flag)]                                         # 002:RF-49
+    try:
+        rc = ctx.run_process(cmd, cwd=str(project_root()), env=_entorno_del_trabajo(ctx), cancel_file=flag)
+    finally:
+        flag.unlink(missing_ok=True)
+    if rc == CADENA_CANCELADA:
+        raise JobCancelled(f'Recalibración de {zonal} cancelada: lo hecho queda y la próxima vez se retoma por su '
+                           'huella.')  # 002:RF-49
     if rc not in (0, 1):
         raise UserError(f'La recalibración de {zonal} no llegó al final (código {rc}): vea el Registro.')
     return {'project': project, 'zonal': zonal, 'periodo': periodo, 'codigo': rc,
             'texto': 'recalibrado y válido' if rc == 0 else 'recalibrado con fallos: vea el Registro',
             **_verdad_del_sistema(resumen, rc)}
+
+
+#: 002:RF-49: código con que sale ``tools/sistema_web.py`` (su ``CANCELADO``) cuando se canceló: no es un fallo.
+CADENA_CANCELADA = 4
+
+#: 002:RF-52: las opciones de la cadena que da la consola y que la web pasa tal cual, con su bandera.
+_BANDERAS_CADENA = {'recalibrar_todo': '--recalibrar-todo', 'rehacer_obras': '--rehacer-obras',
+                    'obra_integral': '--obra-integral', 'solo_conjunto': '--solo-conjunto', 'informe': '--informe',
+                    'transformadores_del_archivo': '--transformadores-del-archivo'}
+
+
+def opciones_de_la_cadena(ws: Workspace, job_id: str, cadena: Mapping[str, Any] | None) -> list[str]:
+    """002:RF-52: lo que antes solo daba ``sistema_web.py`` por consola (D5), como argumentos de la orden.
+
+    ``trasladar_desde`` es el proyecto cuyo escaneo guardado se lleva a «Sin proyecto» (028:RF-49): la web lo escribe
+    a un fichero, como el que pide la consola. ``con_proyecto`` vacío no pide obras; ``estudios`` y ``informe`` siguen
+    la cadena hasta el resumen ejecutivo (091:RF-36).
+    """
+    c = dict(cadena or {})
+    out: list[str] = []
+    if c.get('maxima') in ('propia', 'comun'):
+        out += ['--maxima', c['maxima']]
+    for bandera_de, bandera in _BANDERAS_CADENA.items():
+        if c.get(bandera_de):
+            out.append(bandera)
+    for corr in c.get('corregir_cabecera') or []:
+        out += ['--corregir-cabecera', str(corr['medidor']), f"{float(corr['factor']):g}"]     # 039:RF-30
+    if c.get('con_proyecto'):
+        out += ['--con-proyecto', *[str(f).strip().upper() for f in c['con_proyecto'] if str(f).strip()]]
+    for clave, bandera in (('cargas_nuevas', '--cargas-nuevas'), ('capex', '--capex')):
+        if str(c.get(clave) or '').strip():
+            out += [bandera, str(c[clave]).strip()]
+    if c.get('tipo_cambio'):
+        out += ['--tipo-cambio', f"{float(c['tipo_cambio']):g}"]
+    if c.get('estudios'):
+        out += ['--estudios', *[str(e) for e in c['estudios']]]
+    otro = str(c.get('trasladar_desde') or '').strip()
+    if otro:
+        escaneo = ws.escaneo.get(otro)
+        if not escaneo:
+            raise UserError(f'No hay un escaneo guardado de {otro}: escanéelo antes de trasladar sus cambios del '
+                            'operador.')  # 028:RF-49
+        ruta = ws.plans_dir / f'traslado_operador_{job_id}.json'
+        ws.plans_dir.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(ruta, escaneo)
+        out += ['--trasladar-operador', str(ruta)]
+    return out
 
 
 def _asistente_proceso(ws: Workspace, ctx: JobContext, plan) -> dict:
@@ -16446,7 +16788,17 @@ def _asistente_proceso(ws: Workspace, ctx: JobContext, plan) -> dict:
         cmd += ['--demanda-dir', plan.datos['ruta']]
     resumen = ws.out_dir / f'sistema_resumen_{ctx.job.id}.json'
     cmd += ['--resumen-json', str(resumen)]                                     # 081:RF-21
-    rc = ctx.run_process(cmd, cwd=str(project_root()), env=_entorno_del_trabajo(ctx))
+    ws.plans_dir.mkdir(parents=True, exist_ok=True)
+    flag = ws.plans_dir / f'cancelar_cadena_{ctx.job.id}.flag'
+    try:
+        rc = ctx.run_process([*cmd, '--cancel-file', str(flag)], cwd=str(project_root()),
+                             env=_entorno_del_trabajo(ctx), cancel_file=flag)   # 002:RF-49
+    finally:
+        flag.unlink(missing_ok=True)
+    if rc == CADENA_CANCELADA:
+        from .jobs import JobCancelled
+
+        raise JobCancelled(f'{nombre}: cancelado; lo hecho queda y se retoma por su huella.')  # 002:RF-49
     if rc not in (0, 1):
         raise UserError(f'{nombre} no se pudo llevar hasta el final (código {rc}).')
     return {'plan': plan.id, 'tarea': plan.tarea, 'codigo': rc,
@@ -17309,17 +17661,68 @@ def colab_preparar(familia: str, dataset: str) -> dict:
             'ficheros': len(m['ficheros']), 'colab': er.url_colab(m['revision'], repositorio=repositorio)}
 
 
+#: 113:RF-88: el clic «Traer» y la web que trae sola no copian a la vez la misma carpeta temporal.
+_colab_traer_lock = threading.Lock()
+
+
 def colab_traer(destino: Path | None = None) -> dict:
     """113:RF-10, RF-11: trae los candidatos que cuadran, sin activar nada; los demás con su motivo."""
     from ...aplicacion import entrenamiento_remoto as er
     drive = er.carpeta_drive()
     if drive is None:
         raise UserError('Sin carpeta de Google Drive para Colab: no hay candidatos que traer.')
+    destino = destino or traidos_de_colab()
+    with _colab_traer_lock:
+        return {'candidatos': er.traer_candidatos(drive / 'candidatos', destino,
+                                                  revision=git_web('rev-parse', 'HEAD').strip(),
+                                                  paquetes=er.paquetes_de(drive / 'paquetes'))}
+
+
+def colab_rechazados() -> Path:
+    """113:RF-88: lo que la web vio en Drive y no cuadró, en el almacén del equipo (en Drive no se escribe nada)."""
+    from ...aplicacion import entrenamiento_remoto as er
     from ...aplicacion.asistente import almacen
-    destino = destino or almacen.raiz() / 'colab' / 'traidos'
-    return {'candidatos': er.traer_candidatos(drive / 'candidatos', destino,
-                                              revision=git_web('rev-parse', 'HEAD').strip(),
-                                              paquetes=er.paquetes_de(drive / 'paquetes'))}
+    return almacen.raiz() / 'colab' / er.REGISTRO_RECHAZADOS
+
+
+def colab_por_traer() -> int:
+    """113:RF-88: cuántos resultados de Colab hay en Drive sin traer, para la vigilancia de cada minuto.
+
+    Sin red (Drive para escritorio es una carpeta local) y sin abrir artefactos ni manifiestos; sin Drive, cero. Un
+    fallo al leer Drive no cuenta nada: la vuelta siguiente lo mira otra vez."""
+    from ...aplicacion import entrenamiento_remoto as er
+    drive = er.carpeta_drive()
+    if drive is None:
+        return 0
+    try:
+        return len(er.por_traer(drive / 'candidatos', traidos_de_colab(),
+                                rechazados=er.leer_rechazados(colab_rechazados()),
+                                revision=lambda: git_web('rev-parse', 'HEAD').strip()))
+    except OSError:
+        return 0
+
+
+def colab_traer_automatico(log: Callable[[str], Any] = lambda _m: None) -> list[dict]:
+    """113:RF-88 (usuario, 2026-12-05: «de forma automática sin que participes»): trae lo nuevo de Drive como el clic
+    «Traer» (RF-10, RF-11), sin activar nada, y dice en ``log`` qué trajo y qué no, con su motivo.
+
+    Hasta entonces el resultado de Colab quedaba en Drive hasta que alguien pulsaba «Traer», y el ciclo de aprendizaje
+    no lo veía. Lo llama la etapa de las familias vinculadas del ciclo, antes de pasar la puerta local."""
+    from ...aplicacion import entrenamiento_remoto as er
+    drive = er.carpeta_drive()
+    if drive is None:
+        return []
+    with _colab_traer_lock:
+        resultados = er.traer_nuevos(drive / 'candidatos', traidos_de_colab(),
+                                     revision=git_web('rev-parse', 'HEAD').strip(),
+                                     paquetes=lambda: er.paquetes_de(drive / 'paquetes'),
+                                     registro=colab_rechazados())
+    for r in resultados:
+        if r.get('aceptado'):
+            log(f"Traído de Colab: {r.get('familia')}/{r['candidato']}, sin activar; pasa ahora su puerta local.")
+        else:
+            log(f"No se trajo de Colab {r['candidato']}: {r.get('motivo')}")
+    return resultados
 
 
 # --------------------------------------------------------------------------- CAPEX de las referencias (042:RF-113)

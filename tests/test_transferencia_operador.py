@@ -416,7 +416,7 @@ def test_sin_maniobra_no_se_propone_la_transferencia_y_se_avisa():
 
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'semilla': 7, 'tolerancia_pu': 0.005,
                            'tolerancia_carga_pct': 1.0},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     p = eo.parametros(perfil)
     tipos = [{'nombre': 'AA120_10', 'clase': 'TypLne', 'datos': {'uline': 10.0, 'sline': 0.36, 'cohl_': 1}}]
@@ -1072,7 +1072,7 @@ def test_el_oraculo_se_corrige_con_lo_que_midio_digsilent():
 def _perfil_eo(**esc):
     return {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                          'max_variantes': 400, 'secciones_normalizadas': ['AA05003D', 'AA12003D', 'AA24003D'], **esc},
-            'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+            'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
             'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
 
 

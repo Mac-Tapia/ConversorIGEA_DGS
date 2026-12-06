@@ -6,6 +6,9 @@ workspace extends workspace.dsl {
     // Lo que existe, o tiene spec aprobada en implementación, sigue en el AS-IS (Aclaración de 034:RF-31).
     // Los enlaces se fijan a la revisión 00d30651, base de esta TO-BE; nunca a main ni a una ruta de la máquina.
     // Limitación: sin Java ni Docker en la máquina, el DSL no se ha validado con Structurizr; se valida con el AS-IS.
+    // HISTÓRICO desde el 2026-12-05: es la TO-BE del 14-11 y no se actualiza. Lo que decidía ya está en el AS-IS
+    // (workspace.dsl, con el flujo real, la proyección, los casos por año y las fuentes) o en su ADR; se conserva
+    // porque las pruebas de la 034 (RF-34 a RF-41) la leen con sus ADR. Una frontera nueva va en el AS-IS y en un ADR.
 
     model {
         oda = softwareSystem "Convertidor DWG del operador" "Convertidor de DXF a DWG que el operador ya tiene instalado (ODA File Converter u otro que declare la configuración); el conversor solo lo detecta, no lo distribuye." {

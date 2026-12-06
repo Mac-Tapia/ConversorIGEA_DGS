@@ -1,0 +1,29 @@
+{
+  "_comentario": "Perfil de referencia: los criterios de planeamiento que el conversor traía como valores fijos hasta el 2026-12-05. No describe ninguna empresa ni ninguna red: es un punto de partida explícito. Una empresa lo adopta con {\"perfil\": \"referencia\"} en su config/perfil_empresa.json y pisa lo que no comparta. Sin perfil, lo normativo sale de su norma (citada en el esquema) y lo demás detiene el flujo con la clave que falta. Cada «_origen_<clave>» dice si el dato es de la empresa o de una norma, y por qué tiene ese valor.",
+  "_origen_estudios.tension_min_pu": "Norma. NTCSE (DS 020-97-EM), num. 5.1.2: tolerancia de ±5 % de la tensión nominal en los puntos de entrega.",
+  "_origen_estudios.tension_max_pu": "Norma. NTCSE (DS 020-97-EM), num. 5.1.2: tolerancia de ±5 % de la tensión nominal en los puntos de entrega.",
+  "_origen_estudios.cargabilidad_max_pct": "Norma. 100 % de la capacidad asignada del equipo: potencia asignada del transformador (IEC 60076-1) y corriente admisible de la ficha del conductor.",
+  "estudios": {"tension_min_pu": 0.95, "tension_max_pu": 1.05, "cargabilidad_max_pct": 100},
+  "_origen_calibracion.bancos_kvar_por_tension": "Empresa. Tamaño de banco normalizado por tensión: 300 kvar en 10 kV y 450 kvar en 22,9 kV, el de la empresa con que se desarrolló el conversor. Otra empresa da los suyos.",
+  "calibracion": {"bancos_kvar_por_tension": {"10": 300, "22.9": 450}},
+  "_origen_escalera.secciones_normalizadas": "Empresa. Conductores de refuerzo de la escalera de obras: AAAC de 50, 120 y 240 mm² de ficha universal. Otra empresa da los códigos de su catálogo.",
+  "escalera": {"secciones_normalizadas": ["AA05003D", "AA12003D", "AA24003D"]},
+  "_origen_planificacion.tasa_regulada": "Norma. Ley de Concesiones Eléctricas (DL 25844), art. 79: tasa de actualización del 12 % real anual.",
+  "_origen_planificacion.vida_util_anios": "Norma. RCD 217-2013-OS/CD: la anualidad del costo de inversión se calcula para una vida útil de 30 años.",
+  "_origen_planificacion.crecimiento_demanda_anual": "Empresa. Crecimiento anual de la demanda cuando ningún alimentador tiene el suyo medido: 3 %, supuesto de planeamiento sin norma detrás.",
+  "_origen_planificacion.horizonte_set_anios": "Empresa. Años con que se dimensiona la SET nueva si la empresa no da su vida útil: 5, el horizonte del PIDE elegido por el usuario el 2026-11-01.",
+  "_origen_planificacion.factor_seguridad_set": "Empresa. Margen de la SET nueva diseñada con la tasa de crecimiento: 1,0, para no contar dos veces el margen.",
+  "_origen_planificacion.factor_seguridad_set_sin_tasa": "Empresa. Margen de lo que se dimensiona sin contar el crecimiento: 1,25 (usuario, 2026-11-04).",
+  "_origen_planificacion.set_nueva_desde_kw": "Empresa. Suma de cargas nuevas desde la que se estudia una SET nueva: 10 MW, criterio de planeamiento sin norma detrás.",
+  "_origen_planificacion.radio_zona_set_km": "Empresa. Radio de la zona de carga que atiende una SET nueva: 10 km, criterio de planeamiento sin norma detrás.",
+  "planificacion": {
+    "tasa_regulada": 0.12,
+    "vida_util_anios": 30,
+    "crecimiento_demanda_anual": 0.03,
+    "horizonte_set_anios": 5,
+    "factor_seguridad_set": 1.0,
+    "factor_seguridad_set_sin_tasa": 1.25,
+    "set_nueva_desde_kw": 10000,
+    "radio_zona_set_km": 10
+  }
+}

@@ -22,6 +22,7 @@ from typing import Any
 
 from .dgs import letras_de_fase, nombre_en_pf
 from ..aplicacion.estudios_pf import Limites
+from ..dominio import variables_resultado
 from ..dominio.model import FeederModel, Line, Node, SwitchingDevice
 from .oraculo import resultados_por_elemento
 from .plano_red import codigo_de_nombre
@@ -255,15 +256,21 @@ def capas(resultado: Mapping[str, Any], *, limites: Limites, revision: str, caso
              'origen_umbral': limites.origen}
 
     def capa(magnitud: str, unidad: str, umbral: dict[str, float] | None, elementos: list[dict[str, Any]],
-             clave: str | None = None):
+             clave: str | None = None, variable: str | None = None):
         norma = dict((normas or {}).get(clave) or {}) if clave else {}
 
         def con_norma(e: dict[str, Any]) -> dict[str, Any]:
             if not e.get('incumple') or not norma:
                 return {**e, 'motor': motor}
             return {**e, 'motor': motor, 'incumple': {**e['incumple'], 'norma': norma}}
-        return {'leyenda': {'magnitud': magnitud, 'unidad': unidad, 'umbral': umbral, **comun},
+        return {'leyenda': {'magnitud': magnitud, 'unidad': unidad, 'variable': variable, 'umbral': umbral, **comun},
                 'elementos': [con_norma(e) for e in elementos]}
+
+    def de_catalogo(clave: str, donde: str, umbral: dict[str, float] | None, elementos: list[dict[str, Any]],
+                    norma: str | None = None):
+        # 115:RF-8: el nombre, la variable de DIgSILENT y la unidad, del catálogo; las mismas en las tablas y los informes.
+        v = variables_resultado.variables()[clave]
+        return capa(f"{v['nombre']} {donde}", v['unidad'], umbral, elementos, norma, v['variable'])
 
     tension = [{'codigo': n, 'valor': b['u_pu'], 'kv': b.get('kv'), 'banda': _banda_tension(b['u_pu'], limites),
                 'incumple': _incumple_tension(b['u_pu'], limites)} for n, b in sorted(resultado['barras'].items())]
@@ -275,11 +282,11 @@ def capas(resultado: Mapping[str, Any], *, limites: Limites, revision: str, caso
               for c, e in sorted((resultado.get('equipos') or {}).items())]
     return {'pintable': True, 'motivo': '', 'mensajes': list(resultado.get('mensajes') or ()), **comun,
             'capas': {
-                'tension': capa('Tensión por barra', 'p.u.',
-                                {'min': limites.tension_min_pu, 'max': limites.tension_max_pu}, tension, 'tension'),
-                'corriente': capa('Corriente por tramo', 'A', None, corriente),
-                'cargabilidad': capa('Cargabilidad por tramo', '%', {'max': limites.cargabilidad_max_pct}, carga,
-                                     'cargabilidad'),
+                'tension': de_catalogo('tension', 'por barra',
+                                       {'min': limites.tension_min_pu, 'max': limites.tension_max_pu}, tension, 'tension'),
+                'corriente': de_catalogo('corriente', 'por tramo', None, corriente),
+                'cargabilidad': de_catalogo('cargabilidad', 'por tramo', {'max': limites.cargabilidad_max_pct}, carga,
+                                            'cargabilidad'),
                 'estado': capa('Estado de cada equipo', '', None, estado)}}
 
 
@@ -327,7 +334,10 @@ def comparar(a: Mapping[str, Any], b: Mapping[str, Any], *, limites: Limites) ->
     aviso = None if mismo_motor else (
         f'Los dos casos se calcularon con motores distintos ({MOTORES.get(a.get("motor"), a.get("motor"))} y '
         f'{MOTORES.get(b.get("motor"), b.get("motor"))}): la diferencia mezcla los dos motores.')
-    base = {'casos': casos, 'mismo_motor': mismo_motor, 'aviso_motores': aviso, 'elementos': []}
+    # 115:RF-8: cada magnitud con su nombre, su variable de DIgSILENT y su unidad, como la leyenda de las capas.
+    nombres = {k: {c: d[c] for c in ('nombre', 'variable', 'unidad')} for k, d in variables_resultado.variables().items()
+               if k in ('tension', 'corriente', 'cargabilidad')}
+    base = {'casos': casos, 'mismo_motor': mismo_motor, 'aviso_motores': aviso, 'elementos': [], 'variables': nombres}
     if a.get('revision') != b.get('revision'):
         return {**base, 'comparable': False, 'motivo': 'Los dos casos son de distinta revisión de la red: no se comparan sobre el mismo plano.'}
     if not (a.get('convergio') and b.get('convergio')):

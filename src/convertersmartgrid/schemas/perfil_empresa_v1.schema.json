@@ -30,9 +30,9 @@
     "estudios": {
       "type": ["object", "null"],
       "properties": {
-        "tension_min_pu": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Juzgar la tensión en estudios e informes", "x-si-falta": "Los estudios usan 0,95 de referencia; los informes lo piden en la web.", "x-origen": "norma"},
-        "tension_max_pu": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Juzgar la tensión en estudios e informes", "x-si-falta": "Los estudios usan 1,05 de referencia; los informes lo piden en la web.", "x-origen": "norma"},
-        "cargabilidad_max_pct": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Juzgar la cargabilidad en estudios e informes", "x-si-falta": "Los estudios usan el 100 % de referencia; los informes lo piden en la web.", "x-origen": "norma"}
+        "tension_min_pu": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Juzgar la tensión en estudios e informes", "x-si-falta": "Los estudios usan 0,95, el de la norma citada; los informes lo piden en la web.", "x-origen": "norma", "x-criterio": true, "x-norma": {"valor": 0.95, "cita": "NTCSE (DS 020-97-EM), num. 5.1.2: ±5 % de la tensión nominal"}},
+        "tension_max_pu": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Juzgar la tensión en estudios e informes", "x-si-falta": "Los estudios usan 1,05, el de la norma citada; los informes lo piden en la web.", "x-origen": "norma", "x-criterio": true, "x-norma": {"valor": 1.05, "cita": "NTCSE (DS 020-97-EM), num. 5.1.2: ±5 % de la tensión nominal"}},
+        "cargabilidad_max_pct": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Juzgar la cargabilidad en estudios e informes", "x-si-falta": "Los estudios usan el 100 %, la capacidad asignada del equipo; los informes lo piden en la web.", "x-origen": "norma", "x-criterio": true, "x-norma": {"valor": 100, "cita": "capacidad asignada del equipo: potencia asignada del transformador (IEC 60076-1) y corriente admisible de la ficha del conductor"}}
       }
     },
     "protecciones": {
@@ -49,7 +49,7 @@
         "factor_potencia_cargas": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1, "x-funcion": "Factor de potencia de las SED escaladas al calibrar", "x-si-falta": "Se conserva el de la fuente.", "x-origen": "empresa"},
         "factor_potencia_minimo_fijas": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1, "x-funcion": "Mínimo de los clientes fijos, compensados por su banco", "x-si-falta": "Se usa su factor de potencia medido.", "x-origen": "empresa"},
         "factor_potencia_minimo_escaladas": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1, "x-funcion": "Cuánto puede bajar el factor de potencia para cuadrar la reactiva de cabecera", "x-si-falta": "No baja del de las SED escaladas.", "x-origen": "empresa"},
-        "bancos_kvar_por_tension": {"type": ["object", "null"], "x-funcion": "Tamaño de banco por nivel de tensión", "x-si-falta": "Se avisa y se usa un tamaño de referencia en «Con proyecto»; la calibración no los completa.", "x-origen": "empresa"},
+        "bancos_kvar_por_tension": {"type": ["object", "null"], "x-funcion": "Tamaño de banco por nivel de tensión", "x-si-falta": "Un banco de la fuente sin capacidad no se completa y su aviso pide la clave; la escalera de obras no propone bancos, y lo dice.", "x-origen": "empresa", "x-criterio": true},
         "transformadores_sed": {"type": ["object", "null"], "x-funcion": "Fichas de los transformadores nuevos de SED sobrecargadas", "x-si-falta": "Se avisa de la sobrecarga sin proponer transformador.", "x-origen": "norma"},
         "reparto_probabilistico": {"type": ["object", "null"], "x-opcional": true, "x-funcion": "Reparto probabilístico de las SED escaladas", "x-si-falta": "El reparto es el determinista.", "x-origen": "empresa"}
       }
@@ -77,7 +77,7 @@
       "x-abierta": true,
       "properties": {
         "moneda": {"type": ["string", "null"], "x-funcion": "Moneda de trabajo del costo de las obras", "x-si-falta": "El costo se muestra sin rótulo de moneda.", "x-origen": "empresa"},
-        "secciones_normalizadas": {"type": ["array", "null"], "x-funcion": "Conductores de refuerzo de la escalera de obras", "x-si-falta": "Se usan conductores de ficha universal, con aviso.", "x-origen": "empresa"},
+        "secciones_normalizadas": {"type": ["array", "null"], "items": {"type": "string"}, "x-funcion": "Conductores de refuerzo de la escalera de obras", "x-si-falta": "La escalera de obras se detiene y pide la clave.", "x-origen": "empresa", "x-criterio": true},
         "costos_unitarios": {"type": ["object", "null"], "x-funcion": "Costo de bancos y reguladores", "x-si-falta": "Esas variantes se evalúan sin elegirse por costo.", "x-origen": "empresa"},
         "costos_osinergmin": {"type": ["object", "null"], "x-opcional": true, "x-funcion": "Costo estándar de Osinergmin de las alternativas de la escalera que el libro CAPEX no trae: fuentes del SICODI con la forma de pit.costos (lector sicodi, fichero del espacio, sha256, vigencia, resolución, año, moneda, URL y fecha de descarga), sector_tipico, estructura y codigos (alternativa → código con su letra de tensión); vale la fuente vigente hoy", "x-si-falta": "Las alternativas sin libro se costean con el perfil y, si tampoco, se deducen o se toman de referencia, por confirmar.", "x-origen": "norma"},
         "conductor_terna": {"type": ["object", "null"], "x-opcional": true, "x-funcion": "Conductor aéreo y de cable de los dos circuitos de una terna nueva", "x-si-falta": "La terna se añade del mismo tipo del tramo, con aviso.", "x-origen": "empresa"},
@@ -94,8 +94,14 @@
       "type": ["object", "null"],
       "x-abierta": true,
       "properties": {
-        "tasa_regulada": {"type": ["number", "null"], "x-funcion": "Evaluación económica de obras y PIDE", "x-si-falta": "Se usa el 12 % de referencia, con aviso.", "x-origen": "norma"},
-        "vida_util_anios": {"type": ["number", "null"], "x-funcion": "Evaluación económica y dimensionado de la SET nueva", "x-si-falta": "Se usan 30 años de referencia, con aviso.", "x-origen": "norma"},
+        "tasa_regulada": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1, "x-funcion": "Evaluación económica de obras y PIDE", "x-si-falta": "Se usa el 12 % de la norma citada, con aviso.", "x-origen": "norma", "x-criterio": true, "x-norma": {"valor": 0.12, "cita": "Ley de Concesiones Eléctricas (DL 25844), art. 79: tasa de actualización del 12 % real anual"}},
+        "vida_util_anios": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Evaluación económica y dimensionado de la SET nueva", "x-si-falta": "Se usan los 30 años de la norma citada, con aviso.", "x-origen": "norma", "x-criterio": true, "x-norma": {"valor": 30, "cita": "RCD 217-2013-OS/CD: anualidad de la inversión con una vida útil de 30 años"}},
+        "crecimiento_demanda_anual": {"type": ["number", "null"], "maximum": 1, "x-funcion": "Crecimiento anual de la demanda para el largo plazo y para el alimentador sin tasa medida", "x-si-falta": "Se usa la tasa medida de cada alimentador; si ninguno la tiene, el estudio se detiene y pide la clave.", "x-origen": "empresa", "x-criterio": true},
+        "horizonte_set_anios": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Años con que se dimensiona la SET nueva", "x-si-falta": "Se usa la vida útil que dé la empresa; sin ella, el diseño de la SET se detiene y pide la clave.", "x-origen": "empresa", "x-criterio": true},
+        "factor_seguridad_set": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Margen de la SET nueva diseñada con la tasa de crecimiento", "x-si-falta": "El diseño de la SET se detiene y pide la clave.", "x-origen": "empresa", "x-criterio": true},
+        "factor_seguridad_set_sin_tasa": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Margen de lo que se dimensiona sin contar el crecimiento", "x-si-falta": "Se usa el margen de la SET; sin ninguno de los dos, la obra que lo usa se detiene y pide la clave.", "x-origen": "empresa", "x-criterio": true},
+        "set_nueva_desde_kw": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Suma de cargas nuevas en kW desde la que se estudia una SET nueva", "x-si-falta": "No se propone ninguna SET nueva y se dice qué clave falta.", "x-origen": "empresa", "x-criterio": true},
+        "radio_zona_set_km": {"type": ["number", "null"], "exclusiveMinimum": 0, "x-funcion": "Radio en km de la zona de carga que atiende una SET nueva", "x-si-falta": "No se propone ninguna SET nueva y se dice qué clave falta.", "x-origen": "empresa", "x-criterio": true},
         "capex": {"type": ["object", "null"], "x-opcional": true, "x-funcion": "Leer el libro CAPEX de la empresa", "x-si-falta": "Las obras quedan sin costo del libro, y se dice.", "x-origen": "empresa"},
         "tarifas": {"type": ["object", "null"], "x-opcional": true, "x-funcion": "Evaluación privada del PIDE", "x-si-falta": "Esa evaluación queda señalada como pendiente.", "x-origen": "empresa"}
       }

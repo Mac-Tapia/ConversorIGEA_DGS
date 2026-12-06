@@ -4,8 +4,9 @@
   (111:RF-1, RF-10). Los vértices son los de la fuente, enteros; el nivel de detalle solo cambia el dibujo
   (``smoothFactor`` según el zoom) y vuelve al acercarse (RF-1).
 - Cada trazo lleva el código de la fuente; al seleccionarlo, la página se lo dice a la pestaña (RF-2).
-- La leyenda dice la magnitud, la unidad, el umbral, el caso y el motor; un incumplimiento lleva icono y texto además
-  del color, y cada resultado pintado dice qué motor lo calculó (RF-10, RF-13, RF-18).
+- La leyenda dice la magnitud, su variable de DIgSILENT (115:RF-8), la unidad, el umbral, el caso y el motor; un
+  incumplimiento lleva icono y texto además del color, y cada resultado pintado dice qué motor lo calculó (RF-10,
+  RF-13, RF-18).
 - Tokens claro y oscuro con ``prefers-color-scheme`` (RF-14).
 - Sin la salida «teselas», ningún fondo: el plano se dibuja igual y lo dice (086:RF-22, RF-65).
 - Aislada como toda página generada (``preview.politica_pagina_generada``, 086:RF-21): los datos van en un bloque JSON
@@ -53,8 +54,9 @@ CAMPOS_DIBUJO = {'tramos': ('codigo', 'vertices', 'seccion_mm2'), 'barras': ('co
 
 
 def _json(valor: Any) -> str:
-    """JSON que no puede cerrar el bloque que lo contiene: ``<`` y ``>`` van escapados."""
-    return (json.dumps(valor, ensure_ascii=False, default=str)
+    """JSON que no puede cerrar el bloque que lo contiene: ``<`` y ``>`` van escapados. Sin espacios tras ``,`` y ``:``
+    (111:RF-34): con 200 alimentadores son unos 200 kB menos de página, con los mismos valores."""
+    return (json.dumps(valor, ensure_ascii=False, default=str, separators=(',', ':'))
             .replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026'))
 
 
@@ -180,7 +182,11 @@ def pagina(vistas: Sequence[Mapping[str, Any]], *, capas: Mapping[str, Any] | No
     }});
     const etiqueta = (donde, contenido, lado) => L.tooltip({{ permanent: true, direction: lado, className: 'etiqueta',
       offset: lado === 'left' ? [-6, 0] : [6, 0], interactive: false }}).setLatLng(donde).setContent(texto(contenido));
-    const numero = (x, d) => Number(x).toLocaleString('es-PE', {{ maximumFractionDigits: d }});
+    // Un formateador por número de decimales, creado una vez: formatear con uno nuevo en cada etiqueta costaba con las
+    // 15 000 etiquetas de 200 alimentadores.
+    const formatos = {{}};
+    const numero = (x, d) => (formatos[d] = formatos[d] || new Intl.NumberFormat('es-PE', {{ maximumFractionDigits: d }}))
+      .format(Number(x));
     const porCodigo = {{}};
     const lineas = [];
     function avisar(clase, codigo, alimentador) {{
@@ -256,7 +262,8 @@ def pagina(vistas: Sequence[Mapping[str, Any]], *, capas: Mapping[str, Any] | No
         const capa = c.capas[clave];
         const l = capa.leyenda;
         const umbral = l.umbral ? Object.keys(l.umbral).map((k) => k + ' ' + l.umbral[k]).join(' · ') : '';
-        filas.push('<div><b>' + texto(l.magnitud) + '</b>' + (l.unidad ? ' (' + texto(l.unidad) + ')' : '')
+        filas.push('<div><b>' + texto(l.magnitud) + '</b>' + (l.variable ? ' <code>' + texto(l.variable) + '</code>' : '')
+          + (l.unidad ? ' (' + texto(l.unidad) + ')' : '')
           + (umbral ? ' · ' + texto(umbral) : '') + '</div>');
         capa.elementos.forEach(function (e) {{
           const trazo = porCodigo[e.codigo];
@@ -279,14 +286,6 @@ def pagina(vistas: Sequence[Mapping[str, Any]], *, capas: Mapping[str, Any] | No
       leyenda.hidden = false;
     }}
     pintarResultados();
-    const capasControl = {{}};
-    CAPAS.forEach(function (c) {{ capasControl[c.nombre] = grupos[c.clave]; }});
-    if (varios) datos.vistas.forEach(function (v) {{
-      capasControl['<span style="color:' + colorDe[v.alimentador] + '">■</span> ' + texto(v.alimentador)] = porAlimentador[v.alimentador];
-    }});
-    const controlCapas = L.control.layers(null, capasControl, {{ position: 'topright', collapsed: true }}).addTo(map);
-    const botonCapas = controlCapas.getContainer().querySelector('.leaflet-control-layers-toggle');
-    if (botonCapas) {{ botonCapas.title = 'Capas'; botonCapas.setAttribute('aria-label', 'Capas'); }}
     // Nivel de detalle solo gráfico: el lienzo simplifica el dibujo al alejarse; los vértices no cambian.
     function detalle() {{
       const z = map.getZoom();
@@ -304,6 +303,17 @@ def pagina(vistas: Sequence[Mapping[str, Any]], *, capas: Mapping[str, Any] | No
     map.on('zoomend overlayadd overlayremove', etiquetas);
     const todo = L.featureGroup(lineas);
     try {{ map.fitBounds(todo.getBounds(), {{ padding: [24, 24], maxZoom: 18 }}); }} catch (e) {{ map.setView([0, 0], 2); }}
+    // El control de capas se crea con el mapa ya encuadrado y sus capas ya puestas. Creado antes, cada capa
+    // de alimentador que entraba al encuadrar rehacía la lista entera del control: 200 × 209 filas, 3,5 de los 3,9 s
+    // del guion con los 200 alimentadores de la red de escala (perfil de Edge del 05-12).
+    const capasControl = {{}};
+    CAPAS.forEach(function (c) {{ capasControl[c.nombre] = grupos[c.clave]; }});
+    if (varios) datos.vistas.forEach(function (v) {{
+      capasControl['<span style="color:' + colorDe[v.alimentador] + '">■</span> ' + texto(v.alimentador)] = porAlimentador[v.alimentador];
+    }});
+    const controlCapas = L.control.layers(null, capasControl, {{ position: 'topright', collapsed: true }}).addTo(map);
+    const botonCapas = controlCapas.getContainer().querySelector('.leaflet-control-layers-toggle');
+    if (botonCapas) {{ botonCapas.title = 'Capas'; botonCapas.setAttribute('aria-label', 'Capas'); }}
     etiquetas();
     let resaltado = null;
     function resaltar(codigo) {{

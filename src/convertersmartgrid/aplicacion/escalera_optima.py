@@ -25,7 +25,7 @@ from .catalogo_reguladores import CatalogoError, unidad_para_corriente, unidades
 from .estudios_pf import CON_PROYECTO
 from .instalacion_ternas import capacidad_de_tramos
 from .pide_economia import costo_anual
-from ..dominio.perfil_empresa import TASA_CRECIMIENTO_DE_REFERENCIA
+from ..dominio.perfil_empresa import PerfilClaveFaltante
 from .set_nueva import margen_sin_tasa
 from ..dominio.util import cuenta
 
@@ -58,9 +58,10 @@ ESCALON_DE = {'traslado': 'transferencia', 'sed_nivel': 'nivel', 'celda_nivel': 
 OBRAS_DE_LARGO_PLAZO = frozenset({'nivel', 'sed_nivel', 'celda_nivel', 'elevador_nivel', 'expreso', 'set_nueva'})
 
 
-def plazo_de(escalones) -> str:
-    """098:RF-50: ``'largo'`` si la variante lleva alguna obra integral; si no, ``'corto'``."""
-    return 'largo' if any(e in OBRAS_DE_LARGO_PLAZO for e in escalones or ()) else 'corto'
+def plazo_de(escalones, largo: frozenset | None = None) -> str:
+    """098:RF-50: ``'largo'`` si la variante lleva alguna obra integral; si no, ``'corto'``. ``largo``: las obras de
+    largo plazo de otra escalera (114:RF-78: el PIT no separa plazos, su plan es uno al horizonte)."""
+    return 'largo' if any(e in (OBRAS_DE_LARGO_PLAZO if largo is None else largo) for e in escalones or ()) else 'corto'
 
 
 #: 098:RF-45: el escalón de la transferencia y el primero de lo que va después de ella.
@@ -80,9 +81,14 @@ def rango(escalones) -> int:
     return escalon(escalones)
 
 
-def grupo_economico(escalones) -> int:
+def grupo_economico(escalones, grupos: Mapping[str, int] | None = None) -> int:
     """042:RF-56 con el orden de 098:RF-45: se elige en el primer escalón que tiene alguna que cumple, y dentro de él la
-    más barata; un escalón posterior no gana por costo (antes, la transferencia iba con los bancos, 098:RF-23)."""
+    más barata; un escalón posterior no gana por costo (antes, la transferencia iba con los bancos, 098:RF-23).
+
+    114:RF-78: ``grupos`` (escalón → grupo) es el orden de otra escalera con la misma elección; el del PIT pone en un
+    mismo grupo las obras que resuelven el mismo problema, porque allí manda el mínimo costo total (5.9.3)."""
+    if grupos is not None:
+        return max((int(grupos[e]) for e in escalones or () if e in grupos), default=-1)
     return escalon(escalones)
 
 
@@ -161,8 +167,9 @@ class Parametros:
     #: 042:RF-50: la tensión que se pasa y a cuál.
     migrar_desde_kv: float | None = None
     migrar_a_kv: float | None = None
-    #: 042:RF-70, RF-71: margen del elevador y del regulador por el crecimiento que la corriente medida no cuenta.
-    factor_sin_tasa: float = 1.0
+    #: 042:RF-70, RF-71: margen del elevador y del regulador por el crecimiento que la corriente medida no cuenta; None si
+    #: el perfil no da ``factor_seguridad_set_sin_tasa`` ni ``factor_seguridad_set`` (086:RF-177, ver ``factor_sin_tasa``).
+    margen_sin_tasa_perfil: float | None = None
     #: 042:RF-117: el conductor de una obra (sección nueva, terna, enlace del alimentador nuevo) lleva esta vez la
     #: corriente que le toca. Usuario (2026-11-30): «cambio de sección, nueva terna, nuevo alimentador deben tener un
     #: margen de seguridad de 20 %»; el cumplimiento de la red se sigue midiendo con ``cargabilidad_max_pct``.
@@ -172,10 +179,24 @@ class Parametros:
     def limite_obras_pct(self) -> float:
         """042:RF-117: la cargabilidad con que se dimensiona una obra de línea: la máxima entre el margen."""
         return self.cargabilidad_max_pct / max(self.factor_seguridad_obras, 1.0)
+
+    @property
+    def factor_sin_tasa(self) -> float:
+        """042:RF-70, 086:RF-177: el margen sin tasa del perfil; sin él, la obra que lo necesita se detiene y pide la clave."""
+        if self.margen_sin_tasa_perfil is None:
+            raise PerfilClaveFaltante('planificacion.factor_seguridad_set_sin_tasa')
+        return self.margen_sin_tasa_perfil
+
+    @property
+    def tasa_largo_plazo(self) -> float:
+        """042:RF-86, 086:RF-177: el crecimiento del perfil para el horizonte; hasta el 2026-12-05 era un 3 % fijo."""
+        if self.crecimiento_perfil is None:
+            raise PerfilClaveFaltante('planificacion.crecimiento_demanda_anual')
+        return self.crecimiento_perfil
     #: 042:RF-73, RF-91: los años a que una alternativa es definitiva: la vida útil.
     horizonte_anios: int = 30
-    #: 042:RF-86: el crecimiento con que se proyecta ese horizonte.
-    tasa_largo_plazo: float = 0.03
+    #: 042:RF-86: el crecimiento con que se proyecta ese horizonte (``planificacion.crecimiento_demanda_anual``), o None.
+    crecimiento_perfil: float | None = None
     #: 098:RF-37: los años que tiene que aguantar la de corto plazo, desde el año 0 del análisis (el periodo del PIDE).
     periodo_corto_plazo: int = 4
     #: 042:RF-87: los sorteos de la primera etapa y las fracciones con que ya se decide.
@@ -292,11 +313,14 @@ def parametros(perfil: Mapping[str, Any], tipo_cambio: float | None = None) -> P
         linea_larga_km=float(esc.get('linea_larga_km') or 10.0),
         regulador_min_km=float(15.0 if esc.get('regulador_min_km') is None else esc['regulador_min_km']),
         migrar_desde_kv=migrar_desde, migrar_a_kv=migrar_a,
-        factor_sin_tasa=margen_sin_tasa((perfil.get('planificacion') or {}).get('factor_seguridad_set_sin_tasa'),
-                                        (perfil.get('planificacion') or {}).get('factor_seguridad_set')),
+        # 086:RF-177: sin ninguno de los dos márgenes no se supone 1,0; la obra que lo use pide la clave.
+        margen_sin_tasa_perfil=(margen_sin_tasa(plan.get('factor_seguridad_set_sin_tasa'), plan.get('factor_seguridad_set'))
+                                if plan.get('factor_seguridad_set_sin_tasa') is not None
+                                or plan.get('factor_seguridad_set') is not None else None),
         factor_seguridad_obras=float(esc.get('factor_seguridad_obras') or FACTOR_SEGURIDAD_OBRAS),   # 042:RF-117
         horizonte_anios=int(plan['vida_util_anios']),
-        tasa_largo_plazo=float((perfil.get('planificacion') or {}).get('crecimiento_demanda_anual') or TASA_CRECIMIENTO_DE_REFERENCIA),
+        crecimiento_perfil=(None if plan.get('crecimiento_demanda_anual') is None
+                            else float(plan['crecimiento_demanda_anual'])),                       # 086:RF-177
         periodo_corto_plazo=periodo_de_corto_plazo(perfil),
         sorteos_etapa=int(50 if esc.get('sorteos_etapa') is None else esc['sorteos_etapa']),
         sorteos_decide_si=float(esc.get('sorteos_decide_si') or 0.98),
@@ -1687,7 +1711,8 @@ def largo_plazo(factibles: Sequence[Mapping[str, Any]], corto: Mapping[str, Any]
                       + '.')}
 
 
-def resumen_por_escalon(tabla: Sequence[Mapping[str, Any]], elegida: str | None) -> list[str]:
+def resumen_por_escalon(tabla: Sequence[Mapping[str, Any]], elegida: str | None,
+                        orden_escalones: Sequence[str] | None = None) -> list[str]:
     """042:RF-132: por escalón, en el orden de la escalera, cada alternativa medida (su nombre lleva el calibre y el punto)
     con su resultado y los años que aguanta, y la elegida; para que el operador vea que la obra elegida es la menor que
     cumple y por qué se pasó al siguiente escalón. LL202 (2026-11-30): el informe no decía qué se había medido.
@@ -1704,13 +1729,14 @@ def resumen_por_escalon(tabla: Sequence[Mapping[str, Any]], elegida: str | None)
                           f", aguanta {int(h.get('aguanta_anios') or 0)} años")
         motivo = str(fila.get('motivo') or '')
         por.setdefault(clave, []).append(f"{fila.get('nombre')}: {resultado}" + (f' ({motivo})' if motivo else ''))
-    orden = {e: i for i, e in enumerate(ESCALONES)}
+    orden = {e: i for i, e in enumerate(orden_escalones or ESCALONES)}                    # 114:RF-78
     claves = sorted(por, key=lambda c: (min((orden.get(x, len(orden)) for x in c.split(' + ')), default=len(orden)),
                                         c.count('+'), c))
     return [f"{c}: " + '; '.join(por[c]) for c in claves]
 
 
-def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, Any]:
+def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros, *, grupos: Mapping[str, int] | None = None,
+           largo: frozenset | None = None) -> dict[str, Any]:
     """La de menor costo anual entre las que cumplen con la máxima y en la fracción de sorteos
     del perfil (RF-52b, RF-53); si ninguna, la que más se acerca, sin aplicarla (RF-56).
 
@@ -1721,7 +1747,13 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
 
     Cada evaluada: ``nombre``, ``maxima`` (cumple con la máxima), ``fraccion`` (de sorteos que
     cumplen; ``None`` sin sortear), ``costo`` (de :func:`costo`), ``motivos`` y, si se midió, ``horizonte`` y ``obras``.
+
+    114:RF-78: la escalera del PIT elige con esta misma función, con sus ``grupos`` (escalón → grupo) y sus obras de
+    ``largo`` plazo; sin ellos, la de distribución de siempre.
     """
+    def grupo(escalones) -> int:
+        return grupo_economico(escalones, grupos)
+
     tabla = []
     for e in evaluadas:
         # 073:RF-17, RF-18: en valle se cumple o no; la fracción de sorteos no lo compensa. Sin valle
@@ -1747,7 +1779,7 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
         else:
             motivo = (f"cumple en el {100 * (e.get('fraccion') or 0):.0f} % de los sorteos "
                       f"(pide {100 * p.cumplimiento:.0f} %)")
-        tabla.append({**e, 'factible': factible, 'motivo': motivo, 'plazo': plazo_de(e.get('escalones'))})
+        tabla.append({**e, 'factible': factible, 'motivo': motivo, 'plazo': plazo_de(e.get('escalones'), largo)})
     factibles = [t for t in tabla if t['factible']]
     # 098:RF-50: la que se aplica sale de las de corto plazo; una integral solo si ninguna de ellas cumple hoy, y se dice
     # que se adelanta la inversión de largo plazo (nunca se queda sin solución).
@@ -1778,20 +1810,20 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
                 t['motivo'] = ('cumple hoy y no llega al año del periodo de corto plazo'
                                + (f": {'; '.join(h.get('motivos') or [])[:200]}" if h.get('motivos') else '')
                                if h else 'sin medir si llega al año del periodo')
-        mejor = min(base, key=lambda t: (grupo_economico(t.get('escalones')), costo_comparable(t), t['nombre']))
+        mejor = min(base, key=lambda t: (grupo(t.get('escalones')), costo_comparable(t), t['nombre']))
         # 098:RF-37: en el estudio solo la de corto plazo; la de cada año futuro la plantea el PIDE (:func:`largo_plazo`
         # queda para esa ruta). Usuario, 2026-11-07: «en estos estudios solo haz el año cero».
         for t in base:
             if t is mejor:
                 continue
-            if grupo_economico(t.get('escalones')) > grupo_economico(mejor.get('escalones')):
+            if grupo(t.get('escalones')) > grupo(mejor.get('escalones')):
                 t['motivo'] = f"no hace falta: «{mejor['nombre']}» ya cumple en un escalón anterior"
             else:
                 t['motivo'] = (f"cuesta más: {costo_comparable(t):,.0f} frente a {costo_comparable(mejor):,.0f}"
                                + (' en valor presente a 10 años' if (mejor['costo'] or {}).get('valor_presente')
                                   is not None else ' al año'))
         return {'elegida': mejor['nombre'], 'mas_cercana': None, 'tabla': tabla, **_marcas_de_valle(mejor, tabla),
-                'por_escalon': resumen_por_escalon(tabla, mejor['nombre']),                     # 042:RF-132
+                'por_escalon': resumen_por_escalon(tabla, mejor['nombre'], tuple(grupos) if grupos else None),                     # 042:RF-132
                 **({'aviso_periodo': aviso_periodo} if aviso_periodo else {}),
                 **({'aviso_adelanta': aviso_adelanta} if aviso_adelanta else {}),
                 'alternativas': alternativas(tabla, mejor['nombre'], p)}
@@ -1819,7 +1851,7 @@ def elegir(evaluadas: Sequence[Mapping[str, Any]], p: Parametros) -> dict[str, A
                 mas = max(int(t['horizonte'].get('aguanta_anios') or 0) for t in medidas)
                 llegan = [t for t in medidas if int(t['horizonte'].get('aguanta_anios') or 0) == mas]
             con_maxima = llegan
-        mejor = min(con_maxima, key=lambda t: (grupo_economico(t.get('escalones')), t['costo']['costo_anual'], t['nombre']))
+        mejor = min(con_maxima, key=lambda t: (grupo(t.get('escalones')), t['costo']['costo_anual'], t['nombre']))
         mejor['motivo'] = (f"cumple con la máxima en DIgSILENT; los sorteos dieron "
                            f"{100 * (mejor.get('fraccion') or 0):.1f} % (pide {100 * p.cumplimiento:.0f} %): "
                            'se elige y hay que revisar los sorteos')

@@ -124,6 +124,8 @@ def test_050_rf58_el_corte_avanza_solo_con_la_etapa_bien_terminada(tmp_path, mon
     from convertersmartgrid.presentacion.web.jobs import CEDIDO
 
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    # 113:RF-88: la etapa trae antes lo nuevo de Drive; aquí, una carpeta temporal vacía y nunca la unidad real.
+    monkeypatch.setenv('CSG_DRIVE_COLAB', str(tmp_path / 'drive'))
     episodios = tmp_path / 'episodios'
     _episodios(episodios, 'TXT', 'empresa_a', 12)
     cab_a, cab_b = tmp_path / 'cab_a', tmp_path / 'cab_b'

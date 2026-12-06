@@ -14,7 +14,7 @@ PERFIL = {
                  'tolerancia_carga_pct': 1.0, 'max_variantes': 400,
                  'migrar_desde_kv': 10.0, 'migrar_a_kv': 22.9,
                  'regulador_min_km': 0},     # estas redes sorteadas son cortas; 042:RF-49 tiene sus pruebas
-    'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+    'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
     'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100},
 }
 P = eo.parametros(PERFIL)
@@ -403,7 +403,7 @@ def test_el_planeamiento_limita_al_80_por_ciento():
 
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                            'cargabilidad_planeamiento_pct': 80, 'secciones_normalizadas': ['AA12003D']},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     p = eo.parametros(perfil)
     assert p.cargabilidad_largo_plazo_pct == 80 and p.secciones == ('AA12003D',)
@@ -421,7 +421,7 @@ def test_042_rf107_la_de_corto_plazo_carga_hasta_el_limite_de_los_estudios():
 
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                            'cargabilidad_planeamiento_pct': 80},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     p = eo.parametros(perfil)
     assert p.cargabilidad_max_pct == 100 and getattr(p, 'cargabilidad_largo_plazo_pct', None) == 80
@@ -451,7 +451,7 @@ def test_el_240_sale_de_su_ficha_y_va_en_doble_terna():
     tipo = {'nombre': t['nombre'], 'clase': 'TypLne', 'datos': t['datos'], 'origen': 'otro', 'proyecto': eo.BIBLIOTECA_TIPOS}
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                            'max_variantes': 40, 'secciones_normalizadas': ['AA24003D']},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     vs, _av = eo.variantes('F', 22.9, troncal, cargas, [tipo], eo.parametros(perfil), banco_kvar=None)
     dobles = [v for v in vs if set(v.escalones) == {'seccion', 'terna'} and not v.caminos]   # 098:RF-31: aparte
@@ -473,7 +473,7 @@ def test_en_linea_larga_el_regulador_no_queda_fuera_del_tope():
     tipo = {'nombre': t['nombre'], 'clase': 'TypLne', 'datos': t['datos'], 'origen': 'otro', 'proyecto': eo.BIBLIOTECA_TIPOS}
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                            'max_variantes': 12, 'consigna_regulador_pu': 1.0, 'secciones_normalizadas': ['AA24003D']},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
 
     def de(largo_m):
@@ -499,7 +499,7 @@ def test_en_linea_larga_los_bancos_tambien_a_dos_tercios():
     assert eo.nodo_a_dos_tercios(tramos) in ('B1', 'B3')
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                            'max_variantes': 40, 'modulos_max': 2},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     cargas = [{'barra': 'NODE_T_X', 'existe': False, 'camino': tramos}]
     vs, _a = eo.variantes('F', 22.9, tramos, cargas, [], eo.parametros(perfil), banco_kvar=450.0)
@@ -520,7 +520,7 @@ def test_las_obras_se_integran_de_tres_y_de_cuatro_sin_repetir():
     tipo = {'nombre': t['nombre'], 'clase': 'TypLne', 'datos': t['datos'], 'origen': 'otro', 'proyecto': eo.BIBLIOTECA_TIPOS}
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                            'max_variantes': 500, 'modulos_max': 2, 'secciones_normalizadas': ['AA24003D']},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     troncal = [{'nombre': f'L{i}', 'largo_m': 4000.0, 'corriente_a': 100.0, 'inom_a': 340.0, 'hasta': f'TB{i}'}
                for i in range(6)]                                        # 042:RF-128: el banco va en una de sus barras
@@ -540,11 +540,15 @@ def test_otra_empresa_sin_perfil_y_otra_tension_tiene_todas_las_obras():
     from convertersmartgrid.aplicacion import escalera_optima as eo
     from convertersmartgrid.aplicacion import set_nueva as sn
     from convertersmartgrid.aplicacion.catalog import filas_de_conductores, tipo_de_ficha
-    from convertersmartgrid.dominio.perfil_empresa import (BANCOS_KVAR_DE_REFERENCIA, SECCIONES_DE_REFERENCIA,
-                                                   completar_planeamiento)
+    from convertersmartgrid.dominio.perfil_empresa import completar_planeamiento, perfil_de_referencia
 
-    perfil, avisos = completar_planeamiento({})
+    _, avisos = completar_planeamiento({})
     assert avisos and 'Supuestos técnicos de referencia, el perfil no los da' in avisos[0]
+    # 086:RF-174: la otra empresa hereda el perfil de referencia, genérico; los criterios ya no están en el código.
+    referencia = perfil_de_referencia()
+    perfil = completar_planeamiento(referencia)[0]
+    SECCIONES_DE_REFERENCIA = referencia['escalera']['secciones_normalizadas']
+    BANCOS_KVAR_DE_REFERENCIA = {float(kv): kvar for kv, kvar in referencia['calibracion']['bancos_kvar_por_tension'].items()}
     p = eo.parametros(perfil)
     assert p.tension_min_pu == 0.95 and sn.parametros(perfil).anios == 5
     assert completar_planeamiento({'estudios': {'tension_min_pu': 0.9}})[0]['estudios']['tension_min_pu'] == 0.9
@@ -635,7 +639,9 @@ def test_la_unidad_lleva_la_corriente_bajo_el_limite_de_planeamiento():
     """042:RF-47 — 85 A al 80 % piden 106 A: la unidad de 150 A; las variantes van sobre el camino de la carga."""
     from convertersmartgrid.dominio.perfil_empresa import completar_planeamiento
 
-    perfil = completar_planeamiento({'escalera': {'cargabilidad_planeamiento_pct': 80, 'max_variantes': 500, 'regulador_min_km': 0}})[0]
+    # 086:RF-178: el margen sin tasa, 1,25, lo completaba el código; ahora lo da el perfil.
+    perfil = completar_planeamiento({'escalera': {'cargabilidad_planeamiento_pct': 80, 'max_variantes': 500, 'regulador_min_km': 0},
+                                     'planificacion': {'factor_seguridad_set_sin_tasa': 1.25}})[0]
     p = eo.parametros(perfil)
     camino = _camino_que_cae()
     vs, _a = eo.variantes('F', 22.9, [], [{'barra': 'B5', 'existe': False, 'camino': camino}], [], p, banco_kvar=None)

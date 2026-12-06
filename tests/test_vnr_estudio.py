@@ -88,6 +88,25 @@ def test_108_t28_sed_sin_demanda_es_hueco_y_el_tramo_con_codigo_desconocido_tamb
     assert not any('ambiente corrosivo' in h for h in e.huecos)
 
 
+def test_108_rf28_un_tramo_sin_equivalencia_en_el_anexo_6_no_corta_el_estudio():
+    """108:RF-28 — prueba con otras empresas del 2026-12-05: el estudio VNR de una red VNR-GIS se cortaba entero con
+    «Anexo 6 (MT) sin equivalencia de aa protegido 120 mm2 en AA Desnudo»: el Anexo 2 codifica el AA protegido y el
+    Anexo 6 no trae su fila. El tramo se conserva con lo instalado («siempre y cuando exista la equivalencia
+    respectiva», art. 23.6), se valoriza con su código y se dice; los demás se adaptan igual."""
+    m = _modelo()
+    m.sections.append(Section('MT7', 'N1', 'N2', conductor_code='AP12003D', nominal_kv=10.0, length_m=300.0,
+                              geometry=[[300_100, 8_600_100], [300_400, 8_600_100]]))
+    tabla = _Tabla(1000.0)
+    e = estudio_vnr(m, sector='urbano_alta', sector_sicodi='ST2', tabla_costos=tabla, registro=REG, anexo2=A2,
+                    anexo6=A6)
+    conservado = [a for a in e.adaptados_mt if a.existente.codigo.startswith('MT7/')]
+    assert conservado and all((a.material, a.seccion_mm2) == ('aa protegido', 120) for a in conservado), conservado
+    assert all('se conserva' in a.regla for a in conservado)
+    assert any(h.startswith('tramo MT7/') and 'sin equivalencia' in h for h in e.huecos), e.huecos
+    assert {a.material for a in e.adaptados_mt if a.existente.codigo.startswith('MT1/')} == {'AA Desnudo'}
+    assert any(p[0].startswith('AP12') for p in tabla.pedidos), tabla.pedidos
+
+
 def test_108_rf23_la_red_bt_de_vnr_gis_entra_en_el_estudio():
     """108:RF-23 — VNR-GIS deja la baja tensión en ``modelo.sections_bt`` (LowVoltageSection, por SED), no en
     ``sections``: el estudio la zonifica, la adapta y la valoriza con el mapa BT, igual que la MT."""

@@ -83,6 +83,47 @@ Revisadas y en paralelo, con su motivo:
   del worktree medido la mayor N, el `GIB_POR_PROCESO` propuesto y `MEDIDA_T20` (árbol, N, picos, libre mínima y
   ruta del informe); si una de las tres asignaciones no está exactamente una vez, no toca nada.
   `test_102_t20_el_tope_de_procesos_es_el_de_su_medida` impide un tope mayor que 1 sin su medida (lección A7).
+- Métricas del harness (T27, RF-36 a RF-43): `tools/metricas_harness.py`, solo lectura. Fuentes: los JSON de
+  `<git-common-dir>/puerta_calidad/` (subida por revisión y `arbol_*`, con la duración del JUnit conservado), los
+  registros que deja `cola_puerta.ps1` con `-Log` (líneas `HH:MM:SS [cola] …`, la salida del gancho y las del turno de
+  GPU del conftest), el `observacion/operaciones.sqlite3` de cada espacio de la web (061; abierto en solo lectura) y el
+  `*.suite.jsonl` del turno de GPU (106:RF-24). Una corrida de un registro empieza en «esperando plaza» (o en la
+  primera línea, si se lanzó fuera de la cola); el código de salida sin JUnit sale de «terminó con el código N sin
+  dejar resultado» y se escribe en hexadecimal si no es de pytest. El reintento se cuenta por árbol (el de la cola o,
+  sin él, el nombre del registro sin su número final, «t56_commit2» → «t56_commit»). Decisión: leer los registros de
+  texto y no cambiar la puerta para que escriba un JSON por commit; la alternativa obligaba a tocar el gancho de todos
+  los worktrees y no servía para las puertas que ya corrieron.
+
+## La GPU del commit en su propia sesión (RF-44 a RF-48, 05-12)
+
+`tools/puerta_calidad.py`: `marcas_del_conftest` lee `SEÑALES_GPU` y `EN_SERIE` de `tests/conftest.py` con `ast`, sin
+importarlo (una sola fuente de las marcas); `sesiones_del_commit` reparte los ficheros del commit en «sin_gpu» y «gpu»
+(con los de «serie» delante) a la vez, y «a_solas» después. Descartado: pasar `-m "gpu"`/`-m "not gpu"` sobre todos los
+ficheros, porque cada sesión recogería e importaría los 116 y un desacuerdo entre `-m` y la lista dejaría pruebas
+fuera sin decirlo. Descartado también tocar el conftest: haría correr la suite entera en ese commit (106:RF-13).
+`_pytest` acepta esas tandas, reintenta una vez la sesión sin junit legible (también la de la suite entera) y pone
+`PYTHONFAULTHANDLER=1`; `_unir` junta también las exigidas.
+
+## La puerta por diferencia (RF-49 a RF-55, 05-12)
+
+`tools/puerta_calidad.py`: `guardar_veredicto_con_fallidas` escribe `fallidas_<árbol>.json` (escritura atómica, 001:RF-5)
+solo si cada fallida se traduce a un nodeid (`_nodeid`: el `classname` del junit se recorre hasta el fichero `.py` que
+existe y lo que sobra son clases); `veredicto_con_fallidas` busca el más reciente de la rama y la cabeza actuales y lo
+valida como RF-11 (puerta, variables, entorno, plazo) más el tope de encadenadas; `motivo_de_suite_entera` lee el diff con
+`git diff-tree -r --name-status A B` y compara los `pyproject.toml` de los dos árboles por claves (`_claves_de_la_suite`).
+`puerta_commit` la consulta después del veredicto de árbol aprobado (RF-11) y antes de elegir la suite entera.
+`sesiones_del_commit` reparte un nodeid por su fichero. Decisiones:
+- Fichero aparte (`fallidas_`) y no `arbol_` con `aprobada: false`: `puerta_arbol` y `veredicto_de_arbol` no lo leen, y no
+  hay manera de que uno con fallidas pase por aprobado (RF-54). Descartado guardarlo en `arbol_`: obligaba a cada lector
+  a distinguir los dos.
+- La misma cabeza y no solo la misma rama: el «commit siguiente» es el que reintenta el que cayó; tras un commit hecho,
+  la cabeza cambia y se vuelve a la selección normal. Descartado aceptar cualquier cabeza: un veredicto de hace horas
+  serviría a commits que ya no son el arreglo.
+- El plazo se cuenta desde la suite entera de origen, no desde la última diferencia, para que una cadena no alargue lo
+  que vale la suite.
+- Fallidas por nodeid; si el fichero de una ya corre entero por el diff, va el fichero (cubre que el arreglo quite o
+  renombre la prueba). Un fichero que ya no existe en B no se corre: su borrado está en el diff.
+- `tools/metricas_harness.py` cuenta los `fallidas_` como veredictos de árbol (RF-41: de rojo a verde).
 
 ## Pruebas
 

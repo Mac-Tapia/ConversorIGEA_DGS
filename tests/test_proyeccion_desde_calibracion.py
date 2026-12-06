@@ -20,9 +20,15 @@ from convertersmartgrid.adaptadores.pronostico_demanda import Dataset, Fuentes
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_proyeccion_anual import _dataset, _objetivo  # noqa: E402
-from apoyo import fuente_servicios_web  # noqa: E402
+from apoyo import activar_perfil_de_referencia, fuente_servicios_web  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def _referencia(monkeypatch, tmp_path_factory):
+    """086:RF-178: la cola del horizonte sale del crecimiento del perfil; con el de referencia, el 3 % de antes."""
+    activar_perfil_de_referencia(monkeypatch, tmp_path_factory.mktemp('perfil_referencia'))   # fuera de tmp_path
 
 
 @pytest.fixture(scope='module')
@@ -314,7 +320,7 @@ def test_una_calibracion_sin_proyeccion_la_hace_primero_y_espera(espacio, monkey
     ws.cargas_planes['T'] = {'kind': 'ajuste_cabecera', 'path': str(plan), 'project': 'P', 'feeders': ['F0']}
     orden: list[tuple[str, int]] = []
     monkeypatch.setattr(services, '_require_pf', lambda: None)
-    monkeypatch.setattr(services, '_escanear_sin_bloquear', lambda *a: orden.append(('escaneo', len(llamadas))))
+    monkeypatch.setattr(services, '_escanear_sin_bloquear', lambda *a, **k: orden.append(('escaneo', len(llamadas))))
 
     def guion(*_a, **_k):
         orden.append(('guion', len(llamadas)))

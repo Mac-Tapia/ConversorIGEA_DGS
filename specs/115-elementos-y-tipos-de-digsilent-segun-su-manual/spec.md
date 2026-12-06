@@ -1,6 +1,6 @@
 # Spec 115 — Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web
 
-Estado: aprobada (2026-12-03: falta T1, T2 y T4 a T7) · Fecha: 2026-12-03 · Origen: orden del usuario del 2026-12-03
+Estado: aprobada (2026-12-05: falta T4, solo su comprobación en DIgSILENT, y T7) · Fecha: 2026-12-03 · Origen: orden del usuario del 2026-12-03
 
 ## Contexto y objetivo
 

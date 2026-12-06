@@ -1327,3 +1327,449 @@ def test_102_rf8_el_veredicto_se_escribe_en_una_consola_cp1252(tmp_path):
                        env={**os.environ, 'PYTHONIOENCODING': 'cp1252', 'PYTHONUTF8': '0'})
     assert r.returncode == 0, r.stderr.decode('cp1252', 'replace')[-400:]
     assert b'FALLA test_x' in r.stdout
+
+
+# ----------------------------------------------------------------- PUERTA-GPU-APARTE (102:RF-44 a RF-48, 05-12)
+
+#: Un conftest mínimo con las dos tablas que la puerta lee de tests/conftest.py (SEÑALES_GPU de 106:RF-6 y EN_SERIE).
+_CONFTEST_MINIMO = '''SEÑALES_GPU = ('torch', 'cuda', 'gpu')
+EN_SERIE: dict[str, tuple[str, str]] = {
+    'test_sql.py': ('sqlserver', 'restaura la copia real en SQL Server: dos a la vez se pisan'),
+    'test_reloj.py': ('a_solas', 'mide segundos con la CPU: otra sesión a la vez cambia lo que mide'),
+}
+'''
+
+
+def _repo_con_marcas(tmp_path: Path) -> Path:
+    """Un repositorio con las de gobierno y un commit preparado con una prueba de GPU, una de SQL Server (serie), una a
+    solas y una sin nada; el conftest con las tablas de marcas."""
+    raiz = _git_repo(tmp_path)
+    (raiz / 'tests').mkdir()
+    for g in PC.GOBIERNO:
+        (raiz / g).write_text('def test_x():\n    pass\n', encoding='utf-8')
+    (raiz / 'tests' / 'conftest.py').write_text(_CONFTEST_MINIMO, encoding='utf-8')
+    _git_t(raiz, 'add', '-A')
+    _git_t(raiz, 'commit', '-q', '-m', 'base')
+    for nombre, texto in (('test_red_gpu.py', 'import torch\n'), ('test_sql.py', 'import json\n'),
+                          ('test_reloj.py', 'import time\n'), ('test_simple.py', 'import json\n')):
+        (raiz / 'tests' / nombre).write_text(texto + 'def test_y():\n    pass\n', encoding='utf-8')
+    _git_t(raiz, 'add', '-A')
+    return raiz
+
+
+def _sesiones_del_commit_falsas(monkeypatch, sucesos: list, comportamiento=None):
+    """Sustituye SOLO el pytest de la puerta (``subprocess.run`` y ``subprocess.Popen``). ``comportamiento(sesión,
+    intento) -> (rc, casos)``; con ``casos`` None la sesión muere sin junit, como las caídas nativas del 05-12. Cada
+    lanzamiento y cada espera quedan en ``sucesos``, con la orden y los argumentos de Popen."""
+    intentos: dict = {}
+
+    def lanzar(cmd, kwargs) -> tuple[str, int]:
+        junit = next(a.split('=', 1)[1] for a in cmd if a.startswith('--junitxml='))
+        partes = Path(junit).name.split('.')
+        sesion = partes[1] if len(partes) > 2 else 'suite'
+        intentos[sesion] = intentos.get(sesion, 0) + 1
+        rc, casos = comportamiento(sesion, intentos[sesion]) if comportamiento else (0, _CASOS_VERDES)
+        if casos is not None:
+            Path(junit).write_text(f'<testsuites><testsuite>{casos}</testsuite></testsuites>', encoding='utf-8')
+        sucesos.append(('lanza', sesion, list(cmd), dict(kwargs)))
+        return sesion, rc
+
+    class Proceso:
+        def __init__(self, sesion, rc):
+            self.sesion, self.returncode = sesion, rc
+
+        def wait(self, timeout=None):
+            sucesos.append(('espera', self.sesion))
+            return self.returncode
+
+    def abrir(cmd, *args, **kwargs):
+        if len(cmd) > 2 and list(cmd[1:3]) == ['-m', 'pytest']:
+            return Proceso(*lanzar(cmd, kwargs))
+        return _POPEN_REAL(cmd, *args, **kwargs)
+
+    def correr(cmd, *args, **kwargs):
+        if len(cmd) > 2 and list(cmd[1:3]) == ['-m', 'pytest']:
+            return subprocess.CompletedProcess(cmd, lanzar(cmd, kwargs)[1])
+        return _RUN_REAL(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(PC.subprocess, 'run', correr)
+    monkeypatch.setattr(PC.subprocess, 'Popen', abrir)
+
+
+def _ficheros(cmd: list) -> list[str]:
+    junit = next(a for a in cmd if a.startswith('--junitxml='))
+    return cmd[cmd.index(junit) + 1:]
+
+
+def _lanzadas(sucesos: list) -> dict[str, list]:
+    return {s: [x for x in sucesos if x[0] == 'lanza' and x[1] == s] for s in {x[1] for x in sucesos}}
+
+
+def test_102_rf44_rf45_el_commit_corre_la_gpu_en_su_sesion_y_solo_ella_pide_el_turno(tmp_path, monkeypatch, capsys):
+    """102:RF-44, 102:RF-45, 102:RF-48 — los ficheros del commit sin la marca gpu corren en «sin_gpu» a la vez que los de
+    GPU en «gpu» (con los de «serie» delante, que no corren a la vez que otro de su recurso); los de «a_solas», después
+    y sin nada más. Solo «gpu» lleva un fichero que el conftest marca ``gpu``: es la única que pide el turno. Cada
+    sesión hereda la consola (106:RF-3: quien espera el turno dice quién lo tiene) y PYTHONFAULTHANDLER.
+    Hasta el 05-12 los 116 ficheros de un commit iban en una sesión que tuvo el turno desde las 06:52."""
+    raiz = _repo_con_marcas(tmp_path)
+    monkeypatch.setenv('GIT_INDEX_FILE', str(tmp_path / 'index.ajeno'))
+    sucesos: list = []
+    _sesiones_del_commit_falsas(monkeypatch, sucesos)
+    monkeypatch.delenv('GIT_INDEX_FILE')
+    assert PC.puerta_commit(raiz) == 0
+    salida = capsys.readouterr().out
+    lanzadas = _lanzadas(sucesos)
+    assert sorted(lanzadas) == ['a_solas', 'gpu', 'sin_gpu'], sucesos
+    ficheros = {s: _ficheros(v[0][2]) for s, v in lanzadas.items()}
+    assert ficheros['gpu'] == ['tests/test_sql.py', 'tests/test_red_gpu.py'], ficheros
+    assert ficheros['a_solas'] == ['tests/test_reloj.py'], ficheros
+    assert 'tests/test_simple.py' in ficheros['sin_gpu'] and set(PC.GOBIERNO) <= set(ficheros['sin_gpu'])
+    senales = PC.marcas_del_conftest(raiz)[0]
+    piden = sorted(s for s, fs in ficheros.items()
+                   if any(any(x in (raiz / f).read_text(encoding='utf-8').lower() for x in senales) for f in fs))
+    assert piden == ['gpu'], f'piden el turno: {piden}'
+    orden = [(x[0], x[1]) for x in sucesos]
+    assert orden.index(('lanza', 'gpu')) < orden.index(('espera', 'sin_gpu')), 'sin_gpu y gpu no corren a la vez'
+    assert orden.index(('lanza', 'a_solas')) > max(orden.index(('espera', 'sin_gpu')), orden.index(('espera', 'gpu')))
+    for s, v in lanzadas.items():
+        kwargs = v[0][3]
+        assert 'stdout' not in kwargs and 'stderr' not in kwargs, (s, kwargs)
+        assert kwargs['env'].get('PYTHONFAULTHANDLER') == '1', s
+    assert '«gpu» 2 (la única que pide el turno de GPU)' in salida, salida
+    assert re.search(r'^Puerta de calidad: 9 pruebas, 0 fallidas, 0 omitidas\.$', salida, re.M), salida
+
+
+def test_102_rf46_el_veredicto_junta_todas_las_sesiones(tmp_path, monkeypatch, capsys):
+    """102:RF-46 — una F en una sesión tumba la puerta aunque las otras pasen, y una omitida de otra sesión se cuenta en
+    la del pre-push; una exigida (077:RF-76) que corrió aprobada en una sesión no falta por no estar en las otras."""
+    raiz = _repo_con_marcas(tmp_path)
+    falla = '<testcase classname="tests.test_red_gpu" name="test_y"><failure message="assert 1 == 2"/></testcase>'
+    omite = '<testcase classname="tests.test_reloj" name="test_y"><skipped message="sin datos"/></testcase>'
+    casos = {'sin_gpu': _CASOS_VERDES, 'gpu': falla, 'a_solas': omite}
+    sucesos: list = []
+    _sesiones_del_commit_falsas(monkeypatch, sucesos, lambda s, _i: (1 if s == 'gpu' else 0, casos[s]))
+    assert PC.puerta_commit(raiz) == 1
+    salida = capsys.readouterr().out
+    assert 'FALLA tests.test_red_gpu::test_y: assert 1 == 2' in salida, salida
+    assert 'Puerta de calidad: 5 pruebas, 1 fallidas, 1 omitidas.' in salida, salida
+
+    sesiones = [[('sin_gpu', ['tests/a.py']), ('gpu', ['tests/b.py'])], [('a_solas', ['tests/c.py'])]]
+    exigida = '<testcase classname="tests.test_mcp" name="test_real"/>'
+    casos = {'sin_gpu': _CASOS_VERDES, 'gpu': exigida, 'a_solas': omite}
+    _sesiones_del_commit_falsas(monkeypatch, [], lambda s, _i: (0, casos[s]))
+    juicio = PC._pytest([], {}, raiz, exigidas=('tests.test_mcp::test_real',), sesiones=sesiones)
+    assert juicio['total'] == 5 and not juicio['fallidas'] and len(juicio['omitidas']) == 1, juicio
+    assert juicio['exigidas_sin_correr'] == [], juicio
+    assert PC._informar(juicio, omitidas_cuentan=True) is False
+
+
+@pytest.mark.parametrize('rc', [0xC00000FD, 0xC0000005, 0xC0000409], ids=['C00000FD', 'C0000005', 'C0000409'])
+def test_102_rf47_una_sesion_muerta_sin_junit_se_reintenta_una_vez(tmp_path, monkeypatch, capsys, rc):
+    """102:RF-47 — las tres caídas nativas vistas el 05-12: la sesión que muere sin junit se reintenta una vez, sola y con
+    sus mismos ficheros, y la salida lo dice; si el reintento pasa, la puerta pasa; si vuelve a morir, la puerta cae
+    con una fallida que nombra la sesión y su código. Antes, PuertaError y ningún veredicto de las otras sesiones."""
+    raiz = _repo_con_marcas(tmp_path)
+    sucesos: list = []
+    _sesiones_del_commit_falsas(monkeypatch, sucesos,
+                                lambda s, i: (rc, None) if s == 'gpu' and i == 1 else (0, _CASOS_VERDES))
+    assert PC.puerta_commit(raiz) == 0
+    salida = capsys.readouterr().out
+    gpu = _lanzadas(sucesos)['gpu']
+    assert len(gpu) == 2 and _ficheros(gpu[0][2]) == _ficheros(gpu[1][2]), gpu
+    assert f'«gpu» murió sin junit (código 0x{rc:08X}' in salida and 'se reintenta una vez' in salida, salida
+    assert len(_lanzadas(sucesos)['sin_gpu']) == 1
+
+    sucesos.clear()
+    _sesiones_del_commit_falsas(monkeypatch, sucesos, lambda s, _i: (rc, None) if s == 'gpu' else (0, _CASOS_VERDES))
+    assert PC.puerta_commit(raiz) == 1
+    salida = capsys.readouterr().out
+    assert len(_lanzadas(sucesos)['gpu']) == 2, 'se reintenta una sola vez'
+    falla = next(linea for linea in salida.splitlines() if linea.startswith('FALLA pytest (gpu)'))
+    assert f'0x{rc:08X}' in falla and '«gpu»' in falla, falla
+    assert re.search(r'^Puerta de calidad: 6 pruebas, 1 fallidas', salida, re.M), salida
+
+    # 102:RF-47: lo mismo vale para la suite entera de una sola sesión (el pre-push), con su reparto de siempre.
+    sucesos.clear()
+    _sesiones_del_commit_falsas(monkeypatch, sucesos, lambda s, i: (rc, None) if i == 1 else (0, _CASOS_VERDES))
+    juicio = PC._pytest([], {}, raiz)
+    assert [x[1] for x in sucesos] == ['suite', 'suite'] and juicio['total'] == 3 and not juicio['fallidas'], juicio
+
+
+def test_102_rf47_una_f_real_no_se_reintenta(tmp_path, monkeypatch, capsys):
+    """102:RF-47 — una sesión con su junit y una prueba fallida (código 1) es una F real: no se reintenta."""
+    raiz = _repo_con_marcas(tmp_path)
+    falla = '<testcase classname="tests.test_red_gpu" name="test_y"><failure message="assert False"/></testcase>'
+    sucesos: list = []
+    _sesiones_del_commit_falsas(monkeypatch, sucesos, lambda s, _i: (1, falla) if s == 'gpu' else (0, _CASOS_VERDES))
+    assert PC.puerta_commit(raiz) == 1
+    salida = capsys.readouterr().out
+    assert len(_lanzadas(sucesos)['gpu']) == 1 and 'se reintenta' not in salida, salida
+    assert 'FALLA tests.test_red_gpu::test_y: assert False' in salida
+
+
+def test_102_rf45_la_puerta_reparte_como_marca_el_conftest(tmp_path):
+    """102:RF-45 — la puerta lee las marcas del propio tests/conftest.py (sin importarlo), y cada fichero de tests/ va a
+    la sesión «gpu» si y solo si el conftest lo marca ``gpu`` (106:RF-6), salvo los «a_solas»: ninguna prueba sin la
+    marca corre en la sesión de la GPU y ninguna con la marca fuera de ella. Lo que una prueba sin la marca reserve de
+    CUDA lo sigue atrapando 106:RF-9. Sin conftest legible, una sola sesión, como antes."""
+    import conftest
+
+    senales, en_serie = PC.marcas_del_conftest(RAIZ)
+    assert senales == tuple(s.lower() for s in conftest.SEÑALES_GPU)
+    assert en_serie == {f: r for f, (r, _m) in conftest.EN_SERIE.items()}
+    pruebas = [p.relative_to(RAIZ).as_posix() for p in sorted((RAIZ / 'tests').glob('test_*.py'))]
+    sesion_de = {f: s for t in PC.sesiones_del_commit(pruebas, RAIZ) for s, fs in t for f in fs}
+    assert set(sesion_de) == set(pruebas)
+    for prueba in pruebas:
+        if en_serie.get(Path(prueba).name) == 'a_solas':
+            assert sesion_de[prueba] == PC.SESION_A_SOLAS, prueba
+        elif conftest.usa_gpu(RAIZ / prueba):
+            assert sesion_de[prueba] == PC.SESION_GPU, prueba
+        elif sesion_de[prueba] == PC.SESION_GPU:
+            assert prueba.rsplit('/', 1)[-1] in en_serie, f'{prueba} no lleva la marca gpu y va en la sesión de la GPU'
+    assert PC.marcas_del_conftest(tmp_path) is None and PC.sesiones_del_commit(['tests/test_x.py'], tmp_path) is None
+
+
+
+# ------------------------------------------------- 102:RF-49 a RF-55: la puerta por diferencia tras una suite que cayó
+
+_FALLA_A = '<testcase classname="tests.test_a" name="test_1" time="0.1"><failure message="roto"/></testcase>'
+_PYPROJECT_BASE = ('[project]\nname = "x"\ndependencies = ["a==1"]\n\n[tool.pytest.ini_options]\naddopts = ""\n\n'
+                   '[tool.convertersmartgrid.capas.modulos]\nmodulo_x = "dominio"\n')
+
+
+def _repo_diferencia(tmp_path: Path, monkeypatch, rama: str = 'integracion/lote') -> Path:
+    """El repositorio de PUERTA-ESPECULATIVA con un módulo, sus pruebas y un pyproject; el commit preparado cambia el
+    conftest, así que su puerta corre la suite entera (106:RF-13)."""
+    raiz = _arbol_para_la_puerta(tmp_path, monkeypatch)
+    _git_t(raiz, 'reset', '-q')
+    (raiz / 'src' / 'convertersmartgrid').mkdir(parents=True)
+    (raiz / 'src' / 'convertersmartgrid' / 'modulo_x.py').write_text('X = 1\n', encoding='utf-8')
+    (raiz / 'tests' / 'test_a.py').write_text('def test_1():\n    pass\n', encoding='utf-8')
+    (raiz / 'tests' / 'test_b.py').write_text('from convertersmartgrid import modulo_x\n', encoding='utf-8')
+    (raiz / 'tests' / 'test_c.py').write_text('import json\n', encoding='utf-8')
+    (raiz / 'pyproject.toml').write_text(_PYPROJECT_BASE, encoding='utf-8')
+    _git_t(raiz, 'add', 'src', 'tests/test_a.py', 'tests/test_b.py', 'tests/test_c.py', 'pyproject.toml')
+    _git_t(raiz, 'commit', '-q', '-m', 'modulo')
+    _git_t(raiz, 'add', 'tests/conftest.py')
+    _git_t(raiz, 'branch', '-M', rama)
+    return raiz
+
+
+def _pytest_por_corrida(monkeypatch, corridas: list, estado: dict):
+    """El pytest de la puerta: con ``estado['falla']``, tests.test_a::test_1 cae (código 1); ``estado['caida']`` da un
+    código nativo sin junit. Cada orden queda en ``corridas``."""
+    def correr(cmd, *args, **kwargs):
+        if len(cmd) > 2 and list(cmd[1:3]) == ['-m', 'pytest']:
+            corridas.append(list(cmd))
+            if estado.get('caida'):
+                return subprocess.CompletedProcess(cmd, 0xC0000005)
+            junit = next(a.split('=', 1)[1] for a in cmd if a.startswith('--junitxml='))
+            casos = _CASOS_VERDES + (_FALLA_A if estado.get('falla') else '')
+            Path(junit).write_text(f'<testsuites><testsuite>{casos}</testsuite></testsuites>', encoding='utf-8')
+            return subprocess.CompletedProcess(cmd, 1 if estado.get('falla') else 0)
+        return _RUN_REAL(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(PC.subprocess, 'run', correr)
+
+
+def _arreglo(raiz: Path, texto: str = 'X = 2\n') -> None:
+    (raiz / 'src' / 'convertersmartgrid' / 'modulo_x.py').write_text(texto, encoding='utf-8')
+    _git_t(raiz, 'add', 'src/convertersmartgrid/modulo_x.py')
+
+
+def _suite_que_cae(tmp_path, monkeypatch, rama: str = 'integracion/lote'):
+    raiz = _repo_diferencia(tmp_path, monkeypatch, rama)
+    corridas: list = []
+    estado = {'falla': True}
+    _pytest_por_corrida(monkeypatch, corridas, estado)
+    assert PC.puerta_commit(raiz) == 1
+    assert _ficheros(corridas[-1]) == ['tests'], corridas[-1]
+    return raiz, corridas, estado, _git_t(raiz, 'write-tree')
+
+
+def test_102_rf49_la_suite_entera_que_cae_deja_su_veredicto_con_fallidas(tmp_path, monkeypatch, capsys):
+    """102:RF-49 — la puerta del commit corre la suite entera del árbol A y cae: guarda el veredicto de A con fallidas,
+    con su lista exacta (nodeids), las omitidas, la rama, la cabeza, la firma de la puerta y de las variables, la fecha
+    y el número de pruebas. Hasta el 05-12 no guardaba nada y el arreglo de una prueba repetía los ~100 min."""
+    raiz, _corridas, _estado, arbol = _suite_que_cae(tmp_path, monkeypatch)
+    ruta = getattr(PC, 'ruta_veredicto_con_fallidas', lambda a, r: r / 'no_existe')(arbol, raiz)
+    assert ruta.is_file(), 'la suite entera cayó y no dejó su veredicto con fallidas'
+    import json
+
+    datos = json.loads(ruta.read_text(encoding='utf-8'))
+    assert datos['arbol'] == arbol and datos['aprobada'] is False and datos['encadenadas'] == 0
+    assert datos['fallidas'] == ['tests/test_a.py::test_1'] and datos['omitidas'] == []
+    assert datos['rama'] == 'integracion/lote' and datos['cabeza'] == _git_t(raiz, 'rev-parse', 'HEAD')
+    assert datos['puerta'] == PC.firma_de_la_puerta() and datos['total'] == 4
+    assert datos['variables'] == PC.variables_de_la_firma(raiz, PC._entorno_de_pytest({}))
+    assert datos['fecha'] and datos['fecha_suite'] == datos['fecha'] and datos['origen'] == arbol
+    assert 'veredicto con fallidas' in capsys.readouterr().out
+
+
+def test_102_rf49_una_seleccion_con_todos_los_ficheros_es_la_suite_entera(tmp_path, monkeypatch, capsys):
+    """102:RF-49 — un commit que toca tantos módulos que su selección nombra cada ``tests/test_*.py`` corre la suite
+    entera, aunque repartida en sesiones: si cae, también deja su veredicto con fallidas. El 05-12 el lote 2 eligió así
+    sus 638 ficheros, cayó en una prueba de tiempo y no guardó nada, porque solo se reconocía ``['tests']``."""
+    raiz = _repo_diferencia(tmp_path, monkeypatch)
+    _git_t(raiz, 'reset', '-q', 'tests/conftest.py')       # sin el conftest: la selección es la lista de ficheros
+    todas = sorted(f.relative_to(raiz).as_posix() for f in (raiz / 'tests').glob('test_*.py'))
+    assert PC.cubre_la_suite_entera(todas, raiz) and PC.cubre_la_suite_entera(['tests'], raiz)
+    assert not PC.cubre_la_suite_entera(todas[:-1], raiz)
+    monkeypatch.setattr(PC, 'pruebas_del_commit', lambda _f, _r=None: list(todas))
+    monkeypatch.setattr(PC, 'sesiones_del_commit', lambda _p, _r=None: None)
+    _arreglo(raiz)
+    corridas: list = []
+    _pytest_por_corrida(monkeypatch, corridas, {'falla': True})
+    assert PC.puerta_commit(raiz) == 1
+    arbol = _git_t(raiz, 'write-tree')
+    assert sorted(_ficheros(corridas[-1])) == todas, corridas[-1]
+    assert PC.ruta_veredicto_con_fallidas(arbol, raiz).is_file(), 'la suite entera por ficheros cayó sin veredicto'
+    assert 'veredicto con fallidas' in capsys.readouterr().out
+
+
+def test_102_rf50_rf52_el_arreglo_corre_solo_fallidas_seleccion_del_diff_y_gobierno(tmp_path, monkeypatch, capsys):
+    """102:RF-50, 102:RF-52 — el commit siguiente de la misma rama, con el árbol B = A + el arreglo, corre exactamente
+    las fallidas de A, la selección normal de los ficheros del diff A→B y las de gobierno; aprueba y dice qué
+    veredicto reutilizó, cuántas fallidas tenía y cuántas pruebas corrió."""
+    raiz, corridas, estado, arbol = _suite_que_cae(tmp_path, monkeypatch)
+    _arreglo(raiz)
+    estado['falla'] = False
+    capsys.readouterr()
+    assert PC.puerta_commit(raiz) == 0
+    salida = capsys.readouterr().out
+    corrida = _ficheros(corridas[-1])
+    esperadas = PC.pruebas_del_commit(['src/convertersmartgrid/modulo_x.py'], raiz) + ['tests/test_a.py::test_1']
+    assert 'tests/test_b.py' in esperadas and 'tests/test_c.py' not in esperadas
+    assert sorted(corrida) == sorted(esperadas) and len(corrida) == len(set(corrida)), corrida
+    assert f'fallidas_{arbol}.json' in salida and '1 fallidas' in salida and 'corrió 3 pruebas' in salida, salida
+
+
+def test_102_rf50_las_fallidas_cuyo_fichero_ya_corre_no_se_repiten(tmp_path, monkeypatch):
+    """102:RF-50 — si el diff toca el fichero de una fallida, ese fichero corre entero y su nodeid no se repite."""
+    raiz, corridas, estado, _arbol = _suite_que_cae(tmp_path, monkeypatch)
+    (raiz / 'tests' / 'test_a.py').write_text('def test_1():\n    assert True\n', encoding='utf-8')
+    _git_t(raiz, 'add', 'tests/test_a.py')
+    estado['falla'] = False
+    assert PC.puerta_commit(raiz) == 0
+    corrida = _ficheros(corridas[-1])
+    assert 'tests/test_a.py' in corrida and 'tests/test_a.py::test_1' not in corrida, corrida
+
+
+def _cambiar(caso: str, raiz: Path, monkeypatch, arbol: str) -> None:
+    import json
+    from datetime import datetime, timedelta
+
+    if caso == 'otra_rama':
+        _git_t(raiz, 'branch', '-M', 'otra/rama')
+    elif caso == 'main':
+        _git_t(raiz, 'branch', '-M', 'main')
+    elif caso == 'otra_cabeza':
+        nueva = _git_t(raiz, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'otro')
+        _git_t(raiz, 'update-ref', 'HEAD', nueva)
+    elif caso == 'otra_firma':
+        monkeypatch.setattr(PC, 'firma_de_la_puerta', lambda: '0' * 64)
+    elif caso == 'otras_variables':
+        monkeypatch.setenv('CSG_RED', str(raiz))
+    elif caso == 'fuera_de_plazo':
+        ruta = PC.ruta_veredicto_con_fallidas(arbol, raiz)
+        datos = json.loads(ruta.read_text(encoding='utf-8'))
+        viejo = (datetime.now().astimezone() - timedelta(hours=PC.HORAS_VEREDICTO_ARBOL + 1)).isoformat()
+        datos['fecha'] = datos['fecha_suite'] = viejo
+        ruta.write_text(json.dumps(datos), encoding='utf-8')
+    elif caso == 'conftest_en_el_diff':
+        (raiz / 'tests' / 'conftest.py').write_text('# otro cambio común\n', encoding='utf-8')
+        _git_t(raiz, 'add', 'tests/conftest.py')
+    elif caso == 'dependencias':
+        (raiz / 'pyproject.toml').write_text(_PYPROJECT_BASE.replace('a==1', 'a==2'), encoding='utf-8')
+        _git_t(raiz, 'add', 'pyproject.toml')
+    elif caso == 'config_de_pytest':
+        (raiz / 'pyproject.toml').write_text(_PYPROJECT_BASE.replace('addopts = ""', 'addopts = "-x"'), encoding='utf-8')
+        _git_t(raiz, 'add', 'pyproject.toml')
+    elif caso == 'requirements':
+        (raiz / 'requirements.txt').write_text('a==2\n', encoding='utf-8')
+        _git_t(raiz, 'add', 'requirements.txt')
+
+
+@pytest.mark.parametrize('caso', ['otra_rama', 'main', 'otra_cabeza', 'otra_firma', 'otras_variables', 'fuera_de_plazo',
+                                  'conftest_en_el_diff', 'dependencias', 'config_de_pytest', 'requirements'])
+def test_102_rf50_rf51_rf54_ante_cualquier_duda_corre_la_suite_entera(tmp_path, monkeypatch, capsys, caso):
+    """102:RF-50, 102:RF-51, 102:RF-54 — no hay diferencia en otra rama (ni en main), con otra cabeza, otra firma de la
+    puerta, otras variables o fuera de plazo; ni cuando el diff A→B cambia el conftest, las dependencias o la
+    configuración de pytest del pyproject, o un requirements: la suite entera otra vez."""
+    raiz, corridas, estado, arbol = _suite_que_cae(tmp_path, monkeypatch)
+    _arreglo(raiz)
+    _cambiar(caso, raiz, monkeypatch, arbol)
+    estado['falla'] = False
+    capsys.readouterr()
+    assert PC.puerta_commit(raiz) == 0
+    assert _ficheros(corridas[-1]) == ['tests'], f'{caso}: {_ficheros(corridas[-1])}'
+
+
+def test_102_rf51_la_tabla_de_capas_no_obliga_a_la_suite_entera(tmp_path, monkeypatch):
+    """102:RF-51 — un pyproject que en el diff A→B solo cambia la tabla de capas no obliga a la suite entera: corre la
+    diferencia, con las estructurales de las capas."""
+    raiz, corridas, estado, _arbol = _suite_que_cae(tmp_path, monkeypatch)
+    (raiz / 'pyproject.toml').write_text(_PYPROJECT_BASE + 'modulo_y = "dominio"\n', encoding='utf-8')
+    _git_t(raiz, 'add', 'pyproject.toml')
+    estado['falla'] = False
+    assert PC.puerta_commit(raiz) == 0
+    corrida = _ficheros(corridas[-1])
+    assert corrida != ['tests'] and 'tests/test_a.py::test_1' in corrida and 'tests/test_capas.py' in corrida, corrida
+
+
+def test_102_rf53_la_diferencia_se_encadena_como_mucho_n_veces(tmp_path, monkeypatch):
+    """102:RF-53 — una diferencia que vuelve a caer deja el veredicto de su árbol, encadenado; tras
+    MAX_DIFERENCIAS_ENCADENADAS diferencias desde la suite entera, la siguiente es otra suite entera."""
+    import json
+
+    raiz, corridas, _estado, _arbol = _suite_que_cae(tmp_path, monkeypatch)
+    maximo = getattr(PC, 'MAX_DIFERENCIAS_ENCADENADAS', 0)
+    assert maximo == 3
+    for vez in range(1, maximo + 1):
+        _arreglo(raiz, f'X = {vez + 10}\n')
+        assert PC.puerta_commit(raiz) == 1
+        corrida = _ficheros(corridas[-1])
+        assert corrida != ['tests'] and 'tests/test_a.py::test_1' in corrida, (vez, corrida)
+        datos = json.loads(PC.ruta_veredicto_con_fallidas(_git_t(raiz, 'write-tree'), raiz).read_text(encoding='utf-8'))
+        assert datos['encadenadas'] == vez and datos['fallidas'] == ['tests/test_a.py::test_1'], datos
+    _arreglo(raiz, 'X = 99\n')
+    assert PC.puerta_commit(raiz) == 1
+    assert _ficheros(corridas[-1]) == ['tests'], corridas[-1]
+
+
+def test_102_rf54_un_veredicto_con_fallidas_nunca_aprueba(tmp_path, monkeypatch):
+    """102:RF-54 — el veredicto con fallidas no vale como aprobado: ni para el veredicto de árbol (RF-11) ni para el
+    mismo árbol sin cambios, que corre otra vez sus fallidas y cae si siguen fallando."""
+    raiz, corridas, _estado, arbol = _suite_que_cae(tmp_path, monkeypatch)
+    datos, motivo = PC.veredicto_de_arbol(arbol, raiz, PC._entorno_de_pytest({}))
+    assert datos is None and motivo, motivo
+    assert PC.puerta_commit(raiz) == 1
+    corrida = _ficheros(corridas[-1])
+    assert corrida != ['tests'] and 'tests/test_a.py::test_1' in corrida, corrida
+
+
+def test_102_rf54_la_subida_a_main_no_usa_la_diferencia(tmp_path, monkeypatch):
+    """102:RF-54 — la subida a main corre la suite completa aunque haya un veredicto con fallidas de la rama."""
+    raiz, corridas, estado, _arbol = _suite_que_cae(tmp_path, monkeypatch)
+    _git_t(raiz, 'commit', '-q', '-m', 'conftest')
+
+    def prohibida(*_a, **_k):
+        raise AssertionError('la subida consultó la diferencia')
+
+    monkeypatch.setattr(PC, 'veredicto_con_fallidas', prohibida, raising=False)
+    estado['falla'] = False
+    PC.puerta_push([_git_t(raiz, 'rev-parse', 'HEAD')], raiz)
+    assert _ficheros(corridas[-1]) == [], corridas[-1]
+
+
+def test_102_rf55_sin_junit_o_con_la_sesion_caida_no_hay_veredicto_con_fallidas(tmp_path, monkeypatch):
+    """102:RF-55 — una suite entera que muere sin junit (dos veces, 102:RF-47) no deja veredicto con fallidas: no hay
+    lista exacta de fallidas que volver a correr."""
+    raiz = _repo_diferencia(tmp_path, monkeypatch)
+    corridas: list = []
+    _pytest_por_corrida(monkeypatch, corridas, {'caida': True})
+    assert PC.puerta_commit(raiz) == 1
+    assert len(corridas) == 2, corridas
+    carpeta = PC._carpeta_resultados(raiz)
+    assert not list(carpeta.glob('fallidas_*.json')) if carpeta.is_dir() else True

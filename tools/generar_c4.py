@@ -98,7 +98,8 @@ def cifras(raiz: Path) -> dict:
         raise SinCifra(f'{CATALOGO} sin la sección «## Ficheros»')
     partes = re.split(r'^### (.+)$', cat.split('\n## Ficheros\n', 1)[1], flags=re.M)
     ficheros = {partes[i].strip(): len(re.findall(r'^\| `', partes[i + 1], flags=re.M)) for i in range(1, len(partes), 2)}
-    rutas = _busca(r'^(\d+) en `web/app.py`, y (\d+) bajo', cat, 'las rutas de la API en el catálogo')
+    rutas = _busca(r'^(\d+) en `web/app.py`, (\d+) en sus routers de `presentacion/web/`, y (\d+) bajo', cat,
+                   'las rutas de la API en el catálogo')
     carriles = re.findall(r'`([^`]+)`', _busca(r'^### Carriles de trabajos\n\n(.+)$', cat, 'los carriles en el catálogo').group(1))
     if not carriles:
         raise SinCifra('el catálogo no nombra ningún carril')
@@ -128,7 +129,8 @@ def cifras(raiz: Path) -> dict:
         'ficheros': ficheros,
         'grupos': [g['titulo'] for g in json.loads((raiz / MAPA).read_text(encoding='utf-8'))['grupos']],
         'modulos': _busca(r'^(\d+) módulos y \d+ excepciones', cat, 'los módulos en el catálogo').group(1),
-        'rutas': rutas.group(1), 'rutas_vnr': rutas.group(2),
+        # 090:RF-33: las de app.py y las de sus routers, contadas en el código por generar_arquitectura.py.
+        'rutas': str(int(rutas.group(1)) + int(rutas.group(2))), 'rutas_vnr': rutas.group(3),
         'tareas': _busca(r'^### Tareas \((\d+)\)', cat, 'las tareas del asistente en el catálogo').group(1),
         'carriles': ', '.join(carriles[:-1]) + (' y ' if len(carriles) > 1 else '') + carriles[-1],
         'lista_carriles': carriles, 'motores': motores,
@@ -452,12 +454,17 @@ def citas(texto: str) -> list[tuple[str, str]]:
 def citas_sin_codigo(texto: str, raiz: Path) -> list[str]:
     """090:RF-23: las citas cuyo fichero no existe o no define esa función, clase o método en su nivel superior."""
     faltan = []
+    # Un árbol por fichero: el 05-12 services.py (5 800 líneas) se analizaba 21 veces y, con 2 GB libres, el
+    # analizador de Python cayó con un SyntaxError falso en líneas distintas en cada corrida.
+    arboles: dict[str, list] = {}
     for ruta, nombre in citas(texto):
         fichero = raiz / ruta
         if not fichero.is_file():
             faltan.append(f'{ruta}::{nombre}')
             continue
-        cuerpo = ast.parse(fichero.read_text(encoding='utf-8')).body
+        if ruta not in arboles:
+            arboles[ruta] = ast.parse(fichero.read_text(encoding='utf-8')).body
+        cuerpo = arboles[ruta]
         for parte in nombre.split('.'):
             nodo = next((d for d in cuerpo if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                          and d.name == parte), None)
@@ -595,13 +602,189 @@ def html_al_dia(texto: str, dsl: str, c: dict) -> str:
     texto = re.sub(r"^( +c[A-Z]\w*: \{ label: '([^']+)', tech: ')\d+ ficheros'", nodo, texto, flags=re.M)
     texto = _estado_en_pagina(texto, c)
 
+    # 090:RF-31: un nodo con «spec» dice lo que es en su «tech» y su estado solo con el trazo: discontinuo
+    # («status: PLAN») mientras su spec no esté cumplida. Hasta el 05-12 el rótulo decía «spec 109 cumplida».
     def plan(m: re.Match) -> str:
-        spec = m.group(1)
-        if c['estados'].get(spec) != 'cumplida':
-            return m.group(0)
-        return m.group(0).replace(f"tech: '{EN_IMPL} · {spec}'", f"tech: 'spec {spec} cumplida'").replace(', status: PLAN', '')
+        linea = m.group(0).replace(', status: PLAN', '')
+        if c['estados'].get(m.group(1), 'cumplida') == 'cumplida':
+            return linea
+        return linea.replace(f"spec: '{m.group(1)}'", f"spec: '{m.group(1)}', status: PLAN", 1)
 
-    return re.sub(rf"^ +\w+: \{{ label: '[^']+', tech: '{EN_IMPL} · (\d{{3}})'.*$", plan, texto, flags=re.M)
+    return re.sub(r"^ +\w+: \{ label: '[^']+', tech: '[^']*', spec: '(\d{3})'.*$", plan, texto, flags=re.M)
+
+
+# ------------------------------------------------------------------ 090:RF-30: textos enteros en cada caja
+#: Los anchos medios de letra y los márgenes de la página (``ANCHO_LETRA`` y ``textosDeCaja`` en su guion): la página
+#: parte los textos con estas mismas cuentas, así que lo que aquí cabe, allí cabe. El 05-12 el usuario vio
+#: «src/convertersmartgrid/pre…» y títulos encimados con su tecnología.
+ANCHO_LETRA = {'titulo': 8.2, 'texto': 6.7, 'estado': 7.1}
+MARGEN_IZQ, MARGEN_DER = 14, 10
+_TAMANOS = {'n': (190, 88), 'g': (170, 92), 'k': (200, 92)}
+
+
+def partir(texto: str, max_letras: int) -> list[str]:
+    """Las líneas de ``partir`` de la página: por palabras, sin cortar ninguna."""
+    lineas, linea = [], ''
+    for palabra in str(texto).split():
+        prueba = f'{linea} {palabra}' if linea else palabra
+        if len(prueba) > max_letras and linea:
+            lineas.append(linea)
+            linea = palabra
+        else:
+            linea = prueba
+    return lineas + ([linea] if linea else [])
+
+
+def ruta_corta(ruta: str, max_letras: int) -> list[str]:
+    """``rutaCorta`` de la página: la ruta entera, la de dentro del paquete, carpeta y fichero o el fichero, partido
+    por «_» o «-» si ni así cabe; nunca con puntos suspensivos."""
+    partes = [p for p in ruta.split('/') if p]
+    formas = [ruta, re.sub(r'^src/convertersmartgrid/', '', ruta), '/'.join(partes[-2:]), partes[-1] if partes else ruta]
+    for forma in formas:
+        if len(forma) <= max_letras:
+            return [forma]
+    return [x.replace('_ ', '_').replace('- ', '-') for x in partir(re.sub(r'([_-])', r'\1 ', formas[-1]), max_letras)]
+
+
+def textos_de_caja(nodo: dict, w: float) -> dict[str, list[str]]:
+    ancho = w - MARGEN_IZQ - MARGEN_DER
+    return {'titulo': partir(nodo['label'], int(ancho // ANCHO_LETRA['titulo'])),
+            'tech': partir(nodo['tech'], int(ancho // ANCHO_LETRA['texto'])),
+            'estado': partir(nodo['estado'], int(ancho // ANCHO_LETRA['estado'])) if nodo.get('estado') else [],
+            'ruta': ruta_corta(nodo['path'], int(ancho // ANCHO_LETRA['texto']))}
+
+
+def alto_minimo(textos: dict[str, list[str]]) -> int:
+    """El título baja 18 px por línea desde 22; ruta, tecnología y estado suben 15 px por línea desde el fondo."""
+    abajo = len(textos['tech']) + len(textos['estado']) + len(textos['ruta'])
+    return 48 + 18 * (len(textos['titulo']) - 1) + 15 * (abajo - 1)
+
+
+def nodos_de_pagina(pagina: str) -> dict[str, dict]:
+    """Los nodos de ``common`` con su rótulo, tecnología, ruta y estado."""
+    salida = {}
+    for ident, cuerpo in re.findall(r"^ +(\w+): \{ (label: .*)\},?$", pagina, flags=re.M):
+        campos = dict(re.findall(r"(\w+): '([^']*)'", cuerpo))
+        if {'label', 'tech', 'path'} <= set(campos):
+            salida[ident] = campos
+    return salida
+
+
+def vistas_de_pagina(pagina: str) -> dict[str, list[tuple[str, float, float]]]:
+    """Cada vista de ``views`` con sus cajas (identificador, ancho y alto), de las llamadas ``n``, ``g`` y ``k``."""
+    tamanos = dict(_TAMANOS)
+    for f, w, h in (('g', 'CW', 'CH'), ('k', 'KW', 'KH')):
+        m = re.search(rf'const {w} = (\d+), {h} = (\d+);', pagina)
+        if m:
+            tamanos[f] = (float(m.group(1)), float(m.group(2)))
+    bloque = pagina.split('const views = {', 1)[1].split('\n      };', 1)[0]
+    salida = {}
+    for nombre, cuerpo in re.findall(r'^ {8}(\w+): \{\n(.*?)^ {8}\}', bloque, flags=re.M | re.S):
+        nodos = cuerpo.split('nodes: [', 1)[1].split('edges: [', 1)[0] if 'nodes: [' in cuerpo else ''
+        cajas = []
+        for f, ident, resto in re.findall(r"\b([ngk])\('(\w+)'((?:,\s*[\d.]+)*)\)", nodos):
+            numeros = [float(x) for x in re.findall(r'[\d.]+', resto)]
+            w, h = tamanos[f]
+            if f == 'n':
+                w = numeros[2] if len(numeros) > 2 else w
+                h = numeros[3] if len(numeros) > 3 else h
+            cajas.append((ident, w, h))
+        salida[nombre] = cajas
+    return salida
+
+
+def textos_que_no_caben(pagina: str) -> list[str]:
+    """090:RF-30: las cajas cuyo texto, partido como lo parte la página, no cabe en su alto."""
+    nodos = nodos_de_pagina(pagina)
+    faltan = []
+    for vista, cajas in vistas_de_pagina(pagina).items():
+        for ident, w, h in cajas:
+            if ident not in nodos:
+                faltan.append(f'{vista}: la caja {ident} no está en «common»')
+                continue
+            textos = textos_de_caja(nodos[ident], w)
+            if alto_minimo(textos) > h:
+                faltan.append(f'{vista}: {ident} pide {alto_minimo(textos)} px de alto y tiene {h:g}')
+    return faltan
+
+
+# ------------------------------------------------------------------ 090:RF-31 y RF-32: fuentes y flujo real
+#: 090:RF-31: las tres fuentes de red independientes, en la página y en el DSL.
+FUENTES_PAGINA = ('txtSource', 'mdbSource', 'vnrSource')
+FUENTES_DSL = ('fuentes', 'fuenteMdb', 'vnrGis')
+#: 090:RF-32: los pasos del flujo de hoy en su orden: los corren tools/sistema_web.py (1 a 8) y el orquestador del
+#: asistente (9 a 12). Cada paso nombra su carril, que tiene que ser uno de LANES.
+PASOS_FLUJO = ('fuente', 'conversión', 'importación y caso base', 'escaneo', 'libros y máximas', 'calibración del año 00',
+               'cargas nuevas', 'escalera de obras', 'estudios', 'pide', 'informes', 'pit, vad y vnr')
+
+
+def comprobar_fuentes_y_flujo(dsl: str, pagina: str, c: dict) -> None:
+    vistas = vistas_de_pagina(pagina)
+    contexto = [i for i, _w, _h in vistas.get('context', [])]
+    faltan = [f for f in FUENTES_PAGINA if f not in contexto]
+    faltan += [f'DSL {f}' for f in FUENTES_DSL if not re.search(rf'^\s*{f} = softwareSystem ', dsl, flags=re.M)]
+    if faltan:
+        raise SinCifra(f'el contexto sin sus tres fuentes de red: {faltan}; añádalas a mano, y luego {ORDEN}')
+    nodos = nodos_de_pagina(pagina)
+    pasos = [i for i, _w, _h in vistas.get('flujo', [])]
+    rotulos = [re.sub(r'^\d+\.\s*', '', nodos[p]['label']).lower() if p in nodos else p for p in pasos]
+    if len(rotulos) != len(PASOS_FLUJO) or any(not r.startswith(e) for r, e in zip(rotulos, PASOS_FLUJO)):
+        raise SinCifra(f'{HTML}: la vista «flujo» no lleva los pasos {list(PASOS_FLUJO)} en su orden (lleva {rotulos}); '
+                       f'corríjala a mano, y luego {ORDEN}')
+    for p in pasos:
+        carril = re.search(r'[Cc]arril (\w+)', nodos[p]['tech'])
+        if not carril or carril.group(1) not in c['lista_carriles']:
+            raise SinCifra(f'{HTML}: el paso {p} no nombra un carril de LANES ({nodos[p]["tech"]})')
+    vista = _dynamic(dsl, 'FlujoReal') or ''
+    numeros = [int(n) for n in re.findall(r'-> \w+ "(\d+)', vista)]
+    if not numeros or numeros != sorted(numeros) or numeros[-1] != len(PASOS_FLUJO):
+        raise SinCifra(f'{DSL}: la vista dinámica «FlujoReal» no lleva los pasos 1 a {len(PASOS_FLUJO)} en su orden; '
+                       f'corríjala a mano, y luego {ORDEN}')
+
+
+# ------------------------------------------------------------------ 090:RF-34 y RF-35: las imágenes, por huella
+#: Lo que dibuja la exportación: si nada de esto cambia, las PNG y el PDF siguen valiendo.
+ENTRADAS_IMAGENES = (HTML, DSL, PSEUDO, ESTADO, 'frontend/scripts/exportar-c4.mjs', 'tools/build_interactive_architecture.py')
+EXPORTACION = 'docs/architecture/c4_exportacion.json'
+ORDEN_IMAGENES = 'node frontend/scripts/exportar-c4.mjs'
+
+
+def huella_imagenes(raiz: Path) -> str:
+    """La huella de las entradas del dibujo, con saltos de línea normalizados (un checkout en Windows no la cambia)."""
+    import hashlib
+    h = hashlib.sha256()
+    for rel in ENTRADAS_IMAGENES:
+        h.update(rel.encode('utf-8') + b'\n' + (raiz / rel).read_bytes().replace(b'\r\n', b'\n') + b'\n')
+    return h.hexdigest()
+
+
+def imagenes_viejas(raiz: Path) -> list[str]:
+    """090:RF-35: lo que no corresponde a sus entradas: huella distinta, una PNG o el PDF que faltan o no son los
+    registrados, una vista sin su PNG o con textos encimados según la exportación."""
+    import hashlib
+    ruta = raiz / EXPORTACION
+    if not ruta.is_file():
+        return [f'falta {EXPORTACION}']
+    dato = json.loads(ruta.read_text(encoding='utf-8'))
+    salida = []
+    if dato.get('huella') != huella_imagenes(raiz):
+        salida.append('la huella de las entradas cambió desde la última exportación')
+    pagina = (raiz / HTML).read_text(encoding='utf-8')
+    vistas = list(dict.fromkeys(re.findall(r'data-view="([^"]+)"', pagina)))
+    registradas = dato.get('vistas') or {}
+    for v in vistas:
+        if v not in registradas:
+            salida.append(f'la vista {v} sin su PNG')
+    for v, e in registradas.items():
+        png = raiz / 'docs/architecture' / e.get('png', '')
+        if not png.is_file() or hashlib.sha256(png.read_bytes()).hexdigest() != e.get('sha256'):
+            salida.append(f'{e.get("png")} falta o no es la exportada')
+        if e.get('fallos'):
+            salida.append(f'la vista {v} con textos encimados o fuera de su caja: {e["fallos"]}')
+    pdf = raiz / 'docs/architecture/plano_flujo_arquitectura_converter_smart_grid.pdf'
+    if not pdf.is_file() or hashlib.sha256(pdf.read_bytes()).hexdigest() != (dato.get('pdf') or {}).get('sha256'):
+        salida.append('el PDF del plano falta o no es el exportado')
+    return salida
 
 
 def generar(raiz: Path) -> dict[str, str]:
@@ -610,6 +793,10 @@ def generar(raiz: Path) -> dict[str, str]:
     pagina = html_al_dia((raiz / HTML).read_text(encoding='utf-8'), dsl, c)
     comprobar_nombres(dsl, pagina, c)
     comprobar_inteligencia(dsl, pagina, c)
+    comprobar_fuentes_y_flujo(dsl, pagina, c)
+    no_caben = textos_que_no_caben(pagina)
+    if no_caben:
+        raise SinCifra(f'{HTML}: textos que no caben en su caja: {no_caben}; agrande la caja a mano, y luego {ORDEN}')
     sin_codigo = sorted(f"{n}: {e['props'].get('Código')}" for n, e in elementos_ia(dsl).items()
                         if not e['props'].get('Código') or not (raiz / e['props']['Código']).is_file())
     if sin_codigo:
@@ -631,9 +818,22 @@ def main(argv: list[str] | None = None) -> int:
     grupo.add_argument('--comprobar', action='store_true', help='sale con 1 si alguna cifra no está al día')
     grupo.add_argument('--estado-desde', type=Path, metavar='ASISTENTE',
                        help=f'deduce el estado real de cada familia y agente de la carpeta del asistente y escribe {ESTADO} (090:RF-28)')
+    grupo.add_argument('--huella', action='store_true', help='imprime la huella de las entradas del dibujo (090:RF-34)')
+    grupo.add_argument('--comprobar-imagenes', action='store_true',
+                       help=f'sale con 1 si las PNG o el PDF no corresponden a sus entradas (090:RF-35); lo arregla {ORDEN_IMAGENES}')
     p.add_argument('--gemelo', type=Path, help='carpeta del gemelo (por defecto, _digital_twin junto a la del asistente)')
     p.add_argument('--raiz', type=Path, default=RAIZ, help='raíz del repositorio')
     args = p.parse_args(argv)
+    if args.huella:
+        print(huella_imagenes(args.raiz))
+        return 0
+    if args.comprobar_imagenes:
+        viejas = imagenes_viejas(args.raiz)
+        if viejas:
+            print(f'Las imágenes del C4 no corresponden al diseño: {"; ".join(viejas)}. Regenérelas: {ORDEN_IMAGENES}')
+            return 1
+        print('Imágenes del C4 al día')
+        return 0
     if args.estado_desde is not None:
         if not args.estado_desde.is_dir():
             print(f'generar_c4: no existe la carpeta del asistente {args.estado_desde}')

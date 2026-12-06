@@ -23,3 +23,10 @@ origen, activo, con el `scale0` de cada carga por el factor de su alimentador; e
 - [ ] T4. Todos los casos en cada año del corto plazo, en sus carpetas, con su escenario y sus variaciones. (RF-16 a RF-20)
       Hecho cuando: pruebas en verde del plan por año (años 0 a 4, cargas por la fracción de cada año, obras fechadas
       desde su año) y, en DIgSILENT, Pisco con sus carpetas «Año 00» a «Año 04».
+      Código y pruebas (2026-12-05, rama `feat/030-casos-por-anio-corto-plazo`): el plan por año en
+      `aplicacion/pide_corto_plazo.py`; `tools/pide_pf.py` lo aplica con `corto_plazo` (mismas carpetas que el largo
+      plazo, renovadas) y diagnostica los tres casos de cada año; la web lo lanza sola al terminar «Con proyecto»
+      (`services.pide_corto_plazo_por_anios`). `tests/test_pide_corto_plazo.py`: 9 pruebas, rojo por aserción con el
+      código anterior (4 fallidas: `assert 2 == 0` del guion sin `corto_plazo` y `assert [] == ['pide_pf.py']` de la
+      web) y en verde con el nuevo; con `tests/test_pide_pf.py`, 19 passed. Falta la parte de DIgSILENT: Pisco con
+      «Año 00» a «Año 04» por `tools/sistema_web.py --con-proyecto`.

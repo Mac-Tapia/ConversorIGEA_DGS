@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import pytest
-from apoyo import cargar_herramienta
+from apoyo import activar_perfil_de_referencia, cargar_herramienta
 from test_optimizacion_oraculo import _alimentador, _dos_cargas, _espacio, _grafo, _p, NUEVA, TIPOS
 
 from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
@@ -33,6 +33,8 @@ def _v(n):
 @pytest.fixture(autouse=True)
 def _medicion_aparte(monkeypatch, tmp_path):
     monkeypatch.setattr(services, '_ruta_de_medicion', lambda nombre: tmp_path / nombre)
+    # 086:RF-178: el plan por etapas pide el crecimiento del perfil; con el de referencia, el 3 % de antes.
+    activar_perfil_de_referencia(monkeypatch, tmp_path)
     # 087:RF-45: la confirmación conjunta tiene sus pruebas en test_obras_integrales; aquí, que cumple.
     monkeypatch.setattr(services, 'confirmar_conjunto', lambda *a, **k: {'cumple': True})
 
@@ -300,6 +302,37 @@ def test_098_rf46_la_nueva_mas_barata_gana_a_la_obra_ya_aplicada(monkeypatch):
     eleccion = next(t for t in ctx.textos if 'se elige la más barata' in t)
     assert 't0' in eleccion and '300' in eleccion, eleccion
     assert propuestas == ['t0'], propuestas
+
+
+def test_087_rf74_el_oraculo_recibe_la_obra_que_la_escalera_aparta(monkeypatch):
+    """087:RF-74 — Pisco (2026-12-03, PA217): la escalera medía sin la obra de la corrida anterior (098:RF-36) y el
+    oráculo se leía con ella: 9 de 9 variantes en desacuerdo. La lectura del oráculo aparta las mismas obras, con su
+    operación, y solo las de los alimentadores que se miden."""
+    vieja = {'nombre': 'obra aplicada: terna', 'variaciones': ['Obra_terna_F1', 'Obra_terna_F1_2'],
+             'operacion': [{'clase': 'maniobra', 'tramo': 'L7'}], 'obras': []}
+    otra = {'nombre': 'obra aplicada: sección', 'variaciones': ['Obra_seccion_F9'], 'obras': []}
+    recibido = {}
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: _aplicadas())
+    monkeypatch.setattr(services, '_reponer_cargas_nuevas', lambda *a, **k: None)
+    monkeypatch.setattr(services, '_obras_a_comparar', lambda *a, **k: {'F1': vieja})
+    monkeypatch.setattr(services, '_seleccion_por_oraculo',
+                        lambda *a, **k: recibido.update(k) or {})
+    monkeypatch.setattr(services, 'obras_escalera', lambda *a, **k: {'alimentadores': []})
+    services.escalera_por_alimentador(object(), _Ctx(), 'P', ['F1'])
+    assert recibido.get('comparar') == {'F1': vieja}
+
+    planes = []
+    monkeypatch.setattr(services, 'carpeta_de', lambda ws, project: 'C')
+    monkeypatch.setattr(services, 'native_action_context', lambda *a, **k: {})
+    monkeypatch.setattr(services, '_guion_pf', lambda ws, ctx, guion, plan, **k: (planes.append(plan) or (1, {}, None)))
+    comun = {'p': _p(), 'perfil': {}, 'lectura': {}, 'anio_casos': 2026}
+    with pytest.raises(services._SinOraculo):
+        services._preparar_oraculo(object(), _Ctx(), 'P', ['F1'], [], comun, {'F1': vieja, 'F9': otra})
+    assert planes[-1]['apartar_obras'] == ['Obra_terna_F1', 'Obra_terna_F1_2']
+    assert planes[-1]['operacion_apartadas'] == vieja['operacion']
+    with pytest.raises(services._SinOraculo):
+        services._preparar_oraculo(object(), _Ctx(), 'P', ['F1'], [], comun)
+    assert 'apartar_obras' not in planes[-1]
 
 
 def test_098_rf52_lo_medido_se_reutiliza_tras_reiniciar_la_web(tmp_path):

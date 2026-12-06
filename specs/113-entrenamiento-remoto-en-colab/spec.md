@@ -1,6 +1,6 @@
 # Spec 113 — Entrenamiento remoto en Colab con evaluación local
 
-Estado: aprobada · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
+Estado: aprobada (2026-12-05: RF-89 a RF-93, todo listo para que el usuario lance el entrenamiento, T33) · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
 proyecto […] con el mismo nombre del proyecto […] entrenar desde VS Code con la extensión de Colab […] con todos los
 datasets reales […] y regresar el modelo para que se integre en su operación»).
 
@@ -311,6 +311,39 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
 - RF-87: EL SISTEMA buscará el paquete de cada candidato por su familia y su huella, para que dos familias preparadas con
   los mismos datos no se confundan. El 2026-11-30 MADRL y MASAC salieron con el mismo grafo y la misma huella, y «traer»
   rechazó los tres candidatos de MADRL con «familia madrl_obras con un paquete de masac_obras».
+- RF-88: MIENTRAS la web esté abierta y el reentreno automático no esté parado (`CSG_AUTOENTRENAMIENTO=0`), CUANDO la
+  carpeta de Drive tenga resultados de Colab que aún no estén entre los traídos, EL SISTEMA los traerá solo, con las
+  mismas comprobaciones de «traer» (RF-10, RF-11) y sin activar nada, y la puerta local del ciclo de aprendizaje (050)
+  los examinará en ese mismo ciclo; nunca traerá dos veces el mismo, nunca sobrescribirá ni borrará lo ya traído ni
+  borrará nada en Drive, un resultado que no cuadre quedará con su motivo sin parar a los demás y no se volverá a mirar
+  mientras su carpeta no cambie, y el informe del ciclo dirá qué se trajo y su veredicto. Usuario, 2026-12-05: el
+  entrenamiento de Colab debe cerrar «de forma automática sin que participes»; hasta entonces lo de Drive solo llegaba
+  al equipo si alguien pulsaba «Traer».
+
+### Todo listo para que el usuario lance el entrenamiento (orden del usuario del 2026-12-05)
+
+El usuario: «deja lo final, si existe, para GPU; todo debe estar listo para el entrenamiento y lo lanzaré yo; y verifica
+que el notebook esté actualizado». El cuaderno no cambiaba desde el 01-12 y al revisarlo contra el código se encontró que
+sellaba `candidato.json` y después pisaba el `metricas.csv` que MADRL y MASAC escriben (su huella ya no cuadraba y
+«traer» lo habría rechazado), que lo escribía de forma que la traída automática podía leerlo a medias, que el paquete de
+MAPPO-GAT no llevaba los episodios que la 114 T27 imita, y que ninguna celda decía qué tarea abierta cerraba.
+
+- RF-89: CUANDO se prepare para Colab la política MAPPO-GAT de obras de un proyecto, EL SISTEMA pondrá en su paquete los
+  episodios de la escalera de ese proyecto con obra medida en DIgSILENT, con solo la clase y el elemento de cada obra que
+  el entorno modela y con el elemento bajo el mismo seudónimo que su red (RF-23); el proyecto, el alimentador, la
+  distribuidora, el cliente y la obra cuyo elemento no está en la red no saldrán.
+- RF-90: SI el paquete de MAPPO-GAT no trae episodios con obra medida, ENTONCES la política entrenará solo con PPO y lo
+  dirá en su salida, en vez de fallar.
+- RF-91: EL cuaderno tendrá una celda por cada tarea de entrenamiento abierta que se cierra en Colab, que dirá qué
+  entrena, con qué datos del paquete, la GPU recomendada, el tiempo medido o estimado, lo que hace falta antes y lo que
+  deja en Drive para que la web lo traiga, y entrenará solo los paquetes pendientes y las variantes de esa tarea; esos
+  datos vivirán en el código y no en el cuaderno (RF-58).
+- RF-92: EL SISTEMA comprobará en la CPU, sin GPU ni Drive, que cada módulo que importa el cuaderno existe, que cada
+  función que llama existe con esos argumentos, que cada opción que llega a una orden de `tools/` la acepta su guion,
+  que cada familia tiene su celda y que las carpetas de Drive del cuaderno son las que escribe y lee el equipo.
+- RF-93: EL cuaderno escribirá `candidato.json` lo último y de un solo paso, con las huellas de todo lo que deja la
+  unidad, y SI la familia ya dejó su propio `metricas.csv`, ENTONCES el CSV plano de las métricas irá a
+  `metricas_colab.csv` sin pisarlo.
 
 ## Requisitos no funcionales
 
@@ -323,6 +356,7 @@ entrenamiento oficial completo con todas las épocas para llegar a convergencia�
 
 - Colab corta la sesión: se retoma desde el punto de control (RF-7).
 - El candidato se entrenó con otra revisión del código: se rechaza (RF-10).
+- Drive aún baja un resultado a medias: se rechaza con su motivo y se mira otra vez cuando su carpeta cambia (RF-88).
 - Drive sin espacio o sin permiso: se dice y no se sube nada.
 - Ningún candidato mejora al vigente: no se activa nada (RF-12).
 

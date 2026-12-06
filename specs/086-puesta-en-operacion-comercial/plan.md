@@ -259,3 +259,27 @@ Pruebas: `frontend/test/avisosEnSuPaso.test.mjs` lee los `submit` del servidor y
 añaden, así que se recalculan cuando cambia uno de los dos. La memoria de la rueda se midió con psutil fuera de pytest
 (`D:/csg/PM_IMPL/INST-RUEDA/medida_*.log`): construir, instalar y comprobar se quedan por debajo de 0,3 GiB; no hace falta
 excluir nada de la rueda ni cambiar la fixture, que ya es de módulo. Prueba: `tests/test_entrega_universal.py`.
+
+## Recorrido B: reproducir un informe emitido (2026-12-05, RF-167 a RF-173)
+
+- `adaptadores/reproduccion_informe.py`: `codificar`/`decodificar` (JSON con marcas para tuplas, fechas, rutas, claves que
+  no son texto, reales no finitos y clases de datos del paquete, que son las únicas que se reconstruyen), las huellas
+  (`huella_json` con las claves en orden, `huella_docx` por partes del paquete, `huella_libro` por valores de las celdas),
+  `sobre` y `sobre_del_libro` al emitir (RF-167 a RF-169) y `reproducir` (RF-170 a RF-173).
+- `adaptadores/informe_docx.py`: los cuatro generadores (estudio, que también es el de «Con proyecto», factibilidad,
+  resumen de estudios y resumen de un caso) arman el sobre con las entradas tal como llegan, antes de `con_bandas`, y
+  `_guardar` le pone la huella del Word ya guardado en el temporal, antes de publicar. `guardar_informe` sin sobre
+  (módulos del PIDE) sigue igual: la reproducción lo dice como falta.
+- `adaptadores/libro_informe.py`: `generar_libro` anota en el JSON par el plano, las imágenes, el plan y la huella del
+  libro de Excel (RF-169); sin JSON par no anota nada.
+- `tools/reproducir_informe.py`: la herramienta, con 0 si coincide, 2 si difiere y 1 si falta.
+- Decisión: comparar el contenido del Word por sus partes y el libro por sus valores, no por bytes: los bytes del .docx
+  cambian en cada guardado (fecha de los miembros del zip) y openpyxl y Excel ponen la hora en las propiedades del libro.
+  Descartada: guardar el Word y el libro enteros en el JSON par; duplica lo emitido y no explica qué cambió.
+- Decisión: codificar con marcas y reconstruir los mismos tipos. Descartada: `pickle`, que ejecuta código al cargar un
+  JSON par manipulado y no se puede revisar.
+- Fuera de este lote: los informes del PIT y del VAD y los módulos del PIDE (sus escritores son de otros lotes; la
+  herramienta dice que les falta el sobre) y la entrada «Reproducir informe» de la web, que toca `app.py` y
+  `services.py`, reservados a L9 y L17.
+- Pruebas: `tests/test_reproducir_informe.py`, con los modelos, casos e imágenes sintéticos de la 017 y el libro de la
+  066 con el sustituto de Excel.

@@ -450,3 +450,21 @@ def test_111_rf32_la_geografia_de_una_conversion_anterior_de_la_misma_fuente_sig
     assert set(fuente.alimentadores(ws)) >= {'A', 'B', 'C'}
     otra, _s0, _s1 = _espacio_geo(tmp_path / 'otra', huella_cargada='H2')
     assert fuente.ruta_geografia(otra, 'A') is None and fuente.ruta_geografia(otra, 'B') is None
+
+
+def test_111_rf33_la_red_unida_de_la_salida_activa_no_es_un_alimentador(tmp_path):
+    """111:RF-33 — prueba con otras empresas del 2026-12-05: tras convertir un sistema entero en la misma ejecución, el
+    plano sin alimentadores pedidos respondía 400 «No se pudo construir SISTEMA_…: Feeder not found», porque la geografía
+    de la red unida (`<grupo>_geography.json`) contaba como un alimentador más. El plano lista los alimentadores de la red
+    unida, no la red unida."""
+    api = _api()
+    ws, _s0, _s1 = _espacio_geo(tmp_path)
+    salida = Path(ws.out_dir)
+    (salida / 'SISTEMA_Z_geography.json').write_text('{}', encoding='utf-8')
+    (salida / 'D_geography.json').write_text('{}', encoding='utf-8')
+    ws.groups['SISTEMA_Z'] = {'feeders': ['E', 'F'], 'dgs': str(salida / 'SISTEMA_Z.dgs'), 'source_fingerprint': 'H1'}
+    fuente = api.FuenteWeb()
+    lista = fuente.alimentadores(ws)
+    assert 'SISTEMA_Z' not in lista and 'G' not in lista, lista
+    assert {'A', 'B', 'C', 'D', 'E', 'F'} <= set(lista), lista
+    assert fuente.ruta_geografia(ws, 'E') == salida / 'SISTEMA_Z_geography.json'

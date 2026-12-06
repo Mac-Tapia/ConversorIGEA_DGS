@@ -291,3 +291,17 @@ def turno_gpu_esperando(nombre: str, limite_s: float | None = None, pausa_s: flo
         yield
     finally:
         turno.__exit__(None, None, None)
+
+
+def activar_perfil_de_referencia(mp, carpeta: Path) -> Path:
+    """086:RF-178: el perfil activo hereda ``config/perfiles/referencia.json``, con los criterios que el código traía fijos.
+
+    Las pruebas escritas antes del 2026-12-05 contaban con el 3 % de crecimiento, el margen sin tasa de 1,25, las
+    secciones AAAC y el radio de la SET nueva del código; ahora son del perfil, y con el de referencia dan lo mismo.
+    """
+    from convertersmartgrid.dominio.perfil_empresa import VARIABLE_RUTA
+
+    activo = Path(carpeta) / 'perfil_empresa.json'
+    activo.write_text('{"perfil": "referencia"}', encoding='utf-8')
+    mp.setenv(VARIABLE_RUTA, str(activo))
+    return activo

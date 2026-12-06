@@ -44,7 +44,8 @@ def _lectura():
         'flujo': {
             'balance': {'unidad': 'kW', 'valores': {'cabeceras': {'IN191': 1.0, 'TA295': 1.0}}},
             'perdidas': {'unidad': 'kW', 'valores': {'total': 1.0}},
-            'cargabilidad': {'unidad': '%', 'valores': {'lineas': {}, 'transformadores': {}}},
+            # 081:RF-98: un flujo que converge sin corrientes en las ramas se rechaza; la lectura real las trae.
+            'cargabilidad': {'unidad': '%', 'valores': {'lineas': {'ElmLne:IN191_1': 35.0}, 'transformadores': {'ElmTr2:SE41154': 60.0}}},
             'tensiones': {'unidad': 'p.u.', 'valores': {
                 'ElmTerm:3091': 0.9521694512, 'ElmTerm:3092': 0.9604280727,
                 'ElmTerm:IN_A': 0.99, 'ElmTerm:TA_B': 0.98, 'ElmTerm:SE41154_BT': 0.8683284313}},

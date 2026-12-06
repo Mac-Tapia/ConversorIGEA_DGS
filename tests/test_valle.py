@@ -606,7 +606,7 @@ def test_escalera_sin_valle_los_modulos_del_perfil_o_la_regla_anterior():
     assert modulos(_p(con_regulador=False, modulos_max=4)) == [1, 2, 3, 4]
     perfil = {'escalera': {'cumplimiento': 0.9, 'sorteos': 3, 'tolerancia_pu': 0.01, 'tolerancia_carga_pct': 1,
                            'modulos_max': 6},
-              'planificacion': {'tasa_regulada': 0.1, 'vida_util_anios': 20},
+              'planificacion': {'tasa_regulada': 0.1, 'vida_util_anios': 20, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.9, 'tension_max_pu': 1.1, 'cargabilidad_max_pct': 100}}
     assert eo.parametros(perfil).modulos_max == 6
     del perfil['escalera']['modulos_max']
@@ -1360,7 +1360,7 @@ def test_las_obras_de_varios_caminos_se_combinan_con_todos_los_modulos():
              for m in (120, 240)]
     perfil = {'escalera': {'cumplimiento': 0.95, 'sorteos': 10, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0,
                            'max_variantes': 2000, 'secciones_normalizadas': ['AA12003D', 'AA24003D']},
-              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+              'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
               'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
     vs, _av = eo.variantes('X', 10.0, comun, cargas, tipos, eo.parametros(perfil), banco_kvar=300.0, modulos_valle=4)
     # 042:RF-128: el nombre dice además en qué barra de la troncal va.

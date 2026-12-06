@@ -5,6 +5,7 @@ import { api } from '../../api/client';
 import { useApp } from '../../shared/context';
 import { AvisosTrabajo } from '../../shared/AvisosTrabajo';
 import { DescargaZip } from './DescargaZip';
+import { CopiasDePrueba } from './CopiasDePrueba';
 import { FileDrop, GuardarSalida, Pill, useConfirm, useToast } from '../../shared/ui';
 
 // ------------------------------------------------------------------ utilidades
@@ -228,6 +229,8 @@ export function SystemTab() {
           <button className="btn btn-pf" disabled={!ready || Boolean(active.digsilent)} onClick={() => launch('base')}>Construir año 0</button>
         </div>
       </div>
+      {/* 086:RF-152: solo en un espacio de pruebas; en uno del operador no se ve. */}
+      <CopiasDePrueba />
       <PfWarning />
     </div>
   );

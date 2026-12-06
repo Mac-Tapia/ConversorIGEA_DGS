@@ -46,6 +46,9 @@ _SELLADO = re.compile(r'(?i)(sellad|sealed|^prueba(\.|_|$)|^test(\.|_|$)|holdout
 #: de un corpus sellado (072:RF-70) lleva la ruta de sus fuentes, con el nombre de la empresa y las carpetas del equipo.
 LOCALES_QUE_NO_SALEN = frozenset({ARCHIVO_PROCEDENCIA_LOCAL})
 
+#: 089: las redes y LightGBM que compiten en Colab en todas las clases del pronóstico.
+MODELOS_PRONOSTICO = 'nhits,patchtst,tft,gru,lightgbm'
+
 #: 113:RF-5: qué se anonimiza en cada familia. «texto»: cada cadena de los JSONL pasa por ``sin_nombres`` (072:RF-49);
 #: «en_origen»: el dataset ya se construyó anonimizado y su propio manifiesto lleva la huella de cada fichero, así que se
 #: copia byte a byte (anonimizarlo otra vez cambiaría sus bytes y su orden lo rechazaría en Colab); «tal_cual»: la red
@@ -73,11 +76,18 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     # el ganador, y la puerta local vuelve a medir en el equipo con la misma orden y el mismo dataset.
     'pronostico_demanda': {'anonimizacion': 'tal_cual',
                            'entrenar': 'tools/pronostico_demanda.py --dataset {datos} --exogenas {datos}/exogenas '
-                                       '--modelos nhits,patchtst,tft,gru,lightgbm '
+                                       f'--modelos {MODELOS_PRONOSTICO} '
                                        '--semilla {semilla} --output-json {salida}/competicion.json',
                            # 113:RF-77, 089:RF-124: cada clase y magnitud es su propia competición, con su candidato.
                            # El 2026-11-29 solo se compitió la cabecera en kW y la 089 T7 pide todas.
+                           # 089:RF-131: la cabecera compite además iTransformer, que en la 089 T7 no cupo en la GPU
+                           # del equipo (2026-11-23) y la corrida de Colab del 29-11 no llevó. Va en su variante (el
+                           # cuaderno añade sus argumentos detrás de la orden y argparse se queda con el último
+                           # ``--modelos``): es multivariante y ve todas las series a la vez, y en la cabecera son
+                           # decenas; los clientes son cientos y siguen con las demás redes.
                            'variantes': {f'{clase}_{magnitud}': f'--clase {clase} --magnitud {magnitud}'
+                                         + (f' --modelos {MODELOS_PRONOSTICO},itransformer' if clase == 'cabecera'
+                                            else '')
                                          for clase in ('cabecera', 'cliente', 'escaladas')
                                          for magnitud in ('kW', 'kVAR')},
                            'puerta': 'tools/pronostico_demanda.py --dataset'},
@@ -88,11 +98,15 @@ FAMILIAS: dict[str, dict[str, Any]] = {
     # el de su red y no se guarda para otra (074:RF-13). Sin punto de control: cada semilla se rehace entera.
     # 074:RF-15: los límites ya no van escritos aquí (0,95, 1,05, 100 % y un banco de 0,3 Mvar a costo 1, para
     # cualquier empresa): salen del perfil y de la medición en el ``parametros.json`` del paquete, como en MASAC.
+    # 113:RF-89, 114:RF-56 (2026-12-05): con los episodios de la escalera del proyecto en ``{datos}/episodios``, con los
+    # mismos seudónimos que su red, la política los imita antes de PPO; sin ellos (un paquete sin episodios), solo PPO.
+    # Hasta entonces el paquete no los llevaba y la 114 T27 no se podía lanzar en Colab.
     'madrl_obras': {'anonimizacion': 'grafo', 'factibilidad': True,                 # 074:RF-27
                     'entrenar': 'tools/madrl_entrenar.py --grafo {datos}/grafo.json --parametros {datos}/parametros.json '
                                 '--politica gatv2 '
                                 '--iteraciones 40 --semilla {semilla} --dispositivo cuda --salida {salida}/resultado.json '
-                                '--modelo-salida {salida}/modelo --metricas {salida}/metricas.csv',      # 074:RF-33
+                                '--modelo-salida {salida}/modelo --metricas {salida}/metricas.csv '      # 074:RF-33
+                                '--episodios {datos}/episodios',
                     'puerta': 'tools/madrl_puerta.py aplicar'},
     # 069/079: el intérprete de órdenes (113:RF-18 a RF-20). Su guion leía el almacén del asistente y entrenaba con las
     # puertas dentro, y la prueba sellada no sale (RF-6); ahora ``--preparar-colab`` deja aquí el corpus entero y saca
@@ -180,7 +194,7 @@ def _canonico(valor: Any) -> bytes:
 #: añadido al final de la orden de su familia (argparse se queda con el último valor). El 2026-11-29 el intérprete afinaba
 #: con lotes de 32 y el pronóstico con 64, los de la RTX 4060, y el usuario pidió el entrenamiento oficial «con todas las
 #: épocas para llegar a convergencia»: el intérprete y la PINN paran por su paciencia y no por su tope, MADRL y MASAC
-#: tienen el presupuesto medido en la red de Pisco (dos iteraciones de MADRL y su NSGA-II, 491 s; un episodio de MASAC,
+#: tienen el presupuesto medido en la red de un sistema real (dos iteraciones de MADRL y su NSGA-II, 491 s; un episodio de MASAC,
 #: 6,6 s). Viven aquí y no en el cuaderno, que no nombra familias (RF-58).
 GPU_GRANDE_GIB = 38
 AJUSTES_GPU_GRANDE: dict[str, str] = {
@@ -225,13 +239,105 @@ EPOCAS_MAXIMAS: dict[str, int] = {'asistente_redaccion': 2}
 #: 113:RF-75: el fichero de Drive con estos ajustes, para los paquetes de una revisión que aún no los trae.
 ARCHIVO_AJUSTES = 'ajustes_colab.json'
 
+#: 113:RF-91: las tareas de entrenamiento abiertas que se cierran en Colab, cada una con su celda en el cuaderno: qué
+#: entrena, con qué datos del paquete, la GPU, el tiempo, lo que hace falta antes y lo que deja en Drive para que la web
+#: lo traiga sola (113:RF-88). Viven aquí y no en el cuaderno, que no nombra familias (RF-58). Los tiempos son los
+#: medidos en la A100 de 80 GiB de Colab del 28-11 al 01-12 (``candidatos/resumen_corrida.csv``), con las semillas a la
+#: vez; una tarea sin familias se cumple con cualquier corrida y su celda enseña la evidencia.
+#: Usuario, 2026-12-05: «todo debe estar listo para el entrenamiento y lo lanzaré yo».
+#: `pendiente` dice qué falta integrar en la revisión de los paquetes: su celda no entrena hasta que se quite.
+_DEJA_CANDIDATO = ('candidatos/<paquete>_e<épocas>_s<semilla>[_<variante>]/ con candidato.json (lo último que se '
+                   'escribe), metricas.csv, tiempos.json y registro.txt; la web lo trae sola')
+TAREAS_COLAB: dict[str, dict[str, Any]] = {
+    '089 T18': {'familias': ['pronostico_demanda'], 'variantes': ['cabecera_kW', 'cabecera_kVAR'],
+                'pendiente': 'el lote L5 (iTransformer en la cabecera, rama feat/l5-itransformer-colab)',
+                'que': 'iTransformer compite en la cabecera, en kW y en kVAR, con N-HiTS, PatchTST, TFT, GRU y LightGBM',
+                'datos': 'curvas de cabecera del espacio, alimentadores y clientes con seudónimo, y sus exógenas',
+                'gpu': 'A100', 'tiempo': '2 a 3 h (cabecera sin iTransformer: 1,8 h)',
+                'previo': 'el lote L5 (iTransformer en la variante de cabecera, 089:RF-131) integrado en la revisión '
+                          'con que se prepara el paquete del pronóstico',
+                'deja': 'competicion.json con el paso de cada red por origen; ' + _DEJA_CANDIDATO},
+    '113 T7': {'familias': ['asistente_redaccion'],
+               'que': 'ensayo real del asistente de redacción (QLoRA) en la A100, con sus tiempos',
+               'datos': 'exportación para Colab del corpus de redacción sellado: entrenamiento y selección',
+               'gpu': 'A100', 'tiempo': '35 min',
+               'previo': 'el corpus de redacción revisado y sellado (072 T9b)',
+               'deja': 'el adaptador QLoRA de cada semilla; ' + _DEJA_CANDIDATO},
+    '113 T26': {'familias': ['pronostico_demanda'],
+                'que': 'reparto de núcleos entre unidades (RF-81) e interrupción que corta la cola (RF-82)',
+                'datos': 'el paquete del pronóstico, sus seis variantes',
+                'gpu': 'A100', 'tiempo': '3 a 4 h; para RF-82, interrumpir la celda a los pocos minutos',
+                'previo': '',
+                'deja': 'la celda dice cuántas unidades van a la vez y con cuántos hilos; el primer origen de N-HiTS '
+                        'debe tardar menos de 1322 s (la mitad de 2645 s) en registro.txt; ' + _DEJA_CANDIDATO},
+    '113 T28': {'familias': [],
+                'que': 'el uso de la GPU y de la CPU, una fila por minuto, mientras entrena cualquier celda',
+                'datos': 'ninguno propio', 'gpu': 'A100', 'tiempo': 'el de la celda que se ejecute',
+                'previo': 'haber ejecutado al menos una celda de entrenamiento',
+                'deja': 'candidatos/uso_recursos.csv', 'evidencia': 'candidatos/uso_recursos.csv'},
+    '113 T29': {'familias': ['asistente_redaccion'],
+                'que': 'las semillas del asistente de redacción bajan su base NF4 fijada y entrenan',
+                'datos': 'exportación para Colab del corpus de redacción sellado',
+                'gpu': 'A100', 'tiempo': '35 min', 'previo': 'el corpus de redacción sellado (072 T9b)',
+                'deja': 'registro.txt sin «couldn\'t connect to huggingface.co»; ' + _DEJA_CANDIDATO},
+    '113 T30': {'familias': ['masac_obras'],
+                'que': 'MASAC con los ajustes de la GPU grande (1000 episodios, hiperparámetros de referencia)',
+                'datos': 'la red del gemelo del proyecto con seudónimos y los límites de su modo sombra',
+                'gpu': 'A100', 'tiempo': '20 a 30 min',
+                'previo': 'el paquete de MASAC del proyecto preparado en la web con la revisión vigente',
+                'deja': 'candidato.json con hiperparametros.ajuste_gpu «--episodios 1000 …»; ' + _DEJA_CANDIDATO},
+    '114 T7': {'familias': ['madrl_obras'], 'pendiente': 'la integración I0 de los agentes de obras de la 114',
+               'que': 'fase 1 de obras: MAPPO-GAT en la red de un sistema real (el candidato de obras, 114:RF-55)',
+               'datos': 'la red del gemelo del sistema con seudónimos, sus parámetros y sus episodios si los hay',
+               'gpu': 'A100', 'tiempo': '1 a 3 h (medido: 44 min a 2,7 h)',
+               'previo': 'el paquete de obras del sistema preparado en la web con la revisión vigente',
+               'deja': 'modelo/ con la política y su manifiesto para madrl_puerta.py; ' + _DEJA_CANDIDATO},
+    '114 T21': {'familias': ['madrl_obras', 'masac_obras'],
+                'pendiente': 'la integración I0 de los agentes de obras de la 114',
+                'que': 'un ciclo completo de obras y transferencias con los episodios de los cuatro sistemas',
+                'datos': 'un paquete de obras (MAPPO-GAT) y uno de MASAC por sistema, con su red y sus episodios',
+                'gpu': 'A100', 'tiempo': '3 a 5 h (cuatro sistemas, uno tras otro)',
+                'previo': 'los paquetes de los cuatro sistemas preparados en la web; el ciclo de la 050 abre en el '
+                          'equipo con los episodios nuevos',
+                'deja': _DEJA_CANDIDATO + '; la puerta local del ciclo (050) lo examina en el mismo ciclo'},
+    '114 T27': {'familias': ['madrl_obras'], 'pendiente': 'la integración I0 de los agentes de obras de la 114',
+                'que': 'MAPPO-GAT imita los episodios de la escalera del sistema y luego aprende con PPO',
+                'datos': 'la red del sistema y sus episodios con obra medidos en DIgSILENT, con los mismos seudónimos',
+                'gpu': 'A100', 'tiempo': '1 a 3 h',
+                'previo': 'los episodios de la escalera del sistema (114 T16) en el almacén del agente; el paquete los '
+                          'lleva solo al prepararlo en la web (113:RF-89)',
+                'deja': 'metricas.csv por iteración y resultado.json con la imitación; ' + _DEJA_CANDIDATO},
+    '070 T28': {'familias': ['interprete_ordenes_cruzada'],
+                'que': 'el intérprete con las paráfrasis de la 070 T28 y su validación cruzada',
+                'datos': 'entrenamiento y selección del corpus integral, con seudónimos, y las órdenes humanas '
+                         'confirmadas que autorizó el usuario (113:RF-21)',
+                'gpu': 'A100', 'tiempo': '2 h (medido: 1,7 a 1,9 h)',
+                'previo': 'el paquete del intérprete con validación cruzada preparado en la web con la revisión vigente',
+                'deja': 'validacion_colab.json y resumen.json; ' + _DEJA_CANDIDATO},
+    '050 T4b': {'familias': sorted(FAMILIAS),
+                'que': 'todas las familias del ciclo, para que el equipo las examine y publique como conjunto',
+                'datos': 'los paquetes de todas las familias',
+                'gpu': 'A100', 'tiempo': 'la suma de las demás: 8 a 12 h, en una o varias sesiones',
+                'previo': 'los paquetes de todas las familias preparados en la web con la revisión vigente',
+                'deja': _DEJA_CANDIDATO + '; el ciclo de la 050 publica el conjunto en el equipo'},
+    '072 T9b': {'familias': ['asistente_redaccion'],
+                'que': 'el asistente de redacción del PIDE con lo aprobado en la revisión del corpus',
+                'datos': 'exportación para Colab del corpus de redacción sellado tras la revisión',
+                'gpu': 'A100', 'tiempo': '35 min',
+                'previo': 'la revisión humana del corpus registrada (tools/corpus_redaccion_pide.py --decisiones … '
+                          '--revisor …) y el corpus sellado otra vez, antes de preparar su paquete',
+                'deja': 'el adaptador QLoRA; la puerta local (asistente_qlora.py evaluar) lo examina con la prueba '
+                        'sellada; ' + _DEJA_CANDIDATO},
+}
+
 
 def ajustes_colab() -> dict[str, Any]:
     """113:RF-74, RF-75: los ajustes que el cuaderno aplica a cada familia, sin que el cuaderno nombre ninguna."""
     return {'schema': 'csg-ajustes-colab-v1', 'gpu_grande_gib': GPU_GRANDE_GIB, 'paralelo_max': PARALELO_MAX,
             'hilos_por_unidad': HILOS_POR_UNIDAD,
             'grupos': dict(GRUPOS),
-            'gpu_grande': dict(AJUSTES_GPU_GRANDE), 'epocas_maximas': dict(EPOCAS_MAXIMAS)}
+            'gpu_grande': dict(AJUSTES_GPU_GRANDE), 'epocas_maximas': dict(EPOCAS_MAXIMAS),
+            'tareas': {k: dict(v) for k, v in TAREAS_COLAB.items()}}                 # 113:RF-91
 
 
 def escribir_ajustes(drive: Path) -> Path:
@@ -405,6 +511,15 @@ def _copiar(origen: Path, destino: Path, modo: str, catalogo) -> None:
     if modo == 'grafo' and origen.suffix.lower() == '.json':                       # 113:RF-23
         write_json_atomic(destino, grafo_sin_nombres(json.loads(origen.read_text(encoding='utf-8')), _sal_colab()))
         return
+    if modo == 'grafo' and origen.suffix.lower() == '.jsonl':                      # 113:RF-89
+        # Los episodios de la escalera, con la misma sal que su red: la obra de cada uno nombra el mismo seudónimo que
+        # la barra o el tramo del grafo. Antes un JSONL salía copiado tal cual, con las rutas de DIgSILENT.
+        sal = _sal_colab()
+        with origen.open(encoding='utf-8') as f, destino.open('w', encoding='utf-8', newline='\n') as g:
+            for linea in f:
+                if linea.strip():
+                    g.write(json.dumps(grafo_sin_nombres(json.loads(linea), sal), ensure_ascii=False) + '\n')
+        return
     if modo == 'texto' and origen.suffix.lower() == '.jsonl':
         with origen.open(encoding='utf-8') as f, destino.open('w', encoding='utf-8', newline='\n') as g:
             for linea in f:
@@ -556,30 +671,131 @@ def verificar_candidato(carpeta: Path | str, *, revision: str,
 
 
 def traer_candidatos(origen: Path | str, destino: Path | str, *, revision: str,
-                     paquetes: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
+                     paquetes: Mapping[str, Mapping[str, Any]],
+                     solo: Iterable[str] | None = None) -> list[dict[str, Any]]:
     """113:RF-10, RF-11: copia a ``destino`` los candidatos que cuadran, sin activar nada; los demás, con su motivo.
 
     Cada aceptado queda en ``destino/<familia>/<carpeta>`` con la orden local de su puerta, la misma que examina a un
-    candidato entrenado en el equipo (113:RF-16).
+    candidato entrenado en el equipo (113:RF-16). ``solo`` limita a esas carpetas (113:RF-88: lo que aún no se trajo).
+
+    113:RF-88: un candidato que no se puede leer o copiar (Drive aún lo baja, un ``candidato.json`` a medias) queda con
+    su motivo y los demás siguen; antes, un JSON a medias cortaba el «traer» de todos con su excepción.
     """
     origen, destino = Path(origen), Path(destino)
+    elegidos = None if solo is None else set(solo)
     resultados = []
     for carpeta in sorted(p for p in origen.iterdir() if p.is_dir()) if origen.is_dir() else []:
+        if elegidos is not None and carpeta.name not in elegidos:
+            continue
+        temporal = None
         try:
             m = verificar_candidato(carpeta, revision=revision, paquetes=paquetes)
-        except CandidatoRechazado as e:
-            resultados.append({'candidato': carpeta.name, 'aceptado': False, 'motivo': str(e)})
+            puerta = FAMILIAS[m['familia']]['puerta']
+            final = destino / m['familia'] / carpeta.name
+            if not final.exists():
+                temporal = final.with_name(f'.trayendo_{carpeta.name}')
+                shutil.rmtree(temporal, ignore_errors=True)
+                shutil.copytree(carpeta, temporal)
+                verificar_candidato(temporal, revision=revision, paquetes=paquetes)
+                os.replace(temporal, final)
+                temporal = None
+        except KeyError as e:
+            resultados.append({'candidato': carpeta.name, 'aceptado': False,
+                               'motivo': f'{carpeta.name}: familia desconocida en este equipo ({e})'})
             continue
-        final = destino / m['familia'] / carpeta.name
-        if not final.exists():
-            temporal = final.with_name(f'.trayendo_{carpeta.name}')
-            shutil.rmtree(temporal, ignore_errors=True)
-            shutil.copytree(carpeta, temporal)
-            verificar_candidato(temporal, revision=revision, paquetes=paquetes)
-            os.replace(temporal, final)
+        except (ValueError, OSError) as e:                  # CandidatoRechazado es un ValueError
+            motivo = str(e) or repr(e)
+            resultados.append({'candidato': carpeta.name, 'aceptado': False,
+                               'motivo': motivo if motivo.startswith(carpeta.name) else f'{carpeta.name}: {motivo}'})
+            continue
+        finally:
+            if temporal is not None:
+                shutil.rmtree(temporal, ignore_errors=True)
         resultados.append({'candidato': carpeta.name, 'aceptado': True, 'familia': m['familia'],
-                           'carpeta': str(final), 'puerta': FAMILIAS[m['familia']]['puerta'],
-                           'activado': False})
+                           'carpeta': str(final), 'puerta': puerta, 'activado': False})
+    return resultados
+
+
+#: 113:RF-88: lo que «traer» automático vio en Drive y no cuadró, con la firma de su carpeta y la revisión con que se
+#: miró: no se vuelve a verificar (con sus huellas) en cada vuelta de la vigilancia, sino cuando algo de eso cambia.
+REGISTRO_RECHAZADOS = 'rechazados_al_traer.json'
+
+
+def firma_de_carpeta(carpeta: Path | str) -> str:
+    """113:RF-88: ficheros, bytes y última fecha de una carpeta, sin leer su contenido.
+
+    Drive para escritorio baja un resultado fichero a fichero: el ``candidato.json`` puede llegar antes que los pesos.
+    Lo que se rechazó a medias se mira otra vez cuando su carpeta cambia, y no en cada vuelta."""
+    n = total = ultima = 0
+    for p in Path(carpeta).rglob('*'):
+        if p.is_file():
+            st = p.stat()
+            n, total, ultima = n + 1, total + st.st_size, max(ultima, st.st_mtime_ns)
+    return f'{n}:{total}:{ultima}'
+
+
+def _ya_traido(destino: Path, nombre: str) -> bool:
+    """El candidato ya está en ``destino/<familia>/<nombre>``, de cualquier familia: se mira sin abrir su manifiesto."""
+    return destino.is_dir() and any((d / nombre).is_dir() for d in destino.iterdir() if d.is_dir())
+
+
+def leer_rechazados(registro: Path | str) -> dict[str, dict[str, Any]]:
+    """113:RF-88: el registro de rechazados; uno ilegible o ausente es vacío (como mucho, se verifica otra vez)."""
+    try:
+        datos = json.loads(Path(registro).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in datos.items() if isinstance(v, dict)} if isinstance(datos, dict) else {}
+
+
+def por_traer(origen: Path | str, destino: Path | str, *, rechazados: Mapping[str, Mapping[str, Any]],
+              revision: Callable[[], str]) -> list[Path]:
+    """113:RF-88: las carpetas de resultados de Drive que aún no están traídas, sin leer sus artefactos.
+
+    Barato para la vigilancia de cada minuto: una lista de Drive y otra de lo traído; solo un rechazado anterior se
+    compara por su firma y la revisión (que se pide una vez y solo entonces). Una carpeta sin ``candidato.json`` es una
+    corrida que Colab aún no terminó (lo escribe al final, con las huellas de sus artefactos) y no cuenta."""
+    origen, destino = Path(origen), Path(destino)
+    if not origen.is_dir():
+        return []
+    rev: list[str] = []
+    salida = []
+    for carpeta in sorted(p for p in origen.iterdir() if p.is_dir() and not p.name.startswith('.')):
+        if _ya_traido(destino, carpeta.name) or not (carpeta / 'candidato.json').is_file():
+            continue
+        visto = rechazados.get(carpeta.name)
+        if visto is not None:
+            if not rev:
+                rev.append(revision())
+            if visto.get('revision') == rev[0] and visto.get('firma') == firma_de_carpeta(carpeta):
+                continue
+        salida.append(carpeta)
+    return salida
+
+
+def traer_nuevos(origen: Path | str, destino: Path | str, *, revision: str,
+                 paquetes: Callable[[], Mapping[str, Mapping[str, Any]]], registro: Path | str,
+                 ahora: Callable[[], datetime] = datetime.now) -> list[dict[str, Any]]:
+    """113:RF-88: trae solo lo de Drive que aún no está, con las comprobaciones de «traer» (RF-10, RF-11).
+
+    Lo traído no se sobrescribe ni se borra, y en Drive no se escribe nada: el registro de rechazados vive en el
+    equipo (``registro``). Un rechazado queda con su motivo y no para a los demás. ``paquetes`` se lee solo si hay algo
+    que traer: son los manifiestos de Drive, y la vigilancia no debe abrirlos cada minuto."""
+    origen, destino, registro = Path(origen), Path(destino), Path(registro)
+    rechazados = leer_rechazados(registro)
+    pendientes = por_traer(origen, destino, rechazados=rechazados, revision=lambda: revision)
+    if not pendientes:
+        return []
+    resultados = traer_candidatos(origen, destino, revision=revision, paquetes=paquetes(),
+                                  solo={p.name for p in pendientes})
+    for r in resultados:
+        if r.get('aceptado'):
+            rechazados.pop(r['candidato'], None)
+        else:
+            rechazados[r['candidato']] = {'firma': firma_de_carpeta(origen / r['candidato']), 'revision': revision,
+                                          'motivo': r.get('motivo'), 'visto': ahora().isoformat(timespec='seconds')}
+    registro.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(registro, rechazados)
     return resultados
 
 

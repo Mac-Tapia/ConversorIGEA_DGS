@@ -1,6 +1,6 @@
 # Spec 082 — El oráculo calcula todo lo del modelo, y por fases
 
-Estado: cumplida · Fecha: 2026-11-03
+Estado: aprobada · Fecha: 2026-11-03 · Ampliada: 2026-12-03
 
 ## Contexto y objetivo
 
@@ -56,11 +56,40 @@ sin barra, y todos los bancos.
 - RF-14: EL SISTEMA quedará contrastado con el flujo desequilibrado de DIgSILENT en un alimentador con fases de cada empresa que se contraste, con un error medio de tensión de 0,5 puntos o menos.
 - RF-15: EL SISTEMA calculará cada regulador cerrado con la impedancia serie que le da DIgSILENT, en vez de como un interruptor.
 
+### Ampliación del 2026-12-03: el gemelo también por fases
+
+Orden del usuario, 2026-12-03: «hazlo; las fases deben ser aplicadas para PIT, VAD, PIDE y estudios». RF-1 a RF-15 dejaron
+por fases el oráculo de la conversión; el del gemelo, con el que la escalera de obras elige qué medir en DIgSILENT (052,
+087), seguía equilibrado y sin letras de fase en su grafo (083:RF-32 lo admitía como aproximación). Medido en Pisco
+(2026-12-03): 1 057 ramas de una o dos fases, DIgSILENT da unas dos veces la caída del oráculo y cada alimentador tarda de
+800 a 1 300 s en confirmarse, porque el oráculo aprueba variantes que DIgSILENT rechaza. Se amplía esta spec y no se abre
+otra porque es la que dice cómo se calcula por fases; vuelve a «aprobada» hasta cerrar sus tareas nuevas.
+
+- RF-16: EL SISTEMA contará, en la selección de obras de cada alimentador, los flujos que resuelve el oráculo y los segundos de cada etapa, y los dejará en el resultado de ese alimentador.
+- RF-17: DONDE haya variantes medidas en DIgSILENT con el veredicto del oráculo (087:RF-17), EL SISTEMA calculará la concordancia de los dos veredictos por alimentador y en total, con el límite inferior de Wilson al 95 %, y contará aparte los falsos factibles (el oráculo aprueba y DIgSILENT rechaza).
+- RF-18: SI el límite inferior de Wilson de la concordancia en el conjunto congelado de variantes medidas es menor que 0,95, ENTONCES la comprobación fallará con la concordancia y los falsos factibles medidos.
+- RF-19: CUANDO lea un proyecto para el gemelo, EL SISTEMA dejará en el grafo las letras de fase de cada barra y de cada rama, la impedancia de secuencia cero de cada línea, la conexión de cada transformador y la potencia de cada fase de las cargas.
+- RF-20: SI el grafo trae ramas de menos de tres fases sin sus letras, ENTONCES EL SISTEMA lo calculará equilibrado y avisará que es una aproximación.
+- RF-21: DONDE el grafo traiga barras o cargas que no son trifásicas equilibradas, EL SISTEMA resolverá el flujo del gemelo desequilibrado, con cada carga en sus fases y la secuencia cero de cada rama.
+- RF-22: MIENTRAS calcule el gemelo por fases, EL SISTEMA juzgará cada barra por la tensión mínima de las fases que tiene y cada rama por la corriente de su fase más cargada.
+- RF-23: EL SISTEMA quedará contrastado con OpenDSS en una red con ramas de una y dos fases, con una diferencia de tensión de 0,005 p.u. o menos en cada fase.
+- RF-24: CUANDO evalúe las variantes de un alimentador, EL SISTEMA resolverá solo su subred, con el resto del sistema como una fuente equivalente en la barra de su SET que lleve las cargas nuevas de los demás.
+- RF-25: EL SISTEMA evaluará las variantes de un alimentador de una red real en menos de 60 s.
+- RF-26: EL SISTEMA dará el mismo veredicto de cada variante con cualquier número de hilos del motor.
+- RF-27: CUANDO corrija la caída con lo medido en DIgSILENT (098:RF-30), EL SISTEMA calculará el factor con el mismo flujo con que mide las variantes.
+- RF-28: EL SISTEMA resolverá con ese mismo flujo del gemelo todo cálculo de PIT, VAD, PIDE y estudios que use el gemelo sobre una red con fases.
+- RF-29: CUANDO lea los resultados de un flujo de DIgSILENT, EL SISTEMA tomará la potencia como la suma de sus fases y la tensión de una barra como la mínima de sus fases.
+- RF-30: EL SISTEMA quedará contrastado en DIgSILENT, por la web, con la selección de obras de un sistema con ramas de una y dos fases, con la concordancia de RF-18 y los segundos de RF-25 medidos.
+
 ## Fuera de alcance
 
 - Los reguladores con su tomas en movimiento: el DGS los escribe en la toma neutra, y así se calculan.
 - Cambiar el DGS: el escritor no cambia. Su demanda solo cambia cuando la corrección de RF-11 da otro factor.
 - La calibración de «Sin proyecto», que sigue en DIgSILENT (specs 006, 015, 035).
+- El PINN del gemelo (045): su física base sigue siendo el flujo equilibrado de ``ModeloMallado``; pasarla a fases cambia
+  lo que aprende y va con su propio entrenamiento.
+- Los transformadores de una o dos unidades como tales: power-grid-model no los tiene (issue 1691) y van como estrella-estrella
+  trifásica con la carga en sus fases, como en RF-6.
 
 ## Relación con otras specs
 

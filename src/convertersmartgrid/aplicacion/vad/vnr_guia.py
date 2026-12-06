@@ -207,13 +207,33 @@ class Equivalencia:
     material: str
     seccion_mm2: float
     tabla: int
+    #: 108:RF-27: la sección de la fila usada, si la del tramo no tiene fila propia en el Anexo 6.
+    seccion_de_la_fila: float | None = None
+
+
+def _seccion_normalizada(anexo6: Mapping, origen: str, seccion_mm2: float, destino: str, nivel: str) -> float | None:
+    """108:RF-27: la sección del Anexo 6 que sustituye a una que no tiene fila (prueba con otras empresas, 2026-12-05:
+    un N2XSY de 185 mm2, entre las filas de 150 y 240, cortaba el estudio VNR entero). La inmediata superior del mismo
+    material, que no rebaja su capacidad; la mayor si ninguna la supera. ``None`` si el material no está en la tabla."""
+    secciones = sorted({f['seccion_mm2'] for t in anexo6['tablas']
+                        if t.get('tipo') == 'tecnologia' and t.get('nivel') == nivel
+                        and _n(destino) in [_n(c) for c in t['columnas']]
+                        for f in t['filas'] if _n(f['origen']) == _n(origen)})
+    if not secciones or seccion_mm2 in secciones:
+        return None
+    return next((s for s in secciones if s > seccion_mm2), secciones[-1])
 
 
 def equivalencia(anexo6: Mapping, origen: str, seccion_mm2: float, destino: str, nivel: str = 'MT') -> Equivalencia:
     """Cambio de tecnología (Anexo 6, tablas de tipo «tecnologia»): ``origen`` de ``seccion_mm2`` a ``destino``. Si la
-    celda trae otro material, la equivalencia lo conserva (p. ej. «CU Desnudo 185»)."""
+    celda trae otro material, la equivalencia lo conserva (p. ej. «CU Desnudo 185»). Una sección sin fila usa la de
+    :func:`_seccion_normalizada` y lo dice en ``seccion_de_la_fila`` (108:RF-27)."""
     if _n(origen) == _n(destino):
         return Equivalencia(destino, seccion_mm2, 0)
+    sustituta = _seccion_normalizada(anexo6, origen, seccion_mm2, destino, nivel)
+    if sustituta is not None:
+        e = equivalencia(anexo6, origen, sustituta, destino, nivel)
+        return Equivalencia(e.material, e.seccion_mm2, e.tabla, sustituta)
     for t in anexo6['tablas']:
         if t.get('tipo') != 'tecnologia' or t.get('nivel') != nivel:  # MT (tablas 4-6) y BT (7-9) no se mezclan
             continue
@@ -316,6 +336,9 @@ def _a(anexo6, t: Tramo, destino: str, cita: str, subterranea: bool, subcomponen
        ) -> TramoAdaptado:
     seccion = equivalencia_de_tension(anexo6, t.material, t.seccion_mm2, t.kv).seccion_mm2 if t.kv else t.seccion_mm2
     e = equivalencia(anexo6, t.material, seccion, destino, nivel)
+    if e.seccion_de_la_fila is not None:
+        cita = (f'{cita}; {t.material} {seccion:g} mm2 sin fila en el Anexo 6: se usa la de '
+                f'{e.seccion_de_la_fila:g} mm2 (108:RF-27)')
     return TramoAdaptado(t, e.material, e.seccion_mm2, subterranea, cita, subcomponente)
 
 

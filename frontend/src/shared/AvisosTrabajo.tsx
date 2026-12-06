@@ -41,6 +41,13 @@ const REPETIR: Record<(typeof REPETIBLES)[number], (wsId: string) => Promise<Job
   vnr_publications: api.vnrRefresh,
 };
 
+/**
+ * 096:RF-10: los que el servidor sabe reanudar con su petición guardada (``/api/jobs/{id}/reanudar``). Hasta el 05-12
+ * esa ruta no tenía botón: un «Con proyecto» cancelado o una recalibración fallida solo se podía relanzar desde cero,
+ * repitiendo lo ya hecho (lo encontró el recorrido F14 de obras).
+ */
+const REANUDABLES = new Set(['obras_con_proyecto', 'recalibrar']);
+
 const QUE_LE_PASO: Record<string, string> = {
   interrumpido: 'Trabajo interrumpido', failed: 'Trabajo fallido', cancelled: 'Trabajo cancelado',
 };
@@ -80,6 +87,13 @@ export function AvisoTrabajo({ aviso, conPaso = false }: { aviso: Aviso; conPaso
         {repetir && (
           <button className="btn btn-sm" disabled={ocupado} title={ocupado ? 'Espere a que termine el trabajo en curso' : undefined}
             onClick={() => void startJob(() => repetir(ws.id))}>Reintentar</button>
+        )}
+        {REANUDABLES.has(job.kind) && (
+          <button className="btn btn-sm" disabled={ocupado}
+            title={ocupado ? 'Espere a que termine el trabajo en curso' : 'Sigue desde donde quedó, sin rehacer lo ya hecho'}
+            onClick={() => void startJob(() => api.reanudarTrabajo(job.id)).then((r) => {
+              if (r) darPorVisto([job.id, ...anteriores.map((j) => j.id)]);
+            })}>Reanudar</button>
         )}
         <button className="btn btn-sm" aria-expanded={lineas !== null}
           onClick={() => (lineas ? setLineas(null)

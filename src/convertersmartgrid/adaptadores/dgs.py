@@ -90,6 +90,21 @@ def _fmt(value) -> str:
 DGS_ENCODING = 'cp1252'
 
 
+#: 115:RF-6: la entrada «Source» de la tabla General pone ``dat_src`` a todo lo que crea la importación
+#: (DGS_Documentation p. 7, hasta tres caracteres): así se distingue en DIgSILENT lo que trajo el conversor de lo que
+#: añadió el operador (Pisco, 2026-12-03: bancos y cables en paralelo puestos a mano en «Sin proyecto»).
+MARCA_DEL_CONVERSOR = 'CSG'
+#: Caracteres de ``chr_name`` (DGS_Documentation p. 52: el identificador de una base externa, como el ID del GIS).
+CHR_NAME_MAX = 20
+
+
+def _chr_name(codigo: object) -> str:
+    """115:RF-6: el código de la fuente de un objeto, para ``chr_name``. Uno que no cabe entero no se escribe: cortado
+    señalaría a otro elemento (los nodos de VNR-GIS, ``NODE_2010_328535_SE30366``, pasan de 20)."""
+    texto = _fmt(codigo or '')
+    return texto if len(texto) <= CHR_NAME_MAX else ''
+
+
 #: Siglas canónicas del perfil durante la escritura de un DGS (``write_dgs`` las fija una vez).
 _CANONICAS: dict[str, str] = {}
 
@@ -1040,11 +1055,14 @@ def write_dgs(
     load_keys = sorted((load.section_id, load.device_number) for load in model.loads)
     load_fids = {key: reg.new() for key in load_keys}
     from ..dominio.model import capacitor_resolution_issue, resolve_capacitor_capacity
+    from ..dominio.perfil_empresa import bancos_del_perfil_activo
 
+    # 086:RF-174: el tamaño de banco con que se completa uno sin capacidad es del perfil, no del código.
+    bancos = bancos_del_perfil_activo() if model.capacitors else None
     capacitor_values = {}
     for bank in model.capacitors:
         capacitor_values[(bank.network_id, bank.capacitor_id)] = (
-            resolve_capacitor_capacity(bank, kv_de(bank.node_id))
+            resolve_capacitor_capacity(bank, kv_de(bank.node_id), bancos)
         )
     complete_capacitors = sorted(
         (
@@ -1062,7 +1080,7 @@ def write_dgs(
     for bank in model.capacitors:
         effective = capacitor_values[(bank.network_id, bank.capacitor_id)]
         issue = capacitor_resolution_issue(
-            bank, effective, node_exists=bank.node_id in node_fids,
+            bank, effective, node_exists=bank.node_id in node_fids, sin_tamanos=bancos is None,
         )
         if issue:
             capacitor_issues.append(issue)
@@ -1177,7 +1195,7 @@ def write_dgs(
         rows['ElmSubstat'].append(_make_row(
             schema, 'ElmSubstat', FID=sed_fids[key], OP='C',
             loc_name=_loc_name(sed.loc_name), fold_id=net_of(sed.node_id),
-            sShort='T', sType=_sed_stype(sed),
+            sShort='T', sType=_sed_stype(sed), chr_name=_chr_name(sed.code),
             GPSlat=gp.lat if gp is not None else '',
             GPSlon=gp.lon if gp is not None else '',
         ))
@@ -1195,6 +1213,7 @@ def write_dgs(
             uknom=kv, unknom=kv / math.sqrt(3.0), iminus=0, outserv=fuera(node_id),
             GPSlat=gp.lat if gp is not None else '', GPSlon=gp.lon if gp is not None else '', vtarget=1,
             cpZone=zona_de_nodo.get(node_id, ''), phtech=PHTECH_POR_FASES[len(letras_nodo(node_id))],
+            chr_name=_chr_name(node_id),
         ))
 
     # Internal SED buses (folder children of ElmSubstat) — required for PF double-click SLD.
@@ -1306,7 +1325,7 @@ def write_dgs(
             typ_id=(type_fids[line.type_key] if len(fases_linea[line.section_id]) == 3
                     else variante_fid[(line.type_key, len(fases_linea[line.section_id]))]),
             dline=line.length_km, fline=1,
-            GPScoords=gps_fid, nlnum=1, inAir=1 if line.overhead else 0,
+            GPScoords=gps_fid, nlnum=1, inAir=1 if line.overhead else 0, chr_name=_chr_name(line.section_id),
         ))
 
     for key in sed_keys:
@@ -1316,7 +1335,7 @@ def write_dgs(
             schema, 'ElmTr2', FID=sed_tr_fids[key], OP='C',
             loc_name=_loc_name(f'TR_{sed.loc_name}'), fold_id=sed_fids[key],
             typ_id=tr2_type_keys[typ_key], ntnum=1, outserv=fuera(sed.node_id), nntap=0,
-            i_auto=0, ntrcn=0, usetp=1, usp_low=0.99, usp_up=1.01, t2ldc=0,
+            i_auto=0, ntrcn=0, usetp=1, usp_low=0.99, usp_up=1.01, t2ldc=0, chr_name=_chr_name(sed.code),
         ))
         if key in sed_coup_fids:
             rows['ElmCoup'].append(_make_row(
@@ -1361,6 +1380,7 @@ def write_dgs(
             i_sym=1 if letras == 'ABC' or (key in nested_load_keys and len(letras) < 3) else 0,
             plinir=pr, plinis=ps, plinit=pt,
             qlinir=qr, qlinis=qs, qlinit=qt,
+            chr_name=_chr_name(load.device_number or load.section_id),
         ))
 
     capacitor_banks: list[dict] = []
@@ -1400,7 +1420,7 @@ def write_dgs(
             ncapx=bank.steps, ncapa=bank.steps, outserv=values['outserv'],
             qrean=0, qtotn=values['total_effective_mvar'], tandc=0, fres=0,
             greaf0=0, grea=0, bcap=0, xrea=0, rrea=0, gparac=0,
-            iswitch=0, imldc='V', iQorient=0, ilcph=ilcph,
+            iswitch=0, imldc='V', iQorient=0, ilcph=ilcph, chr_name=_chr_name(bank.capacitor_id),
         ))
 
     # Una red unida tiene una fuente por alimentador: cada uno viene de su propia barra
@@ -1607,6 +1627,7 @@ def write_dgs(
             schema, 'StaSwitch', FID=fid, OP='C', loc_name=_loc_name(device.eq_number or device.eq_id or device.kind),
             fold_id=line_cubic_fids[(device.section_id, device.terminal_side)],
             on_off=device.on_off, typ_id='', aUsage=USO_POR_CLASE.get(device.kind, 'cbk'),
+            chr_name=_chr_name(device.eq_number or device.eq_id),
         ))
 
     graphic_fids: dict[str, str] = {}
@@ -1834,6 +1855,8 @@ def write_dgs(
         rows['IntGrf'].extend(_make_row(schema, 'IntGrf', **v) for v in graficos)
         rows['IntGrfcon'].extend(_make_row(schema, 'IntGrfcon', **v) for v in conectores)
 
+    # 115:RF-6: la marca de lo que crea el conversor, con un FID pedido al final para no renumerar nada.
+    rows['General'].append(_make_row(schema, 'General', FID=reg.new(), Descr='Source', Val=MARCA_DEL_CONVERSOR))
     preamble = [
         '*' * 80,
         '*',

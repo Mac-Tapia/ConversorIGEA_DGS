@@ -1,6 +1,6 @@
 # Spec 028 — Escaneo del alimentador antes de recalibrar
 
-Estado: aprobada (2026-12-03: RF-50 con sus reglas en código; falta T24, la lectura en el escaneo y la variación de operación) · antes cumplida (2026-11-27: T20, el regulador de LL203 leído en DIgSILENT por el escaneo) · antes implementada (reabierta el 2026-11-27 por RF-46) · antes cumplida (reabierta el 2026-11-20 con MEJ11-MAXIMA por orden del usuario: RF-43, RF-44, T17) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («en el interfaz debe tener un campo donde escanea
+Estado: aprobada (2026-12-05: RF-52 a RF-55, la lectura y la variación de operación en el escaneo, pedidas al aplicar la calibración, y el escaneo cancelable y retomable; T26 hecha, falta T24 y T25 en DIgSILENT) · antes aprobada (2026-12-03: RF-50 con sus reglas en código; falta T24, la lectura en el escaneo y la variación de operación) · antes cumplida (2026-11-27: T20, el regulador de LL203 leído en DIgSILENT por el escaneo) · antes implementada (reabierta el 2026-11-27 por RF-46) · antes cumplida (reabierta el 2026-11-20 con MEJ11-MAXIMA por orden del usuario: RF-43, RF-44, T17) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («en el interfaz debe tener un campo donde escanea
 al alimentador para hacer la recalibración donde identifique los cambios y centrales térmicas
 en cualquier alimentador; recuerda que este proyecto es universal, general, nada debe estar
 fijo»), tras decir que las centrales y los bancos de NA295 los pone él a mano en DIgSILENT.
@@ -229,6 +229,26 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   guardará por alimentador el factor de su último flujo bueno con la firma de su medida (RF-47); la siguiente
   calibración con la misma medida arrancará de él, también sobre el arranque del oráculo, y la que quede calibrada lo
   borrará. Lo ya calibrado no se repite (RF-47).
+- RF-52: (usuario, 2026-12-05: «todo tiene que fluir sin tu intervención; el conversor operativo para cualquier alimentador, sistema y empresa; automático cada vez que se ejecute cualquier módulo») CUANDO se aplique una calibración (no al simularla), EL SISTEMA pedirá al escaneo que la precede que
+  ponga en operación los equipos del operador (RF-50): el guion lee cada equipo grabado por una variación del operador, o
+  cada tramo que no venía en el DGS, aplica las correcciones de `revisar_operacion` en `Operacion_<sello>`, corre el flujo
+  y devuelve la grabación a la etapa en que estaba; sin pedirlo, solo avisa, y sin «Sin proyecto» no corrige. Los
+  corregidos y lo que no tiene arreglo van al informe del escaneo y al registro del trabajo.
+- RF-53: SI un tramo o un seccionador del operador está abierto o fuera de servicio, ENTONCES EL SISTEMA lo dirá sin
+  corregirlo: puede ser un punto de apertura o una transferencia del operador (098).
+- RF-54: CUANDO se cancele el escaneo, EL SISTEMA parará entre dos alimentadores, guardará lo leído con los alimentadores
+  pendientes y el trabajo quedará cancelado. El escaneo que precede a una calibración no se corta: la cancelación la
+  recoge la calibración, que termina con el informe de cada alimentador (021:RF-58).
+- RF-55: CUANDO se escanee de nuevo tras un escaneo cortado con el mismo plan (su huella, 002:RF-48), EL SISTEMA no
+  volverá a leer los alimentadores ya leídos; un escaneo terminado se repite entero, porque es el que ve lo que el operador
+  cambió después.
+
+- RF-56: (L7, 2026-12-05, recorrido e2e f12) CUANDO el operador cancele un escaneo, EL SISTEMA lo detendrá con el fichero
+  de cancelación del guion, como los demás trabajos de DIgSILENT, en vez de terminar el proceso; y el resultado del
+  escaneo nombrará su informe para descargarlo desde la pestaña (hoy solo está entre las salidas del espacio).
+- RF-57: (L7, 2026-12-05, recorrido e2e f11) CUANDO una calibración arranque del factor guardado de RF-51, EL SISTEMA lo
+  dirá en el paso 2.4 junto al alimentador, y ofrecerá descargar las entradas de la calibración y su informe desde el
+  resultado del ajuste.
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

@@ -38,6 +38,18 @@ export function carpetaLibrosE2E() {
   return process.env.CSG_E2E_DIR ? `${process.env.CSG_E2E_DIR}-libros` : join(tmpdir(), `csg-e2e-libros-${puertoLibrosE2E()}`);
 }
 
+/** L7 (002:RF-46): la web con DIgSILENT simulado (f11 a f16) va tres puertos más allá, nunca en el del operador. */
+export function puertoPfE2E() {
+  const puerto = puertoE2E() + 3;
+  if (puerto === PUERTO_OPERADOR || puerto > 65535) throw new Error(`No hay un puerto libre junto al ${puertoE2E()}.`);
+  return puerto;
+}
+
+/** Sus espacios, sesiones y guiones simulados, aparte de los de las otras webs. */
+export function carpetaPfE2E() {
+  return process.env.CSG_E2E_DIR ? `${process.env.CSG_E2E_DIR}-pf` : join(tmpdir(), `csg-e2e-pf-${puertoPfE2E()}`);
+}
+
 /** Sus espacios y sesiones, aparte de los de la web de los demás recorridos. */
 export function carpetaNubeE2E() {
   return process.env.CSG_E2E_DIR ? `${process.env.CSG_E2E_DIR}-nube` : join(tmpdir(), `csg-e2e-nube-${puertoNubeE2E()}`);

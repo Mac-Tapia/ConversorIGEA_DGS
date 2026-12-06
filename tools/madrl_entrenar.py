@@ -158,11 +158,19 @@ def main(argv=None) -> int:
 
             ajustes = {k: getattr(args, k) for k in HIPERPARAMETROS if getattr(args, k, None) is not None}
             politica = crear_politica(args.ocultas, args.cabezas)
-            if args.episodios is not None:
+            demos: list = []
+            if args.episodios is not None and not args.episodios.is_dir():
+                # 113:RF-90: la orden de Colab pasa siempre la carpeta del paquete; un paquete sin episodios entrena
+                # solo con PPO, como antes, en vez de fallar.
+                print(f'Imitación: sin episodios en {args.episodios}; solo PPO')
+            elif args.episodios is not None:
                 # 114:RF-56: primero imita lo que eligió la escalera y midió DIgSILENT; luego PPO lo afina.
                 demos, avisos = demostraciones(args.episodios)
                 for aviso in avisos:
                     print(f'Imitación: {aviso}')
+                if not demos:
+                    print('Imitación: ningún episodio con obra medida por DIgSILENT; solo PPO')
+            if demos:
                 politica, imitacion = preentrenar_por_imitacion(plano, demos, politica, epocas=args.epocas_imitacion,
                                                                 semilla=args.semilla, dispositivo=args.dispositivo)
                 extra['imitacion'] = imitacion

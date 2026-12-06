@@ -24,6 +24,7 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Límite: cuenta la carpeta que se empaquetó; un corpus reconstruido en otra carpeta se prepara como paquete nuevo.
 - [ ] T7. [Colab] Ensayo real: el corpus de redacción de la 072 en una A100, tiempos medidos y candidato traído por su
       puerta local (`asistente_qlora.py evaluar`). (RF-4 a RF-12) Hecho cuando: la evidencia consta aquí.
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T7» del cuaderno, RF-91).
 - [ ] T8. Las demás familias (intérprete, PINN y gemelo, pronóstico, MADRL/MASAC), cada una con su orden comprobada
       con un ensayo corto antes de entrar en `FAMILIAS`, y los paquetes VNR-GIS públicos (RF-15). Hecho cuando: cada
       familia tiene su prueba y su ensayo corto.
@@ -174,6 +175,7 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       relanzada en Colab dice cuántas van a la vez y con cuántos hilos; `test_113_rf82_*` en verde, con su rojo
       (seis unidades arrancan tras interrumpir) sobre el cuaderno de la RF-81, y el primer origen de N-HiTS en Colab
       tarda menos de la mitad de los 2645 s de la corrida sin reparto.
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T26» del cuaderno, RF-91).
 - [x] T27 SOLO-ALGUNAS-VARIANTES (30-11). Un paquete con solo las variantes pedidas. (RF-83)
       Hecho cuando: `test_113_rf83_*` en verde con su rojo por aserción en la base, y el paquete de kVAR preparado
       desde el equipo lleva solo sus variantes.
@@ -183,12 +185,27 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
 - [ ] T28 USO-DE-RECURSOS (30-11). El uso de la GPU y de la CPU en Drive mientras entrena. (RF-84)
       Hecho cuando: `test_113_rf84_*` en verde con su rojo por aserción en la base, y la corrida de Colab deja su
       `uso_recursos.csv` con una fila por minuto.
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T28» del cuaderno, RF-91).
 - [ ] T29 BASE-DEL-ASISTENTE-EN-COLAB (30-11). La base NF4 fijada, en la caché antes de entrenar. (RF-85)
       Hecho cuando: `test_113_rf85_*` en verde con su rojo por aserción en la base, y en Colab las semillas del
       asistente de redacción pasan de cargar la base y entrenan.
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T29» del cuaderno, RF-91).
 - [ ] T30 AJUSTES-DE-DRIVE-EN-LA-COLA (30-11). La cola entrena con los ajustes de Drive. (RF-86)
       Hecho cuando: `test_113_rf86_*` en verde con su rojo por aserción en la base, y la corrida de Colab de MASAC
       registra los episodios de GPU grande.
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T30» del cuaderno, RF-91).
 - [x] T31 PAQUETE-POR-FAMILIA (30-11). Dos familias con los mismos datos no se confunden al traer. (RF-87)
       Hecho cuando: `test_113_rf87_*` en verde con su rojo por aserción en la base. Hecho el 2026-11-30 (evidencia en el
       commit que lo integra).
+- [x] T32 TRAER-DE-COLAB-SOLO (05-12). La web trae sola de Drive lo nuevo de Colab y la puerta local lo examina en el
+      mismo ciclo de aprendizaje, sin traer dos veces, sin tocar lo traído ni Drive. (RF-88)
+      Hecho cuando: `test_113_rf88_*` de `tests/test_colab_traer_solo.py` en verde con su rojo por aserción sobre esbozos
+      vacíos en la base: resultado nuevo traído una vez y examinado en la etapa vinculada, segunda pasada sin nada, lo
+      que no cuadra con su motivo sin parar a los demás, sin Drive nada, con `CSG_AUTOENTRENAMIENTO=0` nada, y la
+      vigilancia pide otro ciclo con el siguiente resultado. Hecho el 2026-12-05: rojo en D:/csg/PM_IMPL/rf88/rojo.log
+      (3 fallidas por aserción, 3 en verde que son las de «no hace nada»); verde en D:/csg/PM_IMPL/rf88/verde.log.
+- [x] T33 COLAB-LISTO-PARA-ENTRENAR (05-12). Episodios de MAPPO-GAT en su paquete, una celda por tarea abierta, el
+      candidato sellado al final y la prueba de coherencia del cuaderno con el código. (RF-89, RF-90, RF-91, RF-92,
+      RF-93) Hecho cuando: `tests/test_cuaderno_colab_coherencia.py` (113:RF-89 a RF-93) en verde con su rojo contra el
+      cuaderno del 01-12, y `docs/runbooks/colab-entrenamientos.md` con una línea por tarea. Hecho el 2026-12-05: rojo en
+      D:/csg/PM_IMPL/colab_listo/rojo_cuaderno_viejo.log y verde en D:/csg/PM_IMPL/colab_listo/verde.log.

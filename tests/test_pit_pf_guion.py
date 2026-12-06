@@ -592,9 +592,9 @@ def test_rf42_con_el_flujo_hecho_la_compensacion_sale_con_su_admitancia_resuelta
     setattr(barra, 'm:u', 1.0594)
     app.objetos['*.ElmShnt'] = [
         Obj(None, 'ElmShnt', 'F', barra.GetParent(), shtype=4, qcapn=7.745, Qact=8.21, bus1=_Cub(barra),
-            **{'m_Q:bus1': -11.193}),
+            **{'m_Qsum:bus1': -11.193}),
         Obj(None, 'ElmShnt', 'R', barra.GetParent(), shtype=1, qrean=10.0, Qact=10.0, bus1=_Cub(barra),
-            **{'m_Q:bus1': 11.2236}),
+            **{'m_Qsum:bus1': 11.2236}),
         Obj(None, 'ElmShnt', 'S', app.b[('SY', '1')].GetParent(), shtype=2, qcapn=2.0, Qact=2.0,
             bus1=_Cub(app.b[('SY', '1')]))]
     q = {e['nombre']: e['q_mvar'] for e in guion.exportar_red(app, _PLAN_T) if e['tipo'] == 'compensacion'}
@@ -856,9 +856,9 @@ def test_rf41_el_svc_de_un_controlador_de_estacion_en_control_de_q_entrega_su_q_
     barra = app.b[('SY', '3')]
     sub = barra.GetParent()
     svc = Obj(None, 'ElmSvs', 'SVA', sub, usetp=1.0, i_ctrl=1, qmax=170.0, qmin=0.0, bus1=_Cub(barra),
-              **{'m_Q:bus1': 163.9})
+              **{'m_Qsum:bus1': 163.9})
     libre = Obj(None, 'ElmSvs', 'SVL', sub, usetp=1.0, i_ctrl=1, qmax=10.0, qmin=10.0, bus1=_Cub(barra),
-                **{'m_Q:bus1': 2.0})
+                **{'m_Qsum:bus1': 2.0})
     app.objetos['*.ElmSvs'] = [svc, libre]
     app.objetos['*.ElmStactrl'] = [Obj(None, 'ElmStactrl', 'QC', sub, outserv=0, i_ctrl=1, qsetp=0.0, psym=[svc])]
     por_nombre = {e['nombre']: e for e in _red_t(app).de_tipo('red_externa')}

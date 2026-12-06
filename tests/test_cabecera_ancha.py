@@ -195,3 +195,15 @@ def test_fp_del_usuario_para_una_medicion_sin_reactiva(tmp_path):
     assert objetivo.kvar == pytest.approx(kw * math.tan(math.acos(0.98)), rel=1e-6)
     with pytest.raises(dm.DemandaError, match='entre 0 y 1'):
         ca.escribir(lectura, tmp_path / 'otro', {'L19243': 'R5'}, {'R5': 1.2})
+
+
+def test_051_rf9_la_maxima_mensual_de_enero_es_del_anio():
+    """051:RF-9 — la máxima mensual de enero (día 1 a las 00:00) es del año que nombra, no la última hora de diciembre.
+    La semilla 131542352 de la puerta del 06-12 dejaba los 8 320 kW de enero fuera y daba los 7 530 kW de marzo."""
+    serie = {datetime(2022, 1, 1): 8320.0, datetime(2022, 3, 1): 7530.0, datetime(2022, 4, 1): 4850.0}
+    fecha, kw, _sostenida = dm.mayor_sostenida(serie, '2022')
+    assert (fecha, kw) == (datetime(2022, 1, 1), 8320.0)
+    # 039:RF-45 sigue: la hora que acaba el 01/07 a las 00:00 es del 30 de junio, no de julio.
+    cuartos = {datetime(2026, 7, 1) - timedelta(minutes=15 * k): 900.0 for k in range(4)}
+    cuartos.update({datetime(2026, 7, 1, 12) - timedelta(minutes=15 * k): 500.0 for k in range(4)})
+    assert dm.mayor_sostenida(cuartos, '2026-07')[:2] == (datetime(2026, 7, 1, 12), 500.0)

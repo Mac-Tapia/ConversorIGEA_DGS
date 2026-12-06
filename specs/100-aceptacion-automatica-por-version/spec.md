@@ -61,3 +61,18 @@ evidencia cita esta spec (RF-9) esperaban a que se cerrara a mano su T4, aunque 
 - RF-22: SI el sello es de otra versión, ENTONCES EL SISTEMA no lo tendrá en cuenta en la matriz.
 - RF-23: CUANDO una celda salga validada por el sello, EL SISTEMA dirá en ella la versión y la fecha de esa aceptación.
 - RF-24: CUANDO empiece la aceptación o se selle un informe, EL SISTEMA anotará en la carpeta de datos del programa los espacios de la web que usan los casos de la matriz.
+
+### Semáforo por vertical (2026-12-05, Plan a producción PM-24)
+
+La matriz estudio × motor (RF-8) dice qué cálculo está validado, pero no cómo está cada vertical del producto entera:
+para decidir qué entra en producción había que cruzar a mano el estado de las specs, sus tareas abiertas y la última
+aceptación. El semáforo lo saca de esas mismas fuentes, sin escribir nada a mano.
+
+- RF-25: EL SISTEMA declarará en un solo módulo de dominio las verticales del producto (calibración, «Con proyecto», PIT, VAD, VNR, PIDE, pronóstico, asistente y agentes), cada una con las specs que la sostienen y si la aceptación de la versión (RF-2) la recorre, sin nombres ni valores de una empresa.
+- RF-26: SI alguna spec de una vertical no está «implementada» ni «cumplida», su estado no se puede leer o la última evidencia de la vertical falló, ENTONCES EL SISTEMA la dará en rojo.
+- RF-27: SI una vertical no está en rojo y le quedan tareas abiertas o, recorriéndola la aceptación, la versión en uso no tiene su sello (RF-21), ENTONCES EL SISTEMA la dará en ámbar.
+- RF-28: EL SISTEMA dará una vertical en verde solo con todas sus specs cumplidas, ninguna tarea abierta, su última evidencia aprobada si la hay y, si la aceptación la recorre, el sello de la versión en uso.
+- RF-29: EL SISTEMA dirá de cada vertical los motivos de su color, el estado y las tareas abiertas de cada spec, y la última aceptación sellada con su versión y su fecha, sea o no de la versión en uso.
+- RF-30: EL SISTEMA leerá el estado y las tareas abiertas de cada spec del recurso `recursos/estado_specs.json`, que lleva las dos cosas por spec (RF-13), y tomará como evidencias de las verticales que recorre la aceptación los casos de su último sello y, si se le da, de un informe de aceptación.
+- RF-31: CUANDO se pida `GET /api/estudios/semaforo`, EL SISTEMA devolverá el semáforo de todas las verticales leído en ese momento, con su contrato en el OpenAPI.
+- RF-32: CUANDO se lance `tools/semaforo_verticales.py`, EL SISTEMA escribirá el semáforo en texto o, con `--json`, en JSON, y saldrá con 1 si alguna vertical está en rojo.

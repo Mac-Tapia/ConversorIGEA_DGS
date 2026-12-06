@@ -263,11 +263,11 @@ def _red_del_doble(caso='Sin proyecto'):
     object.__setattr__(x, 'phiini', 0.0)
     object.__setattr__(x, 'bustp', 'SL')
     sh = red.CreateObject('ElmShnt', 'Banco')
-    for k, v in {'bus1': cub('cs', barra), 'qtotn': 0.3, 'ncapa': 1, 'outserv': 0, 'm:Q:bus1': -0.28}.items():
+    for k, v in {'bus1': cub('cs', barra), 'qtotn': 0.3, 'ncapa': 1, 'outserv': 0, 'm:Qsum:bus1': -0.28}.items():
         object.__setattr__(sh, k, v)
     g = red.CreateObject('ElmGenstat', 'Central')
     for k, v in {'bus1': cub('cg', barra), 'pgini': 5.0, 'qgini': -0.4, 'ngnum': 1, 'av_mode': 'constq', 'usetp': 1.0,
-                 'ip_ctrl': 0, 'outserv': 0, 'm:P:bus1': 5.0, 'm:Q:bus1': -0.4}.items():
+                 'ip_ctrl': 0, 'outserv': 0, 'm:Psum:bus1': 5.0, 'm:Qsum:bus1': -0.4}.items():
         object.__setattr__(g, k, v)
     for tr in app.proyecto.GetContents('*.ElmTr2', 1):
         object.__setattr__(tr, 'nntap', 0)

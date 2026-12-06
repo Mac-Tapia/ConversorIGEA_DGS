@@ -728,12 +728,35 @@ def _tension_de(fila: Sequence[Any], cols: Mapping[str, int],
     return sum(v for _n, v in lineas) / len(lineas), 'promedio de ' + ', '.join(n for n, _v in lineas)
 
 
+#: 081:RF-92 (A5 del §10.7): los números de serie de Excel que se toman por fecha, del 1990-01-01 al 2100-01-01. Fuera
+#: de ahí un número en la columna de fecha no es una fecha de medición: un año (2026) se leería como 1905-07-18.
+SERIE_EXCEL_DESDE, SERIE_EXCEL_HASTA = 32874, 73051
+#: El día 0 del sistema 1900 de Excel, ya corregido su 29 de febrero de 1900 inexistente.
+_ORIGEN_EXCEL = datetime(1899, 12, 30)
+
+
+def fecha_de_serie_excel(valor: Any) -> datetime | None:
+    """081:RF-92: la fecha y hora de un número de serie de Excel, al segundo; ``None`` si no lo es.
+
+    Una celda de fecha sin formato de fecha llega como número (45658,5 es el 2025-01-01 a las 12:00). Antes el registro
+    guardaba el número, y la máxima y la curva lo descartaban sin decirlo: el medidor parecía no tener registros.
+    """
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not math.isfinite(valor):
+        return None
+    if not SERIE_EXCEL_DESDE <= valor < SERIE_EXCEL_HASTA:
+        return None
+    return _ORIGEN_EXCEL + timedelta(seconds=round(float(valor) * 86400))
+
+
 def _fecha_de(fila: Sequence[Any], cols_fecha: Sequence[int]) -> Any:
-    """La primera columna de fecha que trae hora; si ninguna, la primera con algo."""
+    """La primera columna de fecha que trae hora; si ninguna, la de un número de serie de Excel, o la primera con algo."""
     valores = [_celda(fila, i) for i in cols_fecha]
     for v in valores:
         if isinstance(v, (datetime, date)):
             return v
+    for v in valores:                                                       # 081:RF-92
+        if (serie := fecha_de_serie_excel(v)) is not None:
+            return serie
     return next((v for v in valores if v not in (None, '')), None)
 
 
@@ -1105,7 +1128,12 @@ def mayor_sostenida(serie: Mapping[datetime, float], periodo: str | None = None,
     # era la hora que acaba el 01/07 a las 00:00, que es la última del 30 de junio; el libro de clientes de julio no tiene
     # ese registro, la calibración no se preparaba y LL204 seguía con la de su medidor sin corregir (5 395 kW, el 148 %
     # de sus kVA), que hundía su tensión a 0,66 p.u. y no dejaba converger el flujo de todo el sistema.
-    inicio = timedelta(minutes=minutos) - timedelta(minutes=1)
+    # 051:RF-9: un registro de un día o más (la máxima mensual, el día 1 a las 00:00) nombra su periodo por su inicio y
+    # no cierra ninguna hora: con la comprobación de arriba, la máxima de enero caía en diciembre y se perdía la del año
+    # (semilla 131542352 de la puerta del 06-12: 7 530 kW de marzo en vez de los 8 320 kW de enero).
+    intervalo = intervalo if intervalo is not None else intervalo_de_registro(serie)
+    inicio = (timedelta(0) if intervalo is not None and intervalo >= timedelta(days=1)
+              else timedelta(minutes=minutos) - timedelta(minutes=1))
     medias = {f: v for f, v in medias_sostenidas(serie, intervalo, minutos).items()
               if en_periodo(f, periodo) and en_periodo(f - inicio, periodo)}
     sostenida = bool(medias)

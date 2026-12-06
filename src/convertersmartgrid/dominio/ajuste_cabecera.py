@@ -21,7 +21,7 @@ from __future__ import annotations
 import calendar
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -2412,3 +2412,123 @@ def montecarlo(rep: Reparto, prob: Probabilistico,
                                    f'{TOLERANCIA_CONVERGENCIA:.0%} de cambio medio, ponderado por kW, en {ESTABLES_PARA_PARAR} comprobaciones seguidas, cada '
                                    f'{PASO_CONVERGENCIA}), y más repartos no lo cambian.')
     return resumen, reparto_p50(rep, kw_por_sed)
+
+
+# =========================================================================== spec 002 (RF-47)
+#: 002:RF-47: con menos alimentadores, la preparación va en serie: arrancar los procesos cuesta más que ella. Medido el
+#: 2026-12-05 con planes sorteados: 15 alimentadores, 0,20 s en serie y 0,31 s con 4 procesos; 20, 0,38 s los dos; 30,
+#: 0,65 y 0,49 s; 200, 3,28 s en serie y 1,40 s con 4 procesos.
+MINIMO_PARALELO = 24
+#: Tope de procesos en automático, el mismo que el de la conversión (``aplicacion.batch.AUTO_WORKERS_MAX``) y por lo
+#: mismo: más procesos que núcleos rápidos no ganan nada y cada uno reserva su memoria.
+PROCESOS_MAX = 4
+#: Lo que la preparación lee del plan; el resto (los clientes con sus registros) no viaja a los procesos.
+_CLAVES_DE_LA_PREPARACION = ('feeder', 'objetivo', 'fixed_load_evidence', 'sed_medidas', 'kva_entrada',
+                             'factor_potencia_cargas', 'probabilistico')
+
+
+def probabilistico_del_plan(plan: Mapping[str, Any], rep: Reparto) -> tuple[Probabilistico | None, str | None]:
+    """Los parámetros del reparto probabilístico de un plan, o por qué no se hace (041:RF-3, 095:RF-3).
+
+    De las fijas del mismo alimentador si hay bastantes; si no, la dispersión del perfil que manda la web; sin
+    ninguno, nada, y se dice. Es la regla de ``preparar_probabilistico`` del guion de DIgSILENT.
+    """
+    cfg = plan.get('probabilistico') or {}
+    if not cfg or not rep.base:
+        return None, None
+    n, semilla = int(cfg.get('n') or N_PROBABILISTICO), int(cfg.get('semilla') or 0)
+    prob = probabilistico_de_fijas(rep, n=n, semilla=semilla)
+    perfil = cfg.get('perfil') or {}
+    if prob is None and perfil:
+        pend = float(perfil.get('pendiente') or 0.0)
+        prob = Probabilistico(dispersion=float(perfil['dispersion']), pendiente=0.0, n=n, semilla=semilla,
+                              fuente='perfil de empresa' + (f' (pendiente {pend:g} ignorada)' if pend else ''))
+    if prob is None:
+        return None, (f'Reparto probabilístico no previsto: menos de {MINIMO_FIJAS_PROBABILISTICO} fijas con kVA para '
+                      'estimar la dispersión y sin «calibracion.reparto_probabilistico» en el perfil.')
+    return prob, None
+
+
+def _sorteo_previsto(rep: Reparto, prob: Probabilistico) -> dict[str, Any]:
+    """Los ``n`` repartos del sorteo de la 041 sobre el reparto previsto, sin cuadrar: por escalada, sus kW en los
+    percentiles 5, 50 y 95 y la probabilidad de pasar de su kVA (041:RF-6), antes de abrir DIgSILENT."""
+    import random
+
+    azar = random.Random(prob.semilla)                           # 041:RF-7: la misma semilla, el mismo sorteo
+    kw: dict[str, list[float]] = {s: [] for s in rep.base}
+    sobre: dict[str, int] = dict.fromkeys(rep.base, 0)
+    for _ in range(prob.n):
+        muestra = muestra_de_reparto(rep, prob, azar)
+        for s, (p, q) in muestra.base.items():
+            kw[s].append(rep.a * p)
+            k = _kva_valido(rep.kva.get(s))
+            if k and rep.a * math.hypot(p, q) > k:
+                sobre[s] += 1
+    return {**prob.a_dict(), 'sed': {s: [percentil(v, 0.05), percentil(v, 0.5), percentil(v, 0.95),
+                                         sobre[s] / prob.n] for s, v in kw.items()}}
+
+
+def preparar_alimentador(plan: Mapping[str, Any]) -> dict[str, Any]:
+    """La preparación de la calibración de un alimentador que no usa DIgSILENT (002:RF-47).
+
+    Desde su plan del ajuste: las fijas en el instante de su máxima (con las SED medidas de la 041:RF-9), el reparto
+    previsto sobre las SED de la fuente (``reparto_inicial`` con su kVA, 095:RF-4) y el sorteo de la 041 sobre él. Es
+    una función pura del plan: el mismo plan da el mismo resultado en cualquier proceso, y por eso los alimentadores
+    se preparan en paralelo (:func:`preparar_calibracion`) sin cambiar un byte.
+    """
+    feeder = str(plan.get('feeder') or '')
+    obj = plan.get('objetivo') or {}
+    objetivo = Objetivo(kw=float(obj['kw']), kvar=float(obj['kvar']), medidor=str(obj.get('medidor') or ''),
+                        alimentador=str(obj.get('alimentador') or feeder), fecha=obj.get('fecha'))
+    fijas: dict[str, Fija] = {}
+    for f in plan.get('fixed_load_evidence') or []:
+        fijas[clave_codigo(str(f['sed']))] = Fija(str(f['sed']), float(f['p_kw']), float(f['q_kvar']),
+                                                  clientes=list(f.get('clientes') or []))
+    for d in plan.get('sed_medidas') or []:
+        # 041:RF-9: la SED con su demanda medida en «3.1 Demandas en bloque» entra fija y reemplaza a sus clientes.
+        fijas[clave_codigo(str(d['sed']))] = Fija(str(d['sed']), float(d['kw']), float(d['kvar']))
+    kva = plan.get('kva_entrada') or {}
+    try:
+        rep = reparto_inicial(objetivo, fijas, {str(s): (0.0, 0.0) for s in kva}, kva,
+                              fp=plan.get('factor_potencia_cargas'))
+    except AjusteError as exc:
+        return {'feeder': feeder, 'error': str(exc)}
+    prob, motivo = probabilistico_del_plan(plan, rep)
+    demandas = {s: [d.kw, d.kvar] for s, d in rep.demandas.items()}
+    return {
+        'feeder': feeder, 'factor': rep.a,
+        'fijas_kw': sum(p for p, _ in rep.fijas.values()),
+        'escaladas_kw': sum(d[0] for s, d in demandas.items() if s in rep.base),
+        'demandas': demandas, 'causa': rep.causa, 'omitidas': rep.omitidas, 'avisos': rep.avisos,
+        'sorteo': _sorteo_previsto(rep, prob) if prob is not None else None,
+        'sorteo_motivo': motivo,
+    }
+
+
+def procesos_de_la_preparacion(procesos: int, total: int, *, minimo_paralelo: int = MINIMO_PARALELO) -> int:
+    """002:RF-47: cuántos procesos preparan ``total`` alimentadores. ``procesos`` 0 es automático: en serie por
+    debajo de ``minimo_paralelo`` y, por encima, hasta :data:`PROCESOS_MAX`; uno fijado se respeta."""
+    import os
+
+    if procesos <= 0:
+        procesos = 1 if total < minimo_paralelo else min(PROCESOS_MAX, os.cpu_count() or 1)
+    return max(1, min(procesos, total))
+
+
+def preparar_calibracion(planes: Sequence[Mapping[str, Any]], *, procesos: int = 0,
+                         minimo_paralelo: int = MINIMO_PARALELO) -> list[dict[str, Any]]:
+    """002:RF-47: :func:`preparar_alimentador` de cada plan, por alimentador en paralelo, en el orden de ``planes``.
+
+    El paralelismo es por procesos, no por hilos (el reparto es Python puro y el GIL no deja ganar nada), y el resultado
+    es el mismo, byte a byte, con uno o con varios: cada alimentador se prepara solo con su plan y ``map`` devuelve en
+    el orden de entrada. Solo viaja lo que la preparación lee del plan, no sus clientes con sus registros. DIgSILENT no
+    interviene: lo que lo usa sigue en serie, con el turno del arnés (019, 064).
+    """
+    entradas = [{k: p.get(k) for k in _CLAVES_DE_LA_PREPARACION} for p in planes]
+    n = procesos_de_la_preparacion(procesos, len(entradas), minimo_paralelo=minimo_paralelo)
+    if n <= 1:
+        return [preparar_alimentador(e) for e in entradas]
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(max_workers=n) as ex:
+        return list(ex.map(preparar_alimentador, entradas, chunksize=max(1, len(entradas) // (n * 4))))

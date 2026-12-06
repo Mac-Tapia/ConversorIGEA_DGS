@@ -650,9 +650,13 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
                  limites: Mapping[str, Mapping[str, Any]], *, motor: str = 'abierto',
                  cancel: threading.Event | None = None,
                  on_progress: Callable[[int, int, int], None] | None = None,
-                 tension: Mapping[str, Any] | None = None, registro: Any = None) -> Diagnostico:
+                 tension: Mapping[str, Any] | None = None, registro: Any = None,
+                 anios_resueltos: bool = False) -> Diagnostico:
     """El diagnóstico del horizonte ``anios`` (los da el estudio, nunca el código). ``tension``: los límites por barra
-    de ``limites_de_tension``; sin ellos, los de tensión del perfil para todas las barras (como antes de PIT-TEN)."""
+    de ``limites_de_tension``; sin ellos, los de tensión del perfil para todas las barras (como antes de PIT-TEN).
+
+    ``anios_resueltos``: los años ya salen de la norma (el estudio por años, 107:RF-51, diagnostica uno cada vez); sin
+    él, un año suelto se tomaría por el año 1 y se avisaría de los que faltan."""
     faltan = [k for k in OBLIGADOS if k not in limites]
     if tension is None:
         faltan += [k for k in ('tension_min_pu', 'tension_max_pu') if k not in limites]
@@ -663,7 +667,10 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
     # de la norma; sin él, como antes.
     fp = norma.factor_potencia(registro)
     demanda = agregar_demanda(area, red, filas, factor_potencia=fp)
-    anios, avisos_anios = norma.anios_de_programacion(registro, anios)
+    if anios_resueltos:
+        anios, avisos_anios = sorted({int(a) for a in anios}), []
+    else:
+        anios, avisos_anios = norma.anios_de_programacion(registro, anios)
     diag = Diagnostico(area.codigo, motor, {k: dict(v) for k, v in limites.items()},
                        faltantes=list(red.faltantes), incompletos=list(red.incompletos), avisos=list(red.avisos))
     diag.avisos += avisos_anios

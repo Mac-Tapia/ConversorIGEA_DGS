@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..dominio.perfil_empresa import PerfilClaveFaltante, es_de_la_norma
+
 RADIO_TIERRA_M = 6_371_000.0
 M_POR_GRADO = 111_320.0
 #: Trozos en que se reparte el crecimiento de un sorteo entre las zonas (RF-9).
@@ -67,6 +69,9 @@ def parametros(perfil: Mapping[str, Any]) -> Parametros:
     unidades = int((plan.get('transformador_set') or {}).get('unidades_en_paralelo_max') or 1)
     # El horizonte de diseño de la SET, aparte de la vida útil del costeo: con 30 años y la tasa
     # medida, la SET de NA293 + NA295 salía de 372 MVA (usuario, 2026-11-01: horizonte del PIDE).
+    # 086:RF-177: cae en la vida útil solo si la da la empresa; la de la norma es la del costeo, no la del diseño.
+    if not plan.get('horizonte_set_anios') and es_de_la_norma(perfil, 'planificacion.vida_util_anios'):
+        raise PerfilClaveFaltante('planificacion.horizonte_set_anios')
     horizonte = plan.get('horizonte_set_anios') or plan['vida_util_anios']
     sin_tasa = plan.get('factor_seguridad_set_sin_tasa')
     return Parametros(int(horizonte), float(plan['factor_seguridad_set']),
@@ -224,10 +229,16 @@ MVA_NORMALIZADOS = (5.0, 7.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 80
 KV_ALTA_SUPUESTA = 60.0
 
 
-def tasas_completas(tasas: Mapping[str, float | None], referencia: float) -> tuple[dict[str, float], list[str]]:
-    """042:RF-41: la tasa de cada alimentador; al que no la tiene, la media de los demás o, sin ninguna, la de referencia."""
+def tasas_completas(tasas: Mapping[str, float | None], referencia: float | None) -> tuple[dict[str, float], list[str]]:
+    """042:RF-41: la tasa de cada alimentador; al que no la tiene, la media de los demás o, sin ninguna, la del perfil.
+
+    086:RF-177: ``referencia`` es ``planificacion.crecimiento_demanda_anual`` del perfil; si hace falta y no está, el
+    estudio se detiene con la clave (antes era un 3 % fijo).
+    """
     con_dato = [float(t) for t in tasas.values() if t is not None]
-    relleno = sum(con_dato) / len(con_dato) if con_dato else float(referencia)
+    if not con_dato and referencia is None and any(t is None for t in tasas.values()):
+        raise PerfilClaveFaltante('planificacion.crecimiento_demanda_anual')
+    relleno = sum(con_dato) / len(con_dato) if con_dato else float(referencia or 0.0)
     faltan = sorted(f for f, t in tasas.items() if t is None)
     avisos = ([f"Sin tasa de crecimiento medida en {', '.join(faltan)}: se usa {100 * relleno:.2f} %/año."] if faltan else [])
     return {f: (float(t) if t is not None else relleno) for f, t in tasas.items()}, avisos

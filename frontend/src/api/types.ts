@@ -403,7 +403,9 @@ export interface VnrPublications {
   status: 'OFFICIAL_PACKAGE_AVAILABLE' | 'BLOCKED_MISSING_OFFICIAL_PACKAGE';
   publications: VnrPublication[];
   portal: string;
-  refresh: { errors?: { page: string; error: string }[] } | null;
+  refresh: { errors?: { page: string; error: string }[]; apagada?: string } | null;
+  /** 080:RF-62: si la salida al portal de Osinergmin está encendida (086:RF-22) y, apagada, cómo encenderla. */
+  salida?: { permitida: boolean; motivo: string | null; variable: string };
 }
 
 export interface SourceRun {

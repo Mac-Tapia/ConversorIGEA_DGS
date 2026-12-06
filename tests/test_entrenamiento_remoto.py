@@ -260,7 +260,8 @@ def test_las_ordenes_son_las_ensayadas():
     assert er.orden_de_entrenamiento('madrl_obras', datos='D', salida='S', semilla=12, epocas=1) == (
         'tools/madrl_entrenar.py --grafo D/grafo.json --parametros D/parametros.json '
         '--politica gatv2 --iteraciones 40 --semilla 12 --dispositivo cuda '
-        '--salida S/resultado.json --modelo-salida S/modelo --metricas S/metricas.csv')        # 074:RF-33
+        '--salida S/resultado.json --modelo-salida S/modelo --metricas S/metricas.csv '        # 074:RF-33
+        '--episodios D/episodios')                                                    # 113:RF-89
     assert er.FAMILIAS['pronostico_demanda']['puerta'] == 'tools/pronostico_demanda.py --dataset'
     assert er.FAMILIAS['madrl_obras']['puerta'] == 'tools/madrl_puerta.py aplicar'
     # 113:RF-18 a RF-20: el intérprete entrena en Colab con la parte del corpus que sale, y su puerta es la local.
@@ -1181,7 +1182,7 @@ def test_113_rf80_una_celda_por_grupo_de_familias_y_una_para_lo_demas():
     grupos = er.ajustes_colab()['grupos']
     assert set(grupos) == set(er.FAMILIAS), 'una familia sin grupo solo entrena en la última celda'
     celdas, cola = _cola_del_cuaderno()
-    assert 'def entrenar_grupo(grupo=None):' in cola and 'def entrenar_cola(COLA):' in cola
+    assert 'def entrenar_grupo(grupo=None):' in cola and 'def entrenar_cola(COLA' in cola
     assert "(BASE / 'candidatos' / 'en_curso.json').unlink(missing_ok=True)" in cola
     por_grupo = [c for c in celdas if c.strip().splitlines()[-1].startswith('entrenar_grupo(')]
     esperadas = {f"entrenar_grupo('{g}')" for g in set(grupos.values())} | {'entrenar_grupo()'}

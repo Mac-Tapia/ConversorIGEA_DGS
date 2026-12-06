@@ -39,6 +39,7 @@
 - [ ] T4b. Modelos reales entrenados en el ciclo de T3b, reabiertos y publicados como conjunto; los consumidores resuelven su versión desde él. (RF-5, RF-6, RF-7)
       Hecho cuando: modelos reales entrenados y reabiertos superan puertas individuales y conjuntas, y promoción y reversión se verifican por relectura.
       Avance 2026-11-07: lenguaje/PINN resuelven miembros verificados del conjunto; la competición multihorizonte de `temporal_entrenamiento.py` también compara contra su miembro GRU exacto, bloquea otra clase/familia ausente/corrupción y la publicación individual bajo conjunto. La reconstrucción de un paso en `temporal.py` no consume el artefacto multihorizonte de 046 y no se presenta como pronóstico. Contratos focales 153/153 en p19_temporal_conjunto_final2.xml. Faltan ciclo real completo, retención/evaluación conjunta con modelos auténticos, publicación/reversión por relectura y aceptación; esta tarea permanece abierta.
+      Listo para Colab: lo lanza el usuario (2026-12-05, celda «050 T4b» del cuaderno, 113:RF-91).
 - [x] T5. Contrato del estado visible por CLI: las siete fases con versiones y motivos. (RF-10)
       Hecho cuando: `estado_aprendizaje` y `tools/aprendizaje_continuo.py estado` distinguen preparación, entrenamiento, selección, evaluación rechazada, publicación, activación y aceptación nativa pendiente.
       Hecho el 2026-11-03.

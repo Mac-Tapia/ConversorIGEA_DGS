@@ -228,6 +228,58 @@ def test_lectura_unica_del_grafo_y_de_las_cargas_nuevas_con_el_doble():
     assert all(float(getattr(terminales[b], 'uknom', 0) or 0) >= 1.0 for b in media if b in terminales)
 
 
+def test_087_rf74_el_oraculo_se_lee_sin_la_obra_que_se_compara(monkeypatch):
+    """087:RF-74 — Pisco (2026-12-03, PA217): el oráculo se leía con las obras de la corrida anterior activas y medía cada
+    variante sobre ellas (0,974 p.u.), mientras la escalera las aparta (098:RF-36) y DIgSILENT medía 0,932. Con
+    ``apartar_obras`` en el plan, el grafo y su ``u_medida`` son los de la red sin esas obras, con un flujo hecho después
+    de apartarlas, y al terminar «Con proyecto» queda como estaba."""
+    import random
+
+    from apoyo import cargar_herramienta
+    from test_cargas_pf_guion import _nueva, _plan as _plan_cargas
+    from test_casos_pf import cargas_guion
+    from test_obras_pf_guion import CON, _activas, _calibrada_con_escenario, _plan
+
+    from pathlib import Path
+
+    guion = cargar_herramienta('obras_pf.py', 'obras_087_rf74', tools_en_path=True)
+    monkeypatch.syspath_prepend(str(Path(guion.__file__).resolve().parent))
+    import digital_twin_snapshot_pf as snap_mod                # el mismo que importa ``datos_oraculo``
+    app, alims = _calibrada_con_escenario(random.Random(23))
+    f = alims[0]
+    nuevas = [_nueva('N1', barra=f'{f}_B1', tension_bt_kv=0.38)]
+    base = {'variaciones': [], 'feeders': list(alims), 'excluidos': [],
+            'ajustes': [{'feeder': a, 'cuadrado': True} for a in alims]}
+    hecho, rc = cargas_guion.ejecutar(app, {**_plan_cargas(list(alims), nuevas=nuevas), 'base': base}, simular=False)
+    assert rc == 0, hecho
+    carga = hecho['cargas'][0]
+    _activas(app, CON)
+    vieja = app.carpetas['scheme'].CreateObject('IntScheme', f'Obra_terna_{f}')
+    vieja.NewStage('Etapa_vieja', int(getattr(app.GetActiveStudyCase(), 'iStudyTime', 0) or 0), 1)
+    vieja.Activate()
+    antes = _activas(app, CON)
+    assert vieja.loc_name in antes
+
+    pasos: list[tuple[str, frozenset]] = []
+    activas = lambda: frozenset(v.loc_name for v in app.GetActiveNetworkVariations() or [])  # noqa: E731
+    flujo, grafo = guion.flujo_de_carga, snap_mod.grafo
+    monkeypatch.setattr(guion, 'flujo_de_carga', lambda a, *x, **k: (pasos.append(('flujo', activas())), flujo(a, *x, **k))[1])
+    monkeypatch.setattr(snap_mod, 'grafo', lambda *x, **k: (pasos.append(('grafo', activas())), grafo(*x, **k))[1])
+
+    plan = _plan(alims, barras={f: [carga['barra']]})
+    plan['nuevas'] = [{'sed': 'N1', 'variacion': carga['variacion'], 'barra': carga['barra']}]
+    plan['apartar_obras'] = [vieja.loc_name]
+    informe, codigo = guion.datos_oraculo(app, plan)
+    assert codigo == 0, informe
+    i = max(n for n, (que, _) in enumerate(pasos) if que == 'grafo')
+    leida = pasos[i][1]
+    assert vieja.loc_name not in leida and carga['variacion'] in leida
+    flujos_antes = [a for que, a in pasos[:i] if que == 'flujo']
+    assert flujos_antes and flujos_antes[-1] == leida          # ``u_medida``, del flujo de la red que se lee
+    assert informe['nuevas'] and informe['nuevas'][0]['p_mw'] > 0
+    assert _activas(app, CON) == antes                         # la obra vieja, otra vez activa
+
+
 def _dos_cargas():
     g = _grafo(r=2.5, x=1.875, nueva_mw=1.1)
     nuevas = [{'variacion': 'Carga_G', 'nodo': _id('B', 'ElmTerm'), 'p_mw': 1.0, 'q_mvar': 0.2,

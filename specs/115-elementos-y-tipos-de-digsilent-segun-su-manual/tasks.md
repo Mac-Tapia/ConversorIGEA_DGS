@@ -1,17 +1,27 @@
 # Tareas — spec 115
 
-- [ ] T1. Catálogo de clases y atributos con su referencia, y el módulo que lo lee. (RF-1)
+- [x] T1. Catálogo de clases y atributos con su referencia, y el módulo que lo lee. (RF-1)
       Hecho cuando: `pytest -q tests/test_catalogo_pf.py` en verde: cada clase que escribe el DGS del conversor está en
       el catálogo, cada atributo de operación tiene referencia y ninguna lista de clases queda escrita a mano en
       `actualizacion_red.py`.
       Avance del 2026-12-03: `tools/catalogo_pf.py`, `dominio/catalogo_pf.py` y `recursos/pf_catalogo.json` (32 clases,
       455 atributos, 47 reglas). `actualizacion_red.py` y `actualizar_red_pf.py` ya toman sus listas del catálogo.
-      Falta el significado de unos cien atributos que la documentación del DGS no describe: los da DIgSILENT con
-      `python tools/catalogo_pf.py --extractos <carpeta> --leer-digsilent`, que se lanza cuando la cola de Pisco
-      suelte el turno.
-- [ ] T2. La comparación de dos DGS con las listas del catálogo y el emparejamiento por red y nombre. (RF-2, RF-3)
+      Hecho el 2026-12-05: las descripciones que da DIgSILENT (`descripciones_pf.json`, junto a los extractos) ya
+      estaban en el catálogo: todo atributo de red y de operación tiene su significado y su referencia. Los nombres de
+      cada clase para el operador (022:RF-105) pasan al catálogo (`nombres_operador`,
+      `catalogo_pf.nombres_para_el_operador`), y el guion toma del catálogo el orden de copia y las clases con tipo de
+      la biblioteca. `test_rf1_ninguna_lista_de_clases_a_mano_en_la_actualizacion` (rojo antes del cambio:
+      `actualizacion_red.py:258`) recorre el AST de los dos ficheros. `pytest -q tests/test_catalogo_pf.py`: 6 passed,
+      y con `CSG_MANUAL_PF` el generador reproduce el catálogo del repositorio.
+- [x] T2. La comparación de dos DGS con las listas del catálogo y el emparejamiento por red y nombre. (RF-2, RF-3)
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py tests/test_catalogo_pf.py` en verde, con un caso de dos
       objetos del mismo nombre en dos redes.
+      Hecho el 2026-12-05: un nombre repetido en alguno de los dos DGS se compara por `carpeta\nombre` (la red o la
+      subestación de su `fold_id`) y se dice en `repetidos`; dos del mismo nombre en la misma carpeta van a `ambiguos` y
+      no se comparan. Vale también para las barras (la «B_10kV» de dos SET). El guion busca esas claves por su carpeta.
+      `test_115_rf3_dos_objetos_del_mismo_nombre_en_dos_redes_se_emparejan_por_su_red` y
+      `test_115_rf3_el_guion_busca_por_carpeta_y_nombre` (rojos por aserción antes del cambio).
+      `pytest -q tests/test_actualizacion_red.py tests/test_catalogo_pf.py`: 23 passed.
 - [x] T3. Alimentador nuevo en su carpeta y aviso de lo que tapa una etapa. (RF-4, RF-5)
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k "rf4 or rf5"` en verde.
       Hecho el 2026-12-03: `_carpeta_de_alimentadores` y `_avisar_etapas` en `tools/actualizar_red_pf.py`; RF-3 también
@@ -19,15 +29,40 @@
 - [ ] T4. El DGS con el identificador de la fuente y la marca de lo que crea el conversor. (RF-6)
       Hecho cuando: `pytest -q tests/test_dgs.py tests/test_linea_base_001.py` en verde con las líneas base regeneradas
       por su orden, y la importación de un alimentador en DIgSILENT muestra `chr_name` y `dat_src`.
-- [ ] T5. El motor abierto como el TechRef: líneas, transformadores, cargas, bancos y carga de las ramas. (RF-7)
+      Avance del 2026-12-05 (falta solo DIgSILENT): `dgs.py` escribe la fila `Source` = `CSG` en la tabla General
+      (`MARCA_DEL_CONVERSOR`, con un FID pedido al final para no renumerar nada) y el código de la fuente en `chr_name`
+      de barras, tramos, cargas, SED (subestación y transformador), bancos y maniobras (columna nueva en el esquema). Un
+      código de más de 20 caracteres no se escribe: cortado señalaría a otro elemento; en los TXT de referencia los
+      nodos, tramos y cargas llevan códigos compuestos de 23 a 26 caracteres y quedan sin él (en TA121, 64 de 633
+      barras y 219 de 530 tramos con código; SED y maniobras, todas). `tests/test_dgs.py` (3 pruebas, rojas por
+      aserción antes del cambio). Con tres alimentadores reales, el DGS nuevo sin la columna `chr_name` ni la fila
+      `Source` es el anterior byte a byte. Líneas base de la 001 regeneradas con `tools/linea_base_dgs.py` (TXT y
+      `--mdb`, con el catálogo de `CSG_CATALOGO_PROYECTO`): mismas entradas, parámetros y resumen del lote; cambian los
+      96 + 1 DGS del TXT y los 101 de Access. `pytest -q tests/test_dgs.py tests/test_linea_base_001.py -rs` con las
+      variables de la suite: 6 passed, ninguna omitida (incluye los DGS idénticos con `workers=4`).
+- [x] T5. El motor abierto como el TechRef: líneas, transformadores, cargas, bancos y carga de las ramas. (RF-7)
       Hecho cuando: `pytest -q tests/test_motores_flujo.py tests/test_catalogo_pf.py` en verde, con un caso por
       apartado (a) a (f) contra el valor de su ecuación, y la diferencia con un flujo guardado de DIgSILENT no crece.
       Avance el 2026-12-03: el motor hace (a) a (f) con su ecuación del TechRef (linea_pi, transformador_pi,
       terminos_de_cargas, banco_s_1pu, carga_de_ramas) y todos los motores ven lo que va a tierra; 101 pruebas pasan y
       con la evidencia nativa el error medio de tensión baja de 0,0048 a 0,0020 p.u. en el «Caso base». Falta que el lector
       de DIgSILENT (digital_twin_snapshot_pf.py) y el oráculo le pasen bline, curmg, pfe, los tipos de carga y los bancos.
-- [ ] T6. Web y mapas con los nombres y unidades de los resultados del catálogo. (RF-8)
+      Hecho el 2026-12-05: el lector pasa la media Y de cada línea (bline o cline), xsc y la rama magnetizante de cada
+      transformador (curmg, pfe, itrdr, itrdl), el banco a 1 p.u. de su barra con ushnm, tandc y ctech, y las ElmLodmv,
+      ElmLodlv y ElmLodlvp sumadas o en `no_representados` con su motivo; quita de las aproximaciones lo que ya trae y
+      declara la dependencia de la tensión por tipo (iopt_pq), que la muestra del oráculo no lleva. El oráculo suma lo
+      que va a tierra de las ramas y las pérdidas del banco a `s_shunt` (lo ven el Z-bus, los otros motores, el radial y
+      el residuo) y lo conserva al rehacer el grafo. `pytest -q tests/test_motores_flujo.py tests/test_catalogo_pf.py`:
+      29 pasan, 0 omitidas con `CSG_EVIDENCIA_NATIVA`; con la evidencia del 2026-11-10 el error medio de tensión de cada
+      papel releído no crece (0,00482 p.u. en el «Caso base», el mismo que se escribió: esa evidencia no trae bline ni
+      curmg). Las 32 pruebas del gemelo y el oráculo que tocan el lector o la muestra: 838 pasan.
+- [x] T6. Web y mapas con los nombres y unidades de los resultados del catálogo. (RF-8)
       Hecho cuando: `npm test` y `npx tsc --noEmit` en verde y `pytest -q tests/test_catalogo_pf.py -k rf8` en verde.
+      Hecho el 2026-12-05: `dominio/variables_resultado.py` toma del catálogo la variable y la unidad de cada resultado
+      (m:u en p.u., c:loading en %, m:Psum en kW con el factor desde MW, m:I en A) y `shared/variablesResultado.ts` lleva
+      lo mismo; la leyenda del plano (capas, comparación y página) dice la variable, el cuadro de pérdidas de «Estudios»
+      rotula con ella y el resumen de los informes también. `npm test` 364 pasan, `npx tsc --noEmit` sin errores,
+      `npm run build` correcto y `pytest -q tests/test_catalogo_pf.py -k rf8` 3 pasan.
 - [ ] T7. [DIgSILENT] Pisco actualizado con el catálogo: redes, alimentadores y avisos de etapa. (RF-1 a RF-5)
       Hecho cuando: por la web, la actualización de Pisco deja cada SET en su red activa y el alimentador nuevo en su
       carpeta, con el «Caso base» verificado.

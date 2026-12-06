@@ -339,6 +339,41 @@ los dos entregables.
 - RF-20: EL SISTEMA tratará los nombres de empresas, clientes y proyectos de ejemplos, pruebas y documentos como casos de prueba
   del conversor, no como valores por defecto (usuario, 2026-11-02: «etiqueta como de prueba del conversor»).
 
+### Obras del PIDE aprobado como antecedente
+
+Orden del usuario del 2026-12-03: «el PIDE también existe: existen dos PIDE de [la empresa de referencia], eso debes
+usar, busca las obras». Como las obras del operador (042:RF-136) y las del PIT aprobado (RCD 217-2013, 5.7.2), las del
+PIDE aprobado vigente son lo comprometido: entran en su año antes de proponer nada y no se vuelven a competir. Las de un
+PIDE anterior son antecedente: casos de reproducción y episodios para los agentes (116:RF-15), no obras vinculantes. El
+catálogo que dice cuál es el aprobado vigente es el de la spec 116.
+
+- RF-77: EL SISTEMA leerá la cartera de obras de un PIDE (el libro de inversiones del entregable) reconociendo su hoja y
+  sus columnas por su contenido (alimentador, año y costo total; y, si están, código, nombre, sistema y costos por
+  componente), con la fila de Excel y el sha256 del libro en cada obra.
+- RF-78: EL SISTEMA leerá el año de inversión de dos o de cuatro cifras, y asignará una obra con varios alimentadores a
+  cada uno de ellos.
+- RF-79: EL SISTEMA clasificará cada obra de la cartera en su familia (cambio de sección, reguladores, bancos, nuevo
+  alimentador, SET nueva, transformador, transferencia, remodelación, cambio de tensión, reconectador, generación
+  distribuida u otra) con una tabla universal de palabras; la que no reconozca quedará como «otra», con su texto.
+- RF-80: SI la suma de los costos leídos no coincide con el total de control declarado del antecedente, ENTONCES EL
+  SISTEMA dará la diferencia con su cita, sin ocultarla ni repartirla.
+- RF-81: CUANDO se proponga un PIDE con un PIDE aprobado vigente registrado (116:RF-5), EL SISTEMA pondrá las obras de su
+  cartera en su año antes de proponer ninguna, con su código y su costo, como vinculantes, sin priorizarlas ni
+  recostearlas.
+- RF-82: MIENTRAS una obra vinculante cubra un alimentador desde su año, EL SISTEMA no propondrá para él, en ese año ni
+  después, otra obra de una alternativa que resuelva la misma causa, y dirá qué obra lo cubre.
+- RF-83: EL SISTEMA tratará las obras vinculantes de un año anterior o igual al año 00 del estudio como parte de la red de
+  partida y las listará aparte.
+- RF-84: EL SISTEMA no hará vinculante ninguna obra de un PIDE que no sea el aprobado vigente.
+- RF-85: CUANDO se reproduzca un PIDE aprobado, EL SISTEMA comparará las obras que propone el conversor con las de su
+  cartera por alimentador, familia y año, y dará cada una como igual, en otro año, otra obra, solo en el PIDE o solo en el
+  conversor.
+- RF-86: SI una obra difiere en la reproducción, ENTONCES EL SISTEMA dará su causa (una causa que el conversor no
+  diagnostica, como la antigüedad o la calidad de suministro, o la diferencia de año), y la que no tenga causa conocida
+  quedará como «sin causa».
+- Aclaración de «Fuera de alcance» (usuario, 2026-12-03): los entregables aprobados se reproducen (RF-85, RF-86) para
+  medir al conversor contra ellos; sus cifras siguen sin copiarse en un estudio nuevo.
+
 ## Requisitos no funcionales
 
 Universal: cualquier distribuidora y número de alimentadores. Determinismo del DGS intacto. Los datos descargados quedan fuera

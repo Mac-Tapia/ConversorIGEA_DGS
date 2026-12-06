@@ -38,3 +38,8 @@
 - [x] T11. Sello de la versión aceptada, la orden `--sellar` para un informe ya corrido, la matriz validada con el sello de su versión y los espacios de la aceptación anotados. (RF-18, RF-19, RF-20, RF-21, RF-22, RF-23, RF-24)
       Hecho cuando: `pytest -q tests/test_aceptacion_version.py tests/test_matriz_estudios.py` en verde, con el rojo por aserción de las pruebas nuevas sobre 1ec36ff5.
       Hecho el 2026-11-28 (rama `agente/validar-y-ciclo`, entregado por parche): rojo por aserción sobre 1ec36ff5 y verde en D:/csg/PM_IMPL/validar_y_ciclo.
+- [x] T12. El semáforo por vertical: el dominio, las tareas abiertas en el recurso, el último sello, la orden y la ruta de la web. (RF-25, RF-26, RF-27, RF-28, RF-29, RF-30, RF-31, RF-32)
+      Hecho cuando: `pytest -q tests/test_semaforo_verticales.py tests/test_matriz_estudios.py` en verde, con el rojo por aserción de las pruebas nuevas.
+      Hecho el 2026-12-05 (L3, rama feat/l2-l3-metricas-semaforo): las 9 pruebas nuevas en rojo sobre e7f2ca65 (el
+      módulo, la ruta y el último sello no existían) y en verde; la orden sobre el recurso real da 3 en verde, 1 en ámbar
+      y 5 en rojo. Evidencia: D:/csg/PM_IMPL/L2L3/.

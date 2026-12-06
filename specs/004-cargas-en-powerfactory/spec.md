@@ -486,6 +486,9 @@ alimentadores: la barra de esa carga quedaba en 0,565 p.u. y sus tramos al 239 %
 - RF-121: SI una fila se rechaza por su ubicación (RF-73) y una aplicación anterior ya le creó una variación de carga
   nueva, ENTONCES EL SISTEMA desactivará y eliminará esa variación como 040:RF-6 y lo dirá en el informe: la carga mal
   puesta no se queda en «Con proyecto».
+- RF-122: CUANDO termina una simulación o una aplicación de cargas, LA WEB ofrecerá descargar su informe completo junto a
+  su resultado. (2026-12-05, L7: el recorrido de cargas en el navegador encontró que solo se nombraba el fichero «en
+  «Resultados»», sin enlace.)
 
 ## Requisitos no funcionales
 

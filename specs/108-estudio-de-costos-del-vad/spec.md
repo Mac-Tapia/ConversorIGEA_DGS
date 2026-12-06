@@ -1,6 +1,6 @@
 # Spec 108 — Estudio de costos del VAD con la empresa modelo eficiente
 
-Estado: cumplida (2026-11-28: todas sus tareas cerradas; la T13, opcional por orden del usuario) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-18, y orden del usuario del 2026-11-14:
+Estado: aprobada (2026-12-05: RF-27 y RF-28 con T33 y T34; las obras del PIDE con su año de entrada, RF-29 a RF-34; falta T38, la conexión con el motor por año de la 030) · antes cumplida (2026-11-28: todas sus tareas cerradas; la T13, opcional por orden del usuario) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-18, y orden del usuario del 2026-11-14:
 «haz nuevos spec». G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md` y `MATRIZ_PIDE_NORMA_FORMULA_VARIABLE.md`.
 
 ## Contexto y objetivo
@@ -97,6 +97,29 @@ empresa modelo**: esta spec crea ese cálculo separado.
   observaciones del regulador, armar el Informe Definitivo como trabajo con cada documento sin fuente nombrado como
   hueco, y descargar las salidas del estudio. Cada ruta de la web del VAD tendrá su control en la pantalla. Sin estudios,
   la pestaña no enseña una lista vacía y dice qué falta para crear el primero.
+- RF-27: (prueba con otras empresas del 2026-12-05: el estudio VNR de una red VNR-GIS se cortaba entero con «Anexo 6 (MT)
+  sin equivalencia de n2xsy 185 mm2 en NA2XSY», porque la tabla trae ese material en 150 y 240 mm2 y no en 185) SI la
+  sección de un tramo no tiene fila en las tablas del Anexo 6 de su material, ENTONCES EL SISTEMA lo adaptará con la fila
+  de la sección normalizada inmediata superior de ese material (la mayor si ninguna la supera) y lo dirá en la regla del
+  tramo; un material que el Anexo 6 no trae seguirá siendo un error con su nombre.
+- RF-28: (prueba con otras empresas del 2026-12-05: el estudio VNR se cortaba entero con «Anexo 6 (MT) sin equivalencia
+  de aa protegido 120 mm2 en AA Desnudo»: el Anexo 2 codifica el AA protegido y el Anexo 6 no trae su fila) SI un tramo
+  no tiene equivalencia en el Anexo 6, ENTONCES EL SISTEMA lo conservará con lo instalado («siempre y cuando exista la
+  equivalencia respectiva», art. 23.6), lo valorizará con su código del Anexo 2, lo nombrará en los huecos del estudio y
+  seguirá con los demás tramos.
+- RF-29: CUANDO el PIDE aprobado llegue con sus obras (contrato `pide_vad_v2`), EL SISTEMA leerá de cada obra su
+  nombre, su año de entrada, su costo, su nivel de tensión y su alimentador o sistema, y rechazará nombrando el campo la
+  obra sin año base del plan, con un año negativo, un costo negativo o un nivel que el PIDE no trae.
+- RF-30: EL SISTEMA sumará cada obra a la anualidad del VNR adicional solo desde su año de entrada y mientras dure su
+  vida útil, nunca en los años anteriores.
+- RF-31: EL SISTEMA calculará la anualidad de cada obra con la tasa y la vida útil del registro normativo, y SI alguna
+  falta o no obliga, ENTONCES no dará anualidad y nombrará la regla.
+- RF-32: EL SISTEMA no sumará a la anualidad del PIDE la obra que el estudio declara reconocida en el VAD de la empresa
+  modelo ni la que entra hasta el corte del VNR, y rechazará la misma obra dos veces.
+- RF-33: CUANDO el estudio declare el corte del VNR, EL SISTEMA nombrará en el informe, con su año, cada obra del PIDE
+  que entra después de ese corte y que por eso no está en el VNR, sin cambiar el VNR.
+- RF-34: EL SISTEMA dará, para la TIR, la inversión de cada año con el costo de las obras que entran ese año y, con el VNR
+  real, el VNR de cada año con las obras en servicio.
 
 ## Requisitos no funcionales
 - Fidelidad geométrica: el hash de los vértices de cada tramo del modelo rural coincide con el del VNR.
@@ -115,6 +138,8 @@ empresa modelo**: esta spec crea ese cálculo separado.
 - Copiar resultados de estudios anteriores: solo se aprende su estructura.
 - Declarar el estudio «aprobado».
 - Escribir en la spec 072: el contrato 072 → 108 de RF-17 lo redacta la tarjeta que lleva la 072.
+- Cambiar el motor por año de la spec 030, recalcular el VNR con las obras del PIDE y calcular la TIR de los arts. 70 y
+  71 de la LCE (RF-34 solo deja sus entradas).
 
 ## Criterios de finalización
 Cada RF citado por una prueba (`grep "108:RF-"`). El modelo rural conserva el hash de los vértices del VNR. Un libro
@@ -164,3 +189,18 @@ anexos 2 (códigos VNR), 4 (estructura de datos), 5 (formatos A1, B1, C1 y D1) y
 RF-25 amplían esta spec en vez de abrir otra: el VNR adaptado de la empresa real es la entrada de la TIR que decide si
 el VAD es definitivo (arts. 70 y 71 de la LCE); el aVNR del VAD sigue saliendo de la empresa modelo. El VNR que fija
 Osinergmin sirve de referencia para contrastar el cálculo.
+
+## Enmienda del 2026-12-05 (el planeamiento año a año)
+Orden del usuario: todo el planeamiento vinculado año a año. El motor por año de la spec 030 calibra el año 0 con su
+máxima medida, recalibra cada año siguiente con la máxima pronosticada, las cargas en bloque acumuladas y las fijas de
+ese año, y corre la escalera de obras año a año heredando las anteriores, con el **año de entrada** de cada obra; lo
+usan el corto plazo, el PIDE y el PIT (107). Hasta hoy el VAD recibía la inversión del PIDE por nivel y por año de gasto
+(contrato `pide_vad_v1`, DL 1208): no sabía qué obra era ni desde cuándo estaba en servicio. RF-29 a RF-34 amplían esta
+spec en vez de abrir otra (el usuario: «modificar lo que existe»).
+- aΔVNR(n) del numeral 7.5 («anualidad del VNR adicional aprobada del año n») se lee como la anualidad de las obras **en
+  servicio** el año n: una obra del año 1 sigue pagando su anualidad en los años 2 a 4. El `v1` queda como estaba.
+- «Lo que el VAD ya reconoce» es el vínculo «pide consume de vad» de `config/modulos/vinculos.json`: «evitar
+  duplicación de inversiones». Son dos cosas: las obras que el estudio declara reconocidas en la empresa modelo, y las
+  que entran hasta el corte del VNR (31 de diciembre, RF-23), que ya están en el aVNR.
+- El VNR (Guía 232-2017) valora la red existente a su corte y no cambia: las obras que entran después se nombran.
+- La TIR de los arts. 70 y 71 de la LCE no la calcula todavía el conversor: RF-34 deja sus entradas año a año.

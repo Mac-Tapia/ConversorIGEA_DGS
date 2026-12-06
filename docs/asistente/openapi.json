@@ -1116,6 +1116,31 @@
         "title": "AutoEntradasRespuesta",
         "type": "object"
       },
+      "AvisoAntesDeLanzar": {
+        "additionalProperties": false,
+        "description": "Un aviso: su clave estable, el texto para el operador y si impide lanzar (nunca, salvo que una spec lo pida).",
+        "properties": {
+          "bloquea": {
+            "default": false,
+            "title": "Bloquea",
+            "type": "boolean"
+          },
+          "clave": {
+            "title": "Clave",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clave",
+          "texto"
+        ],
+        "title": "AvisoAntesDeLanzar",
+        "type": "object"
+      },
       "AvisoEvolucionRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -1205,6 +1230,27 @@
           "visto"
         ],
         "title": "AvisoLibroRespuesta",
+        "type": "object"
+      },
+      "AvisosAntesDeLanzarRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "accion": {
+            "title": "Accion",
+            "type": "string"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoAntesDeLanzar"
+            },
+            "title": "Avisos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accion"
+        ],
+        "title": "AvisosAntesDeLanzarRespuesta",
         "type": "object"
       },
       "BarraPlanoRespuesta": {
@@ -1919,6 +1965,31 @@
         "title": "Body_vnr_lanzar_api_workspaces__wid__vnr_estudio_post",
         "type": "object"
       },
+      "BorrarCopiasIn": {
+        "additionalProperties": false,
+        "description": "086:RF-148: los nombres exactos vistos en la lista y la confirmación del operador.",
+        "properties": {
+          "confirmar": {
+            "title": "Confirmar",
+            "type": "boolean"
+          },
+          "nombres": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Nombres",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nombres",
+          "confirmar"
+        ],
+        "title": "BorrarCopiasIn",
+        "type": "object"
+      },
       "CabeceraMesRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -2077,6 +2148,63 @@
           "acto"
         ],
         "title": "CambioNorma",
+        "type": "object"
+      },
+      "CambiosOperadorRespuesta": {
+        "additionalProperties": false,
+        "description": "086:RF-144: lo que se trasladaría, del escaneo guardado del proyecto de origen.",
+        "properties": {
+          "bancos": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Bancos",
+            "type": "array"
+          },
+          "escaneado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escaneado"
+          },
+          "origen": {
+            "title": "Origen",
+            "type": "string"
+          },
+          "origenes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Origenes",
+            "type": "array"
+          },
+          "sin_trasladar": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Sin Trasladar",
+            "type": "array"
+          },
+          "tramos": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tramos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "origen"
+        ],
+        "title": "CambiosOperadorRespuesta",
         "type": "object"
       },
       "CancelacionAprendizajeRespuesta": {
@@ -3180,6 +3308,13 @@
           "motivo": {
             "title": "Motivo",
             "type": "string"
+          },
+          "variables": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/VariableResultadoRespuesta"
+            },
+            "title": "Variables",
+            "type": "object"
           }
         },
         "required": [
@@ -3188,7 +3323,8 @@
           "aviso_motores",
           "comparable",
           "motivo",
-          "elementos"
+          "elementos",
+          "variables"
         ],
         "title": "ComparacionPlanoRespuesta",
         "type": "object"
@@ -3637,6 +3773,44 @@
         "title": "CopiaDatosPreviaRespuesta",
         "type": "object"
       },
+      "CopiaDePrueba": {
+        "additionalProperties": false,
+        "description": "Un proyecto de DIgSILENT que se puede borrar: su ruta en la carpeta, la carpeta y cuándo se aceptó.",
+        "properties": {
+          "aceptado": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aceptado"
+          },
+          "alimentadores": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alimentadores",
+            "type": "array"
+          },
+          "carpeta": {
+            "title": "Carpeta",
+            "type": "string"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "carpeta"
+        ],
+        "title": "CopiaDePrueba",
+        "type": "object"
+      },
       "CopiaExistente": {
         "additionalProperties": false,
         "description": "086:RF-108: una copia que ya está en la carpeta destino, leída de su manifiesto sin tocarla.",
@@ -3731,6 +3905,46 @@
           "errores"
         ],
         "title": "CopiaExistente",
+        "type": "object"
+      },
+      "CopiasDePruebaRespuesta": {
+        "additionalProperties": false,
+        "description": "086:RF-147, RF-149: lo que se puede borrar, o por qué no se ofrece nada.",
+        "properties": {
+          "copias": {
+            "items": {
+              "$ref": "#/components/schemas/CopiaDePrueba"
+            },
+            "title": "Copias",
+            "type": "array"
+          },
+          "de_prueba": {
+            "title": "De Prueba",
+            "type": "boolean"
+          },
+          "excluidos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Excluidos",
+            "type": "array"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "required": [
+          "de_prueba"
+        ],
+        "title": "CopiasDePruebaRespuesta",
         "type": "object"
       },
       "CorreccionCabeceraIn": {
@@ -5709,6 +5923,11 @@
             "title": "Feeders",
             "type": "array"
           },
+          "operacion": {
+            "default": false,
+            "title": "Operacion",
+            "type": "boolean"
+          },
           "project": {
             "minLength": 1,
             "title": "Project",
@@ -6453,6 +6672,39 @@
           "estado"
         ],
         "title": "EvidenciaMatrizRespuesta",
+        "type": "object"
+      },
+      "EvidenciaSemaforoRespuesta": {
+        "additionalProperties": false,
+        "description": "100:RF-26, RF-30: el último informe de aceptación de la vertical: si pasó, cuándo, de qué versión y qué falló.",
+        "properties": {
+          "fallidos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fallidos",
+            "type": "array"
+          },
+          "fecha": {
+            "title": "Fecha",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "fecha",
+          "version",
+          "fallidos"
+        ],
+        "title": "EvidenciaSemaforoRespuesta",
         "type": "object"
       },
       "EvolucionFijasPeticion": {
@@ -8340,11 +8592,23 @@
           "unidad": {
             "title": "Unidad",
             "type": "string"
+          },
+          "variable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variable"
           }
         },
         "required": [
           "magnitud",
           "unidad",
+          "variable",
           "umbral",
           "caso",
           "revision",
@@ -12194,6 +12458,46 @@
             ],
             "title": "A Su Maxima"
           },
+          "capex": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capex"
+          },
+          "cargas_nuevas": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cargas Nuevas"
+          },
+          "con_proyecto": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "title": "Con Proyecto",
+            "type": "array"
+          },
+          "corregir_cabecera": {
+            "items": {
+              "$ref": "#/components/schemas/CorreccionCabeceraIn"
+            },
+            "maxItems": 200,
+            "title": "Corregir Cabecera",
+            "type": "array"
+          },
           "criterio_fijas": {
             "default": "coincidente",
             "enum": [
@@ -12214,12 +12518,45 @@
             ],
             "title": "Demanda Dir"
           },
+          "estudios": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Estudios",
+            "type": "array"
+          },
+          "informe": {
+            "default": false,
+            "title": "Informe",
+            "type": "boolean"
+          },
+          "maxima": {
+            "anyOf": [
+              {
+                "enum": [
+                  "propia",
+                  "comun"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxima"
+          },
           "maximo_mes": {
             "items": {
               "type": "string"
             },
             "title": "Maximo Mes",
             "type": "array"
+          },
+          "obra_integral": {
+            "default": false,
+            "title": "Obra Integral",
+            "type": "boolean"
           },
           "periodo": {
             "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$",
@@ -12231,6 +12568,16 @@
             "title": "Project",
             "type": "string"
           },
+          "recalibrar_todo": {
+            "default": false,
+            "title": "Recalibrar Todo",
+            "type": "boolean"
+          },
+          "rehacer_obras": {
+            "default": false,
+            "title": "Rehacer Obras",
+            "type": "boolean"
+          },
           "solo": {
             "items": {
               "type": "string"
@@ -12238,10 +12585,44 @@
             "title": "Solo",
             "type": "array"
           },
+          "solo_conjunto": {
+            "default": false,
+            "title": "Solo Conjunto",
+            "type": "boolean"
+          },
+          "tipo_cambio": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Cambio"
+          },
           "transformadores": {
             "default": false,
             "title": "Transformadores",
             "type": "boolean"
+          },
+          "transformadores_del_archivo": {
+            "default": false,
+            "title": "Transformadores Del Archivo",
+            "type": "boolean"
+          },
+          "trasladar_desde": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trasladar Desde"
           },
           "zonal": {
             "anyOf": [
@@ -12854,6 +13235,30 @@
         "title": "ResumenEvolucionRespuesta",
         "type": "object"
       },
+      "ResumenSemaforoRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "ambar": {
+            "title": "Ambar",
+            "type": "integer"
+          },
+          "rojo": {
+            "title": "Rojo",
+            "type": "integer"
+          },
+          "verde": {
+            "title": "Verde",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verde",
+          "ambar",
+          "rojo"
+        ],
+        "title": "ResumenSemaforoRespuesta",
+        "type": "object"
+      },
       "RetirarObrasIn": {
         "description": "042:RF-61: las variaciones de obra que el operador retira de «Con proyecto», por su nombre exacto.",
         "properties": {
@@ -13114,6 +13519,43 @@
           }
         },
         "title": "SelectionIn",
+        "type": "object"
+      },
+      "SemaforoVerticalesRespuesta": {
+        "additionalProperties": false,
+        "description": "100:RF-25 a RF-31: el semáforo por vertical que sirve ``GET /api/estudios/semaforo``.",
+        "properties": {
+          "resumen": {
+            "$ref": "#/components/schemas/ResumenSemaforoRespuesta"
+          },
+          "ultima_aceptacion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UltimaAceptacionSemaforoRespuesta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version_en_uso": {
+            "title": "Version En Uso",
+            "type": "string"
+          },
+          "verticales": {
+            "items": {
+              "$ref": "#/components/schemas/VerticalSemaforoRespuesta"
+            },
+            "title": "Verticales",
+            "type": "array"
+          }
+        },
+        "required": [
+          "version_en_uso",
+          "verticales",
+          "resumen"
+        ],
+        "title": "SemaforoVerticalesRespuesta",
         "type": "object"
       },
       "ServerPathIn": {
@@ -13457,6 +13899,60 @@
           }
         },
         "title": "SourceScopeIn",
+        "type": "object"
+      },
+      "SpecSemaforoRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "abiertas": {
+            "items": {
+              "$ref": "#/components/schemas/TareaAbiertaSemaforoRespuesta"
+            },
+            "title": "Abiertas",
+            "type": "array"
+          },
+          "estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado"
+          },
+          "spec": {
+            "title": "Spec",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spec",
+          "estado",
+          "abiertas"
+        ],
+        "title": "SpecSemaforoRespuesta",
+        "type": "object"
+      },
+      "TareaAbiertaSemaforoRespuesta": {
+        "additionalProperties": false,
+        "description": "100:RF-29: una tarea abierta de una spec y si es de DIgSILENT.",
+        "properties": {
+          "digsilent": {
+            "title": "DIgSILENT",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "digsilent"
+        ],
+        "title": "TareaAbiertaSemaforoRespuesta",
         "type": "object"
       },
       "TasaAlimentadorRespuesta": {
@@ -14208,6 +14704,30 @@
         "title": "TurnoVariacionPeticion",
         "type": "object"
       },
+      "UltimaAceptacionSemaforoRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "de_la_version_en_uso": {
+            "title": "De La Version En Uso",
+            "type": "boolean"
+          },
+          "fecha": {
+            "title": "Fecha",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "fecha",
+          "de_la_version_en_uso"
+        ],
+        "title": "UltimaAceptacionSemaforoRespuesta",
+        "type": "object"
+      },
       "UnifilarPlanoRespuesta": {
         "additionalProperties": false,
         "description": "111:RF-23: el unifilar del alimentador desde su cabecera; las barras con su nivel y su orden, por su código.",
@@ -14305,6 +14825,31 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VariableResultadoRespuesta": {
+        "additionalProperties": false,
+        "description": "115:RF-8: un resultado del flujo con su nombre, su variable de DIgSILENT y su unidad, del catálogo.",
+        "properties": {
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "unidad": {
+            "title": "Unidad",
+            "type": "string"
+          },
+          "variable": {
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "variable",
+          "unidad"
+        ],
+        "title": "VariableResultadoRespuesta",
         "type": "object"
       },
       "VariacionMesRespuesta": {
@@ -14512,6 +15057,61 @@
           "notas"
         ],
         "title": "VersionRespuesta",
+        "type": "object"
+      },
+      "VerticalSemaforoRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "clave": {
+            "title": "Clave",
+            "type": "string"
+          },
+          "color": {
+            "enum": [
+              "verde",
+              "ambar",
+              "rojo"
+            ],
+            "title": "Color",
+            "type": "string"
+          },
+          "evidencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenciaSemaforoRespuesta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motivos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Motivos",
+            "type": "array"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "specs": {
+            "items": {
+              "$ref": "#/components/schemas/SpecSemaforoRespuesta"
+            },
+            "title": "Specs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "clave",
+          "nombre",
+          "color",
+          "motivos",
+          "specs"
+        ],
+        "title": "VerticalSemaforoRespuesta",
         "type": "object"
       },
       "VinculoProyectoRespuesta": {
@@ -15677,6 +16277,25 @@
           }
         },
         "summary": "Matriz Estudios"
+      }
+    },
+    "/api/estudios/semaforo": {
+      "get": {
+        "description": "100:RF-25 a RF-31: cada vertical en verde, ámbar o rojo, con sus motivos, del recurso del estado de las specs\ny de los sellos de la aceptación, releídos en cada petición.",
+        "operationId": "semaforo_verticales_api_estudios_semaforo_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemaforoVerticalesRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Semaforo Verticales"
       }
     },
     "/api/health": {
@@ -17654,6 +18273,85 @@
           }
         },
         "summary": "Agente Sombra Decidir"
+      }
+    },
+    "/api/workspaces/{wid}/antes-de-lanzar": {
+      "get": {
+        "description": "086:RF-153: solo lee el espacio, la cola y el turno; no abre DIgSILENT ni cambia nada.",
+        "operationId": "antes_de_lanzar_api_workspaces__wid__antes_de_lanzar_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "accion",
+            "required": true,
+            "schema": {
+              "enum": [
+                "calibrar",
+                "recalibrar",
+                "cargas",
+                "con_proyecto"
+              ],
+              "title": "Accion",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "feeders",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Feeders",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvisosAntesDeLanzarRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Antes De Lanzar"
       }
     },
     "/api/workspaces/{wid}/asistente/entrenar": {
@@ -26902,6 +27600,68 @@
         "summary": "Pf Adoptar Fuente"
       }
     },
+    "/api/workspaces/{wid}/powerfactory/cambios-operador": {
+      "get": {
+        "description": "086:RF-144: sin origen, solo los proyectos con escaneo; con él, lo que se trasladaría.",
+        "operationId": "cambios_operador_api_workspaces__wid__powerfactory_cambios_operador_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origen",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Origen",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destino",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Destino",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CambiosOperadorRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cambios Operador"
+      }
+    },
     "/api/workspaces/{wid}/powerfactory/caso-base": {
       "post": {
         "operationId": "pf_verificar_base_api_workspaces__wid__powerfactory_caso_base_post",
@@ -27264,6 +28024,96 @@
           }
         },
         "summary": "Pf Verificar"
+      }
+    },
+    "/api/workspaces/{wid}/pruebas/copias-pf": {
+      "get": {
+        "description": "086:RF-147: solo lee lo guardado en el espacio y el registro; no abre DIgSILENT.",
+        "operationId": "copias_pf_api_workspaces__wid__pruebas_copias_pf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopiasDePruebaRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Copias Pf"
+      }
+    },
+    "/api/workspaces/{wid}/pruebas/copias-pf/borrar": {
+      "post": {
+        "description": "086:RF-148, RF-150: comprueba la lista antes de encolar; el trabajo toma DIgSILENT por su turno.",
+        "operationId": "borrar_copias_pf_api_workspaces__wid__pruebas_copias_pf_borrar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BorrarCopiasIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Borrar Copias Pf"
       }
     },
     "/api/workspaces/{wid}/reconstruct": {

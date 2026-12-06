@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from ...dominio.util import cuenta
+from ...dominio.util import cuenta, publicar_duradero
 from .requisitos import UserError
 
 #: Las filas del panel, en el orden en que el operador las lee, con su nombre para la web.
@@ -290,21 +290,24 @@ def dataset_para_colab(fuentes: Any, armado: Path, datos: Path, sal: bytes, anua
     import hmac
 
     from ...adaptadores.proyeccion_anual import leer_exogenas_anuales
-    from ...adaptadores.pronostico_demanda import leer_exogenas, regenerar_dataset, renombrar_objetivos
+    from ...adaptadores.pronostico_demanda import leer_exogenas, regenerar_dataset, seudonimos_para_colab
     if log:
         log('Colab: leyendo la medición de cabecera y los clientes del espacio…')
     registro = leer_exogenas_anuales(anual) if anual else None
     resumen = regenerar_dataset(fuentes, armado, anuales=registro)
     exogenas = leer_exogenas(fuentes.exogenas) if fuentes.exogenas else None
-    hecho = renombrar_objetivos(armado, datos, 'cliente',
-                                lambda c: 'C' + hmac.new(sal, str(c).encode('utf-8'), 'sha256').hexdigest()[:12],
-                                exogenas=exogenas, anuales=registro)
+    # 089:RF-133: también cada alimentador, con la misma sal; antes su código salía tal cual en el paquete.
+    hecho = seudonimos_para_colab(
+        armado, datos, cliente=lambda c: 'C' + hmac.new(sal, str(c).encode('utf-8'), 'sha256').hexdigest()[:12],
+        alimentador=lambda a: 'A' + hmac.new(sal, str(a).encode('utf-8'), 'sha256').hexdigest()[:12],
+        exogenas=exogenas, anuales=registro)
     shutil.rmtree(armado, ignore_errors=True)
-    return {**resumen, 'renombrados': hecho['renombrados'], 'huella': hecho['huella']}
+    return {**resumen, 'renombrados': hecho['renombrados'], 'alimentadores_con_seudonimo': hecho['alimentadores'],
+            'huella': hecho['huella']}
 
 
-def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False, ws: Any = None
-                   ) -> tuple[Path, dict[str, Any]]:
+def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False, ws: Any = None,
+                   con_episodios: bool = False) -> tuple[Path, dict[str, Any]]:
     """113:RF-26: la red que el gemelo capturó del proyecto; el paquete la saca con seudónimos (113:RF-23).
 
     Para MASAC (``con_parametros``, RF-63) van además los límites y costos de su modo sombra en la web, los mismos que
@@ -327,7 +330,34 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
                           asdict(parametros_de_red(grafo, None, ws=ws, feeders=feeders, log=ctx.log)))
     write_json_atomic(datos / 'grafo.json', grafo)
     ctx.log(f"Colab: red de {proyecto} con {len(grafo.get('nodos') or {})} barras.")
-    return datos, {'barras': len(grafo.get('nodos') or {})}
+    detalle: dict[str, Any] = {'barras': len(grafo.get('nodos') or {})}
+    if con_episodios:
+        detalle['episodios'] = _episodios_de_la_escalera(ctx, datos, proyecto, grafo)
+    return datos, detalle
+
+
+def _episodios_de_la_escalera(ctx: Any, datos: Path, proyecto: str, grafo: dict[str, Any]) -> dict[str, int]:
+    """113:RF-89, 114:RF-56: los episodios de la escalera del proyecto, para que MAPPO-GAT los imite en Colab.
+
+    Van en ``episodios/colab/obras.jsonl`` (la forma que lee ``AlmacenEpisodios``, sin el nombre de la distribuidora
+    en la carpeta) y el paquete les pone los mismos seudónimos que a la red. Sin episodios, el paquete sale igual y la
+    política aprende solo con PPO, y se dice.
+    """
+    from ...adaptadores.coordinacion_agentes import AlmacenEpisodios, episodios_obras_para_colab
+    from .agente_sombra import raiz_agente
+    episodios, cuenta = episodios_obras_para_colab(
+        AlmacenEpisodios(raiz_agente() / 'episodios').episodios(tipo='obras'), grafo, proyecto=proyecto)
+    if episodios:
+        ruta = datos / 'episodios' / 'colab' / 'obras.jsonl'
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        publicar_duradero(ruta, ''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in episodios))
+        ctx.log(f"Colab: {cuenta['episodios']} episodios de la escalera con {cuenta['obras']} obras para imitar"
+                + (f"; {cuenta['obras_fuera']} obras sin su elemento en la red no salen." if cuenta['obras_fuera']
+                   else '.'))
+    else:
+        ctx.log(f'Colab: {proyecto} no tiene episodios de la escalera con obra medida en DIgSILENT; la política '
+                'aprenderá solo con PPO.')
+    return cuenta
 
 
 def _dataset_pinn(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
@@ -406,7 +436,8 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
             datos, detalle = _dataset_pinn(ctx, carpeta)
         elif familia in RED_DEL_GEMELO:
             datos, detalle = _dataset_madrl(ctx, carpeta, proyecto or '',
-                                            con_parametros=True, ws=ws)     # 074:RF-15: también MADRL
+                                            con_parametros=True, ws=ws,     # 074:RF-15: también MADRL
+                                            con_episodios=familia == 'madrl_obras')        # 113:RF-89
         else:
             raise UserError(f'Esta familia aún no se prepara desde la web: {familia}.')
     except BaseException:

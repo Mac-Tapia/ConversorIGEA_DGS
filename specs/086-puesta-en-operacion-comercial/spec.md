@@ -630,6 +630,157 @@ mientras los demás casos pasaban a 1,0278.
   cuántos son y la máxima que daban, que queda solo como referencia. Pisco, 2026-12-04: con la máxima de todo 2026,
   PA110 (mediana 59 kW) daba 3 731 kW a las 04:15, PI116 5 034 kW (p95 808) y AL104 4 714 kW (p99 1 907), llevando la
   carga de otros alimentadores; esa carga quedaba dos veces en la red y el flujo no convergía desde su segunda iteración.
+
+### Lo que el operador hacía por consola, con su botón en la web (informe del 2026-12-05, lotes W2, W5, W6 y D5)
+
+El usuario: «deben estar todos los botones y campos necesarios en la web y el frontend». El traslado de los cambios del
+operador (028:RF-49) tenía ruta y ningún botón (hallazgo D6); las copias de prueba de DIgSILENT se borraban con guiones;
+los avisos antes de lanzar solo salían en el Registro; y ocho opciones de `tools/sistema_web.py` no tenían campo (D5).
+
+- RF-144: CUANDO el operador elija en «2.2» un proyecto de origen con escaneo guardado, EL SISTEMA enseñará, sin abrir
+  DIgSILENT, los bancos y tramos que se trasladarían a «Sin proyecto» del proyecto elegido y lo que va a mano aparte
+  (`GET …/powerfactory/cambios-operador`); sin origen, la lista de proyectos con escaneo.
+- RF-145: EL SISTEMA tendrá el botón «Trasladar», que pide confirmación con la lista de lo que se traslada, encola el
+  trabajo `pf_traslado_operador`, dice «Trasladando…» mientras corre y, al terminar, cuántos cambios aplicó, cuántos ya
+  estaban y cuántos no están en el proyecto.
+- RF-146: SI el origen es el mismo proyecto o no tiene escaneo guardado, ENTONCES EL SISTEMA lo dirá con su motivo y no
+  ofrecerá nada que trasladar.
+- RF-147: EL SISTEMA listará como copias de prueba de DIgSILENT solo las importaciones del conversor (nombre con su sello
+  de fecha) vinculadas a un espacio de aceptación, con el mismo vínculo en el registro compartido (spec 018); las que
+  otro espacio usa o que no importó el conversor quedan aparte, con su motivo.
+- RF-148: CUANDO se pida borrar copias, EL SISTEMA exigirá la confirmación y nombres exactos de esa lista; un nombre que
+  no esté en ella se rechaza entero, sin borrar nada.
+- RF-149: SI el espacio no es de aceptación, ENTONCES EL SISTEMA responderá 403 y no encolará nada: los proyectos del
+  operador nunca se borran desde aquí (005:RF-22).
+- RF-150: EL SISTEMA borrará en DIgSILENT solo las rutas exactas pedidas dentro de la carpeta del vínculo, desactivando
+  antes la que esté activa, y releerá la carpeta: lo que sigue o falló deja el trabajo en `parcial` con sus pendientes.
+- RF-151: CUANDO una copia se borre, EL SISTEMA quitará su vínculo de la copia del espacio y del registro compartido,
+  este último solo si su huella es la misma.
+- RF-152: EL SISTEMA mostrará las copias de prueba en la pestaña del sistema, con casillas y el botón «Borrar marcadas»,
+  que confirma (como acción peligrosa) con la lista de nombres; en un espacio del operador la sección no aparece.
+- RF-153: EL SISTEMA dirá antes de calibrar, recalibrar, aplicar cargas o lanzar «Con proyecto» los avisos que hoy solo
+  salían en el Registro: DIgSILENT ocupado por otro trabajo o sesión, el proyecto en la carpeta de otra empresa, la
+  empresa supuesta, alimentadores sin calibración (cargas y obras) y la falta de proyección aceptada (obras)
+  (`GET …/antes-de-lanzar`).
+- RF-154: Los avisos de RF-153 informarán y no bloquearán: ningún botón se desactiva por ellos; se ven junto al botón de
+  calibrar o recalibrar (2.4 y 2.5), al aplicar cargas y en «Con proyecto».
+- RF-155: CUANDO una calibración termine, EL SISTEMA mostrará el veredicto del oráculo del sistema (083:RF-38) una vez:
+  modelo, si cuadra, alimentadores en sus zonas, lo apartado y lo que no puede cuadrar; un informe anterior sin
+  veredicto no avisa.
+- RF-156: (D5) CUANDO el operador marque opciones de la consola en la recalibración, EL SISTEMA las enviará con los
+  nombres de `RecalibrarIn` que la cadena de `feat/l6-cadena-sistema-web` traduce a `tools/sistema_web.py` (recalibrar todo, máxima común,
+  transformadores del archivo, traslado previo, «Con proyecto» con su libro de cargas, CAPEX, tipo de cambio, rehacer
+  obras, obra integral y solo la confirmación conjunta); sin tocar nada, la petición de siempre. La corrección de un
+  medidor de cabecera ya tiene su formulario (039:RF-26) y no se duplica.
+- RF-157: Las opciones de las obras solo se enviarán con alimentadores de «Con proyecto», y un tipo de cambio que no sea
+  un número mayor que 0 dejará el botón inactivo con su motivo.
+- RF-158: Las opciones de RF-156 estarán plegadas en «Más opciones», que dice cuántas hay marcadas.
+
+### Recalibrar por año desde la web (usuario, 2026-12-05)
+
+«La nueva recalibración se debe hacer desde la web, con los nuevos pronósticos máximos en cada año y con sus pronósticos
+de clientes fijos». El backend es de la 030: `GET /api/demanda/proyeccion` (`ProyeccionPorAnioRespuesta`, con
+`estudio` corto plazo o PIDE y su `norma`; sin datos, 200 con `alimentadores: {}` y un `aviso`) y
+`POST /api/demanda/recalibrar-anios` (`RecalibrarAniosPeticion`, trabajo `recalibrar_anios` del carril de la
+recalibración, con `informes` por año y caso en su resultado). Las rutas están en un solo sitio del frontend
+(`RUTAS_POR_ANIO`).
+
+- RF-159: EL SISTEMA mostrará en la calibración, por alimentador, la máxima medida del año base y la pronosticada de cada
+  año, con su origen (aceptada, validada en el corto plazo, tasa del alimentador o del perfil) y su aviso; con un
+  selector del estudio («Corto plazo» o «PIDE»), su norma y el aviso del servidor cuando no hay datos.
+- RF-160: CUANDO se despliegue un alimentador, EL SISTEMA mostrará sus fijas y sus SED actualizadas por año; SI no hay
+  proyección, ENTONCES lo dirá y ofrecerá el botón para generarla.
+- RF-161: EL SISTEMA dejará elegir años, casos («Sin proyecto», «Cargas nuevas», «Con proyecto») y alimentadores, todos
+  o algunos, y enviará `{space, project, estudio, anios, casos, alimentadores}` con `"todos"` cuando no se quite
+  ninguno; con una lista vacía no se lanza.
+- RF-162: «Recalibrar» encolará el trabajo, dirá «Recalibrando…» mientras corre y ofrecerá cancelarlo.
+- RF-163: Al terminar, EL SISTEMA mostrará en una tabla compacta, por año y caso, la máxima objetivo, la lograda, las
+  pérdidas, si converge y cuántos problemas hay, o por qué se saltó; cada fila se despliega con sus alimentadores
+  (objetivo, lograda, fijas, escaladas, factor y bloque), y los problemas y la contingencia se ven resaltados.
+
+El usuario precisa (05-12): «si las proyecciones no tienen todavía histórico sólido, debe haber la opción de ingresar en
+un campo de la web la tasa de crecimiento a mano […] y lo mismo en la tabla cruzada […]; todo esto antes de recalibrar»,
+y «es una opción de manual, pero su flujo es usar los pronósticos que hizo el modelo elegido». Las tasas las guarda la
+031 (`GET` y `PUT /api/demanda/tasas`, en fracción; `null` borra; fuera de -20 % a +50 %, 422 con su motivo).
+
+- RF-164: EL SISTEMA tendrá, por alimentador, el campo opcional «Tasa manual (%)», vacío por defecto: vacío va el
+  pronóstico del modelo y nada se rellena solo; SI el alimentador no tiene histórico sólido, ENTONCES el campo se
+  resalta como sugerencia con su motivo en corto. Al guardar una tasa (en %, que se envía en fracción), la tabla se
+  relee con su origen «manual», la fila dice «manual» y un botón «Modelo» la borra; un rechazo del servidor se dice
+  junto al campo.
+- RF-165: La tabla cruzada de los clientes fijos tendrá la misma columna «Tasa (%)» por cliente, con el mismo
+  comportamiento.
+- RF-166: EL SISTEMA dirá el modelo elegido y su estado (aceptada, validada en N de M o sin validar) y, antes de
+  «Recalibrar», cuántos alimentadores y clientes fijos van con el modelo y cuántos con tasa manual; cambiar una tasa no
+  recalibra.
+### Recorrido B: reproducir un informe emitido (Plan Maestro §12.1, lote L8 del 2026-12-05)
+
+Revisión técnica de un informe ya entregado. Los informes salen de lo que guardó la ejecución de los casos, nunca de
+una ejecución nueva, y hasta ahora nada permitía comprobarlo después. RF-127 deja la referencia de soporte en el JSON
+par; estos requisitos dejan además lo necesario para rehacer el informe y compararlo.
+
+- RF-167: CUANDO el generador del informe de estudio (también el de «Con proyecto», que es el mismo con sus etapas
+  de obras), el de factibilidad, el resumen ejecutivo de estudios o el resumen de un caso emita un informe, EL SISTEMA
+  guardará en su JSON par un sobre de reproducción con las entradas exactas que recibió el generador (configuración
+  del perfil y datos de los casos), la huella SHA-256 de esas entradas, la de cada fichero que leyó (modelo de la
+  empresa e imágenes), la del contenido del Word emitido, la de los valores de su libro si lo escribe él, y la versión
+  del programa.
+- RF-168: SI las entradas de un generador no se pueden guardar en el sobre, ENTONCES EL SISTEMA emitirá el informe
+  igual y dejará en el sobre el motivo, en vez de no emitirlo.
+- RF-169: CUANDO se genere el libro Excel de la empresa de un informe (066:RF-1) junto a su JSON par, EL SISTEMA
+  guardará en ese JSON el plano del libro, sus imágenes, el plan de celdas aplicado y la huella de los valores del
+  libro generado.
+- RF-170: CUANDO se pida reproducir un informe emitido (`tools/reproducir_informe.py`), EL SISTEMA reconstruirá desde
+  su JSON par las entradas, las huellas, los casos y los resultados, y regenerará el Word y su libro con los mismos
+  generadores en una carpeta aparte, sin abrir DIgSILENT, sin cambiar los ficheros emitidos y reconstruyendo solo
+  clases del propio programa.
+- RF-171: EL SISTEMA dirá que el informe reproducido «coincide» solo si coinciden las huellas de las entradas y de los
+  ficheros leídos, el contenido del Word regenerado con el de la emisión y con el emitido, el JSON par regenerado con
+  el emitido y, si hay libro, cada valor del libro.
+- RF-172: SI algo difiere, ENTONCES EL SISTEMA dirá qué difiere (el Word con sus párrafos, las claves del JSON par o
+  las celdas del libro con su hoja) y por qué: entradas guardadas que cambiaron después de la emisión, un fichero de
+  entrada que cambió, un Word o un libro editados después de emitirse, o un generador que hoy escribe otra cosa, con la
+  versión del programa de la emisión y la de hoy.
+- RF-173: SI el informe no trae lo necesario para reproducirse (sin JSON par, sin el Word emitido, sin sobre de
+  reproducción, como los informes anteriores a RF-167 o los de un generador que no lo guarda, con el motivo de RF-168,
+  sin el sobre de su libro, o sin un fichero que el generador leyó), ENTONCES EL SISTEMA dirá qué falta y no regenerará
+  nada.
+
+### Los valores fijos pasan al perfil de referencia (W7 del plan a producción, 2026-12-05)
+
+Hasta el 2026-12-05 el código traía como valores por defecto los bancos de 300 kvar en 10 kV y 450 kvar en 22,9 kV (con
+ellos completaba un banco de la fuente sin capacidad, para toda empresa), tres secciones AAAC de refuerzo, un 3 % de
+crecimiento anual y el horizonte, los márgenes, el umbral y el radio de la SET nueva: convenciones de la empresa de prueba
+que otra distribuidora recibía sin saberlo (P13).
+
+- RF-174: EL SISTEMA tendrá un perfil de referencia, `config/perfiles/referencia.json`, genérico, con cada criterio que el
+  código traía fijo y su origen anotado (empresa o norma, y por qué tiene ese valor), sin que el código conserve esos valores.
+- RF-175: EL SISTEMA validará el perfil de referencia con el esquema `perfil_empresa_v1` sin errores ni claves desconocidas, y
+  el esquema marcará cada criterio como normativo, con su valor y su norma citada, o como propio de la empresa.
+- RF-176: DONDE el perfil no dé un criterio normativo (banda de tensión, cargabilidad, tasa regulada o vida útil), EL SISTEMA
+  usará el valor de la norma que cita el esquema y lo dirá en sus avisos con la norma.
+- RF-177: SI el perfil no da un criterio de empresa que el flujo necesita, ENTONCES EL SISTEMA detendrá ese flujo con un
+  error que nombre la clave y dónde ponerla (la web, `config/perfil_empresa.json` o la herencia del perfil de referencia), sin
+  suponer ningún valor.
+- RF-178: CUANDO el perfil activo herede el de referencia, EL SISTEMA dará los mismos resultados que con los valores fijos
+  anteriores: planeamiento, escalera, SET nueva y bancos completados en el DGS.
+- RF-179: SI un banco de condensadores de la fuente llega sin capacidad y el perfil no da el tamaño de banco de su tensión,
+  ENTONCES EL SISTEMA no lo completará y su aviso nombrará la clave `calibracion.bancos_kvar_por_tension`.
+- RF-180: EL SISTEMA mostrará en la pantalla «Perfil de la empresa» de la web cada criterio con su valor, su origen (perfil,
+  norma o falta), la norma citada y el valor que propone el perfil de referencia.
+- RF-181: EL SISTEMA dejará editar esos criterios en la misma pantalla y los guardará con la validación de RF-56; la sección
+  de criterios del perfil activo completará la heredada clave a clave (amplía 063:RF-41).
+- RF-182: EL SISTEMA entregará el perfil de referencia en el paquete, junto a la plantilla y el ficticio (amplía RF-32).
+
+### Huecos de los recorridos de punta a punta por módulo (L7, 2026-12-05)
+
+- RF-183: (L7, 2026-12-05, recorrido e2e f15) CUANDO se estudie sin calibración «Sin proyecto» o «Con proyecto» por su
+  nombre (011:RF-131), EL SISTEMA guardará el estudio con el rol de ese caso, para que el informe de 4.4 lo encuentre; y
+  el operador podrá cancelar un estudio a mitad por el fichero de cancelación del guion, conservando los terminados.
+- RF-184: (L7, 2026-12-05, recorridos e2e f13, f14 y f16) Todo trabajo de DIgSILENT que el operador pueda cancelar se
+  detendrá por el fichero de cancelación de su guion (el «Caso base», deshacer un lote de cargas, la sustitución de
+  obras), y el agente en sombra comprobará la cancelación entre propuestas; la pestaña «Estudio PIT» enseñará el
+  diagnóstico o el expediente fallido con su motivo.
 ## Fuera de alcance
 
 Multiusuario en servidor, instalación por equipo (U7, después de la 1.0), otros países, cortocircuito y protecciones (049, que no existen y hay que

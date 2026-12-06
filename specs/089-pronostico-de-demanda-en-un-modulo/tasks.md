@@ -30,8 +30,18 @@
       en el mes se dicen una vez por libro (RF-109). 27 libros; 1002 objetivos (cabecera 89 kW / 87 kVAR, clientes 325 / 325,
       escaladas 89 / 87). WAPE de prueba del perfil elegido: cabecera kW 0,108, kVAR 0,234; clientes kW 0,270, kVAR 0,316;
       escaladas kW 0,118, kVAR 0,299. Evidencia fuera de git: `D:/csg/PM_IMPL/TURNOS_GPU/089_T12/`.
-- [ ] T7. Corrida larga real de todos los modelos.
+- [x] T7. Corrida larga real de todos los modelos.
       Hecho cuando: cada clase, magnitud y horizonte tiene su informe fuera de git, con la decisión y sus cifras anotadas aquí.
+      Cerrada el 2026-12-05 con la corrida de Colab del 29-11 (A100, revisión 76c93c2a): 18 competiciones, tres semillas
+      (11, 12, 13) por clase y magnitud, seis modelos (conjunto, GRU, LightGBM, N-HiTS, PatchTST, TFT) y el perfil
+      semanal, en `output/web/_asistente/colab/traidos/pronostico_demanda/*_e3_s*/competicion.json` (fuera de git).
+      WAPE a 1, 7 y 28 días, media de las semillas (perfil semanal | mejor modelo):
+      cabecera kW: PatchTST gana en s12 y s13; perfil 0,094 / 0,095 / 0,111 | conjunto 0,068 / 0,090 / 0,103.
+      cabecera kVAR: se queda el perfil; 0,213 / 0,219 / 0,241 | conjunto 0,145 / 0,228 / 0,258.
+      cliente kW: perfil; 0,316 / 0,276 / 0,282 | GRU 0,310 / 0,276 / 0,284.
+      cliente kVAR: perfil; 0,343 / 0,309 / 0,334 | GRU 0,335 / 0,309 / 0,332.
+      escaladas kW: perfil; 0,094 / 0,093 / 0,104 | LightGBM 0,059 / 0,078 / 0,092.
+      escaladas kVAR: perfil; 0,229 / 0,232 / 0,254 | conjunto 0,172 / 0,240 / 0,267.
 - [x] T13. La lectura de cabecera del pronóstico libro a libro: un libro abierto a la vez, para todos los
       alimentadores y sus centrales, con el mismo resultado. (RF-114)
       Hecho cuando: `pytest -q tests/test_pronostico_demanda.py -k "memoria_de_la_cabecera or no_deja_abiertos or libro_a_libro"` (089:RF-114) en verde.
@@ -55,12 +65,18 @@
       Hecho el 2026-11-19 (d8, fila MEJ1): rojo por aserción sobre 908f0fa9 (las 14 pruebas nuevas, 14 F por
       AssertionError, D:/csg/PM_IMPL/MEJ1/rojo.log) y verde en el hueco de MEJ1 (D:/csg/PM_IMPL/MEJ1/estado.txt:
       fase 1, verde_nuevas y seleccion_gpu).
-- [ ] T18. Un multivariante que no cabe en la GPU espacia sus ventanas antes de quedarse sin medir. (RF-119)
-      Hecho cuando: `pytest -q tests/test_pronostico_paso_multivariante.py` en verde con su rojo por aserción en la base, y
-      la T7 mide iTransformer en la cabecera con el paso anotado en su informe.
-- [ ] T19. Todas las medidas de precisión y los tiempos de aprender y de pronosticar en la evaluación. (RF-120, RF-121)
+- [ ] T18. Un multivariante que no cabe en la GPU espacia sus ventanas antes de quedarse sin medir; iTransformer compite
+      en la cabecera por Colab con el paso en su informe. (RF-119, RF-131, RF-132, RF-133, RF-134)
+      Hecho cuando: `pytest -q tests/test_pronostico_paso_multivariante.py tests/test_pronostico_itransformer_colab.py`
+      en verde con su rojo por aserción en la base, y la corrida de Colab de las variantes `cabecera_kW` y
+      `cabecera_kVAR` mide iTransformer con el paso anotado en su informe y pasa por la puerta local.
+      2026-12-05: código y prueba de la tubería en CPU (adaptador, backtest, paquete con seudónimos y traída simulada);
+      falta la corrida en Colab.
+- [x] T19. Todas las medidas de precisión y los tiempos de aprender y de pronosticar en la evaluación. (RF-120, RF-121)
       Hecho cuando: `pytest -q tests/test_pronostico_metricas_tiempos.py` en verde con su rojo por aserción en la base, y
       el informe de la T7 trae `metricas` y `tiempos` de cada red y de cada perfil.
+      Cerrada el 2026-12-05: la prueba en verde (con la de T18, 6 pasan) y las 18 competiciones de la T7 traen
+      `metricas` y `tiempos` en cada uno de los seis modelos y `metricas` en cada perfil.
 - [x] T20. Los pares de prueba de cada método y el ingenuo estacional como referencia informada. (RF-122, RF-123)
       Hecho cuando: `pytest -q tests/test_informe_colab.py -k 089` en verde con su rojo por aserción en la base, en CPU.
       Hecho el 2026-11-28 (evidencia en `D:/csg/PM_IMPL/informe_colab/`).

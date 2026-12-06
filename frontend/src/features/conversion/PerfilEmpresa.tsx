@@ -1,7 +1,48 @@
 import { useEffect, useState } from 'react';
 import { cuenta, plural } from '../../shared/formato';
-import { api, type PerfilEstado } from '../../api/client';
+import { api, type CriterioPerfil, type PerfilEstado } from '../../api/client';
 import { useApp } from '../../shared/context';
+
+/** Lo escrito en la casilla: un número con coma o punto, una lista u objeto JSON, o el texto tal cual. */
+function leerValor(texto: string): unknown {
+  const t = texto.trim();
+  const numero = t.replace(/^(-?\d+),(\d+)$/, '$1.$2');
+  try {
+    return JSON.parse(numero);
+  } catch {
+    return t;
+  }
+}
+
+export function textoDeValor(valor: unknown): string {
+  if (valor === null || valor === undefined) return '';
+  return typeof valor === 'string' ? valor : JSON.stringify(valor);
+}
+
+/**
+ * 086:RF-181: el perfil propio con los criterios editados. Solo cambia la clave tocada: el resto de su sección se sigue
+ * heredando (el servidor completa la sección clave a clave). Una casilla vacía quita la clave del perfil propio.
+ */
+export function perfilConCriterios(
+  propio: Record<string, unknown>, cambios: Record<string, string>,
+): Record<string, unknown> {
+  const salida: Record<string, unknown> = JSON.parse(JSON.stringify(propio ?? {}));
+  for (const [clave, texto] of Object.entries(cambios)) {
+    const [seccion, nombre] = clave.split('.');
+    const previa = salida[seccion];
+    const nueva: Record<string, unknown> = previa && typeof previa === 'object' && !Array.isArray(previa)
+      ? { ...(previa as Record<string, unknown>) } : {};
+    if (texto.trim() === '') delete nueva[nombre];
+    else nueva[nombre] = leerValor(texto);
+    if (Object.keys(nueva).length) salida[seccion] = nueva;
+    else delete salida[seccion];
+  }
+  return salida;
+}
+
+const ORIGEN: Record<CriterioPerfil['origen'], string> = {
+  perfil: 'del perfil', norma: 'de la norma', falta: 'falta',
+};
 
 /**
  * 086:RF-59: un perfil guardado vuelve a leer el estado del servidor, que es de donde el resto de la página lee el
@@ -26,6 +67,7 @@ export function PerfilEmpresa() {
   const [perfil, setPerfil] = useState<File | null>(null);
   const [estructura, setEstructura] = useState<File | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [cambios, setCambios] = useState<Record<string, string>>({});
 
   useEffect(() => {
     void run(() => api.perfilEstado()).then((r) => r && setEstado(r));
@@ -40,6 +82,20 @@ export function PerfilEmpresa() {
       setEstado(r);
       setPerfil(null);
       setEstructura(null);
+    }
+  };
+
+  // 086:RF-181: los criterios editados se suben como un perfil más, con la misma validación que «Cargar perfil».
+  const guardarCriterios = async () => {
+    if (!estado || !Object.keys(cambios).length) return;
+    const datos = perfilConCriterios(estado.propio ?? {}, cambios);
+    const fichero = new File([JSON.stringify(datos, null, 2)], 'perfil_empresa.json', { type: 'application/json' });
+    setOcupado(true);
+    const r = await guardarPerfil(() => run(() => api.perfilGuardar(fichero, null)), refreshHealth);
+    setOcupado(false);
+    if (r) {
+      setEstado(r);
+      setCambios({});
     }
   };
 
@@ -74,6 +130,35 @@ export function PerfilEmpresa() {
       <button className="btn" disabled={!perfil || ocupado} onClick={() => void guardar()}>
         {ocupado ? 'Comprobando…' : 'Cargar perfil'}
       </button>
+      {estado?.criterios && estado.criterios.length > 0 && (
+        <details>
+          <summary>Criterios de planeamiento</summary>
+          <p className="muted">
+            Lo de la norma se usa si el perfil no lo da; lo que falta detiene el estudio que lo necesita.
+          </p>
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Clave</th><th>Valor</th><th>Origen</th><th>Referencia</th></tr></thead>
+            <tbody>
+              {estado.criterios.map((c) => (
+                <tr key={c.clave}>
+                  <td><code>{c.clave}</code><br /><small>{c.funcion}</small></td>
+                  <td>
+                    <input aria-label={c.clave} disabled={ocupado}
+                      value={cambios[c.clave] ?? (c.origen === 'perfil' ? textoDeValor(c.valor) : '')}
+                      placeholder={c.origen === 'norma' ? textoDeValor(c.valor) : ''}
+                      onChange={(e) => setCambios({ ...cambios, [c.clave]: e.target.value })} />
+                  </td>
+                  <td>{ORIGEN[c.origen]}{c.cita && <><br /><small>{c.cita}</small></>}</td>
+                  <td>{textoDeValor(c.referencia)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          <button className="btn" disabled={!Object.keys(cambios).length || ocupado} onClick={() => void guardarCriterios()}>
+            {ocupado ? 'Comprobando…' : 'Guardar criterios'}
+          </button>
+        </details>
+      )}
       {necesarias.length > 0 && (
         <details>
           <summary>{plural(necesarias.length, 'Falta', 'Faltan')} {cuenta(necesarias.length, 'dato', 'datos')} que conviene dar</summary>

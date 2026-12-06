@@ -726,7 +726,8 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
                    factor_carga: float | None = None, precio_compra_kwh: float | None = None,
                    valle: Mapping[str, Mapping[str, Any]] | None = None,
                    coym_pct_anual: float | None = None, registro: RegistroNormativo | None = None,
-                   fecha_norma: str | None = None) -> dict[str, Any]:
+                   fecha_norma: str | None = None, vinculantes: Sequence[Any] = (),
+                   anio_00: int | None = None) -> dict[str, Any]:
     """Del diagnóstico año a año a las obras priorizadas, con su evaluación (RF-45, RF-52,
     RF-57 a RF-59), su obra de la spec 011 si se puede construir sola (RF-47) y las filas
     de los formatos (RF-63).
@@ -743,7 +744,13 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
     072:RF-47: ``registro`` es el registro normativo (lo carga quien llama, como en el PIT) y ``fecha_norma`` el día en
     que se juzga la vigencia. La propuesta lleva ``normativa`` (:func:`traza_normativa_pide` con sus ``criterios``) y
     cada obra su ``normativa`` resumida; sin registro, el ranking es heurístico y lo dice. Ningún número cambia.
+
+    072:RF-81 a RF-83: ``vinculantes`` son las obras de la cartera del PIDE aprobado vigente (``ObraCartera``, de
+    ``antecedentes.obras_vinculantes``) y ``anio_00`` el año 00 del estudio. Entran en su año, con su código y su costo,
+    sin candidata en la priorización; la obra que propondría el conversor para un alimentador que ya cubren, en ese año
+    o después y para la misma causa, no se propone y se dice cuál la cubre.
     """
+    from ..dominio.antecedentes import aplicar_vinculantes
     from .pide import (
         ALTERNATIVAS_POR_CAUSA,
         CARACTER_DE_ALTERNATIVA,
@@ -752,6 +759,11 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
     )
 
     avisos: list[str] = []
+    if vinculantes and anio_00 is None:
+        avisos.append('obras del PIDE aprobado sin el año 00 del estudio: no se pueden poner en su año y no se usan')
+        vinculantes = ()
+    del_aprobado = aplicar_vinculantes([], list(vinculantes), anio_00=int(anio_00)) if vinculantes else None
+    cubiertas: list[dict[str, Any]] = []
     problemas = _problemas_por_anio(informe)
     anios = sorted(informe.get('anios') or [], key=lambda a: a['anio'])
     cab0 = (anios[0].get('cabeceras_kw') or {}) if anios else {}
@@ -780,6 +792,15 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
                                 anios_pide=plan.get('anios_pide') or [4], costo_relativo=costo_rel or None,
                                 vetadas=('bancos',) if sin_modulos else ())
         for o in obras:
+            if del_aprobado is not None:
+                cubierta = aplicar_vinculantes([{'alimentador': alimentador, 'anio': o.anio, 'alternativa': o.alternativa,
+                                                 'causa': o.causa, 'elemento': o.elemento}],
+                                               list(vinculantes), anio_00=int(anio_00))['cubiertas']
+                if cubierta:
+                    cubiertas += cubierta
+                    avisos.append(f"{alimentador}: {o.alternativa} por {o.causa} del año {o.anio} no se propone: la "
+                                  f"cubre la obra vinculante {cubierta[0]['por']} del PIDE aprobado")
+                    continue
             n += 1
             codigo = f'AL{n:02d}'
             grupo = [p for p in lista if p['causa'] == o.causa and any(
@@ -841,5 +862,12 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
         if f['descartada'] and 'valle' in str(f['motivo_sin_obra']):
             f['descartada'] = 'no cumple en valle: ' + str(f['motivo_sin_obra'])
     filas_obra.sort(key=lambda f: f['prioridad'])
-    return {'obras': filas_obra, 'avisos': avisos, 'formatos': filas_de_obras(filas_obra, anios),
-            'normativa': normativa}
+    salida = {'obras': filas_obra, 'avisos': avisos, 'formatos': filas_de_obras(filas_obra, anios),
+              'normativa': normativa}
+    if del_aprobado is not None:
+        # 072:RF-81, RF-83: las del PIDE aprobado, aparte: ni se priorizan ni se recostean.
+        salida.update(vinculantes=del_aprobado['vinculantes'], comprometidas=del_aprobado['comprometidas'],
+                      cubiertas=cubiertas)
+        avisos.append(f"{len(del_aprobado['vinculantes'])} obras vinculantes del PIDE aprobado en su año y "
+                      f"{len(del_aprobado['comprometidas'])} ya en la red de partida")
+    return salida

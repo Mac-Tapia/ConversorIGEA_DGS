@@ -127,3 +127,11 @@ de la revisión previa. Resultados y corte exacto: `D:/converter/auditorias/diag
 - [x] T34. El motivo de una calibración que no quedó sale de sus fallos. (RF-19)
       Hecho cuando: `tests/test_comprobacion_flujo.py` (081:RF-19) en verde con su rojo por aserción.
       Hecho el 2026-11-26: rojo `D:/csg/PM_IMPL/MOTIVO_FALLO/rojo.log`, verde 283 passed (`verde.log`).
+- [x] T35 Casos adversariales A1 a A7, A10 y A11 del §10.7 con sus guardas en el código (lote L1 del plan de producción,
+      2026-12-05). (RF-87, RF-88, RF-89, RF-90, RF-91, RF-92, RF-93, RF-94, RF-95, RF-96, RF-97, RF-98, RF-99)
+      Hecho cuando: `pytest -q tests/test_adversarial_081.py` en verde con su rojo por aserción, y la tabla de RF-86 da esos
+      casos por cubiertos (RF-99). Rojo del 2026-12-05 antes de las guardas: 26 failed, 7 passed (las 7 son los casos buenos
+      y A3, que `select_source_scope` ya protegía), en el scratchpad de la sesión (`l1/rojo.log`). Verde: 33 passed.
+      Guardas en `download.py` (A1), `geography.py` (A2), `catalog.py` (A4), `demanda_medida.py` y `cabecera_ancha.py` (A5),
+      `dominio/model.py` (A6), `sqlserver_vnr.py` (A7), `oraculo.py` (A10) y `evaluacion.py` (A11); `motores_flujo.py` no se
+      tocó porque lo reescribe la rama de la 115 en curso.

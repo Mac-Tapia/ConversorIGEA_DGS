@@ -34,3 +34,10 @@
       API regenerado (`tests/test_contrato_api.py`).
       Hecho el 2026-11-26: rojo `D:/csg/PM_IMPL/ANIO_ENTERO/rojo.log` (el mismo mensaje que vio el operador en 2.3 con
       dos alimentadores de máximas en meses distintos); verde 43 passed (`verde.log`) y 60 con el contrato.
+- [x] T10. La cadena hasta los estudios y el informe, sin repetir y con el fallo escrito. (RF-36, RF-37, RF-38)
+      Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k "estudios or main"` en verde: tras calibrar van los
+      estudios y el resumen; con la misma calibración y obras no se repiten y con otras obras sí; un estudio fallido deja
+      su paso «con_fallos» y conserva lo anterior. Hecho el 2026-12-05 (lote L6).
+- [ ] T11. [DIgSILENT] Un sistema por la web de la calibración al resumen ejecutivo sin pasos a mano. (RF-36, RF-37)
+      Hecho cuando: `tools/sistema_web.py --estudios flujo --informe` sobre un sistema ya calibrado en un espacio de prueba
+      deja el resumen ejecutivo, y la misma orden repetida no vuelve a ejecutar los estudios.

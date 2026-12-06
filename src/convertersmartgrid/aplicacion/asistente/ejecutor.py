@@ -17,6 +17,7 @@ from typing import Any
 from urllib.parse import quote
 
 from ...dominio.sesion_web import cabeceras_locales
+from . import trazas as _trazas
 
 #: 070:RF-87 (C2 del diagnóstico del 18-11, H03): «interrumpido» (096: la web cayó con el trabajo en marcha) también
 #: termina la espera; sin él, el asistente consultaba sin fin un trabajo que ya no iba a seguir.
@@ -81,6 +82,8 @@ class ClienteWeb:
     gobierno: Any = None
     tiempo_peticion_s: float = TIEMPO_PETICION_S
     plazo_trabajo_s: float = PLAZO_TRABAJO_S
+    trazas: Any = None
+    """043:RF-23: el ``RegistroTrazas`` donde va la traza de cada orden; sin él, el del espacio del gobierno."""
 
     def _url(self, ruta: str) -> str:
         if ruta.startswith('/api/'):
@@ -608,16 +611,77 @@ def revisar_tras_error(texto: str, tarea: str, datos: Mapping[str, Any], error: 
             'motivo': 'el modelo propone otros datos: confírmelos'}
 
 
-def ejecutar(lista: list[Paso], cliente: ClienteWeb, log: Callable[[str], None] = lambda _m: None) -> dict:
-    """Los pasos en orden; el resultado de cada uno queda para el siguiente."""
+def _registro_de_trazas(cliente: ClienteWeb) -> Any:
+    """043:RF-23: el registro que dio quien ejecuta o, con el gobierno del plan, el de la carpeta de su espacio. Sin
+    ninguno de los dos (una prueba con la web falsa) no se escribe traza."""
+    if getattr(cliente, 'trazas', None) is not None:
+        return cliente.trazas
+    raiz = getattr(getattr(cliente.gobierno, 'ws', None), 'root', None)
+    if raiz is None:
+        return None
+    return _trazas.RegistroTrazas(Path(raiz) / _trazas.CARPETA)
+
+
+def _orden_de(cliente: ClienteWeb, orden: Mapping[str, Any] | None) -> dict[str, Any]:
+    """043:RF-18: lo que se pidió y cómo se entendió: lo que da quien ejecuta o, si no, lo que selló el gobierno."""
+    if orden is not None:
+        return dict(orden)
+    gobierno = cliente.gobierno
+    return {**(getattr(gobierno, 'orden', None) or {}), 'tarea': getattr(gobierno, 'tarea', None),
+            'plan_id': getattr(gobierno, 'plan_id', None)}
+
+
+def ejecutar(lista: list[Paso], cliente: ClienteWeb, log: Callable[[str], None] = lambda _m: None, *,
+             orden: Mapping[str, Any] | None = None, datos: Any = None, salidas: list[Path] | None = None) -> dict:
+    """Los pasos en orden; el resultado de cada uno queda para el siguiente.
+
+    043:RF-18, RF-19: cada ejecución deja su traza (la orden, su intención, el plan, cada herramienta, el trabajo y la
+    respuesta), también si se cancela o falla. 070:RF-96: la misma orden que ya falló igual tres veces seguidas no se
+    vuelve a lanzar. ``datos`` son los de la orden (por defecto, los que selló el gobierno) y ``salidas``, las carpetas
+    donde se comprueban sus entregables (por defecto, la de salida del espacio).
+    """
+    _t = _trazas
+    registro = _registro_de_trazas(cliente)
+    if registro is None:
+        return _ejecutar_gobernado(lista, cliente, log, None)
+    orden = _orden_de(cliente, orden)
+    if datos is None:
+        datos = getattr(cliente.gobierno, 'datos', None) or {}
+    traza = _t.Traza(registro, espacio=cliente.espacio, tipo='orden', orden=orden, datos=datos,
+                     pasos=[p.nombre for p in lista], padre=_t.padre_activo())
+    traza.guardar()                                                       # 043:RF-23: visible mientras corre
+    bucle = registro.bucle_sin_progreso(traza.dato['huella_orden'])
+    if bucle is not None:
+        error = PasoFallido(f"bucle sin progreso: esta misma orden falló {bucle['veces']} veces seguidas con el mismo "
+                            f"error en la última hora ({bucle['error']}); no se vuelve a lanzar hasta cambiar algo "
+                            '(los datos, la red o lo que dice el error) (070:RF-96)')
+        traza.dato['bucle'] = bucle
+        traza.cerrar('bucle_sin_progreso', error=error)
+        raise error
+    if salidas is None:
+        salida = getattr(getattr(cliente.gobierno, 'ws', None), 'out_dir', None)
+        salidas = [Path(salida)] if salida else []
+    try:
+        with traza.activa():
+            resultado = _ejecutar_gobernado(lista, cliente, log, traza)
+    except BaseException as exc:
+        traza.cerrar('error', error=exc)
+        raise
+    estado = 'cancelada' if resultado.get('cancelado') else 'completada'
+    traza.cerrar(estado, respuesta=_t.respuesta_de(resultado),
+                 artefactos=_t.comprobar_artefactos(resultado.get('entregables') or [], salidas))
+    return resultado
+
+
+def _ejecutar_gobernado(lista: list[Paso], cliente: ClienteWeb, log: Callable[[str], None], traza: Any) -> dict:
     if cliente.gobierno is not None:
         with cliente.gobierno.accion(cancelado=cliente.cancelado) as evidencia:
             cliente.gobierno.validar_cliente(cliente)
             cliente.gobierno.validar_pasos(lista)
-            resultado = _ejecutar(lista, cliente, log)
+            resultado = _ejecutar(lista, cliente, log, traza)
             evidencia['salida'] = resultado
             return resultado
-    return _ejecutar(lista, cliente, log)
+    return _ejecutar(lista, cliente, log, traza)
 
 
 #: 070:RF-88: las rutas que responden cuando terminan (no encolan): su petición lleva ``PLAZO_SINCRONO_S``.
@@ -631,7 +695,21 @@ def plazo_del_paso(p: Paso, ruta: str) -> dict[str, float]:
     return {'timeout': PLAZO_SINCRONO_S} if ruta in RUTAS_SINCRONAS_LARGAS else {}
 
 
-def _ejecutar(lista: list[Paso], cliente: ClienteWeb, log: Callable[[str], None]) -> dict:
+def _preparar(p: Paso, resultados: list[Any]) -> tuple[Any, Any, Any]:
+    """070:RF-95: la ruta, el cuerpo y los ficheros del paso con lo que dejaron los anteriores. Si lo que necesita no
+    está (un ``token`` que no llegó, una respuesta vacía), el paso no se envía: antes salía un ``TypeError`` o un
+    ``KeyError`` que no decía qué paso ni por qué, y que el reintento de la 027:RF-20 no veía como fallo de un paso."""
+    try:
+        ruta = p.ruta(resultados) if callable(p.ruta) else p.ruta
+        cuerpo = p.cuerpo(resultados) if callable(p.cuerpo) else p.cuerpo
+        archivos = p.archivos(resultados) if p.archivos is not None else None
+    except (KeyError, IndexError, TypeError) as exc:
+        raise PasoFallido(f"el paso «{p.nombre}» necesita lo que dejó el anterior y no está "
+                          f'({type(exc).__name__}: {exc}); no se envía') from exc
+    return ruta, cuerpo, archivos
+
+
+def _ejecutar(lista: list[Paso], cliente: ClienteWeb, log: Callable[[str], None], traza: Any = None) -> dict:
     """Bucle compartido; el gobierno, cuando está vinculado, valida cada paso real."""
     resultados: list[Any] = []
     trabajos: list[dict] = []
@@ -640,26 +718,53 @@ def _ejecutar(lista: list[Paso], cliente: ClienteWeb, log: Callable[[str], None]
             return {'completo': False, 'cancelado': True, 'pasos': trabajos}
         if cliente.gobierno is not None:
             cliente.gobierno.validar_paso(i - 1, p, resultados)
-        ruta = p.ruta(resultados) if callable(p.ruta) else p.ruta
-        cuerpo = p.cuerpo(resultados) if callable(p.cuerpo) else p.cuerpo
+        efecto = p.metodo != 'GET'
+        entrada = (traza.herramienta({'herramienta': p.nombre, 'metodo': p.metodo, 'efecto': efecto,
+                                      'inicio': _trazas.ahora_iso(), 'estado': 'preparando'}) if traza is not None else {})
+        t0 = time.monotonic()
+        try:
+            ruta, cuerpo, archivos = _preparar(p, resultados)
+        except PasoFallido as exc:
+            entrada.update(estado='no_enviado', error=_trazas.sanear(str(exc)), duracion_s=0.0)
+            raise
+        if traza is not None:
+            entrada.update(ruta=_trazas.sanear(ruta), argumentos=_trazas.sanear(cuerpo),
+                           archivos=len(archivos) if archivos else 0)
+        if efecto and cliente.cancelado():
+            # 070:RF-95: la cancelación se mira otra vez justo antes de un efecto, ya con todo preparado.
+            entrada.update(estado='no_enviado', motivo='cancelada antes de enviarse', duracion_s=0.0)
+            return {'completo': False, 'cancelado': True, 'pasos': trabajos}
+        entrada['comprobado_antes'] = True
         log(f'Asistente: paso {i} de {len(lista)}, {p.nombre}…')
         plazo = plazo_del_paso(p, ruta)                            # 070:RF-88
-        if p.archivos is not None:
-            r = cliente.pedir(p.metodo, ruta, data=cuerpo or {}, files=p.archivos(resultados), **plazo)
-        elif p.formulario:
-            r = cliente.pedir(p.metodo, ruta, data=cuerpo or {}, **plazo)
-        elif p.metodo == 'GET':
-            r = cliente.pedir('GET', ruta, **plazo)
-        else:
-            r = cliente.pedir(p.metodo, ruta, json=cuerpo if cuerpo is not None else {}, **plazo)
-        if p.espera and isinstance(r, dict) and r.get('id') and r.get('status'):
-            fin = cliente.esperar(r)
-            trabajos.append({'paso': p.nombre, 'trabajo': fin['id'], 'estado': fin['status'],
-                             'error': fin.get('error')})
-            # 081:RF-20: parcial o sin converger no para el plan: lo calibrado queda y se dice.
-            if fin['status'] not in ('done', 'parcial', 'no_converge'):
-                raise PasoFallido(f"el paso «{p.nombre}» terminó {fin['status']}: {fin.get('error') or ''}".strip())
-            r = fin.get('result')
+        try:
+            if p.archivos is not None:
+                r = cliente.pedir(p.metodo, ruta, data=cuerpo or {}, files=archivos, **plazo)
+            elif p.formulario:
+                r = cliente.pedir(p.metodo, ruta, data=cuerpo or {}, **plazo)
+            elif p.metodo == 'GET':
+                r = cliente.pedir('GET', ruta, **plazo)
+            else:
+                r = cliente.pedir(p.metodo, ruta, json=cuerpo if cuerpo is not None else {}, **plazo)
+            if p.espera and isinstance(r, dict) and r.get('id') and r.get('status'):
+                fin = cliente.esperar(r)
+                trabajos.append({'paso': p.nombre, 'trabajo': fin['id'], 'estado': fin['status'],
+                                 'error': fin.get('error')})
+                if traza is not None:
+                    traza.trabajo(p.nombre, fin)
+                    entrada['trabajo'] = {k: v for k, v in traza.dato['trabajos'][-1].items() if k != 'paso'}
+                # 081:RF-20: parcial o sin converger no para el plan: lo calibrado queda y se dice.
+                if fin['status'] not in ('done', 'parcial', 'no_converge'):
+                    raise PasoFallido(f"el paso «{p.nombre}» terminó {fin['status']}: {fin.get('error') or ''}".strip())
+                r = fin.get('result')
+        except BaseException as exc:
+            entrada.update(estado='error', error=_trazas.sanear(f'{type(exc).__name__}: {exc}'),
+                           duracion_s=round(time.monotonic() - t0, 3))
+            raise
+        entrada.update(estado='ok', duracion_s=round(time.monotonic() - t0, 3))
+        if traza is not None:
+            entrada['resultado'] = _trazas.resumen(r)
+            traza.guardar()
         resultados.append(r)
         if cliente.gobierno is not None:
             cliente.gobierno.registrar_salida_paso(i - 1, r)

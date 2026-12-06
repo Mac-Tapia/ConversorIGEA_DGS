@@ -154,6 +154,237 @@
       "evidencia": [
         {"tipo": "evidencia_de_practica", "nota": "ni la RM 428-2017 ni el TdR del PIDE 2025 lo incluyen: sigue como decisión de producto"}
       ]
+    },
+    "conversion": {
+      "norma": {"decision_producto": "Fuente y conversión: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "perfil", "de_donde": "fuentes", "para": "convenciones de la empresa: CRS, SED de medición, escala", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+        {"nombre": "un DGS por alimentador o por grupo", "formato": ".dgs", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "consume_de": [
+      ]
+    },
+    "importacion": {
+      "norma": {"decision_producto": "Importación, Caso base y sesión de DIgSILENT: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+        {"clase": "pfd", "para": "proyecto .pfd de DIgSILENT para adoptar o diagnosticar", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "conversion", "que": "<salida>/*.dgs", "para_que": "los DGS a importar", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "escaneo": {
+      "norma": {"decision_producto": "Escaneo y cambios del operador: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "importacion", "que": "workspace.json", "para_que": "el proyecto importado y su vínculo", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "demanda": {
+      "norma": {"decision_producto": "Demanda y máximas: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "demanda", "de_donde": "fuentes", "para": "libros de cabecera, clientes y suministros", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"clase": "medicion", "de_donde": "fuentes", "para": "medición de cabecera y de las SED", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+      ]
+    },
+    "calibracion": {
+      "norma": {"decision_producto": "Calibración y recalibración: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "medicion", "de_donde": "fuentes", "para": "medición de cabecera", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "demanda", "que": "demanda/", "para_que": "máximas y fijas en su instante", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"modulo": "importacion", "que": "workspace.json", "para_que": "el proyecto importado", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "proyeccion": {
+      "norma": {"decision_producto": "Proyección de la demanda (031): módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "medicion", "de_donde": "fuentes", "para": "medición de cabecera", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"clase": "proyeccion", "de_donde": "fuentes", "para": "proyección cargada por el operador", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+      ]
+    },
+    "cargas_nuevas": {
+      "norma": {"decision_producto": "Cargas nuevas y demandas por SED: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "cargas_nuevas", "de_donde": "fuentes", "para": "libro de cargas nuevas de planificación", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "calibracion", "que": "planes/ajuste_cabecera_*.json", "para_que": "la variación calibrada", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "obras": {
+      "norma": {"decision_producto": "Obras y escalera de «Con proyecto»: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "catalogo", "de_donde": "fuentes", "para": "costos de las obras (CAPEX y módulos)", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"clase": "sicodi", "de_donde": "fuentes", "para": "costos estándar del SICODI", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "cargas_nuevas", "que": "planes/cargas_pf_*.json", "para_que": "las variaciones con cargas", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"modulo": "proyeccion", "que": "planes/proyeccion_anual/*/", "para_que": "la proyección vigente", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "estudios": {
+      "norma": {"decision_producto": "Estudios eléctricos: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "interrupciones", "de_donde": "fuentes", "para": "histórico de interrupciones para la confiabilidad", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "obras", "que": "planes/obras_*.json", "para_que": "las obras aplicadas", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "informes": {
+      "norma": {"decision_producto": "Informes de estudio: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+        {"clase": "perfil", "de_donde": "fuentes", "para": "libro y plantilla del perfil (066)", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "propias": [
+      ],
+      "entregables": [
+        {"nombre": "informe de estudio con su libro Excel", "formato": ".docx/.pdf/.xlsx/.json", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"nombre": "informe de transformadores", "formato": ".docx/.json", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"nombre": "informes archivados del espacio", "formato": "carpeta", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ],
+      "consume_de": [
+        {"modulo": "estudios", "que": "<salida>/estudio*_*", "para_que": "lo que guardó la corrida de los estudios", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "gemelo": {
+      "norma": {"decision_producto": "Gemelo digital y oráculo (024, 045): módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+      ]
+    },
+    "agentes": {
+      "norma": {"decision_producto": "Agentes MADRL en sombra (114): módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "obras", "que": "planes/escalera_*.json", "para_que": "la escalera de las obras", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"modulo": "proyeccion", "que": "planes/proyeccion_anual/*/", "para_que": "la proyección", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "asistente": {
+      "norma": {"decision_producto": "Asistente y RAG (026, 070): módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+      ]
+    },
+    "aprendizaje": {
+      "norma": {"decision_producto": "Aprendizaje continuo y Colab (050, 113): módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "asistente", "que": "<web>/_asistente/", "para_que": "órdenes y datasets", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}},
+        {"modulo": "agentes", "que": "<web>/_agente_masac/", "para_que": "episodios", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "correo": {
+      "norma": {"decision_producto": "Envío de informes por correo (110): módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "informes", "que": "informes/", "para_que": "el informe que se envía", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "nube": {
+      "norma": {"decision_producto": "Fuentes y expedientes en la nube (109): módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "informes", "que": "informes/", "para_que": "el expediente que se publica", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "plano": {
+      "norma": {"decision_producto": "Plano de la red y su estudio: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "conversion", "que": "derivados/", "para_que": "la red convertida", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
+    },
+    "datos": {
+      "norma": {"decision_producto": "Copias y descargas: módulo del producto, sin norma propia; su contrato está en el registro de la 002"},
+      "compartidas": [
+      ],
+      "propias": [
+      ],
+      "entregables": [
+      ],
+      "consume_de": [
+        {"modulo": "conversion", "que": "<salida>/*.dgs", "para_que": "los DGS que se empaquetan para descargar", "cita": {"decision_de_producto": "contrato del módulo en src/convertersmartgrid/dominio/contratos_modulos.py (002:RF-53; auditoría del Plan Maestro del 2026-12-05, L18)"}}
+      ]
     }
   },
   "_evidencia": {"carpeta": "<fuentes>/vinculos/", "sumas": "SHA256SUMS.txt", "pasajes": "pasajes.txt (con su página)", "regla": "norma = artículo de un acto (registrado o a registrar con su huella); evidencia_de_practica = documento de una distribuidora u Osinergmin con su página y huella, distinto de norma"}

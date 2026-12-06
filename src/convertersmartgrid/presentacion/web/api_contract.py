@@ -1291,6 +1291,7 @@ class ElementoCapaRespuesta(Respuesta):
 class LeyendaCapaRespuesta(Respuesta):
     magnitud: str
     unidad: str
+    variable: str | None    # 115:RF-8: la de DIgSILENT, del catálogo (m:u, c:loading…); el estado no tiene
     umbral: dict[str, float] | None
     caso: str
     revision: str
@@ -1335,6 +1336,13 @@ class ElementoComparadoRespuesta(Respuesta):
     solo_en: Literal['a', 'b'] | None
 
 
+class VariableResultadoRespuesta(Respuesta):
+    """115:RF-8: un resultado del flujo con su nombre, su variable de DIgSILENT y su unidad, del catálogo."""
+    nombre: str
+    variable: str
+    unidad: str
+
+
 class ComparacionPlanoRespuesta(Respuesta):
     """111:RF-12, RF-19: dos casos por elemento; si los motores son distintos, se dice junto a la diferencia."""
     casos: list[CasoComparadoRespuesta]
@@ -1343,6 +1351,7 @@ class ComparacionPlanoRespuesta(Respuesta):
     comparable: bool
     motivo: str
     elementos: list[ElementoComparadoRespuesta]
+    variables: dict[str, VariableResultadoRespuesta]
 
 
 class EvidenciaMatrizRespuesta(Respuesta):
@@ -1381,6 +1390,55 @@ class MatrizEstudiosRespuesta(Respuesta):
     aceptacion: AceptacionMatrizRespuesta | None = None
     motores: list[MotorMatrizRespuesta]
     estudios: list[EstudioMatrizRespuesta]
+
+
+class TareaAbiertaSemaforoRespuesta(Respuesta):
+    """100:RF-29: una tarea abierta de una spec y si es de DIgSILENT."""
+    id: str
+    digsilent: bool = Field(title='DIgSILENT')
+
+
+class SpecSemaforoRespuesta(Respuesta):
+    spec: str
+    estado: str | None
+    abiertas: list[TareaAbiertaSemaforoRespuesta]
+
+
+class EvidenciaSemaforoRespuesta(Respuesta):
+    """100:RF-26, RF-30: el último informe de aceptación de la vertical: si pasó, cuándo, de qué versión y qué falló."""
+    ok: bool
+    fecha: str
+    version: str
+    fallidos: list[str]
+
+
+class VerticalSemaforoRespuesta(Respuesta):
+    clave: str
+    nombre: str
+    color: Literal['verde', 'ambar', 'rojo']
+    motivos: list[str]
+    specs: list[SpecSemaforoRespuesta]
+    evidencia: EvidenciaSemaforoRespuesta | None = None
+
+
+class UltimaAceptacionSemaforoRespuesta(Respuesta):
+    version: str
+    fecha: str
+    de_la_version_en_uso: bool
+
+
+class ResumenSemaforoRespuesta(Respuesta):
+    verde: int
+    ambar: int
+    rojo: int
+
+
+class SemaforoVerticalesRespuesta(Respuesta):
+    """100:RF-25 a RF-31: el semáforo por vertical que sirve ``GET /api/estudios/semaforo``."""
+    version_en_uso: str
+    ultima_aceptacion: UltimaAceptacionSemaforoRespuesta | None = None
+    verticales: list[VerticalSemaforoRespuesta]
+    resumen: ResumenSemaforoRespuesta
 
 
 class OpcionEntrenamientoRespuesta(Respuesta):

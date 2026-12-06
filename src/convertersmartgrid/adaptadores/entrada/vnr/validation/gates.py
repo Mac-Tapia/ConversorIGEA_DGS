@@ -132,10 +132,18 @@ def run_gates(
     ))
 
     roundtrip = roundtrip_ok is True
+    # 080:RF-63: al cargar no hay DGS escrito ni releído (prueba con otras empresas, 2026-12-05: el registro decía
+    # «Round-trip falló» sin haberlo intentado); «falló» solo cuando la relectura falla de verdad.
+    if roundtrip:
+        detalle_f = ''
+    elif roundtrip_ok is None:
+        detalle_f = 'Round-trip no se evaluó: el DGS aún no se ha escrito y releído.'
+    else:
+        detalle_f = 'Round-trip falló.'
     verdict.results.append(GateResult(
         'F', 'Serialización / round-trip',
         passed=roundtrip,
-        detail='Round-trip falló.' if not roundtrip else '',
+        detail=detalle_f,
     ))
 
     import_ok = simulator_import_ok is True

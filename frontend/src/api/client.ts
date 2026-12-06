@@ -68,6 +68,63 @@ export interface PerfilEstado {
   errores: string[];
   desconocidas: string[];
   faltan: { clave: string; funcion: string; si_falta: string; opcional: boolean }[];
+  /** 086:RF-180: los criterios que el código ya no fija, con su valor y de dónde sale. */
+  criterios?: CriterioPerfil[];
+  /** 086:RF-181: el JSON del perfil activo, sin la herencia, para editarlo y volver a subirlo. */
+  propio?: Record<string, unknown>;
+}
+
+/** 086:RF-180: un criterio del perfil: «perfil» (lo da la empresa), «norma» (valor de la norma citada) o «falta». */
+export interface CriterioPerfil {
+  clave: string;
+  funcion: string;
+  tipo: string;
+  cita: string;
+  valor: unknown;
+  origen: 'perfil' | 'norma' | 'falta';
+  referencia: unknown;
+}
+
+/** 086:RF-144: los cambios del operador de un proyecto escaneado (028:RF-49). */
+export interface CambiosOperador {
+  origen: string;
+  escaneado?: string | null;
+  bancos: Record<string, unknown>[];
+  tramos: Record<string, unknown>[];
+  sin_trasladar: { alimentador: string; que: string; nombre: string }[];
+  origenes: string[];
+}
+
+/** 086:RF-153: las acciones con avisos antes de lanzar. */
+export type AccionConAvisos = 'calibrar' | 'recalibrar' | 'cargas' | 'con_proyecto';
+
+export interface AvisoAntesDeLanzar {
+  clave: string;
+  texto: string;
+  bloquea: boolean;
+}
+
+/** 086:RF-147: las copias de prueba que este espacio puede borrar. */
+export interface CopiasDePrueba {
+  de_prueba: boolean;
+  motivo?: string | null;
+  copias: { nombre: string; carpeta: string; alimentadores: string[]; aceptado?: number | null }[];
+  excluidos: string[];
+}
+
+/** 086:RF-156: las opciones de la consola que la recalibración también pasa; los nombres de RecalibrarIn (rama feat/l6-cadena-sistema-web). */
+export interface OpcionesCadena {
+  recalibrar_todo?: boolean;
+  maxima?: 'propia' | 'comun';
+  transformadores_del_archivo?: boolean;
+  trasladar_desde?: string;
+  con_proyecto?: string[];
+  cargas_nuevas?: string;
+  tipo_cambio?: number;
+  capex?: string;
+  rehacer_obras?: boolean;
+  obra_integral?: boolean;
+  solo_conjunto?: boolean;
 }
 
 export const api = {
@@ -149,6 +206,8 @@ export const api = {
     request<Job>(`${ws(id)}/convert/sistema`, json('POST', { zonales, sets })),
 
   cancelJob: (jobId: string) => request<Job>(`/api/jobs/${jobId}/cancel`, { method: 'POST' }),
+  /** 096:RF-10: reanuda con su petición guardada un trabajo que no terminó; si no se puede, el servidor dice por qué. */
+  reanudarTrabajo: (jobId: string) => request<Job>(`/api/jobs/${enc(jobId)}/reanudar`, { method: 'POST' }),
 
   outputs: (id: string) => request<OutputFile[]>(`${ws(id)}/outputs`),
   fileUrl: (id: string, rel: string, download = false) =>
@@ -184,7 +243,7 @@ export const api = {
       disponible?: boolean; motivo?: string }>(`${ws(id)}/demanda/recalibrar?project=${encodeURIComponent(project)}`),
   // 028:RF-40: ``solo``, los alimentadores del sistema que se recalibran; vacío, todos.
   recalibrar: (id: string, body: { project: string; periodo: string; zonal?: string; demanda_dir?: string; transformadores?: boolean;
-    criterio_fijas?: CriterioFijas; solo?: string[]; maximo_mes?: string[]; a_su_maxima?: string[] }) =>
+    criterio_fijas?: CriterioFijas; solo?: string[]; maximo_mes?: string[]; a_su_maxima?: string[] } & OpcionesCadena) =>
     request<Job>(`${ws(id)}/demanda/recalibrar`, json('POST', body)),
   // Spec 028, RF-9: escanear alimentadores en DIgSILENT antes de recalibrar.
   pfEscanear: (id: string, project: string, feeders: string[], anio: number | null = null) =>
@@ -192,6 +251,20 @@ export const api = {
   // 028:RF-30: el último escaneo de cada proyecto, también el automático de una recalibración.
   pfEscaneoGuardado: (id: string) =>
     request<{ escaneo: Record<string, Escaneo> }>(`${ws(id)}/powerfactory/escaneo`),
+  // 086:RF-144: lo que se trasladaría del escaneo guardado de ``origen``; sin él, los proyectos con escaneo.
+  pfCambiosOperador: (id: string, origen: string, destino: string) =>
+    request<CambiosOperador>(`${ws(id)}/powerfactory/cambios-operador?origen=${enc(origen)}&destino=${enc(destino)}`),
+  // 086:RF-145, 028:RF-49: lleva esos cambios a «Sin proyecto» del proyecto de destino, como trabajo de DIgSILENT.
+  pfTrasladarOperador: (id: string, project: string, cambios: Pick<CambiosOperador, 'bancos' | 'tramos'>) =>
+    request<Job>(`${ws(id)}/powerfactory/trasladar-operador`, json('POST', { project, cambios })),
+  // 086:RF-153: los avisos antes de lanzar; ninguno bloquea.
+  antesDeLanzar: (id: string, accion: AccionConAvisos, project: string, feeders: string[] = []) =>
+    request<{ accion: string; avisos: AvisoAntesDeLanzar[] }>(`${ws(id)}/antes-de-lanzar?accion=${accion}`
+      + `&project=${enc(project)}${feeders.map((f) => `&feeders=${enc(f)}`).join('')}`),
+  // 086:RF-147, RF-148: las copias de prueba de DIgSILENT de este espacio, y su borrado con la lista vista.
+  copiasDePrueba: (id: string) => request<CopiasDePrueba>(`${ws(id)}/pruebas/copias-pf`),
+  borrarCopiasDePrueba: (id: string, nombres: string[]) =>
+    request<Job>(`${ws(id)}/pruebas/copias-pf/borrar`, json('POST', { nombres, confirmar: true })),
   pfProjectsGuardados: (id: string) => request<PfInventario>(`${ws(id)}/powerfactory/projects`),
   // Spec 018, RF-10: usar la ejecución fuente con la que se aceptó el proyecto.
   pfAdoptarFuente: (id: string, project: string) =>

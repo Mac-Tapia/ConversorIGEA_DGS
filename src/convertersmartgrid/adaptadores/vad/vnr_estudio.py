@@ -124,8 +124,10 @@ def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, regist
                                              fases=inst.conductores if inst.nivel == 'BT' else 3,
                                              sed=getattr(s, 'sed_id', '') or s.feeder_id),
                                        letra))
-    adaptados_mt = adaptar_red_mt([t for t, _ in tramos['MT']], sector, registro, anexo6, fecha=fecha)
-    adaptados_bt = adaptar_red_bt([t for t, _ in tramos['BT']], sector, registro, anexo6, fecha=fecha)
+    adaptados_mt = _adaptar_conservando([t for t, _ in tramos['MT']], adaptar_red_mt, sector, registro, anexo6,
+                                        huecos, fecha)
+    adaptados_bt = _adaptar_conservando([t for t, _ in tramos['BT']], adaptar_red_bt, sector, registro, anexo6,
+                                        huecos, fecha)
     items: list[ItemMetrado] = []
     for nivel, adaptados in (('MT', adaptados_mt), ('BT', adaptados_bt)):
         por_letra: dict[str, list[TramoAdaptado]] = {}
@@ -158,6 +160,37 @@ def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, regist
     equipos = _equipos(modelo, sector, registro, anexo2, items, huecos, fecha)
     resultado = calcular_vnr(items, tabla_costos, sector_sicodi, registro, fecha=fecha)
     return EstudioVnr(z_mt.resumen(), z_bt.resumen(), adaptados_mt, adaptados_bt, seds, resultado, huecos, equipos)
+
+
+def _adaptar_conservando(lista: list[Tramo], adaptar_red, sector: str, registro: RegistroNormativo, anexo6: Mapping,
+                         huecos: list[str], fecha: str | None) -> list[TramoAdaptado]:
+    """108:RF-28: la red de un nivel adaptada; un tramo sin equivalencia en el Anexo 6 se conserva con lo instalado.
+
+    Prueba con otras empresas del 2026-12-05: el Anexo 2 codifica el AA protegido y el Anexo 6 no trae su fila, y un
+    solo tramo así cortaba el estudio entero. Se aplica «siempre y cuando exista la equivalencia respectiva» (art.
+    23.6): el tramo queda como está, se valoriza con su código y se nombra en los huecos. Los demás, con el tope del
+    sistema (arts. 28.7 y 31.3), como siempre, en el mismo orden."""
+    fallos: dict[int, str] = {}
+    for i, t in enumerate(lista):
+        try:
+            adaptar_red([t], sector, registro, anexo6, fecha=fecha)
+        except VnrGuiaError as exc:
+            fallos[i] = str(exc)
+    if not fallos:
+        return adaptar_red(lista, sector, registro, anexo6, fecha=fecha)
+    resto = iter(adaptar_red([t for i, t in enumerate(lista) if i not in fallos], sector, registro, anexo6,
+                             fecha=fecha))
+    salida = []
+    for i, t in enumerate(lista):
+        if i in fallos:
+            huecos.append(f'tramo {t.codigo}: {fallos[i]}; se conserva lo instalado y se valoriza con su código '
+                          '(art. 23.6)')
+            salida.append(TramoAdaptado(t, t.material, t.seccion_mm2, t.subterranea,
+                                        'RCD 232-2017-OS/CD, art. 23.6: sin equivalencia en el Anexo 6, se conserva '
+                                        'lo instalado (108:RF-28)'))
+        else:
+            salida.append(next(resto))
+    return salida
 
 
 def _equipos(modelo, sector: str, registro: RegistroNormativo, anexo2: Mapping, items: list[ItemMetrado],

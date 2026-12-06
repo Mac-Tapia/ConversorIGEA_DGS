@@ -107,7 +107,8 @@ test('017:RF-156 «Estudios» muestra el cuadro de pérdidas con el tramo más c
   const estudios = readFileSync(fileURLToPath(new URL('../src/features/powerfactory/EstudiosPF.tsx', import.meta.url)), 'utf8');
   assert.match(estudios, /<CuadroDePerdidas project=\{project\} \/>/);
   assert.match(estudios, /api\.cuadroPerdidas\(ws\.id, todos \? '' : project\)/);
-  for (const col of ['Pérdidas</th>', 'Tramo más cargado', 'Cargabilidad</th>', 'Caída en MT</th>']) {
+  // 115:RF-8: la cargabilidad lleva el nombre, la variable y la unidad del catálogo (`<Th clave="cargabilidad" />`).
+  for (const col of ['Pérdidas</th>', 'Tramo más cargado', '<Th clave="cargabilidad" />', 'Caída en MT</th>']) {
     assert.ok(estudios.includes(col), col);
   }
 });

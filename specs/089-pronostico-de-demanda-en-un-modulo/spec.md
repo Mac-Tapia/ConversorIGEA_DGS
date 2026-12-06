@@ -1,6 +1,6 @@
 # Spec 089 — Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método
 
-Estado: aprobada (2026-11-28: RF-122, RF-123, pares de prueba e ingenuo estacional para el estudio de Colab, T20; 2026-11-23: RF-119 a RF-121, paso de ventanas de un multivariante que no cabe, medidas y tiempos, T18, T19; 2026-11-19: RF-116 a RF-118, trazabilidad de la evaluación, T15 a T17; 2026-11-18: RF-115, objetivos ausentes fuera de la pérdida de la GRU, T14) · Fecha: 2026-11-05
+Estado: aprobada (2026-12-05: RF-131 a RF-134, iTransformer en la cabecera por Colab, con el paso en el informe, alimentadores con seudónimo y turno de GPU también para LightGBM, T18; 2026-11-28: RF-122, RF-123, pares de prueba e ingenuo estacional para el estudio de Colab, T20; 2026-11-23: RF-119 a RF-121, paso de ventanas de un multivariante que no cabe, medidas y tiempos, T18, T19; 2026-11-19: RF-116 a RF-118, trazabilidad de la evaluación, T15 a T17; 2026-11-18: RF-115, objetivos ausentes fuera de la pérdida de la GRU, T14) · Fecha: 2026-11-05
 
 ## Contexto y objetivo
 
@@ -237,6 +237,23 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
   mientras la A100 esperaba; la rueda de Linux de LightGBM 4.6 trae el aprendiz de GPU por OpenCL. Medido el mismo día
   en el equipo, en la GPU aprende un origen en 113 s frente a 43 s en la CPU, con el mismo WAPE: es una opción y la GPU
   grande de Colab no la pide.
+- RF-131: (113:RF-77, RF-83) CUANDO se prepare el pronóstico de la cabecera para Colab, EL SISTEMA competirá
+  iTransformer en kW y en kVAR junto a N-HiTS, PatchTST, TFT, GRU y LightGBM, en los mismos orígenes y con las mismas
+  medidas, el mismo conjunto y la misma puerta (RF-60, RF-63 a RF-65, RF-69, RF-120, RF-129). Con la 089 T7
+  (2026-11-23) iTransformer no cupo en la GPU del equipo y la corrida de Colab del 2026-11-29 no lo llevó; los clientes,
+  cientos de series que un multivariante ve a la vez, siguen sin él.
+- RF-132: EL SISTEMA anotará en el informe de la competición, por modelo y por origen, lo que su ajuste devolvió para el
+  registro: el paso de ventanas con que entrenó y, si se espació (RF-119), el original; las series por lote, la VRAM libre
+  y los reintentos, también del modelo que no cupo. Hasta el 2026-12-05 esa cuenta solo quedaba en memoria y el informe
+  de la T7 no decía con qué paso se midió una red.
+- RF-133: (113:RF-6, RF-23, RF-78; MEJ7-NOMBRES) CUANDO se prepare el pronóstico para Colab, EL SISTEMA dará a cada
+  alimentador un seudónimo estable con la sal de este equipo, el mismo en su cabecera, en sus escaladas y en el
+  alimentador de cada cliente, y el paquete no llevará el nombre de ningún alimentador ni de la empresa. La puerta local
+  (050:RF-65) mide con los pares que trae el candidato sobre el mismo dataset con seudónimos y no necesita deshacerlos.
+  Hasta el 2026-12-05 solo los clientes iban con seudónimo y el código de cada alimentador salía tal cual.
+- RF-134: (106:RF-2, RF-3, RF-21) DONDE una competición local use la GPU, sea una red o LightGBM con `--lightgbm-gpu`
+  (RF-130), EL SISTEMA tomará el turno de GPU de la 106 antes de entrenar; SI corre entera en la CPU, ENTONCES no lo
+  tomará. Hasta el 2026-12-05 LightGBM en la GPU entrenaba sin turno, a la vez que la suite o que otro entrenamiento.
 
 ## Fuera de alcance
 

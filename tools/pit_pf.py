@@ -434,11 +434,12 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
             continue
         ctrl = _objeto(s, 'c_pstac') or ctrl_de_svc.get(_id(s))
         if (ctrl is not None and not _fuera_de_servicio(ctrl) and _num(ctrl, 'i_ctrl') == 1
-                and _num(s, 'm:Q:bus1') is not None):
+                and _num(s, 'm:Qsum:bus1') is not None):
             # 107:RF-41: un controlador de estación que regula Q (i_ctrl 1) manda sobre la consigna de tensión del SVC:
             # entrega la Q que resolvió DIgSILENT (m:Q, convenio de carga). El del horno de Aceros mantenía 0 Mvar en su
             # cubículo de 220 kV absorbiendo 163,9; como PV a 1,000 el motor abierto subía la barra 0,018 p.u.
-            out.append(_sin_vacios({**base, 'tipo_barra': 'PQ', 'q_mvar': -_num(s, 'm:Q:bus1'),
+            # 082:RF-29: m:Qsum, la de sus tres fases también si el flujo fue desequilibrado (m:Q es entonces la de una).
+            out.append(_sin_vacios({**base, 'tipo_barra': 'PQ', 'q_mvar': -_num(s, 'm:Qsum:bus1'),
                                     'controlador': _id(ctrl), 'q_resuelta': True}))
             continue
         # 107:RF-43: los límites del SVC son los que resuelve DIgSILENT con la tensión; sus nominales no dicen qué parte es
@@ -544,7 +545,7 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
         # 107:RF-42: con el flujo de DIgSILENT hecho, la compensación es una admitancia fija y su Q en la nominal de la
         # barra es −m:Q/u²: vale para cualquier tipo de filtro. Los dos filtros amortiguados de 3,5.º armónico de
         # Antapacay (tipo 4) daban 11,19 Mvar con una Qact que, a su tensión, son 9,22, y la barra quedaba 0,006 baja.
-        medida, u = _num(q, 'm:Q:bus1'), _num(_terminal(q, 'bus1'), 'm:u')
+        medida, u = _num(q, 'm:Qsum:bus1'), _num(_terminal(q, 'bus1'), 'm:u')               # 082:RF-29
         if medida is not None and u and u > 0.05:
             q_real = -medida / u ** 2
         out.append(_sin_vacios({**ident(q), 'tipo': 'compensacion', 'barra': _barra(q, 'bus1'),

@@ -86,3 +86,26 @@
 - [x] T26. Las pruebas del árbol entero en la puerta de cada commit. (RF-35)
       Hecho cuando: `GOBIERNO` lleva las cuatro y la puerta del commit las corre.
       Cerrada el 2026-11-25: rojo válido por aserción y verde en `tests/test_puerta_calidad.py`; unos 50 s más por commit.
+- [x] T27. Métricas del harness: `tools/metricas_harness.py` lee los veredictos guardados, los registros de la cola de
+      puertas, el diario de operaciones de la web y el turno de GPU, y da por puerta y por tipo de trabajo la duración,
+      las fallidas y omitidas, las caídas sin resultado, la espera, los reintentos, el rojo a verde y las simultáneas.
+      (RF-36, RF-37, RF-38, RF-39, RF-40, RF-41, RF-42, RF-43)
+      Hecho cuando: `pytest -q tests/test_metricas_harness.py` en verde, con su rojo previo por aserción, y la
+      herramienta, sobre los registros reales del 05-12, cuenta las caídas sin JUnit con 0xC00000FD.
+      Hecho el 2026-12-05 (L2, rama feat/l2-l3-metricas-semaforo): rojo sobre e7f2ca65 (la herramienta no existía:
+      fallo de la orden y del fixture al cargarla) y 10 en verde, con 0xC00000FD, 0xC0000005 y 0xC0000409; sobre los
+      registros reales del 05-12 da 2 caídas sin resultado (0xC00000FD y 0xFFFFFFFF). Evidencia: D:/csg/PM_IMPL/L2L3/.
+- [x] T28. La puerta del commit con la GPU en su propia sesión: «sin_gpu» a la vez que «gpu», después «a_solas»; un
+      veredicto con todas; una sesión muerta sin junit se reintenta una vez; PYTHONFAULTHANDLER en cada sesión.
+      (RF-44, RF-45, RF-46, RF-47, RF-48)
+      Hecho cuando: `pytest tests/test_puerta_calidad.py -k "rf44 or rf45 or rf46 or rf47"` en verde, con rojo previo
+      por aserción contra la puerta anterior, y el commit que lo trae pasa por su propia puerta nueva.
+- [x] T29. La puerta por diferencia: la suite entera que cae deja su veredicto con fallidas; el commit siguiente de la
+      misma rama corre solo sus fallidas, la selección del diff y gobierno; como mucho tres encadenadas; nunca en la
+      subida a main. (RF-49, RF-50, RF-51, RF-52, RF-53, RF-54, RF-55)
+      Hecho cuando: `pytest tests/test_puerta_calidad.py -k "rf49 or rf50 or rf51 or rf52 or rf53 or rf54 or rf55"` en
+      verde, con rojo previo por aserción contra la puerta anterior.
+      Hecho el 2026-12-05 (rama feat/puerta-por-diferencia): rojo 7 fallidas (6 por aserción, 1 por la función que
+      faltaba) y 11 aprobadas (los casos que ya pedían la suite entera); verde 18 de 18. Las vecinas y las de gobierno:
+      463 aprobadas y 1 fallida (dos mensajes citaban RF, 102:RF-35), corregida y repetida en 379 aprobadas.
+      Evidencia: D:/converter/puertas_0512/wt_puerta_dif.{rojo,verde1,verde,verde2}.log.

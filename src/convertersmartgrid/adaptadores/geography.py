@@ -96,6 +96,59 @@ def make_transformer(source_crs: str, target_crs: str):
         ) from exc
 
 
+#: 081:RF-88: grados que el recuadro puede salirse del área de uso del CRS. Un huso UTM se usa a menudo para toda una
+#: región que lo desborda unos grados (un país entero en un solo huso); un huso entero (6°) de margen no avisa de eso y sí
+#: de unas coordenadas en otro continente o con los ejes cambiados.
+MARGEN_AREA_DE_USO_GRADOS = 6.0
+
+
+def _dentro_del_area(transformador, area, x0: float, y0: float, x1: float, y1: float) -> bool:
+    """Si las cuatro esquinas del recuadro, pasadas a lon/lat, caen en ``area`` con su margen."""
+    m = MARGEN_AREA_DE_USO_GRADOS
+    for x, y in ((x0, y0), (x0, y1), (x1, y0), (x1, y1)):
+        try:
+            lon, lat = transformador.transform(x, y)
+        except Exception:  # noqa: BLE001 - pyproj da su propio error en un punto fuera de la proyección
+            return False
+        if not (math.isfinite(lon) and math.isfinite(lat)):
+            return False
+        if not (area.west - m <= lon <= area.east + m and area.south - m <= lat <= area.north + m):
+            return False
+    return True
+
+
+def avisos_de_ubicacion(source_crs: str | None,
+                        source_xy_bounds: tuple[float, float, float, float]) -> list[str]:
+    """081:RF-88, RF-89 (A2 del §10.7): el aviso si las coordenadas no caen donde su CRS se usa.
+
+    Un EPSG equivocado o las columnas X e Y cambiadas no dan error: pyproj transforma igual y el DGS sale con la red en
+    otro continente, y la escala de los tramos (``check_length_scale_agreement``) no lo ve porque las distancias no
+    cambian. Se compara el recuadro con el área de uso del CRS; si con X e Y cambiadas sí cae, se dice que parecen
+    invertidas. Sin área de uso declarada (un CRS a medida) no se puede comprobar y no se avisa: nada se supone.
+    """
+    if not source_crs:
+        return []
+    try:
+        from pyproj import CRS
+        crs = CRS.from_user_input(source_crs)
+    except Exception:  # noqa: BLE001 - sin pyproj o con un CRS que no reconoce, ya lo dice make_transformer
+        return []
+    area = crs.area_of_use
+    if area is None:
+        return []
+    transformador = make_transformer(source_crs, 'EPSG:4326')
+    x0, y0, x1, y1 = source_xy_bounds
+    if _dentro_del_area(transformador, area, x0, y0, x1, y1):
+        return []
+    lugar = f'{area.name} (lon {area.west:g} a {area.east:g}, lat {area.south:g} a {area.north:g})'
+    recuadro = f'X {x0:,.0f}–{x1:,.0f}, Y {y0:,.0f}–{y1:,.0f}'
+    if _dentro_del_area(transformador, area, y0, x0, y1, x1):
+        return [f'Las coordenadas ({recuadro}) parecen invertidas: con X e Y cambiadas caen en el área de uso de '
+                f'{source_crs}, {lugar}, y tal como vienen no. Revise el orden de las columnas de la fuente.']
+    return [f'Las coordenadas ({recuadro}) caen fuera del área de uso de {source_crs}, {lugar}: el EPSG elegido no '
+            'parece el de la fuente y la red saldría en otro lugar. Elija el CRS proyectado en que se exportaron.']
+
+
 @dataclass(frozen=True)
 class GeoPoint:
     lat: float
@@ -293,11 +346,14 @@ def geography_to_dict(geo: GeographyManifest, model: FeederModel | None = None) 
 
         redes = redes_en_orden(model)
     from ..dominio.model import capacitor_resolution_issue, resolve_capacitor_capacity
+    from ..dominio.perfil_empresa import bancos_del_perfil_activo
 
     combined_node_kv = getattr(combinado, 'node_kv', {}) if combinado is not None else {}
+    # 086:RF-174: el mismo tamaño de banco del perfil que usa el DGS, para que lo esperado cuadre con lo escrito.
+    bancos = bancos_del_perfil_activo() if model is not None and model.capacitors else None
     resolved_capacitors = [
         (bank, resolve_capacitor_capacity(
-            bank, combined_node_kv.get(bank.node_id, model.nominal_kv),
+            bank, combined_node_kv.get(bank.node_id, model.nominal_kv), bancos,
         ))
         for bank in (model.capacitors if model is not None else ())
     ]
@@ -357,7 +413,7 @@ def geography_to_dict(geo: GeographyManifest, model: FeederModel | None = None) 
             and bank.node_id in geo.nodes],
         'capacitor_issues': [issue for bank, capacity in resolved_capacitors
             if (issue := capacitor_resolution_issue(
-                bank, capacity, node_exists=bank.node_id in geo.nodes,
+                bank, capacity, node_exists=bank.node_id in geo.nodes, sin_tamanos=bancos is None,
             )) is not None],
         'source_crs': geo.source_crs,
         'target_crs': geo.target_crs,
@@ -392,6 +448,7 @@ def write_geography_manifest(
 def validate_geography(model: FeederModel, geo: GeographyManifest) -> dict:
     errors: list[str] = []
     warnings: list[str] = list(geo.avisos)                          # 010:RF-8
+    warnings += avisos_de_ubicacion(geo.source_crs, geo.source_xy_bounds)   # 081:RF-88, RF-89
     if set(geo.nodes) != set(model.nodes):
         missing = set(model.nodes) - set(geo.nodes)
         extra = set(geo.nodes) - set(model.nodes)

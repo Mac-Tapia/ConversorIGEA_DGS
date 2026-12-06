@@ -17,6 +17,15 @@ Antes de leer deja activas en «Sin» y «Con proyecto» las variaciones propias
 que una orden cortada dejara apagadas, y lo dice (083:RF-36); es lo mismo que haría la calibración al empezar
 (083:RF-29). Las cargas que dejó a medias una orden interrumpida salen aparte y no como cambiadas a mano (083:RF-35).
 
+Revisa además que cada equipo del operador esté en operación (028:RF-50, RF-52): en servicio, unido a barras en
+servicio, con los interruptores de su celda cerrados, el banco con escalones y el regulador con su control. Con
+``poner_en_operacion`` en el plan (lo pide la calibración antes de aplicar) corrige lo que se puede en una variación
+propia ``Operacion_<sello>`` de «Sin proyecto»; sin él, solo lo dice. Un tramo o un seccionador no se corrige nunca:
+abierto puede ser una maniobra del operador (028:RF-53).
+
+Con ``--cancel-file`` para entre dos alimentadores y lo dice en el informe (028:RF-54); con ``--retomar`` y el
+informe cortado del mismo plan (misma huella), no vuelve a leer los alimentadores que ese ya leyó (028:RF-55).
+
 Códigos de salida: 0 bien, 1 error inesperado, 2 proyecto que no existe, 3 API de
 PowerFactory no disponible.
 """
@@ -25,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -316,17 +326,188 @@ def _sumar_frente_al_base(fila: dict, d: dict, de_objeto: dict | None = None) ->
         for t in d['tramos_cambiados'] if t['tramo'] not in ya]
     fila['frente_al_caso_base'] = d
 
-def ejecutar(app, plan: dict) -> tuple[dict, int]:
-    """El escaneo de los alimentadores del plan. Devuelve (informe, código)."""
+#: 028:RF-52: los equipos del operador que se revisan (RF-50), y por qué atributos se llega a la celda de cada lado.
+LADOS_DE = {'ElmShnt': (('bus1',),), 'ElmLne': (('bus1',), ('bus2',)), 'ElmTr2': (('bushv', 'bus1'), ('buslv', 'bus2')),
+            'ElmCoup': (('bus1',), ('bus2',)), 'ElmVoltreg': (('bus1', 'bush', 'busv'), ('busl', 'bus2', 'buslv'))}
+CLASES_OPERACION = ('ElmShnt', 'ElmVoltreg', *CLASES_GENERADOR, 'ElmTr2', 'ElmLne', 'ElmCoup')
+#: 028:RF-53: abiertos o fuera de servicio pueden ser una maniobra del operador (un punto de apertura, una
+#: transferencia, 098): se dicen, nunca se corrigen solos.
+CLASES_MANIOBRA = ('ElmLne', 'ElmCoup')
+#: 028:RF-52: por debajo de esta tensión (p.u.) tras el flujo, la barra no tiene tensión.
+SIN_TENSION_PU = 0.05
+
+
+def _del_operador(o, clase: str, de_objeto: dict, de_dgs: set[str]) -> bool:
+    """028:RF-52: un equipo es del operador si lo graba una variación suya, o si es un tramo que no venía en el DGS
+    aceptado. Lo que trae el archivo sin variación es de la fuente: su estado lo decide ella, no se toca."""
+    variacion = de_objeto.get((clase, o.loc_name))
+    if variacion is not None:
+        return origen_de('', variacion)['origen'] == 'operador'
+    return clase == 'ElmLne' and bool(de_dgs) and o.loc_name not in de_dgs \
+        and origen_de(o.loc_name)['origen'] == 'operador'
+
+
+def _ficha_operativa(o, clase: str) -> tuple[dict, list, list]:
+    """028:RF-52: lo que :func:`revisar_operacion` necesita de un equipo, leído en DIgSILENT, con sus barras y los
+    interruptores de sus celdas para poder corregirlos. Lo que no se puede leer queda en ``None`` y no se corrige."""
+    from cargas_pf import _num
+
+    from convertersmartgrid.aplicacion.escaneo import revisar_operacion
+
+    barras, interruptores = [], []
+    for i, attrs in enumerate(LADOS_DE.get(clase, (('bus1',),))):
+        cub = next((c for c in (getattr(o, a, None) for a in attrs) if c is not None), None)
+        barra = getattr(cub, 'cterm', None) if cub is not None else (
+            _barra(o, i, attrs) if clase == 'ElmVoltreg' else None)
+        barras.append(barra)
+        if cub is not None:
+            try:
+                interruptores += list(cub.GetContents('*.StaSwitch') or [])
+            except Exception:  # noqa: BLE001  # justificado: una celda sin interruptores legibles no se corrige;
+                pass           # el equipo se revisa igual por su servicio y sus barras
+    tensiones = [v for v in (_num(b, 'm:u') for b in barras if b is not None) if v is not None]
+    ficha = {'clase': clase, 'nombre': o.loc_name,
+             'en_servicio': not int(getattr(o, 'outserv', 0) or 0),
+             'conectado': all(b is not None for b in barras),
+             'barras_en_servicio': all(not int(getattr(b, 'outserv', 0) or 0) for b in barras if b is not None),
+             'interruptores_cerrados': (all(int(getattr(s, 'on_off', 1) or 0) for s in interruptores)
+                                        if interruptores else None),
+             'energizado': min(tensiones) > SIN_TENSION_PU if tensiones else None}
+    if clase == 'ElmShnt':
+        q = _num(o, 'qcapn')
+        ficha.update(pasos_activos=_num(o, 'ncapa'), pasos_max=_num(o, 'ncapx'),
+                     q_paso_kvar=None if q is None else q * 1000.0)
+    elif clase == 'ElmVoltreg':
+        n = _num(o, 'ntrcn')
+        ficha['control'] = None if n is None else bool(n)
+    revision = revisar_operacion(ficha)
+    if clase in CLASES_MANIOBRA and revision['correcciones']:
+        revision = {'correcciones': [], 'sin_arreglo': revision['sin_arreglo'] + [
+            f'{m.rsplit(";", 1)[0]}; no se corrige solo: puede ser una maniobra del operador.'
+            for _q, _v, m in revision['correcciones']]}
+    return {**ficha, **revision}, barras, interruptores
+
+
+def _corregir(o, barras: list, interruptores: list, correcciones: list) -> list[str]:
+    """028:RF-52: aplica las correcciones de :func:`revisar_operacion` en la etapa que graba; devuelve sus motivos."""
+    hechos = []
+    for que, valor, motivo in correcciones:
+        if que == 'barras':
+            for b in barras:
+                if b is not None and int(getattr(b, 'outserv', 0) or 0):
+                    b.outserv = valor
+        elif que == 'interruptores':
+            for s in interruptores:
+                if not int(getattr(s, 'on_off', 1) or 0):
+                    s.on_off = valor
+        else:                                                   # outserv, ncapa o ntrcn del propio equipo
+            setattr(o, que, valor)
+        hechos.append(motivo)
+    return hechos
+
+
+def _operacion(app, alims, feeders: list[str], de_objeto: dict, de_dgs: set[str], plan: dict, informe: dict,
+               es_sin: bool) -> None:
+    """028:RF-50, RF-52: los equipos del operador revisados y, si el plan lo pide, puestos en operación.
+
+    Pisco (usuario, 2026-12-03): «el conversor debe revisar los elementos integrados manualmente en DIgSILENT, que
+    estén bien operativos; si no están, debe corregirlos». Las reglas (``revisar_operacion``) son universales: solo la
+    clase y el estado, sin nombres. Repetirlo no duplica nada: lo ya corregido sale en operación y no se toca.
+    """
+    from cargas_pf import crear_variacion, flujo_de_carga
+
+    from convertersmartgrid.aplicacion.escaneo import PREFIJO_OPERACION
+
+    por_corregir, revisados, sin_arreglo = [], 0, []
+    for f in feeders:
+        fila = informe['alimentadores'].get(f) or {}
+        if f not in alims.elm or fila.get('error'):
+            continue
+        propia = {'revisados': 0, 'correcciones': [], 'sin_arreglo': []}
+        for clase in CLASES_OPERACION:
+            try:
+                objetos = alims.objetos(f, clase)
+            except Exception as exc:  # noqa: BLE001 - una clase que el alimentador no da no impide revisar las demás
+                informe['avisos'].append(f'{f}: no se leyeron sus {clase}: {type(exc).__name__}: {exc}')
+                continue
+            for o in objetos:
+                if not _del_operador(o, clase, de_objeto, de_dgs):
+                    continue
+                try:
+                    ficha, barras, interruptores = _ficha_operativa(o, clase)
+                except Exception as exc:  # noqa: BLE001 - un equipo ilegible se dice y no tumba el escaneo (RF-8)
+                    propia['sin_arreglo'].append(f'{o.loc_name}: no se pudo revisar ({type(exc).__name__}: {exc}).')
+                    continue
+                propia['revisados'] += 1
+                propia['correcciones'] += [m for _q, _v, m in ficha['correcciones']]
+                propia['sin_arreglo'] += ficha['sin_arreglo']
+                if ficha['correcciones']:
+                    por_corregir.append((o, barras, interruptores, ficha['correcciones']))
+        fila['operacion'] = propia
+        revisados += propia['revisados']
+        sin_arreglo += [f'{f}: {m}' for m in propia['sin_arreglo']]
+    resumen = {'revisados': revisados, 'por_corregir': len(por_corregir), 'corregidos': [], 'sin_arreglo': sin_arreglo,
+               'variacion': None}
+    informe['operacion'] = resumen
+    if not por_corregir:
+        return
+    if not plan.get('poner_en_operacion'):
+        informe['avisos'].append(f'{len(por_corregir)} equipos del operador no están en operación; la calibración los '
+                                 'corrige antes de aplicar.')  # 028:RF-50
+        return
+    if not es_sin:
+        # El «Caso base» es el DGS tal cual (015): sin «Sin proyecto» no hay dónde corregir sin tocarlo.
+        informe['avisos'].append('Sin «Sin proyecto» no se corrige la operación de los equipos del operador: el «Caso '
+                                 'base» no se toca.')
+        return
+    previa = app.GetRecordingStage()
+    try:
+        sello = str(plan.get('stamp') or time.strftime('%Y%m%d_%H%M%S'))
+        variacion, _etapa = crear_variacion(app, f'{PREFIJO_OPERACION}{sello}', 'operacion')
+        resumen['variacion'] = variacion.loc_name
+        for o, barras, interruptores, correcciones in por_corregir:
+            resumen['corregidos'] += _corregir(o, barras, interruptores, correcciones)
+        flujo = flujo_de_carga(app)
+        resumen['flujo'] = {'converge': bool(flujo.get('converged', flujo.get('converge')))}
+    finally:
+        if previa is not None and app.GetRecordingStage() is not previa:
+            try:
+                previa.Activate(1)
+            except Exception:  # noqa: BLE001 - la etapa del operador se devuelve si se puede; no tapa el resultado
+                informe['avisos'].append('no se pudo devolver la grabación a la etapa que estaba grabando')
+
+
+def _previo_que_vale(previo: dict | None, huella: str) -> dict:
+    """028:RF-55: los alimentadores ya leídos por el escaneo cortado del mismo plan; de otro plan, ninguno."""
+    if not isinstance(previo, dict) or previo.get('huella') != huella:
+        return {}
+    pendientes = set(previo.get('pendientes') or [])
+    return {f: d for f, d in (previo.get('alimentadores') or {}).items()
+            if isinstance(d, dict) and not d.get('error') and f not in pendientes}
+
+
+def ejecutar(app, plan: dict, *, cancelado=lambda: False, previo: dict | None = None) -> tuple[dict, int]:
+    """El escaneo de los alimentadores del plan. Devuelve (informe, código).
+
+    ``cancelado`` se mira entre dos alimentadores (028:RF-54); ``previo``, el informe de un escaneo cortado del mismo
+    plan, da los alimentadores que no se vuelven a leer (028:RF-55).
+    """
     from ajuste_cabecera_pf import (bancos_instalados, cambios_manuales, cargas_dejadas_a_medias, cargas_sed,
                                     variaciones_del_conversor_activas)
     from cargas_pf import Alimentadores, activar_proyecto
     from casos_pf import anio_del_plan
     from casos_pf import caso as caso_del_sistema
 
+    from convertersmartgrid.adaptadores.pf_arnes import huella_del_plan
+
     feeders = [str(f) for f in plan.get('feeders') or []]
+    huella = huella_del_plan(plan)
     informe = {'project': plan.get('project'), 'feeders': feeders, 'caso': None,
-               'alimentadores': {}, 'variaciones': [], 'avisos': []}
+               'alimentadores': {}, 'variaciones': [], 'avisos': [], 'huella': huella, 'cancelado': False}
+    ya = _previo_que_vale(previo, huella)
+    if ya:
+        informe['retomados'] = sorted(ya)
+        informe['avisos'].append(f"Retomado el escaneo cortado: {', '.join(sorted(ya))} ya estaban leídos.")
     proyecto = activar_proyecto(app, plan['project'], plan.get('folder'))
     if proyecto is None:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r}"}, 2
@@ -378,7 +559,16 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
     alims = Alimentadores(app, proyecto, feeders)
     ultimas = plan.get('ultima_calibracion') or {}
     de_dgs = set(plan.get('tramos_dgs') or [])
-    for f in feeders:
+    for i, f in enumerate(feeders):
+        if cancelado():                                                     # 028:RF-54
+            informe['cancelado'] = True
+            informe['pendientes'] = feeders[i:]
+            informe['avisos'].append(f"Cancelado: quedan sin leer {', '.join(feeders[i:])}; la próxima vez se retoma "
+                                     'desde ellos.')
+            return informe, 0
+        if f in ya:                                                         # 028:RF-55
+            informe['alimentadores'][f] = ya[f]
+            continue
         if f not in alims.elm:                                              # RF-8
             informe['alimentadores'][f] = {'error': f'el alimentador {f} no está en el proyecto'}
             continue
@@ -407,6 +597,8 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         except Exception as exc:  # noqa: BLE001 - un alimentador no tumba el escaneo (RF-8)
             informe['alimentadores'][f] = {'error': f'{type(exc).__name__}: {exc}'}
     _transferencias(app, alims, plan, informe)
+    # 028:RF-50, RF-52: después de leerlos tal como los dejó el operador, sus equipos revisados y, si se pide, en operación.
+    _operacion(app, alims, feeders, de_objeto, de_dgs, plan, informe, es_sin=sin is not None and caso is sin)
     return informe, 0
 
 
@@ -450,18 +642,27 @@ def main(argv=None) -> int:
                                             'generadores, bancos, variaciones y cargas cambiadas (spec 028)')
     p.add_argument('--plan', required=True)
     p.add_argument('--output-json', required=True)
+    p.add_argument('--cancel-file', help='Si aparece, no se empieza otro alimentador (028:RF-54)')
+    p.add_argument('--retomar', help='Informe de un escaneo cortado del mismo plan: no se leen otra vez sus '
+                                     'alimentadores (028:RF-55)')
     args = p.parse_args(argv)
     plan = json.loads(Path(args.plan).read_text(encoding='utf-8'))
     salida = Path(args.output_json)
-    from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, conectar
+    from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, cancelado_por, conectar
 
+    previo = None
+    if args.retomar and Path(args.retomar).is_file():
+        try:
+            previo = json.loads(Path(args.retomar).read_text(encoding='utf-8'))
+        except ValueError:
+            previo = None
     try:
         app = conectar('escanear_alimentador_pf.py')
     except PFNoDisponible as exc:
         print(f'ERROR: {exc}')
         return 3
     try:
-        informe, codigo = ejecutar(app, plan)
+        informe, codigo = ejecutar(app, plan, cancelado=cancelado_por(args.cancel_file), previo=previo)
     except Exception as exc:  # noqa: BLE001 - el informe queda siempre escrito (008:RF-17)
         informe, codigo = {'project': plan.get('project'), 'error': repr(exc),
                            'traza': traceback.format_exc()}, 1
@@ -476,6 +677,13 @@ def main(argv=None) -> int:
                   f"{cuenta(len(d['cargas_cambiadas']), 'carga cambiada', 'cargas cambiadas')}, "
                   f"{cuenta(nuevos, 'tramo nuevo', 'tramos nuevos')}, "
                   f"{cuenta(cambiados, 'cambiado', 'cambiados')} a mano", flush=True)
+    op = informe.get('operacion') or {}
+    for motivo in op.get('corregidos') or []:                                    # 028:RF-52
+        print(f'  en operación: {motivo}', flush=True)
+    for motivo in op.get('sin_arreglo') or []:
+        print(f'  sin arreglo: {motivo}', flush=True)
+    if informe.get('cancelado'):
+        print(f"Escaneo cancelado: quedan {', '.join(informe.get('pendientes') or [])}", flush=True)
     print(f"Escaneo de {plan.get('project')}: código {codigo}")
     return codigo
 

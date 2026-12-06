@@ -47,6 +47,22 @@ class ParametrosObras:
     candidatos: int = 8
     max_bancos: int = 3
     max_pasos: int = 8
+    #: 114:RF-73: ``(clase, código)`` de los módulos estándar del catálogo vigente
+    #: (``aplicacion/modulos_estandar.CatalogoObras.pares``). Con ellos, el agente solo ofrece y aplica esas clases; una
+    #: obra de otra clase se rechaza. Vacío, como antes (los pilotos de la 074 sin catálogo).
+    modulos: tuple[tuple[str, str], ...] = ()
+    #: 114:RF-74: el entregable cuya metodología dio los límites y los costos, y sus citas (``normativa:<acto>#<clave>``).
+    entregable: str = ''
+    citas: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # Colab recibe los parámetros por JSON (``asdict``): las tuplas vuelven como listas y se normalizan aquí.
+        object.__setattr__(self, 'modulos', tuple((str(t), str(c)) for t, c in (self.modulos or ())))
+        object.__setattr__(self, 'citas', tuple(str(c) for c in (self.citas or ())))
+
+    def modulo_de(self, tipo: str) -> str | None:
+        """El código del módulo de ``tipo``; ``None`` si el catálogo no lo trae o no hay catálogo."""
+        return next((c for t, c in self.modulos if t == tipo), None)
 
 
 @dataclass(frozen=True)
@@ -54,6 +70,8 @@ class Accion:
     tipo: str
     elemento: str
     costo: float
+    #: 114:RF-73: el código del módulo estándar de la obra; vacío sin catálogo.
+    modulo: str = ''
 
 
 @dataclass(frozen=True)
@@ -286,19 +304,33 @@ def candidatos_de(grafo: Mapping[str, Any], nodos: set[str], p: ParametrosObras,
     barras = [i for i, n in enumerate(m.ids) if n in nodos and kv[i] >= 1 and v[i] > 0 and not m.fuente[i]]
     barras.sort(key=lambda i: (v[i], m.ids[i]))
     paso = max(len(barras) // max(p.candidatos, 1), 1)
-    acciones = [Accion('banco', m.ids[i], p.costo_banco) for i in barras[::paso][:p.candidatos]]
-    if p.costo_terna_km is not None:
+    # 114:RF-73: con catálogo, solo las clases de obra con módulo estándar vigente, y cada acción con su módulo.
+    con_catalogo = bool(p.modulos)
+    acciones = ([Accion('banco', m.ids[i], p.costo_banco, p.modulo_de('banco') or '')
+                 for i in barras[::paso][:p.candidatos]] if not con_catalogo or p.modulo_de('banco') else [])
+    if p.costo_terna_km is not None and (not con_catalogo or p.modulo_de('terna')):
         ramas = [r for r in grafo.get('ramas') or []
                  if r.get('clase') == 'ElmLne' and r.get('desde') in nodos and r.get('km') and r.get('cerrada', True)]
         carga = cargas_de_rama(m, np.asarray(v), np.asarray(th))
         exceso = {k: c for k, c in carga.items() if c > p.cargabilidad_max_pct}
         ramas.sort(key=lambda r: (-exceso.get(str(r['id']), 0.0), -float(r.get('r_ohm') or 0), str(r['id'])))
-        acciones += [Accion('terna', str(r['id']), float(r['km']) * p.costo_terna_km) for r in ramas[:p.candidatos]]
+        acciones += [Accion('terna', str(r['id']), float(r['km']) * p.costo_terna_km, p.modulo_de('terna') or '')
+                     for r in ramas[:p.candidatos]]
     return acciones
 
 
 def aplicar(grafo: dict[str, Any], accion: Accion, p: ParametrosObras) -> None:
-    """Una obra sobre el grafo: el banco resta reactiva; la terna en paralelo reparte impedancia y corriente."""
+    """Una obra sobre el grafo: el banco resta reactiva; la terna en paralelo reparte impedancia y corriente.
+
+    114:RF-72, RF-73: con catálogo, una obra cuya clase no tiene módulo estándar, o con otro módulo que el del catálogo,
+    se rechaza: el agente no inventa obras fuera de la Base de Datos de Módulos Estándar vigente."""
+    if p.modulos:
+        codigo = p.modulo_de(accion.tipo)
+        if codigo is None:
+            raise EntornoError(f'obra fuera del catálogo de módulos estándar: {accion.tipo} '
+                               f'(el catálogo trae {", ".join(t for t, _c in p.modulos)})')
+        if accion.modulo and accion.modulo != codigo:
+            raise EntornoError(f'la obra {accion.tipo} lleva el módulo {accion.modulo} y el catálogo dice {codigo}')
     if accion.tipo == 'banco':
         nodo = grafo['nodos'][accion.elemento]
         nodo['q_mvar'] = float(nodo.get('q_mvar') or 0.0) - p.banco_mvar
@@ -468,10 +500,18 @@ class EntornoPlano:
 
 
 def resultado(entorno: EntornoObras, nombre: str, evaluaciones: int) -> dict[str, Any]:
-    return {'control': nombre, 'en_norma': entorno.estado.en_norma, 'costo': entorno.costo, 'vm_min': entorno.estado.vm_min,
-            'obras': entorno.obras(), 'evaluaciones': evaluaciones,
-            'alimentadores_en_norma': sum(e.en_norma for e in entorno.por_zona.values()),
-            'alimentadores': len(entorno.zonas)}
+    out = {'control': nombre, 'en_norma': entorno.estado.en_norma, 'costo': entorno.costo, 'vm_min': entorno.estado.vm_min,
+           'obras': entorno.obras(), 'evaluaciones': evaluaciones,
+           'alimentadores_en_norma': sum(e.en_norma for e in entorno.por_zona.values()),
+           'alimentadores': len(entorno.zonas)}
+    p = entorno.p
+    if p.modulos or p.entregable or p.citas:
+        # 114:RF-74: el episodio guarda con qué norma y qué módulos se midió, para que se pueda auditar.
+        out['norma'] = {'entregable': p.entregable, 'citas': list(p.citas),
+                        'modulos': {t: c for t, c in p.modulos},
+                        'limites': {'tension_min_pu': p.tension_min_pu, 'tension_max_pu': p.tension_max_pu,
+                                    'cargabilidad_max_pct': p.cargabilidad_max_pct}}
+    return out
 
 
 def control_escalera(entorno: EntornoObras) -> dict[str, Any]:

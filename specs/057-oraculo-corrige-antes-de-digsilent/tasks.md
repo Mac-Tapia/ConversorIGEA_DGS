@@ -17,3 +17,7 @@
       Hecho el 2026-12-01: rojo por aserción en la base con los TXT reales (matriz singular y divisiones inválidas) en
       D:/csg/PM_IMPL/057_rf7_rojo.log; verde las 578 del oráculo y el PIT. El registro de la web al convertir el sistema
       Ica pasó de 45 avisos (D:/csg/PM_IMPL/web_rf94.log) a 0 (D:/csg/PM_IMPL/web_rf94b.log), con la misma corrección.
+- [x] T6. Sin memoria no es «no converge»: el error se propaga y el factor no cambia. (RF-8)
+      Hecho cuando: `pytest -q tests/test_oraculo_corrige.py -k rf8` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-05: rojo con el oráculo de la base («DID NOT RAISE MemoryError»,
+      D:/csg/multiempresa_runtime/rojo_057_rf8_b.log); verde las 11 de tests/test_oraculo_corrige.py.

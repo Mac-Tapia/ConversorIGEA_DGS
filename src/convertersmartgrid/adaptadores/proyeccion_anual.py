@@ -1397,10 +1397,10 @@ def _factores_de(nombre: str, grupo: Mapping[str, Any], formato: Mapping[str, An
 
 
 def tasa_de_largo_plazo() -> float:
-    """La tasa del perfil, o la de referencia: la que el usuario eligió para el largo plazo (042:RF-86)."""
-    from ..dominio.perfil_empresa import TASA_CRECIMIENTO_DE_REFERENCIA, datos_perfil
+    """La tasa del perfil: la que el usuario eligió para el largo plazo (042:RF-86); sin ella, el error con la clave (086:RF-177)."""
+    from ..dominio.perfil_empresa import datos_perfil, exigir_del_perfil
 
-    return float((datos_perfil().get('planificacion') or {}).get('crecimiento_demanda_anual') or TASA_CRECIMIENTO_DE_REFERENCIA)
+    return float(exigir_del_perfil(datos_perfil(), 'planificacion.crecimiento_demanda_anual'))
 
 
 def _con_cola(factores: Mapping[int, float], validados: int, tasa: float) -> dict[int, float]:
@@ -2132,11 +2132,15 @@ def pronosticar_estudio(fuentes: Fuentes, *, carpeta: Path | str, proyecto: str,
                         formato_01: Path | str | None = None, cargas: Sequence[Carga] | None = None, modelos: Sequence[str] = (), semilla: int = 0,
                         paso_meses: int = 1, ajustes: Mapping | None = None, orden: Mapping[str, Any] | None = None, dataset: Dataset | None = None,
                         log: Callable[[str], None] = lambda _m: None, exogenas_anuales: Path | str | None = None, region: str | None = None,
-                        corte_exogenas: date | str | None = None, ciclo: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                        corte_exogenas: date | str | None = None, ciclo: Mapping[str, Any] | None = None,
+                        progreso: Callable[..., None] | None = None, cancelado: Callable[[], bool] | None = None) -> dict[str, Any]:
     """De los libros a la proyección y su evaluación, de nivel superior para correr en el proceso del trabajo (031:RF-1, RF-13, RF-15).
 
     Sin Formato 01 de la empresa, lo construye con la cabecera; una proyección ya hecha con los mismos libros se devuelve tal cual.
     Con un registro de PBI y población, su huella entra en la firma: otro registro obliga a pronosticar de nuevo (031:RF-19).
+
+    ``progreso`` y ``cancelado`` los pasa siempre el proceso del trabajo (027:RF-25); la cancelación la vigila ese proceso.
+    Sin ellos, «Con proyecto» de un sistema real cayó el 05-12 en su primer paso, «unexpected keyword argument 'progreso'».
     """
     carpeta = Path(carpeta).resolve()
     registro = leer_exogenas_anuales(exogenas_anuales) if exogenas_anuales else None

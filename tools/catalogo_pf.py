@@ -62,6 +62,16 @@ DECISIONES: dict[str, dict[str, Any]] = {
     'General': {'rol': 'general', 'barras': 0},
 }
 
+#: Cómo se nombra cada clase al operador (022:RF-105): singular, plural y si es femenino, en el orden en que se dicen.
+#: El 2026-12-03 estaban escritos a mano en ``actualizacion_red.py``, en dos listas con otro orden y otros nombres (la
+#: red externa era «fuentes» en una y «redes externas» en la otra).
+NOMBRES_OPERADOR: dict[str, tuple[str, str, bool]] = {
+    'ElmTr2': ('SED', 'SED', True), 'ElmLne': ('tramo', 'tramos', False),
+    'ElmCoup': ('seccionador', 'seccionadores', False), 'ElmTerm': ('barra', 'barras', True),
+    'ElmLod': ('carga', 'cargas', True), 'ElmShnt': ('banco', 'bancos', False),
+    'ElmFeeder': ('alimentador', 'alimentadores', False), 'ElmXnet': ('red externa', 'redes externas', True),
+}
+
 #: Atributos de operación (UserManual §15: lo que cambia un caso o un escenario, no la red): la P y la Q de una carga y
 #: su escala, el estado de un interruptor, el despacho de una fuente, los escalones en servicio de un banco.
 OPERACION = frozenset({'plini', 'qlini', 'slini', 'coslini', 'pf_recap', 'mode_inp', 'scale0', 'i_scale',
@@ -159,6 +169,7 @@ def generar(extractos: Path, esquema: Path = ESQUEMA) -> dict[str, Any]:
         'resultados_comunes': {'referencia': comunes.get('referencia', ''),
                                'variables': comunes.get('resultados_flujo') or {}},
         'reglas_modelo': reglas,
+        'nombres_operador': {c: list(v) for c, v in NOMBRES_OPERADOR.items() if c in clases},
     }
 
 

@@ -37,6 +37,9 @@ FUENTES = ('pyproject.toml', 'CODIGO_FUENTE.md', MAPA, 'docs/implementacion065/d
 #: 090:RF-27: un agente MADRL es cada política de ``adaptadores/`` con su ``FAMILIA`` y su ``NOMBRE_METODO``.
 _POLITICA_MADRL = re.compile(r'^' + re.escape(S) + r'adaptadores/\w+_politica\.py$')
 _RUTA = re.compile(r'@(?:router|app)\.(?:get|post|put|patch|delete|websocket)\(\s*f?[\'"]([^\'"]+)')
+#: 090:RF-33: las rutas de los routers de ``presentacion/web/`` que ``app.py`` registra (``@r.get``, ``@router.post``…).
+#: Hasta el 05-12 solo se contaban las de ``app.py`` y el C4 decía 188 + 13 cuando la web servía unas 80 más.
+_RUTA_ROUTER = re.compile(r'^\s*@\w+\.(?:get|post|put|patch|delete|websocket)\(', re.M)
 _FILA = re.compile(r'^\| `([^`]+)` \| (.*) \| ([^|]*) \|\s*$', re.M)
 _RF = re.compile(r'^- (RF-\d+[a-z]?):', re.M)
 _ESTADO = re.compile(r'^Estado: *(\w+)', re.M)
@@ -273,7 +276,9 @@ def documento(fuente: Fuente) -> str:
 
     familias = rutas(fuente.leer(S + 'presentacion/web/app.py'))
     vnr = len(_RUTA.findall(fuente.leer('src/convertersmartgrid/adaptadores/entrada/vnr/web/app.py')))
-    salida += ['### Rutas de la API', '', f'{sum(familias.values())} en `web/app.py`, y {vnr} bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.', '']
+    routers = sum(len(_RUTA_ROUTER.findall(fuente.leer(f))) for f in todos
+                  if f.startswith(S + 'presentacion/web/') and f.endswith('.py') and f != S + 'presentacion/web/app.py')
+    salida += ['### Rutas de la API', '', f'{sum(familias.values())} en `web/app.py`, {routers} en sus routers de `presentacion/web/`, y {vnr} bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.', '']
     salida += _tabla(('Familia', 'Ámbito', 'Rutas'), [(f'`{n}`', a, c) for (a, n), c in sorted(familias.items(), key=lambda e: (-e[1], e[0]))])
 
     salida += ['', '### Órdenes y módulos instalados', '']

@@ -317,4 +317,19 @@ def generar_libro(config: ConfigLibro, docx: Path, r: Mapping[str, Any],
     ruta, motivo = rellenar_con_excel(plan, ejecutar=ejecutar)
     if ruta is None:
         return ResultadoLibro(None, motivo, tuple(plan['huecos']))
+    _anotar_en_el_informe(Path(docx), config, imagenes, plan, ruta)
     return ResultadoLibro(ruta, '', tuple(plan['huecos']), tuple(comprobar_libro(config, ruta, r)))
+
+
+def _anotar_en_el_informe(docx: Path, config: ConfigLibro, imagenes: Any, plan: Mapping[str, Any], ruta: Path) -> None:
+    """086:RF-169: el JSON par del informe guarda el plano, las imágenes y el plan del libro con la huella de sus
+    valores, para reproducirlo sin Excel. Un Word sin JSON par (un informe hecho a mano) no tiene dónde guardarlo."""
+    from ..dominio.util import write_json_atomic
+    from .reproduccion_informe import CLAVE_LIBRO, sobre_del_libro
+
+    par = docx.with_suffix('.json')
+    if not par.is_file():
+        return
+    datos = json.loads(par.read_text(encoding='utf-8'))
+    datos[CLAVE_LIBRO] = sobre_del_libro(config, imagenes, plan, ruta)
+    write_json_atomic(par, datos)

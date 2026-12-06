@@ -39,7 +39,7 @@
   "_comentario_calibracion.factor_potencia_cargas": "Empresa. Factor de potencia de las SED escaladas al calibrar. Número entre 0 y 1. Sin ella, se conserva el de la fuente.",
   "_comentario_calibracion.factor_potencia_minimo_fijas": "Empresa. Mínimo de los clientes fijos, compensados por su banco. Número entre 0 y 1. Sin ella, se usa su factor de potencia medido.",
   "_comentario_calibracion.factor_potencia_minimo_escaladas": "Empresa. Cuánto puede bajar el factor de potencia para cuadrar la reactiva de cabecera. Número entre 0 y 1. Sin ella, no baja del de las SED escaladas.",
-  "_comentario_calibracion.bancos_kvar_por_tension": "Empresa. Tamaño de banco por nivel de tensión. Objeto {\"kV\": kvar}: la tensión como texto y el banco en kvar. Sin ella, se avisa y se usa un tamaño de referencia en «Con proyecto»; la calibración no los completa.",
+  "_comentario_calibracion.bancos_kvar_por_tension": "Empresa. Tamaño de banco por nivel de tensión. Objeto {\"kV\": kvar}: la tensión como texto y el banco en kvar. Sin ella, un banco de la fuente sin capacidad no se completa y su aviso pide la clave; la escalera de obras no propone bancos. El perfil «referencia» trae 300 kvar en 10 kV y 450 kvar en 22,9 kV.",
   "_comentario_calibracion.transformadores_sed": "Norma. Fichas de los transformadores nuevos de SED sobrecargadas. Objeto con las fichas de su norma; vea PERFIL_EMPRESA.md. Sin ella, se avisa de la sobrecarga sin proponer transformador.",
   "calibracion": {
     "factor_potencia_cargas": null,
@@ -65,7 +65,7 @@
     "regulador": null
   },
   "_comentario_escalera.moneda": "Empresa. Moneda de trabajo del costo de las obras. Texto: el rótulo de la moneda de los costos. Sin ella, el costo se muestra sin rótulo de moneda.",
-  "_comentario_escalera.secciones_normalizadas": "Empresa. Conductores de refuerzo de la escalera de obras. Lista de códigos de conductor de su catálogo. Sin ella, se usan conductores de ficha universal, con aviso.",
+  "_comentario_escalera.secciones_normalizadas": "Empresa. Conductores de refuerzo de la escalera de obras. Lista de códigos de conductor de su catálogo. Sin ella, la escalera de obras se detiene y pide la clave.",
   "_comentario_escalera.costos_unitarios": "Empresa. Costo de bancos y reguladores. Objeto {\"bancos\": costo, \"reguladores\": costo}. Sin ella, esas variantes se evalúan sin elegirse por costo.",
   "_comentario_escalera.conductor_terna": "Empresa. Conductor aéreo y de cable de los dos circuitos de una terna nueva. Objeto {\"aereo\": código, \"cable\": código}. Sin ella, la terna se añade del mismo tipo del tramo, con aviso.",
   "_comentario_escalera.alternativas": "Empresa. Alternativas de obras por alimentador, de 3 a 6. Número entero de 3 a 6. Sin ella, se presentan 3.",
@@ -76,11 +76,23 @@
     "conductor_terna": null,
     "alternativas": null
   },
-  "_comentario_planificacion.tasa_regulada": "Norma. Evaluación económica de obras y PIDE. Número: la tasa como fracción (0,12 es el 12 %). Sin ella, se usa el 12 % de referencia, con aviso.",
-  "_comentario_planificacion.vida_util_anios": "Norma. Evaluación económica y dimensionado de la SET nueva. Número: años. Sin ella, se usan 30 años de referencia, con aviso.",
+  "_comentario_planificacion.tasa_regulada": "Norma. Evaluación económica de obras y PIDE. Número: la tasa como fracción (0,12 es el 12 %). Sin ella, se usa el 12 % de la Ley de Concesiones Eléctricas (DL 25844), art. 79, con aviso.",
+  "_comentario_planificacion.vida_util_anios": "Norma. Evaluación económica y dimensionado de la SET nueva. Número: años. Sin ella, se usan los 30 años de la RCD 217-2013-OS/CD, con aviso.",
+  "_comentario_planificacion.crecimiento_demanda_anual": "Empresa. Crecimiento anual de la demanda para el largo plazo y para el alimentador sin tasa medida. Número: fracción (0,03 es el 3 %). Sin ella, se usa la tasa medida de cada alimentador; si ninguno la tiene, el estudio se detiene y pide la clave.",
+  "_comentario_planificacion.horizonte_set_anios": "Empresa. Años con que se dimensiona la SET nueva. Número: años. Sin ella, se usa la vida útil que dé la empresa; sin ella, el diseño de la SET se detiene y pide la clave.",
+  "_comentario_planificacion.factor_seguridad_set": "Empresa. Margen de la SET nueva diseñada con la tasa de crecimiento. Número mayor que 0 (1 es sin margen). Sin ella, el diseño de la SET se detiene y pide la clave.",
+  "_comentario_planificacion.factor_seguridad_set_sin_tasa": "Empresa. Margen de lo que se dimensiona sin contar el crecimiento. Número mayor que 0. Sin ella, se usa el margen de la SET; sin ninguno de los dos, la obra que lo usa se detiene y pide la clave.",
+  "_comentario_planificacion.set_nueva_desde_kw": "Empresa. Suma de cargas nuevas en kW desde la que se estudia una SET nueva. Número: kW. Sin ella, no se propone ninguna SET nueva y se dice qué clave falta.",
+  "_comentario_planificacion.radio_zona_set_km": "Empresa. Radio en km de la zona de carga que atiende una SET nueva. Número: km. Sin ella, no se propone ninguna SET nueva y se dice qué clave falta.",
   "planificacion": {
     "tasa_regulada": null,
-    "vida_util_anios": null
+    "vida_util_anios": null,
+    "crecimiento_demanda_anual": null,
+    "horizonte_set_anios": null,
+    "factor_seguridad_set": null,
+    "factor_seguridad_set_sin_tasa": null,
+    "set_nueva_desde_kw": null,
+    "radio_zona_set_km": null
   },
   "_comentario_cargas_nuevas.distancia_max_al_nodo_m": "Empresa. Distancia máxima de una carga nueva a su nodo de media más cercano. Número: metros. Sin ella, manda el radio del propio alimentador.",
   "cargas_nuevas": {

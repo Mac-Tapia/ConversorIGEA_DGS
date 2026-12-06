@@ -28,6 +28,7 @@ from typing import Any
 import numpy as np
 
 from .digital_twin.evolutivo import nombre_corto, nsga2
+from .digital_twin.flujo_fases import resolver_red, resolver_red_lote
 from .digital_twin.oraculo import S_BASE, muestra, sistema_de
 from ..aplicacion.escalera_optima import Parametros, Variante, cumple, obra_terna, rango as rango_escalon
 from ..aplicacion.estudios_pf import CON_PROYECTO
@@ -82,6 +83,9 @@ class Oraculo:
     pinn: Any = None                    # ``digital_twin.oraculo.OraculoPINN`` promovido (RF-17)
     evaluaciones: int = 0
     _sistemas: OrderedDict = field(default_factory=OrderedDict, repr=False)
+    # 082:RF-16: los flujos de este oráculo y de los que salen de él (``_con_solo``, ``con_set_nueva``), en una lista
+    # compartida: ``evaluaciones`` se copia con cada uno y el Shapley de un alimentador no se contaba.
+    _flujos: list = field(default_factory=lambda: [0], repr=False)
 
     def __post_init__(self) -> None:
         nodos = {n: dict(d) for n, d in (self.grafo.get('nodos') or {}).items()}
@@ -267,7 +271,49 @@ class Oraculo:
 
         073:RF-22, RF-23: en valle, la Q con ``factor_q``, porque un valle medido no es la máxima a
         escala, y las cargas nuevas por ``factor_nuevas``.
+
+        082:RF-21, RF-22: con las fases en el grafo, el flujo es por fases (``resolver_red``): la tensión de cada barra es
+        la de su peor fase y la carga de cada línea la de su fase más cargada; sin ellas, el equilibrado de siempre.
         """
+        pedido = self._pedido(obras, k, factor, alimentador, factor_q=factor_q, factor_nuevas=factor_nuevas)
+        m, sis, ramas, s, existente = pedido
+        self._contar()
+        sol = resolver_red(sis, s, exponente=self.exponente, s_patron=existente)
+        return self._medida(obras, m, ramas, s, sol)
+
+    def medir_lote(self, pedidos: Sequence[tuple]) -> list[Medida]:
+        """082:RF-25: lo de :meth:`medir` para muchos pedidos, los de la misma red en un lote de power-grid-model.
+
+        Cada pedido son los argumentos de ``medir`` en su orden (``obras, k, factor, alimentador``), con un ``dict`` al
+        final para ``factor_q`` y ``factor_nuevas``. Los sorteos de la demanda y los puntos de valle de una variante son
+        la misma red con otra carga: el oráculo los medía uno a uno.
+        """
+        hechos = []
+        for p in pedidos:
+            args, kw = (p[:-1], p[-1]) if p and isinstance(p[-1], Mapping) else (p, {})
+            hechos.append((args[0], self._pedido(*args, **kw)))
+        out: list[Medida | None] = [None] * len(hechos)
+        grupos: dict[int, list[int]] = {}
+        for i, (_, (_, sis, _, _, _)) in enumerate(hechos):
+            grupos.setdefault(id(sis), []).append(i)
+        for indices in grupos.values():
+            sis = hechos[indices[0]][1][1]
+            sols = resolver_red_lote(sis, [hechos[i][1][3] for i in indices], exponente=self.exponente,
+                                     patrones=[hechos[i][1][4] for i in indices])
+            for i, sol in zip(indices, sols, strict=True):
+                self._contar()
+                obras, (m, _, ramas, s, _) = hechos[i]
+                out[i] = self._medida(obras, m, ramas, s, sol)
+        return out  # type: ignore[return-value]
+
+    def _contar(self) -> None:
+        self.evaluaciones += 1
+        self._flujos[0] += 1
+
+    def _pedido(self, obras: Sequence[Mapping[str, Any]], k: int, factor: float = 1.0,
+                alimentador: str | None = None, *, factor_q: float | None = None, factor_nuevas: float = 1.0):
+        """La red de la variante y su demanda (p.u.): la total y la existente, que es la que sigue el reparto de fases de
+        lo leído (082:RF-21); las cargas nuevas y los bancos de la variante van por igual en las fases de su barra."""
         avisos: list[str] = []
         m, sis, ramas = self._sistema(obras, avisos)
         pos = {n: i for i, n in enumerate(m.ids)}
@@ -275,9 +321,11 @@ class Oraculo:
         # 087:RF-66: ``q_mvar`` es la neta de los bancos (045:RF-3) y el resolvedor ya los pone como admitancia
         # (``m.s_shunt``): aquí va la carga bruta, y el banco no se escala con la demanda (``escalar_nodo``). Pisco
         # (2026-12-03): con la neta, cada banco contaba dos veces y el sesgo frente a DIgSILENT era de +0,035 p.u.
-        s = np.array([complex(float(self._nodos[n].get('p_mw') or 0.0) * factor,
-                              (float(self._nodos[n].get('q_mvar') or 0.0)
-                               + float(self._nodos[n].get('banco_q_mvar') or 0.0)) * fq) for n in m.ids]) / S_BASE
+        existente = np.array([complex(float(self._nodos[n].get('p_mw') or 0.0) * factor,
+                                      (float(self._nodos[n].get('q_mvar') or 0.0)
+                                       + float(self._nodos[n].get('banco_q_mvar') or 0.0)) * fq)
+                              for n in m.ids]) / S_BASE
+        s = existente.copy()
         # 087:RF-60: en el flujo van las k cargas nuevas de todos los alimentadores; ``alimentador`` solo decide qué se le
         # exige (``barras_de``). Pisco (2026-11-25): con solo las suyas, la SET compartida no bajaba y el sistema entero no
         # cumplía al juntarlas.
@@ -290,13 +338,16 @@ class Oraculo:
                 n = self.nodo_de.get(str(o.get('barra')))
                 if n is not None and n in pos:
                     s[pos[n]] -= 1j * float(o.get('q_kvar') or 0.0) / 1000.0 / S_BASE
-        self.evaluaciones += 1
-        sol = sis.resolver(s, exponente=self.exponente)
+        return m, sis, ramas, s, existente
+
+    def _medida(self, obras: Sequence[Mapping[str, Any]], m, ramas: list[dict], s: np.ndarray, sol) -> Medida:
+        """La ``Medida`` de un flujo: lo que mide la escalera en DIgSILENT (025:RF-50)."""
         if not sol.convergio:
             return Medida(False, {}, {}, None, None)
         v = sol.v.copy()
         oraculo = 'fisica'
-        if self.pinn is not None:
+        # 082 (fuera de alcance): la PINN aprendió del flujo equilibrado; con fases, su tensión desharía lo de las fases.
+        if self.pinn is not None and sol.v_fases is None:
             v, oraculo = self._con_pinn(m, s, ramas, v)
         aproximada = False
         for o in obras:
@@ -324,6 +375,8 @@ class Oraculo:
             vc = sol.v * np.exp(1j * sol.theta)
             a, b = m.aristas
             corriente = np.abs(vc[a] - vc[b]) / np.abs(m.z)
+            if sol.i_ramas is not None:                    # 082:RF-22: la fase más cargada, no la media de las tres
+                corriente = np.where(np.isfinite(sol.i_ramas), sol.i_ramas, corriente)
             for e in range(0, len(m.ramas), 2):            # cada rama llega en los dos sentidos
                 if m.inom[e] > 0 and m.ramas[e] in self._lineas:
                     corto = nombre_corto(m.ramas[e])
@@ -390,6 +443,7 @@ class Oraculo:
         nuevo.correccion, nuevo.desvio = dict(self.correccion), self.desvio
         nuevo.desplazamiento, nuevo.tension_fuente = dict(self.desplazamiento), dict(self.tension_fuente)   # 087:RF-67
         nuevo.correccion_corriente = dict(self.correccion_corriente)                                        # 087:RF-68
+        nuevo._flujos = self._flujos                                                                        # 082:RF-16
         return nuevo
 
     # ------------------------------------------------------------------ criterio con k cargas
@@ -433,10 +487,10 @@ class Oraculo:
         ok, motivos = cumple(sin.para_criterio(), con.para_criterio(), barras, p)
         fraccion = None
         if ok and factores:
-            buenos = 0
-            for f in factores:
-                c, s_ = self.medir(obras, k, f, alimentador), self.medir([], 0, f)
-                buenos += cumple(s_.para_criterio(), c.para_criterio(), barras, p)[0]
+            # 082:RF-25: los sorteos son la misma red con otra demanda: en un lote, no uno a uno.
+            medidas = self.medir_lote([x for f in factores for x in ((obras, k, f, alimentador), ([], 0, f))])
+            buenos = sum(cumple(medidas[2 * i + 1].para_criterio(), medidas[2 * i].para_criterio(), barras, p)[0]
+                         for i in range(len(factores)))
             fraccion = buenos / len(factores)
         # 087:RF-69: Pisco (2026-12-03), la ``v_min`` guardada era la de todo el sistema y no explicaba el rechazo: el
         # criterio juzga las barras de las cargas nuevas, y su mínima va aparte.
@@ -934,27 +988,44 @@ def _seleccion_de_un_alimentador(oraculo: Oraculo, a: Alimentador, i: int, n: in
                                  factores: Sequence[float], evaluaciones_bayes: int, semilla: int,
                                  valle: Mapping[str, Any] | None, markov: Mapping[str, Any] | None,
                                  progreso: Callable[[str], None] | None) -> dict[str, Any] | None:
-    """Un alimentador de :func:`seleccion_por_alimentador`; ``None`` si el oráculo no da elección."""
+    """Un alimentador de :func:`seleccion_por_alimentador`; ``None`` si el oráculo no da elección.
+
+    082:RF-16: deja en ``contador`` los flujos del oráculo y los segundos de cada etapa. Pisco (2026-12-03): cada
+    alimentador tardaba de 800 a 1 300 s y no se sabía si era el flujo o cuántos se pedían.
+    """
     t0 = time.monotonic()
+    flujos0, segundos = oraculo._flujos[0], {}
+
+    def etapa(nombre: str, desde: float) -> float:
+        ahora = time.monotonic()
+        segundos[nombre] = round(segundos.get(nombre, 0.0) + ahora - desde, 3)
+        return ahora
+
     if progreso is not None:
         progreso(f'{a.nombre}: selección de obras con el oráculo ({i} de {n} alimentadores con cargas '
                  f'nuevas): {len(a.variantes)} variantes' + ('' if a.espacio is None else
                                                              f' y hasta {evaluaciones_bayes} combinaciones'))
     ya = _cumple_en(oraculo.evaluar([], k, p, factores, a.nombre, valle), p)
+    t = etapa('ya_cumple', t0)
     e = elegir_para_k(oraculo, [a], k, p, factores, evaluaciones_bayes=0 if ya else evaluaciones_bayes, permutaciones=0,
                       semilla=semilla, pareto=not ya, valle=valle, progreso=progreso).get(a.nombre)
+    t = etapa('elegir', t)
     if e is None:
         return None
     e['ya_cumple'] = ya
     primera = e['orden'][0] if e['orden'] and e['elegida'] else None
     e['margen'] = round(margen_de_demanda(oraculo, [], k, p, a.nombre), 4)
     e['margen_con_obra'] = round(margen_de_demanda(oraculo, primera.obras, k, p, a.nombre), 4) if primera is not None else None
+    t = etapa('margen', t)
     e['perdidas_energia'] = (perdidas_de_energia_markov(oraculo, primera.obras, k, markov, a.nombre)
                              if primera is not None and markov else None)
+    etapa('perdidas', t)
+    flujos = oraculo._flujos[0] - flujos0
+    e['contador'] = {'flujos': flujos, 'segundos': segundos, 'total_s': round(time.monotonic() - t0, 3)}
     if progreso is not None:
         progreso(f'{a.nombre}: ' + ('ya cumple sin obra' if ya else
                                     f"{'elegida ' + primera.nombre if primera is not None else 'ninguna variante cumple'}")
-                 + f' ({time.monotonic() - t0:.0f} s).')
+                 + f' ({flujos} flujos del oráculo, {time.monotonic() - t0:.0f} s).')
     return e
 
 

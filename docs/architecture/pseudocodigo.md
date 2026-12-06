@@ -249,3 +249,68 @@ entrenar: solo en Colab o a mano, fuera del ciclo y del registro
 la puerta en alimentadores no vistos decide «pasa» o «archivar»; lo que pasa se confirma en DIgSILENT en un proyecto de prueba
                                                             src/convertersmartgrid/adaptadores/madrl_puerta.py::decidir
 ```
+
+## flujo-real — El flujo de hoy, de la fuente al PIDE, PIT y VAD
+
+```text
+sistema_web: un sistema eléctrico entero por la web (pasos 1 a 8)  tools/sistema_web.py::main
+                                                            tools/sistema_web.py::correr
+  1. cargar la fuente (TXT, MDB o VNR-GIS, una sola): encolar(conversion, load)
+  2. convertir el sistema o sus alimentadores: encolar(conversion, convert_group)
+                                                            tools/sistema_web.py::_convertir_e_importar
+  3. importar en DIgSILENT: encolar(digsilent, powerfactory); si el proyecto ya existe, «Red actualizada»
+                                                            tools/sistema_web.py::actualizar_red_del_proyecto
+     verificar el «Caso base»: encolar(digsilent, pf_verificar_base)
+                                                            tools/sistema_web.py::_caso_base_verificado
+  5a. indexar la cabecera y los clientes: encolar(demanda, demanda_cabecera_index, demanda_clientes_index)
+  4. escanear lo que cambió el operador: encolar(digsilent, pf_escaneo)
+                                                            src/convertersmartgrid/presentacion/web/services.py::escanear_alimentadores
+  5b. máxima propia del año y fijas en ese instante: encolar(demanda, demanda_cabecera)
+  6. calibrar el año 00 con lo medido: encolar(calibracion, ajuste_aplicar)
+                                                            src/convertersmartgrid/presentacion/web/services.py::ajuste_ejecutar
+     arranque ← oráculo antes de calibrar                   src/convertersmartgrid/adaptadores/oraculo_calibracion.py::arranque_con_oraculo
+  7. si hay libro de cargas nuevas entonces encolar(cargas, cargas_aplicar), cada una con su año de ingreso
+                                                            tools/sistema_web.py::aplicar_cargas_nuevas
+  8. si «Con proyecto» entonces encolar(obras, obras_con_proyecto): escalera año a año, con su año de entrada
+                                                            tools/sistema_web.py::con_proyecto
+                                                            src/convertersmartgrid/presentacion/web/services.py::con_proyecto_optimizar
+orquestador del asistente: el proyecto entero (pasos 9 a 12)
+                                                            src/convertersmartgrid/aplicacion/asistente/orquestador.py::ejecutar_proyecto
+  9. estudios en operación normal y contingencias N-1: encolar(obras, estudios)
+                                                            src/convertersmartgrid/presentacion/web/services.py::estudios_ejecutar
+  10. PIDE: encolar(planeamiento, pide); bloque pide-por-anio
+                                                            src/convertersmartgrid/presentacion/web/services.py::pide_ejecutar
+  11. informe de estudio con su libro: encolar(obras, informe_estudio)
+                                                            src/convertersmartgrid/presentacion/web/services.py::informe_estudio
+  12. PIT, VAD y VNR, cada uno opcional: encolar(planeamiento, pit_expediente, vad_empresa_modelo, vnr_estudio)
+nota: la proyección anual se genera en el paso 10, después de calibrar el año 00; la escalera del paso 8 solo la usa si
+ya hay una aceptada (de una corrida anterior); si no, sigue con la tasa del perfil.
+```
+
+## pide-por-anio — Proyección, casos por año y PIDE, PIT y VAD por año
+
+```text
+años ← año 00 = presentación − 1; detalle 04 a 07 y largo plazo 04, 08, 12, 16 y 20 (RM 428-2017, prepublicada)
+                                                            src/convertersmartgrid/dominio/estudio_planeamiento.py::estudio_de
+proyección anual, primero (031):                            src/convertersmartgrid/presentacion/web/services.py::_pronostico_primero
+  si hay una proyección aceptada por el operador entonces usar su modelo, el elegido por métricas
+                                                            src/convertersmartgrid/adaptadores/proyeccion_anual.py::proyeccion_aceptada
+  si no, pronosticar con los libros del espacio y dejarla sin aceptar; el PIDE sigue con la tasa del perfil
+                                                            src/convertersmartgrid/adaptadores/proyeccion_anual.py::pronosticar_estudio
+  factor de cada año ← el de la proyección aceptada o (1 + tasa del perfil)^año, que el operador puede fijar a mano
+                                                            src/convertersmartgrid/adaptadores/proyeccion_anual.py::alcance_anual
+casos por año (030), comunes al corto plazo y al PIDE:
+  para cada año: copiar «Sin proyecto», «Cargas nuevas» y «Con proyecto» a «PIDE/Año NN»
+      escalar cada carga con el factor del año sobre lo calibrado: los años siguientes no se recalibran
+                                                            tools/pide_pf.py::casos_del_anio
+      cada carga nueva entra en su año de ingreso           tools/pide_pf.py::fraccion_en
+  diagnóstico de cada año con las obras heredadas de los anteriores
+                                                            tools/pide_pf.py::_por_anios
+  cada obra con su año de entrada y su valor presente       src/convertersmartgrid/aplicacion/escalera_optima.py::con_valor_presente
+PIT: años de programación 1 a 5, 8 y 10 de la Norma Tarifas, relativos al primer año pedido
+                                                            src/convertersmartgrid/dominio/pit/norma.py::anios_de_programacion
+VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartgrid/aplicacion/vad/pide_vad.py::incorporar_pide
+  anualidad del VNR de la empresa modelo: aVNR = VNR × FRC  src/convertersmartgrid/adaptadores/vad/costos.py::avnr_ser
+  VNR de la Guía 232-2017: anualidad de contraste           src/convertersmartgrid/adaptadores/vad/costos.py::anualidad_vnr_real
+  la TIR solo se calcula en el PIDE                         src/convertersmartgrid/aplicacion/pide_economia.py::tir
+```

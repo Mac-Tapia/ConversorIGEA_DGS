@@ -10,6 +10,7 @@ import type {
 import { CurvaCabecera } from './CurvaCabecera';
 import { notaDeLaMedida, puEscrito, tensionesTocadas, tensionInicial, tensionValida } from './tensionFuente';
 import { PerfilTension } from './PerfilTension';
+import { AvisosAntesDeLanzar, VeredictoOraculo } from './BotonesOperador';
 import { curvasEnMemoria } from './tablaMaxima';
 
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${fmtNum(x * 100, 2)} %`);
@@ -246,6 +247,8 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
           {recalibracion ? `Recalibrar ${grupos.length ? quien : ''} (n.º ${recalibracion})` : `Ajustar ${grupos.length ? quien : ''}`} en DIgSILENT
         </button>
       </div>
+      {/* 086:RF-154: informan; el botón sigue activo. */}
+      <AvisosAntesDeLanzar accion={recalibracion ? 'recalibrar' : 'calibrar'} project={project} feeders={feeders} />
       {/* 035:RF-22: qué se cuadra en cada una, sin lugar a dudas. */}
       <p className="alert small">{recalibracion > 0
         ? <><strong>Recalibración n.º {recalibracion}: se cuadran la P (kW) y la Q (kvar)</strong>, la Q con ±1 % variando
@@ -305,6 +308,8 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
           <ul>{resultado?.pendientes?.map((p) => <li key={p.alimentador}>{p.alimentador} ({p.estado}): {p.motivo}</li>)}</ul>
         </div>
       )}
+      {/* 086:RF-155 (083:RF-38): el veredicto del oráculo del sistema, que antes solo daba la consola. */}
+      <VeredictoOraculo informes={informes} />
       {informes.map((inf, i) => (
         inf.no_empezado
           ? <p key={inf.feeder} className="alert alert-warn">{inf.feeder}: cancelado antes de empezar.</p>

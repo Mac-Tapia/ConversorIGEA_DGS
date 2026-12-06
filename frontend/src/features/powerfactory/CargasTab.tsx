@@ -14,6 +14,7 @@ import type {
 } from '../../api/types';
 import { estadoVinculoProyecto, textoCausaVinculo, usoDeLaFuente } from '../../shared/projectBinding';
 import { AvisosLibros } from './AvisosLibros';
+import { AvisosAntesDeLanzar } from './BotonesOperador';
 import { DemandaMedida } from './DemandaMedida';
 import { DeshacerLotes } from './DeshacerLotes';
 import { EstudiosPF } from './EstudiosPF';
@@ -768,8 +769,13 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
             {order.length > 0 && !demandas && !hayNuevas && <small className="muted">Añada al menos una de 3.1, 3.2 o 3.3.</small>}
           </div>
           {porQueNoAplicar && <small className="muted">Se podrá simular; para aplicar: {porQueNoAplicar}</small>}
+          {/* 086:RF-154: informan; los botones siguen activos. */}
+          {order.length > 0 && <AvisosAntesDeLanzar accion="cargas" project={project} feeders={order} />}
         </>}
       </div>}
+
+      {(resultado || obrasEnSuBloque) && (
+        <AvisosAntesDeLanzar accion="con_proyecto" project={resultado?.informe.project ?? project} feeders={order} />)}
 
       {resultado && <Informe resultado={resultado} cancelado={lastRun?.status === 'cancelled'} capexVigente={capexVigente}
         escalera={escalera} conProyecto={obrasEnSuBloque ? null : conProyecto} ocupado={obrasBusy}
@@ -1203,7 +1209,7 @@ function Informe({ resultado, cancelado, escalera, conProyecto, ocupado, onEscal
   onConProyecto: (feeders: string[], tipoCambio: number | null, capex: string, nuevos: number,
     setNombre: string, directo: boolean, porAlimentador: boolean, rehacer: boolean) => void;
 }) {
-  const { health } = useApp();
+  const { health, ws } = useApp();
   // Spec 042, RF-6: cuántos alimentadores nuevos puede tener la SET nueva.
   const [nuevos, setNuevos] = useState('4');
   const nNuevos = Number(nuevos);
@@ -1333,7 +1339,11 @@ function Informe({ resultado, cancelado, escalera, conProyecto, ocupado, onEscal
       {(inf.plan_errores_de_fila ?? []).length > 0 && (
         <p className="muted">{cuenta(inf.plan_errores_de_fila!.length, 'fila con error', 'filas con error')} en los libros {plural(inf.plan_errores_de_fila!.length, 'no se envió', 'no se enviaron')}.</p>
       )}
-      <small className="muted">Informe completo: {resultado.report}, en «Resultados».</small>
+      {/* 004:RF-122: el informe completo se descarga desde aquí; antes solo se nombraba y había que buscarlo en
+          «Resultados» (lo encontró el recorrido F13 de cargas). */}
+      <p className="row small muted">Informe completo: {resultado.report}{' '}
+        <a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, resultado.report, true)} download={resultado.report}
+          aria-label={`Descargar ${resultado.report}`}>Descargar</a></p>
     </div>
   );
 }

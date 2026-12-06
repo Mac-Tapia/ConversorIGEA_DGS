@@ -17,7 +17,8 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from .demanda_medida import ALIAS, DemandaError, abrir_libro, filas_de_hoja, clave_codigo, normalizar, numero
+from .demanda_medida import (ALIAS, DemandaError, abrir_libro, fecha_de_serie_excel, filas_de_hoja, clave_codigo,
+                             normalizar, numero)
 
 FILAS_CABECERA = 12
 EXTENSIONES = ('.xlsx', '.xlsm', '.xls', '.xlsb')
@@ -89,6 +90,7 @@ def instante(a: Any, b: Any = None) -> datetime | None:
     «24:00» es la medianoche del día siguiente: el último cuarto de hora de un día.
     """
     for f, h in ((a, b), (b, a)):
+        f = fecha_de_serie_excel(f) or f                                    # 081:RF-92: con su hora
         d = _fecha(f)
         if d is None:
             continue

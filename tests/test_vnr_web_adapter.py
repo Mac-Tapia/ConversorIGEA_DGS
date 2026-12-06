@@ -208,6 +208,27 @@ def test_vnr_las_puertas_corren_al_cargar_solo_para_informar(tmp_path, empresa):
     json.dumps(puertas)                                            # cabe en el inventario
 
 
+def test_080_rf62_al_cargar_el_round_trip_no_se_da_por_fallido(tmp_path):
+    """080:RF-63 — prueba con otras empresas del 2026-12-05: al cargar una copia VNR-GIS el registro decía «Puerta F
+    (Serialización / round-trip): Round-trip falló», cuando ningún DGS se había escrito ni releído todavía. Sin evidencia,
+    la puerta dice que no se evaluó; «falló» queda para una relectura que de verdad falla."""
+    from convertersmartgrid.adaptadores.entrada.vnr.validation.gates import run_gates
+    from convertersmartgrid.adaptadores.sources import adapter_for
+    from convertersmartgrid.presentacion.web.source_runs import create_source_run
+
+    ws = _ws_vnr(tmp_path)
+    puertas = adapter_for('vnr', company='EMPA', period='2025').load(create_source_run(ws), aliases={}).provenance[
+        'puertas_vnr']
+    f = next(i for i in puertas['incidencias'] if i['gate'] == 'F')
+    assert 'falló' not in f['detail'] and 'no se evaluó' in f['detail'], f
+    from convertersmartgrid.adaptadores.entrada.vnr.models import CanonicalModel
+
+    modelo = CanonicalModel()
+    detalle = {r.gate: r.detail for r in run_gates(modelo, strict=False, roundtrip_ok=False).results}
+    assert 'falló' in detalle['F']
+    assert detalle == {r.gate: r.detail for r in run_gates(modelo, strict=False, roundtrip_ok=False).results}
+
+
 def test_vnr_incidencia_g_h_llega_al_resultado_de_la_web(tmp_path):
     """080:RF-57 — la incidencia de G/H llega al resultado de la carga en la web y a su inventario."""
     from convertersmartgrid.presentacion.web import services

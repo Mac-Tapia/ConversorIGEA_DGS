@@ -222,3 +222,29 @@ def test_057_rf7_el_flujo_que_diverge_no_deja_avisos_numericos(ds):
         assert oraculo.corregir_para_converger(modelo).convergio
         return
     pytest.skip('ningún alimentador de la entrega diverge con los datos de su fuente')
+
+
+def test_057_rf8_sin_memoria_no_es_no_converge(tmp_path, monkeypatch):
+    """057:RF-8 — el 2026-12-05, con la máquina sin memoria, el mismo alimentador de otra empresa salió con su demanda
+    corregida al 0,3625 de su potencia con un proceso y al 0,3375 con dos: un flujo que se quedó sin memoria contaba como
+    «no converge» y la búsqueda del factor bajaba. Quedarse sin memoria no es un resultado del flujo: se propaga, y el
+    factor no depende de la memoria libre."""
+    modelo = _relleno(_modelo(tmp_path), 50_000.0)
+    sin_fallo = oraculo.corregir_para_converger(_relleno(_modelo(tmp_path / 'b'), 50_000.0))
+    real = oraculo.ejecutar
+    llamadas = {'n': 0}
+
+    def a_veces_sin_memoria(pp, net):
+        llamadas['n'] += 1
+        if llamadas['n'] == 2:  # la del tope: sin el fallo, converge ahí y el factor es 0,8
+            raise MemoryError('Unable to allocate 1.2 GiB')
+        return real(pp, net)
+
+    monkeypatch.setattr(oraculo, 'ejecutar', a_veces_sin_memoria)
+    with pytest.raises(MemoryError):
+        oraculo.corregir_para_converger(modelo)
+    monkeypatch.setattr(oraculo, 'ejecutar', lambda pp, net: (_ for _ in ()).throw(MemoryError('sin memoria')))
+    with pytest.raises(MemoryError):
+        oraculo.validar(_relleno(_modelo(tmp_path / 'c'), 3.9))
+    monkeypatch.setattr(oraculo, 'ejecutar', real)
+    assert oraculo.corregir_para_converger(_relleno(_modelo(tmp_path / 'd'), 50_000.0)).factor == sin_fallo.factor

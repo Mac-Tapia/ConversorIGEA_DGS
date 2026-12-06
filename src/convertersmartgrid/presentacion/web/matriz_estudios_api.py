@@ -8,6 +8,9 @@ lo escribe ``tools/estado_specs.py --escribir`` junto a ``specs/README.md``, con
 Por qué el sello. El 26-11 pasaron todos los casos de la aceptación y la web siguió en «Sin validar»: las celdas que
 citan la 100 esperaban a que alguien cerrara a mano su T4. El sello lo deja ``tools/aceptacion_version.py`` al dar la
 versión por aceptada; aquí solo vale el de la versión que corre esta web (100:RF-22).
+
+El semáforo por vertical (100:RF-25 a RF-31) sale del mismo recurso, que lleva también las tareas abiertas de cada spec,
+y de los mismos sellos: el de la versión en uso y el último de cualquier versión.
 """
 from __future__ import annotations
 
@@ -18,9 +21,10 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from ...aplicacion.asistente.lectura_proyecto import estado_de_spec
-from ...aplicacion.sello_aceptacion import carpeta_aceptacion, sello_vigente, version_en_uso
+from ...aplicacion.sello_aceptacion import carpeta_aceptacion, sello_vigente, ultimo_sello, version_en_uso
 from ...dominio.matriz_estudios import matriz
-from .api_contract import MatrizEstudiosRespuesta
+from ...dominio.semaforo_verticales import lectores_del_recurso, semaforo
+from .api_contract import MatrizEstudiosRespuesta, SemaforoVerticalesRespuesta
 
 #: El recurso de la entrega, dentro del paquete.
 RECURSO = Path(__file__).resolve().parents[2] / 'recursos' / 'estado_specs.json'
@@ -78,3 +82,18 @@ def registrar_rutas_matriz(app: FastAPI, *, raiz: Path, recurso: Path = RECURSO,
         y la aceptación de esta versión, si la hay."""
         lector, origen = estados_de_specs(raiz, recurso)
         return matriz(lector, origen, aceptacion_de_la_version(raiz, sellos))
+
+    @app.get('/api/estudios/semaforo', response_model=SemaforoVerticalesRespuesta)
+    def semaforo_verticales() -> dict:
+        """100:RF-25 a RF-31: cada vertical en verde, ámbar o rojo, con sus motivos, del recurso del estado de las specs
+        y de los sellos de la aceptación, releídos en cada petición."""
+        try:
+            datos = json.loads(recurso.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            datos = {}                     # sin recurso nada se lee: todo sale rojo, nunca verde (100:RF-30)
+        estado_de, abiertas_de = lectores_del_recurso(datos)
+        carpeta = sellos if sellos is not None else carpeta_aceptacion(raiz)
+        version = version_en_uso(raiz)
+        ultimo = ultimo_sello(carpeta)
+        return semaforo(estado_de, abiertas_de, version=version, aceptacion_vigente=sello_vigente(version, carpeta),
+                        ultima_aceptacion=ultimo, informes=[ultimo] if ultimo else [])

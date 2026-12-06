@@ -316,11 +316,22 @@ def _auditar_homopolar(uso: UsoTipo) -> list[Hallazgo]:
     x1, x0 = float(uso.tipo.x1_ohm_km), float(uso.tipo.x0_ohm_km)
     if r1 <= 0 or x1 <= 0:
         return []
-    if not (math.isclose(r0, r1, rel_tol=1e-6) and math.isclose(x0, x1, rel_tol=1e-6)):
-        return []
     aereo = es_aereo(uso.tipo)
     clase = 'Conductor aéreo' if aereo else 'Cable subterráneo'
     esperado = 'R0 ≈ 2–3 × R1 y X0 ≈ 3–3,5 × X1' if aereo else 'R0 > R1 y X0 ≠ X1'
+    # 081:RF-91 (A4 del §10.7): sin R0 o X0 la auditoría solo miraba la copia de la directa y callaba; PowerFactory
+    # tomaba la homopolar nula y el cortocircuito monofásico salía absurdo. No se inventa: se dice, grave.
+    if not (math.isfinite(r0) and math.isfinite(x0) and r0 > 0 and x0 > 0):
+        return [Hallazgo(
+            'grave', clase, uso.codigo, 'rline0 / xline0', f'R0={r0:g}, X0={x0:g}', esperado, 'Ω/km',
+            'El tipo llega sin secuencia homopolar (R0 o X0 vacía, cero o no numérica). El flujo equilibrado no '
+            'cambia, pero el cortocircuito monofásico y las protecciones de tierra saldrían con impedancia homopolar '
+            'nula. Ponga R0 y X0 de la ficha del conductor.',
+            'Teoría de componentes simétricas con retorno por tierra',
+            uso.tramos, uso.km, len(uso.alimentadores),
+        )]
+    if not (math.isclose(r0, r1, rel_tol=1e-6) and math.isclose(x0, x1, rel_tol=1e-6)):
+        return []
     return [Hallazgo(
         'aviso', clase, uso.codigo, 'rline0 / xline0', f'R0={r0:g}, X0={x0:g}',
         esperado, 'Ω/km',

@@ -162,12 +162,24 @@ def etapa_vinculados(ctx, ceder: Callable[[], str | None], raiz_ap: Path) -> dic
     from ...adaptadores.powerfactory_env import tools_dir
     from .agente_sombra import episodios_de_agentes
 
+    # 113:RF-88: antes de mirar qué hay, lo nuevo de Drive se trae como con el clic «Traer», sin activar nada, para
+    # que su puerta local corra en esta misma etapa. Con la orden de parar (071:RF-6) no se trae nada.
+    try:
+        traidos = services.colab_traer_automatico(ctx.log) if autoentrenamiento_activo() else []
+    except OSError as exc:
+        # Drive que no responde no para la etapa: lo ya traído y las demás familias siguen; la vuelta siguiente reintenta.
+        ctx.log(f'No se pudo leer Drive para traer lo de Colab: {exc}')
+        traidos = []
+    ctx.check_cancel()
     episodios = episodios_de_agentes()
     actual = services.aprendizaje_datos_vinculados(episodios)
     corte = (almacen.leer_json('vigilancia') or {}).get('vinculados') or {}
-    if not any(ac.nuevos_vinculados(actual, corte).values()):
-        return None
     informe = Path(raiz_ap) / 'vinculados' / f'{ctx.job.id}.json'
+    if not any(ac.nuevos_vinculados(actual, corte).values()):
+        if traidos:
+            # Solo rechazados: el informe del ciclo los dice igual, con su motivo.
+            _escribir_informe_vinculados(informe, {'traidos_de_drive': _veredictos_de_traidos(traidos, [])})
+        return None
     orden = [sys.executable, str(tools_dir() / 'aprendizaje_continuo.py'), 'vinculados',
              '--registro', str(almacen.raiz() / 'model_registry'), '--episodios', str(episodios),
              '--traidos', str(services.traidos_de_colab()), '--preparados', str(services.registro_colab()),
@@ -191,7 +203,41 @@ def etapa_vinculados(ctx, ceder: Callable[[], str | None], raiz_ap: Path) -> dic
         ctx.log(f'La etapa de las familias vinculadas no terminó bien (código {codigo}); sus datos siguen pendientes.')
         return None
     services.aprendizaje_marcar_vinculados(actual, datos)                 # 050:RF-58
+    if traidos:
+        # 113:RF-88: el informe del ciclo dice qué se trajo de Drive y el veredicto de su puerta local.
+        datos['traidos_de_drive'] = _veredictos_de_traidos(traidos, datos.get('colab') or [])
+        _escribir_informe_vinculados(informe, datos)
+        for fila in datos['traidos_de_drive']:
+            if fila['aceptado']:
+                ctx.log(f"Colab {fila.get('familia')}/{fila['candidato']}: traído de Drive, veredicto de su puerta "
+                        f"local {fila['veredicto']}{' (en uso)' if fila['activado'] else ''}.")
     return datos
+
+
+def _veredictos_de_traidos(traidos: list[dict], puertas: list[dict]) -> list[dict]:
+    """113:RF-88: cada resultado de Drive con lo que pasó: traído y el veredicto de su puerta local (``status`` en 043),
+    o no traído y su motivo."""
+    # Por el nombre de su carpeta: la fila de un candidato que falló en su puerta no lleva familia.
+    por_candidato = {f.get('candidato'): f for f in puertas if isinstance(f, dict)}
+    salida = []
+    for r in traidos:
+        fila = {'candidato': r['candidato'], 'aceptado': bool(r.get('aceptado'))}
+        if fila['aceptado']:
+            puerta = por_candidato.get(r['candidato']) or {}
+            fila.update(familia=r.get('familia'), activado=bool(puerta.get('activado')),
+                        veredicto=puerta.get('status') or puerta.get('estado') or 'sin examinar',
+                        motivos=list(puerta.get('motivos') or ([puerta['motivo']] if puerta.get('motivo') else [])))
+        else:
+            fila.update(activado=False, veredicto='no traído', motivos=[str(r.get('motivo') or '')])
+        salida.append(fila)
+    return salida
+
+
+def _escribir_informe_vinculados(ruta: Path, datos: dict) -> None:
+    from ...dominio.util import write_json_atomic
+
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(ruta, datos)
 
 
 def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
@@ -370,10 +416,25 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
         return jobs.submit(espacio, kind, 'Ciclo conjunto de aprendizaje', ejecutar)
 
 
+def contar_vinculados_web() -> dict[str, int]:
+    """050:RF-56: lo nuevo de los agentes de obras, la cabecera y lo de Colab, con la orden de parar (071:RF-6).
+
+    113:RF-88 (usuario, 2026-12-05: «de forma automática sin que participes»): también cuenta lo que hay en Drive sin
+    traer. Hasta entonces solo contaba lo ya traído, y eso solo llegaba si alguien pulsaba «Traer»: el resultado de
+    Colab esperaba en Drive y el ciclo no lo veía. Se pregunta en cada vuelta de la vigilancia (cada minuto) y es
+    barato: dos listas de carpetas, sin abrir artefactos; traer de verdad lo hace la etapa del ciclo."""
+    from . import agente_sombra
+
+    if not autoentrenamiento_activo():
+        return {}
+    nuevos = dict(services.aprendizaje_nuevos_vinculados(agente_sombra.episodios_de_agentes()))
+    nuevos['colab'] = int(nuevos.get('colab') or 0) + services.colab_por_traer()
+    return nuevos
+
+
 def arrancar_vigilancia(jobs: JobManager):
     """La vigilancia del asistente mientras la web está abierta (026:RF-22 a RF-25)."""
     from ...aplicacion.asistente.vigilancia import Vigilante
-    from . import agente_sombra
 
     def reintentar(job_id: str) -> None:
         j = jobs.get(job_id)
@@ -391,9 +452,9 @@ def arrancar_vigilancia(jobs: JobManager):
                   # 071:RF-6: ve los datos nuevos salvo la orden de parar; se pregunta en cada vuelta, para que
                   # la orden valga sin reiniciar la web.
                   contar_nuevos=lambda: services.asistente_nuevos() if autoentrenamiento_activo() else (0, 0),
-                  # 050:RF-56: los agentes de obras, la cabecera y lo traído de Colab, con la misma orden de parar.
-                  contar_vinculados=lambda: services.aprendizaje_nuevos_vinculados(agente_sombra.episodios_de_agentes()) if autoentrenamiento_activo()
-                  else {},
+                  # 050:RF-56, 113:RF-88: los agentes de obras, la cabecera y lo de Colab (traído o aún en Drive),
+                  # con la misma orden de parar.
+                  contar_vinculados=contar_vinculados_web,
                   repo=project_root(), proceso_vivo=_suite_viva,
                   ciclo=lambda motivos: encolar_ciclo_aprendizaje(jobs, motivos, al_ceder=olvidar_avisos_del_ciclo))
 
@@ -1085,6 +1146,28 @@ class RecalibrarIn(BaseModel):
     maximo_mes: list[str] = Field(default_factory=list)
     # 039:RF-16, RF-17: los clientes «a su máxima»; sin el campo, los guardados en el espacio.
     a_su_maxima: list[str] | None = Field(default=None, max_length=20000)
+    # 002:RF-52 (hallazgo D5): lo que antes solo daba ``sistema_web.py`` por consola. Sin ellos, lo de siempre.
+    recalibrar_todo: bool = False                                           # 028:RF-47
+    maxima: Literal['propia', 'comun'] | None = None                        # 086:RF-126
+    corregir_cabecera: list[CorreccionCabeceraIn] = Field(default_factory=list, max_length=200)   # 039:RF-30
+    transformadores_del_archivo: bool = False                               # 101:RF-16
+    trasladar_desde: str | None = Field(default=None, max_length=300)       # 028:RF-49: proyecto con su escaneo
+    con_proyecto: list[str] = Field(default_factory=list, max_length=2000)  # 042:RF-31
+    cargas_nuevas: str | None = Field(default=None, max_length=1000)        # 042:RF-31: ruta del libro
+    rehacer_obras: bool = False                                             # 042:RF-60
+    obra_integral: bool = False                                             # 087:RF-54
+    solo_conjunto: bool = False                                             # 087:RF-73
+    tipo_cambio: float | None = Field(default=None, gt=0)
+    capex: str | None = Field(default=None, max_length=1000)                # 042:RF-7: ruta del libro
+    estudios: list[str] = Field(default_factory=list, max_length=100)       # 091:RF-36
+    informe: bool = False                                                   # 091:RF-36
+
+    def cadena(self) -> dict[str, Any]:
+        """002:RF-52: las opciones de la cadena para :func:`services.opciones_de_la_cadena`."""
+        return self.model_dump(include={
+            'recalibrar_todo', 'maxima', 'corregir_cabecera', 'transformadores_del_archivo', 'trasladar_desde',
+            'con_proyecto', 'cargas_nuevas', 'rehacer_obras', 'obra_integral', 'solo_conjunto', 'tipo_cambio',
+            'capex', 'estudios', 'informe'})
 
 
 class TrasladoOperadorIn(BaseModel):
@@ -1106,6 +1189,8 @@ class EscaneoIn(BaseModel):
     project: str = Field(min_length=1)
     feeders: list[str] = Field(min_length=1)
     anio: int | None = None
+    # 028:RF-52: también poner en operación, en su variación propia, los equipos del operador que no operan.
+    operacion: bool = False
 
 
 class SistemaIn(BaseModel):
@@ -1416,6 +1501,7 @@ def create_app(
             PORTAL_VNR, is_allowed_official_url, is_vnr_data_package,
             publication_evidence_sha256, refresh_official_catalog, vigentes_por_empresa,
         )
+        from ...dominio.salidas_red import SALIDAS, motivo_apagada, salida_permitida
 
         report = None
         if refresh:
@@ -1444,6 +1530,8 @@ def create_app(
                 'evidence_sha256': publication_evidence_sha256(publication),
             })
         available = any(row['convertible'] for row in rows)
+        # 080:RF-62: la interfaz sabe si puede buscar en internet antes de intentarlo (086:RF-22).
+        permitida = salida_permitida('vnr_oficial')
         return {
             'status': (
                 'OFFICIAL_PACKAGE_AVAILABLE' if available
@@ -1452,6 +1540,8 @@ def create_app(
             'publications': rows,
             'portal': PORTAL_VNR,
             'refresh': report,
+            'salida': {'permitida': permitida, 'motivo': None if permitida else motivo_apagada('vnr_oficial'),
+                       'variable': SALIDAS['vnr_oficial'].variable},
         }
 
     @app.post('/api/workspaces/{wid}/vnr/publications/refresh', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
@@ -2278,7 +2368,7 @@ def create_app(
         quien = body.feeders[0] if len(body.feeders) == 1 else f'{len(body.feeders)} alim.'
         return submit(ws, 'pf_escaneo', f'Escanear {quien} · {body.project}',
                       lambda ctx: services.escanear_alimentadores(ws, ctx, body.project, body.feeders,
-                                                                  body.anio))
+                                                                  body.anio, operacion=body.operacion))
 
     # 028:RF-49: los cambios del operador de otro proyecto de la misma red, en «Sin proyecto» de este.
     @app.post('/api/workspaces/{wid}/powerfactory/trasladar-operador', status_code=202, response_model=JobRespuesta,
@@ -2324,7 +2414,9 @@ def create_app(
                                                               transformadores=body.transformadores,
                                                               criterio_fijas=body.criterio_fijas, solo=solo,
                                                               maximo_mes=body.maximo_mes,
-                                                              a_su_maxima=body.a_su_maxima), relanzado_de=relanzado_de,
+                                                              a_su_maxima=body.a_su_maxima,
+                                                              cadena=body.cadena()),                 # 002:RF-52
+                      relanzado_de=relanzado_de,
                       # 096:RF-5: con su petición se relanza solo si la web cae a medias.
                       reanudar={'tipo': 'recalibrar', 'datos': body.model_dump()})
 
@@ -3795,6 +3887,14 @@ def create_app(
     from .agente_sombra_api import registrar_rutas_agente
 
     registrar_rutas_agente(app, ws_or_404=ws_or_404, submit=submit)
+    # 086:RF-144, RF-153: lo que se trasladaría del operador y los avisos antes de lanzar, en su módulo.
+    from .antes_de_lanzar import registrar_rutas_antes_de_lanzar
+
+    registrar_rutas_antes_de_lanzar(app, ws_or_404=ws_or_404, jobs=jobs)
+    # 086:RF-147 a RF-151: borrar desde la web las copias de prueba de DIgSILENT, solo las de un espacio de pruebas.
+    from .pruebas_api import registrar_rutas_pruebas
+
+    registrar_rutas_pruebas(app, ws_or_404=ws_or_404, submit=submit)
     # 100:RF-8 a RF-10: con qué motor está validado cada estudio, desde el estado de las specs.
     from .matriz_estudios_api import registrar_rutas_matriz
 

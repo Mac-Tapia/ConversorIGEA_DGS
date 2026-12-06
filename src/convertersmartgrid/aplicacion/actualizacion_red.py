@@ -25,6 +25,17 @@ from convertersmartgrid.dominio import catalogo_pf
 POR_NOMBRE: dict[str, tuple[str, ...]] = catalogo_pf.por_nombre()
 #: Clases cuyo tipo (``typ_id``) se compara por el nombre del tipo.
 CON_TIPO: dict[str, str] = catalogo_pf.con_tipo()
+#: 115:RF-3: entre la carpeta y el nombre de un objeto cuyo nombre se repite (``SET 33\B_10kV``). Es el separador de
+#: los nombres completos de DIgSILENT, así que ningún ``loc_name`` lo lleva.
+SEPARADOR_CARPETA = '\\'
+
+
+def nombre_y_carpeta(clave: str) -> tuple[str, str | None]:
+    """``'SET 33\\B_10kV'`` → ``('B_10kV', 'SET 33')``; un nombre sin carpeta → ``(nombre, None)``."""
+    carpeta, sep, nombre = clave.partition(SEPARADOR_CARPETA)
+    return (nombre, carpeta) if sep else (clave, None)
+
+
 #: Distancia (m) hasta la que una barra con otro nombre es la misma barra.
 TOLERANCIA_GPS_M = 5.0
 METROS_POR_GRADO = 111_000.0
@@ -40,8 +51,11 @@ class Diferencias:
     #: Barra del archivo nuevo → la misma barra en el proyecto (por nombre o por GPS).
     barras: dict[str, str] = field(default_factory=dict)
     barras_por_gps: int = 0
-    #: 115:RF-3: clase → nombres que el DGS repite (el nombre solo es único en su carpeta); no se comparan.
+    #: 115:RF-3: clase → nombres que un DGS repite (el nombre solo es único en su carpeta); se emparejan por su carpeta
+    #: (``carpeta\nombre``) y se dicen.
     repetidos: dict[str, list[str]] = field(default_factory=dict)
+    #: 115:RF-3: clase → ``carpeta\nombre`` que se repite dentro de la misma carpeta: no se comparan.
+    ambiguos: dict[str, list[str]] = field(default_factory=dict)
 
     def vacio(self) -> bool:
         return not any(self.nuevos.values()) and not any(self.cambiados.values())
@@ -50,16 +64,20 @@ class Diferencias:
         return {'nuevos': self.nuevos, 'quitados': self.quitados,
                 'cambiados': {c: {n: {a: list(v) for a, v in d.items()} for n, d in x.items()}
                               for c, x in self.cambiados.items()},
-                'barras': self.barras, 'barras_por_gps': self.barras_por_gps, 'repetidos': self.repetidos}
+                'barras': self.barras, 'barras_por_gps': self.barras_por_gps, 'repetidos': self.repetidos,
+                'ambiguos': self.ambiguos}
 
     def resumen(self) -> str:
         partes = []
-        for clase, que in (('ElmFeeder', 'alimentadores'), ('ElmXnet', 'fuentes'), ('ElmTr2', 'SED'),
-                           ('ElmLne', 'tramos'), ('ElmCoup', 'seccionadores'), ('ElmTerm', 'barras')):
+        # 115:RF-1: las clases y su nombre, del catálogo; las cargas no, que su P y su Q del archivo no son la red
+        # (022:RF-104) y en Pisco eran 380 «cambiadas» que tapaban lo demás.
+        for clase, (_uno, varios, _fem) in catalogo_pf.nombres_para_el_operador().items():
+            if catalogo_pf.clase(clase)['rol'] == 'demanda':
+                continue
             n, c, q = (len(self.nuevos.get(clase) or []), len(self.cambiados.get(clase) or {}),
                        len(self.quitados.get(clase) or []))
             if n or c or q:
-                partes.append(f'{que}: {n} nuevos, {c} cambiados, {q} quitados')
+                partes.append(f'{varios}: {n} nuevos, {c} cambiados, {q} quitados')
         return '; '.join(partes) or 'sin diferencias'
 
 
@@ -95,9 +113,49 @@ def _igual(a: Any, b: Any) -> bool:
     return (a or '') == (b or '')
 
 
-def _barras(dgs: Mapping[str, Any]) -> dict[str, tuple[float | None, float | None, float | None]]:
-    return {r['loc_name']: (_num(r.get('GPSlat')), _num(r.get('GPSlon')), _num(r.get('uknom')))
-            for r in _filas(dgs, 'ElmTerm') if r.get('loc_name')}
+class _Claves:
+    """Las filas de un DGS por su clave de comparación (115:RF-3): su nombre o, si el nombre se repite en alguno de los
+    dos DGS, ``carpeta\\nombre`` con la carpeta de su ``fold_id`` (la red o la subestación). DGS_Documentation p. 52:
+    el nombre solo es único dentro de su carpeta; en Pisco (2026-12-03) la barra «B_10kV» de la SET 33 y la de la SET
+    31 se tomaban por la misma."""
+
+    def __init__(self, dgs: Mapping[str, Any], repetidos: Mapping[str, set[str]]) -> None:
+        self.dgs, self.repetidos = dgs, repetidos
+        self._carpetas: dict[str, str] | None = None
+        self._por_clase: dict[str, tuple[dict[str, dict[str, str]], dict[str, str], set[str]]] = {}
+
+    def _carpeta(self, fid: str | None) -> str:
+        if self._carpetas is None:                   # solo si algún nombre se repite
+            self._carpetas = {r['FID']: r.get('loc_name') or '' for t in self.dgs.values() if isinstance(t, Mapping)
+                              for r in t.get('rows_dict') or () if r.get('FID')}
+        return self._carpetas.get(fid or '', '')
+
+    def de(self, clase: str) -> tuple[dict[str, dict[str, str]], dict[str, str], set[str]]:
+        """(clave → fila, FID → clave, claves repetidas en su misma carpeta, que no se comparan)."""
+        if clase not in self._por_clase:
+            filas: dict[str, dict[str, str]] = {}
+            ambiguas: set[str] = set()
+            de_fid: dict[str, str] = {}
+            repetidos = self.repetidos.get(clase) or set()
+            for r in _filas(self.dgs, clase):
+                n = r.get('loc_name')
+                if not n:
+                    continue
+                clave = (f'{self._carpeta(r.get("fold_id"))}{SEPARADOR_CARPETA}{n}' if n in repetidos else n)
+                if clave in filas:
+                    ambiguas.add(clave)
+                filas[clave] = r
+                if r.get('FID'):
+                    de_fid[r['FID']] = clave
+            self._por_clase[clase] = (filas, de_fid, ambiguas)
+        return self._por_clase[clase]
+
+
+def _barras(claves: _Claves, fuera: set[str] = frozenset()
+            ) -> dict[str, tuple[float | None, float | None, float | None]]:
+    filas, _fid, _amb = claves.de('ElmTerm')
+    return {k: (_num(r.get('GPSlat')), _num(r.get('GPSlon')), _num(r.get('uknom')))
+            for k, r in filas.items() if k not in fuera}
 
 
 def emparejar_barras(viejas: Mapping[str, tuple], nuevas: Mapping[str, tuple],
@@ -144,12 +202,11 @@ def emparejar_barras(viejas: Mapping[str, tuple], nuevas: Mapping[str, tuple],
     return pares, por_gps
 
 
-def _extremos(dgs: Mapping[str, Any], clase: str) -> dict[str, dict[str, tuple[str, str]]]:
-    """De cada elemento de ``clase`` por su nombre: lado (``obj_bus``) → (barra, fases del cubículo ``it2p1,2,3``)."""
-    barras = {r.get('FID'): r.get('loc_name') for r in _filas(dgs, 'ElmTerm')}
-    elementos = {r.get('FID'): r.get('loc_name') for r in _filas(dgs, clase)}
+def _extremos(claves: _Claves, clase: str) -> dict[str, dict[str, tuple[str, str]]]:
+    """De cada elemento de ``clase`` por su clave: lado (``obj_bus``) → (barra, fases del cubículo ``it2p1,2,3``)."""
+    barras, elementos = claves.de('ElmTerm')[1], claves.de(clase)[1]
     out: dict[str, dict[str, tuple[str, str]]] = {}
-    for c in _filas(dgs, 'StaCubic'):
+    for c in _filas(claves.dgs, 'StaCubic'):
         nombre, barra = elementos.get(c.get('obj_id')), barras.get(c.get('fold_id'))
         if nombre and barra:
             fases = ','.join(str(c.get(k) or '0') for k in ('it2p1', 'it2p2', 'it2p3'))
@@ -164,25 +221,40 @@ def diferencias(viejo: Mapping[str, Any], nuevo: Mapping[str, Any]) -> Diferenci
     un elemento, su barra (``barraN``: la del proyecto → la del archivo nuevo) y las fases de su cubículo (``fasesN``).
     """
     out = Diferencias()
-    out.barras, out.barras_por_gps = emparejar_barras(_barras(viejo), _barras(nuevo))
-    out.nuevos['ElmTerm'] = sorted(set(_barras(nuevo)) - set(out.barras))
-    out.quitados['ElmTerm'] = sorted(set(_barras(viejo)) - set(out.barras.values()))
-    fases_v = {r['loc_name']: r.get('phtech') for r in _filas(viejo, 'ElmTerm') if r.get('loc_name')}
-    fases_n = {r['loc_name']: r.get('phtech') for r in _filas(nuevo, 'ElmTerm') if r.get('loc_name')}
+    # 115:RF-3: un nombre repetido en alguno de los dos DGS se empareja por su carpeta y nombre, no con el primero que
+    # aparezca, y se dice; dos del mismo nombre en la misma carpeta no se comparan.
+    repetidos: dict[str, set[str]] = {}
+    for clase in ('ElmTerm', *POR_NOMBRE):
+        r = _repetidos(_filas(viejo, clase)) | _repetidos(_filas(nuevo, clase))
+        if r:
+            repetidos[clase] = r
+            out.repetidos[clase] = sorted(r)
+    cv, cn = _Claves(viejo, repetidos), _Claves(nuevo, repetidos)
+
+    def sin_ambiguos(clase: str) -> set[str]:
+        fuera = cv.de(clase)[2] | cn.de(clase)[2]
+        if fuera:
+            out.ambiguos[clase] = sorted(fuera)
+        return fuera
+
+    fuera_barras = sin_ambiguos('ElmTerm')
+    barras_v, barras_n = _barras(cv, fuera_barras), _barras(cn, fuera_barras)
+    out.barras, out.barras_por_gps = emparejar_barras(barras_v, barras_n)
+    out.nuevos['ElmTerm'] = sorted(set(barras_n) - set(out.barras))
+    out.quitados['ElmTerm'] = sorted(set(barras_v) - set(out.barras.values()))
+    fases_v = {k: r.get('phtech') for k, r in cv.de('ElmTerm')[0].items()}
+    fases_n = {k: r.get('phtech') for k, r in cn.de('ElmTerm')[0].items()}
     out.cambiados['ElmTerm'] = {v: {'phtech': (fases_v.get(v), fases_n.get(n))} for n, v in sorted(out.barras.items())
                                 if not _igual(fases_v.get(v), fases_n.get(n))}
     tipos_v, tipos_n = _tipos(viejo), _tipos(nuevo)
     for clase, atributos in POR_NOMBRE.items():
-        # 115:RF-3: un nombre repetido en la clase no se empareja con el primero que aparezca; se dice y no se compara.
-        repetidos = sorted(_repetidos(_filas(viejo, clase)) | _repetidos(_filas(nuevo, clase)))
-        if repetidos:
-            out.repetidos[clase] = repetidos
-        a = {r['loc_name']: r for r in _filas(viejo, clase) if r.get('loc_name') and r['loc_name'] not in repetidos}
-        b = {r['loc_name']: r for r in _filas(nuevo, clase) if r.get('loc_name') and r['loc_name'] not in repetidos}
+        fuera = sin_ambiguos(clase)
+        a = {k: r for k, r in cv.de(clase)[0].items() if k not in fuera}
+        b = {k: r for k, r in cn.de(clase)[0].items() if k not in fuera}
         out.nuevos[clase] = sorted(set(b) - set(a))
         out.quitados[clase] = sorted(set(a) - set(b))
         cambios: dict[str, dict[str, tuple[Any, Any]]] = {}
-        ext_v, ext_n = _extremos(viejo, clase), _extremos(nuevo, clase)
+        ext_v, ext_n = _extremos(cv, clase), _extremos(cn, clase)
         for nombre in sorted(set(a) & set(b)):
             d = {k: (a[nombre].get(k), b[nombre].get(k)) for k in atributos
                  if not _igual(a[nombre].get(k), b[nombre].get(k))}
@@ -254,11 +326,9 @@ def alimentadores_de(dgs: Mapping[str, Any]) -> dict[tuple[str, str], set[str]]:
     return out
 
 
-#: Cómo se nombra cada clase del DGS en el resumen al operador (022:RF-105): singular, plural y si es femenino.
-_NOMBRE_CLASE = {'ElmTr2': ('SED', 'SED', True), 'ElmLne': ('tramo', 'tramos', False),
-                 'ElmCoup': ('seccionador', 'seccionadores', False), 'ElmTerm': ('barra', 'barras', True),
-                 'ElmLod': ('carga', 'cargas', True), 'ElmShnt': ('banco', 'bancos', False),
-                 'ElmFeeder': ('alimentador', 'alimentadores', False), 'ElmXnet': ('red externa', 'redes externas', True)}
+#: Cómo se nombra cada clase del DGS en el resumen al operador (022:RF-105): singular, plural y si es femenino, del
+#: catálogo (115:RF-1).
+_NOMBRE_CLASE = catalogo_pf.nombres_para_el_operador()
 
 
 def _conteo(motivos: Iterable[str]) -> dict[str, dict[str, int]]:
@@ -311,7 +381,9 @@ def alimentadores_tocados(viejo: Mapping[str, Any], nuevo: Mapping[str, Any], di
     sueltos: list[str] = []
 
     def anotar(mapa, clase: str, nombre: str, que: str) -> None:
-        duenos = {nombre} if clase == 'ElmFeeder' else (mapa.get((clase, nombre)) or set())
+        # 115:RF-3: un nombre repetido viene como «carpeta\nombre»; el recorrido conoce el nombre.
+        solo = nombre_y_carpeta(nombre)[0]
+        duenos = {solo} if clase == 'ElmFeeder' else (mapa.get((clase, solo)) or set())
         for f in sorted(duenos):
             motivos.setdefault(f, []).append(f'{que} {clase} {nombre}')
         if not duenos:

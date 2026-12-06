@@ -63,7 +63,7 @@ def test_la_web_ensena_los_dos_valores_ordena_marca_y_recalibra():
                   'Diferencia mínima (%)', 'Desmarcar todos «a su máxima»', 'Escanear y recalibrar',
                   'periodoTabla={periodo} maximoMesTabla={maximoMes} aSuMaxima={aSuMaxima}',
                   'aria-label={`Subir ${c.codigo} a su máxima del año`}', 'ws.fijas_a_su_maxima',
-                  'api.demandaASuMaxima(ws.id, codigos)', 'a_su_maxima: aSuMaxima }', 'aSuMaxima={aSuMaxima}'):
+                  'api.demandaASuMaxima(ws.id, codigos)', 'a_su_maxima: aSuMaxima, ...cuerpoCadena(cadena) }', 'aSuMaxima={aSuMaxima}'):
         assert pieza in demanda, pieza
     assert 'Recalibrar con estos criterios' not in demanda and demanda.count('api.recalibrar(') == 1
     # 039:RF-11: nada se marca solo; la selección cambia solo con la casilla y con «Desmarcar todos».

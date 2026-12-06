@@ -108,6 +108,10 @@ def test_086_rf107_e2e_todo_sella_su_evidencia_por_revision_solo_en_verde(tmp_pa
         assert hashlib.sha256((carpeta / ruta).read_bytes()).hexdigest() == h, ruta
     resumen = json.loads((carpeta / 'resumen_e2e.json').read_text(encoding='utf-8'))
     assert resumen['verde'] is True and [a['codigo'] for a in resumen['arneses']] == [0, 0]
+    # 002:RF-46 (L7): un recorrido por módulo, de f11 a f16, y todos existen.
+    modulos = resumen['recorridos_por_modulo']
+    assert [m['fichero'].split('/')[-1][:3] for m in modulos] == ['f11', 'f12', 'f13', 'f14', 'f15', 'f16'], modulos
+    assert all(m['existe'] for m in modulos), modulos
     assert resumen['revision'] == carpeta.name
     rc, salida, _ = _correr_todos(tmp_path, {'e2e/playwright.config.ts': 1}, plano)
     assert rc != 0

@@ -353,7 +353,7 @@ def test_una_terna_o_una_linea_aerea_no_cambian(monkeypatch, ternas, cable):
 # ======================================================================= regla 3: bancos limitados por el valle
 def _parametros():
     return eo.parametros({'escalera': {'cumplimiento': 0.9, 'sorteos': 10, 'tolerancia_pu': 0.001, 'tolerancia_carga_pct': 1.0},
-                          'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+                          'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
                           'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}})
 
 
@@ -521,7 +521,9 @@ BORRADOS = {
         'tools/actualizar_red_pf.py::ejecutar.sin_cubiculos_de_fuera', 'tools/actualizar_red_pf.py::_reasignar',
         'tools/actualizar_red_pf.py::_mover_cubiculo'},
     # Con su guarda: la de esta spec, o la de la copia de prueba (064).
-    'con_guarda': {'src/convertersmartgrid/adaptadores/pf_arnes.py::borrar_en_su_proyecto', 'tools/restitucion_pf.py::borrar'},
+    # 086:RF-147 a RF-150: las copias de prueba que pide la web, solo de un espacio de aceptación y por su ruta exacta.
+    'con_guarda': {'src/convertersmartgrid/adaptadores/pf_arnes.py::borrar_en_su_proyecto', 'tools/restitucion_pf.py::borrar',
+                   'tools/borrar_copias_prueba_pf.py::ejecutar'},
 }
 
 

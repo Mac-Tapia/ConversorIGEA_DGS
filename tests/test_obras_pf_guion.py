@@ -1086,7 +1086,7 @@ def test_consigna_de_cabecera_en_su_variacion_de_con_proyecto():
 # =========================================================================== 025, T19: evaluar
 PERFIL_ESCALERA = {
     'escalera': {'cumplimiento': 0.95, 'sorteos': 5, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0},
-    'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+    'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
     'estudios': {'tension_min_pu': 0.5, 'tension_max_pu': 1.5, 'cargabilidad_max_pct': 1000},
 }
 

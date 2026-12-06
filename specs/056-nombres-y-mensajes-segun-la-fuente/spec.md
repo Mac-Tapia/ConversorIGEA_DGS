@@ -53,6 +53,11 @@ la spec 005 (RF-2, RF-3) y no entra aquí.
   DGS converter». Un DGS escrito antes con «CYMDIST» se sigue leyendo como TXT al nombrar su proyecto (RF-1), y la
   línea base de la 001 iguala esa línea al comparar, así que no hay que regenerarla: el resto del DGS no cambia.
 
+- RF-9: CUANDO se cargue una copia VNR-GIS o una base Access, EL SISTEMA titulará el inventario de la carga con su fuente
+  («INVENTARIO VNR-GIS», «INVENTARIO MDB») y nombrará sus tablas y avisos sin las tablas ni los campos de los TXT
+  («RED», «CARGA», «BD_Equipo», «SECTION», «LINE CONFIGURATION», «CUSTOMER LOADS», «LineCableID»); el de los TXT no
+  cambia. (2026-12-05, prueba con empresas nuevas: la carga de la copia pública de otra distribuidora se titulaba
+  «INVENTARIO TXT» con su .bak como «RED:», «CARGA:» y «BD_Equipo:».)
 ## Fuera de alcance
 
 - La carpeta de DIgSILENT de cada empresa (spec 005).
@@ -66,5 +71,5 @@ la spec 005 (RF-2, RF-3) y no entra aquí.
 
 ## Criterios de finalización
 
-- `grep -rnoE "056:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-7.
+- `grep -rnoE "056:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-9.
 - NJA292 convertido e importado por la web sin esas palabras en sus salidas ni en su proyecto.

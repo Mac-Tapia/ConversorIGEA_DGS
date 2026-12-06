@@ -491,6 +491,9 @@ hacer esos estudios en cualquier proyecto físico existente en DIgSILENT, con cu
 - RF-137: SI la orden de DIgSILENT de un estudio termina con un código distinto de 0, ENTONCES EL SISTEMA dará el
   estudio por fallido, con un error que nombre la orden y su código, y saldrá con el código 2, en vez de dar por
   resultado las medidas del flujo base (H11, auditoría del 2026-11-14: ComVoltplan con 1 en NJA292 se dio por bueno).
+- RF-138: CUANDO la simulación o la aplicación de las obras de 4.1 termine, EL SISTEMA ofrecerá descargar su informe
+  completo desde el mismo resultado (L7, 2026-12-05: la e2e f14 no encontraba cómo bajarlo; solo estaba entre las
+  salidas del espacio).
 
 ## Requisitos no funcionales
 

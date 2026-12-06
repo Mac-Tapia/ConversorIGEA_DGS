@@ -7,12 +7,10 @@ manifiesto ``batch_manifest.json`` se escribe siempre, también al cancelar
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
 import threading
-from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -122,7 +120,7 @@ def _selection(dataset: DatasetRed, selectors: Sequence[str] | None, all_feeders
     return networks
 
 
-def output_names(networks: Sequence[str]) -> dict[str, str]:
+def output_names(networks: Sequence[str], todas: Sequence[str] | None = None) -> dict[str, str]:
     """NetworkID → nombre de fichero, único dentro de la selección.
 
     Dos ``NetworkID`` distintos pueden compartir nombre corto (lotes multiempresa:
@@ -134,16 +132,12 @@ def output_names(networks: Sequence[str]) -> dict[str, str]:
     ``NetworkID`` completo, de modo que los demás conservan su nombre habitual y el
     resultado sigue siendo reproducible entre ejecuciones.
     """
-    counts = Counter(feeder_short_name(n) for n in networks)
-    names: dict[str, str] = {}
-    for network_id in networks:
-        short = feeder_short_name(network_id)
-        if counts[short] == 1:
-            names[network_id] = short
-        else:
-            digest = hashlib.sha256(network_id.encode('utf-8')).hexdigest()[:8]
-            names[network_id] = f'{short}__{digest}'
-    return names
+    from ..dominio.naming import nombres_unicos
+
+    # 080:RF-64: la unicidad se mide en ``todas`` (la red cargada entera) si se da: convertir solo uno de dos
+    # alimentadores con el mismo nombre corto ya no lo deja con el nombre del otro ni pisa su DGS.
+    unicos = nombres_unicos([*(todas or ()), *networks])
+    return {network_id: unicos[network_id] for network_id in networks}
 
 
 
@@ -545,7 +539,7 @@ def convert_selection(
             catalog_corrections = leer_catalogo(catalogo)
 
     networks = _selection(dataset, selectors, all_feeders)
-    names = output_names(networks)
+    names = output_names(networks, dataset.feeder_ids())
     # La forma de los nombres es del perfil (spec 002, RF-31): solo avisa. Un nombre
     # fuera de forma suele ser una red de prueba o un export de otra empresa.
     fuera_de_forma = (perfil or SIN_PERFIL).nombre_fuera_de_forma(

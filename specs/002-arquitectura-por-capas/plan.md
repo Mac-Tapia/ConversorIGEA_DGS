@@ -182,3 +182,26 @@ reexports y rutas dinámicas. Se comparan cuerpos AST y superficies JSX antes y
 después; render React de empresa/proyecto/PIDE, npm test completo, lint,
 typecheck/build y contrato reproducible. Esto no acredita revisión visual ni
 aceptación nativa; el navegador no está disponible y no se abre otro mecanismo.
+
+## Contrato de los módulos (RF-53 a RF-64, T21 y T22)
+
+- `src/convertersmartgrid/dominio/contratos_modulos.py`: el registro (`MODULOS`, `RUTAS_DEL_ESPACIO`) con `Entrada`,
+  `Salida` y `Modulo`, y la regla de rutas (`ruta_cubierta`, `modulos_de_ruta`). Va en `dominio` porque solo es datos y
+  reglas puras: no importa la web ni lee ficheros (RF-53). Las rutas son relativas al espacio; `<salida>/` es la salida
+  de la ejecución activa (`runs/*/salida/` o `salida/`) y `<web>/` la carpeta común de todos los espacios.
+  Alternativa descartada: ampliar `config/modulos/vinculos.json` con rutas y tipos. Es la matriz normativa (109), cada
+  vínculo con su cita; mezclarle rutas del código la haría crecer con cada cambio del producto. Solo se le añaden los
+  módulos que faltaban, con su cita como decisión de producto (RF-55).
+- `tools/generar_contratos_modulos.py`: escribe y comprueba `docs/CONTRATOS_MODULOS.md` (RF-59, RF-60) leyendo del
+  árbol o del índice como `tools/generar_arquitectura.py` (reutiliza su `Fuente` y su `constante`): el registro se
+  ejecuta aparte, porque solo usa la biblioteca estándar; la tabla de carriles se lee con `ast`. Con `--espacio` lista los
+  ficheros de un espacio real que no declara nadie (RF-64). `.githooks/regenerar.sh` lo llama si existe, y
+  `post-commit` y `post-merge` tratan su documento como el catálogo.
+- La comprobación estática (RF-56) recorre con `ast` `presentacion/web` y `aplicacion`: el primer nombre literal (o
+  f-string con prefijo literal, o constante de módulo) tras `plans_dir`, `inputs_dir` y `root`, y el `nombre=` de cada
+  `guion_pf`. Un `root` puede ser el del espacio, el de una ejecución o el común: vale si algún ámbito lo declara.
+- Elegida la 002 y no la 090: la 090 está cumplida (033: una spec cumplida no crece) y la 002 gobierna ya los módulos de
+  la web, sus carriles y el recurso DIgSILENT (RF-40 a RF-47).
+
+Pruebas: `tests/test_contratos_modulos.py` (RF-53 a RF-64), cada una con su sembrado; el flujo web sintético de
+`tests/synthetic_export.py` (RF-58).

@@ -208,6 +208,20 @@ le estaban cerradas aunque el operador confirmara.
   ficheros de la corrida, con los mismos valores bit a bit, y los leerá por lotes, de modo que no ocupen la memoria del
   proceso; el largo y los tramos de cada frase seguirán en la memoria, y al soltar la caché se borrarán sus ficheros, que
   no se copian a Drive.
+- RF-95: (auditoría del 2026-12-05, R3; lote L4, T29: un paso que tomaba el `token` de una respuesta vacía salía con un
+  `TypeError` sin decir qué paso, y una etapa cuya orden se cancelaba a mitad quedaba «hecha» en el punto de control)
+  ANTES de enviar un paso con efecto (método distinto de GET), EL SISTEMA comprobará que la orden no se ha cancelado y que
+  lo que el paso toma de los anteriores existe; SI falta, ENTONCES no lo enviará, la orden fallará con un error que nombre
+  el paso y lo que faltó, y la traza (043:RF-18) lo anotará como «no enviado»; y una etapa del proyecto cuya orden vuelva
+  cancelada no se marcará hecha.
+- RF-96: SI la misma orden (la misma tarea con los mismos datos en el mismo espacio) terminó con el mismo error, por su
+  firma (043:RF-22), en sus tres últimas trazas de la última hora, ENTONCES EL SISTEMA no la volverá a lanzar: fallará
+  diciendo que es un bucle sin progreso, con el error repetido, sin llegar a la web, y su traza quedará en
+  «bucle_sin_progreso»; otro error, un éxito o una cancelación en medio, otros datos o pasada la hora, la dejan seguir.
+- RF-97: (amplía RF-78; L7, 2026-12-05: el recorrido e2e f14 vio «… con la escalera por alimentador (086:RF-76).» en el
+  «Registro» de un «Con proyecto») EL SISTEMA enseñará en el «Registro» de la web cada línea del servidor sin sus citas
+  internas, y «Guardar» la conservará tal cual, para soporte. Las líneas del registro que el servidor arma con una cita
+  (`ctx.log` de `presentacion/web/`, unas 68 el 2026-12-05) se limpian en su origen.
 
 ## Fuera de alcance
 

@@ -673,7 +673,7 @@ def test_tareas_frase_literal_no_captura_lo_que_ya_tenia_dueno(texto):
     ('alimentadores_completo', {'alimentadores': ['F1', 'F2'], 'periodo': '2026-07'}, ['--red', 'F1', 'F2']),
     ('set_completo', {'set': 'SETA', 'periodo': '2026-07'}, ['--zonal', 'S1', '--set', 'SETA']),
     ('sistema_completo', {'sistema': 'S1', 'periodo': '2026-07'}, ['--zonal', 'S1'])])
-def test_tareas_de_punta_a_punta_por_sistema_web(entorno, monkeypatch, tarea, datos, esperado):
+def test_tareas_de_punta_a_punta_por_sistema_web(entorno, monkeypatch, tmp_path, tarea, datos, esperado):
     """070:RF-20 / 070:RF-21 — la herramienta de siempre, con el alcance de la orden y los libros."""
     from types import SimpleNamespace
 
@@ -684,7 +684,9 @@ def test_tareas_de_punta_a_punta_por_sistema_web(entorno, monkeypatch, tarea, da
     comandos = []
     ctx = SimpleNamespace(run_process=lambda cmd, **kw: comandos.append(cmd) or 0, job=SimpleNamespace(id='j'))
     plan = _plan(tarea, {**datos, 'ruta': 'D:/libros'})
-    r = services._asistente_proceso(SimpleNamespace(id='w', out_dir=Path('salida')), ctx, plan)
+    # 002:RF-49: la cadena deja su fichero de cancelación en plans_dir, que el espacio de la prueba también trae.
+    ws = SimpleNamespace(id='w', out_dir=Path('salida'), plans_dir=tmp_path / 'planes')
+    r = services._asistente_proceso(ws, ctx, plan)
     assert r['codigo'] == 0
     cmd = comandos[0]
     assert cmd[cmd.index('--espacio') + 2:cmd.index('--espacio') + 2 + len(esperado)] == esperado

@@ -99,9 +99,13 @@
    "ficheros": [
     "adaptadores/digital_twin/flujo.py",
     "adaptadores/digital_twin/motores_flujo.py",
+    "adaptadores/digital_twin/flujo_fases.py",
+    "dominio/fases_grafo.py",
+    "dominio/concordancia_oraculo.py",
     "adaptadores/pit/red_pandapower.py",
     "adaptadores/pit/motores.py",
     "dominio/matriz_estudios.py",
+    "dominio/semaforo_verticales.py",
     "aplicacion/sello_aceptacion.py"
    ]
   },
@@ -113,6 +117,7 @@
     "schemas/pf21_dgs_1_8_4.json",
     "recursos/pf_catalogo.json",
     "dominio/catalogo_pf.py",
+    "dominio/variables_resultado.py",
     "schemas/perfil_empresa_v1.schema.json",
     "schemas/protecciones_v1.schema.json",
     "schemas/asistente_orden_v1.schema.json",
@@ -181,6 +186,7 @@
     "aplicacion/obras_pf.py",
     "dominio/troncal.py",
     "aplicacion/escalera_optima.py",
+    "aplicacion/modulos_estandar.py",
     "adaptadores/optimizacion_oraculo.py",
     "aplicacion/perfil_tension.py",
     "aplicacion/catalogo_reguladores.py",
@@ -189,8 +195,10 @@
     "aplicacion/sitio_set.py",
     "aplicacion/vias.py",
     "adaptadores/madrl_obras.py",
+    "adaptadores/agentes_norma.py",
     "adaptadores/madrl_politica.py",
     "adaptadores/madrl_puerta.py",
+    "adaptadores/masac_escenarios.py",
     "adaptadores/masac_entorno.py",
     "adaptadores/masac_politica.py",
     "adaptadores/masac_sombra.py",
@@ -229,6 +237,8 @@
     "adaptadores/informe_docx.py",
     "aplicacion/resumen_casos.py",
     "adaptadores/libro_informe.py",
+    "adaptadores/reproduccion_informe.py",
+    "adaptadores/reproduccion_comparar.py",
     "adaptadores/libros_informe.py",
     "adaptadores/mapa_informe.py",
     "adaptadores/mapa_cargas.py",
@@ -249,6 +259,7 @@
    "ficheros": [
     "aplicacion/pide.py",
     "aplicacion/pide_economia.py",
+    "aplicacion/pide_corto_plazo.py",
     "adaptadores/pide_dataset.py",
     "dominio/estudio_planeamiento.py",
     "aplicacion/proyeccion_mercado.py",
@@ -261,7 +272,10 @@
     "dominio/registro_normativo.py",
     "adaptadores/entrada/capex.py",
     "adaptadores/pronostico_demanda.py",
-    "dominio/planeamiento_etapas.py"
+    "dominio/planeamiento_etapas.py",
+    "dominio/antecedentes.py",
+    "aplicacion/antecedentes.py",
+    "adaptadores/antecedentes.py"
    ]
   },
   {
@@ -271,10 +285,14 @@
     "dominio/pit/__init__.py",
     "dominio/pit/ambito.py",
     "aplicacion/pit/red_area.py",
+    "aplicacion/pit/modelo_area.py",
     "adaptadores/pit/diagnostico.py",
     "dominio/pit/programa.py",
     "dominio/pit/observaciones.py",
     "adaptadores/pit/alternativas.py",
+    "adaptadores/pit/obras_aprobadas.py",
+    "adaptadores/pit/demanda_f100.py",
+    "adaptadores/pit/escalera.py",
     "adaptadores/pit/cuadros.py",
     "adaptadores/pit/reproduccion.py",
     "dominio/pit/f208.py",
@@ -295,6 +313,7 @@
     "adaptadores/pit/generacion.py",
     "dominio/pit/norma.py",
     "adaptadores/pit/usuarios_libres.py",
+    "adaptadores/pit/por_anio.py",
     "adaptadores/pit/__init__.py",
     "aplicacion/pit/__init__.py"
    ]
@@ -304,6 +323,7 @@
    "base": "src/convertersmartgrid/",
    "ficheros": [
     "aplicacion/vad/__init__.py",
+    "dominio/obra_por_anio.py",
     "aplicacion/vad/anexo2.py",
     "aplicacion/vad/balance.py",
     "aplicacion/vad/calidad.py",
@@ -368,12 +388,15 @@
     "adaptadores/upstream_ia.py",
     "dominio/evaluacion_harness/estadistica.py",
     "aplicacion/evaluacion_harness/informe_final.py",
+    "aplicacion/evaluacion_harness/trazas.py",
     "aplicacion/conjuntos_aprendizaje.py",
     "aplicacion/entrenamiento_remoto.py",
     "aplicacion/informe_colab.py",
     "dominio/metricas_pronostico.py",
     "dominio/puerta_obras.py",
+    "dominio/metodologia_entregables.py",
     "dominio/contratos_aprendizaje.py",
+    "dominio/contratos_modulos.py",
     "adaptadores/productores_aprendizaje.py",
     "puertos/puertos_muestras.py",
     "aplicacion/evaluacion_harness/__init__.py",
@@ -460,6 +483,7 @@
     "contratos_salida.py",
     "ejecutor.py",
     "orquestador.py",
+    "trazas.py",
     "equipo.py",
     "revision_roles.py",
     "contradicciones.py",
@@ -583,7 +607,9 @@
     "normativa_api.py",
     "matriz_estudios_api.py",
     "vad_api.py",
-    "vnr_api.py"
+    "vnr_api.py",
+    "antes_de_lanzar.py",
+    "pruebas_api.py"
    ]
   },
   {
@@ -680,6 +706,7 @@
     "transferencia_pf.py",
     "transformador_set_pf.py",
     "pit_pf.py",
+    "pit_modelo_area_pf.py",
     "variacion_plano_pf.py",
     "set_nueva_operacion_pf.py",
     "pide_pf.py",
@@ -707,7 +734,8 @@
     "restitucion_pf.py",
     "aceptar_restitucion_pf.py",
     "estadistica_ordenes.py",
-    "pfd_diagnostico.py"
+    "pfd_diagnostico.py",
+    "borrar_copias_prueba_pf.py"
    ]
   },
   {
@@ -722,6 +750,7 @@
     "sistema_web.py",
     "informe_web.py",
     "informe_casos_guardados.py",
+    "reproducir_informe.py",
     "accept_three_sources.py",
     "accept_digital_twin_in191_ta295.py",
     "aceptacion_nativa.py",
@@ -739,9 +768,11 @@
     "clima_publico.py",
     "costos_cruce.py",
     "construir_dataset_pide.py",
+    "antecedentes.py",
     "corpus_redaccion_pide.py",
     "copia_datos.py",
     "aceptacion_version.py",
+    "semaforo_verticales.py",
     "mudar_carpeta_principal.py",
     "vad_estudio.py",
     "vnr_publico_empresa.py",
@@ -818,8 +849,10 @@
     "verify_architecture_links.py",
     "verify_interactive_architecture.mjs",
     "generar_arquitectura.py",
+    "generar_contratos_modulos.py",
     "generar_c4.py",
     "puerta_calidad.py",
+    "metricas_harness.py",
     "comparar_suite_repartida.py",
     "rutas_sin_modelo.py",
     "verificar_entrega_integral.py"
@@ -873,6 +906,7 @@
     "src/shared/ejeTiempo.ts",
     "test/ejeTiempo.test.mjs",
     "src/shared/graficos.ts",
+    "src/shared/variablesResultado.ts",
     "src/features/clientesfijos/EvolucionFijas.tsx",
     "src/features/clientesfijos/Tablero.tsx",
     "src/features/clientesfijos/Graficos.tsx",
@@ -919,7 +953,15 @@
     "src/shared/projectBinding.ts",
     "src/shared/styles.css",
     "src/shared/ui.tsx",
-    "src/shared/useWorkspace.ts"
+    "src/shared/useWorkspace.ts",
+    "src/features/conversion/CopiasDePrueba.tsx",
+    "src/features/powerfactory/BotonesOperador.tsx",
+    "src/features/powerfactory/RecalibrarPorAnio.tsx",
+    "src/features/powerfactory/TasaManual.tsx",
+    "src/features/powerfactory/operadorWeb.ts",
+    "src/features/powerfactory/porAnio.ts",
+    "test/e2e/f11_recalibrar_por_anio.e2e.mjs",
+    "test/operadorWeb.test.mjs"
    ]
   },
   {
@@ -1031,6 +1073,13 @@
     "test/e2e/f06_vad_linea.e2e.mjs",
     "test/e2e/f07_nube_correo.e2e.mjs",
     "test/e2e/f10_libros_nuevos.e2e.mjs",
+    "test/e2e/f11_calibracion.e2e.mjs",
+    "test/e2e/f12_escaneo.e2e.mjs",
+    "test/e2e/f13_cargas.e2e.mjs",
+    "test/e2e/f14_obras.e2e.mjs",
+    "test/e2e/f15_estudios.e2e.mjs",
+    "test/e2e/f16_pit.e2e.mjs",
+    "test/e2e/pf_simulado.mjs",
     "test/e2e/playwright.config.mjs",
     "test/e2e/sin_omitidas.mjs",
     "test/e2e/teclado.e2e.mjs",
@@ -1052,6 +1101,7 @@
     "test/agenteSombra.test.mjs",
     "test/entrenarEnColab.test.mjs",
     "test/botonesSinRepetir.test.mjs",
+    "test/perfilCriterios.test.mjs",
     "test/pideAnual.test.mjs",
     "test/pitPanel.test.mjs",
     "test/relecturaServidor.test.mjs",

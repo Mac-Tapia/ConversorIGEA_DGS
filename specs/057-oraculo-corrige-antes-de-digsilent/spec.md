@@ -1,6 +1,6 @@
 # Spec 057 — El «Caso base» llega convergido: el oráculo corrige antes de importar
 
-Estado: cumplida (2026-12-01: RF-7, T5) · antes cumplida (2026-11-01) · Fecha: 2026-11-01 · Origen: petición del usuario, 2026-11-01, tras importar
+Estado: cumplida (2026-12-05: RF-8, T6) · antes cumplida (2026-12-01: RF-7, T5) · antes cumplida (2026-11-01) · Fecha: 2026-11-01 · Origen: petición del usuario, 2026-11-01, tras importar
 NJA292 (W19882) de Empresa B: «se supone que el oráculo detecta y, si no converge,
 corrige, y a DIgSILENT va convergido; eso es su trabajo».
 
@@ -50,6 +50,14 @@ corrección de RF-2 lo llevaba a su potencia y el flujo siguiente convergía.
   divisiones inválidas) como su resultado, «no converge» con su hallazgo, sin escribir los avisos de la biblioteca de
   cálculo en el registro; el resultado de un flujo que converge no cambia.
 
+Quedarse sin memoria no es un resultado del flujo (prueba con otras empresas, 2026-12-05): con la máquina sin memoria, el
+mayor alimentador de un paquete VNR-GIS de otra empresa salió con sus SED de relleno corregidas al 0,3625 de su potencia
+con un proceso y al 0,3375 con dos, porque el flujo que no pudo reservar memoria contaba como «no converge» y la búsqueda
+del factor bajaba. El DGS dejaba de ser el mismo con `workers=1` y `workers>1`.
+
+- RF-8: SI un flujo del oráculo se queda sin memoria, ENTONCES EL SISTEMA propagará el error en vez de contarlo como «no
+  converge», de modo que el factor de RF-3 no dependa de la memoria libre ni del número de procesos.
+
 ## Fuera de alcance
 
 - La calibración de «Sin proyecto» y la recalibración (specs 006, 014, 015, 028): siguen igual
@@ -65,5 +73,5 @@ corrección de RF-2 lo llevaba a su potencia y el flujo siguiente convergía.
 
 ## Criterios de finalización
 
-- `grep -rnoE "057:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-6.
+- `grep -rnoE "057:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-8.
 - NJA292 importado por la web con el flujo del «Caso base» convergido en DIgSILENT a la primera.

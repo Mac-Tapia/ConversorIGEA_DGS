@@ -11,7 +11,7 @@ from convertersmartgrid.presentacion.web import services
 
 PERFIL = {'escalera': {'cumplimiento': 0.95, 'sorteos': 200, 'semilla': 7, 'tolerancia_pu': 0.005,
                        'tolerancia_carga_pct': 1.0},
-          'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+          'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
           'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
 P = eo.parametros(PERFIL)
 TIPOS = [{'nombre': f'AA{s}_{kv:g}', 'clase': 'TypLne', 'datos': {'uline': kv, 'sline': s / 1000 * 3, 'cohl_': 1}}

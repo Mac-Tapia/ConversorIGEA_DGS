@@ -146,6 +146,23 @@ def sello_vigente(version: str, carpeta: Path | None = None) -> dict[str, Any] |
     return max(validos, key=lambda d: str(d.get('fecha') or '')) if validos else None
 
 
+def ultimo_sello(carpeta: Path | None = None) -> dict[str, Any] | None:
+    """100:RF-29: el sello aceptado más reciente, sea de la versión que sea, o None; el semáforo dice cuál fue la
+    última aceptación aunque no sea la de la versión en uso."""
+    carpeta = Path(carpeta) if carpeta is not None else carpeta_aceptacion()
+    if not carpeta.is_dir():
+        return None
+    validos = []
+    for ruta in carpeta.glob('sello_*.json'):
+        try:
+            datos = json.loads(ruta.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if isinstance(datos, dict) and datos.get('esquema') == ESQUEMA_SELLO and datos.get('veredicto') == 'aceptada':
+            validos.append(datos)
+    return max(validos, key=lambda d: str(d.get('fecha') or '')) if validos else None
+
+
 def registrar_espacios(espacios: Iterable[str], carpeta: Path | None = None) -> Path:
     """100:RF-24: añade a la lista los espacios de la web que usa la aceptación, sin quitar los que ya estaban."""
     carpeta = Path(carpeta) if carpeta is not None else carpeta_aceptacion()

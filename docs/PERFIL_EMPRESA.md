@@ -27,6 +27,17 @@ hace el programa sin él. El programa no lee esos comentarios.
    programa sin ellas (sale con 0), y qué claves no conoce, por si hay una errata.
 
 Un perfil puede heredar de otro con `"perfil": "<nombre>"`: sus claves pisan las heredadas y una clave en `null` anula la heredada.
+Las secciones `informes`, `estudios`, `calibracion`, `escalera` y `planificacion` se completan clave a clave: dar una clave de la
+sección no borra las demás heredadas.
+
+### Perfil de referencia
+
+`config/perfiles/referencia.json` reúne los criterios de planeamiento que el programa traía fijos: el tamaño de banco por tensión,
+las secciones de refuerzo, el crecimiento anual de la demanda y los criterios de la SET nueva. Cada uno lleva su `_origen_<clave>`:
+si es de la empresa o de una norma, y por qué tiene ese valor. Para adoptarlo, `{"perfil": "referencia"}` y pise lo que no comparta.
+Sin perfil, lo normativo (banda de tensión, cargabilidad, tasa y vida útil) sale de su norma, que el aviso cita; lo demás detiene el
+estudio que lo necesita con un error que dice la clave y dónde ponerla. En la web, «Perfil de la empresa» › «Criterios de
+planeamiento» muestra cada uno con su valor y su origen, y permite cambiarlo.
 
 Para probar un perfil sin datos de una empresa, convierta la red de ejemplo de la carpeta `documentos` como dice
 `MANUAL_OPERADOR.md`, «Probar con la red de ejemplo». Las funciones que usan modelos (`gemelo`, entrenar, el asistente local)
@@ -97,7 +108,7 @@ libro de la empresa.
 | `calibracion.factor_potencia_cargas` | empresa | FP de las SED escaladas | Se conserva el de la fuente |
 | `calibracion.factor_potencia_minimo_fijas` | empresa | Mínimo de los clientes fijos | Su FP medido |
 | `calibracion.factor_potencia_minimo_escaladas` | empresa | Cuánto puede bajar para cuadrar la reactiva de cabecera | No baja |
-| `calibracion.bancos_kvar_por_tension` | empresa | Tamaño de banco por tensión, `{"kV": kvar}` | Se omite solo la alternativa de bancos y se avisa; no se toma el tamaño de una muestra |
+| `calibracion.bancos_kvar_por_tension` | empresa | Tamaño de banco por tensión, `{"kV": kvar}`; con él se completa también un banco de la fuente sin capacidad (±1,5 % de la tensión, hasta 0,2 kV) | El banco sin capacidad no se escribe y su aviso pide la clave; se omite la alternativa de bancos y se avisa |
 | `calibracion.transformadores_sed` | norma | Fichas de los transformadores nuevos de SED | Se avisa de la sobrecarga sin proponer transformador |
 | `calibracion.reparto_probabilistico` | empresa | Reparto probabilístico de las SED escaladas | Reparto determinista |
 
@@ -127,16 +138,21 @@ otra sin que lo pida. Si no declara ninguno, sale con la plantilla neutra y lo d
 | Clave | Origen | Función afectada | Si falta |
 | --- | --- | --- | --- |
 | `escalera.moneda` | empresa | Moneda del costo de las obras | Sin rótulo de moneda |
-| `escalera.secciones_normalizadas` | empresa | Conductores de refuerzo | Ficha universal, con aviso |
+| `escalera.secciones_normalizadas` | empresa | Conductores de refuerzo | La escalera de obras se detiene y pide la clave |
 | `escalera.migrar_desde_kv` | empresa | Tensión de origen elegida para una migración | Sin el par completo se omite solo el cambio de nivel, con motivo |
 | `escalera.migrar_a_kv` | empresa | Tensión de destino elegida; finita, positiva y distinta de la de origen | No se completa con una tensión de muestra; un valor explícito inválido se rechaza antes de operar |
 | `escalera.costos_unitarios` | empresa | Costo de bancos y reguladores | Esas variantes se evalúan sin elegirse por costo |
 | `escalera.costos_osinergmin` | norma | Costo estándar de Osinergmin de las alternativas que el libro CAPEX no trae (072:RF-46): `fuentes` del SICODI con la forma de `pit.costos` (`lector` `sicodi`, `fichero` del espacio, `sha256`, vigencia, `resolucion`, `anio`, `moneda`, `url`, `fecha_descarga`), `sector_tipico`, `estructura` y `codigos` (alternativa → código con su letra de tensión); vale la vigente hoy | Se costean con el perfil y, si tampoco, se deducen o se toman de referencia, por confirmar |
 | `escalera.conductor_terna` | empresa | Conductor de los dos circuitos de una terna nueva: `{"aereo": código, "cable": código}`, códigos como los de `secciones_normalizadas`. El tramo más delgado pasa a él y la terna es del mismo; el de igual o más corriente añade la de su tipo (042:RF-98, RF-99) | La terna se añade del mismo tipo del tramo, con aviso |
 | `escalera.alternativas` | empresa | Alternativas de obras por alimentador, un entero de 3 a 6; otro valor es un error (042:RF-105, RF-106) | Se presentan 3 |
-| `planificacion.tasa_regulada` | norma | Evaluación económica | 12 % de referencia, con aviso |
-| `planificacion.vida_util_anios` | norma | Evaluación económica y SET nueva | 30 años de referencia, con aviso |
-| `planificacion.factor_seguridad_set_sin_tasa` | norma | SET nueva sin tasa de crecimiento | 1,25 de referencia, con aviso; con tasa se usa `factor_seguridad_set` |
+| `planificacion.tasa_regulada` | norma | Evaluación económica | El 12 % del art. 79 de la Ley de Concesiones Eléctricas, citado en el aviso |
+| `planificacion.vida_util_anios` | norma | Evaluación económica y SET nueva | Los 30 años de la RCD 217-2013-OS/CD, citados en el aviso |
+| `planificacion.crecimiento_demanda_anual` | empresa | Crecimiento anual para el largo plazo y para el alimentador sin tasa medida | La tasa medida de cada alimentador; si ninguno la tiene, el estudio se detiene y pide la clave |
+| `planificacion.horizonte_set_anios` | empresa | Años con que se dimensiona la SET nueva | La vida útil que dé la empresa; sin ella, el diseño de la SET se detiene y pide la clave |
+| `planificacion.factor_seguridad_set` | empresa | Margen de la SET nueva diseñada con la tasa de crecimiento | El diseño de la SET se detiene y pide la clave |
+| `planificacion.factor_seguridad_set_sin_tasa` | empresa | Margen de lo que se dimensiona sin contar el crecimiento (SET, regulador, elevador) | El de `factor_seguridad_set`; sin ninguno, la obra que lo usa se detiene y pide la clave |
+| `planificacion.set_nueva_desde_kw` | empresa | Suma de cargas nuevas en kW desde la que se estudia una SET nueva | No se propone SET nueva y se dice qué clave falta |
+| `planificacion.radio_zona_set_km` | empresa | Radio en km de la zona que atiende una SET nueva | No se propone SET nueva y se dice qué clave falta |
 | `planificacion.capex` | empresa | Leer el libro CAPEX | Sin costo del libro, y se dice |
 | `planificacion.tarifas` | empresa | Evaluación privada del PIDE | Queda señalada como pendiente |
 | `pit.areas` | empresa | Plan de Inversiones en Transmisión: cada área de demanda con su código, sus titulares, sus SET, los alimentadores de cada SET, la tensión mínima del ámbito (`tension_min_kv`), a qué área va cada elemento compartido (`compartidos`), los sistemas eléctricos del área (`sistemas_electricos`: sistema → SET; sin ellos no hay F-102 por sistema) la barra de cada alimentador si la SET tiene varias barras de carga (`barra_de_alimentador`) y el número oficial del Área de Demanda (`area_demanda`; el 15 lleva la RM 129-2009 en el diagnóstico de tensión) | El PIT no se estudia: no se supone ningún área |

@@ -74,13 +74,15 @@ def normas_de(estructura: Any, feeders: Iterable[str]) -> list[str | None]:
     return normas or [None]
 
 
-def limites_combinados(perfil: Mapping[str, Any], normas: Iterable[str | None]) -> Limites | None:
+def limites_combinados(perfil: Mapping[str, Any], normas: Iterable[str | None], *, registro: Any = None,
+                       kv: float | None = None) -> Limites | None:
     """Los límites más estrictos de las normas de los alimentadores del episodio.
 
     Un enlace entre un sistema urbano (NTCSE) y uno rural (NTCSER) tiene que cumplir las
     dos; si falta en el perfil la tolerancia de alguna, no hay límites (P13).
     """
-    leidos = [limites_del_sistema(dict(perfil), n) for n in dict.fromkeys(normas)]
+    # 114:RF-75: con el registro y la tensión, cada norma por nivel desde la biblioteca (``limites_de_la_norma``).
+    leidos = [limites_del_sistema(dict(perfil), n, registro=registro, kv=kv) for n in dict.fromkeys(normas)]
     todos = [lim for lim in leidos if lim is not None]
     if not todos or len(todos) != len(leidos):
         return None
@@ -91,7 +93,7 @@ def limites_combinados(perfil: Mapping[str, Any], normas: Iterable[str | None]) 
                    max(lim.tension_min_pu for lim in todos),
                    min(lim.tension_max_pu for lim in todos),
                    min(lim.cargabilidad_max_pct for lim in todos),
-                   min(trafos) if trafos else None)
+                   min(trafos) if trafos else None, tuple(sorted({c for lim in todos for c in lim.citas})))
 
 
 #: 044:RF-6: diferencias admitidas entre lo que predijo el oráculo y lo que mide DIgSILENT al aceptar una

@@ -157,6 +157,30 @@ uno al paquete `pit/`; ninguna crea una spec nueva.
 - No toca el lector de TXT, MDB ni VNR: no hacen falta las dos disposiciones de export ni las variables `CSG_*`.
 - Cada prueba cita su requisito: `"""107:RF-n — …"""`.
 
+## El PIT año a año (2026-12-05, RF-44 a RF-51)
+
+- `adaptadores/pit/por_anio.py` (T63): `anios_del_estudio` (RF-51) lee del registro los años (5.9.4) y el horizonte
+  (3.14) con `dominio/pit/norma.py`; sin la regla, `PitError` que la nombra. `demanda_por_anio` (RF-45) da la de
+  diagnóstico por barra de SET con `diagnostico.agregar_demanda` (y el factor de potencia de la norma), suma las
+  cargas nuevas acumuladas hasta cada año y pone al lado la regulatoria por SET, que sale del F-112 de
+  `demanda_cadena.cadena_regulatoria` (índice k del horizonte → año 1 = primero pedido), con el aviso de la diferencia.
+  `estudiar_por_anios` (RF-44, RF-46 a RF-50) recorre los años en orden: «Sin proyecto» y «Cargas nuevas» con la red
+  sin obras, «Con proyecto» con la red y las obras heredadas (`alternativas.aplicar`); si no cumple, filtra las
+  alternativas por `atiende` y, si una obra heredada atiende lo que falla, por `definitiva`/`sustituye` (RF-48); las
+  evalúa con `alternativas.evaluar` desde ese año hasta el horizonte de la norma y elige la primera del orden por valor
+  presente que deja cumplir el año. Cada cambio sale con su `anio` de entrada (RF-49) para `programa.programar` y
+  `unifilar.ingresos_de`, y la tabla obra → año → caso y escenario (RF-50) nombra cada caso en «PIT/Año NN/<caso>».
+- `diagnostico.diagnosticar` recibe `anios_resueltos=True` cuando el estudio por años ya resolvió los años con la norma,
+  para no volver a filtrar un único año como si fuera el año 1.
+- Decisión: el motor por año es el de la 030 (`aplicacion/pide_corto_plazo.py`, rama `feat/030-casos-por-anio-corto-plazo`).
+  Mientras su commit no esté, `por_anio.py` lleva la regla mínima de herencia (obras con año de entrada ≤ año) con la
+  misma semántica que `pide_corto_plazo.obras_hasta`; T64 la cambia por la de la 030 al fusionar. Descartado copiar su
+  módulo: serían dos motores. Descartado esperar sin código: el PIT tiene sus propias partes (norma, demanda regulatoria,
+  VP) que no dependen de la 030.
+- Pruebas: `tests/test_pit_por_anio.py`, con los perfiles sintéticos A y B de `tests/datos_pit.py`, dos registros
+  sintéticos con años distintos y alternativas sintéticas (corta y definitiva); nada de un área en el código
+  (`tools/comprobar_entrega.valores_fijos`).
+
 ## Riesgos
 
 - **Formatos oficiales sin leer.** Los cuadros oficiales del PIT dependen de transcribir la 217-2013 y el IT

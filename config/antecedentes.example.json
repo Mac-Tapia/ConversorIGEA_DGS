@@ -1,0 +1,36 @@
+{
+  "_comentario": "Antecedentes de PIDE, VAD y VNR del equipo. Copiar a config/antecedentes.json (local, fuera de git) con las rutas reales y registrar con: python tools/antecedentes.py --espacio <carpeta> --registrar config/antecedentes.json. rol: aprobado (el vigente es el de periodo más reciente), anterior o referencia. celdas: las de resultado del archivo de cálculo, con la clave con que el conversor da la cifra («sistema|concepto» del VAD, «formato|ítem» del VNR).",
+  "antecedentes": [
+    {
+      "entregable": "pide",
+      "periodo": "<año de presentación>",
+      "empresa": "<empresa de procedencia>",
+      "rol": "aprobado",
+      "ruta": "<ruta del libro de la cartera de obras de la alternativa elegida>",
+      "hoja": "<hoja de la cartera, si el libro tiene varias que la parecen>",
+      "alternativa": "<ALT1>",
+      "total_control": null,
+      "nota": "<cita del total de control: informe, tabla o celda>"
+    },
+    {
+      "entregable": "vad",
+      "periodo": "<periodo de fijación>",
+      "empresa": "<empresa de procedencia>",
+      "rol": "aprobado",
+      "ruta": "<ruta del libro de cálculo del VAD vigente>",
+      "celdas": [
+        {"clave": "<sistema>|<concepto>", "hoja": "<hoja>", "celda": "<A1>"}
+      ]
+    },
+    {
+      "entregable": "vnr",
+      "periodo": "<año del VNR>",
+      "empresa": "<empresa de procedencia>",
+      "rol": "aprobado",
+      "ruta": "<ruta del libro de formatos del VNR vigente>",
+      "celdas": [
+        {"clave": "A1|<ítem>", "hoja": "<hoja>", "celda": "<A1>"}
+      ]
+    }
+  ]
+}

@@ -13,8 +13,9 @@ from __future__ import annotations
 import math
 
 from ..dominio.runtime_paths import staging_publicacion
-from ..dominio import traza
+from ..dominio import traza, variables_resultado
 from ..dominio.util import write_json_atomic, cuenta
+from . import reproduccion_informe
 
 import io
 import os
@@ -563,8 +564,13 @@ def _sin_flujo(e: _Escritor, caso: Caso) -> bool:
     return True
 
 
-def _guardar(documento, destino: Path, resumen: Mapping[str, Any]) -> None:
-    """Prepara Word y JSON fuera del checkout antes de publicarlos (RF-25, RF-27)."""
+def _guardar(documento, destino: Path, resumen: Mapping[str, Any], sobre: dict[str, Any] | None = None) -> None:
+    """Prepara Word y JSON fuera del checkout antes de publicarlos (RF-25, RF-27).
+
+    Con ``sobre`` (086:RF-167), el JSON par lleva lo necesario para reproducir el informe y la huella del contenido de
+    este Word; sin él (los módulos del PIDE, que reutilizan esta función), el informe sale como siempre y la
+    reproducción dirá que le falta el sobre (086:RF-173).
+    """
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
     # 086:RF-127: la referencia de soporte del trabajo que lo hizo, en las propiedades del Word y en su JSON par.
@@ -574,6 +580,10 @@ def _guardar(documento, destino: Path, resumen: Mapping[str, Any]) -> None:
         resumen = {**resumen, 'traza': referencia}
     with staging_publicacion(destino) as tmp_docx:
         documento.save(tmp_docx)
+        if sobre is not None:
+            if 'falta' not in sobre:
+                sobre = {**sobre, 'huella_documento': reproduccion_informe.huella_docx(Path(tmp_docx))}
+            resumen = {**resumen, reproduccion_informe.CLAVE: sobre}
         # 001:RF-5: el JSON se serializa antes de publicar nada; el Word se publica después.
         write_json_atomic(destino.with_suffix('.json'), resumen)
         os.replace(tmp_docx, destino)
@@ -619,6 +629,8 @@ def escribir_informe_estudio(config: ConfigInforme, destino: Path, datos: DatosE
     El orden es el del modelo de <sitio> (RF-3), sin el recibo de luz (RF-9).
     """
     _limites(config, 'estudio')
+    # 086:RF-167: las entradas tal como llegan, antes de completarlas: la reproducción vuelve a llamar a esta función.
+    sobre = reproduccion_informe.sobre('estudio', {'config': config, 'datos': datos})
     config = config.con_bandas()
     enc = datos.encabezado
     modelo = config.modelo('estudio')
@@ -689,7 +701,7 @@ def escribir_informe_estudio(config: ConfigInforme, destino: Path, datos: DatosE
         'fijas': [dict(f) for f in datos.fijas],
         'perfil_tension': dict(datos.perfil_tension) if datos.perfil_tension else None,
         'imagenes': _rutas(datos.imagenes), 'huecos': e.huecos, **_de_la_plantilla(config, modelo),
-    })
+    }, sobre)
     return e.huecos
 
 
@@ -700,12 +712,17 @@ preparar_modelo = _preparar
 
 
 # --------------------------------------------------------------------------- resumen ejecutivo (017:RF-142)
-#: Columnas de los resultados principales del resumen: (clave de la fila de 4.2, rótulo, decimales).
+#: Columnas de los resultados principales del resumen: (clave de la fila de 4.2, rótulo, decimales). 115:RF-8: los
+#: rótulos de los resultados del flujo, con el nombre y la unidad del catálogo, como en la web y en el plano.
 _RESUMEN_RESULTADOS = (('caso', 'Caso', None), ('alimentador', 'Alimentador', None), ('estudio', 'Estudio', None),
-                       ('converge', 'Converge', None), ('vm_min', 'V mín. (p.u.)', 3), ('vm_min_barra', 'Barra', None),
-                       ('vm_max', 'V máx. (p.u.)', 3), ('cargabilidad_max', 'Carga máx. (%)', 1),
-                       ('mas_cargado', 'Elemento', None), ('cabecera_kw', 'P cabecera (kW)', 1),
-                       ('perdidas_kw', 'Pérdidas (kW)', 1), ('violaciones', 'Violaciones', 0))
+                       ('converge', 'Converge', None),
+                       ('vm_min', variables_resultado.etiqueta('tension', 'Tensión mínima'), 3),
+                       ('vm_min_barra', 'Barra', None),
+                       ('vm_max', variables_resultado.etiqueta('tension', 'Tensión máxima'), 3),
+                       ('cargabilidad_max', variables_resultado.etiqueta('cargabilidad', 'Cargabilidad máxima'), 1),
+                       ('mas_cargado', 'Elemento', None),
+                       ('cabecera_kw', variables_resultado.etiqueta('potencia_activa', 'Potencia activa en cabecera'), 1),
+                       ('perdidas_kw', variables_resultado.etiqueta('perdidas'), 1), ('violaciones', 'Violaciones', 0))
 _RESUMEN_VIOLACIONES = (('caso', 'Caso', None), ('alimentador', 'Alimentador', None), ('estudio', 'Estudio', None),
                         ('tipo', 'Tipo', None), ('elemento', 'Elemento', None), ('valor', 'Valor', 3),
                         ('limite', 'Límite', 3), ('nueva', 'Nueva', None))
@@ -934,9 +951,13 @@ def escribir_resumen_estudios(destino: Path, resultado: Mapping[str, Any], *, li
     if avisos:
         parrafo(linea_aviso, aviso=True)
     parrafo(pie)
+    sobre = reproduccion_informe.sobre(                                                    # 086:RF-167
+        'resumen_estudios', {'resultado': resultado,
+                             'opciones': {'libro': libro, 'modelo': modelo, 'rotulos': rotulos, 'tope': tope}},
+        libro=Path(destino).with_suffix('.xlsx') if xlsx else None)
     _guardar(e.d, destino, {'tipo': 'resumen_estudios', 'token': resultado.get('token'),
                             'project': resultado.get('project'), 'casos': casos, 'conclusiones': conclusiones,
-                            'huecos': e.huecos, 'xlsx': xlsx, 'lineas': _ocupadas(e.d), 'modelo': bool(modelo)})
+                            'huecos': e.huecos, 'xlsx': xlsx, 'lineas': _ocupadas(e.d), 'modelo': bool(modelo)}, sobre)
     return {'conclusiones': conclusiones, 'huecos': e.huecos, 'xlsx': xlsx}
 
 
@@ -1318,6 +1339,7 @@ def escribir_informe_factibilidad(config: ConfigInforme, destino: Path, datos: D
     El orden es el de RF-106, el del modelo EMAPICA.
     """
     _limites(config, 'factibilidad')
+    sobre = reproduccion_informe.sobre('factibilidad', {'config': config, 'datos': datos})     # 086:RF-167
     config = config.con_bandas()
     enc, s = datos.encabezado, datos.solicitud
     modelo = config.modelo('factibilidad')
@@ -1583,7 +1605,7 @@ def escribir_informe_factibilidad(config: ConfigInforme, destino: Path, datos: D
         'transformador': asdict(d) if d else None, 'factible': veredicto.factible,
         'excesos': list(veredicto.excesos), 'imagenes': _rutas(datos.imagenes), 'huecos': e.huecos,
         **_de_la_plantilla(config, modelo),
-    })
+    }, sobre)
     return e.huecos
 
 
@@ -1710,8 +1732,12 @@ def escribir_resumen_caso(destino: Path, datos: Mapping[str, Any], *, project: s
     donde = f'en el libro {xlsx}' if xlsx else 'en la web, pestaña Estudios'
     if len(mostradas) < len(filas):
         e.parrafo(f'Y {len(filas) - len(mostradas)} filas más {donde}.')
+    sobre = reproduccion_informe.sobre(                                                    # 086:RF-167
+        'resumen_caso', {'datos': datos, 'opciones': {'project': project, 'libro': libro, 'modelo': modelo,
+                                                      'rotulos': rotulos}},
+        libro=Path(destino).with_suffix('.xlsx') if xlsx else None)
     _guardar(e.d, destino, {'tipo': 'resumen_caso', 'caso': caso, 'project': project,
                             'conclusiones': list(datos.get('conclusiones') or []), 'filas': len(filas),
-                            'huecos': e.huecos, 'xlsx': xlsx, 'lineas': _ocupadas(e.d), 'modelo': bool(modelo)})
+                            'huecos': e.huecos, 'xlsx': xlsx, 'lineas': _ocupadas(e.d), 'modelo': bool(modelo)}, sobre)
     return {'conclusiones': list(datos.get('conclusiones') or []), 'huecos': e.huecos, 'xlsx': xlsx,
             'filas': len(filas), 'mostradas': len(mostradas)}

@@ -38,6 +38,7 @@ from .madrl_obras import (
     candidatos_de,
     cargas_de_rama,
     evaluar_flujo,
+    subred,
     zonas_por_alimentador,
     zonas_por_fuente,
 )
@@ -157,6 +158,11 @@ class MotorAbierto:
             return {**radial, 'convergio': False, 'motor': decidio, 'modelo': self.nombre}
         return {'ids': m.ids, 'v': sol.v, 'theta': sol.theta, 'perdidas_mw': sol.perdidas_pu * S_BASE,
                 'convergio': True, 'motor': decidio, 'modelo': self.nombre}
+
+
+def _por_barra(m, v: np.ndarray, th: np.ndarray) -> dict[str, tuple[float, float]]:
+    """Tensión y ángulo de cada barra de un flujo, por su nombre."""
+    return {n: (float(v[i]), float(th[i])) for i, n in enumerate(m.ids)}
 
 
 def perdidas_estimadas(m, v: np.ndarray, th: np.ndarray) -> float:
@@ -331,8 +337,13 @@ def parametros_de(datos: Mapping[str, Any]) -> ParametrosAgente:
     return ParametrosAgente(**{**dict(datos), 'obras': ParametrosObras(**dict(datos['obras']))})
 
 
-def tamanos_de_observacion(p: ParametrosAgente, demanda: Any = None) -> dict[str, int]:
-    """El tamaño de la observación de cada nivel; ``demanda`` (con su ``tam``) añade su tramo al alimentador (114:RF-47).
+#: 114:RF-96: el tramo de los cambios de perfil en la observación de la SET: cuántos hubo (acotado) y el mayor.
+TAM_CAMBIOS = 2
+
+
+def tamanos_de_observacion(p: ParametrosAgente, demanda: Any = None, cambios: bool = False) -> dict[str, int]:
+    """El tamaño de la observación de cada nivel; ``demanda`` (con su ``tam``) añade su tramo al alimentador (114:RF-47)
+    y ``cambios``, el de las transferencias no declaradas, a la SET (114:RF-96).
 
     Sale de los parámetros, sin armar el entorno: así se sabe, antes de medir la red, si una política guardada se
     entrenó viendo el pronóstico o sin él.
@@ -340,13 +351,13 @@ def tamanos_de_observacion(p: ParametrosAgente, demanda: Any = None) -> dict[str
     extra = int(getattr(demanda, 'tam', 0) or 0) if demanda is not None else 0
     # 114:RF-39: por cada hueco del alimentador, su señal, si ya se hizo y su costo; con su costo acumulado.
     return {'alimentador': 12 + 3 * 3 * p.obras.candidatos + extra,
-            'set': 11 + 2 * p.max_tomas + 3 * p.max_transferencias,
+            'set': 11 + 2 * p.max_tomas + 3 * p.max_transferencias + (TAM_CAMBIOS if cambios else 0),
             'sistema': 11 + p.max_consignas + 3 * p.max_transferencias}
 
 
-def dimensiones_de(p: ParametrosAgente, demanda: Any = None) -> dict[str, tuple[int, int]]:
-    """Observación y acciones de cada nivel, lo que fija el tamaño de su actor (114:RF-13, RF-47)."""
-    tam, niveles = tamanos_de_observacion(p, demanda), acciones_por_nivel(p)
+def dimensiones_de(p: ParametrosAgente, demanda: Any = None, cambios: bool = False) -> dict[str, tuple[int, int]]:
+    """Observación y acciones de cada nivel, lo que fija el tamaño de su actor (114:RF-13, RF-47, RF-96)."""
+    tam, niveles = tamanos_de_observacion(p, demanda, cambios), acciones_por_nivel(p)
     return {n: (tam[n], niveles[n]) for n in NIVELES}
 
 
@@ -509,6 +520,9 @@ class EntornoAgente(_BaseParalela):
     cambió: no se ofrecen (aclaración de 114:RF-9). ``deshechas`` son acciones que el operador ya deshizo: se pueden
     elegir, pero cuestan caro (114:RF-10). ``demanda`` es el pronóstico por año y el crecimiento de los fijos de cada
     alimentador (``coordinacion_agentes.ContextoDemanda``): con él, el alimentador lo ve en su observación (114:RF-47).
+    ``por_subred`` mide los pasos en que solo actúan alimentadores con el flujo de su subred y la red entera al terminar
+    el episodio (114:RF-41); es para entrenar: la sombra y las puertas miden siempre la red entera. ``cambios_perfil``
+    son las transferencias no declaradas de cada SET (``masac_escenarios.cambios_por_set``): su agente las ve (RF-96).
     """
 
     metadata = {'name': 'convertersmartgrid_obras_v0', 'render_modes': []}
@@ -516,8 +530,14 @@ class EntornoAgente(_BaseParalela):
     def __init__(self, grafo: Mapping[str, Any], p: ParametrosAgente, *, estructura: Any = None, evaluador: Any = None,
                  protegidos: Iterable[str] = (), deshechas: Iterable[tuple[str, str, str]] = (),
                  escenario: Callable[[dict[str, Any], np.random.Generator], dict[str, Any]] | None = None,
-                 demanda: Any = None) -> None:
+                 demanda: Any = None, por_subred: bool = False,
+                 cambios_perfil: Mapping[str, Iterable[Mapping[str, Any]]] | None = None) -> None:
         self.original, self.p = grafo, p
+        self.cambios = None if cambios_perfil is None else {str(k): list(v) for k, v in cambios_perfil.items()}
+        self.por_subred = bool(por_subred)
+        #: Cuántos flujos de subred se resolvieron en los pasos, antes y después de cada obra (114:RF-41).
+        self.flujos_subred = 0
+        self._flujo: dict[str, Any] = {}
         self.demanda = demanda
         self.evaluador = evaluador if evaluador is not None else MotorAbierto()
         self.protegidos = {str(x) for x in protegidos}
@@ -528,7 +548,7 @@ class EntornoAgente(_BaseParalela):
         self.agents: list[str] = []
         self.niveles = acciones_por_nivel(p)
         self.lagrange = Lagrange()
-        self._obs_tam = tamanos_de_observacion(p, demanda)
+        self._obs_tam = tamanos_de_observacion(p, demanda, self.cambios is not None)
         self._espacios_obs = {a: _espacio_observacion(self._obs_tam[ag.nivel], self.niveles[ag.nivel])
                               for a, ag in self.estructura.items()}
         self._espacios_acc = {a: _espacio_accion(self.niveles[ag.nivel]) for a, ag in self.estructura.items()}
@@ -604,6 +624,10 @@ class EntornoAgente(_BaseParalela):
         mascaras = {a: self.mascara(a) for a in self.agents}
         gasto_obras = gasto_maniobras = castigo = 0.0
         elegidas: dict[str, Accion] = {}
+        # 114:RF-41: el flujo de cada subred antes de su primera obra del paso; con una toma, una consigna o una
+        # transferencia el paso se mide en la red entera, porque mueve a todos los alimentadores de su SET o su sistema.
+        antes: dict[str, dict[str, Any]] = {}
+        solo_alimentadores = self.por_subred and bool(self._flujo)
         # Primero las del sistema, luego las SET y luego los alimentadores: la consigna baja antes de las obras.
         orden = sorted(actions, key=lambda a: -NIVELES.index(self.estructura[a].nivel) if a in self.estructura else 0)
         for agente in orden:
@@ -621,6 +645,10 @@ class EntornoAgente(_BaseParalela):
             if accion.tipo == 'transferencia' and not self._transferencia_libre(accion):
                 invalidas[agente] = indice      # la SET y el sistema eligieron en el mismo paso la misma maniobra
                 continue
+            if accion.tipo not in OBRAS_DE_ALIMENTADOR:
+                solo_alimentadores = False
+            elif solo_alimentadores and agente not in antes:
+                antes[agente] = self._flujo_subred(agente)
             self._aplicar(accion)
             self.hechas[agente].add(indice)
             elegidas[agente] = accion
@@ -634,10 +662,19 @@ class EntornoAgente(_BaseParalela):
         self.costo_obras += gasto_obras
         self.costo_maniobras += gasto_maniobras
         self.pasos += 1
-        self.estado = self._medir()
         hizo_algo = bool(elegidas)
+        por_subred = solo_alimentadores and bool(antes)
+        if por_subred:
+            self.estado = self._combinar(antes, {a: self._flujo_subred(a) for a in antes})
+        else:
+            self.estado = self._medir()
         terminado = self.estado.en_norma or not hizo_algo
         truncado = not terminado and self.pasos >= self.limite_pasos
+        if por_subred and (terminado or truncado):
+            # 114:RF-41: el sistema entero solo al terminar; lo que diga él es lo que cuenta.
+            self.estado = self._medir()
+            terminado = self.estado.en_norma or not hizo_algo
+            truncado = not terminado and self.pasos >= self.limite_pasos
         componentes = {'obras': -gasto_obras / self.escala, 'maniobras': -gasto_maniobras / self.escala,
                        'tiempo': -self.p.costo_paso, 'deshechas': -castigo, 'digsilent': 0.0,
                        'norma': 0.0, 'perdidas': 0.0}
@@ -834,20 +871,82 @@ class EntornoAgente(_BaseParalela):
         return total, por, m, v, th, float(perdidas), str(r.get('motor') or r.get('modelo') or '')
 
     def _medir(self) -> EstadoRed:
-        return self.medir(self.grafo, self.bancos_agregados, self.automaticos)
+        estado, self._flujo = self._medir_con_flujo(self.grafo, self.bancos_agregados, self.automaticos)
+        return estado
 
     def medir(self, grafo: Mapping[str, Any], bancos_agregados: Mapping[str, float],
               automaticos: Mapping[str, float] | None = None) -> EstadoRed:
         """Una red cualquiera con la misma medida del entorno: así se compara la propuesta con la regla actual (114:RF-19)."""
+        return self._medir_con_flujo(grafo, bancos_agregados, automaticos)[0]
+
+    def _medir_con_flujo(self, grafo: Mapping[str, Any], bancos_agregados: Mapping[str, float],
+                         automaticos: Mapping[str, float] | None) -> tuple[EstadoRed, dict[str, Any]]:
+        """La medida y el flujo de la red entera (tensión y ángulo por barra), del que parte el paso por subred (RF-41)."""
         total, por, m, v, th, perdidas, motor = self._evaluar(grafo)
         valle = por_valle = None
         tension_valle: dict[str, float] = {}
+        flujo: dict[str, Any] = {'maxima': _por_barra(m, v, th), 'valle': None, 'perdidas_mw': perdidas, 'motor': motor}
         if self.p.factor_valle is not None:
-            valle, por_valle, mv, vv, *_ = self._evaluar(grafo_en_valle(grafo, self.p.factor_valle, bancos_agregados,
-                                                                        automaticos))
+            valle, por_valle, mv, vv, thv, *_ = self._evaluar(grafo_en_valle(grafo, self.p.factor_valle,
+                                                                             bancos_agregados, automaticos))
             tension_valle = {n: float(vv[i]) for i, n in enumerate(mv.ids)}
-        return EstadoRed(total, valle, por, por_valle or {}, {n: float(v[i]) for i, n in enumerate(m.ids)},
-                         cargas_de_rama(m, v, th), perdidas, motor, tension_valle)
+            flujo['valle'] = _por_barra(mv, vv, thv)
+        return (EstadoRed(total, valle, por, por_valle or {}, {n: float(v[i]) for i, n in enumerate(m.ids)},
+                          cargas_de_rama(m, v, th), perdidas, motor, tension_valle), flujo)
+
+    # --- flujo por subred (114:RF-41)
+    def _flujo_subred(self, agente: str) -> dict[str, Any]:
+        """El flujo del alimentador con su camino a la fuente (``madrl_obras.subred``, como NSGA-II, 074:RF-12)."""
+        g = subred(self.grafo, set(self.estructura[agente].nodos))
+        r = self.evaluador.predecir(g)
+        m = muestra(g)
+        v, th = np.asarray(r['v']), np.asarray(r['theta'])
+        perdidas = r.get('perdidas_mw')
+        if perdidas is None or not math.isfinite(perdidas):
+            perdidas = perdidas_estimadas(m, v, th)
+        salida: dict[str, Any] = {'maxima': _por_barra(m, v, th), 'valle': None, 'perdidas_mw': float(perdidas)}
+        if self.p.factor_valle is not None:
+            gv = grafo_en_valle(g, self.p.factor_valle, self.bancos_agregados, self.automaticos)
+            rv = self.evaluador.predecir(gv)
+            salida['valle'] = _por_barra(muestra(gv), np.asarray(rv['v']), np.asarray(rv['theta']))
+        self.flujos_subred += 1
+        return salida
+
+    def _combinar(self, antes: Mapping[str, Mapping[str, Any]], despues: Mapping[str, Mapping[str, Any]]) -> EstadoRed:
+        """114:RF-41, RF-92: la última medida de la red entera más lo que cambió cada subred con sus obras del paso.
+
+        No se toma la subred tal cual: sin las cargas de los demás alimentadores de su SET, su barra queda más alta que en
+        la red y una obra que no basta parecería suficiente. La diferencia antes y después de la obra es la de la física
+        radial del alimentador; lo que su obra cambia en sus vecinos por la barra común lo mide la red entera al terminar.
+        """
+        zonas = {a: set(ag.nodos) for a, ag in self.estructura.items()}
+        partes: dict[str, Any] = {}
+        for caso, grafo in (('maxima', self.grafo),
+                            ('valle', None if self.p.factor_valle is None else grafo_en_valle(
+                                self.grafo, self.p.factor_valle, self.bancos_agregados, self.automaticos))):
+            if grafo is None:
+                continue
+            base = dict(self._flujo[caso])
+            for a, d in despues.items():
+                previo = antes[a][caso]
+                for n, (vd, thd) in d[caso].items():
+                    if n in previo and n in base:
+                        vb, thb = base[n]
+                        base[n] = (vb + vd - previo[n][0], thb + thd - previo[n][1])
+            m = muestra(grafo)
+            v = np.array([base.get(n, (1.0, 0.0))[0] for n in m.ids])
+            th = np.array([base.get(n, (1.0, 0.0))[1] for n in m.ids])
+            total, por = evaluar_flujo(m, v, th, self.p.obras, zonas)
+            partes[caso] = (total, por, m, v, th, base)
+        perdidas = self._flujo['perdidas_mw'] + sum(despues[a]['perdidas_mw'] - antes[a]['perdidas_mw'] for a in despues)
+        motor = f"{self._flujo['motor']} (subred)"
+        total, por, m, v, th, base = partes['maxima']
+        valle = partes.get('valle')
+        self._flujo = {'maxima': base, 'valle': valle[5] if valle else None, 'perdidas_mw': perdidas,
+                       'motor': self._flujo['motor']}
+        return EstadoRed(total, valle[0] if valle else None, por, valle[1] if valle else {},
+                         {n: float(v[i]) for i, n in enumerate(m.ids)}, cargas_de_rama(m, v, th), perdidas, motor,
+                         {n: float(valle[3][i]) for i, n in enumerate(valle[2].ids)} if valle else {})
 
     def _relativa(self) -> Evaluacion:
         """Lo que queda de cada violación frente a la inicial, en máxima más valle.
@@ -959,6 +1058,12 @@ class EntornoAgente(_BaseParalela):
                     else:
                         r = self._rama[x.elemento.split('|')[0]]
                         obs += [e.tension.get(r['desde'], 0.0), e.tension.get(r['hasta'], 0.0), float(i in self.hechas[nombre])]
+                if ag.nivel == 'set' and self.cambios is not None:
+                    # 114:RF-96 (RF-51 c): una caída en un alimentador y una subida en otro de la SET a la vez son una
+                    # transferencia que nadie declaró (098): cuántas hubo, acotado a 1, y la mayor frente a su máxima.
+                    eventos = self.cambios.get(ag.codigo) or []
+                    obs += [len(eventos) / (len(eventos) + 1.0),
+                            max((float(x.get('fraccion') or 0.0) for x in eventos), default=0.0)]
             vector = np.asarray(obs, dtype=np.float32)
             salida[nombre] = {'observation': vector, 'action_mask': self.mascara(nombre)}
         return salida

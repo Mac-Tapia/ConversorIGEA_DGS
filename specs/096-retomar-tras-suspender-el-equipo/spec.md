@@ -35,6 +35,11 @@ web, el guion y DIgSILENT. Al despertar, los procesos siguen donde estaban, pero
   siga desde donde quedó; no lo relanzará solo (es una opción del operador, no una obligación). Usuario (2026-11-25):
   «una memoria para que el conversor recuerde los trabajos y su estado, para reanudar desde donde se quedó; como una
   opción, no limitativo».
+- RF-10: CUANDO un trabajo que el servidor sabe reanudar con su petición («Con proyecto» y «Recalibrar») quede
+  interrumpido, cancelado o fallido, LA WEB ofrecerá «Reanudar» en su aviso, junto al paso que lo lanzó, y al pulsarlo
+  pedirá la reanudación de RF-9; si el servidor no puede (ya reanudado, sin petición), dirá su motivo. (2026-12-05, L7:
+  el recorrido de obras en el navegador encontró que `POST /api/jobs/{id}/reanudar` no tenía ningún botón y que la
+  reanudación de RF-9 solo se podía pedir a mano por la API.)
 
 ## Relación con otras specs
 

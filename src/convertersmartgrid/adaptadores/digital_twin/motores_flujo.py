@@ -64,6 +64,12 @@ def _solucion(sis: SistemaMallado, v: np.ndarray, s: np.ndarray, iteraciones: in
     return Solucion(vm[sis.indice], np.angle(v)[sis.indice], iteraciones, True, perdidas, fuentes)
 
 
+#: 082:RF-21: el flujo por fases (``flujo_fases``) usa las mismas dependencias y la misma salida sin converger; con su nombre
+#: público, ningún módulo toma un nombre privado de otro (002:RF-5).
+rutas_de_dependencias = _rutas_de_dependencias
+sin_converger = _sin_converger
+
+
 def _demanda(sis: SistemaMallado, s_carga: np.ndarray) -> np.ndarray:
     s = np.zeros(sis.n, dtype=complex)
     np.add.at(s, sis.indice, np.asarray(s_carga, dtype=complex))

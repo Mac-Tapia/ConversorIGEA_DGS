@@ -6,8 +6,14 @@ from pathlib import Path
 import fake_pf
 import pytest
 
-from apoyo import cargar_herramienta, contexto_nativo
+from apoyo import activar_perfil_de_referencia, cargar_herramienta, contexto_nativo
 from convertersmartgrid.aplicacion.pide import PideError
+
+
+@pytest.fixture(autouse=True)
+def _referencia(monkeypatch, tmp_path):
+    """086:RF-178: la cola de la proyección emitida sale del crecimiento del perfil; con el de referencia, el 3 % de antes."""
+    activar_perfil_de_referencia(monkeypatch, tmp_path)
 
 
 def _json(path, value):

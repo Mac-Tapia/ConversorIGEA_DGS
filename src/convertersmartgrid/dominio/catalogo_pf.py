@@ -90,6 +90,11 @@ def resultados_comunes() -> dict[str, str]:
     return dict(catalogo()['resultados_comunes']['variables'])
 
 
+def nombres_para_el_operador() -> dict[str, tuple[str, str, bool]]:
+    """Clase → (singular, plural, femenino), en el orden en que se dicen al operador (022:RF-105)."""
+    return {c: (v[0], v[1], bool(v[2])) for c, v in (catalogo().get('nombres_operador') or {}).items()}
+
+
 def regla(clave: str) -> dict[str, Any]:
     """Una regla del modelo de datos del manual (``MD01_red_en_carpeta_network_data``…), con su referencia."""
     return catalogo()['reglas_modelo'][clave]

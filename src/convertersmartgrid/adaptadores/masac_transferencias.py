@@ -35,7 +35,7 @@ def _codigo(agente: str) -> str:
 
 def entorno_de_estudio(grafo: Mapping[str, Any], alimentadores: Sequence[str], p: ParametrosAgente, *,
                        acciones: str = 'transferencias', evaluador: Any = None,
-                       protegidos: Iterable[str] = ()) -> EntornoAgente:
+                       protegidos: Iterable[str] = (), por_subred: bool = False) -> EntornoAgente:
     """El ``ParallelEnv`` de 2 o 3 alimentadores con sus maniobras de transferencia (114:RF-59, RF-60).
 
     Si son de sistemas eléctricos distintos, un solo agente coordina sus SET: así se ofrecen las transferencias entre
@@ -65,12 +65,64 @@ def entorno_de_estudio(grafo: Mapping[str, Any], alimentadores: Sequence[str], p
     red = subred(grafo, {n for a in pedidos for n in todos[f'alimentador:{a}'].nodos})
     if acciones == 'transferencias':
         p = replace(p, obras=replace(p.obras, candidatos=0), max_tomas=0, max_consignas=0, costo_banco_automatico=None)
-    entorno = EntornoAgente(red, p, estructura=estructura, evaluador=evaluador, protegidos=protegidos)
+    entorno = EntornoAgente(red, p, estructura=estructura, evaluador=evaluador, protegidos=protegidos,
+                            por_subred=por_subred)
     if not transferencias_del(entorno):
         raise EntornoAgenteError(f'Entre {", ".join(pedidos)} no hay ninguna transferencia posible: hace falta una '
                                  'maniobra abierta entre ellos y otra cerrada en el que cede.')
     entorno.estudio = {'alimentadores': pedidos, 'sistemas': sistemas, 'acciones': acciones}
     return entorno
+
+
+def estudios_de_la_red(grafo: Mapping[str, Any], *, protegidos: Iterable[str] = ()) -> list[dict[str, Any]]:
+    """114:RF-91: los pares de alimentadores de la red con alguna maniobra abierta entre ellos, de un mismo sistema
+    eléctrico o de dos por su SET, para elegir los estudios de RF-59 sin conocer la red de antemano.
+
+    Una sola pasada por las ramas (sin recorrer la red por alimentador): el dueño de cada barra sale de la jerarquía. Que
+    el par forme su entorno (que el que cede tenga una maniobra cerrada hacia su cabecera) lo dice ``entorno_de_estudio``.
+    """
+    todos = jerarquia(grafo)
+    protegidos = {str(x) for x in protegidos}
+    dueno: dict[str, str] = {}
+    for ag in todos.values():
+        if ag.nivel == 'alimentador':
+            for n in ag.nodos:
+                dueno[n] = ag.codigo
+    pares: dict[tuple[str, str], list[str]] = {}
+    for r in grafo.get('ramas') or []:
+        if r.get('cerrada', True) or r.get('clase') != 'ElmCoup' or str(r.get('id')) in protegidos or r.get('operador'):
+            continue
+        a, b = dueno.get(r.get('desde')), dueno.get(r.get('hasta'))
+        if a and b and a != b:
+            pares.setdefault(tuple(sorted((a, b))), []).append(str(r['id']))
+    salida = []
+    for (a, b), maniobras in sorted(pares.items()):
+        sistemas = sorted({_codigo(todos[f'set:{_codigo(todos[f"alimentador:{x}"].superior or "")}'].superior or '')
+                           for x in (a, b)})
+        salida.append({'alimentadores': [a, b], 'sistemas': sistemas, 'mismo_sistema': len(sistemas) == 1,
+                       'maniobras': sorted(maniobras)})
+    return salida
+
+
+def referencias_de_la_red(grafo: Mapping[str, Any], p: ParametrosAgente, *, por_clase: int = 1,
+                          protegidos: Iterable[str] = ()) -> dict[str, Any]:
+    """114:RF-91, para la T28: hasta ``por_clase`` estudios de un mismo sistema y otros tantos entre sistemas, cada uno
+    con su referencia exhaustiva (RF-62), sin entrenar; los que no forman su entorno dicen por qué (RF-61)."""
+    estudios = estudios_de_la_red(grafo, protegidos=protegidos)
+    elegidos: list[dict[str, Any]] = []
+    for mismo in (True, False):
+        for est in (e for e in estudios if e['mismo_sistema'] is mismo):
+            if sum(e['mismo_sistema'] is mismo and 'referencia' in e for e in elegidos) >= por_clase:
+                break
+            fila = dict(est)
+            try:
+                fila['referencia'] = referencia_exhaustiva(entorno_de_estudio(grafo, est['alimentadores'], p,
+                                                                              protegidos=protegidos))
+            except EntornoAgenteError as exc:
+                fila['motivo'] = str(exc)
+            elegidos.append(fila)
+    return {'estudios': len(estudios), 'mismo_sistema': sum(e['mismo_sistema'] for e in estudios),
+            'entre_sistemas': sum(not e['mismo_sistema'] for e in estudios), 'elegidos': elegidos}
 
 
 def transferencias_del(entorno: EntornoAgente) -> list[tuple[str, int]]:

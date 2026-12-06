@@ -190,6 +190,26 @@ def test_108_rf22_un_tramo_se_reparte_por_las_zonas_que_cruza():
     assert p == pytest.approx({'Baja': 500.0, 'Muy Alta': 500.0})
 
 
+def test_108_rf27_seccion_sin_fila_en_el_anexo_6_usa_la_normalizada_inmediata_superior():
+    """108:RF-27 — prueba con otras empresas del 2026-12-05: el estudio VNR de una red VNR-GIS se cortaba entero con
+    «Anexo 6 (MT) sin equivalencia de n2xsy 185 mm2 en NA2XSY»: la tabla trae N2XSY de 150 y 240 mm2, no de 185. Con el
+    material en la tabla y su sección sin fila, se usa la normalizada inmediata superior (la mayor si ninguna la supera),
+    y la regla del tramo lo dice; un material que el Anexo 6 no trae sigue siendo un error con su nombre."""
+    secciones = sorted(f['seccion_mm2'] for f in _tabla(5)['filas'] if f['origen'] == 'N2XSY')
+    entre = next(s for s in range(int(secciones[0]) + 1, int(secciones[-1])) if s not in secciones)
+    superior = min(s for s in secciones if s > entre)
+    t = T(material='N2XSY', mm2=entre, sub=True, zona='Alta 2')
+    a = adaptar_tramo_mt(t, 'urbano_alta', REG, A6)
+    b = adaptar_tramo_mt(T(material='N2XSY', mm2=superior, sub=True, zona='Alta 2'), 'urbano_alta', REG, A6)
+    assert (a.material, a.seccion_mm2, a.subterranea) == (b.material, b.seccion_mm2, b.subterranea)
+    assert a.existente.seccion_mm2 == entre and f'{superior:g} mm2' in a.regla and f'{entre:g} mm2' in a.regla
+    mayor = adaptar_tramo_mt(T(material='N2XSY', mm2=secciones[-1] + 100, sub=True, zona='Alta 2'), 'urbano_alta',
+                             REG, A6)
+    assert f'{secciones[-1]:g} mm2' in mayor.regla
+    assert adaptar_tramo_mt(T(material='N2XSY', mm2=superior, sub=True, zona='Alta 2'), 'urbano_alta', REG,
+                            A6).regla == 'RCD 232-2017-OS/CD, art. 23'
+
+
 def test_108_rf22_sector_desconocido_y_equivalencia_inexistente_se_dicen():
     with pytest.raises(VnrGuiaError, match='sector típico'):
         adaptar_tramo_mt(T(), 'urbano', REG, A6)

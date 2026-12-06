@@ -7,6 +7,13 @@ const lineTone = (t: string) =>
       : /^\s*OK\b/.test(t) ? 'log-ok'
         : /^---/.test(t) ? 'log-sec' : '';
 
+// 070:RF-97: el registro enseña lo que dice el servidor sin sus citas internas. El recorrido F14 (L7, 2026-12-05) vio
+// «… con la escalera por alimentador (086:RF-76).» en el registro de un «Con proyecto»; decenas de líneas del servidor
+// las traen todavía. «Guardar» conserva la línea tal cual, para soporte.
+const PARENTESIS_CON_CITA = /\s*\([^()]*(?:RF-\d|\bspec \d{3}\b|\b\d{3}[ :]T\d+\b)[^()]*\)/g;
+const CITA_SUELTA = /\s*\b(?:\d{3}:)?RF-\d+[a-z]?\b/g;
+const sinCitas = (t: string) => t.replace(PARENTESIS_CON_CITA, '').replace(CITA_SUELTA, '');
+
 export function LogPanel({ lines, onClear, connected }: { lines: LogLine[]; onClear: () => void; connected: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
@@ -43,7 +50,7 @@ export function LogPanel({ lines, onClear, connected }: { lines: LogLine[]; onCl
         }}>
         {shown.length === 0
           ? <span className="muted">Sin actividad todavía.</span>
-          : shown.map((l, i) => <div key={`${l.seq}-${i}`} className={lineTone(l.text)}>{l.text || ' '}</div>)}
+          : shown.map((l, i) => <div key={`${l.seq}-${i}`} className={lineTone(l.text)}>{sinCitas(l.text) || ' '}</div>)}
       </div>
     </section>
   );

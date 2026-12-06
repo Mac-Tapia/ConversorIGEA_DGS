@@ -258,9 +258,10 @@ def test_el_contexto_avisa_antes_de_generar(client, tmp_path, monkeypatch):  # n
 
 # --------------------------------------------------------------------------- RF-32
 def test_lo_entregado_son_la_plantilla_y_la_ficticia(manifiesto):
-    """086:RF-32 — el perfil de la empresa de prueba sigue en el repositorio, fuera del paquete."""
+    """086:RF-32, 086:RF-174 — el perfil de la empresa de prueba sigue en el repositorio, fuera del paquete; el de
+    referencia, genérico, se entrega para heredarlo."""
     entregados = {r.name for r, _ in CE.ficheros_de_la_entrega(RAIZ, manifiesto) if r.parent.name == 'perfiles'}
-    assert entregados == {'plantilla.json', 'ficticia.json'}
+    assert entregados == {'plantilla.json', 'ficticia.json', 'referencia.json'}
     assert _perfil_excluido().stem in perfiles_disponibles(), 'en el repositorio sigue, para sus pruebas'
 
 
@@ -819,7 +820,7 @@ ARCHIVO_SITIOS = 'config/casos_de_prueba/sitios.json'
 #: Se buscan en MAYÚSCULAS y como palabra entera: un código puede ser también una palabra del lenguaje en minúsculas.
 #: Valen desde 3 letras (por debajo de NOMBRES_MIN_LETRAS): son identificadores exactos, no palabras.
 ARCHIVO_CODIGOS_VNR = 'config/vnr/codigos_empresa_vnr.json'
-PERFILES_FICTICIOS = {'ficticia.json', 'plantilla.json'}
+PERFILES_FICTICIOS = {'ficticia.json', 'plantilla.json', 'referencia.json'}   # 086:RF-174: el de referencia es genérico
 #: Longitud mínima del nombre que se busca: con menos de 4 letras, las siglas coinciden con palabras y abreviaturas
 #: corrientes (p. ej. «SE», «AT», «MT») y la comprobación daría falsos positivos sin valor.
 NOMBRES_MIN_LETRAS = 4

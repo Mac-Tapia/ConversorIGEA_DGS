@@ -70,6 +70,7 @@ CARRIL_DE_TIPO: dict[str, str] = {
     'pf_traslado_operador': 'digsilent', 'pf_actualizar_red': 'digsilent', 'pf_adoptar_fuente': 'digsilent',
     'pf_verificar_base': 'digsilent', 'pf_verificar': 'digsilent', 'guiones_listar': 'digsilent',
     'guion_ejecutar': 'digsilent', 'pfd_diagnostico': 'digsilent', 'sesion': 'digsilent',
+    'pf_borrar_copias': 'digsilent',                    # 086:RF-150: las copias de prueba, desde la web
     # demanda: libros, máximas, fijas y cruce de clientes.
     'demanda_cabecera': 'demanda', 'demanda_comparar_fijas': 'demanda', 'demanda_clientes_index': 'demanda',
     'demanda_cabecera_index': 'demanda', 'clientes_fijos_evolucion': 'demanda',
@@ -115,7 +116,7 @@ CARRIL_DE_PREFIJO: dict[str, str] = {'aprendizaje:': 'aprendizaje'}
 #: 002:RF-42: los tipos que siempre usan DIgSILENT: toman el recurso al empezar y lo sueltan al terminar.
 USAN_DIGSILENT = frozenset({
     'powerfactory', 'pf_projects', 'pf_escaneo', 'pf_traslado_operador', 'pf_actualizar_red', 'pf_verificar_base',
-    'pf_verificar', 'guiones_listar', 'guion_ejecutar', 'pfd_diagnostico', 'sesion',
+    'pf_verificar', 'guiones_listar', 'guion_ejecutar', 'pfd_diagnostico', 'sesion', 'pf_borrar_copias',
     'ajuste_simular', 'ajuste_aplicar', 'ajuste_transformadores',
     'cargas_simular', 'cargas_aplicar', 'cargas_deshacer', 'mapa_cargas_digsilent',
     'obras_bibliotecas', 'obras_simular', 'obras_aplicar', 'obras_retirar', 'obras_escalera', 'obras_con_proyecto',

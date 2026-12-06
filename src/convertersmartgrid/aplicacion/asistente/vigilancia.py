@@ -522,6 +522,12 @@ class Vigilante:
         # lanzaba la suite. Lo automático sigue pidiendo su permiso (071:RF-6, ``contar_nuevos``).
         episodios, ordenes = self.contar_nuevos()
         vinculados = self.contar_vinculados() if self.contar_vinculados is not None else None
+        # 113:RF-88: lo de una familia vinculada que ya se usó (su cuenta bajó del umbral) deja de estar visto, para que
+        # lo siguiente pida otro ciclo. Antes «colab:1» quedaba visto toda la sesión de la web: el segundo resultado de
+        # Colab, con la misma cuenta, esperaba al reinicio.
+        for clave, minimo, _que in _VINCULADOS:
+            if int((vinculados or {}).get(clave) or 0) < minimo:
+                self.vistos.difference_update({k for k in self.vistos if k.startswith(f'{clave}:')})
         avisos += revisar_modelos(episodios_nuevos=episodios, ordenes_nuevas=ordenes, vinculados=vinculados)
         nuevos, motivos_ciclo = [], []
         del_ciclo = ('entrenar_gemelo', 'entrenar_asistente', 'entrenar_vinculados')

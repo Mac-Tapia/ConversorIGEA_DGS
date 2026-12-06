@@ -208,10 +208,14 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho el 2026-12-03: copiados 29 barras, 18 tramos, 5 seccionadores, 8 SED, 7 transformadores y PO101; cambiados
       7 tramos y 6 transformadores; SC215 sin borrar; los 16 bancos y los 26 tramos con 2 cables del operador siguen
       (D:/csg/PM_IMPL/parche_pisco_20261203.json, respaldo RESP_PISCO_ANTES_PARCHE).
-- [ ] T28. [DIgSILENT] La actualización por diferencias en el flujo y solo los alimentadores que cambian, con Pisco. (RF-103, RF-104)
+- [x] T28. [DIgSILENT] La actualización por diferencias en el flujo y solo los alimentadores que cambian, con Pisco. (RF-103, RF-104)
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py tests/test_sistema_web.py` en verde y, por la web, Pisco
       (espacio del TXT del 23-10) revinculado sin duplicar lo ya copiado, recalibrando solo AL105, AL108, PA111, PA217,
       PI102, PO101 y SI112, con los demás calibrados como estaban.
+      Cerrada el 2026-12-05: las dos en verde (con `test_fijas_imposibles.py` y las de rf111/rf112: 240 pasan, 4 omitidas
+      por las variables de los datos reales) y, por la web, Pisco del 03-12 «Se recalibran solo los que cambian: AL105,
+      AL108, PA111, PA217, PI102, PO101, SI112», los demás «no se repite» (registro `pisco_pa217b.log`, fuera de git, en
+      `D:/csg/PM_IMPL/pisco_20261203/`); el 04-12 los siete quedaron válidos y el usuario dio Pisco por validado.
 - [x] T29. Resumen por alimentador de lo que trae el archivo, red de SET nueva sin bloquear, pendientes al retomar y
       el GPS del archivo y la red de la SET nueva. (RF-105, RF-106, RF-107, RF-108, RF-109)
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k "rf105 or rf106 or rf108 or rf109"` en verde (la
@@ -221,14 +225,21 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf110` en verde.
       Hecho el 2026-12-03: pasa (la carga movida a PO101, la ya bien, la del operador y la clase sin la extensión); la
       corrida de Pisco de T28 lo aplica en DIgSILENT.
-- [ ] T31. [DIgSILENT] La recalibración de un proyecto existente toma los que cambian y los que no tienen una calibración
+- [x] T31. [DIgSILENT] La recalibración de un proyecto existente toma los que cambian y los que no tienen una calibración
       válida en ningún espacio, sin repetir los que valen; «Con proyecto» calibra antes al que no la tiene. (RF-111)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf111` en verde y, por la web, Pisco calibra solo PA110,
       AL107, SI114, PA218 y PI101, cada uno con su resultado o su causa.
-- [ ] T32. [DIgSILENT] Sin medición de cabecera válida, fuera de servicio, sin calibrar y fuera de «Con proyecto».
+      Cerrada el 2026-12-05: rf111 y rf112 en verde (7 pasan) y, por la web, Pisco del 03-12 toma solo esos cinco
+      (`pisco_rf112.log`, línea 19) y da la causa de cada uno (líneas 67 a 70), fuera de git en
+      `D:/csg/PM_IMPL/pisco_20261203/`.
+- [x] T32. [DIgSILENT] Sin medición de cabecera válida, fuera de servicio, sin calibrar y fuera de «Con proyecto».
       (RF-112)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf112` y `tests/test_fijas_imposibles.py -k rf42` en verde
       y, por la web, Pisco deja AL107, SI114, PA110, PA218 y PI101 con la cabecera abierta, cada uno con su causa.
+      Cerrada el 2026-12-05 (usuario: «los que no tienen medición se dejan sin servicio y no calibrar»): rf112 y rf42 en
+      verde y, por la web, Pisco del 03-12 deja los cinco fuera de servicio con su causa (`pisco_pa217b.log`, línea 67).
+      Después, como dicen sus reglas: PA110 y PA218, con medición válida el 04-12, se calibraron válidos (039:RF-42);
+      SI114, sin ninguna carga, queda en servicio con su línea (RF-114); AL107 y PI101 siguen fuera con su causa.
 - [ ] T33. [DIgSILENT] Sin potencia propia, con la de su barra; el que estaba fuera de servicio vuelve. (RF-113)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf113` en verde y, por la web, Nasca calibra PU202 y PU203
       con B-PU2T1 repartida por kVA, con su cabecera cerrada otra vez, y los dos pasan a «Con proyecto».
@@ -268,3 +279,8 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       `node --test frontend/test/planSinToken.test.mjs` en verde, con su rojo en la base.
       Hecho el 2026-12-04 (TM103 solo daba 400 «no se calibra: revise el medidor» y su ventana no se buscaba): rojo de las
       dos en la base; verde 75 con `tests/test_maxima_tras_el_tope.py`, y el frontend 364 de 364 con `typecheck`.
+- [x] T42. Lo que cambió la última actualización deja de estar pendiente cuando ya se recalibró válido. (RF-119)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py` en verde, con su rojo en la base.
+      Hecho el 2026-12-05 (los siete de Pisco «pendientes» en cada corrida): `pendientes_de_la_actualizacion` en
+      `services.py` quita los que tienen una calibración cuadrada posterior; 15 en verde, y en la base la ampliación de
+      `test_022_rf105_cada_alimentador_dice_que_trae_el_archivo_y_que_ya_estaba` falla (devolvía siempre F1 y F3).

@@ -31,3 +31,9 @@
       Aclaraciones de RF-8 y RF-3 (2026-11-22, LIMPIEZA-CODIGOS): ningún texto versionado dice que los TXT los exporta
       CYMDIST, y la cabecera del DGS de los TXT dice «TXT» (la de antes se sigue leyendo como TXT). Hecho cuando:
       `pytest -q tests/test_palabras_de_la_fuente.py tests/test_fuente_en_el_dgs.py` en verde.
+- [x] T5. El inventario de la carga con las palabras de su fuente (`aplicacion/inventory.py`: `terminos`, el informe
+      de una copia VNR-GIS o de una base Access aparte del de los TXT). (RF-9)
+      Hecho cuando: `pytest -q tests/test_palabras_de_la_fuente.py -k inventario_de_la_carga` en verde, con rojo previo por
+      aserción, y `tests/test_inventory.py` con los TXT reales sin omitidas.
+      Hecho el 2026-12-05 (prueba multiempresa): rojo por aserción («=== INVENTARIO TXT ===» en una copia VNR-GIS) y verde,
+      22 passed; `tests/test_inventory.py` con los TXT reales, 2 passed sin omitidas.

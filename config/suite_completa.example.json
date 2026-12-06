@@ -18,6 +18,8 @@
     "CSG_SICODI": "D:/datos/distribuidora/sicodi.xlsx",
     "CSG_INTERRUPCIONES": "D:/datos/distribuidora/historico_interrupciones.xlsx",
     "CSG_TERMINOS_PROHIBIDOS": "D:/datos/terminos_prohibidos.txt",
-    "CSG_RED_SISTEMA": "D:/datos/redes/sistema_vnr (grafo.json y parametros.json del gemelo de un sistema real)"
+    "CSG_ANTECEDENTES": "D:/datos/antecedentes.json (configuración local de los antecedentes de PIDE, VAD y VNR, spec 116)",
+    "CSG_RED_SISTEMA": "D:/datos/redes/sistema_vnr (grafo.json y parametros.json del gemelo de un sistema real)",
+    "CSG_CONCORDANCIA_OBRAS": "D:/datos/concordancia (variantes_medidas.jsonl de las obras medidas en DIgSILENT, o el conjunto congelado .json)"
   }
 }

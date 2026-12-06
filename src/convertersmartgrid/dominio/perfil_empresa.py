@@ -12,7 +12,8 @@ Ahora cada una sale de un perfil (RF-31):
   valores él mismo o heredar los de un perfil con nombre con ``"perfil": "<nombre>"``.
 - ``config/perfiles/<nombre>.json`` son perfiles con nombre, en git, con convenciones y
   nunca datos de la red. ``electro_dunas.json`` es uno más (RF-35), pero no se entrega: el
-  paquete solo lleva ``plantilla.json`` y ``ficticia.json`` (086:RF-32).
+  paquete solo lleva ``plantilla.json``, ``ficticia.json`` y ``referencia.json``, el genérico
+  con los criterios que antes traía el código, cada uno con su origen (086:RF-32, RF-174).
 
 El esquema con cada clave y lo que afecta si falta está en ``perfil_esquema.py`` (086:RF-30).
 
@@ -249,35 +250,110 @@ def factor_potencia_cargas(datos: dict[str, Any],
     return float(valor)
 
 
-#: 042:RF-39: criterios técnicos de referencia, no convenciones de una empresa: tensión ±5 %, carga al 100 %, vida de 30 años y
-#: tasa del 12 %. Solo se usan si el perfil no los da, y se dicen como supuesto.
+#: 042:RF-39, 086:RF-174: los parámetros del método de la escalera (cuántos sorteos, con qué tolerancia, cuántas variantes y
+#: con qué probabilidad de cumplir se da una obra por buena). Son del conversor, no de una empresa ni de una norma: el
+#: perfil puede cambiarlos, y sin él se dicen como supuesto. Los criterios de la empresa que vivían aquí (horizonte y
+#: márgenes de la SET nueva, su umbral de potencia y su radio) pasaron al perfil de referencia, y lo normativo (banda de
+#: tensión, cargabilidad, tasa y vida útil) sale del esquema con su norma citada.
 PLANEAMIENTO_DE_REFERENCIA: dict[str, dict[str, Any]] = {
-    'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100},
     'escalera': {'cumplimiento': 0.95, 'sorteos': 200, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0, 'max_variantes': 150},
-    'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'horizonte_set_anios': 5, 'factor_seguridad_set': 1.0,
-                      'factor_seguridad_set_sin_tasa': 1.25,  # 086:RF-51
-                      'set_nueva_desde_kw': 10000, 'radio_zona_set_km': 10,
-                      # Sin libro no hay hoja que leer: la SET se dimensiona con su transformador normalizado (042:RF-33).
-                      'modulos_pit': {'hoja': '', 'fila_cabecera_contiene': '', 'columnas': {}}},
+    # Sin libro no hay hoja que leer: la SET se dimensiona con su transformador normalizado (042:RF-33).
+    'planificacion': {'modulos_pit': {'hoja': '', 'fila_cabecera_contiene': '', 'columnas': {}}},
 }
-#: Muestra histórica para fixtures explícitos; nunca suple el perfil del usuario (042:RF-39).
-BANCOS_KVAR_DE_REFERENCIA = {10.0: 300.0, 22.9: 450.0}
-#: Conductores de refuerzo si la empresa no da su lista: AAAC de ficha universal (042:RF-40).
-SECCIONES_DE_REFERENCIA = ('AA05003D', 'AA12003D', 'AA24003D')
-#: Crecimiento anual de referencia si ningún alimentador tiene el suyo (042:RF-41).
-TASA_CRECIMIENTO_DE_REFERENCIA = 0.03
+#: 086:RF-174: el perfil con nombre que reúne los criterios que el código traía fijos hasta el 2026-12-05.
+PERFIL_DE_REFERENCIA = 'referencia'
+#: Clave interna del perfil completado: las rutas cuyo valor puso la norma y no la empresa (086:RF-176).
+DE_LA_NORMA = '_de_la_norma'
+#: Secciones que el perfil activo completa clave a clave sobre el heredado (063:RF-41, 086:RF-181).
+SECCIONES_POR_CLAVE = ('informes', 'estudios', 'calibracion', 'escalera', 'planificacion')
+
+
+class PerfilClaveFaltante(PerfilError):
+    """086:RF-177: un criterio de empresa que el flujo necesita y el perfil no da; nunca se supone."""
+
+    def __init__(self, clave: str):
+        self.clave = clave
+        seccion = clave.split('.')[0]
+        super().__init__(
+            f'Falta «{clave}» en el perfil de la empresa y no es un valor de norma: el programa no lo supone. '
+            f'Póngalo en «Perfil de la empresa» de la web o en config/perfil_empresa.json (sección «{seccion}»), '
+            f'o herede el perfil de referencia con {{"perfil": "{PERFIL_DE_REFERENCIA}"}}.')
+
+
+def _hojas_del_esquema(nodo: Mapping[str, Any], prefijo: str = '') -> list[tuple[str, Mapping[str, Any]]]:
+    salida = []
+    for clave, sub in (nodo.get('properties') or {}).items():
+        salida.append((f'{prefijo}{clave}', sub))
+        salida += _hojas_del_esquema(sub, f'{prefijo}{clave}.')
+    return salida
+
+
+def criterios_del_esquema() -> dict[str, dict[str, Any]]:
+    """086:RF-175: los criterios que el código no fija (``x-criterio`` del esquema), con su norma si la tienen.
+
+    ``norma`` es el valor de la norma, o None si el dato es solo de la empresa; ``cita``, la norma que lo fija.
+    """
+    ruta = Path(__file__).resolve().parents[1] / 'schemas' / 'perfil_empresa_v1.schema.json'
+    esquema = json.loads(ruta.read_text(encoding='utf-8'))
+    return {clave: {'funcion': nodo.get('x-funcion', ''), 'origen': nodo.get('x-origen', ''),
+                    'norma': (nodo.get('x-norma') or {}).get('valor'), 'cita': (nodo.get('x-norma') or {}).get('cita', '')}
+            for clave, nodo in _hojas_del_esquema(esquema) if nodo.get('x-criterio')}
+
+
+def _en_ruta(datos: Mapping[str, Any] | None, ruta: str) -> Any:
+    actual: Any = datos
+    for parte in ruta.split('.'):
+        if not isinstance(actual, Mapping):
+            return None
+        actual = actual.get(parte)
+    return actual
+
+
+def exigir_del_perfil(datos: Mapping[str, Any] | None, ruta: str) -> Any:
+    """086:RF-176, RF-177: el valor de ``ruta`` en el perfil; si falta, el de su norma o el error que nombra la clave."""
+    valor = _en_ruta(datos, ruta)
+    if valor is not None:
+        return valor
+    norma = criterios_del_esquema().get(ruta, {}).get('norma')
+    if norma is None:
+        raise PerfilClaveFaltante(ruta)
+    return norma
+
+
+def es_de_la_norma(perfil: Mapping[str, Any], ruta: str) -> bool:
+    """086:RF-176: si el valor de ``ruta`` del perfil completado lo puso la norma y no la empresa."""
+    return ruta in (perfil.get(DE_LA_NORMA) or ())
+
+
+def perfil_de_referencia(carpeta: Path | None = None) -> dict[str, Any]:
+    """086:RF-180: el perfil de referencia, para enseñar en la web el valor que propone junto a cada criterio."""
+    carpeta = carpeta_perfiles() if carpeta is None else Path(carpeta)
+    ruta = carpeta / f'{PERFIL_DE_REFERENCIA}.json'
+    return _leer_json(ruta) if ruta.is_file() else {}
 
 
 def completar_planeamiento(datos: dict[str, Any] | None, tipo_cambio: float | None = None) -> tuple[dict[str, Any], list[str]]:
-    """042:RF-39: el perfil con los criterios técnicos que le faltan, y la lista de lo supuesto; lo suyo no se pisa."""
+    """042:RF-39, 086:RF-176: el perfil con lo normativo y los parámetros del método que le faltan; lo suyo no se pisa.
+
+    Lo normativo sale de la norma que cita el esquema, y el aviso la nombra. Los criterios de la empresa no se completan:
+    quien los necesita los pide con :func:`exigir_del_perfil`, que detiene el flujo con la clave (086:RF-177).
+    """
     perfil = dict(datos or {})
     supuestos = []
-    # El horizonte de la SET cae en la vida útil si la empresa la da; solo sin ella se supone uno (con 30 años salía de 372 MVA).
-    con_vida = bool((perfil.get('planificacion') or {}).get('vida_util_anios'))
+    normas: list[str] = []
+    de_la_norma: list[str] = []
+    for ruta, criterio in criterios_del_esquema().items():
+        if criterio['norma'] is None or _en_ruta(perfil, ruta) is not None:
+            continue
+        seccion, clave = ruta.split('.', 1)
+        perfil[seccion] = {**(perfil.get(seccion) or {}), clave: criterio['norma']}
+        de_la_norma.append(ruta)
+        normas.append(f'{ruta} = {criterio["norma"]} ({criterio["cita"]})')
+    perfil[DE_LA_NORMA] = de_la_norma
     for seccion, referencia in PLANEAMIENTO_DE_REFERENCIA.items():
         propio = dict(perfil.get(seccion) or {})
         for clave, valor in referencia.items():
-            if propio.get(clave) is None and not (clave == 'horizonte_set_anios' and con_vida):
+            if propio.get(clave) is None:
                 propio[clave] = valor
                 if clave != 'modulos_pit':
                     supuestos.append(f'{seccion}.{clave} = {valor}')
@@ -288,14 +364,16 @@ def completar_planeamiento(datos: dict[str, Any] | None, tipo_cambio: float | No
         esc['precio_perdidas_kwh'] = esc['precio_perdidas_kw_mes'] = None
         supuestos.append('pérdidas sin valorar: falta el tipo de cambio')
     avisos = [f"Supuestos técnicos de referencia, el perfil no los da: {'; '.join(supuestos)}."] if supuestos else []
+    if normas:
+        avisos.append(f"Valores de la norma, el perfil no los da: {'; '.join(normas)}.")
     return perfil, avisos
 
 
 def bancos_kvar_por_tension(datos: dict[str, Any]) -> dict[float, float] | None:
     """El tamaño de banco por tensión de ``calibracion.bancos_kvar_por_tension`` (021:RF-65).
 
-    una distribuidora real: 300 kvar en 10 kV y 450 kvar en 22,9 kV, los mismos de los bancos nuevos
-    del informe de estudio. Sin la clave, ``None``: no se supone ninguno (P13).
+    Cada empresa da los suyos; el perfil de referencia trae los de la empresa con que se desarrolló el conversor
+    (086:RF-174). Sin la clave, ``None``: no se supone ninguno (P13).
     """
     valor = (datos.get('calibracion') or {}).get('bancos_kvar_por_tension')
     if valor is None:
@@ -318,6 +396,11 @@ def bancos_kvar_por_tension(datos: dict[str, Any]) -> dict[float, float] | None:
                               'ser finito y positivo.')
         out[tension] = capacidad
     return out
+
+
+def bancos_del_perfil_activo() -> dict[float, float] | None:
+    """086:RF-179: el tamaño de banco por tensión del perfil activo, con el que la conversión completa un banco sin capacidad."""
+    return bancos_kvar_por_tension(datos_perfil())
 
 
 def _positivo(v: Any) -> bool:
@@ -577,8 +660,11 @@ def datos_perfil(ruta: Path | None = None, *, carpeta: Path | None = None) -> di
     combinado = {**heredados, **datos}
     # 063:RF-41: ``informes`` es una sección: el perfil local que cambia un rótulo no pierde lo demás
     # (el local de una distribuidora real tapaba ``libro_perdidas`` y el botón del informe fallaba).
-    if isinstance(heredados.get('informes'), dict) and isinstance(datos.get('informes'), dict):
-        combinado['informes'] = {**heredados['informes'], **datos['informes']}
+    # 086:RF-181: lo mismo en las secciones de los criterios: quien hereda el perfil de referencia y cambia desde la web
+    # el crecimiento no pierde el resto de ``planificacion`` (sin esto, la SET nueva se detenía pidiendo su radio).
+    for seccion in SECCIONES_POR_CLAVE:
+        if isinstance(heredados.get(seccion), dict) and isinstance(datos.get(seccion), dict):
+            combinado[seccion] = {**heredados[seccion], **datos[seccion]}
     return combinado
 
 

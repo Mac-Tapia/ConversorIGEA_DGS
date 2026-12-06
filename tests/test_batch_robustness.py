@@ -333,6 +333,28 @@ class TestShortNameCollisions:
             assert item['short_name'] == 'NA999'   # el nombre corto real se conserva
         assert set(first['disambiguated_output_names'].values()) == set(names)
 
+    def test_080_rf63_cada_alimentador_con_un_nombre_unico_en_la_web_y_en_el_lote(self, tmp_path):
+        """080:RF-64 — prueba con otras empresas del 2026-12-05: dos salidas distintas de la fuente («NORTE» y
+        «SER AC_NORTE») salían en la web con el mismo nombre «NORTE» y solo se podía convertir una; y «FAB. RIOVERDE»
+        salía « RIOVERDE», con un espacio, y al convertirlo respondía «Feeder not found». El nombre de cada alimentador
+        es único en todo el conjunto: el inventario, el fichero del lote y la resolución dicen el mismo, también al
+        convertir uno solo de los que se repiten, sin pisar el DGS del otro."""
+        from convertersmartgrid.aplicacion.inventory import build_dataset_inventory
+        from convertersmartgrid.dominio.naming import feeder_short_name
+
+        assert feeder_short_name('FAB. RIOVERDE') == 'RIOVERDE'
+        ds = self._colliding(tmp_path / 'src')
+        filas = {f['network_id']: f['feeder'] for f in build_dataset_inventory(ds)['feeders']}
+        assert len(set(filas.values())) == 2 and all(n.startswith('NA999__') for n in filas.values()), filas
+        assert all(ds.resolve_feeder(nombre) == red for red, nombre in filas.items())
+        salidas = []
+        for red, nombre in sorted(filas.items()):
+            out = tmp_path / 'uno'
+            m = convert_selection(ds, [nombre], out, include_geography=False)
+            assert [i['feeder'] for i in m['feeders']] == [nombre] and m['summary']['ok'] == 1, m['summary']
+            salidas.append(out / f'{nombre}.dgs')
+        assert all(s.is_file() for s in salidas)
+
     def test_names_without_collision_keep_their_short_name(self, tmp_path):
         ds = _write_two_feeders(tmp_path / 'src')
         manifest = convert_selection(

@@ -12,7 +12,9 @@ from test_pide_economia import CONFIG, _capex
 def perfil():
     return {'planificacion': {'capex': CONFIG, 'crecimiento_demanda_anual': .04,
                              'vida_util_anios': 30, 'horizonte_anios': 20, 'tasa_regulada': .12},
-            'escalera': {'moneda': 'USD', 'escala_capex': 1000}}
+            # 086:RF-177: los conductores de refuerzo son del perfil; los mismos AAAC que traía el código.
+            'escalera': {'moneda': 'USD', 'escala_capex': 1000,
+                         'secciones_normalizadas': ['AA05003D', 'AA12003D', 'AA24003D']}}
 
 
 def test_pide_guarda_plan_y_resultado_con_recibo_de_su_lectura(tmp_path, monkeypatch):

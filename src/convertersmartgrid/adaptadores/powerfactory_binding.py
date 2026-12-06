@@ -419,6 +419,40 @@ def record_project_binding(ws: Any, binding: PowerFactoryProjectBinding) -> None
         ws.save()
 
 
+def vinculo_del_registro(ws: Any, project: str) -> dict[str, Any] | None:
+    """La entrada del registro compartido de ``project``, sin caer a la copia del espacio (086:RF-148).
+
+    Para saber si otro espacio aceptó después el mismo proyecto: entonces ya no es solo de este.
+    """
+    registro = getattr(ws, 'vinculos_compartidos', None)
+    if registro is None:
+        return None
+    with _REGISTRO_LOCK:
+        return _leer_registro(Path(registro)).get(str(project or '').strip())
+
+
+def olvidar_vinculo(ws: Any, project: str) -> None:
+    """Quita el vínculo de un proyecto borrado de DIgSILENT, del registro y del espacio (086:RF-151).
+
+    Solo si la entrada del registro es la de este espacio: la de otro espacio no se toca.
+    """
+    project = str(project or '').strip()
+    propia = (getattr(ws, 'pf_project_bindings', {}) or {}).get(project)
+    registro = getattr(ws, 'vinculos_compartidos', None)
+    if registro is not None and propia:
+        with _REGISTRO_LOCK:
+            path = Path(registro)
+            vinculos = _leer_registro(path)
+            if (vinculos.get(project) or {}).get('binding_sha256') == propia.get('binding_sha256'):
+                vinculos.pop(project)
+                _escribir_registro(path, vinculos)
+    with ws.lock:
+        ws.pf_project_bindings.pop(project, None)
+        for grupo in [g for g, p in ws.pf_projects.items() if p == project]:
+            ws.pf_projects.pop(grupo)
+        ws.save()
+
+
 def _arrastrar_flujo(anterior: dict[str, Any] | None, nuevo: dict[str, Any]) -> dict[str, Any]:
     """La verificación sin flujo conserva el último registrado (078:RF-16, 015:RF-39).
 

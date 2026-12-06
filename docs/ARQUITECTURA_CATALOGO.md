@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 491 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 517 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
-| Herramientas y guiones | `tools/` | 140 |
-| Interfaz | `frontend/src/` | 128 |
-| Pruebas de la interfaz | `frontend/test/` | 72 |
-| Pruebas | `tests/` | 721 |
+| Herramientas y guiones | `tools/` | 147 |
+| Interfaz | `frontend/src/` | 135 |
+| Pruebas de la interfaz | `frontend/test/` | 82 |
+| Pruebas | `tests/` | 748 |
 | Pruebas de modelos | `tests_ml/` | 6 |
-| Specs | `specs/` | 345 |
+| Specs | `specs/` | 348 |
 
-`web/services.py` tiene 17436 líneas y 574 funciones, pendiente de partir (002).
+`web/services.py` tiene 17839 líneas y 585 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 87 |
-| aprobada | 20 |
+| cumplida | 84 |
+| aprobada | 24 |
 | implementada | 7 |
 | retirada | 1 |
 
-115 specs con 4578 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+116 specs con 4814 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 204 |
-| aplicacion | Apl | 139 |
-| dominio | Dom | 76 |
-| presentacion | Pre | 54 |
+| adaptadores | Ada | 214 |
+| aplicacion | Apl | 145 |
+| dominio | Dom | 84 |
+| presentacion | Pre | 56 |
 | puertos | Pue | 5 |
 
-478 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+504 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -49,7 +49,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Carril | Tipos de trabajo | Toman DIgSILENT |
 | --- | --- | --- |
 | `conversion` | `catalog`, `convert`, `convert_group`, `diagnose`, `load`, `reconstruct`, `vnr_export_cymdist`, `vnr_export_dgs` | — |
-| `digsilent` | `guion_ejecutar`, `guiones_listar`, `pf_actualizar_red`, `pf_adoptar_fuente`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `powerfactory`, `sesion`, `system` | `guion_ejecutar`, `guiones_listar`, `pf_actualizar_red`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `powerfactory`, `sesion`, `system` |
+| `digsilent` | `guion_ejecutar`, `guiones_listar`, `pf_actualizar_red`, `pf_adoptar_fuente`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `powerfactory`, `sesion`, `system` | `guion_ejecutar`, `guiones_listar`, `pf_actualizar_red`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `powerfactory`, `sesion`, `system` |
 | `demanda` | `clientes_fijos_evolucion`, `demanda_cabecera`, `demanda_cabecera_index`, `demanda_clientes_index`, `demanda_comparar_fijas` | — |
 | `calibracion` | `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores` | `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores` |
 | `recalibracion` | `recalibrar` | — |
@@ -65,7 +65,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `control` | `asistente_control` | — |
 | `datos` | `archive`, `copia_datos`, `download`, `nube_compartir`, `nube_importar`, `nube_publicar`, `nube_traer`, `nube_versiones`, `vnr_download` | — |
 
-DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores`, `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `datos_confiabilidad`, `estudios`, `gemelo_aprender`, `guion_ejecutar`, `guiones_listar`, `informe_trafo`, `informe_trafo_cargas`, `mapa_cargas_digsilent`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `pf_actualizar_red`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `pide`, `powerfactory`, `protecciones_capacidades`, `protecciones_fallas`, `sesion`, `set_nueva_operacion`, `transferencia`; según la orden, `estudio`, `informe_factibilidad`, `pit_diagnostico`, `pit_expediente`, `plano_estudiar`, `system`.
+DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores`, `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `datos_confiabilidad`, `estudios`, `gemelo_aprender`, `guion_ejecutar`, `guiones_listar`, `informe_trafo`, `informe_trafo_cargas`, `mapa_cargas_digsilent`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `pf_actualizar_red`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `pide`, `powerfactory`, `protecciones_capacidades`, `protecciones_fallas`, `sesion`, `set_nueva_operacion`, `transferencia`; según la orden, `estudio`, `informe_factibilidad`, `pit_diagnostico`, `pit_expediente`, `plano_estudiar`, `system`.
 
 ### Motores abiertos de flujo
 
@@ -73,7 +73,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-190 en `web/app.py`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+190 en `web/app.py`, 86 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -368,9 +368,13 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | --- | --- | --- | --- |
 | `adaptadores/digital_twin/flujo.py` | Ada | 024 | Flujo de carga físico por matriz de admitancias dispersa, con lazos: acopladores fusionados en una barra, factorización LU una sola vez, punto fijo… |
 | `adaptadores/digital_twin/motores_flujo.py` | Ada | 083 | Motores de flujo del oráculo sobre la misma red: Z-bus, Anderson, Newton, power-grid-model y OpenDSS. |
+| `adaptadores/digital_twin/flujo_fases.py` | Ada | 082 | Flujo desequilibrado del gemelo con power-grid-model: cada carga en sus fases, la secuencia cero de cada rama y de cada transformador, la tensión… |
+| `dominio/fases_grafo.py` | Dom | 082 | Letras de fase de las barras y ramas del grafo del gemelo, deducidas desde las barras trifásicas por los `it2p` de cada cubículo, y la potencia de… |
+| `dominio/concordancia_oraculo.py` | Dom | 082 | Concordancia del veredicto del oráculo de obras con DIgSILENT: conjunto congelado de las variantes medidas, límite inferior de Wilson y falsos… |
 | `adaptadores/pit/red_pandapower.py` | Ada | 107 | De RedArea a pandapower (dos y tres devanados, compensación, acoplamientos de barras y redes externas PQ o PV con su consigna) y flujo del motor… |
 | `adaptadores/pit/motores.py` | Ada | 107 | Matriz estudio × motor (abierto por defecto, DIgSILENT con licencia). |
 | `dominio/matriz_estudios.py` | Dom | 100 | Matriz estudio × motor (DIgSILENT, motores abiertos, oráculo PINN y cálculo del conversor): por estudio de la web, la evidencia de cada celda (las… |
+| `dominio/semaforo_verticales.py` | Dom | 100 | Semáforo por vertical (calibración, «Con proyecto», PIT, VAD, VNR, PIDE, pronóstico, asistente y agentes): las specs de cada una y su color, rojo si… |
 | `aplicacion/sello_aceptacion.py` | Apl | 100, 050 | Sello de la versión aceptada en `_aceptacion/` de los datos del programa (escrito de una vez, recalculando el veredicto con los casos de la matriz),… |
 
 ### Motor: salida y módulos enchufables
@@ -378,21 +382,22 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | Fichero | Capa | Specs | Papel |
 | --- | --- | --- | --- |
 | `adaptadores/schema.py` | Ada | 034, 054 | Perfiles de esquema DGS versionados. |
-| `schemas/pf21_dgs_1_8_4.json` | — | 034 | Perfil DGS genérico de PowerFactory. |
+| `schemas/pf21_dgs_1_8_4.json` | — | 034, 115 | Perfil DGS genérico de PowerFactory. |
 | `recursos/pf_catalogo.json` | — | 115 | El catálogo de DIgSILENT del conversor (clases del esquema DGS, atributos, resultados del flujo y reglas del modelo de datos, cada dato con su… |
 | `dominio/catalogo_pf.py` | Dom | 115 | Las clases de DIgSILENT que usa el conversor, según su manual: papel, barras, tipo, atributos de red y de operación con su unidad y referencia, las… |
+| `dominio/variables_resultado.py` | Dom | 115 | Los resultados del flujo que enseñan la web, el plano y los informes con su variable de DIgSILENT y su unidad, tomadas del catálogo (m:u en p.u.,… |
 | `schemas/perfil_empresa_v1.schema.json` | — | 086 | Esquema del perfil de empresa: cada clave con su tipo, la función que afecta, qué se hace sin ella y si es de la empresa o de una norma. |
 | `schemas/protecciones_v1.schema.json` | — | 049 | Contrato del dispositivo de protección (campos obligatorios, clases con su clase de PowerFactory, unidades admitidas y campos que pide cada unidad o… |
 | `schemas/asistente_orden_v1.schema.json` | — | 047 | Contrato base de salida estructurada para el intérprete local. |
 | `schemas/revision_propuesta_v1.schema.json` | — | 047 | Contrato del dictamen de un rol: lo que se pide a Ollama y lo que se valida. |
 | `schemas/digital_twin_episode_v1.schema.json` | — | 024 | Esquema JSON publicado del episodio del gemelo digital, igual al contrato de `digital_twin/episode.py`. |
 | `schemas/digital_twin_episode_v2.schema.json` | — | 045 | Esquema JSON del episodio v2: cuatro casos y contexto físico con su identidad nativa y sus huellas. |
-| `adaptadores/dgs.py` | Ada | 034, 010, 011, 128, 021, 022, 054 | Escritor DGS: tablas, FID, cubículos, maniobras, capa gráfica y trazado GPS de las líneas. |
+| `adaptadores/dgs.py` | Ada | 034, 010, 011, 128, 021, 022, 054, 115 | Escritor DGS: tablas, FID, cubículos, maniobras, capa gráfica y trazado GPS de las líneas. |
 | `adaptadores/validate.py` | Ada | 034, 010, 021, 022, 054 | Validación del DGS escrito, con el trazado GPS de cada línea.; reconoce la red por zonal y SET |
 | `adaptadores/export_tables.py` | Ada | 034 | DGS a Excel multihoja o TSV. |
 | `adaptadores/preview.py` | Ada | 034, 086 | Vista previa georreferenciada del modelo, con Leaflet propio dentro del fichero y su política de contenido. |
 | `recursos/NOTAS_VERSION.md` | — | 086 | Notas de la versión que muestra la pantalla «Acerca de». |
-| `recursos/estado_specs.json` | — | 100 | El estado de cada spec y la huella del `specs/README.md` del que sale, para la matriz estudio × motor del programa instalado, que no lleva `specs/`. |
+| `recursos/estado_specs.json` | — | 100 | El estado de cada spec, sus tareas abiertas con su marca de DIgSILENT y la huella del `specs/README.md` del que sale, para la matriz estudio × motor… |
 | `recursos/leaflet/leaflet.js` | — | 086 | Leaflet, copia exacta con huella comprobada. |
 | `recursos/leaflet/leaflet.css` | — | 086 | Estilos de Leaflet, copia exacta con huella comprobada. |
 | `recursos/leaflet/LICENSE` | — | 086 | Licencia de la copia de Leaflet que sirve la propia web, sin salir a internet. |
@@ -427,7 +432,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/oraculo_calibracion.py` | Ada | 083 | El oráculo antes de calibrar: los factores de arranque, sin gastar flujos de DIgSILENT. |
 | `aplicacion/crecimiento.py` | Apl | 029 | Tasa anual de crecimiento de la demanda de cada alimentador desde la medición de cabecera: máximas de los meses comunes del primer y el último año,… |
 | `aplicacion/valle.py` | Apl | 073 | El valle de un alcance desde la medición: limpieza de lo dudoso con su motivo, energía de sus medidores, inicio y duración por búsqueda exacta, por… |
-| `aplicacion/actualizacion_red.py` | Apl | 022, 104 | Diferencias entre el DGS con que se hizo un proyecto y uno más nuevo de la misma fuente: barras emparejadas por nombre o por GPS, elementos nuevos,… |
+| `aplicacion/actualizacion_red.py` | Apl | 022, 104, 115 | Diferencias entre el DGS con que se hizo un proyecto y uno más nuevo de la misma fuente: barras emparejadas por nombre o por GPS, elementos nuevos,… |
 | `aplicacion/escaneo.py` | Apl | 028 | Reglas del escaneo de un alimentador antes de recalibrar: de quién es cada generador, banco y variación por los prefijos del conversor, resumen y… |
 | `dominio/transferencia_operador.py` | Dom | 098 | Transferencias de carga del operador: qué SED están transferidas, qué zona forman, qué abrir y qué cerrar para calibrar con la red de la fuente, y lo… |
 | `aplicacion/trafos_sed.py` | Apl | 020 | Transformador nuevo para una SED fija sobrecargada: la menor potencia de la tabla de fichas del perfil (por tensión primaria) con la máxima en el… |
@@ -446,6 +451,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/obras_pf.py` | Apl | 011, 016, 042, 048, 098 | Obras de mejora sin DIgSILENT: modelo y validación de cada obra (lo de «Sin proyecto» pasa a «Con proyecto». |
 | `dominio/troncal.py` | Dom | 016 | Troncal de las obras sin DIgSILENT: camino continuo más largo desde la cabecera sobre el árbol de caminos más cortos en metros (anillos cerrados… |
 | `aplicacion/escalera_optima.py` | Apl | 025, 073, 098 | Escalera optimizada de obras: variantes en el orden bancos, regulador, terna y sección con sus combinaciones, criterio de «no empeorar» por sorteo,… |
+| `aplicacion/modulos_estandar.py` | Apl | 114 | Catálogo de módulos estándar por clase de obra desde el perfil y las tablas de costos oficiales: rechaza lo que no está en su tabla, costea con… |
 | `adaptadores/optimizacion_oraculo.py` | Ada | 052, 073, 098 | «Con proyecto» optimizado con el flujo del gemelo: obras sobre el grafo, búsqueda bayesiana (Optuna), frente de Pareto (NSGA-II), sorteos de Markov y… |
 | `aplicacion/perfil_tension.py` | Apl | 094 | Perfil de tensión de un alimentador (tensión de cada barra de media frente a su distancia eléctrica) y bancos ubicados según el perfil hasta la… |
 | `aplicacion/catalogo_reguladores.py` | Apl | 025 | Reguladores de tensión de catálogo (Eaton VR-32, 50 Hz): unidad por tensión del sistema y por corriente, y los datos de su `TypVoltreg`. |
@@ -454,14 +460,16 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/sitio_set.py` | Apl | 084 | Sitio de una SET nueva: distancia al trazado de los alimentadores y a las calles de un fichero local, punto apartado y «sin verificar en plano» si… |
 | `aplicacion/vias.py` | Apl | 016 | Trazado de una línea nueva por la vía pública con un enrutador OSRM (OpenStreetMap): ruta con sus curvas, largo con los accesos, metros fuera de vía… |
 | `adaptadores/madrl_obras.py` | Ada | 074 | Entorno multiagente de obras, sus controles, su fidelidad contra DIgSILENT y la puerta del aprendizaje (ahora en `dominio/puerta_obras.py`). |
+| `adaptadores/agentes_norma.py` | Ada | 114 | Parámetros de los agentes de obras (MAPPO-GAT, MASAC) desde la norma: límites por nivel, costos en valor presente de sus módulos con el COyM de la… |
 | `adaptadores/madrl_politica.py` | Ada | 074, 114 | Política GATv2 compartida entre agentes (MAPPO-GAT lagrangiano), con crítico central, PPO en minilotes, valor normalizado, métricas por iteración,… |
 | `adaptadores/madrl_puerta.py` | Ada | 074 | Puerta del aprendizaje en alimentadores no vistos: separación sellada con huella, decisión «pasa» o «archivar» y la orden de confirmación en un… |
+| `adaptadores/masac_escenarios.py` | Ada | 114 | Escenarios de demanda de los agentes en las redes sin medición, con el patrón de las curvas propias (crecimiento de la máxima, valle y cargas nuevas… |
 | `adaptadores/masac_entorno.py` | Ada | 114 | Entorno `ParallelEnv` de obras del agente MASAC: agentes en tres niveles (alimentador, SET y sistema eléctrico), observación parcial, acciones de… |
 | `adaptadores/masac_politica.py` | Ada | 114 | MASAC con CTDE en PyTorch: actor compartido y crítico central por nivel, entrenamiento en CPU, inferencia sin GPU y modelo guardado con su manifiesto. |
 | `adaptadores/masac_sombra.py` | Ada | 114 | Registro de experiencia del agente y modo sombra: propone junto a la escalera sin aplicar, explica cada decisión, mide quién acierta y guarda dónde… |
 | `adaptadores/mappo_sombra.py` | Ada | 114 | Las obras en sombra con la política MAPPO-GAT: obra a obra con su probabilidad, el valor del crítico y la siguiente opción, medida frente a la regla… |
 | `adaptadores/masac_transferencias.py` | Ada | 114 | Entorno de MASAC para las transferencias y los estudios de 2 o 3 alimentadores, de un sistema o de dos por su SET, y su referencia recorriendo todas… |
-| `adaptadores/coordinacion_agentes.py` | Ada | 114 | Director de los agentes: contrato de versiones de cada aporte, pronóstico aceptado y crecimiento de los fijos en la observación, PINN con su puerta o… |
+| `adaptadores/coordinacion_agentes.py` | Ada | 114, 113 | Director de los agentes: contrato de versiones de cada aporte, pronóstico aceptado y crecimiento de los fijos en la observación, PINN con su puerta o… |
 | `dominio/medicion_obras.py` | Dom | 087 | Cuánto mejora una versión: fila por corrida de «Con proyecto» con tiempo, recursos, obras y normas, y comparación de dos métodos o versiones. |
 | `dominio/modelo_obras.py` | Dom | 087 | Clasificador de árboles que decide en qué tanda se mide cada variante, con su puerta de validación por sistema. |
 | `aplicacion/obras_integrales.py` | Apl | 087, 098 | Después de la escalera: transferencia y traslado a un vecino con margen (enlace y migración), solo desde barras con maniobra, y el área del… |
@@ -489,9 +497,11 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | Fichero | Capa | Specs | Papel |
 | --- | --- | --- | --- |
 | `adaptadores/informes.py` | Ada | 017, 107, 108, 115, 121, 122, 128, 129, 132, 134 | Informes de estudio eléctrico y de factibilidad sin DIgSILENT: qué toman del perfil de empresa (modelos, banda y umbral, bandas de coloreado,… |
-| `adaptadores/informe_docx.py` | Ada | 017, 106, 113, 114, 118, 120, 122, 128, 132, 135 | Escribe en Word los informes de estudio eléctrico y de factibilidad como esquemas generales sobre el modelo de la empresa: de él solo la forma… |
+| `adaptadores/informe_docx.py` | Ada | 017, 106, 113, 114, 118, 120, 122, 128, 132, 135, 086, 167, 168 | Escribe en Word los informes de estudio eléctrico y de factibilidad como esquemas generales sobre el modelo de la empresa: de él solo la forma… |
 | `aplicacion/resumen_casos.py` | Apl | 017 | El resumen ejecutivo por caso con lo guardado (017:RF-144 a RF-147) |
-| `adaptadores/libro_informe.py` | Ada | 066 | El libro Excel de cada informe, relleno desde el modelo de la empresa con el plano de su perfil |
+| `adaptadores/libro_informe.py` | Ada | 066, 086, 169 | El libro Excel de cada informe, relleno desde el modelo de la empresa con el plano de su perfil. |
+| `adaptadores/reproduccion_informe.py` | Ada | 086, 167, 169 | Recorrido B: el sobre de reproducción de cada informe (entradas del generador codificadas sin perder tipos, huellas SHA-256 de entradas, ficheros… |
+| `adaptadores/reproduccion_comparar.py` | Ada | 086, 170, 173 | Recorrido B: la reproducción de un informe emitido desde su sobre, con los mismos generadores y sin DIgSILENT: coincide, qué difiere y por qué, o qué… |
 | `adaptadores/libros_informe.py` | Ada | 017 | Libro de pérdidas de la empresa (sistema eléctrico, % reconocidos en potencia y energía, precio de compra), buscado por los nombres de hojas y… |
 | `adaptadores/mapa_informe.py` | Ada | 017, 116, 133 | Imágenes del informe de estudio (ubicación, tensión, cargabilidad y detalle de las obras) con el GPS y los resultados del flujo de DIgSILENT. |
 | `adaptadores/mapa_cargas.py` | Ada | 017, 109, 111, 112, 124 | El mapa de las cargas nuevas (punto, nodo de conexión, enlace y red del alimentador), sus diferencias con lo leído en DIgSILENT, el punto de diseño… |
@@ -511,6 +521,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | --- | --- | --- | --- |
 | `aplicacion/pide.py` | Apl | 024, 072 | Metodología del PIDE (RM 428-2017-MEM/DM): proyección y densidad de carga por cuadrículas de la Tabla N.º 2, diagnóstico con su causa (caída, FP,… |
 | `aplicacion/pide_economia.py` | Apl | 024, 073, 072 | Evaluación económica y priorización del PIDE: libro CAPEX por nombres del perfil (sin datos personales), anualidad, costo anual, VAN y TIR del art. |
+| `aplicacion/pide_corto_plazo.py` | Apl | 030 | El corto plazo año a año en DIgSILENT: los años 00 al del periodo, el factor de cada alimentador en cada año (proyección aceptada, tasa de su… |
 | `adaptadores/pide_dataset.py` | Ada | 024 | Corpus PIDE universal desde un expediente de la empresa en solo lectura: custodia, calidad y fragmentos de texto. |
 | `dominio/estudio_planeamiento.py` | Dom | 072 | Estudio de planeamiento: del año de presentación, cada 4 años, salen el año 00 y los años de largo plazo y del PIDE. |
 | `aplicacion/proyeccion_mercado.py` | Apl | 072 | Proyección anual por sistema desde el Formato 01: métodos comparados contra lo ocurrido, sin mirar el futuro. |
@@ -524,6 +535,9 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/entrada/capex.py` | Ada | 072, 024 | Recibo de la lectura CAPEX efectiva desde descriptor protegido. |
 | `adaptadores/pronostico_demanda.py` | Ada | 089 | Pronóstico de demanda en un módulo: libros descubiertos en cada carga, equivalencia alimentador–medidor con su clase, limpieza y sentido, cabecera,… |
 | `dominio/planeamiento_etapas.py` | Dom | 087 | Cuándo construir cada obra: árbol de decisión y proceso de decisión de Markov. |
+| `dominio/antecedentes.py` | Dom | 116, 072 | El estudio nuevo frente al aprobado, sin E/S: cada cifra con su estado y su causa, la tabla de costos que parte del vigente, la familia de una obra… |
+| `aplicacion/antecedentes.py` | Apl | 116, 072 | El catálogo de antecedentes (PIDE, VAD y VNR aprobados) del espacio con su huella, su rol y su vigencia, sin copiar los ficheros. |
+| `adaptadores/antecedentes.py` | Ada | 116 | El libro de la comparación con el vigente, sus cifras del informe del estudio y las obras de las carteras de PIDE como episodios de los agentes (con… |
 
 ### Motor: PIT (plan de inversiones en transmisión)
 
@@ -532,10 +546,14 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/pit/__init__.py` | Dom | 107 | Paquete del PIT, aparte del PIDE, y su error común. |
 | `dominio/pit/ambito.py` | Dom | 107 | Áreas de demanda del perfil y los elementos de cada una, sin mezclar áreas. |
 | `aplicacion/pit/red_area.py` | Apl | 107 | Contrato neutro RedArea y lector del libro de la red del perfil. |
+| `aplicacion/pit/modelo_area.py` | Apl | 114 | Modelo oficial `.pfd` del Área de Demanda registrado por periodo en las fuentes de la empresa, sus casos por año y escenario y el plan de cargas del… |
 | `adaptadores/pit/diagnostico.py` | Ada | 107 | Diagnóstico por año: demanda por barra de SET, caso base y N-1 contra los límites del registro o del perfil. |
 | `dominio/pit/programa.py` | Dom | 107 | Programa por año, titular y área, con bajas y reemplazos. |
 | `dominio/pit/observaciones.py` | Dom | 107 | Observaciones del regulador con su respuesta, enlazadas con la traza del expediente, y el documento de absolución con lo que cambió por cada una. |
 | `adaptadores/pit/alternativas.py` | Ada | 107 | Alternativas excluyentes: inversión, COyM, pérdidas, confiabilidad y valor presente con la misma demanda y motor. |
+| `adaptadores/pit/obras_aprobadas.py` | Ada | 114 | Obras de un PIT aprobado leídas del F-305 de su F-300/F-400, la tabla de costos de su «RESUMEN MODULOS» y las vinculantes con origen `pit_aprobado`. |
+| `adaptadores/pit/demanda_f100.py` | Ada | 114 | Cargas concentradas del PIT por barra de SET desde el F-100 publicado (F-121), con su traza a la celda, y el área con un alimentador concentrado por… |
+| `adaptadores/pit/escalera.py` | Ada | 114 | Escalera de obras del PIT con el flujo de distribución: vinculantes, candidatas por escalón y módulo, valoración con `alternativas.evaluar`, elección… |
 | `adaptadores/pit/cuadros.py` | Ada | 107 | Cuadros desde su definición en el registro, formatos aplicables de la norma vigente (transcritos o nombrados), celdas con traza, vínculos entre… |
 | `adaptadores/pit/reproduccion.py` | Ada | 107 | Aceptación con un expediente publicado (orden del 2026-11-19): lee por contenido los formatos publicados del PIT, reproduce F-119 a F-122 con… |
 | `dominio/pit/f208.py` | Dom | 107 | Formato F-208 (fallas e índices de desempeño): estructura leída de la plantilla transcrita, celdas con traza desde las fuentes importadas, «Cumple»… |
@@ -556,6 +574,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/pit/generacion.py` | Ada | 107 | F-124: los datos de generación deducidos del medidor de generación de cada central del perfil (`centrales_termicas`), con el lector de cabecera de la… |
 | `dominio/pit/norma.py` | Dom | 107 | Lo que la Norma Tarifas fija para el PIT, leído del registro: años de la programación, horizonte, factor de potencia de MT, N-1 y reglas de la… |
 | `adaptadores/pit/usuarios_libres.py` | Ada | 107 | F-113 a F-118: las demandas incorporadas del libro de cargas nuevas y los usuarios libres de `pit.usuarios_libres`, ubicados por su alimentador en la… |
+| `adaptadores/pit/por_anio.py` | Ada | 107 | El PIT año a año con la metodología de los estudios por año (030): años y horizonte del registro, demanda de diagnóstico y regulatoria de cada año,… |
 | `adaptadores/pit/__init__.py` | Ada | 002 | Paquete de `pit` en la capa adaptadores. |
 | `aplicacion/pit/__init__.py` | Apl | 002 | Paquete de `pit` en la capa aplicacion. |
 
@@ -564,6 +583,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | Fichero | Capa | Specs | Papel |
 | --- | --- | --- | --- |
 | `aplicacion/vad/__init__.py` | Apl | 108 | Paquete del estudio de costos del VAD (empresa modelo eficiente), aparte del PIDE y del PIT. |
+| `dominio/obra_por_anio.py` | Dom | 108 | Una obra del planeamiento con su año de entrada, su costo, su nivel y su alimentador o sistema: el contrato mínimo con el motor por año de la 030. |
 | `aplicacion/vad/anexo2.py` | Apl | 108 | Validación de las tablas del estudio contra los formatos del anexo 2 transcritos (tabla, fila, columna, unidad, periodo), sin rellenar nada: huecos… |
 | `aplicacion/vad/balance.py` | Apl | 108 | Balance de potencia y energía (6.10, A-VI) real y adaptado, con las fórmulas del formato transcrito. |
 | `aplicacion/vad/calidad.py` | Apl | 108 | Calidad de servicio de la empresa modelo con el criterio del num. |
@@ -624,12 +644,15 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/upstream_ia.py` | Ada | 043 | Verifica origen, commit, licencia y árbol limpio de repositorios reutilizados. |
 | `dominio/evaluacion_harness/estadistica.py` | Dom | 044, 069, 047, 113 | Estadística común de la evaluación: Wilson, Holm, McNemar exacto, HAC, Diebold-Mariano con HLN, Wilcoxon con biserial, TOST, Bland-Altman, kappa,… |
 | `aplicacion/evaluacion_harness/informe_final.py` | Apl | 044 | Informe único `docs/EVALUACION_FINAL_1.0.json`: rev, árbol limpio, huellas, IC, prueba, Holm y negativos. |
+| `aplicacion/evaluacion_harness/trazas.py` | Apl | 043 | Las trazas del asistente en el harness: tasa de éxito por tipo de orden con su intervalo de Wilson, fallos repetidos por su firma y episodios para el… |
 | `aplicacion/conjuntos_aprendizaje.py` | Apl | 050, 002 | Lectura verificada del conjunto activo para inferencia, separada de la preparación. |
 | `aplicacion/entrenamiento_remoto.py` | Apl | 113 | Paquete de un dataset para Colab (huellas, anonimización por familia, sin crudos ni sellados), perfil de Colab Pro por GPU, verificación y vuelta del… |
 | `aplicacion/informe_colab.py` | Apl | 113 | Estudio completo de cada corrida en Colab, el mismo en el equipo: descriptiva de cada dataset, métricas y tiempos de la 089 con sus intervalos por… |
 | `dominio/metricas_pronostico.py` | Dom | 089, 113 | Las medidas de precisión de un pronóstico (MAE, RMSE, WAPE, sMAPE, sesgo, R², máxima, mejora y banda), mudadas del adaptador de la 089 para que las… |
 | `dominio/puerta_obras.py` | Dom | 074, 113 | La puerta del aprendizaje de obras (100 % en norma y costo no peor que la referencia), mudada de `madrl_obras` para que la aplique también el estudio… |
+| `dominio/metodologia_entregables.py` | Dom | 114 | Metodología de cálculo de cada entregable (VAD, PIDE, PIT, VNR, distribución): sus pasos con la norma que los da desde el registro normativo, los… |
 | `dominio/contratos_aprendizaje.py` | Dom | 050, 002 | Identidad, procedencia y tipos puros de muestras y familias. |
+| `dominio/contratos_modulos.py` | Dom | 002 | Registro del contrato de cada módulo de la web: entradas (ruta, clase y origen), salidas (ruta, formato y entregable), tipos de trabajo y recursos, y… |
 | `adaptadores/productores_aprendizaje.py` | Ada | 050, 002 | Composición real y diferida por familia, con lectores/validadores existentes. |
 | `puertos/puertos_muestras.py` | Pue | 050, 002 | Puerto de productores inyectado en la preparación del ciclo. |
 | `aplicacion/evaluacion_harness/__init__.py` | Apl | 043, 044, 047 | Paquete de evaluación integral sin cargar modelos ni motores al importarlo. |
@@ -711,8 +734,9 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `plan.py` | Apl | 026, 078 | Del texto interpretado al plan: datos contrastados con lo que existe (parecido, tomados del texto), lo que falta, dudas y razonamiento. |
 | `planes_guardados.py` | Apl | 067 | Planes que escriben guardados por espacio con escritura atómica: sobreviven a un reinicio, sin confirmación y sin reanudarse. |
 | `contratos_salida.py` | Apl | 047 | Esquema de órdenes y validación de tareas, campos, confianza y entidades del contexto. |
-| `ejecutor.py` | Apl | 026 | Ejecuta el plan confirmado por las rutas y trabajos de la web, paso a paso, esperando cada trabajo. |
+| `ejecutor.py` | Apl | 026, 043, 070 | Ejecuta el plan confirmado por las rutas y trabajos de la web, paso a paso, esperando cada trabajo. |
 | `orquestador.py` | Apl | 027, 061 | El proyecto entero desde el espacio, etapa por etapa por las rutas de la web (fuente, sistema, «Caso base», cargas nuevas, obras, estudios, PIDE,… |
+| `trazas.py` | Apl | 043, 070 | La traza de cada orden del asistente: identificador de llamada y padre, intención y confianza, plan, herramientas con duración y resultado, trabajo,… |
 | `equipo.py` | Apl | 065 | Gobierno de herramientas y permisos sellados por plan, rol y fuente. |
 | `revision_roles.py` | Apl | 065, 047 | Revisión local por roles sin autorización de escrituras nativas, y su comparación contra un revisor único. |
 | `contradicciones.py` | Apl | 047 | Qué contradicción de un dictamen de revisión cuenta: cifras normalizadas, cuentas evaluadas, valores en la propuesta y en la fuente, misma base. |
@@ -833,6 +857,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `matriz_estudios_api.py` | Pre | 100 | `GET /api/estudios/matriz`: la matriz estudio × motor con el estado de las specs releído en cada petición: de `specs/` si está, si no del recurso… |
 | `vad_api.py` | Pre | 108, 070 | Rutas `…/vad/estudios` (listar y crear el estudio con la empresa del perfil y un TdR del registro) y `…/vad/{estudio}/armar` (el caso subido a la… |
 | `vnr_api.py` | Pre | — | 108 T28: el estudio VNR desde la web (Guía del VNR, RCD 232-2017-OS/CD; 108:RF-21 a RF-25). |
+| `antes_de_lanzar.py` | Pre | 086, 144, 146, 153, 154 | Rutas `…/antes-de-lanzar` (avisos que no bloquean) y `…/powerfactory/cambios-operador` (lo que se trasladaría). |
+| `pruebas_api.py` | Pre | 086, 147, 151 | Rutas `…/pruebas/copias-pf`: lista y borrado de las copias de prueba de DIgSILENT, solo en un espacio de aceptación. |
 
 ### Nube: Google Drive y OneDrive (spec 109)
 
@@ -926,6 +952,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `transferencia_pf.py` | — | 011, 104, 129, 016 | Guion de DIgSILENT: transferencia de carga entre dos alimentadores por su enlace, paso a paso en los dos sentidos, con la capacidad y el margen del… |
 | `transformador_set_pf.py` | — | 017 | Guion de DIgSILENT: cargabilidad del devanado de la SET en el proyecto de transmisión, sin proyecto (el caso tal cual) y con proyecto (la carga de la… |
 | `pit_pf.py` | — | 107 | Guion de DIgSILENT del PIT: exporta la red de transmisión al contrato RedArea, con un id único por elemento (su ruta desde la red), los acoplamientos… |
+| `pit_modelo_area_pf.py` | — | 114 | Sonda de DIgSILENT del modelo oficial del Área de Demanda: inventario (barras, cargas, transformadores de tres devanados y casos) y cargas del F-100… |
 | `variacion_plano_pf.py` | — | 111 | Guion de DIgSILENT del plano de la red: la variación en una variación temporal del conversor dentro de una copia del caso (y del escenario de… |
 | `set_nueva_operacion_pf.py` | — | 063 | Diagnóstico físico de conexiones y tipos de una SET existente. |
 | `pide_pf.py` | — | 024, 029, 030 | Guion de DIgSILENT: cada año del horizonte del PIDE con la demanda escalada por el `ComLdf`, diagnóstico de la norma con el alimentador y la tensión… |
@@ -954,6 +981,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aceptar_restitucion_pf.py` | — | 064 | Aceptación nativa de la restitución por el camino de la web y el servidor, con evidencia en JSON. |
 | `estadistica_ordenes.py` | — | 081 | Resumen de las órdenes de DIgSILENT por guion y día, contraste de hipótesis entre dos versiones y fallos repetidos. |
 | `pfd_diagnostico.py` | — | 004, 102, 117 | Importa un `.pfd` con `ComPfdimport` en un proyecto nuevo de la carpeta del conversor, identificado por su huella (reutilizar, versión nueva,… |
+| `borrar_copias_prueba_pf.py` | — | 086, 150 | Guion de DIgSILENT que borra solo las copias de prueba pedidas, por su ruta exacta dentro de la carpeta del vínculo, y relee la carpeta. |
 
 ### Herramientas: operación, datos y aceptación
 
@@ -967,6 +995,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `sistema_web.py` | — | 022, 025, 039 | Un sistema eléctrico de punta a punta por la web: espera lo que corre, convierte por sistema, importa en DIgSILENT, busca la máxima por barra de SET… |
 | `informe_web.py` | — | 017, 105 | Un informe de la spec 017 desde la línea de órdenes: lee el `.plan.json` que la web guardó junto al Word (o un formulario con `--tipo`), lo envía a… |
 | `informe_casos_guardados.py` | — | 063 | Reproduce la evaluación Word con tres casos y sus seis flujos guardados por la web. |
+| `reproducir_informe.py` | — | 086, 170, 173 | Recorrido B: reproduce un informe emitido (estudio, «Con proyecto», factibilidad o resúmenes) desde su JSON par, regenera el Word y su libro con los… |
 | `accept_three_sources.py` | — | 001, 004, 006, 011 | Aceptación universal y separada de MDB, TXT y VNR-GIS hasta ajuste, relectura y estudio nativos. |
 | `accept_digital_twin_in191_ta295.py` | — | 024 | Aceptación nativa del caso dorado del gemelo digital: dos lecturas en procesos nuevos, hechos del JSON `--esperado`, comprobaciones y episodio en el… |
 | `aceptacion_nativa.py` | — | 044, 045, 048, 049 | Evidencia nativa de las T4: obra aplicada por la web, relecturas en procesos nuevos de `digital_twin_snapshot_pf.py`, retiro, capacidades de… |
@@ -984,9 +1013,11 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `clima_publico.py` | — | 089, 126 | La temperatura horaria histórica de un punto, del archivo público de Open-Meteo (ERA5), en el CSV que lee el pronóstico. |
 | `costos_cruce.py` | — | 072 | Mide cuánto de una red convertida encuentra costo en el SICODI público, y nombra lo que no. |
 | `construir_dataset_pide.py` | — | 024 | Construye el corpus PIDE universal de una empresa con `pide_dataset`. |
+| `antecedentes.py` | — | 116, 072 | Registra, lista y verifica los antecedentes de PIDE, VAD y VNR desde la configuración local. |
 | `corpus_redaccion_pide.py` | — | 072 | Revisión humana del corpus PIDE para redactar: lista lo pendiente, registra decisiones con su revisor y exporta lo aprobado sin cifras. |
 | `copia_datos.py` | — | 086 | Órdenes de cálculo, copia, verificación, restauración, estado de la copia e identidad de la instalación. |
 | `aceptacion_version.py` | — | 100 | Aceptación automática de una versión: recorre en serie la matriz `config/aceptacion/matriz.json` (cada fuente con un alimentador, varios y un… |
+| `semaforo_verticales.py` | — | 100 | El semáforo por vertical en texto o JSON, del recurso del estado de las specs, los sellos de la aceptación y un informe de aceptación si se le da. |
 | `mudar_carpeta_principal.py` | — | 058 | Muda la carpeta principal del entorno de desarrollo a `ConverterSmartGrid`: plan en seco por defecto, y con `--aplicar` renombra, repara los… |
 | `vad_estudio.py` | — | 108 | Guion del estudio VAD sin DIgSILENT ni web: comprueba el estudio con el registro y arma la empresa modelo de un caso (`--caso` o `CSG_VAD_CASO`, con… |
 | `vnr_publico_empresa.py` | — | 112, 080 | Baja bajo demanda el paquete VNR-GIS vigente de una empresa de lo publicado por Osinergmin (`--plan` sin bajar nada), a una carpeta fuera del… |
@@ -1029,7 +1060,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `reubicar_corpus_llm.py` | — | 047, 065 | Valida o publica una nueva versión custodiada del corpus tras un traslado exacto de datos. |
 | `preparar_modelos_ia.py` | — | 043 | Descarga explícita y auditoría de pesos fijados, sin activación. |
 | `preparar_upstream_ia.py` | — | 043 | Prepara o verifica clones fijados sin instalar ni ejecutar sus programas. |
-| `madrl_entrenar.py` | — | 074, 114 | Entrena el control MaskablePPO del piloto y la MAPPO-GAT y los compara con sus referencias. |
+| `madrl_entrenar.py` | — | 074, 114, 113 | Entrena el control MaskablePPO del piloto y la MAPPO-GAT y los compara con sus referencias. |
 | `madrl_obras.py` | — | 074 | Mide la escalera y NSGA-II y la fidelidad del entorno sobre una red del búfer de episodios. |
 | `madrl_puerta.py` | — | 074, 114 | Aplica la puerta del aprendizaje en redes no vistas con la separación sellada, escribe la medida y la decisión, y confirma lo que pasa por la web en… |
 | `masac_agente.py` | — | 114 | Caso de juguete de MASAC frente al azar, la escalera, NSGA-II y la PPO de la 074. |
@@ -1061,8 +1092,10 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `verify_architecture_links.py` | — | 009 | Comprueba los enlaces públicos y locales del espacio Structurizr de la arquitectura. |
 | `verify_interactive_architecture.mjs` | — | 009 | Comprobación en navegador de la página de la arquitectura C4 interactiva (Node.js). |
 | `generar_arquitectura.py` | — | 090 | Genera `docs/ARQUITECTURA_CATALOGO.md` desde el repositorio: ficheros, capas, rutas, tareas del asistente y roles de su equipo. |
+| `generar_contratos_modulos.py` | — | 002 | Genera `docs/CONTRATOS_MODULOS.md` desde el registro de contratos y comprueba que cuadra con la tabla de carriles, la matriz de vínculos, las clases… |
 | `generar_c4.py` | — | 090 | Pone al día las cifras del C4 de `docs/architecture/` desde el catálogo generado y el Estado de cada spec, exige un motor abierto y un carril por… |
 | `puerta_calidad.py` | — | 102 | Puerta de calidad: los ganchos `pre-commit` y `pre-push` de `.githooks/` y GitHub Actions corren con ella las pruebas del commit, la suite completa… |
+| `metricas_harness.py` | — | 102 | Métricas del harness por tipo de puerta y de trabajo de la web: duración, fallidas y omitidas, caídas sin JUnit con su código en hexadecimal, espera… |
 | `comparar_suite_repartida.py` | — | 102 | La suite entera con N = 1, 2 y 3 procesos sobre el mismo árbol: memoria privada del árbol de procesos y por fichero, veredicto de cada prueba… |
 | `rutas_sin_modelo.py` | — | 002 | Lista las rutas de /api sin modelo de respuesta y escribe la lista de excepciones, que solo baja. |
 | `verificar_entrega_integral.py` | — | 065, 086 | Consolida backend, frontend, auditorías y ML sin confundir regresión con aceptación eléctrica u operativa. |
@@ -1115,6 +1148,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/shared/ejeTiempo.ts` | — | 006 | Marcas del eje de tiempo de las curvas: por meses en tramos largos y siempre hasta el último día con registros. |
 | `test/ejeTiempo.test.mjs` | — | 006 | El eje de la curva de cabecera llega al último registro: una marca por mes y la del último día, sin rótulos pegados. |
 | `src/shared/graficos.ts` | — | 105, 006 | Marcas de eje, tramos de línea y colores de serie de las gráficas SVG, compartidos sin librería de gráficos. |
+| `src/shared/variablesResultado.ts` | — | 115 | Los resultados del flujo con la variable de DIgSILENT y la unidad del catálogo, para las tablas y la leyenda del plano. |
 | `src/features/clientesfijos/EvolucionFijas.tsx` | — | 105 | Pestaña «Evolución de clientes fijos»: alimentadores, rango de meses y trabajo. |
 | `src/features/clientesfijos/Tablero.tsx` | — | 105 | Tablero: conciliación, buscador, tarjetas, gráficos, variaciones, cabecera, curva y avisos. |
 | `src/features/clientesfijos/Graficos.tsx` | — | 105 | Gráficos de líneas por mes y curva de 15 minutos de un cliente, en SVG. |
@@ -1162,6 +1196,14 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/shared/styles.css` | — | 001, 021 | Tokens y estilos, modo claro y oscuro. |
 | `src/shared/ui.tsx` | — | 001 | Piezas comunes: modal, avisos, casillas, ficheros. |
 | `src/shared/useWorkspace.ts` | — | 001, 059 | Espacio de trabajo, Registro en vivo y trabajos por WebSocket. |
+| `src/features/conversion/CopiasDePrueba.tsx` | — | 086, 152 | Las copias de prueba de DIgSILENT de un espacio de pruebas, con casillas y borrado confirmado. |
+| `src/features/powerfactory/BotonesOperador.tsx` | — | 086, 145, 154, 155, 158 | Avisos antes de lanzar, veredicto del oráculo, botón del traslado del operador y «Más opciones» de la recalibración. |
+| `src/features/powerfactory/RecalibrarPorAnio.tsx` | — | 086, 159, 163 | «Recalibrar por año»: estudio y norma, máximas y fijas pronosticadas por año, tasas manuales, selectores, progreso, cancelar y resultado desplegable… |
+| `src/features/powerfactory/TasaManual.tsx` | — | 086, 164, 165 | La tasa de crecimiento manual opcional de un alimentador o de un cliente fijo: vacía va el modelo. |
+| `src/features/powerfactory/operadorWeb.ts` | — | 086, 145, 155, 158 | Lo que el operador ve y elige en lugar de la consola: resumen y resultado del traslado, veredicto del oráculo y «Más opciones» de la recalibración. |
+| `src/features/powerfactory/porAnio.ts` | — | 086, 159, 166 | Rutas de la recalibración por año y de las tasas manuales (en un solo sitio), cuerpo del contrato, elección de años, casos y alimentadores, tasas en… |
+| `test/e2e/f11_recalibrar_por_anio.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/operadorWeb.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 
 ### Interfaz: asistente
 
@@ -1267,6 +1309,13 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/e2e/f06_vad_linea.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/e2e/f07_nube_correo.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/e2e/f10_libros_nuevos.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/e2e/f11_calibracion.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/e2e/f12_escaneo.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/e2e/f13_cargas.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/e2e/f14_obras.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/e2e/f15_estudios.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/e2e/f16_pit.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/e2e/pf_simulado.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/e2e/playwright.config.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/e2e/sin_omitidas.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/e2e/teclado.e2e.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
@@ -1288,6 +1337,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/agenteSombra.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/entrenarEnColab.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/botonesSinRepetir.test.mjs` | — | 039, 042, 114 | Ningún botón repetido en una misma vista: una sola recalibración por la vía de 028:RF-21, tras 2.4 y con los criterios de 2.3. |
+| `test/perfilCriterios.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/pideAnual.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/pitPanel.test.mjs` | — | 107 | Pruebas de la pestaña del PIT sin navegador: matriz de cobertura de las rutas /api/pit (llamada, control y prueba del servidor), los cuatro libros,… |
 | `test/relecturaServidor.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
@@ -1318,6 +1368,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `.githooks/python.sh` |
 | `.githooks/regenerar.sh` |
 | `config/aceptacion/matriz.json` |
+| `config/antecedentes.example.json` |
 | `config/archivo.example.json` |
 | `config/calendarios/PE/feriados.csv` |
 | `config/casos_de_prueba/sitios.json` |
@@ -1378,6 +1429,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `config/perfiles/electro_dunas.json` |
 | `config/perfiles/ficticia.json` |
 | `config/perfiles/plantilla.json` |
+| `config/perfiles/referencia.json` |
 | `config/pide_universal_2017.json` |
 | `config/pit_mapeo_formatos.json` |
 | `config/pregunta_entregada/CONJUNTO_ABSTENCION_ENTREGA.json` |

@@ -20,6 +20,16 @@ const ARNESES = [
   ['plano de la red (e2e)', 'e2e/playwright.config.ts'],
 ];
 const SELLO = 'SHA256SUMS';
+// L7 (002:RF-46): un recorrido de punta a punta por módulo, en el primer arnés, con DIgSILENT simulado
+// (tests/e2e_web_pf_simulado.py). Si falta uno, la corrida no se da por buena aunque Playwright pase.
+const POR_MODULO = [
+  ['calibración', 'test/e2e/f11_calibracion.e2e.mjs'],
+  ['escaneo del alimentador', 'test/e2e/f12_escaneo.e2e.mjs'],
+  ['cargas nuevas', 'test/e2e/f13_cargas.e2e.mjs'],
+  ['obras, «Con proyecto» y agente en sombra', 'test/e2e/f14_obras.e2e.mjs'],
+  ['estudios', 'test/e2e/f15_estudios.e2e.mjs'],
+  ['estudio PIT', 'test/e2e/f16_pit.e2e.mjs'],
+];
 
 function correr(config) {
   const falso = process.env.CSG_E2E_PLAYWRIGHT;
@@ -57,16 +67,19 @@ const resultados = ARNESES.map(([nombre, config]) => {
 const plano = process.env.CSG_E2E_RESULTADOS_PLANO || join(FRONT, 'e2e', 'resultados');
 rmSync(join(evidencia, 'plano'), { recursive: true, force: true });
 if (existsSync(plano)) cpSync(plano, join(evidencia, 'plano'), { recursive: true });
-const bien = resultados.every(([, rc]) => rc === 0);
+const faltan = POR_MODULO.filter(([, fichero]) => !existsSync(join(FRONT, fichero)));
+const bien = resultados.every(([, rc]) => rc === 0) && faltan.length === 0;
 writeFileSync(join(evidencia, 'resumen_e2e.json'), JSON.stringify({
   revision: revision(FRONT),
   fecha: new Date().toISOString(),
   arneses: resultados.map(([nombre, rc]) => ({ arnes: nombre, codigo: rc })),
+  recorridos_por_modulo: POR_MODULO.map(([modulo, fichero]) => ({ modulo, fichero, existe: existsSync(join(FRONT, fichero)) })),
   verde: bien,
 }, null, 1) + '\n', 'utf8');
 
 console.log('\n=== e2e: resumen ===');
 for (const [nombre, rc] of resultados) console.log(`${rc === 0 ? 'bien ' : 'FALLO'} ${nombre} (código ${rc})`);
+for (const [modulo, fichero] of faltan) console.log(`FALLO falta el recorrido de ${modulo}: ${fichero}`);
 if (bien) console.log(`evidencia sellada: ${sellar(evidencia)} ficheros en ${join(evidencia, SELLO)}`);
 else console.log(`evidencia sin sellar en ${evidencia}: algún arnés falló`);
 process.exit(bien ? 0 : 1);

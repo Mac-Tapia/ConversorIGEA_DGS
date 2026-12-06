@@ -38,6 +38,7 @@ from ...aplicacion.evaluacion_modelos import comprobar_tolerancias, validar_medi
 from ...aplicacion.experimentos import ContextoExperimento
 from ...dominio.digital_twin.episode import Caso, Clase
 from .evaluacion import Limites, evaluar
+from .flujo_fases import resolver_red
 from .oraculo import S_BASE, Muestra, escalar_nodo, muestra, sistema_de
 from ...dominio.util import raiz_union
 from .problema_optimizacion import (
@@ -436,7 +437,8 @@ def optimizar_bancos(grafo: Mapping[str, Any], *, candidatos: Sequence[str], kva
     def estado(genoma: np.ndarray):
         s = s_base.copy()
         s[idx] -= 1j * genoma * q_modulo
-        return sis.resolver(s, exponente=exponente)
+        # 082:RF-28: el mismo flujo que el oráculo de obras: por fases si el grafo las trae; el banco, en sus tres fases.
+        return resolver_red(sis, s, exponente=exponente, s_patron=s_base)
 
     def inversion(genoma: np.ndarray) -> float:
         return float(np.sum(genoma)) * (costo_modulo if costo_modulo is not None else 1.0)
@@ -543,7 +545,7 @@ def problema_bancos(grafo: Mapping[str, Any], *, candidatos: Sequence[str], kvar
         genoma = np.array([vector[n] for n in nodos], dtype=float)
         s = s_base.copy()
         s[idx] -= 1j * genoma * q_modulo
-        sol = sis.resolver(s, exponente=exponente)
+        sol = resolver_red(sis, s, exponente=exponente, s_patron=s_base)          # 082:RF-28
         if not sol.convergio:
             return {'convergio': False}
         return {'convergio': True, 'objetivos': {'perdidas_kw': sol.perdidas_pu * S_BASE * 1000.0},
@@ -582,7 +584,7 @@ def problema_maniobras(grafo: Mapping[str, Any], *, maniobras: Sequence[str], te
     def evaluador(vector: Mapping[str, Any]) -> dict[str, Any]:
         m = muestra(_grafo_con_estados(grafo, {x: bool(vector[x]) for x in maniobras}))
         _total, atendida_kw = _demanda_kw(m)
-        sol = sistema_de(m).resolver(m.s_carga, exponente=exponente)
+        sol = resolver_red(sistema_de(m), m.s_carga, exponente=exponente)        # 082:RF-28
         if not sol.convergio:
             return {'convergio': False, 'demanda_referencia_kw': referencia_kw, 'demanda_atendida_kw': atendida_kw}
         medir = _energizadas(m)
@@ -649,7 +651,7 @@ def reconfigurar(grafo: Mapping[str, Any], *, maniobras: Sequence[str], tension_
         sin_fuente = int(np.sum(con_carga & ~m.alimentado))
         if lazos > 0 or sin_fuente:
             return INFACTIBLE * (1 + lazos + sin_fuente), {'lazos': lazos, 'sin_fuente': sin_fuente}
-        sol = sistema_de(m).resolver(m.s_carga, exponente=exponente)
+        sol = resolver_red(sistema_de(m), m.s_carga, exponente=exponente)        # 082:RF-28
         if not sol.convergio:
             return INFACTIBLE * 2, {'convergio': False}
         medir = _energizadas(m)
@@ -691,7 +693,7 @@ def optimizar_consigna(grafo: Mapping[str, Any], *, tension_min_pu: float, tensi
     actual = m.x[m.fuente, 4]
 
     def estado(u: np.ndarray):
-        return sis.resolver(s, exponente=exponente, consigna=u)
+        return resolver_red(sis, s, exponente=exponente, consigna=u)             # 082:RF-28
 
     def aptitud(u: np.ndarray) -> float:
         sol = estado(u)

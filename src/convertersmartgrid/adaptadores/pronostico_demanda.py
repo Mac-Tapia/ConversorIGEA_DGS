@@ -1738,6 +1738,8 @@ class ModeloRed:
         base = {'red': self.nombre, 'series': len(largos), 'series_por_lote_pedidas': pedidas, 'bytes_por_serie': por_serie,
                 'bytes_red_entrenando': red, 'vram_libre': libre, 'contexto': self.contexto_pasos, 'horizonte': int(horizonte),
                 'canales': canales, 'ventanas_por_paso': int(kw['windows_batch_size']), 'reintentos': 0,
+                # 089:RF-132: el paso con que entrenó, también cuando no hizo falta espaciarlo (RF-119).
+                'paso_ventanas': int(kw['step_size']),
                 # 031:RF-29: la resolución, el contexto y el horizonte en su unidad y los parámetros de la red, para comparar
                 # las redes en la evaluación.
                 'resolucion': resolucion, 'unidad': unidad, 'horizonte_15min': horizonte_15min,
@@ -2050,6 +2052,12 @@ class ModeloLGBM:
         return _deshacer_resto(objetivos, restos, hasta, futuro, exogenas)
 
 
+def pide_gpu(nombres: Iterable[str], *, lightgbm_gpu: bool = False) -> bool:
+    """089:RF-134: si una competición usa la GPU: una red (RF-62) o LightGBM con ``--lightgbm-gpu`` (RF-130)."""
+    nombres = set(nombres)
+    return bool(nombres & set(REDES)) or (bool(lightgbm_gpu) and 'lightgbm' in nombres)
+
+
 def fabrica_modelo(nombre: str, **ajustes):
     """El candidato por su nombre; PyTorch y LightGBM se cargan aquí, al pedirlo."""
     # 089:RF-130: la GPU de LightGBM solo va a LightGBM: a una red, una clave que no conoce le daría error.
@@ -2151,6 +2159,7 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
         for f, s in tiempos.get(m, {}).pop('_acumulado', {}).items():
             tiempos[m]['prediccion_s'].append(s)
             tiempos[m]['objetivos'].append(len(evaluables(f)))
+    registro_ajuste: dict[str, list[dict]] = {}
     for nombre in nombres:
         tiempos[nombre] = {'ajuste_s': [], 'prediccion_s': [], 'objetivos': []}
         try:
@@ -2159,7 +2168,14 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
                 modelo = fabrica(nombre, semilla=semilla, **dict(ajustes or {}))
                 # 089:RF-121: cuánto tarda en aprender y cuánto en pronosticar ya entrenado, por origen.
                 inicio_m = time.perf_counter()
-                modelo.ajustar(objs, f, pasos, exogenas, semilla)
+                try:
+                    modelo.ajustar(objs, f, pasos, exogenas, semilla)
+                finally:
+                    # 089:RF-132: lo que el ajuste devolvió para el registro (paso de ventanas, series por lote, VRAM),
+                    # también si falló: la 089 T7 dejó a iTransformer sin medir y el informe no decía con qué paso.
+                    anotado = getattr(modelo, 'memoria', None)
+                    if anotado:
+                        registro_ajuste.setdefault(nombre, []).append({'origen': str(f)[:19], **dict(anotado)})
                 ajuste = time.perf_counter() - inicio_m
                 inicio_m = time.perf_counter()
                 salida_m = modelo.predecir_todos(objs, f, pasos, exogenas)
@@ -2253,6 +2269,8 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
         estado.update(wape_prueba=wape, wape_eleccion=wape_seleccion(nombre), error_maxima=error_maximas(nombre), cobertura=cobertura, puerta=puerta,
                       supera_puerta=all(puerta.values()), wape_por_horizonte=por_horizonte(nombre),
                       metricas=metricas_de(nombre, q05, q95), tiempos=resumen_de_tiempos(nombre))
+    for nombre, filas in registro_ajuste.items():                                   # 089:RF-132
+        estados[nombre]['ajuste_por_origen'] = filas
     pasan = [n for n, e in estados.items() if e.get('supera_puerta')]
     ganador = min(pasan, key=lambda n: estados[n]['wape_eleccion']) if pasan else None
     if pares is not None:                                                           # 089:RF-122
@@ -2439,6 +2457,52 @@ def renombrar_objetivos(origen: Path | str, destino: Path | str, clase: str, ren
     dataset.objetivos = nuevos
     huella = guardar_dataset(dataset, destino, anuales=anuales)   # 089:RF-127: con las huellas de sus exógenas
     return {'huella': huella, 'renombrados': len(vistos), 'clase': clase, 'huella_origen': meta['huella']}
+
+
+#: 089:RF-133: las clases cuyo ``ident`` es el código de un alimentador; el de un cliente lo lleva en su fuente.
+CLASES_DE_ALIMENTADOR = ('cabecera', 'escaladas')
+
+
+def seudonimos_para_colab(origen: Path | str, destino: Path | str, *, cliente: Callable[[str], str] | None = None,
+                          alimentador: Callable[[str], str] | None = None, exogenas: Exogenas | None = None,
+                          anuales: Any = None) -> dict[str, Any]:
+    """089:RF-133, 113:RF-78: el dataset de ``origen`` en ``destino`` con un seudónimo por cliente y por alimentador.
+
+    El alimentador es el mismo en su cabecera, en sus escaladas y en la fuente de cada cliente (``alimentador``), por su
+    clave: el modelo aprende de las curvas y no de los códigos. Hasta el 2026-12-05 solo se renombraban los clientes y
+    el paquete de Colab llevaba el código de cada alimentador de la distribuidora (MEJ7-NOMBRES). La huella se recalcula
+    con los nombres nuevos, así ``abrir_dataset`` lo abre en Colab y la puerta local compara con este mismo dataset.
+    """
+    import json
+
+    meta = json.loads((Path(origen) / 'dataset.json').read_text(encoding='utf-8'))
+    dataset = abrir_dataset(origen, exogenas)
+    de_cliente: dict[str, str] = {}
+    de_alimentador: dict[str, str] = {}
+
+    def seudo_alimentador(codigo: str) -> str:
+        if alimentador is None or not codigo:
+            return codigo
+        return de_alimentador.setdefault(clave_codigo(codigo), alimentador(clave_codigo(codigo)))
+
+    nuevos = []
+    for o in dataset.objetivos:
+        ident, fuente = o.ident, o.fuente
+        if o.clase == 'cliente':
+            if cliente is not None:
+                ident = de_cliente.setdefault(o.ident, cliente(o.ident))
+            if isinstance(fuente, dict) and fuente.get('alimentador'):
+                fuente = {**fuente, 'alimentador': seudo_alimentador(str(fuente['alimentador']))}
+        elif o.clase in CLASES_DE_ALIMENTADOR:
+            ident = seudo_alimentador(o.ident)
+        nuevos.append(Objetivo(o.clase, ident, o.magnitud, o.unidad, o.curva, fuente))
+    for vistos in (de_cliente, de_alimentador):
+        if len(set(vistos.values())) != len(vistos):
+            raise ValueError('dos objetivos quedaron con el mismo seudónimo')
+    dataset.objetivos = nuevos
+    huella = guardar_dataset(dataset, destino, anuales=anuales)
+    return {'huella': huella, 'renombrados': len(de_cliente), 'alimentadores': len(de_alimentador),
+            'huella_origen': meta['huella']}
 
 
 def regenerar_dataset(fuentes: Fuentes, carpeta: Path | str, *, anuales: Any = None) -> dict[str, Any]:

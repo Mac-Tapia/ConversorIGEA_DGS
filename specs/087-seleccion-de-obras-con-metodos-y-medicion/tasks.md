@@ -109,3 +109,10 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
 - [x] T43. Solo la confirmación conjunta, desde la web y desde `tools/sistema_web.py`. (RF-73)
       Hecho cuando: `pytest -q tests/test_conjunto_no_converge.py -k rf73` en verde con su rojo por aserción.
       Cerrada el 2026-12-03: rojo por aserción y verde (los mismos registros de T42).
+- [x] T44. El oráculo se lee sin la obra que la escalera aparta. (RF-74)
+      Hecho cuando: `pytest -q tests/test_optimizacion_oraculo.py tests/test_seleccion_por_oraculo.py -k rf74` en verde
+      con su rojo por aserción.
+      Cerrada el 2026-12-05: rojo por aserción sin el arreglo (la obra vieja activa al leer el grafo; `comparar` no
+      llega al oráculo) y verde con él; los dos ficheros enteros en verde (25 y 34). Diagnóstico con lo guardado de la
+      corrida de PA217 del 03-12 (`oraculo_datos` con `Obra_terna_PA217` activa; `escalera_evaluar` con ella apartada y
+      «la carga nueva en NODE_T_SU-443… queda a 0,932 p.u.»). T41 sigue abierta: hace falta la corrida nueva.

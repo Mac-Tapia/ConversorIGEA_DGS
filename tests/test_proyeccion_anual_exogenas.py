@@ -22,6 +22,21 @@ from convertersmartgrid.aplicacion.proyeccion_mercado import SerieMercado
 
 sys.path.insert(0, str(Path(__file__).parent))
 from pronostico_sintetico import SEMILLA  # noqa: E402
+from apoyo import activar_perfil_de_referencia  # noqa: E402
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _referencia_del_modulo(tmp_path_factory):
+    """086:RF-178: la cola del horizonte sale del crecimiento del perfil; las proyecciones del módulo, con el de referencia."""
+    with pytest.MonkeyPatch.context() as mp:
+        activar_perfil_de_referencia(mp, tmp_path_factory.mktemp('perfil_referencia'))
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _referencia(monkeypatch, tmp_path):
+    """086:RF-178: lo mismo en cada prueba, después del perfil vacío de ``conftest``."""
+    activar_perfil_de_referencia(monkeypatch, tmp_path)
 
 REGION = 'Región Sintética'
 ELASTICIDAD_VERDADERA = 1.3

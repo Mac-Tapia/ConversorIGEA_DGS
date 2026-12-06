@@ -419,6 +419,12 @@
      "significado": "Instalación al aire (cables).",
      "naturaleza": "red",
      "referencia": "V7.X/Example5.sqlite"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
     }
    },
    "recorre_alimentador": 1,
@@ -592,6 +598,12 @@
      "significado": "Phase 3: Reactive Power",
      "naturaleza": "operacion",
      "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
     }
    },
    "recorre_alimentador": 4,
@@ -860,6 +872,12 @@
      "significado": "Phase:a:b:c:a-b:b-c:c-a:Pos.Seq.",
      "naturaleza": "red",
      "referencia": "PowerFactory 2024: Application.GetAttributeDescription y GetAttributeUnit (PythonReference)"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
     }
    },
    "recorre_alimentador": 5,
@@ -938,6 +956,12 @@
      "significado": "Longitud GPS.",
      "naturaleza": "geografia",
      "referencia": "V7.X/Example5.sqlite"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
     }
    },
    "faltan_utiles": [
@@ -1169,6 +1193,12 @@
      "significado": "Tensión objetivo.",
      "naturaleza": "red",
      "referencia": "V7.X/Example5.sqlite"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
     }
    },
    "recorre_alimentador": 8,
@@ -1289,6 +1319,12 @@
      "significado": "Compensación de caída de línea del regulador (controlador de tomas).",
      "naturaleza": "red",
      "referencia": "V7.X/Example5.sqlite"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58); V7.X/Example1.dgs"
     }
    },
    "recorre_alimentador": 3,
@@ -2212,6 +2248,12 @@
      "significado": "Tipo de interruptor: cbk interruptor, dct seccionador, sdc seccionador bajo carga, swt interruptor de carga.",
      "naturaleza": "red",
      "referencia": "V7.X/Example5.sqlite"
+    },
+    "chr_name": {
+     "unidad": null,
+     "significado": "Nombre característico: guarda un identificador de una base externa (p. ej. el ID del GIS). Solo descriptivo; no sirve para referenciar objetos.",
+     "naturaleza": "identidad",
+     "referencia": "DGS_Documentation p. 52 (PDF 58)"
     }
    },
    "modelo_flujo": "El mismo modelo que ElmCoup (ec. 1): interruptor dentro de un cubículo.",
@@ -3748,5 +3790,47 @@
     "DataObject.PurgeUnusedObjects"
    ]
   }
+ },
+ "nombres_operador": {
+  "ElmTr2": [
+   "SED",
+   "SED",
+   true
+  ],
+  "ElmLne": [
+   "tramo",
+   "tramos",
+   false
+  ],
+  "ElmCoup": [
+   "seccionador",
+   "seccionadores",
+   false
+  ],
+  "ElmTerm": [
+   "barra",
+   "barras",
+   true
+  ],
+  "ElmLod": [
+   "carga",
+   "cargas",
+   true
+  ],
+  "ElmShnt": [
+   "banco",
+   "bancos",
+   false
+  ],
+  "ElmFeeder": [
+   "alimentador",
+   "alimentadores",
+   false
+  ],
+  "ElmXnet": [
+   "red externa",
+   "redes externas",
+   true
+  ]
  }
 }

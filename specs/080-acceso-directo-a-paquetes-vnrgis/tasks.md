@@ -65,5 +65,20 @@
       Hecho cuando: `pytest tests/test_operaciones_en_cola.py -k rf61` falla por aserción con el código de antes (rojo:
       el trabajo iba al carril «engine») y pasa con el nuevo, y el recorrido F01 de `test/e2e` pasa en el navegador.
       Encontrado (2026-11-16, 4d) por F01 en navegador real: sin red, la búsqueda automática dejaba la entrada bloqueada.
+- [x] T20. Sin búsqueda en internet con la salida al portal apagada, y los fallos de páginas en un solo aviso: `refresh_official_catalog` no lee nada sin la salida `vnr_oficial`, `/api/vnr/publications` da `salida` (permitida, motivo, variable), y `InputsPanel.tsx` no busca solo, desactiva el botón con el motivo, dice en una línea cómo encenderla y agrupa los fallos sin URL; `.alert` con `overflow-wrap: anywhere`. (RF-62)
+      Hecho cuando: `pytest tests/test_vnr_accesos_directos.py -k "salida_al_portal or no_lee_ninguna"` falla por aserción con el código de antes (rojo) y pasa con el nuevo; `pytest tests/test_vnr_accesos_directos.py tests/test_vnr_official_web.py tests/test_operaciones_en_cola.py` y `tests/test_inventario.py` en verde; y en `frontend`, `npx tsc --noEmit`, `npm run build` y `npm test` correctos.
+      Hecho en la rama `fix/vnr-aviso-salida` (05-12, desde e7f2ca65): rojo con el `src` de e7f2ca65 (3 F por aserción: sin `salida` en la respuesta y la página del año leída con la salida apagada); con el nuevo, 96 pasadas en las tres de VNR y la cola; `npx tsc --noEmit` sin errores, `npm run build` correcto y `npm test` 364 pasadas, 0 fallidas.
 - [x] T4. Prueba en el navegador real con el portal real. (Todos)
       Hecho cuando: en el navegador, Empresa D queda con `ELSE_VNR_22_REC.bak` asignada y su carga lista sus alimentadores, y Empresa C muestra su paquete de la RCD 184-2026.
+- [x] T21. La puerta F sin relectura dice «no se evaluó», no «falló». (RF-63)
+      Hecho cuando: `pytest tests/test_vnr_web_adapter.py -k rf62` falla por aserción con el código de antes y pasa con
+      el nuevo, y las de `tests/test_vnr_web_adapter.py` y `tests/test_vnr_etl.py` siguen en verde.
+      Hecho el 2026-12-05: rojo en D:/csg/multiempresa_runtime/rojo_080_rf62.log; verde 153 passed
+      (D:/csg/multiempresa_runtime/verde_080_rf62.log).
+- [x] T22. Un nombre único por alimentador: `naming.nombres_unicos` sobre la red cargada, los trozos sin espacios, y
+      el inventario, `batch.output_names`, `DatasetRed.resolve_feeder` y la preparación de la web con ese nombre. (RF-64)
+      Hecho cuando: `pytest tests/test_batch_robustness.py -k rf63` falla por aserción con el código de antes y pasa
+      con el nuevo; las de nombres, lote, conjunto e inventario siguen en verde, y en la web la red de la prueba lista
+      cada alimentador con su nombre y lo convierte.
+      Hecho el 2026-12-05: rojo en D:/csg/multiempresa_runtime/rojo_080_rf63.log; verde 42 passed sintéticas
+      (verde_080_rf63.log) y 14 con los datos reales de la suite (verde_080_rf63_real.log).

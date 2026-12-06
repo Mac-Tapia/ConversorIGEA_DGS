@@ -282,6 +282,124 @@ def test_115_rf7_todos_los_motores_ven_lo_que_va_a_tierra(motor):
     assert sol.s_fuentes == pytest.approx(ref.s_fuentes, abs=1e-6)
 
 
+@pytest.fixture(scope='module')
+def lector():
+    from apoyo import cargar_herramienta
+
+    return cargar_herramienta('digital_twin_snapshot_pf.py', 'digital_twin_snapshot_115', tools_en_path=True)
+
+
+def _proyecto_techref():
+    """El doble de DIgSILENT con lo que el TechRef usa: B' de las líneas, la rama magnetizante de los transformadores,
+    un banco de 10,5 kV en una barra de 10 kV y cargas de MT y de BT."""
+    import fake_pf
+
+    app = fake_pf.proyecto(alimentadores=('F1',), cargas_por_alim=2, bt=True, flujo=True)
+    tipo_ln = next(o for o in app.proyecto.GetContents('*.TypLne', 1))
+    tipo_ln.bline, tipo_ln.frnom = 110.0, 50.0
+    tipo_tr = next(o for o in app.proyecto.GetContents('*.TypTr2', 1))
+    tipo_tr.curmg, tipo_tr.pfe = 1.5, 0.3
+    barras = {b.loc_name: b for b in app.proyecto.GetContents('*.ElmTerm', 1)}
+
+    def conectar(obj, barra):
+        cub = barras[barra].CreateObject('StaCubic', f'c_{obj.loc_name}')
+        cub.obj_id = obj
+        object.__setattr__(obj, 'bus1', cub)
+        return obj
+
+    red = barras['F1_B1'].GetParent()
+    sh = conectar(red.CreateObject('ElmShnt', 'BC1'), 'F1_B1')
+    sh.qcapn, sh.ncapa, sh.ushnm, sh.tandc, sh.ctech, sh.outserv = 0.45, 1.0, 10.5, 0.002, 2, 0
+    mt = conectar(red.CreateObject('ElmLodmv', 'MT1'), 'F1_B2')
+    mt.slini, mt.coslini, mt.sgini, mt.cosgini, mt.outserv = 1.2, 0.9, 0.5, 1.0, 0
+    bt = conectar(red.CreateObject('ElmLodlv', 'BT_SIN_TIPO'), 'F1_B2')
+    bt.slini, bt.coslini, bt.outserv = 40.0, 0.9, 0
+    return app
+
+
+def test_115_rf7_la_lectura_de_digsilent_trae_lo_del_techref(lector):
+    """115:RF-7 (a, b, d, e) — el lector de DIgSILENT pasa al motor B' de las líneas (OverheadLineModels ec. 6 a 9), la
+    rama magnetizante y xsc = √(zsc² − rsc²) del transformador (2-W-Transformer ec. 4 a 15), el banco referido a su ushnm
+    (Shunt p.9-10) y las cargas de MT y BT, sumadas o dichas; hasta el 2026-12-03 no leía bline, curmg, pfe, ushnm ni
+    ElmLodmv/ElmLodlv, y su demanda desaparecía sin aviso."""
+    app = _proyecto_techref()
+    g = lector.grafo(app, app.proyecto, lector.clave_pf(app.proyecto), ['F1'])
+    lineas = [r for r in g['ramas'] if r['clase'] == 'ElmLne']
+    _z, y = fl.linea_pi(0.5, 0.4, 1.0, bline=110.0)
+    assert lineas and all(r.get('y_desde_s') == pytest.approx([y.real / 2, y.imag / 2]) == r.get('y_hasta_s')
+                          for r in lineas)
+
+    tr = next(r for r in g['ramas'] if r['clase'] == 'ElmTr2')
+    z_base = 10.0 ** 2 / 0.1
+    zsc, rsc = 0.045, 1.5 / 1000 / 0.1
+    z, ya, yb = fl.transformador_pi(0.1, 4.5, 1.5, curmg=1.5, pfe=0.3)
+    assert tr['x_ohm'] == pytest.approx(z.imag * z_base) and tr['r_ohm'] == pytest.approx(z.real * z_base)
+    assert z.real == pytest.approx(rsc, rel=1e-3) and z.imag < zsc
+    assert tr['y_desde_s'] == pytest.approx([(ya / z_base).real, (ya / z_base).imag])
+    assert tr['y_hasta_s'] == pytest.approx([(yb / z_base).real, (yb / z_base).imag])
+
+    nodos = {k.rsplit('\\', 1)[-1]: v for k, v in g['nodos'].items()}
+    s = fl.banco_s_1pu(0.45, 10.5, 10.0, tandc=0.002, tecnologia="3PH-'YN'")
+    assert nodos['F1_B1.ElmTerm']['banco_q_mvar'] == pytest.approx(-s.imag)
+    assert nodos['F1_B1.ElmTerm']['banco_p_mw'] == pytest.approx(s.real)
+    # ElmLodmv: carga − generación en el lado de MT (MVLoad §3.2); la ElmLod de la SED sigue en su barra de BT.
+    assert nodos['F1_B2.ElmTerm']['carga_p_mw'] == pytest.approx(1.2 * 0.9 - 0.5)
+    assert nodos['F1_B2.ElmTerm']['carga_q_mvar'] == pytest.approx(1.2 * math.sqrt(1 - 0.81))
+    alcance = g['alcance_fisico']
+    assert [i.rsplit('\\', 1)[-1] for i in alcance['no_representados']['ElmLodlv']] == ['BT_SIN_TIPO.ElmLodlv']
+    assert 'sin tipo' in alcance['cargas_no_representadas'][0]['motivo']
+    assert not {'sin susceptancia de línea', 'sin magnetización ni pérdidas en vacío de transformadores'} & set(
+        alcance['aproximaciones'])
+
+
+def test_115_rf7_el_oraculo_usa_lo_que_va_a_tierra_de_las_ramas_y_el_banco(lector):
+    """115:RF-7 (a, b, e) — la muestra del oráculo lleva la media Y de cada extremo y lo del banco a su ushnm, y su flujo
+    da lo mismo que el Z-bus con ``y_extremo``; al rehacer el grafo desde la muestra no se pierde ni se duplica nada."""
+    from convertersmartgrid.adaptadores.digital_twin import oraculo as orc
+
+    app = _proyecto_techref()
+    g = lector.grafo(app, app.proyecto, lector.clave_pf(app.proyecto), ['F1'])
+    g['alcance_fisico']['no_representados'].pop('ElmLodlv', None)
+    m = orc.muestra(g)
+    ye = np.zeros(m.aristas.shape[1], dtype=complex)
+    pos = {n: i for i, n in enumerate(m.ids)}
+    k = 0
+    for r in g['ramas']:
+        if r['desde'] not in pos or r['hasta'] not in pos or not r.get('cerrada', True):
+            continue
+        _en_a, _en_b, z_base = orc._relaciones(r, 10 ** m.x[pos[r['desde']], 0], 10 ** m.x[pos[r['hasta']], 0])
+        for campo in ('y_desde_s', 'y_hasta_s'):
+            if r.get(campo):
+                ye[k + (campo == 'y_hasta_s')] = complex(*r[campo]) * z_base
+        k += 2
+    banco = np.array([complex(g['nodos'][n].get('banco_p_mw') or 0.0, -(g['nodos'][n].get('banco_q_mvar') or 0.0))
+                      for n in m.ids]) / orc.S_BASE
+    assert np.count_nonzero(ye.imag > 0) and np.count_nonzero(ye.imag < 0) and np.any(banco.real > 0)
+    ref =SistemaMallado(m.aristas, m.z, m.fuente, m.x[:, 4], m.alimentado, m.ru, m.rw, banco, ye).resolver(m.s_carga)
+    sol = orc.sistema_de(m).resolver(m.s_carga)
+    assert ref.convergio and sol.v == pytest.approx(ref.v, abs=1e-10)
+    assert sol.s_fuentes == pytest.approx(ref.s_fuentes, abs=1e-10)
+    otra = orc.muestra(orc._grafo_de_muestra(m))
+    assert otra.s_carga == pytest.approx(m.s_carga) and otra.s_shunt == pytest.approx(m.s_shunt)
+
+
+def test_115_rf7_la_diferencia_con_el_flujo_guardado_de_digsilent_no_crece():
+    """115:RF-7 — el contraste del motor con el flujo de DIgSILENT guardado en la evidencia nativa (045:RF-11, 084:RF-21)
+    no empeora: cada papel releído da un error medio de tensión no mayor que el que se escribió con la evidencia."""
+    from apoyo import evidencia_nativa
+
+    _g, _c, manifiesto, veredictos = evidencia_nativa('obras')
+    escritos = manifiesto['veredictos']['045']['roles']
+    comparados = 0
+    for rol, r in veredictos['045']['roles'].items():
+        antes = (escritos.get(rol) or {}).get('contraste') or {}
+        if not antes.get('mae_v_pu'):
+            continue
+        assert r['contraste']['mae_v_pu'] <= antes['mae_v_pu'] + 1e-9, (rol, r['contraste'], antes)
+        comparados += 1
+    assert comparados
+
+
 def test_115_rf7_anderson_con_el_modelo_de_carga():
     """115:RF-7 (c) — Anderson resuelve las cargas con su modelo de tensión como el Z-bus."""
     sis, _ = _red_con_tierra()

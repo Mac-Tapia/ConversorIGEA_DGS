@@ -115,6 +115,20 @@ def turno_gpu(nombre: str):
             yield
 
 
+@contextmanager
+def turno_gpu_si(nombre: str, usa_gpu: bool):
+    """089:RF-134, 106:RF-2: el turno de la GPU para lo que la usa, y nada para lo que corre en la CPU.
+
+    El 2026-12-05 la competición del pronóstico tomaba el turno solo si pedía una red: LightGBM con ``--lightgbm-gpu``
+    (089:RF-130) entraba en la GPU sin turno, a la vez que la suite o un entrenamiento que sí lo tenía.
+    """
+    if not usa_gpu:
+        yield
+        return
+    with turno_gpu(nombre):
+        yield
+
+
 def _espera_gpu_s() -> float:
     """Los segundos que un entrenamiento espera su turno (``CSG_GPU_ESPERA_S``); 0 o sin la variable, no espera."""
     try:

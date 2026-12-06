@@ -731,3 +731,51 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
 - [x] T119. La máxima propia sin los registros de maniobra o transferencia. (RF-143)
       Hecho cuando: `pytest -q tests/test_maxima_propia_sin_transferencias.py` en verde, rojo por aserción sobre 8f33a7ab,
       y las pruebas de la demanda medida sin regresiones.
+- [x] T120. El traslado del operador con su botón: vista previa, confirmación, progreso y resultado (W2, D6).
+      (RF-144, RF-145, RF-146)
+      Hecho cuando: `pytest -q tests/test_web_botones_operador.py -k "rf144 or rf146"` y
+      `node --test frontend/test/operadorWeb.test.mjs` en verde.
+- [x] T121. Borrar desde la web las copias de prueba de DIgSILENT, solo las del espacio de pruebas (W5).
+      (RF-147, RF-148, RF-149, RF-150, RF-151, RF-152)
+      Hecho cuando: `pytest -q tests/test_web_botones_operador.py -k "rf147 or rf148 or rf149 or rf150 or rf151"` (con el
+      doble de DIgSILENT) y la prueba RF-152 del frontend en verde.
+- [x] T122. Los avisos antes de lanzar y el veredicto del oráculo, en la web (W6). (RF-153, RF-154, RF-155)
+      Hecho cuando: `pytest -q tests/test_web_botones_operador.py -k "rf153 or rf154"` y las pruebas RF-154 y RF-155 del
+      frontend en verde.
+- [x] T123. Las opciones de la consola en «Más opciones» de la recalibración (D5). (RF-156, RF-157, RF-158)
+      Hecho cuando: la prueba RF-156 a RF-158 del frontend en verde. Depende de la cadena
+      (`feat/l6-cadena-sistema-web`), que recibe los campos en `RecalibrarIn`: se integra antes que esta rama.
+- [ ] T124. «Recalibrar por año» en la calibración, contra el contrato de la 030. (RF-159, RF-160, RF-161, RF-162, RF-163)
+      Hecho cuando: las pruebas RF-159 a RF-163 de `frontend/test/operadorWeb.test.mjs` y
+      `frontend/test/e2e/f11_recalibrar_por_anio.e2e.mjs` en verde (rutas de la 030 confirmadas el 05-12 y puestas en
+      `RUTAS_POR_ANIO`), y con la 030 integrada (`feat/030-casos-por-anio-corto-plazo`) una corrida real por la web.
+- [ ] T125. La tasa manual opcional por alimentador y por cliente fijo, con el modelo por defecto. (RF-164, RF-165, RF-166)
+      Hecho cuando: las pruebas RF-164 a RF-166 de `frontend/test/operadorWeb.test.mjs` y el paso 3 de
+      `frontend/test/e2e/f11_recalibrar_por_anio.e2e.mjs` en verde, y con las rutas de la 031 integradas
+      (`feat/031-proyeccion-desde-la-calibracion`) una tasa guardada y borrada desde la web real.
+- [x] T126 REPRODUCIR-INFORME (recorrido B del Plan Maestro, lote L8 del 2026-12-05). Cada informe de estudio, «Con
+      proyecto», factibilidad y resumen guarda su sobre de reproducción y su libro el suyo; `tools/reproducir_informe.py`
+      lo regenera sin DIgSILENT y dice si coincide, qué difiere y por qué, o qué falta. (RF-167, RF-168, RF-169, RF-170,
+      RF-171, RF-172, RF-173)
+      Hecho cuando: `pytest -q tests/test_reproducir_informe.py` en verde con su rojo, las pruebas de los informes y del
+      libro (`tests/test_informe_docx.py`, `tests/test_libro_informe.py`, `tests/test_resumen_casos.py`) sin regresiones,
+      y `tests/test_inventario.py`, `tests/test_trazabilidad_specs.py` y `tests/test_arquitectura_generada.py` en verde.
+      Hecho el 2026-12-05 (worktree `wt_l8`): rojo `D:/csg/PM_IMPL/L8/rojo.log` (el módulo no existía) y verde
+      `D:/csg/PM_IMPL/L8/verde.log` (17 passed).
+- [x] T127 W7-VALORES-AL-PERFIL (05-12, orden del coordinador). Los criterios fijos del código (bancos por tensión,
+      secciones de la escalera, crecimiento, factores y umbrales de la SET nueva, tasa y vida útil) pasan al perfil de
+      referencia `config/perfiles/referencia.json`, con su origen anotado; lo normativo cae a la norma citada y lo demás
+      detiene el estudio que lo necesita nombrando la clave; la web los enseña y edita en «Perfil de la empresa».
+      (RF-174 a RF-182)
+      Hecho cuando: `pytest -q tests/test_perfil_referencia.py` en verde con su rojo por aserción en la base, las pruebas
+      afectadas en verde con el perfil de referencia dando los mismos resultados, y `frontend/test/perfilCriterios.test.mjs`,
+      `npm test` y `tsc` en verde. Hecho el 2026-12-05: rojo «24 failed, 2 passed»; verde 26 passed.
+- [ ] T128. Los estudios sin calibración conservan el rol de «Sin proyecto» y «Con proyecto» (`services.py`,
+      `_correr_estudios`: `rol_de_nombre` vacío si no hay `base`, ~l. 13165), y `estudios_pf.py` recibe `--cancel-file`
+      (hoy `cancelable=False`, ~l. 13225). (RF-183)
+      Hecho cuando: `frontend/test/e2e/f15_estudios.e2e.mjs` genera el informe de 4.4 tras estudiar sin calibrar y
+      cancela un estudio a mitad por el fichero.
+- [ ] T129. Cancelación por fichero en el «Caso base» (`services.py` ~l. 6635), deshacer cargas (~l. 2825) y la
+      sustitución de obras (~l. 12498); `check_cancel` en `agente_sombra.proponer` (~l. 298); los trabajos PIT fallidos
+      con su motivo en `EstudioPit.tsx` (hoy `ultimo` solo toma los terminados, l. 23 y 31). (RF-184)
+      Hecho cuando: las e2e f13, f14 y f16 cancelan esos trabajos por el fichero y f16 enseña el diagnóstico fallido.

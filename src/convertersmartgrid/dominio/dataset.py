@@ -109,6 +109,13 @@ class DatasetRed:
         direct = {network.lower(): network for network in self.feeders}
         if normalized in direct:
             return direct[normalized]
+        if '__' in normalized:
+            # 080:RF-64: el nombre único de uno de los alimentadores que comparten nombre corto.
+            from .naming import nombres_unicos
+
+            unicos = {n.lower(): red for red, n in nombres_unicos(self.feeders).items()}
+            if normalized in unicos:
+                return unicos[normalized]
         # Last-token short name (works for NET_…_IN191, ALIM-12, Feeder.A1, …)
         short_matches = [
             network for network in self.feeders

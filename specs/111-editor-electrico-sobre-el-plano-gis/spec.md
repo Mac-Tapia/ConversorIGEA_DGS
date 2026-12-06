@@ -1,6 +1,6 @@
 # Spec 111 — Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo
 
-Estado: cumplida (2026-11-22: T18 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-32, BP-10 y BP-11, y orden del usuario del
+Estado: cumplida (2026-12-05: RF-33 y RF-34, T34 y T35) · antes cumplida (2026-11-22: T18 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-32, BP-10 y BP-11, y orden del usuario del
 2026-11-14: «haz nuevos spec». G0: `D:/csg/G0_PLAN_MAESTRO/G0_UX_RUTAS_Y_WIREFRAMES.md` y `B/B_FILAS_BP.md`.
 
 ## Contexto y objetivo
@@ -119,6 +119,20 @@ Todo esto sin tocar nunca el caso base ni la geometría de la fuente.
   CUANDO el plano busque la geografía de un alimentador (RF-1), EL SISTEMA usará la de la salida activa o, si no está,
   la de su conversión anterior o la de la red unida que lo contiene, siempre que sean de la misma huella de la fuente que
   la red cargada; y listará esos alimentadores. Con otra huella, no.
+
+- RF-33: (prueba con otras empresas del 2026-12-05: tras convertir un sistema entero en la misma ejecución, el plano sin
+  alimentadores pedidos respondía 400 «No se pudo construir SISTEMA_…: Feeder not found», porque la geografía de la red
+  unida contaba como un alimentador más) CUANDO el plano liste los alimentadores con geografía (RF-32), EL SISTEMA no
+  contará como alimentador la geografía de una red unida del espacio, y listará en su lugar los alimentadores que contiene.
+- RF-34: (BP-33 del plan a producción del 05-12, lote L11: el plano de 200 alimentadores de la red de escala seguía en
+  p50 9,0 s y p95 13,8 s en Edge con el equipo cargado; el perfil del navegador daba 3,5 de los 3,9 s de su guion al
+  control de capas, que rehacía su lista entera cada vez que una de las 200 capas de alimentador entraba en el mapa al
+  encuadrarlo) CUANDO la página del plano dibuje sus vistas, EL SISTEMA creará el control de capas con el mapa ya
+  encuadrado y sus capas ya puestas, formateará los números con un formateador por número de decimales y escribirá sus
+  datos sin espacios de más, con los mismos valores y todo lo que se ve hoy. Con la red de escala de 200 alimentadores
+  (`spec_de_escala`), una prueba que corre en CPU, sin DIgSILENT ni GPU, medirá la construcción de las vistas y de la
+  página y el dibujo en un Chromium sin cabeza, y fallará si el dibujo supera su umbral o si la suma supera los 12 s de
+  RF-30.
 ## Requisitos no funcionales
 - Escala: un plano con todos los alimentadores de la entrega, sin bloquear la página mientras calcula, con capas por
   vista y tablas virtualizadas. El presupuesto de latencia se mide primero sobre la línea base.

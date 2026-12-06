@@ -80,6 +80,21 @@ class MotorSqlNoDisponible(RuntimeError):
     """No hay motor de SQL Server con el que restaurar o leer la copia (RF-5)."""
 
 
+class ConexionSqlPerdida(MotorSqlNoDisponible):
+    """081:RF-95: el motor dejó de responder a mitad de la lectura; lo leído no es la copia entera."""
+
+
+#: 081:RF-95: los SQLSTATE de ODBC de una conexión que se cae (clase 08) o de un plazo agotado (HYT00, HYT01).
+_SQLSTATE_DE_CONEXION = re.compile(r'^(08\w{3}|HYT0[01])$')
+_TEXTO_DE_CONEXION = re.compile(r'\[(08\w{3}|HYT0[01])\]|Communication link failure|TCP Provider', re.I)
+
+
+def es_conexion_perdida(exc: BaseException) -> bool:
+    """081:RF-95: si el error del controlador es la conexión perdida, por su SQLSTATE o por su texto."""
+    estado = str(exc.args[0]) if getattr(exc, 'args', None) else ''
+    return bool(_SQLSTATE_DE_CONEXION.match(estado) or _TEXTO_DE_CONEXION.search(str(exc)))
+
+
 # --------------------------------------------------------------------------- copia y motor
 def huella(path: Path | str, bloque: int = 1 << 20) -> str:
     """SHA-256 del fichero: la base restaurada lleva esta huella en su nombre (RF-3, RF-4)."""
@@ -1193,6 +1208,13 @@ def _consulta(cn, cols: Mapping[str, set[str]], tabla: str, campos: Sequence[str
     try:
         cur.execute('SELECT ' + ', '.join(f'[{c}]' for c in campos) + f' FROM [{tabla}]')
     except Exception as exc:  # noqa: BLE001 - el error del controlador ODBC, sea cual sea
+        if es_conexion_perdida(exc):
+            # 081:RF-95 (A7 del §10.7): con el motor caído cada tabla siguiente se anotaba «ilegible» y la conversión
+            # seguía con un modelo sin tramos. Eso no es una vista rota: se para y se dice.
+            raise ConexionSqlPerdida(
+                f'Se perdió la conexión con SQL Server al leer la tabla {tabla!r} de la copia de VNR-GIS: lo leído no '
+                'es la copia entera y no se convierte. Compruebe que el servicio de SQL Server sigue en marcha y '
+                f'vuelva a cargar la copia. Detalle: {str(exc)[:300]}') from exc
         # Una vista que nombra otra base que no vino en la copia (caso real, 2026-11-01:
         # «norEquipoMT» apunta a «VNRGISGART», su base de parámetros, que no se entregó)
         # no tumba la conversión: se anota y se sigue con lo que trae la red.

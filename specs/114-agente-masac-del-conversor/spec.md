@@ -278,6 +278,120 @@ eléctricos en 2 o 3 alimentadores, transferencias de carga en dos alimentadores
 - RF-67: EN un estudio de 2 o 3 alimentadores, EL SISTEMA podrá ofrecer además de las transferencias las obras y las
   tomas de esos alimentadores y su SET, con la misma vara y la misma referencia de la escalera.
 
+### Cada modelo conoce la metodología de su entregable; el PIT hace las obras como distribución (2026-12-03)
+
+Origen: órdenes del usuario del 2026-12-03: «el LLM, los MADRL, los algoritmos avanzados, PINN y otros deben conocer su
+propia normativa y metodología de cálculo de VAD, PIDE, PIT, VNR y cómo se hace la selección de módulos en PIT»; «cómo
+hace las obras en PIT debería ser como lo hace en distribución»; «el PIT solo trabaja con máximas demandas en las barras,
+y los alimentadores están modelados en DIgSILENT como carga concentrada, y esto debe estar vinculado con el formato 100»;
+«para el PIT debes revisar los PIT vigentes ya hechos … en esos modelos de DIgSILENT [.pfd] está modelado el sistema de
+transmisión»; y, de los libros del expediente, «revisa qué obras hay por módulos … deberían ser proyectos vinculantes».
+Los RF van aquí y no en las specs de los módulos que tocan (024, 045, 048, 087 y 107, cumplidas: una spec cumplida no
+crece). La metodología del PIT de la propuesta del AD08 (págs. 100, 101 y 144) se cita en los RF que la usan.
+
+- RF-68: EL SISTEMA dará en un solo punto (`dominio/metodologia_entregables.metodologia`) la metodología de cada
+  entregable (PIT, PIDE, VAD, VNR y estudios): cada aspecto (tasa, vida útil, horizonte, criterio de selección, fuente de
+  costos, COyM, tolerancias de tensión, cargabilidad, N-1) con su valor, su norma, su artículo, si obliga y su cita
+  `normativa:<acto>#<clave>`, siguiendo las remisiones `mismas_que`, y su secuencia de cálculo.
+- RF-69: SI la biblioteca no trae la regla de un aspecto o es ambigua, ENTONCES EL SISTEMA lo dará como hueco nombrado y
+  nunca con un valor del código.
+- RF-70: EL SISTEMA dará los límites de una red por su nivel de tensión según la biblioteca: la tolerancia de la NTCSE
+  en todos los niveles (la de la NTCSER en MT y BT de un SER, y ninguna en AT y MAT de un SER), el factor de utilización
+  en AT y MAT, y en N-1 la sobrecarga admitida solo donde la biblioteca la da (Área 15); la cargabilidad de MT, que la
+  biblioteca no trae, será un hueco que da el perfil.
+- RF-71: EL SISTEMA traducirá cada clase de obra (banco, sección, terna, regulador, traslado, compensación, transformador,
+  SET nueva) a su módulo estándar del catálogo declarado en el perfil (`pit.modulos_obra` o `escalera.modulos_obra`), con
+  solo los módulos que están en su tabla vigente, y la costeará con `costos_fuentes.valorar_obra`, el mismo cálculo de la
+  inversión de una alternativa del PIT.
+- RF-72: SI una obra es de una clase sin módulo en el catálogo vigente, ENTONCES EL SISTEMA la rechazará con su motivo y
+  no la costeará con un valor suelto.
+- RF-73: CUANDO los agentes de obras (MAPPO-GAT y MASAC) se planteen con el catálogo y la metodología, EL SISTEMA solo
+  ofrecerá y aplicará obras de módulos del catálogo, juzgará con los límites de RF-70 y costeará cada obra con la
+  inversión de su módulo y su COyM en valor presente a la tasa y el horizonte del entregable; lo que la norma no da se
+  quedará del perfil y se avisará.
+- RF-74: EL resultado y el episodio de un agente planteado así guardarán el entregable, los límites, los módulos y las
+  citas con que se midió.
+- RF-75: CUANDO el gemelo o el PINN juzguen una red con el registro normativo y su tensión, EL SISTEMA tomará los límites
+  de RF-70 con sus citas; SI la biblioteca no da la tolerancia, ENTONCES seguirán los del perfil como hasta aquí.
+- RF-76: LOS optimizadores (la escalera y los métodos avanzados) podrán tomar la tasa, la vida útil y los límites de la
+  metodología del entregable (`modulos_estandar.parametros_con_la_norma`) en lugar de los del perfil, con aviso de lo que
+  la norma no da.
+- RF-77: EL asistente tendrá una herramienta (`corpus_normativo.metodologia_de`) que contesta la metodología de cada
+  entregable con citas que la biblioteca verifica, y en el PIT cómo se seleccionan los módulos estándar.
+- RF-78: EL PIT hará las obras con el mismo flujo que distribución (`adaptadores/pit/escalera.escalera_pit`): el
+  diagnóstico del PIT con las obras vinculantes; de cada violación, su escalón con el módulo del catálogo (transformador
+  en paralelo, terna en paralelo por km, compensación en la barra con su reactiva declarada; la SET nueva y lo que
+  propongan el operador o MAPPO-GAT, como propuestas), acumulados en el orden de la metodología de la propuesta del AD08
+  (pág. 144: capacidad de transformación, líneas, tensión, N-1); el oráculo podrá preseleccionar; cada candidata se
+  medirá con el mismo diagnóstico en todos los años, se valorará con `alternativas.evaluar` y se elegirá con
+  `escalera_optima.elegir` agrupando por problema, de modo que dentro de un grupo mande el mínimo costo total (5.9.3 de
+  la RCD 217-2013) entre las que cumplen todos los años.
+- RF-79: LAS obras vinculantes (las del PIT aprobado y las del operador) entrarán en la red desde su año antes de
+  proponer nada y nunca se recompetirán; SI con ellas la red sigue fuera de norma, ENTONCES la escalera propondrá lo
+  adicional.
+- RF-80: LA elegida de la escalera del PIT quedará como lista para confirmar en DIgSILENT (proyecto, caso de cada año,
+  vinculantes y altas con su módulo), que solo verifica (052:RF-5).
+- RF-81: CADA escalera del PIT dejará su episodio en el almacén de los agentes con el tipo `obras_pit`, su procedencia
+  (`simulado_abierto`, `simulado_nativo` o `pit_aprobado`) y su norma; la misma medida no se repetirá.
+- RF-82: EL PIT modelará cada alimentador como una carga concentrada en la barra de carga de su SET, con la máxima del
+  año del F-100 (el F-121, coincidente con el sistema, para el flujo; el F-120, no coincidente, para la cargabilidad de los
+  transformadores: propuesta del AD08, pág. 101), y la Q con el factor de potencia de la norma (12.1.8.c), con la traza de
+  cada carga al libro, la hoja, la fila y la columna del año.
+- RF-83: EL diagnóstico, la escalera, el oráculo y la confirmación del PIT leerán la demanda que escribe el F-100: SI
+  cambia una celda del formato, ENTONCES cambiarán la carga y el diagnóstico.
+- RF-84: NINGUNA red de MT entrará en el flujo del PIT: las filas del diagnóstico serán las cargas del F-100, no la suma de
+  alimentadores convertidos.
+- RF-85: LA escalera del PIT no volverá a proponer en una instalación la obra de un escalón que el PIT aprobado ya tiene en
+  ella, aunque el motor abierto no tenga sus altas.
+- RF-86: EL SISTEMA leerá del F-300_400 de un expediente (su F-305) las obras del plan por alternativa: año, titular,
+  código e instalación del elemento, tipo, módulo estándar, tensión, nivel, longitud, costo y fila, y las agrupará por año
+  e instalación como vinculantes con su origen.
+- RF-87: EL costo de cada obra del plan, con el catálogo de la hoja «RESUMEN MODULOS» de su libro (su resolución, página
+  y fecha declaradas), coincidirá con el de su F-305.
+- RF-88: EL modelo oficial de DIgSILENT de cada Área de Demanda (su `.pfd`) se registrará en las fuentes de la empresa del
+  espacio con su huella y el periodo `pit:<periodo>:<área>`; el nuevo del mismo periodo y área pasará a vigente y el
+  anterior se conservará.
+- RF-89: EL SISTEMA repartirá los casos de estudio del modelo por año y escenario (`2026_D`, `2026_P` …, «RED INICIAL»), y
+  un caso que no es de un año quedará aparte, sin adivinar su año.
+- RF-90: PARA cada año con caso del escenario pedido, EL SISTEMA dará el plan de la sonda de DIgSILENT con la P y la Q de
+  cada carga concentrada del F-100 y su traza; la sonda (`tools/pit_modelo_area_pf.py`) las pondrá en una copia del
+  proyecto, correrá el flujo y restituirá el estado (064).
+
+### El código abierto de la 114: subred, estudios de una red, escenarios y cambios de perfil (lote L14, 2026-12-05)
+
+Orden del usuario del 2026-12-05: «avanza lo que se pueda en paralelo; hay que terminar todo esto y publicarlo». Lo que
+quedaba de código en las tareas T2, T14, T18, T20 y T28. Los RF-68 a RF-90 son los de la norma
+de los agentes, de arriba; estos siguen después.
+
+- RF-91: EL SISTEMA dará los estudios de transferencia que admite una red: los pares de alimentadores con una maniobra
+  abierta entre ellos (de un mismo sistema eléctrico o de dos por su SET), cada uno con la referencia exhaustiva de
+  RF-62 o el motivo de RF-61, sin entrenar; de ahí salen los estudios de la T28. El 2026-12-05 el grafo del gemelo del
+  sistema real de la T13 no tenía ninguna: sus 21 `ElmCoup` son las cabeceras y ninguna de sus 22 líneas abiertas une
+  dos alimentadores.
+- RF-92: CUANDO se entrene por subred (RF-41) y en un paso solo actúen alimentadores con obras, EL SISTEMA medirá cada
+  uno con el flujo de su subred antes y después de su obra y sumará la diferencia a la última medida de la red entera;
+  el paso con una toma, una consigna o una transferencia, y el final del episodio, se medirán con la red entera. La
+  subred sola no basta: sin las cargas de los demás alimentadores de su SET, su barra queda más alta que en la red y una
+  obra insuficiente parecería bastar. La sombra, las puertas y las referencias miden siempre la red entera. En la red
+  sintética de tres alimentadores la medida por diferencia quedó a menos de 0,002 p.u. de la red entera.
+- RF-93: EL SISTEMA formará el patrón de demanda de RF-5 desde las curvas de cabecera medidas propias: las tasas de
+  crecimiento de la máxima entre años consecutivos de cada alimentador, el valle (cuantil 5 % frente a la máxima del
+  mismo año) y su origen; SI ningún alimentador tiene dos años consecutivos, ENTONCES no lo formará y lo dirá.
+- RF-94: CUANDO se entrene en una red sin demanda medida, EL SISTEMA sorteará en cada episodio un año del periodo, una
+  tasa del patrón por alimentador y, si se piden con sus potencias y su factor de potencia, cargas nuevas en barras con
+  demanda de cada alimentador; el escenario anotará el origen del patrón y no se aplicará a otra red que la suya.
+- RF-95: CUANDO una red tenga también máximas anuales medidas, EL SISTEMA dirá qué parte de sus crecimientos medidos cae
+  dentro del intervalo P05–P95 que genera el patrón, y SI el patrón sale de esas mismas curvas, ENTONCES dirá que no es
+  una validación.
+- RF-96: CUANDO un alimentador baje y otro de su misma SET suba casi lo mismo a la vez y para quedarse (un cambio de
+  nivel, no una punta), EL SISTEMA lo dará como una transferencia no declarada con su instante y su potencia, y el
+  agente de esa SET verá en su observación cuántas hubo y la mayor frente a la máxima del que cede (RF-51 c). Los
+  umbrales los da quien llama; sin cambios de perfil, la observación es la de antes.
+- RF-97: CUANDO el operador pide la propuesta del agente en sombra desde la web y el perfil de la empresa no da el
+  tamaño del banco para la tensión de la red, EL SISTEMA le dejará escribirlo en la misma tarjeta, en lugar de un error
+  que pide un dato sin dónde ponerlo. (Hueco hallado por la e2e F14 de la L7: `agente_sombra.py:221` lo pide y
+  `agenteSombraPedir` no envía `banco_kvar`.)
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.

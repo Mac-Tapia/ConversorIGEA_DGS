@@ -19,7 +19,7 @@ LIM = Limites(0.95, 1.05, 100.0)
 TOL = 0.005
 PERFIL = {
     'escalera': {'cumplimiento': 0.95, 'sorteos': 200, 'tolerancia_pu': TOL, 'tolerancia_carga_pct': 1.0},
-    'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30},
+    'planificacion': {'tasa_regulada': 0.12, 'vida_util_anios': 30, 'factor_seguridad_set': 1.0, 'crecimiento_demanda_anual': 0.03},
     'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100},
 }
 P = eo.parametros(PERFIL)

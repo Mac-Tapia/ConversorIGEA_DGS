@@ -715,6 +715,8 @@ GUIONES_SERVIBLES = frozenset({
     'transferencia_operador_pf.py',
     # 028:RF-49: el traslado de los cambios del operador lo lanza la web con ``_guion_pf``, como el escaneo.
     'trasladar_operador_pf.py',
+    # 086:RF-150: borrar las copias de prueba desde la web; solo las de la lista que decide la web.
+    'borrar_copias_prueba_pf.py',
     # 049: la web lo lanza con ``_guion_pf`` como los demás; fuera de la lista, cada orden cerraba el servidor.
     'protecciones_pf.py',
     # 017:RF-124: la lectura de dónde está hoy cada carga nueva; fuera de la lista, cada «Actualizar desde
@@ -725,6 +727,9 @@ GUIONES_SERVIBLES = frozenset({
     # estudia, como estudios_pf.py (no importa DGS ni crea proyectos); fuera de la lista, cada estudio del PIT
     # cerraba el servidor y pagaba otra conexión.
     'pit_pf.py',
+    # 114:RF-89, RF-90: el modelo oficial del área, su inventario y las cargas del F-100 por año; activa un
+    # proyecto que ya existe, como pit_pf.py.
+    'pit_modelo_area_pf.py',
     # 111:RF-4, RF-17: la variación del plano estudiada en una copia del caso; activa un proyecto que ya existe.
     'variacion_plano_pf.py'})
 #: Guiones que conectan con :func:`conectar` (064:RF-1) pero corren en su propio proceso:
@@ -814,3 +819,46 @@ def cerrar_servidor(orden: str | None = None) -> dict | None:
         pass
     _borrar_si_sigue(ruta_turno(), dueno)
     return dueno
+
+
+# =========================================================================== 002:RF-48 a RF-50: el arnés común
+#: 002:RF-48: lo que cambia en cada corrida sin cambiar lo que se pide (el sello del plan, el contexto de la puerta
+#: nativa) y la propia referencia al informe anterior: fuera de la huella, o nada se retomaría nunca.
+CLAVES_SIN_HUELLA = frozenset({'stamp', 'native_action_context', 'retomar'})
+
+
+def huella_del_plan(plan: dict[str, Any]) -> str:
+    """002:RF-48: la huella de lo que se pide a un guion de DIgSILENT, la misma en la web, en el guion y en la cadena.
+
+    El JSON del plan con sus claves en orden, sin :data:`CLAVES_SIN_HUELLA`. Dos planes que piden lo mismo dan la misma
+    huella aunque se hayan escrito en otra corrida; uno que cambia un alimentador, un estudio o la calibración de la que
+    parte, otra.
+    """
+    import hashlib
+
+    limpio = {k: v for k, v in (plan or {}).items() if k not in CLAVES_SIN_HUELLA}
+    texto = json.dumps(limpio, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(texto.encode('utf-8')).hexdigest()[:20]
+
+
+def informe_que_vale(ruta: str | Path | None, huella: str) -> dict[str, Any] | None:
+    """002:RF-48: el informe anterior de un guion si se puede retomar tal cual: misma huella, sin error, sin cancelar y
+    terminado. ``None`` en cualquier otro caso (no existe, no es JSON, es de otro plan): entonces se ejecuta de nuevo."""
+    if not ruta:
+        return None
+    try:
+        informe = json.loads(Path(ruta).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(informe, dict) or informe.get('huella') != huella:
+        return None
+    if informe.get('error') or informe.get('cancelado') or informe.get('no_terminado'):
+        return None
+    return informe
+
+
+def cancelado_por(ruta: str | Path | None) -> Callable[[], bool]:
+    """002:RF-49: la cancelación cooperativa de un guion: la web crea ``--cancel-file`` y el guion lo mira entre dos
+    unidades de trabajo (un alimentador, una contingencia), nunca a mitad de una. Sin fichero, nunca está cancelado."""
+    marca = Path(ruta) if ruta else None
+    return lambda: bool(marca is not None and marca.exists())

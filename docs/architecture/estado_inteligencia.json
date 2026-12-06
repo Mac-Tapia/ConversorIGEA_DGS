@@ -1,10 +1,10 @@
 {
-  "fecha": "2026-12-04",
+  "fecha": "2026-12-05",
   "fuentes": [
     "_asistente/model_registry",
     "_asistente/modelos/*/promovido.json",
     "_digital_twin/modelos*/promovido.json",
-    "_asistente/aprendizaje/ciclos/c79b46e1…/ciclo.json",
+    "_asistente/aprendizaje/ciclos/54bc6f7f…/ciclo.json",
     "las tareas abiertas de specs/"
   ],
   "elementos": {
@@ -12,29 +12,29 @@
       "tipo": "familia",
       "estado": "candidato rechazado por sus puertas",
       "en_uso": "prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26)",
-      "fecha": "2026-12-04",
-      "evidencia": "_asistente/aprendizaje/ciclos/c79b46e1…/etapas/transformer.json: RECHAZADO (prueba: acierto_tarea 0.714 bajo 0.95 con 7 ejemplos; prueba: f1_datos 0.000 bajo 0.85 con 7 ejemplos; reales: acierto_tarea 0.714 bajo 0.98 con 7 ejemplos; reales: f1_datos 0.000 bajo 0.95 con 7 ejemplos; retroceso o comparación inválida frente al modelo en uso: acierto_tarea; retroceso o comparación inválida frente al modelo en uso: f1_datos; cobertura incompleta de familias esperadas; referencia incompleta para las f…"
+      "fecha": "2026-12-05",
+      "evidencia": "_asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.956 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.928 bajo 0.98; maestro, ejecución sola: plan_igual 0.93 bajo 0.95; acierta menos que el modelo en uso en el total: 0.777 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28, 070 T31"
     },
     "clasificador": {
       "tipo": "familia",
       "estado": "en uso (promovido en el registro)",
       "en_uso": "reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json)",
       "fecha": "2026-11-24",
-      "evidencia": "el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9"
+      "evidencia": "el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9, 043 T13"
     },
     "gru": {
       "tipo": "familia",
       "estado": "aprobado sin puesta en uso",
       "en_uso": "ninguno",
       "fecha": "2026-11-08",
-      "evidencia": "_asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T7, 089 T18, 089 T19"
+      "evidencia": "_asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T18"
     },
     "pinn": {
       "tipo": "familia",
-      "estado": "bloqueado por datos",
+      "estado": "en uso (promovido en el registro)",
       "en_uso": "20261130-132743-0bf4 (_digital_twin/modelos/promovido.json)",
-      "fecha": "2026-12-04",
-      "evidencia": "_asistente/aprendizaje/ciclos/c79b46e1…/etapas/pinn.json: BLOQUEADO_POR_DATOS (3 episodios de prueba de otra red, menos de 10; sin partición independiente de validacion (060:RF-1); sin partición independiente de calibracion (060:RF-1)); tareas abiertas: 083 T26"
+      "fecha": "2026-11-30",
+      "evidencia": "_asistente/model_registry/pinn/latest.json: PROMOVIDO"
     },
     "evolutivos": {
       "tipo": "familia",
@@ -62,14 +62,14 @@
       "estado": "en sombra (propone y no actúa)",
       "en_uso": "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)",
       "fecha": "—",
-      "evidencia": "sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28"
+      "evidencia": "sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44"
     },
     "masac": {
       "tipo": "agente",
       "estado": "en sombra (propone y no actúa)",
       "en_uso": "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)",
       "fecha": "—",
-      "evidencia": "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28"
+      "evidencia": "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44"
     }
   }
 }

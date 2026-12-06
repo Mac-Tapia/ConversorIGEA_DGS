@@ -214,3 +214,19 @@ Cada fichero nuevo entra en `CODIGO_FUENTE.md` y en `docs/architecture/subsistem
       seguridad y mapas en verde, y el plano de un alimentador con calles en el navegador.
       Hecho el 2026-11-26 (código): rojo `D:/csg/PM_IMPL/TESELAS/rojo.log`; verde 189 passed (`verde.log`). La
       comprobación del Referer en un Chromium real: `referer_sandbox.py` del 26-11 (normal con Referer, aislada sin él).
+- [x] T34. La red unida de la salida activa no se lista como alimentador: `FuenteWeb.alimentadores` quita los nombres de
+      los grupos del espacio y de sus DGS. (RF-33)
+      Hecho cuando: rojo por aserción y verde con `tests/test_plano_api.py` (111:RF-33), y el plano de la web propia
+      responde tras convertir un sistema entero.
+- [x] T35. El plano a escala (BP-33, lote L11): en `pagina_plano.py`, el control de capas tras `fitBounds`, un
+      `Intl.NumberFormat` por número de decimales y el JSON de los datos sin espacios; y `tests/test_plano_escala.py`, con
+      la red de escala de 200 alimentadores, mide en CPU las vistas, la página y el dibujo en Chromium sin cabeza con sus
+      umbrales. (RF-34)
+      Hecho cuando: rojo por aserción sobre la base y verde con `tests/test_plano_escala.py` (111:RF-34),
+      `tests/test_pagina_plano.py` y `tests/test_plano_varios_alimentadores.py`; y `frontend/e2e/escala_dibujo.mjs` con
+      200 alimentadores da un p95 del plano ≤ 12 s en Edge, medido antes y después.
+      Hecho el 2026-12-05 (lote L11, base e7f2ca65): rojo por aserción sobre la base (dibujo 4,8/5,2/5,7 s en Chromium sin
+      cabeza; el control antes del encuadre); verde con las tres. Edge 158, 200 alimentadores: plano p50/p95 9,0/13,8 s
+      (5 repeticiones, equipo cargado; 5,4 y 6,0 s las de equipo libre) → 2,09/3,02 s (10 repeticiones); el guion de la
+      página, 3,9 → 0,29 s; la página, 3,38 → 3,16 MB. Evidencia: `D:/csg/PM_IMPL/L11_PLANO/` (antes/, despues/,
+      rojo.log, verde.log).

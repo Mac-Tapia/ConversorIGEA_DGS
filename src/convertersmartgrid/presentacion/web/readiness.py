@@ -45,6 +45,13 @@ class FeederReadinessError(ValueError):
 def _network_id(dataset: Any, feeder: str) -> str | None:
     if feeder in dataset.feeders:
         return feeder
+    if '__' in feeder:
+        # 080:RF-64: el nombre único de la tabla de la web para dos alimentadores con el mismo nombre corto.
+        from ...dominio.naming import nombres_unicos
+
+        unico = next((red for red, n in nombres_unicos(dataset.feeder_ids()).items() if n == feeder), None)
+        if unico is not None:
+            return unico
     matches = [item for item in dataset.feeder_ids() if feeder_short_name(item) == feeder]
     return matches[0] if len(matches) == 1 else None
 

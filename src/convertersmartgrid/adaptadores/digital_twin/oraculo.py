@@ -36,6 +36,7 @@ from .buffer import BuferEpisodios, Consulta
 from .contratos_fisicos import VERSION_GRAFO, Z_ACOPLADOR_PU, validar_alcance_fisico
 from ...dominio.digital_twin.episode import Clase, Episodio
 from .escenarios import Escenario, familia, particion, reparto_del_sistema
+from .flujo_fases import aviso_sin_letras, datos_de_fases, tiene_letras
 from ...dominio.runtime_paths import raiz_programa
 # La GPU del gemelo y del asistente es una sola regla, en el coordinador de entrenamientos: el
 # asistente (aplicación) la pedía importando este adaptador (002:RF-2). Aquí siguen sus nombres.
@@ -83,6 +84,9 @@ class Muestra:
     version: int | None = None            # versión del grafo de que sale
     bloqueos: tuple[str, ...] = ()        # por qué su física no vale (045:RF-4)
     etiquetas_sin_fuente: int = 0         # tensiones medidas en barras que el grafo deja sin fuente
+    s_ramas: np.ndarray | None = None     # nodos: de ``s_shunt``, lo que va a tierra en las ramas (115:RF-7 a, b)
+    fases: Any = None                     # 082:RF-21: ``flujo_fases.DatosFases`` si el grafo trae las letras de fase
+    aviso_fases: str | None = None        # 082:RF-20: el grafo tiene ramas de menos de tres fases sin sus letras
 
 
 def _factor_toma(toma: Mapping[str, Any] | None) -> tuple[float, int]:
@@ -131,12 +135,16 @@ def muestra(grafo: Mapping[str, Any], tensiones: Mapping[str, float] | None = No
     q = np.array([float(nodos[n].get('q_mvar') or 0.0) for n in ids]) / S_BASE
     # ``q_mvar`` es la neta, también en la entrada de la red; el banco en la física consume por |V|².
     banco = np.array([float(nodos[n].get('banco_q_mvar') or 0.0) for n in ids]) / S_BASE
+    # 115:RF-7 (e): las pérdidas del banco (Bcap·tandc) y, con ``_grafo_de_muestra``, lo que va a tierra en las ramas.
+    banco_p = np.array([float(nodos[n].get('banco_p_mw') or 0.0) for n in ids]) / S_BASE
+    ramas_a_tierra = np.array([complex(*(nodos[n].get('ramas_a_tierra_mva') or (0.0, 0.0))) for n in ids]) / S_BASE
     fuente = np.array([bool(nodos[n].get('fuente')) for n in ids])
     # Consigna de la fuente: la del grafo o, en episodios anteriores, la tensión medida en ella.
     consigna = np.array([float(nodos[n].get('v_pu') or (tensiones or {}).get(n) or 1.0) if fuente[i] else 0.0
                          for i, n in enumerate(ids)])
     x = np.stack([np.log10(np.maximum(kv, 1e-3)), p, q, fuente.astype(float), consigna], axis=1)
     origen, destino, z, inom, ramas, ru, rw = [], [], [], [], [], [], []
+    usadas = []                                          # 082:RF-21: lo de cada rama que pide el flujo por fases
     for r in grafo.get('ramas') or []:
         a, b = pos.get(r.get('desde')), pos.get(r.get('hasta'))
         if a is None or b is None or not r.get('cerrada', True):
@@ -146,6 +154,14 @@ def muestra(grafo: Mapping[str, Any], tensiones: Mapping[str, float] | None = No
         if abs(zz) < Z_ACOPLADOR_PU:
             zz = complex(Z_ACOPLADOR_PU, Z_ACOPLADOR_PU)       # acoplador cerrado
         i_base = S_BASE / (math.sqrt(3) * kv[a])
+        # 115:RF-7 (a, b): la admitancia en paralelo de cada extremo (media Y de la línea, o el lado de la rama
+        # magnetizante del transformador en π), en siemens en la tensión de ``z_base``. Detrás de su relación es una
+        # admitancia a tierra en la barra, S = |V|²·conj(Y), y entra como un banco: así la ven igual el Z-bus, los otros
+        # motores, el barrido radial y el residuo de la PINN, sin cambiar su contrato.
+        for nodo, campo, rel in ((a, 'y_desde_s', en_a), (b, 'y_hasta_s', en_b)):
+            if r.get(campo):
+                ramas_a_tierra[nodo] += np.conj(complex(*r[campo]) * z_base) / rel ** 2
+        usadas.append((r, a, b, zz, en_a, en_b, z_base))
         for u, w, r_u, r_w in ((a, b, en_a, en_b), (b, a, en_b, en_a)):
             origen.append(u)
             destino.append(w)
@@ -178,8 +194,10 @@ def muestra(grafo: Mapping[str, Any], tensiones: Mapping[str, float] | None = No
     return Muestra(ids, x, np.array([origen, destino], dtype=np.int64).reshape(2, -1),
                    np.array(z, dtype=complex), np.array(inom), ramas, p + 1j * (q + banco), fuente, v, mascara,
                    familia_, alimentado, ru=np.array(ru, dtype=float), rw=np.array(rw, dtype=float),
-                   s_shunt=-1j * banco, version=grafo.get('version'), bloqueos=validar_alcance_fisico(grafo),
-                   etiquetas_sin_fuente=sin_fuente)
+                   s_shunt=banco_p + ramas_a_tierra - 1j * banco, version=grafo.get('version'),
+                   bloqueos=validar_alcance_fisico(grafo), etiquetas_sin_fuente=sin_fuente, s_ramas=ramas_a_tierra,
+                   fases=datos_de_fases(grafo, ids, usadas) if tiene_letras(grafo) else None,
+                   aviso_fases=aviso_sin_letras(grafo))
 
 
 def por_que_no_ensena(e: Episodio) -> str | None:
@@ -357,6 +375,7 @@ def sistema_de(m: Muestra):
         from .flujo import SistemaMallado
 
         m.sistema = SistemaMallado(m.aristas, m.z, m.fuente, m.x[:, 4], m.alimentado, m.ru, m.rw, m.s_shunt)
+        m.sistema.fases = m.fases                     # 082:RF-21: ``flujo_fases.resolver_red`` la resuelve por fases
     return m.sistema
 
 
@@ -972,10 +991,16 @@ def mae(modelo: Modelo, muestras: Iterable[Muestra]) -> float | None:
 def _grafo_de_muestra(m: Muestra) -> dict:
     """Reconstruye el grafo de una muestra (para evaluar con el contrato ``predecir``)."""
     nodos = {}
+    # 115:RF-7: las ramas rehechas no llevan su Y; lo que va a tierra en ellas viaja aparte del banco, que entra
+    # también en la Q neta del nodo, para que la muestra rehecha no lo cuente dos veces.
+    ramas_a_tierra = m.s_ramas if m.s_ramas is not None else np.zeros(len(m.ids), dtype=complex)
+    banco = m.s_shunt - ramas_a_tierra
     for i, n in enumerate(m.ids):
         nodos[n] = {'kv': 10 ** m.x[i, 0], 'p_mw': m.x[i, 1] * S_BASE, 'q_mvar': m.x[i, 2] * S_BASE,
                     'fuente': bool(m.fuente[i]), 'v_pu': float(m.x[i, 4]) if m.fuente[i] else None,
-                    'banco_q_mvar': float(-m.s_shunt[i].imag * S_BASE)}
+                    'banco_q_mvar': float(-banco[i].imag * S_BASE), 'banco_p_mw': float(banco[i].real * S_BASE),
+                    'ramas_a_tierra_mva': [float(ramas_a_tierra[i].real * S_BASE),
+                                           float(ramas_a_tierra[i].imag * S_BASE)]}
     ramas, vistos = [], set()
     kv = 10 ** m.x[:, 0]
     for k in range(m.aristas.shape[1]):
@@ -1266,6 +1291,45 @@ def fallos_de_comparacion(error: float | None, error_fisica: float | None, error
     if error is not None and error_actual is not None and error > puertas.tolerancia_dorados * error_actual + 1e-6:
         fallos.append(f'empeora al modelo en uso: {error:.4g} frente a {error_actual:.4g} p.u.')
     return fallos
+
+
+#: 081:RF-96 (A10 del §10.7): veces sobre la corriente de la física (o sobre su nominal, si es mayor) desde las que la
+#: corriente de una rama del candidato es imposible. Una sobrecarga real ya la da la física; el doble de ella no.
+FACTOR_CORRIENTE_IMPOSIBLE = 2.0
+
+
+def corrientes_de_aristas(m: Muestra, v: np.ndarray, theta: np.ndarray) -> np.ndarray:
+    """081:RF-96: |I| (p.u.) de cada arista con las tensiones dadas, la misma rama que usa :func:`residuo`."""
+    vc = np.asarray(v, dtype=float) * np.exp(1j * np.asarray(theta, dtype=float))
+    a, b = m.aristas
+    with np.errstate(divide='ignore', invalid='ignore'):
+        return np.abs((vc[a] / m.ru - vc[b] / m.rw) / (m.z * m.ru))
+
+
+def fallos_de_corriente(modelo: Modelo, muestras: Iterable[Muestra], fisica: Modelo) -> list[str]:
+    """081:RF-96: el fallo de un candidato que da en alguna rama una corriente imposible, con la peor rama.
+
+    Las puertas miden el error de tensión y el residuo medio. Un candidato que acierta |V| y yerra los ángulos tiene un
+    error de tensión bajo y corrientes que la red no puede llevar; sus cargabilidades y pérdidas serían falsas.
+    """
+    malas, peor = 0, None
+    for m in muestras:
+        grafo = _grafo_de_muestra(m)
+        rehecha = muestra(grafo)
+        p, f = modelo.predecir(grafo), fisica.predecir(grafo)
+        candidata = corrientes_de_aristas(rehecha, p['v'], p['theta'])
+        tope = FACTOR_CORRIENTE_IMPOSIBLE * np.maximum(corrientes_de_aristas(rehecha, f['v'], f['theta']), rehecha.inom)
+        imposibles = np.flatnonzero(~np.isfinite(candidata) | ((tope > 0) & (candidata > tope)))
+        malas += len({rehecha.ramas[k] for k in imposibles})
+        for k in imposibles:
+            exceso = float(candidata[k] / tope[k]) if np.isfinite(candidata[k]) and tope[k] > 0 else math.inf
+            if peor is None or exceso > peor[0]:
+                peor = (exceso, rehecha.ramas[k], float(candidata[k]), float(tope[k]))
+    if peor is None:
+        return []
+    return [f'corriente imposible en {_cuenta(malas, "rama", "ramas")} de la prueba con error de tensión aparte: {peor[1]} da '
+            f'{peor[2]:.4g} p.u. sobre un tope de {peor[3]:.4g} p.u. ({FACTOR_CORRIENTE_IMPOSIBLE:g} veces la física '
+            'o su nominal)']
 
 
 def red_de(m: Muestra) -> str:
@@ -1792,6 +1856,7 @@ def examinar_candidato(bufer: BuferEpisodios, candidato: OraculoPINN, prep: Mapp
     error_fisica = mae(ModeloMallado(exponente=cfg.exponente_carga), evaluacion)
     error_actual = mae(actual, evaluacion) if actual is not None else None
     fallos += fallos_de_comparacion(error, error_fisica, error_actual, puertas)
+    fallos += fallos_de_corriente(candidato, evaluacion, ModeloMallado(exponente=cfg.exponente_carga))   # 081:RF-96
     if error_dorados_actual is not None and error_dorados is not None and \
             error_dorados > puertas.tolerancia_dorados * error_dorados_actual + 1e-6:
         fallos.append('empeora los casos dorados')

@@ -389,9 +389,12 @@ def red_pandapower(model: FeederModel, consigna_pu: float = 1.0, *, por_fases: b
 
     # --- bancos de condensadores, los mismos que escribe el DGS (082:RF-4)
     sin_potencia, bancos_en_red = [], 0
+    from ..dominio.perfil_empresa import bancos_del_perfil_activo
+
+    tamanos = bancos_del_perfil_activo() if model.capacitors else None              # 086:RF-174: los del DGS
     for banco in sorted(model.capacitors, key=lambda b: (b.network_id, b.capacitor_id, b.node_id)):
         kv_bus = kv_de(banco.node_id)
-        total = resolve_capacitor_capacity(banco, kv_bus).total_kvar
+        total = resolve_capacitor_capacity(banco, kv_bus, tamanos).total_kvar
         if total is None:
             sin_potencia.append(banco.capacitor_id)
             continue
@@ -582,6 +585,10 @@ def validar(model: FeederModel, *, comparar: bool = True) -> InformeOraculo:
     try:
         ejecutar(pp, net)
         informe.convergio = bool(net.converged)
+    except MemoryError:  # 057:RF-8: sin memoria no es un resultado del flujo
+        # Caso real (2026-12-05): con la máquina sin memoria, un alimentador de otra empresa salió con su demanda
+        # corregida al 0,3625 con un proceso y al 0,3375 con dos; contarlo como «no converge» bajaba el factor.
+        raise
     except Exception as exc:  # noqa: BLE001 - pandapower lanza varias clases al no converger
         informe.convergio = False
         informe.hallazgos.append(Hallazgo(
@@ -667,6 +674,8 @@ def _comparar_equilibrado(pp, model: FeederModel) -> dict[str, Any]:
     net, _barra, _informe = red_pandapower(model)
     try:
         ejecutar(pp, net)
+    except MemoryError:  # 057:RF-8
+        raise
     except Exception as exc:  # noqa: BLE001 - pandapower lanza varias clases al no converger
         return {'convergio': False, 'motivo': exc.__class__.__name__}
     vm = _tensiones(net)
@@ -851,6 +860,8 @@ def _flujo(pp, net) -> bool:
     try:
         ejecutar(pp, net)
         return bool(net.converged) and bool(_tensiones(net).notna().any())
+    except MemoryError:  # 057:RF-8
+        raise
     except Exception:  # noqa: BLE001 - pandapower lanza varias clases al no converger
         return False
 
@@ -1024,6 +1035,8 @@ def resultados_por_elemento(model: FeederModel) -> dict[str, Any]:
                 'equipos': _estado_equipos(model)}
     try:
         ejecutar(pp, net)
+    except MemoryError:  # 057:RF-8
+        raise
     except Exception as exc:  # noqa: BLE001 - pandapower lanza varias clases al no converger
         mensajes = [f'el flujo de potencia no converge ({exc.__class__.__name__}: {str(exc).strip()[:200]})']
         return {**_sin_resultado(mensajes[0], flujo), 'mensajes': mensajes + [h.linea() for h in informe.errores]}

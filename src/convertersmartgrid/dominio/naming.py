@@ -17,7 +17,28 @@ def feeder_tokens(network_id: str) -> list[str]:
     text = (network_id or '').strip()
     if not text:
         return []
-    return [part for part in _TOKEN_SPLIT.split(text) if part]
+    # 080:RF-64: «FAB. RIOVERDE» daba el trozo « RIOVERDE», con el espacio tras el punto, y la web listaba un nombre
+    # que luego no encontraba (prueba con otras empresas, 2026-12-05).
+    return [part.strip() for part in _TOKEN_SPLIT.split(text) if part.strip()]
+
+
+def nombres_unicos(network_ids) -> dict[str, str]:
+    """080:RF-64: NetworkID → nombre del alimentador, único en todo el conjunto que se pasa.
+
+    El nombre corto si nadie más lo tiene; si dos NetworkID distintos lo comparten («NORTE» y «SER AC_NORTE», prueba
+    con otras empresas del 2026-12-05), los dos llevan un sufijo determinista de su NetworkID completo. Se calcula con
+    todos los alimentadores de la red cargada, no con la selección: así la web, los ficheros del lote y la resolución
+    dicen el mismo nombre, y convertir uno de ellos solo no pisa el DGS del otro.
+    """
+    import hashlib
+    from collections import Counter
+
+    redes = list(dict.fromkeys(network_ids))
+    cortos = {red: feeder_short_name(red) for red in redes}
+    veces = Counter(cortos.values())
+    return {red: (corto if veces[corto] == 1
+                  else f'{corto}__{hashlib.sha256(red.encode("utf-8")).hexdigest()[:8]}')
+            for red, corto in cortos.items()}
 
 
 def feeder_short_name(network_id: str) -> str:

@@ -207,14 +207,28 @@ class CapacitorCapacityResolution:
     correction: dict | None
 
 
+def _tolerancia_kv(kv: float) -> float:
+    """086:RF-178: ±1,5 % de la tensión, hasta 0,2 kV: ±0,15 kV en 10 kV y ±0,2 kV en 22,9 kV, como los literales de antes."""
+    return round(min(0.2, 0.015 * kv), 6)
+
+
+def tamano_de_catalogo(bancos: Mapping[float, float] | None, voltage: float) -> float | None:
+    """El tamaño de banco del perfil para la tensión del banco, o None si el perfil no da ninguno a esa tensión."""
+    for kv, kvar in sorted((bancos or {}).items()):
+        if math.isclose(voltage, kv, rel_tol=0.0, abs_tol=_tolerancia_kv(kv)):
+            return float(kvar)
+    return None
+
+
 def resolve_capacitor_capacity(
-    bank: CapacitorBank, nominal_kv: float,
+    bank: CapacitorBank, nominal_kv: float, bancos: Mapping[float, float] | None = None,
 ) -> CapacitorCapacityResolution:
     """Una sola regla de capacidad para TXT, MDB, VNR-GIS, DGS y sidecars.
 
-    La magnitud declarada por la fuente gana siempre. Si falta, el catálogo aprobado
-    completa el total por tensión: 300 kVAr a 10 kV y 450 kVAr a 22,9 kV. Una pareja
-    fuente total/paso inconsistente conserva el total y normaliza el paso.
+    La magnitud declarada por la fuente gana siempre. Si falta, el tamaño de banco por tensión del perfil de la
+    empresa (``calibracion.bancos_kvar_por_tension``) completa el total. Hasta el 2026-12-05 eran 300 kVAr a 10 kV y
+    450 kVAr a 22,9 kV fijos en el código, los de una sola empresa (086:RF-174); sin ese dato no se completa
+    (086:RF-179). Una pareja fuente total/paso inconsistente conserva el total y normaliza el paso.
     """
     voltage = bank.nominal_kv or float(nominal_kv)
     per_step = bank.kvar_per_step
@@ -233,11 +247,7 @@ def resolve_capacitor_capacity(
             'total_kvar': total,
         }
     elif total is None or per_step is None:
-        catalog_total = (
-            300.0 if math.isclose(voltage, 10.0, rel_tol=0.0, abs_tol=0.15)
-            else 450.0 if math.isclose(voltage, 22.9, rel_tol=0.0, abs_tol=0.2)
-            else None
-        )
+        catalog_total = tamano_de_catalogo(bancos, voltage)
         if catalog_total is not None:
             total = catalog_total
             per_step = catalog_total / bank.steps
@@ -257,8 +267,12 @@ def capacitor_resolution_issue(
     resolution: CapacitorCapacityResolution,
     *,
     node_exists: bool,
+    sin_tamanos: bool = False,
 ) -> dict | None:
-    """Evidencia común de corrección/advertencia para DGS y manifiestos."""
+    """Evidencia común de corrección/advertencia para DGS y manifiestos.
+
+    ``sin_tamanos``: el perfil no da ``calibracion.bancos_kvar_por_tension``; el aviso del banco sin capacidad lo pide.
+    """
     codes = [code for code in bank.issues if code not in {
         'MISSING_CAPACITOR_CAPACITY', 'INCONSISTENT_CAPACITOR_CAPACITY',
     }]
@@ -281,6 +295,13 @@ def capacitor_resolution_issue(
         result['message'] = (
             f'Capacidad faltante corregida en {bank.node_id}: catálogo '
             f'{resolution.nominal_kv:g} kV = {resolution.total_kvar:g} kVAr.'
+        )
+    elif sin_tamanos and resolution.total_kvar is None:
+        # 086:RF-179: el banco no se inventa; el aviso dice qué dato del perfil lo completaría.
+        result['message'] = (
+            f'Banco {bank.capacitor_id} sin capacidad en la fuente y el perfil no da el tamaño de banco de '
+            f'{resolution.nominal_kv:g} kV: no se escribe. Dé «calibracion.bancos_kvar_por_tension» en el perfil '
+            'de la empresa.'
         )
     return result
 
@@ -1159,6 +1180,64 @@ def find_topology_islands(
     }
 
 
+def avisos_de_maniobras(name: str, source_node: str, lines: list[Line], devices: list[SwitchingDevice],
+                        loads: list[Load], seds: list[Sed]) -> list[str]:
+    """081:RF-93, RF-94 (A6 del §10.7): lo que el estado de las maniobras hace con la red radial.
+
+    ``find_topology_islands`` mira solo los tramos: un reconectador o un seccionador abierto (``Status`` 0) en el troncal
+    deja sin servicio lo que cuelga detrás y no era isla; PowerFactory lo importa así y su flujo da 0 p.u. en esas
+    cargas como si fuese un resultado. Y un enlace cerrado que une dos puntos ya unidos forma un lazo que un alimentador
+    radial no tiene. Ninguno se corrige: son datos de operación del operador. Se avisa con la maniobra y lo que afecta.
+    Dos tramos entre los mismos nodos son una doble terna, no un lazo.
+    """
+    abiertas: dict[str, list[str]] = {}
+    for d in devices:
+        if d.on_off == 0:
+            abiertas.setdefault(d.section_id, []).append(d.eq_number or d.eq_id or d.section_id)
+    avisos: list[str] = []
+    estructural = _reachable_from_source(source_node, lines)
+    if abiertas:
+        servido = _reachable_from_source(source_node, [x for x in lines if x.section_id not in abiertas])
+        cortadas = sorted(x.device_number for x in loads if x.node_id in estructural and x.node_id not in servido)
+        sed_cortadas = sorted(s.code for s in seds if s.node_id in estructural and s.node_id not in servido)
+        if cortadas or sed_cortadas:
+            # Las maniobras de la frontera: un extremo servido y el otro no.
+            frontera = sorted({eq for x in lines if x.section_id in abiertas
+                               and (x.from_node in servido) != (x.to_node in servido)
+                               for eq in abiertas[x.section_id]})
+            avisos.append(
+                f'{name}: MANIOBRA_ABIERTA_SIN_SERVICIO, {", ".join(frontera[:8]) or "una maniobra abierta"} '
+                f'deja sin servicio {cuenta(len(cortadas), "carga", "cargas")} y {len(sed_cortadas)} SED que sí '
+                f'llegan a la cabecera por los tramos (p. ej. {", ".join((cortadas + sed_cortadas)[:5])}). '
+                'Es el estado de la fuente: su flujo dará 0 p.u. en ellas. Revise si esa maniobra debe estar cerrada.')
+    padre: dict[str, str] = {}
+
+    def raiz(n: str) -> str:
+        while padre.setdefault(n, n) != n:
+            padre[n] = padre[padre[n]]
+            n = padre[n]
+        return n
+
+    vistos: set[frozenset] = set()
+    lazos: list[str] = []
+    for x in lines:
+        par = frozenset((x.from_node, x.to_node))
+        if x.section_id in abiertas or par in vistos or len(par) < 2:
+            continue
+        vistos.add(par)
+        a, b = raiz(x.from_node), raiz(x.to_node)
+        if a == b:
+            lazos.append(x.section_id)
+        else:
+            padre[a] = b
+    if lazos:
+        avisos.append(
+            f'{name}: LAZO_CERRADO, {cuenta(len(lazos), "tramo cierra", "tramos cierran")} un lazo en la red, que '
+            f'deja de ser radial ({", ".join(lazos[:8])}). Si es un enlace con otro punto de la red, su maniobra '
+            'debería estar abierta; si el lazo es real, la red se calcula como mallada.')
+    return avisos
+
+
 def describe_islands(name: str, source_node: str, islands: dict) -> str:
     """Mensaje legible de una isla, para aviso o para error."""
     sections = islands['sections']
@@ -1563,6 +1642,7 @@ def build_feeder_model(
         if islands['has_loads'] and strict:
             raise IslandWithLoadsError(name, islands, message)
         warnings.append(message)
+    warnings += avisos_de_maniobras(name, source_node, lines, devices, loads, seds)    # 081:RF-93, RF-94
 
     model = FeederModel(
         name=name,

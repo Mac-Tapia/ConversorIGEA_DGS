@@ -411,7 +411,10 @@ def discrepancias(oraculo: Mapping[str, float], nativo: Mapping[str, float], *, 
 
 # ------------------------------------------------------------------ episodios con procedencia (114:RF-45)
 ESQUEMA_EPISODIO = 'convertersmartgrid-agent-episode-v1'
-TIPOS_EPISODIO = ('obras', 'correccion', 'discrepancia_oraculo')
+#: 114:RF-81: ``obras_pit``, las de la escalera del PIT por área y año, en el mismo almacén con su propio tipo.
+TIPOS_EPISODIO = ('obras', 'correccion', 'discrepancia_oraculo', 'obras_pit')
+#: Los tipos cuya misma medida no se repite aunque cambie la hora de la llamada.
+_TIPOS_DE_MEDIDA = ('obras', 'obras_pit')
 #: Lo que se guarda de cada variante medida por la escalera: su resultado de DIgSILENT y su costo.
 CAMPOS_DE_VARIANTE = ('nombre', 'factible', 'maxima', 'fraccion', 'motivo', 'motivos', 'u_min_mt', 'carga_max_pct',
                       'perdidas_kw', 'valle', 'inversion', 'costo_anual', 'error', 'no_aplicada')
@@ -488,7 +491,7 @@ def _misma_observacion(guardado: Mapping[str, Any], nuevo: Mapping[str, Any]) ->
     segundo (2026-12-03: la prueba de la RF-45, más lenta dentro de la suite, guardaba la misma medida dos veces). Una
     corrección del operador es un hecho con su hora: la compara su ``observacion_id``."""
     a, b = guardado.get('procedencia') or {}, nuevo['procedencia']
-    if nuevo.get('tipo') == 'obras' and guardado.get('tipo') == 'obras':
+    if nuevo.get('tipo') in _TIPOS_DE_MEDIDA and guardado.get('tipo') == nuevo.get('tipo'):
         return all(a.get(k) == b.get(k) for k in ('contexto_hash', 'fuente_hash', 'registro_id'))
     return a.get('observacion_id') == b['observacion_id']
 
@@ -577,6 +580,35 @@ def episodio_de_obras(fila: Mapping[str, Any], *, proyecto: str, anio_casos: int
             'anios': (elegida or {}).get('anios'), 'escalones': (elegida or {}).get('escalones')},
         'correcciones': list(correcciones),
         'versiones': (contrato or ContratoVersiones((APORTE_REGLA,))).como_dict(),
+    }
+
+
+def episodio_de_obras_pit(eleccion: Mapping[str, Any], *, area: str, anio: int | None, separacion: Mapping[str, str],
+                          origen: str = 'simulado_abierto', norma: Mapping[str, Any] | None = None,
+                          vinculantes: Sequence[Mapping[str, Any]] = (), instante: str | None = None) -> dict[str, Any]:
+    """114:RF-81: el episodio de la escalera del PIT de un área y un año (``adaptadores/pit/escalera.escalera_pit``), en
+    el mismo almacén que los de distribución y con su propio tipo, para MAPPO-GAT y MASAC.
+
+    ``origen``: ``simulado_abierto`` con el motor abierto, ``simulado_nativo`` confirmado en DIgSILENT, ``pit_aprobado``
+    cuando es el antecedente de un PIT aprobado (sus obras vinculantes). Lleva las citas de la norma con que se midió.
+    """
+    variantes = [{k: t.get(k) for k in (*CAMPOS_DE_VARIANTE, 'escalones', 'valor_presente', 'modulos') if k in t}
+                 for t in eleccion.get('tabla') or []]
+    resultado = ('ya_cumple' if eleccion.get('ya_cumple') else 'con_obra' if eleccion.get('elegida')
+                 else 'ninguna_cumple' if variantes else 'sin_variantes')
+    instante = instante or _ahora()
+    registro_id = f"pit|{area}|{anio}|{huella(variantes)}"
+    contexto = {'area': area, 'anio': anio, 'entregable': 'pit'}
+    return {
+        'schema': ESQUEMA_EPISODIO, 'tipo': 'obras_pit', 'area': area, 'anio': anio, 'separacion': dict(separacion),
+        'procedencia': procedencia(contexto=contexto, fuente=separacion['huella_fuente'], registro_id=registro_id,
+                                   instante=instante, etiqueta='motor_nativo' if origen == 'simulado_nativo'
+                                   else 'pit_aprobado' if origen == 'pit_aprobado' else 'motor_abierto',
+                                   origen=origen),
+        'medidas': {'variantes': variantes}, 'resultado': resultado,
+        'elegida': eleccion.get('elegida'), 'vinculantes': [dict(v) for v in vinculantes],
+        'norma': dict(norma or {}),
+        'versiones': ContratoVersiones((APORTE_REGLA,)).como_dict(),
     }
 
 
@@ -882,3 +914,56 @@ class Director:
         if isinstance(evaluador, OraculoConRespaldo):
             pasos[1]['nota'] = f"PINN en {evaluador.usos['pinn']} pasos, flujo físico en {evaluador.usos['respaldo']}"
         return {**r, 'versiones': contrato.como_dict(), 'explicacion': explicacion, 'publicacion': pub, 'pasos': pasos}
+
+
+# ------------------------------------------------------------------ los episodios de obras para Colab (113:RF-89)
+#: La clase de obra que imita la política y el campo con su elemento (madrl_politica.CLASE_DE_OBRA).
+_CAMPO_DE_OBRA = {'condensador': 'barra', 'terna': 'tramo'}
+
+
+def _corto(identidad: str) -> str:
+    """El ``loc_name`` de una identidad de DIgSILENT (``Clase:ruta\\Nombre.Clase``)."""
+    return identidad.rsplit('\\', 1)[-1].rsplit(':', 1)[-1].rsplit('.', 1)[0]
+
+
+def episodios_obras_para_colab(episodios: Iterable[Mapping[str, Any]], grafo: Mapping[str, Any], *,
+                               proyecto: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """113:RF-89, 114:RF-56: los episodios de la escalera de ``proyecto`` que la política imita, listos para Colab.
+
+    De cada episodio con obra medido por DIgSILENT sale solo lo que la imitación lee: su tipo, su resultado, su
+    procedencia y la clase y el elemento de cada obra que el entorno modela, con el elemento escrito como la identidad
+    de la barra o el tramo en ``grafo`` (exacta, o la única con ese nombre corto). Así, al empaquetar con el modo
+    «grafo», la obra lleva el mismo seudónimo que su red (113:RF-23). Lo demás no sale: el proyecto, el alimentador, la
+    distribuidora, el cliente y una obra cuyo elemento no está en la red. El 2026-12-05 el paquete de MAPPO-GAT no
+    llevaba ningún episodio y la 114 T27 no se podía lanzar en Colab.
+    """
+    ids = [str(n) for n in (grafo.get('nodos') or {})] + [str(r.get('id')) for r in grafo.get('ramas') or []
+                                                           if isinstance(r, Mapping) and r.get('id')]
+    exactos = set(ids)
+    por_corto: dict[str, list[str]] = {}
+    for i in ids:
+        por_corto.setdefault(_corto(i), []).append(i)
+    salida, cuenta = [], {'episodios': 0, 'obras': 0, 'obras_fuera': 0, 'otros': 0}
+    for ep in episodios:
+        if (ep.get('tipo') != 'obras' or ep.get('proyecto') != proyecto or ep.get('resultado') != 'con_obra'
+                or (ep.get('procedencia') or {}).get('etiqueta') != 'motor_nativo'):
+            cuenta['otros'] += 1
+            continue
+        obras = []
+        for o in ((ep.get('elegida') or {}).get('obras') or []):
+            campo = _CAMPO_DE_OBRA.get(str(o.get('clase')))
+            elemento = str(o.get(campo) or '') if campo else ''
+            identidad = elemento if elemento in exactos else (
+                por_corto[elemento][0] if len(por_corto.get(elemento) or ()) == 1 else None)
+            if identidad is None:
+                cuenta['obras_fuera'] += 1
+                continue
+            obras.append({'clase': str(o.get('clase')), campo: identidad})
+        if not obras:
+            cuenta['otros'] += 1
+            continue
+        salida.append({'schema': ESQUEMA_EPISODIO, 'tipo': 'obras', 'resultado': 'con_obra',
+                       'procedencia': {'etiqueta': 'motor_nativo'}, 'elegida': {'obras': obras}})
+        cuenta['episodios'] += 1
+        cuenta['obras'] += len(obras)
+    return salida, cuenta

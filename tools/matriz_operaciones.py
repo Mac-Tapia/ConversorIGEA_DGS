@@ -40,6 +40,7 @@ SPECS_DEL_ASISTENTE = ('026', '047', '070')
 RESPONSABLES: dict[str, str] = {
     '047:T4': 'sin asignar: evaluación real (GPU)', '047:T7': 'sin asignar: destilación del LLM (GPU)',
     '070:T11': 'usuario: candidato en DIgSILENT',
+    '070:T31': 'claude: prueba estática de las líneas de ctx.log sin citas en presentacion/web/',
     '070:T28': 'd8: mejora en GPU del candidato de la T22, separando las tareas vecinas que confunde (cola de d8)',
 }
 

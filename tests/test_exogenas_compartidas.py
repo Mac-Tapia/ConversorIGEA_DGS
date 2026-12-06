@@ -28,7 +28,8 @@ def test_089_rf124_el_pronostico_de_colab_compite_todas_sus_clases_y_magnitudes(
     """089:RF-124 — el 2026-11-29 la corrida de Colab solo compitió la cabecera en kW: la familia compite las tres
     clases en kW y en kVAR, y su orden lee las exógenas que viajan con el dataset."""
     familia = er.FAMILIAS['pronostico_demanda']
-    assert sorted(familia['variantes'].values()) == sorted(
+    # 089:RF-131: la cabecera añade sus modelos (iTransformer) detrás de su clase y magnitud.
+    assert sorted(v.split(' --modelos ')[0] for v in familia['variantes'].values()) == sorted(
         f'--clase {c} --magnitud {m}' for c in ('cabecera', 'cliente', 'escaladas') for m in ('kW', 'kVAR'))
     assert '--exogenas {datos}/exogenas' in familia['entrenar']
 

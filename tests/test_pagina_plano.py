@@ -92,7 +92,8 @@ def test_111_rf14_los_mensajes_tienen_un_esquema_cerrado(tmp_path):
     # 111:RF-20: «deseleccionar» quita el resaltado cuando el operador quita la selección (Escape o su botón).
     assert set(p.MENSAJES_ENTRADA) == {'seleccionar', 'resaltar', 'deseleccionar', 'capa', 'propuesta'}
     assert set(p.MENSAJES_SALIDA) == {'listo', 'seleccionado'}
-    assert f'const ENTRADA = {json.dumps(list(p.MENSAJES_ENTRADA))};' in html
+    entrada = re.search(r'const ENTRADA = (\[.*?\]);', html)
+    assert entrada and json.loads(entrada.group(1)) == list(p.MENSAJES_ENTRADA)
     assert 'event.source !== window.parent' in html
     assert 'connect-src' not in html and 'fetch(' not in html and 'XMLHttpRequest' not in html
 

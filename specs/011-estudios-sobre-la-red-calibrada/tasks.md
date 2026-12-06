@@ -137,3 +137,7 @@ Cierre
       (`tools/estudios_pf.py`, `ejecutar`). (RF-137)
       Hecho cuando: `.venv/Scripts/python.exe -m pytest -q -rfs tests/test_estudios_pf_guion.py -k termina` en verde.
       Hecho en 8985d25f (F v11: suite 11 035, 0 F, 0 omitidas); pruebas: tests/test_estudios_pf_guion.py -k termina.
+- [x] T22. El resultado de «Simular las obras» y «Aplicar las obras» con el enlace de su informe (`ObrasPF.tsx`,
+      `ResultadoObras`). (RF-138)
+      Hecho cuando: `frontend/test/e2e/f14_obras.e2e.mjs` (011:RF-138) descarga el informe de la aplicación desde el
+      resultado. Cerrada el 2026-12-05 (L7): f14 en verde con DIgSILENT simulado, el informe descargado y leído.

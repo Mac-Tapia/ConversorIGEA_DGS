@@ -379,3 +379,39 @@ copia local `output/normativa_pide_20261025/textos/fb5341703a3c….txt`, o la p�
       Hecho cuando: `frontend/test/vadPanel.test.mjs` (108 T32) en verde con rojo previo por aserción y `npm test` entero en
       verde. Hecho en esta entrega (ce): rojo por aserción (1 F) y verde 4/4 en `D:/csg/PM_IMPL/REVISION_WEB/w3/`,
       `npm test` 305/305 sobre gPF (`D:/csg/PM_IMPL/REVISION_WEB/gpf/npm_test.log`).
+- [x] T33. Una sección sin fila en el Anexo 6 usa la normalizada inmediata superior de su material y lo anota.
+      (RF-27)
+      Hecho cuando: `pytest tests/test_vnr_guia_adaptacion.py -k rf27` falla con el código de antes y pasa con el nuevo,
+      las del VNR siguen en verde y el estudio VNR por la web termina con la red VNR-GIS que lo cortaba.
+      Hecho el 2026-12-05: rojo con el error del caso real (D:/csg/multiempresa_runtime/rojo_108_rf27.log); verde 90
+      passed de las pruebas del VNR (verde_108_rf27.log).
+- [x] T34. Un tramo sin equivalencia en el Anexo 6 se conserva con lo instalado y el estudio sigue. (RF-28)
+      Hecho cuando: `pytest tests/test_vnr_estudio.py -k rf28` falla con el código de antes y pasa con el nuevo, las del
+      VNR siguen en verde y el estudio VNR por la web termina con la red VNR-GIS que lo cortaba.
+      Hecho el 2026-12-05: rojo con el error del caso real (D:/csg/multiempresa_runtime/rojo_108_rf28.log); verde 91
+      passed de las pruebas del VNR (verde_108_rf28.log).
+
+Enmienda del 2026-12-05: el planeamiento año a año (RF-29 a RF-34).
+
+- [x] T35. Las obras con su año de entrada: `dominio/obra_por_anio.py` (`ObraPorAnio`, `obras_desde_filas`) y el
+      contrato `pide_vad_v2` en `vad/pide_vad.py`, que el `v1` no cambia. (RF-29, RF-32)
+      Hecho cuando: `pytest tests/test_vad_pide_por_anio.py tests/test_vad_pide.py` en verde: el `v2` inválido se rechaza
+      nombrando el campo, las filas del motor de la 030 de una misma obra son una sola y el `v1` da lo mismo que antes.
+      Hecho en la rama `feat/108-vad-obras-por-anio`: 33 passed.
+- [x] T36. La anualidad año a año: `anualidad_por_anio` suma cada obra desde su año de entrada durante su vida útil,
+      con la tasa y la vida útil del registro; aparta lo reconocido y lo que entra hasta el corte del VNR; da la
+      inversión y el VNR de cada año para la TIR; `incorporar_pide` la usa como aΔVNR(n). (RF-30, RF-31, RF-32, RF-34)
+      Hecho cuando: en `tests/test_vad_pide_por_anio.py`, una obra del año 3 suma desde el 3 y no en los años 0 a 2,
+      otro registro cambia la anualidad, lo reconocido no suma y el VAD ajustado coincide con el cálculo a mano.
+      Hecho en la rama `feat/108-vad-obras-por-anio`: en verde.
+- [x] T37. El informe y la línea: el paso PIDE de `vad/linea.py` lee `reconocidas_vad`, `vnr_corte` y `vnr_real` del
+      caso, escribe `pide_por_anio.json` y nombra en el apartado del PIDE las obras posteriores al corte del VNR. (RF-33,
+      RF-34)
+      Hecho cuando: `tests/test_vad_pide_por_anio.py::test_la_linea_deja_las_obras_fuera_del_vnr_en_el_informe` en verde
+      con un estudio sintético y el registro real. Hecho en la rama `feat/108-vad-obras-por-anio`: en verde.
+- [ ] T38. La salida real del motor por año de la 030: cuando la rama `feat/030-casos-por-anio-corto-plazo` tenga su
+      commit, fusionarla y armar el PIDE `v2` del VAD con las obras de `obras_por_anio` (con `obras_desde_filas`) y su
+      costo. Hoy las filas del motor traen `nombre`, `anio`, `alimentador` y `variacion`, sin `costo` ni `sistema`: el
+      costo de cada obra hay que pedirlo al motor o sacarlo de la escalera, sin inventarlo. (RF-29, RF-30)
+      Hecho cuando: una prueba arma el PIDE `v2` desde la salida de `plan_por_anios` de la 030 y la anualidad cuadra con
+      el cálculo a mano.

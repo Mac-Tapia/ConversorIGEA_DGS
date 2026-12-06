@@ -275,7 +275,8 @@ class RetencionDiaria:
                                     report['eliminados'].append(str(run))
                             except (OSError, ValueError, TypeError, AttributeError) as exc:
                                 report['errores'].append(str(exc))
-                    for folder in (ws.root / 'tmp', ws.inputs_dir / '_auto'):
+                    # 043:RF-24: las trazas del asistente, con la misma regla de siete días que los temporales.
+                    for folder in (ws.root / 'tmp', ws.inputs_dir / '_auto', ws.root / 'asistente_trazas'):
                         if not folder.exists():
                             continue
                         if not self._sin_redireccion(folder):

@@ -185,9 +185,13 @@ def test_la_web_ofrece_la_optimizacion_de_con_proyecto():
     assert '/api/workspaces/{wid}/pf/obras/con-proyecto' in rutas
 
 
-def test_sin_dato_de_la_set_nueva_se_conserva_la_escalera(monkeypatch):
+def test_sin_dato_de_la_set_nueva_se_conserva_la_escalera(monkeypatch, tmp_path):
     """042:RF-8, 042:RF-12 — si a la SET nueva le falta un dato, se dice en su informe y el trabajo
     conserva lo que midió la escalera."""
+    from apoyo import activar_perfil_de_referencia
+
+    # 086:RF-178: el radio y el umbral de la SET nueva son del perfil; con el de referencia, los de antes.
+    activar_perfil_de_referencia(monkeypatch, tmp_path)
     monkeypatch.setattr(services, 'optimizar_con_proyecto', lambda *a, **k: {'caben': 3, 'a_set_nueva': [{'sed': 'N'}]})
     # 063:RF-34: la optimización suma las cargas aplicadas para el umbral de la SET nueva. 086:RF-76: con ninguna
     # aplicada el trabajo corrige el estado actual y no optimiza cargas; el doble devolvía [] y a la vez esperaba que la

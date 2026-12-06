@@ -47,6 +47,8 @@ def _web(tmp_path, monkeypatch, *, v1=True):
         ws.write_text(json.dumps({'id': nombre}), encoding='utf-8')
         os.utime(ws, (instante, instante))
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(almacen))
+    # 113:RF-88: la etapa vinculada del ciclo trae lo nuevo de Drive; aquí, una carpeta vacía y nunca la unidad real.
+    monkeypatch.setenv('CSG_DRIVE_COLAB', str(tmp_path / 'drive'))
     monkeypatch.setenv('CSG_TWIN_DATA', str(web / '_digital_twin'))
     monkeypatch.delenv('CSG_AUTOENTRENAMIENTO', raising=False)
     monkeypatch.delenv('CSG_APRENDIZAJE_PLAN', raising=False)

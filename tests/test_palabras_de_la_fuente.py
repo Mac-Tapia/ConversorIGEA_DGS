@@ -119,6 +119,40 @@ def test_un_vnr_gis_convertido_no_deja_palabras_de_cymdist(tmp_path):
 #: Los nombres de tablas y campos del TXT, que otra fuente no tiene.
 DEL_TXT = (*PROHIBIDAS, '[CUSTOMER LOADS]', '[SUBSTATION]', '[SECTION]', 'NumberOfCustomer', 'FailRate')
 
+#: Lo que el inventario de la carga decía de una copia VNR-GIS (2026-12-05, paquete público de otra empresa): las
+#: tablas y campos de los TXT, como si la copia fuera un RED, un CARGA y un BD_Equipo.
+TABLAS_DEL_TXT = ('SECTION', 'LINE CONFIGURATION', 'CUSTOMER LOADS', 'FEEDER=', 'LineCableID', 'RED:', 'CARGA:',
+                  'INVENTARIO TXT', '--equipment-extra')
+
+
+@pytest.mark.parametrize('fuente, rotulo', [('vnr', 'VNR-GIS'), ('mdb', 'MDB')])
+def test_el_inventario_de_la_carga_habla_con_las_palabras_de_su_fuente(tmp_path, fuente, rotulo):
+    """056:RF-9 — el inventario que la web escribe al cargar una copia VNR-GIS o una base Access se titula con su
+    fuente y no nombra las tablas de los TXT; el de los TXT no cambia (test_inventory.py)."""
+    import dataclasses
+
+    from convertersmartgrid.adaptadores.entrada.vnr.application.cymdist_bridge import canonical_to_cymdist
+    from convertersmartgrid.adaptadores.entrada.vnr.connectors import sqlserver_vnr as sv
+    from convertersmartgrid.aplicacion.inventory import build_dataset_inventory, format_inventory_report
+
+    from test_vnr_sqlserver import _datos, _tablas
+
+    datos, _motor = _datos(_tablas())
+    modelo, _avisos = sv.modelo_canonico(datos)
+    dataset = dataclasses.replace(canonical_to_cymdist(modelo, source_path=tmp_path / 'copia.bak').dataset,
+                                  fuente=fuente)
+    # Un código de tramo sin ficha y un alimentador sin tramos: los avisos que nombraban BD_Equipo y SECTION.
+    primera = next(iter(dataset.line_configurations.values()))
+    primera['LineCableID'] = 'SIN_FICHA_056'
+    dataset.feeders.setdefault('SIN_TRAMOS_056', ())
+    dataset.sources.setdefault('SIN_TRAMOS_056', {'NodeID': '', 'DesiredVoltage': ''})
+    inv = build_dataset_inventory(dataset)
+    texto = format_inventory_report(inv)
+    assert texto.startswith(f'=== INVENTARIO {rotulo} ==='), texto[:200]
+    assert any(i['code'] == 'line_types_missing_from_bd_equipo' for i in inv['integrity']['issues'])
+    for p in (*PROHIBIDAS, *TABLAS_DEL_TXT):
+        assert p not in texto, (p, next(ln for ln in texto.splitlines() if p in ln))
+
 
 @pytest.mark.parametrize('fuente', ['mdb', 'vnr'])
 def test_el_catalogo_de_estudios_habla_con_las_palabras_de_su_fuente(fuente):

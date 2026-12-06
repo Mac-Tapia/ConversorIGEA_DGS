@@ -7,6 +7,22 @@ se vuelve atrás. Acompañan al C4: el AS-IS (`../workspace.dsl`) describe lo qu
 `tests/test_interactive_architecture.py` lee estos ficheros y los compara con el código, así que el formato es
 estricto.
 
+## Índice
+
+- [ADR-001](ADR-001-monolito-modular-por-capas.md) · Monolito modular por capas, con puertos y adaptadores
+- [ADR-002](ADR-002-fachada-de-servicios-por-delegacion.md) · La fachada `web/services.py` se parte por delegación
+- [ADR-003](ADR-003-contrato-openapi-generado.md) · La frontera entre la web y la API es el OpenAPI generado
+- [ADR-004](ADR-004-escritura-duradera-del-estado.md) · Todo fichero de estado se publica con el escritor duradero común
+- [ADR-005](ADR-005-avisos-en-lugar-de-excepciones-mudas.md) · Un fallo de dato se avisa con su causa
+- [ADR-006](ADR-006-dxf-garantizado-dwg-opcional.md) · Planos y unifilares en DXF garantizado; el DWG, opcional
+- [ADR-007](ADR-007-colas-locales-por-carriles.md) · Trabajos en colas locales por carriles; DIgSILENT, en serie
+- [ADR-008](ADR-008-mcp-local-y-de-solo-lectura.md) · El MCP del proyecto es local, por stdio y de solo lectura
+- [ADR-009](ADR-009-editor-del-plano-sobre-el-mismo-modelo.md) · El editor sobre el plano usa el mismo modelo
+- [ADR-010](ADR-010-fuentes-de-la-empresa-y-red-del-espacio.md) · Los módulos toman la red y los libros del espacio
+- [ADR-011](ADR-011-matriz-normativa-de-vinculos-entre-modulos.md) · Los vínculos entre módulos, una matriz citada en la norma
+- [ADR-012](ADR-012-carril-de-red-para-lo-que-espera-a-internet.md) · Lo que espera a internet va en su propio carril
+- [ADR-013](ADR-013-estudios-por-anio-desde-la-proyeccion.md) · Los estudios por año salen de la proyección aceptada
+
 ## Formato
 
 Fichero `ADR-NNN-<nombre-kebab>.md`. El número no se reutiliza ni se cambia: las pruebas y el TO-BE lo citan.

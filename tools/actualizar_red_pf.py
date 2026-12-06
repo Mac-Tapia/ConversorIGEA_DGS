@@ -39,11 +39,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargas_pf import _misma, activar_proyecto, flujo_de_carga  # noqa: E402
 from casos_pf import casos_del_proyecto  # noqa: E402
 
-#: Clases de elemento que van en la red y se unen por cubículos a sus barras.
+from convertersmartgrid.aplicacion.actualizacion_red import nombre_y_carpeta  # noqa: E402
 from convertersmartgrid.dominio import catalogo_pf  # noqa: E402
 
 #: Las clases del alimentador que cuelgan de una barra, del catálogo de DIgSILENT (115:RF-2).
 CONECTADOS = catalogo_pf.clases_conectadas()
+#: El orden en que se copian: las fuentes primero, que la subestación de la SET entra entera con ellas (115:RF-1).
+COPIA_EN_ORDEN = tuple(sorted(CONECTADOS, key=lambda c: catalogo_pf.clase(c)['rol'] != 'fuente'))
+#: Las de la red y la demanda llevan un tipo de la biblioteca del proyecto (TypLne, TypTr2, TypLod): se busca por su
+#: nombre al copiarlas (115:RF-1).
+CON_TIPO_DE_BIBLIOTECA = {c: catalogo_pf.clase(c)['tipo'] for c in CONECTADOS
+                          if catalogo_pf.clase(c)['rol'] in ('red', 'demanda') and catalogo_pf.clase(c)['tipo']}
 
 
 #: Nombres repetidos que no se pudieron emparejar en esta orden (115:RF-3), para el aviso del informe.
@@ -73,10 +79,28 @@ class _Indice(dict):
             else:
                 dict.__setitem__(self, n, o)
 
+    def _en_carpeta(self, clave: str):
+        """``carpeta\\nombre`` (la clave de la comparación para un nombre repetido) → (hay alguno, el objeto o None)."""
+        nombre, carpeta = nombre_y_carpeta(clave)
+        candidatos = self.repetidos.get(nombre) or ([dict.get(self, nombre)] if dict.__contains__(self, nombre) else [])
+        mismos = [o for o in candidatos if o.GetParent() is not None and o.GetParent().loc_name == carpeta]
+        return bool(mismos), (mismos[0] if len(mismos) == 1 else None)
+
     def __contains__(self, nombre) -> bool:              # un repetido también «ya está»: no se copia otra vez
-        return dict.__contains__(self, nombre) or nombre in self.repetidos
+        if dict.__contains__(self, nombre):
+            return True
+        if nombre_y_carpeta(nombre)[1] is not None:
+            return self._en_carpeta(nombre)[0]
+        return nombre in self.repetidos
 
     def get(self, nombre, default=None, como=None):
+        if dict.__contains__(self, nombre):
+            return dict.get(self, nombre)
+        if nombre_y_carpeta(nombre)[1] is not None:
+            hay, objeto = self._en_carpeta(nombre)
+            if hay and objeto is None:
+                _AMBIGUOS.add(f'{self.clase} {nombre} (repetido en su carpeta)')
+            return objeto if objeto is not None else default
         if nombre not in self.repetidos:
             return dict.get(self, nombre, default)
         if como is not None:
@@ -385,8 +409,14 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
                                'temporal': None}
     avisos: list[str] = informe['avisos']
     _AMBIGUOS.clear()
-    for clase, nombres in (dif.get('repetidos') or {}).items():
+    # 115:RF-3: los nombres repetidos se emparejan por su carpeta y se dicen; solo los repetidos dentro de la misma
+    # carpeta no se tocan. Un plan anterior a esa distinción no trae «ambiguos»: sus repetidos no se tocan.
+    ambiguos = dif.get('ambiguos') if 'ambiguos' in dif else dif.get('repetidos')
+    for clase, nombres in (ambiguos or {}).items():
         _AMBIGUOS.update(f'{clase} {n} (repetido en el DGS)' for n in nombres)
+    if 'ambiguos' in dif and any((dif.get('repetidos') or {}).values()):
+        avisos.append('nombres repetidos en dos carpetas, emparejados por su carpeta: ' + ', '.join(
+            f'{clase} {n}' for clase, ns in sorted(dif['repetidos'].items()) for n in ns[:20]))
     temporal_nombre = f"TMP_ACT_{datetime.now().strftime('%Y%m%d%H%M%S')}"
     imp = import_dgs_file(app, Path(plan['dgs']), project_name=temporal_nombre, carpeta=plan.get('folder'))
     if not imp.get('ok'):
@@ -411,8 +441,9 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         red_base = app.GetProjectFolder('netdat') or proyecto
         red = _red_destino(red_base)
         biblioteca = app.GetProjectFolder('equip') or proyecto
-        tipos = {**_por_nombre(biblioteca, 'TypLne'), **_por_nombre(biblioteca, 'TypTr2'),
-                 **_por_nombre(biblioteca, 'TypLod')}
+        tipos = {}
+        for clase_tipo in CON_TIPO_DE_BIBLIOTECA.values():
+            tipos.update(_por_nombre(biblioteca, clase_tipo))
         barras = _por_nombre(red_base, 'ElmTerm')
         tmp_barras = _por_nombre(tmp, 'ElmTerm')
         copia: dict[tuple[str, str], Any] = {}
@@ -435,7 +466,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
                 copia[('ElmTerm', nombre)] = c
         # 2. Elementos nuevos; los de una SED, con su subestación entera.
         subestaciones_hechas: set[str] = set()
-        for clase in ('ElmXnet', 'ElmLne', 'ElmCoup', 'ElmTr2', 'ElmLod', 'ElmShnt', 'ElmVoltreg'):
+        for clase in COPIA_EN_ORDEN:
             tmp_objs = _por_nombre(tmp, clase)
             en_base = _por_nombre(red_base, clase)
             subs_base = _por_nombre(red_base, 'ElmSubstat')
@@ -458,7 +489,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
                     subestaciones_hechas.add(padre.loc_name)
                     if sub is not None:
                         copia[('ElmSubstat', padre.loc_name)] = sub
-                        for hijo_clase in CONECTADOS + ('ElmTerm',):
+                        for hijo_clase in catalogo_pf.clases_del_alimentador():
                             for h in sub.GetContents(f'*.{hijo_clase}', 1) or []:
                                 copia[(hijo_clase, h.loc_name)] = h
                                 if hijo_clase == 'ElmTerm':
@@ -467,9 +498,8 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
                 c = _copiar(red, o, avisos)
                 if c is not None:
                     copia[(clase, nombre)] = c
-        raices = [c for (clase, _n), c in copia.items() if clase in ('ElmSubstat', 'ElmTerm', 'ElmLne', 'ElmCoup',
-                                                                       'ElmXnet', 'ElmTr2', 'ElmLod', 'ElmShnt',
-                                                                       'ElmVoltreg')]
+        # Hasta aquí solo se copiaron subestaciones, barras y las clases del alimentador: todo es raíz.
+        raices = list(copia.values())
         informe['referencias_reasignadas'] = _reasignar(raices, proyecto, tipos, biblioteca, avisos)
         # 3. Tipos y cubículos de lo copiado: cada lado a su barra del proyecto, por nombre o por su pareja del GPS.
         tmp_por_clase = {k: _por_nombre(tmp, k) for k in CONECTADOS}
@@ -490,7 +520,9 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
             """022:RF-100: la barra del proyecto de una del temporal, por su nombre o su pareja del GPS; si el proyecto
             no la tiene, se copia en su nodo exacto: suelta, dentro de su SED existente o con la subestación entera de
             una SET nueva."""
-            clave = barras_map.get(barra_tmp.loc_name, barra_tmp.loc_name)
+            # 115:RF-3: una barra de nombre repetido está en el mapa como «carpeta\nombre».
+            en_carpeta = f'{barra_tmp.GetParent().loc_name}\\{barra_tmp.loc_name}'
+            clave = barras_map.get(en_carpeta) or barras_map.get(barra_tmp.loc_name, barra_tmp.loc_name)
             barra = barras.get(clave, como=barra_tmp)
             if barra is not None or clave in barras:
                 return barra                          # 115:RF-3: una repetida sin pareja no se copia otra vez
@@ -528,7 +560,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
             original = tmp_por_clase[clase].get(nombre)
             if original is None:
                 continue
-            if clase in ('ElmLne', 'ElmTr2', 'ElmLod'):
+            if clase in CON_TIPO_DE_BIBLIOTECA:
                 t = _tipo(original, biblioteca, tipos, avisos)
                 if t is not None:
                     c.typ_id = t
@@ -540,7 +572,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
                     continue
                 if any(_misma(getattr(x, 'obj_id', None), c) for x in _cubiculos(barra)):
                     continue                          # dentro de una subestación copiada ya venía unido
-                cub = barra.CreateObject('StaCubic', f'Cub_{nombre}'[:40])
+                cub = barra.CreateObject('StaCubic', f'Cub_{nombre_y_carpeta(nombre)[0]}'[:40])
                 cub.obj_id, cub.obj_bus = c, int(getattr(cub_tmp, 'obj_bus', 0) or 0)
         copia.update(barras_copiadas)
         if sin_barra:
@@ -563,7 +595,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
             if cub is None:
                 avisos.append(f'{nombre}: no se halló su cabecera en el proyecto; el alimentador no se crea')
                 continue
-            alim = _carpeta_de_alimentadores(app, red).CreateObject('ElmFeeder', nombre)
+            alim = _carpeta_de_alimentadores(app, red).CreateObject('ElmFeeder', nombre_y_carpeta(nombre)[0])
             alim.obj_id = cub
             alim.iorient = int(getattr(o, 'iorient', 0) or 0)
             copia[('ElmFeeder', nombre)] = alim
@@ -638,7 +670,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         for (clase, nombre) in copia:
             informe['copiados'].setdefault(clase, []).append(nombre)
         if _AMBIGUOS:
-            avisos.append('nombres repetidos en dos carpetas, que no se tocan: '
+            avisos.append('nombres repetidos sin una carpeta que los distinga, que no se tocan: '
                           + ', '.join(sorted(_AMBIGUOS)[:20]))
         flujo = flujo_de_carga(app)
         informe['flujo_caso_base'] = {k: flujo.get(k) for k in ('converged', 'ldf_valid', 'return_code') if k in flujo}

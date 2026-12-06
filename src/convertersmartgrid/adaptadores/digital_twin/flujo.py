@@ -28,7 +28,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -69,6 +69,11 @@ class Solucion:
     convergio: bool
     perdidas_pu: float       # potencia activa perdida en las ramas, por unidad
     s_fuentes: np.ndarray    # potencia compleja que entrega cada fuente (p.u.), en orden de barra
+    # 082:RF-22: con el flujo por fases (``flujo_fases``), la tensión de cada fase (barras × 3) y la corriente de la fase
+    # más cargada de cada arista (p.u. de la corriente de fase base); ``v`` es entonces la mínima de las fases presentes.
+    v_fases: np.ndarray | None = None
+    i_ramas: np.ndarray | None = None
+    avisos: list[str] = field(default_factory=list)
 
 
 class SistemaMallado:
@@ -79,7 +84,12 @@ class SistemaMallado:
     relación de cada arista en su origen y en su destino (1 sin transformador) y ``s_shunt`` lo que
     consume cada banco a 1 p.u. ``y_extremo`` es la admitancia en paralelo de la rama en el origen de
     cada arista (115:RF-7): la mitad de la Y de una línea, o la de su lado de un transformador en π.
+
+    ``fases`` (082:RF-21) son los ``flujo_fases.DatosFases`` de la red si el grafo trae fases: con ellos
+    ``flujo_fases.resolver_red`` la resuelve desequilibrada.
     """
+
+    fases: Any = None
 
     def __init__(self, aristas: np.ndarray, z: np.ndarray, fuente: np.ndarray,
                  consigna: np.ndarray, alimentado: np.ndarray, ru: np.ndarray | None = None,

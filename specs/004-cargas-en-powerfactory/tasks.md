@@ -227,3 +227,6 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde y `- [x]`.
       rojo por aserción.
       Cerrada el 2026-12-03: rojo por aserción y verde (registros fuera de git, `rojo_cargas.log` y `verde_nuevas.log`
       de la card cargas-ubicacion-y-conjunto, en `D:/csg/PM_IMPL/UBICACION/`).
+- [x] T41. El informe completo de cargas se descarga desde su resultado. (RF-122)
+      Hecho cuando: `frontend/test/e2e/f13_cargas.e2e.mjs` (004:RF-122) pulsa «Descargar» en el resultado de aplicar y
+      recibe el informe. Cerrada el 2026-12-05 (L7): f13 en verde con DIgSILENT simulado, el informe descargado y leído.

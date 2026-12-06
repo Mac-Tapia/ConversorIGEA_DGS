@@ -238,7 +238,8 @@ input[type="search"], input:not([type]), input[type="text"], .field input, .fiel
 .status-line.ok { color: var(--ok); font-weight: 500; }
 
 /* ---------------------------------------------------------------- avisos y pastillas */
-.alert { border-radius: 8px; padding: 9px 12px; margin: 10px 0; border: 1px solid transparent; font-size: 13px; }
+/* 080:RF-62: una URL o una ruta larga se parte; en el rc8 los avisos de VNR-GIS se salían de la caja. */
+.alert { border-radius: 8px; padding: 9px 12px; margin: 10px 0; border: 1px solid transparent; font-size: 13px; overflow-wrap: anywhere; }
 .alert p { margin: 4px 0; }
 .alert-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--text); }
 .alert-error { background: var(--error-soft); border-color: color-mix(in srgb, var(--error) 35%, transparent); color: var(--text); }

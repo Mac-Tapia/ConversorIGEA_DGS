@@ -118,7 +118,41 @@ van después de T7. T11 reordena `frontend/src` y pide probar la web en el naveg
       sección «Flujo de punta a punta por módulos» de `docs/ARQUITECTURA.md` dice de cada tipo el carril y si toma DIgSILENT
       como `web/jobs.py`, con todos los pasos de `tools/sistema_web.py`; la vista dinámica `FlujoPuntaAPunta` en el DSL.
       Hecho con T15; evidencias en D:/csg/PM_IMPL/carriles_002.
-- [ ] T18. La preparación de la calibración, por alimentador en paralelo y lista mientras otro sistema usa DIgSILENT. (RF-47)
+- [x] T18. La preparación de la calibración, por alimentador en paralelo y lista mientras otro sistema usa DIgSILENT. (RF-47)
       Hecho cuando: una prueba sintética con varios alimentadores sorteados da el mismo plan del ajuste, byte a byte, con
       uno y con varios procesos, y mide el tiempo de los dos; y otra comprueba que la máxima y el plan de un sistema se
       calculan en el carril `demanda` mientras otro trabajo tiene DIgSILENT.
+      Hecho en `tests/test_calibracion_en_paralelo.py` (rojo sobre e7f2ca65: no existía `preparar_calibracion`; verde
+      el 05-12, 88 pasadas con `test_carriles_por_modulo.py` y `test_ajuste_cabecera_web.py`): 26 y 46 alimentadores
+      sorteados, idénticos byte a byte en serie y con 3 procesos (0,51 frente a 0,37 s y 0,84 frente a 0,51 s); con 200,
+      3,28 s en serie y 1,40 s con 4 procesos; la preparación corre en el carril `demanda` mientras otro trabajo tiene
+      DIgSILENT, y la web escribe cada plan con su preparación. La comprobación en la web real va con la T16.
+- [x] T19. La cadena de `tools/sistema_web.py`: huella, cancelación, registro, rutas de la web y opciones de la consola
+      desde la web. (RF-48, RF-49, RF-50, RF-51, RF-52)
+      Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py` en verde: la huella sin el sello, el informe que vale,
+      `estudios_pf.py --retomar` sin conectar, la cadena cancelada sale con 4 y cancela el trabajo por su ruta, el error
+      queda en su paso, la web pasa las opciones de la consola y devuelve el registro. Hecho el 2026-12-05 (lote L6).
+- [ ] T20. [DIgSILENT] En la web real, una recalibración con estudios e informe cancelada a mitad y relanzada no repite lo
+      hecho. (RF-48, RF-49, RF-50)
+      Hecho cuando: en la web reiniciada con este cambio y un espacio de prueba, la recalibración de un sistema con
+      `estudios` e `informe` se cancela durante los estudios, el trabajo queda «cancelado» con el registro de la cadena, y
+      la misma orden relanzada salta la calibración y los estudios terminados y llega al resumen ejecutivo.
+- [x] T21. El contrato de cada módulo en un registro, con su documento generado y su comprobación. (RF-53, RF-54, RF-55,
+      RF-56, RF-57, RF-58, RF-59, RF-60, RF-61, RF-62, RF-63, RF-64)
+      Hecho cuando: `tests/test_contratos_modulos.py` en verde (sobre e7f2ca65 no existe `dominio/contratos_modulos.py` y
+      la matriz tiene seis módulos); cada prueba siembra el fallo que vigila (un tipo sin módulo, un módulo de la matriz
+      sin contrato, una ruta del espacio sin declarar, una clase sin módulo, un origen inexistente, un recurso DIgSILENT
+      que no cuadra) y comprueba que el mensaje lo nombra; el flujo web sintético de subir, cargar y convertir no deja
+      ningún fichero sin declarar; `python tools/generar_contratos_modulos.py --comprobar` sale con 0 y el gancho de commit
+      regenera `docs/CONTRATOS_MODULOS.md`.
+      Hecho el 2026-12-05 (L18, rama feat/l18-contratos-modulos): rojo sobre e7f2ca65 y verde de la prueba; entra con el
+      segundo lote del 05-12.
+- [x] T22. La lista declarada, cerrada con las ramas en curso integradas (I0, 030, 031, 107, 108, 113, 115, 116 y las de la
+      web). (RF-54, RF-55, RF-56, RF-57)
+      Hecho cuando: tras integrar esas ramas, `tests/test_contratos_modulos.py` sigue en verde sobre la revisión integrada
+      y `python tools/generar_contratos_modulos.py --espacio <output/web> --comun` solo lista ficheros que no escribe el
+      conversor, cada uno con su motivo (el 05-12, sobre los espacios de este equipo: 9, una caché de `ruff` dejada en dos
+      salidas y una carpeta de demanda copiada a mano).
+      Cerrada el 2026-12-05 al montar el segundo lote sobre el primero: la prueba nombró lo que faltaba y se declaró
+      (`pf_borrar_copias` y sus planes e informes, `proyeccion_anual` en la proyección y `asistente_trazas/` del
+      asistente); `--espacio output/web --comun` lista los mismos 9 ficheros de arriba. Evidencia: D:/csg/PM_IMPL/LOTE2_0512/.

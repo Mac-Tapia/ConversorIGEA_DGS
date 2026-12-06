@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import quote
 
 from ..evaluacion_modelos import huella
+from . import trazas
 from .ejecutor import ClienteWeb, ejecutar, pasos
 from .tareas import TAREAS, descripcion_para_operador
 
@@ -393,7 +394,47 @@ def ejecutar_proyecto(datos: Mapping[str, Any], *, cliente: ClienteWeb, control:
                       etapas: tuple[Etapa, ...] = ETAPAS,
                       gobierno_etapa: Callable | None = None,
                       avance: Callable[[int,int,str],None] = lambda *_a:None) -> dict[str, Any]:
-    """Las etapas que faltan, en orden, con su punto de control (RF-43, RF-44)."""
+    """Las etapas que faltan, en orden, con su punto de control (RF-43, RF-44).
+
+    043:RF-19: el proyecto deja su traza, con cada etapa como una herramienta, y la orden de cada etapa la lleva por
+    padre. Con el gobierno de la web (``gobierno_etapa``), la traza va a la carpeta del espacio aunque nadie la pida.
+    """
+    # Un cliente de prueba (SimpleNamespace) puede no tener `trazas` ni `espacio`: sin ellos, no hay registro.
+    espacio = str(getattr(cliente, 'espacio', '') or '')
+    if getattr(cliente, 'trazas', None) is None and gobierno_etapa is not None and espacio:
+        registro = trazas.RegistroTrazas.del_espacio(espacio)
+        # Solo en un espacio que existe: un identificador de prueba («espacio-a») no crea carpetas en la raíz de la web,
+        # y las trazas de pruebas distintas no se mezclan (el corte por bucle de la 070:RF-96 las leería juntas).
+        if registro.carpeta.parent.is_dir():
+            cliente.trazas = registro
+    traza = trazas.Traza(getattr(cliente, 'trazas', None), espacio=espacio, tipo='etapas',
+                         orden={'tarea': 'etapas', 'texto': '', 'modo': 'etapas'}, datos=dict(datos),
+                         pasos=[e.nombre for e in etapas], padre=trazas.padre_activo())
+    traza.guardar()
+    try:
+        with traza.activa():
+            resultado = _ejecutar_proyecto(datos, cliente=cliente, control=control, proceso=proceso, log=log,
+                                           etapas=etapas, gobierno_etapa=gobierno_etapa, avance=avance, traza=traza)
+    except BaseException as exc:
+        traza.cerrar('error', error=exc)
+        raise
+    traza.cerrar('cancelada' if resultado.get('cancelado') else 'completada',
+                 respuesta={'completo': resultado.get('completo'), 'cancelado': bool(resultado.get('cancelado')),
+                            'etapas': {k: (v or {}).get('estado') for k, v in (resultado.get('etapas') or {}).items()}})
+    return resultado
+
+
+def _etapa_en_traza(traza: trazas.Traza, e: Etapa, estado: str, t0: float, **extra: Any) -> None:
+    traza.herramienta({'herramienta': f'etapa {e.nombre}', 'metodo': 'proceso' if e.proceso else 'pasos',
+                       'efecto': True, 'estado': estado, 'duracion_s': round(time.monotonic() - t0, 3),
+                       **{k: trazas.sanear(v) for k, v in extra.items()}})
+    traza.guardar()
+
+
+def _ejecutar_proyecto(datos: Mapping[str, Any], *, cliente: ClienteWeb, control: PuntoDeControl,
+                       proceso: Callable[[str, Mapping[str, Any]], Any], log: Callable[[str], None],
+                       etapas: tuple[Etapa, ...], gobierno_etapa: Callable | None,
+                       avance: Callable[[int, int, str], None], traza: trazas.Traza) -> dict[str, Any]:
     datos = {**control.estado.get('datos', {}), **dict(datos)}
     # 070:RF-8: lo que no va a aparecer por el camino se dice antes de empezar: se cargaba la fuente y
     # la etapa siguiente moría por una opción obligatoria de ``sistema_web.py``.
@@ -404,8 +445,10 @@ def ejecutar_proyecto(datos: Mapping[str, Any], *, cliente: ClienteWeb, control:
     for i, e in enumerate(etapas, 1):
         control.validar_identidad()
         avance(i-1,len(etapas),e.nombre)
+        t0 = time.monotonic()
         if control.hecha(e.nombre):
             log(f'Agente: etapa {i} de {len(etapas)}, {e.nombre}: ya hecha, no se repite (027:RF-44)')
+            _etapa_en_traza(traza, e, 'ya_hecha', t0)
             avance(i,len(etapas),e.nombre)
             continue
         if cliente.cancelado():
@@ -413,18 +456,21 @@ def ejecutar_proyecto(datos: Mapping[str, Any], *, cliente: ClienteWeb, control:
         if e.condicion and (motivo := _motivo_para_omitir(e, cliente, datos, control)):
             log(f'Agente: etapa {e.nombre} omitida: {motivo}')
             control.marcar(e.nombre, 'omitida', {'motivo': motivo}, datos)
+            _etapa_en_traza(traza, e, 'omitida', t0, motivo=motivo)
             avance(i,len(etapas),e.nombre)
             continue
         if e.nombre in REQUISITOS_MODULO and (motivo := falta_del_modulo(e.nombre, datos.get(e.nombre))):
             # 027:RF-72: un módulo sin su dato se salta con su motivo, nunca con un error, y se sigue con los demás.
             log(f'Agente: etapa {e.nombre} omitida: {motivo}')
             control.marcar(e.nombre, 'omitida', {'motivo': motivo}, datos)
+            _etapa_en_traza(traza, e, 'omitida', t0, motivo=motivo)
             avance(i,len(etapas),e.nombre)
             continue
         faltan = [k for k in e.requiere if not datos.get(k)]
         if not faltan and e.tarea == 'obras' and not (cliente.pedir('GET', '/obras') or []):
             log('Agente: etapa obras omitida: no hay obras pendientes en el espacio')
             control.marcar(e.nombre, 'omitida', {'falta': ['obras pendientes']}, datos)
+            _etapa_en_traza(traza, e, 'omitida', t0, motivo='no hay obras pendientes')
             avance(i,len(etapas),e.nombre)
             continue
         if faltan:
@@ -432,29 +478,42 @@ def ejecutar_proyecto(datos: Mapping[str, Any], *, cliente: ClienteWeb, control:
                 raise ValueError(f'la etapa {e.nombre} necesita {", ".join(faltan)}')
             log(f'Agente: etapa {e.nombre} omitida: falta {", ".join(faltan)}')
             control.marcar(e.nombre, 'omitida', {'falta': faltan}, datos)
+            _etapa_en_traza(traza, e, 'omitida', t0, motivo=f'falta {", ".join(faltan)}')
             avance(i,len(etapas),e.nombre)
             continue
         log(f'Agente: etapa {i} de {len(etapas)}, {e.nombre}…')
-        datos_tarea = {**datos, 'ruta': _ruta_de_la_etapa(e, datos)}
-        extras = _extras_de_etapa(e, datos)
-        gobierno = gobierno_etapa(e.tarea, datos_tarea, extras) if gobierno_etapa is not None else None
-        cliente.gobierno = gobierno
-        if e.proceso:
-            resultado = (gobierno.ejecutar_proceso(lambda: proceso(e.tarea, datos_tarea),
-                                                  cancelado=cliente.cancelado) if gobierno is not None
-                         else proceso(e.tarea, datos_tarea))
-            if isinstance(resultado,dict) and resultado.get('codigo',0)!=0:
-                raise RuntimeError(f'la etapa {e.nombre} terminó con código {resultado["codigo"]}; no se marca hecha')
-        else:
-            resultado = ejecutar(pasos(e.tarea, datos_tarea, extras), cliente, log)
-        if e.tarea == 'verificar_convergencia':
-            final = resultado.get('resultado') if isinstance(resultado, Mapping) else None
-            if isinstance(final, Mapping) and final.get('returncode', 0) != 0:
-                # 070:RF-50: nada se conecta sobre una red que no converge: se dice y se para.
-                raise RuntimeError(f"{datos.get('proyecto')} no converge en el diagnóstico (informe {final.get('report')}): "
-                                   'corrija la causa antes de evaluar la carga')
-        datos = _datos_tras(e, datos, cliente)
+        try:
+            datos_tarea = {**datos, 'ruta': _ruta_de_la_etapa(e, datos)}
+            extras = _extras_de_etapa(e, datos)
+            gobierno = gobierno_etapa(e.tarea, datos_tarea, extras) if gobierno_etapa is not None else None
+            cliente.gobierno = gobierno
+            if e.proceso:
+                resultado = (gobierno.ejecutar_proceso(lambda: proceso(e.tarea, datos_tarea),
+                                                      cancelado=cliente.cancelado) if gobierno is not None
+                             else proceso(e.tarea, datos_tarea))
+                if isinstance(resultado,dict) and resultado.get('codigo',0)!=0:
+                    raise RuntimeError(f'la etapa {e.nombre} terminó con código {resultado["codigo"]}; no se marca hecha')
+            else:
+                resultado = ejecutar(pasos(e.tarea, datos_tarea, extras), cliente, log, datos=datos_tarea,
+                                     orden={'tarea': e.tarea, 'texto': f'etapa {e.nombre} del proyecto',
+                                            'modo': 'etapa', 'plan_id': getattr(gobierno, 'plan_id', None)})
+                if isinstance(resultado, Mapping) and resultado.get('cancelado'):
+                    # 070:RF-95: la orden de la etapa se canceló a mitad; se marcaba «hecha» y al retomar se saltaba.
+                    _etapa_en_traza(traza, e, 'cancelada', t0)
+                    return {'completo': False, 'cancelado': True, 'etapas': control.estado['etapas']}
+            if e.tarea == 'verificar_convergencia':
+                final = resultado.get('resultado') if isinstance(resultado, Mapping) else None
+                if isinstance(final, Mapping) and final.get('returncode', 0) != 0:
+                    # 070:RF-50: nada se conecta sobre una red que no converge: se dice y se para.
+                    raise RuntimeError(f"{datos.get('proyecto')} no converge en el diagnóstico (informe {final.get('report')}): "
+                                       'corrija la causa antes de evaluar la carga')
+            datos = _datos_tras(e, datos, cliente)
+        except BaseException as exc:
+            _etapa_en_traza(traza, e, 'error', t0, error=f'{type(exc).__name__}: {exc}')
+            raise
         control.marcar(e.nombre, 'hecha', _resumen(resultado if not isinstance(resultado, dict)
                                                      else resultado.get('resultado', resultado)), datos)
+        _etapa_en_traza(traza, e, 'hecha', t0, resultado=_resumen(resultado if not isinstance(resultado, dict)
+                                                                  else resultado.get('resultado', resultado)))
         avance(i,len(etapas),e.nombre)
     return {'completo': True, 'etapas': control.estado['etapas'], 'datos': datos}

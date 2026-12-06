@@ -327,13 +327,17 @@ export function ObrasPF({ project, feeders }: { project: string; feeders: string
 }
 
 function ResultadoObras({ r }: { r: ObrasResultado }) {
+  const { ws } = useApp();
   const inf = r.informe;
   const simular = inf.modo === 'simular';
   const difs = inf.comprobacion?.diferencias ?? [];
   return (
     <div className="alert">
       <p><strong>{simular ? 'Simulación' : 'Aplicación'} de las obras</strong>
-        {simular ? ': nada se ha escrito en el proyecto.' : ''}</p>
+        {simular ? ': nada se ha escrito en el proyecto.' : ''}
+        {/* 011:RF-138: el informe completo se baja desde aquí (L7: solo estaba entre las salidas del espacio). */}
+        {r.report && <>{' '}<a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, r.report, true)}
+          download={r.report.split('/').pop()} aria-label={`Descargar ${r.report}`}>Descargar informe</a></>}</p>
       {inf.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
       {!simular && inf.comprobacion && (difs.length
         ? <p className="alert alert-error">«Sin proyecto» cambió en alimentadores sin obras: vea los avisos.</p>

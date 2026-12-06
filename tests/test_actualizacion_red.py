@@ -5,6 +5,7 @@ conversor cambiaban de número aunque fueran las mismas (1 195 de 1 301 en el mi
 from __future__ import annotations
 
 import random
+import time
 
 from convertersmartgrid.aplicacion import actualizacion_red as ar
 
@@ -257,6 +258,16 @@ def test_022_rf105_cada_alimentador_dice_que_trae_el_archivo_y_que_ya_estaba(tmp
     lineas.clear()
     otra = services.actualizar_red(ws, SimpleNamespace(log=lineas.append), 'P_SISTEMA_X')
     assert otra['al_dia'] and sorted(otra['tocados']) == ['F1', 'F3'] and otra['pendientes_de_la_ultima']
+    # 022:RF-119 (Pisco, 2026-12-04: los siete seguían «pendientes» tras recalibrarse válidos): el que ya tiene una
+    # calibración cuadrada posterior a la actualización deja de estar pendiente; uno sin cuadrar o anterior, no.
+    despues = time.time() + 5
+    ws.calibraciones = {'P_SISTEMA_X': {'F1': {'cuadrado': True, 'recorded_at': despues}},
+                        'P_SISTEMA_X@2025': {'F3': {'cuadrado': False, 'recorded_at': despues}}}
+    otra = services.actualizar_red(ws, SimpleNamespace(log=lineas.append), 'P_SISTEMA_X')
+    assert otra['tocados'] == ['F3'] and otra['pendientes_de_la_ultima']
+    ws.calibraciones['P_SISTEMA_X@2025']['F3']['cuadrado'] = True
+    otra = services.actualizar_red(ws, SimpleNamespace(log=lineas.append), 'P_SISTEMA_X')
+    assert otra['al_dia'] and not otra.get('pendientes_de_la_ultima') and otra['tocados'] == {}
 
 
 def test_022_rf108_el_trazado_y_el_punto_se_toman_del_archivo():
@@ -484,6 +495,65 @@ def test_115_rf3_un_nombre_repetido_en_el_dgs_no_se_compara_con_el_primero():
     assert d.repetidos == {'ElmLne': ['SEC_1']} and d.a_dict()['repetidos'] == {'ElmLne': ['SEC_1']}
     assert d.cambiados['ElmLne'] == {'SEC_2': {'dline': ('0.5', '0.4')}}
     assert 'SEC_1' not in d.nuevos['ElmLne'] + d.quitados['ElmLne']
+
+
+def _dgs_con_redes(tramos=(), barras=()):
+    """Un DGS leído con dos redes y una SET en cada una: tramos (FID de su red, nombre, largo) y barras (FID de su
+    carpeta, nombre, fases)."""
+    return {
+        'ElmNet': {'rows_dict': [{'FID': 'n1', 'loc_name': 'Pisco SET 31'}, {'FID': 'n2', 'loc_name': 'Pisco SET 33'}]},
+        'ElmSubstat': {'rows_dict': [{'FID': 's1', 'loc_name': 'SET 31', 'fold_id': 'n1'},
+                                     {'FID': 's2', 'loc_name': 'SET 33', 'fold_id': 'n2'}]},
+        'ElmTerm': {'rows_dict': [{'FID': f'b{i}', 'loc_name': n, 'fold_id': c, 'GPSlat': '', 'GPSlon': '',
+                                   'uknom': '10', 'phtech': f} for i, (c, n, f) in enumerate(barras)]},
+        'ElmLne': {'rows_dict': [{'FID': f'l{i}', 'loc_name': n, 'fold_id': r, 'dline': str(km), 'nlnum': '1'}
+                                 for i, (r, n, km) in enumerate(tramos)]},
+    }
+
+
+def test_115_rf3_dos_objetos_del_mismo_nombre_en_dos_redes_se_emparejan_por_su_red():
+    """115:RF-3 — Pisco (2026-12-03): la red de la SET 33 se creó aparte y su barra «B_10kV» tiene el mismo nombre que
+    la de la SET 31; el tramo «L1» también está en las dos redes. Cada uno se compara con el de su red o su subestación
+    (``carpeta\\nombre``), no con el primero que aparezca; el nombre repetido se dice. Si en una misma carpeta hay dos,
+    no se comparan y también se dice."""
+    sep = ar.SEPARADOR_CARPETA
+    viejo = _dgs_con_redes(tramos=[('n1', 'L1', 1.0), ('n2', 'L1', 2.0), ('n1', 'L2', 0.5)],
+                           barras=[('s1', 'B_10kV', '0'), ('s2', 'B_10kV', '0'), ('n1', 'N7', '0')])
+    nuevo = _dgs_con_redes(tramos=[('n2', 'L1', 2.5), ('n1', 'L1', 1.0), ('n1', 'L2', 0.5), ('n2', 'L1b', 0.1)],
+                           barras=[('s2', 'B_10kV', '6'), ('s1', 'B_10kV', '0'), ('n1', 'N7', '0')])
+    d = ar.diferencias(viejo, nuevo)
+    assert d.repetidos == {'ElmLne': ['L1'], 'ElmTerm': ['B_10kV']}
+    assert d.cambiados['ElmLne'] == {f'Pisco SET 33{sep}L1': {'dline': ('2.0', '2.5')}}
+    assert d.nuevos['ElmLne'] == ['L1b'] and d.quitados['ElmLne'] == []
+    assert d.barras == {f'SET 31{sep}B_10kV': f'SET 31{sep}B_10kV', f'SET 33{sep}B_10kV': f'SET 33{sep}B_10kV',
+                        'N7': 'N7'}
+    assert d.cambiados['ElmTerm'] == {f'SET 33{sep}B_10kV': {'phtech': ('0', '6')}}
+    assert d.nuevos['ElmTerm'] == [] and d.quitados['ElmTerm'] == [] and d.ambiguos == {}
+    assert ar.nombre_y_carpeta(f'SET 33{sep}B_10kV') == ('B_10kV', 'SET 33')
+    assert ar.nombre_y_carpeta('N7') == ('N7', None)
+    # Dos «L1» en la misma red del proyecto: ni se comparan ni cuentan como nuevos o quitados.
+    doble = _dgs_con_redes(tramos=[('n1', 'L1', 1.0), ('n1', 'L1', 3.0), ('n2', 'L1', 2.0)])
+    d = ar.diferencias(doble, _dgs_con_redes(tramos=[('n1', 'L1', 1.5), ('n2', 'L1', 2.0)]))
+    assert d.ambiguos == {'ElmLne': [f'Pisco SET 31{sep}L1']} and d.a_dict()['ambiguos'] == d.ambiguos
+    assert d.cambiados['ElmLne'] == {} and d.nuevos['ElmLne'] == [] and d.quitados['ElmLne'] == []
+
+
+def test_115_rf3_el_guion_busca_por_carpeta_y_nombre():
+    """115:RF-3 — la clave ``carpeta\\nombre`` de la comparación se busca en el proyecto por su carpeta: la de otra
+    carpeta no es la misma, aunque el nombre sí."""
+    guion = _guion()
+    sep = ar.SEPARADOR_CARPETA
+    s1, s2 = _Pf('SET 31', 'ElmSubstat'), _Pf('SET 33', 'ElmSubstat')
+    b1, b2 = _Pf('B_10kV', 'ElmTerm', s1), _Pf('B_10kV', 'ElmTerm', s2)
+    unica = _Pf('N7', 'ElmTerm', _Pf('Pisco SET 31', 'ElmNet'))
+    raiz = type('R', (), {'GetContents': lambda self, p, r=0: [b1, b2, unica]})()
+    guion._AMBIGUOS.clear()
+    indice = guion._por_nombre(raiz, 'ElmTerm')
+    assert indice.get(f'SET 33{sep}B_10kV') is b2 and indice.get(f'SET 31{sep}B_10kV') is b1
+    assert indice.get(f'Pisco SET 31{sep}N7') is unica
+    assert indice.get(f'SET 99{sep}B_10kV') is None and f'SET 99{sep}B_10kV' not in indice
+    assert indice.get(f'Otra{sep}N7') is None and f'Otra{sep}N7' not in indice and f'SET 33{sep}B_10kV' in indice
+    assert not guion._AMBIGUOS, 'con su carpeta no hay nada ambiguo'
 
 
 def test_115_rf4_un_alimentador_que_quedo_en_una_red_pasa_a_su_carpeta():

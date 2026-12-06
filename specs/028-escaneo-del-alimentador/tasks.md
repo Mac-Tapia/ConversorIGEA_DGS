@@ -123,10 +123,24 @@ cuando el usuario ponga a mano la central de NA295.
       Hecho cuando: `pytest -q tests/test_traslado_operador.py -k rf49` en verde con su rojo en la base, y en DIgSILENT
       los bancos y los tramos de Pisco en el proyecto reconvertido con el archivo del 23-10-2026.
       Cerrada el 2026-12-02 en código: rojo y verde; la corrida de Pisco queda en el registro de la sesión.
-- [ ] T24. Los equipos del operador, revisados y puestos en operación antes de calibrar. (RF-50)
+- [ ] T24. [DIgSILENT] Los equipos del operador, revisados y puestos en operación antes de calibrar. (RF-50, RF-52)
       Hecho cuando: `pytest -q tests/test_escaneo.py -k rf50` en verde (hecho el 2026-12-03: `revisar_operacion`) y, en
       DIgSILENT, el escaneo lee el estado de cada banco, regulador y tramo del operador y la variación `Operacion_<sello>`
       corrige lo que no opera en «Sin proyecto» de Pisco antes de su calibración.
 - [ ] T25. La calibración interrumpida se retoma desde su último flujo bueno. (RF-51)
       Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 028` en verde (hecho el 2026-12-04) y, en DIgSILENT,
       Ica, cancelada el 04-12 para que Nasca fuera primero, vuelve sin repetir lo calibrado ni empezar de nuevo lo demás.
+- [x] T26. La lectura de la operación en el escaneo, su variación pedida al aplicar, y el escaneo cancelable y retomable.
+      (RF-52, RF-53, RF-54, RF-55)
+      Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k "operacion or escaneo"` en verde: un banco fuera de
+      servicio, sin escalones y con la celda abierta se corrige en su variación solo si se pide; un tramo abierto se dice;
+      el escaneo cancelado deja sus pendientes y el siguiente del mismo plan no relee lo leído; la web pide la operación y
+      pasa `--retomar`. Hecho el 2026-12-05 (lote L6); la corrida en DIgSILENT es T24.
+- [ ] T27. El escaneo con `--cancel-file` (`services.py`, `escanear_alimentador`: hoy `cancelable=False`) y el nombre de
+      su informe en el resultado, con su enlace en `DemandaMedida.tsx`. (RF-56)
+      Hecho cuando: `frontend/test/e2e/f12_escaneo.e2e.mjs` cancela por el fichero (el guion simulado lo atiende) y
+      descarga el informe desde la pestaña.
+- [ ] T28. La retoma desde el factor guardado se ve en 2.4, y las entradas de la calibración y su informe se descargan
+      desde el resultado del ajuste (`AjusteCabecera.tsx`). (RF-57)
+      Hecho cuando: `frontend/test/e2e/f11_calibracion.e2e.mjs` cancela un ajuste, lo vuelve a lanzar, ve la retoma y
+      descarga sus entradas.

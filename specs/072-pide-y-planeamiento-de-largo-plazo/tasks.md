@@ -91,6 +91,7 @@ ensayo PowerFactory ni revisión visual del DOCX (renderer no disponible).
       baja porque el modelo de redacción no lo sustituye ni se activa (RF-56).
       Examen real (2026-11-21, `GPU_BLOQUE/072_T9b_eval`): rechazado; la pérdida mejora mucho, pero un caso de prueba pone
       cifras y repite una frase. Las correcciones son T27; queda el segundo ajuste con el sellado nuevo y su examen.
+      Listo para Colab: lo lanza el usuario tras la revisión humana del corpus (2026-12-05, celda «072 T9b» del cuaderno, 113:RF-91).
 - [x] T10 Etiqueta de casos de prueba. (RF-20)
       Hecho cuando: consta en la arquitectura y una prueba lo comprueba.
 - [x] T12 El COyM del perfil en la propuesta del PIDE y en F10 a F12. (RF-22)
@@ -383,3 +384,20 @@ otorga aprobación humana ni aceptación nativa, eléctrica o científica.
       Hecho el 2026-11-28: rojo y verde como la T29; el catálogo real, construido fuera del repositorio, oculta todo
       lo del sellado vigente y 30 nombres más (D:/csg/PM_IMPL/sellado_sin_rutas/ensayo_catalogo/comparacion.json:
       menos 0, comunes 1 295, más 30).
+- [x] T31. Lectura de la cartera de obras de un PIDE por su contenido, con su familia y su total de control. (RF-77,
+      RF-78, RF-79, RF-80)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_antecedentes.py -k cartera`, con libros
+      inventados en las dos formas reales (una hoja de inversiones con código y componentes, y una por sede con el año en
+      dos cifras).
+- [x] T32. Las obras del PIDE aprobado vigente, vinculantes en la propuesta del PIDE y en la web. (RF-81, RF-82, RF-83,
+      RF-84)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_antecedentes.py -k vinculantes` y
+      `tests/test_pide.py` sin cambios en verde.
+- [x] T33. Reproducción de un PIDE aprobado: cada obra igual, en otro año, otra, solo en el PIDE o solo en el
+      conversor, con su causa. (RF-85, RF-86)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_antecedentes.py -k reproduccion`, y la lectura
+      real de la cartera del PIDE aprobado de la empresa de referencia con su total de control (`CSG_ANTECEDENTES`).
+- [ ] T34 [DIgSILENT]. Reproducción real: el PIDE de la empresa de referencia propuesto por el conversor con las
+      entradas de su PIDE 2026 y comparado con su cartera, cada diferencia con su causa. (RF-85, RF-86)
+      Hecho cuando: `tools/antecedentes.py --reproducir` sobre la propuesta de esa corrida no deja ninguna obra
+      «sin causa» sin explicar en su informe.

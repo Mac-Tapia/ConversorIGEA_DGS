@@ -1,6 +1,6 @@
 # Spec 087 — Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora
 
-Estado: implementada (2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas; falta T41 en DIgSILENT. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
+Estado: implementada (2026-12-05: RF-74, el oráculo leído sin la obra que la escalera aparta; 2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas; falta T41 en DIgSILENT. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
 
 ## Contexto y objetivo
 Pisco (2026-11-04): la evaluación por alimentador (042:RF-24) prueba cada variante en DIgSILENT, a cerca de 1 min cada una, hasta 150 por
@@ -139,6 +139,13 @@ sistema?»; «sí, implementa»):
 - RF-73: EL SISTEMA dejará pedir solo la confirmación conjunta de «Con proyecto», con las obras aprobadas activas y sin
   evaluar de nuevo la escalera de ningún alimentador (RF-61), con las rondas de RF-70 y RF-71; y la orden de un sistema
   entero por la web (`tools/sistema_web.py`) lo pedirá tras volver a aplicar el libro de cargas nuevas.
+- RF-74: CUANDO la escalera de un alimentador mida sin las obras de una corrida anterior (098:RF-36), EL SISTEMA leerá el
+  grafo del oráculo en ese mismo estado: con esas obras y lo que abrieron o cerraron apartados, con un flujo hecho después
+  de apartarlos para que la tensión con que se corrige (098:RF-30, RF-67) sea la de esa red, y con todo devuelto al
+  terminar. Pisco (2026-12-03, PA217): leído con `Obra_terna_PA217`, `Obra_terna_PA217_2` y `Obra_seccion_PA217`
+  activas, el oráculo daba 0,974 p.u. en la carga nueva SU-443 a cualquier variante y la llamaba factible; DIgSILENT,
+  con ellas apartadas, medía de 0,932 a 0,937 y las rechazaba («la carga nueva en … queda a 0,93 p.u.»): 9 de 9 filas
+  de esa corrida en desacuerdo, y el acuerdo del sistema en 71 %.
 - Determinismo: con la misma semilla, misma red y mismo perfil, el oráculo, Optuna, Markov y el árbol dan el mismo resultado.
 - Universal: nada de este método depende de una empresa, sistema o tensión (constitución 13).
 - Escala: nada fijado al número de alimentadores (constitución 2).

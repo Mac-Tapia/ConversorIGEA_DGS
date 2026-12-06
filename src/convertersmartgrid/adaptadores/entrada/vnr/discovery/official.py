@@ -315,6 +315,11 @@ def refresh_official_catalog(
     allowed_hosts=DEFAULT_ALLOWED_HOSTS,
 ) -> tuple[PublicationCatalog, dict]:
     catalog = PublicationCatalog.load(catalog_dir)
+    if fetcher is None and not salida_permitida('vnr_oficial'):
+        # 080:RF-62: con la salida apagada (086:RF-22) no se intenta ninguna página. Antes cada una fallaba por
+        # separado con el mismo motivo y su URL, y la web del rc8 (05-12) apilaba un aviso largo por página.
+        return catalog, {'pages': [], 'added': 0, 'total': len(catalog.publications()), 'errors': [],
+                         'apagada': motivo_apagada('vnr_oficial')}
     fetch = fetcher or _fetch_html
     added = 0
     errors: list[dict] = []
