@@ -4255,6 +4255,20 @@ def maximas_por_barra(libros, alias, barras, pares, periodo, avisos, *, progreso
     return res, info, avisos, de_barra, instantes
 
 
+#: 022:RF-113, RF-120: cómo empieza el aviso de la fila de un alimentador que se calibra con la potencia de su barra.
+SIN_POTENCIA_PROPIA = 'sin potencia propia'
+
+
+def avisos_de_su_barra(fila: Mapping[str, Any]) -> list[str]:
+    """022:RF-120: los avisos de una fila de la máxima (``MaximaCabecera.to_dict``) que dicen que su potencia es la de su
+    barra (022:RF-113), para el plan y el informe de su calibración.
+
+    El 05-12, en un sistema real, ese aviso solo quedaba en el Registro del trabajo que buscó la máxima: el informe de la
+    calibración no decía que la medida del alimentador era la de su barra repartida, y no había con qué evidenciarlo.
+    """
+    return [str(a) for a in fila.get('avisos') or [] if str(a).startswith(SIN_POTENCIA_PROPIA)]
+
+
 def repartir_barra_sin_medida(res: Sequence[MaximaCabecera], info: Sequence[Mapping[str, Any]],
                               kva_de: Callable[[str], float | None]) -> list[str]:
     """022:RF-113: los alimentadores de una barra de media sin ninguna potencia propia toman la de su barra, repartida
@@ -4284,7 +4298,9 @@ def repartir_barra_sin_medida(res: Sequence[MaximaCabecera], info: Sequence[Mapp
             r.fp = r.kw / r.kva if r.kva else None
             r.registros = max(r.registros, 1)
             r.columnas = {**r.columnas, 'kw': f"barra {barra['clave']}", 'kvar': f"barra {barra['clave']}"}
-            r.avisos = [*r.avisos, f'sin potencia propia ({causa}); {parte:.1%} de la barra {barra["clave"]}']
+            r.avisos = [*r.avisos, f'{SIN_POTENCIA_PROPIA} ({causa}); se calibra con su barra {barra["clave"]} '
+                                   f"({', '.join(barra.get('medidores') or [])}: {kw:,.1f} kW, {kvar:,.1f} kvar el "
+                                   f"{barra['fecha']}), {parte:.1%} de ella (022:RF-113)"]
         avisos.append(f"{', '.join(r.alimentador for r in filas)}: sin potencia propia; se calibran con su barra "
                       f"{barra['clave']} ({', '.join(barra.get('medidores') or [])}: {kw:,.1f} kW, {kvar:,.1f} kvar el "
                       f"{barra['fecha']}), repartida " + ('a partes iguales' if iguales else 'por sus kVA instalados')

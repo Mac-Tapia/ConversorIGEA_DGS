@@ -21,15 +21,29 @@ interface ResultadoExpediente {
 const NOMBRE_MOTOR: Record<string, string> = { abierto: 'Motor abierto', digsilent: 'DIgSILENT' };
 /** 107:RF-24: un trabajo que terminó con resultado, también incompleto o sin converger, se enseña con su motivo. */
 const CON_RESULTADO = ['done', 'parcial', 'no_converge'];
+/**
+ * 086:RF-184: también el fallido y el cancelado: «ultimo» solo tomaba los terminados, y tras un diagnóstico fallido la
+ * sección seguía enseñando el anterior, bueno, como si fuera el de ahora (recorrido e2e f16, L7).
+ */
+const TERMINADOS = [...CON_RESULTADO, 'failed', 'cancelled'];
 
 const nombre = (rel: string) => rel.split('/').pop() ?? rel;
 /** 107:RF-19: una entrada de la empresa elegida (su fuente) o subida ahora, que queda en la empresa (109:RF-25). */
 type Entrada = Fuente | File | null;
 
-/** El último trabajo terminado de un tipo en este espacio. */
+/** El último trabajo terminado de un tipo en este espacio, también fallido o cancelado. */
 function ultimo<R>(jobs: Record<string, Job>, wsId: string, kind: string): Job<R> | undefined {
-  return Object.values(jobs).filter((j) => j.kind === kind && j.workspace_id === wsId && CON_RESULTADO.includes(j.status))
+  return Object.values(jobs).filter((j) => j.kind === kind && j.workspace_id === wsId && TERMINADOS.includes(j.status))
     .pop();
+}
+
+/** El resultado del último trabajo si terminó con él, y si no, por qué no hay ninguno: su error o la cancelación. */
+function terminado<R>(job: Job<R> | undefined): { result?: R; fallo?: string } {
+  if (!job) return {};
+  if (job.status === 'failed') return { fallo: `fallido: ${job.error || 'vea el Registro de trabajos'}` };
+  // Un cancelado puede traer lo que alcanzó a hacer; se enseña, y se dice que no está completo.
+  if (job.status === 'cancelled') return { result: job.result ?? undefined, fallo: 'cancelado: no está completo' };
+  return { result: job.result };
 }
 
 /**
@@ -90,8 +104,8 @@ export function EstudioPit() {
   });
   const otraEmpresa = Boolean(red?.empresa && empresa && red.empresa.trim().toLowerCase() !== empresa.trim().toLowerCase());
 
-  const diag = ultimo<ResultadoDiagnostico>(jobs, ws.id, 'pit_diagnostico')?.result;
-  const exp = ultimo<ResultadoExpediente>(jobs, ws.id, 'pit_expediente')?.result;
+  const { result: diag, fallo: falloDiag } = terminado(ultimo<ResultadoDiagnostico>(jobs, ws.id, 'pit_diagnostico'));
+  const { result: exp, fallo: falloExp } = terminado(ultimo<ResultadoExpediente>(jobs, ws.id, 'pit_expediente'));
   const registrar = () => obs && exp?.carpeta_relativa && run(async () => {
     const datos = JSON.parse(await obs.text()) as { observaciones: Record<string, unknown>[];
       referencias: Record<string, Record<string, unknown>> };
@@ -165,8 +179,14 @@ export function EstudioPit() {
           </table>
         </details>
       )}
+      {falloDiag && !diag && (
+        <section className="resultado-pit" aria-label="Diagnóstico del PIT">
+          <p className="alert alert-error"><strong>Diagnóstico {falloDiag}</strong></p>
+        </section>
+      )}
       {diag && (
         <section className="resultado-pit" aria-label="Diagnóstico del PIT">
+          {falloDiag && <p className="alert alert-warn">Diagnóstico {falloDiag}</p>}
           <p><strong>Diagnóstico {diag.completo ? 'completo' : 'incompleto'}</strong>
             {diag.motor ? ` · ${NOMBRE_MOTOR[diag.motor] ?? diag.motor}` : ''}
             {diag.avisos?.length ? ` · ${diag.avisos.length} avisos` : ''}</p>
@@ -177,8 +197,14 @@ export function EstudioPit() {
           )}
         </section>
       )}
+      {falloExp && !exp && (
+        <section className="resultado-pit" aria-label="Expediente del PIT">
+          <p className="alert alert-error"><strong>Expediente {falloExp}</strong></p>
+        </section>
+      )}
       {exp && (
         <section className="resultado-pit" aria-label="Expediente del PIT">
+          {falloExp && <p className="alert alert-warn">Expediente {falloExp}</p>}
           <p><strong>{exp.tipo}</strong> · {exp.estado}</p>
           {exp.motivo && <p className="alert alert-warn">{exp.motivo}</p>}
           {exp.estudio_digsilent?.salida_relativa && (

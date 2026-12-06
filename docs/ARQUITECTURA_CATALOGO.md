@@ -13,22 +13,22 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Herramientas y guiones | `tools/` | 147 |
 | Interfaz | `frontend/src/` | 135 |
 | Pruebas de la interfaz | `frontend/test/` | 82 |
-| Pruebas | `tests/` | 748 |
+| Pruebas | `tests/` | 750 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 348 |
 
-`web/services.py` tiene 17839 líneas y 585 funciones, pendiente de partir (002).
+`web/services.py` tiene 18282 líneas y 601 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 84 |
+| cumplida | 86 |
 | aprobada | 24 |
-| implementada | 7 |
+| implementada | 5 |
 | retirada | 1 |
 
-116 specs con 4814 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+116 specs con 4828 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -52,7 +52,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `digsilent` | `guion_ejecutar`, `guiones_listar`, `pf_actualizar_red`, `pf_adoptar_fuente`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `powerfactory`, `sesion`, `system` | `guion_ejecutar`, `guiones_listar`, `pf_actualizar_red`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `powerfactory`, `sesion`, `system` |
 | `demanda` | `clientes_fijos_evolucion`, `demanda_cabecera`, `demanda_cabecera_index`, `demanda_clientes_index`, `demanda_comparar_fijas` | — |
 | `calibracion` | `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores` | `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores` |
-| `recalibracion` | `recalibrar` | — |
+| `recalibracion` | `recalibrar`, `recalibrar_anios` | `recalibrar_anios` |
 | `cargas` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` |
 | `obras` | `datos_confiabilidad`, `entradas_estudios`, `estudio`, `estudios`, `informe_documentos`, `informe_estudio`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_ajustes`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` | `datos_confiabilidad`, `estudio`, `estudios`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` |
 | `planeamiento` | `pide`, `pit_diagnostico`, `pit_expediente`, `vad_empresa_modelo`, `vad_informe_definitivo`, `vnr_estudio` | `pide`, `pit_diagnostico`, `pit_expediente` |
@@ -65,7 +65,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `control` | `asistente_control` | — |
 | `datos` | `archive`, `copia_datos`, `download`, `nube_compartir`, `nube_importar`, `nube_publicar`, `nube_traer`, `nube_versiones`, `vnr_download` | — |
 
-DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores`, `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `datos_confiabilidad`, `estudios`, `gemelo_aprender`, `guion_ejecutar`, `guiones_listar`, `informe_trafo`, `informe_trafo_cargas`, `mapa_cargas_digsilent`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `pf_actualizar_red`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `pide`, `powerfactory`, `protecciones_capacidades`, `protecciones_fallas`, `sesion`, `set_nueva_operacion`, `transferencia`; según la orden, `estudio`, `informe_factibilidad`, `pit_diagnostico`, `pit_expediente`, `plano_estudiar`, `system`.
+DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores`, `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `datos_confiabilidad`, `estudios`, `gemelo_aprender`, `guion_ejecutar`, `guiones_listar`, `informe_trafo`, `informe_trafo_cargas`, `mapa_cargas_digsilent`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `pf_actualizar_red`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `pide`, `powerfactory`, `protecciones_capacidades`, `protecciones_fallas`, `recalibrar_anios`, `sesion`, `set_nueva_operacion`, `transferencia`; según la orden, `estudio`, `informe_factibilidad`, `pit_diagnostico`, `pit_expediente`, `plano_estudiar`, `system`.
 
 ### Motores abiertos de flujo
 
@@ -73,7 +73,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-190 en `web/app.py`, 86 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+193 en `web/app.py`, 86 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 | `asistente` | espacio | 10 |
 | `powerfactory` | espacio | 10 |
 | `digital-twin` | espacio | 7 |
+| `demanda` | general | 5 |
 | `lote` | espacio | 4 |
 | `jobs` | general | 4 |
 | `catalog` | espacio | 3 |
@@ -102,7 +103,6 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 | `runs` | espacio | 2 |
 | `source-scope` | espacio | 2 |
 | `vnr` | espacio | 2 |
-| `demanda` | general | 2 |
 | `perfil` | general | 2 |
 | `salidas` | general | 2 |
 | `workspaces` | general | 2 |

@@ -1,6 +1,6 @@
 # Spec 039 — Fijas del máximo del mes o coincidentes con la cabecera, elegidas y comparadas en la web
 
-Estado: aprobada (2026-12-01: RF-33 a RF-42; falta T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
+Estado: aprobada (2026-12-05: T20 cerrada con Ica en DIgSILENT; falta T22) · antes aprobada (2026-12-01: RF-33 a RF-42; faltaban T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
 mano NA293 («implementa que exista opción para hacer análisis y estudios desde la web estas dos
 opciones … los valores máximos de fijos del mes y coincidente en la misma fecha»)
 

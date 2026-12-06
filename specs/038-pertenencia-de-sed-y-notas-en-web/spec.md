@@ -29,6 +29,10 @@ la distribuidora previos a la exportación están fuera del alcance y no se debe
   en cuál y si es de su SET; si no está en ninguno, la conservará con el radial del libro fuera de la calibración y
   avisará en el plan (`fijas_fuera_de_la_red`) que se actualicen los alimentadores o se den las coordenadas de la SED
   para insertarla; la calibración en DIgSILENT también lo dirá en sus avisos. Nada se bloquea.
+- RF-10: (un sistema real, 2026-12-05: en un espacio con varios sistemas, la pertenencia de las SED era la de la red de
+  la última conversión, de otro sistema, y las fijas del que se calibraba salieron sin ubicación) CUANDO se cruzan las
+  fijas de un proyecto, EL SISTEMA tomará la pertenencia de cada SED de los DGS con que se aceptó ese proyecto (su
+  vínculo) y, sin ellos, de la red cargada solo si es la fuente con que se convirtió; si no es, no dará ninguna.
 
 ## Fuera de alcance
 

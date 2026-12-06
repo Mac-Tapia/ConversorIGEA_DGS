@@ -17,6 +17,11 @@ function token() {
   return JSON.parse(readFileSync(ruta, 'utf8')).token;
 }
 
+// 086:RF-183, RF-184: el registro de un trabajo se borra al terminar (/api/jobs/{id}/registro vacío), así que el que
+// paró por su fichero se comprueba con las líneas que la web mandó a la página por el WebSocket del espacio, como las
+// vio el operador en «Registro».
+const registros = new WeakMap();
+
 export const test = base.extend({
   externas: async ({ context }, use) => {
     const cortadas = [];
@@ -37,6 +42,15 @@ export const test = base.extend({
   /** Un espacio nuevo en la web con DIgSILENT simulado, abierto en el navegador: { page, wid }. */
   pf: async ({ page, externas, errores }, use) => {
     void externas; void errores;
+    const lineas = [];
+    registros.set(page, lineas);
+    page.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
+      try {
+        for (const ev of [].concat(JSON.parse(String(payload)))) {
+          if (ev?.data?.job && typeof ev.data.text === 'string') lineas.push({ job: ev.data.job, text: ev.data.text });
+        }
+      } catch { /* un latido o un mensaje que no es JSON */ }
+    }));
     await page.goto(`${ORIGEN}/?acceso=${encodeURIComponent(token())}`);
     await expect(page.getByRole('heading', { name: 'ConverterSmartGrid', level: 1 })).toBeVisible({ timeout: 60_000 });
     const wid = (await enviar(page, '/api/workspaces')).id;
@@ -155,6 +169,37 @@ export async function esperarTrabajo(page, wid, kind, timeout = 120_000, antes =
     return ultimo && !['queued', 'running'].includes(ultimo.status) ? ultimo.status : 'en curso';
   }, { timeout, message: `el trabajo ${kind} no terminó` }).not.toBe('en curso');
   return ultimo;
+}
+
+/** Cuántas líneas del Registro llegaron ya a la página: la marca desde la que mira ``guionConectado``. */
+export function marcaRegistro(page) {
+  return (registros.get(page) ?? []).length;
+}
+
+/**
+ * Espera a que el guion ``guion`` (su orden «$ … guion») conecte con DIgSILENT después de ``desde``. Hasta entonces la
+ * web lo cancela matándolo, a propósito: un guion colgado en la conexión no vería nunca su fichero (jobs.run_process).
+ * Así que un recorrido que quiere ver la parada por el fichero cancela solo con el guion ya conectado, como el operador
+ * que cancela a mitad de un alimentador.
+ */
+export async function guionConectado(page, guion, desde = 0) {
+  await expect.poll(() => {
+    const lineas = (registros.get(page) ?? []).slice(desde).map((l) => l.text);
+    const orden = lineas.findLastIndex((t) => t.startsWith('$ ') && t.includes(guion));
+    return orden >= 0 && lineas.slice(orden + 1).some((t) => t.includes('Conectado a DIgSILENT'));
+  }, { message: `el guion ${guion} conectó con DIgSILENT`, timeout: 120_000 }).toBe(true);
+}
+
+/**
+ * 086:RF-183, RF-184: el trabajo cancelado paró por el fichero de cancelación de su guion, no porque la web lo matara:
+ * la web avisó con el fichero y el guion (el doble de DIgSILENT) lo vio y paró entre dos pasos, según su registro.
+ */
+export async function canceladoPorFichero(page, job) {
+  expect(job.status).toBe('cancelled');
+  const texto = () => (registros.get(page) ?? []).filter((l) => l.job === job.id).map((l) => l.text).join('\n');
+  await expect.poll(texto, { message: 'la web avisó al guion con su fichero', timeout: 15_000 }).toContain('Cancelación pedida');
+  await expect.poll(texto, { message: 'el guion vio el fichero y paró entre dos pasos', timeout: 15_000 })
+    .toContain('Visto el fichero de cancelación');
 }
 
 /** Descarga una salida del espacio y comprueba que existe y no está vacía; devuelve su contenido. */

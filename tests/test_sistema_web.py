@@ -1287,6 +1287,34 @@ def test_022_rf113_el_guion_cierra_otra_vez_la_cabecera_y_vuelve_a_con_proyecto(
     herramienta.FUERA_DE_SERVICIO.clear()
 
 
+def test_022_rf120_la_potencia_de_su_barra_queda_en_el_informe_de_la_calibracion(monkeypatch):
+    """022:RF-120, 022:RF-113 — 05-12, un sistema real: los alimentadores sin potencia propia se calibraban con la de su
+    barra y solo el Registro de la búsqueda de la máxima lo decía. La fila lleva su aviso, el plan lo pasa y el guion lo
+    pone en el informe de cada alimentador desde el principio, también si la calibración no llega a correr."""
+    from convertersmartgrid.aplicacion.demanda_medida import MaximaCabecera, avisos_de_su_barra, repartir_barra_sin_medida
+
+    from apoyo import cargar_herramienta
+
+    res = [MaximaCabecera(medidor='M2', alimentador='F2', error='sin columna de kW'),
+           MaximaCabecera(medidor='M3', alimentador='F3', error='sin columna de kW')]
+    barra = {'clave': 'SET 1 22.9 kV', 'alta': False, 'alimentadores': ['F2', 'F3'], 'medidores': ['B-1'],
+             'kw': 400.0, 'kvar': 80.0, 'fecha': '2026-07-20 21:15:00'}
+    repartir_barra_sin_medida(res, [barra], {'F2': 300.0, 'F3': 100.0}.get)
+    de_f2 = avisos_de_su_barra(res[0].to_dict())
+    assert len(de_f2) == 1 and 'SET 1 22.9 kV' in de_f2[0] and 'B-1' in de_f2[0] and '75.0%' in de_f2[0], de_f2
+    assert avisos_de_su_barra({'avisos': ['otro aviso']}) == []
+
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf120', tools_en_path=True)
+    monkeypatch.setattr(guion, 'activar_proyecto', lambda app, nombre, carpeta: None)
+    planes = [{'project': 'P', 'feeder': r.alimentador, 'avisos_de_la_medida': avisos_de_su_barra(r.to_dict())}
+              for r in res]
+    informe, rc = guion._ejecutar(None, planes[0], simular=True, cancelado=lambda: False, estado={})
+    assert rc == 2 and informe['avisos'] == de_f2, informe
+    por_feeder = {i['feeder']: i for i, _rc in guion._ejecutar_proyecto(None, planes, cancelado=lambda: False, estado={})}
+    assert por_feeder['F2']['avisos'] == de_f2 and por_feeder['F3']['avisos'] == avisos_de_su_barra(res[1].to_dict())
+    assert '25.0%' in por_feeder['F3']['avisos'][0]
+
+
 def test_022_rf113_fuera_de_servicio_anterior_se_quita_al_calibrar(tmp_path):
     """022:RF-113 — la última calibración aplicada decide: fuera de servicio hasta que una lo calibra."""
     import json

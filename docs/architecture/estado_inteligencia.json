@@ -1,10 +1,10 @@
 {
-  "fecha": "2026-12-05",
+  "fecha": "2026-12-06",
   "fuentes": [
     "_asistente/model_registry",
     "_asistente/modelos/*/promovido.json",
     "_digital_twin/modelos*/promovido.json",
-    "_asistente/aprendizaje/ciclos/54bc6f7f…/ciclo.json",
+    "_asistente/aprendizaje/ciclos/20efafa3…/ciclo.json",
     "las tareas abiertas de specs/"
   ],
   "elementos": {
@@ -12,8 +12,8 @@
       "tipo": "familia",
       "estado": "candidato rechazado por sus puertas",
       "en_uso": "prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26)",
-      "fecha": "2026-12-05",
-      "evidencia": "_asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.956 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.928 bajo 0.98; maestro, ejecución sola: plan_igual 0.93 bajo 0.95; acierta menos que el modelo en uso en el total: 0.777 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28, 070 T31"
+      "fecha": "2026-12-06",
+      "evidencia": "_asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.961 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.942 bajo 0.98; maestro, ejecución sola: plan_igual 0.939 bajo 0.95; acierta menos que el modelo en uso en el total: 0.786 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28, 070 T31"
     },
     "clasificador": {
       "tipo": "familia",
@@ -33,8 +33,8 @@
       "tipo": "familia",
       "estado": "en uso (promovido en el registro)",
       "en_uso": "20261130-132743-0bf4 (_digital_twin/modelos/promovido.json)",
-      "fecha": "2026-11-30",
-      "evidencia": "_asistente/model_registry/pinn/latest.json: PROMOVIDO"
+      "fecha": "2026-12-06",
+      "evidencia": "el último candidato no lo sustituye: _asistente/model_registry/pinn/latest.json: RECHAZADO (corriente imposible en 219 ramas de la prueba con error de tensión aparte: ElmCoup:Network Model.IntPrjfolder/Network Data.IntPrjfolder/CA101_CHN102.ElmNet/EQ_1080_837764.ElmCoup da 1.673 p.u. sobre un tope de 0.0001825 p.u. (2 veces la física o su nominal))"
     },
     "evolutivos": {
       "tipo": "familia",

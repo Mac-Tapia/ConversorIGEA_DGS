@@ -37,17 +37,23 @@ test('F11 recalibrar por año: sin proyección avisa; con ella, tabla, detalle, 
       enviados.push(r.request().postDataJSON());
       return r.fulfill({ status: 400, json: { detail: 'Prueba: no se encola.' } });
     });
-    // Las tasas de la 031: lo guardado vuelve en la siguiente lectura; fuera de rango, 422 con su motivo.
+    // Las tasas de la 031: lo guardado vuelve en la siguiente lectura; fuera de rango, 422 con su motivo. La respuesta,
+    // con la forma real (TasasDemandaRespuesta): lo guardado en «tasas» y el origen de cada calibrado en «alimentadores»,
+    // que no es una tasa (086:RF-164: leerlo como tal marcaba «manual» a todos).
     const tasas = { alimentadores: {}, clientes: {} };
+    const respuesta = () => ({ project: 'Prueba/P1', periodo: 2, tasa_perfil: 0.02,
+      tasas: { ...tasas, autor: '', fecha: '2026-12-06T10:00:00' },
+      alimentadores: Object.fromEntries(['VA101', 'VA202'].map((f) => [f, { origen: f in tasas.alimentadores ? 'manual' : 'perfil',
+        aviso: '', historico_solido: f !== 'VA101', motivo: '', tasa_manual: tasas.alimentadores[f] ?? null }])) });
     const puestos = [];
     await page.route('**/api/demanda/tasas*', (r) => {
-      if (r.request().method() === 'GET') return r.fulfill({ json: tasas });
+      if (r.request().method() === 'GET') return r.fulfill({ json: respuesta() });
       const cuerpo = r.request().postDataJSON();
       puestos.push(cuerpo);
       const v = Object.values(cuerpo.alimentadores ?? {})[0];
       if (v != null && (v < -0.2 || v > 0.5)) return r.fulfill({ status: 422, json: { detail: 'Fuera de -20 % a +50 %.' } });
       for (const [k, x] of Object.entries(cuerpo.alimentadores ?? {})) { if (x == null) delete tasas.alimentadores[k]; else tasas.alimentadores[k] = x; }
-      return r.fulfill({ json: tasas });
+      return r.fulfill({ json: respuesta() });
     });
     await page.reload({ waitUntil: 'networkidle' });
     const panel = () => page.locator('[role="tabpanel"]:not([hidden])');

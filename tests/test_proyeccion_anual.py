@@ -705,3 +705,49 @@ def test_ciclo_ilegible_o_sin_emision_no_inventa_una_version(tmp_path):
     assert ciclo['usado'] is False and 'no se lee' in ciclo['motivo']
     ciclo = pa.ganador_del_ciclo(en_uso=lambda familia: _miembro(tmp_path, {}, con_emision=False))
     assert ciclo['usado'] is False and ciclo['candidate_id'] == 'a' * 64 and 'emisión' in ciclo['motivo']
+
+
+def test_031_rf43_lo_que_vuelve_al_trabajo_es_pequeno_y_lo_entero_queda_en_disco(crece, tmp_path):
+    """031:RF-43, 027:RF-79 — 05-12, un sistema real: la proyección antes de «Con proyecto» devolvía la evaluación con la
+    competencia entera de cada grupo y el trabajo cayó sin resultado. Vuelve su resumen con la ruta de la entera."""
+    import pickle
+
+    d, _c = crece
+    d = Dataset(d.objetivos, [], [], {}, huella='c' * 64)
+    hecho = pa.pronosticar_estudio(None, carpeta=tmp_path, proyecto='P', anio_base=2026, anio_corto=4, anio_fin=5,
+                                   dataset=d, paso_meses=6)
+    ev = hecho['evaluacion']
+    assert 'competencia' not in ev and 'avisos' not in ev, sorted(ev)
+    entera = json.loads(Path(ev['ruta']).read_text(encoding='utf-8'))
+    assert entera['competencia'] and entera['estado'] == ev['estado'] == 'sin_aceptar'
+    assert ev['ganadores'] == entera['ganadores'] and ev['horizonte_anios'] == entera['horizonte_anios']
+    assert len(pickle.dumps(hecho)) < 64 * 1024, len(pickle.dumps(hecho))
+
+
+@pytest.mark.parametrize('error', ['memoria', 'no_enviado'])
+def test_031_rf44_si_la_proyeccion_no_vuelve_de_su_proceso_sigue_con_la_tasa_y_lo_dice(tmp_path, monkeypatch, error):
+    """031:RF-44, 027:RF-79 — el error del proceso de la proyección no tumba «Con proyecto»: sigue con la tasa y el aviso
+    lleva el mensaje que mandó el proceso."""
+    from convertersmartgrid.presentacion.web import jobs, services
+
+    monkeypatch.setattr(services, 'exogenas_del_espacio', lambda _ws, _ctx: {'carpeta': None, 'anual': None, 'region': None})
+    monkeypatch.setattr(services, '_fuentes_de_demanda', lambda _ws, _f, _exogenas=None: object())
+    monkeypatch.setattr(services, '_carpeta_de_proyeccion', lambda _ws, _p: tmp_path)
+    monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.estructura_empresa', lambda *a, **k: None)
+
+    def proceso(_ctx, _avisos, _que, _fn, *_a, **_k):
+        if error == 'memoria':
+            raise MemoryError('sin memoria al serializar la evaluación')
+        raise getattr(jobs, 'ResultadoNoEnviado', RuntimeError)('pronosticar_estudio terminó, pero su resultado no se '
+                                                                'puede enviar al trabajo')
+
+    monkeypatch.setattr(services, '_en_proceso_con_reintento', proceso)
+    registro: list[str] = []
+    ctx = type('Ctx', (), {'log': lambda _self, m: registro.append(m)})()
+    avisos: list[str] = []
+    perfil = {'planificacion': {'crecimiento_demanda_anual': .03, 'anios_horizonte': [4, 8]}}
+    hecho = services._proyectar_el_proyecto(None, ctx, 'P', ['F0'], perfil, avisos, anio_base=2026, anio_fin=20,
+                                            rotulo='Con proyecto', sigue='sigue con la tasa del perfil')
+    assert hecho is None
+    esperado = 'sin memoria al serializar' if error == 'memoria' else 'no se puede enviar al trabajo'
+    assert esperado in avisos[-1] and 'sigue con la tasa del perfil' in avisos[-1], avisos

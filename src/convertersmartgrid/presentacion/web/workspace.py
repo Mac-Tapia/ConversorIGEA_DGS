@@ -372,6 +372,8 @@ class Workspace:
     dataset: Any = None
     # 038:RF-1: índice de pertenencia por identidad de la fuente, solo en memoria.
     _sed_owners_cache: tuple[Any, dict[str, set[str]]] | None = field(default=None, repr=False)
+    # 038:RF-10: la pertenencia de las SED de cada proyecto, de sus DGS aceptados: proyecto → (firma, índice).
+    _sed_owners_por_proyecto: dict[str, tuple[Any, dict[str, set[str]]]] = field(default_factory=dict, repr=False)
     loaded_run_id: str | None = None
     loaded_source_mode: str | None = None
     loaded_source_fingerprint: str | None = None

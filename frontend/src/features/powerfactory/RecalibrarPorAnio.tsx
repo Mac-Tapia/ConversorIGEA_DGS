@@ -74,7 +74,7 @@ export function RecalibrarPorAnio({ project }: { project: string }) {
       {proy && alims.length > 0 && <>
         {proy.aceptada === false && <p className="alert alert-warn small">La proyección no está aceptada.</p>}
         <p className="small">{textoModelo(proy.modelo, proy.aceptada)}</p>
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Proyección por año" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Alimentador</th>
               {anios.map((a, i) => <th key={a} className="num">{i === 0 ? `${a} (medida)` : a}</th>)}
@@ -149,7 +149,7 @@ function ResultadoPorAnio({ resultados }: { resultados: ResultadoAnioCaso[] }) {
   const [abierta, setAbierta] = useState('');
   const kw = (v: number | null) => (v == null ? '—' : fmtNum(v));
   return (
-    <div className="table-wrap table-short" aria-label="Resultado por año y caso">
+    <div className="table-wrap table-short" role="region" aria-label="Resultado por año y caso" tabIndex={0}>
       <table className="table">
         <thead><tr><th>Año</th><th>Caso</th><th className="num">Objetivo kW</th><th className="num">Lograda kW</th>
           <th className="num">Pérdidas kW</th><th>Converge</th><th>Problemas</th></tr></thead>

@@ -15,7 +15,7 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`importacion`](#importacion) | 11 | digsilent | digsilent | 3 | 15 | 0 |
 | [`escaneo`](#escaneo) | 3 | digsilent | digsilent | 1 | 6 | 0 |
 | [`demanda`](#demanda) | 5 | demanda | — | 3 | 4 | 0 |
-| [`calibracion`](#calibracion) | 4 | calibracion, recalibracion | digsilent | 3 | 8 | 0 |
+| [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 10 | 0 |
 | [`proyeccion`](#proyeccion) | 2 | gemelo | gpu | 3 | 4 | 0 |
 | [`cargas_nuevas`](#cargas-nuevas) | 4 | cargas | digsilent | 2 | 7 | 0 |
 | [`obras`](#obras) | 8 | obras | digsilent | 4 | 25 | 0 |
@@ -172,7 +172,7 @@ Recursos: ninguno.
 
 **Calibración y recalibración.**
 
-Tipos de trabajo: `ajuste_simular` (calibracion, DIgSILENT), `ajuste_aplicar` (calibracion, DIgSILENT), `ajuste_transformadores` (calibracion, DIgSILENT), `recalibrar` (recalibracion).
+Tipos de trabajo: `ajuste_simular` (calibracion, DIgSILENT), `ajuste_aplicar` (calibracion, DIgSILENT), `ajuste_transformadores` (calibracion, DIgSILENT), `recalibrar` (recalibracion), `recalibrar_anios` (recalibracion, DIgSILENT).
 
 Recursos: digsilent.
 
@@ -191,6 +191,8 @@ Recursos: digsilent.
 | `planes/ajuste_cabecera_*.json` | .json | no | plan del ajuste por alimentador (y sus transformadores) |
 | `<salida>/ajuste_cabecera_*.json` | .json | no | simulación y aplicación del ajuste |
 | `<salida>/recalibrar_resumen_*.json` | .json | no | resumen de lo no calibrado (081:RF-21) |
+| `planes/recalibrar_anios_*.json` | .json | no | plan de «Recalibrar por año» (030:RF-25) |
+| `<salida>/recalibrar_anios_*.json` | .json | no | informes por año y caso de la recalibración |
 | `planes/cancelar_*.flag` | .flag | no | aviso de cancelación al guion en curso |
 | `planes/oraculo_datos_*.json` | .json | no | datos para el oráculo antes de calibrar (083) |
 | `<salida>/oraculo_datos_*.json` | .json | no | informe del oráculo |

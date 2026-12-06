@@ -1685,3 +1685,62 @@ class TasasDemandaRespuesta(Respuesta):
     tasa_perfil: float
     tasas: TasasGuardadasRespuesta
     alimentadores: dict[str, TasaAlimentadorRespuesta]
+
+
+class SerieKwRespuesta(Respuesta):
+    """030:RF-22: la P de un cliente fijo o de una SED medida en cada año (calendario), en kW."""
+    p_kw: dict[str, float]
+    origen: str | None = None
+
+
+class ProyeccionAlimentadorRespuesta(Respuesta):
+    """030:RF-21, RF-22: la máxima de cada año de un alimentador, de dónde sale, y sus fijas y SED medidas."""
+    maximas_kw: dict[str, float]
+    origen: str | None
+    aviso: str | None
+    historico_solido: bool | None
+    motivo_historico: str | None
+    fijas: dict[str, SerieKwRespuesta]
+    sed_actualizadas: dict[str, SerieKwRespuesta]
+
+
+class ModeloPronosticoRespuesta(Respuesta):
+    """030:RF-21 (086:RF-166): el modelo elegido y su estado."""
+    nombre: str | None
+    estado: str | None
+    validados: int | None
+    total: int | None
+
+
+class ProyeccionPorAnioRespuesta(Respuesta):
+    """030:RF-21 a RF-23: la proyección que recalibra cada año. Sin calibración o sin año de la medición, 200 con
+    ``alimentadores`` vacío y el ``aviso``."""
+    project: str
+    estudio: Literal['corto_plazo', 'pide']
+    norma: str
+    anio_base: int | None
+    anios: list[int]
+    periodo_corto: list[int]
+    alimentadores: dict[str, ProyeccionAlimentadorRespuesta]
+    aceptada: bool | None
+    modelo: ModeloPronosticoRespuesta | None
+    medicion: dict[str, JsonValue] | None
+    aviso: str | None
+
+
+class ProyeccionGenerarPeticion(BaseModel):
+    """030:RF-24: generar la proyección anual de un proyecto desde la web."""
+    model_config = ConfigDict(extra='forbid')
+    space: str
+    project: str
+
+
+class RecalibrarAniosPeticion(BaseModel):
+    """030:RF-25 (086:RF-161): años en calendario, casos y alimentadores, ``"todos"`` o una lista no vacía."""
+    model_config = ConfigDict(extra='forbid')
+    space: str
+    project: str
+    estudio: Literal['corto_plazo', 'pide'] = 'corto_plazo'
+    anios: Literal['todos'] | list[int]
+    casos: Literal['todos'] | list[Literal['sin_proyecto', 'cargas_nuevas', 'con_proyecto']]
+    alimentadores: Literal['todos'] | list[str]

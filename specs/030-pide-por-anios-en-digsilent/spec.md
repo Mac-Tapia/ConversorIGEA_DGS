@@ -1,6 +1,6 @@
 # Spec 030 — Los años del PIDE en casos y escenarios de DIgSILENT
 
-Estado: aprobada (2026-12-03: RF-16 a RF-20, falta T4) · antes cumplida (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («para ser más organizados, estos años 0, 4, 8, 12, 16
+Estado: aprobada (2026-12-06: RF-21 a RF-27, recalibrar por año desde la web, T5; 2026-12-03: RF-16 a RF-20, falta T4) · antes cumplida (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («para ser más organizados, estos años 0, 4, 8, 12, 16
 y 20 en DIgSILENT se crean en carpetas, y de la misma manera en escenarios de operación»; «es
 porque habrá casos sin proyecto, con proyecto y con cargas nuevas, e igual para escenarios de
 estudio, en cada año propuesto»).
@@ -74,6 +74,38 @@ operación, y las variaciones deben ser por años». Decisiones del mismo día: 
   variación y la etapa fechada en su año; el caso de un año ve solo las obras hasta su año.
 - RF-20: EL SISTEMA diagnosticará cada año en sus tres casos (tensiones, cargabilidad de tramos y transformadores) y dirá
   en el informe, por año, el caso, su escenario, si converge y lo que no cumple.
+
+### Recalibrar por año desde la web (usuario, 2026-12-05)
+
+«La nueva recalibración se debe hacer desde la web, con los nuevos pronósticos máximos en cada año y con sus pronósticos
+de clientes fijos». La pantalla es la 086 (RF-159 a RF-166), que tiene estas rutas en un solo sitio; aquí, lo que da el
+servidor. La proyección y las tasas manuales son de la 031 (RF-32, RF-34, RF-35, RF-40 a RF-42).
+
+- RF-21: EL SISTEMA dará en `GET /api/demanda/proyeccion` (espacio, proyecto y estudio: `corto_plazo` por defecto o
+  `pide`), por cada alimentador calibrado del proyecto, la máxima del año 00 (la cabecera de su calibración) y la de cada
+  año del estudio, en calendario, por el factor de ese año, con su origen y su aviso; el corto plazo con el modelo
+  elegido o la tasa manual (031:RF-32, RF-40) y el PIDE solo con la proyección aceptada (031:RF-11) o la tasa del perfil;
+  y con el estudio, su norma, el modelo elegido con su estado y si la proyección está aceptada.
+- RF-22: EL SISTEMA dará con cada alimentador la P de cada cliente fijo en cada año (031:RF-35) y la de cada SED con
+  demanda medida en «3.1 Demandas en bloque» (041:RF-9), que crece con su alimentador (031:RF-37), y si su histórico es
+  sólido con su motivo (031:RF-42).
+- RF-23: SI el proyecto no tiene calibración guardada o no consta el año de su medición, ENTONCES EL SISTEMA responderá
+  200 con `alimentadores` vacío y un aviso que diga qué falta; SI el estudio no es uno de los dos, ENTONCES 422.
+- RF-24: CUANDO se pida `POST /api/demanda/proyeccion/generar`, EL SISTEMA encolará la proyección anual del proyecto
+  (031:RF-31) como trabajo `proyeccion_anual`.
+- RF-25: CUANDO se pida `POST /api/demanda/recalibrar-anios` con `{space, project, estudio, anios, casos,
+  alimentadores}` (`"todos"` o una lista), EL SISTEMA encolará el trabajo `recalibrar_anios` en el carril de la
+  recalibración, que usa DIgSILENT, con solo esos años y casos, y cancelable entre un año y el siguiente; SI una lista
+  está vacía, un año no es del estudio o es el 00 (el «Caso base» medido), un caso no es de los tres o un alimentador no
+  tiene proyección, ENTONCES responderá 422 con el motivo sin encolar nada.
+- RF-26: EL SISTEMA escribirá en el escenario de cada año y caso elegido, en «PIDE/Año NN» (RF-16), cada SED de clientes
+  fijos con la proyección de sus clientes, cada SED medida con el factor de su alimentador y las demás con el factor que
+  deja la suma del alimentador en su máxima de ese año, con las tasas manuales vigentes al lanzarse (031:RF-41); SI una
+  de esas SED no está en el proyecto de DIgSILENT, ENTONCES lo dirá.
+- RF-27: Al terminar, EL SISTEMA dará en `informes`, por año (en calendario) y caso pedido, el caso y su escenario, si
+  converge, las pérdidas y lo que no cumple, y por alimentador la máxima objetivo, la lograda en su cabecera, las fijas,
+  las escaladas con su factor y los kW de cargas nuevas en bloque de ese año; el caso que el proyecto no tiene, como
+  saltado con su motivo.
 
 ## Fuera de alcance
 

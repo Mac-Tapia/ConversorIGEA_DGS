@@ -66,8 +66,16 @@
       `con_proyecto_optimizar`; un candado por proyecto evita hacerla dos veces.
 - [ ] T13. [DIgSILENT] Pisco: al cargar su medición por la web la proyección queda hecha antes de recalibrar, y «Con proyecto» usa el modelo elegido en sus años (o la tasa manual donde el operador la escriba). (RF-31, RF-32, RF-40)
       Hecho cuando: el Registro del trabajo de Pisco dice la proyección emitida antes de la calibración y la escalera cita el origen del modelo («aceptada» o «validada en N de M años»).
+      El 05-12 su «Con proyecto» cayó en el proceso de la proyección; el camino queda abierto con T15.
 - [x] T14. La norma del PIDE en la proyección (RM N.° 428-2017-MEM/DM, art. 7) y la tasa manual como opción: histórico de 10 años, energía, demanda máxima y factor de carga por sistema con su Tabla N.° 1, tasas manuales por alimentador y cliente fijo con su ruta, su huella y el aviso del histórico. (RF-38, RF-39, RF-40, RF-41, RF-42)
       Hecho cuando: `pytest -q tests/test_proyeccion_desde_calibracion.py` en verde, con su rojo por aserción sobre la base.
       Hecho el 2026-12-05, en el mismo cambio que la T12 (mismas 17 pruebas, rojo y verde). Rutas: `GET` y `PUT
       /api/demanda/tasas`; fichero `tasas_manuales.json` en la carpeta de la proyección; `tabla_n1.json` junto a cada
       proyección emitida con la estructura de sistemas.
+- [x] T15. La proyección anual vuelve del proceso del trabajo: su resultado es la referencia y un resumen con la ruta de
+      la evaluación entera, y si no vuelve, «Con proyecto» sigue con la tasa y lo dice. (RF-43, RF-44)
+      Hecho cuando: `pytest -q tests/test_proyeccion_anual.py -k "rf43 or rf44"` en verde, con su rojo en la base.
+      Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): en la base la evaluación
+      devuelta llevaba `competencia` y el error del proceso tumbaba `_proyectar_el_proyecto`; con el cambio,
+      `resumen_de_la_evaluacion` y el aviso con el mensaje del proceso (027:RF-79). Registros en
+      `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.

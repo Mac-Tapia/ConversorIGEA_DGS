@@ -104,6 +104,12 @@ El PIDE anual ya exige una proyección por carga y año, con huella y evaluació
 - RF-42: EL SISTEMA dirá por alimentador si su histórico es sólido para el corto plazo (proyección aceptada o validada
   en todo el corto plazo que lo trae) y, si no, el motivo (sin proyección, pocos años o la validación no pasa), para
   que la web proponga la tasa manual; no cambia nada por sí solo.
+- RF-43: (un sistema real, 2026-12-05: la proyección anual antes de «Con proyecto» devolvía al trabajo la evaluación
+  entera, con la competencia de cada grupo, y el trabajo cayó sin resultado, 027:RF-79) EL SISTEMA devolverá de la
+  proyección anual que corre en el proceso del trabajo su referencia y un resumen de su evaluación (estado, aceptación,
+  modelo, ganadores, horizontes y años) con la ruta de la evaluación entera, que queda en disco.
+- RF-44: SI la proyección anual previa a un estudio no vuelve de su proceso por un error de envío o de memoria, ENTONCES
+  EL SISTEMA seguirá el estudio con la tasa, como sin datos (RF-1), y lo dirá con el mensaje que mandó el proceso.
 
 ## Fuera de alcance
 

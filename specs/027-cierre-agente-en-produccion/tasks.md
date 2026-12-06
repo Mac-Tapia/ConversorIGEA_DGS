@@ -314,3 +314,11 @@ copias de Nasca; T30, top-k de bancos en Chincha; T31, 30/10/10 y curva por fami
       Hecho el 2026-11-18: `leer_dataset_v2` compara el esquema del manifiesto; `tools/reentrenar_modelos.py run`
       llama al lector antes del `TrainingCoordinator` si hay etapas en `ETAPAS_CON_DATASET_V2`. Reproducido sobre el
       `<asistente>/dataset` real de la máquina (v1), que no se tocó.
+- [x] T36. Lo que el proceso de un trabajo no puede enviar llega con su mensaje, y lo grande vuelve por disco: el
+      resultado se serializa en el propio proceso antes de la cola (`jobs._en_hijo`). (RF-79, RF-80, RF-81)
+      Hecho cuando: `pytest -q tests/test_jobs_en_proceso.py -k rf79` en verde, con su rojo por aserción en la base.
+      Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): en la base, un resultado con
+      un candado daba «el proceso del trabajo terminó sin resultado (código 0)», como la proyección del sistema real;
+      con el cambio, `ResultadoNoEnviado` con la función y la causa, la excepción que no se envía llega con su tipo y su
+      mensaje, y un resultado de más de 4 MiB vuelve por un fichero que se borra. Registros en
+      `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.

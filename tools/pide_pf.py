@@ -119,11 +119,13 @@ def _comprobar_copia_activa(app, caso, escenario):
 
 
 def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None = None,
-                   nuevas: dict[str, list] | None = None, *, estudio_id: str | None = None) -> dict:
+                   nuevas: dict[str, list] | None = None, *, estudio_id: str | None = None,
+                   factor_de_carga=None) -> dict:
     """«PIDE/Año NN» en casos y en escenarios, con un caso y un escenario por papel; la demanda de
     cada carga, por el factor de su alimentador (030:RF-1 a RF-3, RF-5, RF-8). ``factor_de(elm)``:
     el factor del año del ``ElmFeeder``; ``base``: el ``scale0`` de cada carga antes del PIDE, sobre
-    el que se aplica, para que un año nunca escale el de otro."""
+    el que se aplica, para que un año nunca escale el de otro. ``factor_de_carga(c)``, si lo hay, da el factor propio
+    de una carga (``None``: el de su alimentador): 030:RF-26, los clientes fijos con su propia proyección."""
     base = base if base is not None else {}
     nuevas = nuevas or {}
     if estudio_id:
@@ -189,7 +191,8 @@ def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None 
                 if c.loc_name in nuevas:
                     continue                                                 # RF-9: constante
                 b = base.setdefault(clave_pf(c), float(getattr(c, 'scale0', 1.0) or 1.0))
-                c.scale0 = b * f                                             # RF-3, en su escenario
+                propio = factor_de_carga(c) if factor_de_carga is not None else None
+                c.scale0 = b * (f if propio is None else propio)             # RF-3 y 030:RF-26, en su escenario
         if rol in ('cargas', 'con') and nuevas:
             # RF-11, RF-15, RF-18: la carga nueva lleva lo que entró hasta este año, sin crecimiento;
             # antes de su primera parte, fuera de servicio y con potencia 0. Solo en el escenario del
@@ -881,7 +884,7 @@ def ejecutar(app, plan: dict, *, cancelado=None) -> tuple[dict, int]:
     por_alim = {str(a): float(x) for a, x in (plan.get('tasa_por_alimentador') or {}).items()}
     if plan.get('casos_por_anio') or plan.get('corto_plazo'):
         return _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_nombre, float(tasa or 0.0),
-                          por_alim)
+                          por_alim, cancelado=cancelado)
     cargas = {a: list(elms[a].GetObjs('ElmLod')) for a in por_alim if a in elms}
     base_scale = {clave_pf(c): float(getattr(c, 'scale0', 1.0) or 1.0) for cs in cargas.values() for c in cs}
     try:
@@ -1012,16 +1015,22 @@ def _diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras) -> dict:
                    'topologia': {'barras': barras}}
         out['problemas'] = [dict(p.__dict__) for p in diagnosticar(lectura, **lim)]
         out['perdidas_kw'] = ((lectura['flujo'].get('perdidas') or {}).get('valores') or {}).get('total')
+        # 030:RF-27: la cabecera lograda de cada alimentador, para compararla con la máxima objetivo del año.
+        out['cabeceras_kw'] = ((lectura['flujo'].get('balance') or {}).get('valores') or {}).get('cabeceras')
     return out
 
 
-def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_nombre, tasa, por_alim):
+def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_nombre, tasa, por_alim, *, cancelado=None):
     """030:RF-1 a RF-7: cada año en su carpeta, con sus casos y escenarios, y su diagnóstico en el
     «Sin proyecto» del año. El caso que estaba activo vuelve a estarlo al terminar (RF-6)."""
     inicial = app.GetActiveStudyCase()
     origenes = origenes_del_pide(app, plan)
     if 'sin' not in origenes:
         return {**informe, 'error': 'el proyecto no tiene «Sin proyecto» para copiar a los años del PIDE'}, 2
+    # 030:RF-25: solo los casos pedidos desde la web; «Sin proyecto» se copia siempre, porque su flujo es el del año.
+    pedidos = set(((plan.get('corto_plazo') or {}).get('casos')) or ())
+    if pedidos:
+        origenes = {r: o for r, o in origenes.items() if r == 'sin' or r in pedidos}
     feeders = set(plan.get('feeders') or [])
     nuevas = cargas_nuevas_del_proyecto(app, plan.get('cargas_nuevas'))           # RF-9, RF-11
     if nuevas:
@@ -1038,8 +1047,19 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
                                   'sin_variacion': corto.get('sin_variacion') or []}
         plan = {**plan, 'obras_por_anio': [{'variacion': o['variacion'], 'anio': int(o['anio'])}
                                            for o in corto.get('obras') or [] if o.get('variacion')]}
+    # 030:RF-26: el factor propio de las SED con clientes fijos o medidas, por año y por nombre de la carga.
+    por_carga = (corto or {}).get('factores_carga') or {}
     try:
         for anio in anios:
+            # 030:RF-25 (086:RF-162): cancelar desde la web termina el año en curso y no empieza otro; el ``finally``
+            # deja los casos del proyecto como estaban.
+            if cancelado is not None and cancelado():
+                informe['cancelado'] = True
+                break
+
+            def factor_de_carga(c, anio=anio):
+                return (por_carga.get(str(int(anio))) or {}).get(c.loc_name)
+
             def factor_de(elm, anio=anio):
                 if elm.loc_name not in feeders:
                     return None
@@ -1047,7 +1067,8 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
                     return (corto['factores'].get(str(int(anio))) or {}).get(elm.loc_name)
                 return (1 + por_alim.get(elm.loc_name, tasa)) ** int(anio)
 
-            casos = casos_del_anio(app, origenes, int(anio), factor_de, base, nuevas)
+            casos = casos_del_anio(app, origenes, int(anio), factor_de, base, nuevas,
+                                   factor_de_carga=factor_de_carga if por_carga else None)
             casos['sin']['objeto'].Activate()
             flujo = flujo_de_carga(app)
             fila = {'anio': int(anio), 'factor': (1 + tasa) ** int(anio), 'converge': flujo['converged'],
@@ -1077,7 +1098,8 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
                 # RF-20: los tres casos del año, cada uno con su escenario. «Sin proyecto» ya se midió arriba; «Con
                 # proyecto» con sus obras hasta este año (RF-19) si las hay.
                 diag = {'sin': {'converge': flujo['converged'],
-                                'problemas': [p for p in fila['problemas'] if p.get('causa') != 'no_converge']}}
+                                'problemas': [p for p in fila['problemas'] if p.get('causa') != 'no_converge'],
+                                'perdidas_kw': fila.get('perdidas_kw'), 'cabeceras_kw': fila.get('cabeceras_kw')}}
                 if 'cargas' in casos:
                     casos['cargas']['objeto'].Activate()
                     diag['cargas'] = _diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras)
@@ -1093,6 +1115,10 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
             informe['anios'].append(fila)
         if corto:
             informe['resumen_por_anio'] = resumen_por_anio(informe['anios'])                       # RF-20
+        if por_carga:
+            # 030:RF-26: una SED fija que no está en el proyecto se nombra: sus escaladas se calcularon contando con ella.
+            nombres = {c.loc_name for e in elms for c in e.GetObjs('ElmLod')}
+            informe['cargas_sin_encontrar'] = sorted({n for d in por_carga.values() for n in d} - nombres)
     finally:
         # RF-6: los casos del proyecto con su demanda de antes. En DIgSILENT cada escenario guarda
         # la suya y esto no cambia nada; si algo escribió fuera de su escenario, lo deshace.

@@ -67,6 +67,8 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   ajuste_transformadores: 'pf-calibracion',
   // 031:RF-31: la proyección anual que encola la carga de la medición va antes de calibrar; su aviso, en la calibración.
   proyeccion_anual: 'pf-calibracion',
+  // 030:RF-25 (086:RF-162): la recalibración por año se sigue en la calibración, donde se lanza.
+  recalibrar_anios: 'pf-calibracion',
   pf_verificar: 'pf-nuevas', cargas_simular: 'pf-nuevas', cargas_aplicar: 'pf-nuevas', cargas_deshacer: 'pf-nuevas',
   obras_escalera: 'pf-nuevas', obras_con_proyecto: 'pf-nuevas', obras_retirar: 'pf-nuevas', set_nueva_operacion: 'pf-nuevas',
   // 114:RF-7: la propuesta del agente en sombra vive junto a las obras automáticas.

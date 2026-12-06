@@ -77,6 +77,8 @@ CARRIL_DE_TIPO: dict[str, str] = {
     # calibración: el ajuste a la máxima y los transformadores; la recalibración, en el suyo (ver arriba).
     'ajuste_simular': 'calibracion', 'ajuste_aplicar': 'calibracion', 'ajuste_transformadores': 'calibracion',
     'recalibrar': 'recalibracion',
+    # 030:RF-25: la recalibración por año desde la web; a diferencia de «recalibrar», ella misma corre el guion.
+    'recalibrar_anios': 'recalibracion',
     # cargas nuevas.
     'cargas_simular': 'cargas', 'cargas_aplicar': 'cargas', 'cargas_deshacer': 'cargas',
     'mapa_cargas_digsilent': 'cargas',
@@ -122,6 +124,7 @@ USAN_DIGSILENT = frozenset({
     'obras_bibliotecas', 'obras_simular', 'obras_aplicar', 'obras_retirar', 'obras_escalera', 'obras_con_proyecto',
     'set_nueva_operacion', 'estudios', 'transferencia', 'protecciones_capacidades', 'protecciones_fallas',
     'datos_confiabilidad', 'informe_trafo_cargas', 'informe_trafo', 'pide', 'gemelo_aprender',
+    'recalibrar_anios',                                 # 030:RF-25: «PIDE/Año NN» con pide_pf.py
 })
 #: 002:RF-42: los tipos que usan DIgSILENT según la orden (preparar los casos, el motor elegido, el PIT con su
 #: guion, la acción del sistema o el estudio enchufable): la ruta lo dice con ``digsilent=``, porque el tipo no basta.
@@ -218,22 +221,90 @@ def limite_memoria_mb() -> float:
         return float(LIMITE_MEMORIA_MB)
 
 
+class ResultadoNoEnviado(RuntimeError):
+    """El proceso del trabajo terminó su función, pero su resultado no se pudo enviar al trabajo (027:RF-79)."""
+
+
+#: 027:RF-81: un resultado de más de esto, serializado, vuelve por un fichero temporal y no por la cola.
+RESULTADO_EN_COLA_MAX = 4 * 2**20
+
+
+def _serializado(valor: Any) -> bytes:
+    """``valor`` serializado y comprobado en el propio hilo, o la excepción que lo impide.
+
+    ``multiprocessing.Queue.put`` serializa en un hilo aparte: si falla (un objeto que no se serializa o un
+    ``MemoryError``), lo escribe en la consola del hijo y el dato se pierde sin que ``put`` lo diga. El 05-12, la
+    proyección anual de un sistema real antes de «Con proyecto» acabó así: el trabajo cayó con «terminó sin resultado».
+    """
+    import pickle
+
+    datos = pickle.dumps(valor, protocol=pickle.HIGHEST_PROTOCOL)
+    pickle.loads(datos)          # una excepción con argumentos obligatorios se serializa, pero no se vuelve a crear
+    return datos
+
+
+def _error_enviable(exc: BaseException) -> BaseException:
+    """027:RF-80: la excepción del hijo, o una con su tipo, su mensaje y la última línea de su traza si no se envía."""
+    try:
+        _serializado(exc)
+        return exc
+    except Exception:  # noqa: BLE001 - excepción que no se puede enviar: se envía su texto
+        donde = traceback.extract_tb(exc.__traceback__)[-1:] if exc.__traceback__ else []
+        sitio = f' (en {Path(donde[0].filename).name}:{donde[0].lineno})' if donde else ''
+        return RuntimeError(f'{type(exc).__name__}: {exc}{sitio}')
+
+
 def _en_hijo(fn, args, kwargs, cola, cancelado, traza: str | None = None) -> None:
     """Lo que corre en el proceso del trabajo: la función con su avance y su Registro.
 
     086:RF-127: con la referencia de soporte de su trabajo, en el contexto y en ``CSG_TRAZA`` para sus hijos.
+    027:RF-79 a RF-81: el resultado se serializa aquí, antes de la cola: si no se puede, el trabajo falla diciendo qué
+    función y por qué; si es grande, vuelve por un fichero temporal.
     """
     if referencia_soporte.valida(traza):
         os.environ[referencia_soporte.VARIABLE] = traza
     try:
         res = fn(*args, progreso=lambda i, n, m='': cola.put(('progreso', (i, n, m))),
                  log=lambda texto: cola.put(('log', texto)), cancelado=cancelado.is_set, **kwargs)
-        cola.put(('fin', res))
     except BaseException as exc:  # noqa: BLE001 - el padre lo vuelve a lanzar
-        try:
-            cola.put(('error', exc))
-        except Exception:  # noqa: BLE001 - excepción que no se puede enviar
-            cola.put(('error', RuntimeError(f'{type(exc).__name__}: {exc}')))
+        cola.put(('error', _error_enviable(exc)))
+        return
+    nombre = getattr(fn, '__qualname__', None) or repr(fn)
+    try:
+        datos = _serializado(res)
+    except Exception as exc:  # noqa: BLE001 - también MemoryError: se dice en vez de perder el resultado
+        cola.put(('error', ResultadoNoEnviado(
+            f'{nombre} terminó, pero su resultado ({type(res).__name__}) no se puede enviar al trabajo: '
+            f'{type(exc).__name__}: {exc}')))
+        return
+    if len(datos) <= RESULTADO_EN_COLA_MAX:
+        cola.put(('fin', datos))
+        return
+    import tempfile
+
+    fd, ruta = tempfile.mkstemp(prefix='csg-resultado-', suffix='.pickle')
+    try:
+        with os.fdopen(fd, 'wb') as fh:
+            fh.write(datos)
+    except OSError as exc:
+        Path(ruta).unlink(missing_ok=True)
+        cola.put(('error', ResultadoNoEnviado(
+            f'{nombre} terminó, pero su resultado de {len(datos) / 2**20:,.1f} MB no se pudo dejar en disco: {exc}')))
+        return
+    cola.put(('fin_fichero', ruta))
+
+
+def _resultado_del_hijo(tipo: str, dato: Any) -> Any:
+    """027:RF-81: el resultado que mandó ``_en_hijo``, de la cola o de su fichero temporal, que se borra al leerlo."""
+    import pickle
+
+    if tipo == 'fin':
+        return pickle.loads(dato)
+    ruta = Path(dato)
+    try:
+        return pickle.loads(ruta.read_bytes())
+    finally:
+        ruta.unlink(missing_ok=True)
 
 
 #: 086:RF-86: trabajos que corren solos. La copia de los datos guardaba una mezcla de antes y de después si otro
@@ -569,8 +640,8 @@ class JobContext:
                     tipo, dato = cola.get(timeout=0.2)
                 except queue.Empty:
                     tipo = None
-                if tipo == 'fin':
-                    return dato
+                if tipo in ('fin', 'fin_fichero'):
+                    return _resultado_del_hijo(tipo, dato)          # 027:RF-81
                 if tipo == 'error':
                     raise dato
                 if tipo == 'log':

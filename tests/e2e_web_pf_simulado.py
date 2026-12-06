@@ -35,7 +35,8 @@ from convertersmartgrid.presentacion.web import app as modulo_app  # noqa: E402
 from convertersmartgrid.presentacion.web import services  # noqa: E402
 
 #: Los proyectos que «tiene» el DIgSILENT simulado, con sus alimentadores.
-PROYECTOS = {'E2E_SINT': ['A1', 'A2'], 'LENTO': ['A1'], 'FALLA': ['A1'], 'OBRAS_DESPACIO': ['A1'], 'OBRAS_ROTAS': ['A1']}
+PROYECTOS = {'E2E_SINT': ['A1', 'A2'], 'LENTO': ['A1'], 'FALLA': ['A1'], 'OBRAS_DESPACIO': ['A1'], 'OBRAS_ROTAS': ['A1'],
+             'CARGAS_DESPACIO': ['A1']}
 
 #: El doble de los guiones que no cubre ``apoyo_pf_web``: elige su respuesta por el nombre con que se le llama.
 GUION_MODULOS = r'''
@@ -55,11 +56,17 @@ PROYECTOS = json.loads(%(proyectos)r)
 print('Conectado a DIgSILENT (simulado).', flush=True)
 
 
+#: 086:RF-183, RF-184: lo que escribe al ver el fichero de cancelación; los recorridos lo buscan en el registro del
+#: trabajo para saber que paró por el fichero y no porque la web lo matara.
+VISTO = 'Visto el fichero de cancelación: se para entre dos pasos (DIgSILENT simulado).'
+
+
 def esperar_cancelacion():
     """Como un guion a mitad de un alimentador: sigue hasta que la web lo cancela (o lo mata)."""
     limite = time.time() + 120
     while time.time() < limite:
         if a.cancel_file and Path(a.cancel_file).exists():
+            print(VISTO, flush=True)
             return True
         time.sleep(0.1)
     return False
@@ -80,12 +87,14 @@ for ruta_plan, ruta_salida in zip(a.plan, a.output_json):
     proyecto = plan.get('project', '')
     feeders = list(plan.get('feeders') or ([plan['feeder']] if plan.get('feeder') else []) or PROYECTOS.get(proyecto, []))
     # OBRAS_DESPACIO y OBRAS_ROTAS calibran bien: solo sus obras esperan o fallan («Con proyecto» pide calibrar antes).
-    afectado = herramienta == 'obras_pf.py' if proyecto.startswith('OBRAS_') else True
+    # CARGAS_DESPACIO aplica bien sus cargas: solo deshacer el lote espera a que lo cancelen (086:RF-184).
+    afectado = (herramienta == 'obras_pf.py' if proyecto.startswith('OBRAS_')
+                else herramienta == 'cargas_pf.py' and bool(a.deshacer) if proyecto == 'CARGAS_DESPACIO' else True)
     if proyecto in ('FALLA', 'OBRAS_ROTAS') and afectado:
         escribir(ruta_salida, {'error': f'DIgSILENT: {feeders[0] if feeders else "A1"} no tiene ElmFeeder con cabecera '
                                         f'en el proyecto {proyecto}.'})
         continue
-    if proyecto in ('LENTO', 'OBRAS_DESPACIO') and afectado and herramienta != 'verificar_pf.py':
+    if proyecto in ('LENTO', 'OBRAS_DESPACIO', 'CARGAS_DESPACIO') and afectado and herramienta != 'verificar_pf.py':
         if herramienta == 'escanear_alimentador_pf.py':
             time.sleep(120)            # sin --cancel-file: la web lo cancela matando el proceso
         cancelado = esperar_cancelacion()
@@ -111,7 +120,9 @@ for ruta_plan, ruta_salida in zip(a.plan, a.output_json):
                    'feeders': [{'feeder': f, 'cabecera': {'kw': 105.5, 'kvar': 10.0}} for f in feeders]}
     elif herramienta == 'cargas_pf.py':
         if a.deshacer:
-            informe = {'project': proyecto, 'modo': 'deshacer', 'variaciones': []}
+            # Como el de verdad (086:RF-184): cancelado, dice lo que no llegó a deshacer.
+            informe = {'project': proyecto, 'modo': 'deshacer', 'variaciones': [], 'cancelado': cancelado,
+                       'pendientes': [f'Carga_{f}' for f in feeders] if cancelado else []}
         else:
             # El contrato de ``CargasInforme`` (frontend/src/api/types.ts): listas siempre presentes, aunque vacías.
             vacio = ({'actualizarian': [], 'crearian': []} if a.simular
@@ -138,6 +149,11 @@ for ruta_plan, ruta_salida in zip(a.plan, a.output_json):
     elif herramienta == 'estudios_pf.py':
         # Como el flujo de ``apoyo_pf_web``: las medidas de cada alimentador en el caso pedido.
         caso = plan.get('caso')
+        if cancelado:
+            # Como el de verdad: cancelado entre dos contingencias, con lo leído y su motivo (002:RF-49, 086:RF-183).
+            escribir(ruta_salida, {'caso': caso, 'estudio': plan.get('estudio'), 'avisos': [], 'medidas': {},
+                                   'cancelado': True, 'error': 'cancelado antes de terminar: el estudio no está completo'})
+            continue
         informe = {'caso': caso, 'nombre_caso': plan.get('nombre_caso'), 'estudio': plan.get('estudio'), 'avisos': [],
                    'obras_activas': ['Obra_terna_A1'] if caso == 'con' else [], 'medidas': {
             f: {'converge': True, 'vm_min': 0.97, 'vm_min_barra': f'{f}_B1', 'vm_max': 1.0, 'vm_max_barra': f'{f}_B0',
@@ -146,6 +162,8 @@ for ruta_plan, ruta_salida in zip(a.plan, a.output_json):
                 'elementos': [[f'{f}_L1', 'ElmLne', 50.0]]} for f in feeders}}
     elif herramienta == 'pit_pf.py':
         informe = {'motor': 'digsilent', 'cambios': [], 'anios': {}}
+        if cancelado:                                                                     # 086:RF-184
+            informe.update(cancelado=True, error='cancelado antes del primer año: el estudio no está completo')
     else:
         informe = {'error': f'El DIgSILENT simulado no conoce {herramienta}.'}
     escribir(ruta_salida, informe)
@@ -214,7 +232,10 @@ def _perfil(tipo: str, carpeta: Path) -> dict:
     (carpeta / 'proyeccion_sintetica.json').write_text(json.dumps(caso['proyeccion']), encoding='utf-8')
     perfil = {**caso['perfil']}
     perfil['pit'] = {**perfil['pit'], 'libro_red': {'hoja': 'Red', 'columnas': {k: k for k in claves}},
-                     'limites': {'tension_min_pu': 0.9, 'tension_max_pu': 1.1, 'cargabilidad_max_pct': 100}}
+                     'limites': {'tension_min_pu': 0.9, 'tension_max_pu': 1.1, 'cargabilidad_max_pct': 100},
+                     # 086:RF-184: el caso de cada año en el proyecto de transmisión, para el estudio con DIgSILENT
+                     # (simulado); el proyecto lo escribe el recorrido.
+                     'digsilent': {'casos': {str(x): f'Caso {x}' for x in caso['anios']}}}
     destino.write_text(json.dumps(perfil, ensure_ascii=False), encoding='utf-8')
     return {'perfil': str(destino), 'area': caso['area'], 'anios': caso['anios'],
             'red': str(carpeta / 'red_area_sintetica.xlsx'), 'red_rota': str(carpeta / 'red_area_sin_columnas.xlsx'),

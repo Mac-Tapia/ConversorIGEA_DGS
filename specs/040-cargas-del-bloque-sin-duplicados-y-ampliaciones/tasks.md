@@ -41,6 +41,10 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k "040"` en verde con su rojo por aserción.
       Cerrada el 2026-12-03: rojo por aserción y verde (registros fuera de git, `rojo_cargas.log` y `verde_nuevas.log`
       de la card cargas-ubicacion-y-conjunto, en `D:/csg/PM_IMPL/UBICACION/`).
-- [ ] T7. [DIgSILENT] Pisco por sistema: ninguna carga del V4 se crea dos veces. (RF-13)
+- [x] T7. [DIgSILENT] Pisco por sistema: ninguna carga del V4 se crea dos veces. (RF-13)
       Hecho cuando: el paso 2 de Pisco (cargas V4 y «Con proyecto») por la web dice en `ya_en_digsilent` las que ya
       estaban y no deja dos variaciones de la misma carga.
+      Cerrada el 2026-12-05, por la web y en DIgSILENT: el paso 2 de Pisco (trabajo 63a1de4bcf09, cargas_pf.py con
+      código 0) toma 18 cargas del libro: 16 en `ya_en_digsilent`, cada una en una sola variación; 2 duplicadas del libro
+      no se crean; 0 creadas, 0 fallos, 0 cargas en dos variaciones, las mismas 26 variaciones activas al empezar y al
+      terminar. Evidencia fuera de git, en la carpeta de la campaña del 05-12 (`040_T7.md`).

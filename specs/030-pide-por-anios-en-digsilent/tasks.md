@@ -30,3 +30,7 @@ origen, activo, con el `scale0` de cada carga por el factor de su alimentador; e
       código anterior (4 fallidas: `assert 2 == 0` del guion sin `corto_plazo` y `assert [] == ['pide_pf.py']` de la
       web) y en verde con el nuevo; con `tests/test_pide_pf.py`, 19 passed. Falta la parte de DIgSILENT: Pisco con
       «Año 00» a «Año 04» por `tools/sistema_web.py --con-proyecto`.
+- [x] T5. Recalibrar por año desde la web: la proyección por año, generarla y el trabajo `recalibrar_anios` con los años,
+      casos y alimentadores pedidos, las fijas con su proyección y los `informes` por año y caso. (RF-21 a RF-27)
+      Hecho cuando: `pytest -q tests/test_recalibrar_por_anio.py` en verde con su rojo, `tests/test_pide_corto_plazo.py` y
+      `tests/test_pide_pf.py` sin regresiones, y las pruebas de la pantalla (086 T124, T125) en verde contra estas rutas.

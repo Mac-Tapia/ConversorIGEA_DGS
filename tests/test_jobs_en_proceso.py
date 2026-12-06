@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 import os
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -114,3 +115,46 @@ def test_limite_de_memoria_detiene_el_trabajo():
     ctx, _ev = _contexto(None)
     with pytest.raises(jobs.MemoriaExcedida, match='se detuvo y la web sigue'):
         ctx.en_proceso(glotona, 1200, limite_mb=400)
+
+
+class ErrorConCandado(Exception):
+    """Una excepción que no se puede enviar entre procesos: lleva un candado, como una que guarda su lector abierto."""
+
+    def __init__(self, texto):
+        super().__init__(texto)
+        self.candado = threading.Lock()
+
+
+def devuelve_un_candado(*, progreso, log, cancelado):
+    return {'filas': 3, 'candado': threading.Lock()}
+
+
+def falla_con_candado(*, progreso, log, cancelado):
+    raise ErrorConCandado('libro sin la hoja de la cabecera')
+
+
+def devuelve_mucho(mb, *, progreso, log, cancelado):
+    return b'x' * (mb * 2**20)
+
+
+def test_027_rf79_rf80_rf81_lo_que_el_hijo_no_puede_enviar_llega_con_su_mensaje():
+    """027:RF-79, 027:RF-80, 027:RF-81, 031:RF-43 — 05-12, un sistema real: la proyección anual antes de «Con proyecto»
+    terminaba en su proceso, pero su resultado no llegaba al trabajo («terminó sin resultado»). Un resultado que no se
+    envía falla diciendo qué función y por qué; una excepción que no se envía llega con su tipo y su mensaje; un
+    resultado grande vuelve por un fichero temporal que se borra."""
+    import glob
+    import tempfile
+
+    ctx, _ev = _contexto(None)
+    with pytest.raises(RuntimeError) as malo:
+        ctx.en_proceso(devuelve_un_candado)
+    assert 'devuelve_un_candado' in str(malo.value) and 'no se puede enviar' in str(malo.value), malo.value
+    assert 'lock' in str(malo.value) and isinstance(malo.value, jobs.ResultadoNoEnviado)
+    with pytest.raises(RuntimeError) as error:
+        ctx.en_proceso(falla_con_candado)
+    assert 'ErrorConCandado: libro sin la hoja de la cabecera' in str(error.value), error.value
+    patron = str(Path(tempfile.gettempdir()) / 'csg-resultado-*.pickle')
+    antes = set(glob.glob(patron))
+    grande = ctx.en_proceso(devuelve_mucho, jobs.RESULTADO_EN_COLA_MAX // 2**20 + 2)
+    assert len(grande) == (jobs.RESULTADO_EN_COLA_MAX // 2**20 + 2) * 2**20 and set(b'x') == set(grande[:10])
+    assert set(glob.glob(patron)) == antes, 'el fichero del resultado se borra al leerlo'

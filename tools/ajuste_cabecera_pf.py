@@ -3386,6 +3386,15 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
             'antes': antes, 'antes_nativo': antes_nativo, 'antes_apagar': antes_apagar}
 
 
+def avisos_de_la_medida(plan: dict) -> list[str]:
+    """022:RF-120: los avisos de la medida del alimentador que trae el plan (la potencia de su barra, 022:RF-113).
+
+    El 05-12, en un sistema real, los alimentadores sin potencia propia se calibraban con la de su barra y el informe de
+    la calibración no lo decía: solo quedaba en el Registro del trabajo que buscó la máxima.
+    """
+    return [str(a) for a in plan.get('avisos_de_la_medida') or []]
+
+
 def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tuple[dict, int]:
     from convertersmartgrid.dominio.ajuste_cabecera import (
         MAX_FLUJOS,
@@ -3395,8 +3404,9 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
     )
 
     feeder = plan['feeder']
+    # 022:RF-120: la medida de su barra (RF-113) va en el informe desde el principio, también si falla.
     informe = {'project': plan['project'], 'feeder': feeder,
-               'modo': 'simular' if simular else 'aplicar', 'avisos': [], 'cancelado': False}
+               'modo': 'simular' if simular else 'aplicar', 'avisos': avisos_de_la_medida(plan), 'cancelado': False}
     proyecto = activar_proyecto(app, plan['project'], plan.get('folder'))
     if proyecto is None:
         return {**informe, 'error': proyecto_ausente(plan['project'], plan.get('folder'))}, 2   # 100:RF-17
@@ -4817,8 +4827,9 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
     crono = Cronometro()                                              # 083:RF-21
     feeders = [p['feeder'] for p in planes]
     nombre = planes[0]['project']
-    informes = {f: {'project': nombre, 'feeder': f, 'modo': 'aplicar', 'avisos': [],
-                    'cancelado': False, 'tiempos': crono.etapas} for f in feeders}
+    informes = {p['feeder']: {'project': nombre, 'feeder': p['feeder'], 'modo': 'aplicar',
+                              'avisos': avisos_de_la_medida(p),                       # 022:RF-120
+                              'cancelado': False, 'tiempos': crono.etapas} for p in planes}
     salida: dict[str, tuple[dict, int]] = {}
 
     def todos(error: str) -> list[tuple[dict, int]]:

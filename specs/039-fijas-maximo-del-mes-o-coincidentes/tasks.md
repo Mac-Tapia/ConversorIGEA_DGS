@@ -90,9 +90,14 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       y las 563 del ajuste y la demanda medida. Con los libros reales de julio (D:/csg/PM_IMPL/039_ica_verde_real.log)
       los seis clientes de Ica que se «proponían» a otro alimentador quedan: tres sin exceso (tolerancia y maniobra), dos
       dedicados a escala 1 y uno fijo por RF-28; ninguna propuesta sin fuente.
-- [ ] T20. [DIgSILENT] El sistema Ica calibrado por la web sin fijas liberadas por estas causas. (RF-33 a RF-36)
+- [x] T20. [DIgSILENT] El sistema Ica calibrado por la web sin fijas liberadas por estas causas. (RF-33 a RF-36)
       Hecho cuando: la calibración de Ica con la máxima de cada alimentador deja los clientes dedicados y los de maniobra
       a escala 1 en su SED, sin propuestas de reasignación sin fuente, con su evidencia cliente a cliente.
+      Cerrada el 2026-12-05 con la calibración de Ica por la web del 04-12 (30 de 30 válidos, máxima propia de 2026,
+      fijas coincidentes): 244 de 245 fijas a escala 1 (la otra, en 0 kW por su EA del mes en 0 kWh); los dedicados
+      SM119 y SM220 con su medida a escala 1 (RF-35); 0 propuestas de reasignación. Las 4 fijas liberadas de SL142
+      superan la cabecera en cientos de registros por decenas de kW: no son de tolerancia, maniobra ni dedicado (RF-33
+      a RF-36), sino la hipótesis de un TC distinto, con su acción. Evidencia fuera de git (`039_T20.md`).
 - [x] T21. La fija coincidente con la ventana de la cabecera y el alimentador con todas sus SED fijas. (RF-37, RF-38)
       Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k "rf37 or rf38"` en verde con su rojo por aserción en la
       base, y en la T20 los alimentadores dedicados de Ica válidos con sus fijas a escala 1.

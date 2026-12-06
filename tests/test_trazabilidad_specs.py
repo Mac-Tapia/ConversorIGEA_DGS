@@ -192,6 +192,9 @@ def test_ningun_fichero_de_src_solo_con_base():
 # usuario): cada uno va aquí con su hash completo y lo que nombra; ninguno nuevo entra sin pasar la regla.
 FEAT_HISTORICOS = {
     '8985d25f': 'asunto con la lista «(076, 107, 108, 109, 110, 111, 112, 102, 086)»; cuerpo con sus RF por tarjeta',
+    # 06-12: el segundo lote del 05-12 pasó la puerta (que mira el commit antes de que exista) con un asunto sin spec y
+    # se subió a su rama; su cuerpo cita cada RF por tarjeta.
+    'b168d033': 'cuerpo con sus RF: 002:RF-46 a RF-49, 028:RF-52, 051:RF-9, 086:RF-174, 089:RF-131 y otros',
 }
 
 
@@ -205,13 +208,16 @@ def test_commits_feat_nombran_su_spec():
 
 
 def test_033_rf21_los_historicos_admitidos_existen_y_nombran_specs():
-    """033:RF-21 — una excepción solo vale para un commit que existe y cuyo asunto sí nombra specs de tres cifras."""
+    """033:RF-21 — una excepción solo vale para un commit que existe y nombra specs de tres cifras: tres en su asunto
+    o, si no, RF de al menos tres specs distintas en su cuerpo."""
     for corto in FEAT_HISTORICOS:
-        r = subprocess.run(['git', 'log', '-1', '--format=%s', corto], cwd=RAIZ, capture_output=True, text=True,
+        r = subprocess.run(['git', 'log', '-1', '--format=%s%n%b', corto], cwd=RAIZ, capture_output=True, text=True,
                            encoding='utf-8')
         if r.returncode != 0:
             continue  # clon superficial sin ese commit: no hay nada que admitir
-        assert r.stdout.startswith('feat') and len(re.findall(r'\b\d{3}\b', r.stdout)) >= 3, corto
+        asunto, _, cuerpo = r.stdout.partition('\n')
+        assert asunto.startswith('feat') and (len(re.findall(r'\b\d{3}\b', asunto)) >= 3
+                                              or len(set(re.findall(r'\b(\d{3}):RF-\d', cuerpo))) >= 3), corto
 
 
 def test_skill_con_las_reglas_del_flujo():

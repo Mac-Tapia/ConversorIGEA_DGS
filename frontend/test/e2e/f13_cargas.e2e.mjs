@@ -3,7 +3,8 @@
  * DIgSILENT simulado, el operador elige el proyecto y el alimentador, verifica la convergencia (3.0), descarga la plantilla
  * del libro de cargas nuevas, la rellena con una carga y una demanda, revisa la integración, simula, aplica y descarga el
  * informe completo; el lote aplicado queda en «Lotes aplicados» para deshacerlo. Con LENTO, una simulación se cancela
- * desde la barra de trabajos y el resultado lo dice; con FALLA, el error de DIgSILENT llega explicado en su paso.
+ * desde la barra de trabajos y el resultado lo dice; con FALLA, el error de DIgSILENT llega explicado en su paso. Con
+ * CARGAS_DESPACIO, deshacer un lote aplicado se cancela por el fichero de su guion y se puede volver a pedir (086:RF-184).
  * Libros escritos aquí desde la plantilla de la propia web, con nombres inventados. axe en cada estado.
  *
  * Reanudar: un lote de cargas no se reanuda (/api/jobs/{id}/reanudar no lo acepta); se vuelve a simular o a aplicar, y
@@ -12,8 +13,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { captura, revisarAxe, sinRedNiErrores } from './comun.mjs';
-import { test, expect, cerrarResumen, contar, elegirProyecto, esperarTrabajo, ORIGEN, paso, sinErroresHttpEsperados,
-  trabajoEnCurso, vincular } from './pf_simulado.mjs';
+import { test, expect, canceladoPorFichero, guionConectado, marcaRegistro, cerrarResumen, contar, elegirProyecto, esperarTrabajo, ORIGEN, paso,
+  sinErroresHttpEsperados, trabajoEnCurso, vincular } from './pf_simulado.mjs';
 
 const FLUJO = 'F13_cargas';
 
@@ -100,6 +101,38 @@ test('F13 cargas: plantilla, revisar, simular, aplicar y descargar el informe; e
 
     // El lote aplicado se puede deshacer desde su lista.
     await expect(page.getByText('Lotes aplicados')).toBeVisible();
+    sinRedNiErrores(externas, errores);
+  });
+
+test('F13 cargas: deshacer un lote aplicado se cancela por el fichero de su guion y queda para pedirlo otra vez',
+  async ({ pf: { page, wid }, externas, errores }, testInfo) => {
+    test.setTimeout(420_000);
+    // CARGAS_DESPACIO aplica bien; solo deshacer espera a que lo cancelen (086:RF-184).
+    await vincular(page, wid, 'CARGAS_DESPACIO');
+    await elegirProyecto(page, 'CARGAS_DESPACIO', ['A1']);
+    const tres = paso(page, '3 · Integración de nuevas');
+    await tres.getByRole('button', { name: 'Verificar la convergencia en DIgSILENT' }).click();
+    expect((await esperarTrabajo(page, wid, 'pf_verificar')).status).toBe('done');
+    await cerrarResumen(page);
+    const { modal } = await revisar(page, wid, 'CARGAS_DESPACIO', testInfo);
+    await modal.getByRole('button', { name: /^Aplicar \(1 alim\., en este orden\)/ }).click();
+    expect((await esperarTrabajo(page, wid, 'cargas_aplicar')).status).toBe('done');
+    await cerrarResumen(page);
+
+    const lotes = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Lotes aplicados' }) });
+    await lotes.getByRole('button', { name: 'Deshacer…' }).click();
+    const marca = marcaRegistro(page);
+    await page.getByRole('dialog').getByRole('button', { name: 'Deshacer', exact: true }).click();
+    const enCurso = trabajoEnCurso(page, 'Deshacer cargas');
+    await expect(enCurso).toBeVisible({ timeout: 60_000 });
+    await guionConectado(page, 'falso_cargas_pf.py', marca);
+    await enCurso.getByRole('button', { name: 'Cancelar' }).click();
+    await canceladoPorFichero(page, await esperarTrabajo(page, wid, 'cargas_deshacer', 180_000));
+    await cerrarResumen(page);
+    // Cancelado no es deshecho: el lote sigue ofreciéndose para deshacerlo otra vez.
+    await expect(lotes.getByRole('button', { name: 'Deshacer…' })).toBeVisible();
+    await captura(page, FLUJO, '5_deshacer_cancelado');
+    await revisarAxe(page, FLUJO, '5_deshacer_cancelado', testInfo);
     sinRedNiErrores(externas, errores);
   });
 

@@ -11,6 +11,12 @@
 - [ ] T5. [DIgSILENT] La SED de cada fija se busca en su alimentador, su SET y el sistema; aviso sin bloquear (RF-9).
   Hecho cuando: `pytest -q tests/test_pertenencia_sed.py -k rf9` en verde y la calibración de Pisco por la web dice en
   sus avisos las fijas que cambiaron de alimentador y las que no están en la red.
+- [x] T6. La pertenencia de las SED es la de los DGS del proyecto, también con varios sistemas en el espacio. (RF-10)
+  Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k 038_rf10` en verde, con su rojo en la base.
+  Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): `propietarios_de_sed(ws,
+  proyecto)` lee los DGS del vínculo con `actualizacion_red.alimentadores_de`, con caché por proyecto y firma de sus
+  DGS; el plan de la calibración la pide con su proyecto. En la base la prueba de dos sistemas en un espacio fallaba;
+  registros en `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
 
 ## Evidencia del 2026-10-31
 

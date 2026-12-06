@@ -3398,13 +3398,17 @@ def _una_carga(app, plan, alims, proyecto, typ_folder, diagrama, feeder, r, nomb
     return creada
 
 
-def deshacer(app, plan: dict, aplicado: dict, *, simular: bool) -> tuple[dict, int]:
+def deshacer(app, plan: dict, aplicado: dict, *, simular: bool, cancelado=lambda: False) -> tuple[dict, int]:
     """Borra lo que creó una aplicación anterior, según su informe (spec 007, RF-38).
 
     SI293 (2026-10-13) creó 28 cargas nuevas, 27 de otros alimentadores (RF-29). Cada
     carga vive en su variación y se va con ella; los símbolos del diagrama y los tipos
     de transformador nuevos no están en la variación y se borran aparte. Un tipo que use
     todavía algún transformador del proyecto se deja.
+
+    086:RF-184: ``cancelado`` (el fichero de cancelación de la web) se mira entre dos variaciones, nunca a mitad de una:
+    lo borrado se queda borrado y lo que falta se dice en ``pendientes``; volver a deshacer con el mismo informe sigue
+    donde quedó, porque lo ya borrado pasa a ``no_estaban``.
     """
     proyecto = activar_proyecto(app, plan['project'], plan.get('folder'))
     if proyecto is None:
@@ -3419,15 +3423,23 @@ def deshacer(app, plan: dict, aplicado: dict, *, simular: bool) -> tuple[dict, i
     por_nombre = {v.loc_name: v for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else [])}
     informe = {'project': proyecto.loc_name, 'modo': 'simular' if simular else 'deshacer',
                'variaciones': [], 'no_estaban': [n for n in nombres if n not in por_nombre],
-               'simbolos': [], 'tipos': [], 'tipos_en_uso': []}
+               'simbolos': [], 'tipos': [], 'tipos_en_uso': [], 'cancelado': False}
     for nombre in nombres:
         v = por_nombre.get(nombre)
         if v is None:
             continue
+        if cancelado():                                                                       # 086:RF-184
+            informe['cancelado'] = True
+            break
         if not simular:
             v.Deactivate()
             borrar_en_su_proyecto(v, proyecto)                             # 084:RF-26
         informe['variaciones'].append(nombre)
+    if informe['cancelado']:
+        # Los símbolos y los tipos solo de las cargas cuya variación ya se fue: los de las demás siguen en uso.
+        hechas = set(informe['variaciones']) | set(informe['no_estaban'])
+        informe['pendientes'] = [n for n in nombres if n not in hechas]
+        creadas = [c for c in creadas if c.get('variacion') in hechas]
     # Los nombres que da ``Diagrama.dibujar``.
     simbolos = set()
     for c in creadas:
@@ -3460,7 +3472,7 @@ def deshacer(app, plan: dict, aplicado: dict, *, simular: bool) -> tuple[dict, i
             if not simular:
                 borrar_en_su_proyecto(tipo, proyecto)                      # 084:RF-26
     informe['variaciones_activas_fin'] = variaciones_activas(app)
-    return informe, 0
+    return informe, 2 if informe['cancelado'] else 0
 
 
 def error_inesperado(plan: dict, simular: bool, exc: BaseException) -> dict:
@@ -3478,7 +3490,8 @@ def main(argv=None) -> int:
     p.add_argument('--plan', required=True)
     p.add_argument('--output-json', required=True)
     p.add_argument('--simular', action='store_true', help='Informa sin escribir (RF-17)')
-    p.add_argument('--cancel-file', help='Si aparece, no se empieza otro alimentador (RF-19)')
+    p.add_argument('--cancel-file', help='Si aparece, no se empieza otro alimentador (RF-19) ni, al deshacer, otra '
+                   'variación (086:RF-184)')
     p.add_argument('--deshacer', metavar='INFORME',
                    help='Borra lo que creó la aplicación de ese informe (spec 007, RF-38)')
     args = p.parse_args(argv)
@@ -3498,14 +3511,15 @@ def main(argv=None) -> int:
     except PFNoDisponible as exc:
         print(f'ERROR: {exc}')
         return 3
+    flag = Path(args.cancel_file) if args.cancel_file else None
     if args.deshacer:
         aplicado = json.loads(Path(args.deshacer).read_text(encoding='utf-8'))
-        informe, codigo = deshacer(app, plan, aplicado, simular=args.simular)
+        informe, codigo = deshacer(app, plan, aplicado, simular=args.simular,
+                                   cancelado=lambda: bool(flag and flag.exists()))           # 086:RF-184
         Path(args.output_json).write_text(
             json.dumps(informe, indent=2, ensure_ascii=False, default=str) + '\n', encoding='utf-8')
         print(json.dumps(informe, indent=2, ensure_ascii=False, default=str))
         return codigo
-    flag = Path(args.cancel_file) if args.cancel_file else None
     try:
         informe, codigo = ejecutar(app, plan, simular=args.simular,
                                    cancelado=lambda: bool(flag and flag.exists()))

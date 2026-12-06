@@ -98,9 +98,12 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
       `rojo_A..D.log` y `verde_A..D.log` de la card oraculo-precision-087). En el grafo de Pisco el sesgo medio del oráculo
       sin corregir pasa de +0,0351 a +0,0222 p.u. con RF-66; con RF-67, 2 613 barras por proporción y 705 por diferencia,
       sin tope (antes 487 corregidas y 349 en el tope).
-- [ ] T41. [DIgSILENT] El acuerdo del oráculo con DIgSILENT en «factible», por sistema. (RF-62, RF-66, RF-67, RF-68)
+- [x] T41. [DIgSILENT] El acuerdo del oráculo con DIgSILENT en «factible», por sistema. (RF-62, RF-66, RF-67, RF-68)
       Hecho cuando: en el «Con proyecto» de al menos un sistema, por la web, el oráculo y DIgSILENT coinciden en
       «factible» en al menos el 95 % de las variantes medidas, contado con las filas nuevas de `variantes_medidas.jsonl`.
+      Cerrada el 2026-12-06 en Pisco «Con proyecto» por la web (trabajo 39bf4183b453, rc=0): las 19 filas nuevas (161 a
+      179) coinciden, 100 % (Wilson inferior 0,83), sin falsos factibles; las 19 las rechazan los dos. Evidencia fuera
+      de git: `087_T41.md` con el registro de la corrida.
 - [x] T42. La conjunta que no converge aísla sus cargas, y la ronda va solo a sus alimentadores o pide corregir la
       carga. (RF-70, RF-71, RF-72)
       Hecho cuando: `pytest -q tests/test_conjunto_no_converge.py` en verde con su rojo por aserción.

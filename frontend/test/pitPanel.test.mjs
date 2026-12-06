@@ -135,3 +135,20 @@ test('107:RF-19 las entradas del PIT salen de las fuentes de la empresa, y lo su
   assert.ok(panel.includes('fuentes.subir(ws.id, clase, e)') && !panel.includes('pit.entradas('));
   assert.ok(panel.includes('Red del espacio:') && panel.includes('no es la empresa del perfil'));
 });
+
+test('086:RF-184 el diagnóstico y el expediente fallidos o cancelados se enseñan con su motivo, no el anterior bueno',
+  async () => {
+    const { pintar } = await cargar();
+    const bueno = { id: 'd1', kind: 'pit_diagnostico', status: 'done', workspace_id: 'W', lane: 'planeamiento',
+      title: 'Diagnóstico PIT', result: { completo: true, motor: 'abierto', salida_relativa: 'pit/diag_viejo.json' } };
+    const fallido = { ...bueno, id: 'd2', status: 'failed', result: null,
+      error: 'el libro de la red no tiene las columnas del perfil: barra, tension_kv' };
+    const html = pintar({ d1: bueno, d2: fallido });
+    assert.ok(html.includes('Diagnóstico fallido: el libro de la red no tiene las columnas del perfil'), html);
+    assert.ok(!html.includes('diag_viejo.json'), 'el diagnóstico anterior no pasa por el de ahora');
+    const cancelado = pintar({ d1: bueno, e1: { ...expediente, id: 'e1', status: 'cancelled', result: null } });
+    assert.ok(cancelado.includes('Expediente cancelado: no está completo'), cancelado);
+    // Un cancelado con lo que alcanzó a hacer lo enseña, y avisa de que no está completo.
+    const conParte = pintar({ e2: { ...expediente, id: 'e2', status: 'cancelled' } });
+    assert.ok(conParte.includes('Expediente cancelado: no está completo') && conParte.includes('resumen.json'), conParte);
+  });

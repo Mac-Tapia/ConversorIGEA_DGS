@@ -254,7 +254,8 @@ def test_hoja_se_lee_una_vez_mientras_el_libro_no_cambia(tmp_path, monkeypatch):
 def test_hoja_entra_en_el_cruce_real():
     """091:RF-9 / 091:RF-10 — el cruce de la web la usa antes de reconciliar, y la fila dice de dónde sale."""
     assert 'completar_desde_hojas(aparte, libro, nombres)' in SERVICES
-    assert SERVICES.count('_cruzar_clientes_en_red(ws, clientes, suministros, libro)') == 2
+    # 038:RF-10: con el proyecto, para leer la pertenencia de las SED de ese proyecto y no la de otro del espacio.
+    assert SERVICES.count('_cruzar_clientes_en_red(ws, clientes, suministros, libro, proyecto)') == 2
     assert SERVICES.count("'por_hoja':") == 2
     assert "c.cruzado_por === 'hoja'" in DEMANDA and 'por su hoja' in DEMANDA
 

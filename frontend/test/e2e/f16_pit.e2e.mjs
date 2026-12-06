@@ -2,15 +2,16 @@
  * F16 Estudio PIT de punta a punta (L7; 107:RF-19, 107:RF-23, 107:RF-24, 002:RF-46): en un navegador real, con el perfil
  * del PIT sintético de tests/datos_pit.py, el operador abre «Estudio PIT», elige el área, los años y el periodo, sube el
  * libro de la red y la proyección, diagnostica con el motor abierto y arma el expediente; las salidas quedan guardables
- * y se descargan. Con un libro sin las columnas del perfil, el diagnóstico falla y el aviso del paso lo explica. Datos
- * inventados; axe en cada estado.
+ * y se descargan. Con un libro sin las columnas del perfil, el diagnóstico falla y el aviso del paso y la sección del
+ * diagnóstico lo explican (086:RF-184). Con DIgSILENT (simulado), el diagnóstico se cancela por el fichero de su guion
+ * (086:RF-184). Datos inventados; axe en cada estado.
  *
- * Cancelar y reanudar: el PIT corre en el carril del motor y no tiene reanudación (/api/jobs/{id}/reanudar no lo
- * acepta); se cancela desde la barra de trabajos como cualquier otro, y se repite entero.
+ * Cancelar y reanudar: el PIT no tiene reanudación (/api/jobs/{id}/reanudar no lo acepta); se cancela desde la barra de
+ * trabajos como cualquier otro, y se repite entero.
  */
 import { captura, revisarAxe, sinRedNiErrores } from './comun.mjs';
-import { test, expect, cerrarResumen, descargar, enviar, esperarTrabajo, sinErroresHttpEsperados, trabajos }
-  from './pf_simulado.mjs';
+import { test, expect, canceladoPorFichero, guionConectado, marcaRegistro, cerrarResumen, descargar, enviar, esperarTrabajo, sinErroresHttpEsperados,
+  trabajoEnCurso, trabajos } from './pf_simulado.mjs';
 
 const FLUJO = 'F16_pit';
 
@@ -90,7 +91,32 @@ test('F16 PIT: un libro de la red sin las columnas del perfil se rechaza explica
     // Lo que dice es el error del servidor, sin traza ni código HTTP.
     expect(fallido.error?.message ?? String(fallido.error)).toBeTruthy();
     expect(await aviso.innerText()).not.toMatch(/Traceback|Error 500|Internal Server Error|undefined|\[object Object\]/);
+    // 086:RF-184: la sección del diagnóstico enseña el fallido con su motivo, no el último que terminó bien.
+    const seccion = pit.getByRole('region', { name: 'Diagnóstico del PIT' });
+    await expect(seccion).toContainText('Diagnóstico fallido:');
+    await expect(seccion).toContainText(fallido.error);
     await captura(page, FLUJO, '3_error_explicado');
     await revisarAxe(page, FLUJO, '3_error_explicado', testInfo);
     sinRedNiErrores(externas, sinErroresHttpEsperados(errores));
+  });
+
+test('F16 PIT: con DIgSILENT, el diagnóstico se cancela por el fichero de su guion y la sección lo dice',
+  async ({ pf: { page, wid }, externas, errores }, testInfo) => {
+    test.setTimeout(300_000);
+    const { pit } = await abrirPit(page);
+    // El DIgSILENT simulado: LENTO espera en el guion del PIT hasta que lo cancelen (086:RF-184).
+    await pit.getByRole('combobox', { name: 'Motor' }).selectOption({ label: 'DIgSILENT' });
+    await pit.getByRole('textbox', { name: 'Proyecto de DIgSILENT' }).fill('LENTO');
+    const marca = marcaRegistro(page);
+    await pit.getByRole('button', { name: 'Diagnosticar' }).click();
+    const enCurso = trabajoEnCurso(page, 'Diagnóstico PIT');
+    await expect(enCurso).toBeVisible({ timeout: 60_000 });
+    await guionConectado(page, 'falso_pit_pf.py', marca);
+    await enCurso.getByRole('button', { name: 'Cancelar' }).click();
+    await canceladoPorFichero(page, await esperarTrabajo(page, wid, 'pit_diagnostico', 180_000));
+    await cerrarResumen(page);
+    await expect(pit.getByRole('region', { name: 'Diagnóstico del PIT' })).toContainText('Diagnóstico cancelado');
+    await captura(page, FLUJO, '4_cancelado');
+    await revisarAxe(page, FLUJO, '4_cancelado', testInfo);
+    sinRedNiErrores(externas, errores);
   });

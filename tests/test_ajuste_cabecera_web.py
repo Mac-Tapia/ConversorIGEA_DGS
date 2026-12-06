@@ -1282,3 +1282,66 @@ def test_028_rf47_lo_calibrado_con_la_misma_huella_no_se_repite(client):
     assert sorted(body['feeders']) == ['A1', 'A2']
     assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente') == firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente')
     assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente') != firma(ws, 'M1', 10.0, 1.0, 'f', 'maximo_mes')
+
+
+def _dgs_de_un_sistema(ruta: Path, alimentador: str, sed: str) -> str:
+    """Un DGS mínimo de una red: la barra de la SET, el interruptor de cabecera de ``alimentador`` y la carga de su
+    ``sed`` aguas abajo. Devuelve su huella, como la guarda el vínculo del proyecto."""
+    import hashlib
+
+    texto = '\n'.join([
+        '$$ElmTerm;FID(a:40);loc_name(a:40)', 'bS;SET', 'bA;A',
+        '$$ElmCoup;FID(a:40);loc_name(a:40);on_off(i)', 'eC;CAB;1',
+        '$$ElmLod;FID(a:40);loc_name(a:40)', f'eL;{sed}',
+        '$$StaCubic;FID(a:40);fold_id(p);obj_id(p)', 'c0;bS;eC', 'c1;bA;eC', 'c2;bA;eL',
+        '$$ElmFeeder;FID(a:40);loc_name(a:40);obj_id(p)', f'f1;{alimentador};c0', ''])
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_bytes(texto.encode('cp1252'))
+    return hashlib.sha256(ruta.read_bytes()).hexdigest()
+
+
+def test_038_rf10_la_pertenencia_de_las_sed_es_la_del_proyecto_con_dos_sistemas_en_el_espacio(client, monkeypatch):
+    """038:RF-10, 038:RF-9 — 05-12, un sistema real en un espacio con varios sistemas: la red cargada era la de la
+    última conversión, de otro sistema, y las fijas del que se calibraba salían sin ubicación. Cada proyecto cruza sus
+    fijas con los DGS de su vínculo; la red cargada solo cuenta si es la fuente con que se convirtió."""
+    from types import SimpleNamespace
+
+    wid, job = _maxima(client)
+    _subir(client, wid, 'suministros', SUMINISTROS)
+    _subir(client, wid, 'clientes', CLIENTES)
+    ws = client.app.state.store.get(wid)
+    for proyecto, run, alim, sed in (('P', 'run-p', 'A1', 'E1'), ('Q', 'run-q', 'B7', 'E9')):
+        huella = _dgs_de_un_sistema(ws.root / 'runs' / run / 'salida' / f'{proyecto}.dgs', alim, sed)
+        ws.pf_project_bindings[proyecto] = {'source_run_id': run, 'dgs_sha256': {alim: huella}}
+    # La red cargada es la del otro sistema (Q), convertida la última.
+    ws.dataset = SimpleNamespace(customer_loads={('SEC_9', 'DEV_9'): {'CustomerNumber': 'CUST_9_E9'}},
+                                 section_owner={'SEC_9': 'NET_1_B7'})
+    ws.loaded_run_id = 'run-q'
+    monkeypatch.setattr(services, '_kva_de_la_entrada', lambda *_: ({}, ''))
+    assert services.propietarios_de_sed(ws, 'P') == {'E1': {'A1'}}
+    assert services.propietarios_de_sed(ws, 'Q') == {'E9': {'B7'}}
+    assert services.propietarios_de_sed(ws, 'SIN_VINCULO') == services.propietarios_de_sed(ws)
+    r = _plan(client, wid, job)
+    assert r.status_code == 200, r.text
+    plan = json.loads(next(ws.plans_dir.glob(f"ajuste_cabecera_{r.json()['token']}*.json")).read_text(encoding='utf-8'))
+    fija = plan['clientes'][0]
+    assert fija['ubicacion_sed'] == 'propio' and fija['radial'] == 'A1', fija
+    # Sin DGS que leer y con la red cargada de otra fuente, no se dice nada de este proyecto: ninguna ubicación ajena.
+    ws.pf_project_bindings['P'] = {'source_run_id': 'run-p'}
+    assert services.propietarios_de_sed(ws, 'P') == {}
+
+
+def test_022_rf120_el_plan_lleva_el_aviso_de_la_potencia_de_su_barra(client):
+    """022:RF-120 — la fila de la máxima con la potencia de su barra (022:RF-113): el plan lleva su aviso para el
+    informe de la calibración, y la respuesta del plan también lo dice."""
+    wid, job = _maxima(client)
+    aviso = ('sin potencia propia (sin columna de kW); se calibra con su barra SET 1 10 kV (B-1: 400,0 kW, 80,0 kvar el '
+             '2026-07-20 21:15:00), 100.0% de ella (022:RF-113)')
+    trabajo = client.app.state.jobs.get(job)
+    trabajo.result['resultados'][0]['avisos'] = [*(trabajo.result['resultados'][0].get('avisos') or []), aviso, 'otro']
+    r = _plan(client, wid, job)
+    assert r.status_code == 200, r.text
+    ws = client.app.state.store.get(wid)
+    plan = json.loads(next(ws.plans_dir.glob(f"ajuste_cabecera_{r.json()['token']}*.json")).read_text(encoding='utf-8'))
+    assert plan['avisos_de_la_medida'] == [aviso]
+    assert any(aviso in a for a in r.json()['avisos']), r.json()['avisos']

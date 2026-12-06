@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../shared/context';
-import { apiPorAnio, EVENTO_TASAS, fraccionAPct, pctAFraccion, SIN_TASAS, type TasasManuales } from './porAnio';
+import { apiPorAnio, EVENTO_TASAS, fraccionAPct, pctAFraccion, SIN_TASAS, tasasDeLaRespuesta, type TasasManuales } from './porAnio';
 
 type Tipo = 'alimentadores' | 'clientes';
 
@@ -23,7 +23,7 @@ export function useTasas(project: string) {
     let vivo = true;
     if (!project) { setTasas(SIN_TASAS); return; }
     apiPorAnio.tasas(ws.id, project)
-      .then((t) => { if (vivo) setTasas({ alimentadores: t.alimentadores ?? {}, clientes: t.clientes ?? {} }); })
+      .then((t) => { if (vivo) setTasas(tasasDeLaRespuesta(t)); })
       .catch(() => { if (vivo) setTasas(SIN_TASAS); });             // sin la 031, todo va con el modelo
     return () => { vivo = false; };
   }, [ws.id, project, version]);

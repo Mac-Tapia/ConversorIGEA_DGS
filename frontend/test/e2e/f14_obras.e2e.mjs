@@ -2,14 +2,15 @@
  * F14 Obras y «Con proyecto» de punta a punta (L7; 011:RF-69, 011:RF-138, 086:RF-77, 096:RF-10, 114:RF-7, 070:RF-97, 002:RF-46):
  * en un navegador real y con DIgSILENT simulado, el operador lee barras, tramos y tipos del proyecto, define un banco de
  * condensadores en 4.1, lo simula, lo aplica y descarga el informe desde el resultado. Con el alimentador calibrado,
- * «Corregir el estado actual en «Con proyecto»» se cancela a mitad (OBRAS_DESPACIO) y se reanuda desde su aviso; con
+ * «Corregir el estado actual en «Con proyecto»» se cancela a mitad por el fichero de su guion (OBRAS_DESPACIO, 086:RF-184)
+ * y se reanuda desde su aviso; con
  * OBRAS_ROTAS el error de DIgSILENT llega explicado; y el agente en sombra propone junto a la regla actual, sin aplicar,
  * y el operador confirma. Nombres inventados; axe en cada estado.
  */
 import { readFileSync } from 'node:fs';
 import { captura, revisarAxe, sinRedNiErrores } from './comun.mjs';
-import { test, expect, calibrarA1, cerrarResumen, contar, elegirProyecto, enviar, esperarTrabajo, paso, sinErroresHttpEsperados,
-  trabajoEnCurso, trabajos, vincular } from './pf_simulado.mjs';
+import { test, expect, calibrarA1, canceladoPorFichero, guionConectado, marcaRegistro, cerrarResumen, contar, elegirProyecto, enviar, esperarTrabajo, paso,
+  sinErroresHttpEsperados, trabajoEnCurso, trabajos, vincular } from './pf_simulado.mjs';
 
 const FLUJO = 'F14_obras';
 
@@ -75,25 +76,30 @@ test('F14 «Con proyecto»: se cancela a mitad, se reanuda desde su aviso, y un 
     let { dos } = await elegirProyecto(page, 'OBRAS_DESPACIO', ['A1']);
     await calibrarA1(page, wid, dos);
     let bloque = bloqueEstadoActual(page);
+    let marca = marcaRegistro(page);
     await bloque.getByRole('button', { name: 'Corregir el estado actual en «Con proyecto»' }).click();
     const enCurso = trabajoEnCurso(page, 'OBRAS_DESPACIO');
     await expect(enCurso).toBeVisible({ timeout: 60_000 });
     await revisarAxe(page, FLUJO, '3_en_curso', testInfo);
+    await guionConectado(page, 'falso_obras_pf.py', marca);
     await enCurso.getByRole('button', { name: 'Cancelar' }).click();
     const cancelado = await esperarTrabajo(page, wid, 'obras_con_proyecto', 180_000);
     expect(cancelado.status, JSON.stringify(cancelado.error)).toBe('cancelled');
+    await canceladoPorFichero(page, cancelado);
     await cerrarResumen(page);
     const aviso = paso(page, '3 · Integración de nuevas').locator('[data-aviso-trabajo="obras_con_proyecto"]').first();
     await expect(aviso).toContainText('Trabajo cancelado');
     await captura(page, FLUJO, '3_cancelado');
 
     // 096:RF-10: «Reanudar» relanza la misma petición, sin rehacer lo hecho; el nuevo trabajo vuelve a correr.
+    marca = marcaRegistro(page);
     await aviso.getByRole('button', { name: 'Reanudar' }).click();
     await expect.poll(async () => (await trabajos(page, wid, 'obras_con_proyecto')).length,
       { timeout: 60_000, message: 'el trabajo reanudado' }).toBe(2);
     await expect(enCurso).toBeVisible({ timeout: 60_000 });
+    await guionConectado(page, 'falso_obras_pf.py', marca);
     await enCurso.getByRole('button', { name: 'Cancelar' }).click();
-    expect((await esperarTrabajo(page, wid, 'obras_con_proyecto', 180_000)).status).toBe('cancelled');
+    await canceladoPorFichero(page, await esperarTrabajo(page, wid, 'obras_con_proyecto', 180_000));
     await cerrarResumen(page);
 
     // OBRAS_ROTAS: DIgSILENT rechaza las obras; el error llega con su alimentador, sin traza.

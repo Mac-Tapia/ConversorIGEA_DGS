@@ -69,7 +69,22 @@ export interface TasasManuales {
   autor?: string | null;
   fecha?: string | null;
 }
+/** La respuesta de ``GET`` y ``PUT /api/demanda/tasas`` (031): lo guardado en ``tasas``. */
+export interface RespuestaTasas {
+  tasas: TasasManuales;
+  alimentadores?: Record<string, { origen?: string; historico_solido?: boolean; motivo?: string; tasa_manual?: number | null }>;
+}
 export const SIN_TASAS: TasasManuales = { alimentadores: {}, clientes: {} };
+
+/**
+ * 086:RF-164: las tasas guardadas de la respuesta de la 031 (``TasasDemandaRespuesta``): van en ``tasas``; su
+ * ``alimentadores`` de primer nivel es el origen del corto plazo de cada calibrado, no una tasa. Leerlo como tasas
+ * marcaba «manual» a todos. Sin respuesta, todo con el modelo.
+ */
+export function tasasDeLaRespuesta(r: { tasas?: Partial<TasasManuales> | null } | null | undefined): TasasManuales {
+  const t = r?.tasas;
+  return { alimentadores: { ...(t?.alimentadores ?? {}) }, clientes: { ...(t?.clientes ?? {}) } };
+}
 
 export const CASOS = [
   { clave: 'sin_proyecto', texto: '«Sin proyecto»' },
@@ -109,11 +124,11 @@ export const apiPorAnio = {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
     }),
   tasas: (space: string, project: string) =>
-    request<TasasManuales>(`${RUTAS_POR_ANIO.tasas}?${q({ space, project })}`),
+    request<RespuestaTasas>(`${RUTAS_POR_ANIO.tasas}?${q({ space, project })}`),
   /** ``null`` borra la tasa y vuelve al modelo; fuera de -20 % a +50 % el servidor responde 422 con su motivo. */
   guardarTasas: (space: string, project: string, cambio: { alimentadores?: Record<string, number | null>;
     clientes?: Record<string, number | null> }) =>
-    request<TasasManuales>(RUTAS_POR_ANIO.tasas, {
+    request<RespuestaTasas>(RUTAS_POR_ANIO.tasas, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ space, project, ...cambio }),
     }),
 };

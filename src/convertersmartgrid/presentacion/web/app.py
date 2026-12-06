@@ -55,6 +55,8 @@ from .api_contract import (JobRespuesta, HealthRespuesta, EspacioRespuesta, Vers
     AprendidoRespuesta, AprendidoPreviaRespuesta, PromoverAprendidoPeticion)
 from .api_contract import FormatoPeticion, LibrosNuevosRespuesta, RevisarLibrosRespuesta    # specs 089 y 104
 from .api_contract import CorreccionesMedidorRespuesta                                  # 039:RF-23
+from .api_contract import (ProyeccionGenerarPeticion, ProyeccionPorAnioRespuesta,     # 030:RF-21 a RF-25
+                           RecalibrarAniosPeticion)
 from .api_contract import CapexVigenteRespuesta  # 042:RF-113
 from .api_contract import CuadroPerdidasRespuesta  # 017:RF-156
 from .api_contract import TasasDemandaRespuesta, TasasManualesPeticion  # 031:RF-40
@@ -1316,8 +1318,9 @@ def create_app(
     app.include_router(crear_router_pit(
         jobs, lambda wid: ws_or_404(wid).root, datos_perfil, project_root() / 'config' / 'normativa',
         licencia=services.digsilent_disponible, fuentes=carpeta_de_fuentes,
+        # 086:RF-184: cancelable por el fichero: el guion para entre dos años y restituye el caso activo.
         digsilent=lambda wid, ctx, plan, nombre: services.guion_pf(ws_or_404(wid), ctx, 'pit_pf.py', plan,
-                                                                   nombre=nombre, cancelable=False)[:2]))
+                                                                   nombre=nombre, cancelable=True)[:2]))
     # 086:RF-132: el trabajo dueño de cada petición (la cabecera de ``tools/sistema_web.py``), para la reserva de DIgSILENT.
     from .jobs import TrabajoPropio
     app.add_middleware(TrabajoPropio)
@@ -2639,6 +2642,42 @@ def create_app(
                                                        clientes=body.clientes, autor=body.autor)
         except UserError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+    # 030:RF-21 a RF-27 (086:RF-159 a RF-163): «Recalibrar por año» en la calibración. Usuario (2026-12-05): «la nueva
+    # recalibración se debe hacer desde la web, con los nuevos pronósticos máximos en cada año y con sus pronósticos de
+    # clientes fijos». La web tiene estas rutas en un solo sitio (``RUTAS_POR_ANIO``, porAnio.ts).
+    @app.get('/api/demanda/proyeccion', response_model=ProyeccionPorAnioRespuesta)
+    def demanda_proyeccion(space: str = Query(...), project: str = Query(...),
+                           estudio: Literal['corto_plazo', 'pide'] = 'corto_plazo') -> dict:
+        try:
+            return services.proyeccion_por_anio(ws_or_404(space), project, estudio)
+        except UserError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post('/api/demanda/proyeccion/generar', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def demanda_proyeccion_generar(body: ProyeccionGenerarPeticion) -> dict:
+        ws = ws_or_404(body.space)
+        project = body.project.strip()
+        if not project:
+            raise HTTPException(422, 'Indique el proyecto.')
+        return submit(ws, 'proyeccion_anual', f'Proyección anual · {project}',
+                      lambda ctx: services.proyeccion_anual_del_proyecto(ws, ctx, project, []))
+
+    @app.post('/api/demanda/recalibrar-anios', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def demanda_recalibrar_anios(body: RecalibrarAniosPeticion) -> dict:
+        ws = ws_or_404(body.space)
+        try:
+            # 030:RF-25: lo pedido se comprueba antes de encolar; un año, caso o alimentador que no vale no lanza nada.
+            seleccion = services.seleccion_por_anio(ws, body.project, body.estudio, body.anios, body.casos,
+                                                    body.alimentadores)
+        except UserError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        anios = seleccion['anios']
+        titulo = (f"Recalibrar por año · {seleccion['project']} ({anios[0]}" + (f'–{anios[-1]}' if len(anios) > 1 else '')
+                  + f", {cuenta(len(seleccion['alimentadores']), 'alimentador', 'alimentadores')})")
+        return submit(ws, 'recalibrar_anios', titulo, lambda ctx: services.recalibrar_por_anios(ws, ctx, seleccion))
 
     def _proyeccion_tras_la_medicion(ws, ctx, resultado, project: str | None = None, feeders=()):
         """031:RF-31: al cargar o indexar la medición y al calcular sus máximas, la proyección anual de los proyectos que

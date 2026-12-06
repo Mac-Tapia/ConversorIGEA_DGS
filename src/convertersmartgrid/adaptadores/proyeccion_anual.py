@@ -2195,4 +2195,23 @@ def pronosticar_estudio(fuentes: Fuentes, *, carpeta: Path | str, proyecto: str,
                                              anio_medido=int(evaluacion['anio_ultimo_dato']), anio_fin=anio_fin)
         _escribir_json(carpeta / 'tabla_n1.json', {'por_sistema': por_sistema, 'tabla_n1': tabla_n1(por_sistema),
                                                     'proyeccion': referencia})
-    return {'referencia': referencia, 'reutilizada': False, 'evaluacion': evaluacion}
+    return {'referencia': referencia, 'reutilizada': False, 'evaluacion': resumen_de_la_evaluacion(evaluacion, carpeta)}
+
+
+#: 031:RF-43: lo de la evaluación que vuelve al trabajo; lo demás (la competencia de cada grupo, sus series y avisos)
+#: queda en ``evaluacion.json``.
+RESUMEN_DE_LA_EVALUACION = ('estado', 'aceptacion', 'modelo', 'ganadores', 'horizonte_anios', 'horizonte_validado_anios',
+                            'horizonte_validado_meses', 'anio_base', 'anio_corto', 'anio_fin', 'anio_ultimo_dato',
+                            'ultimo_mes_medido', 'formato_01_construido', 'notas_formato_01', 'exogenas_anuales',
+                            'huellas_exogenas')
+
+
+def resumen_de_la_evaluacion(evaluacion: Mapping[str, Any], carpeta: Path) -> dict[str, Any]:
+    """031:RF-43: la evaluación que devuelve ``pronosticar_estudio``: su resumen y la ruta de la entera.
+
+    Corre en el proceso del trabajo y su resultado vuelve por una cola. El 05-12, la de un sistema real antes de «Con
+    proyecto» llevaba la competencia entera de cada grupo (series, validaciones y avisos de todos sus alimentadores) y el
+    trabajo cayó sin resultado. La entera ya está en disco, con su huella en ``proyeccion.json``.
+    """
+    return {**{k: evaluacion.get(k) for k in RESUMEN_DE_LA_EVALUACION if k in evaluacion},
+            'ruta': str(Path(carpeta) / 'evaluacion.json')}

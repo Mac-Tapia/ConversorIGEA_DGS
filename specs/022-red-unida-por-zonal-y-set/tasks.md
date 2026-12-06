@@ -184,9 +184,14 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho el 2026-12-01: rojo por aserción en la base (`{'Norte', 'Sur'}`, una red por zonal) en
       D:/csg/PM_IMPL/022_rf94_rojo.log; verde las 61 de la 022 y las 777 que tocan estructura o zonal. El DGS de Ica por la
       web sale con 5 redes, una por SET (SEICA, 41, 42, 44 y 46), sin «Sin SET».
-- [ ] T23. [DIgSILENT] Un sistema que no era Nasca, importado por la web, con un Grid por SET. (RF-94)
+- [x] T23. [DIgSILENT] Un sistema que no era Nasca, importado por la web, con un Grid por SET. (RF-94)
       Hecho cuando: el DGS y el proyecto importado de un sistema real tienen una `ElmNet` por SET con sus
       alimentadores, su diagrama, el «Caso base» verificado y la calibración por sistema como en RF-69.
+      Cerrada el 2026-12-05 con Chincha, importado por la web el 04-12: el DGS y la relectura del proyecto tienen 5
+      `ElmNet`, una por SET, con su diagrama; la importación cuadra en todos sus recuentos y el diagrama geográfico pasa;
+      el «Caso base» verificado (GPS, trazado, conectividad y capacidades); la calibración por sistema con la máxima
+      propia de 2026. Ica, también con 5 `ElmNet`, calibrado por sistema con 30 de 30. Evidencia fuera de git
+      (`022_T23.md`).
 - [x] T24. RF-55 con la carga cíclica de un transformador de distribución. (RF-95)
       Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf95` en verde con su rojo por aserción en la base, y
       el alimentador del sistema Ica que paraba por RF-55 calibrado con su aviso.
@@ -243,6 +248,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
 - [ ] T33. [DIgSILENT] Sin potencia propia, con la de su barra; el que estaba fuera de servicio vuelve. (RF-113)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf113` en verde y, por la web, Nasca calibra PU202 y PU203
       con B-PU2T1 repartida por kVA, con su cabecera cerrada otra vez, y los dos pasan a «Con proyecto».
+      Para su evidencia, el informe de la calibración lleva el aviso de su barra (RF-120, T43).
 - [x] T34. El alimentador sin ninguna carga en la red queda en servicio con su línea y no es un fallo. (RF-114)
       Hecho cuando: `pytest -q tests/test_sistema_web.py tests/test_comprobacion_flujo.py -k rf114` en verde.
 - [x] T35. Otro proyecto del mismo sistema que el vinculado no se actualiza ni se recalibra. (RF-115)
@@ -284,3 +290,11 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho el 2026-12-05 (los siete de Pisco «pendientes» en cada corrida): `pendientes_de_la_actualizacion` en
       `services.py` quita los que tienen una calibración cuadrada posterior; 15 en verde, y en la base la ampliación de
       `test_022_rf105_cada_alimentador_dice_que_trae_el_archivo_y_que_ya_estaba` falla (devolvía siempre F1 y F3).
+- [x] T43. El aviso de la potencia de su barra en el informe de la calibración: la fila de la máxima lo lleva, el plan
+      lo pasa (`avisos_de_la_medida`) y el guion lo pone en los avisos del informe de cada alimentador desde el
+      principio. (RF-120)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py tests/test_ajuste_cabecera_web.py -k rf120` en verde,
+      con su rojo en la base.
+      Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): rojo en la base (no existía
+      `avisos_de_su_barra` y el plan no llevaba `avisos_de_la_medida`), verde con el cambio; registros en
+      `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.

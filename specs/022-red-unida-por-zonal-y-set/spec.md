@@ -1,6 +1,6 @@
 # Spec 022 — Red unida por zonal y SET
 
-Estado: implementada (2026-12-05: RF-119 y T28, T31, T32 y T42 cerradas; 2026-12-03: RF-103 a RF-109 en código; falta T23 y T33 en DIgSILENT) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
+Estado: implementada (2026-12-05: T23 cerrada con Chincha e Ica en DIgSILENT; falta T33 · RF-119 y T28, T31, T32 y T42 cerradas; 2026-12-03: RF-103 a RF-109 en código) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -528,6 +528,11 @@ Informe
   actualización del 03-12 y cada corrida siguiente los volvía a dar como pendientes y los recalibraba) CUANDO un
   alimentador de los que cambió la última actualización (RF-107) tenga una calibración cuadrada posterior a ella, en
   cualquier año del proyecto, EL SISTEMA dejará de devolverlo como pendiente.
+- RF-120: (un sistema real, 2026-12-05: los alimentadores sin potencia propia se calibraron con la de su barra y el
+  informe de la calibración no lo decía; solo el Registro del trabajo que buscó la máxima, y T33 no tenía con qué
+  evidenciarse) CUANDO un alimentador se calibre con la potencia de su barra (RF-113), EL SISTEMA lo dirá en los avisos
+  del informe de su calibración, con la barra, sus medidores, su medida y la parte que le toca, también si la
+  calibración falla antes de correr.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

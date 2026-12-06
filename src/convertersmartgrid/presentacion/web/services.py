@@ -42,7 +42,7 @@ from ...adaptadores.powerfactory_env import (
 from ...adaptadores.powerfactory_binding import alimentadores_vinculados
 from ...dominio.sesion_web import depurar_secretos
 from ...dominio.util import nombre_seguro, publicar_duradero, write_json_atomic, cuenta as _cuenta, plural
-from .jobs import LIMITE_ARRANQUE_PF_S, JobContext
+from .jobs import LIMITE_ARRANQUE_PF_S, JobContext, ResultadoNoEnviado
 from .requisitos import UserError, require_active_source_run, require_loaded
 from .workspace import Workspace, leer_metadatos_espacio
 
@@ -2852,9 +2852,14 @@ def cargas_deshacer(ws: Workspace, ctx: JobContext, token: str) -> dict:
     report = ws.out_dir / f'cargas_pf_deshacer_{token}.json'
     report.unlink(missing_ok=True)
     ctx.log(f"Deshacer en {plan['project']} lo que creó la aplicación {aplicado.name} (007:RF-38)")
+    # 086:RF-184: cancelar avisa al guion, que para entre dos variaciones; matarlo dejaba una carga a medio borrar y el
+    # informe sin escribir, sin saber qué quedaba por deshacer.
+    flag = ws.plans_dir / f'cancelar_deshacer_{nombre_seguro(token)}.flag'
+    flag.unlink(missing_ok=True)
     rc = ctx.run_process([str(interpreter), str(_script('cargas_pf.py')), '--plan', plan['path'],
-                          '--output-json', str(report), '--deshacer', str(aplicado)],
-                         env=pf_subprocess_env(pf_dir), cwd=str(project_root()))
+                          '--output-json', str(report), '--deshacer', str(aplicado), '--cancel-file', str(flag)],
+                         env=pf_subprocess_env(pf_dir), cwd=str(project_root()), cancel_file=flag)
+    flag.unlink(missing_ok=True)
     if rc == 3:
         raise sin_conexion_digsilent()
     try:
@@ -2865,6 +2870,9 @@ def cargas_deshacer(ws: Workspace, ctx: JobContext, token: str) -> dict:
         raise UserError(f'El guion terminó con el código {rc} sin dejar informe: vea el Registro.')
     if informe.get('error'):
         raise UserError(informe['error'])
+    if informe.get('cancelado'):
+        ctx.log(f"Cancelado: se deshicieron {len(informe.get('variaciones') or [])}; quedan "
+                f"{', '.join(informe.get('pendientes') or []) or 'ninguna'}. Deshacer otra vez sigue donde quedó.")
     return {'returncode': rc, 'report': report.name, 'project': plan['project'], 'informe': informe, 'token': token}
 
 
@@ -3592,13 +3600,7 @@ def _kva_por_alimentador_del_dgs(ws: Workspace, project: str) -> dict[str, float
     from ...aplicacion.actualizacion_red import alimentadores_de
     from ...aplicacion.demanda_medida import clave_codigo
 
-    rutas = _dgs_aceptados(ws, project.strip())
-    if not rutas:
-        try:
-            rutas = [r for c in _salidas_de_la_ejecucion(ws, _vinculo_para_leer(ws, project.strip()))
-                     for r in sorted(c.glob('*.dgs'))][:1]
-        except (AttributeError, OSError, UserError):
-            rutas = []
+    rutas = _dgs_del_proyecto(ws, project)
     out: dict[str, float] = defaultdict(float)
     for ruta in rutas:
         try:
@@ -4071,12 +4073,71 @@ def demanda_curva_central(ws: Workspace, job_id: str, *, alimentador: str, cabec
             'total': len(tramo), 'reducida': len(reducidos) < len(tramo), 'fuera_de_curva': 0}
 
 
-def propietarios_de_sed(ws: Workspace) -> dict[str, set[str]]:
+def _propietarios_del_dgs_del_proyecto(ws: Workspace, proyecto: str) -> dict[str, set[str]] | None:
+    """038:RF-10: los alimentadores en que está cada SED en los DGS con que se aceptó el proyecto (su vínculo), por el
+    recorrido de cada alimentador desde su cabecera; ``None`` si el proyecto no tiene DGS aceptados que leer.
+
+    Se lee una vez por vínculo y DGS (huellas, rutas, tamaños y fechas): el plan cruza las fijas de cada alimentador del
+    proyecto, y comprobar la huella de cada DGS en cada cruce costaría leerlos enteros cada vez.
+    """
+    from ...adaptadores.validate import parse_dgs
+    from ...aplicacion.actualizacion_red import alimentadores_de
+
+    vinculo = _vinculo_para_leer(ws, proyecto)
+    huellas = tuple(sorted(set((vinculo.get('dgs_sha256') or {}).values())))
+    if not huellas:
+        return None
+    try:
+        candidatos = [r for c in _salidas_de_la_ejecucion(ws, vinculo) for r in sorted(c.glob('*.dgs'))]
+        firma = (huellas, tuple((str(r), r.stat().st_size, r.stat().st_mtime_ns) for r in candidatos))
+    except (AttributeError, OSError):
+        return None
+    cache = getattr(ws, '_sed_owners_por_proyecto', None)
+    if cache is None:
+        cache = {}
+        try:
+            ws._sed_owners_por_proyecto = cache
+        except AttributeError:
+            pass
+    previo = cache.get(proyecto)
+    if previo is not None and previo[0] == firma:
+        return previo[1]
+    rutas = _dgs_aceptados(ws, proyecto)
+    if not rutas:
+        return None
+    nombres: dict[str, set[str]] = {}
+    for ruta in rutas:
+        try:
+            duenos = alimentadores_de(parse_dgs(ruta))
+        except (OSError, ValueError):
+            continue
+        for (clase, sed), alimentadores in duenos.items():
+            if clase == 'ElmLod' and sed and alimentadores:
+                nombres.setdefault(sed, set()).update(feeder_short_name(a) for a in alimentadores)
+    cache[proyecto] = (firma, nombres)
+    return nombres
+
+
+def propietarios_de_sed(ws: Workspace, proyecto: str | None = None) -> dict[str, set[str]]:
     """Los alimentadores de la red cargada en que está cada SED, por su nombre corto (038:RF-1; 105:RF-34).
 
     Se calcula una vez por red: un plan cruza por alimentador y la evolución de los clientes fijos lo consulta.
+
+    038:RF-10: con ``proyecto``, los de la red de ese proyecto: su DGS y, sin él, la red cargada solo si es la fuente con
+    que se convirtió. El 05-12, en un espacio con varios sistemas, la calibración de uno cruzaba sus fijas con la red de
+    la última conversión, de otro sistema, y todas salían sin ubicación (``ubicacion_sed`` vacío).
     """
     from ...dominio.model import extract_sed_code
+
+    proyecto = str(proyecto or '').strip()
+    if proyecto:
+        del_proyecto = _propietarios_del_dgs_del_proyecto(ws, proyecto)
+        if del_proyecto is not None:
+            return del_proyecto
+        ejecucion = str(_vinculo_para_leer(ws, proyecto).get('source_run_id') or '').strip()
+        cargada = getattr(ws, 'loaded_run_id', None)
+        if ejecucion and cargada and ejecucion != cargada:
+            return {}                    # la red cargada es de otra fuente: no dice nada de la de este proyecto
 
     # Un plan llama este cruce por alimentador: no releer toda la red por cada uno (P2).
     with ws.lock:
@@ -4102,15 +4163,16 @@ def propietarios_de_sed(ws: Workspace) -> dict[str, set[str]]:
     return nombres
 
 
-def _cruzar_clientes_en_red(ws: Workspace, clientes, suministros, libro=None):
+def _cruzar_clientes_en_red(ws: Workspace, clientes, suministros, libro=None, proyecto: str | None = None):
     """038:RF-1: una pasada por fuente; la pertenencia precede al filtro por radial.
 
     091:RF-9: con ``libro``, el que no está en el libro de suministros se busca en su hoja.
+    038:RF-10: con ``proyecto``, la pertenencia es la de la red de ese proyecto.
     """
     from ...aplicacion.demanda_medida import DemandaError, completar_desde_hojas, cruzar, reconciliar_radiales
 
     cruzados, aparte = cruzar(clientes, suministros)
-    nombres = propietarios_de_sed(ws)
+    nombres = propietarios_de_sed(ws, proyecto)
     if libro is not None:
         try:
             de_su_hoja, aparte = completar_desde_hojas(aparte, libro, nombres)   # 091:RF-9
@@ -4644,7 +4706,7 @@ def demanda_clientes(ws: Workspace, alimentadores: list[str] | None = None,
                      maximas: dict[str, dict] | None = None,
                      criterio: str | None = None,
                      criterio_por_alimentador: dict[str, str] | None = None,
-                     a_su_maxima: list[str] | None = None) -> dict:
+                     a_su_maxima: list[str] | None = None, proyecto: str | None = None) -> dict:
     """Clientes importantes cruzados con los suministros (RF-33 a RF-37); con
     ``alimentadores``, solo los de esos alimentadores por su radial (RF-43).
 
@@ -4657,14 +4719,15 @@ def demanda_clientes(ws: Workspace, alimentadores: list[str] | None = None,
     «maximo_mes», el registro de su POT del mes. ``criterio_por_alimentador``: el de los
     alimentadores marcados en el desplegable (039:RF-7); sin máximas buscadas no hay por
     alimentador y vale el general. ``a_su_maxima``: los clientes que van con su máxima del mes
-    sea cual sea su criterio (039:RF-12); ``None``, los guardados en el espacio (RF-16).
+    sea cual sea su criterio (039:RF-12); ``None``, los guardados en el espacio (RF-16). ``proyecto``: la pertenencia
+    de las SED es la de la red de ese proyecto (038:RF-10).
     """
     criterio = _criterio_fijas(criterio)
     marcados = clientes_a_su_maxima(ws, a_su_maxima)
     if maximas:
         return _clientes_en_sus_maximas(ws, alimentadores or list(maximas), maximas, periodo,
                                         criterio, criterios_por_alimentador(criterio_por_alimentador),
-                                        marcados)
+                                        marcados, proyecto=proyecto)
     from ...aplicacion.demanda_medida import (DemandaError, clave_codigo, del_alimentador, leer_clientes,
                                   leer_suministros, registros_de_maxima)
 
@@ -4680,7 +4743,7 @@ def demanda_clientes(ws: Workspace, alimentadores: list[str] | None = None,
     mes = next((str(x.get('mes') or '') or None
                 for x in (ws.demanda.get('clientes') or {}).get('catalogo') or []
                 if x.get('activo') and x.get('nombre') == libro.name), None)
-    cruzados, aparte = _cruzar_clientes_en_red(ws, clientes, suministros, libro)
+    cruzados, aparte = _cruzar_clientes_en_red(ws, clientes, suministros, libro, proyecto)
     alimentadores = [a.strip() for a in alimentadores or [] if a.strip()]
     de_otros = 0
     if alimentadores:
@@ -4746,7 +4809,7 @@ def demanda_clientes(ws: Workspace, alimentadores: list[str] | None = None,
 def _clientes_en_sus_maximas(ws: Workspace, alimentadores: list[str], maximas: dict[str, dict],
                              periodo: str | None, criterio: str = CRITERIO_COINCIDENTE,
                              por_alimentador: dict[str, str] | None = None,
-                             marcados: set[str] | None = None) -> dict:
+                             marcados: set[str] | None = None, *, proyecto: str | None = None) -> dict:
     """La tabla de clientes con lo que el ajuste escribirá (035:RF-1 a RF-3).
 
     Hasta el 2026-10-29 la tabla se cruzaba sin instante: la POT de cada cliente, cada una de
@@ -4820,7 +4883,7 @@ def _clientes_en_sus_maximas(ws: Workspace, alimentadores: list[str], maximas: d
                 raise UserError(str(exc)) from exc
             avisos += avisos_c
             total_clientes += len(clientes)
-            libros[mes] = (libro, _cruzar_clientes_en_red(ws, clientes, suministros, libro))
+            libros[mes] = (libro, _cruzar_clientes_en_red(ws, clientes, suministros, libro, proyecto))
             leidos.append({'mes': mes, 'libro': libro.name})
         libro, (todos, aparte_mes) = libros[mes]
         suyos, aparte, otros = del_alimentador(todos, aparte_mes, feeders, corto=feeder_short_name)
@@ -5424,8 +5487,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
 
     from ...dominio.ajuste_cabecera import (N_PROBABILISTICO, AjusteError, Objetivo, fija_dedicada_desde_cabecera,
                                             fijas_de, objetivo_de, preparar_calibracion, probabilistico_del_perfil)
-    from ...aplicacion.demanda_medida import (clave_codigo, consigna_de_la_fuente, origen_de_la_tension, periodo_de_fecha,
-                                  tension_medida_de_la_fuente)
+    from ...aplicacion.demanda_medida import (avisos_de_su_barra, clave_codigo, consigna_de_la_fuente, origen_de_la_tension,
+                                  periodo_de_fecha, tension_medida_de_la_fuente)
     from ...dominio.perfil_empresa import (PerfilError, bancos_kvar_por_tension, datos_perfil, factor_potencia_cargas,
                                   seccion_transformadores_sed)
     from ...adaptadores.powerfactory_binding import PowerFactoryProjectBinding, caso_base_verificado
@@ -5522,6 +5585,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             continue
         alimentador = str(fila.get('alimentador') or '').strip()
         pre = f'{alimentador}: ' if varios and alimentador else ''
+        de_su_barra = avisos_de_su_barra(fila)                                   # 022:RF-120
+        avisos.extend(pre + a for a in de_su_barra if pre + a not in avisos)
         # Spec 021: con central, el objetivo es por zonas y en el registro de la máxima de
         # demanda (RF-33) o en el coincidente (RF-50); el mes de los clientes, el de ese
         # registro. La cabecera puede ser negativa (NA295 el 2026-07-23 10:00: −1 520,8 kW,
@@ -5635,6 +5700,7 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             cruce = demanda_clientes(
                 ws, sorted(implicados) or [alimentador], periodo=client_period.period,
                 instante=instante_obj, criterio=criterio_fijas, a_su_maxima=sorted(marcados),
+                proyecto=project,                                                 # 038:RF-10
             )
             avisos_max = cruce.get('avisos_a_su_maxima') or []
             ambiguas = [c for c in cruce['no_cruzados'] if len(c.get('radiales_fuente') or []) > 1]
@@ -5743,6 +5809,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             'variacion': f'Ajuste_{alimentador}_{stamp}',
             'objetivo': {'kw': objetivo.kw, 'kvar': objetivo.kvar, 'medidor': objetivo.medidor,
                          'alimentador': alimentador, 'fecha': objetivo.fecha},
+            # 022:RF-120: el guion los pone en el informe de la calibración: su medida es la de su barra (RF-113).
+            'avisos_de_la_medida': de_su_barra,
             'clientes': clientes, 'desconectados': apagados, 'kva_entrada': kva_entrada,
             # 015:RF-73 (a), 039:RF-24: lo que queda sin explicar, con su diagnóstico; el guion libera esas fijas.
             'evidencia_fijas': evidencia_fijas,
@@ -6692,7 +6760,14 @@ def pf_verificar_base(ws: Workspace, ctx: JobContext, project: str, feeders: lis
             cmd += ['--reconstruction-report', str(fuente.out_dir / target['reconstruction']['report']),
                     '--reconstruction-report-sha256', target['reconstruction']['report_sha256']]
         ctx.log(f'[{index}/{len(jobs)}] Verificar el «Caso base» de {feeder} en {project}…')
-        rc = ctx.run_process(cmd, env=pf_subprocess_env(pf_dir), cwd=str(project_root()))
+        # 086:RF-184: cancelar avisa al guion, que para entre dos pasos y lo dice en su informe; matarlo dejaba el
+        # alimentador «sin informe» sin decir que lo paró el operador.
+        flag = ws.plans_dir / f'cancelar_caso_base_{nombre_seguro(feeder)}.flag'
+        flag.unlink(missing_ok=True)
+        ws.plans_dir.mkdir(parents=True, exist_ok=True)
+        rc = ctx.run_process([*cmd, '--cancel-file', str(flag)], env=pf_subprocess_env(pf_dir),
+                             cwd=str(project_root()), cancel_file=flag)
+        flag.unlink(missing_ok=True)
         if rc == 3:
             raise sin_conexion_digsilent()
         try:
@@ -6701,6 +6776,12 @@ def pf_verificar_base(ws: Workspace, ctx: JobContext, project: str, feeders: lis
             resultados.append({'feeder': feeder, 'status': 'NO_VERIFICADO',
                                'motivo': f'el guion terminó con el código {rc} sin informe'})
             continue
+        if acceptance.get('cancelado'):
+            # 086:RF-184: los que faltan no se empiezan; los verificados se quedan.
+            ctx.log(f"  {feeder}: NO_VERIFICADO: {acceptance.get('error') or 'cancelado'}")
+            resultados.append({'feeder': feeder, 'status': 'NO_VERIFICADO', 'cancelado': True,
+                               'motivo': acceptance.get('error') or 'cancelado por el operador'})
+            break
         if acceptance.get('error') and rc != 0:
             # 018:RF-16: lo que dijo DIgSILENT, y si el proyecto ya no está (PE10 de prueba, 2026-11-10).
             ctx.log(f"  {feeder}: NO_VERIFICADO: {acceptance['error']}")
@@ -7514,7 +7595,9 @@ def _ingreso_de_las_cargas(ws: Workspace, project: str) -> list[dict]:
         else:
             a = c.get('anio_ingreso')
             perfil = [[0 if a in (None, '') else del_pide(a), 1.0]]
-        out.append({'variacion': c['variacion'], 'sed': c.get('sed'), 'perfil': perfil})
+        # 030:RF-27: su alimentador y su potencia total, para los kW en bloque de cada año de la recalibración por año.
+        out.append({'variacion': c['variacion'], 'sed': c.get('sed'), 'perfil': perfil, 'alimentador': c.get('alimentador'),
+                    'kw': c.get('kw') if c.get('kw') is not None else (total or None)})
     return out
 
 
@@ -7742,6 +7825,12 @@ def _proyectar_el_proyecto(ws: Workspace, ctx: JobContext, project: str, feeders
     except (ValueError, OSError) as exc:                  # sin datos que basten no se para el estudio: se dice
         avisos.append(f'La proyección anual no se pudo hacer: {exc}; {sigue}.')
         return None
+    except (ResultadoNoEnviado, MemoryError) as exc:
+        # 031:RF-44: el 05-12, la de un sistema real cayó en el proceso del trabajo y tumbó «Con proyecto» entero; sin
+        # proyección se sigue con la tasa, como sin datos, y se dice con el mensaje que mandó el proceso (027:RF-79).
+        avisos.append(f'La proyección anual no volvió de su proceso ({type(exc).__name__}: {exc}); {sigue}.')
+        ctx.log(avisos[-1])
+        return None
     if not hecho:
         avisos.append(f'La proyección anual no terminó; {sigue}.')
         return None
@@ -7757,13 +7846,7 @@ def _anios_de_la_proyeccion(ws: Workspace, project: str, perfil: dict) -> dict[s
     anio_base, _aviso = anio_de_los_casos(ws, project)
     if not anio_base:
         return None
-    horizonte = [int(a) for a in (perfil.get('planificacion') or {}).get('anios_horizonte') or [] if a is not None and int(a) > 0]
-    if not horizonte:
-        try:
-            metodologia = json.loads((project_root() / 'config' / 'pide_universal_2017.json').read_text(encoding='utf-8'))
-            horizonte = [int(a) for a in (metodologia.get('horizonte') or {}).get('largo_plazo') or [] if int(a) > 0]
-        except (OSError, ValueError, TypeError):
-            horizonte = []
+    horizonte = _horizonte_del_pide(perfil)
     corto = periodo_de_corto_plazo(perfil)
     fin = max(horizonte, default=0)
     if fin <= corto:
@@ -7899,12 +7982,25 @@ def _proyeccion_anual_sin_candado(ws: Workspace, ctx: JobContext, project: str, 
     return {'project': project, 'feeders': list(feeders), 'anios': anios, 'origen': corto['origen'], 'avisos': avisos}
 
 
+def _tasa_del_perfil(perfil) -> float:
+    """086:RF-176, RF-177: la tasa de crecimiento del perfil o la de su norma; sin ninguna, el aviso con la clave (422).
+
+    La e2e de la 086 T128 (06-12) vio ``GET /api/demanda/tasas`` en 500: seguía leyendo la constante que retiró la
+    RF-174 cuando el perfil no traía la tasa."""
+    from ...dominio.perfil_empresa import PerfilClaveFaltante, exigir_del_perfil
+
+    try:
+        return float(exigir_del_perfil(perfil, 'planificacion.crecimiento_demanda_anual'))
+    except PerfilClaveFaltante as exc:
+        raise UserError(str(exc)) from exc
+
+
 def _tasa_y_periodo_del_perfil() -> tuple[float, int]:
     from ...aplicacion import escalera_optima as eo
     from ...dominio.perfil_empresa import datos_perfil
 
     perfil = datos_perfil()
-    tasa = float((perfil.get('planificacion') or {}).get('crecimiento_demanda_anual') or eo.TASA_CRECIMIENTO_DE_REFERENCIA)
+    tasa = _tasa_del_perfil(perfil)
     return tasa, int(eo.periodo_de_corto_plazo(perfil))
 
 
@@ -7944,6 +8040,339 @@ def guardar_tasas_del_proyecto(ws: Workspace, project: str, *, alimentadores: Ma
     except pa.ProyeccionError as exc:
         raise UserError(str(exc)) from exc
     return tasas_del_proyecto(ws, project)
+
+
+#: 030:RF-21: los estudios de la proyección por año que elige la web (086:RF-159).
+ESTUDIOS_POR_ANIO = ('corto_plazo', 'pide')
+
+#: 030:RF-21: el origen del factor de cada año en las palabras que muestra la web (``porAnio.ts``, ``textoOrigen``).
+ORIGEN_POR_ANIO = {'proyeccion_aceptada': 'aceptada', 'corto_plazo_validado': 'validada_corto_plazo',
+                   'sin_validar': 'sin_validar', 'perfil': 'tasa_perfil', 'manual': 'manual'}
+
+
+def _horizonte_del_pide(perfil: Mapping[str, Any]) -> list[int]:
+    """Los años del largo plazo del PIDE: los del perfil (``planificacion.anios_horizonte``) o, sin ellos, los de la
+    metodología de referencia (``config/pide_universal_2017.json``), mayores que 0 y ordenados."""
+    horizonte = [int(a) for a in (perfil.get('planificacion') or {}).get('anios_horizonte') or [] if a is not None and int(a) > 0]
+    if not horizonte:
+        try:
+            metodologia = json.loads((project_root() / 'config' / 'pide_universal_2017.json').read_text(encoding='utf-8'))
+            horizonte = [int(a) for a in (metodologia.get('horizonte') or {}).get('largo_plazo') or [] if int(a) > 0]
+        except (OSError, ValueError, TypeError):
+            horizonte = []
+    return sorted(set(horizonte))
+
+
+def _anios_del_estudio(estudio: str, perfil: Mapping[str, Any]) -> tuple[list[int], str]:
+    """030:RF-21: los años de un estudio contados desde el año 00 (sin él: el 00 es el «Caso base» medido) y su norma."""
+    from ...aplicacion.escalera_optima import periodo_de_corto_plazo
+
+    if estudio == 'corto_plazo':
+        periodo = periodo_de_corto_plazo(perfil)
+        return list(range(1, periodo + 1)), (
+            f'Corto plazo: el año medido y los {periodo} siguientes, con el modelo elegido o la tasa manual (periodo del '
+            'perfil; de referencia, el ciclo de 4 años del PIDE de la RM 428-2017-MEM/DM, prepublicada).')
+    horizonte = _horizonte_del_pide(perfil)
+    return horizonte, (f"PIDE: años {', '.join(f'{a:02d}' for a in horizonte)} del largo plazo, solo con la proyección "
+                       'aceptada (RM 428-2017-MEM/DM, prepublicada, de referencia).')
+
+
+def _registros_de_calibracion(ws: Workspace, project: str, anio: int | None) -> dict[str, dict]:
+    """030:RF-21: lo que dejó la calibración de cada alimentador del proyecto: la de sus casos sin año y, si no, la de los
+    casos del año de su medición (025:RF-20)."""
+    for clave in (clave_calibracion(project, None), clave_calibracion(project, anio) if anio else None):
+        registros = (ws.calibraciones or {}).get(clave) if clave else None
+        if isinstance(registros, Mapping) and registros:
+            return {str(f): dict(r) for f, r in registros.items() if isinstance(r, Mapping)}
+    return {}
+
+
+def _maxima_calibrada(registro: Mapping[str, Any]) -> float | None:
+    """La máxima del año 00 de un alimentador: la cabecera con que quedó su calibración (031:RF-34)."""
+    kw = (registro.get('cabecera') or {}).get('kw')
+    try:
+        kw = float(kw)
+    except (TypeError, ValueError):
+        return None
+    return kw if math.isfinite(kw) and kw > 0 else None
+
+
+def _factores_del_estudio(carpeta: Path, project: str, feeder: str, estudio: str, ks: Sequence[int],
+                          tasa_perfil: float, aceptada: Mapping[str, Any] | None) -> dict[str, Any]:
+    """030:RF-21: el factor de cada año del estudio frente al año 00, con su origen y su aviso.
+
+    El corto plazo con :func:`alcance_anual` (031:RF-32, RF-40): el modelo elegido, aceptado o no, o la tasa manual si el
+    operador la escribió; la del perfil solo sin pronóstico. El PIDE solo con la proyección aceptada (031:RF-11) y, sin
+    ella, con la tasa del perfil: el largo plazo no se escala con un modelo sin aceptar ni con una tasa del corto plazo.
+    """
+    from ...adaptadores import proyeccion_anual as pa
+
+    if estudio == 'corto_plazo':
+        a = pa.alcance_anual(carpeta, project, feeder, max(ks), tasa_perfil)
+        return {'factores': {k: float(a['factores'][k]) for k in ks}, 'origen': ORIGEN_POR_ANIO.get(a['origen'], a['origen']),
+                'aviso': a['aviso'], 'historico_solido': a['historico_solido'], 'motivo': a['motivo']}
+    propios = pa.factores_anuales_de_la_proyeccion(aceptada, feeder, max(ks)) if aceptada else None
+    if propios:
+        return {'factores': {k: float(propios[k]) for k in ks}, 'origen': 'aceptada',
+                'aviso': f"{feeder}: el PIDE usa la proyección aceptada ({aceptada['modelo']}).",
+                'historico_solido': None, 'motivo': None}
+    motivo = (f"la proyección aceptada ({aceptada['modelo']}) no trae a {feeder} en todos sus años" if aceptada
+              else 'sin proyección aceptada')
+    return {'factores': {k: (1.0 + tasa_perfil) ** k for k in ks}, 'origen': 'tasa_perfil',
+            'aviso': f'{feeder}: {motivo}, el PIDE sigue con la tasa del perfil, {100 * tasa_perfil:.2f} %/año.',
+            'historico_solido': None, 'motivo': None}
+
+
+def _modelo_de_la_proyeccion(corto: Mapping[str, Any]) -> dict[str, Any] | None:
+    """030:RF-21 (086:RF-166): el modelo elegido y su estado: aceptada, validada en N de M años o sin validar."""
+    if not corto.get('datos'):
+        return None
+    estado = {'proyeccion_aceptada': 'aceptada', 'corto_plazo_validado': 'validada'}.get(corto.get('origen'), 'sin validar')
+    return {'nombre': corto.get('modelo'), 'estado': estado, 'validados': corto.get('validados'),
+            'total': corto.get('horizonte')}
+
+
+def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo') -> dict[str, Any]:
+    """030:RF-21 a RF-23: la proyección que recalibra cada año, como la muestra la web (086:RF-159, RF-160, RF-164).
+
+    Por alimentador calibrado del proyecto, la máxima del año 00 (la de su calibración) y la de cada año del estudio por
+    su factor (:func:`_factores_del_estudio`), las fijas de cada cliente (031:RF-35) y las SED medidas en «3.1 Demandas
+    en bloque» (041:RF-9), que crecen con su alimentador (031:RF-37). Los años van en calendario, desde el de la
+    medición. Sin calibración o sin el año de la medición no se inventa nada: ``alimentadores`` vacío y el aviso.
+    """
+    from ...adaptadores import proyeccion_anual as pa
+    from ...dominio.perfil_empresa import datos_perfil
+
+    project = str(project or '').strip()
+    if not project:
+        raise UserError('Indique el proyecto.')
+    if estudio not in ESTUDIOS_POR_ANIO:
+        raise UserError(f"Estudio desconocido «{estudio}»: es «corto_plazo» o «pide».")
+    perfil = datos_perfil()
+    tasa_perfil, periodo = _tasa_y_periodo_del_perfil()
+    ks, norma = _anios_del_estudio(estudio, perfil)
+    anio_base, aviso_anio = anio_de_los_casos(ws, project)
+    registros = _registros_de_calibracion(ws, project, anio_base)
+    vacio = {'project': project, 'estudio': estudio, 'norma': norma, 'anio_base': anio_base, 'anios': [],
+             'periodo_corto': [], 'alimentadores': {}, 'aceptada': None, 'modelo': None, 'medicion': None}
+    if not registros:
+        return {**vacio, 'aviso': f'«{project}» no tiene calibración guardada en este espacio: calíbrelo antes de '
+                                  'recalibrar por año.'}
+    if not anio_base:
+        return {**vacio, 'aviso': f'No consta el año de la medición con que se calibró «{project}»: sin él no hay año 00.'}
+    if not ks:
+        return {**vacio, 'aviso': 'El estudio no tiene años después del 00: revise el horizonte del perfil.'}
+    carpeta = _carpeta_de_proyeccion(ws, project)
+    corto = pa.proyeccion_del_corto_plazo(carpeta, project, periodo)
+    aceptada = pa.proyeccion_aceptada(carpeta, project)
+    anios = [int(anio_base) + k for k in ks]
+    alimentadores: dict[str, Any] = {}
+    avisos = [aviso_anio] if aviso_anio else []
+    for feeder in sorted(registros):
+        registro = registros[feeder]
+        base = _maxima_calibrada(registro)
+        if base is None:
+            avisos.append(f'{feeder}: su calibración no guardó la cabecera; no entra en la recalibración por año.')
+            continue
+        f = _factores_del_estudio(carpeta, project, feeder, estudio, ks, tasa_perfil, aceptada)
+        maximas = {str(anio_base): base, **{str(anio_base + k): base * f['factores'][k] for k in ks}}
+        fijas = _fijas_por_anio(carpeta, project, feeder, registro, estudio, ks, periodo, tasa_perfil, f['factores'],
+                                anio_base, avisos)
+        medidas = sed_medidas_de(ws, project, list((registro.get('sed') or {}).keys()))
+        sed_actualizadas = {str(d['sed']): {'p_kw': {str(anio_base): float(d['kw']),
+                                                     **{str(anio_base + k): float(d['kw']) * f['factores'][k] for k in ks}}}
+                            for d in medidas}
+        alimentadores[feeder] = {'maximas_kw': maximas, 'origen': f['origen'], 'aviso': f['aviso'],
+                                 'historico_solido': f['historico_solido'], 'motivo_historico': f['motivo'],
+                                 'fijas': fijas, 'sed_actualizadas': sed_actualizadas}
+    return {**vacio, 'anios': [int(anio_base), *anios],
+            'periodo_corto': [int(anio_base) + k for k in range(1, periodo + 1)],
+            'alimentadores': alimentadores, 'aceptada': aceptada is not None, 'modelo': _modelo_de_la_proyeccion(corto),
+            'aviso': '; '.join(avisos) or None}
+
+
+def _fijas_por_anio(carpeta: Path, project: str, feeder: str, registro: Mapping[str, Any], estudio: str,
+                    ks: Sequence[int], periodo: int, tasa_perfil: float, factores: Mapping[int, float],
+                    anio_base: int, avisos: list[str]) -> dict[str, Any]:
+    """030:RF-22: la P de cada cliente fijo en cada año: en el corto plazo con su serie, la de su alimentador o su tasa
+    manual (031:RF-35, RF-40); en el PIDE, con el factor de su alimentador, como el resto del largo plazo."""
+    from ...adaptadores import proyeccion_anual as pa
+
+    base: dict[str, float] = {}
+    for x in registro.get('fijas') or []:
+        cliente = str(x.get('cliente') or '').strip()
+        if cliente and x.get('p_kw') is not None:
+            base[cliente] = base.get(cliente, 0.0) + float(x['p_kw'])
+    if not base:
+        return {}
+    if estudio == 'corto_plazo':
+        try:
+            r = pa.fijas_del_corto_plazo(carpeta, project, feeder, periodo, tasa_perfil,
+                                         [{'cliente': c, 'p_kw': p} for c, p in base.items()])
+        except pa.ProyeccionError as exc:
+            avisos.append(f'{feeder}: {exc}')
+            return {}
+        avisos.extend(f'{feeder}: {a}' for a in r['avisos'])
+        return {c: {'p_kw': {str(anio_base + k): float(v) for k, v in sorted(x['p_kw'].items()) if k == 0 or k in ks},
+                    'origen': x['origen']} for c, x in r['fijas'].items()}
+    return {c: {'p_kw': {str(anio_base): p, **{str(anio_base + k): p * factores[k] for k in ks}},
+                'origen': 'serie_del_alimentador'} for c, p in sorted(base.items())}
+
+
+def _lista_o_todos(valor: Any, universo: Sequence[Any], que: str) -> list:
+    """030:RF-25: ``"todos"`` es todo el universo; una lista vacía no es «todos» (086:RF-161) y se rechaza."""
+    if valor == 'todos':
+        return list(universo)
+    if not isinstance(valor, (list, tuple)) or not valor:
+        raise UserError(f'Elija al menos un {que}.')
+    return list(valor)
+
+
+def seleccion_por_anio(ws: Workspace, project: str, estudio: str, anios: Any, casos: Any,
+                       alimentadores: Any) -> dict[str, Any]:
+    """030:RF-25: comprueba lo pedido antes de encolar: años del estudio (no el 00, que es el «Caso base» medido), casos
+    de los tres y alimentadores con proyección. Lo que no vale se dice con su motivo (422), sin lanzar nada."""
+    from ...aplicacion.pide_corto_plazo import ROL_DE_CASO
+
+    proy = proyeccion_por_anio(ws, project, estudio)
+    if not proy['alimentadores']:
+        raise UserError(proy.get('aviso') or 'Falta la proyección por año del proyecto.')
+    base, futuros = int(proy['anio_base']), [int(a) for a in proy['anios'][1:]]
+    elegidos_anios = _lista_o_todos(anios, futuros, 'año')
+    for a in elegidos_anios:
+        if not isinstance(a, int) or isinstance(a, bool):
+            raise UserError(f'«{a}» no es un año.')
+        if a == base:
+            raise UserError(f'El año {base} es el «Caso base» medido: no se recalibra por año.')
+        if a not in futuros:
+            raise UserError(f"El año {a} no es del estudio: son {', '.join(map(str, futuros))}.")
+    elegidos_casos = _lista_o_todos(casos, list(ROL_DE_CASO), 'caso')
+    for c in elegidos_casos:
+        if c not in ROL_DE_CASO:
+            raise UserError(f"Caso desconocido «{c}»: son {', '.join(ROL_DE_CASO)}.")
+    elegidos_alims = _lista_o_todos(alimentadores, sorted(proy['alimentadores']), 'alimentador')
+    for f in elegidos_alims:
+        if f not in proy['alimentadores']:
+            raise UserError(f'«{f}» no está calibrado en «{project}» o no tiene proyección por año.')
+    return {'project': str(project).strip(), 'estudio': estudio, 'anio_base': base,
+            'anios': sorted(set(elegidos_anios)), 'casos': [c for c in ROL_DE_CASO if c in elegidos_casos],
+            'alimentadores': sorted(set(elegidos_alims)), 'proyeccion': proy}
+
+
+def _bloque_por_anio(ws: Workspace, project: str, feeders: Sequence[str], ks: Sequence[int]) -> dict[int, dict[str, float]]:
+    """030:RF-27: los kW de cargas nuevas en bloque de cada alimentador en cada año, con lo acumulado de sus partes hasta
+    ese año (030:RF-18); la que no dice su alimentador o su potencia no se cuenta."""
+    from ...aplicacion.pide_corto_plazo import fraccion_acumulada
+
+    salida: dict[int, dict[str, float]] = {int(k): {f: 0.0 for f in feeders} for k in ks}
+    for c in _ingreso_de_las_cargas(ws, project):
+        f, kw = c.get('alimentador'), c.get('kw')
+        if f not in feeders or kw is None:
+            continue
+        for k in ks:
+            salida[int(k)][f] += float(kw) * fraccion_acumulada(c.get('perfil'), int(k))
+    return salida
+
+
+def recalibrar_por_anios(ws: Workspace, ctx: JobContext, seleccion: Mapping[str, Any]) -> dict[str, Any]:
+    """030:RF-26, RF-27: el trabajo ``recalibrar_anios``: cada año y caso pedidos con la máxima de la proyección.
+
+    Usuario, 2026-12-05: «la nueva recalibración se debe hacer desde la web, con los nuevos pronósticos máximos en cada
+    año y con sus pronósticos de clientes fijos». El escenario de cada año lleva las fijas con su propia proyección, las
+    SED medidas con su alimentador y las escaladas con el factor que deja al alimentador en su máxima del año
+    (``pide_corto_plazo.demanda_por_carga``); las tasas manuales son las vigentes al lanzarse (031:RF-41). Lo aplica
+    ``tools/pide_pf.py`` en «PIDE/Año NN», como el corto plazo de «Con proyecto» (RF-16): el «Caso base» y los casos del
+    proyecto no se tocan (RF-6). Devuelve ``informes`` por año y caso (086:RF-163).
+    """
+    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
+    from ...aplicacion import pide_corto_plazo as pcp
+    from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
+
+    project, base = seleccion['project'], int(seleccion['anio_base'])
+    proy = seleccion['proyeccion']
+    ks = [int(a) - base for a in seleccion['anios']]
+    contexto = native_action_context(ws, project, list(seleccion['alimentadores']), 'pide')
+    feeders = [f for f in contexto['feeders'] if f in proy['alimentadores']]
+    if not feeders:
+        raise UserError('Ninguno de los alimentadores elegidos está en el proyecto de DIgSILENT.')
+    limites = limites_combinados(datos_perfil(), normas_de(estructura_empresa(), feeders))
+    if limites is None:
+        raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
+    registros = _registros_de_calibracion(ws, project, base)
+    avisos: list[str] = []
+    factores_de: dict[str, dict] = {}
+    por_carga: dict[str, dict[str, float]] = {str(k): {} for k in ks}
+    objetivos: dict[int, dict[str, dict]] = {k: {} for k in ks}
+    for f in feeders:
+        a = proy['alimentadores'][f]
+        maxima0 = float(a['maximas_kw'][str(base)])
+        registro = registros.get(f) or {}
+        sed_kw = {str(s): (v[0] if isinstance(v, (list, tuple)) else v) for s, v in (registro.get('sed') or {}).items()}
+        fijas_sed: dict[str, list[tuple[str, float]]] = {}
+        for x in registro.get('fijas') or []:
+            if x.get('sed') and x.get('cliente') and x.get('p_kw') is not None:
+                fijas_sed.setdefault(str(x['sed']), []).append((str(x['cliente']).strip(), float(x['p_kw'])))
+        if not sed_kw:
+            avisos.append(f'{f}: su calibración no guardó la demanda de cada SED; todo el alimentador crece con su factor.')
+        factores = {0: 1.0}
+        for k in ks:
+            anio = str(base + k)
+            factor = float(a['maximas_kw'][anio]) / maxima0
+            factores[k] = factor
+            fijas_k = {}
+            for sed, clientes in fijas_sed.items():
+                b = sum(p for _c, p in clientes)
+                y = sum(p * _razon_de_la_fija(a.get('fijas') or {}, c, base, anio, factor) for c, p in clientes)
+                fijas_k[sed] = (b, y)
+            d = pcp.demanda_por_carga(sed_kw, factor, fijas_k, list(a.get('sed_actualizadas') or {}))
+            avisos.extend(f'{f}, {anio}: {x}' for x in d['avisos'])
+            if sed_kw:
+                por_carga[str(k)].update(d['cargas'])
+                factores[k] = d['factor_escaladas'] if d['factor_escaladas'] is not None else factor
+            objetivos[k][f] = {'objetivo_kw': maxima0 * factor,
+                               'fijas_kw': d['fijas_kw'] if sed_kw else None,
+                               'escaladas_kw': d['escaladas_kw'] if sed_kw else None,
+                               'factor_escaladas': factores[k]}
+        factores_de[f] = {'factores': factores, 'origen': a.get('origen'), 'aviso': a.get('aviso')}
+    ingreso = _ingreso_de_las_cargas(ws, project)
+    periodo = max(ks)
+    corto = pcp.plan_por_anios(feeders, periodo, factores_de, ingreso, alternativas_de_la_escalera(ws, project, feeders))
+    corto = {**corto, 'anios': ks, 'casos': [pcp.ROL_DE_CASO[c] for c in seleccion['casos']],
+             'factores_carga': {k: v for k, v in por_carga.items() if v}}
+    plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
+            'anios': ks, 'casos_por_anio': True, 'cargas_nuevas': ingreso, 'corto_plazo': corto,
+            'limites': {'tension_min_pu': limites.tension_min_pu, 'tension_max_pu': limites.tension_max_pu,
+                        'cargabilidad_max_pct': limites.cargabilidad_max_pct,
+                        'transformador_max_pct': limites.transformador_max_pct},
+            'native_action_context': contexto}
+    for aviso in avisos + list(corto['avisos']):
+        ctx.log(f'Recalibrar por año: {aviso}')
+    ctx.log(f"Recalibrar por año en DIgSILENT: {', '.join(map(str, seleccion['anios']))}, "
+            f"{_cuenta(len(seleccion['casos']), 'caso', 'casos')} y {_cuenta(len(feeders), 'alimentador', 'alimentadores')} "
+            '(030:RF-26)…')
+    _rc, informe, _report = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='recalibrar_anios', cancelable=True,
+                                      limite_s=LIMITE_ESTUDIO_S)
+    if informe.get('error'):
+        raise UserError(informe['error'])
+    for nombre in informe.get('cargas_sin_encontrar') or []:
+        avisos.append(f'La SED {nombre} con clientes fijos no está en el proyecto de DIgSILENT: sus escaladas se '
+                      'calcularon contando con ella.')
+    informes = pcp.informes_por_anio(informe.get('anios') or [], base, seleccion['casos'], objetivos,
+                                     _bloque_por_anio(ws, project, feeders, ks))
+    for linea in informe.get('resumen_por_anio') or []:
+        ctx.log(linea)
+    return {'project': project, 'estudio': seleccion['estudio'], 'anio_base': base, 'informes': informes,
+            'cancelado': bool(informe.get('cancelado')), 'avisos': avisos + list(informe.get('avisos') or []),
+            'resumen': list(informe.get('resumen_por_anio') or [])}
+
+
+def _razon_de_la_fija(fijas: Mapping[str, Any], cliente: str, base: int, anio: str, factor: float) -> float:
+    """030:RF-26: lo que crece un cliente fijo del año 00 al año, de su proyección (RF-22); sin ella, con su alimentador."""
+    serie = (fijas.get(cliente) or {}).get('p_kw') or {}
+    p0, p = serie.get(str(base)), serie.get(anio)
+    if p0 and p is not None and float(p0) > 0:
+        return float(p) / float(p0)
+    return factor
 
 
 def asegurar_proyeccion_anual(ws: Workspace, ctx: JobContext, project: str, feeders: list[str]) -> dict[str, Any] | None:
@@ -8649,11 +9078,9 @@ def _dgs_aceptados(ws: Workspace, project: str) -> list[Path]:
     return []
 
 
-def _kva_del_dgs_del_proyecto(ws: Workspace, project: str) -> dict[str, float]:
-    """095:RF-4: el kVA de cada SED en el DGS con que se aceptó el proyecto o, sin huella, en el de su conversión; vacío si
-    no hay ninguno. LL203 (27-11) se calibró en un espacio sin su fuente cargada y el plan iba sin kVA de la fuente."""
-    from ...adaptadores.validate import kva_de_sed_del_dgs
-
+def _dgs_del_proyecto(ws: Workspace, project: str) -> list[Path]:
+    """Los DGS con que se aceptó el proyecto o, sin huella, el primero de su conversión; vacío si no hay ninguno
+    (095:RF-4). Lo leen el kVA de cada SED y el de cada alimentador del proyecto."""
     rutas = _dgs_aceptados(ws, project.strip())
     if not rutas:
         try:
@@ -8661,6 +9088,15 @@ def _kva_del_dgs_del_proyecto(ws: Workspace, project: str) -> dict[str, float]:
                      for r in sorted(c.glob('*.dgs'))][:1]
         except (AttributeError, OSError, UserError):
             rutas = []
+    return rutas
+
+
+def _kva_del_dgs_del_proyecto(ws: Workspace, project: str) -> dict[str, float]:
+    """095:RF-4: el kVA de cada SED en el DGS con que se aceptó el proyecto o, sin huella, en el de su conversión; vacío si
+    no hay ninguno. LL203 (27-11) se calibró en un espacio sin su fuente cargada y el plan iba sin kVA de la fuente."""
+    from ...adaptadores.validate import kva_de_sed_del_dgs
+
+    rutas = _dgs_del_proyecto(ws, project)
     out: dict[str, float] = {}
     for ruta in rutas:
         try:
@@ -12612,8 +13048,7 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
     if limites is None:
         raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
     # 030:RF-17: la misma tasa de reserva que la escalera (``Parametros.tasa_largo_plazo``).
-    tasa_perfil = float((perfil.get('planificacion') or {}).get('crecimiento_demanda_anual')
-                        or eo.TASA_CRECIMIENTO_DE_REFERENCIA)
+    tasa_perfil = _tasa_del_perfil(perfil)                                              # 086:RF-176, RF-177
     proyeccion = proyeccion_aceptada(_carpeta_de_proyeccion(ws, project), project)
     propias = {f: (factores_anuales_de_la_proyeccion(proyeccion, f, periodo) if proyeccion else None) for f in feeders}
     avisos: list[str] = []
@@ -12963,8 +13398,10 @@ def obras_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     modo = 'simulacion' if simular else 'aplicacion'
     ctx.log(f"Proyecto de DIgSILENT: {plan['project']}  ·  {_cuenta(len(elegidas), 'obra', 'obras')}")
     # 098:RF-36: la sustitución no se corta a mitad: su diario en disco la completa o la deshace si el proceso muere.
+    # 086:RF-184: también ella se cancela por el fichero; el guion lo mira antes de empezar y con la nueva creada, y
+    # entonces la deshace y deja la vieja. Matarla dejaba la vieja apartada hasta la orden siguiente.
     rc, informe, report = _guion_pf(ws, ctx, 'obras_pf.py', plan, nombre=f'obras_{modo}',
-                                    args=('--simular',) if simular else (), cancelable=not plan.get('sustituir'))
+                                    args=('--simular',) if simular else (), cancelable=True)
     if informe.get('error') and not informe.get('obras'):
         raise UserError(informe['error'])
     aplicadas: list[str] = []
@@ -13655,6 +14092,11 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
     # otro, y todos sin calibración (RF-131), se estudian por su nombre, tal como están.
     rol_de_nombre = {_nombre_del_rol(n, anio): r for r, n in CASOS_DEL_CONVERSOR} if calibrado else {}
     pedidos = [(rol_de_nombre.get(c, 'caso'), c) for c in elegidos]
+    # 086:RF-183: sin calibración, «Sin proyecto» y «Con proyecto» elegidos por su nombre se estudian tal como están
+    # (el guion los trata como casos del operador, RF-131), pero el registro de la corrida guarda su rol: el informe de
+    # 4.4 busca el flujo de «Sin proyecto» por su rol y, sin él, decía que no había ninguno (recorrido e2e f15, L7).
+    rol_del_registro = {} if calibrado else {_nombre_del_rol(n, anio): r for r, n in CASOS_DEL_CONVERSOR
+                                             if r in ('sin', 'con')}
     casos, casos_report = {}, None
     feeders = plan['feeders']
     if calibrado and (not elegidos or any(r != 'caso' for r, _c in pedidos)):
@@ -13699,6 +14141,7 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
     try:
         for rol, nombre_pedido in pedidos:
             etiqueta = nombres.get(rol, nombre_pedido)
+            registro = rol_del_registro.get(nombre_pedido, rol) if rol == 'caso' else rol      # 086:RF-183
             for estudio in plan['estudios']:
                 if ctx.cancel.is_set():
                     cancelado = True
@@ -13730,7 +14173,7 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                 else:
                     # 002:RF-49: cancelar avisa al guion, que para entre dos contingencias o alternativas.
                     rc, inf, report = _guion_pf(ws, ctx, 'estudios_pf.py', sub,
-                                                nombre=f'estudio_{rol}_{estudio}', cancelable=True,
+                                                nombre=f'estudio_{registro}_{estudio}', cancelable=True,
                                                 limite_s=plan['limite_s'])
                 if inf.get('cancelado'):
                     cancelado = True
@@ -13740,7 +14183,7 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                     # 024:RF-1 / RF-28: el estado de cada caso, observado con su flujo. 045:RF-1: también
                     # «Cargas nuevas», que no se capturaba y no llegaba a ser un episodio de la red.
                     _gemelo(ws, ctx, sub, inf, caso=CASO_DEL_ROL[rol], rutas={'resultado': report})
-                informes.append({'rol': rol, 'caso': etiqueta, 'estudio': estudio, 'returncode': rc,
+                informes.append({'rol': registro, 'caso': etiqueta, 'estudio': estudio, 'returncode': rc,
                                  'nombre_caso': inf.get('nombre_caso') or (
                                      nombre_pedido if rol == 'caso' else _nombre_del_rol(etiqueta, anio)),
                                  'report': report.name, 'error': inf.get('error'),

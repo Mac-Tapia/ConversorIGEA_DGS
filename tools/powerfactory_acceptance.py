@@ -3563,6 +3563,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument('--no-require-equipment', action='store_true')
     p.add_argument('--export-wmf', help='Optional WMF path for diagram rendering evidence')
     p.add_argument('--output-json', help='Runtime acceptance JSON report')
+    p.add_argument('--cancel-file', help='Si aparece, el «Caso base» no empieza el paso siguiente (086:RF-184)')
     p.add_argument('--output-txt', help='Runtime acceptance text report')
     p.add_argument(
         '--persist-dir',
@@ -3593,6 +3594,22 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument('--no-start-engine', action='store_true', help='Do not call GetApplicationExt')
     p.add_argument('--pf-args', default='', help='Args for GetApplicationExt (default empty)')
     return p
+
+
+def _salir_si_cancelado(args: argparse.Namespace, antes_de: str) -> int | None:
+    """086:RF-184: con el fichero de cancelación de la web, para entre dos pasos con un informe que lo dice; sin él, None.
+
+    Sin esto, cancelar el «Caso base» desde la web mataba el guion a mitad de la verificación (recorrido e2e f13, L7):
+    el informe no se escribía y el alimentador quedaba «sin informe», sin decir que lo había parado el operador.
+    """
+    if not args.cancel_file or not Path(args.cancel_file).exists():
+        return None
+    texto = f'cancelado antes de {antes_de}: el «Caso base» no se verificó'
+    print(texto, flush=True)
+    if args.output_json:
+        Path(args.output_json).write_text(json.dumps({'cancelado': True, 'error': texto}, indent=2,
+                                                     ensure_ascii=False) + '\n', encoding='utf-8')
+    return 2
 
 
 def main(argv=None) -> int:
@@ -3663,6 +3680,9 @@ def main(argv=None) -> int:
     # Primera línea solo con DIgSILENT ya respondiendo (005:RF-21): ver ``run_process``.
     usuario = app.GetCurrentUser() if hasattr(app, 'GetCurrentUser') else None
     print(f'Conectado a DIgSILENT como {getattr(usuario, "loc_name", "?")}.', flush=True)
+    cancelado = _salir_si_cancelado(args, 'activar el proyecto')
+    if cancelado is not None:
+        return cancelado
 
     import_info = None
     study_info = None
@@ -4077,6 +4097,9 @@ def main(argv=None) -> int:
     # inside acceptance unless --run-load-flow without fix (already done). Prefer
     # attaching the loop and only running static/geo checks.
     already_flowed = flow_only_report is not None
+    cancelado = _salir_si_cancelado(args, 'comprobar la red')
+    if cancelado is not None:
+        return cancelado
     report = run_acceptance(
         app,
         manifest_path,

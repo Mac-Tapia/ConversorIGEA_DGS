@@ -309,10 +309,17 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
     if caso not in CASOS:
         raise UserError(f'El caso es «sin_proyecto» o «con_proyecto», no «{caso}».')
     politica = politica_de_obras()
+    # 086:RF-184: la cancelación se mira entre cada paso, antes de proponer: sin ella, cancelar esperaba a que el
+    # director terminara y registrara una propuesta que el operador ya no quería (recorrido e2e f14, L7).
+    ctx.check_cancel()
     grafo = red_del_proyecto(project, caso, feeders)
+    ctx.check_cancel()
     p = parametros_de_red(grafo, banco_kvar, ws=ws, feeders=list(feeders), log=ctx.log)
+    ctx.check_cancel()
     demanda = demanda_del_proyecto(ws, project, ctx.log)
+    ctx.check_cancel()
     pinn, sin_pinn = pinn_en_uso(ctx.log)
+    ctx.check_cancel()
     ctx.progress(1, 1, 'Proponiendo en sombra')
     contexto = {'espacio': ws.id, 'proyecto': project, 'caso': caso, 'feeders': list(feeders)}
     r = Director(registro=_registro(), log=ctx.log).coordinar(

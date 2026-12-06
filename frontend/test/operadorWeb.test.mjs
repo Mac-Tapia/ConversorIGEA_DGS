@@ -163,6 +163,15 @@ test('086:RF-164 — la tasa manual en %, guardada en fracción; vacía vuelve a
   assert.ok(Math.abs(m.tasaDeLaSerie({ 2026: 1000, 2028: 1102.5 }, [2026, 2027, 2028]) - 0.05) < 1e-9);
   assert.equal(m.tasaDeLaSerie({ 2026: 1000 }, [2026, 2027]), null);
   assert.equal(m.RUTAS_POR_ANIO.tasas, '/api/demanda/tasas', 'las rutas de la 031, en el mismo adaptador');
+  // La 031 devuelve las guardadas en «tasas» y, en «alimentadores», de dónde sale el corto plazo de cada uno
+  // (TasasDemandaRespuesta). Leer «alimentadores» como las guardadas marcaba «manual» a todos los calibrados.
+  const real = { project: 'P', periodo: 4, tasa_perfil: 0.02,
+    tasas: { alimentadores: { VA202: 0.035 }, clientes: { C1: 0.01 }, autor: 'op', fecha: '2026-12-06T10:00:00' },
+    alimentadores: { VA101: { origen: 'perfil', aviso: '', historico_solido: false, motivo: 'm', tasa_manual: null },
+      VA202: { origen: 'manual', aviso: '', historico_solido: false, motivo: 'm', tasa_manual: 0.035 } } };
+  assert.deepEqual(m.tasasDeLaRespuesta(real), { alimentadores: { VA202: 0.035 }, clientes: { C1: 0.01 } });
+  assert.deepEqual(m.tasasDeLaRespuesta(null), m.SIN_TASAS);
+  assert.match(leer(PF, 'TasaManual.tsx'), /tasasDeLaRespuesta\(t\)/, 'el campo lee las guardadas, no el origen');
   const campo = leer(PF, 'TasaManual.tsx');
   assert.doesNotMatch(campo, /\/api\/demanda/, 'el campo no escribe rutas');
   assert.match(campo, /sugerir && !manual/, 'solo se resalta como sugerencia sin histórico sólido');

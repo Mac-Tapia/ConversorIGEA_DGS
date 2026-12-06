@@ -163,7 +163,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 tags "API"
             }
 
-            api = container "API web" "REST y WebSocket: 276 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
+            api = container "API web" "REST y WebSocket: 279 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/presentacion/web/app.py"
                 tags "API"
                 cmpWeb = component "Web" "Rutas, servicios, colas, seguridad, custodia, doctor, soporte y las API del PIT, VAD, VNR, normativa, nube y correo (46 ficheros)." "Python" {
@@ -507,8 +507,8 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Código" "src/convertersmartgrid/adaptadores/digital_twin/oraculo.py"
                         "Estado real" "en uso (promovido en el registro)"
                         "En uso" "20261130-132743-0bf4 (_digital_twin/modelos/promovido.json)"
-                        "Desde" "2026-11-30"
-                        "Evidencia" "_asistente/model_registry/pinn/latest.json: PROMOVIDO"
+                        "Desde" "2026-12-06"
+                        "Evidencia" "el último candidato no lo sustituye: _asistente/model_registry/pinn/latest.json: RECHAZADO (corriente imposible en 219 ramas de la prueba con error de tensión aparte: ElmCoup:Network Model.IntPrjfolder/Network Data.IntPrjfolder/CA101_CHN102.ElmNet/EQ_1080_837764.ElmCoup da 1.673 p.u. sobre un tope de 0.0001825 p.u. (2 veces la física o su nominal))"
                     }
                 }
                 pzOraculo = component "Oráculo antes de calibrar" "Factores de arranque de cada alimentador antes de gastar flujos de DIgSILENT (083): motor abierto y, si pasa su puerta, la PINN." "Motores abiertos + PINN con respaldo físico" {
@@ -606,8 +606,8 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Código" "src/convertersmartgrid/aplicacion/asistente/transformer.py"
                         "Estado real" "candidato rechazado por sus puertas"
                         "En uso" "prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26)"
-                        "Desde" "2026-12-05"
-                        "Evidencia" "_asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.956 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.928 bajo 0.98; maestro, ejecución sola: plan_igual 0.93 bajo 0.95; acierta menos que el modelo en uso en el total: 0.777 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28, 070 T31"
+                        "Desde" "2026-12-06"
+                        "Evidencia" "_asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.961 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.942 bajo 0.98; maestro, ejecución sola: plan_igual 0.939 bajo 0.95; acierta menos que el modelo en uso en el total: 0.786 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28, 070 T31"
                     }
                 }
                 mdlClasificador = component "Clasificador de informes" "Familia clasificador: reconoce el tipo y el subtipo de un informe para el asistente." "PyTorch" {
@@ -839,9 +839,8 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
 
             oraculoEscalera = container "Oráculo en la escalera" "Elige la combinación de obras más barata que cumple y su frente de Pareto antes de gastar flujos de DIgSILENT." "Python + NSGA-II" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/adaptadores/optimizacion_oraculo.py"
-                tags "AI,en implementación"
+                tags "AI"
                 properties {
-                    "Estado" "en implementación"
                     "Spec" "087"
                 }
             }
@@ -891,7 +890,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         jobs -> nativeRunner "Ejecuta en el carril digsilent" "tipos: guion_ejecutar, guiones_listar, pf_actualizar_red, pf_adoptar_fuente, pf_borrar_copias, pf_escaneo, pf_projects, pf_traslado_operador, pf_verificar, pf_verificar_base, pfd_diagnostico, powerfactory, sesion, system"
         jobs -> calibration "Ejecuta en el carril demanda" "tipos: clientes_fijos_evolucion, demanda_cabecera, demanda_cabecera_index, demanda_clientes_index, demanda_comparar_fijas"
         jobs -> calibration "Ejecuta en el carril calibracion" "tipos: ajuste_aplicar, ajuste_simular, ajuste_transformadores"
-        jobs -> calibration "Ejecuta en el carril recalibracion" "tipos: recalibrar"
+        jobs -> calibration "Ejecuta en el carril recalibracion" "tipos: recalibrar, recalibrar_anios"
         jobs -> optimizer "Ejecuta en el carril cargas" "tipos: cargas_aplicar, cargas_deshacer, cargas_simular, mapa_cargas_digsilent"
         jobs -> optimizer "Ejecuta en el carril obras" "tipos: datos_confiabilidad, entradas_estudios, estudio, estudios, informe_documentos, informe_estudio, informe_factibilidad, informe_trafo, informe_trafo_cargas, obras_aplicar, obras_bibliotecas, obras_con_proyecto, obras_escalera, obras_retirar, obras_simular, plano_estudiar, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, set_nueva_operacion, transferencia"
         jobs -> studies "Ejecuta en el carril obras" "tipos: datos_confiabilidad, entradas_estudios, estudio, estudios, informe_documentos, informe_estudio, informe_factibilidad, informe_trafo, informe_trafo_cargas, obras_aplicar, obras_bibliotecas, obras_con_proyecto, obras_escalera, obras_retirar, obras_simular, plano_estudiar, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, set_nueva_operacion, transferencia"

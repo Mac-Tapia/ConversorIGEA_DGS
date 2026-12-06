@@ -586,8 +586,12 @@ def _ejecutar(app, clase: str) -> dict[str, Any]:
     return out
 
 
-def estudiar(app, plan: dict) -> tuple[dict[str, Any], int]:
-    """Cada estudio del plan en el caso de cada año; nada queda cambiado (o el informe lo dice y sale con 2)."""
+def estudiar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[str, Any], int]:
+    """Cada estudio del plan en el caso de cada año; nada queda cambiado (o el informe lo dice y sale con 2).
+
+    086:RF-184: ``cancelado`` (el fichero de cancelación de la web) se mira entre dos años, nunca a mitad de uno: los
+    años estudiados se quedan en el informe, que sale con ``cancelado`` y el código 2, y el caso activo se restituye.
+    """
     from convertersmartgrid.aplicacion.estudios_red_pf import cambios_de_estado
 
     pedidos = list(plan.get('estudios') or ESTUDIOS)
@@ -601,6 +605,10 @@ def estudiar(app, plan: dict) -> tuple[dict[str, Any], int]:
     antes = estado(app)
     try:
         for anio, nombre in sorted((plan.get('anios') or {}).items()):
+            if cancelado():                                                                   # 086:RF-184
+                informe['cancelado'] = True
+                informe['error'] = f'cancelado antes del año {anio}: el estudio no está completo'
+                break
             caso = casos.get(nombre)
             if caso is None:
                 informe['anios'][anio] = {'error': f'el proyecto no tiene el caso {nombre!r}'}
@@ -614,7 +622,7 @@ def estudiar(app, plan: dict) -> tuple[dict[str, Any], int]:
     if informe['cambios']:
         informe['error'] = 'el estudio dejó cambiado: ' + ', '.join(informe['cambios'])
         return informe, 2
-    return informe, 0
+    return informe, 2 if informe.get('cancelado') else 0
 
 
 def main(argv=None) -> int:
@@ -622,9 +630,10 @@ def main(argv=None) -> int:
     p.add_argument('--plan', required=True, help='JSON con project, folder, area, titular, anios y estudios')
     p.add_argument('--output-json', required=True, help='Informe que lee el PIT')
     p.add_argument('--exportar-red', action='store_true', help='Solo exportar la red al contrato RedArea')
+    p.add_argument('--cancel-file', help='Si aparece, no se empieza otro año (086:RF-184)')
     args = p.parse_args(argv)
     plan = json.loads(Path(args.plan).read_text(encoding='utf-8'))
-    from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, conectar
+    from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, cancelado_por, conectar
 
     try:
         app = conectar('pit_pf.py')
@@ -639,7 +648,7 @@ def main(argv=None) -> int:
         elif args.exportar_red:
             informe, codigo = {'elementos': exportar_red(app, plan)}, 0
         else:
-            informe, codigo = estudiar(app, plan)
+            informe, codigo = estudiar(app, plan, cancelado=cancelado_por(args.cancel_file))
     except Exception as exc:  # noqa: BLE001 - el informe dice el error en vez de perderse
         traceback.print_exc()
         informe, codigo = {'error': f'Error inesperado: {exc}'}, 1

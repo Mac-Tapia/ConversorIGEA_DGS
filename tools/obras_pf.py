@@ -2916,6 +2916,10 @@ class _Deshacer(Exception):
     """La obra nueva de una sustitución no quedó como debía: se deshace (098:RF-36)."""
 
 
+class _Cancelada(_Deshacer):
+    """086:RF-184: el operador canceló la sustitución con la nueva ya creada: se deshace como si no hubiera quedado."""
+
+
 def _por_que_no_queda(hecho: dict, casos_con: set[str]) -> str | None:
     """098:RF-36: por qué la obra nueva no quedó. ``casos_activos`` dice el papel («Con proyecto»), no el nombre del caso
     del año («Con proyecto 2026»): se aceptan los dos."""
@@ -2941,7 +2945,7 @@ def _operacion_de(filas) -> list[dict]:
             for f in filas or [] if any(f.get(k) for k in ('abiertos', 'cerrados', 'valores'))]
 
 
-def sustituir(app, plan: dict) -> tuple[dict, int]:
+def sustituir(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
     """098:RF-36: la obra nueva en lugar de la vieja de la escalera, sin quedarse nunca sin obra.
 
     Con la vieja desactivada por su nombre en «Con proyecto» y su operación deshecha (guardada en el escenario), se
@@ -2950,6 +2954,10 @@ def sustituir(app, plan: dict) -> tuple[dict, int]:
     orden cortada), se borra lo creado de la nueva (por sus nombres exactos, anotados al crearse) con su operación, y la
     vieja vuelve, activa y con su operación. Cada paso va al registro de disco: si el proceso muere,
     :func:`restituir_pendientes` completa o deshace.
+
+    086:RF-184: ``cancelado`` (el fichero de cancelación) se mira antes de tocar nada y con la nueva creada, antes de
+    darla por buena: cancelar antes no cambia nada; después, deshace la nueva y deja la vieja como estaba. Desde que la
+    nueva se da por buena ya no se mira: borrar la vieja a medias dejaría el proyecto sin ninguna de las dos.
     """
     s = dict(plan.get('sustituir') or {})
     viejas = [str(x) for x in s.get('variaciones') or []]
@@ -2965,6 +2973,9 @@ def sustituir(app, plan: dict) -> tuple[dict, int]:
         return {**base, 'error': 'falta «Con proyecto»'}, 2
     feeders = sorted({str(f) for f in plan.get('feeders') or ()} | {str(o.get('alimentador')) for o in plan.get('obras') or []}
                      | ({str(s['alimentador'])} if s.get('alimentador') else set()))
+    if cancelado():                                                                           # 086:RF-184
+        return {**base, 'cancelado': True,
+                'error': 'cancelado antes de empezar: la obra vieja sigue como estaba'}, 2
     ident = f'{time.time_ns():x}'
     entrada = {'accion': 'sustitucion', 'id': ident, 'proyecto': plan['project'], 'caso': casos['con'].loc_name,
                'paso': 'inicio', 'viejas': viejas, 'operacion': operacion, 'apartadas': [], 'creadas': [],
@@ -2999,6 +3010,8 @@ def sustituir(app, plan: dict) -> tuple[dict, int]:
                                    for f in hecho.get('obras') or []
                                    if f.get('variacion') and 1 <= int(f.get('obra') or 0) <= len(plan.get('obras') or [])])
             _diario(plan, entrada)
+            if cancelado():                                                                   # 086:RF-184
+                raise _Cancelada('cancelada por el operador antes de dar la nueva por buena')
             motivo = _por_que_no_queda(hecho, {NOMBRES['con'], casos['con'].loc_name})
             if motivo:
                 raise _Deshacer(motivo)
@@ -3022,6 +3035,8 @@ def sustituir(app, plan: dict) -> tuple[dict, int]:
             for f in informe.get('obras') or []:
                 f['error'] = f'deshecha: {motivo}'
             informe['sustitucion'] = {'hecha': False, 'motivo': motivo, 'deshechas': creadas}
+            if isinstance(exc, _Cancelada):
+                informe['cancelado'] = True
             informe['avisos'] = list(informe.get('avisos') or []) + base['avisos'] + [
                 f'La obra nueva no queda ({motivo}): se deshace lo creado y vuelve la vieja, activa.']
             if isinstance(exc, _Deshacer):
@@ -5575,7 +5590,7 @@ def main(argv=None) -> int:
         elif args.bibliotecas:
             informe, codigo = bibliotecas(app, plan)
         elif plan.get('sustituir') and not args.simular:
-            informe, codigo = sustituir(app, plan)                                   # 098:RF-36
+            informe, codigo = sustituir(app, plan, cancelado=cancelado)              # 098:RF-36, 086:RF-184
         else:
             informe, codigo = aplicar(app, plan, simular=args.simular, cancelado=cancelado)
     except Exception as exc:  # noqa: BLE001 - el informe dice el error en vez de perderse

@@ -142,6 +142,15 @@ Robustez de la web
   seguimiento de trabajos en menos de 1 s.
 - RF-27: SI un trabajo del motor supera un límite de memoria fijado en la configuración,
   ENTONCES EL SISTEMA lo detendrá y lo dirá, sin detener la API.
+- RF-79: (un sistema real, 2026-12-05: la proyección anual antes de «Con proyecto» terminó en su proceso, pero su
+  resultado no llegó al trabajo, que cayó con «el proceso del trabajo terminó sin resultado»; la cola del proceso
+  serializa en un hilo aparte y pierde en silencio lo que no puede enviar) SI el resultado de una función que corre en el
+  proceso de un trabajo no se puede enviar al trabajo (no se serializa, o se acaba la memoria al serializarlo),
+  ENTONCES EL SISTEMA fallará el trabajo con un error que nombre la función, el tipo del resultado y la causa.
+- RF-80: SI la excepción con que falla la función del proceso de un trabajo no se puede enviar al trabajo, ENTONCES
+  EL SISTEMA fallará el trabajo con su tipo, su mensaje y el fichero y la línea donde se lanzó.
+- RF-81: SI el resultado serializado de la función del proceso de un trabajo pasa de 4 MiB, ENTONCES EL SISTEMA lo
+  devolverá por un fichero temporal, que borrará al leerlo, en vez de por la cola del proceso.
 
 Asistente: aprendizaje, razonamiento, decisión, recompensas y penalizaciones
 

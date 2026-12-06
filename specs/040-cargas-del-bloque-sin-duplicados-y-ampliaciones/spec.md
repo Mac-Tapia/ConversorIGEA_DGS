@@ -1,6 +1,6 @@
 # Spec 040 — Cargas del bloque sin duplicados, y ampliaciones de clientes existentes
 
-Estado: implementada (2026-12-03: RF-13 en código y RF-14 a RF-18, las ampliaciones por su nombre, con sus pruebas, T8; falta T7 en DIgSILENT) · cumplida (2026-10-31) · Fecha: 2026-10-31 · Origen: revisión de NA293 + NA295 en DIgSILENT con el
+Estado: cumplida (2026-12-05: T7 cerrada en DIgSILENT, Pisco por sistema sin cargas duplicadas; todas sus tareas cerradas) · antes implementada (2026-12-03: RF-13 en código y RF-14 a RF-18, las ampliaciones por su nombre, con sus pruebas, T8; falta T7 en DIgSILENT) · cumplida (2026-10-31) · Fecha: 2026-10-31 · Origen: revisión de NA293 + NA295 en DIgSILENT con el
 usuario, 2026-10-31 («antes de implementar las nuevas cargas en digsilent primero debes revisar y
 verificar si existe o no existe esa carga nueva en físico digsilent ya sea por ubicación, nombre o
 siglas»; «las cargas nuevas son algunas ampliación de potencia en el mismo punto del cliente

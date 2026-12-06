@@ -9295,6 +9295,64 @@
         "title": "MiembroRespuesta",
         "type": "object"
       },
+      "ModeloPronosticoRespuesta": {
+        "additionalProperties": false,
+        "description": "030:RF-21 (086:RF-166): el modelo elegido y su estado.",
+        "properties": {
+          "estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "validados": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validados"
+          }
+        },
+        "required": [
+          "nombre",
+          "estado",
+          "validados",
+          "total"
+        ],
+        "title": "ModeloPronosticoRespuesta",
+        "type": "object"
+      },
       "MotorMatrizRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -12226,6 +12284,223 @@
         "title": "ProteccionesFallasIn",
         "type": "object"
       },
+      "ProyeccionAlimentadorRespuesta": {
+        "additionalProperties": false,
+        "description": "030:RF-21, RF-22: la máxima de cada año de un alimentador, de dónde sale, y sus fijas y SED medidas.",
+        "properties": {
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "fijas": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SerieKwRespuesta"
+            },
+            "title": "Fijas",
+            "type": "object"
+          },
+          "historico_solido": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historico Solido"
+          },
+          "maximas_kw": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Maximas Kw",
+            "type": "object"
+          },
+          "motivo_historico": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Historico"
+          },
+          "origen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origen"
+          },
+          "sed_actualizadas": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SerieKwRespuesta"
+            },
+            "title": "Sed Actualizadas",
+            "type": "object"
+          }
+        },
+        "required": [
+          "maximas_kw",
+          "origen",
+          "aviso",
+          "historico_solido",
+          "motivo_historico",
+          "fijas",
+          "sed_actualizadas"
+        ],
+        "title": "ProyeccionAlimentadorRespuesta",
+        "type": "object"
+      },
+      "ProyeccionGenerarPeticion": {
+        "additionalProperties": false,
+        "description": "030:RF-24: generar la proyección anual de un proyecto desde la web.",
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "space": {
+            "title": "Space",
+            "type": "string"
+          }
+        },
+        "required": [
+          "space",
+          "project"
+        ],
+        "title": "ProyeccionGenerarPeticion",
+        "type": "object"
+      },
+      "ProyeccionPorAnioRespuesta": {
+        "additionalProperties": false,
+        "description": "030:RF-21 a RF-23: la proyección que recalibra cada año. Sin calibración o sin año de la medición, 200 con\n``alimentadores`` vacío y el ``aviso``.",
+        "properties": {
+          "aceptada": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aceptada"
+          },
+          "alimentadores": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProyeccionAlimentadorRespuesta"
+            },
+            "title": "Alimentadores",
+            "type": "object"
+          },
+          "anio_base": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio Base"
+          },
+          "anios": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Anios",
+            "type": "array"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "estudio": {
+            "enum": [
+              "corto_plazo",
+              "pide"
+            ],
+            "title": "Estudio",
+            "type": "string"
+          },
+          "medicion": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medicion"
+          },
+          "modelo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModeloPronosticoRespuesta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "norma": {
+            "title": "Norma",
+            "type": "string"
+          },
+          "periodo_corto": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Periodo Corto",
+            "type": "array"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "estudio",
+          "norma",
+          "anio_base",
+          "anios",
+          "periodo_corto",
+          "alimentadores",
+          "aceptada",
+          "modelo",
+          "medicion",
+          "aviso"
+        ],
+        "title": "ProyeccionPorAnioRespuesta",
+        "type": "object"
+      },
       "PublicarPeticion": {
         "additionalProperties": false,
         "properties": {
@@ -12438,6 +12713,88 @@
           "bytes"
         ],
         "title": "RaizPreviaCopia",
+        "type": "object"
+      },
+      "RecalibrarAniosPeticion": {
+        "additionalProperties": false,
+        "description": "030:RF-25 (086:RF-161): años en calendario, casos y alimentadores, ``\"todos\"`` o una lista no vacía.",
+        "properties": {
+          "alimentadores": {
+            "anyOf": [
+              {
+                "const": "todos",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Alimentadores"
+          },
+          "anios": {
+            "anyOf": [
+              {
+                "const": "todos",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Anios"
+          },
+          "casos": {
+            "anyOf": [
+              {
+                "const": "todos",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "enum": [
+                    "sin_proyecto",
+                    "cargas_nuevas",
+                    "con_proyecto"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Casos"
+          },
+          "estudio": {
+            "default": "corto_plazo",
+            "enum": [
+              "corto_plazo",
+              "pide"
+            ],
+            "title": "Estudio",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "space": {
+            "title": "Space",
+            "type": "string"
+          }
+        },
+        "required": [
+          "space",
+          "project",
+          "anios",
+          "casos",
+          "alimentadores"
+        ],
+        "title": "RecalibrarAniosPeticion",
         "type": "object"
       },
       "RecalibrarIn": {
@@ -13556,6 +13913,35 @@
           "resumen"
         ],
         "title": "SemaforoVerticalesRespuesta",
+        "type": "object"
+      },
+      "SerieKwRespuesta": {
+        "additionalProperties": false,
+        "description": "030:RF-22: la P de un cliente fijo o de una SED medida en cada año (calendario), en kW.",
+        "properties": {
+          "origen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origen"
+          },
+          "p_kw": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "P Kw",
+            "type": "object"
+          }
+        },
+        "required": [
+          "p_kw"
+        ],
+        "title": "SerieKwRespuesta",
         "type": "object"
       },
       "ServerPathIn": {
@@ -16089,6 +16475,144 @@
           }
         },
         "summary": "Copia Previa"
+      }
+    },
+    "/api/demanda/proyeccion": {
+      "get": {
+        "operationId": "demanda_proyeccion_api_demanda_proyeccion_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "space",
+            "required": true,
+            "schema": {
+              "title": "Space",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "estudio",
+            "required": false,
+            "schema": {
+              "default": "corto_plazo",
+              "enum": [
+                "corto_plazo",
+                "pide"
+              ],
+              "title": "Estudio",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProyeccionPorAnioRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demanda Proyeccion"
+      }
+    },
+    "/api/demanda/proyeccion/generar": {
+      "post": {
+        "operationId": "demanda_proyeccion_generar_api_demanda_proyeccion_generar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProyeccionGenerarPeticion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demanda Proyeccion Generar"
+      }
+    },
+    "/api/demanda/recalibrar-anios": {
+      "post": {
+        "operationId": "demanda_recalibrar_anios_api_demanda_recalibrar_anios_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecalibrarAniosPeticion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Demanda Recalibrar Anios"
       }
     },
     "/api/demanda/tasas": {

@@ -292,7 +292,9 @@ def test_caso_base_el_gemelo_solo_con_verificado(tmp_path, monkeypatch):
                              'avisos': [tool.AVISO_SIN_FLUJO]},
                'project_binding': _vinculo(_REVERIFICADO).as_dict()}
 
-    def ejecutar(cmd, **kw):
+    def ejecutar(cmd, cancel_file=None, **kw):
+        # 086:RF-184: el «Caso base» va con su fichero de cancelación, que es del trabajo, no de subprocess.
+        assert cancel_file is not None and cmd[cmd.index('--cancel-file') + 1] == str(cancel_file)
         return subprocess.run([*cmd, '--informe', json.dumps(informe)], **kw).returncode
 
     ctx = SimpleNamespace(job=SimpleNamespace(id='j'), log=lambda *_: None, progress=lambda *_: None,
