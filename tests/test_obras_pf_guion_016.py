@@ -515,6 +515,33 @@ def test_leer_red_con_objetos_nuevos_en_cada_acceso():
         (t.nombre, t.desde, t.hasta) for t in directa.tramos}
 
 
+@pytest.mark.parametrize('clase', ('ElmVoltreg', 'ElmZpu', 'ElmSind'))
+def test_016_rf90_la_red_leida_pasa_por_los_equipos_en_serie(clase):
+    """016:RF-90 — un regulador, una impedancia o una reactancia en serie unen sus dos barras como un tramo de
+    largo 0: aguas abajo de ellos las barras tienen camino desde la cabecera. Fuera de servicio, cortan."""
+    from convertersmartgrid.dominio.troncal import arbol
+
+    app = fake_pf.proyecto(alimentadores=('F1',), cargas_por_alim=3, bt=True)
+    elm = app.proyecto.GetContents('*.ElmFeeder', 1)[0]
+    red_pf = _barra(app, 'F1_B3').GetParent()
+    lejos = red_pf.CreateObject('ElmTerm', 'F1_B3_REG')
+    lejos.uknom, lejos.GPSlat, lejos.GPSlon = 10.0, -14.0, -75.69
+    equipo = red_pf.CreateObject(clase, 'Regulador_F1')
+    equipo.outserv = 0
+    for lado, b in ((0, _barra(app, 'F1_B3')), (1, lejos)):
+        cub = b.CreateObject('StaCubic', f'c{lado}_{equipo.loc_name}')
+        cub.obj_id, cub.obj_bus = equipo, lado
+        object.__setattr__(equipo, f'bus{lado + 1}', cub)
+    elm._objs.extend([lejos, equipo])
+    cabecera = guion.cabecera_de(elm)
+    red = cargas.leer_red(elm, cabecera)
+    t = red.por_nombre()['Regulador_F1']
+    assert (t.desde, t.hasta, t.largo_m, t.cerrado) == ('F1_B3', 'F1_B3_REG', 0.0, True)
+    assert 'F1_B3_REG' in arbol(red, cabecera.loc_name).padre
+    equipo.outserv = 1
+    assert 'F1_B3_REG' not in arbol(cargas.leer_red(elm, cabecera), cabecera.loc_name).padre
+
+
 # --------------------------------------------------------------------------- 017:RF-42
 def _migracion_hasta(f, sed, destino=22.9):
     return {'clase': 'migracion', 'alimentador': f, 'casos': [CON], 'hasta': sed, 'kv_destino': destino}

@@ -29,7 +29,8 @@ def web_vad(tmp_path, monkeypatch):
     monkeypatch.setattr(perfil_empresa, 'cargar_perfil',
                         lambda *a, **k: perfil_empresa.PerfilEmpresa(nombre='Distribuidora Sintética Norte'))
     for nombre, valor in (('CSG_ASISTENTE_DATA', tmp_path / 'asistente'), ('CSG_TWIN_DATA', tmp_path / 'gemelo'),
-                          ('CSG_WEB_FRONTEND', tmp_path / 'sin_front'), ('CSG_ML_GPU_LOCK', tmp_path / 'gpu.lock')):
+                          ('CSG_WEB_FRONTEND', tmp_path / 'sin_front'), ('CSG_ML_GPU_LOCK', tmp_path / 'gpu.lock'),
+                          ('CSG_NORMATIVA_USUARIO', tmp_path / 'capa_normativa')):
         monkeypatch.setenv(nombre, str(valor))
     monkeypatch.setattr(services, '_asistente_modelos', lambda: (None, None))
     app = create_app(tmp_path / 'web')
@@ -100,7 +101,7 @@ def _registro():
 
 def _estudio(cliente) -> tuple[str, str]:
     wid = cliente.post('/api/workspaces').json()['id']
-    r = cliente.post(f'/api/workspaces/{wid}/vad/estudios', json={'grupo': 1, 'periodo': '2041-2045', 'version_tdr': TDR})
+    r = cliente.post(f'/api/workspaces/{wid}/vad/estudios', json={'grupo': 1, 'version_tdr': TDR})
     assert r.status_code == 200, r.text
     return wid, r.json()['id']
 

@@ -1,0 +1,120 @@
+{
+  "esquema": "registro_normativo_v1",
+  "nota": "Spec 108 T44 (2026-12-06): la norma de los Sectores de Distribución Típicos de las fijaciones del VAD de 2026 y 2027, aprobada por el MINEM a propuesta de Osinergmin (art. 145 del RLCE); sustituye al proyecto de metodología que Osinergmin prepublicó con la RCD 144-2025-OS/CD (considerandos, líneas 2651-2657). Texto leído de la copia del boletín de Normas Legales de El Peruano del 16-11-2025 (dispositivo 2459170-1), en su extracción de texto de huella sha256_texto; las líneas son las de esa copia y la página, la del boletín. La copia de gob.pe es un escaneo de la misma resolución. El art. 2 califica dos sistemas por su nombre y no se registra como regla: nombra sistemas de una empresa (P13). Los subíndices que la extracción separó en líneas (KM MT, Cli BT, MW T) se transcriben juntos.",
+  "normas": [
+    {
+      "acto": "rd-204-2025-minem-dge",
+      "titulo": "Establecen Sectores de Distribución Típicos para las fijaciones del Valor Agregado de Distribución de los años 2026 y 2027, y dictan otras disposiciones (Resolución Directoral N° 204-2025-MINEM/DGE)",
+      "estado_juridico": "vigente_comprobada",
+      "url": "https://www.gob.pe/institucion/minem/normas-legales/7475487-0204-2025-minem-dge",
+      "fecha_emision": "2025-11-14",
+      "fecha_publicacion": "2025-11-16",
+      "fecha_consulta": "2026-11-15",
+      "sha256": "aea51c6f56200c24bb4d9e6fd490cac0a8d0bb21a57c5af3d964142f13d7fc87",
+      "sha256_texto": "4286e0ae21df83bdba04e5ca54e86abd48987340c6d4f9431613619316211b09",
+      "fichero_local": "RD_204-2025-MINEM-DGE/elperuano_NL20251116_raw.txt",
+      "version": "Lima, 14 de noviembre de 2025",
+      "vigencia_desde": "2025-11-17",
+      "reglas": [
+        {
+          "clave": "vad.sectores_tipicos",
+          "valor": [
+            {"sector": "1", "descripcion": "Sector urbano de alta densidad de carga"},
+            {"sector": "2", "descripcion": "Sector urbano de media y baja densidad de carga y/o Sector con consumos unitarios altos y medios en media tensión"},
+            {"sector": "3", "descripcion": "Sector urbano-rural de baja densidad de carga"},
+            {"sector": "4", "descripcion": "Sector rural de baja densidad de carga"},
+            {"sector": "SER", "descripcion": "Sector rural de baja densidad de carga a efectos de la Ley General de Electrificación Rural"}
+          ],
+          "unidad": "",
+          "articulo_o_anexo": "art. 1",
+          "pagina": "21",
+          "lineas": "2730-2745",
+          "cita_literal": "Artículo 1.- Sectores de Distribución Típicos. Establézcase para efecto de las fijaciones del Valor Agregado de Distribución de los años 2026 y 2027, los siguientes Sectores de Distribución Típicos: - Sector de Distribución Típico 1: Sector urbano de alta densidad de carga. - Sector de Distribución Típico 2: Sector urbano de media y baja densidad de carga y/o Sector con consumos unitarios altos y medios en media tensión. - Sector de Distribución Típico 3: Sector urbano-rural de baja densidad de carga. - Sector de Distribución Típico 4: Sector rural de baja densidad de carga. - Sector de Distribución Típico Sistemas Eléctricos Rurales (SER): Sector rural de baja densidad de carga a efectos de la Ley General de Electrificación Rural.",
+          "interpretacion": "Los sectores típicos con los que Osinergmin clasifica los sistemas de distribución en las fijaciones del VAD de los periodos que empiezan el 01-11-2026 y el 01-11-2027 (considerandos, líneas 2665-2672)."
+        },
+        {
+          "clave": "vad.sectores_tipicos.ser",
+          "valor": "SER",
+          "unidad": "",
+          "articulo_o_anexo": "art. 3",
+          "pagina": "21",
+          "lineas": "2750-2759",
+          "cita_literal": "Artículo 3.- Sistemas Eléctricos Rurales (SER). Las inversiones en redes de media tensión, subestaciones de distribución, redes de baja tensión, conexiones domiciliarias, con cualquier tipo de equipo de medición eléctrica, calificadas como SER por el Ministerio de Energía y Minas conforme a lo dispuesto por el artículo 47 del Reglamento de la Ley General de Electrificación Rural, aprobado por el Decreto Supremo 018-2020-EM, se califican como perteneciente al Sector de Distribución Típico SER.",
+          "interpretacion": "Una inversión calificada SER por el MINEM pertenece al sector típico SER sin pasar por los indicadores del Anexo."
+        },
+        {
+          "clave": "vad.sectores_tipicos.calificacion",
+          "valor": {"sectores": ["2", "3", "4"], "procedimiento": "Anexo"},
+          "unidad": "",
+          "articulo_o_anexo": "art. 4",
+          "pagina": "21",
+          "lineas": "2760-2766",
+          "cita_literal": "Artículo 4.- Calificación de sistemas de distribución eléctrica. Osinergmin debe calificar a cada uno de los sistemas de distribución eléctrica que pertenezcan a los Sectores de Distribución Típicos 2, 3 y 4, de acuerdo al Procedimiento de Calificación de los Sectores de Distribución Típicos que como Anexo forma parte de la presente resolución.",
+          "interpretacion": "Los sectores 2, 3 y 4 se asignan por sistema con los indicadores y niveles del Anexo (vad.sectores_tipicos.indicadores, nivel_1 y nivel_2)."
+        },
+        {
+          "clave": "vad.sectores_tipicos.indicadores",
+          "valor": {
+            "variables": {
+              "KM_MT": "Longitud de redes de media tensión (MT) en km",
+              "KM_BT": "Longitud de redes de baja tensión (BT) del servicio particular (SP) en km",
+              "SEDsCli_MT": "Cantidad de Subestaciones de Clientes MT",
+              "SEDsCli_BT": "Cantidad de Subestaciones de Clientes BT",
+              "Cli_MT": "Clientes MT",
+              "Cli_BT": "Clientes BT",
+              "MW_T": "Máxima demanda total del Sistema de Distribución Eléctrica en MW"
+            },
+            "I1": "KM_MT / (SEDsCli_MT + SEDsCli_BT)",
+            "I2": "KM_BT / KM_MT",
+            "I3": "(Cli_MT + Cli_BT) / MW_T"
+          },
+          "unidad": "",
+          "articulo_o_anexo": "Anexo, num. 1",
+          "pagina": "21",
+          "lineas": "2782-2853",
+          "cita_literal": "1. Validar la información de las variables KMMT, KMBT, SEDsCliMT, SEDsCliBT, CliMT, CliBT, MWT, y determinar los indicadores I1, I2 e I3, asociados a la densidad de carga, de cada sistema de distribución eléctrica. [...] Indicadores: • I1 = KMMT / (SEDsCliMT + SEDsCliBT). • I2 = KMBT / KMMT. • I3 = (CliMT + CliBT) / MWT. Las variables deberán tomar en cuenta la información comercial de los sistemas eléctricos, remitida por las empresas de distribución eléctrica, en cumplimiento de la Resolución Directoral Nº 011-95-EM-DGE y Resolución Osinergmin Nº 063-2023-OS/CD. Asimismo, se deberá tomar en cuenta la última información técnica, remitida por las empresas en cumplimiento de la Guía de Elaboración del Valor Nuevo de Reemplazo de las instalaciones de Distribución Eléctrica, aprobada por la Resolución Osinergmin Nº 232-2017-OS/CD.",
+          "interpretacion": "Las longitudes salen de la información técnica de la Guía del VNR (RCD 232-2017-OS/CD) y los clientes, de la comercial: el conversor las toma de la red convertida y del VNR del espacio, no las inventa."
+        },
+        {
+          "clave": "vad.sectores_tipicos.nivel_1",
+          "valor": {
+            "st2": {"i1_menor_a": 0.54, "i2_mayor_a": 2.53},
+            "st3": {"i1_menor_a": 1.85, "i3_menor_a": 3395},
+            "resto": "4"
+          },
+          "unidad": "",
+          "articulo_o_anexo": "Anexo, num. 2, Nivel 1",
+          "pagina": "21",
+          "lineas": "2854-2865",
+          "cita_literal": "2. Para la calificación de los sistemas de distribución eléctrica, se usará los indicadores I1, I2 e I3 de acuerdo con lo siguiente: Nivel 1: Calificación • Si el indicador I1 es menor a 0,54 y el indicador I2 es mayor a 2,53 el sistema se califica como sector típico 2. • Para los sistemas que no cumplan con la condición anterior, si el indicador I1 es menor a 1,85 y el indicador I3 es menor a 3395, el sistema se califica como sector típico 3, en caso contrario se califica como sector típico 4.",
+          "interpretacion": "Las condiciones se aplican en orden: primero la del sector 2; si no se cumple, la del 3; si tampoco, el sistema es del 4."
+        },
+        {
+          "clave": "vad.sectores_tipicos.nivel_2",
+          "valor": {
+            "st2_a_st3_mw_max": 3,
+            "st2_a_st3_mw_max_empresas_menos_50000_usuarios": 12,
+            "st3_st4_a_st2_mw_mayor_a": 15,
+            "st3_st4_a_st2_mw_por_km_mt_mayor_a": 0.05
+          },
+          "unidad": "MW; MW/km",
+          "articulo_o_anexo": "Anexo, num. 2, Nivel 2",
+          "pagina": "21",
+          "lineas": "2866-2885",
+          "cita_literal": "Nivel 2: Validación • Para los sistemas calificados como sector típico 2, si la máxima demanda (MWT) es menor o igual a 3 MW, el sistema pasa a ser calificado en el sector típico 3, en caso contrario se mantiene. Y para las empresas con menos de 50 mil usuarios, en los sistemas calificados como sector típico 2, si la máxima demanda (MWT) es menor o igual a 12 MW, el sistema pasa a ser calificado en el sector típico 3, en caso contrario se mantiene. • Para los sistemas calificados como sector típico 3 o sector típico 4, si la máxima demanda (MWT) es mayor a 15 MW y la relación MWT/KMMT es mayor a 0.05MW/km, el sistema pasa a ser calificado en el sector típico 2, en caso contrario se mantiene.",
+          "interpretacion": "La validación corrige la calificación del Nivel 1 por la máxima demanda del sistema; el tope de 12 MW sustituye al de 3 MW en las empresas con menos de 50 mil usuarios."
+        },
+        {
+          "clave": "vad.sectores_tipicos.vigencia",
+          "valor": "al día siguiente de su publicación",
+          "unidad": "",
+          "articulo_o_anexo": "art. 5",
+          "pagina": "21",
+          "lineas": "2767-2769",
+          "cita_literal": "Artículo 5.- Vigencia y aplicación. La presente norma entrará en vigencia al día siguiente de su publicación.",
+          "interpretacion": "Publicada en El Peruano el 16-11-2025, rige desde el 17-11-2025."
+        }
+      ]
+    }
+  ]
+}

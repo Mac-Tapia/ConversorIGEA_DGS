@@ -433,7 +433,8 @@ def _pasos_vad(tarea: str, extras: Mapping[str, Any]) -> list[Paso] | None:
     vad = extras.get('vad') or {}
     if tarea == 'vad_crear_estudio':
         return [Paso('crear el estudio del VAD', 'POST', '/vad/estudios',
-                     {'grupo': vad['grupo'], 'periodo': vad['periodo'], 'version_tdr': vad['version_tdr']}, espera=False)]
+                     {'grupo': vad['grupo'], 'version_tdr': vad['version_tdr'],
+                      **({'periodo': vad['periodo']} if vad.get('periodo') else {})}, espera=False)]
     if tarea == 'vad_empresa_modelo':
         rutas = [Path(r) for r in vad['ficheros']]
 

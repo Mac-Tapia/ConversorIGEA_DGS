@@ -38,6 +38,24 @@ export interface DetalleVad {
   salidas: string[];
   /** 108 T30: el estado de cada paso de la línea del VAD tras la empresa modelo. */
   linea: { terminada?: boolean; pasos: Record<string, { estado: string; motivo?: string; error?: string }> } | null;
+  /** 108 T42 (RF-43): las etapas del numeral 4.1 del TdR con su estado y lo que falta; o el hueco sin la regla. */
+  procedimiento?: { hueco: string; etapas: EtapaVad[] } | null;
+  /** 108 T41 (RF-41): la fuente del espacio de cada formato del Anexo 2 y de cada paso de la empresa modelo. */
+  fuentes?: { formatos: FuenteFormatoVad[]; pasos: { paso: string; fuente: string; presente: boolean }[] } | null;
+}
+export interface EtapaVad {
+  numero: string; numeral: string; nombre: string; estado: 'sin_empezar' | 'incompleta' | 'completa' | string;
+  falta: string[]; cita: string; alcance?: string;
+}
+export interface FuenteFormatoVad {
+  id: string; fuentes: string[]; estado: 'fuente_en_el_espacio' | 'falta_fuente' | 'sin_fuente' | string; motivo: string;
+}
+/** 108 T39 (RF-37): los TdR de la biblioteca normativa con sus grupos de fijación y las etapas registradas. */
+export interface OpcionesVad {
+  tdr: { acto: string; titulo?: string; version: string; estado: string; obliga: boolean;
+    grupos: { grupo: number; periodo: string; articulo: string; cita: string }[] }[];
+  etapas: { numero: string; numeral: string; nombre: string }[];
+  hueco_etapas: string;
 }
 
 const base = (wid: string) => `/api/workspaces/${encodeURIComponent(wid)}/vad`;
@@ -47,6 +65,8 @@ const json = (body: unknown): RequestInit => ({
 
 export const vad = {
   estudios: (wid: string) => request<{ estudios: EstudioVadFila[] }>(`${base(wid)}/estudios`),
+  /** 108 T39: el TdR, sus grupos y su periodo salen de la biblioteca normativa, no se escriben a mano. */
+  opciones: (wid: string) => request<OpcionesVad>(`${base(wid)}/opciones`),
   crear: (wid: string, p: CrearEstudioVad) => request<EstudioVadFila>(`${base(wid)}/estudios`, json(p)),
   detalle: (wid: string, estudio: string) => request<DetalleVad>(`${base(wid)}/${encodeURIComponent(estudio)}`),
   /**
@@ -57,6 +77,12 @@ export const vad = {
     const fd = new FormData();
     if (caso instanceof File) fd.append('files', caso, caso.name);
     else if (caso) fd.append('fuente_vad_caso', caso.id);
+    return request<Job>(`${base(wid)}/${encodeURIComponent(estudio)}/armar`, { method: 'POST', body: fd });
+  },
+  /** 108 T41 (RF-40): la empresa modelo con los sistemas de la red convertida y las fuentes vinculadas del espacio. */
+  armarDesdeEspacio: (wid: string, estudio: string) => {
+    const fd = new FormData();
+    fd.append('origen', 'espacio');
     return request<Job>(`${base(wid)}/${encodeURIComponent(estudio)}/armar`, { method: 'POST', body: fd });
   },
   observar: (wid: string, estudio: string, o: ObservacionVad) =>

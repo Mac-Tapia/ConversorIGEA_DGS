@@ -5,7 +5,11 @@ confiabilidad de ``ComRel3`` no tienen equivalente abierto en el repositorio. La
 calcula **falte y se diga**, en vez de inventarse; y cada resultado nombra el motor que lo dio.
 
 - ``abierto`` (pandapower, por defecto): flujo, tensión, cargabilidad y N-1; la confiabilidad se reduce a la potencia
-  que queda sin servir en cada contingencia, y lo dice.
+  que queda sin servir en cada contingencia, y lo dice. El cortocircuito, con ``pandapower.shortcircuit`` según IEC 60909,
+  si la red trae la potencia de cortocircuito de cada red externa (107:RF-61); si no, lo que falta (107:RF-62).
+- El flujo desequilibrado no lo calcula ninguno de los dos: la red de transmisión del área no trae fases ni secuencia
+  cero. El motor abierto por fases es OpenDSS, el del gemelo de distribución (082:RF-99), y la matriz lo dice (107:RF-64).
+  Plan Maestro §6: el motor abierto se elige por la capacidad del estudio, y lo que su física no cubre se dice.
 - ``digsilent`` (si hay licencia y el operador lo pide): todo, por ``tools/pit_pf.py`` en el carril ``powerfactory``.
 """
 from __future__ import annotations
@@ -15,13 +19,13 @@ from typing import Any, Iterable, Mapping
 
 from ...dominio.pit import PitError
 from ...aplicacion.pit.red_area import RedArea
-from .red_pandapower import calcular
+from .red_pandapower import calcular, cortocircuito, faltan_para_cortocircuito
 
 __all__ = ['ESTUDIOS', 'MOTORES', 'Capacidad', 'capacidad', 'ejecutar', 'elegir_motor', 'estado_de_trabajo',
            'leer_informe_pf', 'plan_pf']
 
 MOTORES = ('abierto', 'digsilent')
-ESTUDIOS = ('flujo', 'tension', 'cargabilidad', 'n_1', 'confiabilidad', 'cortocircuito')
+ESTUDIOS = ('flujo', 'tension', 'cargabilidad', 'n_1', 'confiabilidad', 'cortocircuito', 'flujo_desequilibrado')
 NO_DISPONIBLE = 'no disponible con el motor abierto'
 
 
@@ -41,9 +45,18 @@ _MATRIZ: dict[tuple[str, str], tuple[str, str]] = {
     **{('abierto', e): ('completo', 'pandapower, Newton-Raphson') for e in ('flujo', 'tension', 'cargabilidad', 'n_1')},
     ('abierto', 'confiabilidad'): ('reducido', 'solo la potencia sin servir en cada contingencia; la confiabilidad '
                                                f'de ComRel3 está {NO_DISPONIBLE}'),
-    ('abierto', 'cortocircuito'): ('no_disponible', f'cortocircuito {NO_DISPONIBLE}'),
+    # 107:RF-61: IEC 60909 con pandapower; la red debe traer la potencia de cortocircuito de cada red externa.
+    ('abierto', 'cortocircuito'): ('completo', 'pandapower, IEC 60909 (Ik″ máxima trifásica), con la potencia de '
+                                               'cortocircuito de cada red externa'),
     **{('digsilent', e): ('completo', 'DIgSILENT PowerFactory (ComLdf, ComSimoutage, ComRel3, ComShc)')
-       for e in ESTUDIOS},
+       for e in ESTUDIOS if e != 'flujo_desequilibrado'},
+    # 107:RF-64: la red del PIT es de secuencia positiva: el flujo desequilibrado no se aproxima con ella.
+    ('abierto', 'flujo_desequilibrado'): ('no_disponible', 'la red de transmisión del área no trae fases ni secuencia '
+                                                           'cero; el flujo por fases abierto es OpenDSS, en el gemelo '
+                                                           'de distribución'),
+    ('digsilent', 'flujo_desequilibrado'): ('no_disponible', 'tools/pit_pf.py calcula el flujo equilibrado del área; '
+                                                             'el desequilibrado (OpenDSS o DIgSILENT) es del gemelo de '
+                                                             'distribución'),
 }
 
 
@@ -161,5 +174,13 @@ def ejecutar(estudio: str, red: RedArea, cargas: Mapping[str, tuple[float, float
         return {**base, 'disponible': False}
     if motor == 'digsilent':
         raise PitError('DIgSILENT corre en su carril con tools/pit_pf.py; aquí solo se leen sus resultados')
+    if estudio == 'cortocircuito':
+        # 107:RF-62: sin los datos de la norma no se calcula ni se supone nada: se nombra lo que falta.
+        falta = faltan_para_cortocircuito(red)
+        if falta:
+            return {**base, 'alcance': 'no_disponible', 'disponible': False, 'falta': falta,
+                    'texto': f'cortocircuito {NO_DISPONIBLE}: IEC 60909 pide la potencia de cortocircuito máxima de '
+                             f'la red equivalente y falta {"; ".join(falta)}'}
+        return {**base, 'disponible': True, 'resultado': cortocircuito(red, fuera=fuera)}
     r = calcular(red, cargas, fuera=fuera)
     return {**base, 'disponible': True, 'resultado': r}

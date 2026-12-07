@@ -102,6 +102,7 @@ class VnrSourceAdapter:
                             + ', '.join(f"{f['codigo']} ({f['motivo']})" for f in ajenas[:EJEMPLOS_AJENAS]))})
         bridge = canonical_to_cymdist(modelo, source_path=bak, patron_cable=patron_cable_del_perfil())
         _guardar_red(snapshot.root, modelo, alcance.get('company') or '')
+        expediente = _guardar_expediente(snapshot.root, bak, alcance)
         source = provenance(snapshot)
         source.update({
             'company': alcance['company'],
@@ -117,6 +118,7 @@ class VnrSourceAdapter:
             'bridge_issues': bridge.issues,
             # 080:RF-56: las puertas A–H, solo para informar; nunca bloquean la carga.
             'puertas_vnr': puertas_informativas(modelo),
+            'expediente_vnr': expediente,
         })
         return SourceLoadResult(
             dataset=bridge.dataset,
@@ -124,6 +126,27 @@ class VnrSourceAdapter:
             readiness=bridge.readiness,
             provenance=source,
         )
+
+
+def _guardar_expediente(raiz, bak: Path, alcance: dict) -> dict:
+    """108:RF-71, RF-75: el expediente VNR-GIS completo (red y parámetros) para el estudio VNR y el VAD, leído de las
+    mismas bases que acaba de restaurar la carga (no se restaura dos veces) y con su copia abierta en SQLite en el
+    espacio. Nunca tumba la carga para el simulador: si no se puede leer, se dice por qué."""
+    from convertersmartgrid.adaptadores.entrada.vnr.connectors.expediente_vnr import leer_de_bases
+    from ..vad import vnr_expediente as ve
+
+    raiz = Path(raiz)
+    if raiz.parent.name == 'runs':
+        raiz = raiz.parent.parent
+    try:
+        exp = leer_de_bases(alcance['servidor'], alcance['base_red'], alcance.get('base_parametros'), bak=bak,
+                            carpeta_abierta=raiz / 'derivados' / 'vnr' / 'abierta')
+        inv = ve.inventario(exp)
+        ve.guardar_en_espacio(raiz, inv)
+        return {'via': inv.via, 'huella': inv.huella, 'elementos': len(inv.elementos), 'huecos': inv.huecos[:20],
+                'no_leidas': inv.no_leidas}
+    except Exception as exc:  # noqa: BLE001 - el expediente es para el estudio VNR: su fallo se dice, no tumba la carga
+        return {'error': f'{exc.__class__.__name__}: {str(exc)[:300]}'}
 
 
 #: 080:RF-55: cómo se nombra cada rol en la frase para el operador, en singular y en plural. De los roles reconocidos

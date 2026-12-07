@@ -277,7 +277,8 @@ def lineas_de_codigo(nombre: str, texto: str) -> list[str]:
 #: 0 % o un 100 % no lo son: son los extremos de cualquier porcentaje.
 _VALORES_FIJOS = (
     ('tension', re.compile(r'(?<![\w.,])\d+(?:[.,]\d+)?\s?kV\b')),
-    ('anio', re.compile(r'(?<![\w.,\-/])(?:19[89]\d|20\d\d)(?![\w.,])')),
+    # El año de la edición de una norma («IEC 60909-0:2016») no es un periodo: va tras «:», como lo escribe IEC/ISO.
+    ('anio', re.compile(r'(?<![\w.,\-/:])(?:19[89]\d|20\d\d)(?![\w.,])')),
     ('tasa', re.compile(r'''\btasa\w*['"]?\s*[:=]\s*-?\d|(?<![\w.,{])(?!(?:0|100)\s?%)\d+(?:[.,]\d+)?\s?%''', re.I)),
     ('area', re.compile(r'\bAD[-_ ]?\d{1,2}\b|[ÁáAa]rea de [Dd]emanda\s+(?:N[°º.]\s*)?\d')),
 )

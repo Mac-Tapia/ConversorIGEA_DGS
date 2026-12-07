@@ -953,14 +953,17 @@ _ESTUDIO_VAD = re.compile(r'[\w-]+')
 
 
 def _registro_vad():
-    from ...dominio.registro_normativo import cargar_registro
+    """108:RF-38: la biblioteca normativa, como la pestaña: la base del programa y la capa del usuario."""
+    from ...aplicacion.biblioteca_normativa import cargar_biblioteca
     from ...adaptadores.powerfactory_env import project_root
 
-    return cargar_registro(project_root() / 'config' / 'vad', project_root() / 'config' / 'normativa')
+    return cargar_biblioteca(raiz=project_root())
 
 
 def _vad_crear(plan, extras: dict) -> None:
-    """070:RF-79: el grupo, el periodo y el TdR del estudio, de la orden; el TdR, el que nombre o el único del registro."""
+    """070:RF-79: el grupo, el periodo y el TdR del estudio, de la orden; el TdR, el que nombre o el único del registro.
+
+    108:RF-35: el periodo ya no se exige: sale de la regla del grupo del TdR; si la orden lo dice, la web lo comprueba."""
     vad: dict[str, Any] = {}
     if (m := _GRUPO.search(plan.texto)) is not None:
         vad['grupo'] = int(m[1])
@@ -968,8 +971,6 @@ def _vad_crear(plan, extras: dict) -> None:
         plan.faltan.append('el grupo del estudio: por ejemplo, «del grupo 1».')
     if (r := _RANGO_ANIOS.search(plan.texto)) is not None and int(r[1]) < int(r[2]):
         vad['periodo'] = f'{r[1]}-{r[2]}'
-    else:
-        plan.faltan.append('el periodo del estudio: por ejemplo, «para 2027-2031».')
     try:
         normas = _registro_vad().normas
     except (OSError, ValueError) as exc:

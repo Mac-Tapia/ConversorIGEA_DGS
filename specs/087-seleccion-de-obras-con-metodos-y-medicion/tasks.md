@@ -119,3 +119,9 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
       llega al oráculo) y verde con él; los dos ficheros enteros en verde (25 y 34). Diagnóstico con lo guardado de la
       corrida de PA217 del 03-12 (`oraculo_datos` con `Obra_terna_PA217` activa; `escalera_evaluar` con ella apartada y
       «la carga nueva en NODE_T_SU-443… queda a 0,932 p.u.»). T41 sigue abierta: hace falta la corrida nueva.
+
+- [x] T45. Cada tanda medida se guarda al medirse, no al final del trabajo. (RF-75)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k guardado_aunque` falla por aserción sin el
+      arreglo y pasa con él, y `tests/test_seleccion_por_oraculo.py` y `tests/test_modelo_obras.py` siguen en verde.
+      Cerrada el 2026-12-06: rojo por aserción (0 filas en disco tras caer en la segunda tanda) y verde (41 passed),
+      `datos/registros/puertas/puertas_0612/medidas/{rojo,verde}_087_rf75.log`.

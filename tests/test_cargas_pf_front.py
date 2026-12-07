@@ -100,7 +100,9 @@ def test_quitar_la_base():
     """007:RF-4 / 007:RF-5 — se puede quitar la base; sin ella se dice que se aplica sobre lo activo."""
     tab = _tab()
     assert 'Quitar base' in tab and 'setSinBase(true)' in tab
-    assert 'se aplica sobre las variaciones que' in tab and 'plan.avisos.map' in tab
+    # Los avisos del plan se muestran con AvisosPlegables (uno o dos a la vista, el resto plegado):
+    # antes la lista entera salía con plan.avisos.map y ocupaba la tarjeta.
+    assert 'se aplica sobre las variaciones que' in tab and '<AvisosPlegables avisos={plan.avisos} />' in tab
 
 
 def test_base_que_no_cuadro_y_calibradas_cambiadas_a_la_vista():

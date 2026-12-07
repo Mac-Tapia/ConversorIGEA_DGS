@@ -1,6 +1,6 @@
 # Spec 107 — Plan de Inversiones en Transmisión (PIT) del sistema secundario y complementario
 
-Estado: aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
+Estado: aprobada (2026-12-06: RF-52 a RF-60, el procedimiento de la Norma Tarifas desde la biblioteca normativa, el F-100 como fuente de la demanda y la norma completa en el corpus del asistente, T66 a T69) · antes aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
 «haz nuevos spec» para las brechas sin spec. G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md`.
 
 ## Contexto y objetivo
@@ -380,6 +380,65 @@ casos. En el PIT, los años, el horizonte, la demanda y los criterios son los de
   `sustituye` (los nombres de las obras que retira al entrar). Una sin `atiende` cuenta para cualquier incumplimiento.
   SI ninguna alternativa deja cumplir el año, ENTONCES el año queda «no cumple» con lo que falta, y el siguiente sigue
   con lo heredado.
+
+### El procedimiento de la Norma Tarifas desde la biblioteca normativa (2026-12-06, RF-52 a RF-60)
+Orden del usuario del 2026-12-06: «PIT, VAD, PIDE, VNR deben seguir el procedimiento de sus normativas; ¿dónde está el
+formato 100?», «para el PIT debe leer la normativa Tarifas ya descargada en la biblioteca de normas» y «la Norma Tarifas
+es la base del PIT y del dataset del RAG». Hasta hoy la pestaña pedía a mano el periodo, los años, el libro de la red y
+la proyección; `/api/pit/areas` salía vacía sin decir cómo declarar un área; y el libro de demanda del expediente
+(«F-100»: los Formatos de Demanda F-101 a F-124 de la Tabla 1 del art. 30.1) no lo leía nadie.
+- RF-52: EL SISTEMA tomará cada paso del estudio del PIT (secuencia del num. 5.9, `pit.plan.secuencia`), la lista de
+  formatos exigidos (num. 5.7, `pit.plan.formatos_exigidos`), la duración del periodo (num. 5.7.6), el año 1 (nota 3
+  del Formato F-121) y la estructura de cada formato F-xxx de la biblioteca normativa (la base del programa y la capa
+  del usuario, la misma de la pestaña «Biblioteca normativa»), y SI una de esas reglas falta, ENTONCES lo dirá
+  nombrando su clave, sin suponerla.
+- RF-53: CUANDO se pidan las áreas del PIT, EL SISTEMA dará solo las del perfil cuyo código esté en el catálogo de
+  Áreas de Demanda de la biblioteca (`pit.areas_de_demanda`; «8», «08», «AD08» y «Área de Demanda 8» son la misma), con
+  su denominación oficial; las demás, aparte con su motivo; y SI no queda ninguna, ENTONCES dirá el motivo y cómo
+  declararla (en el perfil o con el libro de demanda F-100).
+- RF-54: SI el perfil no declara ningún área y el espacio tiene un libro de demanda F-100 (fuente de clase `pit`),
+  ENTONCES EL SISTEMA propondrá el área de su cabecera («ÁREA DE DEMANDA: N», si está en el catálogo), con las SET de
+  sus filas, el titular de la empresa del perfil y la menor tensión de AT o MAT del num. 12.1.1, marcada «deducida del
+  F-100»; lo que no pueda deducir es un hueco con nombre.
+- RF-55: EL SISTEMA dará los periodos del plan desde la biblioteca (el aprobado, `pit.periodo_plan`, y el siguiente,
+  de la duración del num. 5.7.6), y para cada periodo el año 1 (primer año de vigencia, nota 3 del F-121), los años de
+  la programación (num. 5.9.4) y los de los horizontes de demanda y de alternativas (num. 3.14); y CUANDO un pedido de
+  diagnóstico o de expediente no traiga años ni periodo, EL SISTEMA usará esos, sin pedirlos a mano.
+- RF-56: CUANDO el diagnóstico o el expediente no nombren una proyección y el espacio tenga un libro de demanda F-100,
+  EL SISTEMA tomará la demanda de su Formato F-121 (cargas concentradas por barra y año, `demanda_f100`) con la traza
+  de cada carga a su hoja, fila y columna; y SI el libro es de otra Área de Demanda, ENTONCES lo rechazará diciéndolo.
+- RF-57: EL SISTEMA dirá de dónde sale la red del área: para DIgSILENT, el modelo oficial del área registrado (`.pfd`
+  del periodo) o el proyecto del perfil (`pit.digsilent`); para el motor abierto, el libro de la red vigente; y SI no
+  hay ninguno, ENTONCES nombrará lo que falta.
+- RF-58: CUANDO se abra el estudio del PIT, EL SISTEMA mostrará los pasos en el orden de la norma (demanda F-100 → red
+  → diagnóstico → alternativas → evaluación → programación → formatos), cada uno con su numeral, su estado en el
+  espacio (hecho, listo o falta), lo que lo sustenta y lo que le falta, y los formatos exigidos con su título y si su
+  plantilla está transcrita.
+- RF-59: EL SISTEMA tendrá en la biblioteca normativa la Norma Tarifas completa, artículo por artículo y numeral por
+  numeral, con su texto literal, su página y sus líneas en la copia de texto cuya huella está registrada, su vigencia
+  y sus modificatorias (el texto modificado con la norma que lo modifica; el original como `.texto_original`), y SI
+  una modificatoria no se pudo separar, ENTONCES el numeral lo dirá como pendiente con nombre.
+- RF-60: EL SISTEMA meterá esas reglas en el corpus del asistente (una fuente `normativa:<acto>#<clave>` por regla), y
+  CUANDO se pregunte cómo se elabora el PIT según la normativa, EL SISTEMA responderá con las etapas en el orden de la
+  secuencia de la norma, cada una con su numeral y la cita verificable de su regla, sin el LLM.
+
+### El motor abierto por capacidad (orden del usuario del 2026-12-06)
+
+«Los motores de código abierto no están operativos y se supone que ellos también calculan». El Plan Maestro (§6) elige el
+motor abierto por la capacidad del estudio: pandapower para el flujo equilibrado y el cortocircuito IEC 60909, OpenDSS
+para la distribución por fases. Hasta hoy el cortocircuito del motor abierto estaba «no disponible» aunque pandapower lo
+calcula, y el flujo desequilibrado no figuraba en la matriz.
+
+- RF-61: DONDE la red del área traiga la potencia de cortocircuito máxima de cada red externa, EL SISTEMA calculará con el
+  motor abierto la corriente inicial de cortocircuito trifásico máxima y su potencia en cada barra según IEC 60909.
+- RF-62: SI falta la potencia de cortocircuito de alguna red externa, ENTONCES EL SISTEMA dejará el cortocircuito del
+  motor abierto «no disponible» y nombrará cada red externa y el dato que le falta.
+- RF-63: SI una red externa no trae su R/X, ENTONCES EL SISTEMA tomará la de IEC 60909-0 §6.2 (R = 0,1·X) y lo dirá.
+- RF-64: EL SISTEMA declarará en la matriz de motores del PIT el flujo desequilibrado como no disponible con los dos
+  motores para la red de transmisión, y nombrará OpenDSS como el motor abierto del flujo por fases de distribución.
+- RF-65: CUANDO exporte la red del área desde DIgSILENT, EL SISTEMA llevará la potencia de cortocircuito máxima y la R/X
+  de cada red externa.
+
 ## Requisitos no funcionales
 - Universal: cualquier área de demanda y titular. Las pruebas usan al menos dos perfiles sintéticos.
 - Determinismo: el mismo caso, con la misma norma y los mismos costos, da el mismo expediente.

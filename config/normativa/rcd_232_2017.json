@@ -93,6 +93,119 @@
      "caracter": "obligatoria"
     },
     {
+     "clave": "vnr.informacion.identificadores",
+     "valor": "unico_por_tabla",
+     "articulo_o_anexo": "art. 9.3",
+     "cita_literal": "9.3 Los identificadores de elementos son únicos, cada elemento, sea de una instalación eléctrica o no eléctrica, o información cata stral, debe tener un identificador único con las siguientes características: es asignado libremente por cada empresa sin repetición en su respectiva tabla, está conformado por caracteres alfanuméricos, tiene una longitud mínima de un caracter y una longitud máxima señalada en cada tabla.",
+     "lineas": "436-442",
+     "pagina": "12",
+     "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.informacion.altas_bajas",
+     "valor": [
+      "fecha_puesta_en_servicio",
+      "fecha_retiro",
+      "estado_fijacion_anterior"
+     ],
+     "articulo_o_anexo": "art. 9.5",
+     "cita_literal": "9.5 Las Altas y Bajas de las instalaciones de distribución eléctrica se controlan a través de tres datos: la fecha de puesta en servicio, la fecha de retiro y el estado del elemento con respecto a la fijación anterior. Todos los elementos informados tienen una fecha de puesta en servicio, en tanto que la fecha de retiro sólo se usa al dar de baja un elemento. En el Numeral 3 del Anexo 1 se indican las pautas para el tratamiento de las Altas y Bajas de las instalaciones.",
+     "lineas": "449-456",
+     "pagina": "12",
+     "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.informacion.utm_zonas",
+     "valor": [
+      17,
+      18,
+      19
+     ],
+     "articulo_o_anexo": "art. 9.6",
+     "cita_literal": "9.6 La información geográfica se prepara utilizando coordenadas UTM relacionadas a una sola zona 17, 18 o 19. En el Numeral 2 del Anexo 1 se indican las pautas para la elaboración de la información geográfica.",
+     "lineas": "456-461",
+     "pagina": "12",
+     "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.validacion.previa",
+     "valor": "antes_de_la_remision",
+     "articulo_o_anexo": "art. 11.2",
+     "cita_literal": "11.2 La validación de la información técnica y geográfica permite detectar posibles inconsistencias de la información previamente a la remisión de la misma a Osinergmin.",
+     "lineas": "493-496",
+     "pagina": "13",
+     "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.procedimiento.etapas",
+     "valor": [
+      "validacion_de_la_informacion",
+      "costos_estandar_por_sector_tipico",
+      "calculo_del_vnr_adaptado"
+     ],
+     "articulo_o_anexo": "art. 14",
+     "cita_literal": "Artículo 14.- Etapas del Proceso 14.1 Primera Etapa. Validación de la información presentada por las empresas de distribución eléctrica. 14.2 Segunda Etapa. Determinación de los costos estándar de inversión de las instalaciones eléctricas (IE) por sector de distribución típico. 14.3 Tercera Etapa. Cálculo del VNR Adaptado.",
+     "lineas": "524-534",
+     "pagina": "14",
+     "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.altas_bajas.etapas",
+     "valor": [
+      "presentacion",
+      "carga_en_base_de_datos",
+      "revision_de_la_base_de_datos",
+      "verificacion_en_campo",
+      "informe_de_observaciones",
+      "subsanacion",
+      "determinacion_de_altas_y_bajas"
+     ],
+     "articulo_o_anexo": "art. 18",
+     "cita_literal": "Artículo 18.- Determinación de Altas y Bajas Las altas y bajas se determinan anualmente, la s etapas para la determinación de las altas y bajas son las siguientes: 1.- Presentación de información por parte de las empresas. 2.- Carga de la información en base de datos. 3.- Revisión de la base de datos. 4.- Verificación en campo. 5.- Elaboración del Informe de Observaciones. 6.- Subsanación de Observaciones por parte de las empresas. 7.- Determinación de Altas y Bajas.",
+     "lineas": "707-719",
+     "pagina": "17",
+     "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.remision.fecha",
+     "valor": {
+      "corte": {
+       "dia": 31,
+       "mes": 12,
+       "anios_antes_de_la_remision": 1
+      },
+      "limite": {
+       "mes": 2,
+       "dia": "ultimo_habil",
+       "anio": "remision"
+      },
+      "periodo_altas_bajas": {
+       "desde": "01-01",
+       "hasta": "31-12",
+       "anios_antes_de_la_remision": 1
+      }
+     },
+     "articulo_o_anexo": "art. 19.2",
+     "cita_literal": "19.2 Las empresas de distribución eléctrica remiten anualmente a Osinergmin la información técnica y geográfica completa al 31 de diciembre del año anterior al año de remisión, la misma que contiene las altas y bajas de sus instalaciones correspondientes al periodo 01 de enero al 31 de diciembre del año anterior al año de remi sión. La fecha límite de presentación es el último día hábil del mes de febrero del año de remisión.",
+     "lineas": "756-762",
+     "pagina": "18",
+     "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.remision.formatos",
+     "valor": [
+      "A1",
+      "B1",
+      "C1",
+      "D1"
+     ],
+     "articulo_o_anexo": "art. 20.2",
+     "cita_literal": "20.2 Los formatos que se entregan en medio impreso son los siguientes: 1.- Valor Nuevo de Reemplazo a nivel de Empresa (Formato A1). 2.- Valor Nuevo de Reemplazo a nivel de Sector Típico (Formato B1). 3.- Valor Nuevo de Reemplazo a nivel de Sistema Eléctrico (Formato C1). 4.- Valor Nuevo de Reemplazo a nivel de Unidades de Gestión (Formato D1).",
+     "lineas": "767-774",
+     "pagina": "18",
+     "caracter": "obligatoria"
+    },
+    {
      "clave": "vnr.zonas.densidad",
      "valor": [
       {
@@ -850,6 +963,456 @@
      "lineas": "1517-1528",
      "pagina": "32",
      "caracter": "obligatoria"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_01",
+     "valor": "Objetivo",
+     "articulo_o_anexo": "art. 1",
+     "cita_literal": "Artículo 1.- Objetivo Establecer los requerimientos de inform ación y los lineamientos que deben emplear las empresas concesionarias de distribución el éctrica, para efectos de la elaboración y presentación a Osinergmin, de la informac ión del Valor Nuevo de Reemplazo de las instalaciones de distribución eléctrica, de conf ormidad con la Ley de Concesiones Eléctricas y su Reglamento.",
+     "lineas": "203-212",
+     "pagina": "7",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_02",
+     "valor": "Alcance",
+     "articulo_o_anexo": "art. 2",
+     "cita_literal": "Artículo 2.- Alcance La presente norma es de aplicación obligatoria a las empresas concesionarias de distribución eléctrica.",
+     "lineas": "212-218",
+     "pagina": "7",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_03",
+     "valor": "Base Legal",
+     "articulo_o_anexo": "art. 3",
+     "cita_literal": "Artículo 3.- Base Legal 3.1 Decreto Ley 25844, Ley de Concesiones Eléctricas (LCE).- Artículos 70, 76 y 77. 3.2 Decreto Supremo 009-93-EM, Reglamento de la LCE.- Artículos 22 inciso b), 76, 77, 149 y 159. 3.3 Decreto Legislativo N° 1221, Decreto Legislativo que mejora la regulación de la distribución de electricidad para promover el acceso a la energía eléctrica en el Perú. 3.4 Ley 27849, Ley General de electrificación Rural (LGER). 3.5 Decreto Supremo 025-2007-EM, Reglamento de la LGER.- Artículos 23, 24, 24A, 25, 54A y Décimo Primera Disposición Transitoria. 3.6 Decreto Legislativo N° 1207, Decreto Legislativo que modificó diversos artículos de la Ley General de Electrificación Rural (LGER). 3.7 Decreto Legislativo N° 1208, Decreto Legislativo que promueve el desarrollo de los Planes de Inversión en las empresas distribuidoras bajo el ámbito del FONAFE y su financiamiento. 3.8 En todos los casos, se incluyen las normas modificatorias y complementarias a los dispositivos citados, y las normas que los modifiquen o sustituyan. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 2 de 34 CAPÍTULO SEGUNDO INFORMACIÓN DE LAS INSTALACIONES DE DISTRIBUCIÓN ELÉCTRICA",
+     "lineas": "218-250",
+     "pagina": "7-8",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_04",
+     "valor": "Instalaciones de Distribución Eléctrica",
+     "articulo_o_anexo": "art. 4",
+     "cita_literal": "Artículo 4.- Instalaciones de Distribución Eléctrica 4.1 Las instalaciones de distribución eléctrica de stinadas a la prestación del servicio de distribución eléctrica, comprenden las instalaciones eléctricas y no eléctricas. Se clasifican de acuerdo a lo siguiente: 1.- Media Tensión (MT).- Comprende las redes aéreas y subterráneas, así como los equipos de protección y seccionamiento, cuyo nivel de tensión está entre 1 a 30 kV. 2.- Subestaciones.- Comprende subestaci ones de distribución, subestaciones elevadoras/reductoras y subestaciones de seccionamiento. 3.- Baja Tensión (BT).- Comprende las redes aéreas y subterráneas del servicio particular y las instalaciones del alumbrado público, cuyo nivel de tensión es menor a 1 kV. 4.- Conexiones.- Comprende las ac ometidas y puntos de conexión. Gráfico N° 1 Esquema de las instalaciones eléctricas 4.2 Las instalaciones no eléctricas son aquellas inversiones en infraestructura y equipamiento que se requiere para la prestación del servicio de distribución eléctrica, excluyéndose las inversiones en instalaciones eléctricas. Se clasifican de acuerdo a lo siguiente: Terrenos, Edificios y Construcciones, Vehículos de Transporte y Carga, Equipos de Almacén, Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 3 de 34 Maestranza, Medición y Control, Equipos de Comunicación, Equipos de Oficina y Equipamiento de Tecnología de Información. 4.3 Las empresas de distribución eléctrica pres entan, a Osinergmin, la valorización y los metrados de sus instalaciones eléctricas y no eléctricas existentes y adaptadas. 4.4 Las tablas de datos, con el detalle de información técnica y geográfica requerida, se presentan en el Anexo 4.",
+     "lineas": "250-284",
+     "pagina": "8-9",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_05",
+     "valor": "Requerimientos de Información",
+     "articulo_o_anexo": "art. 5",
+     "cita_literal": "Artículo 5.- Requerimientos de Información 5.1 La información está compuesta por informaci ón técnica y geográfica de las instalaciones de distribución eléctrica existente y adaptada, as í como información catastral, la misma que se reporta a través de medios digitales usando aplicaciones proporcionadas por Osinergmin. 5.2 La información técnica involucra toda la información referida a las características técnicas de las instalaciones eléctricas y no eléctricas. 5.3 La información geográfica involucra toda la información necesaria para una adecuada representación geográfica de las instalaciones , para lo cual se usa coordenadas UTM (Universal Transverse Mercator) con datum PSAD56 o WGS84, o el que defina el Osinergmin posteriormente, siempre y cuando, toda la información de la empresa se remita en un mismo datum y zona UTM (17, 18 o 19). En el caso de la información geográfica de las instalaciones no eléctricas, ésta sólo se refiere a terrenos, edificios y construcciones. 5.4 La información se organiza de acuerdo a los siguientes elementos: Empresa (EDE), Sector Típico (ST), Sistema Eléctrico (SE), Centro de Transformación (CT) , Central de Generación Aislada (CGA), Unidad de Gestión Empresaria l (UG), Unidad Orgánica (UO) y Recursos Humanos (RH).",
+     "lineas": "284-305",
+     "pagina": "9",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_06",
+     "valor": "Información de las Instalaciones Eléctricas",
+     "articulo_o_anexo": "art. 6",
+     "cita_literal": "Artículo 6.- Información de las Instalaciones Eléctricas 6.1 Las instalaciones eléctricas de Media Tensión comprenden los siguientes elementos: 1.- Salida de Media Tensión.- Inicio del Al imentador de Media Tensión, es el punto de vinculación entre el centro de transformación o la central de generación aislada y la red de media tensión. También se considera co mo el punto de inicio de un alimentador secundario ubicado en un punto aguas abajo de un alimentador, como es el caso del inicio de los sistemas eléctricos rurales. No incluye el Equipo de Protección a la salida del alimentador. 2.- Tramo de Media Tensión.- Parte de la red de media tensión con igual tipo de material, sección, fases y disposición de conductores, o limitado por una derivación hacia otro tramo de la red o entre dos estructuras, util izado para transferir electricidad entre dos puntos de la misma. 3.- Equipos de Protección y Seccionamiento.- Conjunto de elementos diseñados para detectar fallas u otras situaciones anormales en una red eléctrica y permitir la eliminación o aislamiento de éstas. 4.- Nodo de Enlace.- Elemento auxiliar de conexión o vinculación entre una subestación y los tramos de media tensión. Se utiliz a para determinar la conectividad de las instalaciones de distribución eléctrica, sin embargo se puede prescindir de él cuándo la ubicación de la subestación se encuentra sobre el extremo del tramo de media tensión. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 4 de 34 5.- Estructura.- Conjunto de elementos utiliz ados para soportar las redes de media tensión, equipos de protección y seccionamiento, redes de baja tensión y/o equipos de alumbrado público. 6.- Centro de Generación Distribuida.- Conj unto de elementos de generación eléctrica (energía fotovoltaica, eólica, gas natural, mini hidráulica u otros) que inyectan energía en algún punto de la Red de Media o Baja Tensión. 6.2 Las instalaciones eléctricas de subestaciones comprenden los siguientes elementos: 1.- Subestación de distribución.- Instalación destinada a reducir el nivel de tensión de media a baja tensión, incluye al transformad or y equipos alojados en la misma, tales como equipos de protección y seccionamiento. 2.- Subestación elevadora/reductora.- Instalació n destinada a elevar o reducir el nivel de tensión en media tensión, cuenta con transfo rmador elevador o reductor y los equipos de protección y seccionamiento alojados en la misma. 3.- Subestación de seccionamiento.- Instalación que sólo aloja equipos de protección y seccionamiento. Es utilizada para efect uar maniobras de traspaso de carga de un alimentador a otro. 6.3 Las instalaciones eléctricas de Baja Tensión comprenden los siguientes elementos: 1.- Salida de Baja Tensión.- Punto de vinculación entre la subestación de distribución o la central de generación aislada y la red de baja tensión. 2.- Tramo de Baja Tensión.- Parte de la red de baja tensión con igual tipo de material, sección, fases y disposición de conductores, limitado por una derivación hacia otro tramo de la red o entre dos estructuras, utilizado para transferir electricidad entre dos puntos de la misma. 3.- Equipo de Alumbrado Público.- Conformado por la luminaria, lámpara y sus accesorios de conexión. 4.- Equipo de Control de Alumbrado Público.- Equipo auxiliar que permite controlar (conectar y desconectar) en forma manual o automática las instalaciones de alumbrado público. 6.4 Las instalaciones eléctricas de Conexiones comprenden los siguientes elementos: 1.- Acometida.- Derivación que parte de la red de servicio particular para suministrar energía eléctrica a la conexión eléctrica del usuario. 2.- Punto de Conexión del Suministro.- Punto terminal de la acometida del cual se alimenta a uno o varios suministros. 3.- Suministro Convencional.- Suministro del usuario final que es atendido a través de las instalaciones eléctricas de media o baja tensión. 4.- Suministro No Convencional.- Suministro del usuario final que es atendido por una fuente de energía no convencional.",
+     "lineas": "305-367",
+     "pagina": "9-10",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_07",
+     "valor": "Información de las Instalaciones No Eléctricas",
+     "articulo_o_anexo": "art. 7",
+     "cita_literal": "Artículo 7.- Información de las Instalaciones No Eléctricas Las instalaciones no eléctricas comprenden los siguientes elementos: Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 5 de 34 1.- Terrenos.- Se clasifican según su uso en terrenos para: almacén de vehículos y equipos, oficinas, centros de atención al público y otros usos. 2.- Edificios y Construcciones.- Se clasifican según su uso para: almacén de vehículos y equipos, oficinas, centros de atención al público y otros usos. 3.- Vehículos de Transporte y Carga.- Se agrupan en vehículos administrativos, vehículos operativos, vehículos de carga y otros vehículos. 4.- Equipos de Almacén, Maestranza, Medición y Control.- Se clasifican en equipos de almacén, equipos de maestranza, equipos de medición y equipos de control. 5.- Equipos de Comunicación.- Se clasifican en telefonía fija o IP, telefonía móvil, estaciones de radio y antenas, radios portátile s, sistemas de radioenlace, sistemas microondas, enlaces satelitales y otros sistemas de comunicación. 6.- Equipos de Oficina.- Se refiere a equipos como escritorios, credenzas, equipos multimedia, etc. Se agrupan en equipos para oficina, equipos para la atención al público y otros equipos de oficina. 7.- Equipamiento de Tecnologías de Informaci ón.- Se clasifican en equipos de computación personal, impresoras, servidores, otros equipos de cómputo. También se consideran los sistemas operativos, bases de datos, sistemas administrativos, comerciales y técnicos, necesarios para la gestión de la empresa 8.- Otros Equipos.- Comprende otros equipos que están vinculados directamente con las actividades de distribución eléctrica y que no están contemplados en ninguno de los rubros anteriores.",
+     "lineas": "367-394",
+     "pagina": "10-11",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_08",
+     "valor": "Información Catastral",
+     "articulo_o_anexo": "art. 8",
+     "cita_literal": "Artículo 8.- Información Catastral La información catastral comprende los siguientes elementos: 1.- Manzana.- Es el conjunto de casas o lotes que se encuentran entre la intersección de varios tramos de vías. 2.- Parque.- Se denomina parque a las plazas, zonas verdes y espacios colectivos destinados al esparcimiento y la preservación de áreas verdes. 3.- Vía.- Es el conjunto de calles, avenidas, trochas y caminos de herradura por donde circulan los vehículos y peatones. 4.- Tramo de Vía.- Es aquella parte de la vía que tiene iguales características como número de carriles, corte de calle, etc. En su recorrido puede tener cambios de dirección, los cuales originan vértices ubicados sobre el eje del tramo de vía. Para efectos de la guía se considera como tramo de vía a aquella parte de la vía que tiene el mismo tipo de alumbrado y el mismo tipo de vía. 5.- Zonas Históricas o Monumentales.- Son los espacios reservados para la preservación de zonas con valor histórico o cultural. Para efectos de la guía, se consideran zonas históricas o monumentales aquellos sect ores de la ciudad que poseen un número apreciable de ambientes urbano s monumentales, valor histórico y urbanístico de conjunto que, con el fin de preservar el patrimonio cultural, requieren de un tratamiento especial en lo que respecta a la instalación, operación y mantenimiento de las instalaciones de distribución eléctrica. 6.- Zona de Concesión.- Es un área geográf ica otorgada en concesión para realizar actividades de distribución eléctrica. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 6 de 34 CAPÍTULO TERCERO LINEAMIENTOS PARA LA ELABORACIÓN DE LA INFORMACIÓN",
+     "lineas": "394-425",
+     "pagina": "11-12",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_09",
+     "valor": "Tratamiento de la Información",
+     "articulo_o_anexo": "art. 9",
+     "cita_literal": "Artículo 9.- Tratamiento de la Información 9.1 En la elaboración de la información técnica y geográfica de las instalaciones de distribución eléctrica, se debe tener en cuenta las pautas que se indican en el Anexo 1. 9.2 Las tablas de datos contienen la información de las instalaciones de distribución eléctrica con los atributos técnicos y geográficos respectivos. Los campos numéricos a utilizarse en todas las tablas no contienen más de dos decimales. Las tablas de datos sirven de base para la carga de la información a un sistema de base de datos proporcionado por el Osinergmin. La estructura de las tablas de datos se detalla en el Anexo 4. 9.3 Los identificadores de elementos son únicos, cada elemento, sea de una instalación eléctrica o no eléctrica, o información cata stral, debe tener un identificador único con las siguientes características: es asignado libremente por cada empresa sin repetición en su respectiva tabla, está conformado por caracteres alfanuméricos, tiene una longitud mínima de un caracter y una longitud máxima señalada en cada tabla. 9.4 Los códigos VNR identifican las características físicas de los elementos de las instalaciones de distribución eléctrica. La lista de códigos VNR se detallan en el Anexo 2. Los códigos VNR no pueden ser modificados por las empresas; de ser necesario nuevos códigos, éstos deben ser solicitados a Osinergmin. En el Anexo 3 se indican los códigos de empresa, los códigos de grupos, componentes y subcomponentes, así como otros necesarios para la elaboración de la información. 9.5 Las Altas y Bajas de las instalaciones de distribución eléctrica se controlan a través de tres datos: la fecha de puesta en servicio, la fecha de retiro y el estado del elemento con respecto a la fijación anterior. Todos los elementos informados tienen una fecha de puesta en servicio, en tanto que la fecha de retiro sólo se usa al dar de baja un elemento. En el Numeral 3 del Anexo 1 se indican las pautas para el tratamiento de las Altas y Bajas de las instalaciones. 9.6 La información geográfica se prepara utilizando coordenadas UTM relacionadas a una sola zona 17, 18 o 19. En el Numeral 2 del Anexo 1 se indican las pautas para la elaboración de la información geográfica.",
+     "lineas": "425-461",
+     "pagina": "12",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_10",
+     "valor": "Elaboración de la Información",
+     "articulo_o_anexo": "art. 10",
+     "cita_literal": "Artículo 10.- Elaboración de la Información 10.1 Corresponde a las empresas de distribución el éctrica la elaboración de la información técnica y geográfica de acuerdo con las pautas y procesos señalados en la presente guía. Entre las actividades a realizar se tienen las de recopilación, estructuración y codificación de la información. 10.2 Las actividades de recopilación están compuestas por las tareas de campo y gabinete que permitan reflejar la situación, a una determinada fecha, de las instalaciones de distribución eléctrica. Para el desarrollo de estas tareas, las empresas deben hacer uso de recursos de personal (propios o terceros) y de sistemas de información bajo su responsabilidad. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 7 de 34 10.3 Las actividades de estructuración y codificación comprenden las tareas de elaboración de la información teniendo presente la estructuración organizacional y de las instalaciones señaladas, así como los códigos VNR. 10.4 Las actividades referentes a la elaboración de la información para las Altas y Bajas, se desarrollan de acuerdo a las pautas que se señalan en el Numeral 3 del Anexo 1. 10.5 Las tablas de datos, que se elaboran con la información técnica y geográfica, se detallan en el Anexo 4.",
+     "lineas": "461-485",
+     "pagina": "12-13",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_11",
+     "valor": "Carga y Validación de la Información",
+     "articulo_o_anexo": "art. 11",
+     "cita_literal": "Artículo 11.- Carga y Validación de la Información 11.1 La carga y validación de la información técnica y geográfica es realizada por las empresas tomando como base las tablas de dat os detalladas en el Anexo 4 y haciendo uso de un sistema de base de datos proporcionado por Os inergmin. El sistema permite la carga de la información y su validación, consolidación de metrados y su valorización, reporte y remisión de la información del VNR de las instalaciones de distribución eléctrica. 11.2 La validación de la información técnica y geográfica permite detectar posibles inconsistencias de la información previamente a la remisión de la misma a Osinergmin.",
+     "lineas": "485-496",
+     "pagina": "13",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_12",
+     "valor": "Valorización de las Instalaciones",
+     "articulo_o_anexo": "art. 12",
+     "cita_literal": "Artículo 12.- Valorización de las Instalaciones 12.1 Para efectos de la entrega de la información, la valorización de las instalaciones eléctricas, se realiza con los costos estándar de inversión de las instalaciones de distribución eléctrica establecidos en la última fijación del VNR. Para el caso de las INE, se realiza con los costos suministrados por las empresas de distribución eléctrica. 12.2 La valorización de las instalaciones existentes toma en cuenta los metrados de las instalaciones existentes. 12.3 La valorización de las instalaciones adaptadas toma en cuenta los metrados de las instalaciones adaptadas, obtenidas de acuerdo a los criterios establecidos en la Ley de Concesiones Eléctricas y Resoluciones del Osinergmin. Para efectos de la presentación de la información del VNR, las empresas deben utilizar los criterios de adaptación que se señalan en los capítulos del Sexto al Décimo Primero.",
+     "lineas": "496-512",
+     "pagina": "13",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_13",
+     "valor": "Remisión de la Información",
+     "articulo_o_anexo": "art. 13",
+     "cita_literal": "Artículo 13.- Remisión de la Información La información de las instalaciones de distribución eléctrica es remitida por las empresas de acuerdo a lo señalado en el Capítulo Quinto de la presente guía. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 8 de 34 CAPÍTULO CUARTO CÁLCULO DEL VNR Y DETERMINACIÓN DE ALTAS Y BAJAS",
+     "lineas": "512-524",
+     "pagina": "13-14",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_14",
+     "valor": "Etapas del Proceso",
+     "articulo_o_anexo": "art. 14",
+     "cita_literal": "Artículo 14.- Etapas del Proceso 14.1 Primera Etapa. Validación de la información presentada por las empresas de distribución eléctrica. 14.2 Segunda Etapa. Determinación de los costos estándar de inversión de las instalaciones eléctricas (IE) por sector de distribución típico. 14.3 Tercera Etapa. Cálculo del VNR Adaptado. Gráfico N° 2 Etapas del Proceso de Cálculo del VNR Inicio Presentación de la información por parte de las empresas Carga de la información en base de datos Revisión de base de datos y la información técnica Verificación de la información en campo Información validada Observaciones a las empresas Subsanación de observaciones Observaciones a las empresas Subsanación de observaciones Determinación de las instalaciones de distribución eléctrica Aplicación de lo s criterios técnicos de optimización de acuerdo a los criterios de la LCE Valorización de las instalaciones de distribución eléctrica Revisión de la información Análisis de la Información Materiales y recur sos Armados de c onstrucc ión típicos Costos estándar de inversión Determinación de los costos estándar de inversión Resultados del cálculo del VNR Informe técnico VNR de las instalaciones de distribución Determinación de los costos de las INE Fin Plataforma Técnica y Gráfica Etapa 1 Etapa 2 Etapa 3 Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 9 de 34",
+     "lineas": "524-582",
+     "pagina": "14-15",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_15",
+     "valor": "Validación de la Información",
+     "articulo_o_anexo": "art. 15",
+     "cita_literal": "Artículo 15.- Validación de la Información 15.1 La validación de la información tiene por finalidad contar con información válida de las instalaciones de distribución eléctrica existentes a partir de la cual se determinan las instalaciones de distribución eléctrica adaptadas. 15.2 La validación comprende la revisión de la consistencia de la información técnica y geográfica reportada por las empresas. 15.3 Las observaciones que se encuentren en la etapa de validación son comunicadas a las empresas con la finalidad de que las empresas mejoren la calidad de la información reportada. 15.4 Asimismo, como parte del proceso de validación de la información, se realiza la verificación en campo de la información de las instalaciones existentes, con criterios establecidos por Osinergmin. 15.5 Para la verificación de las instalaciones eléctricas se considera lo siguiente: 1.- Alimentadores de media tensión, compr endidos por la red de media tensión y los equipos de protección y seccionamiento, así como las subestaciones de distribución, subestaciones elevadoras/reductoras y subestaciones de terceros asociadas. 2.- Subestaciones de distribución, comprendidas por la red de baja tensión del servicio particular y alumbrado público asociadas. 15.6 Para la verificación de las instalaciones no eléctricas se considera lo siguiente: 1.- Terrenos, edificios, construcciones, vehículos, equipos de oficina, equipos de almacén, equipos de comunicación, equipamiento de tecnologías de información y otros. 15.7 Las observaciones que se encuentren como consecuencia de la verificación de campo, son comunicadas a las empresas. Si éstas no son absueltas satisfactoriamente, se aplica un factor de ajuste a nivel empresa aplicable al VNR de las instalaciones de distribución eléctrica. 15.8 El Factor de Ajuste (FA) representa la diferencia entre el metrado verificado en campo y el metrado presentado por la empresa. El FA, se aplica cuando el metrado presentado supera al metrado verificado en más del 3%.",
+     "lineas": "582-620",
+     "pagina": "15",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_16",
+     "valor": "Determinación de los Costos Estándar de Inversión",
+     "articulo_o_anexo": "art. 16",
+     "cita_literal": "Artículo 16.- Determinación de los Costos Estándar de Inversión 16.1 Los costos estándar de inversión de las instalaciones eléctricas por sector típico permiten el cálculo del VNR de las instalaciones de distribución eléctrica. 16.2 Dichos costos consideran costos de mercado de materiales y recursos, diseños óptimos de las instalaciones y la información remitida por las empresas de distribución eléctrica en el sistema que el Osinergmin establezca para tal fin. Asimismo, consideran los costos indirectos de la empresa de distribución eléctrica como costos de ingeniería, gastos generales e interés intercalario. 16.3 Las empresas deben reportar a Osinergmin, en los plazos y medios que se establezcan, los estudios sustentatorios de los costos estándar de inversión con el detalle de los costos y cantidades de los materiales y recursos utilizados que deben ser sustentados a través de órdenes de compra, contratos de compra, facturas, etc., así como, estudios de análisis de rendimientos para el sustento de las cantidades de recursos. La obtención de los costos Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 10 de 34 mencionados considera diseños óptimos con ec onomías de escala adecuadas y costos de mercado. 16.4 Los costos estándar de inversión por sector típico deben ser desarrollados para las siguientes instalaciones de distribución eléctrica: 1.- Media Tensión a) Red Aérea Media Tensión. b) Red Subterránea Media Tensión. c) Equipos de Protección y Seccionamiento. 2.- Subestaciones a) Subestación Aérea Monoposte. b) Subestación Aérea Biposte. c) Subestación Convencional. d) Subestación Compacta Pedestal. e) Subestación Compacta Bóveda. 3.- Baja Tensión a) Red Aérea Servicio Particular. b) Red Aérea Servicio Particular – Neutro. c) Red Aérea Servicio Particular – Sobre estructura SP. d) Red Aérea Alumbrado Público – Sobre estructura SP. e) Red Aérea Alumbrado Público – Sobre estructura AP. f) Equipos de Alumbrado Público en Red Aérea. g) Equipos de Control del Alumbrado Público en Red Aérea. h) Red Subterránea Servicio Particular. i) Red Subterránea Servicio Particular – Neutro. j) Red Subterránea Alumbrado Público – En zanja SP. k) Red Subterránea Alumbrado Público – En zanja AP. l) Equipos de Alumbrado Público en Red Subterránea. m) Equipos de Control del Alumbrado Público en Red Subterránea. n) Estructuras de Alumbrado Público en Red Subterránea. 4.- Conexiones a) Costos de Conexión de Suministros Convenciones. b) Costos de Conexión de Suministros No Convenciones. 16.5 Para el caso de las INE, los costos se determinan a partir de la revisión de la información reportada por las empresas de distribución eléctrica.",
+     "lineas": "620-679",
+     "pagina": "15-16",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_17",
+     "valor": "Cálculo del VNR",
+     "articulo_o_anexo": "art. 17",
+     "cita_literal": "Artículo 17.- Cálculo del VNR 17.1 El cálculo del VNR comprende la determinación y valorización de las instalaciones de distribución eléctrica y de las instalaciones no eléctricas de las empresas de distribución eléctrica de acuerdo con los criterios de prestación del mismo servicio, tecnología vigente, precios vigentes y rechazo de bienes innecesarios establecidos por la Ley de Concesiones Eléctricas. 17.2 El VNR de las instalaciones de distribución eléctrica adaptadas al 31 de diciembre del año que corresponda se obtiene mediante la siguiente fórmula: VNR = MIE * CEIE + MINE * CINE Dónde: Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 11 de 34 VNR : VNR al 31 de diciembre del año que corresponda. MIE : Metrado de IE, adaptado al 31 de diciembre del año que corresponda. CEIE : Costos Estándar de Inversión de IE al 31 de diciembre del año que corresponda. MINE : Metrado de INE, adaptado al 31 de diciembre del año que corresponda. CINE : Costos de las INE al 31 de diciembre del año que corresponda. 17.3 Para la determinación del metrado adaptado se aplican los criterios de adaptación descritos en los Capítulos del Sexto al Décimo Primero.",
+     "lineas": "679-707",
+     "pagina": "16-17",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_18",
+     "valor": "Determinación de Altas y Bajas",
+     "articulo_o_anexo": "art. 18",
+     "cita_literal": "Artículo 18.- Determinación de Altas y Bajas Las altas y bajas se determinan anualmente, la s etapas para la determinación de las altas y bajas son las siguientes: 1.- Presentación de información por parte de las empresas. 2.- Carga de la información en base de datos. 3.- Revisión de la base de datos. 4.- Verificación en campo. 5.- Elaboración del Informe de Observaciones. 6.- Subsanación de Observaciones por parte de las empresas. 7.- Determinación de Altas y Bajas. Gráfico N° 3 Etapas del Proceso de Determinación de Altas y Bajas Inicio Presentación de la información por parte de las empresas Carga de la información en base de datos Revisión de base de datos y la información técnica Verificación de la información en campo Información validada Observaciones a las empresas Subsanación de observaciones Fin Plataforma Técnica y Gráfica SI Determinación de Altas y Bajas NO Observaciones? Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 12 de 34 CAPÍTULO QUINTO REMISIÓN DE LA INFORMACIÓN",
+     "lineas": "707-749",
+     "pagina": "17-18",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_19",
+     "valor": "Fecha de Remisión",
+     "articulo_o_anexo": "art. 19",
+     "cita_literal": "Artículo 19.- Fecha de Remisión 19.1 La información que se remite a Osinergmin para la actualización del VNR, corresponde a la situación de las instalaciones al 31 de diciembre del año anterior a aquel en que se fijan las tarifas de distribución eléctrica. La fecha límite de presentación es el último día hábil del mes de febrero del año en que se fijan las tarifas de distribución eléctrica. 19.2 Las empresas de distribución eléctrica remiten anualmente a Osinergmin la información técnica y geográfica completa al 31 de diciembre del año anterior al año de remisión, la misma que contiene las altas y bajas de sus instalaciones correspondientes al periodo 01 de enero al 31 de diciembre del año anterior al año de remi sión. La fecha límite de presentación es el último día hábil del mes de febrero del año de remisión.",
+     "lineas": "749-762",
+     "pagina": "18",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_20",
+     "valor": "Medios de Remisión",
+     "articulo_o_anexo": "art. 20",
+     "cita_literal": "Artículo 20.- Medios de Remisión 20.1 La información se remite en medio digital haciendo uso del sistema informático proporcionado por Osinergmin. 20.2 Los formatos que se entregan en medio impreso son los siguientes: 1.- Valor Nuevo de Reemplazo a nivel de Empresa (Formato A1). 2.- Valor Nuevo de Reemplazo a nivel de Sector Típico (Formato B1). 3.- Valor Nuevo de Reemplazo a nivel de Sistema Eléctrico (Formato C1). 4.- Valor Nuevo de Reemplazo a nivel de Unidades de Gestión (Formato D1).",
+     "lineas": "762-774",
+     "pagina": "18",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_21",
+     "valor": "Detalles de los Formatos",
+     "articulo_o_anexo": "art. 21",
+     "cita_literal": "Artículo 21.- Detalles de los Formatos En el Anexo 5 se muestra el detalle de los formatos A1, B1, C1 y D1. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 13 de 34 CAPÍTULO SEXTO CRITERIOS DE ADAPTACIÓN DE LAS INSTALACIONES ELÉCTRICAS DEL SECTOR TÍPICO URBANO DE ALTA DENSIDAD",
+     "lineas": "774-785",
+     "pagina": "18-19",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_22",
+     "valor": "Zonas Geográficas de Adaptación",
+     "articulo_o_anexo": "art. 22",
+     "cita_literal": "Artículo 22.- Zonas Geográficas de Adaptación 22.1 El proceso de adaptación se realiza de acuerdo a las zonas geográficas de densidad de carga (Muy Alta, Alta 1, Alta 2, Media y Baja) y tipo de ambiente (corrosivo y no corrosivo). La zona de ambiente corrosivo es un área adyacente y paralela a la costa de 7 km de ancho. De acuerdo a lo mencionado, los rangos de densidad de carga son los siguientes: Tabla N° 1 Zona Rangos de Densidad de Carga Color Muy Alta Densidad Mayor o igual a 4 MW/km2 Rojo Alta Densidad 1 Mayor o igual a 2,5 MW/km2 y menor a 4 MW/km2 Anaranjado Alta Densidad 2 Mayor o igual a 1,50 MW/km2 y menor a 2,5 MW/km2 Azul Media Densidad Mayor o igual a 0,25 MW/km2 y menor a 1,5 MW/km2 Verde Baja Densidad Menor a 0,25 MW/km2 Amarillo 22.2 Para determinar la densidad de carga se considera una unidad de análisis denominada Cuadrícula que es una superficie cuadrada con l ados de longitud variable. Para los fines respectivos las cuadrículas deben considerar lados de longitud de 1000, 500 y 250 m, alineadas a coordenadas UTM múltiplos de mil y tomando el sistema de coordenadas en el cual la empresa ha reportado su información. 22.3 Para elaborar la zonificación del mercado, se debe calcular la densidad de carga de cada cuadrícula, para lo cual se debe ubicar medi ante las coordenadas respectivas las SEDs que se encuentran contenidas en cada cuadrícula. La demanda del alumbrado público (AP) es asignada a cada subestación de distribución eléctrica. Se debe considerar un factor de carga igual a 0,5 y un factor de coincidencia igual a 1,0. 22.4 Para calcular la Máxima Demanda de una cuadrícula, se procede a sumar las Máximas Demandas de cada SED (distribuidor y terceros) contenidos en la cuadrícula. La Máxima Demanda corresponde a la del año previo al proceso de fijación del VNR. 22.5 La densidad de carga de cada cuadrícula se calcula como el cociente de la Máxima Demanda obtenida según el numeral anterior y el área de la cuadrícula analizada (1 km2, 0,25 km2 o 0,0625 km2). 22.6 El proceso de zonificación se realiza de la siguiente manera: 1.- Se inicia dividiendo el área de concesión en cuadrículas contiguas de 1000 m de lado y se procede al cálculo de la densidad de carga para cada cuadrícula, las cuadrículas con densidad de carga “Muy Alta” quedan definidas (caracterizadas). 2.- Nuevamente, se procede a dividir todas las cuadrículas que no fueron calificadas como “Muy Alta” en cuadrículas de 500 m de lado y se vuelve a calcular la densidad de carga Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 14 de 34 para cada cuadrícula de 500 m, las nuevas cuadrículas con densidad de carga resultantes “Muy Alta” quedan definidas (caracterizadas). 3.- De la misma manera, se procede a dividir todas las cuadrículas que no fueron calificadas como “Muy Alta” en cuadrículas de 250 m de lado y se vuelve a calcular la densidad de carga para cada cuadrícula de 250 m, las nuevas cuadrículas tendrán densidades de carga resultantes Muy Alta, Alta 1, Alta 2, Media y Baja Densidad. Adicionalmente se identifican cuadrículas cuya densidad de carga sea distinta de las que las rodean, en estos casos estas cuadrículas adoptan la densidad de carga predominante de las cuadrículas que la rodean. 4.- Finalmente, toda cuadrícula con densidad de carga igual a cero debe ser eliminada. 22.7 Producto de la zonificación, se obtienen mapas de densidad de carga conformados de la siguiente manera: 1.- Cuadrículas de Muy Alta Densidad de 1000 m, 500 m y 250 m de lado. 2.- Cuadrículas de densidad Alta 1, Alta 2, Media y Baja de 250 m de lado. 22.8 Se deben construir dos mapas de densidad de carga correspondientes a la Red de Media y Baja Tensión: 1.- Mapa de Densidad de Carga de MT: Considera la totalidad de las subestaciones de la empresa y las de Terceros. 2.- Mapa de Densidad de Carga de BT: Considera todas las subestaciones de la empresa y las de terceros cuyo uso no sea industrial.",
+     "lineas": "785-855",
+     "pagina": "19-20",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_23",
+     "valor": "Criterios de Adaptación para la Red de Media Tensión",
+     "articulo_o_anexo": "art. 23",
+     "cita_literal": "Artículo 23.- Criterios de Adaptación para la Red de Media Tensión 23.1 Utilización de postes de concreto para la red aérea y los siguientes niveles de tensión: 10 kV y 22,9 kV. 23.2 La adaptación de los tramos de media tensión debe tener en cuenta los criterios que correspondan a cada porción de dichos tramos, de acuerdo a las zonas donde se encuentren. En el caso de las porciones de tramos de red MT que dado el proceso de construcción de cuadrículas, no resulten incluidos en ninguna cuadr ícula; se asumirá que se encuentran en una Zona de Baja Densidad. 23.3 Para redes aéreas ubicadas en Zona de Muy Alta Densidad, se cambian los conductores de cobre desnudo, cobre protegido, aluminio desnudo, aluminio protegido y cables autoportantes de cobre o aluminio por cables NA2XSY. 23.4 Para redes aéreas ubicadas en Zonas de Alta 1, Alta 2, Media y Baja Densidad y en Ambiente Corrosivo, se cambian todos los conductores de aluminio protegido, aluminio desnudo y cobre protegido por su equivalente en cobre desnudo. 23.5 Para redes aéreas ubicadas en Zonas de Alta 1, Alta 2, Media y Baja Densidad y en Ambiente No Corrosivo, se cambian todos los conductores de aluminio protegido, aluminio desnudo y cobre protegido por su equivalente en aluminio desnudo. 23.6 Para redes aéreas ubicadas en Zonas de Alta Densidad 1 y Alta Densidad 2, los cables autoportantes se mantienen, si son autoportantes de cobre pasan a autoportantes de aluminio siempre y cuando exista la equivalencia respectiva. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 15 de 34 23.7 Para redes subterráneas ubicadas en Zonas de Muy Alta Densidad, Alta Densidad 1 y Alta Densidad 2, se cambian los cables por cables NA2XSY. 23.8 Para redes subterráneas ubicadas en Zonas de Media y Baja Densidad, se mantiene la longitud de red reportada para los tramos cuyas secciones sean iguales o mayores a 95 mm2 luego de realizar el cambio de tecnología a cables NA2XSY. Las secciones que resulten menores a 95 mm2 serán sustituidas por redes aéreas de cobre o aluminio según el tipo de ambiente (corrosivo y no corrosivo). 23.9 Las tablas de equivalencia para la adaptación por nivel de tensión y por cambio tecnológico se encuentran en el Numeral 1 del Anexo 6.",
+     "lineas": "855-896",
+     "pagina": "20-21",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_24",
+     "valor": "Criterios de Adaptación para Equipos de Protección y Seccionamiento",
+     "articulo_o_anexo": "art. 24",
+     "cita_literal": "Artículo 24.- Criterios de Adaptación para Equipos de Protección y Seccionamiento 24.1 El reconocimiento de los equipos de protección y seccionamiento de la red de media tensión se realizará mediante evaluación de la información presentada por las empresas y la verificación en campo de una muestra representativa. 24.2 Se procede al reconocimiento de los equipos de acuerdo a los criterios siguientes: 1.- Función que cumplen los mismos en la red (troncales, laterales y enlaces de red MT, atención de clientes en MT, transformación MT/BT). 2.- Criterios de operación para el cumplimiento de la calidad de suministro (SAIFI, SAIDI). 24.3 Para equipos que protegen redes aéreas, se reconocen como equipos adaptados de protección los siguientes: Tabla N° 2 Equipo Existente Equipo Adaptado Reconectador Reconectador SF6 Seccionador bajo carga Seccionador bajo carga SF6 Seccionador fusible (cut-out) Se mantiene el equipo reportado Seccionador Unipolar (x1, x2, x3) Se mantiene el equipo reportado Seccionalizador Seccionalizador electrónico 24.4 Para equipos que protegen redes subterráneas, se reconocen como equipos de protección, los equipos que se encuentran instalados en las SEDs, subestaciones de seccionamiento u otro tipo de infraestructura similar que aloje en su interior equipos de protección, de acuerdo a lo siguiente: Tabla N° 3 Equipo Existente Equipo Adaptado Interruptor Interruptor SF6 Seccionador bajo carga Seccionador bajo carga SF6 Seccionador Unipolar (x1, x2, x3) Se mantiene el equipo reportado 24.5 Para los siguientes equipos: Pararrayos, Fusible Limitador, Fusible expulsión, Conectores aislados separables, Banco de Condensadores, Banco de Regulación de Tensión, Derivación trifásica tipo bóveda, pedestal, Celda exterior de protección y seccionamiento; se mantiene el equipo reportado. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 16 de 34",
+     "lineas": "896-935",
+     "pagina": "21-22",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_25",
+     "valor": "Criterios de Adaptación para Subestaciones de Distribución",
+     "articulo_o_anexo": "art. 25",
+     "cita_literal": "Artículo 25.- Criterios de Adaptación para Subestaciones de Distribución 25.1 Para la adaptación de las subestaciones de distribución se debe calcular el kVA Adaptado según la siguiente formula: .)...( )( ufxpf kWnSubestacióladeDemandaMáximakVAAdaptado  25.2 La máxima demanda de la subestación debe ser sustentada con un diagrama de carga de 24 horas, con intervalos de 15 minutos. 25.3 El factor de potencia (f.p.) es de 0,9 y el factor de utilización (f.u.) es igual a 0,75. 25.4 Para subestaciones ubicadas en Zonas de Muy Alta Densidad, y usando el valor obtenido de kVA Adaptado y el tipo de subestación, se debe aplicar la siguiente tabla: Tabla N° 4 Zona Muy Alta densidad kVA adaptado y tipo existente SE Existente SE Adaptada > 640 kVA y 3ø Compacta o Convencional Convencional 3ø <= 640 kVA y 3ø Compacta Pedestal Compacta Pedestal 3ø <= 640 kVA y 3ø Compacta Bóveda Compacta Bóveda 3ø <= 640 kVA y 3ø Convencional Compacta Pedestal 3ø <= 640 kVA y 3ø SAM o SAB Compacta Pedestal 3ø 25.5 Para subestaciones ubicadas en Zonas de Alta 1, Alta 2, Media y Baja Densidad, usando el valor obtenido de kVA Adaptado y el tipo de subestación, se debe aplicar la siguiente tabla: Tabla N° 5 Zonas Alta 1, Alta 2, Media y Baja Densidad kVA adaptado y tipo existente SE Existente SE Adaptada > 640 kVA y 3ø Compacta o Convencional Convencional 3ø <= 640 kVA y >250 kVA y 3ø Todas las SE Compacta Pedestal 3ø <= 250 kVA y > 75 kVA y 3ø Todas las SE Biposte 3ø <= 75 kVA y 3ø Todas las SE Monoposte 3ø <= 37,5 kVA y 1ø Todas las SE Monoposte 1ø >37,5 kVA y 1ø Todas las SE Monoposte 3ø 25.6 En el adaptado no está permitido el uso de bancos compuestos por transformadores monofásicos. Se sustituyen por transformador es trifásicos o monofásicos de potencia equivalente según la tabla anterior.",
+     "lineas": "935-980",
+     "pagina": "22",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_26",
+     "valor": "Criterios de Adaptación para la Red de Baja Tensión",
+     "articulo_o_anexo": "art. 26",
+     "cita_literal": "Artículo 26.- Criterios de Adaptación para la Red de Baja Tensión 26.1 La adaptación de los tramos de baja tensión debe tener en cuenta los criterios que correspondan a cada porción de dichos tramos, de acuerdo a las zonas donde se encuentren. En el caso de las porciones de tramos de red BT que no resulten incluidos en ninguna cuadrícula, se asumirá que se encuentran en u na Zona de Baja Densidad. El procedimiento a seguir se describe a continuación: 1.- Para redes aéreas o subterráneas ubicadas en Zona de Muy Alta Densidad, se cambian todos los conductores o cables por su equivalente en cables NA2XY unipolar. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 17 de 34 2.- Para redes aéreas ubicadas en Zonas Alta 1, Alta 2, Media y Baja Densidad, se cambian todos los conductores por su equivalente en autoportante de aluminio. 3.- Para redes subterráneas ubicadas en Zonas Al ta 1, Alta 2, Media y Baja Densidad se procede de la siguiente manera: a) Si la red pertenece a una subestación Monoposte o Biposte luego de la adaptación, se cambian todos los cables por autoportantes de aluminio. Las redes de Alumbrado Público en la misma zanja del Servicio Particular se cambian por redes aéreas de Alumbrado Público sobre postes del Servicio Particular. Las redes Alumbrado Público en zanja exclusiva se cambian por redes aéreas de Alumbrado Público sobre postes exclusivos de Alumbrado Público. b) Si la red pertenece a una subestación convencional, compacta pedestal o compacta bóveda luego de la adaptación, se realiza el cambio por su equivalente en cables NA2XY unipolar. 26.2 Las tablas de equivalencia de las redes de baja tensión, para la adaptación por cambio tecnológico se encuentra en el Numeral 2 del Anexo 6. 26.3 Cuando se adaptan las redes subterráneas de servicio particular y se cambian por redes aéreas, en cada subestación de distribución, se asigna el 71% al subcomponente “A.1.1: redes aéreas de servicio particular” y el 29% restante al subcomponente “A.1.3: redes aéreas de servicio particular sobre postes del servicio pa rticular”. Para establecer el 29% se toma primero las redes bifásicas de menor a mayor ca libre, luego las redes trifásicas de menor a mayor calibre hasta alcanzar el porcentaje mencionado. 26.4 Para las redes adaptadas de baja tensión, se considera 220 V como nivel de tensión. 26.5 Para las redes adaptadas como aéreas, se consideran estructuras con postes de concreto. 26.6 Para las redes de alumbrado público ubicadas en túneles y pasos a desnivel, que utilizan cables libres de halógeno, se mantiene lo informado por la empresa.",
+     "lineas": "980-1023",
+     "pagina": "22-23",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_27",
+     "valor": "Criterios de Adaptación para Equipos de Alumbrado Público",
+     "articulo_o_anexo": "art. 27",
+     "cita_literal": "Artículo 27.- Criterios de Adaptación para Equipos de Alumbrado Público 27.1 Se reconoce como tecnología adaptada, las lámparas de vapor de sodio y LEDs. 27.2 En el caso de lámparas LED se reconocen las que se encuentren instaladas. 27.3 Para la adaptación de los pastorales se reconocen pastorales metálicos. 27.4 La tabla de equivalencia de equipos de alumbrado público se determina de acuerdo al criterio de flujo luminoso y se encuentra en el Numeral 3 del Anexo 6. 27.5 La cantidad de equipos de control de alumbrado público se mantiene según lo reportado, distribuyéndose proporcionalmente a la longitud de red adaptada de alumbrado público aérea y subterránea, por subestación. 27.6 La cantidad de postes exclusivos de la red Subterránea de Alumbrado Público es ajustada según la longitud total de red subter ránea de Alumbrado Público por subestación, considerando postes de concreto de 9 m y un vano promedio de 33,33 m. 27.7 Para el caso de lámparas especiales ubicadas en túneles y pasos a desnivel, se mantiene lo informado por la empresa. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 18 de 34 CAPÍTULO SÉPTIMO CRITERIOS DE ADAPTACIÓN DE LAS INSTALACIONES ELÉCTRICAS DEL SECTOR TÍPICO URBANO DE MEDIA Y BAJA DENSIDAD",
+     "lineas": "1023-1051",
+     "pagina": "23-24",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_28",
+     "valor": "Criterios de Adaptación para la Red de Media Tensión",
+     "articulo_o_anexo": "art. 28",
+     "cita_literal": "Artículo 28.- Criterios de Adaptación para la Red de Media Tensión 28.1 Se considera principalmente los siguientes niveles de tensión: Tabla N° 6 Tensión de línea (kV) Tipo de conexión 10,0 Delta 13,2 Estrella 22,9 Estrella 28.2 El proceso de adaptación se realiza de acuerdo a las zonas geográficas de tipo de ambiente: corrosivo y no corrosivo. La zona de ambiente corrosivo se detalla en el Numeral 4 del Anexo 6. 28.3 La adaptación de los tramos de media tensión debe tener en cuenta los criterios que correspondan a cada porción de dichos tramos, de acuerdo a las zonas donde se encuentren. 28.4 Las redes aéreas ubicadas en Zonas de Ambiente Corrosivo, se cambian por su equivalente en cobre desnudo. 28.5 Las redes aéreas ubicadas en Zonas de Ambiente No Corrosivo, se cambian por su equivalente en aluminio desnudo. 28.6 Los conductores autoportantes se mantienen, si son autoportantes de cobre pasan a autoportantes de aluminio. 28.7 Si existe red subterránea, se verifica que el porcentaje de la misma con respecto a la longitud total de la red de media tensión no supere el 14% a nivel de sistema eléctrico. Si el porcentaje es mayor se procede al cambio de los cables subterráneos por conductores de cobre o aluminio desnudo, dependiendo de su ubicación en Zona de Ambiente Corrosivo o No Corrosivo respectivamente, comenzando por las secciones más delgadas y así sucesivamente hasta no superar el porcentaje indicado. 28.8 Las redes subterráneas adaptadas son del tipo NA2XSY. 28.9 Las redes aéreas adaptadas utilizan estructuras con postes de concreto. 28.10 Las tablas de equivalencia para la adaptación por nivel de tensión y por cambio tecnológico se encuentran en el Numeral 1 del Anexo 6.",
+     "lineas": "1051-1094",
+     "pagina": "24",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_29",
+     "valor": "Criterios de Adaptación para Equipos de Protección y Seccionamiento",
+     "articulo_o_anexo": "art. 29",
+     "cita_literal": "Artículo 29.- Criterios de Adaptación para Equipos de Protección y Seccionamiento 29.1 El reconocimiento de los equipos de protección y seccionamiento de la red de media tensión se realiza mediante la verificación de la información presentada por las empresas. 29.2 Se procede al reconocimiento de los equipos de acuerdo a los criterios siguientes: 1.- Función que cumplen los mismos en la red (troncales, laterales y enlaces de red MT, atención de clientes en MT, transformación MT/BT). Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 19 de 34 2.- Criterios de operación para el cumplimiento de la calidad de suministro (SAIFI, SAIDI). 29.3 Para equipos que protegen redes aéreas, se reconocen como equipos adaptados de protección los siguientes: Tabla N° 7 Equipo Existente Equipo Adaptado Reconectador Reconectador SF6 Seccionador bajo carga Seccionador bajo carga SF6 Seccionador fusible (cut-out) Se mantiene el equipo reportado Seccionador Unipolar (x1, x2, x3) Se mantiene el equipo reportado Seccionalizador Seccionalizador electrónico 29.4 Para equipos que protegen redes subterráneas, se reconocen como equipos de protección los equipos que se encuentran instalados en las subestaciones de distribución, subestaciones de seccionamiento u otro tipo de infraestructura similar que aloje en su interior equipos de protección, de acuerdo a lo siguiente: Tabla N° 8 Equipo Existente Equipo Adaptado Interruptor Interruptor SF6 Seccionador bajo carga Seccionador bajo carga SF6 Seccionador Unipolar (x1, x2, x3) Se mantiene el equipo reportado 29.5 Se considera la utilización de pararrayos en aquellas zonas de sierra y selva donde se compruebe la existencia de altos niveles isoceraúnicos. 29.6 Para los siguientes equipos: Banco de Condensadores, Banco de Regulación de Tensión; se mantiene el equipo reportado.",
+     "lineas": "1094-1133",
+     "pagina": "24-25",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_30",
+     "valor": "Criterios de Adaptación para Subestaciones de Distribución",
+     "articulo_o_anexo": "art. 30",
+     "cita_literal": "Artículo 30.- Criterios de Adaptación para Subestaciones de Distribución 30.1 Para la adaptación de las subestaciones de distribución se debe calcular el kVA Adaptado según la siguiente formula: .)...( )( ufxpf kWnSubestacióladeDemandaMáximakVAAdaptado  30.2 La máxima demanda de la subestación debe ser sustentada con un diagrama de carga de 24 horas, con intervalos de 15 minutos. 30.3 El factor de potencia (f.p.) es de 0,9 y el factor de utilización (f.u.) es igual a 0,85. 30.4 Las subestaciones se adaptan usando el valor obtenido de kVA Adaptado y el tipo de subestación, y se debe aplicar la siguiente tabla: Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 20 de 34 Tabla N° 9 kVA adaptado y tipo existente SE Existente SE Adaptada > 640 kVA y 3ø Compacta o Convencional Convencional 3ø <= 640 kVA y >250 kVA y 3ø Todas las SE Compacta Pedestal 3ø <= 250 kVA y > 75 kVA y 3ø Todas las SE Biposte 3ø <= 75 kVA y 3ø Todas las SE Monoposte 3ø <= 37,5 kVA y 1ø Todas las SE Monoposte 1ø >37,5 kVA y 1ø Todas las SE Monoposte 3ø 30.5 En el adaptado no está permitido el uso de bancos compuestos por transformadores monofásicos. Se sustituyen por transformador es trifásicos o monofásicos de potencia equivalente según la tabla anterior.",
+     "lineas": "1133-1167",
+     "pagina": "25-26",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_31",
+     "valor": "Criterios de Adaptación para la Red de Baja Tensión",
+     "articulo_o_anexo": "art. 31",
+     "cita_literal": "Artículo 31.- Criterios de Adaptación para la Red de Baja Tensión 31.1 Se considera principalmente los siguientes niveles de tensión: Tabla N° 10 Tensión de línea (V) Tipo de conexión 220 Delta 380 Estrella 31.2 Para redes aéreas, se cambian todos los conductores por su equivalente en autoportante de aluminio. 31.3 Para redes subterráneas, se verifica que el porcentaje con respecto a la longitud total de la red de baja tensión no supere el 2% a nivel de sistema eléctrico. Si el porcentaje es mayor se procede al cambio de los cables subterráneos por conductores autoportantes de aluminio comenzando por las redes bifásicas de menor a mayor calibre, luego las redes de trifásicas de menor a mayor calibre y así sucesivamente hasta no superar el porcentaje indicado. 31.4 Las redes subterráneas, se cambian por su equivalente en NA2XY unipolar. 31.5 Las redes aéreas adaptadas utilizan estructuras con postes de concreto.",
+     "lineas": "1167-1193",
+     "pagina": "26",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_32",
+     "valor": "Criterios de Adaptación para Equipos de Alumbrado Público",
+     "articulo_o_anexo": "art. 32",
+     "cita_literal": "Artículo 32.- Criterios de Adaptación para Equipos de Alumbrado Público 32.1 Se reconoce como tecnología adaptada, las lámparas de vapor de sodio y LEDs. 32.2 En el caso de Lámparas LED se reconocen las que se encuentren instaladas. 32.3 Para la adaptación de los pastorales se reconoce pastorales metálicos. 32.4 La tabla de equivalencia de equipos de alumbrado público se determina de acuerdo al criterio de flujo luminoso y se encuentra en el Numeral 3 del Anexo 6. 32.5 La cantidad de equipos de control de alumbrado público se mantiene según lo reportado distribuyéndose proporcionalmente a la longitud de red adaptada de alumbrado público aérea y subterránea por subestación. 32.6 La cantidad de postes exclusivos de la red Subterránea de Alumbrado Público es ajustada según la longitud total de red subte rránea de Alumbrado Público por subestación, considerando postes de concreto de 9 m y un vano promedio de 33,33 m. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 21 de 34 CAPÍTULO OCTAVO CRITERIOS DE ADAPTACIÓN DE LAS INSTALACIONES ELÉCTRICAS DEL SECTOR TÍPICO URBANO RURAL",
+     "lineas": "1193-1220",
+     "pagina": "26-27",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_33",
+     "valor": "Criterios de Adaptación para la Red de Media Tensión",
+     "articulo_o_anexo": "art. 33",
+     "cita_literal": "Artículo 33.- Criterios de Adaptación para la Red de Media Tensión 33.1 Se considera principalmente los siguientes niveles de tensión: Tabla N° 11 Tensión de línea (kV) Tipo de conexión 10,0 Delta 13,2 Estrella 22,9 Estrella 33.2 El proceso de adaptación se realiza de acuerdo a las zonas geográficas de tipo de ambiente: corrosivo y no corrosivo. La zona de ambiente corrosivo se detalla en el Numeral 4 del Anexo 6. 33.3 La adaptación de los tramos de media tensión debe tener en cuenta los criterios que correspondan a cada porción de dichos tramos, de acuerdo a las zonas donde se encuentren. 33.4 Las redes aéreas o subterráneas ubicadas en Zonas de Ambiente Corrosivo, se cambian por su equivalente en cobre desnudo. 33.5 Las redes aéreas o subterráneas ubicadas en Zonas de Ambiente No Corrosivo, se cambian por su equivalente en aluminio desnudo. 33.6 Las redes aéreas adaptadas utilizan estructuras con postes de concreto. 33.7 Las tablas de equivalencia para la adaptación por nivel de tensión y por cambio tecnológico se encuentran en el Numeral 1 del Anexo 6.",
+     "lineas": "1220-1252",
+     "pagina": "27",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_34",
+     "valor": "Criterios de Adaptación para Equipos de Protección y Seccionamiento",
+     "articulo_o_anexo": "art. 34",
+     "cita_literal": "Artículo 34.- Criterios de Adaptación para Equipos de Protección y Seccionamiento 34.1 El reconocimiento de los equipos de protección y seccionamiento de la red de media tensión se realiza mediante la verificación de la información presentada por las empresas. 34.2 Se procede al reconocimiento de los equipos de acuerdo a los criterios siguientes: 1.- Función que cumplen los mismos en la red (troncales, laterales y enlaces de red MT, atención de clientes en MT, transformación MT/BT). 2.- Criterios de operación para el cumplimiento de la calidad de suministro (SAIFI, SAIDI). Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 22 de 34 34.3 Para equipos que protegen redes aéreas, se reconocen como equipos adaptados de protección los siguientes: Tabla N° 12 Equipo Existente Equipo Adaptado Reconectador Reconectador SF6 Seccionador fusible (cut-out) Se mantiene el equipo reportado Seccionador Unipolar (x1, x2, x3) Se mantiene el equipo reportado Seccionalizador Seccionalizador electrónico 34.4 Se considera la utilización de pararrayos en aquellas zonas de sierra y selva donde se compruebe la existencia de altos niveles isoceraúnicos. 34.5 Para los siguientes equipos: Banco de Condensadores, Banco de Regulación de Tensión; se mantiene el equipo reportado.",
+     "lineas": "1252-1282",
+     "pagina": "27-28",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_35",
+     "valor": "Criterios de Adaptación para Subestaciones de Distribución",
+     "articulo_o_anexo": "art. 35",
+     "cita_literal": "Artículo 35.- Criterios de Adaptación para Subestaciones de Distribución 35.1 Para la adaptación de las subestaciones de distribución se debe calcular el kVA Adaptado según la siguiente formula: .)...( )( ufxpf kWnSubestacióladeDemandaMáximakVAAdaptado  35.2 La máxima demanda de la subestación debe ser sustentada con un diagrama de carga de 24 horas, con intervalos de 15 minutos. 35.3 El factor de potencia (f.p.) es de 0,9 y el factor de utilización (f.u.) es igual a 0,9. 35.4 Para subestaciones, se adaptan usando el valor obtenido de kVA Adaptado y el tipo de subestación, y se debe aplicar la siguiente tabla: Tabla N° 13 kVA adaptado y tipo existente SE Existente SE Adaptada > 75 kVA 3ø Todas las SED Biposte 3ø <= 75 kVA y 3ø Todas las SED Monoposte 3ø <= 37,5 kVA y 1ø Todas las SED Monoposte 1ø >37,5 kVA y 1ø Todas las SED Monoposte 3ø 35.5 En el adaptado no está permitido el uso de bancos compuestos por transformadores monofásicos. Se sustituyen por transformador es trifásicos o monofásicos de potencia equivalente según la tabla anterior.",
+     "lineas": "1282-1312",
+     "pagina": "28",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_36",
+     "valor": "Criterios de Adaptación para la Red de Baja Tensión",
+     "articulo_o_anexo": "art. 36",
+     "cita_literal": "Artículo 36.- Criterios de Adaptación para la Red de Baja Tensión 36.1 Se considera principalmente los siguientes niveles de tensión: Tabla N° 14 Tensión de línea (V) Tipo de conexión 220 Delta 380 Estrella Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 23 de 34 36.2 Para redes aéreas y subterráneas, se cambian todos los conductores y cables por su equivalente en autoportante de aluminio. 36.3 Las redes aéreas adaptadas utilizan estructuras con postes de concreto.",
+     "lineas": "1312-1332",
+     "pagina": "28-29",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_37",
+     "valor": "Criterios de Adaptación para Equipos de Alumbrado Público",
+     "articulo_o_anexo": "art. 37",
+     "cita_literal": "Artículo 37.- Criterios de Adaptación para Equipos de Alumbrado Público 37.1 Se reconoce como tecnología adaptada, las lámparas de vapor de sodio de hasta 70 W y LED. 37.2 En el caso de Lámparas LED se reconocen las que se encuentren instaladas y como potencia máxima 40 W. 37.3 Para la adaptación de los pastorales se reconoce pastorales reportados. 37.4 La tabla de equivalencia de equipos de alumbrado público se determina de acuerdo al criterio de flujo luminoso y se encuentra en el Numeral 3 del Anexo 6. CAPÍTULO NOVENO CRITERIOS DE ADAPTACIÓN DE LAS INSTALACIONES ELÉCTRICAS DE LOS SECTORES TÍPICOS RURAL Y SER",
+     "lineas": "1332-1351",
+     "pagina": "29",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_38",
+     "valor": "Criterios de Adaptación para la Red de Media Tensión",
+     "articulo_o_anexo": "art. 38",
+     "cita_literal": "Artículo 38.- Criterios de Adaptación para la Red de Media Tensión 38.1 Se considera principalmente los siguientes niveles de tensión: Tabla N° 15 Tensión de línea (kV) Tipo de conexión 10,0 Delta 13,2 Estrella 22,9 Estrella 38.2 El proceso de adaptación se realiza de acuerdo a las zonas geográficas de tipo de ambiente: corrosivo y no corrosivo. La zona de ambiente corrosivo se detalla en el Numeral 4 del Anexo 6. 38.3 La adaptación de los tramos de media tensión debe tener en cuenta los criterios que correspondan a cada porción de dichos tramos, de acuerdo a las zonas donde se encuentren. 38.4 Las redes aéreas o subterráneas ubicadas en Zonas de Ambiente Corrosivo, se cambian por su equivalente en cobre desnudo. 38.5 Las redes aéreas o subterráneas ubicadas en Zonas de Ambiente No Corrosivo, se cambian por su equivalente en aluminio desnudo. 38.6 Las redes aéreas adaptadas utilizan estructuras con postes de madera. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 24 de 34 38.7 Las tablas de equivalencia para la adaptación por nivel de tensión y por cambio tecnológico se encuentran en el Numeral 1 del Anexo 6.",
+     "lineas": "1351-1384",
+     "pagina": "29-30",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_39",
+     "valor": "Criterios de Adaptación para Equipos de Protección y Seccionamiento",
+     "articulo_o_anexo": "art. 39",
+     "cita_literal": "Artículo 39.- Criterios de Adaptación para Equipos de Protección y Seccionamiento 39.1 El reconocimiento de los equipos de protección y seccionamiento de la red de media tensión se realiza mediante la verificación de la información presentada por las empresas. 39.2 Se procede al reconocimiento de los equipos de acuerdo a los criterios siguientes: 1.- Función que cumplen los mismos en la red (troncales, laterales y enlaces de red MT, atención de clientes en MT, transformación MT/BT). 2.- Criterios de operación para el cumplimiento de la calidad de suministro (SAIFI, SAIDI). 39.3 Para equipos que protegen redes aéreas, se reconocen como equipos adaptados de protección los siguientes: Tabla N° 16 Equipo Existente Equipo Adaptado Reconectador Reconectador SF6 Seccionador fusible (cut-out) Se mantiene el equipo reportado Seccionador Unipolar (x1, x2, x3) Se mantiene el equipo reportado Seccionalizador Seccionalizador electrónico 39.4 Se considera la utilización de pararrayos en aquellas zonas de sierra y selva donde se compruebe la existencia de altos niveles isoceraúnicos. 39.5 Para los siguientes equipos: Banco de Condensadores, Banco de Regulación de Tensión; se mantiene el equipo reportado.",
+     "lineas": "1384-1410",
+     "pagina": "30",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_40",
+     "valor": "Criterios de Adaptación para Subestaciones de Distribución",
+     "articulo_o_anexo": "art. 40",
+     "cita_literal": "Artículo 40.- Criterios de Adaptación para Subestaciones de Distribución 40.1 Para la adaptación de las subestaciones de distribución se debe calcular el kVA Adaptado según la siguiente formula: .)...( )( ufxpf kWnSubestacióladeDemandaMáximakVAAdaptado  40.2 La máxima demanda de la subestación debe ser sustentada con un diagrama de carga de 24 horas, con intervalos de 15 minutos. 40.3 El factor de potencia (f.p.) es de 0,9 y el factor de utilización (f.u.) es igual a 0,9. 40.4 Para subestaciones, se adaptan usando el valor obtenido de kVA Adaptado y el tipo de subestación, se debe aplicar la siguiente tabla: Tabla N° 17 kVA adaptado y tipo existente SE Existente SE Adaptada > 75 kVA 3ø Todas las SED Biposte 3ø <= 75 kVA y 3ø Todas las SED Monoposte 3ø <= 37,5 kVA y 1ø Todas las SED Monoposte 1ø >37,5 kVA y 1ø Todas las SED Monoposte 3ø Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 25 de 34 40.5 En el adaptado no está permitido el uso de bancos compuestos por transformadores monofásicos. Se sustituyen por transformador es trifásicos o monofásicos de potencia equivalente según la tabla anterior.",
+     "lineas": "1410-1443",
+     "pagina": "30-31",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_41",
+     "valor": "Criterios de Adaptación para la Red de Baja Tensión",
+     "articulo_o_anexo": "art. 41",
+     "cita_literal": "Artículo 41.- Criterios de Adaptación para la Red de Baja Tensión 41.1 Se considera principalmente los siguientes niveles de tensión: Tabla N° 18 Tensión de línea (V) Tipo de conexión 220 Delta 380 Estrella 41.2 Para redes aéreas y subterráneas, se cambian todos los conductores y cables por su equivalente en autoportante de aluminio. 41.3 Las redes aéreas adaptadas utilizan estructuras con postes de madera.",
+     "lineas": "1443-1461",
+     "pagina": "31",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_42",
+     "valor": "Criterios de Adaptación para Equipos de Alumbrado Público",
+     "articulo_o_anexo": "art. 42",
+     "cita_literal": "Artículo 42.- Criterios de Adaptación para Equipos de Alumbrado Público 42.1 Se reconoce como tecnología adaptada, las lámparas de vapor de sodio de hasta 50 W y LED. 42.2 En el caso de Lámparas LED se reconocen las que se encuentren instaladas y como potencia máxima 40 W. 42.3 Para la adaptación de los pastorales se reconoce pastorales reportados. 42.4 La tabla de equivalencia de equipos de alumbrado público se determina de acuerdo al criterio de flujo luminoso y se encuentra en el Numeral 3 del Anexo 6. CAPÍTULO DÉCIMO CRITERIOS DE ADAPTACIÓN DE ZONAS ESPECIALES",
+     "lineas": "1461-1478",
+     "pagina": "31",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_43",
+     "valor": "Criterios de Adaptación en Zonas Históricas y Monumentales",
+     "articulo_o_anexo": "art. 43",
+     "cita_literal": "Artículo 43.- Criterios de Adaptación en Zonas Históricas y Monumentales 43.1 Para redes de Media Tensión, el reconocimiento de redes subterráneas sólo es efectivo cuando éstas se encuentren instaladas. Se realiza el cambio de tecnología a cables NA2XSY. En caso contrario, se reconoce las redes aéreas existentes, adaptadas de acuerdo a los criterios que correspondan según las zonas geográficas indicadas. 43.2 Para subestaciones de distribución, el reconocimiento de subestaciones subterráneas sólo es efectivo cuando éstas se encuentren instaladas. Se considera subestaciones del tipo compacta pedestal y compacta bóveda. En caso contrario, se reconoce las subestaciones aéreas existentes, adaptadas de acuerdo a los criterios que correspondan según las zonas geográficas indicadas. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 26 de 34 43.3 Para Redes de Baja Tensión, el reconocimiento de redes subterráneas sólo es efectivo cuando éstas se encuentren instaladas. Se realiza el cambio de tecnología a cable NA2XY unipolar. En caso contrario, se reconoce las redes aéreas existentes, adaptadas de acuerdo a los criterios de adaptación que correspondan según las zonas geográficas indicadas.",
+     "lineas": "1478-1498",
+     "pagina": "31-32",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_44",
+     "valor": "Criterios de Adaptación por Distancias Mínimas de Seguridad",
+     "articulo_o_anexo": "art. 44",
+     "cita_literal": "Artículo 44.- Criterios de Adaptación por Distancias Mínimas de Seguridad 44.1 Los criterios que se indican a continuación se aplican, siempre y cuando, no se pueda cumplir con las distancias mínimas de seguridad en calles con anchos menores o iguales a 12 metros: 44.2 Para redes de Media Tensión, el rec onocimiento de tramos de redes aéreas autoportantes o redes subterráneas, sólo es efectivo cuando éstos se encuentren instalados. Se reconoce la tecnología adaptada que corresponda según las zonas geográficas indicadas. 44.3 Para subestaciones de distribución, el re conocimiento de subestaciones de distribución subterráneas sólo es efectivo cuando éstas se encuentren instaladas. Se considera subestaciones del tipo compacta pedestal y compacta bóveda. En caso contrario, se reconoce las subestaciones aéreas existentes, adaptadas de acuerdo a los criterios que correspondan según las zonas indicadas. CAPÍTULO DECIMO PRIMERO CRITERIOS DE ADAPTACIÓN DE LAS INSTALACIONES NO ELÉCTRICAS",
+     "lineas": "1498-1517",
+     "pagina": "32",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_45",
+     "valor": "Generalidades",
+     "articulo_o_anexo": "art. 45",
+     "cita_literal": "Artículo 45.- Generalidades 45.1 El dimensionamiento de las INE adaptadas, se realizará a nivel de Unidades de Gestión (UG), considerando la estructura organizacional, número de trabajadores, número de clientes y ratios representativos de dimensionamiento de terrenos, edificaciones y vehículos. En ningún caso, este dimensionamiento debe exceder los metrados de las INE reportadas por las empresas. 45.2 El reconocimiento de los costos asociados a las INE, es determinado a partir de la revisión de la información reportada por las empresas.",
+     "lineas": "1517-1528",
+     "pagina": "32",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_46",
+     "valor": "Criterios de Adaptación de Terrenos",
+     "articulo_o_anexo": "art. 46",
+     "cita_literal": "Artículo 46.- Criterios de Adaptación de Terrenos 46.1 Los Terrenos para Almacén de Vehículos de Carga, se dimensionan en función al número de Vehículos de Carga (montacargas y camión grúa), determinados en el Artículo 48, multiplicado por el área de estacionamiento asignado a cada vehículo, más el área de maniobras interno. Tabla N° 19 Vehículo Área de Estacionamiento por equipo (m2) Área máxima de Maniobra (m2) Montacargas 6 200 Camión Grúa 40 Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 27 de 34 46.2 Los Terrenos para Almacén de Vehículos de Tr ansporte, se dimensionan en función al número de vehículos (automóviles y camionetas), determinados en el Artículo 48, multiplicado por el área de estacionamiento del equipo, más el área de maniobras interno. Tabla N° 20 (*) Se comparten las áreas de maniobra con el almacén de equipos. 46.3 Los Terrenos para Oficinas, se dimensionan en base a las áreas de oficinas determinadas en función de la cantidad de trabaj adores de la UG. Dependiendo del tipo de UG se asignan los pisos respectivos de construcción. 46.4 En la sede empresarial, se consideran edificaciones verticales de hasta 1400 m2 por piso (oficinas, salas de reuniones, atención al público, recepción, laboratorio de medidores, centro de control, áreas de tránsito, baños, comedor, servicios médicos asistenciales y ascensores). En las unidades de negocio, se consideran edificaciones verticales de hasta 700 m2 por piso y en los servicios eléctricos se consideran edificaciones verticales de hasta 300 m2. Tabla N° 21 Adicionalmente, se considera un 30% del área destinada como terreno para oficinas como áreas libres (jardines, accesos y estacionamientos para visitantes). 46.5 Los Terrenos para Centros de Atención al Público, se dimensionan en base a las áreas de centros de atención determinadas en función de la cantidad de trabajadores y clientes de la UG. 46.6 Para locales de uso exclusivo de atención al público (centros de cobranza, informes y recepción de reclamos), el dimensionamiento del terreno considera edificaciones de hasta 200 m2 (oficinas, áreas de atención al público, recepción, áreas de tránsito y baños). Tabla N° 22 Adicionalmente, se considera un 30% del área destinada como terreno para áreas libres (jardines, accesos y estacionamientos para visitantes). 46.7 Para Otros Terrenos, se consideran a los almacenes de materiales y almacenes de desechos. Vehículo Área de Estacionamiento por vehículo (m2) Área máxima de Maniobra (m2) Automóvil 15 150 Camioneta 15 Terrenos para oficinas Área de edificación vertical por piso (m2) Sede empresarial 1400 Unidad de Negocio 700 Servicio Eléctrico 300 Cantidad de clientes de la UG (miles) Tipo de Centro de Atención Cada 200 Tipo 1 – 200 m2 De 100 a 199 Tipo 2 – 100 m2 De 0 a 100 Tipo 3 – 60 m2 Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 28 de 34 Tabla N° 23 Almacén Área (m2) Sede Unidad de Negocio Servicio Eléctrico Materiales 400 200 100 Desechos 100 50 20",
+     "lineas": "1528-1605",
+     "pagina": "32-34",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_47",
+     "valor": "Criterios de Adaptación de Edificaciones y Construcciones",
+     "articulo_o_anexo": "art. 47",
+     "cita_literal": "Artículo 47.- Criterios de Adaptación de Edificaciones y Construcciones 47.1 Almacén de Vehículos de Carga.- Para el dimensionamiento del almacén de vehículos de carga (montacargas y camión grúa), se considera una edificación horizontal equivalente al área resultante del número de equipos según tabla adjunta. Tabla N° 24 Vehículo Estacionamiento (m2) Montacargas 6 Camión Grúa 40 47.2 Almacén de Vehículos de Transporte.- Para el dimensionamiento del almacén de vehículos (automóviles y camionetas), se considera una edificación horizontal con techo de estructura metálica y cobertura de planchas de fibra de vidrio, equivalente al área resultante del número de vehículos según tabla adjunta. Tabla N° 25 47.3 Oficinas.- Para el dimensionamiento de las edificaciones de oficinas, se calculan las áreas según las siguientes tablas. Tabla N° 26 Áreas de trabajo Área (m2) Gerente Sub Gerente Jefe de Área Profesionales Técnicos y Asistentes administrativos Criterio de aplicación Oficinas 20 15 15 3 2 por empleado Sala de reunión 30 20 20 por funcionario Baños 5 4 3 por funcionario Hombres Mujeres Mixto Área (m2) De 1 a 6 empleados 1L + 1U+ 1l 6 De 7 a 20 empleados 1L + 1U + 1I 1L + 1I 12 De 21 a 60 empleados 2L + 2U + 2I 2L + 2I 18 De 61 a 150 empleados 3L + 3U + 3I 3L + 3I 24 Por cada 60 empleados adicionales 1L + 1U + 1I 1L + 1I 12 L: Lavatorio U: Urinario I: Inodoro Vehículo Estacionamiento (m2) Automóvil 15 Camioneta 15 Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 29 de 34 Tabla N° 27 Áreas de trabajo Área (m2) Cobranza Atención presencial Baños Almacén Criterio de aplicación Atención al público 2 4 por empleado 6 4 total Recepción 20 total Áreas de tránsito 2,50 por empleado Laboratorio de medidores 50 total Centro de Control 50 total Comedor 20 m2 + (1,25 m2 por comensal) máximo 40 comensales Servicios médicos asistenciales 12 total Ascensores 12 m2 por piso a partir del 5° piso Adicionalmente, se considera un 30% del área destinada como edificación para áreas de tránsito al interior de las edificaciones. 47.4 Centros de Atención al Público.- El dimensionamiento de los centros de atención al público se realiza tomando en cuenta el número de clientes adscritos al centro de atención y se ha diseñado para cada caso la cantidad de personal y el número de atenciones efectivas en un mes. Aplicable para locales de uso exclusivo de atención al público (centros de cobranza, informes y recepción de reclamos). Para el dimensionamiento se calculan las áreas según las siguientes tablas. Tabla N° 28 Centro de Atención Tipo 1 Descripción Personas Área Unitario Área (m2) Área de Atención al Público 30 clientes en sala espera 30 5 150 Personal Atención al Público ventanilla 4 5 20 Atención al Público módulos 2 5 10 Jefe de oficina 1 5 5 Asistente administrativo 1 5 5 Baño 6 Almacén 4 Área total requerida (m2) 200 Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 30 de 34 Tabla N° 29 Centro de Atención Tipo 2 Descripción Personas Área Unitario Área (m2) Área de Atención al Público 10 clientes en sala espera 10 5 50 Personal Atención al Público ventanilla 4 5 20 Atención al Público módulos 2 5 10 Jefe de oficina 1 5 5 Asistente administrativo 1 5 5 Baño 6 Almacén 4 Área total requerida (m2) 100 Tabla N° 30 Centro de Atención Tipo 3 Descripción Personas Área Unitario Área (m2) Área de Atención al Público 6 clientes en sala espera 6 5 30 Personal Atención al Público ventanilla 1 5 5 Atención al Público módulos 1 5 5 Jefe de oficina 1 5 5 Asistente administrativo 1 5 5 Baño 6 Almacén 4 Área total requerida (m2) 60 47.5 Otros Edificios y Construcciones.- Se consideran a los almacenes de materiales y desechos. Para el dimensionamiento se calculan las áreas según la siguiente tabla. Tabla N° 31 Almacén Área (m2) Sede Unidad de Negocio Servicio Eléctrico Materiales 200 100 50",
+     "lineas": "1605-1726",
+     "pagina": "34-36",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_48",
+     "valor": "Criterios de Adaptación de Vehículos de Transporte y Carga",
+     "articulo_o_anexo": "art. 48",
+     "cita_literal": "Artículo 48.- Criterios de Adaptación de Vehículos de Transporte y Carga Los criterios de dimensionamiento de los vehículos de transporte y carga son los siguientes: 1.- Vehículos Administrativos Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 31 de 34 Tabla N° 32 Áreas de trabajo Cantidad de vehículos (unidad) Gerente Sub Gerente Jefe de Área Profesionales Técnicos y Asistentes Criterio de aplicación Automóvil 1 1 por funcionario Camioneta pick up 1 por gerencia de línea 2.- Vehículos Operativos Tabla N° 33 Áreas de trabajo Cantidad de vehículos (unidad) Operaciones distribución Ingeniería y Obras Actividades comerciales Criterio de aplicación por UG Camioneta pick up 4x2 1 <10000 clientes Camioneta pick up 4x4 1 >10000 - <25000 clientes 1 1 >25000 - <50000 clientes 1 1 1 >50000 - <100000 clientes 2 1 2 Cada 100000 clientes Camión Grúa para mantenimiento de Alumbrado Público 1 >10000 - < 50000 clientes 1 cada 50000 clientes adicionales Camión para Trabajos Con Tensión (*) 1 >30000 - < 100000 clientes 1 cada 100000 clientes adicionales (*) Se reconoce siempre y cuando la empresa haya adquirido el vehículo. 3.- Vehículos de Carga Tabla N° 34 Áreas de trabajo Cantidad de vehículos (unidad) Operaciones distribución Ingeniería y Obras Actividades comerciales Criterio de aplicación por UG Montacargas 1 Cada 100000 clientes Camioneta pick up 4x2 1 <10000 clientes Camioneta pick up 4x4 1 >10000 - <25000 clientes 1 1 >25000 - <50000 clientes 1 1 1 >50000 - <100000 clientes 2 1 2 Cada 100000 clientes adicionales 4.- Otros Vehículos, se reconocen siempre y cuando la empresa demuestre la existencia de los mismos, que tengan vigencia tecnológica y que además sean necesarios para las actividades de distribución eléctrica.",
+     "lineas": "1726-1798",
+     "pagina": "36-37",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.art_49",
+     "valor": "Criterios de Adaptación de Equipos",
+     "articulo_o_anexo": "art. 49",
+     "cita_literal": "Artículo 49.- Criterios de Adaptación de Equipos 49.1 Los Equipos de Oficina se asignan de acuerdo con el rango jerárquico de los trabajadores, según la siguiente tabla. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 32 de 34 Tabla N° 35 Recurso Humano Mobiliario (unidad) Escritorio gama alta + sillón Escritorio simple + sillón Mesa de reuniones + 4 sillas Kit de 2 sillas adicionales Credenza Criterio de aplicación Gerente 1 1 1 1 por cada recurso humano Sub gerente 1 1 1 1 Jefe de área 1 1 Profesional 1 Técnico 1 Asistente administrativo 1 1 49.2 Los Equipos de Tecnología de Información y Comunicaciones, se reconocen siempre y cuando la empresa demuestre la existencia de los mismos, tengan vigencia tecnológica y sean necesarios para las actividades de distribución eléctrica. 49.3 Los Equipos de computación personal se reconocen según el siguiente cuadro: Tabla N° 36 Recurso Humano Equipo (unidad) Laptop PC Monitor 24” Teléfono Móvil Impresora multifuncional Criterio de aplicación Gerente 1 1 1 1 por cada recurso humano Sub gerente 1 1 1 1 Jefe de área 1 1 1 1 Cada 15 trabajadores Profesional 1 1 Técnico 1 1 Asistente administrativo 1 1 49.4 Los Productos de software para la gestión de las empresas, se evalúan en base a la información presentada por las empresas. La adaptación reconoce los productos necesarios para la gestión de las empresas, asociando para cada producto de software, su hardware, sistema operativo, base de datos, servidor de aplicaciones y cantidad de licencias. Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 33 de 34 Tabla N° 37 Software Hardware Sistema Operativo Base de Datos Servidor de Aplicaciones Cantidad de Licencias Sistema Comercial - CMS Lista de servidores con sus características técnicas Licencias de Sistemas Operativos de las aplicaciones Licenciamiento de Bases de Datos de las aplicaciones Licenciamiento de Servidores de Aplicaciones Licencias de las aplicaciones Módulos Facturación Cobranzas Atención al Usuario / CRM Pérdidas de Energía Gestión de Medidores Gestión de Ordenes de Trabajo Gestión de la medida MDC/MDM Reportes Normativos Regulatorios Sistema de Operaciones - OMS/DMS Módulos Sistemas GIS Interrupciones no programadas Interrupciones programadas Gestión de órdenes de trabajo Reportes Normativos Regulatorios Sistema de Mantenimiento - EAM Lista de servidores con sus características técnicas Licenciamiento Sistemas Operativos de las aplicaciones Licenciamiento de Bases de Datos de las aplicaciones Licenciamiento de Servidores de Aplicaciones Licenciamiento de las aplicaciones Módulos Planificación de Mantenimiento Gestión de órdenes de trabajo Sistema Scada Sistema ERP Módulos Finanzas / Contabilidad Compras / Logística Recursos Humanos / Planilla Inventario Ofimática Módulos Office Mail Seguridad Mesa de Ayuda Otros Sistemas Módulos Flujo de Potencia Aplicaciones CAD Osinergmin – Gerencia de Regulación de Tarifas División de Distribución Eléctrica Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica Página 34 de 34",
+     "lineas": "1798-1954",
+     "pagina": "37-40",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "vnr.guia.articulos.transitorias",
+     "valor": "Disposiciones Transitorias",
+     "articulo_o_anexo": "Disposiciones Transitorias",
+     "cita_literal": "Disposiciones Transitorias Primera.- El año 2018, las empresas de distribución eléctrica deben remitir los diagramas de carga de las Salidas MT, de por lo menos un día típico (24 horas cada 15 minutos) del año anterior. En las posteriores entregas de info rmación deben presentar el diagrama de carga anual del periodo correspondiente. Segunda.- A partir del año 2020, las empresas de distribución eléctrica deben remitir los diagramas de carga de las subestaciones de distri bución, de por lo menos un día típico (24 horas cada 15 minutos) del año anterior.",
+     "lineas": "1954-1971",
+     "pagina": "40-41",
+     "caracter": "referencia"
     }
    ]
   }

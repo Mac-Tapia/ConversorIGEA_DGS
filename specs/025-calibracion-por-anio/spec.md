@@ -1,6 +1,6 @@
 # Spec 025 — Calibración por año de medición
 
-Estado: cumplida (2026-11-22: T27 en DIgSILENT y T30; todas sus tareas cerradas) · antes implementada (2026-11-12: RF-79 a RF-83 por PA297, falta la prueba en DIgSILENT T27; T22 con la suite completa sin omitidas; RF-26 a RF-35 añadidos el 2026-10-23) · Fecha: 2026-10-23
+Estado: implementada (2026-12-06: RF-89, T33 cerrada; falta T34 en DIgSILENT) · cumplida (2026-11-22: T27 en DIgSILENT y T30; todas sus tareas cerradas) · antes implementada (2026-11-12: RF-79 a RF-83 por PA297, falta la prueba en DIgSILENT T27; T22 con la suite completa sin omitidas; RF-26 a RF-35 añadidos el 2026-10-23) · Fecha: 2026-10-23
 
 ## Contexto y objetivo
 
@@ -362,6 +362,10 @@ no se aplica aunque su variación esté activa, y DIgSILENT no avisa, 081:RF-78)
   el operador cambió allí, sin tocar un caso del operador con el mismo nombre (RF-61).
 - RF-80: EL SISTEMA adelantará a la hora de «Cargas nuevas <año>» las etapas de sus variaciones
   activas fechadas después de ella, antes de activar ninguna carga nueva, y lo dirá.
+- RF-89: (amplía RF-80, usuario, 2026-12-06) CUANDO EL SISTEMA active una carga nueva en «Cargas nuevas <año>»,
+  adelantará a la hora del caso la etapa de su variación si está fechada después de ella, antes de medir su flujo, y lo
+  dirá: una carga anotada como activa está en la red del caso. Pisco y Nasca (06-12) tenían las 16 y 43 variaciones de
+  carga activas con sus etapas de 1 a 16 s después de la hora del caso, y el caso daba la demanda de «Sin proyecto».
 - RF-81: ANTES de activar las cargas nuevas, EL SISTEMA comparará «Cargas nuevas <año>» con «Sin
   proyecto <año>» objeto a objeto en los alimentadores marcados (bancos, tramos, transformadores,
   interruptores y cargas, con los datos que el operador cambia) y listará en el informe y en la

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
@@ -176,6 +177,82 @@ SELECCION_DE_MODULOS_PIT = (
     'terna para las líneas, compensación para la tensión; cada candidata se valora con COyM y pérdidas en valor presente '
     'a la tasa de la LCE dentro del horizonte de comparación, y se elige la de mínimo costo total que cumple todos los '
     'años (escalera_optima.elegir).')
+
+
+#: 107:RF-60: la secuencia de cada entregable en la biblioteca; hoy solo el PIT la tiene registrada (num. 5.9).
+SECUENCIA_DE = {'pit': 'pit.plan.secuencia'}
+#: Las reglas de los artículos de la Norma Tarifas (``tools/registro_norma_tarifas.py``).
+PREFIJO_ARTICULO = 'pit.norma_tarifas.'
+
+
+def _regla_y_norma(registro: RegistroNormativo, clave: str, fecha: str | None) -> tuple[Norma, Regla] | None:
+    try:
+        vigente = registro.regla(clave, fecha)
+    except RegistroError:
+        return None
+    return vigente.norma, vigente.regla
+
+
+def procedimiento_de(repo: Path | str, entregable: str = 'pit', fecha: str | None = None) -> dict[str, Any]:
+    """107:RF-60: «¿cómo se elabora el PIT según la normativa?», desde la biblioteca y no desde el código: las etapas de
+    la secuencia de la norma en su orden, cada una con sus numerales y la cita de la regla de cada numeral (la que
+    ``verificar`` acepta). Antes la respuesta salía de ``metodologia_entregables.SECUENCIAS``, escrita en el código."""
+    return procedimiento_del_registro(biblioteca(repo, fecha), entregable, fecha)
+
+
+def procedimiento_del_registro(registro, entregable: str = 'pit', fecha: str | None = None) -> dict[str, Any]:
+    """107:RF-60 y 072:RF-90: lo mismo que :func:`procedimiento_de` con el registro ya leído, para que el corpus de
+    conocimiento (``corpus_conocimiento``) enseñe la misma respuesta que da el asistente, sin repetirla."""
+    hoy = fecha or _hoy()
+    clave = SECUENCIA_DE.get(entregable)
+    hallada = _regla_y_norma(registro, clave, fecha) if clave else None
+    if hallada is None:
+        return {'herramienta': 'procedimiento_de', 'entregable': entregable, 'existe': False,
+                'motivo': f'la biblioteca normativa no trae {clave or "la secuencia de " + entregable}', 'citas': []}
+    norma, sec = hallada
+    citas = [{'fuente': fuente_de(norma, sec), 'texto': texto_de(norma, sec, hoy), 'vigencia': vigencia_de(norma, hoy)}]
+    etapas, huecos = [], []
+    for e in (sec.valor or {}).get('etapas') or ():
+        numerales = re.findall(r'\d+(?:\.\d+)+(?:\.[a-z])?', str(e.get('numeral', '')))
+        refs = []
+        for n in numerales:
+            par = _regla_y_norma(registro, PREFIJO_ARTICULO + n, fecha)
+            if par is None:
+                huecos.append(f'{PREFIJO_ARTICULO}{n}')
+                continue
+            cita = {'fuente': fuente_de(*par), 'texto': texto_de(par[0], par[1], hoy), 'vigencia': vigencia_de(par[0], hoy)}
+            if cita['fuente'] not in {c['fuente'] for c in citas}:
+                citas.append(cita)
+            refs.append(1 + [c['fuente'] for c in citas].index(cita['fuente']))
+        etapas.append({'id': e.get('id'), 'nombre': e.get('nombre'), 'numerales': numerales,
+                       'formatos': e.get('formatos', ''), 'citas': refs})
+    cabecera = f'Según la {norma.titulo or norma.acto} ({norma.acto}, {sec.articulo_o_anexo}), '
+    lineas = [cabecera + f'el {entregable.upper()} se elabora en este orden [1]:']
+    for i, e in enumerate(etapas, 1):
+        formatos = e['formatos']
+        if formatos and formatos.startswith('pit.'):
+            formatos = 'los formatos exigidos por el num. 5.7'
+        lineas.append(f'{i}. {e["nombre"]} (num. {" y ".join(e["numerales"])}'
+                      + (f'; {formatos}' if formatos else '') + ')'
+                      + ''.join(f' [{n}]' for n in e['citas']) + '.')
+    otras = sorted({_partes(c['fuente'])[0] for c in citas} - {norma.acto})
+    lineas.append(f'Estado de la norma en la biblioteca: {_estado(norma, hoy)}'
+                  + (f'; con el texto de sus modificatorias: {", ".join(otras)}' if otras else '') + '.')
+    return {'herramienta': 'procedimiento_de', 'entregable': entregable, 'existe': True, 'etapas': etapas,
+            'citas': citas, 'huecos': huecos, 'respuesta': '\n'.join(lineas), 'fuente': citas[0]['fuente'],
+            'vigencia': citas[0]['vigencia'], 'estado_spec': None}
+
+
+#: Las preguntas de «cómo se elabora/hace/prepara el PIT según la norma» (107:RF-60). Estrecha a propósito: el resto de
+#: las preguntas sigue por la recuperación del índice.
+PREGUNTA_PROCEDIMIENTO = re.compile(
+    r'c[oó]mo\s+se\s+(elabora|hace|prepara|desarrolla|formula)\b.*\b(pit|plan\s+de\s+inversiones(\s+en\s+transmisi[oó]n)?)\b'
+    r'.*\b(norma|normativa|reglamento|procedimiento)', re.IGNORECASE)
+
+
+def entregable_de_la_pregunta(pregunta: str) -> str | None:
+    """'pit' si la pregunta es la del procedimiento del PIT según la norma; si no, ``None``."""
+    return 'pit' if PREGUNTA_PROCEDIMIENTO.search(str(pregunta or '')) else None
 
 
 def metodologia_de(repo: Path | str, entregable: str, fecha: str | None = None) -> dict[str, Any]:

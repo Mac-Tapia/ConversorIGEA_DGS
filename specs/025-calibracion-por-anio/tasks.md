@@ -239,3 +239,15 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T32. La recalibración deja la demanda en «Con proyecto» y «Cargas nuevas» con sus variaciones apartadas mientras
       escribe. (RF-88)
       Hecho cuando: `pytest -q tests/test_recalibracion_casos_025.py` en verde.
+- [x] T33. La etapa de cada carga nueva, al día al activarla en «Cargas nuevas <año>». (RF-89)
+      Hecho cuando: `pytest -q tests/test_casos_por_anio.py -k etapa_de_una_carga_nueva` falla por aserción sobre ee217769
+      (la etapa 5 s después de la hora del caso con la carga anotada como activa) y pasa después, con las vecinas de los
+      casos en verde.
+      Cerrada el 2026-12-06 en código: rojo datos/registros/puertas/puertas_0612/medidas/rojo_025_rf102.log (AssertionError
+      1760000005 <= 1760000000) y verde verde_025_rf102.log (344 passed: casos por año, casos, cargas 007, estudios,
+      «Con proyecto» sin cargas y ajuste por proyecto). Lo motivó la sonda de solo lectura de los casos de Pisco y Nasca
+      (digsilent/sonda_casos_pisco.log y sonda_casos_nasca.log): «Cargas nuevas» con 16 y 43 variaciones activas y la
+      demanda de «Sin proyecto» (57,9 MW frente a 81,2 MW en «Con proyecto», en Pisco).
+- [ ] T34. [DIgSILENT] Por la web, Pisco y Nasca con «Cargas nuevas» rehecho. (RF-89)
+      Hecho cuando: la sonda de los casos lee en «Cargas nuevas» las mismas cargas en la red que en «Con proyecto» y la
+      demanda de cada alimentador igual a la de «Con proyecto» sin sus obras, en los dos sistemas.

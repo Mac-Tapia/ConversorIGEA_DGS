@@ -38,12 +38,14 @@ def test_109_rf26_un_espacio_que_no_existe_sigue_siendo_404(cliente):
 
 def test_107_rf19_un_perfil_sin_areas_del_pit_no_es_un_error(cliente, monkeypatch):
     """107:RF-19: GET /api/pit/areas con un perfil sin áreas da 200 con la lista vacía y su motivo, no un 422."""
+    from convertersmartgrid.adaptadores.pit import procedimiento
     from convertersmartgrid.presentacion.web import rutas_pit
 
     def sin_areas(_datos):
         raise rutas_pit.PitError('el perfil no declara las áreas de demanda del PIT')
 
-    monkeypatch.setattr(rutas_pit, 'areas_del_perfil', sin_areas)
+    # 107:RF-53: la ruta lee las áreas por el procedimiento del PIT, que dice el motivo y cómo declararlas.
+    monkeypatch.setattr(procedimiento, 'areas_del_perfil', sin_areas)
     r = cliente.get('/api/pit/areas')
     assert r.status_code == 200, (r.status_code, r.text)
     assert r.json().get('areas') == [] and r.json().get('motivo')

@@ -7,6 +7,7 @@ import { AvisoTrabajo, useVistos } from '../shared/AvisosTrabajo';
 import { abrirEspacio } from '../shared/useWorkspace';
 import { Modal, useToast } from '../shared/ui';
 import { fmtBytes } from '../shared/formato';
+import { AvisosPlegables } from '../shared/AvisosPlegables';
 
 const QUE_ES: Record<string, string> = {
   inputs: 'Entrada', demanda: 'Libro de demanda', datos_empresa: 'Libro de la empresa',
@@ -76,7 +77,7 @@ export function AvisosDatos({ pestanas }: { pestanas: readonly string[] }) {
           </ul>
         </details>
       )}
-      {ws.avisos_datos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      <AvisosPlegables avisos={ws.avisos_datos} />
       {generales.map((a) => <AvisoTrabajo key={a.job.id} aviso={a} conPaso />)}
     </>
   );

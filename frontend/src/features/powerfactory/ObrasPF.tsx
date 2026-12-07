@@ -6,6 +6,7 @@ import { Ayuda, Toggle } from '../../shared/ui';
 import type {
   AlimentadorLeido, ClaseObra, ClaseTipo, Obra, ObraFila, ObrasBibliotecas, ObrasResultado, TipoFicha, TipoRef,
 } from '../../api/types';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 /** Los casos donde se puede activar una obra; el «Caso base» nunca (spec 011, RF-58). */
 export const CASOS_OBRA = ['Sin proyecto', 'Con proyecto'] as const;
@@ -167,7 +168,7 @@ export function ObrasPF({ project, feeders }: { project: string; feeders: string
           {leido ? 'Volver a leer barras, tramos y tipos' : 'Leer barras, tramos y tipos de DIgSILENT'}
         </button>
       </div>
-      {(leido?.avisos ?? []).map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      <AvisosPlegables avisos={leido?.avisos ?? []} />
 
       <form className="form-grid" onSubmit={anadir}>
         <label className="field">
@@ -338,7 +339,7 @@ function ResultadoObras({ r }: { r: ObrasResultado }) {
         {/* 011:RF-138: el informe completo se baja desde aquí (L7: solo estaba entre las salidas del espacio). */}
         {r.report && <>{' '}<a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, r.report, true)}
           download={r.report.split('/').pop()} aria-label={`Descargar ${r.report}`}>Descargar informe</a></>}</p>
-      {inf.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      <AvisosPlegables avisos={inf.avisos} />
       {!simular && inf.comprobacion && (difs.length
         ? <p className="alert alert-error">«Sin proyecto» cambió en alimentadores sin obras: vea los avisos.</p>
         : <p className="muted">«Sin proyecto» sigue igual en los alimentadores sin obras.</p>)}

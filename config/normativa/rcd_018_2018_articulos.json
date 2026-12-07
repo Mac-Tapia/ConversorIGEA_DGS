@@ -1,0 +1,98 @@
+{
+ "amplia": "RCD 018-2018-OS/CD",
+ "esquema": "registro_normativo_v1",
+ "nota": "107:RF-59. Texto vigente de los numerales de la RCD 217-2013-OS/CD que RCD 018-2018-OS/CD modifica o incorpora, leído de su copia (sha256 d1323328d9d2ec745b41a5adc2781fc265ec79b2b4e4350ae13ecfa755a89121). Generado por tools/registro_norma_tarifas.py; no se edita a mano.",
+ "reglas": [
+  {
+   "articulo_o_anexo": "art. 1 de RCD 018-2018-OS/CD: modifica el num. 12.3 de la RCD 217-2013-OS/CD",
+   "cita_literal": "12.3 Criterios de Confiabilidad y Seguridad",
+   "clave": "pit.norma_tarifas.12.3",
+   "lineas": "79",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "12.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 1 de RCD 018-2018-OS/CD: modifica el num. 12.3.1 de la RCD 217-2013-OS/CD",
+   "cita_literal": "12.3.1. Se considerará redundancia bajo el criterio N -1, para la transmisión que atienda una demanda superior a los 30 MW, salvo en los casos que se justifique y se sustente de forma documentada que no es necesaria dicha redundancia , dentro del proceso de aprobación del Plan de Inversiones.",
+   "clave": "pit.norma_tarifas.12.3.1",
+   "lineas": "79",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "12.3.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 1 de RCD 018-2018-OS/CD: modifica el num. 12.3.2 de la RCD 217-2013-OS/CD",
+   "cita_literal": "12.3.2. Para las instalaciones que son asignadas al Área de Demanda 15 (demanda nacional total), respecto al tema de confiabilidad, se deberá tomar en cuenta la norma “Criterios y Metodología para la elaboración del Plan de Transmisión” aprobada por el Ministerio de Energía y Minas, mediante Resolución Ministerial N° 129-2009-MEM/DM y modificatorias.",
+   "clave": "pit.norma_tarifas.12.3.2",
+   "lineas": "79",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "12.3.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 1 de RCD 018-2018-OS/CD: modifica el num. 12.3.3 de la RCD 217-2013-OS/CD",
+   "cita_literal": "12.3.3. Para las demás instalaciones no se consideran redundancias, salvo en los casos que existan razones de calidad y confiabilidad debidamente sustentadas.",
+   "clave": "pit.norma_tarifas.12.3.3",
+   "lineas": "79",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "12.3.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 1 de RCD 018-2018-OS/CD: modifica el num. 12.3.4 de la RCD 217-2013-OS/CD",
+   "cita_literal": "12.3.4. Para los sistemas eléctricos calificados por la D ivisión de Supervisión de Electricidad de Osinergmin como sistemas de transmisión críticos, las empresas titulares presentarán alternativas de solución con el propósito de mejorar la confiabilidad en sus respectivos sistemas. En caso los titulares no prese nten propuestas para todos o alguno de sus sistemas de transmisión críticos, de manera supletoria, la División de Supervisión de Electricidad de Osinergmin propondrá alternativas técnicas para estos sistemas. Estas alternativas serán revisadas durante el p roceso de aprobación del Plan de Inversiones o su modificación, y serán notificadas a las partes interesadas para el descargo correspondiente dentro de un plazo que no podrá ser menor a 10 días hábiles.",
+   "clave": "pit.norma_tarifas.12.3.4",
+   "lineas": "79",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "12.3.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 1 de RCD 018-2018-OS/CD: modifica el num. 12.3.5 de la RCD 217-2013-OS/CD",
+   "cita_literal": "12.3.5. En el caso de propuestas de instalaciones a ser incluidas en el Plan de Inversiones por razones de seguridad, éstas deberán ser presentadas por los titulares de transmisión remunerados por la demanda, y deberán corresponder a las líneas de los SST, referidas exclusivamente a la seguridad pública, donde se den cualquiera de las siguientes condiciones de riesgo: a. Líneas del SST que no cumplan con las distancias de seguridad (DS) establecidas en el Código Nacional de Electricidad - Suministro 2011, o aquel que lo sustituya. b. Líneas del SST que no cum plan con los anchos mínimos de faja de servidumbre, establecidos en la Tabla 219 del Código Nacional de Electricidad - Suministro 2011, o aquel que lo sustituya. Las evaluaciones de estos aspectos, serán realizadas por la División de Supervisión de Electricidad de Osinergmin, la que validará y/o propondrá la relación de Elementos a incluirse en un Plan de Inversiones o en su modificación.",
+   "clave": "pit.norma_tarifas.12.3.5",
+   "lineas": "79",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "12.3.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 1 de RCD 018-2018-OS/CD: modifica el num. 5.8.2 de la RCD 217-2013-OS/CD",
+   "cita_literal": "5.8.2 Una reprogramación de obras en curso ( referida a solicitudes de postergación) no ameritará una solicitud de mod ificación del Plan de Inversiones vigente , debiendo estos casos ser solicitados a la División de Supervisión de Electricidad de Osinergmin, la misma que evaluará y aprobará los cambios de lo programado, en una única o portunidad durante el periodo tarifario vigente, sobre la base del sustento documentado que deberá presentar el Titular correspondiente para cada caso. Sólo se evaluarán solicitudes adicionales de reprogramación en los casos de eventos fortuitos y/o fuerza mayor, debidamente sustentados. Se entenderá como una obra en curso, la que al menos ha cumplido con uno de los siguientes hitos: a. Suscripción del Contrato de Ejecución de Obra , que se encuentre en vigencia e incluya el respectivo cronograma de pago. RESOLUCIÓN DE CONSEJO DIRECTIVO ORGANISMO SUPERVISOR DE LA INVERSIÓN EN ENERGÍA Y MINERÍA OSINERGMIN N° 018-2018-OS/CD Página 3 b. Llegada al almacén o lugar de la obra de cualquiera de los suministros que conforman los Elementos aprobados en el Plan de Inversiones que corresponda.",
+   "clave": "pit.norma_tarifas.5.8.2",
+   "lineas": "79",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "5.8.2"
+   }
+  }
+ ]
+}

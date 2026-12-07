@@ -133,6 +133,33 @@ def reglas(t: Texto) -> list[dict]:
           *[i for v in INSTALACIONES_16_4.values() for i in v])
     regla('vnr.formula', 'VNR = MIE * CEIE + MINE * CINE', 'art. 17.2',
           '17.2 El VNR de las instalaciones', '17.3', 'VNR = MIE * CEIE + MINE * CINE')
+    # 108:RF-60: el procedimiento de la Guía que sigue la pestaña «Estudio VNR» (orden del usuario del 2026-12-06: «PIT,
+    # VAD, PIDE, VNR deben seguir el procedimiento de sus normativas»), leído aquí y no escrito en el código de la web.
+    regla('vnr.informacion.identificadores', 'unico_por_tabla', 'art. 9.3', '9.3 Los identificadores', '9.4',
+          'sin repetición en su respectiva tabla')
+    regla('vnr.informacion.altas_bajas', ['fecha_puesta_en_servicio', 'fecha_retiro', 'estado_fijacion_anterior'],
+          'art. 9.5', '9.5 Las Altas y Bajas', '9.6', 'la fecha de puesta en servicio, la fecha de retiro y el estado')
+    regla('vnr.informacion.utm_zonas', [17, 18, 19], 'art. 9.6', '9.6 La información geográfica', 'Artículo 10',
+          'una sola zona 17, 18 o 19')
+    regla('vnr.validacion.previa', 'antes_de_la_remision', 'art. 11.2', '11.2 La validación', 'Artículo 12',
+          'previamente a la remisión')
+    regla('vnr.procedimiento.etapas', ['validacion_de_la_informacion', 'costos_estandar_por_sector_tipico',
+                                       'calculo_del_vnr_adaptado'], 'art. 14',
+          'Artículo 14.- Etapas del Proceso', 'Gráfico N° 2', 'Primera Etapa. Validación',
+          'Segunda Etapa. Determinación de los costos estándar', 'Tercera Etapa. Cálculo del VNR Adaptado')
+    regla('vnr.altas_bajas.etapas', ['presentacion', 'carga_en_base_de_datos', 'revision_de_la_base_de_datos',
+                                     'verificacion_en_campo', 'informe_de_observaciones', 'subsanacion',
+                                     'determinacion_de_altas_y_bajas'], 'art. 18',
+          'Artículo 18.- Determinación de Altas y Bajas', 'Gráfico N° 3', 'se determinan anualmente',
+          '1.- Presentación de información', '4.- Verificación en campo', '7.- Determinación de Altas y Bajas')
+    regla('vnr.remision.fecha', {'corte': {'dia': 31, 'mes': 12, 'anios_antes_de_la_remision': 1},
+                                 'limite': {'mes': 2, 'dia': 'ultimo_habil', 'anio': 'remision'},
+                                 'periodo_altas_bajas': {'desde': '01-01', 'hasta': '31-12', 'anios_antes_de_la_remision': 1}},
+          'art. 19.2', '19.2 Las empresas', 'Artículo 20', 'remiten anualmente',
+          '31 de diciembre del año anterior al año de remisión',
+          'último día hábil del mes de febrero del año de remisión')
+    regla('vnr.remision.formatos', ['A1', 'B1', 'C1', 'D1'], 'art. 20.2', '20.2 Los formatos', 'Artículo 21',
+          '(Formato A1)', '(Formato B1)', '(Formato C1)', '(Formato D1)')
     regla('vnr.zonas.densidad', [{k: v for k, v in z.items() if k != 'literal'} for z in ZONAS], 'art. 22.1',
           '22.1 El proceso de adaptación', '22.2', *[z['literal'] for z in ZONAS], unidad='MW/km2')
     regla('vnr.corrosivo.ancho_km', 7, 'art. 22.1', '22.1 El proceso de adaptación', '22.2',
@@ -151,7 +178,38 @@ def reglas(t: Texto) -> list[dict]:
           '22.8 Se deben construir', 'Artículo 23', 'totalidad de las subestaciones',
           'cuyo uso no sea industrial')
     r.extend(reglas_adaptacion(t, marca))
+    r.extend(reglas_articulos(t, cuerpo, marca))
     return r
+
+
+#: 108:RF-69: lo que sigue al último artículo de la Guía y cierra su cita.
+TRAS_EL_ULTIMO = 'Disposiciones Transitorias'
+_ENCABEZADO = re.compile(r'^[ \t]*(Artículo[ \t]+(\d+)[ \t]*\.?[ \t]*-[ \t]*(.*?))[ \t]*$', re.M)
+
+
+def reglas_articulos(t: Texto, cuerpo: int, marca: str) -> list[dict]:
+    """108:RF-69: la Guía entera, artículo por artículo, como reglas de referencia con su texto literal (orden del
+    usuario del 2026-12-06: «la norma de metodología y procedimientos de cada entregable es la base de su módulo y del
+    dataset del RAG»). Las reglas de arriba dan los valores de un numeral; éstas, el artículo completo, para que nada de
+    la norma falte en la biblioteca. Un artículo que falta en la numeración corrida para el generador."""
+    final = t.texto.find(TRAS_EL_ULTIMO, cuerpo)
+    if final < 0:
+        raise GuiaError(f'{ACTO}: no está «{TRAS_EL_ULTIMO}» tras el cuerpo de la Guía')
+    encabezados = [(int(m.group(2)), m.group(1), m.group(3).strip())
+                   for m in _ENCABEZADO.finditer(t.texto, cuerpo, final)]
+    numeros = [n for n, _, _ in encabezados]
+    if numeros != list(range(1, len(numeros) + 1)):
+        raise GuiaError(f'{ACTO}: los artículos del cuerpo no van seguidos: {numeros}')
+    salida = []
+    for i, (n, inicio, titulo) in enumerate(encabezados):
+        fin = encabezados[i + 1][1] if i + 1 < len(encabezados) else TRAS_EL_ULTIMO
+        c = t.cita(inicio, fin, despues=marca)
+        salida.append({'clave': f'vnr.guia.articulos.art_{n:02d}', 'valor': titulo, 'articulo_o_anexo': f'art. {n}',
+                       **c, 'caracter': 'referencia'})
+    c = t.cita(TRAS_EL_ULTIMO, 'Anexos', despues=marca)
+    salida.append({'clave': 'vnr.guia.articulos.transitorias', 'valor': 'Disposiciones Transitorias',
+                   'articulo_o_anexo': 'Disposiciones Transitorias', **c, 'caracter': 'referencia'})
+    return salida
 
 
 # ---------------------------------------------------------------- criterios de adaptación (capítulos 6 a 10)

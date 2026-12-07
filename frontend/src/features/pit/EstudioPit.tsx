@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
-import { LIBROS_RED, leerAnios, pit, type AreaPit, type CapacidadesPit } from '../../api/pit';
+import {
+  LIBROS_RED, leerAnios, pit, type AreaPit, type AreasPit, type CapacidadesPit, type PasoPit, type ProcedimientoPit,
+} from '../../api/pit';
 import type { Job } from '../../api/types';
 import { AvisosTrabajo } from '../../shared/AvisosTrabajo';
 import { useApp } from '../../shared/context';
@@ -46,32 +48,98 @@ function terminado<R>(job: Job<R> | undefined): { result?: R; fallo?: string } {
   return { result: job.result };
 }
 
+const ESTADO_PASO: Record<PasoPit['estado'], string> = { hecho: 'Hecho', listo: 'Listo', falta: 'Falta' };
+
+/** 107:RF-53: sin áreas válidas, por qué y cómo declararla; las apartadas, con su motivo. */
+export function MotivoSinAreas({ datos }: { datos: AreasPit | null }) {
+  if (!datos) return null;
+  return (
+    <>
+      {datos.areas.length === 0 && datos.motivo && (
+        <div className="alert alert-warn" role="status">
+          <p><strong>Sin área de demanda:</strong> {datos.motivo}</p>
+          {datos.como_declarar && <p className="small">Cómo declararla: {datos.como_declarar}</p>}
+        </div>
+      )}
+      {(datos.rechazadas?.length ?? 0) > 0 && (
+        <details className="small">
+          <summary>Áreas del perfil fuera del catálogo ({datos.rechazadas!.length})</summary>
+          <ul>{datos.rechazadas!.map((a) => <li key={a.codigo}>{a.motivo}</li>)}</ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+/** 107:RF-58: los pasos del estudio en el orden de la Norma Tarifas, con su estado, y los formatos exigidos. */
+export function PasosDeLaNorma({ proc }: { proc: ProcedimientoPit | null }) {
+  return (
+    <section className="procedimiento-pit" aria-label="Procedimiento de la norma">
+      <h3>Procedimiento de la norma</h3>
+      {proc && (
+        <>
+          <p className="muted small">{proc.norma.acto || 'Sin secuencia en la biblioteca normativa'}</p>
+          <ol>
+            {proc.pasos.map((p) => (
+              <li key={p.id}>
+                <strong>{p.nombre}</strong> <span className="muted small">num. {p.numeral}</span>{' '}
+                <span className={`chip chip-${p.estado}`}>{ESTADO_PASO[p.estado]}</span>
+                {p.detalle && <span className="small"> · {p.detalle}</span>}
+                {p.falta && <span className="small"> · falta: {p.falta}</span>}
+              </li>
+            ))}
+          </ol>
+          {proc.huecos.length > 0 && (
+            <p className="alert alert-warn small">Huecos de la norma: {proc.huecos.join('; ')}</p>
+          )}
+          {proc.formatos.length > 0 && (
+            <details>
+              <summary>Formatos exigidos ({proc.formatos.length})</summary>
+              <table className="small" aria-label="Formatos exigidos">
+                <thead><tr><th>Formato</th><th>Título</th><th>Plantilla</th></tr></thead>
+                <tbody>{proc.formatos.map((f) => (
+                  <tr key={f.codigo}><td>{f.codigo}</td><td>{f.titulo}</td><td>{f.transcrito ? 'transcrita' : 'sin transcribir'}</td></tr>
+                ))}</tbody>
+              </table>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /**
  * Pestaña «Estudio PIT» (107 T13): el diagnóstico de la red del área y el expediente del Plan de Inversiones en
- * Transmisión, como trabajos del carril engine, y el registro de las observaciones de Osinergmin.
+ * Transmisión, como trabajos del carril engine, y el registro de las observaciones de Osinergmin. Desde la 107:RF-52
+ * a RF-58, el área, el periodo, los años y los pasos salen de la Norma Tarifas de la biblioteca normativa, y la
+ * demanda del libro F-100.
  */
 export function EstudioPit() {
   const { ws, jobs, active, startJob, run } = useApp();
-  const [areas, setAreas] = useState<AreaPit[]>([]);
+  const [datosAreas, setDatosAreas] = useState<AreasPit | null>(null);
+  const [proc, setProc] = useState<ProcedimientoPit | null>(null);
   const [caps, setCaps] = useState<CapacidadesPit | null>(null);
   const [area, setArea] = useState('');
   const [periodo, setPeriodo] = useState('');
+  const [quitados, setQuitados] = useState<number[]>([]);
   const [aniosTexto, setAniosTexto] = useState('');
   const [motor, setMotor] = useState('abierto');
   const [proyectoPf, setProyectoPf] = useState('');
   const [libro, setLibro] = useState<Entrada>(null);
+  const [f100, setF100] = useState<Entrada>(null);
   const [proyeccion, setProyeccion] = useState<Entrada>(null);
   const [alternativas, setAlternativas] = useState<Entrada>(null);
-  const [empresa, setEmpresa] = useState('');
   const [red, setRed] = useState<RedDelEspacio | null>(null);
   const [elegida, setElegida] = useState('');
   const [obs, setObs] = useState<File | null>(null);
+  const areas: AreaPit[] = datosAreas?.areas ?? [];
+  const empresa = datosAreas?.empresa ?? '';
 
   useEffect(() => {
-    void run(() => pit.areas()).then((r) => {
+    void run(() => pit.areas(ws.id)).then((r) => {
       if (!r) return;
-      setAreas(r.areas);
-      setEmpresa(r.empresa ?? '');
+      setDatosAreas(r);
       setArea((a) => a || r.areas[0]?.codigo || '');
     });
     // 107:RF-19: la red convertida del espacio, si la hay; sin carga, no hay nada que decir.
@@ -79,26 +147,47 @@ export function EstudioPit() {
     void run(() => pit.capacidades()).then((r) => { if (r) setCaps(r); });
   }, [run, ws.id]);
 
+  // 107:RF-55, RF-58: el procedimiento del área y del periodo; sin periodo elegido, el que propone la norma.
+  useEffect(() => {
+    void run(() => pit.procedimiento(ws.id, area, periodo)).then((r) => {
+      if (!r) return;
+      setProc(r);
+      setPeriodo((p) => p || r.periodo);
+    });
+  }, [run, ws.id, area, periodo, f100, libro]);
+
   // 107:RF-23: con DIgSILENT el trabajo va a su carril, y la red y la demanda son las del proyecto de transmisión.
   const conMotorPf = motor === 'digsilent';
   const ocupado = Boolean(active.planeamiento);
-  const anios = leerAnios(aniosTexto);
-  const listo = Boolean(area && anios && (conMotorPf || (libro && proyeccion)));
+  // 107:RF-55: los años de la programación (5.9.4) del periodo, y los que «resulten necesarios», añadidos aparte.
+  const programacion = proc?.anios.programacion ?? [];
+  const extra = aniosTexto.trim() ? leerAnios(aniosTexto) : [];
+  const anios = extra === null ? null
+    : [...new Set([...programacion.filter((a) => !quitados.includes(a)), ...extra])].sort((a, b) => a - b);
+  const pasoDe = (id: string) => proc?.pasos.find((p) => p.id === id);
+  const hayDemanda = Boolean(f100 || proyeccion) || pasoDe('demanda')?.estado === 'hecho'
+    || pasoDe('demanda')?.estado === 'listo';
+  const hayRed = Boolean(libro) || pasoDe('red')?.estado === 'hecho';
+  const listo = Boolean(area && anios?.length && (conMotorPf || (hayRed && hayDemanda)));
   const pf = conMotorPf && proyectoPf.trim() ? { proyecto_pf: proyectoPf.trim() } : {};
-  const listoExpediente = Boolean(area && anios && libro && proyeccion) && Boolean(periodo.trim())
+  const listoExpediente = Boolean(area && anios?.length && hayRed && hayDemanda && periodo)
     && (!alternativas || Boolean(elegida.trim()));
 
   /** El id de la fuente de cada entrada; lo subido se registra antes en la empresa y lo usan todos los módulos. */
   const idDe = async (e: Entrada, clase: string) => (e instanceof File ? (await fuentes.subir(ws.id, clase, e)).id : e?.id ?? null);
+  // 107:RF-56: sin proyección elegida, el servidor toma la demanda del F-100 (el elegido o el vigente).
+  const demanda = async () => ({
+    fuente_f100: await idDe(f100, 'pit'), fuente_proyeccion: await idDe(proyeccion, 'proyeccion'),
+  });
   const diagnosticar = () => startJob(async () => pit.diagnostico({
-    workspace_id: ws.id, area, anios: anios!, motor, ...pf,
-    fuente_red_area: await idDe(libro, 'red_area'), fuente_proyeccion: await idDe(proyeccion, 'proyeccion'),
+    workspace_id: ws.id, area, anios: anios!, periodo: periodo || null, motor, ...pf,
+    fuente_red_area: await idDe(libro, 'red_area'), ...(await demanda()),
   }));
   const armar = () => startJob(async () => {
     const alt = await idDe(alternativas, 'alternativas');
     return pit.expediente({
-      workspace_id: ws.id, area, periodo: periodo.trim(), anios: anios!, motor, ...pf,
-      fuente_red_area: await idDe(libro, 'red_area'), fuente_proyeccion: await idDe(proyeccion, 'proyeccion'),
+      workspace_id: ws.id, area, periodo, anios: anios!, motor, ...pf,
+      fuente_red_area: await idDe(libro, 'red_area'), ...(await demanda()),
       fuente_alternativas: alt, alternativa_elegida: alt ? elegida.trim() : null,
     });
   });
@@ -115,22 +204,38 @@ export function EstudioPit() {
   return (
     <div className="estudio-pit">
       <AvisosTrabajo paso="pit" />
+      <MotivoSinAreas datos={datosAreas} />
       <div className="form-grid">
         <label className="field">
           <span>Área de demanda</span>
           <select value={area} disabled={ocupado} onChange={(e) => setArea(e.target.value)}>
-            {areas.map((a) => <option key={a.codigo} value={a.codigo}>{a.codigo}</option>)}
+            {areas.map((a) => (
+              <option key={a.codigo} value={a.codigo}>
+                {a.nombre ?? a.codigo}{a.origen && a.origen !== 'perfil' ? ` (${a.origen})` : ''}
+              </option>
+            ))}
           </select>
         </label>
         <label className="field">
-          <span>Años</span>
-          <input value={aniosTexto} placeholder="2027-2031" disabled={ocupado} aria-invalid={Boolean(aniosTexto) && !anios}
-            onChange={(e) => setAniosTexto(e.target.value)} />
-        </label>
-        <label className="field">
           <span>Periodo del plan</span>
-          <input value={periodo} placeholder="2025-2029" disabled={ocupado} onChange={(e) => setPeriodo(e.target.value)} />
+          <select value={periodo} disabled={ocupado} onChange={(e) => { setPeriodo(e.target.value); setQuitados([]); }}>
+            {(proc?.periodos ?? []).map((p) => (
+              <option key={p.codigo} value={p.codigo}>{p.codigo} ({p.estado})</option>
+            ))}
+          </select>
         </label>
+        <fieldset className="field">
+          <legend>Años</legend>
+          {programacion.map((a) => (
+            <label key={a} className="chip">
+              <input type="checkbox" checked={!quitados.includes(a)} disabled={ocupado}
+                onChange={(e) => setQuitados((q) => (e.target.checked ? q.filter((x) => x !== a) : [...q, a]))} />
+              {a}
+            </label>
+          ))}
+          <input value={aniosTexto} placeholder="Otros años necesarios (5.9.4)" disabled={ocupado}
+            aria-invalid={extra === null} onChange={(e) => setAniosTexto(e.target.value)} />
+        </fieldset>
         <label className="field">
           <span>Motor</span>
           <select value={motor} disabled={ocupado} onChange={(e) => setMotor(e.target.value)}>
@@ -147,8 +252,13 @@ export function EstudioPit() {
           </label>
         )}
         <ElegirFuente clase="red_area" etiqueta="Libro de la red" accept={LIBROS_RED} disabled={ocupado} onElegir={setLibro} />
-        <ElegirFuente clase="proyeccion" etiqueta="Proyección de la demanda" accept=".json" disabled={ocupado}
-          onElegir={setProyeccion} />
+        <ElegirFuente clase="pit" etiqueta="Libro de demanda F-100" accept={LIBROS_RED} disabled={ocupado}
+          onElegir={setF100} />
+        <details className="field">
+          <summary>Sin F-100: proyección en JSON</summary>
+          <ElegirFuente clase="proyeccion" etiqueta="Proyección de la demanda" accept=".json" disabled={ocupado}
+            onElegir={setProyeccion} />
+        </details>
         <ElegirFuente clase="alternativas" etiqueta="Alternativas (opcional)" accept=".json" disabled={ocupado}
           onElegir={setAlternativas} />
         {alternativas && (
@@ -163,6 +273,7 @@ export function EstudioPit() {
           Red del espacio: {red.fuente}{red.empresa ? ` · ${red.empresa}` : ''}
           {otraEmpresa ? ` — no es la empresa del perfil (${empresa}).` : ''}
         </p>)}
+      <PasosDeLaNorma proc={proc} />
       <div className="row">
         <button className="btn" onClick={diagnosticar} disabled={ocupado || !listo}>Diagnosticar</button>
         <button className="btn btn-primary" onClick={armar} disabled={ocupado || !listoExpediente}>Armar el expediente</button>

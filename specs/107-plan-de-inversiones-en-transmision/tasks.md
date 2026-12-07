@@ -635,3 +635,53 @@ adaptador VNR (integrador f9).
       Hecho cuando: la evidencia (informe y registro) queda fuera de git con su huella; en DIgSILENT cada año tiene sus
       tres casos, el «Con proyecto» de cada año lleva solo las obras con año de entrada hasta él, y la tabla obra → año
       → caso y escenario del informe coincide con lo creado en el proyecto.
+
+## El procedimiento de la Norma Tarifas desde la biblioteca normativa (2026-12-06, RF-52 a RF-60)
+
+- [x] T66. La Norma Tarifas en la biblioteca normativa: `tools/registro_norma_tarifas.py` y los ficheros
+      `config/normativa/rcd_217_2013_articulos.json`, `rcd_018_2018_articulos.json` y `rcd_242_2021_articulos.json`
+      (artículo por artículo, con su texto literal, página, líneas y modificatorias), más la secuencia del num. 5.9, la
+      duración del num. 5.7.6, el año 1 (nota 3 del F-121), el periodo del plan (art. 1 de la RCD 112-2024) y el
+      catálogo de Áreas de Demanda (IT 565-2024-GRT, con la RCD 081-2021 como pendiente con nombre);
+      `cargar_biblioteca(bases=…)`. (RF-52, RF-59)
+      Hecho cuando: `tests/test_pit_procedimiento.py` (RF-52, RF-59), `tests/test_registro_normativo.py` y
+      `tests/test_biblioteca_normativa.py` en verde; el generador sin `--escribir` no cambia ninguna regla.
+- [x] T67. Backend del procedimiento: `adaptadores/pit/procedimiento.py` y `rutas_pit.py` con
+      `GET /api/pit/procedimiento`, `/api/pit/areas` con el catálogo y el área deducida del F-100, y diagnóstico y
+      expediente con los años y el periodo de la norma y la demanda del F-100 (`fuente_f100`). (RF-52 a RF-58)
+      Hecho cuando: `tests/test_pit_procedimiento.py` y `tests/test_pit_web.py` en verde, y las pruebas nuevas fallan por
+      aserción con el código de ee217769 (registro en la carpeta de entrega).
+- [x] T68. Frontend de «Estudio PIT»: el selector de áreas con el motivo y cómo declararla, periodo y años en listas de
+      la norma, el «Libro de demanda F-100» (`ElegirFuente clase="pit"`) y el panel «Procedimiento de la norma» con el
+      estado de cada paso; las entradas manuales siguen, plegadas. (RF-53, RF-55, RF-58)
+      Hecho cuando: en `frontend/`, `npm test`, `npx tsc --noEmit -p .`, `npm run lint` y `npm run build` en verde, con
+      `/api/pit/procedimiento` en la matriz de `frontend/test/pitPanel.test.mjs` y el contrato regenerado
+      (`tools/generar_contrato_api.py`).
+- [x] T69. El asistente con la Norma Tarifas: las reglas `pit.norma_tarifas.*` en el corpus, y la respuesta a «¿Cómo
+      se elabora el PIT según la normativa vigente?» con las etapas de `pit.plan.secuencia` en su orden y la cita de
+      cada numeral (`corpus_normativo.procedimiento_de`, `indice.responder`). Sin tocar modelos ni entrenar. (RF-60)
+      Hecho cuando: `tests/test_pit_procedimiento.py` (RF-60) y las pruebas del asistente afectadas
+      (`tests/test_asistente_026_normativa.py`, `tests/test_metodologia_agentes.py`) en verde.
+      Evidencia (T66 a T69, 2026-12-06, rama `norma/pit-0612` sobre ee217769): las 8 pruebas de `tests/test_pit_procedimiento.py` fallan por aserción con el código de ee217769 y pasan después (la de `CSG_PIT_F100`, con un F-100 publicado); registros `rojo_ee217769.log`, `verde.log`, `vecinas.log` y `frontend_*.log` en `datos/registros/puertas/puertas_0612/norma/pit/`, fuera de git.
+
+Ampliación del 2026-12-06: el motor abierto por capacidad (orden del usuario: «los motores de código abierto no están
+operativos y se supone que ellos también calculan»). Registros en
+`<repositorio>/datos/registros/puertas/puertas_0612/norma/motores/`. Numeradas desde T70 porque otra rama amplía la
+107 en paralelo hasta T69.
+
+- [x] T70. Cortocircuito IEC 60909 con pandapower (`red_pandapower.cortocircuito`, `faltan_para_cortocircuito`,
+      `ResultadoCortocircuito`): Ik″ máxima trifásica con cmax y K_T, cada red externa con su S″kQ y su R/X (R = 0,1·X
+      sin dato, con aviso), y `no_disponible` con lo que falta si la red no trae la S″k. (RF-61, RF-62, RF-63)
+      Hecho cuando: `pytest tests/test_pit_motores.py` en verde con la Ik″ calculada a mano al 0,5 % (test_107_rf61),
+      con su rojo por aserción (rojo.log) y el verde (verde.log).
+- [x] T71. La matriz de capacidades: cortocircuito abierto `completo`, `flujo_desequilibrado` declarado (no disponible en
+      la red del área, OpenDSS en el gemelo de distribución, 082:RF-99) y la celda «abierto» del cortocircuito en
+      `dominio/matriz_estudios.py` con la evidencia de la 107. (RF-64)
+      Hecho cuando: `tests/test_pit_motores.py`, `tests/test_pit_web.py` y `tests/test_matriz_estudios.py` en verde.
+- [x] T72. `tools/pit_pf.py` exporta `snss` y `rntxn` de cada `ElmXnet` como `s_sc_max_mva` y `rx_max`, y el libro de la
+      red los acepta como opcionales. (RF-65)
+      Hecho cuando: `tests/test_pit_pf_guion.py` en verde con test_107_rf65 (rojo en rojo_rf65.log).
+- [ ] T73. [DIgSILENT] La Ik″ de pandapower frente a `ComShc` (IEC 60909, máxima, trifásica) en una **copia** del
+      proyecto de transmisión del área del primer caso. (RF-61)
+      Hecho cuando: la diferencia por barra queda en el informe, fuera de git, y no pasa del 5 % en las barras con red
+      externa de S″k conocida; si pasa, su causa (K_T, R/X o la máquina de referencia sin S″k) queda aquí.

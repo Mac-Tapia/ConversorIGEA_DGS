@@ -146,10 +146,11 @@ def test_026_rf45_descarga_el_pit_y_el_vad_desde_su_carpeta_uno_por_uno(web):
     assert sorted(hecho['entregables']) == sorted(rel.values()), hecho
     for ruta in hecho['entregables']:
         assert cliente.get(f'/api/workspaces/{wid}/files/{ruta}', params={'download': True}).status_code == 200, ruta
-    crea = _orden(cliente, wid, 'crea el estudio del VAD del grupo 1 para 2041-2045')['plan']
+    # El periodo de cada grupo lo fija su TdR (108): el grupo 1 es 2026-2030; otro periodo se rechaza.
+    crea = _orden(cliente, wid, 'crea el estudio del VAD del grupo 1 para 2026-2030')['plan']
     assert crea['listo'], crea['faltan']
-    assert _esperar(cliente, cliente.post(f"/api/workspaces/{wid}/asistente/{crea['id']}/confirmar").json()['id'])[
-        'status'] == 'done'
+    fin = _esperar(cliente, cliente.post(f"/api/workspaces/{wid}/asistente/{crea['id']}/confirmar").json()['id'])
+    assert fin['status'] == 'done', fin.get('error')
     (estudio,) = [p.parent for p in (Path(ws.root) / 'vad').glob('*/estudio.json')]
     (estudio / 'anexo2.xlsx').write_bytes(b'anexo')
     hecho = _lo_que_hizo(cliente, _orden(cliente, wid, 'bájame los entregables del VAD'))

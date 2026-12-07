@@ -708,7 +708,8 @@ def calcular_vnr(items_ie: Iterable[ItemMetrado], tabla_costos, sector_sicodi: s
 
 
 def items_de_red(adaptados: Iterable[TramoAdaptado], anexo2: Mapping, nivel: str, tension: str, *,
-                 postes: str = 'C', conductores: int = 3) -> list[ItemMetrado]:
+                 postes: str = 'C', conductores: int = 3,
+                 por_tramo: dict[str, ItemMetrado] | None = None) -> list[ItemMetrado]:
     """Partidas de una red adaptada: km por código. ``postes`` es el código de estructura de la Tabla 11 del sector
     (C concreto, A madera) y la red subterránea va con X. La subfamilia de cada partida es la del subcomponente del
     Anexo 2 donde está su código: en el SICODI, la BT sobre estructura del SP (A.1.3) se distingue por ella."""
@@ -727,6 +728,8 @@ def items_de_red(adaptados: Iterable[TramoAdaptado], anexo2: Mapping, nivel: str
             cod, origen = f'{SIN_CODIGO}{a.material} {_sec(a.seccion_mm2)} mm2', str(exc)
         clave = (cod, sec, origen, subfam)
         salida[clave] = salida.get(clave, 0.0) + a.longitud_m / 1000.0
+        if por_tramo is not None:  # 108:RF-65: la partida de cada instalación, para las altas y bajas del art. 18
+            por_tramo[a.existente.codigo] = ItemMetrado(cod, a.longitud_m / 1000.0, tension, sec, origen, subfam)
     return [ItemMetrado(c, km, tension, s, o, f) for (c, s, o, f), km in sorted(salida.items())]
 
 

@@ -280,17 +280,21 @@ export const ETIQUETA_DEL_MODULO: Record<ClaveTipoAnalisis, string> = {
  * El operador elige corto plazo, PIDE o planeamiento de largo plazo; la ficha (horizonte, obras, entregables y norma)
  * la da el servidor, y los pasos llevan a las secciones que ya existen. Nada se oculta: el tipo ordena y explica.
  */
-export function TipoDeAnalisis({ tipo, onTipo, anio, onAnio, tipos, error, estado, planificacion, fijo = false }: {
+export function TipoDeAnalisis({ tipo, onTipo, anio, onAnio, tipos, error, estado, planificacion, fijo = false,
+  anioDeducido = null }: {
   tipo: ClaveTipoAnalisis | null; onTipo: (t: ClaveTipoAnalisis) => void;
   anio: string; onAnio: (a: string) => void;
   tipos: TiposAnalisis | null; error: string; estado: EstadoPasos; planificacion: boolean;
   /** 072 (módulos): en la pestaña de su módulo el tipo ya está elegido: no se ofrece cambiarlo. */
   fijo?: boolean;
+  /** 072:RF-107: el año que la API deduce sin año escrito (perfil o PIDE aprobado vigente); con él no se rechaza. */
+  anioDeducido?: number | null;
 }) {
   const pref = useContext(PrefijoPasos);
   const elegido = tipos?.tipos.find((t) => t.clave === tipo) ?? null;
   const pasos = tipo ? pasosDelTipo(tipo, estado, planificacion) : [];
-  const sinAnio = tipo !== null && tipo !== 'corto_plazo' && !anio.trim() && tipos?.anio_presentacion_perfil == null;
+  const sinAnio = tipo !== null && tipo !== 'corto_plazo' && !anio.trim() && tipos?.anio_presentacion_perfil == null
+    && anioDeducido == null;
   return (
     <div className="step-box" id={`${pref}paso-tipo`} tabIndex={-1}>
       <h3>{fijo && tipo ? (elegido?.titulo ?? ETIQUETA_DEL_MODULO[tipo]) : 'Tipo de análisis'}</h3>
@@ -305,8 +309,10 @@ export function TipoDeAnalisis({ tipo, onTipo, anio, onAnio, tipos, error, estad
       {tipo !== null && tipo !== 'corto_plazo' && (
         <>
           <CampoAnioPresentacion anio={anio} onAnio={onAnio} tipos={tipos}
-            placeholder={tipos?.anio_presentacion_perfil ? `el del perfil: ${tipos.anio_presentacion_perfil}` : 'p. ej. el próximo año de presentación'} />
-          {sinAnio && <small className="alert alert-warn">Sin año de presentación aquí ni en el perfil, «Planificar» se rechaza.</small>}
+            placeholder={tipos?.anio_presentacion_perfil ? `el del perfil: ${tipos.anio_presentacion_perfil}`
+              : anioDeducido ? `el siguiente al PIDE aprobado: ${anioDeducido}` : 'p. ej. el próximo año de presentación'} />
+          {sinAnio && <small className="alert alert-warn">Sin año de presentación aquí, en el perfil ni PIDE aprobado registrado,
+            «Planificar» se rechaza.</small>}
         </>)}
       {elegido && <>
         <p>{elegido.descripcion}</p>

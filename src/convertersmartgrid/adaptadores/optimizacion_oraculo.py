@@ -62,6 +62,7 @@ class Medida:
     v_min: float | None
     aproximada: bool = False            # con regulador: tensión aguas abajo ajustada, no resuelta
     oraculo: str = 'fisica'             # 'pinn' si la tensión es la del PINN promovido (RF-17)
+    motor: str | None = None            # 082:RF-102: el motor del flujo (``pgm``, ``dss`` o ``zbus``)
 
     def para_criterio(self) -> dict[str, Any]:
         return {'converge': self.converge, 'u': self.u, 'carga': self.carga}
@@ -86,6 +87,9 @@ class Oraculo:
     # 082:RF-16: los flujos de este oráculo y de los que salen de él (``_con_solo``, ``con_set_nueva``), en una lista
     # compartida: ``evaluaciones`` se copia con cada uno y el Shapley de un alimentador no se contaba.
     _flujos: list = field(default_factory=lambda: [0], repr=False)
+    # 082:RF-101: el motor del flujo por fases (``escalera.motor_oraculo`` del perfil: ``pgm``, ``dss`` o ``auto``);
+    # ``None``, el de ``CSG_MOTOR_FLUJO`` o el de por defecto.
+    motor_fases: str | None = None
 
     def __post_init__(self) -> None:
         nodos = {n: dict(d) for n, d in (self.grafo.get('nodos') or {}).items()}
@@ -278,7 +282,7 @@ class Oraculo:
         pedido = self._pedido(obras, k, factor, alimentador, factor_q=factor_q, factor_nuevas=factor_nuevas)
         m, sis, ramas, s, existente = pedido
         self._contar()
-        sol = resolver_red(sis, s, exponente=self.exponente, s_patron=existente)
+        sol = resolver_red(sis, s, exponente=self.exponente, s_patron=existente, motor=self.motor_fases)
         return self._medida(obras, m, ramas, s, sol)
 
     def medir_lote(self, pedidos: Sequence[tuple]) -> list[Medida]:
@@ -299,7 +303,7 @@ class Oraculo:
         for indices in grupos.values():
             sis = hechos[indices[0]][1][1]
             sols = resolver_red_lote(sis, [hechos[i][1][3] for i in indices], exponente=self.exponente,
-                                     patrones=[hechos[i][1][4] for i in indices])
+                                     patrones=[hechos[i][1][4] for i in indices], motor=self.motor_fases)
             for i, sol in zip(indices, sols, strict=True):
                 self._contar()
                 obras, (m, _, ramas, s, _) = hechos[i]
@@ -343,7 +347,7 @@ class Oraculo:
     def _medida(self, obras: Sequence[Mapping[str, Any]], m, ramas: list[dict], s: np.ndarray, sol) -> Medida:
         """La ``Medida`` de un flujo: lo que mide la escalera en DIgSILENT (025:RF-50)."""
         if not sol.convergio:
-            return Medida(False, {}, {}, None, None)
+            return Medida(False, {}, {}, None, None, motor=sol.motor)
         v = sol.v.copy()
         oraculo = 'fisica'
         # 082 (fuera de alcance): la PINN aprendió del flujo equilibrado; con fases, su tensión desharía lo de las fases.
@@ -382,7 +386,7 @@ class Oraculo:
                     corto = nombre_corto(m.ramas[e])
                     carga[corto] = float(100.0 * corriente[e] / m.inom[e]) * self.correccion_corriente.get(corto, 1.0)   # 087:RF-68
         return Medida(True, u, carga, sol.perdidas_pu * S_BASE * 1000.0,
-                      float(v[energ].min()) if energ.any() else None, aproximada, oraculo)
+                      float(v[energ].min()) if energ.any() else None, aproximada, oraculo, motor=sol.motor)
 
     def _con_pinn(self, m, s: np.ndarray, ramas: list[dict], v: np.ndarray) -> tuple[np.ndarray, str]:
         """La tensión del PINN promovido si la red está en su dominio; si no, la física (RF-17)."""
@@ -438,7 +442,8 @@ class Oraculo:
                             'r_ohm': float(r.get('r_ohm_km') or 0.0) * d,
                             'x_ohm': float(r.get('x_ohm_km') or 0.0) * d,
                             'inom_ka': float(r.get('inom_ka') or 0.0), 'cerrada': True})
-        nuevo = Oraculo({'nodos': nodos, 'ramas': ramas_g}, self.nuevas, self.tipos, self.exponente)
+        nuevo = Oraculo({'nodos': nodos, 'ramas': ramas_g}, self.nuevas, self.tipos, self.exponente,
+                        motor_fases=self.motor_fases)                                       # 082:RF-101
         # 098:RF-30: la corrección es de la red leída; con la SET nueva se conserva la de cada barra, no se recalcula.
         nuevo.correccion, nuevo.desvio = dict(self.correccion), self.desvio
         nuevo.desplazamiento, nuevo.tension_fuente = dict(self.desplazamiento), dict(self.tension_fuente)   # 087:RF-67

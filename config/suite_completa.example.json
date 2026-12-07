@@ -20,6 +20,9 @@
     "CSG_TERMINOS_PROHIBIDOS": "D:/datos/terminos_prohibidos.txt",
     "CSG_ANTECEDENTES": "D:/datos/antecedentes.json (configuración local de los antecedentes de PIDE, VAD y VNR, spec 116)",
     "CSG_RED_SISTEMA": "D:/datos/redes/sistema_vnr (grafo.json y parametros.json del gemelo de un sistema real)",
-    "CSG_CONCORDANCIA_OBRAS": "D:/datos/concordancia (variantes_medidas.jsonl de las obras medidas en DIgSILENT, o el conjunto congelado .json)"
+    "CSG_CONCORDANCIA_OBRAS": "D:/datos/concordancia (variantes_medidas.jsonl de las obras medidas en DIgSILENT, o el conjunto congelado .json)",
+    "CSG_FUENTES_NORMATIVAS": "D:/datos/normativa (copias oficiales de las normas, con la huella de config/normativa)",
+    "CSG_PIT_F100": "D:/datos/pit/F-100.xlsx (un libro de demanda F-100 publicado, spec 107)",
+    "CSG_VNR_PARAM_BAK": "D:/datos/vnr/param.bak (la base de parámetros del VNR-GIS, junto a CSG_VNR_BAK, spec 108)"
   }
 }

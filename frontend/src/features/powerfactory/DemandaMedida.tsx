@@ -14,6 +14,7 @@ import { FileDrop, useToast } from '../../shared/ui';
 import { AvisosLibros } from './AvisosLibros';
 import { conPropiaDeReferencia, fmtFactor, fueraDelInstante, horaDeLaVentana, modoDeLaTabla, type ResultadoMaxima } from './tablaMaxima';
 import { demasiadosParaLaCoincidente, leerAmbito, OPCIONES_AMBITO, opcionesDelInstante, valorDelAmbito, type TipoAnalisis } from './ambitoMaxima';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 const LIBROS: { tipo: DemandaTipo; titulo: string; ayuda: string }[] = [
   { tipo: 'medidores', titulo: 'Medidor por alimentador', ayuda: 'Columnas «codigo alimentador» y «Medidor».' },
@@ -131,7 +132,7 @@ function Libro({ tipo, titulo, ayuda }: (typeof LIBROS)[number]) {
         <LibrosPorAnio meta={meta} tipo={tipo} indexando={indexando} bloqueado={engineBusy} actualizar={indexar} />
       )}
       {/* 004:RF-63: libros de clientes subidos en «Suministros», nombrados en su hueco. */}
-      {tipo !== 'clientes' && meta?.avisos?.map((aviso) => <p className="alert alert-warn" key={aviso}>{aviso}</p>)}
+      {tipo !== 'clientes' && <AvisosPlegables avisos={meta?.avisos ?? []} />}
       <small className="muted">{ayuda}</small>
     </div>
   );
@@ -240,7 +241,7 @@ function LibrosPorAnio({ meta, tipo, indexando, bloqueado, actualizar }: {
       {meta.indexado_en && <small className="muted">{cuenta(filas.length, 'libro indexado', 'libros indexados')}
         {meta.anios?.length ? `, de ${meta.anios.join(', ')}` : ''}</small>}
     </div>
-    {meta.avisos?.map((aviso) => <p className="alert alert-warn" key={aviso}>{aviso}</p>)}
+    <AvisosPlegables avisos={meta.avisos ?? []} />
     {filas.length > 0 && <div className="table-wrap table-short"><table className="table">
       <thead><tr><th>Año</th><th>Libro</th><th>Meses</th><th>Qué trae</th><th>Estado</th></tr></thead>
       <tbody>{anios.flatMap((anio) => filas.filter((f) => f.anio === anio).map((f, i) => (

@@ -170,6 +170,10 @@ def _cerrado(objeto, cubiculos) -> bool:
                for cub in cubiculos for sw in (cub.GetContents('*.StaSwitch') or []))
 
 
+#: 016:RF-2, RF-90: lo que une dos barras de media del alimentador; solo las líneas tienen largo y trazado.
+TRAMOS_DE_LA_RED = ('ElmLne', 'ElmCoup', 'ElmVoltreg', 'ElmZpu', 'ElmSind')
+
+
 def leer_red(elm, cabecera=None) -> Red:
     """La red del alimentador en el caso activo, para ``convertersmartgrid.dominio.troncal`` (016:RF-2).
 
@@ -178,6 +182,10 @@ def leer_red(elm, cabecera=None) -> Red:
     cubículos de sus barras (``obj_bus`` 0 es ``bus1``, desde donde ``SplitLine`` cuenta el
     porcentaje). Un elemento con un extremo fuera del alimentador (un enlace con otro) no
     es un tramo suyo.
+
+    016:RF-90: los equipos en serie (regulador, impedancia, reactancia) también unen, como un
+    tramo de largo 0. En Pisco (2026-12-07) el regulador que una obra anterior dejó en PA217
+    partía la red: 188 de 779 barras quedaban sin camino y la SET nueva no se creaba.
     """
     barras = list(elm.GetObjs('ElmTerm'))
     if cabecera is not None and all(clave_pf(b) != clave_pf(cabecera) for b in barras):
@@ -187,7 +195,7 @@ def leer_red(elm, cabecera=None) -> Red:
     for barra in barras:
         for cub in barra.GetContents('*.StaCubic') or []:
             o = getattr(cub, 'obj_id', None)
-            if o is None or o.GetClassName() not in ('ElmLne', 'ElmCoup'):
+            if o is None or o.GetClassName() not in TRAMOS_DE_LA_RED:
                 continue
             clave = clave_pf(o)
             objetos[clave] = o

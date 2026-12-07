@@ -311,3 +311,13 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       el arreglo y en verde con él, y en DIgSILENT, sobre una copia de NJA202, la sección en los 309 trifásicos converge.
       Hecho el 2026-12-04: rojo `D:/csg/PM_IMPL/RF140/rojo.log` (4 y 1 fallidas), verde `D:/csg/PM_IMPL/RF140/verde_rf140.log`
       (5 pasan); en la copia, con la sección N212003G en 335 tramos `rc` 1 y en los 309 trifásicos mínima 0,9392 p.u. (copia borrada).
+- [x] T96. El expreso y la SET nueva con el origen de la escalera, retirados al empezar «Con proyecto», y el expreso de una
+      zona pequeña medido antes de quedar. (RF-141, RF-142, RF-143)
+      Hecho cuando: `pytest -q tests/test_obras_integrales.py tests/test_informe_factibilidad_un_paso.py -k "rf141 or rf142
+      or rf130"` en rojo sin el arreglo y en verde con él. Hecho el 2026-12-07: rojo
+      `datos/registros/puertas/puertas_0612/integra_b/rojo_042_rf141_143.log` (4 fallidas: sin origen, sin retiro y la zona
+      de 12 MW bajo un umbral de 20 MW sin medir), verde `verde_042_rf141_143.log` (900 pasan en 25 ficheros vecinos).
+- [ ] T97. [DIgSILENT] Pisco: «Con proyecto» sin obras de corridas anteriores apiladas, SI112 y PA217 con una solución en
+      norma (expreso medido o SET nueva). (RF-141 a RF-143; 016:RF-90)
+      Hecho cuando: la corrida de `tools/sistema_web.py` de Pisco deja cada alimentador con cargas nuevas en norma o con su
+      SET nueva, la sonda de casos no muestra dos expresos del mismo alimentador y PA217 ya no dice «sin camino cerrado».

@@ -24,3 +24,7 @@
       Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k rf11` en verde con su rojo por aserción.
       Cerrada el 2026-12-03: rojo por aserción y verde (registros fuera de git, `rojo_cargas.log` y `verde_nuevas.log`
       de la card cargas-ubicacion-y-conjunto, en `D:/csg/PM_IMPL/UBICACION/`).
+- [x] T8. La solicitud sin coordenadas toma el punto de la otra fila del mismo cliente y alimentador. (RF-12)
+      Hecho cuando: `pytest -q tests/test_cargas_duplicadas_cliente.py -k rf12` en verde con su rojo por aserción.
+      Cerrada el 2026-12-06: rojo por aserción con el lector anterior y verde (registros fuera de git,
+      `rojo_099_rf12.log` y `verde_099_rf12.log` de la card medidas).

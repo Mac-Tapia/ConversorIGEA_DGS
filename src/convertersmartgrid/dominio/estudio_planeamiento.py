@@ -138,6 +138,8 @@ def tipos_de_analisis(metodologia: Mapping, *, periodo_corto: int, modulos: Sequ
          'obras_admitidas': corto + largo, 'obras_excluidas': [], 'aplica_obras': False},
     ]
     return {'norma': {'acto': fuente.get('acto', ''), 'titulo': fuente.get('titulo', ''), 'estado_juridico': estado,
-                      'vigente': estado not in ('', 'proyecto'), 'nota': fuente.get('nota', '')},
+                      # 072:RF-106: «prepublicada» (el estado de la biblioteca) tampoco es vigente, como «proyecto».
+                      'vigente': estado not in ('', 'proyecto', 'prepublicada', 'no_verificada', 'derogada'),
+                      'nota': fuente.get('nota', '')},
             'estudio': estudio.resumen() if estudio else None, 'periodo_corto': periodo_corto,
             'ciclo_anios': horizonte.get('ciclo_anios'), 'tipos': tipos}

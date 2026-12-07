@@ -23,14 +23,15 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from ...dominio.pit import PitError
-from ...dominio.pit.ambito import areas_del_perfil, reunir
+from ...dominio.pit.ambito import reunir
+from ...adaptadores.pit import procedimiento
 from ...adaptadores.pit.armado import armar_expediente, leer_alternativas
 from ...adaptadores.pit.diagnostico import diagnosticar, emergencia_rm129, limites_de_tension, limites_del_estudio
 from ...adaptadores.pit.motores import (ESTUDIOS, MOTORES, capacidad, elegir_motor, estado_de_trabajo, leer_informe_pf,
                                          plan_pf)
 from ...dominio.pit.observaciones import escribir_observaciones, registrar
 from ...aplicacion.pit.red_area import desde_ambito, leer_libro_red
-from ...dominio.registro_normativo import cargar_registro
+from ...dominio.registro_normativo import RegistroError
 from ...dominio.util import nombre_seguro, publicar_duradero  # 001:RF-5 (H14): escritura atómica y duradera
 
 __all__ = ['crear_router']
@@ -39,12 +40,16 @@ __all__ = ['crear_router']
 class PedidoDiagnostico(BaseModel):
     workspace_id: str
     area: str
-    anios: list[int] = Field(min_length=1)
+    #: 107:RF-55: sin años, los de la programación (5.9.4) del periodo de la norma; ya no se escriben a mano.
+    anios: list[int] | None = Field(default=None, min_length=1)
+    periodo: str | None = None
     #: Cada entrada, por su ruta en el espacio o por su fuente de la empresa (109:RF-25); sin ninguna, la vigente.
     libro_red: str | None = None
     proyeccion: str | None = None
     fuente_red_area: str | None = None
     fuente_proyeccion: str | None = None
+    #: 107:RF-56: el libro de demanda F-100 (fuente de clase «pit»); sin proyección nombrada, el vigente.
+    fuente_f100: str | None = None
     motor: str | None = None
     #: 107:RF-23: con DIgSILENT, el proyecto de transmisión del área y el caso de cada año; sin ellos, los del perfil.
     proyecto_pf: str | None = None
@@ -55,14 +60,16 @@ class PedidoDiagnostico(BaseModel):
 class PedidoExpediente(BaseModel):
     workspace_id: str
     area: str
-    periodo: str = Field(min_length=1)
-    anios: list[int] = Field(min_length=1)
+    #: 107:RF-55: sin periodo, el siguiente de la norma; sin años, los de su programación (5.9.4).
+    periodo: str | None = Field(default=None, min_length=1)
+    anios: list[int] | None = Field(default=None, min_length=1)
     libro_red: str | None = None
     proyeccion: str | None = None
     alternativas: str | None = None
     fuente_red_area: str | None = None
     fuente_proyeccion: str | None = None
     fuente_alternativas: str | None = None
+    fuente_f100: str | None = None
     alternativa_elegida: str | None = None
     motor: str | None = None
     proyecto_pf: str | None = None
@@ -161,18 +168,76 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
         ctx.progress(1, 1, 'DIgSILENT')
         return {**res, 'salida': str(salida), 'salida_relativa': _relativa(espacio(workspace_id), salida)}
 
-    @r.get('/areas')
-    def areas() -> dict[str, Any]:
+    def _registro() -> Any:
+        """107:RF-52: la Norma Tarifas y las demás, de la biblioteca normativa (la base que recibe la web y la capa del
+        usuario, la misma de la pestaña «Biblioteca normativa»); antes, solo ``config/normativa``."""
         try:
-            datos = perfil()
-            # 107:RF-19: la empresa del perfil, para avisar si la red convertida del espacio es de otra.
-            return {'areas': [{'codigo': a.codigo, 'titulares': list(a.titulares), 'set': list(a.set)}
-                              for a in areas_del_perfil(datos)],
-                    'empresa': str(datos.get('empresa') or datos.get('perfil') or '')}
+            return procedimiento.registro_pit(normativa)
+        except RegistroError as exc:
+            raise PitError(f'biblioteca normativa: {exc}') from None
+
+    def _f100(raiz: Path, p: Any, area: Any) -> dict[str, Any] | None:
+        """107:RF-56: el libro de demanda F-100 del pedido o el vigente, salvo que se nombre una proyección. Uno de otra
+        área se rechaza; uno que no es un F-100 solo se rechaza si se nombró (si no, queda la proyección vigente)."""
+        if p.proyeccion or p.fuente_proyeccion:
+            return None
+        libro = procedimiento.libro_f100(raiz, p.fuente_f100)
+        if libro is None:
+            if p.fuente_f100:
+                raise PitError(f'fuente_f100: {p.fuente_f100} no es un libro de la empresa de clase «pit»')
+            return None
+        if libro.get('error'):
+            if p.fuente_f100:
+                raise PitError(f'fuente_f100: {libro["error"]}')
+            return None
+        if libro.get('area') and procedimiento.codigo_de_area(libro['area']) != procedimiento.codigo_de_area(area.codigo):
+            raise PitError(f'el F-100 {libro["nombre"]} es del Área de Demanda {libro["area"]}, no de {area.codigo}: '
+                           'cargue el del área')
+        return libro
+
+    def _demanda(raiz: Path, area: Any, red: Any, registro: Any, f100: Mapping[str, Any] | None,
+                 proyeccion: Path | None) -> tuple[Any, list[dict[str, Any]], dict[str, Any]]:
+        """(el área, las filas de la demanda, su origen): las cargas concentradas del F-121 con la traza a su celda
+        (107:RF-56), o la proyección en JSON de la empresa."""
+        if f100 is not None:
+            area_d, filas, resumen = procedimiento.demanda_del_f100(f100, area, red, registro)
+            # La traza entera (barra, año y celdas) va a su fichero junto al diagnóstico; la respuesta lleva un ejemplo.
+            ruta = raiz / 'expedientes_pit' / area.codigo / 'demanda_f100.json'
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            publicar_duradero(ruta, json.dumps(resumen, ensure_ascii=False, indent=1, sort_keys=True, default=str) + '\n')
+            corto = {k: v for k, v in resumen.items() if k != 'traza'}
+            return area_d, filas, {'origen': 'F-100', **corto, 'traza_relativa': _relativa(raiz, ruta)}
+        return area, json.loads(proyeccion.read_text(encoding='utf-8')), {'origen': 'proyeccion',
+                                                                          'fichero': proyeccion.name}
+
+    @r.get('/areas')
+    def areas(workspace_id: str | None = None) -> dict[str, Any]:
+        datos = perfil()
+        try:
+            registro = _registro()
         except PitError as exc:
-            # 107:RF-19 (revisión web del 19-11): un perfil sin áreas del PIT es un estado esperado al abrir la pestaña,
-            # no un error: lista vacía con su motivo; antes, un 422 que el navegador apuntaba como error de consola.
-            return {'areas': [], 'empresa': '', 'motivo': str(exc)}
+            registro, aviso = None, str(exc)
+        else:
+            aviso = ''
+        # 107:RF-54: sin áreas en el perfil, la del libro de demanda F-100 del espacio.
+        propuesta = (procedimiento.propuesta_del_f100(procedimiento.libro_f100(espacio(workspace_id)), datos, registro)
+                     if workspace_id and not (datos.get('pit') or {}).get('areas') else None)
+        # 107:RF-19 (revisión web del 19-11): un perfil sin áreas del PIT es un estado esperado al abrir la pestaña,
+        # no un error: lista vacía con su motivo. 107:RF-53: el motivo y cómo declararla, y las que no son del catálogo.
+        out = procedimiento.areas_para_la_web(datos, registro, propuesta)
+        if aviso:
+            out['avisos'].append(aviso)
+        return out
+
+    @r.get('/procedimiento')
+    def procedimiento_del_pit(workspace_id: str, area: str = '', periodo: str = '') -> dict[str, Any]:
+        """107:RF-58: los pasos del estudio en el orden de la Norma Tarifas (5.9), con su estado en el espacio, los
+        periodos y años de la norma (RF-55), el F-100 (RF-56), el origen de la red (RF-57) y los formatos (5.7)."""
+        try:
+            registro = _registro()
+        except PitError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return procedimiento.procedimiento(espacio(workspace_id), perfil(), registro, area=area, periodo=periodo)
 
     @r.get('/capacidades')
     def capacidades() -> dict[str, Any]:
@@ -206,17 +271,24 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
     def diagnostico(p: PedidoDiagnostico) -> dict[str, Any]:
         raiz = espacio(p.workspace_id)
         datos = perfil()
+        f100 = proyeccion = None
         try:
             motor = elegir_motor(p.motor, licencia())
-            area = areas_del_perfil(datos, p.area)[0]
-            registro = cargar_registro(normativa)
+            registro = _registro()
+            # 107:RF-53, RF-54: el área del perfil o la deducida del F-100; fuera del catálogo, un aviso.
+            area, datos, avisos_area = procedimiento.area_del_estudio(raiz, datos, registro, p.area)
+            periodo, anios = procedimiento.periodo_y_anios(registro, p.periodo, p.anios,       # 107:RF-55
+                                                           con_periodo=False)
+            p = p.model_copy(update={'anios': anios})
             limites = limites_del_estudio(registro, datos)
             # 107:RF-23: con DIgSILENT la red y la demanda de cada año son las del proyecto de transmisión y su caso;
             # el libro de la red y la proyección son del motor abierto, que arma la red con ellos.
             plan = _plan_digsilent(p, datos, area) if motor == 'digsilent' else None
             if plan is None:
                 libro = _entrada(raiz, p.libro_red, p.fuente_red_area, 'red_area', 'libro_red')
-                proyeccion = _entrada(raiz, p.proyeccion, p.fuente_proyeccion, 'proyeccion', 'proyeccion')
+                f100 = _f100(raiz, p, area)                                                  # 107:RF-56
+                if f100 is None:
+                    proyeccion = _entrada(raiz, p.proyeccion, p.fuente_proyeccion, 'proyeccion', 'proyeccion')
                 cfg = (datos.get('pit') or {}).get('libro_red')
                 if not cfg:
                     raise PitError('pit.libro_red: el perfil no describe el libro de la red')
@@ -236,9 +308,9 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             elementos = leer_libro_red(libro, cfg)
             red = desde_ambito(reunir(area, elementos))
             red.avisos.extend(elementos.avisos)  # las hojas que no se tomaron, con su nombre (107:RF-12)
-            filas = json.loads(proyeccion.read_text(encoding='utf-8'))
+            area_d, filas, demanda = _demanda(raiz, area, red, registro, f100, proyeccion)
             # La tensión, por barra desde la norma; los huecos y las referencias van a la respuesta (107 T7, PIT-TEN).
-            diag = diagnosticar(area, red, filas, p.anios, limites, motor=motor, cancel=ctx.cancel,
+            diag = diagnosticar(area_d, red, filas, p.anios, limites, motor=motor, cancel=ctx.cancel,
                                 on_progress=lambda i, n, anio: ctx.progress(i, n, f'año {anio}'),
                                 tension=limites_de_tension(red, area, registro, datos), registro=registro)
             salida = raiz / 'expedientes_pit' / area.codigo / 'diagnostico_de_trabajo.json'
@@ -246,7 +318,8 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             publicar_duradero(salida, json.dumps(diag.como_dict(), ensure_ascii=False, indent=1, sort_keys=True,
                                                  default=str) + '\n')
             return {'salida': str(salida), 'salida_relativa': _relativa(raiz, salida), 'completo': diag.completo,
-                    'avisos': diag.avisos, 'motor': motor,
+                    'avisos': [*avisos_area, *diag.avisos], 'motor': motor, 'anios': list(p.anios),
+                    'periodo': periodo, 'demanda': demanda,
                     'huecos_tension': diag.huecos_tension, 'referencias': diag.referencias,
                     **_estado_del_diagnostico(diag)}                                # 107:RF-24
 
@@ -257,14 +330,20 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
     def expediente(p: PedidoExpediente) -> dict[str, Any]:
         raiz = espacio(p.workspace_id)
         datos = perfil()
+        proyeccion = None
         try:
+            registro = _registro()                                                        # 107:RF-52
+            area, datos, avisos_area = procedimiento.area_del_estudio(raiz, datos, registro, p.area)
+            periodo, anios = procedimiento.periodo_y_anios(registro, p.periodo, p.anios)  # 107:RF-55
+            p = p.model_copy(update={'periodo': periodo, 'anios': anios})
             libro = _entrada(raiz, p.libro_red, p.fuente_red_area, 'red_area', 'libro_red')
-            proyeccion = _entrada(raiz, p.proyeccion, p.fuente_proyeccion, 'proyeccion', 'proyeccion')
+            f100 = _f100(raiz, p, area)                                                    # 107:RF-56
+            if f100 is None:
+                proyeccion = _entrada(raiz, p.proyeccion, p.fuente_proyeccion, 'proyeccion', 'proyeccion')
             # Las alternativas no se toman solas: solo las que se nombran.
             ruta_alternativas = _entrada(raiz, p.alternativas, p.fuente_alternativas, 'alternativas', 'alternativas',
                                          vigente=False)
             motor = elegir_motor(p.motor, licencia())
-            area = areas_del_perfil(datos, p.area)[0]
             if not (datos.get('pit') or {}).get('libro_red'):
                 raise PitError('pit.libro_red: el perfil no describe el libro de la red')
             for ruta, campo in ((libro, 'libro_red'), (proyeccion, 'proyeccion'), (ruta_alternativas, 'alternativas')):
@@ -281,14 +360,22 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                 nombres = [a['nombre'] for a in leer_alternativas(alternativas)]
                 if p.alternativa_elegida not in nombres:
                     raise PitError(f'alternativa_elegida: {p.alternativa_elegida!r} no está en {nombres}')
-            registro = cargar_registro(normativa)
             plan = _plan_digsilent(p, datos, area) if motor == 'digsilent' else None
             limites = limites_del_estudio(registro, datos) if plan is not None else {}
         except PitError as exc:
             raise HTTPException(422, str(exc)) from None
 
         def trabajo(ctx) -> dict[str, Any]:
-            filas = json.loads(proyeccion.read_text(encoding='utf-8'))
+            datos_e, demanda = datos, None
+            if f100 is not None:
+                # 107:RF-56: las cargas concentradas del F-121 en la red del libro; el armado lee el área del perfil, así
+                # que va el perfil con el área de esas cargas (una por SET).
+                elementos = leer_libro_red(libro, datos['pit']['libro_red'])
+                area_d, filas, demanda = _demanda(raiz, area, desde_ambito(reunir(area, elementos)), registro, f100,
+                                                  None)
+                datos_e = procedimiento.perfil_con_area(datos, area_d)
+            else:
+                filas = json.loads(proyeccion.read_text(encoding='utf-8'))
             estudio = None
             if plan is not None:
                 # 107:RF-23: el estudio del área en DIgSILENT va junto al expediente; los cuadros salen del motor
@@ -296,14 +383,19 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                 estudio = _estudio_digsilent(ctx, p.workspace_id, plan, limites,
                                              raiz / 'expedientes_pit' / area.codigo / p.periodo /
                                              'estudio_digsilent.json', 'pit_expediente')
-            res = armar_expediente(raiz, datos, registro, area=area.codigo, periodo=p.periodo, anios=p.anios,
+            res = armar_expediente(raiz, datos_e, registro, area=area.codigo, periodo=p.periodo, anios=p.anios,
                                    libro_red=libro, proyeccion=filas, fecha_apertura=date.today().isoformat(),
                                    alternativas=alternativas, alternativa_elegida=p.alternativa_elegida,
                                    fuentes=fuentes(), motor='abierto', cancel=ctx.cancel, on_progress=ctx.progress)
             # 107 T13: el panel descarga las salidas y pide las observaciones con rutas del espacio.
             relativas = {k: _relativa(raiz, v) for k, v in res['salidas'].items()}
             out = {**res, 'carpeta_relativa': _relativa(raiz, res['carpeta']),
-                   'salidas_relativas': {k: v for k, v in relativas.items() if v is not None}}
+                   'salidas_relativas': {k: v for k, v in relativas.items() if v is not None},
+                   'periodo': p.periodo, 'anios': list(p.anios)}
+            if demanda is not None:
+                out['demanda'] = demanda
+            if avisos_area:
+                out['avisos_area'] = avisos_area
             if estudio is not None:
                 out['estudio_digsilent'] = {k: estudio[k] for k in ('completo', 'avisos', 'salida_relativa')}
                 out['motores'] = {'cuadros': 'abierto', 'estudio': 'digsilent'}

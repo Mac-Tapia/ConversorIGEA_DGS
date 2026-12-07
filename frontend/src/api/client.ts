@@ -563,6 +563,10 @@ export const api = {
     body.append('perfil', perfil); body.append('evaluacion', evaluacion); body.append('corto_plazo', corto);
     return request<import('./types').PideFuentes>(`${ws(id)}/pide/fuentes`, { method: 'POST', body });
   },
+  /** 072:RF-104, RF-109: los pasos de la norma del PIDE (biblioteca normativa) con lo que el espacio tiene o le falta. */
+  pideProcedimiento: (id: string, project: string, tipo: 'pide' | 'largo_plazo', anio?: number | null) =>
+    request<import('./types').PideProcedimiento>(`${ws(id)}/pide/procedimiento?${new URLSearchParams({
+      project, tipo, ...(anio ? { anio_presentacion: String(anio) } : {}) })}`),
   /** 072:RF-29 a RF-32: corto plazo, PIDE y largo plazo, con el horizonte del año de presentación si lo hay. */
   planeamientoTipos: (anio?: number | null) =>
     request<import('./types').TiposAnalisis>(`/api/planeamiento/tipos${anio ? `?${new URLSearchParams({ anio_presentacion: String(anio) })}` : ''}`),

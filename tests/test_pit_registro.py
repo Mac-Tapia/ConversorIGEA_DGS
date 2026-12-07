@@ -339,8 +339,12 @@ def test_242_2021_comprobada_con_su_texto_y_solo_para_las_reasignadas():
     norma = _norma('RCD 242-2021-OS/CD')
     assert norma is not None and norma.fecha_publicacion == '2021-12-18' and norma.vigencia_desde == '2021-12-19'
     assert norma.estado_juridico == 'vigente_comprobada' and 'H1089476' in norma.nota
-    assert {r.clave for r in norma.reglas} == {'pit.reasignadas.alcance', 'pit.reasignadas.faxc'}
-    assert all(r.citada and r.clave.startswith('pit.reasignadas.') for r in norma.reglas)
+    # 107:RF-59: además, el texto de los numerales de la Norma Tarifas que modifica o incorpora (pit.norma_tarifas.*),
+    # que es texto de la 217-2013 y no una regla propia de la 242.
+    propias = [r for r in norma.reglas if not r.clave.startswith('pit.norma_tarifas.')]
+    assert {r.clave for r in propias} == {'pit.reasignadas.alcance', 'pit.reasignadas.faxc'}
+    assert all(r.citada and r.clave.startswith('pit.reasignadas.') for r in propias)
+    assert all(r.valor.get('norma_modificada') == 'RCD 217-2013-OS/CD' for r in norma.reglas if r not in propias)
 
 
 # ------------------------------------------------------------------------ RN-AMB: las modificaciones del PIT 2025-2029
@@ -446,6 +450,12 @@ def test_actos_con_el_mismo_numero_y_otro_anio_no_se_confunden(tmp_path):
     rcd_sin_anio = re.compile(r'\b(?:RCD|Resoluci[oó]n)\s+(?:N[°º]\s*)?\d{1,3}\b(?!\s*[-‐‑–]\s*\d{4})')
     for f in sorted(NORMATIVA.glob('*.json')):
         texto = f.read_text(encoding='utf-8')
+        datos = json.loads(texto)
+        if 'tools/registro_norma_tarifas.py' in str(datos.get('nota', '')):
+            # 107:RF-59: el texto literal de la Norma Tarifas trae sus propias abreviaturas, definidas en su art. 3
+            # («3.23. Resolución 065 : Se refiere a la Resolución N° 065-2005-OS/CD»); se mira lo demás.
+            texto = json.dumps({**datos, 'reglas': [{**r, 'cita_literal': ''} for r in datos['reglas']]},
+                               ensure_ascii=False)
         sin_anio = rcd_sin_anio.search(texto)
         assert sin_anio is None, (f.name, texto[max(0, sin_anio.start() - 40):sin_anio.end() + 20])
         for n in repetidos:

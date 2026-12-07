@@ -184,6 +184,39 @@
 - Límites conocidos: «mejora al flujo físico» de la puerta compara con el `ModeloMallado` equilibrado sobre el grafo
   rehecho, y `elegir_exponente` sigue con la física equilibrada.
 
+## Ampliación del 2026-12-06: OpenDSS por fases y la elección del motor (RF-99 a RF-105)
+
+- `adaptadores/digital_twin/flujo_fases.py` (RF-99, RF-100): `dss_fases` y `dss_fases_lote`, con la misma entrada y la
+  misma `Solucion` que `pgm_fases`. Los dos motores arman la misma red con `_pi_de_aristas` (sacado de `_modelo`, sin
+  cambiar lo que ve power-grid-model): cada arista dirigida es una línea con el doble de su impedancia y su π exacto. La
+  diferencia es la que pidió el usuario: en OpenDSS cada rama lleva solo sus fases (`DatosFases.ramas`, de las letras de
+  la rama, RF-19, o las comunes de sus dos barras), con la matriz de fases de Kersting (propia (2·Z1 + Z0)/3, mutua
+  (Z0 − Z1)/3); con `r1`/`x1` OpenDSS deja fuera la vuelta por tierra de una línea de una fase (RF-23). Las cargas van
+  fase-tierra en su fase (modelo 1, 5 o 2 por el exponente, `vminpu` 0,05 para que la potencia constante no pase a
+  impedancia a 0,95 p.u.); lo que va a tierra de una barra trifásica, como estrella (Y0) más triángulo (Y1 − Y0), la
+  misma secuencia que el `shunt` de power-grid-model; en una de una o dos fases, un tercio de Y1 por fase. Base de 1 kV
+  y 1 MVA, como `pgm_fases`: la corriente de fase base es `I_BASE_A`. Una fase que la barra no tiene es `nan` en
+  `v_fases`, y `v` es la peor de las presentes. Un contexto de OpenDSS por hilo (`DSS.NewContext`), porque la web
+  resuelve en varios hilos. El lote arma el circuito una vez con las cargas de todos los escenarios y cambia sus kW y
+  kvar por `Loads.idx`.
+  Descartado: los transformadores como `Transformer` de OpenDSS (con sus conexiones D-YN): la diferencia medida dejaría
+  de ser solo la de las fases de las ramas, y power-grid-model no los tiene (issue 1691).
+- `resolver_red` y `resolver_red_lote` (RF-101 a RF-103): `motor_por_fases(pedido)`: el pedido (el perfil), si no
+  `CSG_MOTOR_FLUJO` cuando nombra un motor por fases (`pgm`, `dss`, `auto`; `newton` o `zbus` son de `resolver_con` y
+  aquí no cuentan) y si no `MOTOR_POR_DEFECTO` (`pgm`, RF-105). Un pedido desconocido es un `ValueError`. Sin el motor
+  pedido, el otro, y sin ninguno el Z-bus, con su aviso; `auto` pasa también a OpenDSS si power-grid-model no converge.
+  `Solucion.motor` y `Medida.motor` dicen quién resolvió (RF-102). `Oraculo.motor_fases` lo lleva a `medir`,
+  `medir_lote` y `con_set_nueva`; la escalera de la web lo toma de `escalera.motor_oraculo`.
+  Descartado: que el de por defecto sea `auto` con paso a OpenDSS cuando power-grid-model no converge: en la escalera
+  «no converge» es una respuesta (la variante no cabe), y cambiaría veredictos sin la medición de RF-104.
+- `tools/comparar_motores_fases.py` (RF-104): con un `grafo.json` o una lectura del gemelo (`gemelo_lectura_*.json`,
+  que trae `flujo.tensiones.fases` de DIgSILENT). La demanda es la del oráculo de obras (087:RF-66); la carga de las
+  ramas, la de `Oraculo.medir` sin la corrección con lo medido (098:RF-30), que se calcula con el propio motor y borraría
+  la diferencia. El grafo de `CSG_RED_SISTEMA` (Pisco, del 2026-12-01) no trae letras de fase: la herramienta lo dice y la
+  medición se hace con la lectura del gemelo de Pisco del 2026-12-06, que sí las trae.
+- Medición en Pisco (2026-12-06): ver `tasks.md`, T29, y el informe en
+  `<repositorio>/datos/registros/puertas/puertas_0612/norma/motores/`.
+
 ## Pruebas
 
 - Sintéticas con `ExportSpec` sorteado y las dos disposiciones (`reducido`, `completo`).

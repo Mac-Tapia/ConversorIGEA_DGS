@@ -896,12 +896,18 @@ def cargas_nuevas(app, sin, anio: int | None, variaciones: list, flujo,
             informe['converge'] = False
             return informe
         vistas: set[str] = set()
+        de_cargas: set[str] = set()
         for v in variaciones:
             if v.loc_name in vistas:
                 continue
             vistas.add(v.loc_name)
             previo_estado = antes(app, v)
             v.Activate()
+            # 025:RF-89: la etapa de la carga, al día con su variación ya activa. Pisco y Nasca (06-12): las etapas de
+            # las 16 y 43 cargas eran de 1 a 16 s posteriores a la hora del caso (la de «Sin proyecto»); las de RF-80 se
+            # adelantaban antes de activarlas, DIgSILENT no las aplicaba y el flujo convergía sin ellas: «Cargas nuevas»
+            # daba la demanda de «Sin proyecto» con todas sus cargas anotadas como activas.
+            de_cargas |= set(etapas_al_dia(app))
             converge, mensajes = flujo(app)
             if converge:
                 informe['activas'].append(v.loc_name)
@@ -911,6 +917,10 @@ def cargas_nuevas(app, sin, anio: int | None, variaciones: list, flujo,
                                             **explicar(v, previo_estado, mensajes)})
             flujo(app)                       # resultados convergidos para leer la siguiente
         informe['converge'] = bool(flujo(app)[0])
+        if de_cargas:
+            informe['etapas_adelantadas'] = sorted(set(informe['etapas_adelantadas']) | de_cargas)
+            informe['avisos'].append(f'«{nombre}» no veía las etapas de {cuenta(len(de_cargas), "carga nueva", "cargas nuevas")} '
+                                     'por su fecha: se adelantan a la hora del caso al activarlas.')
         for x in informe['no_convergen']:
             informe['avisos'].append(f'«{nombre}»: {x.get("texto") or x["variacion"]}.')
     finally:

@@ -157,3 +157,23 @@ def test_099_rf10_la_fila_de_totales_no_es_una_carga():
         'H', avisos=avisos)
     assert [c.sed for c in cargas] == ['CLIENTE A'] and errores == []
     assert any('fila de totales' in a for a in avisos)
+
+
+def test_099_rf12_la_solicitud_sin_coordenadas_toma_el_punto_de_su_otra_fila():
+    """099:RF-12 — el libro V4 (2026-12-06) trae la primera solicitud de SUREXPORT en PA217 sin coordenadas y la segunda
+    con ellas: la primera toma el punto de la otra, con su aviso; un cliente distinto o de otro alimentador no presta
+    su punto, y sin otra fila suya sigue siendo error."""
+    cabecera = ['EXP', 'DESCRIPCION', 'DEM PROY (KW)', 'TRONCAL', 'Lat', 'Lon']
+    filas = [['EXP-1', 'EMPRESA SUREXPORT SAC, El Paracas', 1900, 'PA217', '', ''],
+             ['EXP-2', 'EMPRESA SUREXPORT SAC, El Paracas', 1600, 'PA217', -13.81, -76.21],
+             ['EXP-3', 'AGRICOLA OTRA COSA SAC', 500, 'PA217', '', ''],
+             ['EXP-4', 'FUNDO LEJANO NORTE', 300, 'PA218', '', ''],
+             ['EXP-5', 'FUNDO LEJANO NORTE', 300, 'PA219', -13.70, -76.10]]
+    avisos: list[str] = []
+    cargas, errores = cp.leer_hoja_nuevas(cabecera, filas, 'H', avisos=avisos)
+    por_exp = {c.expediente: c for c in cargas}
+    assert set(por_exp) == {'EXP-1', 'EXP-2', 'EXP-5'}
+    assert (por_exp['EXP-1'].lat, por_exp['EXP-1'].lon) == (pytest.approx(-13.81), pytest.approx(-76.21))
+    assert por_exp['EXP-1'].kw == 1900.0
+    assert any('fila 2' in a and 'toma las de la fila 3' in a for a in avisos)
+    assert len(errores) == 2 and all('sin barra ni coordenadas' in e for e in errores)

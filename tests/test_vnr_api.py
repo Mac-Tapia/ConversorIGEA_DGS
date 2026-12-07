@@ -115,3 +115,124 @@ def test_109_rf24_el_estudio_vnr_toma_la_red_del_espacio_y_el_sicodi_de_la_empre
     fe.registrar(ws.root, 'sicodi', libro, periodo='RR VAD 2023-2027')
     r = c.post(base, data=DATOS)
     assert r.status_code == 202 and c.get(base).json()['completo']
+
+
+# ------------------------------------------------------------------ 108:RF-61 a RF-68: el procedimiento de la Guía
+def _con_sector(sector: str) -> bytes:
+    datos = json.loads(_canonical())
+    datos.setdefault('metadata', {})['estructura_fuente'] = {'AL1': {'sistema_codigo': 'S1', 'sector': sector}}
+    return json.dumps(datos).encode()
+
+
+def _espacio_listo(ws, tmp_path, canonical: bytes | None = None, periodo='RR VAD 2023-2027'):
+    from convertersmartgrid.aplicacion import fuentes_empresa as fe
+    fe.guardar_red(ws.root, fuente='vnr', empresa='EMPA', alimentadores=['AL1'],
+                   canonical=json.loads(canonical or _canonical()))
+    libro = tmp_path / 'SICODI.xlsx'
+    libro.write_bytes(b'PK')
+    fe.registrar(ws.root, 'sicodi', libro, periodo=periodo)
+
+
+def test_108_rf62_rf63_sin_anio_resolucion_ni_sector_a_mano(cliente, tmp_path):
+    """108:RF-62, RF-63 — el año sale del año de remisión (corte al 31-12 anterior), la resolución de la fuente SICODI
+    registrada, el sector del SICODI del inventario y, en el segundo estudio, la moneda del primero."""
+    c, ws = cliente
+    _espacio_listo(ws, tmp_path, _con_sector('ST2'))
+    base = f'/api/workspaces/{ws.id}/vnr/estudio'
+    r = c.post(base, data={'sector': 'urbano_alta', 'anio_remision': '2026', 'moneda': 'USD'})
+    assert r.status_code == 202, r.text
+    res = c.get(base).json()
+    assert res['calendario']['corte'] == '2025-12-31' and res['calendario']['limite'] == '2026-02-27'
+    assert res['resolucion'] == 'RR VAD 2023-2027' and res['sector_sicodi'] == 'ST2' and res['moneda'] == 'USD'
+    r = c.post(base, data={'sector': 'urbano_alta', 'anio_remision': '2027'})
+    assert r.status_code == 202 and c.get(base).json()['moneda'] == 'USD'
+
+
+def test_108_rf63_sin_sector_que_decida_el_estudio_lo_pide_con_las_opciones(cliente, tmp_path):
+    """108:RF-63 — si el inventario no declara un sector que traiga el SICODI, el estudio lo pide nombrando ambos."""
+    c, ws = cliente
+    _espacio_listo(ws, tmp_path, _con_sector('7'))
+    with pytest.raises(Exception, match='elija el sector típico del SICODI: el inventario declara 7'):
+        c.post(f'/api/workspaces/{ws.id}/vnr/estudio', data={'sector': 'urbano_alta', 'moneda': 'USD'})
+
+
+def test_108_rf66_rf64_el_libro_trae_los_cuatro_formatos_y_la_validacion(cliente, tmp_path):
+    """108:RF-66 — A1, B1, C1 y D1 en el libro; el D1 sin INE con sus filas como hueco. 108:RF-64 — la validación previa
+    del inventario queda en el resultado (sin CRS declarado, una incidencia del art. 9.6)."""
+    from openpyxl import load_workbook
+    c, ws = cliente
+    _espacio_listo(ws, tmp_path)
+    base = f'/api/workspaces/{ws.id}/vnr/estudio'
+    assert c.post(base, data=DATOS).status_code == 202
+    res = c.get(base).json()
+    libro = load_workbook(ws.out_dir / res['libro'])
+    assert libro.sheetnames == ['A1', 'B1', 'C1', 'D1']
+    d1 = [str(x.value) for x in libro['D1']['H'] if x.value]
+    assert any('sin los costos de las INE' in t for t in d1)
+    assert res['formatos']['D1']['total_miles'] is None and res['formatos']['A1']['total_miles'] > 0
+    assert res['formatos']['B1']['ambito'] == 'sector típico ST2'
+    assert res['validacion']['incidencias'] == 1 and 'art. 9.6' in res['validacion']['detalle'][0]['cita']
+
+
+def test_108_rf65_rf68_el_estudio_del_anio_siguiente_hace_las_altas_y_bajas(cliente, tmp_path):
+    """108:RF-68 — cada estudio guarda su inventario por corte; 108:RF-65 — el del año siguiente lo toma como anterior y
+    determina las altas y bajas (art. 18) con su libro. 108:RF-67 — sin VNR vigente registrado, dice por qué no
+    compara."""
+    from convertersmartgrid.aplicacion import fuentes_empresa as fe
+    c, ws = cliente
+    _espacio_listo(ws, tmp_path)
+    base = f'/api/workspaces/{ws.id}/vnr/estudio'
+    assert c.post(base, data={**DATOS, 'anio': '2024'}).status_code == 202
+    primero = c.get(base).json()
+    assert 'comparacion_vigente' in primero, 'el estudio no se compara con el VNR vigente'
+    assert primero.get('altas_bajas') is None and 'no se compara' in primero['comparacion_vigente']['aviso']
+    assert (ws.root / 'derivados' / 'vnr' / 'inventarios').is_dir()
+    datos = json.loads(_canonical())
+    datos['sections'].append({**datos['sections'][0], 'section_id': 'MT2'})
+    fe.guardar_red(ws.root, fuente='vnr', empresa='EMPA', alimentadores=['AL1'], canonical=datos)
+    assert c.post(base, data={**DATOS, 'anio': '2025'}).status_code == 202
+    ab = c.get(base).json()['altas_bajas']
+    assert ab['origen'].startswith('estudio VNR del espacio con corte 2024-12-31')
+    assert ab['altas'] >= 1 and ab['bajas'] == 0 and all(a.startswith('MT2/') for a in ab['detalle']['altas'])
+    assert (ws.out_dir / 'vnr' / 'altas_bajas_vnr.xlsx').is_file()
+
+
+def test_108_rf61_la_pantalla_lee_la_secuencia_y_lo_que_el_espacio_tiene(cliente, tmp_path):
+    """108:RF-61 — la secuencia de la Guía con su estado antes y después de cargar el espacio, el calendario del año de
+    remisión y la resolución del SICODI registrado; los sectores del inventario, de la carga."""
+    c, ws = cliente
+    ruta = f'/api/workspaces/{ws.id}/vnr/procedimiento'
+    vacio = c.get(ruta, params={'anio_remision': 2026}).json()
+    assert 'calendario' in vacio, 'no hay procedimiento de la Guía en la web'
+    assert vacio['calendario']['corte'] == '2025-12-31' and vacio['sicodi'] is None
+    assert vacio['secuencia'][0]['estado'] == 'falta' and vacio['secuencia'][-1]['estado'] == 'regulador'
+    _espacio_listo(ws, tmp_path, _con_sector('ST2'))
+    lleno = c.get(ruta, params={'anio_remision': 2026}).json()
+    assert lleno['red']['disponible'] and lleno['sectores_inventario'] == ['ST2']
+    assert lleno['sicodi']['resolucion'] == 'RR VAD 2023-2027'
+    assert lleno['secuencia'][0]['estado'] == 'hecho' and 'sin inventario anterior' in lleno['aviso_anterior']
+    assert c.get(ruta, params={'anio_remision': 1500}).status_code == 422
+
+# ------------------------------------------------------------------ 108:RF-74: el estudio con el expediente completo
+def test_108_rf74_rf71_con_el_expediente_en_el_espacio_el_estudio_es_el_del_expediente(cliente, tmp_path):
+    """108:RF-74, RF-71 — con el expediente VNR-GIS completo en el espacio, el estudio valoriza su red BT, sus SED y
+    sus estructuras y dice que salió del expediente y por qué vía; la pantalla ve el expediente sin abrirlo."""
+    import sqlite3
+
+    from test_vnr_expediente import PARAM, RED, _base, _m
+    ex, ve = _m()
+    c, ws = cliente
+    _espacio_listo(ws, tmp_path)
+    with sqlite3.connect(_base(tmp_path / 'r.db', RED)) as cr, sqlite3.connect(_base(tmp_path / 'p.db', PARAM)) as cp:
+        exp = ex.leer_expediente(cr, cp)
+    exp.via = 'sqlite'
+    ve.guardar_en_espacio(ws.root, ve.inventario(exp))
+    base = f'/api/workspaces/{ws.id}/vnr/estudio'
+    r = c.post(base, data={'sector': 'urbano_alta', 'sector_sicodi': 'ST2', 'anio_remision': '2026', 'moneda': 'PEN'})
+    assert r.status_code == 202, r.text
+    res = c.get(base).json()
+    assert res['fuente_inventario']['origen'] == 'expediente VNR-GIS' and res['fuente_inventario']['via'] == 'sqlite'
+    assert res['tramos_bt'] == 1 and [s['sed'] for s in res['seds']] == ['E1']
+    assert not any('N203506' in h for h in res['huecos'])
+    proc = c.get(f'/api/workspaces/{ws.id}/vnr/procedimiento', params={'anio_remision': 2026}).json()
+    assert proc['red']['expediente']['via'] == 'sqlite' and '2' in proc['sectores_inventario']

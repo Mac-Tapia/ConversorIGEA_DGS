@@ -1,0 +1,83 @@
+{
+ "amplia": "RCD 217-2013-OS/CD",
+ "esquema": "registro_normativo_v1",
+ "nota": "107 T66 (2026-12-06, orden del usuario: «PIT, VAD, PIDE, VNR deben seguir el procedimiento de sus normativas» y «para el PIT debe leer la normativa Tarifas ya descargada en la biblioteca de normas»). La secuencia del Estudio del Plan de Inversiones (num. 5.9), la duración del periodo del plan (num. 5.7.6) y el año 1 del estudio (nota 3 del Formato F-121). Líneas de la copia de texto rcd_217-2013.txt (sha256 169ec5832f7cbeb5e4f088f9a4071c6688e82caa623c148f63ff19f095626d3f).",
+ "reglas": [
+  {
+   "articulo_o_anexo": "art. 5.9 (5.9.1 a 5.9.4) y art. 5.7 (5.7.2, 5.7.3, 5.7.5 y 5.7.6)",
+   "caracter": "obligatoria",
+   "cita_literal": "5.9. Desarrollo del Estudio del Plan de Inversiones La secuencia lógica de los bloques que conforman el ESTUDIO del Plan de Inversiones, se muestra en el flujograma del Gráfico 1 anterior. La misma que se detalla a continuación: 5.9.1. El ESTUDIO se inicia con la recolección de los datos básicos para la proyección de la demanda y el diagnóstico del sistema eléctrico en operación. 5.9.2. La proyección de la demanda de potencia y energía se efectúa para un periodo de 30 años. 5.9.3. Para determinar el Plan de Inversiones, se analizarán técnica y económicamente diversas alternativas de expansión de la red de transmisión, a fin de definir la que, además de cumplir durante todo el horizonte de 10 años, con las normas vigentes aplicables, corresponda a la alternativa de mínimo costo total (Inversión+COyM+Pérdidas). 5.9.3.a Para la determinación técnica del óptimo desarrollo de la transmisión, se deberá evaluar en forma conjunta los diferentes componentes del sistema de Muy Alta Tensión (en adelante “MAT”), Alta Tensión (en adelante “AT”) y Media Tensión (en adelante “MT”). 5.9.3.b La evaluación económica de alternativas se debe realizar con base en los correspondientes valores vigentes de los Costos Estándares de inversión y los porcentajes para determinar los Costos Estándares de operación y mantenimiento, ambos fijados por OSINERGMIN. 5.9.4. Para la programación de las inversiones necesarias, primero se determina la configuración para el año horizonte [...]",
+   "clave": "pit.plan.secuencia",
+   "interpretacion": "los bloques del estudio en el orden del num. 5.9; el último, los formatos que el num. 5.7 exige presentar (pit.plan.formatos_exigidos). La demanda va primero porque el diagnóstico (5.9.1) y las alternativas (5.9.3) se hacen con la demanda proyectada de cada año",
+   "lineas": "663-701",
+   "pagina": "15-16",
+   "unidad": "",
+   "valor": {
+    "etapas": [
+     {
+      "id": "demanda",
+      "nombre": "Proyección de la demanda",
+      "numeral": "5.9.1 y 5.9.2",
+      "formatos": "F-101 a F-124"
+     },
+     {
+      "id": "red",
+      "nombre": "Sistema eléctrico en operación",
+      "numeral": "5.9.1"
+     },
+     {
+      "id": "diagnostico",
+      "nombre": "Diagnóstico del sistema eléctrico en operación",
+      "numeral": "5.9.1"
+     },
+     {
+      "id": "alternativas",
+      "nombre": "Alternativas de expansión de la red de transmisión",
+      "numeral": "5.9.3 y 5.9.3.a"
+     },
+     {
+      "id": "evaluacion",
+      "nombre": "Evaluación económica de las alternativas: mínimo costo total en el horizonte",
+      "numeral": "5.9.3 y 5.9.3.b"
+     },
+     {
+      "id": "programacion",
+      "nombre": "Programación de las inversiones por año",
+      "numeral": "5.9.4"
+     },
+     {
+      "id": "expediente",
+      "nombre": "Formatos del estudio",
+      "numeral": "5.7.2, 5.7.3, 5.7.5 y 5.7.6",
+      "formatos": "pit.plan.formatos_exigidos"
+     }
+    ]
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.7.6",
+   "caracter": "obligatoria",
+   "cita_literal": "5.7.6. La propuesta del Plan de Inversiones: Programación de las inversiones por Elemento, indicando el plazo previsto para su puesta en operación comercial, la valorización preliminar del Costo Medio anual, según lo establecido en el numeral I) del Literal d) del Artículo 139° del Reglamento de la LCE, así como la relación de instalaciones existentes cuyas bajas se prevén en el siguiente Período Tarifario (horizonte de 4 años).",
+   "clave": "pit.periodo_tarifario_anios",
+   "interpretacion": "el periodo del plan dura 4 años: el siguiente periodo empieza el día después del fin del vigente (pit.periodo_plan) y dura lo mismo",
+   "lineas": "594-600",
+   "pagina": "14",
+   "unidad": "años",
+   "valor": 4
+  },
+  {
+   "articulo_o_anexo": "Título IV, Formato F-121, nota (3)",
+   "caracter": "criterio",
+   "cita_literal": "(3) El año \"0\" corresponde al año anterior al de vigencia de la fijación de tarifas. Se consigna el segundo valor proyectado",
+   "clave": "pit.anio_1_del_estudio",
+   "interpretacion": "el año 1 de la proyección (5.9.2) y de la programación (5.9.4) es el primer año de vigencia del periodo del plan (pit.periodo_plan); el año 0, el anterior. Coincide con el libro de demanda publicado del periodo 2025-2029, cuya serie llega a 2054 = 2025 + 30 − 1 (art. 3.14)",
+   "lineas": "fila 43",
+   "pagina": "libro 01-Demanda_Rev_2013.xls, hoja F-121",
+   "unidad": "",
+   "valor": {
+    "anio_0": "anterior_al_inicio_de_vigencia",
+    "anio_1": "primer_anio_de_vigencia"
+   }
+  }
+ ]
+}

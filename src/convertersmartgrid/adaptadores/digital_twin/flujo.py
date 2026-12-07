@@ -76,6 +76,8 @@ class Solucion:
     avisos: list[str] = field(default_factory=list)
     # 082:RF-69: el ángulo de cada fase (barras × 3, radianes), para la base de la PINN por fases (``csg3f``).
     theta_fases: np.ndarray | None = None
+    # 082:RF-102: el motor que la calculó (``pgm``, ``dss`` o ``zbus``); ``None``, el Z-bus de ``SistemaMallado``.
+    motor: str | None = None
 
 
 class SistemaMallado:

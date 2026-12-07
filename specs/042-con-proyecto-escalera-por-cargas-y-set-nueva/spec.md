@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: implementada (2026-12-07: RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -414,7 +414,19 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   motivo lo que informó DIgSILENT en lugar de «no cumple con la máxima: » vacío. NJA202 (otra empresa, 2026-12-04, 086
   T32): los 23 tramos monofásicos y los 3 bifásicos del camino de 98 km pasaban a un tipo trifásico y el flujo de «Con
   proyecto» no convergía (`rc` 1, ninguna tensión) en las 9 variantes, todas con sección; con solo los 309 trifásicos
-  converge (0,568 → 0,939 p.u. de mínima, sin otra obra), y la escalera se quedó con «ninguna obra corrige».- Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
+  converge (0,568 → 0,939 p.u. de mínima, sin otra obra), y la escalera se quedó con «ninguna obra corrige».
+- RF-141: CUANDO aplica el alimentador expreso o la SET nueva de una zona (RF-5 a RF-12, RF-22, RF-23, RF-130), EL SISTEMA
+  la registrará con el origen de la escalera (098:RF-36), no con el del operador: es una decisión del flujo. Pisco
+  (2026-12-07): los tres expresos de SI112 de tres corridas quedaron como del operador, nada los retiraba y cada corrida
+  ponía otro encima (`Obra_expreso_SI112`, `_2`, `_3`, con el alimentador `EXP_SI112_13001(4)`).
+- RF-142: CUANDO empieza «Con proyecto» de unos alimentadores, EL SISTEMA retirará de «Con proyecto» el expreso y la SET
+  nueva de origen escalera de esos alimentadores antes de medir: el plan de las zonas se rehace con lo que la escalera
+  deje esta vez, y la escalera no mide sobre ramas que una corrida anterior ya llevó a otro alimentador. Los del operador
+  se conservan y se dicen (014:RF-3).
+- RF-143: CUANDO una zona por debajo del umbral de la SET nueva va al alimentador expreso (RF-22), EL SISTEMA lo medirá en
+  DIgSILENT como en RF-130 y, si no deja la zona en norma, lo retirará y la zona pasará a la SET nueva (RF-131). Pisco
+  (2026-12-07): el expreso de SI112 quedaba aplicado con 0,852 p.u. en el plan medido.
+- Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.
 - Las aperturas reutilizan el enlace y el corte de tramos de la 016.

@@ -27,6 +27,8 @@ const MATRIZ = {
     pantalla: 'Responder', prueba: 'test_108_rf26_las_observaciones_se_registran_y_se_responden_por_la_web' },
   '/api/workspaces/{wid}/vad/{estudio}/informe-definitivo': { llamada: ['informeDefinitivo'], tramo: '/informe-definitivo',
     pantalla: 'Armar el Informe Definitivo', prueba: 'test_108_rf26_el_informe_definitivo_es_un_trabajo_con_sus_huecos_nombrados' },
+  '/api/workspaces/{wid}/vad/opciones': { llamada: ['opciones'], tramo: '/opciones', pantalla: 'Términos de referencia',
+    prueba: 'test_108_rf37_rf38_las_opciones_del_tdr_salen_de_la_biblioteca' },
 };
 
 const DETALLE = {
@@ -41,6 +43,22 @@ const DETALLE = {
   huecos: ['Tablas: sin el libro de las tablas de resultados del estudio'] },
   salidas: ['vad/e1/manifiesto.json'],
   linea: { terminada: true, pasos: { resultados: { estado: 'OK' }, pide: { estado: 'SIN_ENTRADA', motivo: 'el caso no trae el PIDE aprobado' } } },
+  // 108 T42: las etapas del numeral 4.1 del TdR con su estado, y la fuente de cada formato del Anexo 2.
+  procedimiento: { hueco: '', etapas: [
+    { numero: 'I', numeral: '4.1.1', nombre: 'Requerimiento de información', estado: 'incompleta',
+      falta: ['A-II: sin fuente en el espacio'], cita: 'normativa:tdr#vad.etapas' },
+    { numero: 'II', numeral: '4.1.2', nombre: 'Creación de la empresa modelo eficiente', estado: 'completa', falta: [],
+      cita: 'normativa:tdr#vad.etapas' }] },
+  fuentes: { formatos: [{ id: 'A-II', fuentes: [], estado: 'sin_fuente', motivo: 'ninguna fuente del espacio la trae' }],
+    pasos: [{ paso: 'modelo_rural', fuente: 'red_convertida', presente: true }] },
+};
+
+/** 108 T42: las opciones del TdR como las da `GET …/vad/opciones`, con un grupo de periodo lejano. */
+const OPCIONES = {
+  tdr: [{ acto: 'tdr-sintetico', version: 'S1', estado: 'vigente_comprobada', obliga: true, titulo: 'TdR sintético',
+    grupos: [{ grupo: 1, periodo: '2041-2045', articulo: 'Cuadro sintético', cita: 'Cuadro sintético, líneas 1' },
+      { grupo: 2, periodo: '2042-2046', articulo: 'Cuadro sintético', cita: 'Cuadro sintético, líneas 2' }] }],
+  etapas: [{ numero: 'I', numeral: '4.1.1', nombre: 'Requerimiento de información' }], hueco_etapas: '',
 };
 
 let modulo;
@@ -76,10 +94,9 @@ async function cargar() {
 }
 
 /** El panel con un estudio elegido y su detalle: React se sustituye por uno cuyos estados nacen con esos valores. */
-async function pintarConDetalle() {
+async function pintarConDetalle(iniciales = [[DETALLE.estudio], 'e1', DETALLE]) {
   const react = createRequire(import.meta.url)('react');
   const original = react.useState;
-  const iniciales = [[DETALLE.estudio], 'e1', DETALLE];
   let i = 0;
   react.useState = (v) => (i < iniciales.length ? original(iniciales[i++]) : original(v));
   try {
@@ -137,5 +154,28 @@ test('108 T32 sin estudios no enseña una lista vacía y dice qué falta para cr
   const html = pintar();
   assert.ok(!html.includes('<span>Estudio</span>'), 'la lista de estudios vacía no se enseña');
   assert.match(html, /<button[^>]*disabled=""[^>]*>\s*Crear estudio<\/button>/);
-  assert.ok(html.includes('Para crearlo: periodo (2027-2031) y versión del TdR.'), 'el botón apagado dice qué falta');
+  assert.ok(html.includes('Para crearlo: elija el TdR y el grupo de la biblioteca normativa.'), 'el botón apagado dice qué falta');
+});
+
+test('108 T42 el TdR y el grupo salen de la biblioteca y el periodo se deriva del grupo (108:RF-35, RF-37)', async () => {
+  // Sin estudios y con las opciones leídas: los estados nacen como estudios, elegido, detalle y opciones.
+  const html = await pintarConDetalle([[], '', null, OPCIONES]);
+  assert.ok(html.includes('Términos de referencia') && html.includes('tdr-sintetico · S1 · vigente_comprobada'));
+  assert.ok(html.includes('Grupo 1 · 2041-2045') && html.includes('Grupo 2 · 2042-2046'), 'los grupos con su periodo');
+  assert.ok(html.includes('Periodo del grupo: 2041-2045 (Cuadro sintético, líneas 1)'), 'el periodo derivado con su cita');
+  assert.ok(!html.includes('placeholder="2027-2031"'), 'el periodo ya no se escribe a mano');
+  assert.match(html, /<button class="btn">\s*Crear estudio<\/button>/, 'con TdR y grupo se puede crear');
+});
+
+test('108 T42 las etapas del TdR con su numeral, su estado y lo que falta, y el armado desde el espacio (108:RF-40, RF-43)', async () => {
+  const html = await pintarConDetalle();
+  assert.ok(html.includes('Procedimiento del TdR'));
+  assert.ok(html.includes('Etapa I · Requerimiento de información (numeral 4.1.1)') && html.includes('incompleta'));
+  assert.ok(html.includes('A-II: sin fuente en el espacio'), 'lo que falta en la etapa se nombra');
+  assert.ok(html.includes('Etapa II · Creación de la empresa modelo eficiente (numeral 4.1.2)') && html.includes('completa'));
+  assert.ok(html.includes('Formatos del Anexo 2 (1 sin fuente)') && html.includes('A-II · ninguna fuente del espacio la trae'));
+  assert.match(html, /<button[^>]*>Armar desde el espacio<\/button>/, 'el armado con las fuentes vinculadas del espacio');
+  const { vad } = await cargar();
+  assert.equal(typeof vad.armarDesdeEspacio, 'function');
+  assert.ok(readFileSync(API, 'utf-8').includes("fd.append('origen', 'espacio')"), 'el armado desde el espacio lo pide así');
 });

@@ -181,6 +181,56 @@ uno al paquete `pit/`; ninguna crea una spec nueva.
   sintéticos con años distintos y alternativas sintéticas (corta y definitiva); nada de un área en el código
   (`tools/comprobar_entrega.valores_fijos`).
 
+## El procedimiento de la Norma Tarifas (2026-12-06, RF-52 a RF-60)
+
+- Registro (T66, RF-52, RF-59): `tools/registro_norma_tarifas.py` parte la copia de texto de la RCD 217-2013-OS/CD (su
+  huella se comprueba contra la registrada) en artículos, numerales y formatos, y escribe
+  `config/normativa/rcd_217_2013_articulos.json` (claves `pit.norma_tarifas.*`); de cada modificatoria leída
+  (`--modificatoria ACTO=RUTA`) separa los numerales que modifica o incorpora y los escribe con su acto
+  (`rcd_<acto>_articulos.json`), dejando el original como `.texto_original`. Sin `--escribir` solo compara. A mano, con
+  su cita: `rcd_217_2013_procedimiento.json` (secuencia 5.9, duración 5.7.6, año 1), `rcd_112_2024_periodo.json`
+  (periodo del plan) e `it_565_2024_areas.json` (catálogo de Áreas de Demanda; los nombres y SET de la RCD 081-2021,
+  pendiente con nombre).
+- `aplicacion/biblioteca_normativa.cargar_biblioteca(bases=…)`: la web del PIT recibe su carpeta base y la capa del
+  usuario se superpone igual.
+- Backend (T67, RF-52 a RF-58): `adaptadores/pit/procedimiento.py` reúne lo que ya existía (`demanda_f100`,
+  `reproduccion.leer_formato_publicado`, `modelo_area.modelo_vigente`, `fuentes_empresa`, `ambito.areas_del_perfil`)
+  y lee cada regla de la biblioteca: `areas_para_la_web`, `propuesta_del_f100`, `area_del_estudio`, `periodos`,
+  `anios_del_periodo`, `periodo_y_anios`, `libro_f100`, `demanda_del_f100`, `origen_de_la_red` y `procedimiento`.
+  `rutas_pit.py`: `GET /api/pit/procedimiento`, `/api/pit/areas?workspace_id=` con el catálogo, y diagnóstico y
+  expediente sin años ni periodo y con el F-100 (`fuente_f100`). El F-100 es una fuente de clase `pit` (la del PIT en
+  `config/modulos/vinculos.json`); se reconoce por su F-121 por barra.
+- Frontend (T68, RF-53, RF-55, RF-58): «Estudio PIT» con el selector de áreas que dice el motivo y cómo declararla, el
+  periodo y los años en listas de la norma, el «Libro de demanda F-100» con `ElegirFuente clase="pit"` y el panel
+  «Procedimiento de la norma»; las entradas manuales siguen, plegadas.
+- Asistente (T69, RF-60): `corpus_normativo.procedimiento_de(repo, 'pit')` arma la respuesta desde
+  `pit.plan.secuencia` y las reglas `pit.norma_tarifas.<numeral>`; `indice.responder` la da sin LLM cuando la pregunta
+  es cómo se elabora el PIT según la norma, con las citas que `verificar` acepta.
+- Pruebas: `tests/test_pit_procedimiento.py` (registros y espacios sintéticos, y la biblioteca real para RF-52, RF-55,
+  RF-58 y RF-59); `CSG_PIT_F100` (un libro de demanda F-100 publicado, fuera de git) para la lectura real de RF-54 y
+  RF-56.
+
+## El motor abierto por capacidad (2026-12-06, RF-61 a RF-65)
+
+- `adaptadores/pit/red_pandapower.py` (RF-61 a RF-63): `cortocircuito(red)` arma la red con el mismo `_red` del flujo,
+  sin cargas, y llama a `pandapower.shortcircuit.calc_sc(case='max', fault='3ph')`: la Ik″ máxima de IEC 60909-0:2016
+  con cmax de su tabla 1 y la corrección K_T de los transformadores. Cada red externa es una red equivalente con su S″kQ
+  (`s_sc_max_mva`) y su R/X (`rx_max`), también las PQ y PV, que en el flujo son inyección; sus `gen`/`sgen` salen de
+  servicio en esa copia. Sin R/X, R = 0,1·X (§6.2) y un aviso. `faltan_para_cortocircuito` nombra lo que falta antes de
+  calcular. S″k = √3·Un·Ik″ con la tensión propia de la barra (RF-29).
+  Descartado: tomar una S″k «típica» cuando falta: el cortocircuito saldría inventado (Plan Maestro §6: lo que la física
+  de un motor no cubre se bloquea y se dice).
+- `adaptadores/pit/motores.py` (RF-61, RF-62, RF-64): el cortocircuito abierto pasa a `completo` en la matriz, con su
+  texto; `ejecutar` da `no_disponible` con `falta` si la red no trae la S″k. `flujo_desequilibrado` entra en `ESTUDIOS`
+  como no disponible con los dos motores: la red del área es de secuencia positiva, y el texto nombra OpenDSS (082:RF-99).
+  La web (`/api/pit/capacidades`) y el asistente leen la matriz como antes.
+- `aplicacion/pit/red_area.py` (RF-61): `s_sc_max_mva` y `rx_max` entre las columnas opcionales del libro de la red.
+- `tools/pit_pf.py` (RF-65): `snss` y `rntxn` de cada `ElmXnet`. Una máquina de referencia (`ip_ctrl`) no los trae y su
+  cortocircuito queda no disponible, dicho.
+- `dominio/matriz_estudios.py`: la celda «abierto» del cortocircuito cita la 107; antes era «no disponible».
+- Prueba: la Ik″ de una red de 110/20 kV calculada a mano con las ecuaciones de la norma (10, 7, 12a y 29) frente a
+  pandapower, al 0,5 %. Falta compararla con `ComShc` de DIgSILENT en la copia de transmisión (T73).
+
 ## Riesgos
 
 - **Formatos oficiales sin leer.** Los cuadros oficiales del PIT dependen de transcribir la 217-2013 y el IT

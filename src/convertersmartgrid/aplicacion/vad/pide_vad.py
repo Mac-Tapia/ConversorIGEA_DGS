@@ -181,6 +181,30 @@ def _pide_v2(datos: Mapping[str, Any], niveles: Mapping[str, Any]) -> PideAproba
                         datos['huella'], leidos, CONTRATO_V2, anio_base, obras)
 
 
+#: 108:RF-44 (T43): lo que cada fila del motor por año de la 030 tiene que traer para entrar al VAD. Hoy sus filas traen
+#: nombre, año, alimentador y variación: sin costo no hay anualidad, y sin nivel no se sabe a qué VAD suma.
+CAMPOS_PARA_EL_VAD = ('costo', 'nivel')
+
+
+def pide_v2_desde_motor(filas: Iterable[Mapping[str, Any]], *, cabecera: Mapping[str, Any]) -> PideAprobado:
+    """108:RF-44: el PIDE ``pide_vad_v2`` desde las filas del motor por año (una por variación de la misma obra) y la
+    cabecera del PIDE (id, estado, acto, periodo, moneda, huella, ``anio_base`` y niveles con su OyM y demanda). Si
+    alguna fila no trae su costo o su nivel, se rechazan todas nombrando cada obra y el campo: nada se inventa."""
+    filas = list(filas)
+    faltan = []
+    for i, fila in enumerate(filas, 1):
+        if not isinstance(fila, Mapping):
+            raise VadError(f'la fila {i} del motor por año no es un objeto')
+        sin = [c for c in CAMPOS_PARA_EL_VAD if fila.get(c) in (None, '')]
+        if sin:
+            nombre = fila.get('obra') or fila.get('nombre') or f'fila {i}'
+            faltan.append(f'{nombre}: sin ' + ' ni '.join(f'«{c}»' for c in sin))
+    if faltan:
+        raise VadError('las obras del motor por año no traen lo que el VAD necesita (el costo y el nivel de tensión '
+                       'de cada obra): ' + '; '.join(faltan))
+    return pide_desde_dict({**dict(cabecera), 'contrato': CONTRATO_V2, 'obras': filas})
+
+
 def anio_de_corte(valor: Any) -> int:
     """108:RF-33: el año del VNR, que se valora al 31 de diciembre (art. 17.2 de la Guía, 108:RF-23): «AAAA-12-31» o el
     año. Otra fecha se rechaza: el VNR no tiene cortes a mitad de año, y suponer uno movería obras de un lado al otro."""

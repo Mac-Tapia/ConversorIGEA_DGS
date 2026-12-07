@@ -1,0 +1,55 @@
+{
+  "esquema": "registro_normativo_v1",
+  "amplia": "tdr-vad-2026-anexo-r033",
+  "nota": "Spec 108 T40 (2026-12-06): las etapas del estudio, numeral 4.1 del anexo de los TdR con el texto modificado por la RCD 033-2026-OS/CD. Líneas y páginas de la copia de texto de huella sha256_texto de la norma ampliada (48ea8cf4…): el pie «Página 13» cierra en la línea 599, el de la 14 en la 650, el de la 15 en la 700 y el de la 16 en la 752. Las palabras que la extracción del PDF partió con un espacio («consider ando», «vinc ulados», «unitari os») se transcriben unidas; nada más cambia. Sin ninguna regla de una empresa (P13).",
+  "reglas": [
+    {
+      "clave": "vad.etapas",
+      "valor": [
+        {
+          "numero": "I",
+          "numeral": "4.1.1",
+          "nombre": "Requerimiento de información",
+          "alcance": "Requerimiento de la información técnica, comercial y económica de la empresa: antecedentes contables, de la organización, servicios de terceros, instalaciones de los sistemas eléctricos e inversiones no eléctricas, información técnico-comercial, demanda y pérdidas, costos de O y M, costos unitarios de personal, costos comerciales, inventario del alumbrado público, restricciones de ejecución, costo del capital de trabajo, caracterización de la carga, calidad de servicio, proyectos adicionales realizados, plan de despliegue a SMI, SER existentes y procedimientos de regulación, supervisión y fiscalización.",
+          "formatos": "A",
+          "pagina": "14",
+          "lineas": "601-629"
+        },
+        {
+          "numero": "II",
+          "numeral": "4.1.2",
+          "nombre": "Creación de la empresa modelo eficiente",
+          "alcance": "Creación de la Empresa Modelo con el criterio del sistema económicamente adaptado: caracterización del mercado y diseño preliminar del tipo de red; sistemas y tecnologías adaptadas; costos unitarios de las instalaciones; optimización técnica económica conjunta de las redes e instalaciones y VNR no eléctrico; pérdidas estándar de potencia y energía; balance de potencia y energía; verificación de la calidad de servicio; costos estándar de operación y mantenimiento técnico (MT y BT); costos estándar de operación comercial y reducción de pérdidas no técnicas; optimización de costos indirectos y de gestión comercial; otros costos adicionales de explotación; resultados de costos totales de OyM.",
+          "formatos": "B",
+          "pagina": "14-15",
+          "lineas": "640-664"
+        },
+        {
+          "numero": "III",
+          "numeral": "4.1.3",
+          "nombre": "Evaluación de cargos adicionales al VAD",
+          "alcance": "Rubros: a) proyectos de innovación tecnológica y/o eficiencia energética; b) plan de despliegue a sistemas de medición inteligente (SMI), según el Anexo N° 8; c) factor de reajuste para el mejoramiento de la calidad de suministro (las inversiones no superan el 5 % anual del VADMT); d) incorporación de los costos del plan de inversión en distribución eléctrica aprobado por Osinergmin, para las empresas bajo el ámbito del FONAFE (nuevos clientes y crecimiento de demanda).",
+          "formatos": "",
+          "rubros": ["innovacion", "smi", "reajuste_calidad", "pide_fonafe"],
+          "pagina": "15-16",
+          "lineas": "666-720"
+        },
+        {
+          "numero": "IV",
+          "numeral": "4.1.4",
+          "nombre": "Determinación del VAD",
+          "alcance": "Determinación del VAD a nivel de sistema eléctrico y ponderado a nivel empresa o sector típico: cargos fijos por cliente; VAD MT, de subestaciones de distribución y BT; pérdidas estándar de potencia y de energía en red MT, SED MT/BT, red BT, acometidas y medidores; factores de caracterización de la carga; factores de economía de escala anuales; fórmula de reajuste de precios; ponderación con la demanda para los cargos del VAD y con el número de usuarios para los cargos fijos.",
+          "formatos": "",
+          "pagina": "16-17",
+          "lineas": "722-754"
+        }
+      ],
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 4.1 (Etapas del Estudio) y numerales 4.1.1 a 4.1.4",
+      "pagina": "13",
+      "lineas": "522-535",
+      "cita_literal": "Etapas del Estudio. Como parte del estudio se desarrollarán las siguientes etapas: Etapa I: Requerimiento de información técnica, comercial y económica de la empresa. Etapa II: Creación de la empresa modelo eficiente. Etapa III: Presentación de cargos adicionales al VAD. - Proyectos de innovación tecnológica y/o eficiencia energética - Plan de despliegue a SMI. - Factor de reajuste para el mejoramiento de la calidad de suministro. - Incorporación de los costos del plan de inversión en distribución eléctrica, aprobado por Osinergmin, de las empresas bajo el ámbito del FONAFE, considerando del plan aprobado solo las inversiones por nuevos suministros y demanda. Etapa IV: Determinación del VAD.",
+      "interpretacion": "El orden de las etapas es el del estudio: la I reúne la información de la empresa en los formatos con prefijo A del Anexo N° 2 (num. 4.1.1, líneas 628-629: «La información requerida se consignará en los Formatos respectivos, adjuntos en el Anexo N° 2, con el prefijo A»); la II deja sus análisis en los formatos con prefijo B (num. 4.1.2, líneas 662-664); la III evalúa los cargos adicionales (num. 4.1.3) y la IV determina el VAD (num. 4.1.4). El «alcance» de cada etapa resume la enumeración literal de su numeral, en sus líneas y páginas. El conversor no calcula el SMI, la innovación ni el factor de reajuste por calidad: en el procedimiento son huecos con nombre, no ceros."
+    }
+  ]
+}

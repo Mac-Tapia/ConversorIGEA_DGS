@@ -13,6 +13,7 @@ import { EntrenarEnColab } from './EntrenarEnColab';
 import { TarjetaOperador } from './TarjetaOperador';
 import { tarjetaDe } from './tarjetaOperadorLogica';
 import { cuenta } from '../../shared/formato';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 /** Spec 026: la consola del asistente. La orden se escribe en español; lo que escribe en
  * DIgSILENT o en disco espera la confirmación (RF-8) y se ejecuta como cualquier trabajo. */
@@ -39,7 +40,7 @@ function Plan({ plan }: { plan: AsistentePlan }) {
         ? <p><b>{plan.descripcion}</b> <span className="muted small">({plan.interpretado_por}, {Math.round(plan.confianza * 100)} %)</span></p>
         : plan.dudas.length === 0 && <p className="alert alert-warn">No entendí la orden.</p>}
       {efectos.length > 0 && <p className="small">{efectos.map((e) => QUE_HACE[e]).join(' ')}</p>}
-      {(plan.avisos ?? []).map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      <AvisosPlegables avisos={plan.avisos ?? []} />
       {plan.guardado && (
         <p className={plan.guardado.vigente ? 'small' : 'alert alert-warn'}>
           {plan.guardado.estado === 'interrumpido'
@@ -54,7 +55,7 @@ function Plan({ plan }: { plan: AsistentePlan }) {
       )}
       {plan.pasos && plan.pasos.length > 0 && <p className="small">Pasos: {plan.pasos.join(' → ')}</p>}
       {plan.faltan.map((f) => <p key={f} className="alert alert-warn">Falta {f}</p>)}
-      {plan.dudas.map((d) => <p key={d} className="alert alert-warn">{d}</p>)}
+      <AvisosPlegables avisos={plan.dudas} />
       <details>
         <summary className="small">Razonamiento</summary>
         <ul className="small">{plan.razonamiento.map((x) => <li key={x}>{x}</li>)}</ul>
@@ -130,10 +131,10 @@ function Aceptacion() {
         <p>{estado.evaluacion.aceptacion.asistida.aprobada
           ? 'Cumple la evaluación de uso asistido. Las escrituras siguen pidiendo confirmación.'
           : 'No cumple todavía la evaluación de uso asistido.'}</p>
-        {estado.evaluacion.aceptacion.asistida.fallos.map((f) => <p key={f} className="alert alert-warn">{f}</p>)}
+        <AvisosPlegables avisos={estado.evaluacion.aceptacion.asistida.fallos} />
       </> : <p>Evaluación de las 200 propuestas pendiente.</p>}
       {!estado.integral && <p>Aceptación integral y validación eléctrica pendientes.</p>}
-      {estado.bloqueos.map((b) => <p key={b} className="alert alert-warn">{b}</p>)}
+      <AvisosPlegables avisos={estado.bloqueos} />
       <details><summary>Revisar las propuestas del maestro</summary>
         <ol>{estado.propuestas.filas.map((r, i) => <li key={i}>{r.texto} <span className="muted">({r.tarea})</span></li>)}</ol>
       </details>

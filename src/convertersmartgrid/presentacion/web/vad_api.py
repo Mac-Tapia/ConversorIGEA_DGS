@@ -37,10 +37,12 @@ _ID_ESTUDIO = re.compile(r'^[\w-]{1,120}$')
 
 
 class CrearEstudioVad(BaseModel):
-    """108:RF-1: el estudio de la empresa del perfil para un grupo, un periodo y una versión del TdR."""
+    """108:RF-1: el estudio de la empresa del perfil para un grupo, un periodo y una versión del TdR.
+
+    108:RF-35, RF-36: el periodo sale de la regla del grupo del TdR elegido; si llega, tiene que ser ese."""
     model_config = ConfigDict(extra='forbid')
     grupo: int = Field(ge=1, le=9)
-    periodo: str = Field(pattern=r'^\d{4}-\d{4}$')
+    periodo: str | None = Field(default=None, pattern=r'^\d{4}-\d{4}$')
     version_tdr: str = Field(min_length=1, max_length=120)
 
 
@@ -122,8 +124,19 @@ def _estudios(raiz: Path) -> list[dict[str, Any]]:
 def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_config: Path,
                         guardar_subida: Callable | None = None) -> None:
     """Monta las rutas del VAD sobre la cola y los espacios del único servidor."""
-    registros = (raiz_config / 'vad', raiz_config / 'normativa')
     formatos = raiz_config / 'vad' / 'anexo2_formatos.json'
+    vinculos = raiz_config / 'modulos' / 'vinculos.json'
+
+    def _registro():
+        """108:RF-38: la biblioteca normativa (la base del programa y la capa del usuario), no solo la base."""
+        from ...aplicacion.biblioteca_normativa import cargar_biblioteca
+        return cargar_biblioteca(raiz=raiz_config.parent)
+
+    def _vinculos() -> dict[str, Any] | None:
+        try:
+            return json.loads(vinculos.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
 
     def _id(estudio: str) -> str:
         if not _ID_ESTUDIO.match(estudio):
@@ -135,19 +148,34 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
         """108:RF-1: los estudios del espacio y el estado de su último armado."""
         return {'estudios': _estudios(Path(ws_or_404(wid).root))}
 
+    @app.get('/api/workspaces/{wid}/vad/opciones')
+    def vad_opciones(wid: str) -> dict[str, Any]:
+        """108:RF-37, RF-39: los TdR de la biblioteca con sus grupos y periodos (con su cita) y las etapas registradas."""
+        from ...aplicacion.vad.procedimiento import etapas_registradas, opciones_tdr
+
+        ws_or_404(wid)
+        registro = _registro()
+        etapas, hueco = etapas_registradas(registro)
+        return {'tdr': [o.como_dict() for o in opciones_tdr(registro)],
+                'etapas': [e.como_dict() for e in etapas], 'hueco_etapas': hueco}
+
     @app.post('/api/workspaces/{wid}/vad/estudios')
     def vad_crear(wid: str, body: CrearEstudioVad) -> dict[str, Any]:
         """108:RF-1, RF-9: crea el estudio con la empresa del perfil y la instantánea del registro."""
         from ...dominio.perfil_empresa import cargar_perfil
-        from ...dominio.registro_normativo import cargar_registro
         from ...aplicacion.vad import VadError
         from ...aplicacion.vad.estudio import crear_estudio
+        from ...aplicacion.vad.procedimiento import periodo_del_grupo
 
         raiz = Path(ws_or_404(wid).root)
         try:
-            registro = cargar_registro(*registros)
+            registro = _registro()
             registro.norma(body.version_tdr)
-            e = crear_estudio(raiz, cargar_perfil(), grupo=body.grupo, periodo=body.periodo,
+            periodo = periodo_del_grupo(registro, body.grupo, body.version_tdr)
+            if body.periodo and body.periodo != periodo:
+                raise VadError(f'el periodo {body.periodo} no es el del grupo {body.grupo} en el TdR '
+                               f'{body.version_tdr}: la regla vad.grupo.{body.grupo}.periodo registra {periodo}')
+            e = crear_estudio(raiz, cargar_perfil(), grupo=body.grupo, periodo=periodo,
                               version_tdr=body.version_tdr, registro=registro)
         except (VadError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from None
@@ -157,7 +185,7 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
     @app.post('/api/workspaces/{wid}/vad/{estudio}/armar', status_code=202, response_model=JobRespuesta,
               response_model_exclude_unset=True)
     async def vad_armar(wid: str, estudio: str, files: list[UploadFile] | None = File(None),
-                        fuente_vad_caso: str | None = Form(None)) -> dict:
+                        fuente_vad_caso: str | None = Form(None), origen: str | None = Form(None)) -> dict:
         """108:RF-1, RF-5, RF-7: el caso en la carpeta del estudio y el armado de la empresa modelo como trabajo.
 
         El caso llega como sus JSON sueltos, como un .zip (que queda en las fuentes de la empresa, clase «vad_caso») o,
@@ -176,7 +204,17 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
         recibidos = {}
         files = [f for f in (files or []) if f.filename]
         zips = [f for f in files if Path(f.filename).suffix.lower() == '.zip']
-        if zips or not files:
+        if origen not in (None, '', 'espacio'):
+            raise HTTPException(422, f'origen {origen!r}: el caso sale del espacio («espacio») o se sube')
+        if origen == 'espacio':
+            # 108:RF-40 a RF-42, RF-47: los sistemas de la red convertida (o del inventario del expediente VNR-GIS) y
+            # las fuentes vinculadas del espacio; sin red con sistemas, 422 antes de encolar.
+            from ...aplicacion.vad.procedimiento import caso_del_espacio
+            try:
+                caso_del_espacio(raiz, caso, _vinculos())
+            except VadError as exc:
+                raise HTTPException(422, str(exc)) from None
+        elif zips or not files:
             # 109:RF-25: el caso como un solo paquete de la empresa; el subido queda registrado para los demás estudios.
             if guardar_subida is None:
                 raise HTTPException(422, 'el caso del VAD se sube como sus ficheros .json')
@@ -190,7 +228,7 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
             if len(datos) > TOPE_CASO:
                 raise HTTPException(413, f'{nombre}: pasa de {TOPE_CASO // 2 ** 20} MiB')
             recibidos[nombre] = datos
-        if 'sistemas.json' not in recibidos:
+        if origen != 'espacio' and 'sistemas.json' not in recibidos:
             raise HTTPException(422, 'el caso necesita su sistemas.json')
         caso.mkdir(parents=True, exist_ok=True)
         for nombre, datos in recibidos.items():
@@ -216,13 +254,12 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
             raise HTTPException(422, 'el caso nombra ficheros que no se subieron: ' + ', '.join(faltan))
 
         def trabajo(ctx) -> dict[str, Any]:
-            from ...dominio.registro_normativo import cargar_registro
             from ...aplicacion.vad.anexo2 import cargar_formatos
             from ...aplicacion.vad.estudio import comprobar_estudio
             from ...adaptadores.vad.linea import armar_linea
             from ...aplicacion.vad.trabajo import armar_empresa_modelo, pasos_del_caso
 
-            registro = cargar_registro(*registros)
+            registro = _registro()
             comprobado = comprobar_estudio(raiz, estudio, registro)
             m = armar_empresa_modelo(ctx, raiz, estudio, entradas,
                                      pasos_del_caso(cargar_formatos(formatos), comprobado.periodo))
@@ -260,9 +297,11 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
 
     @app.get('/api/workspaces/{wid}/vad/{estudio}')
     def vad_detalle(wid: str, estudio: str) -> dict[str, Any]:
-        """108:RF-26 (T29): el estudio, su último armado, sus observaciones, lo que pueden afectar y sus salidas."""
-        from ...dominio.registro_normativo import cargar_registro
+        """108:RF-26 (T29): el estudio, su último armado, sus observaciones, lo que pueden afectar y sus salidas.
+
+        108:RF-41, RF-43 (T41, T42): y las etapas del TdR con su estado y lo que falta, y la fuente de cada formato."""
         from ...aplicacion.vad import VadError
+        from ...aplicacion.vad.procedimiento import fuentes_del_caso, procedimiento
         from ...aplicacion.vad.anexo2 import cargar_formatos
         from ...aplicacion.vad.estudio import carpeta_estudio
         from ...adaptadores.vad.observaciones import cargar_observaciones, destinos_validos
@@ -274,27 +313,34 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
                           'afecta': [{'tipo': d.tipo, 'id': d.id} for d in o.afecta], 'respuesta': o.respuesta,
                           'sustento': o.sustento, 'cambios': dict(o.cambios)} for o in cargar_observaciones(raiz, e.id)]
         try:
-            validos = destinos_validos(e.usos, cargar_registro(*registros), cargar_formatos(formatos))
+            registro = _registro()
+            validos = destinos_validos(e.usos, registro, cargar_formatos(formatos))
             destinos = sorted(({'tipo': d.tipo, 'id': d.id} for d in validos), key=lambda d: (d['tipo'], d['id']))
         except (VadError, OSError, ValueError, KeyError) as exc:  # el registro ilegible se dice; no tumba el detalle
             destinos, aviso_destinos = [], f'no se pudieron leer los destinos del registro: {exc}'
         else:
             aviso_destinos = ''
+        armado, linea = _leer(carpeta / 'manifiesto.json'), _leer(carpeta / 'linea.json')
+        try:
+            fmts = cargar_formatos(formatos)
+            proc = procedimiento(_registro(), raiz, fmts, _vinculos(), armado=armado, linea=linea)
+            fuentes = fuentes_del_caso(raiz, fmts, _vinculos())
+        except (VadError, OSError, ValueError, KeyError) as exc:  # se dice como hueco; no tumba el detalle
+            proc, fuentes = {'hueco': f'no se pudo leer el procedimiento del TdR: {exc}', 'etapas': []}, None
         salidas = sorted(_relativa(raiz, p) for p in carpeta.rglob('*')
                          if p.is_file() and 'caso' not in p.relative_to(carpeta).parts[:1])
         return {'estudio': {'id': e.id, 'empresa': e.empresa, 'grupo': e.grupo, 'periodo': e.periodo,
                             'version_tdr': e.version_tdr, 'estado': e.estado},
-                'armado': _leer(carpeta / 'manifiesto.json'), 'observaciones': observaciones,
+                'armado': armado, 'observaciones': observaciones,
                 'pendientes': [o['numero'] for o in observaciones if o['estado'] == 'pendiente'],
                 'destinos': destinos, 'aviso_destinos': aviso_destinos,
                 'informe_definitivo': _leer(carpeta / 'informe_definitivo' / 'informe.json'),
-                'linea': _leer(carpeta / 'linea.json'),
+                'linea': linea, 'procedimiento': proc, 'fuentes': fuentes,
                 'salidas': [s for s in salidas if s]}
 
     @app.post('/api/workspaces/{wid}/vad/{estudio}/observaciones')
     def vad_observacion(wid: str, estudio: str, body: ObservacionVad) -> dict[str, Any]:
         """108:RF-26 (T11): registra una observación del regulador; lo que afecta tiene que existir en el estudio."""
-        from ...dominio.registro_normativo import cargar_registro
         from ...aplicacion.vad import VadError
         from ...aplicacion.vad.anexo2 import cargar_formatos
         from ...adaptadores.vad.observaciones import registrar_observacion
@@ -304,7 +350,7 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
         try:
             o = registrar_observacion(raiz, e.id, numero=body.numero, fecha=body.fecha, texto=body.texto,
                                       afecta=[d.model_dump() for d in body.afecta],
-                                      registro=cargar_registro(*registros), formatos=cargar_formatos(formatos))
+                                      registro=_registro(), formatos=cargar_formatos(formatos))
         except VadError as exc:
             raise HTTPException(422, str(exc)) from None
         return {'numero': o.numero, 'estado': o.estado}
@@ -348,7 +394,6 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
         tablas = carpeta_estudio(raiz, e.id) / 'tablas_resultados.xlsx'
 
         def trabajo(ctx) -> dict[str, Any]:
-            from ...dominio.registro_normativo import cargar_registro
             from ...adaptadores.vad.informes import armar_informe_definitivo
             from ...adaptadores.vad.linea import contenido_guardado
 
@@ -356,7 +401,7 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
             resultados, del_estudio_informe = contenido_guardado(raiz, e.id)
 
             ctx.progress(0, 1, 'Informe Definitivo')
-            inf = armar_informe_definitivo(cargar_registro(*registros), raiz, e.id, carpeta, empresa=e.empresa,
+            inf = armar_informe_definitivo(_registro(), raiz, e.id, carpeta, empresa=e.empresa,
                                            resultados=resultados, estudio=del_estudio_informe,
                                            tablas_excel=tablas if tablas.is_file() else None)
             documentos = [{**d, 'ruta_relativa': _relativa(raiz, d.get('ruta')),

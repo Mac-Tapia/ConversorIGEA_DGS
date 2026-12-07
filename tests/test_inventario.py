@@ -258,6 +258,9 @@ GENERICOS_CON_RAZON = {
     'config/vad/tdr_vad_2026_calidad.json':
         '108 (VAD-CAL): criterio del numeral 6.11 y Cuadros 21, 22 y 23 de los mismos TdR del VAD de '
         'Osinergmin (RCD 033-2026-OS/CD), con su cita literal; ninguna regla de una empresa.',
+    'config/vad/tdr_vad_2026_etapas.json':
+        '108 (T40, RF-39): las etapas del estudio del numeral 4.1 (numerales 4.1.1 a 4.1.4) de los mismos TdR del VAD '
+        'de Osinergmin (amplía tdr-vad-2026-anexo-r033), con su cita literal; ninguna regla de una empresa.',
     'config/vad/tdr_vad_2026_requisitos.json':
         '108 (VAD-REQ): requisitos y cuadros de V11 (numeral 6.11) y V12 (6.8.3, 6.13, 6.14 y 6.15) de los '
         'mismos TdR del VAD de Osinergmin (RCD 033-2026-OS/CD); ninguna regla de una empresa.',

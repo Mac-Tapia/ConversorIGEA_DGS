@@ -751,14 +751,15 @@ def test_042_rf115_el_camino_de_la_carga_nueva_acaba_en_la_red_existente():
     assert [t['nombre'] for t in c['camino']] == ['SEC_A', 'SEC_B(1)'], 'la mitad de un tramo partido se queda (CA191)'
 
 
+@pytest.mark.parametrize('umbral', [10_000.0, 20_000.0])
 @pytest.mark.parametrize('cumple', [True, False])
-def test_042_rf130_rf131_primero_el_alimentador_nuevo_y_la_set_nueva_solo_si_no_basta(monkeypatch, cumple):
-    """042:RF-130, 042:RF-131 — la zona que la escalera no deja en norma, aunque pase del umbral del perfil, prueba primero
-    un alimentador nuevo desde su SET, medido en DIgSILENT; si deja sus alimentadores en norma no hay SET nueva, y si
-    no, se retira y va a la SET nueva (usuario, 2026-12-01: la SET nueva no se propone por proponer)."""
+def test_042_rf130_rf131_primero_el_alimentador_nuevo_y_la_set_nueva_solo_si_no_basta(monkeypatch, cumple, umbral):
+    """042:RF-130, 042:RF-131, 042:RF-143 — la zona que la escalera no deja en norma, pase o no del umbral del perfil,
+    prueba primero un alimentador nuevo desde su SET, medido en DIgSILENT; si deja sus alimentadores en norma no hay SET
+    nueva, y si no, se retira y va a la SET nueva (usuario, 2026-12-01: la SET nueva no se propone por proponer). Bajo el
+    umbral (12 MW < 20 MW) el expreso iba sin medir: el de SI112 (Pisco, 2026-12-07) quedaba con 0,852 p.u."""
     from convertersmartgrid.presentacion.web import services
 
-    umbral = 10_000.0
     zona = [{'sed': f'C{i}', 'alimentador': 'AL1', 'kw': 4_000.0, 'kvar': 0.0, 'barra': f'N{i}', 'variacion': f'Carga_{i}',
              'lat': -13.0, 'lon': -76.0} for i in range(3)]
     monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: [])

@@ -1,0 +1,85 @@
+{
+ "amplia": "RCD 242-2021-OS/CD",
+ "esquema": "registro_normativo_v1",
+ "nota": "107:RF-59. Texto vigente de los numerales de la RCD 217-2013-OS/CD que RCD 242-2021-OS/CD modifica o incorpora, leído de su copia (sha256 ba52733f06aca7451bd8d099a24810adc3bed73184448d350749030be64c05af). Generado por tools/registro_norma_tarifas.py; no se edita a mano.",
+ "reglas": [
+  {
+   "articulo_o_anexo": "art. 2 de RCD 242-2021-OS/CD: incorpora el num. 15.7 de la RCD 217-2013-OS/CD",
+   "cita_literal": "15.7 En el caso de las instalaciones SCT que fueron reasignadas dentro de los “procesos de reasignación de los proyectos de los Planes de Inversión 2013-2017, 2017-2021 y 2021-2025”, en el marco del Decreto Supremo N° 018-2021-EM, el costo de inversión es el que se determina luego de aplicar al valor máximo del costo de inversión aprobado por Osinergmin, el factor de ajuste por competencia (FAXC) resultante de dicho proceso.",
+   "clave": "pit.norma_tarifas.15.7",
+   "lineas": "29",
+   "pagina": "copia rcd_242-2021_elperuano.txt (sin paginación)",
+   "unidad": "",
+   "valor": {
+    "accion": "incorpora",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "15.7"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 2 de RCD 242-2021-OS/CD: incorpora el num. 17.5 de la RCD 217-2013-OS/CD",
+   "cita_literal": "17.5 En el caso de las instalaciones SCT que fueron reasignadas dentro de los “procesos de reasignación de los proyectos de los Planes de Inversión 2013-2017, 2017-2021 y 2021-2025”, en el marco del Decreto Supremo N° 018-2021-EM, el COyM es el que se determina luego de aplicar al valor máximo del COyM aprobado por Osinergmin, el factor de ajuste por competencia (FAXC) resultante de dicho proceso.",
+   "clave": "pit.norma_tarifas.17.5",
+   "lineas": "29",
+   "pagina": "copia rcd_242-2021_elperuano.txt (sin paginación)",
+   "unidad": "",
+   "valor": {
+    "accion": "incorpora",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "17.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 2 de RCD 242-2021-OS/CD: incorpora el num. 24.11 de la RCD 217-2013-OS/CD",
+   "cita_literal": "24.11 En el caso de las instalaciones SCT que fueron reasignadas dentro de los “procesos de reasignación de los proyectos de los Planes de Inversión 2013-2017, 2017-2021 y 2021-2025”, en el marco del Decreto Supremo N° 018-2021-EM, el CMA es el que se determina luego de aplicar al valor máximo del CMA aprobado por Osinergmin, el factor de ajuste por competencia (FAXC) resultante de dicho proceso. Los valores de la tasa de actualización para el cálculo de la anualidad de la inversión y del periodo de recuperación son los que se encuentren vigentes en la LCE y el Reglamento de la LCE al momento de la presentación de manifestación de interés.",
+   "clave": "pit.norma_tarifas.24.11",
+   "lineas": "29",
+   "pagina": "copia rcd_242-2021_elperuano.txt (sin paginación)",
+   "unidad": "",
+   "valor": {
+    "accion": "incorpora",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "24.11"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 1 de RCD 242-2021-OS/CD: modifica el num. 24.5 de la RCD 217-2013-OS/CD",
+   "cita_literal": "24.5 El CMA se actualiza en cada fijación tarifaria, considerando las fechas reales de su puesta en servicio. En el caso de las instalaciones SCT que fueron reasignadas dentro de los “procesos de reasignación de los proyectos de los Planes de Inversión 2013-2017, 2017-2021 y 2021-2025”, en el marco del Decreto Supremo N° 018-2021-EM, la actualización se realizará anualmente en la oportunidad de la publicación del peaje recalculado o en la fijación tarifaria según corresponda, conforme se indica en el literal b) del artículo 2 del referido Decreto Supremo.",
+   "clave": "pit.norma_tarifas.24.5",
+   "lineas": "27",
+   "pagina": "copia rcd_242-2021_elperuano.txt (sin paginación)",
+   "unidad": "",
+   "valor": {
+    "accion": "modifica",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "24.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 2 de RCD 242-2021-OS/CD: incorpora el num. 25.4 de la RCD 217-2013-OS/CD",
+   "cita_literal": "25.4 En el caso de las instalaciones SCT que fueron reasignadas dentro de los “procesos de reasignación de los proyectos de los Planes de Inversión 2013-2017, 2017-2021 y 2021-2025”, en el marco del Decreto Supremo N° 018-2021-EM, el cálculo y tratamiento del Peaje Unitario se realiza de forma similar a lo establecido en los numerales anteriores del presente artículo. En caso corresponda, las alícuotas de reparto del Peaje entre Titulares serán establecidas sobre la base de lo señalado en el literal c) del artículo 4 de dicho decreto.",
+   "clave": "pit.norma_tarifas.25.4",
+   "lineas": "29",
+   "pagina": "copia rcd_242-2021_elperuano.txt (sin paginación)",
+   "unidad": "",
+   "valor": {
+    "accion": "incorpora",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "25.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 2 de RCD 242-2021-OS/CD: incorpora el num. 28.6 de la RCD 217-2013-OS/CD",
+   "cita_literal": "28.6 En el caso de las instalaciones SCT que fueron reasignadas dentro de los “procesos de reasignación de los proyectos de los Planes de Inversión 2013-2017, 2017-2021 y 2021-2025”, en el marco del Decreto Supremo N° 018-2021-EM, la fórmula e índices de actualización serán los establecidos según el literal b) del artículo 2 de dicho decreto.",
+   "clave": "pit.norma_tarifas.28.6",
+   "lineas": "29",
+   "pagina": "copia rcd_242-2021_elperuano.txt (sin paginación)",
+   "unidad": "",
+   "valor": {
+    "accion": "incorpora",
+    "norma_modificada": "RCD 217-2013-OS/CD",
+    "numeral": "28.6"
+   }
+  }
+ ]
+}

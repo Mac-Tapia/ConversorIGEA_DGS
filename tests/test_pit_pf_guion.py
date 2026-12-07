@@ -171,6 +171,22 @@ def test_la_red_exportada_lleva_su_barra_de_suministro_como_referencia():
     assert r.tensiones_pu[fuente['barra']] == pytest.approx(fuente['vm_pu'])
 
 
+def test_107_rf65_la_red_externa_exportada_lleva_su_potencia_de_cortocircuito():
+    """107:RF-65 — la red externa sale con su S″k máxima (``snss``) y su R/X (``rntxn``) de DIgSILENT, y con ellas el
+    motor abierto calcula el cortocircuito IEC 60909 del área (107:RF-61)."""
+    from convertersmartgrid.adaptadores.pit.motores import ejecutar
+
+    caso = perfil_a(33)
+    app = _App(caso)
+    for g in app.objetos['*.ElmXnet']:
+        g.snss, g.rntxn = 2500.0, 0.15
+    red = _red_exportada(caso, app)
+    assert [(g.get('s_sc_max_mva'), g.get('rx_max')) for g in red.de_tipo('red_externa')] == [(2500.0, 0.15)]
+    r = ejecutar('cortocircuito', red, {})
+    assert r['disponible'] is True, r
+    assert all(ik > 0 for ik in r['resultado'].ikss_ka.values())
+
+
 def test_la_compensacion_exportada_lleva_la_tension_de_su_barra():
     """107:RF-2 — un banco de DIgSILENT no tiene tensión propia: sale con la de su barra y no se cae del ámbito."""
     caso = perfil_a(33)

@@ -66,7 +66,8 @@ VARIABLES = ('CSG_RED', 'CSG_LOADS', 'CSG_EQUIPMENT', 'CSG_MDB', 'CSG_EQUIPMENT_
              'CSG_VNR_BAK', 'CSG_SOLICITUD_PDF', 'CSG_SOLICITUD_DIR', 'CSG_EVIDENCIA_NATIVA', 'CSG_MCP_PYTHON',
              'CSG_PF_PYTHON_39', 'CSG_ASISTENTE_REAL', 'CSG_CATALOGO_PROYECTO',
              'CSG_SICODI', 'CSG_INTERRUPCIONES', 'CSG_TERMINOS_PROHIBIDOS', 'CSG_RED_SISTEMA',
-             'CSG_CONCORDANCIA_OBRAS', 'CSG_ANTECEDENTES')
+             'CSG_CONCORDANCIA_OBRAS', 'CSG_ANTECEDENTES', 'CSG_FUENTES_NORMATIVAS', 'CSG_PIT_F100',
+             'CSG_VNR_PARAM_BAK')
 
 #: 102:RF-57 (usuario, 2026-12-06: «Sí, commit ya»): las omitidas que la puerta del commit no cuenta, cada una con su
 #: excepción fechada y la condición que la retira. La concordancia de la 082:RF-18 tenía evidencia real, pero no

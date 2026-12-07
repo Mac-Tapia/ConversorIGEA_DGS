@@ -6,6 +6,7 @@ import {
   ACEPTA, conDatosSinEjecucion, editarCelda, entradasQueFaltan, filaVacia, filasConError, pagina, quitarFila, textoCelda,
   type EstudioNoOfrecido,
 } from './entradasEstudiosLogica';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 /**
  * 4.2 · «Datos que faltan a los estudios» (spec 012, RF-73 a RF-82).
@@ -119,7 +120,7 @@ function Entrada({ esquema, estudios, guardada, borrador, ocupado, onLeer, onGua
         <>
           <p className="small muted">Leído de {borrador.ficheros.join(', ')} ({borrador.metodos.join(', ')}) el {borrador.leido.replace('T', ' ')}:
             revise cada cifra antes de guardar.</p>
-          {borrador.avisos.map((a) => <p key={a} className="alert alert-warn small">{a}</p>)}
+          <AvisosPlegables avisos={borrador.avisos} clase="alert alert-warn small" />
           {errores.length > 0 && (
             <ul className="alert alert-error small">{errores.slice(0, 30).map((e) => <li key={e}>{e}</li>)}
               {errores.length > 30 && <li>… y {errores.length - 30} más</li>}</ul>

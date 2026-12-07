@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 527 |
-| Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
-| Herramientas y guiones | `tools/` | 149 |
-| Interfaz | `frontend/src/` | 135 |
-| Pruebas de la interfaz | `frontend/test/` | 82 |
-| Pruebas | `tests/` | 764 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 534 |
+| Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 53 |
+| Herramientas y guiones | `tools/` | 151 |
+| Interfaz | `frontend/src/` | 137 |
+| Pruebas de la interfaz | `frontend/test/` | 84 |
+| Pruebas | `tests/` | 771 |
 | Pruebas de modelos | `tests_ml/` | 6 |
-| Specs | `specs/` | 348 |
+| Specs | `specs/` | 351 |
 
-`web/services.py` tiene 18503 líneas y 611 funciones, pendiente de partir (002).
+`web/services.py` tiene 18640 líneas y 616 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 84 |
-| aprobada | 26 |
-| implementada | 5 |
+| cumplida | 82 |
+| aprobada | 27 |
+| implementada | 7 |
 | retirada | 1 |
 
-116 specs con 4963 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+117 specs con 5060 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 221 |
-| aplicacion | Apl | 148 |
-| dominio | Dom | 84 |
+| adaptadores | Ada | 224 |
+| aplicacion | Apl | 151 |
+| dominio | Dom | 85 |
 | presentacion | Pre | 56 |
 | puertos | Pue | 5 |
 
-514 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+521 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -73,7 +73,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-193 en `web/app.py`, 86 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+194 en `web/app.py`, 89 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -86,12 +86,12 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 | `digital-twin` | espacio | 7 |
 | `demanda` | general | 5 |
 | `lote` | espacio | 4 |
+| `pide` | espacio | 4 |
 | `jobs` | general | 4 |
 | `catalog` | espacio | 3 |
 | `entrenamiento` | espacio | 3 |
 | `inputs` | espacio | 3 |
 | `obras` | espacio | 3 |
-| `pide` | espacio | 3 |
 | `entrenamiento` | general | 3 |
 | `powerfactory` | general | 3 |
 | `sistema` | general | 3 |
@@ -373,7 +373,9 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/concordancia_oraculo.py` | Dom | 082 | Concordancia del veredicto del oráculo de obras con DIgSILENT: conjunto congelado de las variantes medidas, límite inferior de Wilson y falsos… |
 | `adaptadores/pit/red_pandapower.py` | Ada | 107 | De RedArea a pandapower (dos y tres devanados, compensación, acoplamientos de barras y redes externas PQ o PV con su consigna) y flujo del motor… |
 | `adaptadores/pit/motores.py` | Ada | 107 | Matriz estudio × motor (abierto por defecto, DIgSILENT con licencia). |
+| `adaptadores/pit/procedimiento.py` | Ada | 107 | El procedimiento del PIT desde la Norma Tarifas de la biblioteca normativa: áreas del catálogo (y la deducida del F-100), periodos y años de la… |
 | `dominio/matriz_estudios.py` | Dom | 100 | Matriz estudio × motor (DIgSILENT, motores abiertos, oráculo PINN y cálculo del conversor): por estudio de la web, la evidencia de cada celda (las… |
+| `dominio/motor_estudios.py` | Dom | 117 | Contrato del motor de estudios en paralelo a DIgSILENT: la capacidad de cada motor abierto (pandapower, power-grid-model, OpenDSS, cálculo propio),… |
 | `dominio/semaforo_verticales.py` | Dom | 100 | Semáforo por vertical (calibración, «Con proyecto», PIT, VAD, VNR, PIDE, pronóstico, asistente y agentes): las specs de cada una y su color, rojo si… |
 | `aplicacion/sello_aceptacion.py` | Apl | 100, 050 | Sello de la versión aceptada en `_aceptacion/` de los datos del programa (escrito de una vez, recalculando el veredicto con los casos de la matriz),… |
 
@@ -521,6 +523,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | --- | --- | --- | --- |
 | `aplicacion/pide.py` | Apl | 024, 072 | Metodología del PIDE (RM 428-2017-MEM/DM): proyección y densidad de carga por cuadrículas de la Tabla N.º 2, diagnóstico con su causa (caída, FP,… |
 | `aplicacion/pide_economia.py` | Apl | 024, 073, 072 | Evaluación económica y priorización del PIDE: libro CAPEX por nombres del perfil (sin datos personales), anualidad, costo anual, VAN y TIR del art. |
+| `aplicacion/procedimiento_pide.py` | Apl | 072, 104, 108, 112 | Procedimiento de la norma del PIDE leído de la biblioteca normativa: pasos en el orden de los arts. |
 | `aplicacion/pide_corto_plazo.py` | Apl | 030 | El corto plazo año a año en DIgSILENT: los años 00 al del periodo, el factor de cada alimentador en cada año (proyección aceptada, tasa de su… |
 | `adaptadores/pide_dataset.py` | Ada | 024 | Corpus PIDE universal desde un expediente de la empresa en solo lectura: custodia, calidad y fragmentos de texto. |
 | `dominio/estudio_planeamiento.py` | Dom | 072 | Estudio de planeamiento: del año de presentación, cada 4 años, salen el año 00 y los años de largo plazo y del PIDE. |
@@ -602,6 +605,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/vad/modelo_urbano.py` | Ada | 108 | Anexo 5 urbano, las incoherencias del TdR resueltas como decidió 28: TRI_AREA, R_BT y NTRI en forma cerrada desde las fórmulas del registro, con… |
 | `adaptadores/vad/observaciones.py` | Ada | 108 | Observaciones del regulador al estudio VAD en `<espacio>/vad/<id>/observaciones.json`: número, fecha, texto y lo que afectan (tablas del registro,… |
 | `aplicacion/vad/pide_vad.py` | Apl | 108 | Contrato 072 → 108 (pide_vad_v1): lee el PIDE aprobado que entrega la 072 y calcula el VAD ajustado con el FRC de `util.frc`, la tasa de la LCE… |
+| `aplicacion/vad/procedimiento.py` | Apl | 108 | El procedimiento del TdR del VAD desde la biblioteca normativa y el espacio: los TdR con sus grupos y el periodo de cada grupo… |
 | `aplicacion/vad/resultados_vad.py` | Apl | 108 | Cargo fijo y VAD de cada nivel por sistema y ponderado a nivel empresa, con los conceptos, variantes, fórmulas y ponderación del TdR registrado. |
 | `adaptadores/vad/tablas_resultados.py` | Ada | 108 | Las Tablas de Resultados que lista el TdR registrado, en Excel: una hoja por tabla con su título, fuente, filas por sistema y total con =SUM, más el… |
 | `aplicacion/vad/trabajo.py` | Apl | 108 | Armado de la empresa modelo como trabajo en cola (`armar_empresa_modelo(ctx, …)` para `JobManager.submit(..., lane='engine')`): sistema por sistema… |
@@ -613,6 +617,9 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | --- | --- | --- | --- |
 | `adaptadores/vad/vnr_estudio.py` | Ada | — | Estudio VNR de una empresa desde su inventario VNR-GIS (modelo canónico del módulo ``vnr``), con la Guía del VNR |
 | `adaptadores/vad/vnr_formatos.py` | Ada | — | Los formatos del Anexo 5 de la Guía del VNR (RCD 232-2017-OS/CD) en un libro Excel: una hoja por formato con sus |
+| `adaptadores/vad/vnr_expediente.py` | Ada | — | El estudio VNR con el expediente VNR-GIS completo (spec 108, RF-71 a RF-74, RF-76 y RF-77). |
+| `adaptadores/entrada/vnr/connectors/expediente_vnr.py` | Ada | 108 | Expediente VNR-GIS completo (base de la red y de parámetros) leído por sus campos y por tres vías: la instancia de SQL Server, LocalDB o la copia… |
+| `aplicacion/vad/vnr_procedimiento.py` | Apl | — | El procedimiento de la Guía del VNR (RCD 232-2017-OS/CD) en la pestaña «Estudio VNR» (108:RF-60 a RF-68). |
 | `aplicacion/vad/vnr_guia.py` | Apl | — | VNR según la «Guía de Elaboración del VNR de las Instalaciones de Distribución Eléctrica» (RCD 232-2017-OS/CD; |
 
 ### Motor: biblioteca normativa y fuentes de la empresa (107, 109)
@@ -866,7 +873,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `normativa_api.py` | Pre | 107 | La biblioteca normativa general en la web: las normas con lo que obliga en una fecha, sus reglas con la cita la subida de una norma a la capa del… |
 | `matriz_estudios_api.py` | Pre | 100 | `GET /api/estudios/matriz`: la matriz estudio × motor con el estado de las specs releído en cada petición: de `specs/` si está, si no del recurso… |
 | `vad_api.py` | Pre | 108, 070 | Rutas `…/vad/estudios` (listar y crear el estudio con la empresa del perfil y un TdR del registro) y `…/vad/{estudio}/armar` (el caso subido a la… |
-| `vnr_api.py` | Pre | — | 108 T28: el estudio VNR desde la web (Guía del VNR, RCD 232-2017-OS/CD; 108:RF-21 a RF-25). |
+| `vnr_api.py` | Pre | — | 108 T28 y T62: el estudio VNR desde la web, con el procedimiento de la Guía del VNR (RCD 232-2017-OS/CD; 108:RF-21 a |
 | `antes_de_lanzar.py` | Pre | 086, 144, 146, 153, 154 | Rutas `…/antes-de-lanzar` (avisos que no bloquean) y `…/powerfactory/cambios-operador` (lo que se trasladaría). |
 | `pruebas_api.py` | Pre | 086, 147, 151 | Rutas `…/pruebas/copias-pf`: lista y borrado de las copias de prueba de DIgSILENT, solo en un espacio de aceptación. |
 
@@ -1109,6 +1116,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `puerta_calidad.py` | — | 102 | Puerta de calidad: los ganchos `pre-commit` y `pre-push` de `.githooks/` y GitHub Actions corren con ella las pruebas del commit, la suite completa… |
 | `metricas_harness.py` | — | 102 | Métricas del harness por tipo de puerta y de trabajo de la web: duración, fallidas y omitidas, caídas sin JUnit con su código en hexadecimal, espera… |
 | `comparar_suite_repartida.py` | — | 102 | La suite entera con N = 1, 2 y 3 procesos sobre el mismo árbol: memoria privada del árbol de procesos y por fichero, veredicto de cada prueba… |
+| `comparar_motores_fases.py` | — | 082, 104 | Mide power-grid-model y OpenDSS por fases sobre la misma red y demanda (un `grafo.json` o una lectura del gemelo): tiempo por flujo y por lote,… |
+| `registro_norma_tarifas.py` | — | 107 | Genera la Norma Tarifas completa en la biblioteca normativa, artículo por artículo, desde su copia de texto con la huella registrada, con el texto de… |
 | `rutas_sin_modelo.py` | — | 002 | Lista las rutas de /api sin modelo de respuesta y escribe la lista de excepciones, que solo baja. |
 | `verificar_entrega_integral.py` | — | 065, 086 | Consolida backend, frontend, auditorías y ML sin confundir regresión con aceptación eléctrica u operativa. |
 
@@ -1188,6 +1197,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/app/Pestanas.tsx` | — | 086, 106 | Las pestañas de los módulos con el patrón de WAI-ARIA (lista, pestaña y panel enlazados) y su manejo por teclado. |
 | `src/app/main.tsx` | — | 001 | Arranque de React. |
 | `src/app/teclado.ts` | — | 086, 106 | El teclado de la web: flechas, Inicio y Fin en pestañas y grupos de opciones, y el separador del Registro con teclado y pulsación. |
+| `src/shared/AvisosPlegables.tsx` | — | 008 | Los avisos de una tarjeta: uno o dos a la vista. |
 | `src/shared/AvisosTrabajo.tsx` | — | 086 | El aviso de un trabajo interrumpido, fallido o cancelado en su paso, con «Reintentar», «Ver su registro» y «Dar por visto». |
 | `src/shared/ElegirFuente.tsx` | — | 109 | Elegir el libro que ya cargó la empresa del espacio (la vigente de su clase) o subir otro, que queda para todos los módulos. |
 | `src/shared/MarcaBeta.tsx` | — | 086 | La marca y el aviso de una función en beta. |
@@ -1275,7 +1285,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/features/powerfactory/DeshacerLotes.tsx` | — | 007 | Deshacer un lote de cargas ya aplicado en DIgSILENT: se ofrece en los lotes aplicados del espacio, confirma lo que se deshace y corre como trabajo de… |
 | `src/features/powerfactory/EnviarInforme.tsx` | — | 110 | Botón «Enviar por correo» y su ventana: cuenta, para, asunto, vista previa con avisos de validez y de contactos, confirmar, estado e historial. |
 | `src/features/powerfactory/EstudiosPF.tsx` | — | 011, 012, 037, 049, 091 | Paso 4.2: estudios sobre la red calibrada, límites y resultados. |
-| `src/features/powerfactory/GemeloPIDE.tsx` | — | 024, 072 | Paso 5 de «Cargas en DIgSILENT»: planificar con el PIDE (CAPEX opcional, aplicar solas las obras que funcionan), tabla de obras con prioridad, estado… |
+| `src/features/powerfactory/GemeloPIDE.tsx` | — | 024, 072, 113 | Paso 5 de «Cargas en DIgSILENT»: planificar con el PIDE (CAPEX opcional, aplicar solas las obras que funcionan), tabla de obras con prioridad, estado… |
+| `src/features/powerfactory/ProcedimientoPIDE.tsx` | — | 072, 107, 113 | Pestañas «PIDE» y «Largo plazo»: los pasos de la norma del PIDE (biblioteca normativa) en su orden, con su artículo, sus formatos, su estado y lo que… |
 | `src/features/powerfactory/GuionesPF.tsx` | — | 011 | Paso 4.2: guiones DPL y Python del operador, sus parámetros y su salida por caso. |
 | `src/features/powerfactory/ImportarPfd.tsx` | — | 004, 117, 118 | Paso 1: subir un `.pfd`, importarlo en la carpeta de la empresa como trabajo de DIgSILENT y su resumen con los avisos agrupados. |
 | `src/features/powerfactory/InformesPF.tsx` | — | 017, 100, 102, 104, 125, 110 | Paso 4.4: informe de estudio eléctrico y de factibilidad y punto de diseño con lo ya guardado por la web (flujos de 4.2, obras, cargas nuevas… |
@@ -1309,6 +1320,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/alternativas.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/asistenteAprendido.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/avisosEnSuPaso.test.mjs` | — | 086 | Pruebas de los avisos de trabajo en su paso: tabla completa de los `kind` del servidor, render de cada paso, resolución automática y lo que queda… |
+| `test/avisosPlegables.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/carriles.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/contratoNubeCorreo.test.mjs` | — | 109, 110 | Pruebas de que los clientes de la nube y del correo usan el contrato generado: sin tipos provisionales ni interfaces propias, modelos que existen y… |
 | `test/copiaPrevia.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
@@ -1364,6 +1376,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/escalaPropuesta.test.mjs` | — | 039 | La máxima del alimentador que mide más que la barra de su SET lleva su aviso y el botón que registra la escala propuesta. |
 | `test/etiquetasMaxima.test.mjs` | — | 086, 123 | Pruebas de las etiquetas de las máximas en la gráfica de curvas: 200 repartos sorteados (la semilla en el registro) sin taparse ni salir del gráfico. |
 | `test/tiposDeAnalisis.test.mjs` | — | 072 | Selector explícito, ficha, pasos de cada tipo, aviso del PIDE sin corto plazo y cuerpo de «Planificar» por tipo. |
+| `test/procedimientoPide.test.mjs` | — | 072, 107, 113 | Pasos de la norma del PIDE en su orden con artículo, formatos y lo que falta. |
 | `test/guardadoOrdenado.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/ubicacionCarga.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/vadPanel.test.mjs` | — | 108 | Pruebas de la pestaña del VAD sin navegador: matriz de cobertura de las rutas del VAD (llamada, control y prueba del servidor), el panel con un… |
@@ -1408,29 +1421,37 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `config/normativa/ds_009_99_em.json` |
 | `config/normativa/ds_028_2021_em.json` |
 | `config/normativa/entradas/vad_2023_2027_reconsideraciones.entrada.json` |
+| `config/normativa/it_565_2024_areas.json` |
 | `config/normativa/it_565_2024_cuadros.json` |
 | `config/normativa/lce_arts_71_77.json` |
 | `config/normativa/medida_clase_precision.json` |
 | `config/normativa/ntcse.json` |
 | `config/normativa/ntcser.json` |
 | `config/normativa/pide_dl_1208.json` |
+| `config/normativa/pide_norma_criterios_2017.json` |
 | `config/normativa/rcd_018_2018.json` |
+| `config/normativa/rcd_018_2018_articulos.json` |
 | `config/normativa/rcd_018_2018_diagnostico.json` |
 | `config/normativa/rcd_074_2004.json` |
 | `config/normativa/rcd_094_2022.json` |
 | `config/normativa/rcd_112_2024.json` |
+| `config/normativa/rcd_112_2024_periodo.json` |
 | `config/normativa/rcd_149_2024.json` |
 | `config/normativa/rcd_163_2021.json` |
 | `config/normativa/rcd_186_189_2026.json` |
 | `config/normativa/rcd_199_2026.json` |
 | `config/normativa/rcd_217_2013.json` |
+| `config/normativa/rcd_217_2013_articulos.json` |
 | `config/normativa/rcd_217_2013_diagnostico.json` |
 | `config/normativa/rcd_217_2013_formatos.json` |
 | `config/normativa/rcd_217_2013_plan.json` |
+| `config/normativa/rcd_217_2013_procedimiento.json` |
 | `config/normativa/rcd_217_2013_transitorias.json` |
 | `config/normativa/rcd_218_2020_manual_costos.json` |
 | `config/normativa/rcd_232_2017.json` |
 | `config/normativa/rcd_242_2021.json` |
+| `config/normativa/rcd_242_2021_articulos.json` |
+| `config/normativa/rd_204_2025_minem_dge.json` |
 | `config/normativa/rm_129_2009_mem_dm.json` |
 | `config/normativa/vad_2023_2027_perdidas.json` |
 | `config/normativa/vad_2023_2027_reconsideraciones.json` |
@@ -1456,6 +1477,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `config/vad/tdr_vad_2026.json` |
 | `config/vad/tdr_vad_2026_anexo4.json` |
 | `config/vad/tdr_vad_2026_calidad.json` |
+| `config/vad/tdr_vad_2026_etapas.json` |
 | `config/vad/tdr_vad_2026_requisitos.json` |
 | `config/vad/tdr_vad_2026_resultados.json` |
 | `config/vnr/anexo2_codigos.json` |

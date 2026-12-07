@@ -702,7 +702,8 @@ def recuperar(indice: Indice, consulta: str, k: int = 6, *, vector: Sequence[flo
 
 
 def _nombre_metodo(m: str) -> str:
-    return {'bm25': 'BM25', 'vectores': f'vectores ({modelo_vectores()})', 'lectura': 'lectura directa'}.get(m, m)
+    return {'bm25': 'BM25', 'vectores': f'vectores ({modelo_vectores()})', 'lectura': 'lectura directa',
+            'procedimiento_normativo': 'secuencia de la norma en la biblioteca'}.get(m, m)
 
 
 def _recuperacion(metodos: Sequence[str], avisos: Sequence[str], motivo_sin_vectores: str | None) -> str:
@@ -792,6 +793,28 @@ def _lecturas_del_llm(lector: Any, ollama: Any, pregunta: str, citas: Sequence[d
     return nuevas, descartadas
 
 
+def _procedimiento_normativo(pregunta: str, repo: Path | None) -> dict[str, Any] | None:
+    """107:RF-60: «¿cómo se elabora el PIT según la normativa vigente?» se responde con la secuencia de la Norma Tarifas
+    de la biblioteca, etapa por etapa y con la cita de cada numeral, sin el LLM: los trozos sueltos que recupera el
+    índice (una regla por trozo, entre cientos de la norma) no dan el orden de las etapas. Sin ``repo`` o sin la
+    secuencia en la biblioteca, sigue la recuperación de siempre."""
+    from . import corpus_normativo
+
+    entregable = corpus_normativo.entregable_de_la_pregunta(pregunta)
+    if entregable is None or repo is None:
+        return None
+    proc = corpus_normativo.procedimiento_de(repo, entregable)
+    if not proc['existe']:
+        return None
+    citas = [{'n': i + 1, 'fuente': c['fuente'], 'texto': c['texto'], 'verificada': True, 'vigencia': c['vigencia'],
+              'estado_spec': None, 'marca': None, 'sha256': hashlib.sha256(c['texto'].encode('utf-8')).hexdigest()}
+             for i, c in enumerate(proc['citas'])]
+    avisos = [f'sin la regla {h} en la biblioteca' for h in proc['huecos']]
+    return {'respuesta': proc['respuesta'], 'citas': citas, 'sabe': True, 'redactada_por': None,
+            'etapas': proc['etapas'], 'metodos': ['procedimiento_normativo'],
+            'recuperacion': _recuperacion(['procedimiento_normativo'], avisos, None)}
+
+
 def responder(indice: Indice, pregunta: str, ollama: Any = None, k: int = 6, *, repo: Path | None = None,
               reordenador: Callable[[str, Sequence[dict]], list[dict]] | None = None,
               usar_vectores: bool = True, abstencion: Abstencion | None = None, lector: Any = None) -> dict[str, Any]:
@@ -800,6 +823,9 @@ def responder(indice: Indice, pregunta: str, ollama: Any = None, k: int = 6, *, 
     Con ``repo``, cada cita se comprueba contra su fichero (047:RF-3, RF-29). Solo pide el vector
     de la consulta, nunca los del corpus (047:RF-23). Con ``lector`` (una ``LecturaGobernada``), lo que la
     pregunta nombra se lee y el LLM puede pedir más lecturas si el índice ya respondió (077:RF-26, RF-28)."""
+    procedimiento = _procedimiento_normativo(pregunta, repo)                       # 107:RF-60
+    if procedimiento is not None:
+        return procedimiento
     vector, motivo = None, None
     if not usar_vectores:
         motivo = 'la evaluación sellada no los adoptó'

@@ -7107,7 +7107,7 @@ def _estudio_del_plan(ws: Workspace, plan_pide: dict[str, Any], avisos: list[str
     """El estudio del año de presentación del perfil, con el aviso si el caso base es de otro año (072:RF-3)."""
     from ...dominio.estudio_planeamiento import EstudioError, aviso_del_anio_medido, estudio_de
 
-    metodologia = json.loads((project_root() / 'config' / 'pide_universal_2017.json').read_text(encoding='utf-8'))
+    metodologia = metodologia_pide()
     try:
         estudio = estudio_de(plan_pide['anio_presentacion'], metodologia.get('horizonte') or {})
     except EstudioError as exc:
@@ -11686,7 +11686,11 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                 reg['cumplen'] += sum(1 for t in medidas_t if t.get('factible'))
                 if e_or and tanda and not fila_e.get('conserva'):
                     comparacion += _lo_predicho_y_lo_medido(fila_e, e_or)
-                    medidas += _variantes_medidas(project, f, fila_e, tanda or [], e_or)       # 087:RF-17
+                    nuevas = _variantes_medidas(project, f, fila_e, tanda or [], e_or)
+                    # 087:RF-75: cada tanda se guarda en cuanto DIgSILENT la mide. El 06-12 Nasca cayó en el alimentador
+                    # 12 de 14 (MemoryError de la web) y, como se escribía al final, se perdieron las variantes de los 12.
+                    mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), nuevas)          # 087:RF-17
+                    medidas += nuevas
                 if resuelto(fila_e):
                     break                                                                      # 087:RF-3
             reg['resuelve'] = resuelto(fila_e)
@@ -11881,7 +11885,6 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
         if cs and str(cs[0].get('variacion')) in solas:
             por_feeder.setdefault(f, {}).setdefault('primera_carga', cs[0].get('sed'))
     shutil.rmtree(memo['dir_base'], ignore_errors=True)                               # 087:RF-28
-    mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), medidas)                  # 087:RF-17
     campos = ('sed', 'alimentador', 'kw', 'kvar', 'barra', 'variacion', 'tramo_partido', 'lat', 'lon')
     orden = sn.orden_de_cargas(aplicadas)
     return {'project': project.strip(), 'orden': [{k: c.get(k) for k in campos} for c in orden],
@@ -12032,8 +12035,10 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         pinn = None
     ctx.log('Oráculos: ' + ('PINN promovido dentro de su dominio y flujo físico' if pinn is not None
                            else 'flujo físico') + ' (052:RF-17).')
+    # 082:RF-101: el motor del flujo por fases, el del perfil (power-grid-model por defecto).
     ora = oo.Oraculo(datos['grafo'], nuevas,
-                     tipos={str(t.get('nombre')): t.get('datos') or {} for t in tipos_lista}, pinn=pinn)
+                     tipos={str(t.get('nombre')): t.get('datos') or {} for t in tipos_lista}, pinn=pinn,
+                     motor_fases=ajustes.get('motor_oraculo'))
     if not ora.medir([], 0).converge:
         raise _SinOraculo('el flujo del oráculo no converge sin obras')
     if ora.desvio:                                                                     # 098:RF-30
@@ -12775,7 +12780,7 @@ def set_nueva_proponer(ws: Workspace, ctx: JobContext, project: str, feeders: li
                 continue
             ident = obra_anadir(ws, obra)['id']
             hecho = obras_ejecutar(ws, ctx, project, feeders, [ident], BIBLIOTECA_TIPOS, simular=False,
-                                   anio_casos=anio_casos)
+                                   anio_casos=anio_casos, origen=ORIGEN_ESCALERA)          # 042:RF-141
             hechas_e += (hecho.get('informe') or {}).get('obras') or [hecho]
         resumen = _expreso_costo_y_area(perfil, capex, ramas, datos, a_set_nueva, hechas_e, nombre or 'EXPRESO', avisos,
                                         raiz=ws.root)
@@ -12844,7 +12849,7 @@ def set_nueva_proponer(ws: Workspace, ctx: JobContext, project: str, feeders: li
         return informe
     ident = obra_anadir(ws, obra)['id']
     hecho = obras_ejecutar(ws, ctx, project, feeders, [ident], BIBLIOTECA_TIPOS, simular=False,
-                           anio_casos=anio_casos)
+                           anio_casos=anio_casos, origen=ORIGEN_ESCALERA)                  # 042:RF-141
     hechas = (hecho.get('informe') or {}).get('obras') or []
     informe['obra'] = hechas[0] if hechas else hecho
     final = (hechas[0].get('set_nueva') if hechas else None) or {}
@@ -12890,6 +12895,37 @@ def _set_nueva_en_el_oraculo(oraculo: dict, ramas: list[dict], gps: dict, ubic: 
             'ramas': filas, 'valle_texto': frase_valle(e)}
 
 
+#: 042:RF-141, RF-142: las obras del plan de las zonas que la escalera no deja en norma; se rehacen en cada «Con proyecto».
+CLASES_DE_ZONA = ('expreso', 'set_nueva')
+
+
+def _retirar_planes_de_zona(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
+                            anio_casos: int | None) -> list[str]:
+    """042:RF-142: retira de «Con proyecto» el expreso y la SET nueva de origen escalera de ``feeders`` (por el alimentador
+    de la obra o el de alguna de sus ramas) antes de medir; los del operador se conservan y se dicen. Devuelve las
+    variaciones retiradas. Pisco (2026-12-07): tres expresos de SI112 de tres corridas, uno encima de otro."""
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    marcados = {clave_codigo(f) for f in feeders}
+    propias, del_operador = [], []
+    for a in getattr(ws, 'obras_aplicadas', None) or []:
+        obra = a.get('obra') or {}
+        if a.get('project') != project.strip() or obra.get('clase') not in CLASES_DE_ZONA or not a.get('variacion'):
+            continue
+        suyos = {clave_codigo(obra.get('alimentador'))} | {clave_codigo(str(r).split('/')[0]) for r in obra.get('ramas') or ()}
+        if not suyos & marcados:
+            continue
+        (propias if a.get('origen') == ORIGEN_ESCALERA else del_operador).append(str(a['variacion']))
+    if del_operador:
+        ctx.log(f"Se conservan, porque las aplicó el operador: {', '.join(sorted(del_operador))}; para rehacerlas, "
+                'retírelas desde la pestaña de obras (042:RF-61, RF-142).')
+    if propias:
+        ctx.log(f"Expreso y SET nueva de una corrida anterior, retirados antes de medir: {', '.join(sorted(propias))} "
+                '(042:RF-142).')
+        _retirar_obras(ws, ctx, project, list(feeders), anio_casos, variaciones=propias)
+    return propias
+
+
 def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                            anio_casos: int | None = None, tipo_cambio: float | None = None,
                            capex: str | None = None, alimentadores_nuevos: int = 4,
@@ -12911,6 +12947,7 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
     t0_corrida, fecha_corrida = time.monotonic(), time.strftime('%Y-%m-%dT%H:%M:%S')
     # 031:RF-36: los años del corto plazo leen la proyección de la medición vigente; si falta, se hace antes de medir.
     asegurar_proyeccion_anual(ws, ctx, project, list(feeders))
+    _retirar_planes_de_zona(ws, ctx, project, list(feeders), anio_casos)               # 042:RF-142
     marcados = {clave_codigo(f) for f in feeders}
     pedidas = {clave_codigo(n) for n in (cargas or [])}
     evaluadas = [c for c in _cargas_nuevas_aplicadas(ws, project)
@@ -12974,28 +13011,30 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
         # (2026-11-04): los 0,66 MW de CHI291, solos, iban a una SET nueva entera.
         expreso = umbral_set is not None and kw < float(umbral_set)
         nombre_z = set_nueva_nombre if len(zonas) == 1 else f'{set_nueva_nombre or "SET NUEVA"} {n}'
-        if not expreso:
-            # 042:RF-130, RF-131: antes de una SET nueva, el alimentador nuevo desde la SET existente, medido en DIgSILENT;
-            # la SET nueva solo si no deja la zona en norma. Usuario (2026-12-01): «la propuesta de nueva SET está
-            # proponiendo por proponer, no hará otra manera de mejorar».
-            probado = _probar_alimentador_nuevo(ws, ctx, project, feeders, zona, n, capex=capex,
-                                                alimentadores_nuevos=alimentadores_nuevos, anio_casos=anio_casos,
-                                                nombre=nombre_z, oraculo=oraculo)
-            if probado.get('cumple'):
-                por_zona.append({'zona': n, 'kw': round(kw, 1), 'solucion': 'expreso',
-                                 'cargas': [c.get('sed') for c in zona], **probado['hecho']})
-                continue
-        ctx.log(f"Zona {n}: {kw / 1000:.2f} MW ({', '.join(str(c.get('sed'))[:30] for c in zona)}): "
-                + ('alimentador expreso desde su SET (042:RF-22).' if expreso else f'SET nueva {nombre_z} (042:RF-22).'))
+        # 042:RF-130, RF-131: antes de una SET nueva, el alimentador nuevo desde la SET existente, medido en DIgSILENT;
+        # la SET nueva solo si no deja la zona en norma. Usuario (2026-12-01): «la propuesta de nueva SET está
+        # proponiendo por proponer, no hará otra manera de mejorar». 042:RF-143: también la zona bajo el umbral, que iba
+        # al expreso sin medirlo: el de SI112 (Pisco, 2026-12-07) quedaba aplicado con 0,852 p.u.
+        ctx.log(f"Zona {n}: {kw / 1000:.2f} MW ({', '.join(str(c.get('sed'))[:30] for c in zona)}): alimentador expreso "
+                'desde su SET, medido antes de quedar (042:RF-22, RF-130).')
+        probado = _probar_alimentador_nuevo(ws, ctx, project, feeders, zona, n, capex=capex,
+                                            alimentadores_nuevos=alimentadores_nuevos, anio_casos=anio_casos,
+                                            nombre=nombre_z, oraculo=oraculo)
+        if probado.get('cumple'):
+            por_zona.append({'zona': n, 'kw': round(kw, 1), 'solucion': 'expreso',
+                             'cargas': [c.get('sed') for c in zona], **probado['hecho']})
+            continue
+        ctx.log(f"Zona {n}: SET nueva {nombre_z}" + (', aunque no llega al umbral: el expreso no la deja en norma'
+                                                      if expreso else '') + ' (042:RF-131, RF-143).')
         try:
             hecho = set_nueva_proponer(ws, ctx, project, feeders, zona, capex=capex,
                                        alimentadores_nuevos=alimentadores_nuevos, anio_casos=anio_casos,
-                                       nombre=nombre_z, oraculo=oraculo, expreso=expreso,
+                                       nombre=nombre_z, oraculo=oraculo, expreso=False,
                                        diferir=diferidas if len(zonas) > 1 else None)
         except UserError as exc:
             ctx.log(f'Zona {n}: {exc}')
-            hecho = {'avisos': [str(exc)]}
-        por_zona.append({'zona': n, 'kw': round(kw, 1), 'solucion': 'expreso' if expreso else 'set_nueva',
+            hecho = {'avisos': [*probado.get('motivos', []), str(exc)]}
+        por_zona.append({'zona': n, 'kw': round(kw, 1), 'solucion': 'set_nueva',
                          'cargas': [c.get('sed') for c in zona], **hecho})
     set_nueva = por_zona[0] if len(por_zona) == 1 else {'zonas': por_zona,
                                                          'avisos': [a for z in por_zona for a in z.get('avisos') or []]}
@@ -13007,7 +13046,7 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
         ids = [obra_anadir(ws, o)['id'] for o in diferidas]
         ctx.log(f'Plan completo: {_cuenta(len(ids), "obra", "obras")} de {len(zonas)} zonas, medidas juntas (042:RF-23).')
         hecho = obras_ejecutar(ws, ctx, project, feeders, ids, BIBLIOTECA_TIPOS, simular=False,
-                               anio_casos=anio_casos, en_conjunto=True)
+                               anio_casos=anio_casos, en_conjunto=True, origen=ORIGEN_ESCALERA)   # 042:RF-141
         set_nueva['plan_completo'] = (hecho.get('informe') or {}).get('plan_completo')
         set_nueva['obras'] = (hecho.get('informe') or {}).get('obras')
     resultado = {'project': project.strip(), 'escalera_por_cargas': escalera, 'set_nueva': set_nueva}
@@ -17750,8 +17789,8 @@ def planeamiento_tipos(anio_presentacion: int | None = None) -> dict:
     perfil = datos_perfil()
     if anio_presentacion is None:
         anio_presentacion = anio_presentacion_del_perfil(perfil)
-    metodologia = json.loads((project_root() / 'config' / 'pide_universal_2017.json').read_text(encoding='utf-8'))
-    largo = {ESCALON_DE.get(e, e) for e in OBRAS_DE_LARGO_PLAZO}
+    metodologia = metodologia_pide()                                            # 072:RF-106
+    largo ={ESCALON_DE.get(e, e) for e in OBRAS_DE_LARGO_PLAZO}
     try:
         tipos = tipos_de_analisis(
             metodologia, periodo_corto=periodo_de_corto_plazo(perfil),
@@ -17762,7 +17801,105 @@ def planeamiento_tipos(anio_presentacion: int | None = None) -> dict:
             anio_presentacion=anio_presentacion)
     except EstudioError as exc:
         raise UserError(f'Tipos de análisis: {exc}') from exc
-    return tipos | {'anio_presentacion_perfil': anio_presentacion_del_perfil(perfil)}
+    return tipos | {'anio_presentacion_perfil': anio_presentacion_del_perfil(perfil),
+                    'horizonte_citas': metodologia.get('horizonte_citas')}            # 072:RF-106
+
+
+def metodologia_pide() -> dict:
+    """072:RF-106: la metodología del PIDE con lo que fija su norma tomado de la biblioteca normativa (horizonte, acto,
+    estado y artículos); ``config/pide_universal_2017.json`` aporta solo lo del conversor. Sin la norma en la
+    biblioteca, el error la nombra: no se vuelve en silencio a los años escritos en el fichero."""
+    from ...aplicacion.biblioteca_normativa import cargar_biblioteca
+    from ...aplicacion.procedimiento_pide import ProcedimientoError, metodologia_con_la_norma
+
+    metodologia = json.loads((project_root() / 'config' / 'pide_universal_2017.json').read_text(encoding='utf-8'))
+    try:
+        return metodologia_con_la_norma(metodologia, cargar_biblioteca())
+    except ProcedimientoError as exc:
+        raise UserError(f'Norma del PIDE: {exc}') from exc
+
+
+def pide_procedimiento(ws: Workspace, project: str, anio_presentacion: int | None = None,
+                       tipo: str = 'pide') -> dict:
+    """072:RF-104, RF-107 a RF-109: el procedimiento de la norma del PIDE con lo que ya hay en el espacio.
+
+    Cada paso de la norma (de la biblioteca) dice si tiene sus entradas: los libros de demanda, la proyección aceptada
+    (031), el proyecto calibrado, el libro CAPEX vigente, el histórico de interrupciones, el PIDE aprobado vigente
+    (116) y la obra de corto plazo. El año de presentación es el escrito; si no, el del perfil; si no, el siguiente al
+    PIDE aprobado vigente (RF-107), y se dice de dónde sale. Solo lee: no abre DIgSILENT ni pronostica.
+    """
+    from ...adaptadores import proyeccion_anual as pa
+    from ...aplicacion import fuentes_empresa as fe
+    from ...aplicacion.biblioteca_normativa import cargar_biblioteca
+    from ...aplicacion.procedimiento_pide import ProcedimientoError, procedimiento
+
+    project = (project or '').strip()
+    registro = cargar_biblioteca()
+    raiz = getattr(ws, 'root', None)
+    aprobado = _pide_aprobado_vigente(ws)
+    origen = 'escrito' if anio_presentacion else None
+    if anio_presentacion is None and (del_perfil := anio_presentacion_del_perfil()) is not None:
+        anio_presentacion, origen = del_perfil, 'perfil'
+    if anio_presentacion is None and aprobado is not None:
+        anio_presentacion = anio_presentacion_del_antecedente(ws)
+        origen = 'pide_aprobado' if anio_presentacion else None
+
+    def fuente(clase: str) -> dict | None:
+        f = fe.vigente(raiz, clase) if raiz is not None else None
+        return {'nombre': f.nombre} if f else None
+
+    demanda = ws.demanda or {}
+    disponibles: dict[str, dict | None] = {
+        'demanda': ({'nombre': 'libros de cabecera y medidores del espacio'}
+                    if demanda.get('cabecera') and demanda.get('medidores') else fuente('demanda')),
+        'interrupciones': fuente('interrupciones') or ({'nombre': 'estudio de confiabilidad guardado'}
+                                                       if project and _calidad_guardada(ws, project) else None),
+        'capex': ({'nombre': c['nombre'], 'origen': c['origen']} if (c := capex_vigente(ws)) else None),
+        'pide_aprobado': {'nombre': f'PIDE {aprobado.periodo}'} if aprobado is not None else None,
+        'proyeccion': None, 'proyecto_calibrado': None, 'cargas_nuevas': None, 'obra_corto_plazo': None,
+    }
+    if project:
+        acept = pa.proyeccion_aceptada(_carpeta_de_proyeccion(ws, project), project)
+        disponibles['proyeccion'] = {'nombre': str(acept.get('modelo') or 'proyección aceptada')} if acept else None
+        disponibles['proyecto_calibrado'] = ({'nombre': project} if ajuste_aplicado_en_disco(ws, project) else None)
+        cargas = _cargas_nuevas_aplicadas(ws, project)
+        disponibles['cargas_nuevas'] = {'nombre': f'{len(cargas)} cargas'} if cargas else None
+        disponibles['obra_corto_plazo'] = ({'nombre': '«Con proyecto»'}
+                                           if (avance_en_disco(ws, project) or {}).get('obras') else None)
+    try:
+        out = procedimiento(registro, disponibles=disponibles, anio_presentacion=anio_presentacion,
+                            origen_anio=origen, tipo=tipo)
+    except ProcedimientoError as exc:
+        raise UserError(f'Norma del PIDE: {exc}') from exc
+    return out | {'project': project, 'capex': disponibles['capex']}
+
+
+def _pide_aprobado_vigente(ws: Workspace):
+    """116:RF-5: el PIDE aprobado vigente del espacio, o ``None`` (sin catálogo de antecedentes o sin ninguno)."""
+    from ...aplicacion import antecedentes as ant
+
+    raiz = getattr(ws, 'root', None)
+    if raiz is None:
+        return None
+    try:
+        return ant.vigente(Path(raiz), 'pide')
+    except (OSError, ValueError):
+        return None
+
+
+def anio_presentacion_del_antecedente(ws: Workspace) -> int | None:
+    """072:RF-107: el año de presentación siguiente al PIDE aprobado vigente del espacio, con el periodo de fijación de
+    la norma (art. 11.1); ``None`` sin antecedente o con un periodo que no empiece por un año."""
+    from ...aplicacion.biblioteca_normativa import cargar_biblioteca
+    from ...aplicacion.procedimiento_pide import ProcedimientoError, anio_presentacion_siguiente
+
+    aprobado = _pide_aprobado_vigente(ws)
+    if aprobado is None:
+        return None
+    try:
+        return anio_presentacion_siguiente(cargar_biblioteca(), aprobado.periodo)
+    except ProcedimientoError as exc:
+        raise UserError(f'Norma del PIDE: {exc}') from exc
 
 
 def anio_presentacion_del_perfil(perfil: dict | None = None) -> int | None:

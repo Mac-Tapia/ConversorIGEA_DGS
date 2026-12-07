@@ -82,11 +82,14 @@ def _e(*specs: str) -> Evidencia:
 #: (``aplicacion.studies.ESTUDIOS``; la prueba comprueba que coinciden). El resto son los módulos de la web.
 #: La 011 tiene el código de los estudios de su iteración, pero su aceptación en DIgSILENT pasó a la 100; la 012
 #: tiene código y le falta su corrida (T17).
-ESTUDIOS: Mapping[str, tuple[str, dict[str, Celda]]] = dict([
+_ESTUDIOS_DECLARADOS: Mapping[str, tuple[str, dict[str, Celda]]] = dict([
     ('flujo', _fila('Flujo de potencia', digsilent=_e('011'), abierto=_e('082', '083'), pinn=_e('024', '045'))),
+    # 082:RF-99: el flujo por fases abierto lo resuelven power-grid-model y OpenDSS, con las ramas de una y dos fases del
+    # grafo (test_oraculo_fases_dss: a 1e-6 p.u. de OpenDSS armado aparte y de la caída de Kersting).
     ('flujo_desequilibrado', _fila('Flujo de potencia desequilibrado', digsilent=_e('011'), abierto=_e('082'))),
-    ('cortocircuito', _fila('Cortocircuito', digsilent=_e('012'),
-                            abierto=NoDisponible('Sin motor abierto de cortocircuito en esta versión.'))),
+    # 107:RF-61 (2026-12-06): el cortocircuito abierto es IEC 60909 con pandapower, a 0,5 % de la norma hecha a mano
+    # (test_pit_motores); hasta entonces no había motor abierto de cortocircuito.
+    ('cortocircuito', _fila('Cortocircuito', digsilent=_e('012'), abierto=_e('107'))),
     ('contingencias', _fila('Contingencias N-1', digsilent=_e('011'))),
     ('fiabilidad', _fila('Fiabilidad (SAIDI, SAIFI, ENS)', digsilent=_e('012'))),
     ('reconectadores', _fila('Ubicación óptima de reconectadores', digsilent=_e('012'))),
@@ -115,6 +118,28 @@ ESTUDIOS: Mapping[str, tuple[str, dict[str, Celda]]] = dict([
     ('vnr', _fila('Estudio VNR', conversor=_e('108'))),
     ('pronostico', _fila('Pronóstico de la demanda', conversor=_e('089'))),
 ])
+
+
+def _con_motor_abierto(estudios: Mapping[str, tuple[str, dict[str, Celda]]]) -> dict[str, tuple[str, dict[str, Celda]]]:
+    """117:RF-2: la columna «abierto» sale del estado de cada estudio en el motor abierto (``motor_estudios``), no se
+    escribe dos veces. Un estudio disponible conserva su evidencia anterior y suma la 117; uno no disponible lleva el
+    motivo de la 117. Así la matriz y el despacho del motor nunca dicen cosas distintas."""
+    from .motor_estudios import ESTADO_ABIERTO
+
+    salida = {}
+    for clave, (nombre, celdas) in estudios.items():
+        estado = ESTADO_ABIERTO[clave]
+        previa = celdas['abierto']
+        if estado.madurez == 'no_disponible':
+            abierto: Celda = NoDisponible(estado.motivo)
+        else:
+            specs = previa.specs if isinstance(previa, Evidencia) else ()
+            abierto = _e(*specs, *(() if '117' in specs else ('117',)))
+        salida[clave] = (nombre, {**celdas, 'abierto': abierto})
+    return salida
+
+
+ESTUDIOS: Mapping[str, tuple[str, dict[str, Celda]]] = _con_motor_abierto(_ESTUDIOS_DECLARADOS)
 
 
 def _fecha(iso: str) -> str:

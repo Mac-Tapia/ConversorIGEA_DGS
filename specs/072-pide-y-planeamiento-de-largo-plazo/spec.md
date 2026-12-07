@@ -433,6 +433,48 @@ este es otro corpus, `conocimiento_planeamiento`, para la H100 de Colab (113).
   módulos de la biblioteca (los módulos registrados y corregidos, con la selección de módulos del PIT), marcados
   `uso: norma`; SI no hay ninguno, ENTONCES no inventará un PIT y el paquete no saldrá, diciendo qué falta (RF-93).
 
+### El procedimiento de la norma, desde la biblioteca normativa
+
+Orden del usuario del 2026-12-06: «PIT, VAD, PIDE, VNR deben seguir el procedimiento de sus normativas». La norma del
+PIDE es la «Norma Criterios y Metodología de Planificación para la Elaboración del Plan de Inversión en Distribución
+Eléctrica (PIDE)», en prepublicación; la RM 428-2017-MEM/DM solo autoriza publicarla (su art. 3). Hasta entonces la
+biblioteca normativa solo traía el art. 1 de la RM, los años y los artículos salían de `config/pide_universal_2017.json`
+(escrito por el conversor), y las pestañas «PIDE» y «Largo plazo» enseñaban los pasos de la web, no los de la norma.
+Cada módulo lee su norma de la biblioteca con `registro.regla(...)`; lo que el texto no trae queda como hueco con nombre.
+Los RF-104 en adelante siguen a los de la tarjeta de la escalera (RF-87 a RF-103).
+
+- RF-104: EL SISTEMA registrará la norma del PIDE en la biblioteca normativa como acto propio, con su título exacto, su
+  estado «prepublicada», la RM que la publica, su fuente y la huella de la copia oficial, con sus 20 artículos literales,
+  la Tabla N° 1, los formatos F01 a F15 y los pasos del procedimiento en el orden de las etapas de los arts. 6.2 y 11.6,
+  cada uno con su artículo y sus formatos; SI la biblioteca no trae los pasos, ENTONCES EL SISTEMA dará un error que
+  nombre la regla que falta, sin pasos de reserva.
+- RF-105: CUANDO se conozca el año de presentación, EL SISTEMA calculará desde la biblioteca el año 00 (el anterior,
+  art. 7.2), el histórico de 10 años (art. 7.2), los años de la Tabla N° 1 (art. 7.8), los de las alternativas de largo
+  plazo (art. 9.1), los del detalle del PIDE (art. 11.2) y el fin del horizonte (art. 5.1), cada uno con su cita.
+- RF-106: EL SISTEMA tomará el horizonte, el acto, el estado jurídico y los artículos de los tipos de análisis (RF-29 a
+  RF-32) y de la metodología del estudio de la biblioteca normativa, no de `pide_universal_2017.json`, y presentará una
+  norma «prepublicada» como no vigente.
+- RF-107: Aclaración de RF-36: SI no hay año de presentación en la petición ni en el perfil Y hay un PIDE aprobado
+  vigente registrado (116:RF-5), ENTONCES EL SISTEMA usará el siguiente (su año más el periodo de fijación del art.
+  11.1) y dirá que sale de él; sin ninguno de los tres, sigue el 422 de RF-36.
+- RF-108: EL SISTEMA dará, para cada paso de la norma, las entradas que necesita del espacio (libros de demanda,
+  proyección aceptada de la 031, proyecto calibrado, libro CAPEX vigente, histórico de interrupciones, PIDE aprobado y
+  obra de corto plazo), si las tiene y cuáles le faltan; una entrada opcional no deja el paso en «falta».
+- RF-109: CUANDO se pida `GET /api/workspaces/{wid}/pide/procedimiento`, EL SISTEMA devolverá la norma con su estado, las
+  etapas, los pasos con su estado y su cita, los años si hay año de presentación, de dónde sale ese año, los huecos y el
+  libro CAPEX vigente; con `tipo=largo_plazo`, solo los pasos de su etapa (art. 6.2); un año fuera del rango de RF-36 es
+  un 422.
+- RF-110: EL SISTEMA citará en `config/modulos/vinculos.json`, para el PIDE y el largo plazo, la norma registrada con la
+  clave de su regla y su artículo, no la RM que la publica.
+- RF-111: CON la copia oficial de la norma disponible (`CSG_FUENTES_NORMATIVAS`), EL SISTEMA comprobará que su huella es
+  la registrada y que cada cita literal está en su texto.
+- RF-112: EL SISTEMA dará, para el corpus de conocimiento del asistente, la respuesta a «¿Cómo se elabora el PIDE según
+  la normativa vigente?» desde la biblioteca: las etapas de los arts. 6.2 y 11.6, cada paso con su artículo y sus
+  formatos, y el estado jurídico de la norma, sin texto escrito a mano.
+- RF-113: MIENTRAS el operador esté en las pestañas «PIDE» o «Largo plazo», LA WEB enseñará los pasos de la norma en su
+  orden, cada uno con su artículo, sus formatos, su estado y lo que le falta, los años del estudio con su origen, y en
+  el paso 5 qué libro CAPEX y qué año se usan si sus casillas quedan vacías.
+
 ## Requisitos no funcionales
 
 Universal: cualquier distribuidora y número de alimentadores. Determinismo del DGS intacto. Los datos descargados quedan fuera

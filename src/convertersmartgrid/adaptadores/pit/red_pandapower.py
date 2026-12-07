@@ -32,7 +32,8 @@ from .. import oraculo
 from ...dominio.pit import PitError
 from ...aplicacion.pit.red_area import RedArea
 
-__all__ = ['ResultadoFlujo', 'calcular', 'inyecciones_externas', 'referencias']
+__all__ = ['ResultadoCortocircuito', 'ResultadoFlujo', 'calcular', 'cortocircuito', 'faltan_para_cortocircuito',
+           'inyecciones_externas', 'referencias']
 
 
 @dataclass
@@ -423,4 +424,86 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
     res.p_sin_servir_mw = float(sum(p for b, (p, _q) in cargas.items() if b in sin))
     perdidas = [net.res_line.pl_mw.sum(), net.res_trafo.pl_mw.sum(), net.res_trafo3w.pl_mw.sum()]
     res.perdidas_mw = float(sum(x for x in perdidas if not math.isnan(x)))
+    return res
+
+
+# --------------------------------------------------------------------------- 107:RF-61 a RF-63: cortocircuito IEC 60909
+#: La norma con que calcula el motor abierto (pandapower ``shortcircuit``): la corriente inicial simétrica Ik″ máxima de
+#: un cortocircuito trifásico, con el factor de tensión cmax de su tabla 1 y la corrección K_T de los transformadores.
+NORMA_CORTOCIRCUITO = 'IEC 60909-0:2016'
+#: Lo que la norma pide de cada red externa (la red equivalente): su potencia de cortocircuito inicial máxima S″kQ.
+DATOS_CORTOCIRCUITO = ('s_sc_max_mva',)
+#: IEC 60909-0:2016, 6.2: sin la resistencia de la red equivalente, RQ = 0,1·XQ (con XQ = 0,995·ZQ).
+RX_SIN_DATO = 0.1
+
+
+@dataclass
+class ResultadoCortocircuito:
+    motor: str
+    norma: str = NORMA_CORTOCIRCUITO
+    #: Barra → Ik″ máxima trifásica (kA) y S″k = √3·Un·Ik″ (MVA).
+    ikss_ka: dict[str, float] = field(default_factory=dict)
+    skss_mva: dict[str, float] = field(default_factory=dict)
+    sin_tension: list[str] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)
+
+
+def faltan_para_cortocircuito(red: RedArea) -> list[str]:
+    """107:RF-62: lo que le falta a la red para el cortocircuito de IEC 60909, por red externa («RE-1: s_sc_max_mva»)."""
+    return [f"{g['id']}: {clave}" for g in red.de_tipo('red_externa') for clave in DATOS_CORTOCIRCUITO
+            if g.get(clave) in (None, '')]
+
+
+def cortocircuito(red: RedArea, *, fuera: Iterable[str] = ()) -> ResultadoCortocircuito:
+    """107:RF-61: la Ik″ máxima trifásica de cada barra del área con pandapower, según IEC 60909.
+
+    Cada red externa entra como red equivalente con su S″kQ y su R/X: la de referencia del flujo y también las PQ o PV,
+    que en el flujo son una inyección y en el cortocircuito aportan su corriente por la red que representan. Sin R/X, la
+    de la norma (``RX_SIN_DATO``), y se dice (107:RF-63). Lo que falta lo dice ``faltan_para_cortocircuito`` antes: aquí
+    se calcula solo con todo.
+    """
+    if not oraculo.disponible():
+        raise PitError('pandapower no está instalado: el motor abierto del PIT no puede calcular')
+    faltan = faltan_para_cortocircuito(red)
+    if faltan:
+        raise PitError('cortocircuito IEC 60909 sin la potencia de cortocircuito de ' + ', '.join(faltan))
+    import pandapower as pp
+    import pandapower.shortcircuit as sc
+
+    fuera = set(fuera)
+    net, bus, _lineas, _trafos, _trafos3 = _red(pp, red, {}, fuera)
+    res = ResultadoCortocircuito('abierto')
+    externas = {g['id']: g for g in red.de_tipo('red_externa')}
+    sin_rx = sorted(i for i, g in externas.items() if g.get('rx_max') in (None, ''))
+    if sin_rx:
+        res.avisos.append(f"{', '.join(sin_rx)}: sin R/X de la red equivalente; se toma R = "
+                          f"{str(RX_SIN_DATO).replace('.', ',')}·X (IEC 60909-0, 6.2)")
+    # Las PQ y PV del flujo salen de servicio y entran como red equivalente con su potencia de cortocircuito.
+    for tabla in ('gen', 'sgen'):
+        if len(net[tabla]):
+            net[tabla]['in_service'] = False
+    referencias_ids = set(net.ext_grid.name)
+    for g in externas.values():
+        if g['id'] not in referencias_ids:
+            pp.create_ext_grid(net, bus[g['barra']], vm_pu=1.0, name=g['id'], in_service=g['id'] not in fuera)
+    for i, nombre in zip(net.ext_grid.index, net.ext_grid.name):
+        g = externas[str(nombre)]
+        net.ext_grid.at[i, 's_sc_max_mva'] = float(g['s_sc_max_mva'])
+        net.ext_grid.at[i, 'rx_max'] = float(g['rx_max']) if g.get('rx_max') not in (None, '') else RX_SIN_DATO
+    import warnings
+
+    # 057:RF-7; el FutureWarning es de pandas dentro de pandapower (``build_branch``), no del cálculo.
+    with oraculo.sin_avisos_numericos(), warnings.catch_warnings():
+        warnings.simplefilter('ignore', FutureWarning)
+        sc.calc_sc(net, case='max', fault='3ph', ip=False, ith=False)
+    for nombre, i in bus.items():
+        ik = float(net.res_bus_sc.ikss_ka.at[i])
+        if math.isnan(ik) or ik <= 0.0:
+            res.sin_tension.append(nombre)
+            continue
+        res.ikss_ka[nombre] = ik
+        # S″k con la tensión nominal propia de la barra (107:RF-29), la que da DIgSILENT.
+        res.skss_mva[nombre] = math.sqrt(3.0) * float(net.bus.kv_propio.at[i]) * ik
+    if res.sin_tension:
+        res.avisos.append(f'{len(res.sin_tension)} barras sin camino a una red externa: sin corriente de cortocircuito')
     return res

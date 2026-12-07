@@ -104,7 +104,9 @@
     "dominio/concordancia_oraculo.py",
     "adaptadores/pit/red_pandapower.py",
     "adaptadores/pit/motores.py",
+    "adaptadores/pit/procedimiento.py",
     "dominio/matriz_estudios.py",
+    "dominio/motor_estudios.py",
     "dominio/semaforo_verticales.py",
     "aplicacion/sello_aceptacion.py"
    ]
@@ -259,6 +261,7 @@
    "ficheros": [
     "aplicacion/pide.py",
     "aplicacion/pide_economia.py",
+    "aplicacion/procedimiento_pide.py",
     "aplicacion/pide_corto_plazo.py",
     "adaptadores/pide_dataset.py",
     "dominio/estudio_planeamiento.py",
@@ -342,6 +345,7 @@
     "adaptadores/vad/modelo_urbano.py",
     "adaptadores/vad/observaciones.py",
     "aplicacion/vad/pide_vad.py",
+    "aplicacion/vad/procedimiento.py",
     "aplicacion/vad/resultados_vad.py",
     "adaptadores/vad/tablas_resultados.py",
     "aplicacion/vad/trabajo.py",
@@ -354,6 +358,9 @@
    "ficheros": [
     "adaptadores/vad/vnr_estudio.py",
     "adaptadores/vad/vnr_formatos.py",
+    "adaptadores/vad/vnr_expediente.py",
+    "adaptadores/entrada/vnr/connectors/expediente_vnr.py",
+    "aplicacion/vad/vnr_procedimiento.py",
     "aplicacion/vad/vnr_guia.py"
    ]
   },
@@ -866,6 +873,8 @@
     "puerta_calidad.py",
     "metricas_harness.py",
     "comparar_suite_repartida.py",
+    "comparar_motores_fases.py",
+    "registro_norma_tarifas.py",
     "rutas_sin_modelo.py",
     "verificar_entrega_integral.py"
    ]
@@ -946,6 +955,7 @@
     "src/app/Pestanas.tsx",
     "src/app/main.tsx",
     "src/app/teclado.ts",
+    "src/shared/AvisosPlegables.tsx",
     "src/shared/AvisosTrabajo.tsx",
     "src/shared/ElegirFuente.tsx",
     "src/shared/MarcaBeta.tsx",
@@ -1039,6 +1049,7 @@
     "src/features/powerfactory/EnviarInforme.tsx",
     "src/features/powerfactory/EstudiosPF.tsx",
     "src/features/powerfactory/GemeloPIDE.tsx",
+    "src/features/powerfactory/ProcedimientoPIDE.tsx",
     "src/features/powerfactory/GuionesPF.tsx",
     "src/features/powerfactory/ImportarPfd.tsx",
     "src/features/powerfactory/InformesPF.tsx",
@@ -1073,6 +1084,7 @@
     "test/alternativas.test.mjs",
     "test/asistenteAprendido.test.mjs",
     "test/avisosEnSuPaso.test.mjs",
+    "test/avisosPlegables.test.mjs",
     "test/carriles.test.mjs",
     "test/contratoNubeCorreo.test.mjs",
     "test/copiaPrevia.test.mjs",
@@ -1128,6 +1140,7 @@
     "test/escalaPropuesta.test.mjs",
     "test/etiquetasMaxima.test.mjs",
     "test/tiposDeAnalisis.test.mjs",
+    "test/procedimientoPide.test.mjs",
     "test/guardadoOrdenado.test.mjs",
     "test/ubicacionCarga.test.mjs",
     "test/vadPanel.test.mjs",

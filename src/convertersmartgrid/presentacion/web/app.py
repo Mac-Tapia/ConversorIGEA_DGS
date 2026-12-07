@@ -2957,8 +2957,16 @@ def create_app(
         if body.plazo == 'largo_plazo' and body.implementar:                   # 072:RF-35
             raise HTTPException(422, 'El planeamiento de largo plazo plantea las obras; no las aplica en «Con proyecto».')
         del_perfil = services.anio_presentacion_del_perfil() if body.anio_presentacion is None else None
-        if body.plazo and body.anio_presentacion is None and del_perfil is None:
-            raise HTTPException(422, 'Falta el año de presentación del estudio.')
+        anio_presentacion = body.anio_presentacion
+        if anio_presentacion is None and del_perfil is None:
+            # 072:RF-107: sin año escrito ni en el perfil, el siguiente al PIDE aprobado vigente (art. 11.1).
+            try:
+                anio_presentacion = services.anio_presentacion_del_antecedente(ws)
+            except UserError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        if body.plazo and anio_presentacion is None and del_perfil is None:
+            raise HTTPException(422, 'Falta el año de presentación del estudio: escríbalo, declárelo en el perfil o '
+                                     'registre el PIDE aprobado vigente.')  # spec 116
         if del_perfil is not None and not ANIO_PRESENTACION_MIN <= del_perfil <= ANIO_PRESENTACION_MAX:
             # 072:RF-36: el del perfil, con el mismo rango que el escrito; si no, el estudio saldría con años absurdos.
             raise HTTPException(422, f'El año de presentación del perfil ({del_perfil}) está fuera de '
@@ -2968,7 +2976,7 @@ def create_app(
         return submit(ws, 'pide', f'{titulo} · {project}',
                       lambda ctx: services.pide_ejecutar(ws, ctx, project, feeders,
                           capex=services.capex_o_vigente(ws, body.capex), implementar=body.implementar,
-                          anio_presentacion=body.anio_presentacion, formato_01=body.formato_01,
+                          anio_presentacion=anio_presentacion, formato_01=body.formato_01,
                           # 025:RF-67 (H4): solo si el operador lo envía; sin él, la llamada es la de siempre (072:RF-18).
                           **({'tipo_cambio': body.tipo_cambio} if body.tipo_cambio is not None else {}),
                           **({'plazo': body.plazo} if body.plazo else {})))
@@ -2985,6 +2993,18 @@ def create_app(
         except UserError as exc:
             raise HTTPException(422, str(exc)) from exc
         return tipos | {'anio_presentacion_rango': {'min': ANIO_PRESENTACION_MIN, 'max': ANIO_PRESENTACION_MAX}}
+
+    @app.get('/api/workspaces/{wid}/pide/procedimiento')
+    def pide_procedimiento(wid: str, project: str = '', tipo: Literal['pide', 'largo_plazo'] = 'pide',
+                           anio_presentacion: int | None = Query(None, ge=ANIO_PRESENTACION_MIN,
+                                                                 le=ANIO_PRESENTACION_MAX)) -> dict:
+        """072:RF-104, RF-107 a RF-109: los pasos de la norma del PIDE (de la biblioteca normativa), cada uno con su
+        artículo, sus formatos y lo que el espacio ya tiene o le falta; solo lee."""
+        ws = ws_or_404(wid)
+        try:
+            return services.pide_procedimiento(ws, project, anio_presentacion, tipo)
+        except UserError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.post('/api/workspaces/{wid}/digital-twin/aprender', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def gemelo_aprender(wid: str, body: dict[str, Any]) -> dict:

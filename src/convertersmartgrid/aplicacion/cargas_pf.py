@@ -316,6 +316,15 @@ def leer_hoja_nuevas(
     errores: list[str] = []
     vistas: dict[str, int] = {}
     pendientes_xy: list[tuple[int, float, float]] = []
+    # 099:RF-12: las filas con su punto, por si otra del mismo cliente y alimentador llega sin él.
+    con_punto: list[tuple[int, str, str, dict[str, Any]]] = []
+    for offset, values in enumerate(body):
+        cell = {name: values[i] if i < len(values) else None for i, name in mapping.items()}
+        punto = {k: parse_number(cell.get(k)) for k in ('Lat', 'Lon', 'CoordX', 'CoordY')}
+        if ((punto['Lat'] is not None and punto['Lon'] is not None)
+                or (punto['CoordX'] is not None and punto['CoordY'] is not None)):
+            nombre = str(cell.get('SED') or cell.get('sigla') or cell.get('nombre') or '').strip()
+            con_punto.append((offset + fila_cabecera + 1, nombre, str(cell.get('alimentador') or '').strip(), punto))
     for offset, values in enumerate(body):
         fila = offset + fila_cabecera + 1
         cell = {name: values[i] if i < len(values) else None for i, name in mapping.items()}
@@ -374,6 +383,19 @@ def leer_hoja_nuevas(
             malo = 'Lat y Lon van juntas'
         if not malo and lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
             malo = f'Lat/Lon fuera de rango ({lat}, {lon})'
+        if not malo and not texto.get('barra') and lat is None and (numeros.get('CoordX') is None
+                                                                    or numeros.get('CoordY') is None):
+            # 099:RF-12 (usuario, 2026-12-06: «Pisco debe terminar al 100 %, sin omisiones»): SUREXPORT (PA217) va dos
+            # veces con dos expedientes, y la segunda solicitud no repetía sus coordenadas; se omitía con 1 900 kW. El
+            # mismo cliente en el mismo alimentador está en el mismo predio: toma el punto de su otra fila.
+            alim = texto.get('alimentador', '')
+            nombre_fila = texto.get('SED') or texto.get('sigla') or texto.get('nombre', '')
+            donante = next((c for c in con_punto if c[0] != fila and alim and c[2] == alim
+                            and mismo_cliente(nombre_fila, c[1])), None)
+            if donante is not None:
+                numeros.update(donante[3])
+                lat, lon = numeros.get('Lat'), numeros.get('Lon')
+                avisos.append(f'{donde}: sin coordenadas; toma las de la fila {donante[0]}, el mismo cliente en {alim}')
         x, y = numeros.get('CoordX'), numeros.get('CoordY')
         tiene_xy = x is not None and y is not None
         if not malo and lat is None and tiene_xy and not source_crs:

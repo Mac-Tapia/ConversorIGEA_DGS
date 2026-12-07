@@ -772,6 +772,9 @@ def test_107_rf11_el_detector_ve_tensiones_anios_tasas_y_areas_escritas_en_el_co
     assert {(n, c) for n, c, _ in hallados} == {(1, 'tension'), (2, 'anio'), (3, 'tasa'), (4, 'area'), (5, 'tasa')}, \
         hallados
     assert CE.valores_fijos('x.py', 'LIMITES = registro.valor("pit.tension_min_kv")\n') == []
+    # La edición de una norma (cortocircuito del motor abierto, 107:RF-61) no es un periodo; un año suelto, sí.
+    assert CE.valores_fijos('x.py', "NORMA = 'IEC 60909-0:2016'\n") == []
+    assert CE.valores_fijos('x.py', "DESDE = 'desde 2016'\n") == [(1, 'anio', '2016')]
 
 
 def test_107_rf11_pit_y_registro_normativo_sin_valores_de_un_area_una_empresa_o_un_periodo(manifiesto):

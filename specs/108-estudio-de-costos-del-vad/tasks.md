@@ -415,3 +415,94 @@ Enmienda del 2026-12-05: el planeamiento año a año (RF-29 a RF-34).
       costo de cada obra hay que pedirlo al motor o sacarlo de la escalera, sin inventarlo. (RF-29, RF-30)
       Hecho cuando: una prueba arma el PIDE `v2` desde la salida de `plan_por_anios` de la 030 y la anualidad cuadra con
       el cálculo a mano.
+      Avance (2026-12-06): el contrato que esa salida tiene que cumplir queda en la T43 (RF-44); falta fusionar la 030.
+
+Enmienda del 2026-12-06: el procedimiento del TdR desde el espacio (RF-35 a RF-47). Evidencia de T39 a T45: el rojo
+por aserción sobre ee217769 y el verde, en `datos/registros/puertas/puertas_0612/norma/vad/` (`rojo_pytest.log`,
+`verde_pytest_108.log`, `rojo_vadPanel.log`, `verde_vadPanel.log` y su `ENTREGA.md`).
+
+- [x] T39. El periodo del grupo y el TdR de la biblioteca: `procedimiento.opciones_tdr` y `periodo_del_grupo`; la web
+      lee el registro con `cargar_biblioteca`, da `GET …/vad/opciones` y crea el estudio sin pedir el periodo, y el
+      asistente deja de exigirlo. (RF-35, RF-36, RF-37, RF-38)
+      Hecho cuando: `pytest tests/test_vad_procedimiento.py tests/test_vad_web.py -k "rf35 or rf36 or rf37 or rf38"`
+      falla por aserción con ee217769 y pasa después; una regla de un grupo añadida en la capa del usuario aparece en las
+      opciones y da el periodo del estudio.
+- [x] T40. Las etapas registradas: `config/vad/tdr_vad_2026_etapas.json` (`vad.etapas`, numeral 4.1 con su cita) y
+      `procedimiento.etapas_registradas`, con el hueco si la regla falta. (RF-39)
+      Hecho cuando: `pytest tests/test_vad_procedimiento.py -k rf39` falla por aserción con ee217769 y pasa después.
+- [x] T41. El caso desde el espacio: `procedimiento.caso_del_espacio` y `fuentes_del_caso`; `POST …/armar` con
+      `origen=espacio`; sin red convertida con sistemas, 422 antes de encolar. (RF-40, RF-41, RF-42)
+      Hecho cuando: `pytest tests/test_vad_procedimiento.py tests/test_vad_web.py -k "rf40 or rf41 or rf42"` falla por
+      aserción con ee217769 y pasa después.
+- [x] T42. Las etapas en la pestaña: `procedimiento.procedimiento` en el detalle del estudio y la sección «Procedimiento
+      del TdR» de `EstudioVad.tsx`, con el TdR y el grupo en listas y el periodo derivado. (RF-43, RF-35, RF-37, RF-40)
+      Hecho cuando: `pytest tests/test_vad_procedimiento.py tests/test_vad_web.py -k rf43` y
+      `frontend/test/vadPanel.test.mjs` (108 T42) fallan por aserción con ee217769 y pasan después, con `npm test`,
+      `npx tsc --noEmit -p .`, `npm run lint` y `npm run build` sin errores.
+- [x] T43. El contrato del motor por año: `pide_vad.pide_v2_desde_motor`; las filas de la 030 sin costo o sin nivel se
+      rechazan nombrando la obra y el campo. (RF-44)
+      Hecho cuando: `pytest tests/test_vad_procedimiento.py -k rf44` falla por aserción con ee217769 y pasa después, y la
+      anualidad de un PIDE armado desde filas con costo cuadra con el cálculo a mano.
+- [x] T44. La metodología del VAD por etapas y la norma de sectores típicos: `metodologia_entregables` arma la
+      secuencia del VAD con `vad.etapas` (numerales 4.1.1 a 4.1.4) y `config/normativa/rd_204_2025_minem_dge.json`
+      registra la RD 204-2025-MINEM/DGE artículo por artículo. (RF-45, RF-46)
+      Hecho cuando: `pytest tests/test_vad_procedimiento.py -k "rf45 or rf46"` falla por aserción con ee217769 y pasa
+      después, y `tests/test_metodologia_agentes.py` sigue en verde.
+- [x] T45. El inventario del expediente VNR-GIS: `procedimiento.validar_inventario_vnr` y `leer_inventario_vnr`
+      (`<espacio>/derivados/vnr/inventario_vnr.json`, contrato `inventario_vnr_v1`); el caso desde el espacio toma sus
+      sistemas y su parte del inventario por sistema; los formatos del inventario VNR y el modelo rural lo tienen por
+      fuente (`expediente_vnr`). El lector del expediente es de la tarjeta del VNR. (RF-47)
+      Hecho cuando: `pytest tests/test_vad_procedimiento.py -k "rf41 or rf47"` falla por aserción con ee217769 y pasa
+      después.
+
+- [x] T60. Las reglas del procedimiento de la Guía en la biblioteca, desde el texto oficial con su generador
+      (`tools/normativa/generar_guia_vnr_232.py`): arts. 9.3, 9.5, 9.6, 11.2, 14, 18, 19.2 y 20.2. (RF-60)
+      Hecho cuando: `tests/test_vnr_procedimiento.py::test_108_rf60_*` en verde y en rojo con ee217769.
+- [x] T61. La Guía artículo por artículo (49 artículos y transitorias) y el corpus y la metodología del asistente con la
+      secuencia del VNR. (RF-69, RF-70)
+      Hecho cuando: `tests/test_vnr_procedimiento.py::test_108_rf69_*` y `test_108_rf70_*` en verde y en rojo con ee217769.
+- [x] T62. El procedimiento en `aplicacion/vad/vnr_procedimiento.py`: calendario, validación, secuencia, formatos y D1; y
+      en la web, el año de remisión, la resolución, el sector y la moneda del espacio, los cuatro formatos, las altas y
+      bajas, la comparación con el vigente y el inventario archivado por corte. (RF-61 a RF-68)
+      Hecho cuando: `tests/test_vnr_procedimiento.py` y `tests/test_vnr_api.py` en verde y en rojo con ee217769.
+- [x] T63. El expediente VNR-GIS completo: `connectors/expediente_vnr.py` (las dos bases por sus campos) y
+      `adaptadores/vad/vnr_expediente.py` (inventario por sistema y elemento con traza y huella, cotejo con
+      `vnrMetradoPreIE`, partidas de estructuras, equipos, alumbrado y suministros, códigos de `admCodigosNorma`).
+      (RF-71 a RF-74, RF-76)
+      Hecho cuando: `tests/test_vnr_expediente.py` en verde con la base inventada en SQLite y en rojo con ee217769.
+- [x] T64. La segunda vía del `.bak`: LocalDB y la copia abierta en SQLite con la huella del `.bak`, con la misma salida
+      que el motor, y la vía en el resultado. (RF-75)
+      Hecho cuando: `tests/test_vnr_expediente.py::test_108_rf75_*` en verde y en rojo con ee217769.
+- [x] T65. La franja costera desde el perfil (`vnr.franja_costera`). (RF-77)
+      Hecho cuando: `tests/test_vnr_expediente.py::test_108_rf77_*` en verde y en rojo con ee217769.
+- [ ] T66. La corrida real del expediente de la empresa de prueba (`CSG_VNR_BAK` y `CSG_VNR_PARAM_BAK`): la lectura
+      entera, su copia abierta y el cotejo con `vnrMetradoPreIE`; y el estudio VNR por la web del espacio de prueba con
+      el expediente. No se hizo el 2026-12-06: el equipo no tenía memoria libre con la puerta corriendo; el comando está
+      en la entrega de la tarjeta. (RF-71, RF-73, RF-75)
+      Hecho cuando: `tests/test_vnr_expediente.py::test_108_rf71_rf73_rf75_expediente_real_entero` pasa con las dos
+      variables y el estudio del espacio dice «expediente VNR-GIS» con su red BT, sus SED y sus estructuras.
+      Avance (2026-12-07, en la instancia de SQL Server): la lectura entera pasa (15 304 tramos MT, 137 292 BT, 7 024
+      SED, 150 000 estructuras). El cotejo salía sin metrado porque se elegía `Consolida_vnrMetradoAdaIE`, vacía y con
+      los mismos campos; ahora se lee la tabla con filas (`vnrMetradoPreIE`, 69 921), con su prueba
+      (`test_108_rf73_una_copia_vacia_con_los_mismos_campos_no_tapa_el_metrado`). Falta el cuadre: 1101 da 3 934,6 km
+      en el conversor frente a 2 703,1 km de VNR-GIS (+45,6 %), 2101 da 3 496 frente a 1 070 y 1401 da 40 168 frente a
+      27 220. Lo que lo explica es la propiedad: sin lo de terceros (T69, RF-79) da lo mismo, y
+      `test_108_rf71_rf73_rf75_expediente_real_entero` pasa con las dos variables. Falta el estudio VNR por la web del
+      espacio de prueba con el expediente.
+- [ ] T67. La pestaña «Estudio VNR» con la secuencia, el año de remisión, los selectores prellenados, los cuatro
+      formatos, la validación, las altas y bajas, la comparación y la fuente del inventario. (RF-61 a RF-67, RF-74)
+      Hecho cuando: `npm test`, `tsc`, `lint` y `build` en verde y la pestaña probada en el navegador.
+- [x] T68. El inventario del expediente en el contrato del VAD, escrito por el estudio VNR. (RF-78)
+      Hecho cuando: `pytest -q tests/test_vnr_expediente.py -k rf78` en verde con su rojo por aserción.
+      Cerrada el 2026-12-07: rojo por aserción con el VNR entregado y verde con el adaptador (registros fuera de git,
+      `rojo_108_rf78.log` y `verde_108_rf78.log` de la integración del 06-12).
+- [x] T69. Lo de terceros (`Propiedad` «T») fuera del VNR, y entre tablas iguales la que tiene filas. (RF-79, RF-73)
+      Hecho cuando: `pytest -q tests/test_vnr_expediente.py -k "rf79 or copia_vacia"` en verde con su rojo por aserción
+      y la prueba del expediente real en verde con las dos variables.
+      Cerrada el 2026-12-07: las dos fallan por aserción con el lector anterior (el staged de 63a4ae85) y pasan después;
+      con el expediente real, 1101, 1201, 1301 a 1304, 1401, 2101 a 2501 y la red BT dan lo mismo que
+      `vnrMetradoPreIE`. Quedan por cotejar el alumbrado (3104, +4,7 %), sus controles (3105, +2,4 %), las estructuras BT
+      (3106, +8,3 %) y los subcomponentes que el conversor aún no metra (1501, 3107, 3204 a 3206): T70.
+- [ ] T70. El cuadre del resto del metrado con `vnrMetradoPreIE`: alumbrado (3104), sus controles (3105), estructuras
+      BT (3106) y los subcomponentes 1501, 3107 y 3204 a 3206, que el conversor no metra. (RF-73)
+      Hecho cuando: con el expediente real, cada subcomponente del metrado dentro del 1 % o con su motivo escrito.

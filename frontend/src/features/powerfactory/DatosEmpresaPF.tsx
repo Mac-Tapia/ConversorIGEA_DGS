@@ -4,6 +4,7 @@ import { useApp } from '../../shared/context';
 import type { DatosEmpresa } from '../../api/types';
 import { AvisoBeta, MarcaBeta } from '../../shared/MarcaBeta';
 import { FileDrop } from '../../shared/ui';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 /**
  * Libro de la empresa de la spec 012 (RF-6, RF-7, RF-16, RF-20, RF-21).
@@ -46,7 +47,7 @@ export function DatosEmpresaPF({ project, feeders, libro, onCambio }: {
             <li>Energía de pérdidas: {libro.coste_energia_kwh ?? '—'} {libro.moneda && `${libro.moneda}/kWh`} · tasa de descuento:{' '}
               {libro.tasa_descuento == null ? '—' : `${(libro.tasa_descuento * 100).toFixed(2)} %`}</li>
           </ul>
-          {libro.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+          <AvisosPlegables avisos={libro.avisos} />
           <div className="row">
             <button className="btn btn-pf" disabled={pfBusy || !feeders.length} onClick={aplicar}>
               Aplicar en DIgSILENT ({feeders.length} alim.)</button>

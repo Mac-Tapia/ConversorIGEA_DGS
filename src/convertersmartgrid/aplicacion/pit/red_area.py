@@ -59,7 +59,9 @@ OPCIONALES_TEXTO = frozenset({'entrega', 'tipo_red', 'tap_side', 'tipo_barra'})
 #: (107:RF-25).
 OPCIONALES = OPCIONALES_TEXTO | {'tap_min', 'tap_max', 'tap_neutral', 'tap_step_percent', 'tension_operacion_kv',
                                  'p_mw', 'tap_pos', 'paralelo', 'f_hz', 'shift_degree', 'shift_mv_degree',
-                                 'shift_lv_degree', 'q_min_mvar', 'q_max_mvar'}
+                                 'shift_lv_degree', 'q_min_mvar', 'q_max_mvar',
+                                 # 107:RF-61: la potencia de cortocircuito máxima de la red externa y su R/X (IEC 60909).
+                                 's_sc_max_mva', 'rx_max'}
 #: 107:RF-27: los lados de una rama cuyo interruptor de cubículo está abierto («desde», «hasta», «hv», «mv», «lv» o
 #: «barra»); DIgSILENT la deja desconectada de ese lado.
 ABIERTO_EN = 'abierto_en'

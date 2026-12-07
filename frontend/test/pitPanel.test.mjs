@@ -24,6 +24,8 @@ const MATRIZ = {
     prueba: 'test_expediente_en_cola_de_punta_a_punta' },
   '/api/pit/observaciones': { llamada: 'observaciones', pantalla: 'Registrar observaciones',
     prueba: 'test_fuera_del_espacio_y_observaciones' },
+  '/api/pit/procedimiento': { llamada: 'procedimiento', pantalla: 'Procedimiento de la norma',
+    prueba: 'test_107_rf58_el_procedimiento_de_la_norma_por_su_ruta' },
 };
 
 let modulo;
@@ -37,8 +39,10 @@ async function cargar() {
         import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server';
         import { Ctx } from './src/shared/context';
-        import { EstudioPit } from './src/features/pit/EstudioPit';
+        import { EstudioPit, MotivoSinAreas, PasosDeLaNorma } from './src/features/pit/EstudioPit';
         export { leerAnios, pit, LIBROS_RED } from './src/api/pit';
+        export const pintarPasos = (proc) => renderToStaticMarkup(createElement(PasosDeLaNorma, { proc }));
+        export const pintarAreas = (datos) => renderToStaticMarkup(createElement(MotivoSinAreas, { datos }));
         export * from './src/shared/pasoDeTrabajo';
         export const pintar = (jobs = {}, active = {}) => renderToStaticMarkup(createElement(Ctx.Provider, { value: {
           ws: { id: 'W', loaded: false, missing_inputs: [], no_disponibles: [], avisos_datos: [], options: {}, inputs: {} },
@@ -134,6 +138,42 @@ test('107:RF-19 las entradas del PIT salen de las fuentes de la empresa, y lo su
   assert.ok(panel.includes('fuente_red_area') && panel.includes('fuente_proyeccion') && panel.includes('fuente_alternativas'));
   assert.ok(panel.includes('fuentes.subir(ws.id, clase, e)') && !panel.includes('pit.entradas('));
   assert.ok(panel.includes('Red del espacio:') && panel.includes('no es la empresa del perfil'));
+});
+
+test('107:RF-53, RF-55, RF-56 el área dice por qué falta, el periodo y los años son de la norma y el F-100 es la demanda',
+  async () => {
+    const { pintar, pintarAreas } = await cargar();
+    const html = pintar();
+    const panel = readFileSync(PANEL, 'utf-8');
+    // El periodo es una lista de la norma, no un texto libre; los años, los de la programación del periodo.
+    assert.match(html, /<span>Periodo del plan<\/span><select/);
+    assert.ok(!panel.includes('placeholder="2025-2029"') && !panel.includes('placeholder="2027-2031"'));
+    assert.ok(panel.includes('proc?.anios.programacion'));
+    assert.ok(panel.includes('<ElegirFuente clase="pit"') && html.includes('Libro de demanda F-100'));
+    assert.ok(panel.includes('fuente_f100'));
+    const sin = pintarAreas({ areas: [], motivo: 'pit.areas: el perfil no declara ningún área de demanda',
+      como_declarar: 'declare el área en el perfil de la empresa (config/perfil_empresa.json)',
+      rechazadas: [{ codigo: 'ZONA-X', titulares: [], set: [], motivo: "'ZONA-X' no es un Área de Demanda del catálogo" }] });
+    assert.ok(sin.includes('Sin área de demanda') && sin.includes('el perfil no declara ningún área'), sin);
+    assert.ok(sin.includes('Cómo declararla') && sin.includes('perfil_empresa.json'), sin);
+    assert.ok(sin.includes('Áreas del perfil fuera del catálogo (1)'), sin);
+  });
+
+test('107:RF-58 los pasos de la norma en su orden, con su numeral, su estado y lo que falta', async () => {
+  const { pintarPasos } = await cargar();
+  const html = pintarPasos({
+    norma: { acto: 'RCD 217-2013-OS/CD', version: '', origen: '' }, periodos: [], periodo: '2029-2033', area: '8',
+    anios: {}, areas: { areas: [] }, huecos: ['pit.norma_tarifas.5.9.9'],
+    pasos: [
+      { id: 'demanda', nombre: 'Proyección de la demanda', numeral: '5.9.1 y 5.9.2', estado: 'hecho', detalle: 'F-100' },
+      { id: 'red', nombre: 'Sistema eléctrico en operación', numeral: '5.9.1', estado: 'falta', falta: 'el libro de la red' },
+    ],
+    formatos: [{ codigo: 'F-101', grupo: 'F-101 a F-124', titulo: 'FACTOR DE CARGA', transcrito: true }],
+  });
+  assert.ok(html.indexOf('Proyección de la demanda') < html.indexOf('Sistema eléctrico en operación'), html);
+  assert.ok(html.includes('num. 5.9.1 y 5.9.2') && html.includes('Hecho') && html.includes('Falta'), html);
+  assert.ok(html.includes('falta: el libro de la red') && html.includes('Huecos de la norma: pit.norma_tarifas.5.9.9'));
+  assert.ok(html.includes('Formatos exigidos (1)') && html.includes('FACTOR DE CARGA'), html);
 });
 
 test('086:RF-184 el diagnóstico y el expediente fallidos o cancelados se enseñan con su motivo, no el anterior bueno',

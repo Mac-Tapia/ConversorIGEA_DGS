@@ -1,0 +1,712 @@
+{
+ "esquema": "registro_normativo_v1",
+ "nota": "La norma del PIDE (usuario, 2026-12-06): la «Norma Criterios y Metodología de Planificación para la Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)», en prepublicación, con toda la metodología (cap. 1 arts. 1-5; cap. 2, el estudio de largo plazo, arts. 6-10; cap. 3, el PIDE, arts. 11-17; cap. 4 arts. 18-20). La RM 428-2017-MEM/DM (en pide_dl_1208.json) solo autoriza publicarla y no es la norma. El procedimiento del PIDE de la web sale de las reglas pide.anexo.* (072:RF-87). Las líneas son las de la copia de texto del PDF (sha256_texto), leída con pypdf. Ninguna norma posterior que la apruebe se encontró al 2026-12-06: es proyecto, y el conversor la usa como referencia y lo dice.",
+ "normas": [
+  {
+   "acto": "Norma Criterios y Metodología del PIDE (prepublicada)",
+   "titulo": "Norma Criterios y Metodología de Planificación para la Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)",
+   "estado_juridico": "prepublicada",
+   "url": "https://www.gob.pe/institucion/minem/informes-publicaciones/4721290-resolucion-ministerial-que-aprueba-la-norma-criterios-y-metodologia-de-planificacion-para-la-elaboracion-del-plan-de-inversion-en-distribucion-electrica-pide",
+   "fecha_publicacion": "2017-10-19",
+   "fecha_consulta": "2026-12-06",
+   "sha256": "82e1849ccbca4f63af8f9fdba8a75ec1c75176e9582c3c855a528fed3b38f2ed",
+   "sha256_texto": "ebc1a8719fe4ba3be7eb79dc963ffa9f789618a65435bbbf8bfd122886947377",
+   "fichero_local": "pide/rm_428_2017/Anexo.txt",
+   "version": "PREPUBLICACIÓN, 34 páginas, publicada por el MINEM en su portal el 19-10-2017 por la RM 428-2017-MEM/DM (art. 3), que autoriza su publicación",
+   "nota": "Fuente: la RM 428-2017-MEM/DM la publica; no la aprueba.",
+   "reglas": [
+    {
+     "clave": "pide.anexo.etapas_largo_plazo",
+     "valor": [
+      "mercado",
+      "diagnostico",
+      "alternativas_largo_plazo"
+     ],
+     "unidad": "-",
+     "articulo_o_anexo": "art. 6.2",
+     "pagina": "5",
+     "lineas": "219-231",
+     "cita_literal": "6.2 El estudio comprende las siguientes etapas: a) Análisis del mercado eléctrico, es el análisis de la evolución del mercado eléctrico atendido por los sistemas de distribución eléctrica y su proyección para el horizonte de planificación de 20 años, así como a la distribución geográfica de la carga. b) Diagnóstico de los sistemas de distribución eléctrica existentes, es la evaluación de sus características técnicas, estado y condiciones de operación. c) Formulación de alternativas de inversión, es la formulación de alternativas de inversión para el desarrollo de los sistemas de distribución eléctrica, que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, considerando el horizonte de planificación de 20 años.",
+     "interpretacion": "Las tres etapas del estudio de largo plazo, en este orden: mercado, diagnóstico y alternativas.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.etapas_pide",
+     "valor": [
+      "formulacion_pide",
+      "evaluacion_tecnica",
+      "evaluacion_economica",
+      "priorizacion",
+      "propuesta"
+     ],
+     "unidad": "-",
+     "articulo_o_anexo": "art. 11.6",
+     "pagina": "12-13",
+     "lineas": "655-685",
+     "cita_literal": "11.6 El PIDE comprende las siguientes etapas: a) Formulación de alternativas de inversión, referida a la formulación de alternativas técnicas de forma detallada para los años 04, 05, 06 y 07 del horizonte de planificación, considerando que las alternativas se deben de ejecutar de forma completa a lo largo del año que corresponda. b) Evaluación técnica, referida a la evaluación técnica de las alternativas a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas, descartándose aquellas que no son factibles técnicamente. Asimismo, debe efectuarse una evaluación económica inicial, a fin de descartar alternativas inviables por sus elevados costos. c) Evaluación económica, referida a la evaluación económica de las alternativas con factibilidad técnica, evaluándose sus costos de inversión, costos de operación y mantenimiento, y costos de pérdidas. Asimismo, comprende la evaluación de la rentabilidad a través de los indicadores Valor Actual Neto (VAN), Costo Anual y Tasa Interna de Retorno (TIR). d) Priorización y selección, referida a la priorización y selección de las alternativas de inversión factibles técnica y económicamente a través de criterios para la justificación de dichas alternativas, tomando en cuenta los resultados de la evaluación técnica y económica. e) Propuesta del PIDE, referida a la elaboración del PIDE según los resultados de los puntos anteriores para los 4 años del periodo de fijación tarifaria del VAD que corresponda, incluyéndose las correspondientes fichas técnica y económica, diagramas y cronogramas de ejecución de los proyectos, a efectos de la revisión, evaluación y aprobación del Osinergmin.",
+     "interpretacion": "Las cinco etapas del PIDE, en este orden: formulación, evaluación técnica, evaluación económica, priorización y selección, y propuesta.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.horizonte_anios",
+     "valor": 20,
+     "unidad": "años",
+     "articulo_o_anexo": "art. 5.1",
+     "pagina": "3",
+     "lineas": "119-126",
+     "cita_literal": "5.1 El Estudio de Planeamiento Eléctrico de Largo Plazo comprende un análisis del mercado eléctrico y un diagnóstico de los sistemas de distribución eléctrica existentes de la empresa, tomando en cuenta el ámbito de su concesión, así como el de su zona de responsabilidad técnica (ZRT). Además, comprende una formulación de alternativas de inversión para el desarrollo de dichos sistemas, que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, considerando un horizonte de planificación de 20 años. De acuerdo con los resultados del estudio, se elabora el PIDE para los 4 años del periodo de fijación tarifaria del VAD que corresponda.",
+     "interpretacion": "El estudio de largo plazo mira 20 años; el PIDE, los 4 del periodo de fijación del VAD.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.periodo_pide_anios",
+     "valor": 4,
+     "unidad": "años",
+     "articulo_o_anexo": "art. 11.1",
+     "pagina": "12",
+     "lineas": "629-631",
+     "cita_literal": "11.1 El Plan de Inversión en Distribución Eléctrica (PIDE) formula, evalúa, prioriza y selecciona las alternativas de inversión para los 4 años del periodo de fijación tarifaria del VAD que corresponda, considerando los resultados del Estudio de Planeamiento Eléctrico de Largo Plazo.",
+     "interpretacion": "El PIDE cubre los 4 años del periodo de fijación: un PIDE nuevo se presenta cada 4 años, antes de cada fijación (art. 2.2).",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.anio_base",
+     "valor": {
+      "desplazamiento_desde_presentacion": -1
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 7.2",
+     "pagina": "5",
+     "lineas": "240-244",
+     "cita_literal": "7.2 Se toma como año base (año 00), el año anterior a aquel en que se presente el PIDE y considera la información comercial de cada sistema de distribución eléctrica de los últimos 10 años, que terminan en el año base. La información comprende registros de energía y demanda a nivel de suministro, circuito de baja tensión, subestación de distribución eléctrica, alimentador de media tensión y sistema de distribución eléctrica.",
+     "interpretacion": "El año 00 es el anterior al de presentación; los años 01 a 20 se cuentan desde él.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.historico_anios",
+     "valor": 10,
+     "unidad": "años",
+     "articulo_o_anexo": "art. 7.2",
+     "pagina": "5",
+     "lineas": "240-244",
+     "cita_literal": "7.2 Se toma como año base (año 00), el año anterior a aquel en que se presente el PIDE y considera la información comercial de cada sistema de distribución eléctrica de los últimos 10 años, que terminan en el año base. La información comprende registros de energía y demanda a nivel de suministro, circuito de baja tensión, subestación de distribución eléctrica, alimentador de media tensión y sistema de distribución eléctrica.",
+     "interpretacion": "El análisis del mercado parte de los 10 últimos años de información comercial, que terminan en el año 00.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.tabla_1_anios",
+     "valor": [
+      0,
+      4,
+      8,
+      12,
+      16,
+      20
+     ],
+     "unidad": "-",
+     "articulo_o_anexo": "art. 7.8 y Tabla N° 1",
+     "pagina": "6",
+     "lineas": "279-283, 301-305",
+     "cita_literal": "7.8 Producto del análisis de la evolución del mercado eléctrico y su proyección, se obtiene información sobre los requerimientos de energía y demanda para el año base (año 00) y todos los años (01 al 20) del horizonte de planificación por cada sistema de distribución eléctrica a nivel de media y baja tensión. El resumen de los resultados debe consignarse en la Tabla N° 1 y los resultados por sistema en el Formato N° 01. Código Nombre Sector Año 00 Año 04 Año 08 Año 12 Año 16 Año 20 Año 00 Año 04 Año 08 Año 12 Año 16 Año 20 Total Nota: La información corresponde a lo ingresado a media tensión. Sistema Eléctrico Energía (MW.h) Demanda Máxima (MW) Tabla N° 1: Resumen de la Proyección de la Energía y Demanda Máxima",
+     "interpretacion": "Los años del resumen de la proyección (Tabla N° 1): el 00 y los 04, 08, 12, 16 y 20, por sistema, en MW.h y MW, con lo ingresado a media tensión.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.anios_alternativas_largo_plazo",
+     "valor": [
+      4,
+      8,
+      12,
+      16,
+      20
+     ],
+     "unidad": "-",
+     "articulo_o_anexo": "art. 9.1",
+     "pagina": "10",
+     "lineas": "520-527",
+     "cita_literal": "9.1 De acuerdo a los resultados del análisis del mercado eléctrico y diagnóstico de los sistemas existentes, se formulan alternativas de inversión que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, viables para dotar a dichos sistemas de condiciones óptimas a fin de atender las demandas proyectadas en el horizonte de planificación de 20 años, así como para corregir condiciones inadecuadas. Con este fin, se deben formular las alternativas de inversión para los años 04, 08, 12, 16 y 20 del horizonte de planificación por cada sistema de distribución eléctrica.",
+     "interpretacion": "Las alternativas del estudio de largo plazo se formulan para los años 04, 08, 12, 16 y 20.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.anios_detalle_pide",
+     "valor": [
+      4,
+      5,
+      6,
+      7
+     ],
+     "unidad": "-",
+     "articulo_o_anexo": "art. 11.2",
+     "pagina": "12",
+     "lineas": "633-637",
+     "cita_literal": "11.2 Consideración la formulación efectuada en el Estudio de Planeamiento Eléctrico de Largo Plazo para los años 04 y 08 del horizonte de planificación, se debe formular, de forma detallada, las alternativas de inversión para los años 04, 05, 06 y 07 del horizonte de planificación, los cuales pertenecen al periodo de 4 años de la fijación tarifaria del VAD donde corresponde la incorporación del PIDE.",
+     "interpretacion": "El PIDE detalla los años 04 a 07: los del periodo de fijación del VAD en que se incorpora.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.anios_mapas_densidad",
+     "valor": [
+      0,
+      4,
+      8,
+      12,
+      16,
+      20
+     ],
+     "unidad": "-",
+     "articulo_o_anexo": "art. 7.13",
+     "pagina": "7",
+     "lineas": "326-329",
+     "cita_literal": "7.13 Producto de la zonificación, se obtienen mapas de densidad de carga para el año base (año 00) y los años 04, 08, 12, 16 y 20 de cada sistema de distribución eléctrica a nivel de media y baja tensión. Los mapas deben ser elaborados en formato A3, considerando cualquiera de las siguientes escalas 1:25 000, 1:50 000 o 1:100 000.",
+     "interpretacion": "Los mapas de densidad de carga del año 00 y de los años 04, 08, 12, 16 y 20, en A3.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.evaluacion_economica",
+     "valor": {
+      "vida_util_anios": 30,
+      "tasa": "art. 79 de la LCE",
+      "indicadores": [
+       "VAN",
+       "costo_anual",
+       "TIR"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 14.4",
+     "pagina": "15-16",
+     "lineas": "820-829",
+     "cita_literal": "14.4 Posteriormente, se efectúa la evaluación de la rentabilidad a través de los indicadores Valor Actual Neto (VAN), Costo Anual (anualidad CI + COyM + CP) y Tasa Interna de Retorno (TIR), a efectos de complementar el análisis económico de costos. Para dicha evaluación se considera un periodo de vida útil de 30 años y la tasa de actualización establecida por el artículo 79 de la LCE.",
+     "interpretacion": "La rentabilidad se mide con VAN, costo anual (anualidad de CI más COyM y pérdidas) y TIR, a 30 años y con la tasa del art. 79 de la LCE, que la norma no da en cifra.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.formatos",
+     "valor": {
+      "F01": "Proyección de la Energía y Demanda Máxima",
+      "F02": "Información de Metrados de las Instalaciones de Distribución Eléctrica",
+      "F03": "Resultados del Análisis de los Niveles de Tensión en Media Tensión",
+      "F04": "Resultados del Análisis de los Niveles de Tensión en Baja Tensión",
+      "F05": "Niveles de Pérdidas de Energía y Potencia",
+      "F06": "Indicadores de Calidad de Suministro",
+      "F07": "Formulación de Alternativas de Inversión – Estudio de Planeamiento Eléctrico de Largo Plazo",
+      "F08": "Formulación de Alternativas de Inversión – PIDE",
+      "F09": "Resultados de la Evaluación Económica",
+      "F10": "Propuesta del PIDE - Empresa, Año y Rubro",
+      "F11": "Propuesta del PIDE - Sistema Eléctrico, Año y Rubro",
+      "F12": "Propuesta del PIDE - Sistema Eléctrico, Año, Rubro y Proyecto",
+      "F13": "Propuesta del PIDE - Detalle de Costos - Sistema Eléctrico, Año, Rubro y Proyecto",
+      "F14": "Ficha Técnica del Proyecto",
+      "F15": "Ficha Económica del Proyecto"
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 18",
+     "pagina": "18",
+     "lineas": "936-971",
+     "cita_literal": "Artículo 18.- Formatos Los formatos a utilizar son los siguientes:  Formato N° 01: Proyección de la Energía y Demanda Máxima.  Formato N° 02: Información de Metrados de las Instalaciones de Distribución Eléctrica.  Formato N° 03: Resultados del Análisis de los Niveles de Tensión en Media Tensión.  Formato N° 04: Resultados del Análisis de los Niveles de Tensión en Baja Tensión.  Formato N° 05: Niveles de Pérdidas de Energía y Potencia.  Formato N° 06: Indicadores de Calidad de Suministro.  Formato N° 07: Formulación de Alternativas de Inversión – Estudio de Planeamiento Eléctrico de Largo Plazo.  Formato N° 08: Formulación de Alternativas de Inversión – PIDE.  Formato N° 09: Resultados de la Evaluación Económica.  Formato N° 10: Propuesta del PIDE - Empresa, Año y Rubro.  Formato N° 11: Propuesta del PIDE - Sistema Eléctrico, Año y Rubro.  Formato N° 12: Propuesta del PIDE - Sistema Eléctrico, Año, Rubro y Proyecto.  Formato N° 13: Propuesta del PIDE - Detalle de Costos - Sistema Eléctrico, Año, Rubro y Proyecto.  Formato N° 14: Ficha Técnica del Proyecto.  Formato N° 15: Ficha Económica del Proyecto. Los formatos señalados se incluyen como Anexo de la presente Norma.",
+     "interpretacion": "Los quince formatos del estudio y del PIDE, con su nombre en la norma; van como anexo de ella.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.mercado",
+     "valor": {
+      "orden": 1,
+      "etapa": "largo_plazo",
+      "titulo": "Análisis del mercado eléctrico",
+      "formatos": [
+       "F01"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 7.8 (art. 7)",
+     "pagina": "6",
+     "lineas": "279-283",
+     "cita_literal": "7.8 Producto del análisis de la evolución del mercado eléctrico y su proyección, se obtiene información sobre los requerimientos de energía y demanda para el año base (año 00) y todos los años (01 al 20) del horizonte de planificación por cada sistema de distribución eléctrica a nivel de media y baja tensión. El resumen de los resultados debe consignarse en la Tabla N° 1 y los resultados por sistema en el Formato N° 01.",
+     "interpretacion": "Primera etapa del estudio de largo plazo (art. 6.2 a): la energía y la demanda del año 00 y de los años 01 a 20 por sistema, su resumen en la Tabla N° 1 y su detalle en el Formato N° 01.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.diagnostico",
+     "valor": {
+      "orden": 2,
+      "etapa": "largo_plazo",
+      "titulo": "Diagnóstico de los sistemas existentes",
+      "formatos": [
+       "F02",
+       "F03",
+       "F04",
+       "F05",
+       "F06"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 8.1 (art. 8)",
+     "pagina": "7",
+     "lineas": "337-339",
+     "cita_literal": "8.1 El diagnóstico de los sistemas de distribución eléctrica existentes, comprende la evaluación de sus características, estado y condiciones de operación (normales y en contingencia) para atender la demanda del año base (año 00), así como las demandas proyectadas.",
+     "interpretacion": "Segunda etapa (art. 6.2 b): características, estado y operación normal y en contingencia con la demanda del año 00 y las proyectadas; metrados en el F02 (8.2), tensión en el F03 y el F04 (8.4 a), pérdidas en el F05 (8.4 c) y confiabilidad en el F06 (8.4 i).",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.alternativas_largo_plazo",
+     "valor": {
+      "orden": 3,
+      "etapa": "largo_plazo",
+      "titulo": "Formulación de alternativas del largo plazo",
+      "formatos": [
+       "F07"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 9.1 (art. 9)",
+     "pagina": "10",
+     "lineas": "520-527",
+     "cita_literal": "9.1 De acuerdo a los resultados del análisis del mercado eléctrico y diagnóstico de los sistemas existentes, se formulan alternativas de inversión que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, viables para dotar a dichos sistemas de condiciones óptimas a fin de atender las demandas proyectadas en el horizonte de planificación de 20 años, así como para corregir condiciones inadecuadas. Con este fin, se deben formular las alternativas de inversión para los años 04, 08, 12, 16 y 20 del horizonte de planificación por cada sistema de distribución eléctrica.",
+     "interpretacion": "Tercera etapa (art. 6.2 c): alternativas para los años 04, 08, 12, 16 y 20 por sistema; su resumen en el F07 (art. 9, último párrafo).",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.resultados_largo_plazo",
+     "valor": {
+      "orden": 4,
+      "etapa": "largo_plazo",
+      "titulo": "Resultados del estudio de largo plazo",
+      "formatos": [
+       "F01",
+       "F02",
+       "F03",
+       "F04",
+       "F05",
+       "F06",
+       "F07"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 10",
+     "pagina": "11",
+     "lineas": "586-588",
+     "cita_literal": "Comprende la elaboración del resumen ejecutivo e informe del Estudio de Planeamiento Eléctrico de Largo Plazo, así como la preparación de la información de sustento del estudio, los cuales se deben presentar al Osinergmin, según lo siguiente:",
+     "interpretacion": "Resumen ejecutivo, informe y sustento del estudio de largo plazo, con los formatos 01 al 07 (art. 10 c).",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.formulacion_pide",
+     "valor": {
+      "orden": 5,
+      "etapa": "pide",
+      "titulo": "Formulación de alternativas del PIDE",
+      "formatos": [
+       "F08"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 12.1 (art. 12)",
+     "pagina": "13",
+     "lineas": "689-693",
+     "cita_literal": "12.1 Tomando en cuenta la formulación efectuada en el Estudio de Planeamiento Eléctrico de Largo Plazo para los años 04 y 08 del horizonte de planificación, se debe formular, de forma detallada, las alternativas de inversión para los años 04, 05, 06 y 07 del horizonte de planificación, los cuales pertenecen al periodo de 4 años de la fijación tarifaria del VAD donde corresponde la incorporación del PIDE.",
+     "interpretacion": "Primera etapa del PIDE (art. 11.6 a): alternativas detalladas de los años 04 a 07, por rubro (12.4); su resumen en el F08.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.evaluacion_tecnica",
+     "valor": {
+      "orden": 6,
+      "etapa": "pide",
+      "titulo": "Evaluación técnica",
+      "formatos": []
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 13.1 (art. 13)",
+     "pagina": "14",
+     "lineas": "764-766",
+     "cita_literal": "13.1 La evaluación técnica de las alternativas se efectúa a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas, descartándose aquellas que no son factibles técnicamente.",
+     "interpretacion": "Segunda etapa (art. 11.6 b): flujos de carga de cada alternativa (caída de tensión, confiabilidad y cargabilidad); se descartan las no factibles. No tiene formato propio.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.evaluacion_economica",
+     "valor": {
+      "orden": 7,
+      "etapa": "pide",
+      "titulo": "Evaluación económica",
+      "formatos": [
+       "F09"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 14.1 (art. 14)",
+     "pagina": "15",
+     "lineas": "780-783",
+     "cita_literal": "14.1 Comprende la evaluación de los costos de inversión, costos de operación y mantenimiento, y costos de pérdidas de las alternativas factibles técnicamente, buscando optimizar el uso de los recursos económicos a través de la identificación de las alternativas más económicas. Los costos se estiman bajo la premisa de costos eficientes, los cuales toman en cuenta lo siguiente:",
+     "interpretacion": "Tercera etapa (art. 11.6 c): CI, COyM y pérdidas de las factibles, con VAN, costo anual y TIR (14.4); su resumen en el F09 (14.5).",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.priorizacion",
+     "valor": {
+      "orden": 8,
+      "etapa": "pide",
+      "titulo": "Priorización y selección",
+      "formatos": []
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 15.1 y 15.2 (art. 15)",
+     "pagina": "16",
+     "lineas": "836-842",
+     "cita_literal": "15.1 Con los resultados de la evaluación técnica y económica de las alternativas, se debe proceder a la priorización y selección de las alternativas viables de ejecutar según los recursos económicos disponibles, así como los requerimientos de las instalaciones de distribución eléctrica. 15.2 Para la priorización y selección se debe considerar las alternativas con menores costos unitarios en base a los indicadores costo/kW, costo/kW.h, costo/usuario y costo/km, cuyos indicadores de rentabilidad sean aceptables.",
+     "interpretacion": "Cuarta etapa (art. 11.6 d): las de menor costo unitario con rentabilidad aceptable, y los criterios de 15.3 ponderados. No tiene formato propio.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.propuesta",
+     "valor": {
+      "orden": 9,
+      "etapa": "pide",
+      "titulo": "Propuesta del PIDE",
+      "formatos": [
+       "F10",
+       "F11",
+       "F12",
+       "F13",
+       "F14",
+       "F15"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 16.2 (art. 16)",
+     "pagina": "16",
+     "lineas": "858-869",
+     "cita_literal": "16.2 El resumen de la propuesta del PIDE se presenta en el Formato N° 10, el cual debe incorporar la propuesta a nivel empresa, por rubros y por año de ejecución. En el Formato N° 11 se debe presentar la propuesta para cada sistema eléctrico, por rubro y año. En el Formato N° 12 se debe presentar la propuesta para cada sistema eléctrico, por rubro, por año y por proyecto. En el Formato N° 13 se debe presentar la propuesta con el detalle de los costos para cada sistema eléctrico, por rubro, por año y por proyecto. Además, se debe presentar para cada proyecto los siguientes documentos: a) Ficha Técnica: Comprende el código, nombre, ubicación, objetivo, alcance, especificaciones técnicas y metrados de cada proyecto según el Formato N° 14. b) Ficha Económica: Comprende el detalle de los costos, indicadores de costos y de rentabilidad de cada proyecto según el Formato N° 15.",
+     "interpretacion": "Quinta etapa (art. 11.6 e): la propuesta por empresa (F10), por sistema (F11, F12), con el detalle de costos (F13) y la ficha técnica (F14) y económica (F15) de cada proyecto.",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.procedimiento.resultados_pide",
+     "valor": {
+      "orden": 10,
+      "etapa": "pide",
+      "titulo": "Resultados del PIDE",
+      "formatos": [
+       "F08",
+       "F09",
+       "F10",
+       "F11",
+       "F12",
+       "F13",
+       "F14",
+       "F15"
+      ]
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 17",
+     "pagina": "17",
+     "lineas": "883-885",
+     "cita_literal": "Comprende la elaboración del resumen ejecutivo e informe del Estudio de Planeamiento Eléctrico de Largo Plazo, así como la preparación de la información de sustento del estudio, los cuales deben ser presentados al Osinergmin, según lo siguiente:",
+     "interpretacion": "Resumen ejecutivo, informe y sustento del PIDE, con los formatos 08 al 15 (art. 17 c).",
+     "caracter": "criterio"
+    },
+    {
+     "clave": "pide.anexo.articulo.01",
+     "valor": {
+      "numero": 1,
+      "titulo": "Objetivo",
+      "capitulo": 1
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 1",
+     "pagina": "2",
+     "lineas": "55-60",
+     "cita_literal": "Artículo 1.- Objetivo La presente norma tiene como objetivo establecer los criterios y metodología de planificación a ser utilizados en la elaboración del Plan de Inversión en Distribución Eléctrica (PIDE), a efectos de la fijación tarifaria del Valor Agregado de Distribución (VAD) de las empresas a que se refiere el artículo 2° de la presente norma.",
+     "interpretacion": "Texto completo del art. 1 (Objetivo), del capítulo 1 (Disposiciones generales), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.02",
+     "valor": {
+      "numero": 2,
+      "titulo": "Alcance",
+      "capitulo": 1
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 2",
+     "pagina": "2",
+     "lineas": "62-72",
+     "cita_literal": "Artículo 2.- Alcance 2.1 La presente norma es aplicable a todas las empresas de distribución eléctrica bajo el ámbito del Fondo Nacional de Financiamiento de la Actividad Empresarial del Estado (FONAFE). 2.2 Conforme a lo dispuesto en el Decreto Legislativo N° 1208 y su Reglamento, las empresas de distribución eléctrica bajo el ámbito del FONAFE deben de presentar al Organismo Supervisor de la Inversión en Energía y Minería (Osinergmin), antes del inicio de cada fijación tarifaria del VAD, un Estudio de Planeamiento Eléctrico de Largo Plazo que tenga asociado un PIDE, que es aprobado por Osinergmin e incorporado en la anualidad de inversión reconocida en la fijación tarifaria del VAD que corresponda.",
+     "interpretacion": "Texto completo del art. 2 (Alcance), del capítulo 1 (Disposiciones generales), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.03",
+     "valor": {
+      "numero": 3,
+      "titulo": "Base Legal",
+      "capitulo": 1
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 3",
+     "pagina": "2-3",
+     "lineas": "74-102",
+     "cita_literal": "Artículo 3.- Base Legal La presente norma se ha elaborado de acuerdo a las disposiciones legales que se indican a continuación, resultando aplicables estas y aquellas que las modifiquen o sustituyan:  Decreto Legislativo N° 1208 (DL 1208), Decreto Legislativo que promueve el desarrollo de Planes de Inversión en las empresas distribuidoras bajo el ámbito de FONAFE y su financiamiento.  Decreto Supremo N° 023-2016-EM, que aprueba el Reglamento del DL 1208.  Decreto Ley N° 25844, Ley de Concesiones Eléctricas (LCE).  Decreto Supremo N° 009-93-EM, que aprueba el Reglamento de la LCE.  Ley N° 28749, Ley General de Electrificación Rural (LGER).  Decreto Supremo N° 025-2007-EM, que aprueba el Reglamento de la LGER.  Normas Técnicas aplicables a los sistemas de distribución eléctrica.  Resolución del Consejo Directivo del Osinergmin N° 264-2016-OS/CD, que establece el procedimiento para la aprobación de los planes de inversión en distribución eléctrica de las empresas bajo el ámbito del FONAFE.",
+     "interpretacion": "Texto completo del art. 3 (Base Legal), del capítulo 1 (Disposiciones generales), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.04",
+     "valor": {
+      "numero": 4,
+      "titulo": "Obligaciones de las empresas de distribución eléctrica bajo el ámbito del FONAFE y de OSINERGMIN",
+      "capitulo": 1
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 4",
+     "pagina": "3",
+     "lineas": "104-115",
+     "cita_literal": "Artículo 4.- Obligaciones de las empresas de distribución eléctrica bajo el ámbito del FONAFE y de OSINERGMIN 4.1 Las empresas de distribución eléctrica bajo el ámbito del FONAFE deben de presentar al Osinergmin, al inicio de cada fijación tarifaria del VAD, un Estudio de Planeamiento Eléctrico de Largo Plazo que tenga asociado un PIDE, de acuerdo con el procedimiento aprobado por dicho Organismo. 4.2 Osinergmin debe de aprobar el PIDE e incorporarlo en la anualidad de inversión reconocida en la fijación tarifaria del VAD que corresponda. Para ello, Osinergmin determina la anualidad señalada considerando una vida útil de 30 años y la tasa de actualización establecida por el artículo 79 de la LCE. Asimismo, debe de incorporar sus correspondientes costos estándar de operación y mantenimiento, y la demanda que le corresponda.",
+     "interpretacion": "Texto completo del art. 4 (Obligaciones de las empresas de distribución eléctrica bajo el ámbito del FONAFE y de OSINERGMIN), del capítulo 1 (Disposiciones generales), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.05",
+     "valor": {
+      "numero": 5,
+      "titulo": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+      "capitulo": 1
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 5",
+     "pagina": "3-4",
+     "lineas": "117-165",
+     "cita_literal": "Artículo 5.- Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE 5.1 El Estudio de Planeamiento Eléctrico de Largo Plazo comprende un análisis del mercado eléctrico y un diagnóstico de los sistemas de distribución eléctrica existentes de la empresa, tomando en cuenta el ámbito de su concesión, así como el de su zona de responsabilidad técnica (ZRT). Además, comprende una formulación de alternativas de inversión para el desarrollo de dichos sistemas, que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, considerando un horizonte de planificación de 20 años. De acuerdo con los resultados del estudio, se elabora el PIDE para los 4 años del periodo de fijación tarifaria del VAD que corresponda. 5.2 Los sistemas de distribución eléctrica existentes comprenden los que están bajo el ámbito de la LCE y LGER, clasificados en sectores de distribución típicos y Sistemas Eléctricos Rurales (SER). 5.3 El PIDE comprende una formulación de alternativas de inversión para el periodo de fijación, las cuales se evalúan desde el punto de vista técnico y económico, siguiendo criterios de costos eficientes. En ese sentido, el PIDE comprende una evaluación técnica y una económica: 5.3.1 La evaluación técnica está vinculada a la factibilidad técnica de las alternativas, evaluándose la caída de tensión, calidad de suministro y cargabilidad de las instalaciones a través de la simulación de las condiciones de operación de cada alternativa para atender la demanda proyectada para el periodo de fijación. 5.3.2 La evaluación económica está vinculada con la evaluación de los costos de inversión, costos de operación y mantenimiento, costos de pérdidas y costos de calidad de servicio eléctrico, buscando la alternativa de mínimo costo. Además, comprende la evaluación de rentabilidad de cada alternativa. 5.3.3 A partir de los resultados, se realiza la priorización y selección de alternativas de inversión para su ejecución en el periodo de fijación, elaborándose la propuesta del PIDE para cada año del periodo de fijación. 5.4 El PIDE considera el reforzamiento, ampliación, remodelación, ahorro energético, mejora de la calidad del servicio, seguridad eléctrica, seguridad de suministro, innovación tecnológica y cualquier otra medida que mejore la eficiencia o eficacia de las redes de distribución. En primera instancia, el PIDE considera las alternativas de inversión asociadas a la atención de nueva demanda, es decir, a la atención de nuevos suministros (ampliaciones y sus reforzamientos asociados). Asimismo, la propuesta del PIDE debe tomar en consideración la inversión que se reconoce en el VAD de la empresa modelo para la demanda actual o existente, a efectos de evitar duplicación de inversión a través de la propuesta del PIDE. Para ello, Osinergmin, como parte de la aprobación del PIDE, efectúa una verificación de los proyectos propuestos en el PIDE a través de su especificación según la estructura y formatos establecidos en la presente norma, separando los proyectos vinculados a la demanda actual y cuyos costos se reconocen como parte del VAD de la empresa modelo.",
+     "interpretacion": "Texto completo del art. 5 (Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE), del capítulo 1 (Disposiciones generales), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.06",
+     "valor": {
+      "numero": 6,
+      "titulo": "Alcances y etapas",
+      "capitulo": 2
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 6",
+     "pagina": "4-5",
+     "lineas": "172-231",
+     "cita_literal": "Artículo 6.- Alcances y etapas 6.1 El Estudio de Planeamiento Eléctrico de Largo Plazo tiene por finalidad formular las alternativas de inversión para el desarrollo de los sistemas de distribución eléctrica, considerando un horizonte Diagnóstico de los Sistemas de Distribución Eléctrica Existentes Análisis del Mercado Eléctrico Evaluación Técnica Evaluación Económica Formulación de Alternativas Horizonte de Planificación Priorización y Selección de Alternativas Propuesta del PIDE Estudio de Planeamiento Eléctrico de Largo Plazo Plan de Inversión en Distribución Eléctrica (PIDE) Formulación de Alternativas Periodo de Fijación Gráfico N° 1: Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE de planificación de 20 años, a efectos de elaborar el PIDE para los 4 años del periodo de fijación tarifaria del VAD que corresponda. El estudio alcanza a los sistemas de distribución eléctrica existentes bajo el ámbito de la LCE y LGER, dentro de la zona de concesión y ZRT de la empresa. 6.2 El estudio comprende las siguientes etapas: a) Análisis del mercado eléctrico, es el análisis de la evolución del mercado eléctrico atendido por los sistemas de distribución eléctrica y su proyección para el horizonte de planificación de 20 años, así como a la distribución geográfica de la carga. b) Diagnóstico de los sistemas de distribución eléctrica existentes, es la evaluación de sus características técnicas, estado y condiciones de operación. c) Formulación de alternativas de inversión, es la formulación de alternativas de inversión para el desarrollo de los sistemas de distribución eléctrica, que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, considerando el horizonte de planificación de 20 años.",
+     "interpretacion": "Texto completo del art. 6 (Alcances y etapas), del capítulo 2 (Elaboración del Estudio de Planeamiento Eléctrico de Largo Plazo), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.07",
+     "valor": {
+      "numero": 7,
+      "titulo": "Análisis del Mercado Eléctrico",
+      "capitulo": 2
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 7",
+     "pagina": "5-7",
+     "lineas": "233-333",
+     "cita_literal": "Artículo 7.- Análisis del Mercado Eléctrico 7.1 Comprende el análisis de la evolución del mercado eléctrico atendido por los sistemas de distribución eléctrica y su proyección para el horizonte de planificación de 20 años, así como la distribución geográfica de la carga a través de la elaboración de mapas de densidad de carga de aquellos sistemas que atienden zonas urbanas. 7.2 Se toma como año base (año 00), el año anterior a aquel en que se presente el PIDE y considera la información comercial de cada sistema de distribución eléctrica de los últimos 10 años, que terminan en el año base. La información comprende registros de energía y demanda a nivel de suministro, circuito de baja tensión, subestación de distribución eléctrica, alimentador de media tensión y sistema de distribución eléctrica. 7.3 El análisis de la evolución del mercado eléctrico debe determinar las tendencias y tasas de crecimiento de los requerimientos de energía y demanda de cada sistema de distribución eléctrica. Asimismo, debe determinarse la evolución de los niveles de pérdidas y factores de carga de cada sistema. El análisis debe efectuarse por sectores de consumo (residencial, comercial, industrial y alumbrado público), diferenciando el tipo de mercado (libre y regulado) y nivel de tensión (media y baja). Debe tenerse en consideración el análisis individualizado de cargas de grandes consumidores a efectos de evitar distorsiones en el análisis. 7.4 A partir del análisis de la evolución del mercado eléctrico, se efectúa la proyección de los requerimientos de energía y demanda de cada sistema de distribución eléctrica, así como de los niveles de pérdidas y factores de carga. 7.5 En la proyección se consideran los futuros proyectos de electrificación dentro de la zona de concesión y ZRT, realizados por la empresa, la Dirección General de Electrificación Rural (DGER), gobiernos regionales, gobiernos municipales u otras entidades. Asimismo, deben considerarse los planes de crecimiento de cargas de grandes consumidores que puedan afectar el dimensionamiento de las instalaciones de distribución eléctrica. 7.6 El análisis de la evolución del mercado eléctrico y su proyección se realizan a través de técnicas estadísticas y econométricas que sean adecuadas para la proyección en base a la información disponible vinculada al sector eléctrico, considerando variables socioeconómicas. 7.7 En el análisis de la evolución del mercado eléctrico y su proyección, se puede considerar la aplicación de factores de caracterización de la carga (factores de carga, coincidencia, contribución a la punta, pérdidas, entre otros), determinados a través de estudios o análisis desarrollados en los sistemas de distribución eléctrica o como parte de la última fijación tarifaria del VAD. 7.8 Producto del análisis de la evolución del mercado eléctrico y su proyección, se obtiene información sobre los requerimientos de energía y demanda para el año base (año 00) y todos los años (01 al 20) del horizonte de planificación por cada sistema de distribución eléctrica a nivel de media y baja tensión. El resumen de los resultados debe consignarse en la Tabla N° 1 y los resultados por sistema en el Formato N° 01. 7.9 Posteriormente, en los sistemas de distribución eléctrica que atienden zonas urbanas, se efectúa una distribución geográfica de la carga para la evaluación de la densidad de carga a través de una zonificación por cuadrículas según los rangos de densidad de carga indicados en la Tabla N° 2. 7.10 La zonificación por cuadrículas debe considerar la información y resultados del análisis del mercado eléctrico, teniendo en cuenta la ubicación geográfica de los suministros a través de coordenadas Universal Transverse Mercator (UTM) y la demanda máxima anual de cada sistema de distribución eléctrica. 7.11 La zonificación debe considerar cuadrículas de 1 000 m x 1 000 m, 500 m x 500 m y 250 m x 250 m, alineadas a coordenadas UTM múltiplos de mil y tomando el sistema de coordenadas datum WGS84. En cada cuadrícula, en la esquina superior izquierda se indica la demanda total de la Código Nombre Sector Año 00 Año 04 Año 08 Año 12 Año 16 Año 20 Año 00 Año 04 Año 08 Año 12 Año 16 Año 20 Total Nota: La información corresponde a lo ingresado a media tensión. Sistema Eléctrico Energía (MW.h) Demanda Máxima (MW) Tabla N° 1: Resumen de la Proyección de la Energía y Demanda Máxima Zona Rango de Densidad de Carga MW/km2 Color Muy Alta d  4,00 Rojo Alta 1 4,00 > d  2,50 Anaranjado Alta 2 2,50 > d  1,50 Azul Media 1,50 > d  0,25 Verde Baja d < 0,25 Amarillo Tabla N° 2: Rangos de Densidad de Carga cuadrícula en MW y en la esquina inferior izquierda, la demanda total de cargas concentradas en MW. 7.12 La demanda del alumbrado público (AP) es asignada a cada subestación de distribución eléctrica. Se debe considerar un factor de carga igual a 0,5 y un factor de coincidencia igual a 1,0. 7.13 Producto de la zonificación, se obtienen mapas de densidad de carga para el año base (año 00) y los años 04, 08, 12, 16 y 20 de cada sistema de distribución eléctrica a nivel de media y baja tensión. Los mapas deben ser elaborados en formato A3, considerando cualquiera de las siguientes escalas 1:25 000, 1:50 000 o 1:100 000. 7.14 Como resultado del análisis del mercado eléctrico, se debe determinar a cuánto ascienden los requerimientos de energía y demanda, así como, en qué lugares están ubicados y en qué momento serán requeridos.",
+     "interpretacion": "Texto completo del art. 7 (Análisis del Mercado Eléctrico), del capítulo 2 (Elaboración del Estudio de Planeamiento Eléctrico de Largo Plazo), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.08",
+     "valor": {
+      "numero": 8,
+      "titulo": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+      "capitulo": 2
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 8",
+     "pagina": "7-10",
+     "lineas": "335-516",
+     "cita_literal": "Artículo 8.- Diagnóstico de los Sistemas de Distribución Eléctrica Existentes 8.1 El diagnóstico de los sistemas de distribución eléctrica existentes, comprende la evaluación de sus características, estado y condiciones de operación (normales y en contingencia) para atender la demanda del año base (año 00), así como las demandas proyectadas. 8.2 En cuanto a sus características, se debe efectuar una descripción por cada sistema, es decir, del tipo de sistema (delta neutro aislado, estrella neutro a tierra, etc.), topología (anillo o radial), niveles de tensión, tecnología utilizada en las redes de media y baja tensión, y subestaciones de distribución eléctrica (tipo de conductores y cables, tipo de postes, tipo de transformadores, tipo de lámparas de alumbrado público, tipos de equipos de protección y seccionamiento, etc.). Además, debe elaborarse un resumen de la información de metrados de las instalaciones utilizando la Tabla N° 3. La información de metrados por sistema se consignará en el Formato N° 02. 8.3 Respecto al estado, se debe efectuar una evaluación y descripción de la antigüedad, nivel de conservación, estandarización y nivel de seguridad de las instalaciones por cada sistema. 8.4 Para el diagnóstico de las condiciones de operación, se debe efectuar simulaciones por cada sistema de las condiciones de operación en condiciones normales y en contingencia, para el escenario de demanda máxima del año base, evaluándose los niveles de tensión, los niveles de pérdidas de energía y potencia, y los niveles de cargabilidad. Además, deben efectuarse los siguientes análisis: Empresa Redes Aéreas km Redes Subterráneas km Total km En Redes Aéreas cantidad En Redes Subterráneas cantidad Total cantidad Concreto cantidad Madera cantidad Otros cantidad Total cantidad cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA Redes Aéreas km Redes Subterráneas km Total km Concreto cantidad Madera cantidad Otros cantidad Total cantidad Redes Aéreas km Redes Subterráneas km Total km Concreto cantidad Madera cantidad Otros cantidad Total cantidad Vapor de Sodio cantidad Vapor de Mercurio cantidad Otros cantidad Total cantidad Total Empresa Terceros Total Tabla N° 3: Resumen de la Información de Metrados de las Instalaciones de Distribución Eléctrica Empresa Terceros Total Empresa Terceros Media Tensión Subestaciones de Distribución Eléctrica Baja Tensión Redes Equipos de Protección y Seccionamiento Postes Aéreas Subterráneas Total Redes Servicio Particular (SP) Postes SP Redes Alumbrado Público (AP) Postes AP Equipos AP a) Análisis de los niveles de tensión con relación a las exigencias de las normas técnicas. Los resultados deben consignarse en los Formatos N° 03 y N° 04. b) Análisis de los perfiles de carga de potencia activa y reactiva, considerando el escenario de demanda máxima, evaluándose los niveles de cargabilidad y compensación reactiva. c) Análisis de los niveles de pérdidas de energía y potencia (técnicas y no técnicas) con relación a los niveles reconocidos en el VAD. El resumen de los resultados debe consignarse en la Tabla N° 4. Los resultados se consignan en el Formato N° 05. d) Evaluación de la configuración de los alimentadores de media tensión, revisando la cargabilidad, a fin de determinar posibles reconfiguraciones que permitan balancear la carga en los casos donde sea factible. e) Evaluación de los enlaces entre alimentadores de media tensión de una misma Subestación Eléctrica de Transformación (SET) y de los enlaces con otra SET, así como de las características de los equipos de protección y seccionamiento para efectuar las transferencias. f) Evaluación del equipamiento de protección y seccionamiento, a fin de determinar las distintas opciones de maniobra y su eficiencia para la flexibilidad de la operación. Asimismo, comprende la evaluación de la coordinación y selectividad de dicho equipamiento. g) Evaluación del programa de remodelación de redes y subestaciones de distribución eléctrica que generan situaciones críticas (obsolescencia, fallas frecuentes, peligro de accidentes, entre otros). h) Evaluación de las interrupciones del servicio eléctrico y sus causas, así como las mejoras para reducir dichas interrupciones. i) Evaluación de la confiabilidad de los sistemas de distribución eléctrica, a través de los indicadores globales System Average Interruption Frecuency Index (SAIFI) y System Average Interruption Duration Index (SAIDI), y los indicadores individuales Número de Interrupciones por Cliente (N) y Duración de Interrupciones por Cliente (D). Los indicadores deben calcularse para el periodo anual. El resumen de los resultados debe consignarse en la Tabla N° 5 y en el Formato N° 06. Empresa (%) Energía Potencia Técnicas SED Redes SP Redes AP No Técnicas Total Técnicas SED Redes SP Redes AP No Técnicas Total Nota: Los porcentajes serán referidos al ingreso en cada nivel de tensión. Energía PotenciaBaja Tensión Tabla N° 4: Resumen de los Niveles de Pérdidas de Energía y Potencia Media Tensión 8.5 Como resultado del diagnóstico, se definen las características, estado y condiciones de operación de los sistemas de distribución eléctrica existentes, identificándose condiciones inadecuadas de operación por razones físicas u operacionales, debido a los niveles de cargabilidad, niveles de tensión o niveles de confiabilidad. Esto se constituye en el punto de partida o escenario base.",
+     "interpretacion": "Texto completo del art. 8 (Diagnóstico de los Sistemas de Distribución Eléctrica Existentes), del capítulo 2 (Elaboración del Estudio de Planeamiento Eléctrico de Largo Plazo), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.09",
+     "valor": {
+      "numero": 9,
+      "titulo": "Formulación de Alternativas de Inversión",
+      "capitulo": 2
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 9",
+     "pagina": "10-11",
+     "lineas": "518-582",
+     "cita_literal": "Artículo 9.- Formulación de Alternativas de Inversión 9.1 De acuerdo a los resultados del análisis del mercado eléctrico y diagnóstico de los sistemas existentes, se formulan alternativas de inversión que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, viables para dotar a dichos sistemas de condiciones óptimas a fin de atender las demandas proyectadas en el horizonte de planificación de 20 años, así como para corregir condiciones inadecuadas. Con este fin, se deben formular las alternativas de inversión para los años 04, 08, 12, 16 y 20 del horizonte de planificación por cada sistema de distribución eléctrica. 9.2 Estas alternativas deben asegurar que el desarrollo de los sistemas sea óptimo y flexible, permitiendo atender el crecimiento de la demanda, con una calidad de servicio eléctrico adecuada y cumpliendo con las normas técnicas y de seguridad. Cada alternativa será evaluada desde el punto de vista técnico a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas. Asimismo, se debe efectuar una evaluación económica preliminar de las diferentes alternativas mediante indicadores tales como costo/kW, costo/kW.h, costo/usuario y costo/km, comparando dichos indicadores con indicadores de proyectos ejecutados y en operación, a fin de descartar alternativas inviables por sus elevados costos. 9.3 Las alternativas deben tener presente, para las zonas urbanas, los resultados de la distribución geográfica de la carga, es decir, los mapas de densidad de carga, a efectos de definir las características de dichas alternativas en cuanto a tipo de sistema (delta neutro aislado, estrella neutro a tierra, etc.), topología (anillo o radial), niveles de tensión, tipo de redes (aéreas o subterráneas), tecnología de equipamiento de protección, entre otros. De acuerdo con la formulación que se proponga, las alternativas de inversión deben clasificarse en los siguientes rubros: SAIFI SAIDI N D Código Nombre Sector interrupciones/año horas/año interrupciones/año horas/año Total Tabla N° 5: Resumen de Indicadores de Calidad de Suministro Sistema Eléctrico a) Ampliación y reforzamiento: Alternativas de inversión para la ampliación y reforzamiento de los sistemas para efectos de atender el crecimiento de la demanda dentro de la zona de concesión y la ZRT. Las alternativas deben especificar la demanda a atender. b) Mejoramiento: Alternativas de inversión para el cumplimiento de la norma técnica de calidad de servicio eléctrico, normas de seguridad y demás normas técnicas aplicables. c) Remodelación: Alternativas de inversión para mejoras tecnológicas que hagan eficiente la expansión, operación y mantenimiento de los sistemas de distribución eléctrica y otorguen beneficios a los usuarios. d) Innovación tecnológica y/o eficiencia energética: Alternativas de inversión para proyectos de innovación tecnológica y/o eficiencia energética, que beneficien a los usuarios, tales como la automatización de las redes de distribución eléctrica. e) Seguridad eléctrica y seguridad de suministro: Alternativas de inversión para proyectos de mejora de la seguridad eléctrica y seguridad de suministro, que beneficien a los usuarios. En todos los rubros, se debe tomar como referencia las características técnicas (tipo de sistema, topología, nivel de tensión, tipo de redes, tecnologías, etc.) consideradas en los estudios de costos del VAD de la última fijación de tarifas de distribución eléctrica. Asimismo, las alternativas deben justificarse en función de los beneficios para los usuarios. El resumen de los resultados de la formulación de alternativas de inversión debe consignarse en el Formato N° 07.",
+     "interpretacion": "Texto completo del art. 9 (Formulación de Alternativas de Inversión), del capítulo 2 (Elaboración del Estudio de Planeamiento Eléctrico de Largo Plazo), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.10",
+     "valor": {
+      "numero": 10,
+      "titulo": "Resultados del Estudio",
+      "capitulo": 2
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 10",
+     "pagina": "11-12",
+     "lineas": "584-622",
+     "cita_literal": "Artículo 10.- Resultados del Estudio Comprende la elaboración del resumen ejecutivo e informe del Estudio de Planeamiento Eléctrico de Largo Plazo, así como la preparación de la información de sustento del estudio, los cuales se deben presentar al Osinergmin, según lo siguiente: a) Resumen Ejecutivo (en medio impreso y electrónico). b) Informe (en medio impreso y electrónico), con la siguiente estructura:  Objetivo.  Antecedentes.  Criterios y metodologías.  Análisis del mercado eléctrico.  Evolución del mercado eléctrico.  Proyección del mercado eléctrico.  Distribución geográfica de la carga.  Diagnóstico de los sistemas de distribución eléctrica existentes.  Características técnicas y estado.  Condiciones de operación.  Identificación de condiciones inadecuadas de operación.  Formulación de alternativas de inversión.  Formulación.  Evaluación técnica.  Evaluación económica preliminar. c) Información de sustento (en medio electrónico)  Formatos N° 01 al N° 07 (por empresa y cada sistema eléctrico según corresponda).  Datos de la información comercial histórica y proyectada.  Información de la distribución geográfica de la carga y mapas de densidad de carga.  Información y/o estudios sobre el diagnóstico de las instalaciones eléctricas existentes.  Información (comercial, técnica, costos, etc.) y/o estudios de las alternativas de inversión.",
+     "interpretacion": "Texto completo del art. 10 (Resultados del Estudio), del capítulo 2 (Elaboración del Estudio de Planeamiento Eléctrico de Largo Plazo), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.11",
+     "valor": {
+      "numero": 11,
+      "titulo": "Alcances y etapas",
+      "capitulo": 3
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 11",
+     "pagina": "12-13",
+     "lineas": "627-685",
+     "cita_literal": "Artículo 11.- Alcances y etapas 11.1 El Plan de Inversión en Distribución Eléctrica (PIDE) formula, evalúa, prioriza y selecciona las alternativas de inversión para los 4 años del periodo de fijación tarifaria del VAD que corresponda, considerando los resultados del Estudio de Planeamiento Eléctrico de Largo Plazo. 11.2 Consideración la formulación efectuada en el Estudio de Planeamiento Eléctrico de Largo Plazo para los años 04 y 08 del horizonte de planificación, se debe formular, de forma detallada, las alternativas de inversión para los años 04, 05, 06 y 07 del horizonte de planificación, los cuales pertenecen al periodo de 4 años de la fijación tarifaria del VAD donde corresponde la incorporación del PIDE. 11.3 Posteriormente, se debe efectuar una evaluación técnica y económica detallada de las alternativas de inversión. Asimismo, debe realizarse una priorización y selección de alternativas, las cuales constituyen los proyectos de inversión que resulten eficientes para su incorporación en el PIDE. 11.4 Conforme con lo indicado en el artículo 9 de la presente Norma, el PIDE comprende proyectos de ampliación y reforzamiento; mejoramiento y remodelación de las instalaciones eléctricas, a efectos de satisfacer la demanda proyectada, cumpliendo con las normas técnicas de calidad y seguridad. Asimismo, comprende proyectos de innovación tecnológica y/o eficiencia energética, y/o proyectos de seguridad eléctrica y seguridad de suministro. Se debe, en primera instancia, considerar aquellos proyectos que correspondan a ampliaciones con sus reforzamientos asociados, de las instalaciones eléctricas para atender el crecimiento de la demanda. 11.5 El PIDE alcanza a los sistemas de distribución eléctrica existentes bajo el ámbito de la LCE y LGER, dentro de la zona de concesión y ZRT de la empresa. 11.6 El PIDE comprende las siguientes etapas: a) Formulación de alternativas de inversión, referida a la formulación de alternativas técnicas de forma detallada para los años 04, 05, 06 y 07 del horizonte de planificación, considerando que las alternativas se deben de ejecutar de forma completa a lo largo del año que corresponda. b) Evaluación técnica, referida a la evaluación técnica de las alternativas a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas, descartándose aquellas que no son factibles técnicamente. Asimismo, debe efectuarse una evaluación económica inicial, a fin de descartar alternativas inviables por sus elevados costos. c) Evaluación económica, referida a la evaluación económica de las alternativas con factibilidad técnica, evaluándose sus costos de inversión, costos de operación y mantenimiento, y costos de pérdidas. Asimismo, comprende la evaluación de la rentabilidad a través de los indicadores Valor Actual Neto (VAN), Costo Anual y Tasa Interna de Retorno (TIR). d) Priorización y selección, referida a la priorización y selección de las alternativas de inversión factibles técnica y económicamente a través de criterios para la justificación de dichas alternativas, tomando en cuenta los resultados de la evaluación técnica y económica. e) Propuesta del PIDE, referida a la elaboración del PIDE según los resultados de los puntos anteriores para los 4 años del periodo de fijación tarifaria del VAD que corresponda, incluyéndose las correspondientes fichas técnica y económica, diagramas y cronogramas de ejecución de los proyectos, a efectos de la revisión, evaluación y aprobación del Osinergmin.",
+     "interpretacion": "Texto completo del art. 11 (Alcances y etapas), del capítulo 3 (Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.12",
+     "valor": {
+      "numero": 12,
+      "titulo": "Formulación de Alternativas de Inversión",
+      "capitulo": 3
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 12",
+     "pagina": "13-14",
+     "lineas": "687-760",
+     "cita_literal": "Artículo 12.- Formulación de Alternativas de Inversión 12.1 Tomando en cuenta la formulación efectuada en el Estudio de Planeamiento Eléctrico de Largo Plazo para los años 04 y 08 del horizonte de planificación, se debe formular, de forma detallada, las alternativas de inversión para los años 04, 05, 06 y 07 del horizonte de planificación, los cuales pertenecen al periodo de 4 años de la fijación tarifaria del VAD donde corresponde la incorporación del PIDE. 12.2 Se formulan alternativas de inversión viables para dotar a los sistemas de condiciones óptimas que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, a fin de atender las demandas proyectadas en los años indicados, considerando que las alternativas se ejecutan de forma completa a lo largo del año que corresponda. 12.3 Las alternativas deben tener presente, para las zonas urbanas, los resultados de la distribución geográfica de la carga, es decir, los mapas de densidad de carga, los cuales son detallados para los años en evaluación (04, 05, 06 y 07), a efectos de definir las características de dichas alternativas en cuanto a tipo de sistema, topología, nivel de tensión, tipo de redes (aéreas o subterráneas), tecnología de equipamiento de protección, etc. 12.4 De acuerdo con la formulación que se proponga, las alternativas de inversión deben clasificarse en los siguientes rubros: a) Ampliación y reforzamiento: Alternativas de inversión para el desarrollo de nuevas instalaciones de distribución eléctrica, con el fin de atender habilitaciones urbanas existentes o nuevas, con usuarios no atendidos o atendidos a través de ventas en bloque, dentro de la zona de concesión o ZRT. Comprende el reforzamiento de las instalaciones existentes de ser el caso. b) Mejoramiento: Alternativas de inversión para el cumplimiento de la norma técnica de calidad de servicio eléctrico, normas de seguridad y demás normas técnicas aplicables. Para la calidad de suministro, de acuerdo con los requerimientos técnicos y, según corresponda, se pueden tomar en cuenta reconectadores y/o seccionalizadores trifásicos y/o monofásicos, seccionadores- fusible reconectadores de tres etapas, seccionadores-fusible cut-out, seccionadores cut-out y/o seccionadores bajo carga trifásicos. Asimismo, para la calidad de producto se pueden tomar en cuenta bancos de reguladores de tensión monofásicos y bancos de condensadores fijos o conmutables para compensación reactiva. En todos los casos se deben justificar los beneficios para los usuarios a través de la mejora de los indicadores de calidad de servicio eléctrico y costos incurridos por una inadecuada calidad de servicio eléctrico. También comprende alternativas de reducción de pérdidas. c) Remodelación: Alternativas de inversión para mejoras tecnológicas que hagan eficiente la expansión, operación y mantenimiento de los sistemas de distribución eléctrica y otorguen beneficios a los usuarios. Siempre y cuando se justifique técnica y económicamente, de forma preliminar, se pueden considerar, en primer lugar, instalaciones de tecnología convencional o, en casos específicos, redes de media tensión con cables compactos y/o con cables semiaislados (ecológicos), postes de fibra de vidrio, etc. d) Innovación tecnológica y/o eficiencia energética: Alternativas de inversión para proyectos de innovación tecnológica y/o eficiencia energética, que beneficien a los usuarios, tales como la automatización de las redes de distribución eléctrica. e) Seguridad eléctrica y seguridad de suministro: Alternativas de inversión para proyectos de mejora de la seguridad eléctrica y seguridad de suministro, que beneficien a los usuarios. Asimismo, las alternativas, dentro de la clasificación, se deben agrupar según se traten de alternativas de carácter general o específico, a efectos de un mejor ordenamiento de dichas alternativas para su evaluación. Las alternativas de carácter general pueden agrupar proyectos pequeños o repetitivos como remodelaciones puntuales, subsanación de deficiencias de las instalaciones, entre otros. En el caso de alternativas de carácter específico pueden ser proyectos de electrificación de gran envergadura, proyectos de mejoramiento de calidad de servicio eléctrico, reforzamiento de alimentadores, y similares. En todos los rubros se debe tomar como referencia las características técnicas (tipo de sistema, topología, nivel de tensión, tipo de redes, tecnologías, etc.) consideradas en los estudios de costos del VAD de la última fijación de tarifas de distribución eléctrica. Asimismo, las alternativas deben justificarse en función de los beneficios para los usuarios. El resumen de los resultados de la formulación de alternativas de inversión se debe de consignar en el Formato N° 08.",
+     "interpretacion": "Texto completo del art. 12 (Formulación de Alternativas de Inversión), del capítulo 3 (Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.13",
+     "valor": {
+      "numero": 13,
+      "titulo": "Evaluación Técnica",
+      "capitulo": 3
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 13",
+     "pagina": "14-15",
+     "lineas": "762-776",
+     "cita_literal": "Artículo 13.- Evaluación Técnica 13.1 La evaluación técnica de las alternativas se efectúa a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas, descartándose aquellas que no son factibles técnicamente. 13.2 Estas alternativas deben asegurar que el desarrollo de los sistemas sea óptimo y flexible, permitiendo atender el crecimiento de la demanda, con una calidad de servicio eléctrico adecuada y cumpliendo con las normas técnicas y de seguridad.",
+     "interpretacion": "Texto completo del art. 13 (Evaluación Técnica), del capítulo 3 (Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.14",
+     "valor": {
+      "numero": 14,
+      "titulo": "Evaluación Económica",
+      "capitulo": 3
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 14",
+     "pagina": "15-16",
+     "lineas": "778-832",
+     "cita_literal": "Artículo 14.- Evaluación Económica 14.1 Comprende la evaluación de los costos de inversión, costos de operación y mantenimiento, y costos de pérdidas de las alternativas factibles técnicamente, buscando optimizar el uso de los recursos económicos a través de la identificación de las alternativas más económicas. Los costos se estiman bajo la premisa de costos eficientes, los cuales toman en cuenta lo siguiente: a) Costos de inversión (CI): Considera un análisis de costos basados en costos directos e indirectos, costos por armados y costos totales, siguiendo los mismos criterios utilizados en la fijación del Valor Nuevo de Reemplazo (VNR) de las instalaciones eléctricas. Debe considerar las normas técnicas de construcción de instalaciones, costos unitarios de adquisiciones de materiales y equipos de los últimos dos años y rendimientos de montaje óptimos. b) Costos de operación y mantenimiento (COyM): Considera un análisis de costos basados en costos directos e indirectos, costos por actividades de operación y mantenimiento, y costos totales, siguiendo los mismos criterios considerados en la fijación tarifaria del VAD. Debe considerar las normas técnicas respectivas, costos unitarios de adquisiciones de materiales y equipos de los últimos dos años y rendimientos óptimos de ejecución de actividades. c) Costos de pérdidas de energía y potencia (CP): Considera la evaluación de los costos de pérdidas técnicas de energía y potencia, considerando los criterios y metodologías considerados en la fijación tarifaria del VAD. 14.2 Como resultado de esta evaluación se debe tener identificado por cada alternativa los siguientes costos: a) Costos de Línea Primaria (LP) (de requerirse). b) Costos de Red Primaria (RP). c) Costos de Reforzamiento de LP y/o RP (de requerirse). d) Costos de Equipamiento de Protección y Seccionamiento (EPyS). e) Costos de Subestaciones de Distribución Eléctrica (SEDs). f) Costos de Red Secundaria Servicio Particular (SP). g) Costos de Red Secundaria Alumbrado Público (AP). h) Costos de Equipos de Alumbrado Público (iluminación y control). i) Costos de Conexiones Eléctricas (solo en los SER). j) Costos de las Instalaciones de Distribución Eléctrica (totales). 14.3 Adicionalmente, a efectos de evaluación se determinan los indicadores costo/kW, costo/kW.h, costo/usuario y costo/km, comparando dichos indicadores con indicadores de proyectos ejecutados y en operación, a fin de descartar alternativas inviables por sus elevados costos o efectuar una nueva revisión de los costos considerados. 14.4 Posteriormente, se efectúa la evaluación de la rentabilidad a través de los indicadores Valor Actual Neto (VAN), Costo Anual (anualidad CI + COyM + CP) y Tasa Interna de Retorno (TIR), a efectos de complementar el análisis económico de costos. Para dicha evaluación se considera un periodo de vida útil de 30 años y la tasa de actualización establecida por el artículo 79 de la LCE. 14.5 El resumen de los resultados de la evaluación económica debe de consignarse en el Formato N° 09.",
+     "interpretacion": "Texto completo del art. 14 (Evaluación Económica), del capítulo 3 (Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.15",
+     "valor": {
+      "numero": 15,
+      "titulo": "Priorización y Selección",
+      "capitulo": 3
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 15",
+     "pagina": "16",
+     "lineas": "834-849",
+     "cita_literal": "Artículo 15.- Priorización y Selección 15.1 Con los resultados de la evaluación técnica y económica de las alternativas, se debe proceder a la priorización y selección de las alternativas viables de ejecutar según los recursos económicos disponibles, así como los requerimientos de las instalaciones de distribución eléctrica. 15.2 Para la priorización y selección se debe considerar las alternativas con menores costos unitarios en base a los indicadores costo/kW, costo/kW.h, costo/usuario y costo/km, cuyos indicadores de rentabilidad sean aceptables. 15.3 Se pueden considerar otros criterios de acuerdo con los requerimientos de las instalaciones de distribución eléctrica tales como el nivel de incremento de las ventas de energía, el nivel de crecimiento de la demanda, la subsanación de deficiencia por calidad de producto y/o suministro, la renovación de instalaciones debido a cumplimiento de vida útil y la remodelación de instalaciones debido a su estado de conservación. Estos criterios deben de ser ponderados o valorados adecuadamente a efectos de la priorización y selección de alternativas viables.",
+     "interpretacion": "Texto completo del art. 15 (Priorización y Selección), del capítulo 3 (Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.16",
+     "valor": {
+      "numero": 16,
+      "titulo": "Propuesta del PIDE",
+      "capitulo": 3
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 16",
+     "pagina": "16",
+     "lineas": "851-872",
+     "cita_literal": "Artículo 16.- Propuesta del PIDE 16.1 Según los resultados de los puntos anteriores para los 4 años del periodo de fijación tarifaria del VAD que corresponda, se elabora la propuesta del PIDE, incluyendo las correspondientes fichas técnicas y de presupuestos, diagramas y cronogramas de ejecución de los proyectos, a efectos de la revisión, evaluación y aprobación del Osinergmin. 16.2 El resumen de la propuesta del PIDE se presenta en el Formato N° 10, el cual debe incorporar la propuesta a nivel empresa, por rubros y por año de ejecución. En el Formato N° 11 se debe presentar la propuesta para cada sistema eléctrico, por rubro y año. En el Formato N° 12 se debe presentar la propuesta para cada sistema eléctrico, por rubro, por año y por proyecto. En el Formato N° 13 se debe presentar la propuesta con el detalle de los costos para cada sistema eléctrico, por rubro, por año y por proyecto. Además, se debe presentar para cada proyecto los siguientes documentos: a) Ficha Técnica: Comprende el código, nombre, ubicación, objetivo, alcance, especificaciones técnicas y metrados de cada proyecto según el Formato N° 14. b) Ficha Económica: Comprende el detalle de los costos, indicadores de costos y de rentabilidad de cada proyecto según el Formato N° 15. c) Plano de ubicación con los diagramas unifilares georeferenciados de cada proyecto en formato A3, utilizando las escalas indicadas en el numeral 7.13 de la presente Norma. d) Cronograma de ejecución de cada proyecto en diagrama GANTT.",
+     "interpretacion": "Texto completo del art. 16 (Propuesta del PIDE), del capítulo 3 (Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.17",
+     "valor": {
+      "numero": 17,
+      "titulo": "Resultados del PIDE",
+      "capitulo": 3
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 17",
+     "pagina": "17",
+     "lineas": "881-921",
+     "cita_literal": "Artículo 17.- Resultados del PIDE Comprende la elaboración del resumen ejecutivo e informe del Estudio de Planeamiento Eléctrico de Largo Plazo, así como la preparación de la información de sustento del estudio, los cuales deben ser presentados al Osinergmin, según lo siguiente: a) Resumen Ejecutivo (en medio impreso y electrónico). b) Informe (en medio impreso y electrónico) con la siguiente estructura:  Objetivo.  Antecedentes.  Criterios y metodologías.  Formulación de alternativas de inversión.  Formulación años 04, 05, 06 y 07.  Evaluación técnica.  Análisis de caída de tensión, confiabilidad de suministro y cargabilidad de las instalaciones eléctricas.  Evaluación económica.  Evaluación de costos de inversión, costos de operación y mantenimiento, y costos de pérdidas.  Evaluación de rentabilidad.  Priorización y selección.  Criterios de justificación.  Priorización y selección.  Propuesta del PIDE.  Descripción de la propuesta.  Propuesta por empresa, año y rubro de proyectos.  Formato N° 10. c) Información de sustento (en medio electrónico)  Formatos N° 08 al N° 15 (por empresa y cada sistema eléctrico según corresponda).  Información detallada de la formulación de las alternativas de inversión por año.  Información y/o estudios sobre las simulaciones y/o análisis técnicos de las alternativas.  Información detallada de los costos de inversión (análisis de costos por armados).  Información detallada de los costos de operación y mantenimiento (análisis de costos por actividades).  Plano de ubicación con los diagramas unifilares georeferenciados de cada proyecto en formato A3, utilizando las escalas indicadas en el numeral 7.13 de la presente Norma.  Cronograma de ejecución de cada proyecto en diagrama GANTT.",
+     "interpretacion": "Texto completo del art. 17 (Resultados del PIDE), del capítulo 3 (Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE)), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.18",
+     "valor": {
+      "numero": 18,
+      "titulo": "Formatos",
+      "capitulo": 4
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 18",
+     "pagina": "18",
+     "lineas": "936-971",
+     "cita_literal": "Artículo 18.- Formatos Los formatos a utilizar son los siguientes:  Formato N° 01: Proyección de la Energía y Demanda Máxima.  Formato N° 02: Información de Metrados de las Instalaciones de Distribución Eléctrica.  Formato N° 03: Resultados del Análisis de los Niveles de Tensión en Media Tensión.  Formato N° 04: Resultados del Análisis de los Niveles de Tensión en Baja Tensión.  Formato N° 05: Niveles de Pérdidas de Energía y Potencia.  Formato N° 06: Indicadores de Calidad de Suministro.  Formato N° 07: Formulación de Alternativas de Inversión – Estudio de Planeamiento Eléctrico de Largo Plazo.  Formato N° 08: Formulación de Alternativas de Inversión – PIDE.  Formato N° 09: Resultados de la Evaluación Económica.  Formato N° 10: Propuesta del PIDE - Empresa, Año y Rubro.  Formato N° 11: Propuesta del PIDE - Sistema Eléctrico, Año y Rubro.  Formato N° 12: Propuesta del PIDE - Sistema Eléctrico, Año, Rubro y Proyecto.  Formato N° 13: Propuesta del PIDE - Detalle de Costos - Sistema Eléctrico, Año, Rubro y Proyecto.  Formato N° 14: Ficha Técnica del Proyecto.  Formato N° 15: Ficha Económica del Proyecto. Los formatos señalados se incluyen como Anexo de la presente Norma.",
+     "interpretacion": "Texto completo del art. 18 (Formatos), del capítulo 4 (Formatos, medios y plazo de entrega), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.19",
+     "valor": {
+      "numero": 19,
+      "titulo": "Medios",
+      "capitulo": 4
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 19",
+     "pagina": "18-19",
+     "lineas": "973-997",
+     "cita_literal": "Artículo 19.- Medios 19.1 Las empresas presentan al Osinergmin el Estudio de Planeamiento Eléctrico de Largo Plazo y el Plan de Inversión en Distribución Eléctrica de acuerdo con lo señalado en los Artículos 10 y 17 de la presente Norma. 19.2 Los informes de los documentos indicados, incluyendo sus resultados, deben ser presentados en medio impreso. Los informes deben estar debidamente foliados, con el sello y firma del responsable o responsables de su elaboración. 19.3 Los anexos de los informes, formatos y sustentos (información, mapas, diagramas, estudios, análisis, etc.) deben ser presentados en medio electrónico, haciendo uso de archivos de base de datos u hojas de cálculo para la información, así como archivos en formato doc o pdf para los documentos. 19.4 Además, se debe presentar en medio electrónico, haciendo uso de archivo en formato pdf, los informes con sus anexos integrados, de tal manera que muestre el contenido completo. 19.5 De no presentarse como se indica, se debe considerar los informes como no presentados.",
+     "interpretacion": "Texto completo del art. 19 (Medios), del capítulo 4 (Formatos, medios y plazo de entrega), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pide.anexo.articulo.20",
+     "valor": {
+      "numero": 20,
+      "titulo": "Plazo",
+      "capitulo": 4
+     },
+     "unidad": "-",
+     "articulo_o_anexo": "art. 20",
+     "pagina": "19",
+     "lineas": "999-1006",
+     "cita_literal": "Artículo 20.- Plazo 20.1 El plazo de entrega se establece según el cronograma que elabore el Osinergmin, de conformidad con el procedimiento aprobado por el referido Organismo. 20.2 Osinergmin debe comunicar a las empresas oportunamente el indicado cronograma y lo publica en su página web en cada año que corresponda iniciar el procedimiento citado en el numeral anterior.",
+     "interpretacion": "Texto completo del art. 20 (Plazo), del capítulo 4 (Formatos, medios y plazo de entrega), tal como sale de la copia de texto, sin las cabeceras de página.",
+     "caracter": "referencia"
+    }
+   ]
+  }
+ ]
+}

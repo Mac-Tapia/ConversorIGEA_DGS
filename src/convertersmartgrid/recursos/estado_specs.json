@@ -16,6 +16,12 @@
     "id": "T33"
    }
   ],
+  "025": [
+   {
+    "digsilent": true,
+    "id": "T34"
+   }
+  ],
   "027": [
    {
     "digsilent": false,
@@ -62,6 +68,12 @@
    {
     "digsilent": false,
     "id": "T22"
+   }
+  ],
+  "042": [
+   {
+    "digsilent": true,
+    "id": "T97"
    }
   ],
   "043": [
@@ -196,6 +208,10 @@
    {
     "digsilent": false,
     "id": "T24"
+   },
+   {
+    "digsilent": true,
+    "id": "T30"
    }
   ],
   "086": [
@@ -252,12 +268,28 @@
    {
     "digsilent": true,
     "id": "T65"
+   },
+   {
+    "digsilent": true,
+    "id": "T73"
    }
   ],
   "108": [
    {
     "digsilent": false,
     "id": "T38"
+   },
+   {
+    "digsilent": false,
+    "id": "T66"
+   },
+   {
+    "digsilent": false,
+    "id": "T67"
+   },
+   {
+    "digsilent": false,
+    "id": "T70"
    }
   ],
   "112": [
@@ -409,6 +441,52 @@
     "digsilent": false,
     "id": "T6"
    }
+  ],
+  "117": [
+   {
+    "digsilent": false,
+    "id": "T3"
+   },
+   {
+    "digsilent": false,
+    "id": "T4"
+   },
+   {
+    "digsilent": false,
+    "id": "T5"
+   },
+   {
+    "digsilent": false,
+    "id": "T6"
+   },
+   {
+    "digsilent": false,
+    "id": "T7"
+   },
+   {
+    "digsilent": false,
+    "id": "T8"
+   },
+   {
+    "digsilent": false,
+    "id": "T9"
+   },
+   {
+    "digsilent": false,
+    "id": "T10"
+   },
+   {
+    "digsilent": false,
+    "id": "T11"
+   },
+   {
+    "digsilent": true,
+    "id": "T12"
+   },
+   {
+    "digsilent": false,
+    "id": "T13"
+   }
   ]
  },
  "estados": {
@@ -436,7 +514,7 @@
   "022": "implementada",
   "023": "cumplida",
   "024": "cumplida",
-  "025": "cumplida",
+  "025": "implementada",
   "026": "cumplida",
   "027": "aprobada",
   "028": "aprobada",
@@ -453,7 +531,7 @@
   "039": "aprobada",
   "040": "cumplida",
   "041": "cumplida",
-  "042": "cumplida",
+  "042": "implementada",
   "043": "aprobada",
   "044": "cumplida",
   "045": "cumplida",
@@ -527,8 +605,9 @@
   "113": "aprobada",
   "114": "aprobada",
   "115": "aprobada",
-  "116": "aprobada"
+  "116": "aprobada",
+  "117": "aprobada"
  },
- "huella_readme": "4739778849b3a65174387679bdb5959d5ffece2cf81cbfcb9a25ddaafe3ef500",
+ "huella_readme": "6a8b2f23529f884deb8a38c1f8971486d06ccf68c2d55123acea847606ecab72",
  "version": 1
 }

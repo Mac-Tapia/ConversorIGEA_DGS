@@ -166,3 +166,44 @@ Ampliación del 2026-12-06 (la PINN por fases, P7 de la investigación del 06-12
       (los ajustes de la GPU grande fijan `csg2`, y el paquete por fases rechaza otra arquitectura, RF-78) y el candidato
       pasa las puertas de siempre (045, 071, 044 por familia y 081:RF-96); si no, su diagnóstico queda aquí sin bajar
       ninguna puerta.
+
+Ampliación del 2026-12-06: OpenDSS también resuelve por fases (orden del usuario: «los motores de código abierto no
+están operativos y se supone que ellos también calculan»). Registros en
+`<repositorio>/datos/registros/puertas/puertas_0612/norma/motores/`.
+
+- [x] T27. `dss_fases` y `dss_fases_lote` en `flujo_fases.py`, con la misma entrada y la misma `Solucion` que `pgm_fases`:
+      cada rama solo con sus fases (`DatosFases.ramas`) y la matriz de fases de Kersting, cargas fase-tierra con su
+      modelo por el exponente, lo que va a tierra como estrella más triángulo, un contexto por hilo y el lote que cambia
+      kW y kvar sin rearmar el circuito. (RF-99, RF-100)
+      Hecho cuando: `pytest tests/test_oraculo_fases_dss.py` en verde (OpenDSS frente a su propia solución y a
+      power-grid-model en 1e-6 en una red trifásica, la vuelta de una rama de una fase con el doble de impedancia, y el
+      lote igual a los flujos sueltos), con su rojo por aserción (rojo.log: 16 fallidas) y el verde (verde.log).
+- [x] T28. `motor_por_fases`, `resolver_red` y `resolver_red_lote` con `motor` (pedido, `CSG_MOTOR_FLUJO` o
+      `escalera.motor_oraculo`), el paso al otro motor y al Z-bus con su aviso, `auto`, y `Solucion.motor` y
+      `Medida.motor`; el oráculo de obras y la escalera de la web lo llevan. (RF-101, RF-102, RF-103, RF-105)
+      Hecho cuando: `pytest tests/test_oraculo_fases_dss.py tests/test_seleccion_por_oraculo.py` y las vecinas del
+      oráculo en verde (vecinas.log).
+- [x] T29. `tools/comparar_motores_fases.py` y la medición en redes reales. (RF-104, RF-105)
+      Hecho cuando: el informe queda fuera de git (pisco_lectura_0612.json, nasca_lectura_0612.json y
+      pisco_grafo_sistema_0612.json, con sus registros). Resultado del 2026-12-06, misma demanda del oráculo y tres
+      repeticiones de cada medida:
+      - Pisco, lectura del gemelo del 2026-12-04 («Con proyecto», 19 alimentadores, 5233 barras, 810 ramas de una o
+        dos fases): power-grid-model 0,057 s por flujo y 0,045 s por escenario en el lote de 8;
+        OpenDSS 0,664 s y 0,152 s; los dos convergen en los 8. OpenDSS − power-grid-model en 11 183
+        fases de media tensión: máxima 0,0124 p.u., media 0,00019 p.u. Frente a las tensiones por fase de DIgSILENT
+        en 11 104 fases: power-grid-model máxima 0,0346 y media 0,00322 p.u.; OpenDSS máxima 0,0347 y media 0,00306
+        p.u. La misma rama sobre el 100 % con los dos, ninguna solo con uno; pérdidas 4175 y 4167 kW.
+      - Nasca, lectura del 2026-12-01 (1255 ramas de una o dos fases): power-grid-model 0,043 s por flujo y 0,040 s por
+        escenario; OpenDSS 0,507 s y 0,134 s; los dos convergen en 6 de los 8 escenarios del lote. Diferencia máxima
+        0,0042 p.u., media 0,00025 p.u.; frente a DIgSILENT, media 0,00334 (power-grid-model) y 0,00322 p.u.
+        (OpenDSS). Las mismas 41 ramas sobre el 100 % con los dos.
+      - El grafo de `CSG_RED_SISTEMA` (Pisco, 2026-12-01) no trae las letras de sus 1057 ramas de menos de tres fases:
+        la herramienta lo dice y no lo resuelve por fases.
+      Decisión (RF-105): OpenDSS da la misma respuesta (un 5 % menos de desviación media frente a DIgSILENT, la misma
+      máxima y las mismas ramas sobrecargadas), pero es de 3 a 4 veces más lento por escenario y 12 por flujo suelto: el
+      motor por defecto sigue siendo power-grid-model; OpenDSS se elige en el perfil o con `CSG_MOTOR_FLUJO`.
+- [ ] T30. [DIgSILENT] Repetir la medición con una lectura del gemelo de Pisco hecha después de esta ampliación y con
+      el oráculo de la escalera en `motor_oraculo: dss`, sobre una **copia** del proyecto, y comparar los veredictos de
+      «factible» de las variantes con los de DIgSILENT (087:RF-17). (RF-104, RF-105)
+      Hecho cuando: el informe queda fuera de git y dice, por motor, cuántas variantes coinciden con DIgSILENT; si
+      OpenDSS acierta más, RF-105 se revisa.

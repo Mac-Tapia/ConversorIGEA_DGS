@@ -491,16 +491,87 @@ def test_una_zona_pequena_sola_va_al_alimentador_nuevo(monkeypatch):
 
     def set_nueva(ws, ctx, project, feeders, zona, **k):
         vistos['expreso'] = k.get('expreso')
-        return {'avisos': []}
+        return {'avisos': [], 'obras': [{'clase': 'expreso'}]}
 
     monkeypatch.setattr(services, 'set_nueva_proponer', set_nueva)
+    # 042:RF-143: el expreso se mide antes de quedar; aquí deja la zona en norma.
+    monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, {'anios': {'0': {'cumple': True}}}, None))
+    monkeypatch.setattr(services, 'carpeta_de', lambda *a: 'F')
+    monkeypatch.setattr(services, 'native_action_context', lambda *a, **k: {})
     monkeypatch.setattr(services, '_registrar_corrida', lambda *a, **k: None)
     monkeypatch.setattr(services, '_reponer_cargas_nuevas', lambda *a, **k: vistos.setdefault('repone', a[-1]))
-    r = services.con_proyecto_optimizar(None, _Ctx(), 'P', ['CHI291'], directo_set_nueva=True)
+    class Ws:
+        obras_aplicadas: list = []
+
+    r = services.con_proyecto_optimizar(Ws(), _Ctx(), 'P', ['CHI291'], directo_set_nueva=True)
     assert vistos['repone'] == ['Carga_SALUD']                                   # antes de la zona
     assert vistos['expreso'] is True and r['set_nueva']['solucion'] == 'expreso'
     guion = cargar_herramienta('sistema_web.py', 'sistema_rf54', tools_en_path=True)
     assert "'directo_set_nueva': True} if obra_integral" in inspect.getsource(guion.con_proyecto)
+
+
+def test_042_rf141_el_expreso_y_la_set_nueva_quedan_con_el_origen_de_la_escalera():
+    """042:RF-141 — cada obra que aplica el plan de las zonas (expreso, SET nueva y el plan completo) se registra con el
+    origen de la escalera: los tres expresos de SI112 (Pisco, 2026-12-07) quedaron como del operador y nadie los retiraba."""
+    import ast
+    import inspect
+    import textwrap
+
+    for funcion in (services.set_nueva_proponer, services.con_proyecto_optimizar):
+        arbol = ast.parse(textwrap.dedent(inspect.getsource(funcion)))
+        llamadas = [n for n in ast.walk(arbol) if isinstance(n, ast.Call)
+                    and getattr(n.func, 'id', None) == 'obras_ejecutar']
+        assert llamadas, funcion.__name__
+        for n in llamadas:
+            origen = next((k.value for k in n.keywords if k.arg == 'origen'), None)
+            assert getattr(origen, 'id', None) == 'ORIGEN_ESCALERA', f'{funcion.__name__}, línea {n.lineno}'
+
+
+def test_042_rf142_al_empezar_se_retiran_el_expreso_y_la_set_nueva_de_la_escalera(monkeypatch):
+    """042:RF-142 — antes de medir, el expreso y la SET nueva de origen escalera de los alimentadores marcados (por su
+    alimentador o por una de sus ramas) salen de «Con proyecto»; los del operador y los de otros alimentadores se quedan."""
+    retiradas, avisos = [], []
+
+    class Espacio:
+        obras_aplicadas = [
+            {'project': 'P', 'variacion': 'Obra_expreso_SI112', 'origen': services.ORIGEN_ESCALERA,
+             'obra': {'clase': 'expreso', 'alimentador': 'SI112', 'ramas': ['SI112/13001']}},
+            {'project': 'P', 'variacion': 'Obra_set_nueva_X', 'origen': services.ORIGEN_ESCALERA,
+             'obra': {'clase': 'set_nueva', 'alimentador': 'X', 'ramas': ['PA217/N1']}},
+            {'project': 'P', 'variacion': 'Obra_expreso_SI112_2', 'origen': services.ORIGEN_OPERADOR,
+             'obra': {'clase': 'expreso', 'alimentador': 'SI112'}},
+            {'project': 'P', 'variacion': 'Obra_terna_SI112', 'origen': services.ORIGEN_ESCALERA,
+             'obra': {'clase': 'terna', 'alimentador': 'SI112'}},
+            {'project': 'P', 'variacion': 'Obra_expreso_CHI201', 'origen': services.ORIGEN_ESCALERA,
+             'obra': {'clase': 'expreso', 'alimentador': 'CHI201'}},
+            {'project': 'Otro', 'variacion': 'Obra_expreso_SI112', 'origen': services.ORIGEN_ESCALERA,
+             'obra': {'clase': 'expreso', 'alimentador': 'SI112'}}]
+
+    class Ctx:
+        def log(self, texto):
+            avisos.append(texto)
+
+    monkeypatch.setattr(services, '_retirar_obras', lambda ws, ctx, project, feeders, anio, variaciones=None, **k:
+                        retiradas.append((project, list(feeders), anio, sorted(variaciones))))
+    hechas = services._retirar_planes_de_zona(Espacio(), Ctx(), 'P', ['SI112', 'PA217'], 2026)
+    assert sorted(hechas) == ['Obra_expreso_SI112', 'Obra_set_nueva_X']
+    assert retiradas == [('P', ['SI112', 'PA217'], 2026, ['Obra_expreso_SI112', 'Obra_set_nueva_X'])]
+    assert any('Obra_expreso_SI112_2' in a and 'operador' in a for a in avisos)
+
+
+def test_042_rf142_con_proyecto_retira_antes_de_la_escalera(monkeypatch):
+    """042:RF-142 — el retiro va antes de la escalera: la de SI112 medía con las ramas que el expreso viejo ya llevaba."""
+    orden = []
+    monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil', lambda: {'planificacion': {}})
+    monkeypatch.setattr(services, 'asegurar_proyeccion_anual', lambda *a, **k: orden.append('proyeccion'))
+    monkeypatch.setattr(services, '_retirar_planes_de_zona', lambda *a, **k: orden.append('retirar') or [])
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: [])
+    monkeypatch.setattr(services, 'escalera_por_alimentador',
+                        lambda *a, **k: orden.append('escalera') or {'caben': 0, 'a_set_nueva': []})
+    monkeypatch.setattr(services, '_pide_por_anios_tras_con_proyecto', lambda *a, **k: {})
+    monkeypatch.setattr(services, '_registrar_corrida', lambda *a, **k: None)
+    services.con_proyecto_optimizar(None, _Ctx(), 'P', ['SI112'], escalera_primero=True)
+    assert orden == ['proyeccion', 'retirar', 'escalera']
 
 
 def test_042_rf116_lo_retirado_para_rehacer_se_guarda_en_el_acto(monkeypatch):

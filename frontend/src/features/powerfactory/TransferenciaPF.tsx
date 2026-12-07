@@ -5,6 +5,7 @@ import { api } from '../../api/client';
 import { useApp } from '../../shared/context';
 import type { MaximoTransferencia, SentidoTransferencia, TransferenciaResultado, TransferenciaTemporal } from '../../api/types';
 import { CASOS_OBRA } from './ObrasPF';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 const maximo = (m?: MaximoTransferencia | null) =>
   (m ? `${m.punto}: ${fmtNum(m.carga_kw, 1)} kW (${fmtNum(m.carga_kva, 1)} kVA)` : '—');
@@ -75,7 +76,7 @@ export function TransferenciaPF({ project, feeders }: { project: string; feeders
       </div>
       {r && (
         <div className="alert">
-          {r.informe.avisos.map((x) => <p key={x} className="alert alert-warn">{x}</p>)}
+          <AvisosPlegables avisos={r.informe.avisos} />
           {r.informe.temporal && <Temporal t={r.informe.temporal} />}
           <div className="table-wrap table-short">
             <table className="table">

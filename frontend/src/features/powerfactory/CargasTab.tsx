@@ -26,6 +26,7 @@ import { InformesPF } from './InformesPF';
 import { OperacionSet } from './OperacionSet';
 import { TransferenciaPF } from './TransferenciaPF';
 import { GemeloPIDE } from './GemeloPIDE';
+import { ProcedimientoNormaPIDE, useProcedimientoPide } from './ProcedimientoPIDE';
 import { DESTINO, PrefijoPasos, SeguirDondeQuedo, TipoDeAnalisis, estadoConDisco, useProyectoDelEspacio, useTiposAnalisis, type EstadoPasos } from './TipoDeAnalisis';
 import type { ClaveTipoAnalisis } from '../../api/types';
 import { AvisoBeta, MarcaBeta } from '../../shared/MarcaBeta';
@@ -35,6 +36,7 @@ import { Ayuda, FileDrop, Modal, Toggle, useToast } from '../../shared/ui';
 import { textoCapexVigente, type CapexVigente } from './capexVigente';
 import { PropuestaAgente } from './PropuestaAgente';
 import { RESUMEN_SIN_CARGAS, proyectoDeEstudio, textosObras, type CargaAplicadaEnDisco, ofrecerObrasEstadoActual, porQueSinObrasAutomaticas } from './obrasEstadoActual';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 const ANIO = new Date().getFullYear();
 
@@ -296,6 +298,10 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
   const [avanceDisco, setAvanceDisco] = useState<AvanceDisco | null>(null);
   // Un trabajo terminado en esta sesión cambia lo que hay en disco: se vuelve a leer.
   const terminados = todos.filter((j) => j.status === 'done').length;
+  // 072:RF-113: en «PIDE» y «Largo plazo», los pasos de la norma (biblioteca normativa) con lo que tiene el espacio.
+  const tipoNorma = modulo === 'pide' || modulo === 'largo_plazo' ? modulo : null;
+  const { proc: procNorma, error: errorNorma } = useProcedimientoPide(project, tipoNorma, anioPresentacion, terminados);
+  const anioDeducido = procNorma && procNorma.origen_anio !== 'escrito' ? procNorma.anio_presentacion : null;
   useEffect(() => {
     setAjusteDisco(null);
     setAvanceDisco(null);
@@ -484,7 +490,8 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
       {/* 072:RF-43: el recuadro del tipo (fijo, con su ficha, su norma y sus pasos) solo en la pestaña de su módulo. */}
       {modulo && <TipoDeAnalisis tipo={tipo} onTipo={() => undefined} fijo
         anio={anioPresentacion} onAnio={setAnioPresentacion} tipos={tipos} error={errorTipos}
-        estado={estadoPasos} planificacion />}
+        estado={estadoPasos} planificacion anioDeducido={anioDeducido} />}
+      {tipoNorma && <div className="step-box"><ProcedimientoNormaPIDE proc={procNorma} error={errorNorma} /></div>}
       {current && <SeguirDondeQuedo avance={avanceDisco} calibrados={calibrados} order={order} />}
 
       <div className="step-box" id={pref + DESTINO.proyecto} tabIndex={-1}>
@@ -876,7 +883,8 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
         <AvisosTrabajo paso="pf-planificacion" />
         {!estudio.proyecto ? <p className="muted">Elija un proyecto en el paso 1 o en «Proyecto que se estudia» del paso 4.</p>
           : <GemeloPIDE project={estudio.proyecto} feeders={estudio.feeders} plazo={tipo} anio={anioPresentacion}
-            onAnio={setAnioPresentacion} tipos={tipos} />}
+            onAnio={setAnioPresentacion} tipos={tipos} capexVigente={capexVigente?.nombre ?? null}
+            anioDeducido={anioDeducido} />}
       </div>}
       {/* 086:RF-70: con la planificación apagada, un aviso suyo anterior no se pierde. */}
       {!verPlan && <AvisosTrabajo paso="pf-planificacion" />}
@@ -903,7 +911,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
             {' '}{cuenta(plan.n_nuevas, 'carga nueva', 'cargas nuevas')}, <strong>cada una en su propia variación</strong>. Se aplican primero las
             demandas, después la carga del formulario y después las del libro; cada carga se mide con la base y sin las
             demás, y al terminar queda activa solo la base. Simule para ver qué coincide antes de aplicar.</p>
-          {plan.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+          <AvisosPlegables avisos={plan.avisos} />
           {plan.calibradas_cambiadas.length > 0 && <Calibradas xs={plan.calibradas_cambiadas} />}
           {porQueNoAplicar && <p className="alert alert-warn">Para aplicar: {porQueNoAplicar}</p>}
           {!plan.applicable && <p className="alert alert-error">Ninguna fila válida: no hay nada que aplicar.</p>}
@@ -1237,7 +1245,7 @@ function Informe({ resultado, cancelado, escalera, conProyecto, ocupado, onEscal
       {simular && <p className="muted">Nada se ha escrito en el proyecto.</p>}
       <YaEnElProyecto fichas={(inf as { ya_en_digsilent?: FichaExistente[] }).ya_en_digsilent ?? []} simular={simular} />
       {(inf.cancelado || cancelado) && <p className="alert alert-warn">Cancelado: el alimentador en curso terminó y no se empezó ninguno más.</p>}
-      {inf.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      <AvisosPlegables avisos={inf.avisos} />
       {inf.flujo && (
         <p className={inf.flujo.converged ? '' : 'alert alert-error'}>
           Flujo de carga con la variación activa: <strong>{inf.flujo.converged ? 'converge' : 'no converge'}</strong>

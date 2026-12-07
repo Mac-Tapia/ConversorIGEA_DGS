@@ -54,12 +54,15 @@ def _ficheros(carpetas: list[Path]) -> list[Path]:
 
 
 def cargar_biblioteca(fecha: str | None = None, *, raiz: Path | None = None,
-                      capa_usuario: Path | None = None) -> RegistroNormativo:
+                      capa_usuario: Path | None = None, bases: list[Path] | None = None) -> RegistroNormativo:
     """La base del programa más la capa del usuario. Una norma de la capa del usuario con el mismo acto sustituye a la
     de la base (su versión más reciente); las sustituidas quedan en ``registro.sustituidas``. ``fecha`` no filtra:
-    se da para que el que llama declare la de su estudio; la vigencia la aplica cada consulta del registro."""
+    se da para que el que llama declare la de su estudio; la vigencia la aplica cada consulta del registro.
+
+    ``bases``: las carpetas de la base cuando no son las del programa (107:RF-52: la web del PIT recibe la suya, y sus
+    pruebas una sintética); la capa del usuario se superpone igual."""
     del fecha
-    registro = cargar_registro(*rutas_base(raiz))
+    registro = cargar_registro(*(rutas_base(raiz) if bases is None else bases))
     sustituidas: dict[str, str] = {}
     capa = capa_usuario if capa_usuario is not None else ruta_capa_usuario()
     for f in _ficheros([capa]) if capa and Path(capa).is_dir() else []:

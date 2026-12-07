@@ -83,7 +83,10 @@ def test_rutas_propias_capacidades_y_areas(tmp_path):
     matriz = cliente.get('/api/pit/capacidades').json()
     assert matriz['licencia'] is False
     cc = next(m for m in matriz['matriz'] if m['motor'] == 'abierto' and m['estudio'] == 'cortocircuito')
-    assert cc['alcance'] == 'no_disponible'
+    # 107:RF-61: el cortocircuito abierto es IEC 60909 con pandapower, si la red trae la potencia de cortocircuito.
+    assert cc['alcance'] == 'completo' and 'IEC 60909' in cc['texto']
+    deseq = next(m for m in matriz['matriz'] if m['motor'] == 'abierto' and m['estudio'] == 'flujo_desequilibrado')
+    assert deseq['alcance'] == 'no_disponible' and 'OpenDSS' in deseq['texto']                    # 107:RF-64
     r = cliente.post('/api/pit/diagnostico', json={'workspace_id': 'ws1', 'area': caso['area'], 'anios': [1],
                                                    'libro_red': 'red.xlsx', 'proyeccion': 'proyeccion.json',
                                                    'motor': 'digsilent'})
@@ -260,3 +263,27 @@ def test_107_rf19_las_alternativas_solo_si_se_nombran_y_las_areas_dicen_la_empre
     assert r.status_code == 200, r.text
     assert costos in cola.trabajos[-1]['resultado']['pendientes_del_armado'], 'nombradas, se leen y se buscan sus costos'
     assert isinstance(cliente.get('/api/pit/areas').json().get('empresa'), str)
+
+def test_107_rf58_el_procedimiento_de_la_norma_por_su_ruta(tmp_path):
+    """107:RF-58 — /api/pit/procedimiento da los pasos de la Norma Tarifas en su orden, con su estado en el espacio, los
+    periodos de la norma y los formatos exigidos (la biblioteca del programa, sin capa del usuario)."""
+    import os
+    from pathlib import Path
+
+    caso = perfil_b(15)
+    capa = tmp_path / 'capa'
+    capa.mkdir()
+    os.environ['CSG_NORMATIVA_USUARIO'], antes = str(capa), os.environ.get('CSG_NORMATIVA_USUARIO')
+    try:
+        cliente, _ = _cliente(tmp_path, caso, normativa=Path(__file__).resolve().parents[1] / 'config' / 'normativa')
+        r = cliente.get('/api/pit/procedimiento', params={'workspace_id': 'ws1', 'area': caso['area']})
+    finally:
+        if antes is None:
+            os.environ.pop('CSG_NORMATIVA_USUARIO')
+        else:
+            os.environ['CSG_NORMATIVA_USUARIO'] = antes
+    assert r.status_code == 200, r.text
+    datos = r.json()
+    assert [p['id'] for p in datos['pasos']][:3] == ['demanda', 'red', 'diagnostico']
+    assert all(p['estado'] in ('hecho', 'listo', 'falta') and p['numeral'] for p in datos['pasos'])
+    assert datos['periodos'] and any(f['codigo'] == 'F-121' for f in datos['formatos'])

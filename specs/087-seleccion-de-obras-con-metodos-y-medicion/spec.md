@@ -1,6 +1,6 @@
 # Spec 087 — Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora
 
-Estado: cumplida (2026-12-06: T41 en DIgSILENT, Pisco 19 de 19; 2026-12-05: RF-74, el oráculo leído sin la obra que la escalera aparta; 2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
+Estado: cumplida (2026-12-06: RF-75 y T45, lo medido se guarda tanda por tanda; T41 en DIgSILENT, Pisco 19 de 19; 2026-12-05: RF-74, el oráculo leído sin la obra que la escalera aparta; 2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
 
 ## Contexto y objetivo
 Pisco (2026-11-04): la evaluación por alimentador (042:RF-24) prueba cada variante en DIgSILENT, a cerca de 1 min cada una, hasta 150 por
@@ -146,6 +146,10 @@ sistema?»; «sí, implementa»):
   activas, el oráculo daba 0,974 p.u. en la carga nueva SU-443 a cualquier variante y la llamaba factible; DIgSILENT,
   con ellas apartadas, medía de 0,932 a 0,937 y las rechazaba («la carga nueva en … queda a 0,93 p.u.»): 9 de 9 filas
   de esa corrida en desacuerdo, y el acuerdo del sistema en 71 %.
+- RF-75: (usuario, 2026-12-06: medir con los proyectos ya calibrados) CUANDO DIgSILENT mida una tanda de variantes de
+  «Con proyecto», EL SISTEMA guardará sus filas (RF-17) en ese momento, no al terminar el trabajo: una caída posterior no
+  borra lo medido y la retoma no lo repite. Nasca (2026-12-06): la web cayó por falta de memoria en el alimentador 12 de
+  14 y, como las filas se escribían al final, se perdió lo medido en los 12.
 - Determinismo: con la misma semilla, misma red y mismo perfil, el oráculo, Optuna, Markov y el árbol dan el mismo resultado.
 - Universal: nada de este método depende de una empresa, sistema o tensión (constitución 13).
 - Escala: nada fijado al número de alimentadores (constitución 2).

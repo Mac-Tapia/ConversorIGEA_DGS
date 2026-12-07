@@ -1,6 +1,6 @@
 # Spec 008 — Pestaña «Cargas en DIgSILENT» en tres pasos
 
-Estado: cumplida (reabierta el 2026-11-20 por el diagnóstico de «no converge» tras una calibración no válida: RF-30 y RF-31, T10) · cumplida (2026-11-08: T7 confirmada por el usuario en DIgSILENT con PRUEBA_007; revisión 033 del 2026-10-29) · aprobada (2026-10-10) · Fecha: 2026-10-10 · Origen: uso real con SI293, 2026-10-10
+Estado: cumplida (ampliada el 2026-12-06 por orden del usuario: los avisos plegados desde el tercero, RF-32, T11) · cumplida (reabierta el 2026-11-20 por el diagnóstico de «no converge» tras una calibración no válida: RF-30 y RF-31, T10) · cumplida (2026-11-08: T7 confirmada por el usuario en DIgSILENT con PRUEBA_007; revisión 033 del 2026-10-29) · aprobada (2026-10-10) · Fecha: 2026-10-10 · Origen: uso real con SI293, 2026-10-10
 
 ## Contexto y objetivo
 
@@ -138,6 +138,10 @@ las iteraciones, y la causa era `SED_NTP_` apagada (083:RF-29, 064:RF-11).
   no están activas, ENTONCES la verificación y la lectura del gemelo lo avisarán sin activarlas:
   cuántos transformadores tiene su etapa y, leído sin activar, cuántos quedan por encima del 100 %
   con lo activo; la web lo enseña en la tarjeta de convergencia.
+- RF-32: (amplía RF-30, usuario, 2026-12-06) CUANDO una tarjeta de la web tenga más de dos avisos (lectura de
+  un libro, de un plan, de la demanda o de las entradas de un estudio), EL SISTEMA los enseñará plegados en una
+  sola línea con su número, sin repetidos, y el detalle al desplegarla; con uno o dos, a la vista. Ningún aviso
+  ocupa su propio globo cuando hay más de dos.
 
 ## Casos límite
 
@@ -156,7 +160,7 @@ las iteraciones, y la causa era `SED_NTP_` apagada (083:RF-29, 064:RF-11).
 
 ## Criterios de finalización
 
-- `grep -rnoE "008:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-31.
+- `grep -rnoE "008:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-32.
 - Suite completa en verde, también las pruebas de las specs 004, 006 y 007.
 - `npx tsc --noEmit -p .` y `npm run build` en `frontend/` correctos.
 - Prueba real en DIgSILENT con un proyecto de dos alimentadores, a cargo del usuario.

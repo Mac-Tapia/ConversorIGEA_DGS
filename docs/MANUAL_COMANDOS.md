@@ -1215,6 +1215,7 @@ se ejecutan con el intérprete de PowerFactory (Python 3.12 con `powerfactory.py
 | `comparar_suite_repartida.py` | `--salida DIR [--n 1 2 3] [--pruebas "tests/a.py …"] [--candado DIR --quien TEXTO] [--no-lanzar-si-existe RUTA] [--objetos] [--fijar]`: la suite entera con N = 1, 2 y 3 procesos sobre el mismo árbol por la propia puerta, sin dejar veredicto (spec 102, T20). Mide la memoria privada del árbol de procesos y, con un complemento de pytest, la de cada proceso y sus hilos al acabar cada fichero; compara el veredicto de cada prueba, mira que el disco del worktree no cambie y propone `GIB_POR_PROCESO`. `--solo-comparar` rehace el informe. Con `--fijar`, y solo si da «iguales», escribe en `tools/puerta_calidad.py` del worktree medido `PROCESOS_MAXIMOS` (la mayor N), `GIB_POR_PROCESO` y `MEDIDA_T20`; si no, no toca nada. Sale con 0 si «iguales». De desarrollo: no se entrega. | |
 | `metricas_harness.py` | `[--registro LOG_O_CARPETA …] [--veredictos DIR] [--web DIR] [--turno JSONL] [--json]`: métricas del harness por tipo de puerta y de trabajo de la web (spec 102, RF-36 a RF-43): duración, fallidas y omitidas, caídas sin JUnit con su código nativo en hexadecimal (0xC00000FD, 0xC0000005, 0xC0000409), espera de la cola, del turno de GPU y del carril, reintentos, rojo a verde y puertas a la vez. Solo lee; una fuente que falta se nombra y no cuenta como cero. | |
 | `semaforo_verticales.py` | `[--recurso JSON] [--sellos DIR] [--informe JSON] [--version REV] [--json]`: el semáforo por vertical (calibración, «Con proyecto», PIT, VAD, VNR, PIDE, pronóstico, asistente y agentes) en verde, ámbar o rojo con sus motivos, del estado y las tareas abiertas de las specs, los sellos de la aceptación y un informe de aceptación (spec 100, RF-25 a RF-32). Sale con 1 si alguna vertical está en rojo; la web lo sirve en `GET /api/estudios/semaforo`. | |
+| `comparar_motores_fases.py` | `GRAFO_O_LECTURA [--lote 8] [--repeticiones 3] [--salida JSON]`: power-grid-model y OpenDSS por fases sobre la misma red y la misma demanda del oráculo (spec 082, RF-104): tiempo por flujo y por lote, desviación máxima y media de la tensión por fase en media tensión, ramas sobre el 100 % con cada motor y, con una lectura del gemelo (`gemelo_lectura_*.json`), cada motor frente a las tensiones por fase de DIgSILENT. Un grafo sin letras de fase se dice y no se resuelve por fases. De desarrollo: no se entrega. | |
 | `rutas_sin_modelo.py` | Rutas de `/api` sin modelo de respuesta (spec 002, RF-38): sin opciones las lista; `--escribir` rehace `docs/architecture/rutas_sin_modelo.json`, que solo baja y conserva el motivo de cada ruta. Crea la aplicación sobre una carpeta temporal, sin DIgSILENT ni red. | |
 | `build_interactive_architecture.py` | Genera la página de la arquitectura C4 interactiva desde `docs/architecture/`. | |
 | `check_pf_license.py` | Qué módulos de PowerFactory permite la licencia. | PF |
@@ -1419,6 +1420,12 @@ del programa: `normativa_usuario` en la carpeta local, o la que fije `CSG_NORMAT
 `agregar` rechaza un fichero que no cumple el esquema `registro_normativo_v1` y no deja nada en la capa. Una norma con
 el mismo acto que una del programa la sustituye, y queda anotado. `exportar` solo reescribe si cambió la huella de la
 biblioteca.
+
+La Norma Tarifas (RCD 217-2013-OS/CD) entra completa, artículo por artículo, con `registro_norma_tarifas.py` (spec 107,
+RF-59): lee la copia de texto ya descargada (su huella tiene que ser la registrada) y las modificatorias leídas, y dice
+qué reglas entran, salen o cambian; solo escribe con `--escribir`.
+
+    python tools/registro_norma_tarifas.py --texto <rcd_217-2013.txt> --modificatoria "RCD 018-2018-OS/CD=<copia>" [--escribir]
 
 ## Anexo: VNR-GIS en producción
 

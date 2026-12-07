@@ -12,6 +12,7 @@ import { notaDeLaMedida, puEscrito, tensionesTocadas, tensionInicial, tensionVal
 import { PerfilTension } from './PerfilTension';
 import { AvisosAntesDeLanzar, VeredictoOraculo } from './BotonesOperador';
 import { curvasEnMemoria } from './tablaMaxima';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${fmtNum(x * 100, 2)} %`);
 
@@ -299,7 +300,7 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
           )}
         </div>
       )}
-      {plan && plan.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      {plan && <AvisosPlegables avisos={plan.avisos} />}
       {/* 081:RF-24, RF-34: la verdad del trabajo; lo calibrado sigue abajo. */}
       {resultado?.caso_base_cambio && <p className="alert alert-error">{resultado.caso_base_cambio.texto}</p>}
       {(ultimo?.status === 'parcial' || ultimo?.status === 'no_converge') && (resultado?.pendientes?.length ?? 0) > 0 && (
@@ -388,7 +389,7 @@ function InformeAjuste({ inf, report, cancelado, token }: {
         </p>
       )}
       {(inf.cancelado || cancelado) && <p className="alert alert-warn">Cancelado: terminó el flujo en curso.</p>}
-      {inf.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      <AvisosPlegables avisos={inf.avisos} />
       {o && (
         <div className="table-wrap">
           <table className="table">

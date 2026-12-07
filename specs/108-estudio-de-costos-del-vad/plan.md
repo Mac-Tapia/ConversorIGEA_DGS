@@ -215,6 +215,65 @@ dependen de las entradas que cambiaron.
 - Pruebas: `tests/test_vad_pide_por_anio.py`, sintéticas, con un registro sintético y con el real; la línea con un
   estudio sintético sin red.
 
+## El procedimiento del TdR desde el espacio (enmienda del 2026-12-06; RF-35 a RF-47)
+
+- `config/vad/tdr_vad_2026_etapas.json` amplía `tdr-vad-2026-anexo-r033` con `vad.etapas`: las cuatro etapas del
+  numeral 4.1 (líneas 522-754 de la copia de texto 48ea8cf4…, págs. 13-17), cada una con su numeral, su nombre, el
+  prefijo de sus formatos del Anexo 2 (A en la I, B en la II) y su alcance literal. Los espacios que la extracción del
+  PDF parte dentro de una palabra se corrigen y se dice en `interpretacion`. (RF-39)
+- `aplicacion/vad/procedimiento.py` (nuevo), funciones puras sobre el registro y el espacio:
+  - `opciones_tdr(registro, fecha)`: las normas de la biblioteca con reglas `vad.grupo.N.periodo`, con su acto, versión,
+    estado, si obliga y los grupos con su periodo y su cita. (RF-37)
+  - `periodo_del_grupo(registro, grupo, version_tdr, fecha)`: la regla del grupo del propio TdR o, si el acto elegido no
+    la trae (la resolución que aprueba el TdR), la vigente de la biblioteca; sin ella, `VadError` con la clave. (RF-35,
+    RF-36)
+  - `etapas_registradas(registro, fecha)`: las etapas de `vad.etapas`, o el hueco con la clave. (RF-39)
+  - `fuentes_del_caso(espacio, formatos, vinculos)`: por cada formato del Anexo 2, sus fuentes según su categoría, y por
+    cada paso de la empresa modelo, su fuente, con si está en el espacio (`fuentes_empresa.vigente`, `red_del_espacio`).
+    Las clases que usa tienen que ser fuentes compartidas del VAD en `vinculos.json`; si no, hueco. (RF-41)
+  - `caso_del_espacio(espacio, carpeta)`: los sistemas eléctricos de la red convertida (`systems` y el `system_id` de los
+    alimentadores del modelo canónico) en `sistemas.json`, con `origen: espacio` y las fuentes con su huella; sin red o
+    sin sistemas, `VadError` con lo que falta. (RF-40, RF-42)
+  - `procedimiento(registro, espacio, formatos, vinculos, armado, linea)`: las etapas en su orden con su estado y lo que
+    falta: la I por los formatos A (con fuente en el espacio, o validados en el caso subido); la II por los pasos de la
+    línea `modelo_rural`, `dimensionamiento`, `costo_estandar`, `calidad` y `explotacion`; la III por el paso `pide` y los
+    rubros a, b y c como huecos con su motivo; la IV por `resultados`, `tablas` e `informes`. (RF-43)
+- Decisión (producto): la categoría del formato decide su fuente: `inventario_vnr` → el expediente VNR-GIS
+  (`expediente_vnr`) y el SICODI; `tecnica` → medición; `contable`, `comercial` y `costos` → ninguna. Los pasos:
+  `modelo_rural` → expediente (traza real del Anexo 6), `dimensionamiento` → red convertida, `costo_estandar` → SICODI,
+  `caracterizacion` → medición, `calidad` → interrupciones. Alternativa descartada: una tabla formato a formato, que
+  habría que tocar con cada formato nuevo que se transcriba.
+- El expediente VNR-GIS (orden del usuario del 2026-12-06, RF-47): la tarjeta del VNR lo lee y deja en el espacio
+  `derivados/vnr/inventario_vnr.json` con el contrato `inventario_vnr_v1`; `procedimiento.validar_inventario_vnr` lo
+  comprueba (huella del expediente, por sistema típico cada elemento con código VNR, cantidad, unidad y traza, los tramos
+  con su LineString, y el VNR de referencia) y `caso_del_espacio` toma de él los sistemas y escribe la parte de cada uno
+  (`inventario_<sistema>.json`, paso `inventario_vnr`). Decisión: `expediente_vnr` no es una clase nueva de
+  `vinculos.json`: el expediente es el origen de «la red del VNR-GIS convertida» y usa su vínculo (`red_convertida`);
+  así no cambian la matriz ni sus contratos generados. Sin inventario, el caso lo dice como fuente que falta; con uno
+  que no cumple el contrato, se rechaza.
+- `web/vad_api.py`: el registro se lee con `biblioteca_normativa.cargar_biblioteca` (base y capa del usuario) y no con
+  las dos carpetas del programa (RF-38); `periodo` deja de ser obligatorio y, si llega, tiene que ser el registrado
+  (RF-35, RF-36); `GET …/vad/opciones` da los TdR (RF-37); `POST …/armar` con `origen=espacio` arma el caso del espacio
+  (RF-40, RF-42); el detalle trae `procedimiento` y `fuentes` (RF-41, RF-43). Decisión: sin `origen`, la ruta hace lo de
+  antes (la fuente `vad_caso` vigente, 109:RF-25), para no cambiar al asistente ni a los guiones; la pestaña pide
+  `espacio` por defecto. El asistente deja de exigir el periodo en la orden.
+- `frontend/src/features/vad/EstudioVad.tsx`: el TdR y el grupo en listas desde `opciones`, el periodo a la vista y no
+  editable; el botón «Armar desde el espacio» junto al caso en zip de siempre; y la sección «Procedimiento del TdR» con
+  las cuatro etapas y los formatos del Anexo 2 sin fuente. (RF-35, RF-37, RF-40, RF-43)
+- `dominio/metodologia_entregables.py`: el aspecto `etapas` (`vad.etapas`) en el VAD; con la regla, la secuencia del VAD
+  es la de las cuatro etapas del numeral 4.1, cada paso con su numeral y la cita de la regla, y suma los aspectos de cada
+  etapa (tolerancias y modelos en la II, anualidad en la IV); sin ella, la secuencia de antes y el hueco. Es lo que
+  responde el asistente a «¿cómo se elabora el VAD?» (`corpus_normativo.metodologia_de`) y lo que indexa su corpus
+  (`corpus_normativo.trozos`). (RF-45)
+- `config/normativa/rd_204_2025_minem_dge.json`: la RD 204-2025-MINEM/DGE de sectores típicos (arts. 1, 3, 4 y 5 y el
+  Anexo con sus indicadores y niveles), con su huella y su vigencia; el art. 2 no se registra porque nombra sistemas de
+  una empresa (P13). (RF-46)
+- `aplicacion/vad/pide_vad.py`: `pide_v2_desde_motor(filas, cabecera)` y `CAMPOS_PARA_EL_VAD = ('costo', 'nivel')`: las
+  filas del motor de la 030 pasan a `pide_vad_v2` solo con su costo y su nivel; si no, `VadError` con cada obra y campo.
+  (RF-44; la integración real es la T38)
+- Pruebas: `tests/test_vad_procedimiento.py` (sintéticas y con el registro real) y las de la web en
+  `tests/test_vad_web.py`, que la matriz de `frontend/test/vadPanel.test.mjs` exige; en el frontend, `vadPanel.test.mjs`.
+
 ## Riesgos
 
 - **Los anexos no transcritos pueden pedir datos que el conversor no tiene** (por ejemplo, estructuras o sector
@@ -229,3 +288,15 @@ dependen de las entradas que cambiaron.
 - **Que se presente como «modelo del anexo 6» algo que no lo es** (riesgo de BP-18). El manifiesto de cada estudio
   lleva la versión del TdR y el estado `conforme`, `no_conforme` o `desactualizado`, y nunca dice «aprobado»
   (fuera de alcance).
+
+## Enmienda del 2026-12-06 (procedimiento de la Guía y expediente VNR-GIS completo; RF-60 a RF-77)
+- Norma: las reglas salen del texto oficial por `tools/normativa/generar_guia_vnr_232.py` a
+  `config/normativa/rcd_232_2017.json` (sin transcribir a mano); la metodología del asistente, de
+  `dominio/metodologia_entregables.py`.
+- Procedimiento: `aplicacion/vad/vnr_procedimiento.py` (calendario, validación, secuencia, D1) y la web en
+  `presentacion/web/vnr_api.py` (GET `/vnr/procedimiento`; POST `/vnr/estudio` sin campos a mano).
+- Expediente: `adaptadores/entrada/vnr/connectors/expediente_vnr.py` lee las dos bases por sus campos y por tres vías
+  (instancia, LocalDB, copia abierta en SQLite); `adaptadores/vad/vnr_expediente.py` arma el inventario por sistema y
+  elemento (contrato del VAD), las partidas y el estudio; la carga VNR-GIS (`adaptadores/sources/vnr.py`) deja el
+  inventario en `derivados/vnr/expediente.json` leyendo las bases que ya restauró.
+- Pruebas: base inventada mínima en SQLite con las mismas tablas; lo real, con `CSG_VNR_BAK` y `CSG_VNR_PARAM_BAK`.

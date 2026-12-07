@@ -422,3 +422,38 @@ otorga aprobación humana ni aceptación nativa, eléctrica o científica.
       corpus ampliado (077:RF-78). (RF-102, RF-103)
       Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_corpus_conocimiento.py` con datos sintéticos, y
       `tools/corpus_conocimiento.py construir --antecedentes` sobre la configuración real cuenta cada fuente.
+
+Procedimiento de la norma desde la biblioteca normativa (orden del usuario del 2026-12-06). Las T35 a T38 son de la
+tarjeta de la escalera, que se integra aparte.
+
+- [x] T39. La norma del PIDE registrada en la biblioteca (`config/normativa/pide_norma_criterios_2017.json`) y sus pasos
+      leídos por `aplicacion/procedimiento_pide.py`. (RF-104)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 104`, y
+      `tests/test_biblioteca_normativa.py` y `tests/test_registro_normativo.py` sin cambios en verde.
+- [x] T40. Los años del estudio desde la biblioteca, cada uno con su cita. (RF-105)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 105`.
+- [x] T41. Los tipos de análisis y la metodología del estudio con la norma de la biblioteca; la prepublicada, no
+      vigente. (RF-106)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 106`, y
+      `tests/test_tipos_de_analisis.py` sin cambios en verde.
+- [x] T42. El año de presentación siguiente al PIDE aprobado vigente, en el procedimiento y en «Planificar». (RF-107)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 107`, y la
+      prueba de RF-36 de `tests/test_tipos_de_analisis.py` sin cambios en verde.
+- [x] T43. Las entradas de cada paso con lo que tiene el espacio. (RF-108)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 108`.
+- [x] T44. La ruta `GET /api/workspaces/{wid}/pide/procedimiento`. (RF-109)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 109`.
+- [x] T45. Las citas del PIDE y del largo plazo en `config/modulos/vinculos.json`, a la norma registrada. (RF-110)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 110`, y
+      `tests/test_contratos_modulos.py` sin cambios en verde.
+- [x] T46. Las citas literales y la huella contra la copia oficial. (RF-111)
+      Hecho cuando: rojo por aserción y verde con `CSG_FUENTES_NORMATIVAS` y
+      `pytest -q tests/test_pide_procedimiento_norma.py -k 111`.
+- [x] T47. La metodología del PIDE para el corpus de conocimiento del asistente. (RF-112)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_procedimiento_norma.py -k 112`. Su uso en
+      `ejemplos_normativos` de `corpus_conocimiento.py` (familia `asistente_conocimiento`) va con la integración de la
+      tarjeta que lo trae.
+- [x] T48. El procedimiento de la norma en las pestañas «PIDE» y «Largo plazo», con el CAPEX y el año que se usan.
+      (RF-113)
+      Hecho cuando: rojo por aserción y verde con `node --test test/procedimientoPide.test.mjs` (072:RF-113), y
+      `npm test`, `npx tsc --noEmit -p .`, `npm run lint` y `npm run build` en verde.

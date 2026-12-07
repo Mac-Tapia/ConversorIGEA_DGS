@@ -211,6 +211,32 @@ redes, con 18 o más de validación.
 - RF-97: EL SISTEMA preseleccionará los escenarios que manda a DIgSILENT con la incertidumbre del oráculo en uso o, sin él, con el flujo por fases en lote de RF-25, tomando una variante de cada familia antes que la segunda de ninguna y descartando las que dejan sin tensión toda la carga.
 - RF-98: EL SISTEMA contará las familias y los escenarios que daría la matriz sobre el grafo de una red real, sin DIgSILENT.
 
+### Ampliación del 2026-12-06: OpenDSS también resuelve por fases (motores abiertos)
+
+Orden del usuario del 2026-12-06: «¿Por qué OpenDSS no está operativo? Debería estar en funcionamiento: los motores de
+código abierto no están operativos y se supone que ellos también calculan». OpenDSS (dss-python) estaba instalado y solo
+resolvía la red equilibrada (083:RF-16); el flujo por fases del gemelo era solo power-grid-model, que no tiene ramas de una
+o dos fases (issue 1691) y las modela trifásicas con su secuencia cero. El Plan Maestro (§6) elige el motor abierto por la
+capacidad del estudio: OpenDSS para la distribución por fases y el desequilibrio. Un motor abierto no valida su propio
+cálculo: se compara con otro armado aparte, con la fórmula de la caída por fases y con DIgSILENT.
+
+- RF-99: EL SISTEMA resolverá el flujo por fases del gemelo también con OpenDSS, con cada rama con solo las fases que trae
+  el grafo, y dará la misma solución que con power-grid-model: la tensión de la peor fase de cada barra, la de cada fase
+  y la corriente de la fase más cargada de cada rama.
+- RF-100: CUANDO se pidan muchas demandas sobre la misma red con OpenDSS, EL SISTEMA armará el circuito una vez y
+  cambiará solo las cargas de cada demanda.
+- RF-101: EL SISTEMA resolverá el flujo por fases con el motor que diga el pedido, la clave `escalera.motor_oraculo` del
+  perfil o `CSG_MOTOR_FLUJO` (`pgm`, `dss` o `auto`), y con power-grid-model si ninguno lo dice.
+- RF-102: EL SISTEMA dirá en cada solución del gemelo y en cada medida del oráculo de obras qué motor la calculó.
+- RF-103: SI el motor por fases pedido no está instalado, ENTONCES EL SISTEMA lo dirá en los avisos y resolverá con el
+  otro motor por fases, y sin ninguno con el flujo equilibrado.
+- RF-104: EL SISTEMA dará una herramienta que mida los dos motores por fases sobre la misma red y la misma demanda:
+  segundos por flujo y por lote, diferencia máxima y media de la tensión de cada fase en las barras de media, ramas por
+  encima del 100 % con cada uno y, si la lectura trae la tensión de cada fase que dio DIgSILENT, la diferencia de cada
+  motor con ella.
+- RF-105: MIENTRAS la medición de RF-104 en una red real no muestre a OpenDSS igual o más cerca de DIgSILENT que
+  power-grid-model, EL SISTEMA mantendrá power-grid-model como motor por fases por defecto.
+
 ## Fuera de alcance
 
 - Los reguladores con su tomas en movimiento: el DGS los escribe en la toma neutra, y así se calculan.
@@ -223,6 +249,9 @@ redes, con 18 o más de validación.
   (spec 113). La puerta calibra por familias con la partición de RF-52.
 - Los transformadores de una o dos unidades como tales: power-grid-model no los tiene (issue 1691) y van como estrella-estrella
   trifásica con la carga en sus fases, como en RF-6.
+- OpenDSS con los transformadores como `Transformer` de OpenDSS, el QSTS y los armónicos (Plan Maestro §6): en RF-99 los
+  transformadores son ramas con su Z1 y su Z0, como en power-grid-model, para que la diferencia medida sea solo la de las
+  fases de las ramas.
 
 ## Relación con otras specs
 

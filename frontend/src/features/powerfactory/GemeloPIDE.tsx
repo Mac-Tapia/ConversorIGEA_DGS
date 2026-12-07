@@ -7,6 +7,7 @@ import { MarcaValidacion } from '../../shared/MarcaValidacion';
 import { CampoAnioPresentacion, motivoAnio } from './TipoDeAnalisis';
 import type { ClaveTipoAnalisis, EpisodioResumen, ObraPIDE, PideResultado, PideAnualResultado, PideFuentes, PideSolicitud,
   TiposAnalisis } from '../../api/types';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 const RUBRO: Record<string, string> = {
   ampliacion_reforzamiento: 'Ampliación y reforzamiento', mejoramiento: 'Mejoramiento',
@@ -68,10 +69,15 @@ export function avisosDeEpisodio(avisos: string[]): string {
   return textos.slice(0, AVISOS_A_LA_VISTA).join(' · ') + (resto > 0 ? ` · y ${resto} más` : '');
 }
 
-export function GemeloPIDE({ project, feeders, plazo = null, anio: anioExterno, onAnio, tipos = null }: {
+export function GemeloPIDE({ project, feeders, plazo = null, anio: anioExterno, onAnio, tipos = null, capexVigente = null,
+  anioDeducido = null }: {
   project: string; feeders: string[];
   /** 072:RF-29: el tipo de análisis elegido arriba; con él, el año de presentación es el mismo campo. */
   plazo?: ClaveTipoAnalisis | null; anio?: string; onAnio?: (a: string) => void; tipos?: TiposAnalisis | null;
+  /** 072:RF-113: el libro CAPEX vigente del espacio, el que usa la API si la casilla queda vacía (042:RF-113). */
+  capexVigente?: string | null;
+  /** 072:RF-107: el año que la API usa sin año escrito (perfil o PIDE aprobado vigente). */
+  anioDeducido?: number | null;
 }) {
   const { ws, startJob, active, jobs, run } = useApp();
   const [capex, setCapex] = useState('');
@@ -135,9 +141,10 @@ export function GemeloPIDE({ project, feeders, plazo = null, anio: anioExterno, 
         solos en «Con proyecto», cada uno en su variación para poder deshacerlo.</Ayuda>
       <div className="row">
         <label className="field grow"><span>Libro CAPEX (ruta en el servidor, opcional)</span>
-          <input className="search" value={capex} placeholder="p. ej. D:\…\capex.xlsx"
+          <input className="search" value={capex} placeholder={capexVigente ? `vacía: ${capexVigente}` : 'p. ej. D:\\…\\capex.xlsx'}
             onChange={(e) => setCapex(e.target.value)} /></label>
-        <CampoAnioPresentacion anio={anio} onAnio={setAnio} tipos={tipos} placeholder="sin él, sin módulos"
+        <CampoAnioPresentacion anio={anio} onAnio={setAnio} tipos={tipos}
+          placeholder={anioDeducido ? `vacío: ${anioDeducido}` : 'sin él, sin módulos'}
           idMotivo={idMotivo.anio} />
         <label className="field grow"><span>Formato 01 de la empresa (ruta en el servidor, opcional)</span>
           <input className="search" value={formato01} placeholder="p. ej. D:\…\formato01.xlsx"
@@ -265,7 +272,7 @@ function ResultadoPIDE({ r, ws, decidir, tipos }: { r: PideResultado; ws: string
   decidir: (o: ObraPIDE, d: 'aceptada' | 'rechazada' | 'modificada') => void; tipos: TiposAnalisis | null }) {
   return (
     <div className="alert">
-      {r.avisos.map((x) => <p key={x} className="alert alert-warn">{x}</p>)}
+      <AvisosPlegables avisos={r.avisos} />
       <p className="small">Años: {r.anios.map((a) => `${String(a.anio).padStart(2, '0')} (${cuenta(a.problemas, 'problema', 'problemas')}, mín. ${fmtNum(a.vm_min ?? null, 3)} p.u.)`).join(' · ')}</p>
       {r.implementadas.map((x) => <p key={x.codigo} className="alert alert-ok">{x.codigo} {x.alternativa}: {x.aviso}</p>)}
       <div className="table-wrap table-short">

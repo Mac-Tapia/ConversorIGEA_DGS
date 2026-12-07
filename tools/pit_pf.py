@@ -394,7 +394,10 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
         out.append(_sin_vacios({**ident(g), 'tipo': 'red_externa', 'barra': _barra(g, 'bus1'),
                                 'kv': _kv_barra(g, 'bus1'), 'vm_pu': _num(g, 'usetp'),
                                 'tipo_barra': _texto(g, 'bustp'), 'p_mw': _num(g, 'pgini'),
-                                'q_mvar': _num(g, 'qgini'), **comun, 'fuente': fuente(g)}))
+                                'q_mvar': _num(g, 'qgini'),
+                                # 107:RF-65: la S″k máxima y la R/X de la red equivalente, para IEC 60909 (107:RF-61).
+                                's_sc_max_mva': _num(g, 'snss'), 'rx_max': _num(g, 'rntxn'),
+                                **comun, 'fuente': fuente(g)}))
     for patron in ('*.ElmSym', '*.ElmGenstat'):
         # 107:RF-25: la máquina de referencia del flujo (``ip_ctrl``) es la barra de suministro cuando la referencia
         # del proyecto no es una red externa. Las demás máquinas no se exportan: su generación es inyección del caso.

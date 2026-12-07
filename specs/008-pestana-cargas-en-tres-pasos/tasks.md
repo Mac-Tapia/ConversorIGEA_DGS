@@ -36,3 +36,11 @@
       Hecho el 2026-11-20 (d8, cierre de la fila gSIG por orden del usuario «nada abierto»): rojo D:/csg/PM_IMPL/MEJ9_NOCONV/rojo_a0ebd973.txt (15 F sobre a0ebd973, rf30 y rf31); verde D:/csg/PM_IMPL/MEJ9_NOCONV/verde_nuevas.txt
       (16 passed), verde_vecinos.txt (615 passed), frontend_test.txt (319 pass, 0 fail) y frontend_typecheck.txt; verde integrado del hueco de MEJ567 sobre c4326366 (D:/csg/PM_IMPL/MEJ567/verde_20261120_163024.log, 2423 passed, rc=0;
       npm_test_20261120_163024.log y e2e_20261120_163024.log) y la puerta gSIG que integra esta casilla (0 fallidas, 0 omitidas).
+- [x] T11. Los avisos de las tarjetas, plegados desde el tercero en `shared/AvisosPlegables.tsx`, sin repetidos, en las
+      once tarjetas que pintaban un globo por aviso (datos, asistente, ajuste, cargas, datos de la empresa, demanda,
+      entradas de estudios, estudios, gemelo del PIDE, obras y transferencia). (RF-32)
+      Hecho cuando: `node --test frontend/test/avisosPlegables.test.mjs` falla por aserción con el código de antes (las
+      once tarjetas con un globo por aviso) y pasa después, con `npm test`, `npm run lint` y `npm run build` correctos.
+      Hecho el 2026-12-06 (rama avisos/plegables-0612, sobre ee217769): rojo
+      datos/registros/puertas/puertas_0612/avisos/rojo_008_rf32.log (ERR_ASSERTION con las once tarjetas), verde
+      verde_008_rf32.log (2 pass), frontend_test.log (381 pass, 0 fail), lint.log y build.log en la misma carpeta.

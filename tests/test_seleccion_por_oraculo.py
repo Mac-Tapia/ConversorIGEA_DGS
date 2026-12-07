@@ -650,6 +650,26 @@ def test_lo_medido_se_guarda_sin_nombres(monkeypatch, tmp_path):
     assert 'v1' not in (tmp_path / 'variantes_medidas.jsonl').read_text(encoding='utf-8')
 
 
+def test_lo_medido_queda_guardado_aunque_el_trabajo_caiga_despues(monkeypatch, tmp_path):
+    """087:RF-75 — cada tanda se escribe al medirse: el 06-12 Nasca cayó en el alimentador 12 de 14 (MemoryError) y, como
+    las variantes se escribían al final del trabajo, se perdió lo medido en los 12. Aquí cae en la segunda tanda: la
+    primera, ya medida, tiene que estar en disco."""
+    from convertersmartgrid.dominio import modelo_obras as mo
+
+    llamadas = _con_seleccion(monkeypatch, _seleccion(7), 'v4')      # la primera tanda (v0 a v2) no cumple
+    medir = services.obras_escalera
+
+    def cae_en_la_segunda_tanda(ws, ctx, project, feeders, **k):
+        if 'v3' in [v.nombre for v in (k.get('variantes_de') or {}).get(feeders[0], [])]:
+            raise MemoryError
+        return medir(ws, ctx, project, feeders, **k)
+    monkeypatch.setattr(services, 'obras_escalera', cae_en_la_segunda_tanda)
+    with pytest.raises(MemoryError):
+        services.escalera_por_alimentador(object(), _Ctx(), 'P', ['F1'])
+    assert [x['variantes'] for x in llamadas] == [['v0', 'v1', 'v2']]
+    assert len(mo.leer(tmp_path / 'variantes_medidas.jsonl')) == 3
+
+
 def _por_escalon(monkeypatch, tmp_path, filas_de):
     """La escalera por escalones con un ``obras_escalera`` que responde según el escalón pedido y apunta lo aplicado."""
     from convertersmartgrid.aplicacion import escalera_optima as eo

@@ -1,0 +1,44 @@
+{
+ "amplia": "RCD 149-2024-OS/CD",
+ "esquema": "registro_normativo_v1",
+ "nota": "107 T66 (2026-12-06). El catálogo de las Áreas de Demanda del PIT: las que establece la RCD 081-2021-OS/CD (nota 1 del Informe Técnico 565-2024-GRT, que consolida el plan 2025-2029 por área), con el plan de cada área en sus cuadros, y el Área de Demanda 15 del num. 12.3.2 de la Norma Tarifas (RCD 018-2018-OS/CD). Líneas de las copias de texto it_565-2024.txt (sha256 1f80ac1c27a99195b954dfcdb744dd52453687e8009290ddd8a8f57eb6cf6c98) y rcd_018-2018.txt (sha256 d1323328d9d2ec745b41a5adc2781fc265ec79b2b4e4350ae13ecfa755a89121). La RCD 081-2021 no está descargada: los nombres y las SET de cada área quedan como pendiente, sin suponerlos.",
+ "reglas": [
+  {
+   "articulo_o_anexo": "IT 565-2024-GRT, num. 2.1 (nota 1) y anexo A (cuadros A1.1 a A14.1); RCD 018-2018-OS/CD, num. 12.3.2",
+   "caracter": "obligatoria",
+   "cita_literal": "[...] se aprobó el PI 2025-2029, para cada una de las Áreas de Demanda1 definidas por Osinergmin [...] 1 Las Áreas de Demanda fueron establecidas mediante la Resolución N° 081-2021-OS/CD.",
+   "clave": "pit.areas_de_demanda",
+   "interpretacion": "un área del perfil es del catálogo si su código es uno de estos números («8», «08», «AD08» y «Área de Demanda 8» son el mismo); su denominación oficial es «Área de Demanda <número>»",
+   "lineas": "257-278",
+   "pagina": "8",
+   "pendientes": [
+    {
+     "id": "RCD-081-2021",
+     "descripcion": "descargar y transcribir la RCD 081-2021-OS/CD: los nombres y las SET de cada Área de Demanda"
+    }
+   ],
+   "unidad": "",
+   "valor": {
+    "denominacion": "Área de Demanda {codigo}",
+    "establecidas_por": "RCD 081-2021-OS/CD",
+    "areas": [
+     {"codigo": "1", "cita": "IT 565-2024-GRT, cuadro A1.1, línea 558"},
+     {"codigo": "2", "cita": "IT 565-2024-GRT, cuadro A2.1, línea 604"},
+     {"codigo": "3", "cita": "IT 565-2024-GRT, cuadro A3.1, línea 712"},
+     {"codigo": "4", "cita": "IT 565-2024-GRT, cuadro A4.1, línea 760"},
+     {"codigo": "5", "cita": "IT 565-2024-GRT, cuadro A5.1, línea 815"},
+     {"codigo": "6", "cita": "IT 565-2024-GRT, cuadro A6.1, línea 867"},
+     {"codigo": "7", "cita": "IT 565-2024-GRT, cuadro A7.1, línea 1074"},
+     {"codigo": "8", "cita": "IT 565-2024-GRT, cuadro A8.1, línea 1200"},
+     {"codigo": "9", "cita": "IT 565-2024-GRT, cuadro A9.1, línea 1267"},
+     {"codigo": "10", "cita": "IT 565-2024-GRT, cuadro A10.1, línea 1323"},
+     {"codigo": "11", "cita": "IT 565-2024-GRT, cuadro A11.1, línea 1407"},
+     {"codigo": "12", "cita": "IT 565-2024-GRT, cuadro A12.1, línea 1455"},
+     {"codigo": "13", "cita": "IT 565-2024-GRT, cuadro A13.1, línea 1488"},
+     {"codigo": "14", "cita": "IT 565-2024-GRT, cuadro A14.1, línea 1533"},
+     {"codigo": "15", "cita": "RCD 018-2018-OS/CD, num. 12.3.2 (demanda nacional total), línea 107 de su copia"}
+    ]
+   }
+  }
+ ]
+}

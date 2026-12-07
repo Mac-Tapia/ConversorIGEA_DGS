@@ -81,17 +81,34 @@ ASPECTOS: dict[str, dict[str, str]] = {
         'frc': 'vad.frc',
         'modelo_urbano': 'vad.anexo5.metodo',
         'modelo_rural': 'vad.anexo6.sed',
+        # 108:RF-45: las etapas del numeral 4.1 del TdR, que ordenan la secuencia del VAD (SECUENCIA_POR_ETAPA).
+        'etapas': 'vad.etapas',
         'tolerancia_tension_ser': R_NTCSER,
         **_COMUNES_TENSION,
     },
+    # 108:RF-60, RF-70: el procedimiento de la Guía del VNR (RCD 232-2017-OS/CD) en su orden, del art. 9 al art. 20; la
+    # web, los agentes y el asistente lo leen de aquí (orden del usuario del 2026-12-06).
     'vnr': {
-        'formula': 'vnr.formula',
+        'vigencia': 'vnr.guia.vigencia',
+        'identificadores': 'vnr.informacion.identificadores',
+        'datos_altas_bajas': 'vnr.informacion.altas_bajas',
+        'utm_zonas': 'vnr.informacion.utm_zonas',
+        'fecha_corte': 'vnr.remision.fecha',
+        'validacion': 'vnr.validacion.previa',
+        'etapas': 'vnr.procedimiento.etapas',
         'costos': 'vnr.valorizacion.costos_ie',
         'componentes': 'vnr.costos_estandar.componentes',
         'instalaciones': 'vnr.costos_estandar.instalaciones',
-        'metrado': 'vnr.valorizacion.metrado_adaptado',
+        'md_anio': 'vnr.md.anio',
+        'cuadriculas': 'vnr.cuadricula.lados_m',
         'zonas': 'vnr.zonas.densidad',
-        'vigencia': 'vnr.guia.vigencia',
+        'zonificacion': 'vnr.zonificacion.proceso',
+        'mapas': 'vnr.zonificacion.mapas',
+        'metrado': 'vnr.valorizacion.metrado_adaptado',
+        'ine': 'vnr.adaptacion.ine',
+        'formula': 'vnr.formula',
+        'altas_bajas': 'vnr.altas_bajas.etapas',
+        'formatos': 'vnr.remision.formatos',
     },
     'estudios': {
         'tolerancia_tension_ser': R_NTCSER,
@@ -137,9 +154,22 @@ SECUENCIAS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ('anualizar con la tasa de la LCE y la vida útil', ('tasa_actualizacion', 'vida_util_anios', 'frc')),
     ),
     'vnr': (
-        ('metrar la red adaptada por zona de densidad', ('zonas', 'metrado', 'instalaciones')),
-        ('valorizar con los costos estándar de la última fijación y sus componentes', ('costos', 'componentes')),
-        ('sumar el VNR con su fórmula, en la vigencia de la guía', ('formula', 'vigencia')),
+        ('reunir la información técnica y geográfica de las instalaciones: identificadores únicos en su tabla, fechas de '
+         'puesta en servicio y de retiro, coordenadas UTM de una sola zona', ('identificadores', 'datos_altas_bajas',
+                                                                               'utm_zonas')),
+        ('fijar la fecha de corte (31 de diciembre del año anterior al de remisión) y el plazo de remisión, en la '
+         'vigencia de la guía', ('fecha_corte', 'vigencia')),
+        ('validar la información antes de remitirla; el regulador la valida, la verifica en campo y observa',
+         ('validacion', 'etapas')),
+        ('tomar los costos estándar de inversión de la última fijación por sector típico, con sus componentes',
+         ('costos', 'componentes', 'instalaciones')),
+        ('zonificar por densidad de carga con la máxima demanda del año previo: cuadrículas, zonas y mapas de MT y BT',
+         ('md_anio', 'cuadriculas', 'zonas', 'zonificacion', 'mapas')),
+        ('adaptar el metrado con los criterios del sector típico y adaptar las instalaciones no eléctricas',
+         ('metrado', 'ine')),
+        ('calcular el VNR al 31 de diciembre con su fórmula', ('formula',)),
+        ('determinar las altas y bajas del año', ('altas_bajas',)),
+        ('entregar los formatos A1, B1, C1 y D1', ('formatos',)),
     ),
     'estudios': (
         ('juzgar la tensión de cada barra con la tolerancia de su nivel',
@@ -148,6 +178,38 @@ SECUENCIAS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ('aplicar el N-1 donde la demanda lo exige', ('n_1',)),
     ),
 }
+
+
+#: 108:RF-45: con la regla de las etapas del TdR, la secuencia del VAD es la del numeral 4.1, etapa por etapa; cada etapa
+#: suma los aspectos que la biblioteca da para ella (las tolerancias y los modelos en la II, la anualidad en la IV). Usuario,
+#: 2026-12-06: «el VAD también tiene su norma de metodología y procedimientos»; antes el asistente respondía «¿cómo se
+#: elabora el VAD?» con tres pasos de cálculo sin las etapas ni sus numerales.
+SECUENCIA_POR_ETAPA: dict[str, tuple[str, tuple[str, ...]]] = {
+    'I': ('reunir la información de la empresa en los formatos con prefijo A del Anexo N° 2', ()),
+    'II': ('diagnosticar la calidad con la NTCSE (la NTCSER en los SER) y optimizar la red urbana con el modelo '
+           'geométrico y la rural con el georreferenciado; sus análisis van en los formatos con prefijo B',
+           ('niveles_tension', 'tolerancia_tension', 'tolerancia_tension_ser', 'modelo_urbano', 'modelo_rural')),
+    'III': ('evaluar los cargos adicionales: innovación, SMI, reajuste por calidad y el PIDE aprobado (FONAFE)', ()),
+    'IV': ('determinar el VAD por sistema y ponderarlo a nivel empresa, anualizando con la tasa de la LCE y la vida útil',
+           ('tasa_actualizacion', 'vida_util_anios', 'frc')),
+}
+
+
+def _secuencia_por_etapas(entregable: str, reglas: Mapping[str, 'Cita']) -> tuple['Paso', ...] | None:
+    """La secuencia del VAD desde ``vad.etapas``; ``None`` si no hay la regla o no es una lista de etapas."""
+    cita = reglas.get('etapas') if entregable == 'vad' else None
+    if cita is None or not isinstance(cita.valor, list):
+        return None
+    pasos = []
+    for e in cita.valor:
+        if not isinstance(e, Mapping):
+            return None
+        numero = str(e.get('numero', ''))
+        extra, aspectos = SECUENCIA_POR_ETAPA.get(numero, ('', ()))
+        texto = f"Etapa {numero} (numeral {e.get('numeral', '')} del TdR): {e.get('nombre', '')}" + (
+            f'; {extra}' if extra else '')
+        pasos.append(Paso(len(pasos) + 1, texto, ('etapas',) + aspectos))
+    return tuple(pasos) or None
 
 
 class MetodologiaError(ValueError):
@@ -231,7 +293,8 @@ def metodologia(registro: RegistroNormativo, entregable: str, fecha: str | None 
         principal = r.principal.regla.clave if r.principal is not r.remision else ''
         reglas[aspecto] = Cita(aspecto, clave, r.remision.norma.acto, r.remision.regla.articulo_o_anexo, r.valor,
                                r.obligatoria, r.remision.estado, principal)
-    secuencia = tuple(Paso(i + 1, texto, aspectos) for i, (texto, aspectos) in enumerate(SECUENCIAS[entregable]))
+    secuencia = _secuencia_por_etapas(entregable, reglas) or tuple(
+        Paso(i + 1, texto, aspectos) for i, (texto, aspectos) in enumerate(SECUENCIAS[entregable]))
     return Metodologia(entregable, fecha, reglas, tuple(huecos), secuencia)
 
 

@@ -203,7 +203,11 @@ def test_sin_dato_de_la_set_nueva_se_conserva_la_escalera(monkeypatch, tmp_path)
         raise services.UserError('sin tasa de crecimiento de la spec 029 para NA293 (042:RF-8).')
 
     monkeypatch.setattr(services, 'set_nueva_proponer', falta)
-    r = services.con_proyecto_optimizar(None, _Ctx(), 'P', ['NA293'])
+
+    class Ws:                         # 042:RF-142, RF-143: el retiro y la prueba del expreso leen lo aplicado
+        obras_aplicadas: list = []
+
+    r = services.con_proyecto_optimizar(Ws(), _Ctx(), 'P', ['NA293'])
     assert r['escalera_por_cargas']['caben'] == 3 and 'NA293' in r['set_nueva']['avisos'][0]
 
 

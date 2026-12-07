@@ -13,6 +13,7 @@ import { marcaDe } from '../../shared/matrizEstudios';
 import { GuionesPF } from './GuionesPF';
 import { Ayuda, FileDrop, Modal } from '../../shared/ui';
 import { encabezado, type ClaveResultado } from '../../shared/variablesResultado';
+import { AvisosPlegables } from '../../shared/AvisosPlegables';
 
 /** 115:RF-8: nombre y unidad de los resultados del flujo, del catálogo de DIgSILENT (su variable, en `title`). */
 const LIMITES: [keyof Limites, string][] = [
@@ -216,7 +217,7 @@ export function EstudiosPF({ project, feeders, ajusteJobId, faltaRecalibrar = []
             Orden de casos: {plan.casos.join(' → ')}. Hasta {Math.round(plan.limite_s / 60)} min por estudio y caso.</p>
           <Ayuda>«Cargas nuevas» se ejecuta si hay cargas nuevas; «Con proyecto», si hay cargas u obras.
             El diagnóstico se renueva con la calibración actual y muestra las cargas que no permiten converger.</Ayuda>
-          {plan.avisos.map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+          <AvisosPlegables avisos={plan.avisos} />
           {plan.excluidos.length > 0 && (
             <div className="alert alert-warn"><strong>Fuera de los estudios:</strong>
               <ul>{plan.excluidos.map((x) => <li key={x.feeder}>{x.feeder}: {x.motivo}</li>)}</ul></div>
@@ -243,7 +244,7 @@ function ResultadoEstudios({ r, cancelado }: { r: EstudiosResultado; cancelado: 
     <div className="alert">
       <p><strong>Estudios en {r.project}</strong> · {r.feeders.join(', ')}</p>
       {(r.cancelado || cancelado) && <p className="alert alert-warn">Cancelado: se conservan los estudios terminados.</p>}
-      {(r.casos.avisos ?? []).map((a) => <p key={a} className="alert alert-warn">{a}</p>)}
+      <AvisosPlegables avisos={r.casos.avisos ?? []} />
       {diagnostico && <div className="small">
         <p><strong>«{diagnostico.caso}»</strong>: {cuenta(diagnostico.activas.length, 'carga activa', 'cargas activas')}.</p>
         {diagnostico.no_convergen.length > 0 && <div className="alert alert-warn">
@@ -694,7 +695,7 @@ function ResumenCasos({ project }: { project: string }) {
               <a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, h.docx, true)}>{h.docx}</a>
               {h.xlsx && <a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, h.xlsx, true)}>{h.xlsx}</a>}</p>
             <ul>{h.conclusiones.map((x) => <li key={x}>{x}</li>)}</ul>
-            {h.huecos.map((x) => <p key={x} className="alert alert-warn">{x}</p>)}
+            <AvisosPlegables avisos={h.huecos} />
           </div>
         );
       })}

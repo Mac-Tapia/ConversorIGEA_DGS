@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client';
-import { vad, type DestinoVad, type DetalleVad, type EstudioVadFila, type ObservacionVadDetalle } from '../../api/vad';
+import {
+  vad, type DestinoVad, type DetalleVad, type EstudioVadFila, type ObservacionVadDetalle, type OpcionesVad,
+} from '../../api/vad';
 import { AvisosTrabajo } from '../../shared/AvisosTrabajo';
 import { useApp } from '../../shared/context';
 import { ElegirFuente } from '../../shared/ElegirFuente';
@@ -9,6 +11,7 @@ import { GuardarSalida } from '../../shared/ui';
 const TIPOS = ['vad_empresa_modelo', 'vad_informe_definitivo'];
 const nombre = (rel: string) => rel.split('/').pop() ?? rel;
 const destinoTexto = (d: DestinoVad) => `${d.tipo} ${d.id}`;
+const ESTADO_ETAPA: Record<string, string> = { sin_empezar: 'sin empezar', incompleta: 'incompleta', completa: 'completa' };
 
 /** La respuesta de una observación pendiente: texto, sustento y qué cambió en cada destino que afecta. */
 function Responder({ o, onResponder }: { o: ObservacionVadDetalle; onResponder: (r: { respuesta: string; sustento: string;
@@ -38,14 +41,19 @@ function Responder({ o, onResponder }: { o: ObservacionVadDetalle; onResponder: 
 /**
  * Pestaña «Estudio VAD» (108 T29): el estudio de costos con la empresa modelo eficiente. Crear el estudio, subir el caso y
  * armar la empresa modelo, registrar y responder las observaciones del regulador, y armar el Informe Definitivo.
+ *
+ * 108 T42: el TdR y el grupo se eligen de la biblioteca normativa y el periodo sale de la regla del grupo (RF-35, RF-37);
+ * la empresa modelo se arma también con las fuentes vinculadas del espacio (RF-40), y las etapas del numeral 4.1 del TdR
+ * se enseñan con su estado y lo que les falta (RF-43). Los primeros estados van en este orden: la prueba del panel los
+ * sustituye por posición (estudios, elegido, detalle y, cuarto, las opciones).
  */
 export function EstudioVad() {
   const { ws, jobs, active, startJob, run } = useApp();
   const [estudios, setEstudios] = useState<EstudioVadFila[]>([]);
   const [elegido, setElegido] = useState('');
   const [detalle, setDetalle] = useState<DetalleVad | null>(null);
+  const [opciones, setOpciones] = useState<OpcionesVad | null>(null);
   const [grupo, setGrupo] = useState('1');
-  const [periodo, setPeriodo] = useState('');
   const [tdr, setTdr] = useState('');
   // 109:RF-25: el caso de la empresa (clase «vad_caso»): el vigente, otro de la lista o uno subido.
   const [caso, setCaso] = useState<File | { id: string } | null>(null);
@@ -66,10 +74,15 @@ export function EstudioVad() {
     .map((j) => j.id).pop();
   useEffect(leer, [leer, terminado]);
   useEffect(leerDetalle, [leerDetalle, terminado]);
+  useEffect(() => { void run(() => vad.opciones(ws.id)).then((o) => { if (o) setOpciones(o); }); }, [run, ws.id]);
 
   const ocupado = Boolean(active.planeamiento);
+  // El TdR elegido, o el primero de la biblioteca; el grupo, uno de los que registra; el periodo, el de su regla.
+  const tdrElegido = opciones?.tdr.find((t) => t.acto === tdr) ?? opciones?.tdr[0];
+  const grupoElegido = tdrElegido?.grupos.find((g) => String(g.grupo) === grupo) ?? tdrElegido?.grupos[0];
   const crear = () => run(async () => {
-    const e = await vad.crear(ws.id, { grupo: Number(grupo), periodo: periodo.trim(), version_tdr: tdr.trim() });
+    if (!tdrElegido || !grupoElegido) return;
+    const e = await vad.crear(ws.id, { grupo: grupoElegido.grupo, version_tdr: tdrElegido.acto });
     setElegido(e.id);
     leer();
   });
@@ -93,23 +106,33 @@ export function EstudioVad() {
           <select value={elegido} onChange={(e) => setElegido(e.target.value)}>
             {estudios.map((e) => <option key={e.id} value={e.id}>{`G${e.grupo} ${e.periodo} · ${e.estado}`}</option>)}
           </select></label>}
+        <label className="field"><span>Términos de referencia</span>
+          <select value={tdrElegido?.acto ?? ''} onChange={(e) => setTdr(e.target.value)}>
+            {!opciones?.tdr.length && <option value="">—</option>}
+            {opciones?.tdr.map((t) => <option key={t.acto} value={t.acto}>{`${t.acto} · ${t.version} · ${t.estado}`}</option>)}
+          </select></label>
         <label className="field"><span>Grupo</span>
-          <input type="number" min={1} max={9} value={grupo} onChange={(e) => setGrupo(e.target.value)} /></label>
-        <label className="field"><span>Periodo</span>
-          <input value={periodo} placeholder="2027-2031" onChange={(e) => setPeriodo(e.target.value)} /></label>
-        <label className="field"><span>Versión del TdR</span>
-          <input value={tdr} onChange={(e) => setTdr(e.target.value)} /></label>
+          <select value={grupoElegido ? String(grupoElegido.grupo) : ''} onChange={(e) => setGrupo(e.target.value)}>
+            {!grupoElegido && <option value="">—</option>}
+            {tdrElegido?.grupos.map((g) => <option key={g.grupo} value={String(g.grupo)}>{`Grupo ${g.grupo} · ${g.periodo}`}</option>)}
+          </select></label>
       </div>
+      {grupoElegido && <p className="muted small">{`Periodo del grupo: ${grupoElegido.periodo} (${grupoElegido.cita})`}</p>}
       <div className="row">
-        <button className="btn" onClick={crear} disabled={!/^\d{4}-\d{4}$/.test(periodo.trim()) || !tdr.trim()}>
+        <button className="btn" onClick={crear} disabled={!tdrElegido || !grupoElegido}>
           Crear estudio</button>
-        {(!/^\d{4}-\d{4}$/.test(periodo.trim()) || !tdr.trim()) &&
-          <span className="muted">Para crearlo: periodo (2027-2031) y versión del TdR.</span>}
+        {(!tdrElegido || !grupoElegido) &&
+          <span className="muted">Para crearlo: elija el TdR y el grupo de la biblioteca normativa.</span>}
       </div>
 
       {d && (
         <>
           <section aria-label="Empresa modelo">
+            <div className="row">
+              <button className="btn btn-primary" disabled={ocupado}
+                onClick={() => startJob(() => vad.armarDesdeEspacio(ws.id, elegido))}>Armar desde el espacio</button>
+              <small className="muted">Con los sistemas de la red convertida y las fuentes vinculadas.</small>
+            </div>
             <ElegirFuente clase="vad_caso" etiqueta="Caso (zip con sistemas.json y sus tablas)" accept=".zip"
               disabled={ocupado} onElegir={setCaso} />
             <div className="row">
@@ -128,6 +151,30 @@ export function EstudioVad() {
               </ul>
             )}
           </section>
+
+          {d.procedimiento && (
+            <section aria-label="Procedimiento del TdR">
+              <h3>Procedimiento del TdR</h3>
+              {d.procedimiento.hueco && <p className="muted">{d.procedimiento.hueco}</p>}
+              <ul className="small">
+                {d.procedimiento.etapas.map((e) => (
+                  <li key={e.numero} title={e.cita}>
+                    <strong>{`Etapa ${e.numero} · ${e.nombre} (numeral ${e.numeral})`}</strong> · {ESTADO_ETAPA[e.estado] ?? e.estado}
+                    {e.falta.length > 0 && <ul>{e.falta.map((f) => <li key={f}>{f}</li>)}</ul>}
+                  </li>
+                ))}
+              </ul>
+              {d.fuentes && (
+                <details>
+                  <summary>{`Formatos del Anexo 2 (${d.fuentes.formatos.filter((f) => f.estado !== 'fuente_en_el_espacio').length} sin fuente)`}</summary>
+                  <ul className="small">
+                    {d.fuentes.formatos.filter((f) => f.estado !== 'fuente_en_el_espacio')
+                      .map((f) => <li key={f.id}>{`${f.id} · ${f.motivo}`}</li>)}
+                  </ul>
+                </details>
+              )}
+            </section>
+          )}
 
           {d.linea && (
             <section aria-label="Línea del VAD">

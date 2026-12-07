@@ -1892,6 +1892,17 @@
               }
             ],
             "title": "Fuente Vad Caso"
+          },
+          "origen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origen"
           }
         },
         "title": "Body_vad_armar_api_workspaces__wid__vad__estudio__armar_post",
@@ -1900,8 +1911,38 @@
       "Body_vnr_lanzar_api_workspaces__wid__vnr_estudio_post": {
         "properties": {
           "anio": {
-            "title": "Anio",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio"
+          },
+          "anio_remision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio Remision"
+          },
+          "anterior": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anterior"
           },
           "canonical": {
             "anyOf": [
@@ -1927,10 +1968,12 @@
             "title": "Fuente Sicodi"
           },
           "moneda": {
+            "default": "",
             "title": "Moneda",
             "type": "string"
           },
           "resolucion": {
+            "default": "",
             "title": "Resolucion",
             "type": "string"
           },
@@ -1939,6 +1982,7 @@
             "type": "string"
           },
           "sector_sicodi": {
+            "default": "",
             "title": "Sector Sicodi",
             "type": "string"
           },
@@ -1956,11 +2000,7 @@
           }
         },
         "required": [
-          "sector",
-          "sector_sicodi",
-          "resolucion",
-          "anio",
-          "moneda"
+          "sector"
         ],
         "title": "Body_vnr_lanzar_api_workspaces__wid__vnr_estudio_post",
         "type": "object"
@@ -4731,7 +4771,7 @@
       },
       "CrearEstudioVad": {
         "additionalProperties": false,
-        "description": "108:RF-1: el estudio de la empresa del perfil para un grupo, un periodo y una versión del TdR.",
+        "description": "108:RF-1: el estudio de la empresa del perfil para un grupo, un periodo y una versión del TdR.\n\n108:RF-35, RF-36: el periodo sale de la regla del grupo del TdR elegido; si llega, tiene que ser ese.",
         "properties": {
           "grupo": {
             "maximum": 9.0,
@@ -4740,9 +4780,16 @@
             "type": "integer"
           },
           "periodo": {
-            "pattern": "^\\d{4}-\\d{4}$",
-            "title": "Periodo",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{4}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
           },
           "version_tdr": {
             "maxLength": 120,
@@ -4753,7 +4800,6 @@
         },
         "required": [
           "grupo",
-          "periodo",
           "version_tdr"
         ],
         "title": "CrearEstudioVad",
@@ -11165,155 +11211,58 @@
         "title": "ParalelismoRespuesta",
         "type": "object"
       },
-      "PedidoDiagnostico": {
+      "PasoGuiaRespuesta": {
         "properties": {
-          "anios": {
+          "citas": {
             "items": {
-              "type": "integer"
+              "type": "string"
             },
-            "minItems": 1,
-            "title": "Anios",
+            "title": "Citas",
             "type": "array"
           },
-          "area": {
-            "title": "Area",
+          "detalle": {
+            "title": "Detalle",
             "type": "string"
           },
-          "carpeta_pf": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Carpeta Pf"
+          "estado": {
+            "title": "Estado",
+            "type": "string"
           },
-          "casos_pf": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Casos Pf"
+          "orden": {
+            "title": "Orden",
+            "type": "integer"
           },
-          "fuente_proyeccion": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fuente Proyeccion"
-          },
-          "fuente_red_area": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fuente Red Area"
-          },
-          "libro_red": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Libro Red"
-          },
-          "motor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motor"
-          },
-          "proyeccion": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Proyeccion"
-          },
-          "proyecto_pf": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Proyecto Pf"
-          },
-          "workspace_id": {
-            "title": "Workspace Id",
+          "paso": {
+            "title": "Paso",
             "type": "string"
           }
         },
         "required": [
-          "workspace_id",
-          "area",
-          "anios"
+          "orden",
+          "paso",
+          "citas",
+          "estado",
+          "detalle"
         ],
-        "title": "PedidoDiagnostico",
+        "title": "PasoGuiaRespuesta",
         "type": "object"
       },
-      "PedidoExpediente": {
+      "PedidoDiagnostico": {
         "properties": {
-          "alternativa_elegida": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Alternativa Elegida"
-          },
-          "alternativas": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Alternativas"
-          },
           "anios": {
-            "items": {
-              "type": "integer"
-            },
-            "minItems": 1,
-            "title": "Anios",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anios"
           },
           "area": {
             "title": "Area",
@@ -11344,7 +11293,7 @@
             ],
             "title": "Casos Pf"
           },
-          "fuente_alternativas": {
+          "fuente_f100": {
             "anyOf": [
               {
                 "type": "string"
@@ -11353,7 +11302,7 @@
                 "type": "null"
               }
             ],
-            "title": "Fuente Alternativas"
+            "title": "Fuente F100"
           },
           "fuente_proyeccion": {
             "anyOf": [
@@ -11400,9 +11349,15 @@
             "title": "Motor"
           },
           "periodo": {
-            "minLength": 1,
-            "title": "Periodo",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
           },
           "proyeccion": {
             "anyOf": [
@@ -11433,9 +11388,187 @@
         },
         "required": [
           "workspace_id",
-          "area",
-          "periodo",
-          "anios"
+          "area"
+        ],
+        "title": "PedidoDiagnostico",
+        "type": "object"
+      },
+      "PedidoExpediente": {
+        "properties": {
+          "alternativa_elegida": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativa Elegida"
+          },
+          "alternativas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativas"
+          },
+          "anios": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anios"
+          },
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "carpeta_pf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carpeta Pf"
+          },
+          "casos_pf": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Casos Pf"
+          },
+          "fuente_alternativas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente Alternativas"
+          },
+          "fuente_f100": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente F100"
+          },
+          "fuente_proyeccion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente Proyeccion"
+          },
+          "fuente_red_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente Red Area"
+          },
+          "libro_red": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Libro Red"
+          },
+          "motor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motor"
+          },
+          "periodo": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
+          },
+          "proyeccion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyeccion"
+          },
+          "proyecto_pf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyecto Pf"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "area"
         ],
         "title": "PedidoExpediente",
         "type": "object"
@@ -15805,6 +15938,18 @@
       "VnrEstudioRespuesta": {
         "description": "108 T28: el último estudio VNR del espacio; vacío si aún no hay ninguno.",
         "properties": {
+          "altas_bajas": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altas Bajas"
+          },
           "anualidad_vnr_real": {
             "anyOf": [
               {
@@ -15832,6 +15977,39 @@
             ],
             "title": "Anualidad Vnr Real"
           },
+          "calendario": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendario"
+          },
+          "comparacion_vigente": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparacion Vigente"
+          },
           "completo": {
             "anyOf": [
               {
@@ -15843,6 +16021,21 @@
             ],
             "title": "Completo"
           },
+          "formatos": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formatos"
+          },
           "formula": {
             "anyOf": [
               {
@@ -15853,6 +16046,18 @@
               }
             ],
             "title": "Formula"
+          },
+          "fuente_inventario": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente Inventario"
           },
           "huecos": {
             "anyOf": [
@@ -15879,6 +16084,20 @@
             ],
             "title": "Huella Sicodi"
           },
+          "inventario": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inventario"
+          },
           "libro": {
             "anyOf": [
               {
@@ -15889,6 +16108,17 @@
               }
             ],
             "title": "Libro"
+          },
+          "libro_altas_bajas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Libro Altas Bajas"
           },
           "moneda": {
             "anyOf": [
@@ -15914,6 +16144,17 @@
               }
             ],
             "title": "Partidas Sin Costo"
+          },
+          "resolucion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolucion"
           },
           "sector": {
             "anyOf": [
@@ -15984,6 +16225,18 @@
             ],
             "title": "Tramos Mt"
           },
+          "validacion": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validacion"
+          },
           "vnr_ie": {
             "anyOf": [
               {
@@ -16047,6 +16300,119 @@
           }
         },
         "title": "VnrEstudioRespuesta",
+        "type": "object"
+      },
+      "VnrProcedimientoRespuesta": {
+        "description": "108:RF-61 a RF-63: la secuencia de la Guía con su estado, el calendario y lo que el espacio ya tiene.",
+        "properties": {
+          "aviso_anterior": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso Anterior"
+          },
+          "calendario": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendario"
+          },
+          "huecos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Huecos",
+            "type": "array"
+          },
+          "inventario_anterior": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inventario Anterior"
+          },
+          "moneda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moneda"
+          },
+          "red": {
+            "additionalProperties": true,
+            "title": "Red",
+            "type": "object"
+          },
+          "sectores_inventario": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sectores Inventario",
+            "type": "array"
+          },
+          "sectores_sicodi": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sectores Sicodi",
+            "type": "array"
+          },
+          "secuencia": {
+            "items": {
+              "$ref": "#/components/schemas/PasoGuiaRespuesta"
+            },
+            "title": "Secuencia",
+            "type": "array"
+          },
+          "sicodi": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sicodi"
+          }
+        },
+        "required": [
+          "secuencia",
+          "huecos",
+          "red",
+          "sectores_sicodi",
+          "sectores_inventario"
+        ],
+        "title": "VnrProcedimientoRespuesta",
         "type": "object"
       }
     }
@@ -17444,6 +17810,24 @@
     "/api/pit/areas": {
       "get": {
         "operationId": "areas_api_pit_areas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -17456,6 +17840,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Areas",
@@ -17655,6 +18049,71 @@
           }
         },
         "summary": "Observaciones",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/procedimiento": {
+      "get": {
+        "description": "107:RF-58: los pasos del estudio en el orden de la Norma Tarifas (5.9), con su estado en el espacio, los\nperiodos y años de la norma (RF-55), el F-100 (RF-56), el origen de la red (RF-57) y los formatos (5.7).",
+        "operationId": "procedimiento_del_pit_api_pit_procedimiento_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "area",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Area",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "periodo",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Periodo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Procedimiento Del Pit Api Pit Procedimiento Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Procedimiento Del Pit",
         "tags": [
           "pit"
         ]
@@ -27314,6 +27773,90 @@
         "summary": "Pide Fuentes"
       }
     },
+    "/api/workspaces/{wid}/pide/procedimiento": {
+      "get": {
+        "description": "072:RF-104, RF-107 a RF-109: los pasos de la norma del PIDE (de la biblioteca normativa), cada uno con su\nartículo, sus formatos y lo que el espacio ya tiene o le falta; solo lee.",
+        "operationId": "pide_procedimiento_api_workspaces__wid__pide_procedimiento_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tipo",
+            "required": false,
+            "schema": {
+              "default": "pide",
+              "enum": [
+                "pide",
+                "largo_plazo"
+              ],
+              "title": "Tipo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anio_presentacion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Anio Presentacion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pide Procedimiento Api Workspaces  Wid  Pide Procedimiento Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pide Procedimiento"
+      }
+    },
     "/api/workspaces/{wid}/plano": {
       "get": {
         "description": "111:RF-1 a RF-3, RF-11, RF-17: la vista de cada alimentador pedido (o de todos los convertidos).",
@@ -29146,9 +29689,51 @@
         "summary": "Vad Crear"
       }
     },
+    "/api/workspaces/{wid}/vad/opciones": {
+      "get": {
+        "description": "108:RF-37, RF-39: los TdR de la biblioteca con sus grupos y periodos (con su cita) y las etapas registradas.",
+        "operationId": "vad_opciones_api_workspaces__wid__vad_opciones_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Vad Opciones Api Workspaces  Wid  Vad Opciones Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vad Opciones"
+      }
+    },
     "/api/workspaces/{wid}/vad/{estudio}": {
       "get": {
-        "description": "108:RF-26 (T29): el estudio, su último armado, sus observaciones, lo que pueden afectar y sus salidas.",
+        "description": "108:RF-26 (T29): el estudio, su último armado, sus observaciones, lo que pueden afectar y sus salidas.\n\n108:RF-41, RF-43 (T41, T42): y las etapas del TdR con su estado y lo que falta, y la fuente de cada formato.",
         "operationId": "vad_detalle_api_workspaces__wid__vad__estudio__get",
         "parameters": [
           {
@@ -29524,7 +30109,7 @@
         "summary": "Vnr Estado"
       },
       "post": {
-        "description": "108 T28 y 109:RF-25/25: lanza el estudio VNR en un trabajo del motor. El inventario es, por defecto, la red\nque dejó la carga del espacio (la misma del conversor); el SICODI, el libro de la empresa elegido o el vigente.\nUn fichero subido manda y, si es el SICODI, se registra para todos los módulos.",
+        "description": "108 T28, T62 y 109:RF-25/26: lanza el estudio VNR en un trabajo del motor. El inventario es, por defecto, la\nred que dejó la carga del espacio; el SICODI, el libro de la empresa elegido o el vigente, con su resolución\nregistrada. El año sale del año de remisión (108:RF-62); el sector del SICODI, del inventario si declara uno\nsolo (108:RF-63); la moneda, la del último estudio. ``anterior`` es el inventario del corte anterior (art. 18).",
         "operationId": "vnr_lanzar_api_workspaces__wid__vnr_estudio_post",
         "parameters": [
           {
@@ -29570,6 +30155,64 @@
           }
         },
         "summary": "Vnr Lanzar"
+      }
+    },
+    "/api/workspaces/{wid}/vnr/procedimiento": {
+      "get": {
+        "description": "108:RF-61 a RF-63: la secuencia de la Guía con su estado, el corte y el plazo del año de remisión, y lo que el\nespacio ya tiene (red, SICODI con su resolución, sectores, moneda e inventario anterior).",
+        "operationId": "vnr_procedimiento_api_workspaces__wid__vnr_procedimiento_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anio_remision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2200,
+                  "minimum": 1991,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Anio Remision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VnrProcedimientoRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vnr Procedimiento"
       }
     },
     "/api/workspaces/{wid}/vnr/publications/refresh": {

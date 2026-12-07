@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client';
-import { vnr, type VnrEstudio } from '../../api/vnr';
+import { vnr, type VnrEstudio, type VnrProcedimiento } from '../../api/vnr';
 import { AvisosTrabajo } from '../../shared/AvisosTrabajo';
 import { useApp } from '../../shared/context';
 import { ElegirFuente } from '../../shared/ElegirFuente';
 import { FileDrop, GuardarSalida } from '../../shared/ui';
-import { fuentes, type Fuente, type RedDelEspacio } from '../../api/fuentes';
+import type { Fuente } from '../../api/fuentes';
 
 const TIPO = 'vnr_estudio';
 const SECTORES: [string, string][] = [
@@ -14,25 +14,29 @@ const SECTORES: [string, string][] = [
   ['urbano_rural', 'Urbano-rural (cap. 8)'],
   ['rural_ser', 'Rural y SER (cap. 9)'],
 ];
+const ESTADO: Record<string, string> = { hecho: 'Hecho', falta: 'Falta', hueco: 'Hueco', regulador: 'Osinergmin' };
 const miles = (v?: number | null) => (v == null ? '—' : v.toLocaleString('es-PE', { maximumFractionDigits: 2 }));
+type Dict = Record<string, unknown>;
+const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
 /**
- * Pestaña «Estudio VNR» (108 T28): el VNR adaptado según la Guía del VNR (RCD 232-2017-OS/CD) desde el inventario
- * VNR-GIS (canonical.json del conversor) y el SICODI de la última fijación; deja el libro de los formatos del Anexo 5.
+ * Pestaña «Estudio VNR» (108 T28 y T67): el VNR según la Guía (RCD 232-2017-OS/CD) con su secuencia y su estado
+ * (108:RF-61), el año de remisión que fija el corte y el plazo (RF-62), lo que el espacio ya tiene sin pedirlo (RF-63)
+ * y el resultado con los cuatro formatos, la validación, las altas y bajas, la comparación y la fuente del inventario.
  */
 export function EstudioVnr() {
   const { ws, jobs, active, startJob, run } = useApp();
   const [estado, setEstado] = useState<VnrEstudio | null>(null);
+  const [proc, setProc] = useState<VnrProcedimiento | null>(null);
+  const [anioRemision, setAnioRemision] = useState(String(new Date().getFullYear()));
   const [canonical, setCanonical] = useState<File | null>(null);
   const [sicodi, setSicodi] = useState<Fuente | File | null>(null);
-  const [red, setRed] = useState<RedDelEspacio | null>(null);
-  useEffect(() => { void fuentes.red(ws.id).then((r) => setRed(r.disponible === false ? null : r)).catch(() => setRed(null)); }, [ws.id]);
   const [sector, setSector] = useState('urbano_media_baja');
   const [sectorSicodi, setSectorSicodi] = useState('');
-  const [resolucion, setResolucion] = useState('');
-  const [anio, setAnio] = useState('');
-  const [moneda, setMoneda] = useState('USD');  // el SICODI está en US$ (cotejado con el Anexo 8 de la empresa)
+  const [moneda, setMoneda] = useState('');
 
+  const anio = Number(anioRemision);
+  const anioValido = Number.isInteger(anio) && anio >= 1991 && anio <= 2200;
   const leer = useCallback(() => {
     void run(() => vnr.estado(ws.id)).then((e) => { if (e) setEstado(e); });
   }, [run, ws.id]);
@@ -40,32 +44,64 @@ export function EstudioVnr() {
     .filter((j) => j.kind === TIPO && j.workspace_id === ws.id && !['queued', 'running'].includes(j.status))
     .map((j) => j.id).pop();
   useEffect(leer, [leer, terminado]);
+  useEffect(() => {
+    if (!anioValido) return;
+    void vnr.procedimiento(ws.id, anio).then((p) => {
+      setProc(p);
+      setMoneda((m) => m || p.moneda || '');
+      const propios = p.sectores_inventario.filter((s) => p.sectores_sicodi.includes(s));
+      setSectorSicodi((s) => s || (propios.length === 1 ? propios[0] : ''));
+    }).catch(() => setProc(null));
+  }, [ws.id, anio, anioValido, terminado]);
 
   const enCurso = Object.values(jobs).some((j) => j.kind === TIPO && j.workspace_id === ws.id
     && ['queued', 'running'].includes(j.status));
   const ocupado = Boolean(active.planeamiento);
-  const conRed = Boolean(canonical || red?.canonical);
-  const listo = Boolean(conRed && sicodi && sectorSicodi.trim() && resolucion.trim() && Number(anio) > 1990
-    && moneda.trim());
-  const lanzar = () => conRed && sicodi && startJob(() => vnr.lanzar(ws.id, {
-    sector, sector_sicodi: sectorSicodi.trim(), resolucion: resolucion.trim(), anio: Number(anio),
-    moneda: moneda.trim(), canonical, sicodi: sicodi instanceof File ? sicodi : sicodi.id }));
+  const conRed = Boolean(canonical || proc?.red?.disponible);
+  const conSicodi = Boolean(sicodi || proc?.sicodi);
+  const opciones = proc?.sectores_sicodi.length ? proc.sectores_sicodi : proc?.sectores_inventario ?? [];
+  const listo = conRed && conSicodi && anioValido && Boolean(moneda.trim());
+  const lanzar = () => listo && startJob(() => vnr.lanzar(ws.id, {
+    sector, anio_remision: anio, sector_sicodi: sectorSicodi || undefined, moneda: moneda.trim(), canonical,
+    sicodi: sicodi instanceof File ? sicodi : sicodi?.id }));
   const r = estado && estado.libro ? estado : null;
+  const cal = proc?.calendario;
+  const expediente = proc?.red?.expediente as Dict | null | undefined;
+  const fuente = r?.fuente_inventario as Dict | null | undefined;
+  const incidencias = num((r?.validacion as Dict | null | undefined)?.incidencias);
+  const ab = r?.altas_bajas as Dict | null | undefined;
+  const comp = r?.comparacion_vigente as Dict | null | undefined;
 
   return (
     <div className="estudio-vnr">
       <AvisosTrabajo paso="vnr" />
-      <p className="muted">VNR = MIE × CEIE + MINE × CINE (Guía del VNR, art. 17.2): zonificación, adaptación y
-        valorización del inventario con los costos estándar del SICODI.</p>
+      {proc && (
+        <ol className="pasos-guia" aria-label="Secuencia de la Guía del VNR">
+          {proc.secuencia.map((p) => (
+            <li key={p.orden} data-estado={p.estado} title={p.detalle}>
+              <span>{p.paso}</span> <small className="muted">{p.citas.join(', ')}</small>{' '}
+              <strong>{ESTADO[p.estado] ?? p.estado}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="form-grid">
+        <label className="field">
+          <span>Año de remisión</span>
+          <input type="number" value={anioRemision} disabled={ocupado} onChange={(e) => setAnioRemision(e.target.value)} />
+          {cal && <small className="muted">Corte {String(cal.corte)} · plazo {String(cal.limite)}</small>}
+        </label>
         <div className="field">
           <span>Inventario VNR-GIS</span>
-          {red?.canonical && !canonical && <p className="muted">La red cargada en el espacio ({red.alimentadores?.length ?? 0} alimentadores{red.empresa ? `, ${red.empresa}` : ''}).</p>}
+          {expediente
+            ? <p className="muted">Expediente completo ({miles(num(expediente.elementos))} elementos)</p>
+            : Boolean(proc?.red?.disponible) && !canonical && <p className="muted">Red del espacio ({String(proc?.red?.alimentadores ?? 0)} alimentadores)</p>}
           <FileDrop entrada="vnr-inventario" compact accept=".json" disabled={ocupado}
-            onFiles={(f) => setCanonical(f[0] ?? null)}>{canonical ? canonical.name : red?.canonical ? 'O suba otro canonical.json' : 'Suelte o elija el canonical.json'}</FileDrop>
+            onFiles={(f) => setCanonical(f[0] ?? null)}>{canonical ? canonical.name : 'Otro canonical.json'}</FileDrop>
         </div>
-        <ElegirFuente clase="sicodi" etiqueta="SICODI de la última fijación" accept=".xlsx,.xlsm,.xls,.xlsb,.zip"
+        <ElegirFuente clase="sicodi" etiqueta="SICODI" accept=".xlsx,.xlsm,.xls,.xlsb,.zip"
           disabled={ocupado} onElegir={setSicodi} />
+        {proc?.sicodi && !sicodi && <small className="muted">{proc.sicodi.nombre as string} · {String(proc.sicodi.resolucion ?? 'sin resolución')}</small>}
         <label className="field">
           <span>Sector típico (Guía)</span>
           <select value={sector} disabled={ocupado} onChange={(e) => setSector(e.target.value)}>
@@ -74,20 +110,14 @@ export function EstudioVnr() {
         </label>
         <label className="field">
           <span>Sector del SICODI</span>
-          <input value={sectorSicodi} placeholder="ST1…ST4, SER" disabled={ocupado}
-            onChange={(e) => setSectorSicodi(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>Resolución de los costos</span>
-          <input value={resolucion} disabled={ocupado} onChange={(e) => setResolucion(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>Año</span>
-          <input type="number" value={anio} disabled={ocupado} onChange={(e) => setAnio(e.target.value)} />
+          <select value={sectorSicodi} disabled={ocupado} onChange={(e) => setSectorSicodi(e.target.value)}>
+            <option value="">El del inventario</option>
+            {opciones.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
         </label>
         <label className="field">
           <span>Moneda</span>
-          <input value={moneda} disabled={ocupado} onChange={(e) => setMoneda(e.target.value)} />
+          <input value={moneda} placeholder="USD o PEN" disabled={ocupado} onChange={(e) => setMoneda(e.target.value)} />
         </label>
       </div>
       <div className="row">
@@ -101,10 +131,18 @@ export function EstudioVnr() {
           <p>
             <strong>VNR {r.completo ? '' : '(incompleto) '}</strong>
             {miles(r.completo ? r.vnr_total : r.vnr_ie)} {r.moneda} · sector {r.sector_sicodi}
-            {r.anualidad_vnr_real && typeof r.anualidad_vnr_real.anualidad === 'number'
-              && <> · anualidad {miles(r.anualidad_vnr_real.anualidad)}</>}
+            {r.calendario && <> · al {String(r.calendario.corte)}</>}
           </p>
+          {fuente && <p className="muted">Inventario: {String(fuente.origen)}{fuente.via ? ` (${String(fuente.via)})` : ''}</p>}
           <GuardarSalida url={api.fileUrl(ws.id, r.libro!, true)} nombre="formatos_vnr.xlsx" rel={r.libro!} />
+          {r.formatos && <p className="muted">Formatos: {Object.keys(r.formatos).join(', ')}</p>}
+          {incidencias != null && <p className="muted">Validación previa: {incidencias} incidencias</p>}
+          {ab && (ab.error
+            ? <p className="muted">Altas y bajas: {String(ab.error)}</p>
+            : <p className="muted">Altas {String(ab.altas)} · bajas {String(ab.bajas)} · modificadas {String(ab.modificadas)}</p>)}
+          {r.libro_altas_bajas && <GuardarSalida url={api.fileUrl(ws.id, r.libro_altas_bajas, true)}
+            nombre="altas_bajas_vnr.xlsx" rel={r.libro_altas_bajas} />}
+          {comp && <p className="muted">{String(comp.resumen ?? comp.aviso ?? '')}</p>}
           {(r.partidas_sin_costo?.length ?? 0) + (r.huecos?.length ?? 0) > 0 && (
             <details>
               <summary>Huecos ({(r.partidas_sin_costo?.length ?? 0) + (r.huecos?.length ?? 0)})</summary>

@@ -68,9 +68,15 @@ def test_100_rf9_validado_solo_con_todas_sus_specs_cumplidas():
     assert 'validado' not in estados and 'sin_validar' in estados
 
     # «No disponible» no depende de las specs: no hay código que validar.
-    assert celda(sin_specs, 'cortocircuito', 'abierto')['estado'] == 'no_disponible'
-    assert celda(todas, 'cortocircuito', 'abierto')['estado'] == 'no_disponible'
+    assert celda(sin_specs, 'armonicos', 'abierto')['estado'] == 'no_disponible'
     assert celda(todas, 'armonicos', 'digsilent')['estado'] == 'no_disponible'
+    # 107:RF-61: desde el 2026-12-06 el cortocircuito abierto es IEC 60909 con pandapower, probado contra la norma a
+    # mano (test_pit_motores); se valida con su spec, como cualquier otro, y el flujo desequilibrado abierto con la 082
+    # (082:RF-99: OpenDSS y power-grid-model por fases, test_oraculo_fases_dss).
+    # 117:RF-2: la 117 declara su estado en el motor abierto y figura en la evidencia de todo estudio abierto.
+    assert {x['spec'] for x in celda(todas, 'cortocircuito', 'abierto')['evidencia']} == {'107', '117'}
+    assert celda(sin_specs, 'cortocircuito', 'abierto')['estado'] == 'sin_validar'
+    assert {x['spec'] for x in celda(todas, 'flujo_desequilibrado', 'abierto')['evidencia']} == {'082', '117'}
 
 
 def test_100_rf10_la_ruta_sirve_la_matriz_con_el_estado_real_de_las_specs(tmp_path, monkeypatch):

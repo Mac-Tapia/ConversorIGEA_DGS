@@ -923,3 +923,20 @@ def test_077_rf78_construir_el_indice_ampliado_lleva_las_normas_y_los_estudios(t
     assert sum(corpus_normativo.es_normativa(f) for f in fuentes) == reglas
     assert any(cc.es_de_estudio(f) for f in fuentes)
     assert [f.fuente for f in indice.construir(RAIZ, indice.CORPUS_047).frags] == []
+
+
+def test_072_rf112_107_rf60_pide_y_pit_con_los_pasos_de_su_norma():
+    """072:RF-90, RF-112; 107:RF-60 — con la biblioteca real, la metodología del PIDE y la del PIT que aprende el
+    asistente son las de su propia norma (arts. 6.2 y 11.6 de la del PIDE; la secuencia de la Norma Tarifas), las
+    mismas que responde el asistente, y no la secuencia escrita en el código."""
+    from convertersmartgrid.aplicacion.asistente import corpus_normativo
+    from convertersmartgrid.aplicacion.biblioteca_normativa import cargar_biblioteca
+    from convertersmartgrid.aplicacion.procedimiento_pide import ejemplo_metodologia_pide
+    registro = cargar_biblioteca(raiz=RAIZ)
+    ejemplos, _ = cc.ejemplos_normativos(registro, '2026-12-06')
+    met = {e['norma']: e for e in ejemplos if e['tipo'] == 'metodologia'}
+    assert met['PIDE'] == ejemplo_metodologia_pide(registro)
+    assert '6.2' in met['PIDE']['salida'] and '11.6' in met['PIDE']['salida']
+    proc = corpus_normativo.procedimiento_del_registro(registro, 'pit', '2026-12-06')
+    assert proc['existe'] and met['PIT']['salida'] == proc['respuesta']
+    assert met['PIT']['citas'] and all(c.startswith('PIT:') and ' num. ' in c for c in met['PIT']['citas'])

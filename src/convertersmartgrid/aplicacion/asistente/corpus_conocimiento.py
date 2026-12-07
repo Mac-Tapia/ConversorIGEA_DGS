@@ -156,6 +156,31 @@ def _respuesta_regla(n: Norma, r: Regla) -> str:
     return '\n'.join(lineas)
 
 
+def _procedimiento_de_la_norma(registro: RegistroNormativo, entregable: str, fecha: str | None) -> dict | None:
+    """072:RF-90, RF-112; 107:RF-60: la metodología del PIDE y del PIT con los pasos de su propia norma, la misma
+    respuesta que da el asistente. Las tarjetas del 2026-12-06 la escribieron por separado (``procedimiento_pide`` y
+    ``corpus_normativo.procedimiento_de``) y el corpus seguía enseñando la secuencia escrita en el código. Sin la norma
+    en la biblioteca, ``None``: sigue la metodología general con sus huecos."""
+    if entregable == 'pide':
+        from ..procedimiento_pide import ProcedimientoError, ejemplo_metodologia_pide
+        try:
+            return ejemplo_metodologia_pide(registro)
+        except ProcedimientoError:  # la biblioteca no trae la norma del PIDE
+            return None
+    if entregable == 'pit':
+        from .corpus_normativo import procedimiento_del_registro
+        proc = procedimiento_del_registro(registro, 'pit', fecha)
+        if not proc.get('existe'):
+            return None
+        acto = str(proc['fuente']).split('#', 1)[0].split(':', 1)[-1]
+        citas = sorted({f'PIT:{acto} num. {n}' for e in proc['etapas'] for n in e['numerales']})
+        return {'fuente': 'normas', 'norma': 'PIT', 'tipo': 'metodologia', 'forma': 'norma',
+                'grupo': 'metodologia:pit', 'documento': 'metodologia:pit',
+                'entrada': '¿Cómo se elabora el PIT según la normativa vigente? Cita la norma y el numeral de cada paso.',
+                'salida': proc['respuesta'], 'citas': citas}
+    return None
+
+
 def ejemplos_normativos(registro: RegistroNormativo, fecha: str | None = None) -> tuple[list[dict], list[dict]]:
     """Los ejemplos de la biblioteca y las preguntas de su examen (072:RF-89, RF-90, RF-97).
 
@@ -202,6 +227,10 @@ def ejemplos_normativos(registro: RegistroNormativo, fecha: str | None = None) -
                          'salida': '\n'.join(lineas),
                          'citas': [c for r in n.reglas for c in _cita(norma_de_clave(r.clave), n, r)]})
     for entregable in ('pide', 'pit', 'vad', 'vnr'):
+        propio = _procedimiento_de_la_norma(registro, entregable, fecha)
+        if propio is not None:
+            ejemplos.append(propio)
+            continue
         met = metodologia(registro, entregable, fecha)
         lineas, citas = [], []
         for paso in met.secuencia:

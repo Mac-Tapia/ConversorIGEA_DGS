@@ -613,8 +613,14 @@ def test_097_la_calibracion_del_077_no_esta_en_su_corpus(frags_077_reales):
     assert 'docs/PREGUNTAS_MAESTRO_076.md' in textos
     conjunto = _conjunto(reranker.CONJUNTO_CALIBRACION_077)
     preguntas = fe.preguntas_de(RAIZ, reranker.CONJUNTO_CALIBRACION_077.relative_to(RAIZ).as_posix())
-    r = fe.fugas(textos, preguntas, min_palabras=1)
+    # La biblioteca normativa es el texto oficial de cada norma (anterior a estas preguntas): no puede copiarlas, y una
+    # pregunta corta coincide con él por azar. Caso real (2026-12-07): «¿Y por sistema eléctrico?» está en la cita del
+    # F-106 de la Norma Tarifas de 2013. Allí se mira desde MIN_PALABRAS, como en la comprobación permanente; en lo
+    # demás del corpus, desde una palabra.
+    propios = {k: v for k, v in textos.items() if k != 'normativa'}
+    r = fe.fugas(propios, preguntas, min_palabras=1)
     assert r['comprobadas'] == len(conjunto['preguntas']) and not r['fugas'], r['fugas'][:5]
+    assert not fe.fugas({k: v for k, v in textos.items() if k == 'normativa'}, preguntas)['fugas']
     assert '076:RF-30' in conjunto['origen_de_las_preguntas'] and conjunto['excluidas_en_el_corpus'] > 0
     con = sum(not p.get('sin_respuesta') for p in conjunto['preguntas'])
     assert con >= 30 and len(conjunto['preguntas']) - con >= 20

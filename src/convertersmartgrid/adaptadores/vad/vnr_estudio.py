@@ -10,7 +10,7 @@ cada tramo por las zonas que cruza, adapta (arts. 23 a 44), codifica y valoriza 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from ...dominio.registro_normativo import RegistroNormativo
@@ -45,13 +45,27 @@ def instalacion_de_codigo(anexo2: Mapping, codigo: str) -> Instalacion:
             sub, raices = RAICES_ANEXO2[(nivel, subterranea)]
             if not c['subcomponente'].startswith(sub.strip()[:2]):
                 continue
+            # 108:RF-72: el autoportante de servicio particular con alumbrado («SP+AP AUTOPORTANTE DE AL 3x70 mm2 +
+            # 1x16 mm2», AS070116) es la red SP de su material y su sección: el expediente de prueba trae así casi toda su
+            # red BT y el estudio la dejaba sin adaptar. Las fases son las del SP (la primera forma de la descripción).
+            descripcion = c['descripcion'].replace('SP+AP ', 'SP ')
             for material, raiz in sorted(raices.items(), key=lambda kv: -len(kv[1])):
-                m = _FORMA.search(c['descripcion'])
-                if raiz in c['descripcion'] and m:
+                m = _FORMA.search(descripcion)
+                if raiz in descripcion and m:
                     return Instalacion(nivel, subterranea, material, float(m.group(2).replace(',', '.')),
                                        int(m.group(1)))
         break
     raise VnrGuiaError(f'{codigo}: no es un código de red del Anexo 2 que el estudio sepa leer')
+
+
+def _del_anexo2(anexo2: Mapping, codigo: str) -> dict | None:
+    """108:RF-72: un código que el Anexo 2 trae pero sin material y sección que adaptar (el neutro subterráneo
+    «RED SUBTERRÁNEA - NEUTRO N2SXY 1x35 mm2», N203506, del espacio de prueba): se valoriza con su código."""
+    for c in anexo2['codigos']:
+        if c['codigo'] == codigo:
+            sub = c['subcomponente']
+            return {'descripcion': c['descripcion'], 'subfamilia': sub.split(' ', 1)[1] if ' ' in sub else sub}
+    return None
 
 
 def letra_de_tension(anexo2: Mapping, kv: float | None, *, baja: bool = False) -> str | None:
@@ -77,17 +91,26 @@ class EstudioVnr:
     resultado: ResultadoVnr
     huecos: list[str] = field(default_factory=list)
     equipos: list[dict] = field(default_factory=list)
+    #: 108:RF-65: la partida de cada instalación (porción de tramo por su id y su zona, SED por su id), para el art. 18.
+    partidas: dict[str, ItemMetrado] = field(default_factory=dict)
 
 
 def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, registro: RegistroNormativo,
                 anexo2: Mapping, anexo6: Mapping, corrosivo: Callable[[float, float], bool] | None = None,
-                fecha: str | None = None) -> EstudioVnr:
+                fecha: str | None = None, conservar: Mapping[str, Mapping] | None = None,
+                adicionales: Iterable[ItemMetrado] = ()) -> EstudioVnr:
     """El VNR adaptado de ``modelo`` (CanonicalModel). ``corrosivo(x, y)`` dice si un punto está en ambiente corrosivo
-    (franja costera; ver ``vnr_guia.es_corrosivo``); sin él, todo es no corrosivo y queda dicho en los huecos."""
+    (franja costera; ver ``vnr_guia.es_corrosivo``); sin él, todo es no corrosivo y queda dicho en los huecos.
+
+    108:RF-72, RF-74 (expediente VNR-GIS completo): ``conservar`` son los códigos de tramo que la base de parámetros del
+    expediente reconoce ({código: {subfamilia, descripcion}}): si el Anexo 2 no da material y sección que adaptar, el
+    tramo se valoriza con su código en vez de quedar sin VNR. ``adicionales`` son las demás partidas del expediente
+    (estructuras, equipos, alumbrado, suministros), que entran en el mismo cálculo."""
     huecos: list[str] = []
+    conservar = conservar or {}
     if corrosivo is None:
         huecos.append('sin la franja costera del ambiente corrosivo: todos los tramos se adaptan como no corrosivos '
-                      '(art. 22.1); dé la función de ambiente para una costa')
+                      '(art. 22.1); declare «vnr.franja_costera» (línea de costa) en el perfil de la empresa')
         corrosivo = lambda x, y: False  # noqa: E731
     nodos = {n.node_id: n for n in modelo.nodes}
     md_por_nodo: dict[str, float] = {}
@@ -105,12 +128,23 @@ def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, regist
     z_mt = zonificar(seds_z, registro, mapa='MT', fecha=fecha)
     z_bt = zonificar(seds_z, registro, mapa='BT', fecha=fecha)
     tramos = {'MT': [], 'BT': []}
+    conservados: list[ItemMetrado] = []
+    partidas: dict[str, ItemMetrado] = {}
     # 108:RF-23: VNR-GIS deja la baja tensión aparte (``sections_bt``, por SED): entra igual que la MT, con su SED.
     for s in [*modelo.sections, *getattr(modelo, 'sections_bt', [])]:
         codigo, letra = (s.conductor_code[:-1], s.conductor_code[-1:]) if s.conductor_code else ('', '')
         try:
             inst = instalacion_de_codigo(anexo2, codigo)
         except VnrGuiaError as exc:
+            info = conservar.get(codigo) or _del_anexo2(anexo2, codigo)
+            if info:
+                it = ItemMetrado(codigo, float(s.length_m or 0.0) / 1000.0, letra,
+                                 'X' if s.overhead is False else POSTES[sector],
+                                 f'tramo {s.section_id}: se conserva con su código ({info.get("descripcion") or codigo});'
+                                 f' {exc}', info.get('subfamilia', ''))
+                conservados.append(it)
+                partidas[s.section_id] = it
+                continue
             huecos.append(f'tramo {s.section_id}: {exc}')
             continue
         puntos = [tuple(p) for p in (s.geometry or [])]
@@ -128,13 +162,13 @@ def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, regist
                                         huecos, fecha)
     adaptados_bt = _adaptar_conservando([t for t, _ in tramos['BT']], adaptar_red_bt, sector, registro, anexo6,
                                         huecos, fecha)
-    items: list[ItemMetrado] = []
+    items: list[ItemMetrado] = list(conservados)
     for nivel, adaptados in (('MT', adaptados_mt), ('BT', adaptados_bt)):
         por_letra: dict[str, list[TramoAdaptado]] = {}
         for (_, letra), a in zip(tramos[nivel], adaptados, strict=True):
             por_letra.setdefault(letra or ('D' if nivel == 'MT' else 'X'), []).append(a)
         for letra, grupo in sorted(por_letra.items()):
-            items += items_de_red(grupo, anexo2, nivel, letra, postes=POSTES[sector])
+            items += items_de_red(grupo, anexo2, nivel, letra, postes=POSTES[sector], por_tramo=partidas)
     seds = []
     for t, n, md in seds_info:
         if md is None or md <= 0:
@@ -157,9 +191,12 @@ def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, regist
         seds.append({'sed': t.transformer_id, 'md_kw': md, 'kva_adaptado': kva, 'zona': zona, 'tipo': tipo,
                      'codigo': codigo, 'kva_catalogo': kva_cat, 'regla': cita})
         items.append(ItemMetrado(codigo, 1, letra, bt, f'SED {t.transformer_id}'))
+        partidas[f'SED {t.transformer_id}'] = items[-1]
     equipos = _equipos(modelo, sector, registro, anexo2, items, huecos, fecha)
+    items.extend(adicionales)
     resultado = calcular_vnr(items, tabla_costos, sector_sicodi, registro, fecha=fecha)
-    return EstudioVnr(z_mt.resumen(), z_bt.resumen(), adaptados_mt, adaptados_bt, seds, resultado, huecos, equipos)
+    return EstudioVnr(z_mt.resumen(), z_bt.resumen(), adaptados_mt, adaptados_bt, seds, resultado, huecos, equipos,
+                      partidas)
 
 
 def _adaptar_conservando(lista: list[Tramo], adaptar_red, sector: str, registro: RegistroNormativo, anexo6: Mapping,

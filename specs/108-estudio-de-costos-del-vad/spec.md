@@ -1,6 +1,6 @@
 # Spec 108 — Estudio de costos del VAD con la empresa modelo eficiente
 
-Estado: aprobada (2026-12-05: RF-27 y RF-28 con T33 y T34; las obras del PIDE con su año de entrada, RF-29 a RF-34; falta T38, la conexión con el motor por año de la 030) · antes cumplida (2026-11-28: todas sus tareas cerradas; la T13, opcional por orden del usuario) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-18, y orden del usuario del 2026-11-14:
+Estado: aprobada (2026-12-06: el procedimiento del TdR desde el espacio, RF-35 a RF-47 con T39 a T45; falta T38, la conexión con el motor por año de la 030) · (2026-12-05: RF-27 y RF-28 con T33 y T34; las obras del PIDE con su año de entrada, RF-29 a RF-34) · antes cumplida (2026-11-28: todas sus tareas cerradas; la T13, opcional por orden del usuario) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-18, y orden del usuario del 2026-11-14:
 «haz nuevos spec». G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md` y `MATRIZ_PIDE_NORMA_FORMULA_VARIABLE.md`.
 
 ## Contexto y objetivo
@@ -120,6 +120,104 @@ empresa modelo**: esta spec crea ese cálculo separado.
   que entra después de ese corte y que por eso no está en el VNR, sin cambiar el VNR.
 - RF-34: EL SISTEMA dará, para la TIR, la inversión de cada año con el costo de las obras que entran ese año y, con el VNR
   real, el VNR de cada año con las obras en servicio.
+- RF-35: CUANDO el operador cree un estudio, EL SISTEMA tomará su periodo de la regla del grupo (`vad.grupo.N.periodo`)
+  del TdR elegido en la biblioteca normativa, sin que el operador lo escriba.
+- RF-36: SI el periodo que se da no es el que el TdR registra para el grupo, o el TdR no registra el grupo, ENTONCES EL
+  SISTEMA rechazará el estudio nombrando la regla del grupo y, si existe, el periodo registrado.
+- RF-37: EL SISTEMA ofrecerá como TdR del estudio solo las normas de la biblioteca normativa que registran grupos de
+  fijación del VAD, cada una con su acto, su versión, su estado jurídico, si obliga en la fecha y el periodo de cada
+  grupo con su cita.
+- RF-38: EL SISTEMA leerá el TdR del VAD, sus grupos, sus etapas y sus anexos de la biblioteca normativa del conversor
+  (la base que viaja con el programa y la capa del usuario), de modo que una norma que el usuario añade o actualiza en
+  la biblioteca la use el estudio sin cambiar el código.
+- RF-39: EL SISTEMA tendrá registradas las cuatro etapas del estudio (numeral 4.1 del TdR: recopilación de la
+  información, empresa modelo eficiente, cargos adicionales y determinación del VAD) con el alcance de cada una y su cita,
+  y SI la biblioteca no trae esa regla, ENTONCES el procedimiento la nombrará como hueco, sin suponer las etapas.
+- RF-40: CUANDO el operador arme la empresa modelo desde el espacio, EL SISTEMA armará el caso con los sistemas
+  eléctricos de la red convertida del espacio y con las fuentes vinculadas del VAD de `config/modulos/vinculos.json`, y
+  el caso empaquetado en zip quedará como alternativa.
+- RF-41: EL SISTEMA dirá, por cada formato del Anexo 2 y por cada paso de la empresa modelo, de qué fuente vinculada del
+  espacio sale y si está, y nombrará como hueco el que no tiene fuente vinculada o cuya fuente falta, sin rellenarlo.
+- RF-42: SI el espacio no tiene su red convertida con sistemas eléctricos, ENTONCES EL SISTEMA rechazará el armado desde
+  el espacio antes de encolarlo, nombrando lo que falta.
+- RF-43: EL SISTEMA enseñará en la pestaña «Estudio VAD» las cuatro etapas del TdR en su orden, cada una con su estado
+  (sin empezar, incompleta o completa) y lo que le falta, sacado del armado, de la línea y de las fuentes del espacio.
+- RF-44: CUANDO lleguen las obras del motor por año de la spec 030, EL SISTEMA armará con ellas el PIDE `pide_vad_v2`
+  solo si cada obra trae su costo y su nivel de tensión, y SI alguna no los trae, ENTONCES nombrará la obra y el campo
+  que falta, sin inventarlo.
+- RF-45: CUANDO el asistente responda cómo se elabora el VAD, EL SISTEMA seguirá las cuatro etapas de la regla
+  `vad.etapas` de la biblioteca, en su orden, cada paso con su numeral del TdR y la cita de esa regla, que la biblioteca
+  verifica; el corpus normativo del asistente contendrá ese fragmento con sus numerales, y SI la regla falta, ENTONCES
+  la metodología lo dirá como hueco.
+- RF-46: EL SISTEMA tendrá registrada en la biblioteca la norma de los Sectores de Distribución Típicos de las fijaciones
+  del VAD de los años 2026 y 2027, con su estado, vigencia y huella, y cada artículo que el VAD usa (sectores, SER,
+  calificación, indicadores y niveles del Anexo) como una regla con su texto literal y su cita.
+- RF-47: CUANDO el espacio tenga el inventario del expediente VNR-GIS de la empresa (contrato `inventario_vnr_v1`: por
+  sistema típico y elemento, su código VNR, cantidad, unidad y traza, con la huella del expediente y el VNR de
+  referencia), EL SISTEMA armará el caso del VAD desde el espacio con sus sistemas y su inventario, y el inventario del
+  Anexo 2 y el modelo rural georreferenciado lo tendrán por fuente; SI no lo tiene, ENTONCES lo dirá como fuente que
+  falta, y SI el inventario no cumple el contrato, ENTONCES lo rechazará nombrando el sistema, el elemento y la clave,
+  sin rellenar nada.
+
+- RF-48 a RF-59: no se usan; la ampliación del VAD (2026-12-06) llegó hasta el RF-47 y la del VNR empieza en RF-60.
+- RF-60: EL SISTEMA tendrá en la biblioteca normativa, con su cita literal, las reglas del procedimiento de la Guía que
+  usa el estudio VNR: identificadores (art. 9.3), datos de altas y bajas (art. 9.5), zonas UTM (art. 9.6), validación
+  previa (art. 11.2), etapas (art. 14), etapas de altas y bajas (art. 18), fecha de corte y plazo (art. 19.2) y formatos
+  (art. 20.2); SI falta una, ENTONCES el paso que la usa será un hueco que la nombra.
+- RF-61: EL SISTEMA mostrará en la pestaña «Estudio VNR» la secuencia de la Guía, paso a paso con su numeral y su estado
+  (hecho, falta, hueco o del regulador), según lo que el espacio tiene.
+- RF-62: CUANDO el operador dé el año de remisión, EL SISTEMA sacará de él la fecha de corte (31 de diciembre del año
+  anterior), el plazo (último día hábil de febrero) y el periodo de altas y bajas, según el art. 19.2.
+- RF-63: EL SISTEMA tomará del espacio, sin pedirlos a mano, la red, el SICODI vigente con su resolución, el sector típico
+  que declara el inventario y, en el segundo estudio, la moneda del primero; SI el inventario no declara un solo sector
+  del SICODI, ENTONCES lo pedirá nombrando los dos.
+- RF-64: ANTES de calcular, EL SISTEMA validará el inventario con los arts. 9.3 (identificadores únicos) y 9.6 (una sola
+  zona UTM 17, 18 o 19) y entregará sus incidencias con el estudio.
+- RF-65: CUANDO haya un inventario anterior, EL SISTEMA determinará las altas, bajas y modificaciones del año por
+  instalación (art. 18) con la misma tabla de costos y entregará su libro.
+- RF-66: EL SISTEMA entregará los cuatro formatos del art. 20.2 (A1, B1, C1 y D1); sin los costos de la empresa, las filas
+  del D1 serán huecos que citan el art. 12.1.
+- RF-67: EL SISTEMA comparará el VNR calculado con el VNR aprobado vigente registrado como antecedente (spec 116).
+- RF-68: EL SISTEMA archivará el inventario de cada estudio por su fecha de corte y su huella, uno por corte, para las
+  altas y bajas del año siguiente.
+- RF-69: EL SISTEMA tendrá en la biblioteca normativa la Guía entera artículo por artículo (sus 49 artículos y las
+  disposiciones transitorias) con su texto literal, numeral, vigencia y huella, generada desde el texto oficial; SI los
+  números de los artículos no van seguidos, ENTONCES el generador parará.
+- RF-70: EL SISTEMA dará al asistente (corpus y metodología del entregable) los artículos de la Guía y la secuencia del
+  VNR, y a «¿Cómo se elabora el VNR según la normativa vigente?» responderá con los pasos de la Guía, cada uno con la
+  clave de su regla y su numeral.
+- RF-71: (orden del usuario del 2026-12-06: «el estudio de VNR se debe hacer con las redes de VNR-GIS … con el expediente
+  completo») EL SISTEMA leerá el expediente VNR-GIS completo, la base de la red y la de parámetros, cada elemento de su
+  tabla buscada por sus campos: red MT y BT con sus neutros y su alumbrado, SED, estructuras, equipos, luminarias, control
+  del alumbrado y suministros, con su código VNR, cantidad, unidad, estado y la traza a su tabla y fila, y lo dejará en el
+  espacio para el estudio VNR y el VAD; lo proyectado y lo retirado no se valorizan (arts. 9.5 y 18).
+- RF-72: EL SISTEMA reconocerá cada código con la base de parámetros del expediente (`admCodigosNorma` y sus
+  subcomponentes) y con el Anexo 2: un código del Anexo 2 sin material y sección que adaptar se valorizará con su código,
+  y uno que no esté en ninguno de los dos será un hueco con su tabla y sus filas.
+- RF-73: EL SISTEMA dirá qué tablas de cada base lee y cuáles no, y cotejará lo que suma por subcomponente con el metrado
+  que consolidó el propio VNR-GIS (`vnrMetradoPreIE`).
+- RF-74: CUANDO el espacio tenga el expediente, EL SISTEMA hará el estudio VNR con él (la red del simulador queda para la
+  validación) y valorizará también las estructuras, los equipos, el alumbrado y los suministros; un equipo sin regla de
+  adaptación para su sector se conservará con su código (art. 23.6). El resultado dirá de dónde salió el inventario.
+- RF-75: EL SISTEMA leerá el `.bak` por la primera vía disponible (la instancia de SQL Server, SQL Server Express LocalDB
+  o la copia abierta en SQLite con la huella del `.bak`, que deja cada lectura con motor), con la misma salida por las
+  tres, y dirá la vía; SI no hay ninguna, ENTONCES dirá qué instalar, sin instalar nada.
+- RF-76: EL SISTEMA expondrá al VAD el inventario del expediente por sistema y elemento, con código, cantidad, unidad,
+  traza y huella, y el VNR con el SICODI de todo el expediente o de los sistemas pedidos.
+- RF-77: EL SISTEMA tomará la franja costera del ambiente corrosivo (art. 22.1) del perfil de la empresa
+  (`vnr.franja_costera`: línea de costa, departamento y provincia); sin ella no supondrá ninguna costa y lo dirá como
+  hueco.
+- RF-78: CUANDO se estudie el VNR con el expediente VNR-GIS completo, EL SISTEMA dejará en el espacio el inventario en el
+  contrato que lee el VAD (RF-47): por sistema con su sector típico, cada elemento con su código VNR, cantidad, unidad
+  y traza, los tramos con su LineString, y el VNR total del estudio; un tramo sin traza no pasa y se cuenta como hueco.
+  Las dos tarjetas del 2026-12-06 escribían `expediente_vnr_v1` y leían `inventario_vnr_v1`: el VAD nunca veía el
+  expediente.
+- RF-79: EL SISTEMA no valorizará lo que el expediente marca como de terceros (`Propiedad` «T») en la red MT y BT, las
+  SED, las estructuras, los equipos y el alumbrado; lo contará como excluido por su propiedad. Entre tablas con los
+  mismos campos leerá la que tiene filas (RF-73). Expediente real de la empresa de prueba (2026-12-07): con lo de
+  terceros, la red aérea MT (1101) daba 3 934,6 km frente a 2 703,1 km de `vnrMetradoPreIE`; sin ello, lo mismo en
+  1101, 1201, 1301 a 1304, 1401, 2101 a 2501 y la red BT. El suministro no se filtra: sus 276 235 filas son «T» y el
+  metrado no trae su subcomponente con que cotejarlo.
 
 ## Requisitos no funcionales
 - Fidelidad geométrica: el hash de los vértices de cada tramo del modelo rural coincide con el del VNR.
@@ -204,3 +302,50 @@ spec en vez de abrir otra (el usuario: «modificar lo que existe»).
   que entran hasta el corte del VNR (31 de diciembre, RF-23), que ya están en el aVNR.
 - El VNR (Guía 232-2017) valora la red existente a su corte y no cambia: las obras que entran después se nombran.
 - La TIR de los arts. 70 y 71 de la LCE no la calcula todavía el conversor: RF-34 deja sus entradas año a año.
+
+## Enmienda del 2026-12-06 (el procedimiento del TdR desde el espacio)
+Orden del usuario: «PIT, VAD, PIDE, VNR deben seguir el procedimiento de sus normativas», y cada módulo lee su norma de
+la biblioteca normativa del conversor, no de memoria ni con valores en el código. La pestaña pedía el periodo y la
+versión del TdR como texto libre, y la empresa modelo solo se armaba con un zip, aunque el espacio ya tenía la red
+convertida, la medición, el SICODI y las interrupciones que `vinculos.json` vincula al VAD. RF-35 a RF-44 amplían esta
+spec en vez de abrir otra (el usuario: «modificar lo que existe»).
+- El periodo sale del Cuadro N° 1 del TdR (grupo 1, del 01-11-2026 al 31-10-2030; grupo 2, del 01-11-2027 al
+  31-10-2031), registrado como `vad.grupo.N.periodo` con su cita: el operador elige el grupo y el TdR.
+- Las etapas son las del numeral 4.1 del anexo de los TdR vigente (texto modificado por la RCD 033-2026-OS/CD, págs. 13
+  a 17): I, requerimiento de información (formatos A del Anexo 2, numeral 4.1.1); II, creación de la empresa modelo
+  eficiente (formatos B, numeral 4.1.2); III, evaluación de cargos adicionales (numeral 4.1.3); IV, determinación del VAD
+  (numeral 4.1.4). Se registran como `vad.etapas` con el alcance literal de cada una.
+- Qué formato del Anexo 2 sale de qué fuente es una decisión del producto, anotada en el plan: el inventario VNR (A-I)
+  de la red convertida y el SICODI; la información técnica (A-VI) de la medición; la contable, la comercial y la de
+  costos no las trae ninguna fuente del espacio y quedan como huecos con nombre hasta que llegue el caso de la empresa.
+- De la etapa III, el plan SMI y la innovación siguen fuera de alcance (ver «Fuera de alcance») y el factor de reajuste
+  por calidad no lo calcula el conversor: se nombran como huecos en el procedimiento, no se ocultan.
+- La T38 sigue abierta: la rama de la 030 no está integrada. RF-44 deja el contrato que su salida tiene que cumplir.
+- Ampliación del mismo día («el VAD también tiene su norma de metodología y procedimientos»): los TdR vigentes ya
+  estaban registrados (`config/vad/tdr_vad_2026.json`: la RCD 174-2025-OS/CD, modificada por la RCD 033-2026-OS/CD,
+  y el anexo con el texto modificado, que es el que se cita). La metodología de sectores típicos que propuso
+  Osinergmin la aprobó el MINEM con la RD 204-2025-MINEM/DGE (El Peruano, 16-11-2025; vigente desde el día siguiente,
+  art. 5), que sustituye al proyecto prepublicado: se registra la aprobada (RF-46). El asistente explica la elaboración
+  del VAD con las etapas de la biblioteca (RF-45), por `metodologia_de` y el corpus normativo, que son las vías de esta
+  rama para que el RAG lea la norma.
+- Orden del usuario del mismo día: el VAD se hace a partir del expediente VNR-GIS completo de la empresa (la red con
+  MT, BT, SED, estructuras y equipos con su código VNR, y sus parámetros). El inventario del Anexo 2 sale de ese
+  expediente, el modelo georreferenciado rural del Anexo 6 conserva su traza real de MT y BT y sus SED reales, y el VNR
+  real con el SICODI (Guía, RCD 232-2017-OS/CD) es la referencia de la empresa modelo. La lectura del expediente es de
+  la tarjeta del VNR; esta spec fija el contrato que el VAD consume (RF-47) y lo vincula por la clase `red_convertida`
+  de `vinculos.json`, que es «la red del VNR-GIS convertida».
+
+## Enmienda del 2026-12-06 (el procedimiento de la Guía y el expediente VNR-GIS completo)
+Órdenes del usuario del 2026-12-06: cada módulo lee su norma desde la biblioteca normativa, y la norma de metodología es
+la base del módulo y del corpus del asistente; «el estudio de VNR se debe hacer con las redes de VNR-GIS», «con el
+expediente completo» (las dos bases, la de la red y la de parámetros), y «debería tener otro lector de SQL». RF-60 a
+RF-77 amplían esta spec (el usuario: «modificar lo que existe»); la ampliación del VAD hecha a la vez usa RF-35 a RF-59.
+- Diagnóstico con fichero y línea: `datos/registros/puertas/puertas_0612/norma/vnr/DIAGNOSTICO.md` (fuera de git).
+- La carga para el simulador lee solo la red MT y convierte cada SED en una carga sin su código: el estudio VNR no la usa
+  si el espacio tiene el expediente.
+- La tabla de correspondencia de los sectores típicos no está en el texto oficial del Anexo 3: el sector del SICODI sale
+  del inventario si coincide; si no, se pide.
+- Los feriados no están en la norma: el último día hábil es el último de lunes a viernes, y se dice.
+- La segunda vía del `.bak`: SQL Server Express LocalDB es el mismo motor sin servicio y es de Microsoft; no hay una
+  biblioteca abierta y mantenida que lea las páginas de datos de una copia de SQL Server, así que la vía sin motor es la
+  copia abierta en SQLite con la huella del `.bak`, que deja cada lectura con motor.

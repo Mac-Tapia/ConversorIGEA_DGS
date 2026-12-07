@@ -2152,6 +2152,57 @@ export interface TipoAnalisis {
   aplica_obras: boolean;
 }
 
+/** 072:RF-104: de qué artículo de la norma registrada sale un valor. */
+export interface CitaNormaPide {
+  acto: string;
+  articulo: string;
+  pagina?: number | null;
+  lineas?: string | null;
+  estado: string;
+  obligatoria: boolean;
+}
+
+/** 072:RF-108: un paso del procedimiento de la norma con lo que el espacio tiene o le falta. */
+export interface PasoNormaPide {
+  clave: string;
+  orden: number;
+  etapa: string;
+  titulo: string;
+  articulo: string;
+  cita: CitaNormaPide;
+  formatos: { codigo: string; nombre: string | null }[];
+  entradas: { clave: string; titulo: string; opcional: boolean; motivo: string; hay: boolean; detalle: string | null }[];
+  falta: string[];
+  estado: 'listo' | 'falta';
+}
+
+export interface AnioNormaPide { relativo: number; calendario: number }
+
+/** 072:RF-105, RF-109: el procedimiento de la norma del PIDE para un espacio. */
+export interface PideProcedimiento {
+  tipo: 'pide' | 'largo_plazo';
+  norma: { acto: string | null; estado: string | null; obligatoria: boolean };
+  etapas: Record<string, { pasos: string[]; cita: CitaNormaPide }>;
+  pasos: PasoNormaPide[];
+  anios: {
+    anio_presentacion: number;
+    anio_base: number;
+    historico: { desde: number; hasta: number; cita: CitaNormaPide };
+    horizonte_anios: number;
+    fin_horizonte: number;
+    tabla_1: AnioNormaPide[];
+    largo_plazo: AnioNormaPide[];
+    detalle_pide: AnioNormaPide[];
+    citas: Record<string, CitaNormaPide>;
+  } | null;
+  anio_presentacion: number | null;
+  origen_anio: 'escrito' | 'perfil' | 'pide_aprobado' | null;
+  huecos: string[];
+  project: string;
+  /** 072:RF-108: el libro CAPEX vigente del espacio, el que se usa si la casilla queda vacía. */
+  capex: { nombre: string; origen: string } | null;
+}
+
 export interface TiposAnalisis {
   norma: { acto: string; titulo: string; estado_juridico: string; vigente: boolean; nota: string };
   estudio: { anio_presentacion: number; anio_base: number } | null;

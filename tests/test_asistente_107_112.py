@@ -163,7 +163,8 @@ def web_vad(tmp_path, monkeypatch):
     monkeypatch.setattr(perfil_empresa, 'cargar_perfil',
                         lambda *a, **k: perfil_empresa.PerfilEmpresa(nombre='Distribuidora Sintética Norte'))
     for nombre, valor in (('CSG_ASISTENTE_DATA', tmp_path / 'asistente'), ('CSG_TWIN_DATA', tmp_path / 'gemelo'),
-                          ('CSG_WEB_FRONTEND', tmp_path / 'sin_front'), ('CSG_ML_GPU_LOCK', tmp_path / 'gpu.lock')):
+                          ('CSG_WEB_FRONTEND', tmp_path / 'sin_front'), ('CSG_ML_GPU_LOCK', tmp_path / 'gpu.lock'),
+                          ('CSG_NORMATIVA_USUARIO', tmp_path / 'capa_normativa')):
         monkeypatch.setenv(nombre, str(valor))
     monkeypatch.setattr(services, '_asistente_modelos', lambda: (None, None))
     services._ASISTENTE_PLANES.clear()
@@ -192,16 +193,21 @@ def _confirmar(cliente, wid: str, plan: dict) -> dict:
 
 
 def test_070_rf86_vad_crear_el_estudio_y_armar_la_empresa_modelo_por_la_web(web_vad, tmp_path):
-    """070:RF-79, 070:RF-86 — «crea el estudio del VAD del grupo 1 para 2041-2045» lo crea con el único TdR del registro;
-    «arma la empresa modelo con …» sube el caso por la ruta del VAD y deja el manifiesto, sistema por sistema."""
+    """070:RF-79, 070:RF-86 — «crea el estudio del VAD del grupo 1» lo crea con el único TdR del registro y, desde la
+    108 T39 (108:RF-35), con el periodo que la biblioteca registra para ese grupo; «arma la empresa modelo con …» sube
+    el caso por la ruta del VAD y deja el manifiesto, sistema por sistema."""
+    from convertersmartgrid.aplicacion import biblioteca_normativa as bn
+
     cliente, app = web_vad
     wid = cliente.post('/api/workspaces').json()['id']
-    plan = _orden(cliente, wid, 'crea el estudio del VAD del grupo 1 para 2041-2045')
+    plan = _orden(cliente, wid, 'crea el estudio del VAD del grupo 1')
     assert plan['tarea'] == 'vad_crear_estudio' and plan['listo'] and plan['espera_confirmacion'], plan['faltan']
     creado = _confirmar(cliente, wid, plan)
     assert creado['texto'].startswith('Estudio del VAD')
     estudios = cliente.get(f'/api/workspaces/{wid}/vad/estudios').json()['estudios']
-    assert [(e['grupo'], e['periodo'], e['version_tdr']) for e in estudios] == [(1, '2041-2045', 'rcd-174-2025-os-cd')]
+    registrado = str(bn.cargar_biblioteca(raiz=Path(__file__).resolve().parents[1], capa_usuario=Path('no-existe'))
+                     .regla('vad.grupo.1.periodo').regla.valor)
+    assert [(e['grupo'], e['periodo'], e['version_tdr']) for e in estudios] == [(1, registrado, 'rcd-174-2025-os-cd')]
 
     caso = _caso_vad(tmp_path)
     plan = _orden(cliente, wid, f'arma la empresa modelo con "{caso}"')
@@ -220,7 +226,7 @@ def test_070_rf86_vad_el_caso_se_comprueba_antes_de_encolar(web_vad):
     cliente, _app = web_vad
     wid = cliente.post('/api/workspaces').json()['id']
     creado = cliente.post(f'/api/workspaces/{wid}/vad/estudios',
-                          json={'grupo': 1, 'periodo': '2041-2045', 'version_tdr': 'rcd-174-2025-os-cd'})
+                          json={'grupo': 1, 'version_tdr': 'rcd-174-2025-os-cd'})
     assert creado.status_code == 200, creado.text
     ruta = f"/api/workspaces/{wid}/vad/{creado.json()['id']}/armar"
     sistemas = json.dumps({'sistemas': {'SX1': {'anexo2': 'falta.json'}}}).encode()

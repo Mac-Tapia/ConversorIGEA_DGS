@@ -46,7 +46,9 @@ def test_002_rf1_ningun_caso_de_uso_importa_un_adaptador_y_la_deuda_de_capas_que
         assert not importados & set(ADAPTADORES), f'{nombre} importa {sorted(importados & set(ADAPTADORES))}'
     deuda = json.loads((RAIZ / 'docs' / 'implementacion065' / 'deuda_arquitectura.json').read_text(encoding='utf-8'))
     assert deuda['excepciones'] == {}
-    salida = subprocess.run([sys.executable, '-I', str(RAIZ / 'tools' / 'arquitectura.py'), '--json'], cwd=RAIZ,
+    # -X utf8: con -I el hijo no lee PYTHONUTF8 y escribía «Violación» en cp1252; la puerta del 07-12 vio un
+    # UnicodeDecodeError y un None en lugar de la lista de violaciones.
+    salida = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(RAIZ / 'tools' / 'arquitectura.py'), '--json'], cwd=RAIZ,
                             capture_output=True, text=True, encoding='utf-8')
     assert salida.returncode == 0, salida.stdout[-2000:] + salida.stderr[-2000:]
 

@@ -143,6 +143,10 @@ def guardar_red(raiz: Path | str, *, fuente: str, empresa: str = '', alimentador
         publicar_duradero(ruta_c, texto)  # el mismo texto del que sale su huella
         datos['canonical'] = CANONICAL_VNR.as_posix()
         datos['huella'] = hashlib.sha256(texto.encode('utf-8')).hexdigest()
+        # 108:RF-63: los sectores típicos que VNR-GIS declara por sistema (055:RF-1), para que el estudio VNR no los
+        # pida a mano; se leen aquí porque la pantalla no abre un inventario de cientos de MB.
+        from .vad.vnr_procedimiento import sectores_del_inventario
+        datos['sectores'] = sectores_del_inventario(canonical)
     write_json_atomic(raiz / RED_DEL_ESPACIO, datos)
 
 

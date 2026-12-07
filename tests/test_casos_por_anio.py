@@ -551,7 +551,8 @@ def test_cargas_nuevas_pone_al_dia_sus_etapas_antes_de_activar_cargas(monkeypatc
 
     monkeypatch.setattr(casos_pf, 'etapas_al_dia', al_dia)
     informe, _sin, variaciones = _diagnostico(app, anio=None)
-    assert vistos == [('Cargas nuevas', [])]
+    # La primera, antes de ninguna carga; la siguiente, ya con la carga activa (025:RF-89).
+    assert vistos == [('Cargas nuevas', []), ('Cargas nuevas', [variaciones[0].loc_name])]
     assert informe['activas'] == [variaciones[0].loc_name]
 
 
@@ -572,6 +573,31 @@ def test_una_etapa_fechada_despues_de_la_hora_del_caso_queda_aplicada():
     assert int(etapa.tAcTime) <= int(caso.iStudyTime)
     assert informe['etapas_adelantadas'] == [v.loc_name]
     assert any('no veía las etapas de' in a and 'se adelantan a la hora del caso' in a and v.loc_name in a for a in informe['avisos'])
+
+
+def test_la_etapa_de_una_carga_nueva_fechada_despues_de_la_hora_queda_aplicada():
+    """025:RF-89 — Pisco y Nasca (06-12): «Cargas nuevas» tenía activas las 16 y las 43 variaciones de carga, pero sus
+    etapas eran de 1 a 16 s posteriores a la hora del caso, la de «Sin proyecto», y DIgSILENT no las aplicaba: el caso
+    daba 57,9 MW como «Sin proyecto» y no los 81,2 MW de «Con proyecto». Las etapas se adelantaban antes de activar las
+    cargas; la de cada carga queda ahora antes de la hora del caso al activarla, y se avisa."""
+    app, _base = _red_calibrada(escenario=True)
+    sin = casos_pf.caso(app, 'sin')
+    informe, _sin, (v,) = _diagnostico_con_etapa_tardia(app, sin)
+    caso = _caso_por_nombre(app, 'Cargas nuevas')
+    etapa = v.GetContents('*.IntSstage')[0]
+    assert v.loc_name in _activas_en(app, caso)[0] and informe['activas'] == [v.loc_name]
+    assert int(etapa.tAcTime) <= int(caso.iStudyTime), (etapa.tAcTime, caso.iStudyTime)
+    assert v.loc_name in informe['etapas_adelantadas']
+
+
+def _diagnostico_con_etapa_tardia(app, sin):
+    """Una carga nueva cuya etapa es 5 s posterior a la hora de «Sin proyecto», como las de Pisco."""
+    from test_casos_pf import _variacion
+
+    v = _variacion(app, 'Carga_N1_F1_20261203_114031')
+    v.Deactivate()
+    v.GetContents('*.IntSstage')[0].tAcTime = int(sin.iStudyTime) + 5
+    return casos_pf.cargas_nuevas(app, sin, None, [v], lambda _a: (True, [])), sin, [v]
 
 
 def test_la_comparacion_detecta_un_banco_y_dos_conductores_que_faltan():

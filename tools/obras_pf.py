@@ -1332,7 +1332,10 @@ def construir_migracion_camino(ctx) -> None:
     barras[cabecera.loc_name] = cabecera
     lineas = {ln.loc_name: ln for ln in ctx.elm.GetObjs('ElmLne')}
     acopladores = {c.loc_name: c for c in ctx.elm.GetObjs('ElmCoup')}
-    faltan = [n for n in camino.barras if n not in barras] + [n for n in camino.ramales if n not in lineas and n not in acopladores]
+    # 016:RF-90: la red leída también pasa por los equipos en serie; un ramal que empieza en uno se abre fuera de servicio.
+    en_serie = {o.loc_name: (c, o) for c in ('ElmVoltreg', 'ElmZpu', 'ElmSind') for o in ctx.elm.GetObjs(c)}
+    faltan = [n for n in camino.barras if n not in barras] + [n for n in camino.ramales
+                                                              if n not in lineas and n not in acopladores and n not in en_serie]
     if faltan:
         raise RuntimeError(f'la red leída nombra elementos que el alimentador no devuelve: {", ".join(sorted(faltan))}')
     # Las copias de tipo antes de escribir: una que falte para aquí, sin haber cambiado ninguna tensión.
@@ -1355,11 +1358,14 @@ def construir_migracion_camino(ctx) -> None:
         # 042:RF-19, 081:RF-80: anotado antes de abrirlo, para volver a cerrarlo si la obra no llega a quedar.
         if ramal in lineas:
             abrir(ctx, 'ElmLne', lineas[ramal])
-        else:
+        elif ramal in acopladores:
             abrir(ctx, 'ElmCoup', acopladores[ramal])
+        else:
+            abrir(ctx, *en_serie[ramal])
     a_medias = ([b.loc_name for b in a_cambiar if not math.isclose(float(b.uknom), destino)]
                 + [n for n in camino.ramales if (n in lineas and not int(lineas[n].outserv))
-                   or (n in acopladores and int(acopladores[n].on_off))])
+                   or (n in acopladores and int(acopladores[n].on_off))
+                   or (n in en_serie and not int(en_serie[n][1].outserv))])
     if a_medias:
         raise RuntimeError(f'la migración no quedó entera, no se aplica: {", ".join(sorted(a_medias))}')
     reguladores = [r.loc_name for r in ctx.elm.GetObjs('ElmVoltreg')

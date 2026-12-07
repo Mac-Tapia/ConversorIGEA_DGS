@@ -322,6 +322,12 @@ Cable hasta la carga nueva (usuario, 2026-10-16)
   obra de enlace no dibujan: en IN191 + TA295 (2026-10-16) el enlace por la vía estaba en
   «Con proyecto» y no se veía, ni la mitad nueva de cada tramo partido ni su nodo. El
   cable de RF-88 llevará como trazado su nodo y el punto de la carga.
+- RF-90: CUANDO lee la red de un alimentador (RF-2), EL SISTEMA tomará como tramo de largo 0
+  todo equipo en serie de media con sus dos extremos en barras del alimentador (regulador
+  `ElmVoltreg`, impedancia `ElmZpu` y reactancia `ElmSind`, además de líneas y acopladores),
+  cerrado si está en servicio y sin interruptor abierto. En Pisco (2026-12-07) el regulador
+  que una obra anterior dejó en PA217 partía la red leída: 188 de sus 779 barras quedaban
+  «sin camino cerrado desde la cabecera» y la SET nueva de sus cinco cargas no se creaba.
 
 ## Requisitos no funcionales
 

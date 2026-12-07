@@ -158,3 +158,9 @@ Cierre
       idénticos por bytes a las capturas previas; termina solo con la variación base activa.
       Evidencia: `D:/converter/auditorias/diagnostico_produccion_20261107_56172510/implementacion/p08_cable_controlado_aceptacion.json`.
       No acredita aceptación eléctrica (mínimas 0,8717 p.u.), navegador, R2 completo ni 081 T20.
+- [x] T19. La red leída pasa por los reguladores, impedancias y reactancias en serie. (RF-90)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_016.py -k rf90` en rojo sin el arreglo y en verde con él, y las
+      pruebas de los guiones que leen la red siguen pasando. Hecho el 2026-12-07: rojo
+      `datos/registros/puertas/puertas_0612/integra_b/rojo_016_rf90.log` (KeyError: el regulador no era un tramo), verde
+      `verde_016_rf90.log` (3 pasan) y `vecinas_016_rf90.log` (1029 pasan en 23 ficheros). La corrida de Pisco lo comprueba
+      en la 042 T97.

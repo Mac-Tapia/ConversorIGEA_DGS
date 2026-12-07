@@ -10,12 +10,41 @@ export type PedidoDiagnostico = components['schemas']['PedidoDiagnostico'];
 export type PedidoExpediente = components['schemas']['PedidoExpediente'];
 export type PedidoObservaciones = components['schemas']['PedidoObservaciones'];
 
-export interface AreaPit { codigo: string; titulares: string[]; set: string[] }
+/** 107:RF-53, RF-54: un área del catálogo de la norma (con su nombre oficial) o la deducida del F-100. */
+export interface AreaPit {
+  codigo: string; titulares: string[]; set: string[]; nombre?: string; oficial?: boolean; origen?: string;
+  huecos?: string[];
+}
+/** 107:RF-53: las áreas válidas, las apartadas con su motivo, y sin ninguna, por qué y cómo declararla. */
+export interface AreasPit {
+  areas: AreaPit[]; empresa?: string; motivo?: string; como_declarar?: string;
+  rechazadas?: (AreaPit & { motivo: string })[]; avisos?: string[];
+}
+export interface CitaNorma { clave: string; norma: string; articulo: string; estado?: string; fuente?: string }
+/** 107:RF-58: un paso del estudio en el orden de la norma (5.9) y su estado en el espacio. */
+export interface PasoPit {
+  id: string; nombre: string; numeral: string; formatos?: string; estado: 'hecho' | 'listo' | 'falta';
+  detalle?: string; falta?: string; cita?: CitaNorma;
+}
+export interface PeriodoPit { codigo: string; desde: string; hasta: string; estado: string; cita?: CitaNorma }
+export interface FormatoPit { codigo: string; grupo: string; titulo: string; transcrito: boolean }
+/** 107:RF-55 a RF-58: el procedimiento del PIT leído de la biblioteca normativa. */
+export interface ProcedimientoPit {
+  norma: { acto: string; version: string; origen: string };
+  periodos: PeriodoPit[]; periodo: string; area: string;
+  anios: { anio_1?: number; programacion?: number[]; horizonte_demanda?: number[];
+    horizonte_alternativas?: number[]; huecos?: string[] };
+  areas: AreasPit; pasos: PasoPit[]; formatos: FormatoPit[]; huecos: string[];
+  demanda_f100?: { nombre: string; area?: string; anios?: number[]; error?: string } | null;
+  red?: Record<string, { origen: string; nombre: string } | string>;
+}
 export interface CapacidadPit { motor: string; estudio: string; alcance: string; texto: string }
 export interface CapacidadesPit { motores: string[]; licencia: boolean; matriz: CapacidadPit[] }
 
 /** El libro de la red en los cuatro formatos del lector común; la proyección y las alternativas, en JSON. */
 export const LIBROS_RED = '.xlsx,.xlsm,.xls,.xlsb';
+
+const RUTA_PROCEDIMIENTO = '/api/pit/procedimiento';
 
 const json = (body: unknown): RequestInit => ({
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -24,8 +53,13 @@ const trabajo = async (r: Promise<{ job: string }>) =>
   request<Job>(`/api/jobs/${encodeURIComponent((await r).job)}`);
 
 export const pit = {
-  /** Las áreas del perfil y su empresa (107:RF-19: para avisar si la red del espacio es de otra). */
-  areas: () => request<{ areas: AreaPit[]; empresa?: string }>('/api/pit/areas'),
+  /** Las áreas del perfil y su empresa (107:RF-19: para avisar si la red del espacio es de otra); con el espacio, la
+   * del F-100 si el perfil no declara ninguna (107:RF-54). */
+  areas: (workspaceId?: string) => request<AreasPit>(
+    workspaceId ? `/api/pit/areas?workspace_id=${encodeURIComponent(workspaceId)}` : '/api/pit/areas'),
+  /** 107:RF-58: los pasos de la Norma Tarifas con su estado, los periodos y años de la norma y los formatos. */
+  procedimiento: (workspaceId: string, area = '', periodo = '') => request<ProcedimientoPit>(
+    `${RUTA_PROCEDIMIENTO}?${new URLSearchParams({ workspace_id: workspaceId, area, periodo })}`),
   capacidades: () => request<CapacidadesPit>('/api/pit/capacidades'),
   /** Sube los ficheros al espacio (`entradas_pit/…`) y devuelve sus rutas, en el mismo orden. La usa el asistente; la
    * pestaña sube por las fuentes de la empresa (107:RF-19). */
