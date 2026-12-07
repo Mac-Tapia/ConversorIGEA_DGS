@@ -475,6 +475,39 @@ Los RF-104 en adelante siguen a los de la tarjeta de la escalera (RF-87 a RF-103
   orden, cada uno con su artículo, sus formatos, su estado y lo que le falta, los años del estudio con su origen, y en
   el paso 5 qué libro CAPEX y qué año se usan si sus casillas quedan vacías.
 
+### Cada año del PIDE con sus tres casos, recalibrado con el pronóstico de cada alimentador (2026-12-07)
+
+Usuario, 2026-12-07: «el PIDE ya debe trabajar sincronizado con el pronóstico del modelo según alimentador; en cada
+año debe recalibrar, en todos los años y en todos los casos, aplicando las variaciones; en el caso con cargas,
+incrementar las cargas nuevas que entran en ese año; y en el caso con proyecto se planean las obras si se requiere,
+considerando las obras vinculantes». También: «el PIDE tiene su propio flujo de trabajo, independiente, según su
+normativa». El PIDE no se mezcla con el estudio de caso base de la pestaña «Cargas en DIgSILENT», que termina en
+«Con proyecto»; de él solo toma la calibración.
+
+La norma es la Norma Criterios y Metodología de Planificación para la Elaboración del Plan de Inversión en
+Distribución Eléctrica, prepublicada, con su Anexo. La corrida del sistema Pisco con 245daee3 mostró tres fallos:
+- cada año del largo plazo se escalaba con una sola tasa;
+- solo se diagnosticaba «Sin proyecto», y los problemas no decían de qué caso eran;
+- el pronóstico del modelo no entraba mientras nadie lo aceptara.
+
+- RF-114: CUANDO el trabajo del PIDE diagnostique sus años, EL SISTEMA, dentro de su propio flujo, recalibrará cada
+  año a la máxima de cada alimentador según el pronóstico de su modelo. Usará el pronóstico aceptado; si no lo hay,
+  el elegido por sus métricas (031:RF-32), y lo dirá; solo sin ninguno, la tasa del perfil, y también lo dirá.
+  Recalibrará con las fijas con su propia proyección, las SED medidas con su alimentador y las escaladas con el
+  factor que deja al alimentador en su máxima (las mismas funciones que 030:RF-26). Lo hará en los años del largo
+  plazo y en los del PIDE detallado del Anexo, sin repetir años.
+- RF-115: EL SISTEMA aplicará en cada año sus tres casos, cada uno con su escenario, y diagnosticará los tres. Cada
+  problema dirá su caso.
+  - «Sin proyecto»: la demanda del año.
+  - «Cargas nuevas»: suma las cargas nuevas que entraron hasta ese año, con su variación.
+  - «Con proyecto»: lleva las obras vinculantes y las obras que ya entraron según su año de entrada.
+- RF-116: CUANDO el PIDE plantee sus obras, EL SISTEMA partirá de lo que no cumple en «Cargas nuevas» de cada año (la
+  demanda con sus cargas nuevas); solo si el año no tiene ese caso, de «Sin proyecto». Las obras vinculantes no se
+  vuelven a plantear.
+- RF-117: EL SISTEMA no reescribirá ni reactivará como suyos los casos del estudio de caso base: el «Caso base»,
+  «Sin proyecto», «Con cargas» y «Con proyecto» de la pestaña «Cargas en DIgSILENT». Los años del PIDE son copias en
+  `PIDE/Año NN`, y el estudio de caso base queda como estaba.
+
 ## Requisitos no funcionales
 
 Universal: cualquier distribuidora y número de alimentadores. Determinismo del DGS intacto. Los datos descargados quedan fuera

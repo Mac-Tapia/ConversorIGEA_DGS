@@ -1111,6 +1111,10 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
                     diag['con'] = fila['con_proyecto']
                 for rol, d in diag.items():
                     d.update(caso=casos[rol]['caso'], escenario=casos[rol]['escenario'])
+                    # 072:RF-115: cada problema dice su caso; en el PIDE de Pisco del 07-12 salían sin él y no se sabía
+                    # si eran de la demanda del año, de sus cargas nuevas o de lo que quedaba con las obras.
+                    for p in d.get('problemas') or []:
+                        p.setdefault('caso', rol)
                 fila['diagnostico'] = diag
             informe['anios'].append(fila)
         if corto:

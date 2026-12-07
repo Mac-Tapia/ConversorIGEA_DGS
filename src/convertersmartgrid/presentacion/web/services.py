@@ -7393,6 +7393,13 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
                         'cargabilidad_max_pct': limites.cargabilidad_max_pct,
                         'transformador_max_pct': limites.transformador_max_pct},
             'native_action_context': contexto}
+    recalibrado = _pide_recalibrado(ws, project, feeders, estudio, limites, contexto, avisos) if estudio else None
+    if recalibrado is not None:
+        # 072:RF-114, RF-115: cada año del PIDE recalibrado con el pronóstico de cada alimentador y sus tres casos; la
+        # tasa queda solo para los alimentadores sin proyección, que el aviso nombra.
+        plan = {**recalibrado, 'tasa': plan['tasa'], **({'tasa_por_alimentador': plan['tasa_por_alimentador']}
+                                                       if plan.get('tasa_por_alimentador') else {})}
+        anios = list(plan['anios'])
     costos: dict = {}
     procedencia_capex = None
     escalera = perfil.get('escalera') or {}
@@ -7421,7 +7428,8 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
     if informe.get('error'):
         raise UserError(informe['error'])
     vinculantes, anio_00 = _obras_del_pide_aprobado(ws, plan_pide, avisos)
-    propuesta = propuesta_pide(informe, plan_pide, costos=costos, vinculantes=vinculantes, anio_00=anio_00,
+    propuesta = propuesta_pide(problemas_para_las_obras(informe), plan_pide, costos=costos, vinculantes=vinculantes,
+                               anio_00=anio_00,
                                bancos_kvar=bancos_kvar_por_tension(perfil),
                                factor_carga=plan_pide.get('factor_carga'),
                                precio_compra_kwh=plan_pide.get('precio_compra_kwh'),
@@ -7771,6 +7779,49 @@ def _fuentes_de_demanda(ws: Workspace, feeders: list[str], exogenas: Path | None
         return None
 
 
+def problemas_para_las_obras(informe: Mapping[str, Any]) -> dict[str, Any]:
+    """072:RF-116: lo que las obras del PIDE resuelven en cada año: lo que no cumple «Cargas nuevas» (la demanda del año
+    con las cargas nuevas que entraron), que es lo que «Con proyecto» corrige; el año sin ese caso, lo de «Sin
+    proyecto». El informe original no cambia: los formatos del diagnóstico siguen con sus tres casos."""
+    anios = []
+    for fila in informe.get('anios') or []:
+        cargas = (fila.get('diagnostico') or {}).get('cargas') or {}
+        if cargas.get('converge') is not None:
+            problemas = list(cargas.get('problemas') or []) if cargas['converge'] else [
+                {'tipo': 'flujo', 'elemento': 'red', 'causa': 'no_converge', 'caso': 'cargas',
+                 'evidencia': 'el flujo no converge con esta demanda y sus cargas nuevas'}]
+            fila = {**fila, 'problemas': problemas, 'converge': bool(cargas['converge'])}
+        anios.append(fila)
+    return {**informe, 'anios': anios}
+
+
+def _pide_recalibrado(ws: Workspace, project: str, feeders: Sequence[str], estudio, limites, contexto: Mapping[str, Any],
+                      avisos: list[str]) -> dict | None:
+    """072:RF-114, RF-115: el plan del PIDE con cada año recalibrado y sus tres casos, dentro del propio trabajo del PIDE.
+
+    Los años son el 00 y los del estudio de la norma: los del largo plazo y los del PIDE detallado, sin repetir (Norma
+    Criterios y Metodología de Planificación para la Elaboración del Plan de Inversión en Distribución Eléctrica,
+    prepublicada, Anexo). Cada alimentador va con su pronóstico (:func:`_factores_del_estudio`). Sin calibración guardada
+    o sin año de medición no hay recalibración: se dice y el PIDE sigue con la tasa (``None``)."""
+    from ...aplicacion import pide_corto_plazo as pcp
+
+    anios_pide = sorted({int(a) for a in (*estudio.largo_plazo, *estudio.detalle_pide) if int(a) > 0})
+    proy = proyeccion_por_anio(ws, project, 'pide', anios_pide=anios_pide)
+    propios = [f for f in feeders if f in proy['alimentadores']]
+    if not propios or not proy.get('anio_base'):
+        avisos.append(f"PIDE sin recalibrar por año ({proy.get('aviso') or 'sin proyección por alimentador'}): sigue con "
+                      'la tasa de crecimiento.')
+        return None
+    faltan = sorted(set(feeders) - set(propios))
+    if faltan:
+        avisos.append(f"Sin calibración guardada, fuera de la recalibración por año del PIDE: {', '.join(faltan)}.")
+    avisos.extend(str(proy['alimentadores'][f]['aviso']) for f in propios if proy['alimentadores'][f].get('aviso'))
+    plan, _objetivos, propios_avisos, corto = _plan_recalibrado_por_anios(
+        ws, project, int(proy['anio_base']), [0, *anios_pide], list(pcp.ROL_DE_CASO), proy, propios, contexto, limites)
+    avisos.extend(propios_avisos + [a for a in corto['avisos'] if a not in avisos])
+    return plan
+
+
 def _pronostico_primero(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], estudio, perfil: dict, avisos: list[str]) -> dict[str, float] | None:
     """031:RF-1, RF-6, RF-7: la tasa de cada alimentador con la proyección aceptada; si no la hay, se pronostica y queda sin aceptar.
 
@@ -8116,6 +8167,15 @@ def _factores_del_estudio(carpeta: Path, project: str, feeder: str, estudio: str
         return {'factores': {k: float(propios[k]) for k in ks}, 'origen': 'aceptada',
                 'aviso': f"{feeder}: el PIDE usa la proyección aceptada ({aceptada['modelo']}).",
                 'historico_solido': None, 'motivo': None}
+    # 072:RF-114 (usuario, 2026-12-07: «el PIDE ya debe trabajar sincronizado con el pronóstico del modelo según
+    # alimentador»): sin aceptada, la del modelo elegido por sus métricas, y se dice; antes el PIDE de Pisco escalaba
+    # sus 20 años con la tasa del perfil con una proyección emitida esperando que alguien la aceptara.
+    emitida = None if aceptada else pa.proyeccion_emitida(carpeta, project)
+    elegidos = pa.factores_anuales_de_la_proyeccion(emitida, feeder, max(ks)) if emitida else None
+    if elegidos:
+        return {'factores': {k: float(elegidos[k]) for k in ks}, 'origen': 'sin_validar',
+                'aviso': f"{feeder}: el PIDE usa la proyección del modelo elegido ({emitida['modelo']}), sin aceptar.",
+                'historico_solido': None, 'motivo': None}
     motivo = (f"la proyección aceptada ({aceptada['modelo']}) no trae a {feeder} en todos sus años" if aceptada
               else 'sin proyección aceptada')
     return {'factores': {k: (1.0 + tasa_perfil) ** k for k in ks}, 'origen': 'tasa_perfil',
@@ -8132,7 +8192,8 @@ def _modelo_de_la_proyeccion(corto: Mapping[str, Any]) -> dict[str, Any] | None:
             'total': corto.get('horizonte')}
 
 
-def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo') -> dict[str, Any]:
+def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo',
+                        anios_pide: Sequence[int] | None = None) -> dict[str, Any]:
     """030:RF-21 a RF-23: la proyección que recalibra cada año, como la muestra la web (086:RF-159, RF-160, RF-164).
 
     Por alimentador calibrado del proyecto, la máxima del año 00 (la de su calibración) y la de cada año del estudio por
@@ -8151,6 +8212,9 @@ def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo
     perfil = datos_perfil()
     tasa_perfil, periodo = _tasa_y_periodo_del_perfil()
     ks, norma = _anios_del_estudio(estudio, perfil)
+    if estudio == 'pide' and anios_pide:
+        # 072:RF-114: los del estudio del PIDE (largo plazo y detallado del Anexo), no solo los del horizonte del perfil.
+        ks = sorted({int(k) for k in anios_pide if int(k) > 0})
     anio_base, aviso_anio = anio_de_los_casos(ws, project)
     registros = _registros_de_calibracion(ws, project, anio_base)
     vacio = {'project': project, 'estudio': estudio, 'norma': norma, 'anio_base': anio_base, 'anios': [],
@@ -8298,6 +8362,39 @@ def recalibrar_por_anios(ws: Workspace, ctx: JobContext, seleccion: Mapping[str,
     limites = limites_combinados(datos_perfil(), normas_de(estructura_empresa(), feeders))
     if limites is None:
         raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
+    plan, objetivos, avisos, corto = _plan_recalibrado_por_anios(ws, project, base, ks, seleccion['casos'], proy, feeders,
+                                                                 contexto, limites)
+    for aviso in avisos + list(corto['avisos']):
+        ctx.log(f'Recalibrar por año: {aviso}')
+    ctx.log(f"Recalibrar por año en DIgSILENT: {', '.join(map(str, seleccion['anios']))}, "
+            f"{_cuenta(len(seleccion['casos']), 'caso', 'casos')} y {_cuenta(len(feeders), 'alimentador', 'alimentadores')} "
+            '(030:RF-26)…')
+    _rc, informe, _report = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='recalibrar_anios', cancelable=True,
+                                      limite_s=LIMITE_ESTUDIO_S)
+    if informe.get('error'):
+        raise UserError(informe['error'])
+    for nombre in informe.get('cargas_sin_encontrar') or []:
+        avisos.append(f'La SED {nombre} con clientes fijos no está en el proyecto de DIgSILENT: sus escaladas se '
+                      'calcularon contando con ella.')
+    informes = pcp.informes_por_anio(informe.get('anios') or [], base, seleccion['casos'], objetivos,
+                                     _bloque_por_anio(ws, project, feeders, ks))
+    for linea in informe.get('resumen_por_anio') or []:
+        ctx.log(linea)
+    return {'project': project, 'estudio': seleccion['estudio'], 'anio_base': base, 'informes': informes,
+            'cancelado': bool(informe.get('cancelado')), 'avisos': avisos + list(informe.get('avisos') or []),
+            'resumen': list(informe.get('resumen_por_anio') or [])}
+
+
+def _plan_recalibrado_por_anios(ws: Workspace, project: str, base: int, ks: Sequence[int], casos: Sequence[str],
+                                proy: Mapping[str, Any], feeders: Sequence[str], contexto: Mapping[str, Any],
+                                limites) -> tuple[dict, dict, list[str], dict]:
+    """030:RF-26 y 072:RF-114, RF-115: el plan de ``tools/pide_pf.py`` que recalibra cada año ``ks`` (desde el año 00
+    ``base``) a la máxima pronosticada de cada alimentador: las fijas con su proyección, las SED medidas con su
+    alimentador y las escaladas con el factor que cierra la máxima; «Cargas nuevas» con las que entraron hasta el año y
+    «Con proyecto» con las obras de la escalera hasta el año. La misma para «Recalibrar por año» y para el PIDE, cada uno
+    en su propio trabajo. Devuelve el plan, los objetivos por año, los avisos y el corto plazo armado."""
+    from ...aplicacion import pide_corto_plazo as pcp
+
     registros = _registros_de_calibracion(ws, project, base)
     avisos: list[str] = []
     factores_de: dict[str, dict] = {}
@@ -8337,33 +8434,15 @@ def recalibrar_por_anios(ws: Workspace, ctx: JobContext, seleccion: Mapping[str,
     ingreso = _ingreso_de_las_cargas(ws, project)
     periodo = max(ks)
     corto = pcp.plan_por_anios(feeders, periodo, factores_de, ingreso, alternativas_de_la_escalera(ws, project, feeders))
-    corto = {**corto, 'anios': ks, 'casos': [pcp.ROL_DE_CASO[c] for c in seleccion['casos']],
+    corto = {**corto, 'anios': list(ks), 'casos': [pcp.ROL_DE_CASO[c] for c in casos],
              'factores_carga': {k: v for k, v in por_carga.items() if v}}
-    plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
-            'anios': ks, 'casos_por_anio': True, 'cargas_nuevas': ingreso, 'corto_plazo': corto,
+    plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': list(feeders), 'case': 'sin_proyecto',
+            'anios': list(ks), 'casos_por_anio': True, 'cargas_nuevas': ingreso, 'corto_plazo': corto,
             'limites': {'tension_min_pu': limites.tension_min_pu, 'tension_max_pu': limites.tension_max_pu,
                         'cargabilidad_max_pct': limites.cargabilidad_max_pct,
                         'transformador_max_pct': limites.transformador_max_pct},
             'native_action_context': contexto}
-    for aviso in avisos + list(corto['avisos']):
-        ctx.log(f'Recalibrar por año: {aviso}')
-    ctx.log(f"Recalibrar por año en DIgSILENT: {', '.join(map(str, seleccion['anios']))}, "
-            f"{_cuenta(len(seleccion['casos']), 'caso', 'casos')} y {_cuenta(len(feeders), 'alimentador', 'alimentadores')} "
-            '(030:RF-26)…')
-    _rc, informe, _report = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='recalibrar_anios', cancelable=True,
-                                      limite_s=LIMITE_ESTUDIO_S)
-    if informe.get('error'):
-        raise UserError(informe['error'])
-    for nombre in informe.get('cargas_sin_encontrar') or []:
-        avisos.append(f'La SED {nombre} con clientes fijos no está en el proyecto de DIgSILENT: sus escaladas se '
-                      'calcularon contando con ella.')
-    informes = pcp.informes_por_anio(informe.get('anios') or [], base, seleccion['casos'], objetivos,
-                                     _bloque_por_anio(ws, project, feeders, ks))
-    for linea in informe.get('resumen_por_anio') or []:
-        ctx.log(linea)
-    return {'project': project, 'estudio': seleccion['estudio'], 'anio_base': base, 'informes': informes,
-            'cancelado': bool(informe.get('cancelado')), 'avisos': avisos + list(informe.get('avisos') or []),
-            'resumen': list(informe.get('resumen_por_anio') or [])}
+    return plan, objetivos, avisos, corto
 
 
 def _razon_de_la_fija(fijas: Mapping[str, Any], cliente: str, base: int, anio: str, factor: float) -> float:

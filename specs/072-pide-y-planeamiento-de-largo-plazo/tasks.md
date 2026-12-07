@@ -457,3 +457,18 @@ tarjeta de la escalera, que se integra aparte.
       (RF-113)
       Hecho cuando: rojo por aserción y verde con `node --test test/procedimientoPide.test.mjs` (072:RF-113), y
       `npm test`, `npx tsc --noEmit -p .`, `npm run lint` y `npm run build` en verde.
+- [x] T49. El PIDE recalibra cada año con el pronóstico de cada alimentador (aceptado o elegido), en los años del
+      largo plazo y del detallado. (RF-114)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_por_anio_recalibrado.py -k 114`.
+- [x] T50. Los tres casos de cada año diagnosticados, con el caso de cada problema y las obras vinculantes en «Con
+      proyecto». (RF-115)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_por_anio_recalibrado.py -k 115`.
+- [x] T51. Las obras del PIDE parten de lo que no cumple en «Cargas nuevas» de cada año. (RF-116)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_pide_por_anio_recalibrado.py -k 116`.
+- [x] T52. El estudio de caso base no se toca. (RF-117)
+      Hecho cuando: verde con `pytest -q tests/test_pide_por_anio_recalibrado.py -k 117`.
+- [ ] T53. DIgSILENT: el PIDE del sistema Pisco por la web, con los tres casos de cada año recalibrados y sin tocar el
+      estudio de caso base. (RF-114 a RF-117)
+      Hecho cuando: el trabajo `pide` del sistema Pisco termina «done» con los años 00, 04 a 08, 12, 16 y 20 en
+      «PIDE/Año NN», cada uno con sus tres casos diagnosticados y cada problema con su caso; el «Caso base», «Sin
+      proyecto», «Con cargas» y «Con proyecto» del estudio de caso base quedan como estaban.
