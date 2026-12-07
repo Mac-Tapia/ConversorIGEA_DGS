@@ -89,7 +89,10 @@ def test_un_digito_de_mas_en_x_se_propone(red):
     rng, xy, zona = red
     x, y = xy[rng.randrange(len(xy))]
     x_real = round(x + 15.0)
-    escrita = float(str(rng.randint(1, 9)) + str(int(x_real)))
+    # El dígito de más, distinto del primero de la X: con la semilla 485448548 (puerta del 07-12) un «3» delante de
+    # 334388 daba 3334388, y quitar el «4» también da una X plausible (333388, a 1 km): el caso era ambiguo, no un fallo.
+    primero = int(str(int(x_real))[0])
+    escrita = float(str(rng.choice([d for d in range(1, 10) if d != primero])) + str(int(x_real)))
     u = verificar_ubicacion(_fila(CoordX=str(escrita), CoordY=str(y)), zona, a_gps)
     assert u['fuera'] and u['propuestas'][0]['cambios'] == {'CoordX': float(x_real)}, (SEMILLA, u)
     assert f'¿quiso decir X = {numero_es(float(x_real))}?' in u['mensaje']

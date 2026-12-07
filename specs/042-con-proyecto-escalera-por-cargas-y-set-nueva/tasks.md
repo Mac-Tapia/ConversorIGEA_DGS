@@ -346,3 +346,13 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       variaciones», las cargas nuevas en azul. (RF-150, RF-151)
       Hecho cuando: tras aplicar el libro por `tools/sistema_web.py`, la sonda de colores lee los `icolor` de los
       alimentadores distintos y oscuros y los de las `Carga_*` en 4, y el usuario lo ve en el diagrama.
+- [x] T104. Al actualizar el bloque de cargas nuevas, «Con proyecto» solo se verifica en los alimentadores que ya tienen
+      obras; los que empiezan de cero, por la escalera. (RF-152, RF-153)
+      Hecho cuando: `pytest -q tests/test_actualizacion_bloque_cargas.py` en verde con su rojo.
+      Hecho el 2026-12-07: rojo sobre 133dbb6b (sin `es_obra_de` ni `reparto_del_bloque` en `aplicacion.obras_pf`) y
+      verde con el guion de cargas y `sistema_web.py` (registros fuera de git, `rojo_042_bloque.log` y
+      `verde_042_bloque.log`, en el scratchpad de la sesión del 07-12).
+- [ ] T105. [DIgSILENT] Pisco: el libro aplicado otra vez por `tools/sistema_web.py` deja las 11 obras como estaban y
+      dice si «Con proyecto» converge, sin escalera. (RF-152, RF-153)
+      Hecho cuando: el registro de la corrida dice «no se tocan» en los alimentadores con obras y la sonda de casos lee
+      las mismas obras antes y después.

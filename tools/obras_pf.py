@@ -4034,11 +4034,11 @@ def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
 
 
 def es_obra_de(nombre: str, alimentador: str) -> bool:
-    """``Obra_<clase>_<alimentador>`` con su número si se repite; otro alimentador no entra por parecerse (042:RF-60)."""
-    # 042:RF-145: el enlace se llama ``Obra_enlace_<recibe>_<cede>`` y es de los dos. Pisco (2026-12-07): el patrón no lo
-    # reconocía (el otro alimentador lleva dígitos) y el retiro lo dejaba en el proyecto.
-    a, otro = re.escape(alimentador), r'[A-Za-z0-9\-]+'
-    return bool(re.fullmatch(rf'Obra_(?:[A-Za-z_]+?_{a}|enlace_{a}_{otro}|enlace_{otro}_{a})(_\d+)?', str(nombre)))
+    """``Obra_<clase>_<alimentador>`` (042:RF-60, RF-145); la regla vive en ``aplicacion.obras_pf`` desde la 042:RF-152,
+    que la comparte con el guion de cargas."""
+    from convertersmartgrid.aplicacion.obras_pf import es_obra_de as _es_obra_de
+
+    return _es_obra_de(nombre, alimentador)
 
 
 def retirar_obras(app, plan: dict) -> tuple[dict, int]:

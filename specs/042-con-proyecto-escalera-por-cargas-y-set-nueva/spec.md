@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: implementada (2026-12-07: RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: implementada (2026-12-07: RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -458,6 +458,17 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   sin etapa que grabe; SI graba alguna, ENTONCES no lo escribirá y lo dirá. Usuario (2026-12-07): «los feeders deben
   ser de diferentes colores para identificar; color oscuro debe ser». La sonda de Pisco leyó 18 de sus 30
   alimentadores con el mismo rojo oscuro y dos en azul.
+- RF-152: CUANDO se aplique el libro de cargas nuevas sobre un proyecto, EL SISTEMA medirá «Con proyecto» con sus obras
+  como están y el bloque recién aplicado, y dirá si converge (con los mensajes de DIgSILENT si no) y qué obras tiene cada
+  alimentador marcado, sin escribir nada y dejando activo el caso que estaba. Pisco (2026-12-07): con el libro nuevo, el
+  «Con proyecto» que seguía reabría la escalera sobre sus 11 obras ya hechas.
+- RF-153: CUANDO, tras aplicar el bloque, un alimentador marcado ya tenga obras en «Con proyecto», EL SISTEMA no reabrirá
+  su escalera ni cambiará sus obras: dirá si el caso converge; SI no converge y ningún alimentador marcado empieza de
+  cero, ENTONCES lo dirá con los mensajes de DIgSILENT y terminará con error sin tocar nada. Los alimentadores sin obras
+  (desde cero) seguirán la escalera normal; con --rehacer-obras, que lo pide el operador, todos. Usuario
+  (2026-12-07): «en caso con proyecto déjalos los proyectos u obras, solo verifica si converge, ya no hagas cambios» y
+  «cada vez que actualicemos las cargas nuevas en bloque así debe ser la metodología, pero si es desde cero continúa el
+  flujo como está en el conversor con su escalera normal».
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

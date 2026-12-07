@@ -1095,7 +1095,54 @@ def aplicar_cargas_nuevas(web: Web, proyecto: str, feeders: list[str], libro: Pa
         CADENA.error(str(estado.get('error') or estado['status']))
         return 1
     CADENA.anotar('cargas_nuevas', 'hecho', trabajo=estado.get('id'), cargas=len(suyas))
+    # 042:RF-152: lo que el guion midió en «Con proyecto» tras el bloque; ``con_proyecto_tras_bloque`` decide con ello.
+    BLOQUE['verificado'] = ((estado.get('result') or {}).get('informe') or {}).get('con_proyecto_verificado')
     return 0
+
+
+#: 042:RF-152: la verificación de «Con proyecto» de la última aplicación del bloque en esta corrida.
+BLOQUE: dict = {'verificado': None}
+
+
+def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verificado: dict | None, *,
+                             rehacer_obras: bool = False, **kw) -> int:
+    """042:RF-153: tras actualizar el bloque de cargas nuevas, los alimentadores que ya tienen obras en «Con proyecto»
+    no reabren la escalera: se dice si el caso converge, con lo que diga DIgSILENT si no, y las obras no se tocan; los
+    que no tienen ninguna (desde cero) siguen el flujo normal con su escalera.
+
+    Usuario (Pisco, 2026-12-07): «en caso con proyecto déjalos los proyectos u obras, solo verifica si converge, ya no
+    hagas cambios» y «cada vez que actualicemos las cargas nuevas en bloque así debe ser la metodología, pero si es
+    desde cero continúa el flujo como está en el conversor con su escalera normal». Sin verificación (una web anterior)
+    o con ``--rehacer-obras``, que lo pide el operador, el flujo de siempre para todos."""
+    if not verificado or rehacer_obras:
+        return con_proyecto(web, proyecto, feeders, **({'rehacer_obras': True} if rehacer_obras else {}), **kw)
+    con_obras = {f: o for f, o in (verificado.get('con_obras') or {}).items() if f in feeders}
+    desde_cero = [f for f in feeders if f not in con_obras]
+    rc = 0
+    if con_obras:
+        CADENA.empezar('con_proyecto')                                        # 002:RF-50
+        caso = verificado.get('caso') or 'Con proyecto'
+        for f, obras in con_obras.items():
+            print(f'  {f}: ya tiene sus obras ({", ".join(obras)}): no se tocan', flush=True)
+        if verificado.get('converge'):
+            print(f'«{caso}» converge con el bloque nuevo y sus obras; la escalera no se reabre en '
+                  f'{", ".join(con_obras)}', flush=True)
+            CADENA.anotar('con_proyecto', 'hecho', solo_verificado=True, alimentadores=list(con_obras),
+                          converge=True)
+        elif desde_cero:
+            # Las cargas de los que empiezan de cero aún no tienen obra: su escalera es la que debe hacerlo converger.
+            print(f'«{caso}» aún no converge; las obras de {", ".join(con_obras)} no se cambian y sigue la escalera '
+                  f'de {", ".join(desde_cero)}', flush=True)
+        else:
+            mensajes = '; '.join(map(str, verificado.get('mensajes') or [])) or 'sin mensajes de DIgSILENT'
+            print(f'«{caso}» no converge con el bloque nuevo: {mensajes}. Las obras no se cambian: revíselo o '
+                  'relance con --rehacer-obras.', flush=True)
+            CADENA.error(f'«{caso}» no converge con el bloque nuevo: {mensajes}'[:1500])
+            rc = 1
+    if desde_cero:
+        print(f'Desde cero, por la escalera: {", ".join(desde_cero)}', flush=True)
+        rc = con_proyecto(web, proyecto, desde_cero, **kw)
+    return rc
 
 
 def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: float | None = None,
@@ -1490,9 +1537,11 @@ def _calibrar_y_obras(args: argparse.Namespace, web: Web) -> int:
         try:
             if args.cargas_nuevas and aplicar_cargas_nuevas(web, args.proyecto, args.con_proyecto, args.cargas_nuevas):
                 return 1
-            return con_proyecto(web, args.proyecto, args.con_proyecto, tipo_cambio=args.tipo_cambio, capex=args.capex,
-                                rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral,
-                                solo_conjunto=args.solo_conjunto)
+            # 042:RF-153: tras el bloque, solo se verifica lo que ya tiene obras; lo demás, por la escalera.
+            return con_proyecto_tras_bloque(
+                web, args.proyecto, args.con_proyecto, BLOQUE['verificado'] if args.cargas_nuevas else None,
+                tipo_cambio=args.tipo_cambio, capex=args.capex, rehacer_obras=args.rehacer_obras,
+                obra_integral=args.obra_integral, solo_conjunto=args.solo_conjunto)
         except (RuntimeError, TimeoutError, requests.RequestException) as exc:
             _error(f'{exc}')
             return 2
@@ -1537,9 +1586,10 @@ def _calibrar_y_obras(args: argparse.Namespace, web: Web) -> int:
             return 2
         if args.cargas_nuevas and aplicar_cargas_nuevas(web, proyecto, con_proyecto_de, args.cargas_nuevas):
             return 1
-        rc_obras = con_proyecto(web, proyecto, con_proyecto_de, tipo_cambio=args.tipo_cambio, capex=args.capex,
-                                rehacer_obras=args.rehacer_obras, obra_integral=args.obra_integral,
-                                solo_conjunto=args.solo_conjunto)
+        rc_obras = con_proyecto_tras_bloque(                                  # 042:RF-153
+            web, proyecto, con_proyecto_de, BLOQUE['verificado'] if args.cargas_nuevas else None,
+            tipo_cambio=args.tipo_cambio, capex=args.capex, rehacer_obras=args.rehacer_obras,
+            obra_integral=args.obra_integral, solo_conjunto=args.solo_conjunto)
         return rc_obras or rc                                                   # 039:RF-41: los sin validar se dicen
     except (RuntimeError, TimeoutError, DemandaError, requests.RequestException) as exc:
         _error(f'{exc}')

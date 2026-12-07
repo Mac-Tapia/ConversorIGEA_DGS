@@ -1566,3 +1566,31 @@ def clasificar_restos(candidatos: Sequence[Mapping[str, Any]], *, explicados: se
         else:
             out['respetar'].append(str(c['nombre']))
     return {k: sorted(v) for k, v in out.items()}
+
+
+def es_obra_de(nombre: str, alimentador: str) -> bool:
+    """``Obra_<clase>_<alimentador>`` con su número si se repite; otro alimentador no entra por parecerse (042:RF-60).
+
+    042:RF-145: el enlace se llama ``Obra_enlace_<recibe>_<cede>`` y es de los dos. Pisco (2026-12-07): el patrón no lo
+    reconocía (el otro alimentador lleva dígitos) y el retiro lo dejaba en el proyecto. Vive aquí desde la 042:RF-152,
+    porque el guion de cargas también tiene que saber qué obras tiene cada alimentador."""
+    a, otro = re.escape(alimentador), r'[A-Za-z0-9\-]+'
+    return bool(re.fullmatch(rf'Obra_(?:[A-Za-z_]+?_{a}|enlace_{a}_{otro}|enlace_{otro}_{a})(_\d+)?', str(nombre)))
+
+
+def reparto_del_bloque(variaciones: Iterable[str], alimentadores: Iterable[str]) -> dict[str, Any]:
+    """042:RF-152: de las variaciones activas en «Con proyecto», qué alimentadores ya tienen obras (solo se verifica la
+    convergencia) y cuáles empiezan de cero (la escalera normal).
+
+    Pisco (2026-12-07): al actualizar el libro de cargas nuevas, la escalera se reabría sobre las 11 obras ya hechas. El
+    usuario: «en caso con proyecto déjalos los proyectos u obras, solo verifica si converge, ya no hagas cambios»."""
+    nombres = sorted({str(v) for v in variaciones})
+    con_obras: dict[str, list[str]] = {}
+    desde_cero: list[str] = []
+    for alim in alimentadores:
+        suyas = [n for n in nombres if es_obra_de(n, str(alim))]
+        if suyas:
+            con_obras[str(alim)] = suyas
+        else:
+            desde_cero.append(str(alim))
+    return {'con_obras': con_obras, 'desde_cero': desde_cero}

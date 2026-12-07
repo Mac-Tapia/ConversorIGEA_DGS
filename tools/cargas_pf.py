@@ -2611,6 +2611,27 @@ def flujo_con_mensajes(app) -> tuple[bool, list[str]]:
     return bool(flujo['converged']), list(flujo.get('mensajes') or [])
 
 
+def verificar_con_proyecto(app, caso_con, alimentadores) -> dict:
+    """042:RF-152: «Con proyecto» con sus obras como están y el bloque de cargas nuevas recién aplicado: si converge (con
+    lo que dice DIgSILENT si no) y qué obras tiene cada alimentador marcado. No escribe nada en el proyecto y deja
+    activo el caso que estaba.
+
+    Pisco (2026-12-07): tras el libro nuevo, la escalera se reabría sobre las 11 obras ya hechas. El usuario: «en caso
+    con proyecto déjalos los proyectos u obras, solo verifica si converge, ya no hagas cambios»."""
+    from convertersmartgrid.aplicacion.obras_pf import reparto_del_bloque
+
+    previo = app.GetActiveStudyCase()
+    try:
+        caso_con.Activate()
+        reparto = reparto_del_bloque(variaciones_activas(app), alimentadores)
+        converge, mensajes = flujo_con_mensajes(app)
+    finally:
+        if previo is not None:
+            previo.Activate()
+    return {'caso': getattr(caso_con, 'loc_name', 'Con proyecto'), 'converge': bool(converge),
+            'mensajes': mensajes, **reparto}
+
+
 def _carga_kva_de_la_sed(trafo) -> float:
     """S de las cargas en servicio de la SED del transformador, en kVA (MW y Mvar, 035:RF-14)."""
     padre = trafo.GetParent() if hasattr(trafo, 'GetParent') else None
@@ -3149,6 +3170,7 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
             _a_cargas_nuevas(app, c011, casos, anio, alims, plan, informe, reutilizadas)  # 025:RF-61
             if previo is not None:
                 previo.Activate()
+            _verificar_bloque(app, casos, alims.elegidos, informe)                    # 042:RF-152
         # Sin esto la web decía «al terminar: ninguna» con el ajuste aún activo (2026-10-13).
         informe['variaciones_activas_fin'] = variaciones_activas(app)
         return informe, 0
@@ -3360,6 +3382,7 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
                 # 025:RF-61 a RF-66: la situación real con las cargas nuevas y sin obras.
                 _a_cargas_nuevas(app, c011, casos, anio, alims, plan, informe,
                                  previas_con + de_cargas + reutilizadas)
+                _verificar_bloque(app, casos, alims.elegidos, informe)                # 042:RF-152
             if inicial is not None:
                 inicial.Activate()
         if casos:
@@ -3374,6 +3397,17 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
     fallos = sum(len(f['fallos']) for f in informe['feeders'])
     print(f'  fallos {fallos}')
     return informe, (2 if fallos else 0)
+
+
+def _verificar_bloque(app, casos, alimentadores, informe) -> None:
+    """042:RF-152: la verificación de «Con proyecto» en el informe; la web y ``sistema_web.py`` deciden con ella qué
+    alimentadores solo se verifican y cuáles van por la escalera (RF-153). Si falla, se dice y la escalera sigue."""
+    if casos.get('con') is None:
+        return
+    try:
+        informe['con_proyecto_verificado'] = verificar_con_proyecto(app, casos['con'], list(alimentadores))
+    except Exception as exc:  # noqa: BLE001 - sin verificación, el flujo de siempre; se dice
+        informe['avisos'].append(f'«Con proyecto» no se pudo verificar: {type(exc).__name__}: {exc}.')
 
 
 def _obras_de_las_reutilizadas(app, c011, anio, casos, informe) -> None:

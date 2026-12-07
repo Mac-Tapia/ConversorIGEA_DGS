@@ -287,8 +287,8 @@ def test_cada_carga_se_mide_sin_las_anteriores(guion):
     # Un flujo sin proyecto, uno por carga, el final con la base sola y el de «Con proyecto»
     # con todas, que dice si caben juntas (025:RF-43); en «Cargas nuevas», el de «Sin proyecto» y el
     # de «Con proyecto» para compararlos (025:RF-81, RF-82), el de la copia, que es el de partida, uno por
-    # carga y el final (025:RF-65).
-    assert app.ldf.ejecuciones == (1 + len(nuevas) + 1 + 1) + (2 + 1 + len(nuevas) + 1)
+    # carga y el final (025:RF-65); al terminar, «Con proyecto» con sus obras y el bloque (042:RF-152).
+    assert app.ldf.ejecuciones == (1 + len(nuevas) + 1 + 1) + (2 + 1 + len(nuevas) + 1) + 1
 
 
 def test_no_se_reajusta_tras_conectar(guion):
