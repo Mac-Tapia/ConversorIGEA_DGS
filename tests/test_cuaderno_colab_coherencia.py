@@ -31,7 +31,7 @@ REV = 'c' * 40
 #: Las tareas de entrenamiento abiertas el 2026-12-05 que se cierran en Colab (orden del usuario: «deja lo final, si
 #: existe, para GPU; todo debe estar listo para el entrenamiento y lo lanzaré yo»).
 TAREAS_ABIERTAS = {'089 T18', '114 T7', '114 T21', '114 T27', '070 T28', '113 T7', '113 T26', '113 T28', '113 T29',
-                   '113 T30', '050 T4b', '072 T9b'}
+                   '113 T30', '050 T4b', '072 T9b', '072 T37', '082 T18'}
 #: Lo que el cuaderno importa fuera del proyecto y de la biblioteca estándar: lo trae Colab.
 DE_COLAB = {'google', 'IPython', 'torch'}
 
@@ -168,7 +168,7 @@ def test_113_rf91_cada_tarea_abierta_tiene_su_celda_con_lo_que_entrena_su_gpu_y_
         assert set(t['familias']) <= set(er.FAMILIAS), clave
         for v in t.get('variantes') or ():
             assert any(v in (er.FAMILIAS[f].get('variantes') or {}) for f in t['familias']), (clave, v)
-        assert t['gpu'] in ('A100', 'T4') and t['tiempo'] and t['que'] and t['datos'] and t['deja'], clave
+        assert t['gpu'] == 'H100' and t['tiempo'] and t['que'] and t['datos'] and t['deja'], clave
         assert t['familias'] or t.get('evidencia'), f'{clave}: sin familias ni evidencia que enseñar'
         i = next((k for k, c in enumerate(celdas) if c['cell_type'] == 'code'
                   and textos[k].strip().splitlines()[-1] == f'entrenar_tarea({clave!r})'), None)
@@ -181,7 +181,7 @@ def test_113_rf91_cada_tarea_abierta_tiene_su_celda_con_lo_que_entrena_su_gpu_y_
             assert md.index('**Pendiente de integrar: no lanzar.**') < md.index('- Entrena:'), clave
         if t.get('previo'):
             assert md.index('**Antes:**') < md.index('- Entrena:') and t['previo'] in md, f'{clave}: lo previo, arriba'
-    assert 'revisión humana' in er.TAREAS_COLAB['072 T9b']['previo']
+    assert '072:RF-48' in er.TAREAS_COLAB['072 T9b']['previo']                 # el maestro revisa (usuario, 06-12)
     assert 'episodios' in er.TAREAS_COLAB['114 T27']['previo']
     assert set(er.TAREAS_COLAB['050 T4b']['familias']) == set(er.FAMILIAS)
     cola = _cola()

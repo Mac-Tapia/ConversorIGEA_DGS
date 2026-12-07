@@ -209,3 +209,19 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       RF-93) Hecho cuando: `tests/test_cuaderno_colab_coherencia.py` (113:RF-89 a RF-93) en verde con su rojo contra el
       cuaderno del 01-12, y `docs/runbooks/colab-entrenamientos.md` con una línea por tarea. Hecho el 2026-12-05: rojo en
       D:/csg/PM_IMPL/colab_listo/rojo_cuaderno_viejo.log y verde en D:/csg/PM_IMPL/colab_listo/verde.log.
+- [ ] T34 REENTRENO-CON-CRITERIOS-EN-H100 (06-12). El cuaderno pide la H100; el ciclo automático no entrena en el equipo y
+      recomienda reentrenar en Colab solo con volumen, necesidad y espera; un paquete con el mismo dataset y código no
+      sale; la cuenta que baja no relanza el ciclo; Colab por defecto y lo local en su carril con la mitad de los hilos y
+      prioridad baja; cada destino con su presupuesto; la vuelta de Colab no se pierde por un commit ni por varios paquetes de una
+      familia; la auditoría del 06-12: el cierre de huérfanos respeta la suite y las cadenas, la vigilancia no repite
+      avisos, los criterios ven los modelos en uso reales, un paquete sin revisión anterior sale, lo que la puerta no
+      examinó vuelve a examinarse, el PINN que falla cae al flujo físico, las escrituras concurrentes van con candado, la
+      cancelación no corre lo cancelado y el ciclo de Colab no espera al operador. (RF-33, RF-94 a RF-116)
+      Hecho cuando: `tests/test_criterios_reentreno.py` (113:RF-94 a RF-106, RF-109 a RF-116) en verde con su rojo por aserción en la base,
+      `test_el_cuaderno_pide_la_h100_al_abrirse`, las de 113:RF-103 (`test_carpeta_pf.py`), 113:RF-107
+      (`test_vinculos_aprendizaje.py`) y 113:RF-108 (`test_coordinacion_agentes.py`) en verde.
+- [x] T35 SIN-CACHE-DEL-ENTRENAMIENTO (06-12). El manifiesto, el «traer» y la verificación dejan fuera la caché del
+      prefijo. (RF-117)
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k rf117` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-06: rojo por aserción (<repositorio>/datos/registros/puertas/puertas_0512/escalera/rojo_113_rf117.log); verde en
+      <repositorio>/datos/registros/puertas/puertas_0512/escalera/verde_113_rf117.log. Las cachés ya traídas se retiran al migrar los datos.

@@ -78,4 +78,4 @@
       Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): en la base la evaluación
       devuelta llevaba `competencia` y el error del proceso tumbaba `_proyectar_el_proyecto`; con el cambio,
       `resumen_de_la_evaluacion` y el aviso con el mensaje del proceso (027:RF-79). Registros en
-      `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
+      `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.

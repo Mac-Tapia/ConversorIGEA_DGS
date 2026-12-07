@@ -300,6 +300,7 @@ def test_el_ciclo_del_050_se_encola_en_producto(tmp_path, monkeypatch, producto)
 
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
     monkeypatch.setenv('CSG_AUTOENTRENAMIENTO', '1')
+    monkeypatch.setenv('CSG_ENTRENAR_EN_EQUIPO', '1')   # 113:RF-94: el ciclo común solo entrena aquí con la orden
     plan = tmp_path / 'plan.json'
     plan.write_text(json.dumps({'schema': ac.ESQUEMA_PLAN, 'workspace_id': 'espacio', 'raiz': str(tmp_path / 'ap'),
                                 'contexto': 'a' * 64, 'fuentes': {'dataset': str(tmp_path / 'dataset')},

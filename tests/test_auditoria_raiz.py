@@ -288,7 +288,7 @@ def test_todo_conjunto_de_evaluacion_del_repositorio_se_comprueba():
     from convertersmartgrid.aplicacion.asistente import fuga_evaluacion as fe
 
     vistos = {r for rs in fe.CONJUNTOS_RAG.values() for r in rs}
-    for p in sorted(p for patron in ('RAG_*.json', 'CONJUNTO_*.json') for p in (RAIZ / 'docs').glob(patron)):
+    for p in sorted(p for patron in ('RAG_*.json', 'CONJUNTO_*.json') for p in (RAIZ / 'docs').rglob(patron)):
         datos = json.loads(p.read_text(encoding='utf-8'))
         if isinstance(datos, dict) and (datos.get('preguntas') or 'calibracion' in datos):
             assert p.relative_to(RAIZ).as_posix() in vistos, p.name

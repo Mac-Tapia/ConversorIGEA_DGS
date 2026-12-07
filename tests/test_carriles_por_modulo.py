@@ -47,6 +47,8 @@ def _retenido(soltar: list[threading.Event], empezo: threading.Event | None = No
     soltar.append(liberar)
 
     def cuerpo(_ctx):
+        # 113:RF-114: su primera orden a DIgSILENT, al empezar (un ajuste lo toma ahí, no al salir de la cola).
+        _ctx.usar_digsilent()
         if empezo is not None:
             empezo.set()
         liberar.wait(ESPERA_S * 3)

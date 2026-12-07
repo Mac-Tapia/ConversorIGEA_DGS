@@ -263,3 +263,24 @@
       constante.
 - [ ] T44. La tarjeta del agente en sombra pide el tamaño del banco cuando el perfil no lo da para la tensión de la red. (RF-97)
       Hecho cuando: la e2e F14 propone con el perfil de la ficticia sin su banco de 10 kV, escribiendo el banco en la tarjeta.
+- [ ] T45. Los agentes de obras con los escalones, los costos y la vara de la escalera del conversor. (RF-98 a RF-103)
+      Hecho cuando: `madrl_obras.escalones_de` da las obras de bancos, sección, terna y regulador con las funciones de
+      `escalera_optima` y sus motivos; MASAC y MAPPO-GAT no tienen `automatico` ni `costo_banco_automatico`;
+      `agente_sombra.costos_de_red` usa `costos_de_alternativas`; los bancos van por módulo de su tensión con tope de
+      valle; la factibilidad de las dos familias con `CSG_RED_SISTEMA` de Pisco da `factible: True` o la violación que
+      queda; una política sin `acciones: escalera-v1` se rechaza; pruebas 114:RF-98 a RF-103 en verde, y el humo de
+      `madrl_entrenar.py` y `masac_agente.py entrenar` en CPU con esa red termina con 0. Queda fuera de este fichero y
+      pendiente del integrador: `masac_sombra.medir_obras` (módulos por `x.q_mvar`), `adaptadores/madrl_puerta.obra_de`
+      (`q_kvar` del módulo y la sección y el regulador) y `madrl_politica.observacion_grafo` (tipo de la sección y del
+      regulador), y el ajuste de `test_entrenamiento_remoto.py` (113) que esperaba el rechazo de Pisco.
+- [x] T46. La política MAPPO-GAT ve el escalón de la escalera y las magnitudes de cada obra. (RF-104 a RF-107)
+      Hecho cuando: `tests/test_madrl_observacion_escalera.py` en verde con su rojo por aserción en la base, también con
+      `CSG_RED_SISTEMA` (la red real, sin omitidas): el one-hot con todos los tipos de la escalera, la sección y la
+      terna del mismo tramo con logits distintos, las magnitudes acotadas y sin cambiar tras una obra, el PPO y la
+      imitación con la dimensión nueva, y una política `gatv2-lagrange-v2` rechazada pidiendo reentrenarla.
+      Hecho el 2026-12-06: `madrl_politica.TIPOS_OBRA`, `MAGNITUDES_OBRA`, `tipo_de_obra`, `magnitudes_de_obra` y
+      `OBSERVACION = 'gatv2-escalera-v3'`, con los tipos y las magnitudes en el manifiesto. Rojo por aserción en la base
+      (7 de 7, la sección y la terna del mismo tramo con el mismo logit) en
+      <repositorio>/datos/registros/puertas/puertas_0512/madrl_obs/rojo.log; verde en <repositorio>/datos/registros/puertas/puertas_0512/madrl_obs/verde.log. Cierra la
+      parte de `observacion_grafo` que la T45 dejaba al integrador. Las políticas MAPPO-GAT de Colab anteriores se
+      reentrenan; las MASAC, no (su contrato de acciones sigue en `escalera-v1`).

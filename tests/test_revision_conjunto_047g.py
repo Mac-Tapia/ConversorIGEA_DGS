@@ -2,7 +2,7 @@
 el dictamen pedido de nuevo y el riesgo por prohibición (MEJ24e), es con el conjunto 047g.
 
 El 047f ya orientó el diagnóstico (el coste frente a una partida, dudas que fija la acción, un bloqueo sin hallazgo,
-un riesgo sin ver), así que no vale para la aceptación: la medida usa `docs/REVISION_ROLES_CASOS_047g.json`, declarado antes de medir
+un riesgo sin ver), así que no vale para la aceptación: la medida usa `docs/evaluaciones/047/REVISION_ROLES_CASOS_047g.json`, declarado antes de medir
 con las mismas reglas que los anteriores. Aquí no hay Ollama: el cliente es falso y prueba el camino de la herramienta.
 """
 from __future__ import annotations
@@ -17,8 +17,8 @@ from test_revision_conjunto_047b import (  # noqa: F401  (``ollama_falso`` es un
 from apoyo import bloque_de_tarea
 
 RAIZ = Path(__file__).resolve().parents[1]
-G047 = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047g.json'
-PREVIOS = [RAIZ / 'docs' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c', 'd', 'e', 'f')]
+G047 = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047g.json'
+PREVIOS = [RAIZ / 'docs' / 'evaluaciones' / '047' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c', 'd', 'e', 'f')]
 #: Declarada el 2026-11-22 antes de medir; si el conjunto cambia, esta prueba lo dice (047:RF-43).
 HUELLA_047G = '6553d4ae2cdb29b228e56d209cebb15ce53c4ae823deb0d9e17628ed60b4ca8a'
 
@@ -43,7 +43,7 @@ def test_conjunto_047g_declarado_antes_de_medir_y_fijo():
     assert herramienta.huella(G047) == HUELLA_047G
     t14 = _t14()
     assert HUELLA_047G in t14 and '2026-11-22' in t14
-    assert '--conjunto docs/REVISION_ROLES_CASOS_047g.json' in t14, 'la T14 no deja la orden de la medida con el 047g'
+    assert '--conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047g.json' in t14, 'la T14 no deja la orden de la medida con el 047g'
     assert '047f' in t14 and 'no vale para la aceptación' in t14
 
 

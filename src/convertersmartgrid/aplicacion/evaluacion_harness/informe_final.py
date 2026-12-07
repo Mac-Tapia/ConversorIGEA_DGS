@@ -1,4 +1,4 @@
-"""Informe único de la evaluación final de una versión (044:RF-10, RF-11): ``docs/EVALUACION_FINAL_1.0.json``.
+"""Informe único de la evaluación final de una versión (044:RF-10, RF-11): ``docs/evaluaciones/044/EVALUACION_FINAL_1.0.json``.
 
 Cada bloque del plan de la evaluación final (intérprete, RAG, pronóstico, PINN, obras, razonamiento, roles, efectividad)
 mide por su cuenta y deja sus medidas con la rev en que corrió y la huella de su conjunto sellado. Este consolidador las
@@ -27,7 +27,7 @@ from ...dominio.util import sha256_file
 
 ESQUEMA = 'csg-evaluacion-final-v1'
 #: Ruta del informe dentro del repositorio; es lo único que puede cambiar después de la rev medida.
-DESTINO = 'docs/EVALUACION_FINAL_1.0.json'
+DESTINO = 'docs/evaluaciones/044/EVALUACION_FINAL_1.0.json'
 _REV = re.compile(r'[0-9a-f]{40}')
 _SHA = re.compile(r'[0-9a-f]{64}')
 OBLIGATORIOS = ('valor', 'ic95', 'n', 'conjunto', 'negativo')
@@ -153,7 +153,7 @@ def consolidar(entrada: dict, *, repo: Path | str, rev: str,
 
 
 def escribir(informe: dict, repo: Path | str) -> Path:
-    """Escribe el informe en ``docs/EVALUACION_FINAL_1.0.json`` por reemplazo atómico."""
+    """Escribe el informe en ``docs/evaluaciones/044/EVALUACION_FINAL_1.0.json`` por reemplazo atómico."""
     destino = Path(repo) / DESTINO
     destino.parent.mkdir(parents=True, exist_ok=True)
     texto = json.dumps(informe, ensure_ascii=False, indent=1, allow_nan=False) + '\n'

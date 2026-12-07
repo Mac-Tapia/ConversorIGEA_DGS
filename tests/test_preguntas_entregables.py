@@ -408,14 +408,19 @@ def test_no_entra_al_rag_ni_a_entrenar():
     # existía entonces y no tiene con qué compararse.
     en_revision = set(subprocess.run(['git', 'ls-tree', '--name-only', PE.REVISION, 'docs/'], cwd=RAIZ, capture_output=True,
                                      text=True, check=True).stdout.split())
-    for ruta in sorted((RAIZ / 'docs').glob('RAG_*.json')):
-        rel = ruta.relative_to(RAIZ).as_posix()
+    # 009:RF-17 (2026-12-06): los conjuntos pasaron a `docs/evaluaciones/<spec>/`; en la revisión fijada estaban en la raíz
+    # de `docs/`, y se comparan con su ruta de entonces. Sin comparar ninguno la prueba pasaría sin mirar nada.
+    comparados = 0
+    for ruta in sorted((RAIZ / 'docs' / 'evaluaciones').rglob('RAG_*.json')):
+        rel = f'docs/{ruta.name}'
         if rel not in en_revision:
             continue
+        comparados += 1
         fijado = subprocess.run(['git', 'show', f'{PE.REVISION}:{rel}'], cwd=RAIZ, capture_output=True, check=True).stdout
         # LIMPIEZA-CODIGOS (2026-11-22): el repositorio público escribe los códigos de alimentador y de SET inventados; la
         # revisión fijada trae los de antes. Se compara con la misma regla que los inventa: ninguna otra cosa cambia.
         assert json.loads(anonimizar_codigos(fijado.decode('utf-8'))) == json.loads(ruta.read_text(encoding='utf-8')), rel
+    assert comparados, 'ningún sellado del RAG de la revisión fijada se comparó'
 
 
 def test_bancos_y_valle_queda_pendiente(filas):

@@ -13,7 +13,7 @@ import tempfile
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
-MODELOS = json.loads((RAIZ / 'docs/MODELOS_IA_LOCK.json').read_text(encoding='utf-8'))['modelos']
+MODELOS = json.loads((RAIZ / 'docs/candados/MODELOS_IA_LOCK.json').read_text(encoding='utf-8'))['modelos']
 
 
 def _ficha(identidad):

@@ -1176,6 +1176,37 @@ def test_dominio_recalibrar_conserva_el_criterio_de_la_set(entorno, monkeypatch,
     assert cmd[cmd.index('--zonal') + 1] == 'Valle' and cmd[cmd.index('--set') + 1] == 'SET 1' and '--red' not in cmd
 
 
+def test_recalibrar_pasa_a_la_cadena_cada_libro_asignado_en_2_1(entorno, tmp_path):
+    """028:RF-23 — la recalibración lleva a ``sistema_web.py`` el libro de cada tipo que el operador asignó en «2.1».
+
+    Auditoría del 2026-12-06: solo se pasaba ``--demanda-dir``, la carpeta común de todos; con unos libros subidos al
+    espacio y otros por su ruta, esa carpeta era la raíz del disco, la cadena volvía a clasificar un solo nivel, decía
+    «Faltan…» y después reasignaba los libros por su cuenta. Con una carpeta dada a mano, esa manda y no se añaden."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web.workspace import WorkspaceStore
+
+    ws = WorkspaceStore(entorno / 'w').create()
+    ws.pf_projects['SISTEMA_VALLE'] = 'P_SIS'
+    ws.groups['SISTEMA_VALLE'] = {'tipo': 'sistema', 'feeders': ['F1']}
+    subidos, por_ruta = tmp_path / 'espacio' / 'demanda', tmp_path / 'otro_disco' / 'medidor'
+    libros = {'medidores': por_ruta / 'medidores.xlsx', 'cabecera': subidos / 'cabecera',
+              'clientes': subidos / 'clientes.xlsx', 'suministros': por_ruta / 'suministros.xlsx'}
+    for tipo, ruta in libros.items():
+        ws.demanda[tipo] = {'path': str(ruta)}
+    comandos = []
+    ctx = SimpleNamespace(run_process=lambda cmd, **kw: comandos.append(cmd) or 0, job=SimpleNamespace(id='j'),
+                          log=lambda _m: None)
+    services.recalibrar_sistema(ws, ctx, 'P_SIS', '2026-07')
+    cmd = comandos[0]
+    for tipo, ruta in libros.items():
+        assert cmd[cmd.index(f'--{tipo}') + 1] == str(ruta)
+    dada = str(tmp_path / 'libros_del_operador')
+    services.recalibrar_sistema(ws, ctx, 'P_SIS', '2026-07', demanda_dir=dada)
+    cmd = comandos[1]
+    assert cmd[cmd.index('--demanda-dir') + 1] == dada and not any(f'--{t}' in cmd for t in libros)
+
+
 def test_dominio_recalibrar_un_sistema_sigue_igual(entorno, monkeypatch, tmp_path):
     """070:RF-59 — los proyectos de sistema y de alimentadores no cambian (028:RF-24)."""
     from convertersmartgrid.presentacion.web.workspace import WorkspaceStore

@@ -62,6 +62,14 @@ def raiz_buffer() -> Path:
     return raiz_componente('_digital_twin', 'CSG_TWIN_DATA')
 
 
+def ruta_gemelo(*partes: str) -> Path:
+    """065:RF-28: una pieza del gemelo: ``modelos`` y ``modelos_temporales`` van a ``modelos/``; el búfer
+    (``episodios.sqlite3`` y ``objetos/``) se queda en ``bases_de_datos/gemelo``. Con ``CSG_TWIN_DATA``, todo dentro."""
+    from ...dominio.runtime_paths import ruta_vecina
+
+    return ruta_vecina(raiz_buffer(), ('_digital_twin',), ('_digital_twin', *partes))
+
+
 def _texto(episodio: Episodio) -> str:
     return contenido_canonico(episodio_a_dict(episodio)) + '\n'
 

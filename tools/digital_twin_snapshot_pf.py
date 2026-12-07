@@ -51,6 +51,7 @@ from convertersmartgrid.adaptadores.digital_twin.native_snapshot import (
     huella_gps,
     identidad_nativa,
 )
+from convertersmartgrid.adaptadores.oraculo import UK_REGULADOR_PCT
 from convertersmartgrid.dominio.native_action import native_action_block_report
 
 #: 115:RF-7 (e): ``ctech`` del ElmShnt, en el orden de DGS_Documentation p. 55.
@@ -59,6 +60,21 @@ TECNOLOGIAS_BANCO = ("3PH-'D'", "3PH-'Y'", "3PH-'YN'", "2PH-'Y'", "2PH-'YN'", '1
 ATRIBUTOS_CARGA_BT_MT = ('iopt_inp', 'slini', 'plini', 'qlini', 'coslini', 'ulini', 'ilini', 'scale0', 'NrCust',
                          'UtilFactor', 'pnight', 'pf_recap', 'sgini', 'cosgini', 'gscale', 'lnepos')
 ATRIBUTOS_TIPO_BT = ('Smax', 'ginf', 'cosphi')
+#: 082:RF-43: lo que se lee del tipo de un transformador y de una línea (con los nombres del catálogo de la 115) y viaja en
+#: ``tipo`` para que los rasgos de csg2 (``rasgos.py``) tomen la potencia y las pérdidas del dato y no de la ficha.
+ATRIBUTOS_TIPO_TR2 = ('strn', 'uktr', 'pcutr', 'pfe', 'curmg', 'dutap', 'ntpmn', 'ntpmx')
+ATRIBUTOS_TIPO_LNE = ('rline', 'xline', 'bline', 'sline', 'nlnph')
+#: 082:RF-80, RF-81: dónde deja DIgSILENT el estado que calculó su control, en el orden en que se buscan. El catálogo de la
+#: 115 da ``c:nntap`` como «posición de toma tras el control» del ElmTr2; el regulador tiene una toma por unidad
+#: (``nntap1..3``) y en el flujo equilibrado se mueven juntas (TechRef StepVoltageRegulator p.5 y p.16). El escalón del
+#: banco tras su controlador (Shunt §2 p.29-32) va por el mismo prefijo. Los nombres los confirma en DIgSILENT 082 T25: uno
+#: que no se lea deja el estado efectivo en ``None`` y el episodio bloqueado, nunca la posición escrita por la calculada.
+TOMA_EFECTIVA_TR2 = ('c:nntap',)
+TOMA_EFECTIVA_REGULADOR = ('c:nntap1', 'c:nntap')
+ESCALON_EFECTIVO = ('c:ncapa',)
+#: 082:RF-82: los cubículos de cada lado del regulador. LL203 (27-11) no tiene ``bus1`` ni ``bus2``: ``GetNode(0)`` da la
+#: barra de fuente y ``busl`` el cubículo de carga (como ``tools/escanear_alimentador_pf.py``, 028:RF-46).
+LADOS_REGULADOR = (('bus1', 'bush', 'busv'), ('busl', 'bus2', 'buslv'))
 #: Las aproximaciones que deja de hacer el gemelo cuando el grafo trae lo del TechRef (115:RF-7 a y b).
 SIN_SUSCEPTANCIA, SIN_MAGNETIZACION = APROXIMACIONES[0], APROXIMACIONES[1]
 
@@ -274,6 +290,9 @@ def _banco(sh, raiz: str, nodos: dict) -> dict | None:
     tecnologia = TECNOLOGIAS_BANCO[int(ctech)] if ctech is not None and 0 <= int(ctech) < len(TECNOLOGIAS_BANCO) else None
     return {'id': _id(sh, raiz), 'clase': 'ElmShnt', 'nodo': n, 'en_servicio': not int(getattr(sh, 'outserv', 0) or 0),
             'q_mvar': q, 'escalones': escalones, 'q_medida_mvar': _medido(sh, 'm:Qsum:bus1'),
+            # 082:RF-81: el escalón que dejó el controlador del banco, junto al escrito; la Q de ese escalón la pone
+            # ``_estado_efectivo`` cuando se sabe si el flujo conmutó bancos.
+            'escalon_efectivo': _primero_medido(sh, ESCALON_EFECTIVO), 'q_paso_mvar': por_escalon,
             'ushnm': _num(sh, 'ushnm'), 'tandc': _num(sh, 'tandc'), 'tecnologia': tecnologia,
             **({'faltan': ['qtotn o qcapn']} if q is None else {})}
 
@@ -320,7 +339,14 @@ def _rama_de_linea(ln, cubs: list, tipo, raiz: str) -> dict:
                else {}),
             'inom_ka': (inom or 0.0) * n, 'km': largo or 0.0, 'fases': _num(tipo, 'nlnph'), **paralelo,
             'it2p_desde': _it2p(cubs[0]), 'it2p_hasta': _it2p(cubs[1]),
+            **_atributos_del_tipo(tipo, ATRIBUTOS_TIPO_LNE),
             **({'faltan': faltan} if faltan else {})}
+
+
+def _atributos_del_tipo(tipo, atributos: tuple[str, ...]) -> dict:
+    """082:RF-43: ``{'tipo': {...}}`` con los atributos del tipo que tienen valor; nada si no tiene ninguno."""
+    leidos = {a: v for a in atributos if (v := _num(tipo, a)) is not None}
+    return {'tipo': leidos} if leidos else {}
 
 
 def _rama_de_trafo(tr, hv, lv, tipo, raiz: str) -> dict:
@@ -358,7 +384,7 @@ def _rama_de_trafo(tr, hv, lv, tipo, raiz: str) -> dict:
                 paralelo = {'y_desde_s': _par(y_alta / z_base), 'y_hasta_s': _par(y_baja / z_base)}
     return {'id': _id(tr, raiz), 'clase': 'ElmTr2', 'desde': _barra(hv, raiz),
             'hasta': _barra(lv, raiz), 'cerrada': not int(getattr(tr, 'outserv', 0) or 0),
-            'r_ohm': r_ohm, 'x_ohm': x_ohm, **paralelo,
+            'r_ohm': r_ohm, 'x_ohm': x_ohm, **paralelo, **_atributos_del_tipo(tipo, ATRIBUTOS_TIPO_TR2),
             'inom_ka': s / (3 ** 0.5 * uh) * u if uh else 0.0,
             'relacion': uh / (ul or uh) if uh else None, 'unidades': u, 'fases': _num(tipo, 'nt2ph'),
             # 082:RF-19: la conexión de cada devanado decide si pasa la secuencia cero y dónde va a tierra.
@@ -367,8 +393,94 @@ def _rama_de_trafo(tr, hv, lv, tipo, raiz: str) -> dict:
             'it2p_desde': _it2p(hv), 'it2p_hasta': _it2p(lv),
             **({'u_desde_kv': uh, 'u_hasta_kv': ul} if uh and ul else {}),
             'toma': {'posicion': posicion, 'neutra': _num(tipo, 'nntap0'), 'paso_pct': paso,
-                     'lado': _num(tipo, 'tap_side'), 'automatica': bool(int(getattr(tr, 'ntrcn', 0) or 0))},
+                     'lado': _num(tipo, 'tap_side'), 'automatica': bool(int(getattr(tr, 'ntrcn', 0) or 0)),
+                     'posicion_efectiva': _primero_medido(tr, TOMA_EFECTIVA_TR2)},                       # 082:RF-80
             **({'faltan': faltan} if faltan else {})}
+
+
+def _primero_medido(obj, atributos: tuple[str, ...]) -> float | None:
+    """El primer resultado del flujo que se lee de ``atributos``; ``None`` si ninguno."""
+    return next((v for a in atributos if (v := _medido(obj, a)) is not None), None)
+
+
+def _extremos_de_regulador(rg) -> list:
+    """Las barras de fuente y de carga del regulador: ``GetNode`` y, si no, su cubículo (028:RF-46, LL203 del 27-11)."""
+    barras = []
+    for i, atributos in enumerate(LADOS_REGULADOR):
+        try:
+            barra = rg.GetNode(i)
+        except Exception:  # noqa: BLE001 - otra versión, o el doble, sin ``GetNode``
+            barra = None
+        if barra is None:
+            cub = next((c for c in (getattr(rg, a, None) for a in atributos) if c is not None), None)
+            barra = None if cub is None else (getattr(cub, 'cterm', None) or cub.GetParent())
+        barras.append(barra)
+    return barras
+
+
+def _rama_de_regulador(rg, raiz: str) -> dict | None:
+    """082:RF-82: el regulador como rama de su barra de fuente a la de carga, con su relación efectiva.
+
+    Era «no representado» y bloqueaba su episodio, y el gemelo nunca vio el control de tensión de un alimentador largo.
+    La impedancia serie es la del tipo, X = uk·Un/In por fase con ``Un`` de cada unidad (082:RF-15) y R = pcu/In²; la
+    toma va en el lado de carga, con el paso del rango del tipo entre la neutra y la máxima (TechRef StepVoltageRegulator
+    p.1 y p.7-8). ``None`` si no se llega a sus dos barras o no tiene tipo: sin él no hay impedancia ni toma que
+    representar, y el regulador vuelve a «no representado».
+    """
+    fuente, carga = _extremos_de_regulador(rg)
+    tipo = getattr(rg, 'typ_id', None)
+    if fuente is None or carga is None or tipo is None:
+        return None
+    un, in_a, rango = (_num(tipo, a) for a in ('Un', 'In', 'pcReg'))
+    neutra, minimo, maximo = (_num(tipo, a) for a in ('nntap0', 'ntapmin', 'ntapmax'))
+    posicion = _primero_medido(rg, ('nntap1', 'nntap'))
+    faltan = _faltan({'Un': un, 'In': in_a, 'pcReg': rango, 'nntap0': neutra, 'ntapmax': maximo, 'nntap1': posicion})
+    uk = _num(tipo, 'uk') or UK_REGULADOR_PCT
+    pcu = _num(tipo, 'pcu') or 0.0
+    pasos = (maximo - neutra) if maximo is not None and neutra is not None else None
+    if pasos is not None and pasos <= 0:
+        faltan.append('ntapmax no supera la toma neutra')
+    kv_fuente, kv_carga = _num(fuente, 'uknom'), _num(carga, 'uknom')
+    return {'id': _id(rg, raiz), 'clase': 'ElmVoltreg', 'desde': _id(fuente, raiz), 'hasta': _id(carga, raiz),
+            'cerrada': not int(getattr(rg, 'outserv', 0) or 0),
+            'r_ohm': pcu / in_a ** 2 if in_a else 0.0,
+            'x_ohm': uk / 100.0 * un * 1000.0 / in_a if un and in_a else 0.0,
+            'inom_ka': (in_a or 0.0) / 1000.0,
+            **({'u_desde_kv': kv_fuente, 'u_hasta_kv': kv_carga} if kv_fuente and kv_carga else {}),
+            'toma': {'posicion': posicion, 'neutra': neutra, 'minimo': minimo, 'maximo': maximo,
+                     'paso_pct': rango / pasos if rango is not None and pasos else None, 'lado': 1,
+                     'automatica': bool(int(getattr(rg, 'ntrcn', 0) or 0)),
+                     'posicion_efectiva': _primero_medido(rg, TOMA_EFECTIVA_REGULADOR)},
+            **({'faltan': faltan} if faltan else {})}
+
+
+def _estado_efectivo(ramas: list[dict], bancos: list[dict], comldf: dict) -> None:
+    """082:RF-80, RF-81: sin el control en el flujo, lo escrito es lo calculado; con él, solo lo que se leyó del flujo.
+
+    Una toma o un banco sin control (o con ``iopt_at``/``iopt_asht`` apagados) quedan donde se escribieron, y así se dice;
+    con el control encendido y sin resultado legible, el estado efectivo queda en ``None`` y ``validar_alcance_fisico``
+    bloquea el episodio, porque la posición escrita no es la que calculó DIgSILENT.
+    """
+    for r in ramas:
+        toma = r.get('toma')
+        if toma is not None and toma.get('posicion_efectiva') is None and not (toma['automatica'] and comldf.get('iopt_at')):
+            toma['posicion_efectiva'] = toma['posicion']
+    for b in bancos:
+        if b['escalon_efectivo'] is None and not comldf.get('iopt_asht'):
+            b['escalon_efectivo'] = b['escalones']
+        efectivo, escrito = b['escalon_efectivo'], b['escalones']
+        # El escalón que no cambió da la Q escrita, la misma de la versión 3: un banco sin control se calcula igual.
+        if efectivo is None or b['q_mvar'] is None:
+            b['q_efectiva_mvar'] = None
+        elif efectivo == (escrito or 0):
+            b['q_efectiva_mvar'] = b['q_mvar']
+        elif b['q_paso_mvar'] is not None:
+            b['q_efectiva_mvar'] = b['q_paso_mvar'] * efectivo
+        elif escrito:
+            b['q_efectiva_mvar'] = b['q_mvar'] * efectivo / escrito
+        else:
+            b['q_efectiva_mvar'] = None
+            b.setdefault('faltan', []).append('qcapn (la Q por escalón del escalón efectivo)')
 
 
 def grafo(app, proyecto, raiz: str, feeders: list[str], factor: float = 1.0) -> dict:
@@ -418,16 +530,21 @@ def grafo(app, proyecto, raiz: str, feeders: list[str], factor: float = 1.0) -> 
     for n, valores in medida_q.items():
         if all(v is not None for v in valores):
             nodos[n]['carga_q_efectiva_mvar'] = sum(valores)
+    comldf = _comldf(app)
     bancos = [b for sh in app.GetCalcRelevantObjects('*.ElmShnt') if (b := _banco(sh, raiz, nodos))]
+    _estado_efectivo([], bancos, comldf)
     sin_rama: dict[str, list[str]] = {}
     for b in bancos:
-        if b['en_servicio'] and b['q_mvar'] is not None:
+        # 082:RF-81: la barra suma la Q del escalón que dejó el flujo; sin él (control sin resultado legible), la escrita,
+        # y el episodio queda bloqueado por ``validar_alcance_fisico``.
+        q_banco = b['q_efectiva_mvar'] if b['q_efectiva_mvar'] is not None else b['q_mvar']
+        if b['en_servicio'] and q_banco is not None:
             # 115:RF-7 (e): lo que da a 1 p.u. de su barra, Qcap·(Un/ushnm)² y sus pérdidas Bcap·tandc (Shunt p.8-10):
             # un banco de 10,5 kV en una barra de 10 kV da el 91 %, no el 100 %. Sin ``ushnm``, el de la barra.
             kv = nodos[b['nodo']]['kv']
             un = b['ushnm'] or kv or 1.0
             try:
-                s = banco_s_1pu(b['q_mvar'], un, kv or un, tandc=b['tandc'] or 0.0, tecnologia=b['tecnologia'] or '')
+                s = banco_s_1pu(q_banco, un, kv or un, tandc=b['tandc'] or 0.0, tecnologia=b['tecnologia'] or '')
             except ValueError:
                 sin_rama.setdefault('ElmShnt', []).append(b['id'])
                 continue
@@ -499,10 +616,18 @@ def grafo(app, proyecto, raiz: str, feeders: list[str], factor: float = 1.0) -> 
             sin_rama.setdefault('ElmTr2', []).append(_id(tr, raiz))
             continue
         ramas.append(_rama_de_trafo(tr, hv, lv, tipo, raiz))
+    for rg in app.GetCalcRelevantObjects('*.ElmVoltreg') or []:
+        rama = _rama_de_regulador(rg, raiz)
+        if rama is None or rama['desde'] not in nodos or rama['hasta'] not in nodos:
+            sin_rama.setdefault('ElmVoltreg', []).append(_id(rg, raiz))
+            continue
+        ramas.append(rama)
+    _estado_efectivo(ramas, [], comldf)
     sin_letras = _letras_de_fase(nodos, fases_barra, ramas, cargas_por_fase)
     no_representados = {clase: ids for clase, ids in sin_rama.items()}
     equipos = {'ElmLne': sum(r['clase'] == 'ElmLne' for r in ramas), 'ElmCoup': sum(r['clase'] == 'ElmCoup' for r in ramas),
                'ElmTr2': sum(r['clase'] == 'ElmTr2' for r in ramas), 'ElmShnt': len(bancos),
+               'ElmVoltreg': sum(r['clase'] == 'ElmVoltreg' for r in ramas),                     # 082:RF-82
                'central': len(generadores), 'ElmXnet': len(redes)}
     for clase in CLASES_NO_REPRESENTADAS:
         presentes = app.GetCalcRelevantObjects(f'*.{clase}') or []
@@ -511,7 +636,6 @@ def grafo(app, proyecto, raiz: str, feeders: list[str], factor: float = 1.0) -> 
     for c in cargas_fuera:
         no_representados.setdefault(c['clase'], []).append(c['id'])
     no_trifasicas = sum(1 for r in ramas if r.get('fases') is not None and r['fases'] < 3)
-    comldf = _comldf(app)
     return {'version': VERSION_GRAFO, 'unidades': UNIDADES, 'nodos': nodos, 'ramas': ramas,
             'bancos': bancos, 'generadores': generadores, 'fuentes': fuentes_info,
             'controles': {'comldf': comldf},
@@ -610,12 +734,17 @@ def resultados(app, proyecto, raiz: str, feeders: list[str]) -> dict:
     """
     # Una barra a 0 p.u. no tiene subtensión: está en una isla sin fuente. En la copia de
     # IN191–TA295 (2026-10-21) eran 392 de 2470 barras y la mínima salía «0,0 p.u.».
-    tensiones, sin_tension = {}, []
+    tensiones, sin_tension, por_fase = {}, [], {}
     for b in app.GetCalcRelevantObjects('*.ElmTerm'):
         if b.HasResults() and (u := _num(b, 'm:u')) is not None:
             ident = identidad_nativa('ElmTerm', clave_pf(b), raiz)
             if u > 0:
                 tensiones[ident] = u
+                # 082:RF-76: la tensión de cada fase de la barra, en su orden (``m:u:A/B/C``), para la PINN por fases:
+                # en el flujo desequilibrado ``m:u`` no es la de su peor fase (082:RF-29). Sin ellas no se escribe nada.
+                fases = [_medido(b, f'm:u:{f}') for f in 'ABC']
+                if any(x is not None for x in fases):
+                    por_fase[ident] = fases
             else:
                 sin_tension.append(ident)
     carga = {'lineas': {}, 'transformadores': {}}
@@ -645,7 +774,8 @@ def resultados(app, proyecto, raiz: str, feeders: list[str]) -> dict:
         'perdidas': ({'unidad': 'kW', 'valores': {'total': perdidas}} if perdidas is not None
                      else {'ausente': 'falta la cabecera o el consumo de algún alimentador'}),
         'cargabilidad': {'unidad': '%', 'valores': carga},
-        'tensiones': {'unidad': 'p.u.', 'valores': tensiones, 'sin_tension': sorted(sin_tension)},
+        'tensiones': {'unidad': 'p.u.', 'valores': tensiones, 'sin_tension': sorted(sin_tension),
+                      **({'fases': por_fase} if por_fase else {})},
         'confiabilidad': {'ausente': 'la lectura no calcula confiabilidad (spec 012)'},
     }
 

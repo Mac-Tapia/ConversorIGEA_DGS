@@ -60,7 +60,9 @@ def construir(raiz_web: Path, raiz_asistente: Path, raiz_gemelo: Path, destino: 
     if destino.exists() and any(destino.iterdir()):
         raise ValueError(f'{destino} ya tiene contenido: el dataset anterior no se pisa.')
     historial = importar_historial_web(raiz_web, raiz_asistente / 'conversion_outbox')
-    normativa = raiz_asistente / 'normativa'
+    from convertersmartgrid.dominio.runtime_paths import ruta_vecina
+
+    normativa = ruta_vecina(raiz_asistente, ('_asistente',), ('_asistente', 'normativa'))    # 065:RF-29: rag/normativa
     # 026:RF-49: las operaciones acabadas de cada espacio (diario de la 061), anonimizadas, entran en el corpus.
     hecho = construir_dataset(raiz_asistente, raiz_gemelo, raiz_web=raiz_web,
                               raiz_normativa=normativa if normativa.is_dir() else None)
@@ -89,10 +91,15 @@ def main(argv=None) -> int:
     from convertersmartgrid.aplicacion.asistente import almacen
     from convertersmartgrid.adaptadores.digital_twin.buffer import raiz_buffer
 
+    from convertersmartgrid.dominio.runtime_paths import ESPACIOS, ruta_vecina
+
     asistente = almacen.raiz()
+    # 065:RF-29: los espacios de la web y, para el dataset nuevo, la carpeta de los datasets (datasets/dataset_<fecha>,
+    # junto a datasets/asistente); con un almacén fijado a mano, junto a él como antes.
+    espacios = ruta_vecina(asistente, ('_asistente',), (ESPACIOS,))
+    nuevo = almacen.ruta('dataset').with_name(f'dataset_{date.today():%Y%m%d}')
     try:
-        informe = construir(asistente.parent, asistente, raiz_buffer(),
-                            args.destino or asistente / f'dataset_{date.today():%Y%m%d}')
+        informe = construir(espacios, asistente, raiz_buffer(), args.destino or nuevo)
     except (OSError, ValueError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
         return 1

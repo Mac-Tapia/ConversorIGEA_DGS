@@ -13,6 +13,17 @@
       Hecho cuando: `pytest -q tests/test_retencion_diaria.py -k "enlace_retenido or liberados"` en verde, y en rojo
       sobre 98dbffc9 con solo la prueba. Hecha el 2026-11-22 (CUSTODIA-ENLACE): rojo
       `D:/csg/PM_IMPL/CUSTODIA_ENLACE/rojo2.log`, verde `D:/csg/PM_IMPL/CUSTODIA_ENLACE/verde2.log`.
+- [x] T6. Planes de calibración consumidos y pesos de candidatos rechazados, con más de siete días, se retiran; la
+      ficha del rechazado se queda y sus pesos ya no se cargan ni se promueven. Con la raíz de datos por tipos, el
+      resumen va en `registros/mantenimiento` y se custodia contra su propia raíz. (RF-11, RF-12, RF-13, RF-1, RF-2)
+      Hecho cuando: `pytest -q tests/test_retencion_diaria.py` en verde y en rojo sin el código. Hecha el 2026-12-06:
+      rojo `<repositorio>/datos/registros/puertas/puertas_0512/datos/rojo_062_rf11_13.log` y `<repositorio>/datos/registros/puertas/puertas_0512/datos/rojo_062_raiz_tipos.log` (la auditoría del
+      mismo día encontró que, tras la mudanza, la revisión se paraba en «No se puede custodiar el resumen…» sin
+      retirar nada); verde `<repositorio>/datos/registros/puertas/puertas_0512/datos/verde_062_rf11_13.log`, `<repositorio>/datos/registros/puertas/puertas_0512/datos/verde_062_trazas.log` y
+      `<repositorio>/datos/registros/puertas/puertas_0512/datos/verde_062_raiz_tipos.log` (37 pasadas con `test_datos_por_tipo.py`).
+- [ ] T7. La web, con la raíz de datos por tipos, hace su revisión diaria y la deja en `registros/mantenimiento`. (RF-1, RF-8)
+      Hecho cuando: tras integrar y abrir la web desde el acceso directo, `GET /api/monitor` da la retención sin error
+      y con su última revisión del día.
 
 Evidencia: retirado el 2026-11-24, en git: `git show 2fd22a65:docs/RETENCION_AUTOMATICA_2026-11-01.md`,
 `output/retencion_20261101/regresion.xml` y `politica_final.xml`.

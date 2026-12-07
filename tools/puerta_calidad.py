@@ -68,6 +68,15 @@ VARIABLES = ('CSG_RED', 'CSG_LOADS', 'CSG_EQUIPMENT', 'CSG_MDB', 'CSG_EQUIPMENT_
              'CSG_SICODI', 'CSG_INTERRUPCIONES', 'CSG_TERMINOS_PROHIBIDOS', 'CSG_RED_SISTEMA',
              'CSG_CONCORDANCIA_OBRAS', 'CSG_ANTECEDENTES')
 
+#: 102:RF-57 (usuario, 2026-12-06: «Sí, commit ya»): las omitidas que la puerta del commit no cuenta, cada una con su
+#: excepción fechada y la condición que la retira. La concordancia de la 082:RF-18 tenía evidencia real, pero no
+#: suficiente: 19 variantes medidas desde el arreglo del oráculo (087:RF-74), todas de acuerdo, y un Wilson de 0,95 pide
+#: unas 73. La subida a main no la tolera: allí sigue sin omitidas (RF-18).
+OMITIDAS_CON_EXCEPCION = {
+    'tests.test_concordancia_oraculo::test_082_rf18_concordancia_con_la_evidencia_real':
+        'excepción del 2026-12-06 hasta que la 082:RF-18 pase con las variantes medidas de la 082 T13',
+}
+
 #: 106:RF-13: lo que cambia lo que ven todas las pruebas: con uno de estos, la puerta del commit corre la suite entera.
 DE_TODA_LA_SUITE = ('tests/conftest.py', 'pyproject.toml')
 
@@ -366,7 +375,7 @@ def variables_de_la_suite(raiz: Path = RAIZ, entorno: Mapping[str, str] | None =
     Lo que diga el entorno vale sobre el fichero. Falta una o su ruta no existe: :class:`PuertaError` con su nombre.
     """
     entorno = os.environ if entorno is None else entorno
-    fichero = raiz / FICHERO_VARIABLES
+    fichero = fichero_de_variables(raiz)
     leidas: dict[str, str] = {}
     if fichero.is_file():
         try:
@@ -427,6 +436,23 @@ def _git(*args: str, raiz: Path = RAIZ) -> str:
                           errors='replace', check=True).stdout
 
 
+def fichero_de_variables(raiz: Path) -> Path:
+    """102:RF-56: el fichero local de variables del árbol o, en un worktree sin el suyo, el del árbol principal.
+
+    El 2026-12-06 la puerta del commit de un worktree omitió dos pruebas (``CSG_ANTECEDENTES`` y ``CSG_RED_SISTEMA``)
+    con los datos reales en el equipo: el fichero, fuera de git, solo estaba en el árbol principal.
+    """
+    propio = raiz / FICHERO_VARIABLES
+    if propio.is_file():
+        return propio
+    try:
+        comun = Path(_git('rev-parse', '--git-common-dir', raiz=raiz).strip())
+    except (OSError, subprocess.CalledProcessError):
+        return propio
+    principal = (comun if comun.is_absolute() else raiz / comun).resolve().parent / FICHERO_VARIABLES
+    return principal if principal.is_file() else propio
+
+
 def _carpeta_resultados(raiz: Path) -> Path:
     comun = Path(_git('rev-parse', '--git-common-dir', raiz=raiz).strip())
     return (comun if comun.is_absolute() else raiz / comun) / 'puerta_calidad'
@@ -477,7 +503,7 @@ def _variables_del_fichero(raiz: Path) -> dict[str, str]:
     """Todas las variables del fichero local (las de la puerta y las que añade la máquina, como las de los carriles), con
     el entorno por encima; ``{}`` si no hay fichero o no se lee."""
     try:
-        datos = json.loads((raiz / FICHERO_VARIABLES).read_text(encoding='utf-8'))
+        datos = json.loads(fichero_de_variables(raiz).read_text(encoding='utf-8'))
         leidas = {k: str(v) for k, v in (datos.get('variables') or {}).items() if v not in (None, '')}
     except (OSError, ValueError, AttributeError):
         return {}
@@ -984,18 +1010,24 @@ def _pytest(argumentos: list[str], entorno: Mapping[str, str], raiz: Path, exigi
     return _unir(juicios)
 
 
-def _informar(juicio: dict, *, omitidas_cuentan: bool) -> bool:
+def _informar(juicio: dict, *, omitidas_cuentan: bool, excepciones: Mapping[str, str] | None = None) -> bool:
+    """El veredicto impreso; ``excepciones``, las omitidas que no cuentan con su motivo (102:RF-57, solo el commit)."""
     for x in juicio.get('mas_de_umbral') or []:
         # 106:RF-15: no falla (faulthandler solo vuelca la pila), pero se dice: o la prueba se cuelga o el umbral es corto.
         print(f"LENTA {x['prueba']}: {x['segundos']:.0f} s, más que los {UMBRAL_PRUEBA_LENTA_S:.0f} s del volcado de pila.")
     for f in juicio['fallidas']:
         print(f"FALLA {f['prueba']}: {f['motivo']}")
+    excepciones = excepciones or {}
+    cuentan = [o for o in juicio['omitidas'] if o['prueba'] not in excepciones]
     if omitidas_cuentan:
         for o in juicio['omitidas']:
-            print(f"OMITIDA {o['prueba']}: {o['motivo']}")
+            if o['prueba'] in excepciones:
+                print(f"OMITIDA CON EXCEPCIÓN {o['prueba']}: {o['motivo']} ({excepciones[o['prueba']]})")
+            else:
+                print(f"OMITIDA {o['prueba']}: {o['motivo']}")
     for e in juicio.get('exigidas_sin_correr') or []:
         print(f'SIN CORRER {e}: la puerta la exige corrida y aprobada.')
-    malas = (len(juicio['fallidas']) + (len(juicio['omitidas']) if omitidas_cuentan else 0)
+    malas = (len(juicio['fallidas']) + (len(cuentan) if omitidas_cuentan else 0)
              + len(juicio.get('exigidas_sin_correr') or []))
     print(f"Puerta de calidad: {juicio['total']} pruebas, {len(juicio['fallidas'])} fallidas, "
           f"{len(juicio['omitidas'])} omitidas.")
@@ -1040,9 +1072,9 @@ def exigencias_mcp(ficheros: Iterable[str], raiz: Path = RAIZ,
         return {}, ()
     entorno = os.environ if entorno is None else entorno
     python = entorno.get('CSG_MCP_PYTHON') or ''
-    if not python and (raiz / FICHERO_VARIABLES).is_file():
+    if not python and fichero_de_variables(raiz).is_file():
         try:
-            python = str((json.loads((raiz / FICHERO_VARIABLES).read_text(encoding='utf-8')).get('variables') or {})
+            python = str((json.loads(fichero_de_variables(raiz).read_text(encoding='utf-8')).get('variables') or {})
                          .get('CSG_MCP_PYTHON') or '')
         except ValueError as exc:
             raise PuertaError(f'{FICHERO_VARIABLES} no es JSON válido: {exc}') from exc
@@ -1077,6 +1109,10 @@ def puerta_commit(raiz: Path = RAIZ) -> int:
         return 1
     if exigidas and 'tests/test_mcp_conversor.py' not in pruebas and 'tests' not in pruebas:
         pruebas.append('tests/test_mcp_conversor.py')
+    # 102:RF-56 (usuario, 2026-12-06: «nada debe omitirse, existen datos reales»): con el fichero local de variables, el
+    # commit corre con los datos reales y una omitida lo detiene como una fallida. Sin fichero (CI, otro clon), como antes.
+    reales = _variables_del_fichero(raiz)
+    entorno = {**reales, **entorno}
     # 102:RF-11 (aclaración, PUERTA-ESPECULATIVA): si este mismo árbol ya pasó la suite ENTERA con los datos reales,
     # firmada por esta puerta y en su plazo, lo que elegiría el commit ya está probado; no se repite y se cita.
     arbol, aprobado, motivo = _veredicto_del_indice(raiz)
@@ -1122,11 +1158,13 @@ def puerta_commit(raiz: Path = RAIZ) -> int:
                       for t in sesiones]
             print('Puerta del commit: ' + '; después '.join(partes) + '.', flush=True)
     juicio = _pytest(pruebas, entorno, raiz, exigidas=exigidas, procesos=procesos, sesiones=sesiones)
-    if not _informar(juicio, omitidas_cuentan=False):
+    if not _informar(juicio, omitidas_cuentan=bool(reales), excepciones=OMITIDAS_CON_EXCEPCION):
         guardado = None
         if arbol and (cubre_la_suite_entera(pruebas, raiz) or base):
-            # 102:RF-49, RF-53, RF-55: la suite entera (o una diferencia) que cae deja su veredicto con fallidas.
-            guardado = guardar_veredicto_con_fallidas(arbol, juicio, raiz, _entorno_de_pytest(entorno), base=base)
+            # 102:RF-49, RF-53, RF-55: la suite entera (o una diferencia) que cae deja su veredicto con fallidas;
+            # 102:RF-56: con los datos reales, las omitidas se vuelven a correr como las fallidas.
+            a_repetir = {**juicio, 'fallidas': [*juicio['fallidas'], *(juicio['omitidas'] if reales else [])]}
+            guardado = guardar_veredicto_con_fallidas(arbol, a_repetir, raiz, _entorno_de_pytest(entorno), base=base)
         if guardado:
             print(f'Puerta del commit: veredicto con fallidas guardado ({guardado}); si el próximo commit de esta rama '
                   'solo arregla, correrá sus fallidas y la selección de su diff, no la suite entera.')

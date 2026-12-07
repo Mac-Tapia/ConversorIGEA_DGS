@@ -908,6 +908,23 @@ def test_guion_de_pf_huerfano_se_reconoce_y_el_de_consola_no():
     assert [p['pid'] for p in huerfanos] == [20]
 
 
+def test_113_rf103_el_cierre_de_huerfanos_respeta_la_suite_y_las_cadenas():
+    """113:RF-103 — la suite nocturna, la cadena de ``sistema_web.py`` y los entrenamientos viven sin su padre a
+    propósito: el cierre de huérfanos de DIgSILENT no los toca; un guion de DIgSILENT huérfano sí se cierra."""
+    from convertersmartgrid.adaptadores.pf_arnes import guiones_de_digsilent
+    from convertersmartgrid.adaptadores.powerfactory_env import guiones_pf_huerfanos
+
+    guiones = guiones_de_digsilent()
+    lista = [{'pid': 1, 'ppid': 0, 'name': 'System', 'cmd': ''}] + [
+        {'pid': 100 + i, 'ppid': 999, 'name': 'python.exe', 'cmd': f'python.exe D:/c/tools/{g}'}
+        for i, g in enumerate(['suite_por_tandas.py --correr', 'sistema_web.py --espacio x',
+                               'entrenamiento_remoto.py traer', 'aprendizaje_continuo.py ciclo',
+                               'obras_pf.py --output-json x', 'pf_cliente.py obras_pf.py'])]
+    huerfanos = guiones_pf_huerfanos(lista, guiones, propio=50)
+    assert sorted(p['pid'] for p in huerfanos) == [104, 105]
+    assert not {'suite_por_tandas.py', 'sistema_web.py', 'entrenamiento_remoto.py'} & guiones
+
+
 def _exigir_pids_finalizados(pids):
     """005:RF-21 — cada PID propio debe estar ausente; una consulta fallida no lo confirma."""
     import psutil
@@ -1068,7 +1085,7 @@ def _contexto_pf(monkeypatch, limite_s: float):
     import convertersmartgrid.presentacion.web.jobs as jobs
 
     monkeypatch.setattr(jobs, 'LIMITE_ARRANQUE_PF_S', limite_s)
-    monkeypatch.setattr(pf_env, 'cerrar_guiones_pf_huerfanos', lambda: [])
+    monkeypatch.setattr(pf_env, 'cerrar_guiones_pf_huerfanos', lambda guiones: [])
     monkeypatch.setattr(pf_env, 'powerfactory_abierto', lambda lista=None: [])
     ctx, registro = _contexto_real()
     return ctx, registro, {**os.environ, 'PF_PYTHON': 'x'}

@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..aplicacion.escalera_optima import BIBLIOTECA_TIPOS
 from ..dominio.util import write_json_atomic
 from ..dominio.util import sha256_file
 from .madrl_obras import (
@@ -175,11 +176,26 @@ def obra_de(accion: Accion, p: ParametrosObras) -> dict[str, Any] | None:
     if partes is None:
         return None
     alimentador, nombre = partes
+    # 114:RF-98, RF-100: la obra de línea va por su camino (``ramas``) y el banco con el módulo de la tensión de su
+    # alimentador (``q_mvar``); hasta el 2026-12-06 se guardaba un solo tramo y el banco de ``banco_mvar``.
+    tramos = [t[1] for t in (_partes(r) for r in (accion.ramas or (accion.elemento,))) if t is not None]
     if accion.tipo == 'banco':
+        q = accion.q_mvar if accion.q_mvar is not None else p.banco_mvar
         return {'clase': 'condensador', 'alimentador': alimentador, 'casos': [CASO_OBRAS], 'barra': nombre,
-                'q_kvar': round(p.banco_mvar * 1000, 3), 'escalones': 1}
+                'q_kvar': round(q * 1000, 3), 'escalones': 1}
     if accion.tipo == 'terna':
-        return {'clase': 'terna', 'alimentador': alimentador, 'casos': [CASO_OBRAS], 'tramos': [nombre]}
+        return {'clase': 'terna', 'alimentador': alimentador, 'casos': [CASO_OBRAS], 'tramos': tramos}
+    if accion.tipo == 'seccion':
+        obra = {'clase': 'seccion', 'alimentador': alimentador, 'casos': [CASO_OBRAS], 'tramos': tramos}
+        if accion.conductor:
+            obra['tipo'] = {'nombre': accion.conductor[0], 'clase': 'TypLne', 'origen': 'otro',
+                            'proyecto': BIBLIOTECA_TIPOS}
+        return obra
+    if accion.tipo == 'regulador':
+        # Como ``escalera_optima._regulador_en``: consigna en el centro de la banda del perfil. La unidad no viaja en la
+        # acción del agente, así que la obra no lleva ``tipo``.
+        return {'clase': 'regulador', 'alimentador': alimentador, 'casos': [CASO_OBRAS], 'tramo': nombre,
+                'consigna_pu': (p.tension_min_pu + p.tension_max_pu) / 2, 'rango_pct': 10.0, 'pasos': 16}
     return None
 
 

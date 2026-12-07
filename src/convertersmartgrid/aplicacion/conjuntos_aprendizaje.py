@@ -91,16 +91,23 @@ def miembro_del_conjunto(raiz: Path | str, familia: str, *, registro: RegistroMo
 def registro_comun(registro: RegistroModelo | None) -> RegistroModelo:
     if registro is None:
         from .asistente import almacen
-        registro = RegistroModelo(almacen.raiz() / 'model_registry')
+        registro = RegistroModelo(almacen.ruta('model_registry'))                 # 065:RF-28
     return registro
+
+def carpeta_aprendizaje(registro: RegistroModelo) -> Path:
+    """065:RF-29: la carpeta del ciclo junto al registro: ``datasets/aprendizaje``, o ``<registro>/../aprendizaje``
+    con un registro dado a mano. Con los tipos separados, ``registro.raiz.parent`` ya no es la del asistente."""
+    from ..dominio.runtime_paths import ruta_vecina
+
+    return ruta_vecina(registro.raiz, ('_asistente', 'model_registry'), ('_asistente', 'aprendizaje'))
 
 def miembro_en_uso(familia: str, *, registro: RegistroModelo | None = None) -> dict | None:
     """050:RF-7: ubicación común del registro y conjunto para los consumidores de la aplicación."""
     registro = registro_comun(registro)
-    return miembro_del_conjunto(registro.raiz.parent / 'aprendizaje', familia, registro=registro)
+    return miembro_del_conjunto(carpeta_aprendizaje(registro), familia, registro=registro)
 
 def exigir_sin_conjunto(*, registro: RegistroModelo | None = None) -> None:
     """050:RF-7: una operación individual no puede declarar activación sobre un puntero ignorado."""
     registro = registro_comun(registro)
-    if conjunto_activo(registro.raiz.parent / 'aprendizaje') is not None:
+    if conjunto_activo(carpeta_aprendizaje(registro)) is not None:
         raise CicloBloqueado('Hay un conjunto activo: la publicación y reversión deben hacerse sobre el conjunto completo.')

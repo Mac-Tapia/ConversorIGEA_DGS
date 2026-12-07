@@ -139,9 +139,18 @@ def test_esquema_de_otra_version_no_se_mezcla(bufer):
 
 
 def test_raiz_por_variable_de_entorno(tmp_path, monkeypatch):
-    """024:RF-6 — el búfer es local: ``CSG_TWIN_DATA`` o junto a los espacios de la web."""
+    """024:RF-6, 065:RF-29 — el búfer es local: ``CSG_TWIN_DATA``; sin ella, el ``_digital_twin`` de antes junto a los
+    espacios mientras exista, y si no, su tipo dentro de la raíz de datos (``CSG_WEB_DATA`` a falta de ``CSG_DATOS``).
+
+    Hasta la 065:RF-27 siempre era ``<web>/_digital_twin``; la suite fija además ``CSG_DATOS`` (065:RF-31), que manda."""
+    from convertersmartgrid.dominio.runtime_paths import ruta_componente
+
     monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'aqui'))
     assert bf.raiz_buffer() == tmp_path / 'aqui'
     monkeypatch.delenv('CSG_TWIN_DATA')
+    monkeypatch.delenv('CSG_DATOS', raising=False)
     monkeypatch.setenv('CSG_WEB_DATA', str(tmp_path / 'web'))
+    assert bf.raiz_buffer() == ruta_componente('_digital_twin')
+    assert bf.raiz_buffer().is_relative_to(tmp_path / 'web')
+    (tmp_path / 'web' / '_digital_twin').mkdir(parents=True)
     assert bf.raiz_buffer() == tmp_path / 'web' / '_digital_twin'

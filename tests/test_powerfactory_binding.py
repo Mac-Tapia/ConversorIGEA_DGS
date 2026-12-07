@@ -984,3 +984,35 @@ def test_018_rf21_sin_la_ejecucion_del_vinculo_se_dice_que_hacer_sin_abrir_digsi
     assert origen.run_id in mensaje and 'vuelva a convertir' in mensaje.lower(), mensaje
     assert ctx.ordenes == []
     assert ws.active_run_id == caso.activa.run_id
+
+
+def test_018_rf24_el_arranque_lleva_al_registro_actual_los_vinculos_integros_del_anterior(tmp_path, monkeypatch):
+    """018:RF-24 — 2026-12-06: el registro de output/web seguía siendo el único con los vínculos anteriores a la
+    mudanza (065:RF-10) y la web dependía de leerlo como respaldo. Al arrancar, los íntegros que el actual no tiene
+    pasan a él; el actual gana, uno alterado no pasa, el anterior no se escribe y una segunda vez no cambia nada."""
+    import json
+
+    from convertersmartgrid.presentacion.web.workspace import REGISTRO_VINCULOS_FILE, WorkspaceStore
+
+    raiz = tmp_path / 'web'
+    raiz.mkdir()
+    actual = _binding(accepted_at=5.0, feeders=('IN191',), native_reread={'status': 'actual'})
+    (raiz / REGISTRO_VINCULOS_FILE).write_text(json.dumps(
+        {'schema': 'convertersmartgrid-powerfactory-vinculos-v1', 'vinculos': {'Oct/IN191': actual.as_dict()}}),
+        encoding='utf-8')
+    alterado = _binding(project='Oct/IN333', feeders=('IN333',)).as_dict()
+    alterado['source_fingerprint'] = 'x' * 64
+    solo_antes = _binding(project='Oct/IN222', feeders=('IN222',)).as_dict()
+    ruta = _registro_heredado(tmp_path, monkeypatch, {
+        'Oct/IN191': _binding(accepted_at=9.0, feeders=('IN191',)).as_dict(),
+        'Oct/IN222': solo_antes, 'Oct/IN333': alterado})
+    antes = ruta.read_bytes()
+
+    primera = WorkspaceStore(raiz)
+    datos = json.loads((raiz / REGISTRO_VINCULOS_FILE).read_text(encoding='utf-8'))['vinculos']
+    assert datos['Oct/IN191']['binding_sha256'] == actual.binding_sha256, 'el registro actual gana'
+    assert (datos.get('Oct/IN222') or {}).get('binding_sha256') == solo_antes['binding_sha256'], 'el anterior pasa'
+    assert 'Oct/IN333' not in datos and 'registro_heredado' not in datos['Oct/IN222']
+    assert ruta.read_bytes() == antes, 'el registro anterior no se escribe'
+    assert primera.migracion == {'añadidos': 1, 'ya_estaban': 1, 'descartados': 1}
+    assert WorkspaceStore(raiz).migracion == {'añadidos': 0, 'ya_estaban': 2, 'descartados': 1}

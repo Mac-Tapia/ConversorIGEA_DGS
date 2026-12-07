@@ -45,7 +45,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       35ff5dab8b2b46a6) importado de nuevo y calibrado por la web.
       Evidencia (2026-11-10): `sistema_web.py --red CA191 PE194` dijo «ya no está en DIgSILENT», convirtió e
       importó `20261110-021747_CSG_TXT_8fc733e4_01_PE10` (Caso base VERIFICADO) y calibró CA191 (−0,02 %) y PE194
-      (−0,43 %), ambos VALIDO; la aceptación nativa sobre él está en `D:/converter/evidencia_nativa/20261110_PE10_t4b`.
+      (−0,43 %), ambos VALIDO; la aceptación nativa sobre él está en `<repositorio>/datos/registros/evidencia_nativa/20261110_PE10_t4b`.
 - [x] T14. Verificación del «Caso base» con la ejecución del vínculo cuando es de otra fuente: la vista de
       solo lectura de esa ejecución en `web/services.py` para `dgs_jobs`, `comprobar_dgs_vinculados` y
       `check_powerfactory_source_run`, y la identidad de la fuente en `require_project_binding`. (RF-20, RF-21)
@@ -58,3 +58,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T16. Adoptar la ejecución del vínculo conserva la red cargada con la misma huella de fuente. (RF-23)
       Hecho cuando: `pytest -q tests/test_powerfactory_binding.py -k rf23` en verde con su rojo por aserción en la base.
       Hecho el 2026-12-04: rojo por aserción en la base (1 fallida); verde las 43 de `tests/test_powerfactory_binding.py`.
+- [x] T17. Al arrancar, los vínculos íntegros del registro anterior pasan al actual. (RF-24)
+      Hecho cuando: `pytest -q tests/test_powerfactory_binding.py -k rf24` en verde con su rojo por aserción en la base.
+      Hecho el 2026-12-06: rojo por aserción en la base (1 fallida, `Oct/IN222` no pasaba); verde las 44 de
+      `tests/test_powerfactory_binding.py`.

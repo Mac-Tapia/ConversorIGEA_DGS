@@ -386,3 +386,25 @@ def test_sin_barras_que_cumplir_el_balance_la_fisica_es_cero_y_no_nan():
     t = orc._terminos_torch(f, v, th, torch.tensor(m.v), torch.tensor(m.mascara))
     n = orc.perdidas_fisicas({'v': v.numpy(), 'theta': th.numpy()}, m, pesos={'datos': 1.0, 'fisica': 1.0, 'fronteras': 1.0})
     assert torch.isfinite(t['fisica']) and float(t['fisica']) == n['fisica'] == 0.0
+
+
+def test_el_shunt_con_parte_activa_cuenta_igual_al_entrenar_y_al_examinar():
+    """082:RF-32 — la física con que entrena la PINN (``_balance_torch``) es la misma con que la examina la puerta
+    (``residuo`` y ``perdidas_fisicas``), también con un shunt con parte activa: las pérdidas de un banco
+    (``banco_p``) o la conductancia a tierra de una rama (``ramas_a_tierra``). Hasta el 2026-12-06 la de PyTorch solo
+    sumaba la reactiva (``bq``) y la PINN aprendía contra una física distinta de la que se le exigía."""
+    torch = pytest.importorskip('torch')
+    g = _radial_y_mallada_con_acoplador_e_isla()
+    sol = orc.ModeloMallado().predecir(g)
+    m = orc.muestra(g, {n: float(v) for n, v in zip(sol['ids'], sol['v'], strict=True) if v > 0})
+    activa = np.zeros(len(m.ids))
+    activa[np.flatnonzero(m.alimentado & ~m.fuente)] = 0.02
+    m.s_shunt = m.s_shunt + activa
+    disp = torch.device('cpu')
+    f = orc._fisica(m, disp, 0.0, dtype=torch.float64)
+    v, th = sol['v'].copy() + 0.002, sol['theta'].copy() + 0.001
+    t = orc._terminos_torch(f, torch.tensor(v), torch.tensor(th), torch.tensor(m.v), torch.tensor(m.mascara))
+    n = orc.perdidas_fisicas({'v': v, 'theta': th}, m, pesos={'datos': 1.0, 'fisica': 1.0, 'fronteras': 1.0})
+    assert float(t['fisica']) == pytest.approx(n['fisica'], rel=1e-9)
+    medio = orc._residuo_medio_torch(f, torch.tensor(v), torch.tensor(th))
+    assert medio == pytest.approx(float(np.mean(orc.residuo(m, v, th))), rel=1e-9)

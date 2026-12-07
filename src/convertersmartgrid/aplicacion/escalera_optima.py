@@ -21,13 +21,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..dominio.perfil_empresa import PerfilClaveFaltante
+from ..dominio.util import cuenta
 from .catalogo_reguladores import CatalogoError, unidad_para_corriente, unidades_para
 from .estudios_pf import CON_PROYECTO
 from .instalacion_ternas import capacidad_de_tramos
 from .pide_economia import costo_anual
-from ..dominio.perfil_empresa import PerfilClaveFaltante
 from .set_nueva import margen_sin_tasa
-from ..dominio.util import cuenta
 
 #: Orden de la escalera: bancos, cambio de sección, terna y, al final, regulador (063:RF-21; cambia
 #: 025:RF-44). Usuario, 2026-11-01: «primero debe comenzar con bancos y luego con cambio de sección
@@ -460,6 +460,48 @@ def costos_de_alternativas(capex: Mapping[str, Mapping[str, Any]], p: Parametros
                 out['nuevo_alimentador'] = {**out[parecida], 'origen': f'deducido de «{parecida}», por confirmar'}
                 break
     return out
+
+
+@dataclass(frozen=True)
+class ParametrosDeCostos:
+    """114:RF-99: lo que :func:`costos_de_alternativas` lee de :class:`Parametros`, sin el resto.
+
+    Los agentes de obras (``presentacion/web/agente_sombra.py``) costean con la misma cadena que la escalera, pero no
+    arman sus parámetros enteros: esos piden el tipo de cambio de los precios de pérdidas, que escribe el operador en la
+    web al lanzar la escalera."""
+
+    escala_capex: float | None
+    moneda: str
+    costos_unitarios: Mapping[str, float]
+    factor_terna_sin_capex: float
+
+
+def parametros_de_costos(perfil: Mapping[str, Any]) -> ParametrosDeCostos:
+    """114:RF-99: los cuatro campos de costos de :func:`parametros`, leídos igual del perfil."""
+    esc = perfil.get('escalera') or {}
+    return ParametrosDeCostos(
+        escala_capex=_opcional(esc.get('escala_capex')), moneda=str(esc.get('moneda') or ''),
+        costos_unitarios={k: float(v) for k, v in (esc.get('costos_unitarios') or {}).items() if v is not None},
+        factor_terna_sin_capex=_factor_terna(esc.get('factor_terna_sin_capex')))
+
+
+def reglas_de_obras(perfil: Mapping[str, Any]) -> dict[str, Any]:
+    """114:RF-99 a RF-101: las reglas de la escalera que fijan sus obras, leídas del perfil como en :func:`parametros`:
+    el largo del regulador (``None`` con ``escalera.con_regulador: false``), el margen de las obras de línea y el de la
+    unidad del regulador, las tolerancias de «nada peor que en Sin proyecto» y el tope de módulos de banco."""
+    esc = perfil.get('escalera') or {}
+    plan = perfil.get('planificacion') or {}
+    con_regulador = bool(esc.get('con_regulador', True))
+    margen = (margen_sin_tasa(plan.get('factor_seguridad_set_sin_tasa'), plan.get('factor_seguridad_set'))
+              if plan.get('factor_seguridad_set_sin_tasa') is not None or plan.get('factor_seguridad_set') is not None
+              else None)
+    return {'regulador_min_km': (float(15.0 if esc.get('regulador_min_km') is None else esc['regulador_min_km'])
+                                 if con_regulador else None),
+            'factor_seguridad_obras': float(esc.get('factor_seguridad_obras') or FACTOR_SEGURIDAD_OBRAS),
+            'margen_sin_tasa': margen,
+            'tolerancia_pu': float(esc.get('tolerancia_pu') or 0.0),
+            'tolerancia_carga_pct': float(esc.get('tolerancia_carga_pct') or 0.0),
+            'modulos_max': None if esc.get('modulos_max') is None else int(esc['modulos_max'])}
 
 
 # --------------------------------------------------------------------------- variantes
@@ -1356,7 +1398,7 @@ def cumple_en_valle(sin: Mapping[str, Any], con: Mapping[str, Any], barras_carga
     u_con = dict(con.get('u') or {})
     for b, u in u_con.items():
         s = u_sin.get(b)
-        if b not in cargas and s is not None and u is not None and p.tension_min_pu <= s <= hi and hi < u <= s + p.tolerancia_pu:
+        if b not in cargas and s is not None and u is not None and p.tension_min_pu <= s <= hi < u <= s + p.tolerancia_pu:
             u_con[b] = hi
     return cumple(sin, {**con, 'u': u_con}, barras_cargas, p)
 

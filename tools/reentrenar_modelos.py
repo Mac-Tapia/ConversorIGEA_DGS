@@ -146,7 +146,7 @@ def _etapas(args, run_dir: Path):
         reporte = run_dir / f'{nombre}.json'
         cmd = [py, str(REPO / 'tools' / 'asistente_entrenar.py'), '--output-json', str(reporte),
                '--solo', solo, '--dataset-v2', str(dataset), '--semillas', semillas,
-               '--registro', str(getattr(args,'registro',None) or almacen.raiz()/'model_registry')]
+               '--registro', str(getattr(args,'registro',None) or almacen.ruta('model_registry'))]
         if vocab:
             cmd += ['--vocabulario', str(vocab)]
         return lambda: _subproceso(cmd, reporte, nombre)
@@ -205,7 +205,7 @@ def _etapas(args, run_dir: Path):
                '--report', str(reporte)]
         if getattr(args, 'ciclo_comun', False):
             cmd += ['--instantanea', str(args.instantanea), '--registro',
-                    str(getattr(args, 'registro', None) or almacen.raiz() / 'model_registry')]
+                    str(getattr(args, 'registro', None) or almacen.ruta('model_registry'))]
         return _subproceso(cmd, reporte, 'evolutivos')
 
     def embeddings():
@@ -327,7 +327,7 @@ def main(argv=None) -> int:
     run.add_argument('--run-dir', type=Path)
     run.add_argument('--report', type=Path)
     run.add_argument('--resume', action='store_true')
-    run.add_argument('--dataset', type=Path, default=almacen.raiz() / 'dataset')
+    run.add_argument('--dataset', type=Path, default=almacen.ruta('dataset'))
     run.add_argument('--vocabulario', type=Path, default=almacen.raiz() / 'vocabulario.json')
     run.add_argument('--twin', type=Path, default=raiz_buffer())
     run.add_argument('--cabeceras', type=Path)
@@ -416,7 +416,7 @@ def main(argv=None) -> int:
         'qlora_model': args.qlora_model, 'qlora_revision': args.qlora_revision,
         'zona_horaria':args.zona_horaria,'codigos_temporales':args.codigos_temporales,
         'alcance_temporal':{'hojas':args.hojas_temporales,'desde':args.temporal_desde,'hasta':args.temporal_hasta},
-        'model_catalog_sha256':huella_entrada(REPO/'docs/MODELOS_IA_LOCK.json',tipo='catalogo')},
+        'model_catalog_sha256':huella_entrada(REPO/'docs/candados/MODELOS_IA_LOCK.json',tipo='catalogo')},
         sort_keys=True).encode()).hexdigest()
     try:
         informe = TrainingCoordinator(etapas, run_dir, config_hash=huella,

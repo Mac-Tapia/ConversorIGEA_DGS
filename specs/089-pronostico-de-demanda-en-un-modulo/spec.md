@@ -254,6 +254,17 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
 - RF-134: (106:RF-2, RF-3, RF-21) DONDE una competición local use la GPU, sea una red o LightGBM con `--lightgbm-gpu`
   (RF-130), EL SISTEMA tomará el turno de GPU de la 106 antes de entrenar; SI corre entera en la CPU, ENTONCES no lo
   tomará. Hasta el 2026-12-05 LightGBM en la GPU entrenaba sin turno, a la vez que la suite o que otro entrenamiento.
+- RF-135: (031:RF-10, 050:RF-60, 113:RF-94; auditoría del 2026-12-06) MIENTRAS el ciclo común (050) no tenga un
+  conjunto publicado, EL SISTEMA anclará el año base de la proyección de un espacio en el pronóstico activo de ese
+  espacio en el registro 043, por clase y magnitud: la emisión que traiga su candidato o, si su método es un perfil de
+  esta spec, la máxima del día siguiente a su último dato emitida en la CPU, sin entrenar nada. Hasta el 2026-12-06 la
+  proyección solo leía el conjunto del 050, que con 113:RF-94 ya no se publica en el equipo, y lo aprobado de cada
+  espacio no lo usaba nadie.
+- RF-136: SI el pronóstico activo de un grupo es un modelo sin su emisión ni pesos que reabrir en el equipo, o el espacio
+  no tiene ninguno, ENTONCES EL SISTEMA dejará ese grupo con lo medido y dirá por qué en la evaluación; nunca lo
+  reentrenará en el equipo para emitirlo (113:RF-94).
+- RF-137: CUANDO un pronóstico de Colab pase su puerta local (050:RF-65) y traiga su emisión con las máximas, EL SISTEMA
+  la guardará en 043 con su candidato, para que la proyección la use (RF-135).
 
 ## Fuera de alcance
 

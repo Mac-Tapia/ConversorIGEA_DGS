@@ -243,7 +243,7 @@ def evaluar(modelo: ModeloOrdenes, ejemplos: Sequence[Ejemplo]) -> dict[str, flo
 
 # ------------------------------------------------------------------ registro y promoción
 def raiz_modelos(nombre: str = 'ordenes') -> Path:
-    return almacen.raiz() / 'modelos' / nombre
+    return almacen.ruta('modelos', nombre)                                     # 065:RF-28
 
 
 def guardar_pesos(red, meta: dict, nombre: str) -> str:

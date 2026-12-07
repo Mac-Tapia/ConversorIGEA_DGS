@@ -123,6 +123,14 @@ def data_root() -> Path:
     return raiz_datos_web(project_root())
 
 
+def registro_vinculos(raiz_espacios: Path) -> Path:
+    """065:RF-28: el registro de vínculos de los espacios de ``raiz_espacios``: ``bases_de_datos/vinculos_pf.json``
+    para los de la web, o el de su carpeta para otra (la heredada de ``output/web``, una prueba) (018:RF-18)."""
+    from ...dominio.runtime_paths import junto_a_espacios
+
+    return junto_a_espacios(Path(raiz_espacios), REGISTRO_VINCULOS_FILE, programa=project_root())
+
+
 def raiz_componente(nombre: str, variable: str) -> Path:
     """La de ``runtime_paths.raiz_componente``, con la raíz del programa que ve la web."""
     from ...dominio import runtime_paths
@@ -877,6 +885,7 @@ class WorkspaceStore:
         # 086:RF-118: el resumen de cada espacio para el listado, por la huella de sus ficheros.
         self._resumenes: dict[Path, tuple[tuple, dict[str, Any]]] = {}
         self.siembra: dict[str, int] | None = None
+        self.migracion: dict[str, int] | None = None
         self._sembrar_vinculos()
 
     def _sembrar_vinculos(self) -> None:
@@ -885,7 +894,7 @@ class WorkspaceStore:
         Un fallo aquí no detiene el servidor: si el registro es ilegible, los proyectos
         quedan bloqueados con PROJECT_BINDING_REGISTRY_UNREADABLE, que es lo visible.
         """
-        from ...adaptadores.powerfactory_binding import ProjectBindingError, sembrar_registro
+        from ...adaptadores.powerfactory_binding import ProjectBindingError, migrar_heredados, sembrar_registro
 
         if not self.root.is_dir():
             return
@@ -901,14 +910,16 @@ class WorkspaceStore:
             if isinstance(datos, dict):
                 crudos.append(datos.get('pf_project_bindings') or {})
         try:
-            self.siembra = sembrar_registro(self.root / REGISTRO_VINCULOS_FILE, crudos)
+            self.siembra = sembrar_registro(registro_vinculos(self.root), crudos)
+            # 018:RF-24: los vínculos íntegros del registro anterior pasan al actual, para poder retirarlo.
+            self.migracion = migrar_heredados(registro_vinculos(self.root))
         except ProjectBindingError as exc:
             logging.getLogger(__name__).warning('Vínculos de DIgSILENT sin sembrar: %s', exc)
 
     def create(self) -> Workspace:
         wid = uuid.uuid4().hex[:16]
         ws = Workspace(id=wid, root=self.root / wid)
-        ws.vinculos_compartidos = self.root / REGISTRO_VINCULOS_FILE
+        ws.vinculos_compartidos = registro_vinculos(self.root)
         ws.out_dir.mkdir(parents=True, exist_ok=True)
         ws.save()
         with self._lock:
@@ -944,7 +955,7 @@ class WorkspaceStore:
                     ws = Workspace.load(folder)
                 except (OSError, ValueError, KeyError):
                     return None
-                ws.vinculos_compartidos = folder.parent / REGISTRO_VINCULOS_FILE
+                ws.vinculos_compartidos = registro_vinculos(folder.parent)
                 self._items[wid] = ws
         # Fuera del cerrojo del almacén: mirar una ruta de red no para a los demás espacios.
         ws.reponer_disponibles()

@@ -5,7 +5,7 @@ Usa la GPU (vectores por Ollama y rerankers en CUDA) bajo su turno exclusivo, sa
 ``--solo-conjunto``, que comprueba sin GPU ni modelos que todas las preguntas anclan en el índice.
 Sin red: los rerankers salen de la caché de Hugging Face, con la revisión del catálogo.
 
-Uso: python tools/asistente_evaluar_rag.py --datos <carpeta> --salida docs/EVALUACION_RAG_047.json
+Uso: python tools/asistente_evaluar_rag.py --datos <carpeta> --salida docs/evaluaciones/047/EVALUACION_RAG_047.json
      python tools/asistente_evaluar_rag.py --datos <carpeta> --calibrar   (fija los umbrales de abstención)
      python tools/asistente_evaluar_rag.py --datos <carpeta> --sellado    (una sola vez por conjunto)
 
@@ -19,7 +19,7 @@ Modelo de vectores (spec 097), cada candidato en su carpeta de --datos y con su 
      ... --elegir <cal_047_m1.json> <cal_077_m1.json> <cal_047_m2.json> ... --sellados <sel_047_m1.json> ...
          --salida <eleccion.json>     (los sellados del 047 de cada modelo, el en uso incluido: 097:RF-24)
      ... --corpus 047 --datos <c> --modelo-vectores bge-m3 --sellado --calibracion <cal_047.json> --salida <sel.json>
-     ... --corpus 077 --datos <c> --modelo-vectores bge-m3 --operador docs/RAG_PREGUNTAS_OPERADOR_097.json
+     ... --corpus 077 --datos <c> --modelo-vectores bge-m3 --operador docs/evaluaciones/097/RAG_PREGUNTAS_OPERADOR_097.json
          --calibracion <cal_077.json> --salida <op.json>     (preguntas reales, aparte de las sintéticas: 097:RF-17)
      ... --poner-en-uso bge-m3 --sellado-047 <sel.json> --sellado-en-uso <sel_047_en_uso.json>
          --calibracion <cal_047.json> [--calibracion-077 ...] [--sellado-077 ...] [--aplicar]
@@ -86,8 +86,8 @@ def _abstencion(args, evaluacion_rag, indice, reranker, escribir_informe, turno_
         ruta_conjunto = reranker.CONJUNTO_CALIBRACION_077 if args.calibrar else reranker.CONJUNTO_SELLADO_077
         salida = args.salida or (reranker.CALIBRACION_077 if args.calibrar else reranker.MEDICION_077)
     else:
-        ruta_conjunto = reranker.CONJUNTO_CALIBRACION if args.calibrar else REPO / 'docs' / 'RAG_ABSTENCION_SELLADO_047.json'
-        salida = args.salida or (reranker.CALIBRACION if args.calibrar else REPO / 'docs' / 'EVALUACION_ABSTENCION_047.json')
+        ruta_conjunto = reranker.CONJUNTO_CALIBRACION if args.calibrar else REPO / 'docs' / 'evaluaciones' / '047' / 'RAG_ABSTENCION_SELLADO_047.json'
+        salida = args.salida or (reranker.CALIBRACION if args.calibrar else REPO / 'docs' / 'evaluaciones' / '047' / 'EVALUACION_ABSTENCION_047.json')
     if args.operador:
         conjunto = evaluacion_rag.cargar_conjunto_operador(args.operador)
     else:
@@ -243,7 +243,7 @@ def _poner_en_uso(args) -> int:
 
     medicion = json.loads(args.sellado_047.read_text(encoding='utf-8'))
     # 097:RF-25: la referencia es la medición sellada del modelo en uso, con las mismas preguntas; antes se tomaba por
-    # defecto docs/EVALUACION_ABSTENCION_047.json, de 80 y 40, frente a sellados de 79 y 39 (T5, 2026-11-21).
+    # defecto docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json, de 80 y 40, frente a sellados de 79 y 39 (T5, 2026-11-21).
     en_uso = json.loads(args.sellado_en_uso.read_text(encoding='utf-8'))
     calibraciones = {'047': str(args.calibracion)} if args.calibracion else {}
     if args.calibracion_077:
@@ -261,9 +261,9 @@ def _poner_en_uso(args) -> int:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--preguntas', type=Path, default=REPO / 'docs' / 'RAG_PREGUNTAS_SINTETICAS_047.json')
+    p.add_argument('--preguntas', type=Path, default=REPO / 'docs' / 'evaluaciones' / '047' / 'RAG_PREGUNTAS_SINTETICAS_047.json')
     p.add_argument('--datos', type=Path, help='Carpeta propia del índice (CSG_ASISTENTE_DATA) para no tocar la de la web.')
-    p.add_argument('--salida', type=Path, help='Informe JSON; la web lee docs/EVALUACION_RAG_047.json.')
+    p.add_argument('--salida', type=Path, help='Informe JSON; la web lee docs/evaluaciones/047/EVALUACION_RAG_047.json.')
     p.add_argument('--modelos', nargs='*', help='Rerankers a medir; por defecto, los candidatos del plan.')
     p.add_argument('--solo-conjunto', action='store_true', help='Comprueba las anclas sin GPU ni modelos.')
     p.add_argument('--calibrar', action='store_true', help='Fija los umbrales de abstención con su conjunto de calibración.')

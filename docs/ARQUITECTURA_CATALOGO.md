@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 517 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 527 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 52 |
-| Herramientas y guiones | `tools/` | 147 |
+| Herramientas y guiones | `tools/` | 149 |
 | Interfaz | `frontend/src/` | 135 |
 | Pruebas de la interfaz | `frontend/test/` | 82 |
-| Pruebas | `tests/` | 750 |
+| Pruebas | `tests/` | 764 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 348 |
 
-`web/services.py` tiene 18282 líneas y 601 funciones, pendiente de partir (002).
+`web/services.py` tiene 18503 líneas y 611 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 86 |
-| aprobada | 24 |
+| cumplida | 84 |
+| aprobada | 26 |
 | implementada | 5 |
 | retirada | 1 |
 
-116 specs con 4828 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+116 specs con 4963 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 214 |
-| aplicacion | Apl | 145 |
+| adaptadores | Ada | 221 |
+| aplicacion | Apl | 148 |
 | dominio | Dom | 84 |
 | presentacion | Pre | 56 |
 | puertos | Pue | 5 |
 
-504 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+514 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -56,10 +56,10 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `cargas` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` |
 | `obras` | `datos_confiabilidad`, `entradas_estudios`, `estudio`, `estudios`, `informe_documentos`, `informe_estudio`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_ajustes`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` | `datos_confiabilidad`, `estudio`, `estudios`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` |
 | `planeamiento` | `pide`, `pit_diagnostico`, `pit_expediente`, `vad_empresa_modelo`, `vad_informe_definitivo`, `vnr_estudio` | `pide`, `pit_diagnostico`, `pit_expediente` |
-| `gemelo` | `gemelo_aprender`, `gemelo_deriva`, `gemelo_entrenar`, `gemelo_evaluar`, `gemelo_pronostico`, `gemelo_temporal`, `proyeccion_anual` | `gemelo_aprender` |
+| `gemelo` | `gemelo_aprender`, `gemelo_deriva`, `gemelo_evaluar`, `gemelo_pronostico`, `gemelo_temporal`, `proyeccion_anual` | `gemelo_aprender` |
 | `agentes` | `agente_sombra` | — |
 | `asistente` | `agente_proyecto`, `asistente`, `asistente_indice`, `asistente_interpretar`, `asistente_revision` | — |
-| `aprendizaje` | `aprendizaje:*`, `asistente_entrenar`, `asistente_mejora`, `colab_preparar` | — |
+| `aprendizaje` | `aprendizaje:*`, `asistente_entrenar`, `asistente_mejora`, `colab_preparar`, `gemelo_entrenar` | — |
 | `correo` | `correo_envio` | — |
 | `red` | `vnr_publications` | — |
 | `control` | `asistente_control` | — |
@@ -464,7 +464,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/madrl_politica.py` | Ada | 074, 114 | Política GATv2 compartida entre agentes (MAPPO-GAT lagrangiano), con crítico central, PPO en minilotes, valor normalizado, métricas por iteración,… |
 | `adaptadores/madrl_puerta.py` | Ada | 074 | Puerta del aprendizaje en alimentadores no vistos: separación sellada con huella, decisión «pasa» o «archivar» y la orden de confirmación en un… |
 | `adaptadores/masac_escenarios.py` | Ada | 114 | Escenarios de demanda de los agentes en las redes sin medición, con el patrón de las curvas propias (crecimiento de la máxima, valle y cargas nuevas… |
-| `adaptadores/masac_entorno.py` | Ada | 114 | Entorno `ParallelEnv` de obras del agente MASAC: agentes en tres niveles (alimentador, SET y sistema eléctrico), observación parcial, acciones de… |
+| `adaptadores/masac_entorno.py` | Ada | 114, 082 | Entorno `ParallelEnv` de obras del agente MASAC: agentes en tres niveles (alimentador, SET y sistema eléctrico), observación parcial, acciones de… |
 | `adaptadores/masac_politica.py` | Ada | 114 | MASAC con CTDE en PyTorch: actor compartido y crítico central por nivel, entrenamiento en CPU, inferencia sin GPU y modelo guardado con su manifiesto. |
 | `adaptadores/masac_sombra.py` | Ada | 114 | Registro de experiencia del agente y modo sombra: propone junto a la escalera sin aplicar, explica cada decisión, mide quién acierta y guarda dónde… |
 | `adaptadores/mappo_sombra.py` | Ada | 114 | Las obras en sombra con la política MAPPO-GAT: obra a obra con su probabilidad, el valor del crítico y la siguiente opción, medida frente a la regla… |
@@ -530,6 +530,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/metrados.py` | Apl | 072 | Metrados por código desde el modelo de la red, y su valoración con costos oficiales. |
 | `aplicacion/formatos_pide.py` | Apl | 072 | Los formatos 01 a 15 de un estudio con cada hueco nombrado y su motivo. |
 | `adaptadores/informes_planeamiento.py` | Ada | 072 | Los entregables de un estudio, un Word ligero por módulo, desde un mismo cálculo. |
+| `adaptadores/estudios_elaborados.py` | Ada | 072, 102 | Los estudios que la web ya elaboró en cada espacio (memoria y resumen del PIT, módulos estándar de sus alternativas, secciones del Word del PIDE,… |
 | `adaptadores/aceptacion_publicada.py` | Ada | 072 | Aceptación del PIDE y del largo plazo con lo publicado y custodiado (orden del 2026-11-19): base de módulos vigente por huella y vigencia, obra real… |
 | `dominio/registro_normativo.py` | Dom | 108, 107 | Registro normativo común de las specs 107 y 108 (tarjeta RN, dueña la 108): normas con estado jurídico (vigente_comprobada, modificada, prepublicada,… |
 | `adaptadores/entrada/capex.py` | Ada | 072, 024 | Recibo de la lectura CAPEX efectiva desde descriptor protegido. |
@@ -643,10 +644,11 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/experimentos.py` | Apl | 043 | Contexto exacto y contratos inmutables de configuración, con SHA-256 canónico. |
 | `adaptadores/upstream_ia.py` | Ada | 043 | Verifica origen, commit, licencia y árbol limpio de repositorios reutilizados. |
 | `dominio/evaluacion_harness/estadistica.py` | Dom | 044, 069, 047, 113 | Estadística común de la evaluación: Wilson, Holm, McNemar exacto, HAC, Diebold-Mariano con HLN, Wilcoxon con biserial, TOST, Bland-Altman, kappa,… |
-| `aplicacion/evaluacion_harness/informe_final.py` | Apl | 044 | Informe único `docs/EVALUACION_FINAL_1.0.json`: rev, árbol limpio, huellas, IC, prueba, Holm y negativos. |
+| `aplicacion/evaluacion_harness/informe_final.py` | Apl | 044 | Informe único `docs/evaluaciones/044/EVALUACION_FINAL_1.0.json`: rev, árbol limpio, huellas, IC, prueba, Holm y negativos. |
 | `aplicacion/evaluacion_harness/trazas.py` | Apl | 043 | Las trazas del asistente en el harness: tasa de éxito por tipo de orden con su intervalo de Wilson, fallos repetidos por su firma y episodios para el… |
 | `aplicacion/conjuntos_aprendizaje.py` | Apl | 050, 002 | Lectura verificada del conjunto activo para inferencia, separada de la preparación. |
-| `aplicacion/entrenamiento_remoto.py` | Apl | 113 | Paquete de un dataset para Colab (huellas, anonimización por familia, sin crudos ni sellados), perfil de Colab Pro por GPU, verificación y vuelta del… |
+| `aplicacion/entrenamiento_remoto.py` | Apl | 113, 082 | Paquete de un dataset para Colab (huellas, anonimización por familia, sin crudos ni sellados), perfil de Colab Pro por GPU, verificación y vuelta del… |
+| `aplicacion/criterios_reentreno.py` | Apl | 113 | Cuándo conviene reentrenar una familia, y en Colab (H100): volumen de datos nuevos, necesidad (sin modelo en uso, falla en lo nuevo o tiene más de… |
 | `aplicacion/informe_colab.py` | Apl | 113 | Estudio completo de cada corrida en Colab, el mismo en el equipo: descriptiva de cada dataset, métricas y tiempos de la 089 con sus intervalos por… |
 | `dominio/metricas_pronostico.py` | Dom | 089, 113 | Las medidas de precisión de un pronóstico (MAE, RMSE, WAPE, sMAPE, sesgo, R², máxima, mejora y banda), mudadas del adaptador de la 089 para que las… |
 | `dominio/puerta_obras.py` | Dom | 074, 113 | La puerta del aprendizaje de obras (100 % en norma y costo no peor que la referencia), mudada de `madrl_obras` para que la aplique también el estudio… |
@@ -702,12 +704,18 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/digital_twin/integration.py` | Ada | 024 | Captura tras cada acción nativa de la web: plan de lectura, norma de cada alimentador por su sistema y límites más estrictos, referencia del último… |
 | `adaptadores/digital_twin/native_snapshot.py` | Ada | 024 | Identidad estable de un objeto de DIgSILENT, huella SHA-256 de un trazado e islas por tramos cerrados, sin suponer red radial. |
 | `adaptadores/digital_twin/evaluacion.py` | Ada | 024 | Evaluación por caso: «Caso base» y «Sin proyecto» con las violaciones como diagnóstico (y el cuadre de la calibración), «Con proyecto» contra la… |
-| `adaptadores/digital_twin/escenarios.py` | Ada | 024 | Matriz de escenarios (demanda escalada y N-1), familia topológica y partición fija, elección por incertidumbre o diversidad y presupuesto de licencia… |
+| `adaptadores/digital_twin/escenarios.py` | Ada | 024, 082 | Matriz de escenarios (demanda escalada y N-1), familia topológica y partición fija, elección por incertidumbre o diversidad y presupuesto de licencia… |
+| `adaptadores/digital_twin/matriz_familias.py` | Ada | 082 | Matriz de familias del gemelo: demanda del hipercubo sobre cada estado, N-1 solo en acopladores e interruptores de cubículo, obras de la escalera… |
+| `adaptadores/digital_twin/variantes.py` | Ada | 082, 002 | La variante de la matriz de familias (factor de demanda, maniobras abiertas y obra) y sus huellas con la versión del reparto: la usan… |
 | `adaptadores/digital_twin/auditoria.py` | Ada | 027 | Auditoría del dataset de cada modelo antes de entrenar: muestras, redes distintas, nodos, columnas, fracción etiquetada, rangos, no finitos (no se… |
 | `adaptadores/digital_twin/curva.py` | Ada | 027 | Episodios del gemelo por sistema eléctrico frente a los 30/10/10 (reparto fijo por la huella de cada episodio) y curva de aprendizaje que dice si un… |
 | `adaptadores/digital_twin/hiperparametros.py` | Ada | 027, 060 | Búsqueda de hiperparámetros del gemelo con Optuna (TPE y poda por mediana), limitada por ensayos con el reloj como tope de seguridad que no elige,… |
-| `adaptadores/digital_twin/contratos_fisicos.py` | Ada | 045 | Versión y alcance del grafo del gemelo: qué física representa y por qué rechaza una red, y huellas de controles y caso. |
-| `adaptadores/digital_twin/oraculo.py` | Ada | 024, 060 | Oráculo PINN/GNN (PyTorch, GPU si la hay): grafo por unidad, red de grafos sobre la física mallada con pérdida física de balance por barra eléctrica,… |
+| `adaptadores/digital_twin/contratos_fisicos.py` | Ada | 045, 082 | Versión y alcance del grafo del gemelo: qué física representa y por qué rechaza una red, la posición con que se calcula una toma, qué versión del… |
+| `adaptadores/digital_twin/oraculo.py` | Ada | 024, 060, 082 | Oráculo PINN/GNN (PyTorch, GPU si la hay): grafo por unidad, red de grafos sobre la física mallada con pérdida física de balance por barra eléctrica,… |
+| `adaptadores/digital_twin/muestra_radial.py` | Ada | 024, 045, 082, 002 | La muestra del gemelo y su física: el grafo en arrays por unidad, el balance por barra eléctrica, las fronteras, el barrido radial y el flujo mallado… |
+| `adaptadores/digital_twin/rasgos.py` | Ada | 082 | Rasgos eléctricos de la arquitectura `csg2` de la PINN: por rama, relaciones, susceptancia, fases y carga de la base. |
+| `adaptadores/digital_twin/subred.py` | Ada | 082 | Un alimentador como muestra del gemelo: su subred cortada en la barra de su SET (los alimentadores de `madrl_obras.zonas_por_alimentador`) con una… |
+| `adaptadores/digital_twin/pinn_fases.py` | Ada | 082 | Arquitectura `csg3f` de la PINN: base del flujo por fases, tres tensiones y ángulos por barra con la máscara de sus fases, datos y balance por fase… |
 | `adaptadores/digital_twin/benchmark_fisico.py` | Ada | 045 | Ablaciones del gemelo sobre las mismas particiones (física pura, red sin término físico, híbrido y PowerFlowNet) y comprobación de dominio antes de… |
 | `adaptadores/digital_twin/adaptador_pyg.py` | Ada | 045 | Adapta el MPN de PowerFlowNet a correcciones físicas de tensión y ángulo, mediante carga opcional. |
 | `adaptadores/digital_twin/evolutivo.py` | Ada | 024, 044, 048 | Algoritmo genético, NSGA-II y evolución diferencial autoadaptativa (jDE), deterministas con su semilla. |
@@ -790,6 +798,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `corpus_contrato_llm.py` | Apl | 047 | Corpus v7 de órdenes del alumno destilado con las 67 tareas del contrato vigente: frases del maestro por partición, valores seudonimizados, orígenes… |
 | `reubicacion_corpus.py` | Apl | 047, 065 | Nueva custodia externa del corpus LLM con cuotas, hashes, preflight y conservación del original. |
 | `corpus_redaccion.py` | Apl | 072 | Corpus de redacción del PIDE: solo lo que una persona revisó y aprobó para redactar o dar formato, sin cifras ni códigos de otra red, en un registro… |
+| `corpus_conocimiento.py` | Apl | 072, 103 | Corpus de conocimiento del asistente para la H100: la biblioteca normativa entera, el PIT aprobado y los módulos de la biblioteca, y los estudios… |
+| `calidad_dataset_rag.py` | Apl | 072 | Informe de calidad del dataset del RAG antes de salir a la H100: métricas por fuente y norma, fugas y casi duplicados entre particiones, matrices de… |
 | `prueba_sellada_107_112.py` | Apl | 070 | La prueba sellada de las once tareas de las specs 107 a 112 (la nube, el correo, el PIT, el VAD, el plano y el benchmark): seis frases por tarea de… |
 
 ### Asistente: conocimiento y RAG
@@ -956,8 +966,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `variacion_plano_pf.py` | — | 111 | Guion de DIgSILENT del plano de la red: la variación en una variación temporal del conversor dentro de una copia del caso (y del escenario de… |
 | `set_nueva_operacion_pf.py` | — | 063 | Diagnóstico físico de conexiones y tipos de una SET existente. |
 | `pide_pf.py` | — | 024, 029, 030 | Guion de DIgSILENT: cada año del horizonte del PIDE con la demanda escalada por el `ComLdf`, diagnóstico de la norma con el alimentador y la tensión… |
-| `escenarios_pf.py` | — | 024 | Guion de DIgSILENT: escenarios del gemelo en una copia del proyecto (desactivado antes de copiar), demanda escalada y tramos abiertos, resultados y… |
-| `digital_twin_snapshot_pf.py` | — | 024, 098 | Guion de DIgSILENT de solo lectura: reabre el proyecto, activa el caso, ejecuta el flujo y devuelve tensiones, cargabilidad, cabeceras, pérdidas,… |
+| `escenarios_pf.py` | — | 024, 082 | Guion de DIgSILENT: escenarios del gemelo en una copia del proyecto (desactivado antes de copiar), demanda escalada, tramos y maniobras abiertos… |
+| `digital_twin_snapshot_pf.py` | — | 024, 098, 082 | Guion de DIgSILENT de solo lectura: reabre el proyecto, activa el caso, ejecuta el flujo y devuelve tensiones, cargabilidad, cabeceras, pérdidas,… |
 | `escanear_alimentador_pf.py` | — | 028, 098 | Escaneo de solo lectura de alimentadores en DIgSILENT: generadores con su barra, bancos, variaciones y cargas cambiadas a mano. |
 | `actualizar_red_pf.py` | — | 022, 100, 103 | Guion de DIgSILENT: lleva a la red base de un proyecto, por diferencias, lo nuevo y lo cambiado de un DGS más nuevo de la misma fuente, sin tocar las… |
 | `catalogo_pf.py` | — | 115 | Genera `recursos/pf_catalogo.json` con los extractos de la documentación de PowerFactory (DGS, TechRef y manual) y, con `--leer-digsilent`, la… |
@@ -1015,6 +1025,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `construir_dataset_pide.py` | — | 024 | Construye el corpus PIDE universal de una empresa con `pide_dataset`. |
 | `antecedentes.py` | — | 116, 072 | Registra, lista y verifica los antecedentes de PIDE, VAD y VNR desde la configuración local. |
 | `corpus_redaccion_pide.py` | — | 072 | Revisión humana del corpus PIDE para redactar: lista lo pendiente, registra decisiones con su revisor y exporta lo aprobado sin cifras. |
+| `corpus_conocimiento.py` | — | 072, 103 | Construye el corpus de conocimiento (normas, estudios y antecedentes de `CSG_ANTECEDENTES`) para Colab, deja la instantánea de estudios del índice… |
 | `copia_datos.py` | — | 086 | Órdenes de cálculo, copia, verificación, restauración, estado de la copia e identidad de la instalación. |
 | `aceptacion_version.py` | — | 100 | Aceptación automática de una versión: recorre en serie la matriz `config/aceptacion/matriz.json` (cada fuente con un alimentador, varios y un… |
 | `semaforo_verticales.py` | — | 100 | El semáforo por vertical en texto o JSON, del recurso del estado de las specs, los sellos de la aceptación y un informe de aceptación si se le da. |
@@ -1032,7 +1043,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 
 | Fichero | Capa | Specs | Papel |
 | --- | --- | --- | --- |
-| `digital_twin_entrenar.py` | — | 024, 043 | Entrena el oráculo PINN/GNN en su propio proceso (la web lo lanza): reentreno si toca o forzado, promoción por puertas, respaldo en CPU si la GPU… |
+| `digital_twin_entrenar.py` | — | 024, 043, 082 | Entrena el oráculo PINN/GNN en su propio proceso (la web lo lanza): reentreno si toca o forzado, promoción por puertas, respaldo en CPU si la GPU… |
 | `digital_twin_temporal_entrenar.py` | — | 043, 046, 060 | Trabajador de entrenamiento y recarga GRU, inventario de la medición y competición de pronósticos de cabecera o clientes fijos. |
 | `digital_twin_auditar.py` | — | 027 | Informe de la auditoría del dataset del gemelo y del asistente, sin GPU ni DIgSILENT. |
 | `digital_twin_buffer.py` | — | 024 | Búfer de episodios desde la consola: listar, mostrar, validar, registrar y rehacer el índice, sin DIgSILENT. |
@@ -1058,6 +1069,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `unir_dataset_lenguaje.py` | — | 050 | Une datasets v2 ya construidos en uno solo para las familias de lenguaje, con el particionador existente y sin mover registros de partición. |
 | `evaluar_evolutivos.py` | — | 043, 048 | Benchmark analítico calculado de GA, NSGA-II y DE (y los de pymoo si está) con al menos 30 semillas, el mismo presupuesto de evaluaciones reales y la… |
 | `reubicar_corpus_llm.py` | — | 047, 065 | Valida o publica una nueva versión custodiada del corpus tras un traslado exacto de datos. |
+| `migrar_datos_por_tipo.py` | — | 065 | Migra `output/web` y la carpeta de datos de la ejecución a la raíz de datos por tipos (`datasets`, `bases_de_datos`, `rag`, `modelos`, `espacios`,… |
 | `preparar_modelos_ia.py` | — | 043 | Descarga explícita y auditoría de pesos fijados, sin activación. |
 | `preparar_upstream_ia.py` | — | 043 | Prepara o verifica clones fijados sin instalar ni ejecutar sus programas. |
 | `madrl_entrenar.py` | — | 074, 114, 113 | Entrena el control MaskablePPO del piloto y la MAPPO-GAT y los compara con sus referencias. |
@@ -1065,7 +1077,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `madrl_puerta.py` | — | 074, 114 | Aplica la puerta del aprendizaje en redes no vistas con la separación sellada, escribe la medida y la decisión, y confirma lo que pasa por la web en… |
 | `masac_agente.py` | — | 114 | Caso de juguete de MASAC frente al azar, la escalera, NSGA-II y la PPO de la 074. |
 | `mcp_conversor.py` | — | 077 | Servidor MCP local, solo stdio y solo lectura, con las lecturas del asistente. |
-| `evaluacion_final.py` | — | 044 | Consolida la evaluación final de la 1.0 en `docs/EVALUACION_FINAL_1.0.json` y, con `--comprobar`, la relee. |
+| `evaluacion_final.py` | — | 044 | Consolida la evaluación final de la 1.0 en `docs/evaluaciones/044/EVALUACION_FINAL_1.0.json` y, con `--comprobar`, la relee. |
 | `asistente_informes_reales.py` | — | 026 | Anota informes reales etiquetados (Word, PDF con OCR o texto del maestro) para el clasificador, por grupo y sin repetir. |
 | `entrenar_alimentadores_gpu.py` | — | 089 | Una red de pronóstico por alimentador, uno tras otro en la GPU, con los libros por argumento. |
 | `evaluar_harness.py` | — | 043, 044, 047 | Entrada de consola para el arnés integral de evaluación. |

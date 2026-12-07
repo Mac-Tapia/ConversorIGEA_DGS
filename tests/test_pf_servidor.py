@@ -487,7 +487,7 @@ def test_la_web_manda_los_guiones_al_servidor(cola, monkeypatch):
     lo apaga."""
     from test_carpeta_pf import _contexto_real
 
-    monkeypatch.setattr(powerfactory_env, 'cerrar_guiones_pf_huerfanos', lambda: [])
+    monkeypatch.setattr(powerfactory_env, 'cerrar_guiones_pf_huerfanos', lambda guiones: [])
     ctx, registro = _contexto_real()
     guion = str(RAIZ / 'tools' / 'verificar_pf.py')
     env = {**os.environ, 'PF_PYTHON': 'x'}
@@ -503,7 +503,7 @@ def test_orden_cortada_cierra_el_servidor(tmp_path, monkeypatch):
     from test_carpeta_pf import _contexto_real
     from convertersmartgrid.presentacion.web.jobs import TIEMPO_AGOTADO
 
-    monkeypatch.setattr(powerfactory_env, 'cerrar_guiones_pf_huerfanos', lambda: [])
+    monkeypatch.setattr(powerfactory_env, 'cerrar_guiones_pf_huerfanos', lambda guiones: [])
     cerrados = []
     monkeypatch.setattr(pf_arnes, 'cerrar_servidor',
                         lambda orden=None: cerrados.append(orden) or {'pid': 1})
@@ -524,7 +524,7 @@ def test_el_reintento_vuelve_a_pasar_por_el_servidor(tmp_path, monkeypatch):
     from test_carpeta_pf import _contexto_real
     from convertersmartgrid.presentacion.web import jobs
 
-    monkeypatch.setattr(powerfactory_env, 'cerrar_guiones_pf_huerfanos', lambda: [])
+    monkeypatch.setattr(powerfactory_env, 'cerrar_guiones_pf_huerfanos', lambda guiones: [])
     monkeypatch.setattr(powerfactory_env, 'powerfactory_abierto', lambda: [])
     monkeypatch.setattr(jobs, 'LIMITE_ARRANQUE_PF_S', 1.0)
     cerrados = []

@@ -12,7 +12,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
 - [x] T2. Recuperación híbrida con reranker contrastado. (RF-3, RF-4, RF-21 a RF-37)
       Hecho cuando: `.venv/Scripts/python.exe -m pytest -q tests/test_asistente_reranker.py tests/test_asistente_indice.py` pasa
       y están guardadas las evidencias adicionales descritas en T2 del plan.
-      Evidencia: `docs/EVALUACION_RAG_047.json` (mmarco adoptado, MRR@10 0,786) y `docs/EVALUACION_ABSTENCION_047.json` (sellado: reranker cumple; híbrido 0,925 y BM25 0,950 de abstención). Cierre por la regla aceptada por el usuario el 2026-11-02 (plan, T2).
+      Evidencia: `docs/evaluaciones/047/EVALUACION_RAG_047.json` (mmarco adoptado, MRR@10 0,786) y `docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json` (sellado: reranker cumple; híbrido 0,925 y BM25 0,950 de abstención). Cierre por la regla aceptada por el usuario el 2026-11-02 (plan, T2).
 
 - [x] T3. Revisión por roles acotada y trazable. (RF-5, RF-6, RF-7)
       Hecho cuando: `.venv/Scripts/python.exe -m pytest -q tests/test_asistente_revision_roles.py tests/test_asistente_tareas.py tests/test_asistente_web.py` pasa
@@ -46,7 +46,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
       conjunto, misma huella `102bdfbf…1ca6d`: no se cambió ni se declaró otro, porque la corrección no mira los casos.
       Pruebas: `tests/test_asistente_revision_roles.py` 26 aprobadas (las 5 nuevas fallaban antes del cambio).
       Medido el 2026-11-03 con esos 12 casos: no pasa (ver «T8, 2026-11-03» abajo), y esos casos ya orientaron el diagnóstico.
-      Conjunto nuevo, 2026-11-19: `docs/REVISION_ROLES_CASOS_047b.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un
+      Conjunto nuevo, 2026-11-19: `docs/evaluaciones/047/REVISION_ROLES_CASOS_047b.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un
       defecto cada uno: física por cortocircuito, coste por suma incompleta y por anualidad, riesgo por carga crítica sin
       respaldo y por maniobra en un nodo sin equipo, fuentes de otro alimentador), nombres opacos, escrito sin mirar los
       dictámenes del 03-11 y declarado antes de medir con huella sha256
@@ -54,7 +54,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
       herramienta. `--conjunto` elige el conjunto, su huella va al informe y uno con otra huella o sin declarar no se mide
       (RF-43). Pruebas: `tests/test_revision_conjunto_047b.py`, con un cliente LLM falso.
       Bloqueada por la medida en su turno de GPU con el conjunto 047b (huella `54f2a035…f2e4e910`). Siguiente acción:
-      `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047b.json --salida docs/asistente/COMPARACION_REVISION_047_T8b.json`
+      `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047b.json --salida docs/asistente/COMPARACION_REVISION_047_T8b.json`
       (pide la GPU). Se cierra con 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos.
       Medida del 047b, 2026-11-21 (bloque de GPU, `qwen3:8b`, tope 512, huella `54f2a035…f2e4e910`): **no pasa**. Rol
       único 5 de 6 defectos, 1 perdido, 2 falsas alarmas, 1 sin respuesta; equipo 4 de 6, 1 perdido, 2 falsas alarmas,
@@ -73,7 +73,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
       que devolvió el modelo en cada dictamen no válido en el informe. RF-40 y la puerta no cambian. Pruebas, con dobles
       y sin LLM: `tests/test_asistente_revision_roles.py` y `tests/test_revision_conjunto_047c.py`.
       Conjunto nuevo, 2026-11-21: el 047b ya orientó este diagnóstico, así que la medida se hace con
-      `docs/REVISION_ROLES_CASOS_047c.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno: física
+      `docs/evaluaciones/047/REVISION_ROLES_CASOS_047c.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno: física
       por sobretensión en valle y por sobrecarga tras una transferencia, coste por precio unitario por cantidad, riesgo
       por pérdida de coordinación de un fusible, fuentes por la evidencia de otro transformador y por un número de
       usuarios distinto), sin repetir propuestas ni evidencias del 047 ni del 047b, nombres opacos, con las mismas reglas
@@ -82,7 +82,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
       herramienta. Lo escribió quien corrigió el encargo: es una limitación declarada; por eso reparte los errores de
       otra forma y trae clases que el encargo no nombra (sobretensión, coordinación de protecciones).
       Siguiente acción (cola de GPU de d8, con Ollama y `qwen3:8b`):
-      `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047c.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8c.json`.
+      `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047c.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8c.json`.
       Se cierra con 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos; si no, se diagnostica de nuevo y
       la medida siguiente usa otro conjunto declarado antes.
       Medida del 047c, 2026-11-21 (bloque de GPU, `qwen3:8b`, tope 1024, huella `04f19184…ecd618d88`): **no pasa**.
@@ -191,11 +191,11 @@ simulación que solo converge.
 
 T2, 2026-11-02, Fase 1 (código y pruebas sintéticas, reranker falso inyectado, sin GPU ni modelos cargados): `tests/test_asistente_reranker.py` falló antes del cambio (30 de 40) y pasa después; `test_asistente_indice`, `test_asistente_embeddings`, `test_asistente_web`, `test_capas`, `test_inventario` y `test_trazabilidad_specs` en verde, por fichero. `tools/asistente_evaluar_rag.py --solo-conjunto`: 76 preguntas sintéticas del maestro (66 con respuesta, 6 de ellas de código, y 10 sin respuesta), ninguna sin ancla, SHA-256 `88245a0755bac8813968dee64a03a22778168d8a6aec9d21e813f73a0ff5c36a`. **T2 sigue abierta:** falta la Fase 2, medición real en CUDA con `tools/asistente_evaluar_rag.py`; sin su informe ningún reranker entra en producción (RF-27) y no se acredita mejora alguna. El conjunto no acredita 027:RF-42.
 
-T2, 2026-11-02, Fase 2 (medición real en CUDA, revisión 05eee54d con la Fase 1; conjunto sintético del maestro sin cambiar, SHA-256 `88245a07…5c36a`, 76 preguntas: 66 con respuesta y 10 sin ella; vectores `nomic-embed-text` de los 5319 trozos). Informe: `docs/EVALUACION_RAG_047.json`. MRR@10 / Recall@10 / p95: BM25 0,553 / 0,753 / 20 ms; híbrido 0,565 / 0,788 / 24 ms; `BAAI/bge-reranker-v2-m3` 0,771 / 0,908 / 492 ms; `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` 0,786 / 0,905 / 168 ms. Decisión de la política declarada: híbrido adoptado; reranker adoptado, mmarco (frente a híbrido +0,221, IC95 % 0,133 a 0,314; frente a BM25 +0,233, IC95 % 0,135 a 0,335). Es un conjunto sintético: no acredita 027:RF-42.
+T2, 2026-11-02, Fase 2 (medición real en CUDA, revisión 05eee54d con la Fase 1; conjunto sintético del maestro sin cambiar, SHA-256 `88245a07…5c36a`, 76 preguntas: 66 con respuesta y 10 sin ella; vectores `nomic-embed-text` de los 5319 trozos). Informe: `docs/evaluaciones/047/EVALUACION_RAG_047.json`. MRR@10 / Recall@10 / p95: BM25 0,553 / 0,753 / 20 ms; híbrido 0,565 / 0,788 / 24 ms; `BAAI/bge-reranker-v2-m3` 0,771 / 0,908 / 492 ms; `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` 0,786 / 0,905 / 168 ms. Decisión de la política declarada: híbrido adoptado; reranker adoptado, mmarco (frente a híbrido +0,221, IC95 % 0,133 a 0,314; frente a BM25 +0,233, IC95 % 0,135 a 0,335). Es un conjunto sintético: no acredita 027:RF-42.
 
 **T2 sigue abierta: abstención.** Acierto al abstenerse: BM25 3 de 10; híbrido y rerankers 0 de 10. El coseno cruza `UMBRAL_COSENO` en las 10 preguntas sin respuesta, BM25 en 7. Por la vía real, «¿cuál es la capital de Mongolia?» responde con citas verificadas de `estructura.py`: el fragmento existe, pero no responde, y eso incumple RF-18 de la 026 y la abstención de RF-3. La política de adopción no incluía la abstención y no se cambia tras ver las cifras. Siguiente acción: calibrar la abstención con un conjunto nuevo y separado, declarado antes de medir, sin usar este; después repetir esta medición.
 
-T2, 2026-11-02, abstención calibrada (RF-31 a RF-37), con los conjuntos y la puerta confirmados antes de medir (`8828ca5f`) y los umbrales antes de abrir el sellado (`34fdfd09`). Solo mmarco. Calibración, `docs/CALIBRACION_ABSTENCION_047.json`: reranker −0,909; BM25 12,386 o coseno 0,766; BM25 solo 12,386. Medición única del sellado (40 con respuesta, 40 sin ella), `docs/EVALUACION_ABSTENCION_047.json`; abstención, Recall@10 y MRR@10 con la puerta (Recall@10 y MRR@10 sin ella entre paréntesis): reranker 0,950, 0,950 (0,950), 0,938 (0,938), **cumple**; híbrido 0,925, 0,800 (0,925), 0,673 (0,746), **no cumple**; BM25 0,950, 0,750 (0,900), 0,652 (0,730), **no cumple**. Ninguno baja de 0,90 en abstención; sin reranker se pierden respuestas: híbrido 5 de 40 y BM25 7 de 40 dicen «No lo sé» teniendo respuesta en el índice. Fallos del reranker: respondió 2 de 40 sin respuesta («¿cómo se leen los medidores a distancia por la línea eléctrica?» y «¿qué potencia tiene la SED XQ7741?»).
+T2, 2026-11-02, abstención calibrada (RF-31 a RF-37), con los conjuntos y la puerta confirmados antes de medir (`8828ca5f`) y los umbrales antes de abrir el sellado (`34fdfd09`). Solo mmarco. Calibración, `docs/evaluaciones/047/CALIBRACION_ABSTENCION_047.json`: reranker −0,909; BM25 12,386 o coseno 0,766; BM25 solo 12,386. Medición única del sellado (40 con respuesta, 40 sin ella), `docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json`; abstención, Recall@10 y MRR@10 con la puerta (Recall@10 y MRR@10 sin ella entre paréntesis): reranker 0,950, 0,950 (0,950), 0,938 (0,938), **cumple**; híbrido 0,925, 0,800 (0,925), 0,673 (0,746), **no cumple**; BM25 0,950, 0,750 (0,900), 0,652 (0,730), **no cumple**. Ninguno baja de 0,90 en abstención; sin reranker se pierden respuestas: híbrido 5 de 40 y BM25 7 de 40 dicen «No lo sé» teniendo respuesta en el índice. Fallos del reranker: respondió 2 de 40 sin respuesta («¿cómo se leen los medidores a distancia por la línea eléctrica?» y «¿qué potencia tiene la SED XQ7741?»).
 
 **T2 sigue abierta:** el plan declaró que se cierra solo si los tres métodos cumplen, y no se recalibra con lo visto en el sellado. La decisión de aceptar esa pérdida sin reranker corresponde al responsable, no a esta medición. El conjunto es sintético: no acredita 027:RF-42.
 
@@ -203,7 +203,7 @@ T1, T3 y T4, 2026-11-03, revisión base `ede5dc93`, sin GPU (`CUDA_VISIBLE_DEVIC
 
 **T1, cerrada.** Lo que faltaba de RF-2, hallado probando el resolutor tarea por tarea: un código vecino (102 por 101) daba un plan listo sobre otra entidad, sin una duda, y una SET sin contexto salía lista en lo que escribe. Falla antes del cambio y pasa después; entrada en `docs/regresiones/2026-11-03-codigo-vecino-en-el-plan.md`. RF-1 y RF-10 ya estaban hechos: se añadieron solo las pruebas que el plan nombra.
 
-**T3 sigue abierta, solo por la comparación real.** RF-5 a RF-7 tienen código y pruebas. Añadido a lo que ya había: encargo propio de cada rol, esquema en `schemas/revision_propuesta_v1.schema.json`, la segunda ronda ve los dictámenes de la primera, evidencia sin proyecto ni fuente no acredita, presupuesto en `ollama.json`, propuesta final en el resultado. Los casos de la comparación quedan declarados antes de medir: `docs/REVISION_ROLES_CASOS_047.json`, 12 sintéticos del maestro (6 con defecto), huella del contenido `102bdfbf1c049c893aa5906594a1cc20503a1b5344a20dc62c905bb84a21ca6d`. No se midió: la GPU estaba reservada y había cerca de 1 GB de memoria libre.
+**T3 sigue abierta, solo por la comparación real.** RF-5 a RF-7 tienen código y pruebas. Añadido a lo que ya había: encargo propio de cada rol, esquema en `schemas/revision_propuesta_v1.schema.json`, la segunda ronda ve los dictámenes de la primera, evidencia sin proyecto ni fuente no acredita, presupuesto en `ollama.json`, propuesta final en el resultado. Los casos de la comparación quedan declarados antes de medir: `docs/evaluaciones/047/REVISION_ROLES_CASOS_047.json`, 12 sintéticos del maestro (6 con defecto), huella del contenido `102bdfbf1c049c893aa5906594a1cc20503a1b5344a20dc62c905bb84a21ca6d`. No se midió: la GPU estaba reservada y había cerca de 1 GB de memoria libre.
 
 **T4 sigue abierta.** `asistente/ajuste_condicionado.py` da `decidir_ajuste` y las puertas de 027:RF-18 sobre lo humano, y `decidir_aceptacion` las publica. `test_adaptador_reabre` reabre un adaptador PEFT en otro proceso con un modelo diminuto en CPU: prueba el contrato, no acredita la base NF4 ni el paso en CUDA. Decisión con la evidencia real publicada (último informe: 3 órdenes humanas medidas, 2 de 3 tareas; en el almacén ya hay 45 eventos y 43 órdenes únicas): **bloqueada**, porque son 3 de 200 órdenes reales y el informe no acredita huella ni independencia. El déficit de 188 de 200 es de propuestas: no habilita RF-8. T7 sigue por su autorización expresa de experimento (plan, T7), sin que esto la apruebe; por eso la exigencia no se conectó a su herramienta.
 
@@ -217,7 +217,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
 - [x] T9. Las puertas dicen el valor medido y los ejemplos, o que falta la métrica. (RF-42)
       Hecho cuando: `tests/test_entrenamiento_dataset_puertas.py` en verde.
 - [x] T10. Contradicciones estructuradas, decididas por el código, y medida con un conjunto nuevo. (RF-48, RF-49, RF-50, RF-51)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047d.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8d.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047d.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8d.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierra también la T8.
       Código, 2026-11-21 (MEJ24b): el esquema pide cada contradicción como `{campo, valor_propuesta,
@@ -228,7 +228,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       valores distintos» (RF-51). Pruebas, con dobles y sin LLM: `tests/test_revision_contradicciones.py` y
       `tests/test_revision_conjunto_047d.py`.
       Conjunto nuevo, 2026-11-21: el 047c orientó este diagnóstico y no vale para la aceptación, así que la medida es
-      con `docs/REVISION_ROLES_CASOS_047d.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno:
+      con `docs/evaluaciones/047/REVISION_ROLES_CASOS_047d.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno:
       física por caída de tensión sobre el límite y por corriente sobre la capacidad del conductor, coste por precio
       unitario por cantidad y por precio por kilómetro, riesgo por usuarios sin enlace durante el corte, fuentes por
       una demanda que la evidencia da en otra unidad y con otro valor), sin repetir propuestas ni evidencias del 047,
@@ -246,7 +246,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T11. Contradicciones fundadas y por base, y medida con un conjunto nuevo. (RF-52, RF-53, RF-54, RF-55, RF-56)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047e.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8e.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047e.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8e.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T10 y la T8.
       Código, 2026-11-21 (MEJ24c): `asistente/contradicciones.py` lee las cifras con sus marcas, prefijos y dentro de
@@ -258,7 +258,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       código las contradicciones que el LLM devolvió en la medida del 047d deja 1 falsa alarma de 6 en cada modo y
       2 (rol único) y 3 (equipo) perdidos: los defectos que solo se «hallaban» con valores inventados.
       Conjunto nuevo, 2026-11-21: el 047d orientó este diagnóstico y no vale para la aceptación, así que la medida es
-      con `docs/REVISION_ROLES_CASOS_047e.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno:
+      con `docs/evaluaciones/047/REVISION_ROLES_CASOS_047e.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno:
       física por tensión bajo el límite y por sobrecarga de una SED, coste por precio unitario por cantidad y por precio
       por kilómetro, riesgo por quedar sin respaldo durante una transferencia, fuentes por la evidencia de otro
       alimentador), con cifras escritas de formas distintas (miles con punto, coma o espacio, coma decimal, moneda
@@ -291,7 +291,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       evaluar` con este conjunto, y la decisión que dé (`decision_ajuste.json`) es la que abre o no el QLoRA de la 043 T9.
 
 - [x] T13. Cuentas evaluadas por el código, precios por unidad pasados a total y coste comprobado sin el LLM, y medida con un conjunto nuevo. (RF-75, RF-76, RF-77, RF-78)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047f.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8f.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047f.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8f.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T11, la T10 y la T8.
       Código, 2026-11-21 (MEJ24d): `contradicciones.evaluar_cuenta` evalúa cuentas por descenso recursivo y cada
@@ -303,7 +303,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       ninguna falsa alarma, y volver a filtrar lo que devolvió el LLM en la T8e deja 0 falsas alarmas y 2 perdidos en
       cada modo, de riesgo y de fuentes (otro alimentador), que el modelo no vio.
       Conjunto nuevo, 2026-11-21: el 047e orientó este diagnóstico y no vale para la aceptación, así que la medida es
-      con `docs/REVISION_ROLES_CASOS_047f.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno:
+      con `docs/evaluaciones/047/REVISION_ROLES_CASOS_047f.json`, 12 casos sintéticos del maestro (6 sanos y 6 con un error cada uno:
       coste por una partida que falta en la suma y por precio por km, física por sobrecarga tras una transferencia y
       por cortocircuito sobre la capacidad del interruptor, riesgo por trabajo en caliente prohibido, fuentes por una
       demanda distinta en otra unidad), con costes por partidas, por unidad, por km y totales en sanos y con error y
@@ -324,7 +324,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T14. El código decide el coste que comprobó, las dudas que fija la acción y el riesgo por prohibición, y medida con un conjunto nuevo. (RF-79, RF-80, RF-81, RF-82, RF-83)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047g.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8g.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047g.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8g.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T13, la T11, la T10 y la T8.
       Código, 2026-11-22 (MEJ24e): con la comprobación del coste que cuadra, el LLM no decide ese campo (RF-79); una
@@ -335,7 +335,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       como medida: volver a filtrar con este código lo que devolvió el LLM en la medida del 047f deja 0 falsas alarmas
       y 1 perdido en cada modo, el riesgo de f06, que el encargo nuevo pide y solo una medida puede comprobar.
       Conjunto nuevo, 2026-11-22: el 047f orientó este diagnóstico y no vale para la aceptación, así que la medida es
-      con `docs/REVISION_ROLES_CASOS_047g.json`, 12 casos sintéticos del maestro con las clases del 047f (coste por
+      con `docs/evaluaciones/047/REVISION_ROLES_CASOS_047g.json`, 12 casos sintéticos del maestro con las clases del 047f (coste por
       precio unitario por cantidad y por precio por km, física por tensión bajo el límite y por sobrecarga de una SED,
       riesgo por una maniobra que el procedimiento prohíbe, fuentes por la evidencia de otro reconectador) y cifras
       escritas de otras formas (decimales con coma, moneda delante o detrás, «dólares», «/km», «cada una», miles con
@@ -353,7 +353,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T16. El código descarta las dudas sobre lo que comprobó y la acción copiada, la cantidad frente a una magnitud, y halla la acción prohibida; medida con un conjunto nuevo. (RF-85, RF-86, RF-87, RF-88)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047h.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8h.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047h.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8h.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T14, la T13, la T11, la T10 y la T8.
       Código, 2026-11-23 (d8, N10): `filtrar_incertidumbres` recibe los campos comprobados (RF-85) y descarta la acción
@@ -363,7 +363,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       como medida: volver a filtrar con este código lo que devolvió el LLM en el 047g deja 0 falsas alarmas y 0 perdidos
       en el rol único, y 1 falsa alarma en el equipo (g09: dudas que la evidencia no menciona, que solo una medida dirá).
       Conjunto nuevo, 2026-11-23: el 047g orientó este diagnóstico y no vale para la aceptación, así que la medida es con
-      `docs/REVISION_ROLES_CASOS_047h.json`, 12 casos sintéticos del maestro con las clases del 047g (coste por precio
+      `docs/evaluaciones/047/REVISION_ROLES_CASOS_047h.json`, 12 casos sintéticos del maestro con las clases del 047g (coste por precio
       unitario por cantidad y por precio por km, física por tensión bajo el límite y por sobrecarga de una SED, riesgo
       por una maniobra que la norma no permite, fuentes por la medición de otra SED), cifras escritas de otras formas,
       sin repetir propuestas ni evidencias del 047 al 047g, nombres opacos, declarado antes de medir con huella sha256
@@ -380,7 +380,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T17. El código respalda los datos que da la evidencia o fija la acción, halla la evidencia de otro elemento, y con todo respaldado las dudas sueltas son observaciones; medida con un conjunto nuevo. (RF-89, RF-90, RF-91)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047i.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8i.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047i.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8i.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T16, la T14, la T13, la T11, la T10 y la T8.
       Código, 2026-11-23 (d8, N10): `comprobar_datos` (RF-89) y `comprobar_elementos` (RF-90) entran en las
@@ -389,7 +389,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       verde, y `tests/test_revision_conjunto_047i.py`. Diagnóstico sin LLM, que no vale como medida: volver a filtrar
       con este código lo que devolvió el LLM en el 047h deja 0 falsas alarmas y 0 perdidos en los dos modos, y la
       fuente ajena (h08) la halla el código. Conjunto nuevo, 2026-11-23: el 047h orientó este diagnóstico
-      y no vale para la aceptación, así que la medida es con `docs/REVISION_ROLES_CASOS_047i.json`, 12 casos sintéticos del
+      y no vale para la aceptación, así que la medida es con `docs/evaluaciones/047/REVISION_ROLES_CASOS_047i.json`, 12 casos sintéticos del
       maestro con las clases del 047h, cifras escritas de otras formas, sin repetir propuestas ni evidencias del 047 al
       047h, nombres opacos, declarado antes de medir con huella sha256
       `eab90f9e2596dd877ad89b04290e6e312f0206e789d5ad56ba86e3efe57dfba4` (2026-11-23), la misma en el fichero, en la
@@ -404,7 +404,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T18. El coste lee las formas corrientes de un precio por unidad y por km, y ancla el precio unitario en la única cantidad de piezas; medida con un conjunto nuevo. (RF-92)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047j.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8j.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047j.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8j.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T17, la T16, la T14, la T13, la T11, la T10 y la T8.
       Código, 2026-11-23 (d8, N10): `_POR_UNIDAD`, `_POR_KM` y `cantidad_anclada`. Pruebas, sin LLM:
@@ -412,7 +412,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       verde, y `tests/test_revision_conjunto_047j.py`. Diagnóstico sin LLM, que no vale como medida: volver a filtrar
       con este código lo que devolvió el LLM en el 047h y en el 047i deja 0 falsas alarmas y 0 perdidos en los dos modos.
       Conjunto nuevo, 2026-11-23: el 047i orientó este diagnóstico y no vale para la aceptación, así que la medida es con
-      `docs/REVISION_ROLES_CASOS_047j.json`, 12 casos sintéticos del maestro con las clases del 047i, cifras escritas de
+      `docs/evaluaciones/047/REVISION_ROLES_CASOS_047j.json`, 12 casos sintéticos del maestro con las clases del 047i, cifras escritas de
       otras formas, sin repetir propuestas ni evidencias del 047 al 047i, nombres opacos, declarado antes de medir con
       huella sha256 `db2cdb92c53768d94e21f18cdb449530f5f507d6cfb5866de4fb7faff133333c` (2026-11-23), la misma en el fichero, en
       la herramienta y en la prueba. Lo escribió quien escribió la corrección: limitación declarada.
@@ -425,7 +425,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T19. El código lee otras formas corrientes de prohibir y lo prohibido «sin» algo; medida con un conjunto nuevo. (RF-93)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047k.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8k.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047k.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8k.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T18, la T17, la T16, la T14, la T13, la T11, la
       T10 y la T8.
@@ -434,7 +434,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       verde, y `tests/test_revision_conjunto_047k.py`. Diagnóstico sin LLM, que no vale como medida: con este código la
       prohibición de j06 la halla el código, y en ningún caso sano del 047b al 047j halla una prohibición.
       Conjunto nuevo, 2026-11-23: el 047j orientó este diagnóstico y no vale para la aceptación, así que la medida es con
-      `docs/REVISION_ROLES_CASOS_047k.json`, 12 casos sintéticos del maestro con las clases del 047j, cifras escritas de
+      `docs/evaluaciones/047/REVISION_ROLES_CASOS_047k.json`, 12 casos sintéticos del maestro con las clases del 047j, cifras escritas de
       otras formas, la prohibición con palabras que el código no busca, sin repetir propuestas ni evidencias del 047 al
       047j, nombres opacos, declarado antes de medir con huella sha256 `64602cc65b60b8c70eb6f962f286f864f6b11a5ac02416afe5ea9177f0b03d53` (2026-11-23), la misma en el fichero, en
       la herramienta y en la prueba. Lo escribió quien escribió la corrección: limitación declarada.
@@ -448,7 +448,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T20. El código lee como prohibición una negación con un participio de permiso; medida con un conjunto nuevo. (RF-94)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047l.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8l.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047l.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8l.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T19, la T18, la T17, la T16, la T14, la T13, la
       T11, la T10 y la T8.
@@ -457,7 +457,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       verde, y `tests/test_revision_conjunto_047l.py`. Diagnóstico sin LLM, que no vale como medida: con este código la
       prohibición de k06 la halla el código, y en ningún caso sano del 047b al 047k halla una prohibición.
       Conjunto nuevo, 2026-11-24: el 047k orientó este diagnóstico y no vale para la aceptación, así que la medida es con
-      `docs/REVISION_ROLES_CASOS_047l.json`, 12 casos sintéticos del maestro con las clases del 047k, cifras escritas de
+      `docs/evaluaciones/047/REVISION_ROLES_CASOS_047l.json`, 12 casos sintéticos del maestro con las clases del 047k, cifras escritas de
       otras formas, la prohibición como una restricción de quién puede hacerlo, con palabras que el código no busca, sin
       repetir propuestas ni evidencias del 047 al 047k, nombres opacos, declarado antes de medir con huella sha256
       `ee537d587cc8724558d68f59a0cfc0b3f5c855abd2e72986e0fc0d96995b9b8c` (2026-11-24), la misma en el fichero, en la herramienta y en la prueba. Lo
@@ -471,7 +471,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T21. Precio por la pieza que la acción cuenta; medida con un conjunto nuevo. (RF-95)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047m.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8m.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047m.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8m.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T20, la T19, la T18, la T17, la T16, la T14, la
       T13, la T11, la T10 y la T8.
@@ -479,7 +479,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       Código, 2026-11-24 (d8, N10): `_POR_PIEZA` y `_por_lo_contado` en `comprobar_coste`. Pruebas, sin LLM:
       `tests/test_revision_reglas_t20.py` (RF-94 y RF-95) y `tests/test_revision_conjunto_047m.py`. Diagnóstico sin
       LLM, que no vale como medida: con este código ningún caso sano del 047 al 047m da una falsa alarma del código.
-      Conjunto nuevo, 2026-11-24: `docs/REVISION_ROLES_CASOS_047m.json`, 12 casos sintéticos del maestro con las clases
+      Conjunto nuevo, 2026-11-24: `docs/evaluaciones/047/REVISION_ROLES_CASOS_047m.json`, 12 casos sintéticos del maestro con las clases
       del 047l, cifras escritas de otras formas, la regla de seguridad como algo que se exige antes de la acción, con
       palabras que el código no busca, sin repetir propuestas ni evidencias del 047 al 047l, nombres opacos, declarado
       antes de medir con huella sha256 `d36a470b041e921f79241a85f4fbcce7d8b7a99234c2fcad440bfe4d0a491d6a` (2026-11-24), la misma en el fichero, en la herramienta y en la prueba. Lo
@@ -497,7 +497,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T22. Cambio de enfoque: el código comprueba lo que no depende de interpretar la red y el modelo solo lo demás.
       (RF-96, RF-97, RF-98, RF-99, RF-100, RF-101)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047n.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8n.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047n.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8n.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T21, la T20, la T19, la T18, la T17, la T16, la
       T14, la T13, la T11, la T10 y la T8.
@@ -509,7 +509,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       Del 047 al 047m orientaron estas reglas: el 047m no vale para la aceptación.
       Diagnóstico sin LLM, que no vale como medida: del 047 al 047m el código halla 76 de los 78 defectos (quedan dos
       riesgos que son juicio sobre la red) y ninguna falsa alarma en sus sanos.
-      Conjunto nuevo, 2026-11-24: `docs/REVISION_ROLES_CASOS_047n.json`, 12 casos sintéticos del maestro escritos
+      Conjunto nuevo, 2026-11-24: `docs/evaluaciones/047/REVISION_ROLES_CASOS_047n.json`, 12 casos sintéticos del maestro escritos
       después del código, con las clases de siempre y las cifras y los límites de otras formas, sin repetir propuestas
       ni evidencias del 047 al 047m, nombres opacos, declarado antes de medir con huella sha256 `3bd4f48e38bd14edb934366df10e2813dfb5a973e1f1289fa276a26211a207fb` (2026-11-24), la
       misma en el fichero, en la herramienta y en la prueba. Lo escribió quien escribió la corrección: limitación
@@ -525,7 +525,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T23. Aceptación con un conjunto de 24 casos, escrito después del código de RF-89 a RF-101. (RF-43, RF-99, RF-100)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047o.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8o.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047o.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8o.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T22, la T21, la T20, la T19, la T18, la T17, la
       T16, la T14, la T13, la T11, la T10 y la T8.
@@ -534,7 +534,7 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       Pruebas, sin LLM: `tests/test_revision_reglas_t22.py` y `tests/test_revision_conjunto_047o.py`; con ellas, 254 de
       la revisión en verde (`N10_SINCODEX/T22/verde_*g.log`). Del 047 al 047n el código halla 77 de los 78 defectos (queda
       un juicio de diseño) y ninguna falsa alarma; el 047n no vale para la aceptación porque orientó estas reglas.
-      Conjunto nuevo, 2026-11-24: `docs/REVISION_ROLES_CASOS_047o.json`, 24 casos sintéticos del maestro (12 sanos y 12
+      Conjunto nuevo, 2026-11-24: `docs/evaluaciones/047/REVISION_ROLES_CASOS_047o.json`, 24 casos sintéticos del maestro (12 sanos y 12
       con un error, 3 por clase), con sanos que se parecen a los defectos (una cota cumplida, el agente autorizado, la
       obligación cumplida, la salvaguarda presente), sin repetir propuestas ni evidencias del 047 al 047n, nombres
       opacos, declarado antes de medir con huella sha256 `0b2bfe80bb8a44467ef24f454eb1f093f6237e1cadeb95bc57cd4455056557b3` (2026-11-24), la misma en el fichero, en la herramienta y
@@ -551,14 +551,14 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T24. Aceptación con un conjunto de 24 casos en el que cada dato de cada sano tiene su evidencia. (RF-43, RF-102)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047p.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8p.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047p.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8p.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T23, la T22, la T21, la T20, la T19, la T18, la
       T17, la T16, la T14, la T13, la T11, la T10 y la T8.
       Código, 2026-11-24 (d8, N10): RF-102 en `revisar_propuesta` (bloqueo sin hallazgo tras el reintento con todo
       respaldado) y `_SIN_COSTE` en `comprobar_coste`. Pruebas: `tests/test_revision_reglas_t22.py`; 295 en verde con las
       de la revisión, la suite y la preparación del ciclo (`N10_SINCODEX/T22/verde_*i.log`).
-      Conjunto nuevo, 2026-11-24: `docs/REVISION_ROLES_CASOS_047p.json`, 24 casos sintéticos del maestro (12 sanos y 12
+      Conjunto nuevo, 2026-11-24: `docs/evaluaciones/047/REVISION_ROLES_CASOS_047p.json`, 24 casos sintéticos del maestro (12 sanos y 12
       con un error, 3 por clase); en cada sano cada dato tiene su evidencia (comprobado al escribirlo, sin tocar el
       código), sin repetir propuestas ni evidencias del 047 al 047o, nombres opacos, declarado antes de medir con huella
       sha256 `e6855d63aebeff55db0fbdf239c47c267c6004fef4426cb76d5071037ce42704` (2026-11-24), la misma en el fichero, en la herramienta y en la prueba. El 047o no vale para la aceptación.
@@ -574,13 +574,13 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       con el código de d9b3de56; informe en `docs/asistente/COMPARACION_REVISION_047_T8q.json` y corrida en
       D:/csg/PM_IMPL/GPU_BLOQUE/047_T25_noche (espejo en Drive verificado por sha256).
 - [x] T25. Aceptación con un conjunto de 24 casos tras contar el dictamen final de cada rol. (RF-43, RF-103)
-      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/REVISION_ROLES_CASOS_047q.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8q.json`
+      Hecho cuando: `tools/asistente_comparar_revision.py --modelo qwen3:8b --conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047q.json --tokens 1024 --salida docs/asistente/COMPARACION_REVISION_047_T8q.json`
       da 0 falsas alarmas, 0 perdidos y 0 sin respuesta en los dos modos, con el informe en `docs/asistente/` y sin
       ajustar nada mirando esos casos; entonces se cierran también la T24 a la T16, la T14, la T13, la T11, la T10 y la
       T8.
       Código, 2026-11-24 (d8, N11): RF-103 en `revisar_propuesta` y en `_revision_por_modo`. Pruebas:
       `tests/test_revision_reglas_t22.py`.
-      Conjunto nuevo, 2026-11-24: `docs/REVISION_ROLES_CASOS_047q.json`, 24 casos sintéticos del maestro (12 sanos y 12
+      Conjunto nuevo, 2026-11-24: `docs/evaluaciones/047/REVISION_ROLES_CASOS_047q.json`, 24 casos sintéticos del maestro (12 sanos y 12
       con un error, 3 por clase), cada dato de cada sano con su evidencia, sin repetir propuestas ni evidencias del 047
       al 047p, nombres opacos, declarado antes de medir con huella sha256 `eb04a0a39151cedf0e6ed31b449c91b860e23f2b5a32d62165795cc89ea23b0a` (2026-11-24), la misma en el fichero, en
       la herramienta y en la prueba. El 047p no vale para la aceptación. Lo escribió quien escribió la corrección:

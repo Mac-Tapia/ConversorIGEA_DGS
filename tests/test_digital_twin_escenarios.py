@@ -8,6 +8,7 @@ import pytest
 from apoyo import cargar_herramienta, contexto_nativo
 
 from convertersmartgrid.adaptadores.digital_twin import escenarios as es
+from convertersmartgrid.adaptadores.digital_twin import matriz_familias as mf
 
 
 def test_matriz_con_demanda_y_n_menos_1():
@@ -211,7 +212,8 @@ def test_la_web_usa_el_rango_de_la_ultima_maxima(monkeypatch, tmp_path):
     monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda *a, **k: {'gemelo': {'puntos_de_carga': 4}})
     monkeypatch.setattr(buffer, 'BuferEpisodios', lambda *a, **k: SimpleNamespace(consultar=lambda _c: []))
     monkeypatch.setattr(oraculo, 'incertidumbre_de_escenarios', lambda _g: None)
-    monkeypatch.setattr(es, 'elegir', lambda m, *a, **k: pedidas.extend(m) or [])
+    # 082:RF-97: la web preselecciona la matriz de familias; aquí se miran los factores que recibe.
+    monkeypatch.setattr(mf, 'preseleccionar', lambda _g, m, *a, **k: pedidas.extend(m) or ([], []))
     r = services.gemelo_aprender(ws, SimpleNamespace(log=lambda _m: None), "P", ["F1"], n=3)
     assert r['simulados'] == 0
     factores = sorted({e.factor_carga for e in pedidas})
@@ -242,7 +244,7 @@ def test_la_web_pide_el_flujo_equilibrado_a_la_copia(monkeypatch, tmp_path, pedi
     monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda *a, **k: {'gemelo': {}})
     monkeypatch.setattr(buffer, 'BuferEpisodios', lambda *a, **k: SimpleNamespace(consultar=lambda _c: []))
     monkeypatch.setattr(oraculo, 'incertidumbre_de_escenarios', lambda _g: None)
-    monkeypatch.setattr(es, 'elegir', lambda m, *a, **k: list(m)[:1])
+    monkeypatch.setattr(mf, 'preseleccionar', lambda _g, m, *a, **k: (list(m)[:1], []))
     with pytest.raises(services.UserError):
         services.gemelo_aprender(ws, SimpleNamespace(log=lambda _m: None), 'P', ['F1'], n=1, equilibrado=pedido)
     escenarios = [p for p in planes if not p.get('solo_tramos')]

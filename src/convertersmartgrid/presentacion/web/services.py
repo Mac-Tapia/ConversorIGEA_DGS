@@ -8545,19 +8545,20 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
                     equilibrado: bool = False) -> dict:
     """Aprendizaje activo: escenarios simulados en una copia del proyecto (spec 024, T10).
 
-    Lee los tramos, arma la matriz (demanda escalada y N-1), elige los que más enseñan
-    (los de mayor incertidumbre del oráculo promovido o, sin él, los más distintos) entre
-    los que aún no hay, los simula en DIgSILENT dentro del presupuesto de licencia del
-    perfil y los guarda como ``counterfactual`` (RF-11, RF-40, RF-41). Después entrena si
-    toca (RF-39).
+    Lee los tramos y las maniobras, arma la matriz de familias (demanda del hipercubo, N-1 en
+    interruptores y seccionadores y las obras de la escalera, 082:RF-90 a RF-92), elige los que
+    más enseñan (los de mayor incertidumbre del oráculo promovido o, sin él, los más exigidos
+    por el flujo físico, una familia cada vez, 082:RF-97) entre los que aún no hay, los simula
+    en DIgSILENT dentro del presupuesto de licencia del perfil y los guarda como
+    ``counterfactual`` (RF-11, RF-40, RF-41). Después entrena si toca (RF-39).
     """
-    from dataclasses import asdict
     from datetime import UTC, datetime
 
     from ...adaptadores.digital_twin.buffer import BuferEpisodios, Consulta
     from ...adaptadores.digital_twin.capture import artefacto_de, construir_episodio
     from ...dominio.digital_twin.episode import Caso
-    from ...adaptadores.digital_twin.escenarios import Escenario, elegir, factores_hipercubo, matriz, rango_medido
+    from ...adaptadores.digital_twin import matriz_familias as mf
+    from ...adaptadores.digital_twin.escenarios import factores_hipercubo, rango_medido
     from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
     from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
 
@@ -8574,14 +8575,15 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
     if tramos.get('error'):
         raise UserError(tramos['error'])
     bufer = BuferEpisodios()
-    hechos = {Escenario(float(e.accion['escenario']['factor_carga']),
-                        tuple(e.accion['escenario'].get('tramos_abiertos') or ())).clave
+    hechos = {mf.clave_de_escenario(e.accion['escenario'])
               for e in bufer.consultar(Consulta(proyecto=project)) if e.accion.get('escenario')}
-    incertidumbre = None
+    grafo = tramos.get('grafo') or {}
+    incertidumbre_de = None
     try:
         from ...adaptadores.digital_twin.oraculo import incertidumbre_de_escenarios
 
-        incertidumbre = incertidumbre_de_escenarios(tramos.get('grafo') or {})
+        # 082:RF-97: la incertidumbre del oráculo en uso sobre el estado de cada variante (maniobra u obra).
+        incertidumbre_de = incertidumbre_de_escenarios if incertidumbre_de_escenarios(grafo) is not None else None
     except ImportError:
         pass
     # 027:RF-4: la demanda de los escenarios cubre el rango medido de las cabeceras del
@@ -8598,15 +8600,20 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
     if factores:
         ctx.log(f'Gemelo: demanda de {rango[0]:.2f} a {rango[1]:.2f} de la punta medida, '
                 f'{len(factores)} factores por hipercubo latino (027:RF-4)')
-    elegidos = elegir(matriz(tramos.get('tramos') or [], semilla=semilla,
-                             **({'factores': factores} if factores else {})),
-                      int(n), incertidumbre, hechos)
+    # 082:RF-90 a RF-92: sobre el estado intacto, cada maniobra N-1 en un interruptor o seccionador (los de cubículo los
+    # lista la copia) y cada obra de la escalera de estos alimentadores, como familia propia.
+    with ws.lock:
+        obras = [dict(o) for o in getattr(ws, 'obras', None) or [] if o.get('alimentador') in set(feeders)]
+    variantes = mf.matriz_familias(grafo, factores or mf.FACTORES_FIJOS, maniobras=tramos.get('maniobras') or (),
+                                   obras=obras, semilla=semilla)
+    elegidos, _medidas = mf.preseleccionar(grafo, variantes, int(n), incertidumbre_de=incertidumbre_de, hechos=hechos)
     if not elegidos:
         return {'project': project, 'simulados': 0, 'avisos': ['no quedan escenarios por simular']}
-    ctx.log(f'Gemelo: {_cuenta(len(elegidos), "escenario", "escenarios")} en una copia de {project} '
-            f'({"por incertidumbre" if incertidumbre else "por diversidad"})…')
+    ctx.log(f'Gemelo: {_cuenta(len(elegidos), "escenario", "escenarios")} de '
+            f'{_cuenta(len({v.familia_local for v in elegidos}), "familia", "familias")} en una copia de {project} '
+            f'({"por incertidumbre" if incertidumbre_de else "por el flujo físico"}, 082:RF-97)…')
     _rc, informe, report = _guion_pf(
-        ws, ctx, 'escenarios_pf.py', {**base, 'escenarios': [asdict(e) for e in elegidos],
+        ws, ctx, 'escenarios_pf.py', {**base, 'escenarios': [e.escenario() for e in elegidos],
                                       **({'equilibrado': True} if equilibrado else {}),    # 045:RF-12
                                       'limite_s': segundos},
         nombre='gemelo_escenarios', cancelable=True, limite_s=segundos + 300)
@@ -9046,11 +9053,13 @@ def _salidas_de_la_ejecucion(ws: Workspace, vinculo: Mapping[str, Any]) -> list[
     run = str(vinculo.get('source_run_id') or '').strip()
     if not run or '/' in run or '\\' in run or run in ('.', '..'):
         return []
-    raices = [ws.root]
-    compartido = getattr(ws, 'vinculos_compartidos', None)
-    for registro in (compartido, vinculo.get('registro_heredado')):
-        if registro:
-            raices += sorted(p for p in Path(registro).parent.glob('*') if p.is_dir() and p != ws.root)
+    # 065:RF-27: los demás espacios son los hermanos de este; el registro compartido ya no está junto a ellos (va en
+    # ``bases_de_datos``) y buscar junto a él dejó sin geografía, tras la mudanza del 2026-12-06, lo convertido en otro
+    # espacio. El registro heredado sí estaba junto a sus espacios, los de ``output/web``.
+    raices = [ws.root, *sorted(p for p in Path(ws.root).parent.glob('*') if p.is_dir() and p != ws.root)]
+    heredado = vinculo.get('registro_heredado')
+    if heredado:
+        raices += sorted(p for p in Path(heredado).parent.glob('*') if p.is_dir() and p != ws.root)
     vistas: set[str] = set()
     out = []
     for raiz in raices:
@@ -16005,15 +16014,15 @@ def asistente_estado_modelos() -> dict:
         informe, por_nombre = {}, {}
         errores.append(f'informe ilegible: {exc}')
     familias = []
-    registro = RegistroModelo(raiz / 'model_registry')
-    from ...adaptadores.digital_twin.buffer import raiz_buffer
-    heredados = {'transformer': raiz / 'modelos/ordenes', 'clasificador': raiz / 'modelos/informes',
-                 'pinn': raiz_buffer() / 'modelos', 'gru': raiz_buffer() / 'modelos_temporales'}
+    registro = RegistroModelo(almacen.ruta('model_registry'))                    # 065:RF-28
+    from ...adaptadores.digital_twin.buffer import ruta_gemelo
+    heredados = {'transformer': almacen.ruta('modelos', 'ordenes'), 'clasificador': almacen.ruta('modelos', 'informes'),
+                 'pinn': ruta_gemelo('modelos'), 'gru': ruta_gemelo('modelos_temporales')}
     for nombre in ORDEN_MODELOS:
         etapa = por_nombre.get(nombre, {})
         ruta_fuente = ruta
         # 043:RF-8: una familia puede anotar en varios nombres (el pronóstico, por clase): vale la decisión más reciente.
-        rutas_ultima = {r: raiz / 'model_registry' / r / 'latest.json' for r in registros_de(nombre)}
+        rutas_ultima = {r: registro.raiz / r / 'latest.json' for r in registros_de(nombre)}
         en_registro = max(rutas_ultima, key=lambda r: rutas_ultima[r].stat().st_mtime_ns if rutas_ultima[r].is_file() else -1)
         ruta_ultima = rutas_ultima[en_registro]
         try:
@@ -17116,9 +17125,18 @@ def recalibrar_sistema(ws: Workspace, ctx: JobContext, project: str, periodo: st
     base = recalibrar_datos(ws, project)
     solo = comprobar_solo_del_sistema(base, solo)
     zonal = '' if base.get('alimentadores') else ((zonal or '').strip() or base['zonal'])
-    demanda_dir = (demanda_dir or '').strip() or base['demanda_dir']
+    dada = (demanda_dir or '').strip()
+    demanda_dir = dada or base['demanda_dir']
     cmd = [sys.executable, str(_script('sistema_web.py')), '--espacio', ws.id,
            '--periodo', periodo, '--demanda-dir', demanda_dir]
+    if not dada:
+        # 028:RF-23: cada libro que el operador asignó en «2.1», por su tipo. Con solo la carpeta común, unos libros
+        # subidos al espacio y otros por su ruta daban la raíz del disco, la cadena decía «Faltan…» y luego los
+        # reasignaba por su cuenta (auditoría del 2026-12-06). Una carpeta dada a mano manda sobre lo asignado.
+        for tipo in ('medidores', 'cabecera', 'clientes', 'suministros'):
+            libro = (ws.demanda or {}).get(tipo)
+            if isinstance(libro, dict) and libro.get('path'):
+                cmd += [f'--{tipo}', str(libro['path'])]
     if zonal:
         cmd += ['--zonal', zonal]
         if base.get('set'):
@@ -17565,15 +17583,34 @@ def asistente_registro() -> dict:
 
 def asistente_nuevos() -> tuple[int, int]:
     """Episodios del gemelo y órdenes del operador desde el último reentrenamiento que lanzó la
-    vigilancia, contando ficheros y líneas sin abrir los episodios (026:RF-23)."""
+    vigilancia, contando ficheros y líneas sin abrir los episodios (026:RF-23).
+
+    113:RF-105: sin ese corte (ningún ciclo local lo escribió), desde la fecha del modelo en uso de cada familia: antes
+    los episodios daban siempre 0 y todas las órdenes contaban como nuevas, aunque el intérprete en uso ya las hubiera
+    visto (el 06-12, «asistente:45» con 45 órdenes anteriores al intérprete del 12-11)."""
     from ...aplicacion.asistente import almacen
     from ...adaptadores.digital_twin.buffer import raiz_buffer
 
-    objetos = raiz_buffer() / 'objetos'
-    episodios = sum(1 for _ in objetos.rglob('*.json')) if objetos.is_dir() else 0
-    ordenes = len(almacen.leer('ejemplos'))
     antes = almacen.leer_json('vigilancia') or {}
-    return episodios - int(antes.get('episodios', episodios)), ordenes - int(antes.get('ordenes', 0))
+    ejemplos = almacen.leer('ejemplos')
+    if 'episodios' in antes:
+        objetos = raiz_buffer() / 'objetos'
+        episodios = (sum(1 for _ in objetos.rglob('*.json')) if objetos.is_dir() else 0) - int(antes['episodios'])
+    else:
+        episodios = _episodios_del_gemelo_desde(_en_uso_de_familia('pinn_gemelo')[1])[0]
+    if 'ordenes' in antes:
+        ordenes = len(ejemplos) - int(antes['ordenes'])
+    else:
+        ordenes = _ordenes_desde(ejemplos, _en_uso_de_familia('interprete_ordenes')[1])
+    return episodios, ordenes
+
+
+def _en_uso_de_familia(familia: str) -> tuple[bool, str | None]:
+    """113:RF-105: si ``familia`` tiene modelo en uso y desde cuándo, en el registro común y en sus punteros propios."""
+    from ...aplicacion.asistente import almacen
+
+    return _modelo_en_uso_desde(almacen.ruta('model_registry'), _REGISTROS_DE_CRITERIO[familia],
+                                _punteros_de_criterio().get(familia, ()))
 
 
 def cabeceras_de_espacios() -> dict[str, dict]:
@@ -17586,14 +17623,23 @@ def cabeceras_de_espacios() -> dict[str, dict]:
         excluir = espacios_de_aceptacion(carpeta_aceptacion(project_root()))
     except (OSError, ValueError):
         excluir = set()
-    return ac.cabeceras_de_espacios(almacen.raiz().parent, excluir=excluir)
+    return ac.cabeceras_de_espacios(espacios_del_asistente(), excluir=excluir)
+
+
+def espacios_del_asistente() -> Path:
+    """065:RF-29: los espacios que lee el asistente: los de la web, o los de junto a su almacén si se fijó a mano
+    (antes, la carpeta madre del almacén, que con los tipos separados sería ``registros/``)."""
+    from ...aplicacion.asistente import almacen
+    from ...dominio.runtime_paths import ESPACIOS, ruta_vecina
+
+    return ruta_vecina(almacen.raiz(), ('_asistente',), (ESPACIOS,))
 
 
 def traidos_de_colab() -> Path:
     """050:RF-62: donde «traer» deja los candidatos de Colab (``colab_traer``)."""
     from ...aplicacion.asistente import almacen
 
-    return almacen.raiz() / 'colab' / 'traidos'
+    return almacen.ruta('colab', 'traidos')                                      # 065:RF-28: modelos/colab/traidos
 
 
 def aprendizaje_datos_vinculados(episodios: Path) -> dict:
@@ -17622,9 +17668,9 @@ def aprendizaje_marcar_vinculados(actual: dict, informe: dict) -> None:
     from ...aplicacion import aprendizaje_continuo as ac
     from ...aplicacion.asistente import almacen
 
-    antes = almacen.leer_json('vigilancia') or {}
-    antes['vinculados'] = ac.corte_tras_vinculados(actual, antes.get('vinculados') or {}, informe)
-    almacen.guardar_json('vigilancia', antes)
+    def avanzar(antes: dict) -> None:
+        antes['vinculados'] = ac.corte_tras_vinculados(actual, antes.get('vinculados') or {}, informe)
+    almacen.actualizar_json('vigilancia', avanzar)                                       # 113:RF-109
 
 
 def asistente_marcar_entrenado(gemelo: bool) -> None:
@@ -17632,13 +17678,14 @@ def asistente_marcar_entrenado(gemelo: bool) -> None:
     from ...aplicacion.asistente import almacen
     from ...adaptadores.digital_twin.buffer import raiz_buffer
 
-    antes = almacen.leer_json('vigilancia') or {}
     objetos = raiz_buffer() / 'objetos'
-    if gemelo:
-        antes['episodios'] = sum(1 for _ in objetos.rglob('*.json')) if objetos.is_dir() else 0
-    else:
-        antes['ordenes'] = len(almacen.leer('ejemplos'))
-    almacen.guardar_json('vigilancia', antes)
+
+    def marcar(antes: dict) -> None:
+        if gemelo:
+            antes['episodios'] = sum(1 for _ in objetos.rglob('*.json')) if objetos.is_dir() else 0
+        else:
+            antes['ordenes'] = len(almacen.leer('ejemplos'))
+    almacen.actualizar_json('vigilancia', marcar)                                        # 113:RF-109
 
 
 def asistente_entrenar(ws: Workspace, ctx: JobContext) -> dict:
@@ -18041,9 +18088,167 @@ def colab_estado() -> dict:
     paquetes = er.paquetes_de(drive / 'paquetes') if drive is not None else {}
     return {'opciones': er.opciones_de_entrenamiento(drive), 'drive': str(drive) if drive else None,
             'familias': sorted(er.FAMILIAS), 'reentrenar': er.avisos_de_reentreno(registro_colab()),
+            'recomendaciones': recomendaciones_de_reentreno(),
             'paquetes': [{'huella': h, 'familia': m['familia'], 'revision': m['revision'][:8], 'creado': m['creado'],
                           'ficheros': len(m['ficheros'])} for h, m in sorted(paquetes.items(),
                                                                              key=lambda x: x[1]['creado'])]}
+
+
+#: 113:RF-95: los nombres del registro de modelos de cada familia con criterio de reentreno; el pronóstico se registra
+#: por espacio y magnitud («pronostico_cabecera_kw_<huella>»), así que cuenta todo lo que empieza por su nombre.
+_REGISTROS_DE_CRITERIO = {'interprete_ordenes': ('clasificador', 'transformer', 'interprete_ordenes_cruzada'),
+                          'pinn_gemelo': ('pinn',), 'madrl_obras': ('madrl_obras',), 'masac_obras': ('masac_obras',),
+                          'pronostico_demanda': ('pronostico_demanda', 'pronostico_cabecera')}
+
+
+def _fecha_de_puntero(ruta: Path) -> float | None:
+    """La fecha de un puntero de modelo en uso: su campo ``fecha`` si lo trae, o la de modificación del fichero."""
+    if not ruta.is_file():
+        return None
+    try:
+        dato = json.loads(ruta.read_text(encoding='utf-8'))
+        fecha = dato.get('fecha') if isinstance(dato, dict) else None
+        if fecha:
+            return datetime.fromisoformat(str(fecha)).timestamp()
+    except (OSError, ValueError, TypeError):
+        pass
+    return ruta.stat().st_mtime
+
+
+def _modelo_en_uso_desde(registro: Path, nombres: tuple[str, ...],
+                         punteros: tuple[Path, ...] = ()) -> tuple[bool, str | None]:
+    """113:RF-95, RF-105: si la familia tiene modelo en uso y desde cuándo: el más reciente de sus ``active.json`` del
+    registro común y de sus punteros propios (``punteros``).
+
+    113:RF-105: hasta el 06-12 solo miraba el registro común: el PINN en uso vive en ``_digital_twin/modelos/
+    promovido.json`` (060:RF-7), el intérprete en ``modelos/ordenes/promovido.json`` del asistente y las políticas de
+    obras en su carpeta del agente; las tres familias salían «sin modelo en uso» y la fecha era la del fichero, no la
+    de la promoción."""
+    fechas = []
+    if registro.is_dir():
+        for carpeta in registro.iterdir():
+            if carpeta.is_dir() and any(carpeta.name == n or carpeta.name.startswith(n + '_') for n in nombres):
+                fecha = _fecha_de_puntero(carpeta / 'active.json')
+                if fecha is not None:
+                    fechas.append(fecha)
+    fechas += [f for f in (_fecha_de_puntero(r) for r in punteros) if f is not None]
+    if not fechas:
+        return False, None
+    return True, datetime.fromtimestamp(max(fechas)).astimezone().isoformat(timespec='seconds')
+
+
+def _punteros_de_criterio() -> dict[str, tuple[Path, ...]]:
+    """113:RF-105: los punteros propios del modelo en uso de cada familia, fuera del registro común."""
+    from ...adaptadores.digital_twin.buffer import ruta_gemelo
+    from ...aplicacion.asistente import almacen
+    from ...dominio.runtime_paths import raiz_agente_obras
+
+    return {'interprete_ordenes': (almacen.ruta('modelos', 'ordenes', 'promovido.json'),),
+            'pinn_gemelo': (ruta_gemelo('modelos', 'promovido.json'),),
+            'madrl_obras': (raiz_agente_obras() / 'modelo_mappo' / 'modelo.json',),
+            'masac_obras': (raiz_agente_obras() / 'modelo' / 'modelo.json',)}
+
+
+def _episodios_del_gemelo_desde(desde: str | None) -> tuple[int, int]:
+    """113:RF-105: episodios del gemelo posteriores al modelo en uso y los anteriores (con los que pudo entrenar).
+
+    Sin corte en ``vigilancia.json`` (nunca hubo un ciclo local), la resta de ``asistente_nuevos`` daba siempre 0: el
+    06-12 había 801 episodios y el gemelo nunca tenía «nuevos»."""
+    from ...adaptadores.digital_twin.buffer import raiz_buffer
+
+    objetos = raiz_buffer() / 'objetos'
+    if not objetos.is_dir():
+        return 0, 0
+    limite = datetime.fromisoformat(desde).timestamp() if desde else None
+    nuevos = viejos = 0
+    for f in objetos.rglob('*.json'):
+        if limite is None or f.stat().st_mtime > limite:
+            nuevos += 1
+        else:
+            viejos += 1
+    return nuevos, viejos
+
+
+def _ordenes_desde(ejemplos: list[dict], desde: str | None) -> int:
+    """113:RF-105: órdenes posteriores al intérprete en uso, por su ``fecha``; sin intérprete, todas."""
+    if not desde:
+        return len(ejemplos)
+    limite = datetime.fromisoformat(desde)
+    n = 0
+    for e in ejemplos:
+        try:
+            fecha = datetime.fromisoformat(str(e.get('fecha')))
+        except ValueError:
+            continue
+        if fecha.tzinfo is None:
+            fecha = fecha.replace(tzinfo=limite.tzinfo)
+        if fecha > limite:
+            n += 1
+    return n
+
+
+def recomendaciones_de_reentreno(ahora: datetime | None = None) -> list[dict]:
+    """113:RF-94 a RF-96: cada familia con su decisión de reentreno en Colab (H100) y los criterios que la deciden.
+
+    Lo nuevo se cuenta desde el corte de ``vigilancia.json`` que usa la vigilancia (026:RF-23, 050:RF-56) y, si la
+    familia no tiene corte, desde la fecha de su modelo en uso (113:RF-105); el último entrenamiento de la familia es la
+    última vez que se preparó para Colab (113:RF-13). Solo lee: no entrena, no prepara ni sube nada."""
+    from ...aplicacion import criterios_reentreno as cr
+    from ...aplicacion import entrenamiento_remoto as er
+    from ...aplicacion.asistente import almacen
+    from ...dominio.runtime_paths import raiz_agente_obras
+
+    corte = almacen.leer_json('vigilancia') or {}
+    en_uso = {f: _en_uso_de_familia(f) for f in _REGISTROS_DE_CRITERIO}
+    episodios, ordenes = asistente_nuevos()
+    ejemplos = almacen.leer('ejemplos')
+    al_ordenes = max(0, len(ejemplos) - ordenes)
+    if 'episodios' in corte:
+        al_episodios = int(corte.get('episodios') or 0)
+    else:
+        al_episodios = _episodios_del_gemelo_desde(en_uso['pinn_gemelo'][1])[1]
+    vinculados = aprendizaje_nuevos_vinculados((raiz_agente_obras() / 'episodios'))
+    al_agentes = sum(int(n) for n in ((corte.get('vinculados') or {}).get('agentes') or {}).values())
+    cuentas = {
+        'interprete_ordenes': (ordenes, al_ordenes, cr.fraccion_corregidas(ejemplos[al_ordenes:])),
+        'pinn_gemelo': (episodios, al_episodios, None),
+        'madrl_obras': (int(vinculados.get('agentes') or 0), al_agentes, None),
+        'masac_obras': (int(vinculados.get('agentes') or 0), al_agentes, None),
+        'pronostico_demanda': (int(vinculados.get('cabecera') or 0), 0, None),
+    }
+    preparados = er.leer_preparados(registro_colab())
+    salida = []
+    for familia, (nuevos, al_entrenar, medida) in cuentas.items():
+        hay, desde = en_uso[familia]
+        salida.append(cr.decidir(familia, nuevos=nuevos, al_entrenar=al_entrenar, hay_modelo_en_uso=hay,
+                                 medida=medida, en_uso_desde=desde,
+                                 ultimo_entrenamiento=(preparados.get(familia) or {}).get('preparado'), ahora=ahora))
+    return salida
+
+
+def anotar_recomendaciones_de_reentreno(ahora: datetime | None = None) -> list[dict]:
+    """113:RF-96: las decisiones de reentreno, anotadas en ``aprendizaje/reentreno.jsonl`` solo cuando cambian.
+
+    La vigilancia pregunta cada minuto; una línea por minuto con lo mismo no dice nada y esconde el cambio."""
+    from ...aplicacion.asistente import almacen
+
+    decisiones = recomendaciones_de_reentreno(ahora)
+    resumen = {d['familia']: [d['recomendar'], d['motivo']] for d in decisiones}
+    ruta = almacen.ruta('aprendizaje', 'reentreno.jsonl')
+    ultima = None
+    if ruta.is_file():
+        lineas = ruta.read_text(encoding='utf-8').splitlines()
+        if lineas:
+            try:
+                ultima = json.loads(lineas[-1]).get('resumen')
+            except ValueError:
+                ultima = None
+    if ultima != resumen:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with ruta.open('a', encoding='utf-8') as f:
+            f.write(json.dumps({'fecha': (ahora or datetime.now().astimezone()).isoformat(timespec='seconds'),
+                                'resumen': resumen, 'decisiones': decisiones}, ensure_ascii=False) + '\n')
+    return decisiones
 
 
 def libros_de_cabecera(ws: Workspace, periodo: str | None) -> list[Path]:
@@ -18065,7 +18270,7 @@ def registro_colab() -> Path:
     """113:RF-13: el registro local de lo preparado para Colab, en el almacén del asistente."""
     from ...aplicacion import entrenamiento_remoto as er
     from ...aplicacion.asistente import almacen
-    return almacen.raiz() / 'colab' / er.REGISTRO_PREPARADOS
+    return almacen.ruta('colab', er.REGISTRO_PREPARADOS)
 
 
 def colab_previa(familia: str, dataset: str) -> dict:
@@ -18095,17 +18300,32 @@ def colab_preparar(familia: str, dataset: str) -> dict:
 
         m = er.preparar_paquete(dataset, familia=familia, revision=previa['revision'],
                                 destino=Path(previa['destino']), repositorio=repositorio,
-                                factibilidad=factibilidad_de_carpeta)
+                                factibilidad=factibilidad_de_carpeta,
+                                anterior=er.leer_preparados(registro_colab()).get(familia))         # 113:RF-97
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     er.registrar_preparado(registro_colab(), familia=familia, origen=dataset, ejemplos=er.ejemplos_de(dataset),
-                           huella=m['huella'])
+                           huella=m['huella'], revision=m['revision'])
     return {'paquete': f'{familia}_{m["revision"][:8]}_{m["huella"][:8]}', 'huella': m['huella'],
             'ficheros': len(m['ficheros']), 'colab': er.url_colab(m['revision'], repositorio=repositorio)}
 
 
 #: 113:RF-88: el clic «Traer» y la web que trae sola no copian a la vez la misma carpeta temporal.
 _colab_traer_lock = threading.Lock()
+
+
+def revision_antecesora(revision: str) -> bool:
+    """113:RF-101: si ``revision`` es la de la web o una antecesora suya en su repositorio (``git merge-base``)."""
+    import re
+    import subprocess
+
+    if not re.fullmatch(r'[0-9a-f]{40}', str(revision or '')):
+        return False
+    try:
+        return subprocess.run(['git', '-C', str(_raiz_del_programa()), 'merge-base', '--is-ancestor', revision, 'HEAD'],
+                              capture_output=True, timeout=60, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def colab_traer(destino: Path | None = None) -> dict:
@@ -18118,14 +18338,15 @@ def colab_traer(destino: Path | None = None) -> dict:
     with _colab_traer_lock:
         return {'candidatos': er.traer_candidatos(drive / 'candidatos', destino,
                                                   revision=git_web('rev-parse', 'HEAD').strip(),
-                                                  paquetes=er.paquetes_de(drive / 'paquetes'))}
+                                                  paquetes=er.paquetes_de(drive / 'paquetes'),
+                                                  antecesora=revision_antecesora)}
 
 
 def colab_rechazados() -> Path:
     """113:RF-88: lo que la web vio en Drive y no cuadró, en el almacén del equipo (en Drive no se escribe nada)."""
     from ...aplicacion import entrenamiento_remoto as er
     from ...aplicacion.asistente import almacen
-    return almacen.raiz() / 'colab' / er.REGISTRO_RECHAZADOS
+    return almacen.ruta('colab', er.REGISTRO_RECHAZADOS)
 
 
 def colab_por_traer() -> int:
@@ -18159,7 +18380,7 @@ def colab_traer_automatico(log: Callable[[str], Any] = lambda _m: None) -> list[
         resultados = er.traer_nuevos(drive / 'candidatos', traidos_de_colab(),
                                      revision=git_web('rev-parse', 'HEAD').strip(),
                                      paquetes=lambda: er.paquetes_de(drive / 'paquetes'),
-                                     registro=colab_rechazados())
+                                     registro=colab_rechazados(), antecesora=revision_antecesora)
     for r in resultados:
         if r.get('aceptado'):
             log(f"Traído de Colab: {r.get('familia')}/{r['candidato']}, sin activar; pasa ahora su puerta local.")

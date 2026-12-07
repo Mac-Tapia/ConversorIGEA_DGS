@@ -149,7 +149,7 @@ def entrenar_dataset(dataset: Path,destino: Path,*,solo: str,semillas: tuple[int
             familias=familias,referencia=referencia,rechazo=rechazo)
         from ..model_registry import RegistroModelo
         from . import almacen
-        registro=registro or RegistroModelo(almacen.raiz()/'model_registry')
+        registro=registro or RegistroModelo(almacen.ruta('model_registry'))
         aprobado=gates['approved']
         c=registro.registrar_candidato(familia,
             model_manifest={'algorithm':'transformer_'+solo,'cfg':asdict(modelo.cfg),'training_completed':True},

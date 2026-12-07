@@ -31,7 +31,7 @@ from typing import Any
 
 from ...dominio.runtime_paths import staging_publicacion
 from ...dominio.util import publicar_duradero, cuenta
-from . import almacen, corpus_normativo, corpus_proyecto, lectura_proyecto
+from . import almacen, corpus_conocimiento, corpus_normativo, corpus_proyecto, lectura_proyecto
 from .ollama import MODELO_EMBEDDINGS
 from .sinteticos import normalizar
 
@@ -190,6 +190,8 @@ def huella(repo: Path, corpus: str = CORPUS_047) -> str:
         h.update(f'{p.relative_to(repo).as_posix()}|{st.st_mtime_ns}|{st.st_size}\n'.encode())
     if _con_normativa(corpus):
         h.update(f'biblioteca|{corpus_normativo.huella(repo)}\n'.encode())  # una norma nueva reindexa (077:RF-78)
+        # 072:RF-100: un estudio nuevo o rehecho en la web también reindexa.
+        h.update(f'estudios|{corpus_conocimiento.huella_instantanea()}\n'.encode())
     return h.hexdigest()
 
 
@@ -287,13 +289,29 @@ def fragmentos(repo: Path, corpus: str = CORPUS_047) -> list[Fragmento]:
     trozos: list[tuple[str, str]] = []
     for p in _ficheros_de(repo, corpus):
         trozos += _trozos_segun(p, p.relative_to(repo).as_posix(), corpus)
-    frags = _con_vigencia(repo, trozos)
-    if _con_normativa(corpus):
-        # 077:RF-78: cada regla de la biblioteca normativa, leída por su API, con la vigencia de su norma.
-        normativos = corpus_normativo.trozos(corpus_normativo.biblioteca(repo))
-        frags += [Fragmento(len(frags) + i, fuente, texto, vigencia)
-                  for i, (fuente, texto, vigencia) in enumerate(normativos)]
-    return frags
+    return _con_estudios(_con_normativos(repo, _con_vigencia(repo, trozos), corpus), corpus)
+
+
+def _con_normativos(repo: Path, frags: list[Fragmento], corpus: str) -> list[Fragmento]:
+    """077:RF-78: cada regla de la biblioteca normativa, leída por su API, con la vigencia de su norma. Va en los dos
+    caminos del corpus ampliado: ``construir`` lo arma con la caché de trozos y, hasta el 2026-12-06, solo
+    ``fragmentos`` añadía las normas, así que el índice que usa la web no las tenía aunque su huella sí las contaba."""
+    if not _con_normativa(corpus):
+        return frags
+    normativos = corpus_normativo.trozos(corpus_normativo.biblioteca(repo))
+    return frags + [Fragmento(len(frags) + i, fuente, texto, vigencia)
+                    for i, (fuente, texto, vigencia) in enumerate(normativos)]
+
+
+def _con_estudios(frags: list[Fragmento], corpus: str) -> list[Fragmento]:
+    """072:RF-100: el corpus ampliado lleva también los estudios que el conversor ya elaboró (PIT, PIDE, obras, CAPEX,
+    SICODI), en local y con sus nombres reales, citados por su espacio, documento y sección. Usuario, 2026-12-06: el
+    asistente tiene que conocer «el PIT ya elaborado, el PIDE ya elaborado, las obras ya propuestas». El de la 047 no
+    cambia: sus umbrales se midieron sin ellos."""
+    if not _con_normativa(corpus):
+        return frags
+    return frags + [Fragmento(len(frags) + i, fuente, texto)
+                    for i, (fuente, texto) in enumerate(corpus_conocimiento.trozos_de_estudios())]
 
 
 def verificables(repo: Path, hallados: Sequence[dict], corpus: str = CORPUS_047) -> list[dict]:
@@ -302,7 +320,15 @@ def verificables(repo: Path, hallados: Sequence[dict], corpus: str = CORPUS_047)
     por_fichero: dict[str, set[tuple[str, str]]] = {}
     out = []
     registro = None
+    estudios = None
     for h in hallados:
+        if corpus_conocimiento.es_de_estudio(h['fuente']):
+            # 072:RF-100: la cita de un estudio se comprueba contra la instantánea que se indexó.
+            if estudios is None:
+                estudios = set(corpus_conocimiento.trozos_de_estudios())
+            if (h['fuente'], h['texto']) in estudios:
+                out.append(h)
+            continue
         if corpus_normativo.es_normativa(h['fuente']):
             # 077:RF-78: una cita normativa se comprueba contra la biblioteca, no contra un fichero.
             if registro is None:
@@ -458,7 +484,7 @@ def _normalizada(vectores: Any, filas: Sequence[int] | None) -> tuple[Any, list[
 
 
 def _carpeta(corpus: str = CORPUS_047) -> Path:
-    return almacen.raiz() / 'indice' if corpus == CORPUS_047 else almacen.raiz() / 'indice' / corpus
+    return almacen.ruta('indice') if corpus == CORPUS_047 else almacen.ruta('indice', corpus)   # 065:RF-28
 
 
 def _clave(texto: str) -> str:
@@ -524,7 +550,7 @@ def _fragmentos_con_cache(repo: Path, corpus: str, carpeta: Path) -> list[Fragme
 
     trozos, _ = corpus_proyecto.con_cache(_ficheros_de(repo, corpus), repo, carpeta,
                                           lambda p, rel: _trozos_segun(p, rel, corpus), guardar)
-    return _con_vigencia(repo, trozos)
+    return _con_estudios(_con_normativos(repo, _con_vigencia(repo, trozos), corpus), corpus)
 
 
 def construir(repo: Path, corpus: str = CORPUS_047) -> Indice:

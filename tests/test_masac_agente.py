@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -171,15 +172,17 @@ def test_recompensa_con_norma_en_maxima_y_valle_costo_perdidas_y_lo_deshecho():
     c = info[al]['recompensa']
     assert term[al] and c['norma'] <= -e.presupuesto
     assert c['perdidas'] == pytest.approx((e.inicial.perdidas_mw - e.estado.perdidas_mw) * 5.0 / e.escala)
-    # En valle cuentan los bancos del agente: muchos bancos dejan la red en sobretensión con poca demanda.
-    valle = EntornoAgente(g, _p(factor_valle=0.05, obras=ParametrosObras(0.95, 1.05, 100.0, 3.0, 10.0, candidatos=3,
+    # En valle cuentan los bancos del agente: un módulo que deja la red en sobretensión con poca demanda se quita y fija
+    # el tope de su barra (114:RF-100, 073:RF-19); la red no queda peor en valle que al empezar.
+    valle = EntornoAgente(g, _p(factor_valle=0.05, obras=ParametrosObras(0.95, 1.02, 100.0, 3.0, 10.0, candidatos=3,
                                                                           max_bancos=3, max_pasos=5)))
     o, _ = valle.reset()
     for _ in range(3):
         if not valle.agents:
             break
         o, *_ = valle.step({al: 1})                                     # la escalera: un banco más por paso
-    assert valle.estado.valle is not None and valle.estado.valle.sobretension > 0
+    assert valle.tope_valle == {'S0T0F0N1': 0} and valle.modulos[al] == {}
+    assert valle.estado.valle is not None and valle.estado.valle.sobretension == 0
     # Repetir lo que el operador deshizo cuesta un presupuesto.
     accion = e.huecos[al][banco]
     castigado = EntornoAgente(g, _p(), deshechas=[(al, accion.tipo, accion.elemento)])
@@ -220,11 +223,15 @@ def test_los_pasos_los_resuelve_el_motor_abierto_o_el_oraculo_nunca_digsilent():
 def test_transferencia_solo_en_maniobras_y_la_red_sigue_radial():
     """114:RF-17 — cerrar la maniobra abierta y abrir otra del que cede; sin esa otra, no se ofrece."""
     g = red_sintetica(9, sistemas=1, sets=1, alimentadores=2, barras=6, carga_mw=0.6)
-    e = EntornoAgente(g, _p())
-    obs, _ = e.reset()
     s = 'set:S0T0A'
-    tr = [i for i, x in enumerate(e.huecos[s]) if x is not None and x.tipo == 'transferencia']
-    assert tr and all(obs[s]['action_mask'][i] for i in tr)
+    # 114:RF-98: con obras de alimentador, la transferencia espera a que su escalera llegue a ella.
+    con_obras = EntornoAgente(g, _p())
+    obs, _ = con_obras.reset()
+    tr = [i for i, x in enumerate(con_obras.huecos[s]) if x is not None and x.tipo == 'transferencia']
+    assert tr and not any(obs[s]['action_mask'][i] for i in tr)
+    e = EntornoAgente(g, _p(obras=ParametrosObras(**{**asdict(OBRAS), 'escalones': ('transferencia',)})))
+    obs, _ = e.reset()
+    assert all(obs[s]['action_mask'][i] for i in tr)
     for i in tr:
         cerrar, abrir = e.huecos[s][i].elemento.split('|')
         assert e._rama[cerrar]['clase'] == 'ElmCoup' and not e._rama[cerrar]['cerrada']
@@ -237,7 +244,7 @@ def test_transferencia_solo_en_maniobras_y_la_red_sigue_radial():
     for r in sin['ramas']:
         if r['id'].endswith('SEC'):
             r['clase'] = 'ElmLne'
-    e2 = EntornoAgente(sin, _p())
+    e2 = EntornoAgente(sin, _p(obras=ParametrosObras(**{**asdict(OBRAS), 'escalones': ('transferencia',)})))
     e2.reset()
     assert not any(x is not None and x.tipo == 'transferencia' for x in e2.huecos[s])
 
@@ -608,57 +615,37 @@ def sistema_real():
     return grafo, datos, e
 
 
-def _con_sobretension_en_valle(e):
-    """Los alimentadores que en máxima cumplen y en valle parten con sobretensión."""
-    return [a for a, ag in e.estructura.items() if ag.nivel == 'alimentador' and a in e.possible_agents
-            and e.estado.por_agente[a].en_norma and e.estado.por_agente_valle[a].sobretension > 0]
+def _con_sobretension_de_partida(grafo, datos):
+    """Los alimentadores que parten con sobretensión en valle, medida contra la norma (114:RF-101: se avisan)."""
+    return {a['agente'] for a in _entorno.avisos_de_partida(grafo, parametros_de(datos)) if a['caso'] == 'valle'}
 
 
-def _automatico(datos):
-    return parametros_de({**datos, 'costo_banco_automatico': datos['obras']['costo_banco'] / 4})
-
-
-def test_114_rf34_la_red_real_sin_accion_para_su_valle_no_sale_a_colab(sistema_real):
-    """114:RF-34 — el paquete del 2026-12-01: un alimentador parte con sobretensión en valle y ninguna acción la baja;
-    la factibilidad lo dice con su alimentador, su caso y su violación, y no da el paquete por bueno."""
+def test_114_rf34_la_red_real_con_sobretension_de_valle_de_partida_sale_con_su_aviso(sistema_real):
+    """114:RF-34, 114:RF-101, 114:RF-102 — el caso del 2026-12-01: un alimentador parte con sobretensión en valle que
+    ningún escalón de la escalera baja. Hasta el 2026-12-06 el paquete no salía; como en la escalera (073:RF-26), solo
+    se avisa y cuenta si una obra la empeora: el paquete sale y el aviso dice su alimentador."""
     grafo, datos, e = sistema_real
-    assert _con_sobretension_en_valle(e), 'la red de la prueba ya no tiene el caso del 2026-12-01'
+    partida = _con_sobretension_de_partida(grafo, datos)
+    assert partida, 'la red de la prueba ya no tiene el caso del 2026-12-01'
     r = _entorno.factibilidad_obras(grafo, datos, familia='masac_obras')
-    assert r['factible'] is False
-    sin = [s for s in r['sin_accion'] if s['caso'] == 'valle' and s['violacion'] == 'sobretension']
-    assert {s['agente'] for s in sin} >= set(_con_sobretension_en_valle(e))
-    assert 'valle' in r['motivo'] and 'sobretensión' in r['motivo']
+    assert r['factible'] is True, r['motivo']
+    assert not [s for s in r['sin_accion'] if s['violacion'] == 'sobretension']
+    assert all(e.estado.por_agente_valle[a].sobretension == 0 for a in partida)
 
 
-def test_114_rf35_el_banco_automatico_se_ofrece_solo_con_sobretension_en_valle(sistema_real):
-    """114:RF-35 — la máscara habilita lo que corrige la violación de cada uno: al alimentador que solo tiene
-    sobretensión en valle no le ofrece bancos ni ternas (los bancos la empeoraban), y con el costo declarado, sí
-    automatizar un banco fijo suyo; al de subtensión en máxima, bancos y no automatizar."""
-    grafo, datos, _e = sistema_real
-    e = EntornoAgente(grafo, _automatico(datos))
-    e.reset(seed=1)
-    for a in _con_sobretension_en_valle(e):
-        tipos = {e.huecos[a][i].tipo for i in np.flatnonzero(e.mascara(a)) if e.huecos[a][i] is not None}
-        assert not tipos & {'banco', 'terna'} and 'automatico' in tipos, (a, tipos)
-    sub = [a for a in e.possible_agents if e.estructura[a].nivel == 'alimentador' and e.estado.por_agente[a].subtension > 0]
-    assert sub, 'la red de la prueba ya no tiene subtensión en máxima'
-    for a in sub:
-        tipos = {e.huecos[a][i].tipo for i in np.flatnonzero(e.mascara(a)) if e.huecos[a][i] is not None}
-        assert 'banco' in tipos and 'automatico' not in tipos
-
-
-def test_114_rf35_automatizar_un_banco_lo_quita_en_valle_y_no_en_maxima(sistema_real):
-    """114:RF-35 — el banco automático sigue en máxima y no actúa en valle: la sobretensión de valle de su
-    alimentador baja y la tensión de máxima no cambia."""
-    grafo, datos, _e = sistema_real
-    e = EntornoAgente(grafo, _automatico(datos))
-    e.reset(seed=1)
-    a = _con_sobretension_en_valle(e)[0]
-    i = next(i for i in np.flatnonzero(e.mascara(a)) if e.huecos[a][i] is not None and e.huecos[a][i].tipo == 'automatico')
-    antes_max, antes_valle = e.estado.por_agente[a], e.estado.por_agente_valle[a]
-    e.step({a: int(i)})
-    assert e.estado.por_agente_valle[a].sobretension < antes_valle.sobretension
-    assert e.estado.por_agente[a].vm_min == pytest.approx(antes_max.vm_min, abs=1e-6)
+def test_114_rf35_rf102_la_mascara_solo_abre_el_escalon_que_corrige(sistema_real):
+    """114:RF-35 (retirado el banco automático), 114:RF-98, 114:RF-102 — al alimentador que solo partía con
+    sobretensión en valle no se le ofrece nada (los bancos la empeoraban, 2,95 → 4,11); al que está fuera de norma en
+    máxima, solo el primer escalón de su escalera que tiene obra."""
+    grafo, datos, e = sistema_real
+    for a in _con_sobretension_de_partida(grafo, datos):
+        if e.estado.por_agente[a].en_norma:
+            assert e.mascara(a).sum() == 1, a
+    fuera = [a for a in e.possible_agents if e.estructura[a].nivel == 'alimentador' and not e.estado.en_norma_agente(a)]
+    assert fuera, 'la red de la prueba ya no tiene un alimentador fuera de norma'
+    for a in fuera:
+        escalones = {e.huecos[a][i].escalon for i in np.flatnonzero(e.mascara(a)) if i >= 2}
+        assert len(escalones) == 1 and escalones <= {'bancos', 'seccion', 'terna', 'regulador'}, (a, escalones)
 
 
 def test_114_rf36_sin_agentes_de_set_ni_de_sistema_sin_ninguna_accion(sistema_real):
@@ -708,12 +695,12 @@ def test_114_rf39_el_alimentador_ve_el_costo_de_cada_candidata_y_sus_violaciones
     del tamaño del alimentador."""
     _grafo, _datos, e = sistema_real
     obs = e._observar()
-    k = e.p.obras.candidatos
     for a in e.possible_agents:
         if e.estructura[a].nivel != 'alimentador':
             continue
         o = obs[a]['observation']
-        assert len(o) == 12 + 9 * k == e.dimensiones()['alimentador'][0]
+        # 114:RF-98: un hueco por obra de cada escalón (los bancos de la escalera y ``k`` de sección, terna y regulador).
+        assert len(o) == 12 + 3 * _entorno.huecos_de_obra(e.p) == e.dimensiones()['alimentador'][0]
         for x, c in zip(e.huecos[a][2:], o[12 + 2::3], strict=True):
             assert c == pytest.approx(0.0 if x is None else x.costo / e.escala)
         z, z0 = e.estado.por_agente[a], e.inicial.por_agente[a]

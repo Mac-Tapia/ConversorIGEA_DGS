@@ -14,7 +14,7 @@ import pytest
 from convertersmartgrid.aplicacion.asistente import indice, lectura_proyecto
 
 RAIZ = Path(__file__).resolve().parents[1]
-CONJUNTO = RAIZ / 'docs' / 'CONJUNTO_NORMATIVO_SELLADO_077.json'
+CONJUNTO = RAIZ / 'docs' / 'evaluaciones' / '077' / 'CONJUNTO_NORMATIVO_SELLADO_077.json'
 
 
 def _cn():
@@ -106,8 +106,8 @@ def test_077_rf80_preguntas_normativas_selladas_y_ancladas():
     from convertersmartgrid.aplicacion.asistente import evaluacion_rag, fuga_evaluacion, reranker
     assert reranker.CONJUNTO_NORMATIVO_077 == CONJUNTO
     assert reranker.sha256_de(CONJUNTO) == reranker.SELLO_NORMATIVO_077, 'el conjunto cambió después de sellarse'
-    assert 'docs/CONJUNTO_NORMATIVO_SELLADO_077.json' in fuga_evaluacion.CONJUNTOS_RAG['077']
-    assert lectura_proyecto.motivo_de_rechazo('docs/CONJUNTO_NORMATIVO_SELLADO_077.json') is not None
+    assert 'docs/evaluaciones/077/CONJUNTO_NORMATIVO_SELLADO_077.json' in fuga_evaluacion.CONJUNTOS_RAG['077']
+    assert lectura_proyecto.motivo_de_rechazo('docs/evaluaciones/077/CONJUNTO_NORMATIVO_SELLADO_077.json') is not None
     conjunto = evaluacion_rag.cargar_conjunto(CONJUNTO)
     frags = [indice.Fragmento(i, f, t, v) for i, (f, t, v) in enumerate(cn.trozos(cn.biblioteca(RAIZ)))]
     pares, sin_ancla, _ = evaluacion_rag.resolver_pares(conjunto, frags)

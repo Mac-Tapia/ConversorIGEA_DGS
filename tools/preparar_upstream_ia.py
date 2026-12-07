@@ -18,7 +18,7 @@ from convertersmartgrid.adaptadores.upstream_ia import preparar_catalogo
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--catalogo', type=Path, default=RAIZ / 'docs/UPSTREAM_IA_LOCK.json')
+    parser.add_argument('--catalogo', type=Path, default=RAIZ / 'docs/candados/UPSTREAM_IA_LOCK.json')
     parser.add_argument('--destino', type=Path, default=RAIZ / 'external/upstream')
     parser.add_argument('--verificar', action='store_true')
     parser.add_argument('--output-json', type=Path)

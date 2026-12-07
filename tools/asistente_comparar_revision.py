@@ -4,7 +4,7 @@
     python tools/asistente_comparar_revision.py --solo-conjunto [--conjunto <casos.json>]
     python tools/asistente_comparar_revision.py --modelo <modelo de Ollama> [--conjunto <casos.json>] --salida <informe.json>
 
-`--solo-conjunto` comprueba los casos sin Ollama. Sin `--conjunto`, los de `docs/REVISION_ROLES_CASOS_047.json`. Un
+`--solo-conjunto` comprueba los casos sin Ollama. Sin `--conjunto`, los de `docs/evaluaciones/047/REVISION_ROLES_CASOS_047.json`. Un
 conjunto se mide solo si su huella es la declarada antes de medir (047:RF-43): la de `DECLARADOS` y, si el fichero la
 trae, la de su clave `declaracion`; la huella va al informe. La medición usa Ollama local y espera su turno de GPU; una
 salida existente se conserva, porque cada medición se hace una vez. Solo mide: no adopta nada ni autoriza ejecución.
@@ -23,7 +23,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ / 'src') not in sys.path:
     sys.path.insert(0, str(RAIZ / 'src'))
 
-CONJUNTO = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047.json'
+CONJUNTO = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047.json'
 #: Fijada antes de medir: si cambian los casos, cambia lo que se compara.
 HUELLA = '102bdfbf1c049c893aa5906594a1cc20503a1b5344a20dc62c905bb84a21ca6d'
 #: 047 T8: los 12 casos de 2026-11-03 orientaron el diagnóstico, así que la medida que cierra la T8 es con otro conjunto,
@@ -156,7 +156,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--solo-conjunto', action='store_true', help='Comprueba los casos, sin Ollama.')
     p.add_argument('--conjunto', type=Path, default=CONJUNTO,
-                   help='Casos JSON con su huella declarada (por defecto docs/REVISION_ROLES_CASOS_047.json).')
+                   help='Casos JSON con su huella declarada (por defecto docs/evaluaciones/047/REVISION_ROLES_CASOS_047.json).')
     p.add_argument('--modelo', help='Modelo de Ollama con que se mide.')
     p.add_argument('--salida', type=Path, help='Informe JSON; si existe, no se mide de nuevo.')
     p.add_argument('--tokens', type=int, default=TOKENS, help=f'Tope de tokens por intervención (por defecto {TOKENS}).')

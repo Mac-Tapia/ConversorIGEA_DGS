@@ -72,7 +72,8 @@ ensayo PowerFactory ni revisión visual del DOCX (renderer no disponible).
       las cifras y los códigos de elementos ocultos. Evidencia: `pytest -q tests/test_asistente_planeamiento.py
       tests/test_corpus_redaccion.py`, 11 aprobadas.
 - [ ] T9b Revisión humana del corpus PIDE de la empresa de referencia y entrenamiento del asistente con lo aprobado. (RF-19, RF-52)
-      Hecho cuando: el registro `revision_redaccion.jsonl` del corpus real tiene revisiones de una persona, su resumen consta aquí,
+      Hecho cuando: el registro `revision_redaccion.jsonl` del corpus real tiene revisiones de una persona o del revisor
+      independiente con origen «maestro» (RF-48; usuario, 2026-11-19 y 2026-12-06), su resumen consta aquí,
       y un modelo entrenado con lo exportado pasa sus puertas (070, 071) sin bajar la prueba sellada.
       Falta: la revisión, que es de una persona (`tools/corpus_redaccion_pide.py --dataset <corpus> --pendientes 20`, luego
       `--decisiones <json> --revisor "<nombre>"`), y el entrenamiento en GPU, en pausa por orden del usuario.
@@ -401,3 +402,23 @@ otorga aprobación humana ni aceptación nativa, eléctrica o científica.
       entradas de su PIDE 2026 y comparado con su cartera, cada diferencia con su causa. (RF-85, RF-86)
       Hecho cuando: `tools/antecedentes.py --reproducir` sobre la propuesta de esa corrida no deja ninguna obra
       «sin causa» sin explicar en su informe.
+- [x] T35. El puntero del modelo de redacción aprobado y publicado, y la redacción con él o con el del asistente.
+      (RF-87, RF-88)
+      Hecho cuando: `pytest -q tests/test_llm_runtime.py -k "072_rf87 or 072_rf88"` en verde con un Ollama falso, con su
+      rojo por aserción.
+      Hecho el 2026-12-06: rojo por aserción en <repositorio>/datos/registros/puertas/puertas_0512/vinculos/rojo.log y verde en
+      <repositorio>/datos/registros/puertas/puertas_0512/vinculos/verde.log, con las pruebas de sus ficheros enteros en verde_ficheros.log.
+- [x] T36. El corpus de conocimiento para la H100: la biblioteca entera, los estudios elaborados con seudónimos, la
+      limpieza contada, el tokenizado de la base, las particiones sin fuga, el examen local, el informe de calidad como
+      puerta, el índice local con los estudios y la familia `asistente_conocimiento`. (RF-89 a RF-101)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_corpus_conocimiento.py` con datos sintéticos,
+      y `tests/test_entrenamiento_remoto.py` y `tests/test_cuaderno_colab_coherencia.py` en verde.
+- [ ] T37 [Colab]. El asistente de conocimiento entrenado en la H100 con el corpus de los espacios reales y aprobado en
+      su puerta local. (RF-97, RF-101)
+      Hecho cuando: `tools/corpus_conocimiento.py construir` sale con las siete fuentes de los espacios reales, el
+      paquete se entrena en Colab y `tools/corpus_conocimiento.py examinar` da el 80 % de citas correctas.
+- [x] T38. Los antecedentes de la 116 como forma (obras, CAPEX, informes, SICODI y VNR, con `uso: forma` y sus nombres
+      con seudónimo), el PIT aprobado y los módulos desde la biblioteca, y los fragmentos normativos en el índice del
+      corpus ampliado (077:RF-78). (RF-102, RF-103)
+      Hecho cuando: rojo por aserción y verde con `pytest -q tests/test_corpus_conocimiento.py` con datos sintéticos, y
+      `tools/corpus_conocimiento.py construir --antecedentes` sobre la configuración real cuenta cada fuente.

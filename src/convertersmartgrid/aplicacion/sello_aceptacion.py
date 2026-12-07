@@ -41,9 +41,9 @@ def carpeta_aceptacion(programa: Path | None = None) -> Path:
     env = os.environ.get(VARIABLE_DATOS, '').strip()
     if env:
         return Path(env)
-    from ..dominio.runtime_paths import raiz_datos_web
+    from ..dominio.runtime_paths import junto_a_espacios, raiz_datos_web
 
-    return raiz_datos_web(programa) / CARPETA
+    return junto_a_espacios(raiz_datos_web(programa), CARPETA, programa=programa)   # 065:RF-28: registros/aceptacion
 
 
 def _git(repo: Path, *args: str) -> str | None:

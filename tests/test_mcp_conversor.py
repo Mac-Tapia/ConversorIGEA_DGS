@@ -200,7 +200,7 @@ async def principal():
         async with ClientSession(lectura, escritura) as sesion:
             await sesion.initialize()
             salida = {}
-            for ruta in ('.gitignore', '.env', 'docs/CONJUNTO_ABSTENCION_SELLADO_077.json', 'output/ejemplos.jsonl'):
+            for ruta in ('.gitignore', '.env', 'docs/evaluaciones/077/CONJUNTO_ABSTENCION_SELLADO_077.json', 'output/ejemplos.jsonl'):
                 r = await sesion.call_tool('leer_fichero', {'ruta': ruta, 'hasta': 1})
                 salida[ruta] = r.is_error
             print(json.dumps(salida))
@@ -214,7 +214,7 @@ asyncio.run(principal())
     assert (AVISO in diagnostico) is abierto
     salida = json.loads(r.stdout.decode('utf-8').strip().splitlines()[-1])
     assert salida['.gitignore'] is (not abierto)
-    assert all(salida[x] is True for x in ('.env', 'docs/CONJUNTO_ABSTENCION_SELLADO_077.json', 'output/ejemplos.jsonl'))
+    assert all(salida[x] is True for x in ('.env', 'docs/evaluaciones/077/CONJUNTO_ABSTENCION_SELLADO_077.json', 'output/ejemplos.jsonl'))
 
 
 def test_herramientas_iguales_a_las_de_la_web():

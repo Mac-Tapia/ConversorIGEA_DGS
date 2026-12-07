@@ -12,6 +12,8 @@
 | `tools/show_pf_diagram.py`, `tools/suggest_line_type_aliases.py` | El alimentador `AL194` y tres códigos de Empresa A dejan de ser valores por defecto. | RF-8 |
 | `config/line_type_aliases.json`, `.gitignore` | Fuera de git: alias de una distribuidora. | RF-14 |
 | `specs/004-*/tasks.md` | T8 marcada: todos sus RF ya los cita una prueba. | RF-11 |
+| `docs/evaluaciones/{047,077,097}/`, `docs/candados/` (2026-12-06) | `git mv` de los JSON de evaluación por la spec que los mide y de los `*_LOCK.json`; las constantes de `src/` y `tools/`, las pruebas, `config/entrega.json`, `CODIGO_FUENTE.md`, el manual y las specs citan la ruta nueva. El informe de la evaluación final (044) se escribe en `docs/evaluaciones/044/`. | RF-17 |
+| `tests/test_docs_vivos.py` | JSON de la raíz de `docs/` que no ancla ningún sellado de `docs/evaluaciones/`; candados fuera de `docs/candados/`; evaluaciones sin carpeta de spec. | RF-17, RF-18 |
 
 ## Decisiones
 
@@ -22,6 +24,12 @@
   tiempo límite: así se ve que importar la herramienta no lee datos ni abre DIgSILENT.
 - **Una spec «implementada» se reconoce por sus tareas**: todas marcadas salvo las que
   dicen «a cargo del usuario» o «la hace el usuario».
+- **Los sellados se mueven, no se reescriben** (RF-17, RF-18): `git mv` conserva su huella, y quien los lee los busca
+  por la constante de su módulo. Lo que un sellado cita por su ruta (`docs/CONJUNTO_MAESTRO_CALIBRACION_077.json`, los
+  manuales, `docs/superpowers/`, `docs/asistente/`, `docs/implementacion065/`) se queda. *Descartado:* traducir la ruta
+  vieja al leer, como `rutas_historicas` hace con `src/`, porque ningún código lee esas citas: son la procedencia.
+- **Los Markdown no se mueven**: el corpus 077 recoge `docs/*.md` y marca históricos los fechados de la raíz (077:RF-1,
+  RF-7); en otra carpeta saldrían del corpus que se midió.
 
 ## Pruebas
 

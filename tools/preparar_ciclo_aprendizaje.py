@@ -812,17 +812,22 @@ def fuentes_del_almacen(args) -> None:
     if almacen is None:
         return
     almacen = Path(almacen)
-    if args.dataset is None and (almacen / 'dataset').is_dir():
-        args.dataset = almacen / 'dataset'
+    from convertersmartgrid.dominio.runtime_paths import ruta_vecina
+
+    def pieza(*destino):                     # 065:RF-29: cada pieza en su tipo; con --almacen a mano, junto a él
+        return ruta_vecina(almacen, ('_asistente',), destino)
+
+    if args.dataset is None and pieza('_asistente', 'dataset').is_dir():
+        args.dataset = pieza('_asistente', 'dataset')
     if not args.observaciones:
         args.observaciones = [r for r in (almacen / 'ejemplos.jsonl', almacen / 'informes.jsonl') if r.is_file()]
     if args.vocabulario is None and (almacen / 'vocabulario.json').is_file():
         args.vocabulario = almacen / 'vocabulario.json'
-    twin = almacen.parent / '_digital_twin'
+    twin = pieza('_digital_twin')
     if args.twin is None and (twin / 'objetos').is_dir():
         args.twin = twin
     if getattr(args, 'raiz', None) is None:
-        args.raiz = almacen / 'aprendizaje'
+        args.raiz = pieza('_asistente', 'aprendizaje')
 
 
 def _revision() -> str | None:
@@ -1005,7 +1010,9 @@ def fuentes_automaticas(args) -> dict:
     if args.almacen is None:
         raise ValueError('declare --almacen: la preparación automática lee el almacén del asistente')
     almacen = Path(args.almacen)
-    web = almacen.parent
+    from convertersmartgrid.dominio.runtime_paths import ESPACIOS, ruta_vecina
+
+    web = ruta_vecina(almacen, ('_asistente',), (ESPACIOS,))                     # 065:RF-29
     raiz_prep = Path(args.salida)
     if raiz_prep.exists() and any(raiz_prep.iterdir()):
         raise ValueError(f'{raiz_prep}: la preparación automática va en una carpeta nueva')
@@ -1017,7 +1024,7 @@ def fuentes_automaticas(args) -> dict:
         args.workspace_id = espacio_mas_reciente(web)
         eleccion['espacio'] = {'id': args.workspace_id, 'origen': 'espacio guardado más recientemente'}
     args.salida = raiz_prep / 'manifiestos'
-    twin = web / '_digital_twin'
+    twin = ruta_vecina(almacen, ('_asistente',), ('_digital_twin',))
     if args.dataset is None:
         args.dataset = raiz_prep / 'dataset_v2'
         eleccion['dataset'] = construir_dataset_v2(almacen, twin, web, args.dataset)
@@ -1066,7 +1073,7 @@ def fuentes_automaticas(args) -> dict:
         args.espacios = [web]
         args.declarado_por = args.declarado_por or DECLARADO_POR_AUTOMATICO
     if args.llm_dataset is None:
-        corpus = almacen / CORPUS_DEL_ALMACEN
+        corpus = ruta_vecina(almacen, ('_asistente',), ('_asistente', CORPUS_DEL_ALMACEN))   # 065:RF-28: rag/
         if (corpus / 'dataset_manifest.json').is_file():
             args.llm_dataset = corpus
         else:

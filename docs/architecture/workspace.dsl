@@ -1,4 +1,4 @@
-workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 504 módulos de Python en 39 subsistemas." {
+workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 514 módulos de Python en 39 subsistemas." {
 
     // Las relaciones de componentes no se suben solas a los contenedores: cada vista muestra solo lo declarado.
     !impliedRelationships false
@@ -432,7 +432,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             planning = container "PIDE y planeamiento" "Largo plazo y PIDE de distribución: diagnóstico, obras, costos oficiales y formatos." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/pide.py"
                 tags "Engine"
-                cmpPide = component "PIDE y planeamiento" "PIDE, economía, proyecciones de mercado y estudio de planeamiento (19 ficheros)." "Python" {
+                cmpPide = component "PIDE y planeamiento" "PIDE, economía, proyecciones de mercado y estudio de planeamiento (20 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/dominio/estudio_planeamiento.py"
                     tags "Engine"
                     properties {
@@ -492,7 +492,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             twin = container "Gemelo digital" "Captura episodios y ofrece oráculos radial, mallado, PINN-GNN y GRU; filtra candidatos, DIgSILENT decide." "Python + PyTorch (CUDA)" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/adaptadores/digital_twin"
                 tags "AI"
-                cmpGemelo = component "Gemelo digital" "Episodios, búfer, captura, oráculos, temporal, pronóstico y evolutivos (28 ficheros)." "Python + PyTorch" {
+                cmpGemelo = component "Gemelo digital" "Episodios, búfer, captura, oráculos, temporal, pronóstico y evolutivos (34 ficheros)." "Python + PyTorch" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/adaptadores/digital_twin"
                     tags "AI"
                     properties {
@@ -584,7 +584,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Asistente: modelos de órdenes y documentos"
                     }
                 }
-                cmpAsisDatos = component "Datos y entrenamiento" "Órdenes sintéticas, fijas y del maestro; currículos y destilación (25 ficheros)." "Python" {
+                cmpAsisDatos = component "Datos y entrenamiento" "Órdenes sintéticas, fijas y del maestro; currículos y destilación (27 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/asistente/ordenes_maestro.py"
                     tags "AI"
                     properties {
@@ -643,7 +643,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "pendiente de Colab"
                         "En uso" "ninguno"
                         "Desde" "2026-11-01"
-                        "Evidencia" "_asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30"
+                        "Evidencia" "_asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34"
                     }
                 }
             }
@@ -651,7 +651,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             modelGovernance = container "Gobierno de modelos" "Registro de candidatos, puertas, puntero en uso, un turno de GPU para toda la máquina y ciclo de aprendizaje." "Python + JSON + SHA-256" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/model_registry.py"
                 tags "AI"
-                cmpGobierno = component "Gobierno de modelos" "Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación (33 ficheros)." "Python" {
+                cmpGobierno = component "Gobierno de modelos" "Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación (34 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/model_registry.py"
                     tags "AI"
                     properties {
@@ -717,14 +717,14 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             tooling = container "Herramientas de órdenes" "Operación, aceptación, entrenamientos y calidad desde la línea de órdenes." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools"
                 tags "Engine"
-                cmpHerrOperacion = component "Operación, datos y aceptación" "Flujo completo por la web, informes de casos guardados y aceptación nativa (40 ficheros)." "Python" {
+                cmpHerrOperacion = component "Operación, datos y aceptación" "Flujo completo por la web, informes de casos guardados y aceptación nativa (41 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools/sistema_web.py"
                     tags "Engine"
                     properties {
                         "Subsistemas" "Herramientas: operación, datos y aceptación"
                     }
                 }
-                cmpHerrModelos = component "Modelos, asistente y MADRL" "Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL (40 ficheros)." "Python" {
+                cmpHerrModelos = component "Modelos, asistente y MADRL" "Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL (41 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools/digital_twin_entrenar.py"
                     tags "AI"
                     properties {
@@ -751,7 +751,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45"
                     }
                 }
                 agtMappoGat = component "MAPPO-GAT" "Agente mappo_gat (074, 114:RF-55): GATv2 compartida y PPO lagrangiano; propone obra a obra la escalera en sombra; se entrena en Colab o a mano." "PyTorch: GATv2 + PPO" {
@@ -763,7 +763,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45"
                     }
                 }
                 pzDirector = component "Director de los agentes" "Une las versiones de cada propuesta: el oráculo o el flujo físico, la proyección aceptada y el crecimiento de fijos, y la explicación del asistente (114:RF-45 a RF-54)." "Python" {
@@ -899,17 +899,17 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         jobs -> pit "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
         jobs -> vad "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
         jobs -> vnrGuia "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
-        jobs -> twin "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
-        jobs -> mdlPinn "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
-        jobs -> forecast "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
-        jobs -> mdlGru "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_entrenar, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
+        jobs -> twin "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
+        jobs -> mdlPinn "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
+        jobs -> forecast "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
+        jobs -> mdlGru "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
         jobs -> agtMasac "Ejecuta en el carril agentes" "tipos: agente_sombra"
         jobs -> agtMappoGat "Ejecuta en el carril agentes" "tipos: agente_sombra"
         jobs -> assistant "Ejecuta en el carril asistente" "tipos: agente_proyecto, asistente, asistente_indice, asistente_interpretar, asistente_revision"
         jobs -> mdlTransformer "Ejecuta en el carril asistente" "tipos: agente_proyecto, asistente, asistente_indice, asistente_interpretar, asistente_revision"
-        jobs -> pzCiclo "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar"
-        jobs -> pzColab "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar"
-        jobs -> modelGovernance "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar"
+        jobs -> pzCiclo "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar, gemelo_entrenar"
+        jobs -> pzColab "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar, gemelo_entrenar"
+        jobs -> modelGovernance "Ejecuta en el carril aprendizaje" "tipos: aprendizaje:*, asistente_entrenar, asistente_mejora, colab_preparar, gemelo_entrenar"
         jobs -> mailer "Ejecuta en el carril correo" "tipos: correo_envio"
         jobs -> vnr "Ejecuta en el carril red" "tipos: vnr_publications"
         jobs -> assistant "Ejecuta en el carril control" "tipos: asistente_control"

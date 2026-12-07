@@ -1451,11 +1451,111 @@ def aceptacion(validado: int, horizonte: int, orden: Mapping[str, Any] | None) -
 FAMILIA_PRONOSTICO = 'gru'
 
 
-def ganador_del_ciclo(*, en_uso: Callable[[str], Mapping[str, Any] | None] | None = None) -> dict[str, Any]:
+#: 089:RF-135: las clases y magnitudes que la etapa de las familias vinculadas registra por espacio (050:RF-60).
+GRUPOS_DEL_REGISTRO = tuple((clase, magnitud) for clase in ('cabecera', 'cliente', 'escaladas') for magnitud in MAGNITUDES)
+#: 089:RF-135: la emisión de un método de perfil es la del día siguiente al último dato, como la del ganador del ciclo
+#: común (046:RF-19: ``temporal_entrenamiento`` toma la máxima de los pasos de un día desde su última emisión).
+DIAS_DE_EMISION = 1
+
+
+def ganador_del_registro(espacio: str | None, *, registro: Any = None) -> dict[str, Any]:
+    """089:RF-135, RF-136: sin conjunto del 050, el pronóstico activo del espacio en 043, por clase y magnitud.
+
+    Auditoría del 06-12: con 113:RF-94 el ciclo 050 no entrena en el equipo y nunca publica conjunto, y lo aprobado del
+    pronóstico quedaba en ``pronostico_<clase>_<mag>_<huella>`` sin que la proyección lo leyera. De cada registro activo
+    se toma su emisión si la trae (``pronostico.json`` con ``maximas``, la de un modelo de Colab) o, si su método es un
+    perfil de la 089, se emite en la CPU con :func:`completar_ciclo`: un perfil es una fórmula sobre lo medido y emitirlo
+    no entrena nada (113:RF-94). Reentrenar aquí una red de Colab sí lo haría, y sin sus pesos no se reabre: ese grupo
+    parte de lo medido y lo dice.
+    """
+    if not espacio:
+        return {'usado': False, 'motivo': 'sin conjunto del ciclo común, y la proyección no está en un espacio de la web '
+                                          'con registro de pronóstico: el año base parte de lo medido'}
+    from ..aplicacion.aprendizaje_continuo import nombre_pronostico
+    from ..aplicacion.conjuntos_aprendizaje import registro_comun
+
+    reg = registro_comun(registro)
+    grupos: dict[str, dict[str, Any]] = {}
+    maximas: dict[str, float] = {}
+    motivos: list[str] = []
+    for clase, magnitud in GRUPOS_DEL_REGISTRO:
+        nombre = nombre_pronostico(espacio, clase, magnitud)
+        try:
+            activo = reg.activo(nombre)
+            if activo is None:
+                continue
+            detalle = reg.detalle(nombre, activo['candidate_id'])           # comprueba las huellas de sus artefactos
+        except (OSError, ValueError, KeyError) as exc:
+            motivos.append(f'{clase} {magnitud}: el registro {nombre} no se lee ({exc})')
+            continue
+        manifiesto = detalle.get('model_manifest') or {}
+        metodo = str(manifiesto.get('metodo') or '')
+        grupo = {'registro': nombre, 'candidate_id': activo['candidate_id'], 'metodo': metodo,
+                 'tipo': manifiesto.get('tipo'), 'origen': manifiesto.get('origen')}
+        emision = Path(detalle['path']) / 'artifacts' / 'pronostico.json'
+        if emision.is_file():
+            try:
+                traidas = {str(n): float(m['valor'])
+                           for n, m in (json.loads(emision.read_text(encoding='utf-8')).get('maximas') or {}).items()}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                motivos.append(f'{clase} {magnitud}: la emisión de {metodo} no se lee ({exc}): parte de lo medido')
+                continue
+            maximas.update({n: v for n, v in traidas.items() if math.isfinite(v)})
+            grupo['emision'] = 'traida'
+        elif metodo in METODOS_089 or metodo == CON_TEMPERATURA:
+            grupo['emision'] = 'perfil_en_cpu'
+        else:
+            motivos.append(f'{clase} {magnitud}: el modelo {metodo or "sin método"} aprobado en {nombre} no trae su '
+                           'emisión con las máximas ni pesos que reabrir aquí: ese grupo parte de lo medido')
+            continue
+        grupos[f'{clase}|{magnitud}'] = grupo
+    if not grupos:
+        return {'usado': False, 'motivos': motivos,
+                'motivo': f'sin conjunto del ciclo común ni pronóstico activo usable en el registro del espacio {espacio}: '
+                          'el año base parte de lo medido'}
+    huella = hashlib.sha256(json.dumps({k: g['candidate_id'] for k, g in grupos.items()},
+                                       sort_keys=True).encode('utf-8')).hexdigest()
+    metodos = sorted({g['metodo'] for g in grupos.values()})
+    return {'usado': True, 'origen': 'registro_pronostico', 'espacio': espacio, 'candidate_id': huella,
+            'modelo_registro': 'pronostico_*', 'algorithm': metodos[0] if len(metodos) == 1 else 'por grupo',
+            'grupos': grupos, 'motivos': motivos, 'maximas': maximas}
+
+
+def completar_ciclo(ciclo: Mapping[str, Any] | None, dataset: Dataset) -> Mapping[str, Any] | None:
+    """089:RF-135: las máximas de los grupos del registro con un método de perfil, emitidas en la CPU con lo medido.
+
+    Cada objetivo de su clase y magnitud, con su curva entera hasta su último dato y la máxima de su día siguiente; un
+    objetivo que su método no puede emitir (sin temperatura, sin historia) se queda con lo medido y se dice."""
+    if not ciclo or not ciclo.get('usado') or ciclo.get('origen') != 'registro_pronostico':
+        return ciclo
+    por_emitir = {k: g for k, g in (ciclo.get('grupos') or {}).items() if g.get('emision') == 'perfil_en_cpu'}
+    if not por_emitir:
+        return ciclo
+    maximas, motivos = dict(ciclo.get('maximas') or {}), list(ciclo.get('motivos') or [])
+    paso = np.timedelta64(15, 'm')
+    for o in dataset.objetivos:
+        grupo = por_emitir.get(f'{o.clase}|{o.magnitud}')
+        if grupo is None or not len(o.curva) or o.nombre in maximas:
+            continue
+        t, y = arreglos(o)
+        futuro = np.arange(t[-1] + paso, t[-1] + np.timedelta64(DIAS_DE_EMISION, 'D') + np.timedelta64(1, 'm'), paso)
+        try:
+            camino = np.asarray(predecir(grupo['metodo'], t, y, futuro, dataset.exogenas), dtype=float)
+        except (ValueError, KeyError, IndexError) as exc:
+            motivos.append(f'{o.nombre}: {grupo["metodo"]} no se emite ({exc}): parte de lo medido')
+            continue
+        if camino.size and np.isfinite(camino).any():
+            maximas[o.nombre] = float(np.nanmax(camino))
+    return {**ciclo, 'maximas': maximas, 'motivos': motivos}
+
+
+def ganador_del_ciclo(*, en_uso: Callable[[str], Mapping[str, Any] | None] | None = None, espacio: str | None = None,
+                      registro: Any = None) -> dict[str, Any]:
     """El ganador de pronóstico que publicó el ciclo común: su versión y las máximas de su emisión (031:RF-10).
 
-    Lo da el conjunto activo del 050 (``miembro_en_uso``), nunca el último candidato suelto. Sin conjunto publicado, o
-    si no se puede leer, devuelve ``usado: False`` con el motivo, y el año base parte de lo medido.
+    Lo da el conjunto activo del 050 (``miembro_en_uso``), nunca el último candidato suelto. Si no se puede leer,
+    devuelve ``usado: False`` con el motivo, y el año base parte de lo medido. Sin conjunto publicado, el pronóstico
+    activo del ``espacio`` en el registro 043 (089:RF-135, :func:`ganador_del_registro`).
     """
     from ..aplicacion.conjuntos_aprendizaje import miembro_en_uso
     from ..dominio.contratos_aprendizaje import CicloBloqueado
@@ -1464,7 +1564,9 @@ def ganador_del_ciclo(*, en_uso: Callable[[str], Mapping[str, Any] | None] | Non
     except (CicloBloqueado, OSError, ValueError) as exc:
         return {'usado': False, 'motivo': f'el conjunto del ciclo común no se lee ({exc}): el año base parte de lo medido'}
     if miembro is None:
-        return {'usado': False, 'motivo': 'el ciclo común no ha publicado un ganador de pronóstico: el año base parte de lo medido'}
+        if espacio is None:
+            return {'usado': False, 'motivo': 'el ciclo común no ha publicado un ganador de pronóstico: el año base parte de lo medido'}
+        return ganador_del_registro(espacio, registro=registro)
     detalle = miembro['detalle']
     version = {'conjunto_id': miembro['conjunto_id'], 'candidate_id': miembro['candidate_id'],
                'modelo_registro': miembro['modelo_registro'],
@@ -1487,6 +1589,10 @@ def _anclar_al_ciclo(base_p: tuple[float, str, str], base_q: tuple[float, str, s
     if nombre_p not in maximas:
         return base_p, base_q, False
     rotulo = f"ganador publicado del ciclo común ({str(ciclo['candidate_id'])[:12]})"
+    grupo = (ciclo.get('grupos') or {}).get(f"{nombre_p.split(':', 1)[0]}|{nombre_p.rsplit(':', 1)[-1]}")
+    if ciclo.get('origen') == 'registro_pronostico' and grupo:
+        # 089:RF-135: la fila dice de qué registro y método parte.
+        rotulo = f"pronóstico activo del espacio ({grupo['metodo']}, {str(grupo['candidate_id'])[:12]})"
     nueva_p = maximas[nombre_p]
     if nombre_q in maximas:
         nueva_q = maximas[nombre_q]
@@ -1510,6 +1616,7 @@ def proyectar(dataset: Dataset, competencia: Mapping[str, Any], *, proyecto: str
     if any(type(x) is not int for x in (anio_base, anio_corto, anio_fin)) or anio_base < 1 or anio_corto < 1 or anio_fin <= anio_corto:
         raise ProyeccionError('el año base y el horizonte deben ser enteros, y el último año mayor que el corto plazo')
     huella = dataset.huella or huella_de_objetivos(dataset.objetivos)
+    ciclo = completar_ciclo(ciclo, dataset)                                         # 089:RF-135
     grupos = competencia['grupos']
     tasa_cola = tasa_de_largo_plazo() if tasa_cola is None else float(tasa_cola)
     # La Q de cabecera solo hace falta si no hay escaladas con que repartir.
@@ -2144,7 +2251,10 @@ def pronosticar_estudio(fuentes: Fuentes, *, carpeta: Path | str, proyecto: str,
     """
     carpeta = Path(carpeta).resolve()
     registro = leer_exogenas_anuales(exogenas_anuales) if exogenas_anuales else None
-    ciclo = ganador_del_ciclo() if ciclo is None else ciclo
+    if ciclo is None:
+        # 089:RF-135: sin conjunto del 050, el pronóstico activo del espacio en el que se proyecta.
+        from ..aplicacion.aprendizaje_continuo import espacio_de_ruta
+        ciclo = ganador_del_ciclo(espacio=espacio_de_ruta(carpeta))
     pedido = {'regla': REGLA['version'], 'proyecto': proyecto, 'anio_base': anio_base, 'anio_corto': anio_corto, 'anio_fin': anio_fin, 'modelos': list(modelos), 'semilla': semilla, 'paso_meses': paso_meses}
     # 031:RF-10: otro ganador publicado obliga a pronosticar de nuevo.
     pedido['ciclo'] = ciclo.get('candidate_id') if ciclo.get('usado') else None

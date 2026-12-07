@@ -201,7 +201,9 @@ def test_el_registro_avisa_cuando_el_dataset_crecio(tmp_path):
 def test_lo_local_no_depende_de_colab(tmp_path):
     """113:RF-16: sin Drive, entrenar en este equipo sigue disponible y la orden es la misma que en Colab."""
     sin_drive = er.opciones_de_entrenamiento(None)
-    assert sin_drive[0] == {'donde': 'local', 'disponible': True, 'texto': 'En este equipo'}
+    # 113:RF-99, RF-100: sin Drive, este equipo es la opción por defecto, con su presupuesto.
+    assert sin_drive[0] == {'donde': 'local', 'disponible': True, 'texto': 'En este equipo', 'por_defecto': True,
+                            'presupuesto': er.texto_presupuesto('local')}
     assert sin_drive[1]['disponible'] is False
     assert er.opciones_de_entrenamiento(tmp_path)[1]['disponible'] is True
     assert er.carpeta_drive({er.VARIABLE_DRIVE: str(tmp_path)}) == tmp_path
@@ -221,6 +223,7 @@ _FAMILIAS_T8 = {
     'interprete_ordenes_cruzada': 'en_origen',
     'masac_obras': 'grafo',              # 113:RF-58, RF-63 (114:RF-24): la red del gemelo con seudónimos
     'pinn_gemelo': 'en_origen',          # 113:RF-58, RF-59: los episodios ya salen con seudónimos
+    'asistente_conocimiento': 'en_origen',  # 072:RF-101: con los seudónimos ya puestos al construir el corpus
 }
 _RAIZ = Path(__file__).resolve().parents[1]
 
@@ -290,7 +293,8 @@ def test_un_solo_entrenamiento_completo_cubre_todas_las_familias():
     """113:RF-58 — «el entrenamiento tiene que ser uno solo completo»: Colab ofrece cada familia que aprende el conversor
     (la GRU temporal fuera, con su motivo escrito), y el cuaderno las entrena en cola sin nombrar ninguna, así que una
     familia nueva entra sola en la misma ejecución."""
-    assert set(er.FAMILIAS) == {'asistente_redaccion', 'interprete_ordenes', 'interprete_ordenes_cruzada',
+    assert set(er.FAMILIAS) == {'asistente_redaccion', 'asistente_conocimiento', 'interprete_ordenes',
+                                'interprete_ordenes_cruzada',
                                 'pronostico_demanda', 'madrl_obras', 'masac_obras', 'pinn_gemelo'}
     fuente = (_RAIZ / 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py').read_text(encoding='utf-8')
     assert 'digital_twin_temporal_entrenar.py' in fuente and 'libros' in fuente, 'la GRU temporal, fuera con su motivo'
@@ -392,7 +396,7 @@ def test_colab_pro_entrena_mas_que_el_equipo_segun_su_gpu():
     assert a100['epocas'] == 3 and a100['semillas'] == [11, 12, 13]
     assert er.perfil_colab('NVIDIA L4', 22.5)['semillas'] == [11, 12]
     t4 = er.perfil_colab('Tesla T4', 15.0)
-    assert t4['epocas'] == 1 and 'A100' in t4['nota']
+    assert t4['epocas'] == 1 and 'H100' in t4['nota']
     with pytest.raises(er.SinGpu):
         er.perfil_colab(None, None)
 
@@ -606,9 +610,13 @@ def web_colab(tmp_path, monkeypatch):
         yield c, wid
 
 
-def test_el_panel_da_cada_familia_con_su_dataset_o_lo_que_falta(web_colab, tmp_path):
+def test_el_panel_da_cada_familia_con_su_dataset_o_lo_que_falta(web_colab, tmp_path, monkeypatch):
     """113:RF-24, RF-28, RF-32 — una fila por familia, sin ninguna ruta que escribir; la que no tiene de dónde sacar su
     dataset dice qué falta y no está lista; el cuaderno se abre en una revisión de GitHub o dice por qué no."""
+    # 072:RF-102: los antecedentes de la 116 son del equipo, no del espacio. Con los reales de la suite completa el
+    # conocimiento ya tiene sus fuentes (puerta del 2026-12-06): aquí se mira primero el equipo sin ellos.
+    antecedentes = os.environ.get('CSG_ANTECEDENTES', '').strip()
+    monkeypatch.delenv('CSG_ANTECEDENTES', raising=False)
     c, wid = web_colab
     r = c.get(f'/api/workspaces/{wid}/entrenamiento/colab')
     assert r.status_code == 200, r.text
@@ -627,8 +635,14 @@ def test_el_panel_da_cada_familia_con_su_dataset_o_lo_que_falta(web_colab, tmp_p
     almacen.anotar('ejemplos', {'texto': 'convierte AL001', 'tarea': 'convertir', 'datos': []})
     filas = {f['familia']: f for f in c.get(f'/api/workspaces/{wid}/entrenamiento/colab').json()['filas']}
     assert filas['madrl_obras']['listo'] and filas['madrl_obras']['proyectos'] == ['PRUEBA_COLAB']
-    assert filas['interprete_ordenes']['listo'] and filas['interprete_ordenes']['dataset'] == '1 orden del asistente'
+    assert filas['interprete_ordenes']['listo'] and filas['interprete_ordenes']['dataset'] == '1 orden del asistente (1 confirmada)'
     assert filas['pronostico_demanda']['listo'] is False, 'sin cabecera en el espacio'
+    if antecedentes:
+        # Con los antecedentes reales (PIDE, obras, CAPEX, SICODI) y el PIT y los módulos de la biblioteca, el
+        # conocimiento tiene todas sus fuentes aunque el espacio esté vacío: preparar construye su corpus.
+        monkeypatch.setenv('CSG_ANTECEDENTES', antecedentes)
+        filas = {f['familia']: f for f in c.get(f'/api/workspaces/{wid}/entrenamiento/colab').json()['filas']}
+        assert filas['asistente_conocimiento']['listo'], filas['asistente_conocimiento']
     # Una ruta no se admite: la petición solo dice la familia y, en MADRL, el proyecto.
     otra = c.post(f'/api/workspaces/{wid}/entrenamiento/colab/previa',
                   json={'familia': 'madrl_obras', 'dataset': str(tmp_path)})
@@ -711,7 +725,13 @@ def test_el_boton_prepara_masac_con_la_red_y_los_limites_del_modo_sombra(web_col
     texto = (datos / 'grafo.json').read_text(encoding='utf-8')
     assert 'CLIENTEFALSO' not in texto and 'PRUEBA_COLAB' not in texto
     parametros = parametros_de(json.loads((datos / 'parametros.json').read_text(encoding='utf-8')))
-    assert parametros == agente_sombra.parametros_de_red(grafo, None)
+    # 114:RF-99: con el espacio, la sección y la terna llevan el costo de la cadena de la escalera (CAPEX, SICODI, perfil
+    # o la referencia por confirmar de la 042:RF-54); sin espacio no se costean. Lo demás es lo mismo que usa la web.
+    from dataclasses import replace
+
+    assert parametros.obras.costo_terna_km and parametros.obras.costo_seccion_km
+    sin_costos = replace(parametros, obras=replace(parametros.obras, costo_terna_km=None, costo_seccion_km=None))
+    assert sin_costos == agente_sombra.parametros_de_red(grafo, None)
     assert parametros.obras.banco_mvar == pytest.approx(0.3)
 
 
@@ -864,11 +884,11 @@ def test_la_redaccion_solo_con_su_corpus_sellado(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- 113:RF-33, RF-34: el cuaderno, listo para «Ejecutar todo»
 
-def test_el_cuaderno_pide_la_a100_al_abrirse():
-    """113:RF-33 — Colab lee el tipo de GPU y la RAM alta de los metadatos del cuaderno al abrirlo."""
+def test_el_cuaderno_pide_la_h100_al_abrirse():
+    """113:RF-33 (usuario, 2026-12-06: «todos deberían lanzarse en H100») — Colab lee el tipo de GPU y la RAM alta de los metadatos del cuaderno al abrirlo."""
     meta = json.loads(CUADERNO.read_text(encoding='utf-8'))['metadata']
     assert meta['accelerator'] == 'GPU'
-    assert meta['colab'].get('gpuType') == 'A100' and meta['colab'].get('machine_shape') == 'hm'
+    assert meta['colab'].get('gpuType') == 'H100' and meta['colab'].get('machine_shape') == 'hm'
 
 
 def test_sin_paquete_el_cuaderno_entrena_en_cola_los_pendientes():
@@ -1119,12 +1139,14 @@ def test_113_rf75_el_entrenamiento_oficial_llega_a_converger_y_respeta_los_topes
     dejan en Drive para los paquetes de una revisión que aún no los trae."""
     aj = er.ajustes_colab()
     assert '--afinar-epocas 30' in aj['gpu_grande']['interprete_ordenes'], 'el intérprete para por su tope de 8 épocas'
-    assert aj['gpu_grande']['pinn_gemelo'] == '--epocas 1000'
+    # 082:RF-38: tras las 1000 épocas, los minilotes, el objetivo normalizado, el peso adaptativo y csg2.
+    assert aj['gpu_grande']['pinn_gemelo'].startswith('--epocas 1000 ')
     # 074:RF-17, 114:RF-32: el techo con su parada temprana; los demás valores los prueban test_madrl_ajustes y
     # test_masac_ajustes.
     assert aj['gpu_grande']['madrl_obras'].startswith('--iteraciones 400 ') and '--paciencia' in aj['gpu_grande']['madrl_obras']
     assert aj['gpu_grande']['masac_obras'].startswith('--episodios 1000 ') and '--paciencia' in aj['gpu_grande']['masac_obras']
-    assert aj['epocas_maximas'] == {'asistente_redaccion': 2}, 'la redacción recibiría tres épocas y se negaría'
+    assert aj['epocas_maximas'] == {'asistente_redaccion': 2, 'asistente_conocimiento': 3}, (
+        'la redacción recibiría tres épocas y se negaría; la de conocimiento admite tres (072:RF-101)')
     assert set(aj['gpu_grande']) | set(aj['epocas_maximas']) <= set(er.FAMILIAS)
     ruta = er.escribir_ajustes(tmp_path)
     assert json.loads(ruta.read_text(encoding='utf-8')) == aj
@@ -1361,11 +1383,12 @@ def test_113_rf87_dos_familias_con_los_mismos_datos_no_se_confunden(tmp_path):
 
 # ---------------------------------------------------------------- 114:RF-34 (2026-12-01): con la red real de un sistema
 
-def test_114_rf34_el_paquete_de_obras_sin_solucion_no_sale_a_colab(tmp_path, monkeypatch):
-    """114:RF-34 — el 2026-12-01 salió a Colab la red real de un sistema que ninguna acción podía dejar en norma (un
-    alimentador con sobretensión en valle) y se gastaron tres semillas en una A100. Ahora la factibilidad se mide antes
-    con la red real (CSG_RED_SISTEMA, fuera de git) y el paquete no se escribe; con la acción que la corrige, sí, y el
-    manifiesto dice con qué llegó a norma. Sin comprobación, una familia de obras no se prepara."""
+def test_114_rf34_el_paquete_de_obras_sale_con_su_factibilidad_medida(tmp_path, monkeypatch):
+    """114:RF-34 — el 2026-12-01 salió a Colab la red real de un sistema que ninguna acción podía dejar en norma y se
+    gastaron tres semillas en una A100. La factibilidad se mide antes con la red real (CSG_RED_SISTEMA, fuera de git):
+    sin comprobación, una familia de obras no se prepara. Desde el 2026-12-06 (114:RF-98 a RF-103) los agentes eligen
+    entre los escalones de la escalera del conversor y la red llega a norma con ellos: el manifiesto dice con qué
+    contrato de acciones y el aviso de la sobretensión de valle que ya estaba al empezar."""
     from convertersmartgrid.adaptadores.masac_entorno import factibilidad_de_carpeta
 
     carpeta = os.environ.get('CSG_RED_SISTEMA')
@@ -1375,16 +1398,54 @@ def test_114_rf34_el_paquete_de_obras_sin_solucion_no_sale_a_colab(tmp_path, mon
     origen = tmp_path / 'red'
     origen.mkdir()
     (origen / 'grafo.json').write_bytes((Path(carpeta) / 'grafo.json').read_bytes())
-    datos = json.loads((Path(carpeta) / 'parametros.json').read_text(encoding='utf-8'))
-    (origen / 'parametros.json').write_text(json.dumps(datos), encoding='utf-8')
+    (origen / 'parametros.json').write_bytes((Path(carpeta) / 'parametros.json').read_bytes())
     with pytest.raises(ValueError, match='factibilidad'):
         er.preparar_paquete(origen, familia='masac_obras', revision=REV, destino=tmp_path / 'drive', repositorio=REPO)
-    with pytest.raises(er.PaqueteInfactible, match='sobretensión en valle'):
-        er.preparar_paquete(origen, familia='masac_obras', revision=REV, destino=tmp_path / 'drive', repositorio=REPO,
-                            factibilidad=factibilidad_de_carpeta)
     assert not (tmp_path / 'drive').exists() or not any((tmp_path / 'drive').glob('masac_obras_*'))
-    datos['costo_banco_automatico'] = datos['obras']['costo_banco'] / 4
-    (origen / 'parametros.json').write_text(json.dumps(datos), encoding='utf-8')
     m = er.preparar_paquete(origen, familia='masac_obras', revision=REV, destino=tmp_path / 'drive', repositorio=REPO,
                             factibilidad=factibilidad_de_carpeta)
-    assert m['factibilidad']['factible'] is True and m['factibilidad']['escalera']['en_norma'] is True
+    f = m['factibilidad']
+    assert f['factible'] is True and f['escalera']['en_norma'] is True and f['acciones'] == 'escalera-v1'
+    assert all('ya estaba al empezar' in a['aviso'] for a in f['avisos'])
+
+
+def test_113_rf117_la_cache_del_entrenamiento_no_se_trae_ni_se_exige(tmp_path):
+    """113:RF-117 — 2026-12-06: los candidatos del intérprete traídos de Colab ocupaban 15 GiB en el equipo, 13,7 de ellos
+    la caché del prefijo (``cache_prefijo/tanda_*.f16``) que el afinado deja en su corrida y que nunca debía conservarse
+    (070:RF-94). El manifiesto no la lista, el «traer» no la copia y un candidato antiguo que la listaba vale sin ella."""
+    from convertersmartgrid.aplicacion.asistente.destilacion_integral import CARPETA_CACHE_PREFIJO
+
+    assert CARPETA_CACHE_PREFIJO in getattr(er, 'INTERMEDIOS_DE_ENTRENAMIENTO', ()), 'la caché del prefijo es intermedia'
+    m, paquetes = _paquete(tmp_path)
+    c = tmp_path / 'candidatos' / 'con_cache'
+    (c / 'interprete' / CARPETA_CACHE_PREFIJO).mkdir(parents=True)
+    (c / 'adaptador.safetensors').write_bytes(b'pesos')
+    (c / 'interprete' / CARPETA_CACHE_PREFIJO / 'tanda_0001.f16').write_bytes(b'\0' * 64)
+    manifiesto = er.manifiesto_candidato(familia=m['familia'], revision=REV, paquete=m['huella'], semilla=11,
+                                         entorno={}, hiperparametros={}, metricas={}, carpeta=c, ahora=_ahora)
+    assert [a['ruta'] for a in manifiesto['artefactos']] == ['adaptador.safetensors'], 'la caché no es un artefacto'
+
+    # Un candidato de antes, cuyo manifiesto sí listaba la caché, se trae sin ella y se sigue aceptando.
+    antiguo = dict(manifiesto, artefactos=manifiesto['artefactos'] + [
+        {'ruta': f'interprete/{CARPETA_CACHE_PREFIJO}/tanda_0001.f16',
+         'sha256': er._sha(c / 'interprete' / CARPETA_CACHE_PREFIJO / 'tanda_0001.f16')}])
+    (c / 'candidato.json').write_text(json.dumps(antiguo), encoding='utf-8')
+    r, = er.traer_candidatos(tmp_path / 'candidatos', tmp_path / 'local', revision=REV, paquetes=paquetes)
+    assert r['aceptado'], r
+    traido = tmp_path / 'local' / m['familia'] / 'con_cache'
+    assert (traido / 'adaptador.safetensors').is_file()
+    assert not any(p.name == CARPETA_CACHE_PREFIJO for p in traido.rglob('*')), 'la caché no se copia'
+    assert er.verificar_candidato(traido, revision=REV, paquetes=paquetes)['familia'] == m['familia']
+    # Lo que sí es del modelo se sigue exigiendo.
+    (traido / 'adaptador.safetensors').unlink()
+    with pytest.raises(er.CandidatoRechazado, match='adaptador.safetensors'):
+        er.verificar_candidato(traido, revision=REV, paquetes=paquetes)
+
+
+def test_113_rf25_la_fila_del_interprete_cuenta_el_corpus_integral_que_sale():
+    """113:RF-25 — la fila del intérprete dice las órdenes que salen a Colab: las confirmadas, las del maestro, las de
+    plata y las «ninguna», no solo las confirmadas (06-12: decía «45 órdenes» con 1 564 en el corpus)."""
+    from convertersmartgrid.presentacion.web import entrenar_colab
+    texto = entrenar_colab.texto_corpus({'confirmadas': 45, 'maestro': 899, 'plata': 91, 'ninguna': 529})
+    assert texto == '1564 órdenes del asistente (45 confirmadas, 899 del maestro, 91 de plata, 529 «ninguna»)', texto
+    assert entrenar_colab.texto_corpus({'confirmadas': 0, 'maestro': 0, 'plata': 0, 'ninguna': 0}) == ''

@@ -1,7 +1,7 @@
 """047:RF-38 / RF-43 — la T8 se mide con un conjunto nuevo, declarado antes de medir y fijado por su huella.
 
 Los 12 casos del 2026-11-03 orientaron el diagnóstico de la T8, así que la medida que la cierra es con
-`docs/REVISION_ROLES_CASOS_047b.json`. Aquí no hay Ollama: el cliente es falso y solo prueba el camino de la
+`docs/evaluaciones/047/REVISION_ROLES_CASOS_047b.json`. Aquí no hay Ollama: el cliente es falso y solo prueba el camino de la
 herramienta (qué conjunto se mide, con qué huella, cuándo no se mide); no acredita la calidad de ningún LLM.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ import pytest
 from apoyo import bloque_de_tarea
 
 RAIZ = Path(__file__).resolve().parents[1]
-NUEVO = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047b.json'
+NUEVO = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047b.json'
 #: Declarada el 2026-11-19 antes de medir; si el conjunto cambia, esta prueba lo dice (047:RF-43).
 HUELLA_047B = '54f2a035bc7c173d87830a5faaf2e5fdca79851df448abb854efff60e2f4e910'
 #: Distribuidoras y generadoras del país, por la huella sha256 (16 primeras cifras) de su nombre en minúsculas: ningún

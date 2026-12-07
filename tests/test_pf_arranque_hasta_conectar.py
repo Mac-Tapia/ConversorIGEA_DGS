@@ -18,7 +18,7 @@ def _contexto_pf(monkeypatch, limite_s: float):
     from convertersmartgrid.presentacion.web.jobs import Job, JobContext
 
     monkeypatch.setattr(jobs, 'LIMITE_ARRANQUE_PF_S', limite_s)
-    monkeypatch.setattr(pf_env, 'cerrar_guiones_pf_huerfanos', list)
+    monkeypatch.setattr(pf_env, 'cerrar_guiones_pf_huerfanos', lambda guiones: [])
     monkeypatch.setattr(pf_env, 'powerfactory_abierto', lambda lista=None: [])
     registro: list[str] = []
     job = Job(kind='pf_flujo', title='prueba', workspace_id='w', lane='powerfactory', fn=lambda _ctx: None)

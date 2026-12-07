@@ -751,3 +751,79 @@ def test_031_rf44_si_la_proyeccion_no_vuelve_de_su_proceso_sigue_con_la_tasa_y_l
     assert hecho is None
     esperado = 'sin memoria al serializar' if error == 'memoria' else 'no se puede enviar al trabajo'
     assert esperado in avisos[-1] and 'sigue con la tasa del perfil' in avisos[-1], avisos
+
+
+# ------------------------------------------------ 089:RF-135, RF-136: el pronóstico activo del espacio, sin conjunto 050
+def _competicion_de_perfil(metodo: str) -> dict:
+    """Lo que deja la etapa de las familias vinculadas al medir los perfiles en la CPU (050:RF-60)."""
+    return {'status': 'EVALUADO', 'ganador': None, 'mejor_perfil': metodo, 'huella_dataset': 'd' * 64,
+            'perfiles': {metodo: {'wape_prueba': 0.10}}, 'referencias': {'ingenuo_estacional': {'wape_prueba': 0.20}}}
+
+
+def test_089_rf135_el_pronostico_activo_del_espacio_ancla_la_proyeccion_sin_conjunto(emitida, tmp_path):
+    """089:RF-135 — auditoría del 06-12: con 113:RF-94 el ciclo 050 ya no entrena en el equipo y nunca habrá conjunto
+    publicado; el pronóstico aprobado de un espacio quedaba en 043 como ``pronostico_<clase>_<mag>_<huella>`` y la
+    proyección no lo leía. Sin conjunto, el método ganador del registro activo del espacio ancla el año base con su
+    emisión del día siguiente, calculada en la CPU sin entrenar nada; los grupos sin registro activo siguen con lo
+    medido."""
+    import inspect
+
+    from convertersmartgrid.adaptadores.pronostico_demanda import arreglos, predecir
+    from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
+    from convertersmartgrid.aplicacion.model_registry import RegistroModelo
+
+    assert {'espacio', 'registro'} <= set(inspect.signature(pa.ganador_del_ciclo).parameters), \
+        'la proyección no lee el pronóstico activo del registro de su espacio (089:RF-135)'
+    d, c, pro, _ev = emitida
+    registro = RegistroModelo(tmp_path / 'registro')
+    informe = tmp_path / 'competicion.json'
+    comp = _competicion_de_perfil('semanal')
+    informe.write_text(json.dumps(comp), encoding='utf-8')
+    hecho = ac.registrar_pronostico(registro, espacio='esp1', clase='escaladas', magnitud='kW', competicion=comp,
+                                    informe=informe)
+    assert hecho['activado'] is True
+    ciclo = pa.ganador_del_ciclo(en_uso=lambda _f: None, espacio='esp1', registro=registro)
+    assert ciclo['usado'] is True and ciclo['origen'] == 'registro_pronostico', ciclo
+    assert ciclo['grupos']['escaladas|kW']['metodo'] == 'semanal'
+    assert ciclo['grupos']['escaladas|kW']['candidate_id'] == hecho['candidate_id']
+    pro2, ev2 = pa.proyectar(d, c, proyecto='P', anio_base=2026, anio_corto=4, anio_fin=7, ciclo=ciclo)
+    cc = ev2['ciclo_comun']
+    nombres = sorted(o.nombre for o in d.objetivos if o.clase == 'escaladas' and o.magnitud == 'kW')
+    assert cc['usado'] is True and cc['objetivos_anclados'] == nombres and 'maximas' not in cc
+    o = next(x for x in d.objetivos if x.nombre == nombres[0])
+    t, y = arreglos(o)
+    futuro = np.arange(t[-1] + np.timedelta64(15, 'm'), t[-1] + np.timedelta64(1, 'D') + np.timedelta64(1, 'm'),
+                       np.timedelta64(15, 'm'))
+    esperada = float(np.max(predecir('semanal', t, y, futuro, d.exogenas)))
+    fila = next(f for f in pro2['filas_corto_plazo'] if f['objetivo'] == nombres[0] and f['anio'] == 1)
+    assert fila['p_base_kw'] == pytest.approx(round(esperada, 3)), 'el año base parte de la emisión del método activo'
+    assert 'pronóstico activo del espacio' in fila['base'] and 'semanal' in fila['base']
+    medida = {(f['carga'], f['anio']): f for f in pro['filas']}
+    for f in pro2['filas']:
+        if not f['objetivo'].startswith('escaladas:'):
+            assert f['p_kw'] == medida[(f['carga'], f['anio'])]['p_kw'], 'los grupos sin registro activo, con lo medido'
+
+
+def test_089_rf136_sin_registro_o_con_un_modelo_sin_emision_parte_de_lo_medido_y_lo_dice(tmp_path):
+    """089:RF-136 — otro espacio sin registro activo, o un modelo de Colab aprobado que no trae su emisión ni pesos que
+    reabrir aquí: no se inventa una versión; el año base parte de lo medido y el motivo lo dice."""
+    import inspect
+
+    from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
+    from convertersmartgrid.aplicacion.model_registry import EstadoModelo, RegistroModelo
+
+    assert 'espacio' in inspect.signature(pa.ganador_del_ciclo).parameters, 'falta 089:RF-135'
+    registro = RegistroModelo(tmp_path / 'registro')
+    ciclo = pa.ganador_del_ciclo(en_uso=lambda _f: None, espacio='esp2', registro=registro)
+    assert ciclo['usado'] is False and 'registro' in ciclo['motivo']
+    nombre = ac.nombre_pronostico('esp3', 'cabecera', 'kW')
+    candidato = tmp_path / 'candidato.json'
+    candidato.write_text(json.dumps({'familia': 'pronostico_demanda'}), encoding='utf-8')
+    c = registro.registrar_candidato(
+        nombre, model_manifest={'familia': 'pronostico_demanda', 'origen': 'colab', 'tipo': 'modelo', 'metodo': 'nhits'},
+        dataset_manifest={}, metrics={'wape_prueba': 0.05},
+        decision={'status': EstadoModelo.PROMOVIDO.value, 'gates': {'approved': True}}, smoke_reload={'ok': True},
+        artifacts=[candidato])
+    registro.promover(nombre, c['candidate_id'])
+    ciclo = pa.ganador_del_ciclo(en_uso=lambda _f: None, espacio='esp3', registro=registro)
+    assert ciclo['usado'] is False and any('nhits' in m and 'emisión' in m for m in ciclo['motivos']), ciclo

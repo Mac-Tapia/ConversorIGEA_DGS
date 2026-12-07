@@ -117,6 +117,10 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
   en la mejora fijada por la 089.
 - RF-66: SI la puerta local de una familia ya registra su candidato en 043 (la PINN y el intérprete), ENTONCES EL
   SISTEMA anotará su decisión sin registrarlo otra vez.
+- RF-67: (auditoría del 2026-12-06) CUANDO vuelva de Colab un candidato del intérprete con validación cruzada, su
+  puerta local correrá sola con la del intérprete (`asistente_entrenar.py --examinar-colab`), con el corpus completo que
+  anotó el `preparar.json` de su paquete, y anotará la decisión de la herramienta (RF-66, 113:RF-107). Hasta el
+  2026-12-06 esa familia no tenía examinador y sus tres candidatos quedaron bloqueados por datos.
 
 ## Requisitos no funcionales
 

@@ -454,3 +454,25 @@ def test_081_rf99_el_inventario_no_deja_huecos_en_los_casos_de_este_lote():
         assert 'tests/test_adversarial_081.py::' in fila.group(0), caso
         cobertura = fila.group(0).rstrip(' |').rsplit('|', 1)[-1].strip()
         assert cobertura.startswith('cubierto'), (caso, cobertura)
+
+
+def test_082_rf31_un_acoplador_no_da_corriente_imposible_por_un_error_de_angulo():
+    """082:RF-31 — auditoría del 06-12: los tres candidatos de la PINN traídos de Colab quedaron rechazados por
+    «corriente imposible» en un ElmCoup con un tope de 0,00018 p.u.: con z≈0 cualquier error de ángulo da una corriente
+    enorme que la física no calcula así (une sus dos barras). La rama de impedancia de acoplador se juzga por las de
+    sus barras, no por la suya; un error grande sigue cayendo en la línea de al lado."""
+    from convertersmartgrid.adaptadores.digital_twin import oraculo as orc
+
+    grafo = _grafo_de_tres_barras()
+    grafo['nodos']['A2'] = {'kv': 22.9}
+    grafo['ramas'] = [grafo['ramas'][0],
+                      {'id': 'ElmCoup:EQ_1', 'desde': 'A', 'hasta': 'A2', 'r_ohm': 0.0, 'x_ohm': 0.0},
+                      {**grafo['ramas'][1], 'desde': 'A2'}]
+    # La física deja entre las dos barras del acoplador el ruido de su solución (1e-10 rad): con z≈0 da un tope de
+    # ~1e-4 p.u., el orden del 0,00018 de los exámenes del 06-12.
+    fisica = _CandidatoQueGiraUnAngulo(orc.ModeloMallado(), 'A2', 1e-10)
+    m = orc.muestra(grafo)
+    leve =orc.fallos_de_corriente(_CandidatoQueGiraUnAngulo(fisica, 'A2', 1e-3), [m], fisica)
+    assert not any('ElmCoup' in f for f in leve), leve
+    grave = orc.fallos_de_corriente(_CandidatoQueGiraUnAngulo(fisica, 'A2', 0.3), [m], fisica)
+    assert len(grave) == 1 and 'L2' in grave[0] and 'ElmCoup' not in grave[0], grave

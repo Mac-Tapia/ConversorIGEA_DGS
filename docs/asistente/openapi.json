@@ -2839,6 +2839,17 @@
             "title": "Paquetes",
             "type": "array"
           },
+          "recomendaciones": {
+            "default": [],
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Recomendaciones",
+            "type": "array"
+          },
           "reentrenar": {
             "items": {
               "additionalProperties": {
@@ -3006,6 +3017,17 @@
               "type": "object"
             },
             "title": "Paquetes",
+            "type": "array"
+          },
+          "recomendaciones": {
+            "default": [],
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Recomendaciones",
             "type": "array"
           },
           "reentrenar": {
@@ -10774,6 +10796,22 @@
               }
             ],
             "title": "Motivo"
+          },
+          "por_defecto": {
+            "default": false,
+            "title": "Por Defecto",
+            "type": "boolean"
+          },
+          "presupuesto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presupuesto"
           },
           "texto": {
             "title": "Texto",

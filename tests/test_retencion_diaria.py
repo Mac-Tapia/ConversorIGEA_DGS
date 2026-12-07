@@ -300,3 +300,117 @@ def test_bytes_logicos_y_liberados_en_disco_por_separado(tmp_path):
     assert result['bytes_logicos_retirados'] == propio + manifiesto + tamano_enlace
     assert result['bytes_liberados_en_disco'] == propio + manifiesto
 
+
+def test_con_la_raiz_de_datos_por_tipos_el_resumen_va_en_registros_y_la_limpieza_corre(tmp_path, monkeypatch):
+    """062:RF-1 062:RF-2 065:RF-27 — con los espacios en su tipo (``datos/espacios``), el resumen va en
+    ``datos/registros/mantenimiento``, fuera de la raíz de los espacios, y la revisión corre.
+
+    Auditoría del 2026-12-06 tras la mudanza: el resumen se comprobaba contra la raíz de los espacios, la revisión se
+    paraba antes de recorrerlos («No se puede custodiar el resumen…») y no se retiraba nada; las pruebas usaban una raíz
+    dada a mano, donde el resumen sigue dentro de ella."""
+    from convertersmartgrid.dominio.runtime_paths import ruta_datos
+
+    monkeypatch.setenv('CSG_DATOS', str(tmp_path / 'datos'))
+    store = WorkspaceStore(ruta_datos('espacios'))
+    store.root.mkdir(parents=True, exist_ok=True)
+    manager = RetencionDiaria(store, JobManager(lambda *_: None), ahora=lambda: AHORA)
+    assert manager.path == tmp_path / 'datos' / 'registros' / 'mantenimiento' / 'retencion.json'
+    ws = store.create()
+    viejo, nuevo = crear_run(ws, 1), crear_run(ws, 2, 1)
+    (manager.path.parent).mkdir(parents=True, exist_ok=True)
+    assert manager.estado()['error'] is None
+    result = manager.revisar_si_vence()
+    assert result['estado'] == 'completada', result
+    assert not viejo.exists() and nuevo.exists()
+    assert manager.path.is_file() and manager.estado()['error'] is None
+
+
+def _plan(ws, nombre, dias, contenido='{"feeder": "X"}'):
+    ruta = ws.plans_dir / nombre
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(contenido, encoding='utf-8')
+    os.utime(ruta, (AHORA - dias * DIA, AHORA - dias * DIA))
+    return ruta
+
+
+def test_planes_de_calibracion_consumidos_se_retiran_y_los_demas_se_quedan(tmp_path):
+    """062:RF-11 — los planes de calibración de más de siete días se retiran, salvo los de la última calibración y los
+    referidos; los de la escalera, que la web vuelve a leer, se quedan aunque sean viejos (20,9 GB, 2026-12-06)."""
+    store, _, manager = gestor(tmp_path)
+    ws = store.create()
+    viejos = [_plan(ws, 'ajuste_cabecera_aaaaaaaaaaaa_1.json', 10),
+              _plan(ws, 'ajuste_cabecera_aaaaaaaaaaaa_2.json', 10),
+              _plan(ws, 'ajuste_cabecera_aaaaaaaaaaaa_2_transformadores.json', 10),
+              _plan(ws, 'ajuste_cabecera_bbbbbbbbbbbb.json', 9)]
+    referido = _plan(ws, 'ajuste_cabecera_dddddddddddd_1.json', 9)
+    ultima = [_plan(ws, 'ajuste_cabecera_cccccccccccc_1.json', 8), _plan(ws, 'ajuste_cabecera_cccccccccccc_2.json', 8)]
+    reciente = _plan(ws, 'ajuste_cabecera_eeeeeeeeeeee_1.json', 2)
+    escalera = _plan(ws, 'escalera_evaluar_ffffffffffff.json', 30)
+    ajeno = _plan(ws, 'ajuste_cabecera_sin_token.json', 30)
+    ws.plans = [str(referido)]
+    ws.save()
+    # Con la reciente de hace dos días, la «última» es esa: la de hace ocho ya no se protege por ser la última.
+    reciente.unlink()
+    result = manager.revisar_si_vence()
+    assert result['estado'] == 'completada', result['errores']
+    assert not any(p.exists() for p in viejos)
+    assert referido.exists() and escalera.exists() and ajeno.exists()
+    assert all(p.exists() for p in ultima), 'la última calibración del espacio se conserva aunque tenga más de 7 días'
+    assert result['bytes_logicos_retirados'] >= sum(len('{"feeder": "X"}') for _ in viejos)
+
+
+def _registro_con_candidatos(raiz, tmp_path):
+    from convertersmartgrid.aplicacion.model_registry import RegistroModelo
+
+    reg = RegistroModelo(raiz)
+
+    def candidato(nombre, estado, smoke=True):
+        pesos = tmp_path / 'pesos' / nombre / 'pesos.pt'
+        pesos.parent.mkdir(parents=True, exist_ok=True)
+        pesos.write_bytes(nombre.encode() * 1000)
+        decision = {'status': estado, 'gates': {'approved': estado == 'PROMOVIDO'}, 'nombre': nombre}
+        return reg.registrar_candidato('transformer', model_manifest={'n': nombre}, dataset_manifest={},
+                                       metrics={'f1': 0.5}, decision=decision, smoke_reload={'ok': smoke},
+                                       artifacts=[pesos])['candidate_id']
+
+    ids = {n: candidato(n, e) for n, e in (('aprobado', 'PROMOVIDO'), ('rechazado', 'RECHAZADO'),
+                                           ('provisional', 'RECHAZADO'), ('reciente', 'RECHAZADO'),
+                                           ('ultimo', 'RECHAZADO'))}
+    reg.promover('transformer', ids['aprobado'])
+    reg.anotar_uso_provisional('transformer', ids['provisional'], version='prov-x', decidido_por='usuario',
+                               motivo='mejor que el en uso', fecha='2026-12-01', cifras={}, anterior=None)
+    for nombre, cid in ids.items():
+        dias = 2 if nombre == 'reciente' else 10
+        for p in (raiz / 'transformer' / 'candidates' / cid).rglob('*'):
+            os.utime(p, (AHORA - dias * DIA, AHORA - dias * DIA))
+    return reg, ids
+
+
+def test_pesos_de_candidatos_rechazados_se_retiran_y_su_ficha_se_queda(tmp_path):
+    """062:RF-12, 062:RF-13 — los pesos de un rechazado viejo que nadie usa se retiran; quedan sus métricas, su decisión
+    y la huella de lo retirado; el registro lo sigue mostrando y se niega a cargarlo o ponerlo en uso."""
+    from convertersmartgrid.aplicacion.model_registry import materializar_artefactos
+
+    store = WorkspaceStore(tmp_path / 'web')
+    store.root.mkdir(parents=True, exist_ok=True)
+    jobs = JobManager(lambda *_: None)
+    raiz = tmp_path / 'registro'
+    reg, ids = _registro_con_candidatos(raiz, tmp_path)
+    result = RetencionDiaria(store, jobs, ahora=lambda: AHORA, registro_modelos=raiz).revisar_si_vence()
+    assert result['estado'] == 'completada', result['errores']
+    candidatos = raiz / 'transformer' / 'candidates'
+    rechazado = candidatos / ids['rechazado']
+    assert not (rechazado / 'artifacts' / 'pesos.pt').exists()
+    assert (rechazado / 'metrics.json').exists() and (rechazado / 'decision.json').exists()
+    retirados = json.loads((rechazado / 'artefactos_retirados.json').read_text(encoding='utf-8'))
+    assert set(retirados['artefactos']) == {'pesos.pt'} and len(retirados['artefactos']['pesos.pt']['sha256']) == 64
+    for nombre in ('aprobado', 'provisional', 'reciente', 'ultimo'):
+        assert (candidatos / ids[nombre] / 'artifacts' / 'pesos.pt').exists(), nombre
+    detalle = reg.detalle('transformer', ids['rechazado'])
+    assert detalle['artefactos_retirados'] == ['pesos.pt'] and detalle['metrics'] == {'f1': 0.5}
+    with pytest.raises(ValueError, match='retirad'):
+        materializar_artefactos(detalle, tmp_path / 'copia')
+    with pytest.raises(ValueError, match='retirad'):
+        reg.validar_uso_provisional('transformer', ids['rechazado'])
+    assert result['bytes_liberados_en_disco'] >= len(b'rechazado') * 1000
+

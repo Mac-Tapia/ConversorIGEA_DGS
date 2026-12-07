@@ -29,7 +29,7 @@ _ARTEFACTOS = ('pesos.pt', 'modelo.json')
 
 
 def registro() -> RegistroModelo:
-    return RegistroModelo(almacen.raiz() / 'model_registry')
+    return RegistroModelo(almacen.ruta('model_registry'))                        # 065:RF-28
 
 
 def version_de(candidate_id: str) -> str:

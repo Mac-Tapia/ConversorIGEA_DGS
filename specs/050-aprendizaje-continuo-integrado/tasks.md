@@ -144,3 +144,7 @@ ni DIgSILENT. No hay entrenamiento real: las tareas «b» siguen abiertas y dice
       Hecho el 2026-12-04: rojo por aserción de las 14 pruebas en D:/csg/PM_IMPL/vinculos_20261204/rojo.log y verde en
       D:/csg/PM_IMPL/vinculos_20261204/verde_sin_turno.log y verde_con_turno.log, con tests/test_capas.py y
       tests/test_inventario.py.
+- [x] T19. El intérprete con validación cruzada pasa su puerta local solo. (RF-67)
+      Hecho cuando: `pytest -q tests/test_vinculos_aprendizaje.py -k 050_rf67` en verde, con su rojo por aserción.
+      Hecho el 2026-12-06: rojo por aserción en <repositorio>/datos/registros/puertas/puertas_0512/vinculos/rojo.log y verde en
+      <repositorio>/datos/registros/puertas/puertas_0512/vinculos/verde.log, con las pruebas de sus ficheros enteros en verde_ficheros.log.

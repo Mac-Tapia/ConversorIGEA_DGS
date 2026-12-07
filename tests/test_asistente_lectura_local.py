@@ -130,8 +130,8 @@ def test_sellados_nunca(repo, rel):
 
 def test_sellados_reales(repo):
     """077:RF-54 — los ficheros reales de lo sellado y el conjunto de la 076 quedan fuera; el OpenAPI, dentro."""
-    for rel in ('docs/RAG_ABSTENCION_SELLADO_047.json', 'docs/CONJUNTO_ABSTENCION_SELLADO_077.json', 'docs/EVALUACION_ABSTENCION_047.json',
-                'docs/CALIBRACION_ABSTENCION_047.json', 'docs/asistente/preguntas_entregables.jsonl', 'docs/asistente/hechos_web.jsonl'):
+    for rel in ('docs/evaluaciones/047/RAG_ABSTENCION_SELLADO_047.json', 'docs/evaluaciones/077/CONJUNTO_ABSTENCION_SELLADO_077.json', 'docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json',
+                'docs/evaluaciones/047/CALIBRACION_ABSTENCION_047.json', 'docs/asistente/preguntas_entregables.jsonl', 'docs/asistente/hechos_web.jsonl'):
         assert lp.motivo_de_rechazo(rel, LOCAL), rel
     assert lp.motivo_de_rechazo(lp.OPENAPI, LOCAL) is None
     # Código que evalúa, sin datos sellados: sigue legible.

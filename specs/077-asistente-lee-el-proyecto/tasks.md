@@ -15,7 +15,7 @@
 - [x] T9 Lo leído no sale, MCP restringido por defecto, lectores de binarios y topes. (RF-59, RF-60, RF-61, RF-62, RF-63, RF-64, RF-65, RF-67, RF-68)
       Hecho cuando: `tests/test_asistente_lectura_local.py` y `tests/test_mcp_conversor.py` pasan.
 - [x] T6 Medición real con turno de GPU: calibrar y medir una vez el conjunto sellado del corpus ampliado.
-      Hecho cuando: `docs/EVALUACION_ABSTENCION_077.json` existe; la lanza el usuario. Se mide, no se ajusta.
+      Hecho cuando: `docs/evaluaciones/077/EVALUACION_ABSTENCION_077.json` existe; la lanza el usuario. Se mide, no se ajusta.
 - [x] T10 Regla de forma: una pregunta que nombra un fichero del árbol o una ruta de la API va a `pregunta` antes del modelo, sin capturar órdenes de acción ni preguntas sin ruta. (RF-69, RF-70, RF-71, RF-72, RF-73, RF-74)
       Hecho cuando: `tests/test_asistente_lectura_proyecto.py` pasa con los tres casos reales del 2026-11-06, la pregunta de control y dos órdenes de acción, y pasan `tests/test_asistente_interprete.py` y `tests/test_interprete_codificador.py`.
 - [x] T11 SDK del MCP fijado con huella, prueba del servidor real obligatoria con su intérprete y aviso de `--datos-locales`. (RF-75, RF-76, RF-77)
@@ -23,7 +23,7 @@
       Hecho en 8985d25f (F v11: suite 11 035, 0 F, 0 omitidas); pruebas: tests/test_mcp_conversor.py tests/test_puerta_calidad.py.
 - [x] T12 La biblioteca normativa en el asistente: `asistente/corpus_normativo.py` la lee por su API, el índice ampliado la
       lleva con su huella, `verificables` comprueba la cita normativa contra ella, `consultar_norma` entra en el catálogo de
-      lecturas y en el MCP, y `docs/CONJUNTO_NORMATIVO_SELLADO_077.json` queda con su sello. (RF-78, RF-79, RF-80)
+      lecturas y en el MCP, y `docs/evaluaciones/077/CONJUNTO_NORMATIVO_SELLADO_077.json` queda con su sello. (RF-78, RF-79, RF-80)
       Hecho cuando: `.venv/Scripts/python.exe -m pytest -rfs tests/test_asistente_biblioteca_normativa.py` en verde, y pasan
       `tests/test_asistente_lectura_proyecto.py`, `tests/test_asistente_corpus_ampliado.py`, `tests/test_mcp_conversor.py`
       con su intérprete y `tests/test_auditoria_raiz.py`.
@@ -43,7 +43,7 @@
       `output/evidencia_web_067_077/077_T7_tras_arreglo_{0_pregunta_de_control_con_cita,1_skill_con_cita,2_ruta_api_con_cita,3_fichero_fuera_rechazado}.png`.
       Límite visto: la cita del skill es su cabecera (línea 1), no la sección de pruebas; la recuperación no se ajusta aquí (T6).
 
-T6, 2026-11-03: medido una vez sobre el conjunto sellado (`docs/EVALUACION_ABSTENCION_077.json`, 15 673 vectores, 78 con respuesta y 50 sin ella). Reranker con puerta: MRR@10 0,316, recall@10 0,406, abstención 0,98, 33 de 78 preguntas con respuesta abstenidas. `cumple_todos` es falso: el índice ampliado no se sirve y sigue el de la 047. Se mide, no se ajusta.
+T6, 2026-11-03: medido una vez sobre el conjunto sellado (`docs/evaluaciones/077/EVALUACION_ABSTENCION_077.json`, 15 673 vectores, 78 con respuesta y 50 sin ella). Reranker con puerta: MRR@10 0,316, recall@10 0,406, abstención 0,98, 33 de 78 preguntas con respuesta abstenidas. `cumple_todos` es falso: el índice ampliado no se sirve y sigue el de la 047. Se mide, no se ajusta.
 
 T7, 2026-11-06 (antes del arreglo de la T10): en la web real (espacio de prueba `1985f689071b42ee`) las tres preguntas no llegan a
 `pregunta` y no hay cita ni rechazo que ver: «¿cómo se prueba la web según .claude/skills/convertersmartgrid-frontend/SKILL.md?»

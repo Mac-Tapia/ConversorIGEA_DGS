@@ -1,6 +1,6 @@
 """Ninguna pregunta ni orden de un conjunto de evaluación en lo que la juzga (097:RF-19 a RF-22).
 
-Caso real (2026-11-13, diagnóstico D077): 231 de las 308 preguntas de `docs/CONJUNTO_ABSTENCION_CALIBRACION_077.json`
+Caso real (2026-11-13, diagnóstico D077): 231 de las 308 preguntas de `docs/evaluaciones/077/CONJUNTO_ABSTENCION_CALIBRACION_077.json`
 estaban literales en `docs/PREGUNTAS_MAESTRO_076.md`, que entraba en el corpus 077 por `docs/*.md` desde b61ef376
 (076:RF-29). La calibración del 077 se construye del reparto «corpus» de la 076, y 076:RF-31 solo apartaba el «sellado».
 BM25 encontraba la pregunta copiada y no su respuesta: el umbral de abstención subía con ella, y Recall@10 del sellado con
@@ -35,13 +35,13 @@ MIN_PALABRAS = 6
 #: filas de la 076 que miden el 077 ya están en sus dos conjuntos (077:RF-44); el JSONL de la 076 no se nombra aquí
 #: porque nada de `src/` lo lee (076:RF-16): lo compara entero la prueba de gobierno.
 CONJUNTOS_RAG: dict[str, tuple[str, ...]] = {
-    '047': ('docs/RAG_PREGUNTAS_SINTETICAS_047.json', 'docs/RAG_ABSTENCION_CALIBRACION_047.json',
-            'docs/RAG_ABSTENCION_SELLADO_047.json', 'docs/RAG_PREGUNTAS_OPERADOR_097.json'),
-    '077': ('docs/CONJUNTO_ABSTENCION_CALIBRACION_077.json', 'docs/CONJUNTO_ABSTENCION_SELLADO_077.json',
-            'docs/CONJUNTO_FUERA_077.json', 'docs/CONJUNTO_MAESTRO_CALIBRACION_077.json',
-            'docs/CONJUNTO_MAESTRO_CALIBRACION_097.json',
-            'docs/CONJUNTO_NORMATIVO_SELLADO_077.json',
-            'docs/RAG_PREGUNTAS_OPERADOR_097.json'),
+    '047': ('docs/evaluaciones/047/RAG_PREGUNTAS_SINTETICAS_047.json', 'docs/evaluaciones/047/RAG_ABSTENCION_CALIBRACION_047.json',
+            'docs/evaluaciones/047/RAG_ABSTENCION_SELLADO_047.json', 'docs/evaluaciones/097/RAG_PREGUNTAS_OPERADOR_097.json'),
+    '077': ('docs/evaluaciones/077/CONJUNTO_ABSTENCION_CALIBRACION_077.json', 'docs/evaluaciones/077/CONJUNTO_ABSTENCION_SELLADO_077.json',
+            'docs/evaluaciones/077/CONJUNTO_FUERA_077.json', 'docs/CONJUNTO_MAESTRO_CALIBRACION_077.json',
+            'docs/evaluaciones/097/CONJUNTO_MAESTRO_CALIBRACION_097.json',
+            'docs/evaluaciones/077/CONJUNTO_NORMATIVO_SELLADO_077.json',
+            'docs/evaluaciones/097/RAG_PREGUNTAS_OPERADOR_097.json'),
 }
 
 

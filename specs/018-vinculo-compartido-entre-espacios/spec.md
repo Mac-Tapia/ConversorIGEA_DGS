@@ -1,6 +1,6 @@
 # Spec 018 - Vínculo de proyectos de DIgSILENT compartido entre espacios de trabajo
 
-Estado: cumplida (2026-12-04: RF-23, T16; 2026-12-01: RF-22, T15) · antes cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
+Estado: cumplida (2026-12-06: RF-24, T17; 2026-12-04: RF-23, T16; 2026-12-01: RF-22, T15) · antes cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
 2026-10-15 - Origen: PROJECT_BINDING_MISSING sobre CA191 en un espacio de trabajo que no
 aceptó el proyecto (2026-10-15)
 
@@ -165,3 +165,8 @@ de proyectos, que era de la carpeta anterior, y falló con PROJECT_BINDING_FOLDE
   con otra huella la descartará. (Tras reiniciar la web, cargar la fuente creaba otra ejecución, adoptar la del vínculo
   la descartaba y la calibración se planeaba sin la red: los kVA salían del DGS de todo el sistema, 179 742 kVA, y PE104
   y PN106, que miden más de lo que su red puede dar, se calibraban.)
+- RF-24: (2026-12-06) CUANDO arranque la web y un registro de vínculos de una carpeta de datos anterior (RF-18) tenga
+  proyectos que el registro actual no tiene, EL SISTEMA llevará al registro actual los que conserven su huella; lo que ya
+  esté en el actual se quedará como está, uno alterado no pasará y el registro anterior solo se leerá. Una segunda vez no
+  cambiará nada. (El registro de `output/web` era el único con los proyectos aceptados antes de mudar los datos de la web,
+  065:RF-10, y la web dependía de leerlo como respaldo; así se puede retirar sin perder ninguno.)

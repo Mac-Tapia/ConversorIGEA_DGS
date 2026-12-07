@@ -97,6 +97,12 @@ Código
   spec, un manual, una configuración o lo que el código lee por carpeta), directamente o por una cadena de citas. Con la
   auditoría de limpieza del 2026-11-24 se retiraron 47 documentos históricos (sus citas apuntan a git) y se fundieron en
   `docs/MANUAL_COMANDOS.md` los dos procedimientos que seguían vigentes.
+- RF-17: EL SISTEMA guardará cada conjunto, calibración o medición de una evaluación en `docs/evaluaciones/<spec>/`,
+  con `<spec>` el número de la spec que la mide, y cada candado `*_LOCK.json` en `docs/candados/`. Caso real
+  (2026-12-06): 37 JSON de evaluación y de candados estaban en la raíz de `docs/`, mezclados con los manuales.
+- RF-18: SI la raíz de `docs/` tiene un JSON versionado que ningún fichero sellado de `docs/evaluaciones/` cita por su
+  ruta, ENTONCES la suite fallará nombrándolo. Un sellado no se reescribe, así que lo que cita por su ruta se queda donde
+  lo cita (`docs/CONJUNTO_MAESTRO_CALIBRACION_077.json`, que nombra la calibración sellada del 077).
 
 ## Casos límite
 
@@ -105,6 +111,9 @@ Código
 - Una spec sin `tasks.md` (la 002 hasta tener plan): no se le aplica RF-11.
 - Documentos históricos (`docs/superpowers/`, `docs/DIAGNOSTICO_*`): se listan como
   históricos y no se actualizan.
+- Los Markdown de la raíz de `docs/` con fecha en el nombre (`AUDITORIA_RAIZ_2026-11-03.md`,
+  `DIAGNOSTICO_BACKEND_FRONTEND_2026-09-22.md`) se quedan en la raíz: el corpus del asistente lee `docs/*.md` (077:RF-1)
+  y los marca como históricos por estar ahí con su fecha (077:RF-7); en una subcarpeta saldrían del corpus medido.
 
 ## Fuera de alcance
 

@@ -40,9 +40,11 @@ if ! "$python_de_git" tools/generar_c4.py --escribir; then
   echo "Aviso: no se pudo poner al día el C4; python tools/generar_c4.py --escribir" >&2
 fi
 asistente="${CSG_ASISTENTE_REAL:-}"
-[ -n "$asistente" ] || for candidato in "$raiz/output/web/_asistente" "$comun/../output/web/_asistente"; do
-  if [ -d "$candidato" ]; then asistente="$candidato"; break; fi
-done
+# 065:RF-28, RF-34: sin la variable, la carpeta del asistente la dice runtime_paths (en desarrollo,
+# <repositorio>/datos/registros/asistente); antes se buscaba en output/web/_asistente, que la migración vació.
+[ -n "$asistente" ] || asistente=$(PYTHONPATH="$raiz/src" "$python_de_git" -c \
+  "from convertersmartgrid.dominio.runtime_paths import ruta_componente; print(ruta_componente('_asistente'))" \
+  2>/dev/null | tr -d '\r')
 if [ -n "$asistente" ] && [ -d "$asistente" ]; then
   "$python_de_git" tools/generar_c4.py --estado-desde "$asistente" >/dev/null \
     || echo "Aviso: no se pudo leer el estado real de los modelos; python tools/generar_c4.py --estado-desde <asistente>" >&2

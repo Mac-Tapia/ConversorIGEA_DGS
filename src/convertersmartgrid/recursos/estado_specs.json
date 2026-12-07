@@ -108,6 +108,18 @@
     "id": "T6"
    }
   ],
+  "062": [
+   {
+    "digsilent": false,
+    "id": "T7"
+   }
+  ],
+  "065": [
+   {
+    "digsilent": false,
+    "id": "T22"
+   }
+  ],
   "069": [
    {
     "digsilent": false,
@@ -136,6 +148,10 @@
    {
     "digsilent": true,
     "id": "T34"
+   },
+   {
+    "digsilent": false,
+    "id": "T37"
    }
   ],
   "074": [
@@ -164,6 +180,22 @@
    {
     "digsilent": true,
     "id": "T13"
+   },
+   {
+    "digsilent": false,
+    "id": "T18"
+   },
+   {
+    "digsilent": true,
+    "id": "T25"
+   },
+   {
+    "digsilent": true,
+    "id": "T26"
+   },
+   {
+    "digsilent": false,
+    "id": "T24"
    }
   ],
   "086": [
@@ -258,6 +290,10 @@
    {
     "digsilent": false,
     "id": "T30"
+   },
+   {
+    "digsilent": false,
+    "id": "T34"
    }
   ],
   "114": [
@@ -348,6 +384,10 @@
    {
     "digsilent": false,
     "id": "T44"
+   },
+   {
+    "digsilent": false,
+    "id": "T45"
    }
   ],
   "115": [
@@ -433,10 +473,10 @@
   "059": "cumplida",
   "060": "cumplida",
   "061": "cumplida",
-  "062": "cumplida",
+  "062": "aprobada",
   "063": "cumplida",
   "064": "cumplida",
-  "065": "cumplida",
+  "065": "aprobada",
   "066": "cumplida",
   "067": "cumplida",
   "068": "cumplida",
@@ -489,6 +529,6 @@
   "115": "aprobada",
   "116": "aprobada"
  },
- "huella_readme": "1a884058f5c3de1eba7c33fa99d598a476a93a48a74aa52cad72f2563fda92fb",
+ "huella_readme": "4739778849b3a65174387679bdb5959d5ffece2cf81cbfcb9a25ddaafe3ef500",
  "version": 1
 }

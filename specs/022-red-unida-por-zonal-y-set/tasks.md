@@ -297,4 +297,4 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       con su rojo en la base.
       Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): rojo en la base (no existía
       `avisos_de_su_barra` y el plan no llevaba `avisos_de_la_medida`), verde con el cambio; registros en
-      `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
+      `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.

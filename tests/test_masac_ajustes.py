@@ -55,8 +55,8 @@ def test_114_rf28_el_factor_de_valle_sale_de_la_medicion():
 
 
 def test_114_rf29_banco_y_terna_con_los_costos_de_la_escalera(monkeypatch):
-    """114:RF-29 — el banco con el costo del perfil y la terna por km con la cadena de la escalera; maniobras y
-    pérdidas con sus mismos pesos en bancos; sin costo de terna no se ofrecen ternas, y se dice."""
+    """114:RF-29, 114:RF-99 — el banco con el costo del perfil y la terna por km con la cadena de la escalera; maniobras
+    y pérdidas con sus mismos pesos en bancos; sin libro ni oficial, la terna de referencia de la escalera, y se dice."""
     from convertersmartgrid.aplicacion import escalera_optima as eo
     from convertersmartgrid.presentacion.web import agente_sombra as ag
     from convertersmartgrid.presentacion.web import services
@@ -75,7 +75,10 @@ def test_114_rf29_banco_y_terna_con_los_costos_de_la_escalera(monkeypatch):
     monkeypatch.setattr(services, 'costos_osinergmin_de_la_escalera', lambda *_a: ({}, []))
     avisos.clear()
     p = ag.parametros_de_red({'nodos': {}}, 300.0, ws=SimpleNamespace(root=None), feeders=['A01'], log=avisos.append)
-    assert p.obras.costo_terna_km is None and any('no se ofrecen ternas' in a for a in avisos)
+    # 114:RF-99: sin libro ni oficial, la terna que la escalera deduce del km de cambio de nivel, por confirmar.
+    assert p.obras.costo_terna_km == pytest.approx(eo.COSTOS_NIVEL_DE_REFERENCIA['cambio_tension']
+                                                   * eo.FACTOR_TERNA_SIN_CAPEX)
+    assert any('terna' in a and 'por confirmar' in a for a in avisos)
     # Sin el espacio, como antes: los pesos de siempre y sin valle.
     p = ag.parametros_de_red({'nodos': {}}, 300.0)
     assert p.obras.costo_banco == ag.PESOS_SOMBRA['costo_banco'] and p.factor_valle is None

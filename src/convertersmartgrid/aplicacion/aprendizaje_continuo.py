@@ -62,6 +62,7 @@ from .conjuntos_aprendizaje import (
     detalle_de_familia as _detalle_de_familia,
     version_del_conjunto,
     miembro_del_conjunto,
+    carpeta_aprendizaje,
     registro_comun as _registro_comun,
     miembro_en_uso,
     exigir_sin_conjunto
@@ -585,7 +586,7 @@ def verificar_instantanea(carpeta: Path | str) -> dict[str, Any]:
 def referencia_pinn_ciclo(instantanea: Mapping[str, Any], *, registro: RegistroModelo | None = None) -> dict:
     """050:RF-6/7/8: una vista sin pesos no convierte un previo ausente en primer modelo."""
     registro = _registro_comun(registro)
-    miembro = miembro_del_conjunto(registro.raiz.parent / 'aprendizaje', 'pinn', registro=registro)
+    miembro = miembro_del_conjunto(carpeta_aprendizaje(registro), 'pinn', registro=registro)  # 065:RF-29
     esperada = None
     if 'referencia_pinn' in instantanea.get('archivos', {}):
         esperada = _leer(ruta_de(instantanea, 'referencia_pinn'))
@@ -1308,14 +1309,16 @@ EXTENSIONES_CABECERA = ('.xlsx', '.xlsm', '.xls', '.xlsb', '.csv')
 #: mejora al subir; si no, al bajar). MASAC y MAPPO-GAT: el costo de lo que eligen; el pronóstico: su WAPE de prueba.
 METRICAS_CONJUNTAS = {'masac_obras': {'costo': 'baja'}, 'madrl_obras': {'costo': 'baja'},
                       'pronostico_demanda': {'wape_prueba': 'baja'}}
-#: 050:RF-64: las familias cuya puerta local no corre sola, con lo que le falta para medir aquí.
+#: 050:RF-64: las familias cuya puerta local no corre sola, con lo que le falta para medir aquí. 050:RF-67: la del
+#: intérprete con validación cruzada ya corre sola (``tools/aprendizaje_continuo.py``, ``_examinar_interprete``).
 SIN_PUERTA_AUTOMATICA = {
     'madrl_obras': 'su puerta mide en redes no vistas selladas antes de aplicar (074:RF-13): la lanza el operador con '
                    '«madrl_puerta.py aplicar»',
     'asistente_redaccion': 'su puerta pide el corpus sellado entero de este equipo: la lanza el operador con '
                            '«asistente_qlora.py evaluar»',
-    'interprete_ordenes_cruzada': 'su puerta pide el corpus entero de la validación cruzada: la lanza el operador con '
-                                  '«asistente_entrenar.py --examinar-colab»',
+    # 072:RF-97: el examen de la metodología y la prueba no salen del equipo.
+    'asistente_conocimiento': 'su puerta pide el examen de la metodología y la prueba de este equipo: la lanza el '
+                              'operador con «corpus_conocimiento.py examinar»',
 }
 
 
@@ -1560,8 +1563,12 @@ def examinar_pronostico_traido(carpeta: Path | str, manifiesto: Mapping[str, Any
     pasa = w_g <= w_p * (1 - mejora_wape)
     motivos = [] if pasa else [f'{ganador} no mejora al perfil {perfil} en la mejora fijada '
                                f'(WAPE {w_g:.4g} frente a {w_p:.4g})']
+    # 089:RF-137: la emisión del ganador, si Colab la devuelve, va al registro con él: es lo único con que la proyección
+    # (031/089) usa un modelo de Colab, que vuelve sin pesos (089:RF-135).
+    emision = rutas[0].parent / 'pronostico.json'
+    artefactos = [emision] if emision.is_file() else []
     return {**base, 'pasa': pasa, 'motivos': motivos, 'metricas': metricas, 'reapertura': reapertura,
-            'tipo': 'modelo', 'metodo': ganador}
+            'tipo': 'modelo', 'metodo': ganador, 'artefactos': artefactos}
 
 
 def puerta_local_de_traido(carpeta: Path | str, *, registro: RegistroModelo, preparados: Mapping[str, Any],
@@ -1575,16 +1582,25 @@ def puerta_local_de_traido(carpeta: Path | str, *, registro: RegistroModelo, pre
     ruta_candidato = carpeta / 'candidato.json'
     m = json.loads(ruta_candidato.read_text(encoding='utf-8'))
     familia = str(m.get('familia') or '')
-    preparado = preparados.get(familia) or {}
+    from .entrenamiento_remoto import preparado_de
+
+    # 113:RF-102: el paquete del candidato, sea el último de su familia o uno anterior de su historial.
+    preparado = preparado_de(preparados, familia, m.get('paquete'))
     nombre, r, motivos = familia, {}, []
     if preparado.get('huella') != m.get('paquete'):
-        motivos = [f"el paquete {str(m.get('paquete'))[:8]} no es el último que se preparó de {familia} en este equipo"
-                   f" ({str(preparado.get('huella') or 'ninguno')[:8]}): su dato local ya no se conoce"]
+        motivos = [f"el paquete {str(m.get('paquete'))[:8]} no se preparó para {familia} en este equipo: su dato "
+                   f"local no se conoce"]
     elif familia not in examinadores:
         motivos = [SIN_PUERTA_AUTOMATICA.get(familia, f'{familia} no tiene puerta local automática')]
     else:
         r = dict(examinadores[familia](carpeta, m, preparado) or {})
         nombre = str(r.get('registro') or familia)
+        if r.get('reintentar'):
+            # 113:RF-107: la puerta no llegó a examinar (la GPU de otro, un fallo sin decisión): sin registro ni marca,
+            # el candidato sigue sin puerta y el ciclo siguiente lo vuelve a examinar.
+            return {'schema': ESQUEMA_PUERTA_TRAIDO, 'candidato': carpeta.name, 'familia': familia,
+                    'registro': nombre, 'examinado': _ahora(), 'status': 'PENDIENTE', 'activado': False,
+                    'motivos': [str(r['reintentar'])], 'registrado_por_su_puerta': False}
         if r.get('falta'):
             motivos = [str(r['falta'])]
     fila: dict[str, Any] = {'schema': ESQUEMA_PUERTA_TRAIDO, 'candidato': carpeta.name, 'familia': familia,
@@ -1625,7 +1641,7 @@ def puerta_local_de_traido(carpeta: Path | str, *, registro: RegistroModelo, pre
                           'dataset_vigente': registro.dataset_vigente(nombre)},
         metrics=metricas, decision={'status': estado.value, 'gates': {'approved': aprobado,
                                     'individual': r.get('pasa') is True}, 'diagnostico': motivos},
-        smoke_reload=smoke, artifacts=[ruta_candidato])
+        smoke_reload=smoke, artifacts=[ruta_candidato, *(r.get('artefactos') or ())])
     if aprobado:
         registro.promover(nombre, c['candidate_id'])
     fila.update(status=c['status'], candidate_id=c['candidate_id'], activado=aprobado, motivos=motivos)

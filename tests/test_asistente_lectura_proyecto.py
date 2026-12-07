@@ -245,7 +245,7 @@ def test_sin_ninguna_escritura_ni_red():
 
 def test_sellados_reales_rechazados():
     """077:RF-20 — los conjuntos y resultados sellados que hay en el repositorio no se pueden leer."""
-    for rel in ('docs/RAG_ABSTENCION_SELLADO_047.json', 'docs/EVALUACION_ABSTENCION_047.json', 'docs/CONJUNTO_ABSTENCION_SELLADO_077.json',
+    for rel in ('docs/evaluaciones/047/RAG_ABSTENCION_SELLADO_047.json', 'docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json', 'docs/evaluaciones/077/CONJUNTO_ABSTENCION_SELLADO_077.json',
                 'docs/asistente/preguntas_entregables.jsonl', 'docs/asistente/hechos_web.jsonl'):
         assert (lp.motivo_de_rechazo(rel) or "").startswith("lista negra"), rel
 

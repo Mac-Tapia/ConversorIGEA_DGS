@@ -242,7 +242,7 @@ def preparar_ollama(modelo, descargar=False):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--catalogo', type=Path, default=RAIZ / 'docs/MODELOS_IA_LOCK.json')
+    p.add_argument('--catalogo', type=Path, default=RAIZ / 'docs/candados/MODELOS_IA_LOCK.json')
     p.add_argument('--descargar', action='store_true')
     p.add_argument('--backend', choices=('huggingface', 'ollama'))
     # 070:RF-77: la web lee su propia caché; preparar solo el modelo que falta, no los varios GB del catálogo.

@@ -614,8 +614,8 @@ def modelos(sources, tmp_path):
         z.writestr('lib/ollama/cuda_v12/cublas64_12.dll', b'MZ')
         z.writestr('lib/ollama/LLAMA_CPP_LICENSE', 'MIT License\nCopyright (c) The ggml authors\n')
     zsha = hashlib.sha256((cache / 'ollama' / 'ollama-windows-amd64.zip').read_bytes()).hexdigest()
-    (source / 'docs').mkdir()
-    (source / 'docs' / 'MODELOS_IA_LOCK.json').write_text(json.dumps({'modelos': [
+    (source / 'docs' / 'candados').mkdir(parents=True)
+    (source / 'docs' / 'candados' / 'MODELOS_IA_LOCK.json').write_text(json.dumps({'modelos': [
         {'backend': 'huggingface', 'id': 'org/e5', 'revision': rev, 'files': [
             {'path': 'model.safetensors', 'size': len(peso), 'sha256': hashlib.sha256(peso).hexdigest()},
             {'path': 'config.json', 'size': len(config), 'sha256': None, 'git_blob_sha1': _git_blob(config)}]},

@@ -2291,6 +2291,66 @@ def backtest_modelos(objetivos: Sequence[Objetivo], nombres: Sequence[str], *, h
         'huellas_exogenas': huellas_de_exogenas(exogenas)})
 
 
+#: 113:RF-116: los días que emite el ganador de Colab; la proyección toma la máxima del día siguiente al último dato,
+#: como la emisión de un perfil (089:RF-135, ``proyeccion_anual.DIAS_DE_EMISION``).
+DIAS_EMISION_GANADOR = 1
+
+
+def emitir_ganador(objetivos: Sequence[Objetivo], resultado: Mapping[str, Any], *, exogenas: Exogenas | None = None,
+                   semilla: int = 0, ajustes: Mapping | None = None, fabrica: Callable = fabrica_modelo,
+                   dias: int = DIAS_EMISION_GANADOR) -> dict[str, Any] | None:
+    """113:RF-116: la emisión del ganador de la competencia, con toda la historia, para que la proyección lo use en local.
+
+    Un modelo de Colab vuelve sin pesos (089:RF-135) y aquí no se reentrena (113:RF-94): sin su emisión, el año base
+    partía de lo medido aunque Colab hubiera aprobado una red. El ganador se ajusta con todo lo medido hasta el último
+    dato y se pronostican ``dias`` días; ``conjunto`` es la media de sus miembros y ``combinado`` mezcla su base con el
+    perfil con el peso de su primer tramo. Sin ganador, ``None``: queda el perfil, que la web emite en la CPU.
+    """
+    ganador = resultado.get('ganador')
+    if not ganador:
+        return None
+    estados = resultado.get('modelos') or {}
+    perfil = resultado.get('mejor_perfil')
+    peso = 1.0
+    if ganador == 'combinado':
+        base, perfil = (estados.get('combinado') or {}).get('miembros') or (None, perfil)
+        pesos = (estados.get('combinado') or {}).get('pesos_por_tramo') or {}
+        peso = float(next(iter(pesos.values()), 1.0))
+        miembros = list((estados.get('conjunto') or {}).get('miembros') or []) if base == 'conjunto' else [base]
+    elif ganador == 'conjunto':
+        miembros = list((estados.get('conjunto') or {}).get('miembros') or [])
+    else:
+        miembros = [ganador]
+    if not miembros or any(not m for m in miembros):
+        raise ValueError(f'el ganador {ganador} no dice sus miembros')
+    vivos = [o for o in objetivos if len(o.curva)]
+    if not vivos:
+        return None
+    hasta = max(arreglos(o)[0][-1] for o in vivos)
+    pasos = int(dias) * 96
+    futuro = _malla(hasta, hasta + np.timedelta64(pasos * 15, 'm'))
+    caminos: dict[str, list[np.ndarray]] = {}
+    for nombre in miembros:
+        modelo = fabrica(nombre, semilla=semilla, **dict(ajustes or {}))
+        modelo.ajustar(vivos, hasta, pasos, exogenas, semilla)
+        for k, v in modelo.predecir_todos(vivos, hasta, pasos, exogenas).items():
+            caminos.setdefault(k, []).append(np.asarray(v, dtype=float)[:pasos])
+        del modelo
+        _liberar_gpu()
+    maximas: dict[str, dict[str, Any]] = {}
+    for o in vivos:
+        if o.nombre not in caminos:
+            continue
+        camino = np.mean(caminos[o.nombre], axis=0)
+        if ganador == 'combinado' and perfil in METODOS:
+            t, y = arreglos(o)
+            camino = peso * camino + (1 - peso) * np.asarray(predecir(perfil, t, y, futuro[:len(camino)], exogenas), dtype=float)
+        if np.isfinite(camino).any():
+            i = int(np.nanargmax(camino))
+            maximas[o.nombre] = {'valor': float(camino[i]), 'instante': str(futuro[i])[:19]}
+    return {'metodo': ganador, 'miembros': miembros, 'desde': str(hasta)[:19], 'dias': int(dias), 'maximas': maximas}
+
+
 #: 031:RF-3: la capa anual mide con las mismas funciones; se publican en vez de copiarlas (la guarda de capas veda lo privado).
 error_de_maxima, malla, sin_infinitos = _error_de_maxima, _malla, _sin_infinitos   # arreglos ya es pública (auditoría D.2)
 

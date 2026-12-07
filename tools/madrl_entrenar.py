@@ -48,9 +48,11 @@ def _entorno_gym(plano):
 
 def guardar_modelo(carpeta: Path, politica, parametros, redes, **extra) -> dict:
     """Los pesos de la política y con qué redes, límites y costos se entrenó: lo que la puerta necesita (074:RF-13)."""
+    from convertersmartgrid.adaptadores.madrl_obras import CONTRATO_ACCIONES
     from convertersmartgrid.adaptadores.madrl_politica import guardar_mappo
 
-    return guardar_mappo(carpeta, politica, parametros, redes, **extra)
+    # 114:RF-103: con qué acciones se entrenó; la puerta y la web rechazan las de otro contrato.
+    return guardar_mappo(carpeta, politica, parametros, redes, **{'acciones': CONTRATO_ACCIONES, **extra})
 
 
 #: 074:RF-16, RF-28: los hiperparámetros de PPO que la orden puede fijar, con el campo de ``Entrenamiento`` que cambian.
@@ -66,6 +68,14 @@ def demostraciones(carpeta: Path) -> tuple[list, list[str]]:
     from convertersmartgrid.adaptadores.madrl_politica import demostraciones_de
 
     return demostraciones_de(AlmacenEpisodios(carpeta).episodios(tipo='obras'))
+
+
+def _factor_valle(args) -> float | None:
+    """114:RF-100: el factor de valle del fichero de parámetros (el del modo sombra), para medir también el valle."""
+    if args.parametros is None:
+        return None
+    valor = json.loads(args.parametros.read_text(encoding='utf-8')).get('factor_valle')
+    return None if valor is None else float(valor)
 
 
 def _parametros_obras(args):
@@ -123,7 +133,6 @@ def main(argv=None) -> int:
     from convertersmartgrid.adaptadores.madrl_obras import (
         EntornoObras,
         EntornoPlano,
-        ParametrosObras,
         comparar_controles,
         resultado,
         zonas_por_alimentador,
@@ -142,7 +151,8 @@ def main(argv=None) -> int:
         print('ERROR: el grafo no tiene ninguna fuente')
         return 2
     parametros = _parametros_obras(args)
-    plano = EntornoPlano(EntornoObras(grafo, zonas, parametros))
+    factor_valle = _factor_valle(args)
+    plano = EntornoPlano(EntornoObras(grafo, zonas, parametros, factor_valle=factor_valle))
 
     curva: list[float] = []
     extra: dict = {}
@@ -206,7 +216,7 @@ def main(argv=None) -> int:
         aprendido = resultado(plano.e, 'maskable_ppo', args.pasos)
     if curva:
         aprendido = {**aprendido, 'curva': [round(float(x), 4) for x in curva]}
-    salida = {**comparar_controles(grafo, zonas, parametros), args.politica: aprendido,
+    salida = {**comparar_controles(grafo, zonas, parametros, factor_valle=factor_valle), args.politica: aprendido,
               'multiplicadores': plano.e.lagrange.multiplicadores, 'dispositivo': args.dispositivo}
     for clave in ('escalera', 'nsga2', args.politica):
         c = salida[clave]

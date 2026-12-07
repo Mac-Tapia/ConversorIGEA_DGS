@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Consolida la evaluación final de la 1.0 en ``docs/EVALUACION_FINAL_1.0.json`` (044:RF-10, RF-11).
+"""Consolida la evaluación final de la 1.0 en ``docs/evaluaciones/044/EVALUACION_FINAL_1.0.json`` (044:RF-10, RF-11).
 
 Paso 4 del plan de la evaluación final: cada bloque deja sus medidas en una entrada JSON con la rev en que corrió y la
 huella de cada conjunto sellado; esta herramienta las reúne, aplica Holm por bloque y separa los resultados negativos.

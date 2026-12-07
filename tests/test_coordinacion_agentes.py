@@ -387,3 +387,21 @@ def test_114_rf45_la_misma_medida_en_otro_segundo_no_se_repite(tmp_path):
                  for i in ('2026-12-03T07:00:00+00:00', '2026-12-03T07:00:05+00:00'))
     assert uno['procedencia']['observacion_id'] != otro['procedencia']['observacion_id']
     assert almacen.guardar(uno) and not almacen.guardar(otro) and len(almacen.episodios()) == 1
+
+
+def test_113_rf108_si_el_pinn_se_queda_sin_memoria_el_paso_lo_mide_el_flujo_fisico():
+    """113:RF-108 — un error de CUDA del PINN al predecir no tumba el trabajo: mide el respaldo y dice por qué."""
+    class PinnSinMemoria:
+        version = 'v1'
+
+        def predecir(self, _grafo):
+            raise RuntimeError('CUDA out of memory')
+
+    class Fisico:
+        def predecir(self, _grafo):
+            return {'tensiones': {}, 'motor': 'flujo físico'}
+
+    evaluador = ca.OraculoConRespaldo(PinnSinMemoria(), respaldo=Fisico())
+    r = evaluador.predecir({})
+    assert 'respaldo del PINN' in r['motor'] and 'CUDA out of memory' in r['motor']
+    assert evaluador.usos == {'pinn': 0, 'respaldo': 1}

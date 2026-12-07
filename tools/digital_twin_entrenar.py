@@ -29,7 +29,13 @@ Colab (spec 113, RF-59 a RF-61; orden del usuario del 2026-11-28: «el entrenami
 ``--preparar-colab`` deja en CARPETA, sin GPU, los episodios de entrenamiento, validación y calibración del reparto de
 siempre con seudónimos (la prueba y la sal se quedan aquí); ``--solo-entrenar`` ajusta en Colab desde la carpeta
 ``datos`` del paquete y deja el candidato en ``--salida`` sin registrar ni promover; ``--examinar-colab`` es la puerta
-local: las mismas puertas que un candidato de aquí, con la prueba del búfer de este equipo.
+local: las mismas puertas que un candidato de aquí, con la prueba del búfer de este equipo. Con ``--solo-entrenar``,
+``--lote N``, ``--normalizar-objetivo``, ``--peso-adaptativo`` y ``--arquitectura csg2`` cambian la configuración del
+paquete (082:RF-38): grafos por paso, objetivo normalizado, peso de la física de Wang, Teng y Perdikaris (2021) y los
+rasgos eléctricos de los catálogos; los que no se dan quedan como en el paquete. ``--muestra alimentador`` (082:RF-63)
+entrena con cada alimentador de cada episodio, cortado en la barra de su SET, en vez del sistema entero.
+``--arquitectura csg3f`` es la PINN por fases (082:RF-69 a RF-79): con ``--preparar-colab`` el paquete lleva también
+los episodios desequilibrados con las tensiones de cada fase, y solo se entrena como ``csg3f`` (RF-78).
 
 Códigos de salida: 0 hecho (entrenado o no hacía falta), 2 sin PyTorch, 3 sin GPU CUDA (el informe lo dice con
 ``sin_gpu`` y su motivo: el gemelo nunca entrena en la CPU), 1 error.
@@ -82,14 +88,22 @@ def _sin_gpu(salida: Path, exc: Exception) -> int:
     return 3
 
 
-def _preparar_colab(bufer, destino: Path, salida: Path) -> int:
-    """113:RF-59: sin GPU ni turno; el informe lleva el reparto completo y se queda aquí, junto al paquete."""
+def _preparar_colab(bufer, destino: Path, salida: Path, arquitectura: str | None = None) -> int:
+    """113:RF-59: sin GPU ni turno; el informe lleva el reparto completo y se queda aquí, junto al paquete.
+
+    082:RF-78: con ``arquitectura``, la configuración del modelo en uso (o la de siempre) con esa arquitectura: un paquete
+    ``csg3f`` lleva los episodios desequilibrados con sus fases."""
     from convertersmartgrid.adaptadores.digital_twin import oraculo
     from convertersmartgrid.aplicacion import entrenamiento_remoto as er
 
     sal = er.sal_colab()
+    cfg = None
+    if arquitectura:
+        actual = oraculo.cargar(bufer)
+        base = actual.cfg if actual else oraculo.Entrenamiento()
+        cfg = oraculo.Entrenamiento(**{**base.__dict__, 'arquitectura': arquitectura})
     try:
-        r = oraculo.preparar_colab(bufer, destino, seudonimo=lambda v: er.grafo_sin_nombres(v, sal), log=_log)
+        r = oraculo.preparar_colab(bufer, destino, seudonimo=lambda v: er.grafo_sin_nombres(v, sal), cfg=cfg, log=_log)
     except ValueError as exc:
         r = {'preparado': False, 'error': str(exc)}
     salida.write_text(json.dumps(r, ensure_ascii=False, default=str), encoding='utf-8')
@@ -130,6 +144,16 @@ def main(argv=None) -> int:
     p.add_argument('--salida', type=Path, help='Con --solo-entrenar: carpeta del candidato, aparte del búfer')
     p.add_argument('--semilla', type=int, help='Con --solo-entrenar: semilla del primer miembro')
     p.add_argument('--epocas', type=int, help='Con --solo-entrenar: épocas máximas (por defecto, las del paquete)')
+    p.add_argument('--lote', type=int, help='Con --solo-entrenar: grafos por paso del optimizador (082:RF-33)')
+    p.add_argument('--normalizar-objetivo', action='store_true',
+                   help='Con --solo-entrenar: el término de datos dividido por la varianza de V − V_física (082:RF-34)')
+    p.add_argument('--peso-adaptativo', action='store_true',
+                   help='Con --solo-entrenar: el peso de la física de Wang, Teng y Perdikaris, 2021 (082:RF-36)')
+    p.add_argument('--arquitectura', choices=('csg', 'csg2', 'powerflownet', 'csg3f'),
+                   help='Con --solo-entrenar: la de la red; csg2 con los rasgos de los catálogos (082:RF-39, RF-40); '
+                        'csg3f por fases, también con --preparar-colab (082:RF-69 a RF-79)')
+    p.add_argument('--muestra', choices=('sistema', 'alimentador'),
+                   help='Con --solo-entrenar: cada episodio entero o cada alimentador cortado en su SET (082:RF-63)')
     p.add_argument('--examinar-colab', type=Path, metavar='CARPETA',
                    help='Puerta local de un candidato de Colab: las puertas de siempre con la prueba de aquí (113:RF-61)')
     args = p.parse_args(argv)
@@ -144,7 +168,7 @@ def main(argv=None) -> int:
     from convertersmartgrid.adaptadores.digital_twin.buffer import BuferEpisodios
 
     if args.preparar_colab:
-        return _preparar_colab(BuferEpisodios(args.raiz), args.preparar_colab, salida)
+        return _preparar_colab(BuferEpisodios(args.raiz), args.preparar_colab, salida, args.arquitectura)
 
     from convertersmartgrid.aplicacion.training_coordinator import SinGPU
 
@@ -164,7 +188,7 @@ def main(argv=None) -> int:
     from convertersmartgrid.aplicacion.model_registry import RegistroModelo
     from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu
 
-    registro = RegistroModelo(almacen.raiz() / 'model_registry')                 # 043:RF-1
+    registro = RegistroModelo(almacen.ruta('model_registry'))                 # 043:RF-1
     bufer = BuferEpisodios(args.raiz)
     colab = bool(args.solo_entrenar or args.examinar_colab)
     if (not (args.evaluar or args.deriva) or args.curva) and not colab:
@@ -199,8 +223,14 @@ def main(argv=None) -> int:
                 return 0
             if args.solo_entrenar:
                 # 113:RF-60: en Colab no hay búfer ni registro: el candidato queda en su carpeta de salida.
+                # 082:RF-38: solo lo que se pide; lo demás queda como en el paquete.
+                ajustes = {k: v for k, v in (('lote', args.lote),
+                                             ('normalizar_objetivo', args.normalizar_objetivo or None),
+                                             ('peso_adaptativo', args.peso_adaptativo or None),
+                                             ('arquitectura', args.arquitectura),
+                                             ('muestra', args.muestra)) if v is not None}
                 r = oraculo.entrenar_colab(args.solo_entrenar, args.salida, semilla=args.semilla, epocas=args.epocas,
-                                           log=_log)
+                                           log=_log, ajustes=ajustes)
                 salida.write_text(json.dumps(r, ensure_ascii=False, default=str), encoding='utf-8')
                 return 0
             if args.examinar_colab:
@@ -240,7 +270,7 @@ def main(argv=None) -> int:
 
                 muestras, _ids = oraculo._muestras(bufer, Consulta())
                 b = buscar(muestras, ensayos=args.ensayos, limite_s=args.limite_s,
-                           destino=bufer.raiz / 'modelos' / 'busquedas', log=_log)
+                           destino=oraculo._raiz_modelos(bufer) / 'busquedas', log=_log)
                 _log(f"Búsqueda: mejor ensayo {b['mejor']['numero']} con {b['mejor']['mae_validacion']:.3e} p.u. "
                      f"en validación; ensayos en {b.get('ruta')}")
                 r = {**oraculo.entrenar(bufer, cfg=oraculo.Entrenamiento(**b['cfg']), log=_log, registro=registro,

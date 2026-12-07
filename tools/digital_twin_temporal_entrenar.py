@@ -51,7 +51,7 @@ def _pronostico(args):
             if args.registro:registro=RegistroModelo(args.registro)
             else:
                 from convertersmartgrid.aplicacion.asistente import almacen
-                registro=RegistroModelo(almacen.raiz()/'model_registry')
+                registro=RegistroModelo(almacen.ruta('model_registry'))
             ajustes={k:v for k,v in (('pasos',args.pasos),('lote',args.lote),('contexto_pasos',args.contexto_modelo)) if v}
             hojas=[p for p in rutas if p.is_file()]
             procedencia={'rutas':[str(p.resolve()) for p in rutas],'sha256':{p.name:sha_archivo(p) for p in hojas},

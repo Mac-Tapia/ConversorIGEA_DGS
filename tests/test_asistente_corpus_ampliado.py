@@ -413,7 +413,7 @@ def test_conjuntos_nuevos_sin_preguntas_de_la_047():
     nuevas = {p['pregunta'] for r in (reranker.CONJUNTO_CALIBRACION_077, reranker.CONJUNTO_SELLADO_077) for p in _conjunto(r)['preguntas']}
     assert nuevas
     for viejo in ('RAG_ABSTENCION_CALIBRACION_047', 'RAG_ABSTENCION_SELLADO_047', 'RAG_PREGUNTAS_SINTETICAS_047'):
-        assert not nuevas & {p['pregunta'] for p in _conjunto(RAIZ / 'docs' / f'{viejo}.json')['preguntas']}, viejo
+        assert not nuevas & {p['pregunta'] for p in _conjunto(RAIZ / 'docs' / 'evaluaciones' / '047' / f'{viejo}.json')['preguntas']}, viejo
 
 
 def test_conjuntos_nuevos_de_cada_reparto():
@@ -427,7 +427,7 @@ def test_conjuntos_nuevos_de_cada_reparto():
     assert {reparto[p['id']] for p in calibracion['preguntas'] if 'id' in p} == {'corpus'}
     assert {reparto[p['id']] for p in sellado['preguntas'] if 'id' in p} == {'sellado'}
     assert not {p['pregunta'] for p in calibracion['preguntas']} & {p['pregunta'] for p in sellado['preguntas']}
-    fuera = _conjunto(RAIZ / 'docs/CONJUNTO_FUERA_077.json')
+    fuera = _conjunto(RAIZ / 'docs/evaluaciones/077/CONJUNTO_FUERA_077.json')
     assert not set(fuera['calibracion']) & set(fuera['sellado'])
     assert {p['tipo'] for p in sellado['preguntas']} == {'entregable', 'dominio', 'fuera'}
     assert {'entregable', 'fuera'} <= {p['tipo'] for p in calibracion['preguntas']} <= {'entregable', 'dominio', 'fuera'}
@@ -691,7 +691,7 @@ def test_097_los_conjuntos_del_077_se_miden_con_el_frontend_movido(frags_077_rea
     El sellado sigue citando las rutas de antes y no se rehace (077:RF-46): ahí se mira que se sigan. La calibración se
     formó de nuevo el 2026-11-13 sin las preguntas del corpus (097:RF-19), con las rutas de hoy; si alguna se mueve, se
     sigue igual."""
-    ruta = RAIZ / 'docs' / f'CONJUNTO_ABSTENCION_{nombre}_077.json'
+    ruta = RAIZ / 'docs' / 'evaluaciones' / '077' / f'CONJUNTO_ABSTENCION_{nombre}_077.json'
     antes = ruta.read_bytes()
     conjunto = evaluacion_rag.cargar_conjunto(ruta)
     medible = evaluacion_rag.sin_anclas_perdidas(conjunto, frags_077_reales)

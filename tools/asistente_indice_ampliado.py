@@ -27,14 +27,14 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO / 'src') not in sys.path:
     sys.path.insert(0, str(REPO / 'src'))
 ENTREGABLES = REPO / 'docs' / 'asistente' / 'preguntas_entregables.jsonl'
-FUERA = REPO / 'docs' / 'CONJUNTO_FUERA_077.json'
+FUERA = REPO / 'docs' / 'evaluaciones' / '077' / 'CONJUNTO_FUERA_077.json'
 #: Preguntas nuevas del maestro, con el esquema de las filas de la 076 y del reparto `corpus`, que amplían la calibración
 #: (097:RF-19). Caso real (auditor c7, 2026-11-13): sin las del corpus, la calibración del 077 quedó en 25 sin respuesta y
 #: 33 con ella, y `muestra_suficiente` pide 100 y 30. No van en docs/PREGUNTAS_MAESTRO_076.md, que entra en el corpus
 #: (076:RF-29), ni en el JSONL de la 076, cuyo reparto `corpus` copia ese documento.
 MAESTRO = REPO / 'docs' / 'CONJUNTO_MAESTRO_CALIBRACION_077.json'
 #: 097-DIAG (a2): más sin respuesta del maestro con la mezcla de la 076 y 15 «fuera» más, solo para la calibración.
-MAESTRO_097 = REPO / 'docs' / 'CONJUNTO_MAESTRO_CALIBRACION_097.json'
+MAESTRO_097 = REPO / 'docs' / 'evaluaciones' / '097' / 'CONJUNTO_MAESTRO_CALIBRACION_097.json'
 
 
 def _filas() -> list[dict]:

@@ -108,4 +108,13 @@
       Hecho el 2026-12-05 (rama feat/puerta-por-diferencia): rojo 7 fallidas (6 por aserción, 1 por la función que
       faltaba) y 11 aprobadas (los casos que ya pedían la suite entera); verde 18 de 18. Las vecinas y las de gobierno:
       463 aprobadas y 1 fallida (dos mensajes citaban RF, 102:RF-35), corregida y repetida en 379 aprobadas.
-      Evidencia: D:/converter/puertas_0512/wt_puerta_dif.{rojo,verde1,verde,verde2}.log.
+      Evidencia: <repositorio>/datos/registros/puertas/puertas_0512/wt_puerta_dif.{rojo,verde1,verde,verde2}.log.
+- [x] T30. La puerta del commit con los datos reales del fichero local, también en un worktree, y sin omitidas.
+      (RF-56)
+      Hecho cuando: `pytest tests/test_puerta_calidad.py -k rf56` en verde, con su rojo por aserción contra la
+      puerta anterior, y el commit que lo trae pasa por su propia puerta con las variables reales.
+- [x] T31. La omitida con excepción fechada no detiene el commit; las demás y la subida a main, sí. (RF-57)
+      Hecho cuando: `pytest -q tests/test_puerta_calidad.py -k rf57` en verde.
+      Hecho el 2026-12-06: `OMITIDAS_CON_EXCEPCION` en `tools/puerta_calidad.py`, solo con la concordancia de la
+      082:RF-18; `tests/test_puerta_calidad.py` entero, 125 passed (verde_102_rf57.log). Antes del cambio
+      `_informar` no admitía excepciones y la puerta 6 cayó con 0 fallidas y esa única omitida.

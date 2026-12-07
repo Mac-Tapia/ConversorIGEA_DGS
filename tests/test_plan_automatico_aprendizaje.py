@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from apoyo import cargar_herramienta
 from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
 from convertersmartgrid.dominio.contratos_aprendizaje import puertas_de_familia
@@ -23,6 +25,13 @@ from convertersmartgrid.presentacion.web import app
 from convertersmartgrid.presentacion.web.jobs import carril_de
 
 from test_preparar_ciclo_aprendizaje import FECHA, _observaciones, pc
+
+
+@pytest.fixture(autouse=True)
+def _entrenar_en_el_equipo(monkeypatch):
+    """113:RF-94: desde el 06-12 el ciclo común solo entrena en el equipo con ``CSG_ENTRENAR_EN_EQUIPO=1``; estas
+    pruebas son las de ese camino (050), que sigue para quien lo ordene."""
+    monkeypatch.setenv('CSG_ENTRENAR_EN_EQUIPO', '1')
 
 SIETE = ('transformer', 'clasificador', 'gru', 'pinn', 'evolutivos', 'embeddings', 'qlora')
 

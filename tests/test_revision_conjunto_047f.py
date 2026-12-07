@@ -2,7 +2,7 @@
 (MEJ24d), es con el conjunto 047f.
 
 El 047e ya orientó el diagnóstico (cuentas descartadas, precios por km frente al total, bases declaradas al azar),
-así que no vale para la aceptación: la medida usa `docs/REVISION_ROLES_CASOS_047f.json`, declarado antes de medir
+así que no vale para la aceptación: la medida usa `docs/evaluaciones/047/REVISION_ROLES_CASOS_047f.json`, declarado antes de medir
 con las mismas reglas que los anteriores. Aquí no hay Ollama: el cliente es falso y prueba el camino de la herramienta.
 """
 from __future__ import annotations
@@ -17,8 +17,8 @@ from test_revision_conjunto_047b import (  # noqa: F401  (``ollama_falso`` es un
 from apoyo import bloque_de_tarea
 
 RAIZ = Path(__file__).resolve().parents[1]
-F047 = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047f.json'
-PREVIOS = [RAIZ / 'docs' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c', 'd', 'e')]
+F047 = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047f.json'
+PREVIOS = [RAIZ / 'docs' / 'evaluaciones' / '047' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c', 'd', 'e')]
 #: Declarada el 2026-11-21 antes de medir; si el conjunto cambia, esta prueba lo dice (047:RF-43).
 HUELLA_047F = '05c423913e4e49d4ebb370fd8d760f89e4cfb3319ce9001395dde08da33afea6'
 
@@ -43,7 +43,7 @@ def test_conjunto_047f_declarado_antes_de_medir_y_fijo():
     assert herramienta.huella(F047) == HUELLA_047F
     t13 = _t13()
     assert HUELLA_047F in t13 and '2026-11-21' in t13
-    assert '--conjunto docs/REVISION_ROLES_CASOS_047f.json' in t13, 'la T13 no deja la orden de la medida con el 047f'
+    assert '--conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047f.json' in t13, 'la T13 no deja la orden de la medida con el 047f'
     assert '047e' in t13 and 'no vale para la aceptación' in t13
 
 

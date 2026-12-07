@@ -1193,7 +1193,7 @@ def _procedencia_publicada(origen: dict[str, Any], base_recibos: Path) -> dict[s
 # --------------------------------------------------------------------------- modelos del complemento
 #: Dónde quedan, dentro del complemento, los modelos y Ollama; el instalador los copia a «{app}\\complemento_ia».
 MODELOS_EN_COMPLEMENTO = Path('modelos')
-CATALOGO_MODELOS = Path('docs', 'MODELOS_IA_LOCK.json')
+CATALOGO_MODELOS = Path('docs', 'candados', 'MODELOS_IA_LOCK.json')
 
 
 def _blob_git(ruta: Path) -> str:

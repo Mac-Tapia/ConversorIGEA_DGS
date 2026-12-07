@@ -1801,3 +1801,20 @@ def test_039_rf45_la_hora_que_acaba_el_dia_1_a_las_0_es_del_mes_anterior():
     assert sostenida and fecha.month == 7 and fecha > datetime(2026, 7, 1, 0, 0)
     assert kw < 5000.0
     assert mayor_sostenida(serie, '2026-06')[1] == 5000.0
+
+def test_072_rf40_una_hoja_vacia_se_recorre_sin_filas_y_sin_panico(tmp_path):
+    """072:RF-40 — recorrer fila a fila una hoja vacía da cero filas. El 06-12 el «Con proyecto» de Nasca cayó con
+    «PanicException: called Option::unwrap() on a None value» (calamine, sheet.rs): 424 hojas vacías de los libros de la
+    distribuidora (la «|PRIVATE|RawData» de la medición, hojas de clientes sin datos) tumbaban el recorrido."""
+    import openpyxl
+    from convertersmartgrid.aplicacion.demanda_medida import abrir_libro, iterar_filas_de_hoja
+    libro = openpyxl.Workbook()
+    libro.active.title = 'Datos'
+    libro.active.append(['cliente', 'kW'])
+    libro.active.append(['A', 1.5])
+    libro.create_sheet('Vacia')
+    ruta = tmp_path / 'con_hoja_vacia.xlsx'
+    libro.save(ruta)
+    leido = abrir_libro(ruta)
+    assert list(iterar_filas_de_hoja(leido, 'Vacia')) == []
+    assert [list(f) for f in iterar_filas_de_hoja(leido, 'Datos')] == [['cliente', 'kW'], ['A', 1.5]]

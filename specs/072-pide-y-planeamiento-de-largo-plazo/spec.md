@@ -371,8 +371,67 @@ catálogo que dice cuál es el aprobado vigente es el de la spec 116.
 - RF-86: SI una obra difiere en la reproducción, ENTONCES EL SISTEMA dará su causa (una causa que el conversor no
   diagnostica, como la antigüedad o la calidad de suministro, o la diferencia de año), y la que no tenga causa conocida
   quedará como «sin causa».
+- RF-87: (auditoría del 2026-12-06) CUANDO se redacte con el modelo de redacción, EL SISTEMA usará el `csg-alumno:*` cuyo
+  puntero esté en el almacén del asistente, puesto solo con la evaluación aprobada (RF-53 a RF-57) que redactó con ese
+  modelo en Ollama y con la publicación de ese mismo modelo y la misma huella, y con la decodificación de RF-59. Hasta el
+  2026-12-06 no había puntero y el modelo aprobado no lo usaba nadie.
+- RF-88: SI no hay puntero, o su modelo ya no está en Ollama con esa huella, ENTONCES EL SISTEMA redactará con el modelo
+  del asistente de `ollama.json` y dirá en el uso de la redacción cuál y por qué.
 - Aclaración de «Fuera de alcance» (usuario, 2026-12-03): los entregables aprobados se reproducen (RF-85, RF-86) para
   medir al conversor contra ellos; sus cifras siguen sin copiarse en un estudio nuevo.
+
+### El asistente que conoce las normas y los estudios elaborados (usuario, 2026-12-06)
+
+Usuario, 2026-12-06: «el RAG va a entrenar con la biblioteca de normas, CAPEX, SICODI, con PIT ya elaborado, con PIDE ya
+elaborado, con las obras ya propuestas, con todo eso ya entrenar», «con los módulos del PIT» y «el RAG debe conocer toda
+la metodología y normas de PIDE, PIT, VAD y VNR». El corpus de redacción (RF-50) oculta las cifras y solo enseña la forma;
+este es otro corpus, `conocimiento_planeamiento`, para la H100 de Colab (113).
+
+- RF-89: EL SISTEMA dará por cada regla de la biblioteca normativa un ejemplo que pregunte qué fija su norma en su
+  numeral y responda con el acto, el numeral, el valor con su unidad, la vigencia y la cita literal entera, sin recortar,
+  con la norma (PIDE, PIT, VAD o VNR) que sale de su clave.
+- RF-90: EL SISTEMA dará por cada norma de la biblioteca su ficha con todos sus numerales, y por cada entregable (PIDE,
+  PIT, VAD y VNR) su metodología paso a paso con la cita de cada paso y los huecos que la biblioteca no cubre.
+- RF-91: EL SISTEMA leerá de cada espacio de la web los estudios ya elaborados como pares «datos → sección»: la memoria y
+  el resumen ejecutivo del PIT, cada módulo estándar de sus alternativas, cada sección del Word del PIDE, la procedencia
+  del CAPEX, las alternativas de la escalera de obras y el VNR con el SICODI; los datos irán sin rutas del equipo.
+- RF-92: CUANDO el corpus salga a Colab, EL SISTEMA cambiará cada nombre de la distribuidora (empresa, proyecto, área,
+  alimentador, SET y los del catálogo) por su seudónimo estable con la sal del equipo (113:RF-23), y comprobará por
+  palabra entera que no queda ninguno a la vista.
+- RF-93: SI falta alguna de las siete fuentes (normas, capex, sicodi, pit, pide, obras, modulos_pit) o las normas de
+  alguno de los cuatro entregables, ENTONCES EL SISTEMA no escribirá ni empaquetará el corpus y dirá cuál falta.
+- RF-94: EL SISTEMA limpiará cada ejemplo y contará lo que hace cada regla: normalización NFC, mojibake, caracteres de
+  reemplazo (fuera), ruido de OCR y palabras partidas, encabezados y pies repetidos de un informe, espacios y saltos,
+  cifras y unidades en un formato (coma decimal, kV, kW, kVA, S/, US$), vacíos o cortos (menos de 20 caracteres o 4
+  palabras), duplicados exactos y casi duplicados con Jaccard de 0,85.
+- RF-95: EL SISTEMA contará los tokens de cada ejemplo con el tokenizador de la base fijada y su plantilla de chat, y
+  partirá en partes seguidas del mismo grupo el que pase de 8.192 tokens, sin perder texto.
+- RF-96: EL SISTEMA partirá el corpus en entrenamiento, validación y prueba por grupos enteros, estratificados por fuente
+  y norma con semilla fija, con las reglas y las metodologías siempre en entrenamiento, y sin casi duplicados entre
+  particiones.
+- RF-97: EL SISTEMA dejará en el equipo, sin salir a Colab, la prueba y un examen de la metodología que pregunta qué
+  norma y qué numeral fijan cada regla, sin fuga respecto del entrenamiento, y el candidato pasará su puerta local solo
+  con el 80 % de citas correctas.
+- RF-98: EL SISTEMA dará en el manifiesto los ejemplos por fuente, por norma, por partición y por regla de limpieza, el
+  tokenizador, los topes y las huellas; CUANDO los datos no cambien, no reescribirá el corpus y el paquete tendrá la
+  misma huella.
+- RF-99: EL SISTEMA pasará el informe de calidad (`calidad_dataset_rag`) como puerta y lo pondrá en el paquete; SI no
+  pasa, ENTONCES no publicará nada y dará sus motivos.
+- RF-100: EL SISTEMA indexará en el corpus ampliado del asistente (077) los estudios elaborados, en local y con sus
+  nombres reales, citados por espacio, documento y sección, sin cambiar el corpus de la 047.
+- RF-101: EL SISTEMA ofrecerá en Colab la familia `asistente_conocimiento`, del grupo de lenguaje, con hasta tres
+  épocas y 8.192 tokens por ejemplo en la H100, y su paquete solo saldrá con el corpus auditado.
+- RF-102: EL SISTEMA leerá también los entregables elaborados registrados como antecedentes en la configuración local de
+  la 116 (`CSG_ANTECEDENTES`): las obras por año y el CAPEX de cada obra de la cartera de un PIDE con su cita de libro,
+  hoja y fila; las obras ya extraídas (`obras_csv`); cada sección de sus informes (`informes`: Word o PDF, o carpetas con
+  ellos); y los libros del SICODI y del cálculo del VNR por el lector común, por bloques con su cabecera, nombrando cada
+  hoja de datos crudos omitida. Cada registro y cada ejemplo llevarán `uso: forma` y la marca de que enseña la redacción,
+  el formato y la aplicación de la metodología, nunca sus cifras como verdad de nuestra red (RF-19); sus nombres (empresa,
+  sedes, sistemas, SET y alimentadores) saldrán a Colab con seudónimo (RF-92). Ninguna ruta irá en el código.
+- RF-103: EL SISTEMA tomará la fuente `pit` del PIT aprobado de la biblioteca normativa (los cuadros de obras vinculantes
+  por Área de Demanda de cada modificación aprobada) o de un PIT elaborado por la web, y la fuente `modulos_pit` de los
+  módulos de la biblioteca (los módulos registrados y corregidos, con la selección de módulos del PIT), marcados
+  `uso: norma`; SI no hay ninguno, ENTONCES no inventará un PIT y el paquete no saldrá, diciendo qué falta (RF-93).
 
 ## Requisitos no funcionales
 

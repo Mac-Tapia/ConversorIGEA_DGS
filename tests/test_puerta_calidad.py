@@ -1773,3 +1773,66 @@ def test_102_rf55_sin_junit_o_con_la_sesion_caida_no_hay_veredicto_con_fallidas(
     assert len(corridas) == 2, corridas
     carpeta = PC._carpeta_resultados(raiz)
     assert not list(carpeta.glob('fallidas_*.json')) if carpeta.is_dir() else True
+
+
+def _repo_con_gobierno(tmp_path: Path) -> Path:
+    raiz = tmp_path / 'principal'
+    raiz.mkdir()
+    _git_repo(raiz)
+    (raiz / 'tests').mkdir()
+    (raiz / PC.GOBIERNO[0]).write_text('def test_x():\n    pass\n', encoding='utf-8')
+    return raiz
+
+
+def _omitida(vistos):
+    def falso(pruebas, entorno, *a, **k):
+        vistos.update(entorno)
+        return {'total': 2, 'fallidas': [], 'omitidas': [{'prueba': 't::z', 'motivo': 'CSG_RED_SISTEMA'}]}
+    return falso
+
+
+def test_102_rf56_con_el_fichero_de_variables_el_commit_corre_con_ellas_y_una_omitida_lo_detiene(
+        tmp_path, monkeypatch, capsys):
+    """102:RF-56 — el 2026-12-06 la puerta de un commit omitió dos pruebas con los datos reales en el equipo."""
+    import json
+    raiz = _repo_con_gobierno(tmp_path)
+    (raiz / 'config').mkdir()
+    (raiz / PC.FICHERO_VARIABLES).write_text(json.dumps({'variables': {'CSG_RED_SISTEMA': str(tmp_path)}}),
+                                             encoding='utf-8')
+    monkeypatch.delenv('CSG_RED_SISTEMA', raising=False)
+    vistos: dict = {}
+    monkeypatch.setattr(PC, '_pytest', _omitida(vistos))
+    assert PC.puerta_commit(raiz) == 1
+    assert vistos.get('CSG_RED_SISTEMA') == str(tmp_path)
+    assert 'OMITIDA t::z' in capsys.readouterr().out
+
+
+def test_102_rf56_sin_fichero_de_variables_el_commit_tolera_la_omitida(tmp_path, monkeypatch):
+    """102:RF-56 — sin datos reales en la máquina (la CI, otro clon), la puerta del commit queda como estaba."""
+    raiz = _repo_con_gobierno(tmp_path)
+    monkeypatch.setattr(PC, '_pytest', _omitida({}))
+    assert PC.puerta_commit(raiz) == 0
+
+
+def test_102_rf56_un_worktree_sin_fichero_usa_el_del_arbol_principal(tmp_path):
+    """102:RF-56 — el fichero, fuera de git, solo está en el árbol principal; el worktree lo encuentra."""
+    raiz = _repo_con_gobierno(tmp_path)
+    (raiz / 'config').mkdir()
+    (raiz / PC.FICHERO_VARIABLES).write_text('{"variables": {}}', encoding='utf-8')
+    otro = tmp_path / 'wt'
+    subprocess.run(['git', 'worktree', 'add', '-q', str(otro)], cwd=raiz, check=True)
+    assert PC.fichero_de_variables(otro).resolve() == (raiz / PC.FICHERO_VARIABLES).resolve()
+    assert PC.fichero_de_variables(raiz) == raiz / PC.FICHERO_VARIABLES
+
+def test_102_rf57_la_omitida_con_excepcion_no_detiene_el_commit_y_las_demas_si(capsys):
+    """102:RF-57 — usuario, 2026-12-06: «Sí, commit ya». La concordancia de la 082:RF-18, sin variantes suficientes, no
+    detiene el commit y se dice con su excepción; cualquier otra omitida con los datos reales lo sigue deteniendo."""
+    concordancia = 'tests.test_concordancia_oraculo::test_082_rf18_concordancia_con_la_evidencia_real'
+    assert concordancia in PC.OMITIDAS_CON_EXCEPCION
+    solo_ella = {'total': 3, 'fallidas': [], 'omitidas': [{'prueba': concordancia, 'motivo': 'CSG_CONCORDANCIA_OBRAS'}]}
+    assert PC._informar(solo_ella, omitidas_cuentan=True, excepciones=PC.OMITIDAS_CON_EXCEPCION) is True
+    assert 'OMITIDA CON EXCEPCIÓN ' + concordancia in capsys.readouterr().out
+    con_otra = {**solo_ella, 'omitidas': [*solo_ella['omitidas'], {'prueba': 't::z', 'motivo': 'CSG_RED_SISTEMA'}]}
+    assert PC._informar(con_otra, omitidas_cuentan=True, excepciones=PC.OMITIDAS_CON_EXCEPCION) is False
+    # La subida a main no pasa excepciones: allí la misma omitida la detiene (RF-18).
+    assert PC._informar(solo_ella, omitidas_cuentan=True) is False

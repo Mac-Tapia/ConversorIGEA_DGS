@@ -21,16 +21,27 @@ from typing import Any
 
 import numpy as np
 
+from ..aplicacion.escalera_optima import ESCALONES
 from .digital_twin.oraculo import ModeloRadial, muestra
-from .madrl_obras import ORDEN_LAGRANGE, EntornoPlano, resultado
+from .madrl_obras import ORDEN_LAGRANGE, TIPO_DE_ESCALON, Accion, EntornoPlano, resultado
 
 #: Rasgos de cada barra: log10 kV, P, Q, fuente, consigna (del oráculo) y la tensión que da la física ahora.
 RASGOS = 6
-#: 074:RF-32: lo que ve la política de cada obra: si es banco o terna, si ya se hizo y los tres multiplicadores.
-RASGOS_OBRA = 3 + len(ORDEN_LAGRANGE)
-#: La observación con que se entrena; un modelo guardado con otra no se abre (114:RF-57). La anterior, sin los
+#: 114:RF-104: el tipo de cada obra, en one-hot, con un tipo por escalón de la escalera (``escalera_optima.ESCALONES``)
+#: en su orden, aunque la red no los ofrezca todos: así la dimensión no depende de la red. Hasta el 2026-12-06 era 0 si
+#: banco y 1 si cualquier otra cosa, y una sección y una terna del mismo camino llegaban al actor con el mismo logit.
+TIPOS_OBRA = tuple(TIPO_DE_ESCALON[e] for e in ESCALONES)
+#: 114:RF-105: las magnitudes de cada obra, de la obra y no del flujo que da después: el costo en módulos de banco, los
+#: Mvar del módulo de banco, los km y los tramos de una obra de línea, la capacidad nueva frente a la de sus tramos y los
+#: módulos ya puestos en su barra (sobre ``max_bancos``). En logaritmo: una terna de 18 km vale 90 bancos.
+MAGNITUDES_OBRA = ('costo', 'q_mvar', 'km', 'tramos', 'capacidad', 'modulos')
+#: 074:RF-32, 114:RF-106: lo que ve la política de cada obra: su escalón, si ya se hizo, sus magnitudes y los tres
+#: multiplicadores.
+RASGOS_OBRA = len(TIPOS_OBRA) + 1 + len(MAGNITUDES_OBRA) + len(ORDEN_LAGRANGE)
+#: La observación con que se entrena; un modelo guardado con otra no se abre (114:RF-57, RF-107). La
+#: ``gatv2-lagrange-v2`` (hasta el 2026-12-06) marcaba cada obra con 0 si banco y 1 si no; la anterior, sin los
 #: multiplicadores ni la normalización del valor, es la de los candidatos de Colab hasta el 2026-12-03.
-OBSERVACION = 'gatv2-lagrange-v2'
+OBSERVACION = 'gatv2-escalera-v3'
 #: El nombre del método en los manifiestos y en el contrato de versiones (074:RF-22).
 FAMILIA = 'mappo_gat'
 NOMBRE_METODO = 'MAPPO-GAT lagrangiano'
@@ -50,23 +61,66 @@ class PoliticaError(ValueError):
     """Una política MAPPO-GAT guardada que no se puede abrir o usar aquí."""
 
 
+def tipo_de_obra(accion: Accion) -> np.ndarray:
+    """114:RF-104: el escalón de la obra en one-hot sobre :data:`TIPOS_OBRA`; un tipo que la escalera no tiene, error."""
+    if accion.tipo not in TIPOS_OBRA:
+        raise PoliticaError(f'obra {accion.tipo} fuera de los escalones de la escalera ({", ".join(TIPOS_OBRA)})')
+    fila = np.zeros(len(TIPOS_OBRA), dtype=np.float32)
+    fila[TIPOS_OBRA.index(accion.tipo)] = 1.0
+    return fila
+
+
+def magnitudes_de_obra(accion: Accion, *, escala: float, inom_ka: Mapping[str, float], modulos: int = 0,
+                       max_bancos: int = 1) -> np.ndarray:
+    """114:RF-105: las magnitudes de :data:`MAGNITUDES_OBRA`, de la obra y de la red de partida (``inom_ka``, la
+    capacidad de cada tramo antes de las obras), nunca del flujo que da después: eso sería ver el resultado.
+
+    La capacidad es el logaritmo de la nueva sobre la de sus tramos: la terna, un circuito igual en paralelo, la duplica
+    (log 2); la sección, la del conductor nuevo sobre la media de los tramos que cambia; el banco y el regulador, 0."""
+    capacidad = 0.0
+    if accion.tipo == 'terna':
+        capacidad = float(np.log(2.0))
+    elif accion.tipo == 'seccion' and accion.conductor:
+        antes = [float(inom_ka.get(r) or 0.0) for r in (accion.ramas or (accion.elemento,))]
+        antes = [x for x in antes if x > 0]
+        if antes:
+            capacidad = max(float(np.log(float(accion.conductor[3]) / float(np.mean(antes)))), 0.0)
+    banco = accion.tipo == 'banco'
+    valores = {'costo': np.log1p(max(float(accion.costo), 0.0) / max(float(escala), 1e-9)),
+               'q_mvar': float(accion.q_mvar or 0.0) if banco else 0.0,
+               'km': np.log1p(max(float(accion.km or 0.0), 0.0)),
+               'tramos': np.log1p(len(accion.ramas)) if accion.ramas else 0.0,
+               'capacidad': capacidad,
+               'modulos': modulos / max(int(max_bancos), 1) if banco else 0.0}
+    return np.array([valores[k] for k in MAGNITUDES_OBRA], dtype=np.float32)
+
+
 def observacion_grafo(plano: EntornoPlano) -> dict[str, Any]:
-    """La red tal como está tras las obras hechas, dónde cae cada obra posible y los multiplicadores (074:RF-32)."""
+    """La red tal como está tras las obras hechas, dónde cae cada obra posible, su escalón y sus magnitudes, y los
+    multiplicadores (074:RF-32, 114:RF-104, RF-105)."""
     g = plano.e.grafo
     m = muestra(g)
     v = np.asarray(ModeloRadial().predecir(g)['v'])
     x = np.concatenate([m.x, v[:, None]], axis=1).astype(np.float32)
     pos = {n: i for i, n in enumerate(m.ids)}
     rama_desde = {str(r['id']): r['desde'] for r in g.get('ramas') or []}
-    sitio, tipo = [], []
+    # La capacidad de la red de partida: la sección ya hecha no cambia lo que la obra ofrecía (sin fuga, RF-105).
+    inom_ka = {str(r['id']): float(r.get('inom_ka') or 0.0) for r in plano.e.original.get('ramas') or []}
+    sitio, tipo, magnitudes = [], [], []
     for agente, i in plano.todas:
         accion = plano.e.acciones[agente][i - 1]
         nodo = accion.elemento if accion.tipo == 'banco' else rama_desde[accion.elemento]
         sitio.append(pos[nodo])
-        tipo.append(0 if accion.tipo == 'banco' else 1)
+        tipo.append(tipo_de_obra(accion))
+        magnitudes.append(magnitudes_de_obra(accion, escala=plano.e.escala, inom_ka=inom_ka,
+                                             modulos=plano.e.modulos[agente].get(accion.elemento, 0),
+                                             max_bancos=plano.e.p.max_bancos))
     hechas = [float(i - 1 in plano.e.hechas[a]) for a, i in plano.todas]
+    n = len(plano.todas)
     return {'x': x, 'aristas': m.aristas, 'sitio': np.array(sitio, dtype=np.int64),
-            'tipo': np.array(tipo, dtype=np.int64), 'hechas': np.array(hechas, dtype=np.float32),
+            'tipo': np.array(tipo, dtype=np.float32).reshape(n, len(TIPOS_OBRA)),
+            'magnitudes': np.array(magnitudes, dtype=np.float32).reshape(n, len(MAGNITUDES_OBRA)),
+            'hechas': np.array(hechas, dtype=np.float32),
             'lagrange': np.asarray(plano.e.lagrange.vector(), dtype=np.float32), 'mascara': plano.mascara()}
 
 
@@ -105,9 +159,11 @@ def crear_politica(ocultas: int = 32, cabezas: int = 2):
             h = torch.relu(self.g1(x, ei))
             h = torch.relu(self.g2(h, ei))
             red = torch.cat([h.mean(0), h.max(0).values, lag])
-            tipo = torch.as_tensor(o['tipo'], device=d).float()
-            rasgos = torch.stack([tipo, 1 - tipo, torch.as_tensor(o['hechas'], device=d)], dim=1)
-            rasgos = torch.cat([rasgos, lag.expand(len(tipo), lagrange)], dim=1)
+            # 114:RF-106: el escalón en one-hot, si ya se hizo, sus magnitudes y los multiplicadores.
+            tipo = torch.as_tensor(o['tipo'], device=d).float().reshape(-1, len(TIPOS_OBRA))
+            hechas = torch.as_tensor(o['hechas'], device=d).float().reshape(-1, 1)
+            magnitudes = torch.as_tensor(o['magnitudes'], device=d).float().reshape(-1, len(MAGNITUDES_OBRA))
+            rasgos = torch.cat([tipo, hechas, magnitudes, lag.expand(len(tipo), lagrange)], dim=1)
             obras = self.actor(torch.cat([h[torch.as_tensor(o['sitio'], device=d)], rasgos], dim=1)).squeeze(1)
             logits = torch.cat([self.nada(torch.cat([h.mean(0), lag])), obras])
             logits = logits.masked_fill(~torch.as_tensor(o['mascara'], device=d), -1e9)
@@ -428,7 +484,8 @@ def guardar_mappo(carpeta: Path, politica, parametros, redes: Sequence[tuple[str
     manifiesto = manifiesto_modelo(politica='gatv2', ocultas=politica.g1.out_channels, cabezas=politica.g1.heads,
                                    parametros=parametros, entrenamiento=[red_declarada(n, g) for n, g in redes],
                                    huella_pesos=huella_fichero(pesos), metodo=NOMBRE_METODO, familia=FAMILIA,
-                                   observacion=OBSERVACION, **extra)
+                                   observacion=OBSERVACION, tipos_obra=list(TIPOS_OBRA),
+                                   magnitudes_obra=list(MAGNITUDES_OBRA), **extra)
     write_json_atomic(carpeta / MANIFIESTO, manifiesto)            # 001:RF-5
     return manifiesto
 
@@ -450,8 +507,17 @@ def cargar_mappo(carpeta: Path, manifiesto: Mapping[str, Any] | None = None, dis
         raise PoliticaError('Solo la política GATv2 se aplica a redes no vistas: la de MaskablePPO tiene el espacio de '
                             'acciones de su red de entrenamiento.')
     if manifiesto.get('observacion') != OBSERVACION:
+        # 114:RF-107: la de antes no cabe en este actor (``load_state_dict`` fallaría por su dimensión, sin decir por
+        # qué) y, con la misma dimensión, puntuaría las obras con rasgos de otro orden: no se abre ni se adapta.
         raise PoliticaError(f'La política de {carpeta} se entrenó con otra observación '
-                            f"({manifiesto.get('observacion') or 'sin los multiplicadores'}): vuelva a entrenarla.")
+                            f"({manifiesto.get('observacion') or 'sin los multiplicadores'}) y la de ahora "
+                            f'({OBSERVACION}) da el escalón de la escalera de cada obra y sus magnitudes: '
+                            'vuelva a entrenarla.')
+    if (list(manifiesto.get('tipos_obra') or []) != list(TIPOS_OBRA)
+            or list(manifiesto.get('magnitudes_obra') or []) != list(MAGNITUDES_OBRA)):
+        raise PoliticaError(f"La política de {carpeta} ve las obras como {manifiesto.get('tipos_obra')} con "
+                            f"{manifiesto.get('magnitudes_obra')}, y la escalera de ahora las da como "
+                            f'{list(TIPOS_OBRA)} con {list(MAGNITUDES_OBRA)}: vuelva a entrenarla.')
     pesos = carpeta / PESOS
     if not pesos.is_file() or huella_fichero(pesos) != manifiesto.get('huella_pesos'):
         raise PoliticaError(f'{pesos}: los pesos no son los del manifiesto del modelo.')

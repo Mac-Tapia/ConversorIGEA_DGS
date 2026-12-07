@@ -153,10 +153,50 @@ REGISTRO_HEREDADO = Path('output') / 'web' / 'vinculos_pf.json'
 
 def registros_heredados() -> list[Path]:
     """Los registros de vínculos de carpetas de datos anteriores que puede haber en esta instalación."""
-    from ..dominio.runtime_paths import raiz_de_datos_heredados
+    from ..dominio.runtime_paths import raiz_de_datos_heredados, raiz_web_heredada
 
-    # 106:RF-17: durante la suite no se lee el registro de output/web del usuario.
-    return [raiz_de_datos_heredados() / REGISTRO_HEREDADO]
+    # 106:RF-17: durante la suite no se lee el registro de output/web del usuario (raices_heredadas lo garantiza).
+    # 065:RF-29: también el de la carpeta de los espacios de antes (<runtime>/data/web), si el actual es el de
+    # bases_de_datos/ y aquel no se migró todavía.
+    return list(dict.fromkeys((raiz_de_datos_heredados() / REGISTRO_HEREDADO,
+                               raiz_web_heredada() / REGISTRO_HEREDADO.name)))
+
+
+def migrar_heredados(path: Path) -> dict[str, int]:
+    """018:RF-24: lleva al registro actual los vínculos íntegros de los registros anteriores que aún no tiene.
+
+    Caso real (2026-12-06): el registro de output/web era el único con los proyectos aceptados antes de mudar los
+    datos (065:RF-10) y la web dependía de leerlo como respaldo; al ordenar las carpetas se quería retirar. Lo que
+    ya está en el registro actual gana; un vínculo cuya huella no cuadra no pasa; el anterior solo se lee.
+    """
+    resumen = {'añadidos': 0, 'ya_estaban': 0, 'descartados': 0}
+    for ruta in registros_heredados():
+        try:
+            if not ruta.is_file() or ruta.resolve() == Path(path).resolve():
+                continue
+            with _REGISTRO_LOCK:
+                viejos = _leer_registro(ruta)
+        except (OSError, ProjectBindingError):
+            continue
+        with _REGISTRO_LOCK:
+            vinculos = _leer_registro(path)
+            cambio = False
+            for proyecto, raw in viejos.items():
+                try:
+                    integro = PowerFactoryProjectBinding.from_dict(raw).binding_sha256 == raw.get('binding_sha256')
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    integro = False
+                if not integro:
+                    resumen['descartados'] += 1
+                elif proyecto in vinculos:
+                    resumen['ya_estaban'] += 1
+                else:
+                    vinculos[proyecto] = dict(raw)
+                    resumen['añadidos'] += 1
+                    cambio = True
+            if cambio:
+                _escribir_registro(path, vinculos)
+    return resumen
 
 
 def vinculo_heredado(ws: Any, project: str, registro_actual: Any = None) -> dict[str, Any] | None:

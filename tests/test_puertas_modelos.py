@@ -20,7 +20,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 
 def _muestra(ids):
-    return SimpleNamespace(ids=list(ids), x=np.zeros((len(ids), 2)), bloqueos=(), version=o.VERSION_GRAFO)
+    # ``volt_var`` como la Muestra real (0 por defecto): el dominio lo consulta desde la 082:RF-86.
+    return SimpleNamespace(ids=list(ids), x=np.zeros((len(ids), 2)), bloqueos=(), version=o.VERSION_GRAFO,
+                           volt_var=0)
 
 
 def _pinn(redes=None):

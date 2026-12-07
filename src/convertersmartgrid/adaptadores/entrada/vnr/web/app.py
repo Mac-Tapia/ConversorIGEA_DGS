@@ -72,9 +72,12 @@ def create_router(root: Path | str, jobs: Any, settings: Settings | None = None)
 
     resolved_settings = settings or Settings()
     root = Path(root).resolve()
-    catalog_root = root / '_vnr_catalog'
-    artifacts_root = root / '_vnr_output'
-    uploads_root = root / '_vnr_uploads'
+    from convertersmartgrid.dominio.runtime_paths import junto_a_espacios
+
+    # 065:RF-28: el catálogo es una base de datos, las salidas un dataset y las subidas temporales.
+    catalog_root = junto_a_espacios(root, '_vnr_catalog')
+    artifacts_root = junto_a_espacios(root, '_vnr_output')
+    uploads_root = junto_a_espacios(root, '_vnr_uploads')
     uploads_root.mkdir(parents=True, exist_ok=True)
     uploaded_sources: dict[str, Path] = {}
     service = VnrApplicationService(resolved_settings)

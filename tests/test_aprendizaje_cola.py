@@ -12,6 +12,13 @@ from convertersmartgrid.presentacion.web import app
 from convertersmartgrid.presentacion.web.jobs import JobManager, carril_de
 
 
+@pytest.fixture(autouse=True)
+def _entrenar_en_el_equipo(monkeypatch):
+    """113:RF-94: desde el 06-12 el ciclo común solo entrena en el equipo con ``CSG_ENTRENAR_EN_EQUIPO=1``; estas
+    pruebas son las de ese camino (050), que sigue para quien lo ordene."""
+    monkeypatch.setenv('CSG_ENTRENAR_EN_EQUIPO', '1')
+
+
 def _plan(tmp_path):
     ruta = tmp_path / 'plan.json'
     plan = {'schema': ac.ESQUEMA_PLAN, 'workspace_id': 'espacio-operador',

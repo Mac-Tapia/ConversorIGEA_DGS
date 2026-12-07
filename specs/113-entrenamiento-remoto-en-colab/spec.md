@@ -1,6 +1,6 @@
 # Spec 113 — Entrenamiento remoto en Colab con evaluación local
 
-Estado: aprobada (2026-12-05: RF-89 a RF-93, todo listo para que el usuario lance el entrenamiento, T33) · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
+Estado: aprobada (2026-12-06: RF-94 a RF-116, cuándo se reentrena y solo en la H100, y la auditoría del ciclo, T34) · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
 proyecto […] con el mismo nombre del proyecto […] entrenar desde VS Code con la extensión de Colab […] con todos los
 datasets reales […] y regresar el modelo para que se integre en su operación»).
 
@@ -57,7 +57,8 @@ modelos (043, 047, 070, 071, 089).
   está haciendo para Google Colab debe ser una opción, que no limite ni impida el entrenamiento local»): EL SISTEMA
   ofrecerá entrenar «En este equipo» o «En Colab Pro» con el mismo dataset y la misma orden de `tools/`; lo entrenado en
   Colab pasará por las mismas puertas locales que lo entrenado aquí; y sin carpeta de Drive ni cuaderno, el entrenamiento
-  y la evaluación locales funcionarán igual, sin error ni aviso que los bloquee.
+  y la evaluación locales funcionarán igual, sin error ni aviso que los bloquee. Aclaración (usuario, 2026-12-06): «En
+  este equipo» queda solo como orden explícita del operador; nada automático entrena en el equipo (RF-94).
 - RF-17: (usuario, 2026-11-27: «debe haber un vínculo directo a Colab desde el notebook») EL cuaderno llevará al
   principio un enlace «Abrir en Colab» al cuaderno de la rama principal en GitHub; la revisión con la que entrena
   sigue siendo la de su paquete (RF-2).
@@ -117,7 +118,8 @@ y escribir el paquete: «debería ya estar listo y deberían ya servir esos boto
   equipo.
 - RF-32: EL panel tendrá «Abrir Colab», que abre el cuaderno en la revisión de este equipo cuando está en GitHub (si no,
   dice que falta subirla), y conservará «Traer los candidatos».
-- RF-33: EL cuaderno pedirá a Colab, al abrirse, una GPU A100 con RAM alta.
+- RF-33: EL cuaderno pedirá a Colab, al abrirse, una GPU H100 con RAM alta, y cada tarea de entrenamiento (RF-91) dirá la
+  H100. Usuario, 2026-12-06: «todos deberían lanzarse en H100»; hasta entonces pedía la A100.
 - RF-34: SI `PAQUETE` queda vacío, ENTONCES el cuaderno entrenará uno tras otro, en la misma ejecución, todos los
   paquetes de Drive que aún tengan una semilla sin candidato, cada uno con el código de la revisión de su paquete; con
   `PAQUETE` escrito, solo ese, como hasta ahora.
@@ -344,6 +346,114 @@ MAPPO-GAT no llevaba los episodios que la 114 T27 imita, y que ninguna celda dec
 - RF-93: EL cuaderno escribirá `candidato.json` lo último y de un solo paso, con las huellas de todo lo que deja la
   unidad, y SI la familia ya dejó su propio `metricas.csv`, ENTONCES el CSV plano de las métricas irá a
   `metricas_colab.csv` sin pisarlo.
+
+### Cuándo se reentrena, y solo en la H100 (orden del usuario del 2026-12-06)
+
+El usuario: «todos deberían lanzarse en H100»; «cuándo se debería reentrenar no debería ser cada vez que le da la gana:
+debe haber un requisito y criterios para reentrenar»; «si existe un dataset ya, lo necesario es nuevo; con el mismo, de
+nada servirá reentrenar». Hasta entonces el ciclo automático de la 050 entrenaba en la GPU del equipo en cuanto la
+vigilancia contaba datos nuevos (071:RF-6, 13-11), y el único criterio era la cuenta: el 06-12 a las 04:26 entrenó el
+PINN en la RTX 4060 con 45 órdenes que el operador había confirmado todas, y de 04:25 a 04:27 la cuenta de candidatos de
+Colab que bajaba (24, 23, 22) pidió un ciclo por minuto.
+
+- RF-94: EL ciclo automático de aprendizaje (050) nunca entrenará en la GPU ni en la CPU del equipo salvo la orden
+  explícita `CSG_ENTRENAR_EN_EQUIPO=1`; sin ella, decidirá con RF-95 qué familia conviene reentrenar en Colab, lo
+  anotará (RF-96) y seguirá examinando con sus puertas locales lo que vuelve de Colab (RF-88). `CSG_AUTOENTRENAMIENTO=0`
+  sigue parándolo todo (071:RF-6).
+- RF-95: EL SISTEMA recomendará reentrenar una familia solo cuando se cumplan a la vez: (1) volumen: datos nuevos
+  válidos desde su último entrenamiento de al menos su mínimo y, si ya entrenó con datos, de al menos su fracción de
+  esos (intérprete: 50 órdenes y un 20 %; gemelo y agentes de obras: 10 episodios y un 20 %; pronóstico: un libro de
+  cabecera nuevo o cambiado); (2) necesidad: no hay modelo en uso, o el modelo en uso falla en lo nuevo según la medida
+  de su familia (intérprete: un 10 % o más de las órdenes nuevas corregidas por el operador; gemelo: un 10 % o más de
+  los episodios nuevos fuera de su dominio, 027:RF-22), o tiene 180 días o más; (3) espera: pasaron 7 días desde que la
+  familia se preparó para Colab, salvo que no haya modelo en uso. Con volumen y sin necesidad, los datos se acumulan.
+- RF-96: EL SISTEMA dará cada decisión con sus tres criterios, su valor y si se cumplen, en el panel «Entrenar en Colab
+  Pro» (`recomendaciones`) y en `aprendizaje/reentreno.jsonl`, con una línea solo cuando alguna decisión cambie.
+- RF-97: SI el paquete de una familia tuviera la misma huella de datos y la misma revisión que el último preparado de esa
+  familia, ENTONCES EL SISTEMA no lo subirá y dirá que con el mismo dataset reentrenar no aprende nada; con el mismo
+  dataset y otro código (el diagnóstico de un candidato rechazado, RF-12) sí saldrá.
+- RF-98: CUANDO la vigilancia cuente datos nuevos de una familia, EL SISTEMA no tomará como nueva una cuenta igual o menor
+  que otra ya vista de esa familia; solo la que crece pide el ciclo.
+- RF-99: EL SISTEMA ofrecerá reentrenar en Colab (H100) y en este equipo, con Colab por defecto cuando haya carpeta de
+  Drive (sin ella, este equipo); y un entrenamiento en este equipo irá en el carril de aprendizaje (también «reentrenar
+  la PINN»), uno a la vez, con la mitad de los núcleos en sus bibliotecas de cálculo (salvo lo que fije el operador) y
+  con prioridad baja, para que la web, DIgSILENT y la puerta de calidad sigan respondiendo. Usuario, 2026-12-06: «debe
+  haber dos opciones de reentrenar, local y Colab, pero por defecto debe ser por Colab; ajusta bien los carriles y los
+  hilos; para ambos debe estar bien configurado por los caminos y flujos».
+- RF-100: EL SISTEMA dará a cada destino su propio presupuesto según sus recursos, en el código y a la vista en su
+  opción del panel: Colab, la H100 de 80 GiB con los ajustes de GPU grande (RF-74), tres épocas, tres semillas y hasta
+  9 unidades a la vez con 2 núcleos cada una (RF-77, RF-81); este equipo, los lotes de la RTX 4060 (intérprete 32,
+  pronóstico 64), una semilla y una unidad, la mitad de los núcleos con prioridad baja (RF-99) y, en lo que entrena
+  aquí (no al preparar un paquete ni al examinar lo que vuelve de Colab), un tope de 6 h y, para empezar, 4 GiB de RAM
+  libre (el operador puede fijar otro mínimo con `CSG_ENTRENAR_RAM_MIN_GIB`); SI no los hay, ENTONCES el entrenamiento local no empezará y dirá cuánta hay y que Colab
+  (H100) es la opción por defecto. Usuario, 2026-12-06: «cada uno con su propio presupuesto, con sus ajustes y
+  configuraciones de acuerdo a los recursos: local en este equipo y la H100».
+- RF-101: EL SISTEMA aceptará al traer un candidato entrenado con la revisión de la web o con una antecesora suya en su
+  repositorio; la puerta local de su familia lo examinará con el código de hoy. Auditoría del 06-12: exigir la misma
+  revisión tiraba todos los candidatos que volvían tras un commit en el árbol de la web, después de horas de H100.
+- RF-102: EL SISTEMA conservará lo preparado de cada paquete de una familia por su huella, y la puerta local de un
+  candidato traído usará el de su paquete, sea el último o uno anterior. Auditoría del 06-12: solo se conocía el último,
+  y con los cuatro sistemas de MASAC de la 114 T21 los candidatos de los tres primeros volvían «sin dato local».
+- RF-103: CUANDO la web lance un guion de DIgSILENT y cierre los guiones huérfanos de una sesión anterior, EL SISTEMA
+  cerrará solo los que conectan con DIgSILENT (los que atiende el servidor, los que corren en su proceso y su cliente);
+  nunca la suite nocturna, la cadena de `sistema_web.py`, el ciclo de aprendizaje ni la preparación de Colab, que viven
+  sin su padre a propósito. Auditoría del 06-12: la suite «interrumpida» el 01, 02 y 03-12 en el mismo minuto que una
+  conexión de DIgSILENT.
+- RF-104: CUANDO la web no admita un ciclo de aprendizaje, EL SISTEMA lo pedirá de nuevo en la vuelta siguiente con los
+  mismos motivos sin anotar otra vez su aviso; y CUANDO la cuenta de órdenes o de episodios del gemelo baje de su mínimo,
+  lo siguiente que llegue será nuevo. Auditoría del 06-12: «asistente:45» quedó una vez por minuto (3160 avisos desde
+  el 29-11), y tras un ciclo que consumía 45 órdenes, las 30 siguientes callaban.
+- RF-105: EL SISTEMA tomará el modelo en uso de cada familia, y su fecha, del registro común y de sus punteros propios (el
+  `promovido.json` del gemelo y del intérprete, la carpeta de las políticas de obras), con la fecha que guarda el
+  puntero; y SI no hay corte de lo ya usado, ENTONCES contará como nuevo lo posterior al modelo en uso. Auditoría del
+  06-12: el gemelo daba siempre 0 episodios nuevos con 801, y el PINN, el intérprete y las políticas salían «sin modelo
+  en uso».
+- RF-106: SI el registro del paquete anterior de una familia no guarda su revisión, ENTONCES un paquete con el mismo
+  dataset saldrá: no se sabe si el código es el mismo (RF-97). Auditoría del 06-12: bloqueaba la redacción del 30-11,
+  que nunca dio candidato.
+- RF-107: SI la puerta local de un candidato traído no llega a decidir (la GPU de otro, sin GPU, un fallo sin decisión,
+  una ejecución anterior en su destino), ENTONCES el candidato quedará pendiente, sin registro ni marca, y el ciclo
+  siguiente lo examinará; y la puerta del intérprete anotará la decisión, su candidato y sus fallos tal como los deja
+  su herramienta. Auditoría del 06-12: un PINN con la GPU ocupada quedaba «RECHAZADO» sin motivos para siempre y el
+  intérprete salía siempre «RECHAZADO» sin motivos.
+- RF-108: SI el PINN falla al predecir un paso (un error de CUDA o sin memoria), ENTONCES ese paso lo medirá el flujo
+  físico y dirá por qué, sin tumbar el trabajo. Auditoría del 06-12.
+- RF-109: EL SISTEMA leerá, cambiará y escribirá bajo candado, entre hilos y entre procesos, el corte de lo ya usado
+  (`vigilancia.json`) y los punteros de cada modelo del registro (`active.json`, `previous.json`), y añadirá cada
+  episodio de los agentes comprobando que no está, de una vez; y SI una línea de un registro JSONL de los agentes está
+  rota, ENTONCES la saltará. Auditoría del 06-12: dos escrituras a la vez perdían una, y una línea rota daba un 500.
+- RF-110: CUANDO se cancele un trabajo, EL SISTEMA decidirá si aún no empezó con el mismo candado con que su carril lo
+  pasa a en curso, y un trabajo cancelado antes de empezar no correrá; y el reintento de un guion conservará su forma de
+  ceder el carril. Auditoría del 06-12.
+- RF-111: MIENTRAS no se entrene en el equipo (RF-94), EL SISTEMA encolará el ciclo de aprendizaje aunque haya
+  trabajos del operador o la GPU sea de otro, y no le hará ceder el carril: solo anota y examina lo que vuelve de Colab.
+  Auditoría del 06-12: el ciclo se rechazaba cada minuto mientras el operador trabajaba y lo de Colab no se examinaba.
+- RF-112: EL SISTEMA tomará los hilos que fijó el operador al abrir la web, no los que haya en ese momento en su
+  entorno: un entrenamiento local lanzado mientras una conversión reparte (con un hilo por proceso, 065:RF-25) usará la
+  mitad de los núcleos (RF-99). Auditoría del 06-12.
+- RF-113: CUANDO se libere el turno de DIgSILENT de un dueño muerto, EL SISTEMA lo comparará y lo borrará bajo la guardia
+  del sistema, como el de la GPU; y SI otro proceso tiene la guardia, ENTONCES no borrará nada y volverá a mirar.
+  Auditoría del 06-12: dos procesos en espera podían borrar el turno que uno de ellos acababa de tomar.
+- RF-114: CUANDO un trabajo de ajuste (simular, aplicar o transformadores nuevos) empiece, EL SISTEMA correrá sin tomar
+  DIgSILENT sus pasos que no lo usan (proyectar la demanda, preparar la calibración) y lo tomará en su primera orden a
+  DIgSILENT, hasta terminar. Auditoría del 06-12: lo tenía desde el principio y los demás trabajos con DIgSILENT
+  esperaban durante esos pasos.
+- RF-115: CUANDO un trabajo vaya a arrancar su proceso aparte, EL SISTEMA reservará su límite de memoria en un
+  presupuesto común (por defecto el 60 % de la RAM, `CSG_PRESUPUESTO_MEMORIA_MB`); si no cabe, esperará diciendo en su
+  Registro qué trabajos la tienen, se podrá cancelar mientras espera y uno solo arrancará siempre. Auditoría del 06-12
+  (E5): cada proceso tenía su límite, pero varios carriles a la vez podían agotar la memoria del equipo.
+- RF-116: CUANDO la competencia de modelos de demanda de Colab tenga ganador, EL SISTEMA lo ajustará con toda la
+  historia y dejará junto a su `competicion.json` un `pronostico.json` con la máxima de cada objetivo en el día siguiente al
+  último dato (`conjunto`, la media de sus miembros; `combinado`, con el peso de su primer tramo). Auditoría del 06-12
+  (entrega de vínculos): un modelo de Colab vuelve sin pesos y, sin su emisión, la proyección local partía de lo medido
+  (089:RF-135, RF-137).
+- RF-117: (2026-12-06) EL SISTEMA dejará fuera del manifiesto de un candidato, de lo que trae de Drive y de lo que exige al
+  verificarlo las carpetas intermedias del entrenamiento (la caché del prefijo del afinado, 070:RF-94); lo del modelo se
+  seguirá exigiendo entero. (Los candidatos del intérprete traídos de Colab ocupaban 15 GiB en el equipo, 13,7 de ellos la
+  caché que nunca debía conservarse.)
+- Aclaración de RF-3 y RF-91 (auditoría del 06-12): el cuaderno compara también las versiones fijadas del extra `[ml]`;
+  una celda de tarea sin paquetes ni tareas lo dice y no corta «Ejecutar todo»; y un paquete que ya falló en la sesión no
+  se vuelve a entrenar en otra celda.
 
 ## Requisitos no funcionales
 

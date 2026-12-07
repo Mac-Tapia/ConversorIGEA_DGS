@@ -1447,6 +1447,10 @@ class OpcionEntrenamientoRespuesta(Respuesta):
     disponible: bool
     texto: str
     motivo: str | None = None
+    #: 113:RF-99: Colab (H100) con Drive; sin Drive, este equipo.
+    por_defecto: bool = False
+    #: 113:RF-100: el presupuesto de recursos de esta opción, en una línea.
+    presupuesto: str | None = None
 
 
 class ColabEstadoRespuesta(Respuesta):
@@ -1457,6 +1461,8 @@ class ColabEstadoRespuesta(Respuesta):
     paquetes: list[dict[str, JsonValue]]
     #: 113:RF-13: las familias cuyo dataset creció desde que se preparó, para proponer reentrenarlas.
     reentrenar: list[dict[str, JsonValue]]
+    #: 113:RF-95, RF-96: cada familia con su decisión de reentreno en Colab (H100) y sus tres criterios.
+    recomendaciones: list[dict[str, JsonValue]] = []
 
 
 class ColabPrepararPeticion(BaseModel):

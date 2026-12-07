@@ -42,7 +42,7 @@ from ...dominio.edicion import estado_edicion, es_edicion_producto
 from ...adaptadores.identify import comprobar_ranura, identificar
 from ...adaptadores.powerfactory_env import project_root
 from ...adaptadores.preview import politica_pagina_generada
-from ...dominio.runtime_paths import rutas_runtime, staging_publicacion, temporal_administrado
+from ...dominio.runtime_paths import junto_a_espacios, rutas_runtime, staging_publicacion, temporal_administrado
 from . import services
 from .copia_datos import carpeta_recordada, estado_copia
 from .jobs import CEDIDO, FINISHED, JobManager, TrabajoRechazado, carril_de
@@ -108,6 +108,8 @@ _cola_aprendizaje_lock = threading.Lock()
 
 #: ``0`` para el reentreno automático: la orden explícita del operador, como ``CSG_TWIN_CAPTURA=0`` para la captura.
 VARIABLE_AUTOENTRENAMIENTO = 'CSG_AUTOENTRENAMIENTO'
+#: 113:RF-94: ``1`` deja que el ciclo automático entrene en este equipo; sin ella, nunca (se entrena en Colab, H100).
+VARIABLE_ENTRENAR_EN_EQUIPO = 'CSG_ENTRENAR_EN_EQUIPO'
 #: Otra ruta del plan del ciclo; sin ella, el de los datos del asistente (``aprendizaje/plan.json``).
 VARIABLE_PLAN_APRENDIZAJE = 'CSG_APRENDIZAJE_PLAN'
 
@@ -121,11 +123,22 @@ def autoentrenamiento_activo() -> bool:
     return os.environ.get(VARIABLE_AUTOENTRENAMIENTO, '1').strip() != '0'
 
 
+def entrenamiento_en_equipo() -> bool:
+    """113:RF-94 (usuario, 2026-12-06: «todos deberían lanzarse en H100»): el ciclo automático no entrena en la GPU ni
+    en la CPU de este equipo salvo la orden explícita ``CSG_ENTRENAR_EN_EQUIPO=1``.
+
+    Desde el 13-11 (071:RF-6) el ciclo común entrenaba aquí en cuanto la vigilancia contaba datos nuevos: el 06-12 a
+    las 04:26 entrenó el PINN en la RTX 4060 mientras la puerta de calidad y DIgSILENT se disputaban la memoria, con 45
+    órdenes que el operador había confirmado todas. Ahora el ciclo solo decide con los criterios de 113:RF-95 qué
+    familia conviene reentrenar en Colab y examina lo que vuelve de allí."""
+    return os.environ.get(VARIABLE_ENTRENAR_EN_EQUIPO, '0').strip() == '1'
+
+
 def ruta_plan_aprendizaje() -> Path:
     from ...aplicacion.asistente import almacen
 
     ruta = os.environ.get(VARIABLE_PLAN_APRENDIZAJE, '').strip()
-    return Path(ruta) if ruta else almacen.raiz() / 'aprendizaje' / 'plan.json'
+    return Path(ruta) if ruta else almacen.ruta('aprendizaje', 'plan.json')      # 065:RF-28
 
 
 def _espacio_de_la_ultima_corrida(jobs, excluidos: frozenset[str] | set[str] = frozenset()) -> str | None:
@@ -183,7 +196,7 @@ def etapa_vinculados(ctx, ceder: Callable[[], str | None], raiz_ap: Path) -> dic
             _escribir_informe_vinculados(informe, {'traidos_de_drive': _veredictos_de_traidos(traidos, [])})
         return None
     orden = [sys.executable, str(tools_dir() / 'aprendizaje_continuo.py'), 'vinculados',
-             '--registro', str(almacen.raiz() / 'model_registry'), '--episodios', str(episodios),
+             '--registro', str(almacen.ruta('model_registry')), '--episodios', str(episodios),
              '--traidos', str(services.traidos_de_colab()), '--preparados', str(services.registro_colab()),
              '--salida', str(informe)]
     rutas = services.cabeceras_de_espacios()
@@ -266,13 +279,22 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
         return None
     gpu = gpu_de_otro or _gpu_real
     ruta = ruta_plan_aprendizaje()
-    raiz_ap = almacen.raiz() / 'aprendizaje'
-    preparar = not ruta.is_file() or ac.plan_automatico(ruta)
+    raiz_ap = almacen.ruta('aprendizaje')                                       # 065:RF-28
+    en_equipo = entrenamiento_en_equipo()
+    # 113:RF-94: sin entrenar aquí no hace falta plan del ciclo común: ni se prepara ni se lee.
+    preparar = en_equipo and (not ruta.is_file() or ac.plan_automatico(ruta))
     plan = None
-    if preparar:
+    if not en_equipo:
         excluidos = _espacios_de_aceptacion()                                           # 050:RF-49
         espacio = (_espacio_de_la_ultima_corrida(jobs, excluidos)
-                   or ac.espacio_mas_reciente(almacen.raiz().parent, excluir=excluidos))
+                   or ac.espacio_mas_reciente(services.espacios_del_asistente(), excluir=excluidos))
+        if not espacio:
+            return False
+        kind = 'aprendizaje:colab'
+    elif preparar:
+        excluidos = _espacios_de_aceptacion()                                           # 050:RF-49
+        espacio = (_espacio_de_la_ultima_corrida(jobs, excluidos)
+                   or ac.espacio_mas_reciente(services.espacios_del_asistente(), excluir=excluidos))
         if not espacio:
             # 050:RF-8, RF-43: sin ningún espacio no hay de dónde sacar fuentes; se dice una vez y se reintenta.
             ac.registrar_bloqueo(raiz_ap, 'cola', ['Sin ningún espacio de trabajo no se puede preparar el plan del '
@@ -297,6 +319,10 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
         pendientes = getattr(ctx, 'pendientes', list)
 
         def consultar() -> str | None:
+            if not en_equipo:
+                # 113:RF-111: sin entrenar aquí el ciclo solo anota y examina lo de Colab (las puertas que usan la GPU
+                # piden su turno y, si no lo hay, quedan pendientes: 113:RF-107); no cede al operador.
+                return None
             otros = [j for j in pendientes() if not str(getattr(j, 'kind', '')).startswith('aprendizaje:')]
             if otros:
                 return f'«{otros[0].title}» espera en la cola; el ciclo de aprendizaje se pedirá de nuevo después'
@@ -360,6 +386,13 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
         ceder = motivo_para_ceder(ctx)
         if (motivo := ceder()) is not None:         # 050:RF-48: lo que llegó mientras esperaba en la cola
             raise _CicloCedido(motivo)
+        if not entrenamiento_en_equipo():
+            # 113:RF-94, RF-95: sin entrenar aquí; qué conviene reentrenar en Colab y por qué, y lo que vuelve de allí.
+            decisiones = services.anotar_recomendaciones_de_reentreno()
+            for d in decisiones:
+                ctx.log(f"{d['familia']}: {d['motivo']}.")
+            datos = etapa_vinculados(ctx, ceder, raiz_ap)
+            return {'estado': 'sin_entrenar_en_el_equipo', 'recomendaciones': decisiones, 'vinculados': datos}
         # 050:RF-59 a RF-66: después del ciclo común, también si se bloqueó: los agentes, el pronóstico y lo traído de
         # Colab no dependen de que las siete familias tengan plan. Un ciclo que cede o se cancela no la corre.
         try:
@@ -403,11 +436,11 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
             if trabajo.status not in FINISHED and (trabajo.kind == kind or (
                     preparar and str(trabajo.kind).startswith('aprendizaje:'))):
                 return trabajo
-        if any(j.status not in FINISHED and not j.kind.startswith('aprendizaje:') for j in trabajos):
+        if en_equipo and any(j.status not in FINISHED and not j.kind.startswith('aprendizaje:') for j in trabajos):
             # El carril engine no protege al operador que ya trabaja en PowerFactory.
             # False permite que vigilancia vuelva a solicitarlo cuando se libere.
             return False
-        quien = gpu()
+        quien = gpu() if en_equipo else None
         if quien:
             # 050:RF-47: encolado, esperaría a la GPU con el carril tomado; se anota una vez y se pide más tarde.
             ac.registrar_bloqueo(raiz_ap, 'gpu', [f'La GPU la tiene {quien}: el ciclo de aprendizaje se encolará '
@@ -1247,7 +1280,7 @@ def create_app(
             ws.events.append(kind, data)
 
     # 086:RF-9: lo que quede a medias se ve tras reiniciar; vive junto a los espacios.
-    jobs = JobManager(emit, diario=store.root / '_trabajos')
+    jobs = JobManager(emit, diario=junto_a_espacios(store.root, '_trabajos'))    # 065:RF-28: registros/trabajos
     from .retencion import RetencionDiaria
     retencion = RetencionDiaria(store, jobs)
     # 104:RF-1, RF-2: los libros nuevos de demanda se reconocen solos.
@@ -1495,7 +1528,7 @@ def create_app(
 
     # ------------------------------------------------------------ catálogo VNR oficial
     def _vnr_catalog_dir() -> Path:
-        return store.root / '_vnr_catalog'
+        return junto_a_espacios(store.root, '_vnr_catalog')                     # 065:RF-28
 
     @app.get('/api/vnr/publications')
     def vnr_publications(refresh: bool = False) -> dict:
@@ -3164,7 +3197,7 @@ def create_app(
         """050:RF-10: fases observadas del ciclo común, sin iniciar entrenamientos."""
         from ...aplicacion.aprendizaje_continuo import estado_aprendizaje
         from ...aplicacion.asistente import almacen
-        return estado_aprendizaje(almacen.raiz() / 'aprendizaje')
+        return estado_aprendizaje(almacen.ruta('aprendizaje'))
 
     @app.post('/api/asistente/aprendizaje/{clave}/cancelar', response_model=CancelacionAprendizajeRespuesta)
     def asistente_aprendizaje_cancelar(clave: str) -> dict:
@@ -3172,7 +3205,7 @@ def create_app(
         from ...aplicacion.aprendizaje_continuo import cancelar_ciclo, CicloBloqueado
         from ...aplicacion.asistente import almacen
         try:
-            solicitada = cancelar_ciclo(almacen.raiz() / 'aprendizaje', clave)
+            solicitada = cancelar_ciclo(almacen.ruta('aprendizaje'), clave)
         except CicloBloqueado as exc:
             raise HTTPException(422, str(exc)) from exc
         return {'solicitada': solicitada, 'mensaje': (

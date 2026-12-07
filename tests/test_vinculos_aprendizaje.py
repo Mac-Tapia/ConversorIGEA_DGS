@@ -389,3 +389,102 @@ def test_050_rf66_lo_que_su_puerta_ya_registro_no_se_registra_otra_vez(tmp_path)
     assert not (tmp_path / 'registro').exists() or not any((tmp_path / 'registro').iterdir())
     assert ac.candidatos_sin_puerta(traidos) == []
     assert os.path.isfile(str(carpeta) + ac.SUFIJO_PUERTA)
+
+
+# --------------------------------------------- 113:RF-107: lo que la puerta no llegó a examinar se examina otra vez
+
+def test_113_rf107_el_traido_que_no_se_pudo_examinar_queda_pendiente_sin_marca(tmp_path):
+    """113:RF-107 — la GPU de otro: el candidato no se registra ni se marca, y el ciclo siguiente lo examina."""
+    traidos = tmp_path / 'traidos'
+    carpeta = _traido(traidos, 'pinn_gemelo')
+    registro = RegistroModelo(tmp_path / 'registro')
+    preparados = {'pinn_gemelo': {'huella': PAQUETE, 'origen': str(tmp_path / 'gemelo')}}
+    r = ac.puerta_local_de_traido(carpeta, registro=registro, preparados=preparados,
+                                  examinadores={'pinn_gemelo': lambda *_a: {'reintentar': 'la GPU la tiene la suite'}})
+    assert r['status'] == 'PENDIENTE' and r['motivos'] == ['la GPU la tiene la suite']
+    assert ac.candidatos_sin_puerta(traidos) == [carpeta]
+    assert not (tmp_path / 'registro' / 'pinn_gemelo').exists()
+
+
+def test_113_rf107_la_pinn_ocupada_y_la_decision_del_interprete_se_leen_bien(tmp_path, monkeypatch):
+    """113:RF-107 — un informe de la PINN sin decisión (``sin_gpu``) pide reintentar; el del intérprete deja su decisión
+    dentro de ``ordenes``, y su estado y sus fallos llegan al registro de la puerta."""
+    herramienta = cargar_herramienta('aprendizaje_continuo.py')
+    monkeypatch.setattr(herramienta, '_informe_de', lambda _orden, _salida: (3, {'entrenado': False, 'sin_gpu': True,
+                                                                                 'motivo': 'sin GPU CUDA'}))
+    assert herramienta._examinar_pinn(tmp_path / 'c', {}, {}) == {'reintentar': 'sin GPU CUDA'}
+    monkeypatch.setattr(herramienta, '_informe_de', lambda _orden, _salida: (0, {'status': 'RECHAZADO',
+                                                                                 'promovido': False}))
+    assert herramienta._examinar_pinn(tmp_path / 'c', {}, {})['registrado']['status'] == 'RECHAZADO'
+    informe = {'ordenes': {'status': 'RECHAZADO', 'promovido': False, 'candidate_id': 'c1',
+                           'decision': {'status': 'RECHAZADO', 'fallos': ['acierto_tarea 0.955 bajo 0.98']}},
+               'training_completed': True}
+    hecho = herramienta._decision_del_interprete(0, informe)['registrado']
+    assert hecho['status'] == 'RECHAZADO' and hecho['candidate_id'] == 'c1'
+    assert hecho['fallos'] == ['acierto_tarea 0.955 bajo 0.98']
+    assert 'reintentar' in herramienta._decision_del_interprete(2, {'status': 'BLOQUEADO_POR_DATOS',
+                                                                    'error': 'se conserva una ejecución existente'})
+
+
+# --------------------------------------------- 050:RF-67: el intérprete con validación cruzada, con su puerta sola
+
+def test_050_rf67_el_interprete_con_validacion_cruzada_pasa_su_puerta_sola(tmp_path, monkeypatch):
+    """050:RF-67 — auditoría del 06-12: los tres candidatos de ``interprete_ordenes_cruzada`` volvieron de Colab y
+    quedaron «bloqueados por datos» porque su familia no tenía examinador. Su puerta es la del intérprete
+    (``asistente_entrenar.py --examinar-colab <candidato> --corpus <corpus>``), con el corpus del ``preparar.json`` de su
+    paquete; su decisión se anota como la deja la herramienta (113:RF-107) y, si no llega a decidir, queda pendiente."""
+    herramienta = cargar_herramienta('aprendizaje_continuo.py')
+    preparacion = tmp_path / 'colab' / 'interprete_ordenes_cruzada' / '20261206_000000'
+    corpus = preparacion / 'preparar_integral' / 'corpus'
+    corpus.mkdir(parents=True)
+    (preparacion / 'preparar.json').write_text(json.dumps({'preparado': True, 'corpus_completo': str(corpus)}),
+                                               encoding='utf-8')
+    preparados = tmp_path / 'preparados.json'
+    preparados.write_text(json.dumps({'interprete_ordenes_cruzada': {'huella': PAQUETE,
+                                                                     'origen': str(preparacion / 'para_colab')}}),
+                          encoding='utf-8')
+    traidos = tmp_path / 'traidos'
+    carpeta = _traido(traidos, 'interprete_ordenes_cruzada')
+    ordenes = []
+    monkeypatch.setattr(herramienta, '_informe_de', lambda orden, _salida: ordenes.append(orden) or (0, {
+        'ordenes': {'status': 'PROMOVIDO', 'promovido': True, 'candidate_id': 'c9',
+                    'decision': {'status': 'PROMOVIDO', 'fallos': []}}, 'training_completed': True}))
+    salida = tmp_path / 'informe.json'
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert herramienta.main(['vinculados', '--registro', str(tmp_path / 'registro'), '--traidos', str(traidos),
+                                 '--preparados', str(preparados), '--salida', str(salida)]) == 0
+    fila = json.loads(salida.read_text(encoding='utf-8'))['colab'][0]
+    assert fila['status'] == 'PROMOVIDO' and fila['registrado_por_su_puerta'] is True, fila
+    assert fila['candidate_id'] == 'c9' and fila['activado'] is True
+    assert len(ordenes) == 1 and ordenes[0][1].endswith('asistente_entrenar.py')
+    orden = ordenes[0]
+    assert orden[orden.index('--examinar-colab') + 1] == str(carpeta) and orden[orden.index('--corpus') + 1] == str(corpus)
+    assert 'interprete_ordenes_cruzada' not in ac.SIN_PUERTA_AUTOMATICA
+    otro = _traido(traidos, 'interprete_ordenes_cruzada', 'cand2')
+    monkeypatch.setattr(herramienta, '_informe_de', lambda _orden, _salida: (2, None))
+    r = ac.puerta_local_de_traido(otro, registro=RegistroModelo(tmp_path / 'registro'),
+                                  preparados=json.loads(preparados.read_text(encoding='utf-8')),
+                                  examinadores={'interprete_ordenes_cruzada': herramienta._examinar_interprete})
+    assert r['status'] == 'PENDIENTE' and ac.candidatos_sin_puerta(traidos) == [otro]
+
+
+def test_089_rf137_la_emision_de_colab_aprobada_llega_a_la_proyeccion(tmp_path):
+    """089:RF-137, 089:RF-135 — un pronóstico de Colab que pasa su puerta local y trae su emisión (``pronostico.json`` con
+    ``maximas``) la deja en 043 con el candidato, y la proyección del espacio la usa sin conjunto del 050; sin ella,
+    el modelo aprobado no tenía nada con que entrar en la proyección (vuelve sin pesos)."""
+    from convertersmartgrid.adaptadores import proyeccion_anual as pa
+
+    carpeta, preparados = _pronostico_traido(tmp_path, huella_colab='d' * 64, wape_modelo_extra=0.02)
+    (carpeta / 'pronostico.json').write_text(json.dumps({'marca': 'pronostico', 'clase': 'cabecera', 'maximas': {
+        'cabecera:A:kW': {'valor': 123.5, 'algorithm': 'nhits', 'unit': 'kW'}}}), encoding='utf-8')
+    registro = RegistroModelo(tmp_path / 'registro')
+    examinar = lambda c, mm, p: ac.examinar_pronostico_traido(c, mm, p, mejora_wape=0.02)  # noqa: E731
+    d = ac.puerta_local_de_traido(carpeta, registro=registro, preparados=preparados,
+                                  examinadores={'pronostico_demanda': examinar})
+    assert d['status'] == 'PROMOVIDO', d
+    nombre = ac.nombre_pronostico('esp1', 'cabecera', 'kW')
+    assert 'pronostico.json' in registro.detalle(nombre, d['candidate_id'])['artifacts']
+    ciclo = pa.ganador_del_ciclo(en_uso=lambda _f: None, espacio='esp1', registro=registro)
+    assert ciclo['usado'] is True and ciclo['maximas'] == {'cabecera:A:kW': 123.5}
+    assert ciclo['grupos']['cabecera|kW'] == {'registro': nombre, 'candidate_id': d['candidate_id'], 'metodo': 'nhits',
+                                              'tipo': 'modelo', 'origen': 'colab', 'emision': 'traida'}

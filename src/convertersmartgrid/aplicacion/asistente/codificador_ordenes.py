@@ -29,7 +29,7 @@ ARQUITECTURA_AFINADA = 'codificador_afinado_v1'
 NOMBRE_CODIFICADOR = 'intfloat/multilingual-e5-base'
 #: La revisión se fija: otra revisión del codificador daría otras representaciones para las mismas cabezas.
 REVISION_CODIFICADOR = 'd128750597153bb5987e10b1c3493a34e5a4502a'
-#: 069:RF-33: el codificador se elige al entrenar, cada uno con su revisión fija (docs/MODELOS_IA_LOCK.json). Con el base y
+#: 069:RF-33: el codificador se elige al entrenar, cada uno con su revisión fija (docs/candados/MODELOS_IA_LOCK.json). Con el base y
 #: 6 capas afinadas el candidato del 2026-11-11 llegó a 0,995 en selección y a 0,875 en la sellada: no generalizaba.
 CODIFICADORES = {'base': (NOMBRE_CODIFICADOR, REVISION_CODIFICADOR),
                  'large': ('intfloat/multilingual-e5-large', '3d7cfbdacd47fdda877c5cd8a79fbcc4f2a574f3')}

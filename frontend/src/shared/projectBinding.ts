@@ -56,7 +56,7 @@ const CAUSA_VINCULO: Record<string, string> = {
   PROJECT_BINDING_FOLDER_MISMATCH:
     'El vínculo de este proyecto es de otra carpeta de DIgSILENT. Revise la carpeta del perfil de empresa.',
   PROJECT_BINDING_REGISTRY_UNREADABLE:
-    'El registro de vínculos compartido (output/web/vinculos_pf.json) no se puede leer. No se bloquea en silencio: revise o restaure el fichero.',
+    'El registro de vínculos compartido (datos/bases_de_datos/vinculos_pf.json) no se puede leer. No se bloquea en silencio: revise o restaure el fichero.',
   PROJECT_BINDING_RECORD_MISMATCH:
     'El vínculo guardado de este proyecto se modificó después de aceptarlo. Reimporte el proyecto para aceptarlo de nuevo.',
 };

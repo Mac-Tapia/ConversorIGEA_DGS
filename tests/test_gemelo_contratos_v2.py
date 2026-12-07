@@ -321,7 +321,7 @@ def test_el_grafo_declara_equipos_unidades_controles_y_alcance(guion):
     """045:RF-3 — el grafo registra equipos, unidades, controles efectivos y lo que representa su física."""
     lectura, _rc = guion.ejecutar(_red_del_doble(), _plan_doble())
     g = lectura['topologia']['grafo']
-    assert g['version'] == VERSION_GRAFO == 3
+    assert g['version'] == VERSION_GRAFO == 4                       # 082:RF-80: la 4 trae el estado efectivo
     assert g['unidades']['r_ohm'] == 'ohm' and g['unidades']['v_pu'] == 'p.u.'
     assert g['alcance_fisico']['representacion'] == REPRESENTACION and g['alcance_fisico']['aproximaciones']
     assert g['alcance_fisico']['equipos']['ElmShnt'] == 1 and g['alcance_fisico']['equipos']['central'] == 1

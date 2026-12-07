@@ -22,7 +22,7 @@ from convertersmartgrid.presentacion.web import services
 from convertersmartgrid.presentacion.web.app import create_app
 
 RAIZ = Path(__file__).resolve().parents[1]
-CONJUNTO = RAIZ / 'docs' / 'RAG_PREGUNTAS_SINTETICAS_047.json'
+CONJUNTO = RAIZ / 'docs' / 'evaluaciones' / '047' / 'RAG_PREGUNTAS_SINTETICAS_047.json'
 N = 12
 FRAGS = [Fragmento(0, 'a.md:1', 'calibrar la barra sin medidor repartiendo la potencia instalada'),
          Fragmento(1, 'b.md:1', 'el flujo de carga del gemelo por matriz de admitancias'),
@@ -630,10 +630,10 @@ def test_produccion_solo_con_decision_del_conjunto_sellado(tmp_path):
 def test_el_informe_real_del_repositorio_esta_sellado():
     """047:RF-4, RF-27 — el informe guardado, si lo hay, corresponde al conjunto sellado de hoy: por su huella o, si
     el conjunto se anonimizó después de medir (056:RF-1), por la tabla de huellas anonimizadas."""
-    informe = RAIZ / 'docs' / 'EVALUACION_RAG_047.json'
+    informe = RAIZ / 'docs' / 'evaluaciones' / '047' / 'EVALUACION_RAG_047.json'
     if informe.is_file():
         citada = json.loads(informe.read_text(encoding='utf-8'))['conjunto_sha256']
-        tabla = json.loads((RAIZ / 'docs' / 'RAG_SELLOS_ANONIMIZADOS_047.json').read_text(encoding='utf-8'))['huellas']
+        tabla = json.loads((RAIZ / 'docs' / 'evaluaciones' / '047' / 'RAG_SELLOS_ANONIMIZADOS_047.json').read_text(encoding='utf-8'))['huellas']
         assert tabla.get(citada, citada) == evaluacion_rag.sha256_de(CONJUNTO)
     assert reranker.politica()['hibrido'] in (True, False)
 
@@ -908,7 +908,7 @@ def test_el_sellado_no_se_mide_dos_veces(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location('asistente_evaluar_rag', ruta)
     herramienta = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(herramienta)
-    sello = evaluacion_rag.sha256_de(RAIZ / 'docs' / 'RAG_ABSTENCION_SELLADO_047.json')
+    sello = evaluacion_rag.sha256_de(RAIZ / 'docs' / 'evaluaciones' / '047' / 'RAG_ABSTENCION_SELLADO_047.json')
     salida = tmp_path / 'informe.json'
     salida.write_text(json.dumps({'conjunto_sha256': sello}), encoding='utf-8')
     monkeypatch.setattr(reranker, 'abstencion', lambda: pytest.fail('no debía seguir'))
@@ -929,7 +929,7 @@ def test_el_sellado_exige_calibracion_antes(tmp_path, monkeypatch):
 def test_los_conjuntos_nuevos_estan_separados_y_anclan():
     """047:RF-34 — calibración, sellado y los 76 no comparten preguntas ni respuestas esperadas."""
     nombres = ('RAG_ABSTENCION_CALIBRACION_047', 'RAG_ABSTENCION_SELLADO_047', 'RAG_PREGUNTAS_SINTETICAS_047')
-    cal, sel, his = (evaluacion_rag.cargar_conjunto(RAIZ / 'docs' / f'{n}.json') for n in nombres)
+    cal, sel, his = (evaluacion_rag.cargar_conjunto(RAIZ / 'docs' / 'evaluaciones' / '047' / f'{n}.json') for n in nombres)
     def textos(c):
         return {x['pregunta'] for x in c['preguntas']}
     def anclas(c):

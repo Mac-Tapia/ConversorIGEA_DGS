@@ -1292,7 +1292,10 @@ def _examinar(elegido: dict, candidatos: list[dict], por_parte: dict, meta: dict
     smoke = reabrir_en_subproceso([sys.executable, str(herramienta), 'verificar', '--modelo', str(final.resolve())], timeout_s=300.)
     if not smoke['ok']:
         decision = {'status': 'ERROR_ENTORNO', 'gates': {'approved': False}, 'fallos': ['falló reapertura en proceso nuevo']}
-    reg = RegistroModelo(registro or destino / 'model_registry')
+    from ...dominio.runtime_paths import ruta_vecina
+
+    # 065:RF-29: con el almacén del asistente, el registro de su tipo (modelos/); con otra carpeta, dentro de ella.
+    reg = RegistroModelo(registro or ruta_vecina(destino, ('_asistente',), ('_asistente', 'model_registry')))
     candidato = reg.registrar_candidato('transformer', model_manifest={
         'metodo': elegido['metodo'], 'maestro': MAESTRO, 'cfg_base': asdict(cfg),
         'cfg_elegida': json.loads((final / 'modelo.json').read_text(encoding='utf-8'))['cfg'],

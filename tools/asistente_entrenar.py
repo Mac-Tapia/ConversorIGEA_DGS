@@ -89,7 +89,7 @@ def _sal_colab() -> bytes:
     import secrets
 
     from convertersmartgrid.aplicacion.asistente import almacen
-    ruta = almacen.raiz() / SAL_COLAB
+    ruta = almacen.ruta(*SAL_COLAB.split('/'))            # 065:RF-28: modelos/colab
     if not ruta.is_file():
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_bytes(secrets.token_bytes(32))
@@ -142,7 +142,7 @@ def _modo_colab(args, salida: Path) -> int:
             carpeta = carpeta / 'interprete' if (carpeta / 'interprete' / 'protocolo.json').is_file() else carpeta
             with turno_gpu('asistente-colab-puerta'):
                 resultado = di.examinar_de_colab(carpeta, args.corpus, salida.parent / (salida.stem + '_puerta'),
-                                                 registro=almacen.raiz() / 'model_registry', sal=_sal_colab())
+                                                 registro=almacen.ruta('model_registry'), sal=_sal_colab())
                 # 113:RF-11: la misma decisión que la vía integral; solo lo aprobado pasa a uso (067:RF-20).
                 informe = {'ordenes': {**resultado, **aplicar_decision('transformer', resultado['candidato'])},
                            'training_completed': True, 'entrenado_en': 'colab'}
@@ -258,7 +258,7 @@ def main(argv=None) -> int:
                                                 'afinar_epocas': args.afinar_epocas, 'pasos_por_epoca': args.afinar_pasos}
                                                if args.afinar else {})),
                     semillas=tuple(int(s) for s in args.semillas.split(',') if s.strip()),
-                    registro=almacen.raiz() / 'model_registry',
+                    registro=almacen.ruta('model_registry'),
                     validacion_cruzada=args.validacion_cruzada, vedadas_extra=fijas_de_prueba)
                 # 067:RF-20, RF-24: lo que el registro aprobó pasa a uso; lo demás deja el modelo actual.
                 from convertersmartgrid.aplicacion.asistente.modelos_en_uso import aplicar_decision
@@ -268,7 +268,7 @@ def main(argv=None) -> int:
                 informe = {'ordenes': resultado, 'training_completed': True}
                 if args.solo != 'ordenes':                               # 067:RF-26
                     informe['informes'] = clasificador.entrenar_gobernado(
-                        RegistroModelo(almacen.raiz() / 'model_registry'), destino, log=_log)
+                        RegistroModelo(almacen.ruta('model_registry')), destino, log=_log)
             codigo = 0
         except Exception as exc:
             informe, codigo = {'training_completed': False, 'status': 'ERROR_ENTORNO',
@@ -321,7 +321,7 @@ def main(argv=None) -> int:
                 from convertersmartgrid.aplicacion.model_registry import RegistroModelo
                 from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu
 
-                registro = RegistroModelo(almacen.raiz() / 'model_registry')
+                registro = RegistroModelo(almacen.ruta('model_registry'))
                 with turno_gpu('asistente-via-antigua'):
                     r = transformer.entrenar_y_promover(vocab, log=_log, promover_directo=False, **kw)
                 c = registro.registrar_candidato(
@@ -338,7 +338,7 @@ def main(argv=None) -> int:
 
                 with turno_gpu('asistente-via-antigua'):
                     out['informes'] = clasificador.entrenar_gobernado(
-                        RegistroModelo(almacen.raiz() / 'model_registry'), salida.parent / (salida.stem + '_informes'), log=_log,
+                        RegistroModelo(almacen.ruta('model_registry')), salida.parent / (salida.stem + '_informes'), log=_log,
                         arquitectura=args.arquitectura)
         codigo = 0
     except Exception as exc:  # noqa: BLE001 - el informe queda siempre escrito

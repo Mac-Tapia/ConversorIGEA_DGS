@@ -103,7 +103,8 @@ def test_prompt_v1_conserva_su_huella_y_v2_cubre_el_contrato():
     assert PERFILES_ALUMNO['llm_destilado_v2'][1] is TAREAS and PERFILES_ALUMNO['llm_destilado_v1'][1] is TAREAS_HASTA_069
     # Sin citas y con la primera frase: con las descripciones enteras pasaba de los 2.900 tokens del tokenizador base.
     assert not re.search(r'\d{3}:RF-\d+', contrato) and len(contrato) < 8000
-    assert llm.MAX_TOKENS_PERFIL == {'llm_destilado_v1': 2048, 'llm_destilado_v2': 3072}
+    assert llm.MAX_TOKENS_PERFIL == {'llm_destilado_v1': 2048, 'llm_destilado_v2': 3072,
+                                     'conocimiento_planeamiento': 8192}      # 072:RF-95, el corpus de conocimiento
 
 
 def test_curriculo_de_las_tareas_posteriores_con_cuatro_columnas():

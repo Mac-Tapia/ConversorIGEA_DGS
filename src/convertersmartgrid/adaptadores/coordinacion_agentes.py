@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -353,7 +354,16 @@ class OraculoConRespaldo:
     nombre: str = 'oraculo_pinn'
 
     def predecir(self, grafo: Mapping[str, Any]) -> dict[str, Any]:
-        r = self.pinn.predecir(grafo)
+        # 113:RF-108: el PINN corre en CUDA en el proceso de la web, sin turno de GPU; si la GPU se queda sin memoria
+        # (otro entrena o la suite la tiene), el paso lo mide el flujo físico y se dice por qué. Antes el error tumbaba
+        # el trabajo entero del agente o de las obras.
+        try:
+            r = self.pinn.predecir(grafo)
+        except (RuntimeError, MemoryError) as exc:
+            self.usos['respaldo'] += 1
+            fisico = self.respaldo.predecir(grafo)
+            return {**fisico, 'motor': f"{fisico.get('motor') or 'flujo físico'} (respaldo del PINN: "
+                                       f"{type(exc).__name__}: {str(exc)[:120]})"}
         if r.get('fuera_de_dominio') or r.get('respaldo_fisico'):
             self.usos['respaldo'] += 1
             fisico = self.respaldo.predecir(grafo)
@@ -473,11 +483,14 @@ class AlmacenEpisodios:
         if episodio.get('schema') != ESQUEMA_EPISODIO or episodio.get('tipo') not in TIPOS_EPISODIO:
             raise CoordinacionError('no es un episodio de los agentes')
         ruta = self._ruta(episodio.get('separacion') or {})
-        if any(_misma_observacion(e, episodio) for e in _leer(ruta)):
-            return False
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        with ruta.open('a', encoding='utf-8') as f:
-            f.write(json.dumps(episodio, ensure_ascii=False, default=_a_json) + '\n')
+        # 113:RF-109: comprobar y añadir de una vez; el carril de obras y una petición HTTP guardaban a la vez el mismo
+        # episodio, o mezclaban sus líneas.
+        with _CANDADO_EPISODIOS:
+            if any(_misma_observacion(e, episodio) for e in _leer(ruta)):
+                return False
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            with ruta.open('a', encoding='utf-8') as f:
+                f.write(json.dumps(episodio, ensure_ascii=False, default=_a_json) + '\n')
         return True
 
     def episodios(self, *, tipo: str | None = None) -> list[dict[str, Any]]:
@@ -496,10 +509,28 @@ def _misma_observacion(guardado: Mapping[str, Any], nuevo: Mapping[str, Any]) ->
     return a.get('observacion_id') == b['observacion_id']
 
 
+_CANDADO_EPISODIOS = threading.Lock()
+
+
 def _leer(ruta: Path) -> list[dict[str, Any]]:
+    """Los episodios del fichero. 113:RF-109: una línea rota (un corte a mitad de escribir) se salta, como en
+    ``almacen.leer``: antes una sola tumbaba el estado de los agentes con un 500."""
     if not ruta.is_file():
         return []
-    return [json.loads(x) for x in ruta.read_text(encoding='utf-8').splitlines() if x.strip()]
+    return _filas_jsonl(ruta)
+
+
+def _filas_jsonl(ruta: Path) -> list[dict[str, Any]]:
+    """113:RF-109: las filas de un JSONL, sin las líneas rotas."""
+    filas = []
+    for x in ruta.read_text(encoding='utf-8').splitlines():
+        if not x.strip():
+            continue
+        try:
+            filas.append(json.loads(x))
+        except ValueError:
+            continue
+    return filas
 
 
 def _a_json(x: Any) -> Any:

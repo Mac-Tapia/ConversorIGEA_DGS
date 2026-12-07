@@ -312,8 +312,24 @@ def _borrar_si_sigue(ruta: Path, dueno: dict) -> None:
     Dos procesos que ven a la vez un dueño muerto lo borraban los dos: el segundo
     borraba el turno recién tomado por el primero y entraban ambos (019:RF-19).
     """
-    if leer_turno(ruta) == dueno:
-        _borrar_turno(ruta)
+    # 113:RF-113: leer, comparar y borrar bajo la guardia del sistema, como el turno de la GPU. Sin ella, entre la lectura
+    # y el borrado otro proceso podía haber tomado el turno, y se borraba el suyo.
+    from ..aplicacion.training_coordinator import abrir_guardia_exclusiva
+
+    limite = time.monotonic() + 10.0
+    while True:
+        try:
+            guardia = abrir_guardia_exclusiva(ruta.with_name(ruta.name + '.guard'))
+            break
+        except BlockingIOError:
+            if time.monotonic() > limite:
+                return                                        # otro libera o toma el turno ahora; se vuelve a mirar
+            time.sleep(0.05)
+    try:
+        if leer_turno(ruta) == dueno:
+            _borrar_turno(ruta)
+    finally:
+        guardia.close()
 
 
 def _abierto_a_mano() -> list[int]:
@@ -742,6 +758,18 @@ GUIONES_EN_SU_PROCESO = frozenset({
     'powerfactory_acceptance.py',
     # 004:RF-81: importa un .pfd y crea proyectos, como la aceptación.
     'pfd_diagnostico.py'})
+
+
+def guiones_de_digsilent() -> set[str]:
+    """113:RF-103: los guiones que conectan con DIgSILENT, los únicos que el cierre de huérfanos puede terminar.
+
+    Hasta el 2026-12-06 contaba toda la carpeta ``tools/``: la suite nocturna (``suite_por_tandas.py --correr``)
+    vive separada de su padre a propósito, y la primera orden de DIgSILENT tras las 22:00 la mataba (01, 02 y
+    03-12: la suite «interrumpida» en el mismo minuto que una conexión del servidor). Igual con la cadena de
+    ``sistema_web.py`` que sobrevive a un reinicio de la web, o con ``entrenamiento_remoto.py``.
+    """
+    return set(GUIONES_SERVIBLES) | set(GUIONES_EN_SU_PROCESO) | {'pf_cliente.py'}
+
 
 _APP_COMPARTIDA: Any = None
 

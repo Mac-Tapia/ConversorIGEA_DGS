@@ -102,7 +102,7 @@ def test_097_diag_las_preguntas_nuevas_de_la_calibracion_tienen_su_forma_y_su_me
     """097-DIAG (a2) — el conjunto nuevo del maestro trae 100 sin respuesta con la mezcla de la 076 (por aspecto y por
     entregable) y 15 «fuera», con el esquema de las del maestro de la 077 y su búsqueda en el corpus anotada."""
     _exige()
-    datos = json.loads((RAIZ / 'docs' / 'CONJUNTO_MAESTRO_CALIBRACION_097.json').read_text(encoding='utf-8'))
+    datos = json.loads((RAIZ / 'docs' / 'evaluaciones' / '097' / 'CONJUNTO_MAESTRO_CALIBRACION_097.json').read_text(encoding='utf-8'))
     filas = datos['preguntas']
     assert len(filas) == 100 and len(datos['fuera_calibracion']) == 15
     assert all(f['tipo'] == 'sin_respuesta' and f['origen'] == 'maestro' and f['fuentes'] == [] for f in filas)

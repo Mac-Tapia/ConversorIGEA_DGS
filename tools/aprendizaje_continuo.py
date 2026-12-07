@@ -12,6 +12,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,7 +23,7 @@ if str(REPO / 'src') not in sys.path:
 
 def _raiz_defecto() -> Path:
     from convertersmartgrid.aplicacion.asistente import almacen
-    return almacen.raiz() / 'aprendizaje'
+    return almacen.ruta('aprendizaje')             # 065:RF-28
 
 
 def _pares(valores: list[str], que: str) -> dict[str, str]:
@@ -38,7 +39,7 @@ def _pares(valores: list[str], que: str) -> dict[str, str]:
 def _versiones() -> dict[str, str]:
     """Revisión del código y catálogo de modelos: un ciclo con otro código es otro ciclo."""
     rev = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO, capture_output=True, text=True, check=False)
-    catalogo = REPO / 'docs' / 'MODELOS_IA_LOCK.json'
+    catalogo = REPO / 'docs' / 'candados' / 'MODELOS_IA_LOCK.json'
     return {'codigo': rev.stdout.strip() or 'sin-git',
             'catalogo_modelos': hashlib.sha256(catalogo.read_bytes()).hexdigest() if catalogo.is_file() else 'ausente'}
 
@@ -116,13 +117,18 @@ def _examinar_masac(carpeta: Path, _m: dict, preparado: dict) -> dict:
 
 
 def _examinar_pinn(carpeta: Path, _m: dict, _preparado: dict) -> dict:
-    """050:RF-66, 113:RF-61: la puerta de la PINN registra en 043 desde su herramienta; aquí solo se anota."""
+    """050:RF-66, 113:RF-61: la puerta de la PINN registra en 043 desde su herramienta; aquí solo se anota.
+
+    113:RF-107: si la herramienta no llegó a examinar (la GPU de otro, sin GPU, un conjunto activo o un fallo sin
+    decisión), el candidato queda pendiente y se examina en el ciclo siguiente. Hasta el 06-12 salía «RECHAZADO» sin
+    motivos y su marca lo apartaba para siempre."""
     salida = carpeta.with_name(carpeta.name + '.examen.json')
     codigo, r = _informe_de([sys.executable, str(REPO / 'tools' / 'digital_twin_entrenar.py'), '--examinar-colab',
                              str(carpeta), '--output-json', str(salida)], salida)
     if r is None:
-        return {'pasa': False, 'motivos': [f'la puerta de la PINN terminó con el código {codigo} sin informe'],
-                'metricas': {}, 'reapertura': {'ok': False, 'returncode': codigo}}
+        return {'reintentar': f'la puerta de la PINN terminó con el código {codigo} sin informe'}
+    if not r.get('status') and not r.get('promovido') and (r.get('sin_gpu') or r.get('error') or codigo != 0):
+        return {'reintentar': str(r.get('motivo') or r.get('error') or f'la puerta terminó con el código {codigo}')}
     return {'registrado': {'status': r.get('status') or ('PROMOVIDO' if r.get('promovido') else 'RECHAZADO'),
                            'promovido': bool(r.get('promovido')), 'candidate_id': r.get('candidate_id'),
                            'motivo': r.get('motivo'), 'fallos': r.get('fallos')}}
@@ -138,14 +144,33 @@ def _examinar_interprete(carpeta: Path, _m: dict, preparado: dict) -> dict:
     if not corpus or not Path(corpus).exists():
         return {'falta': 'falta el corpus completo de este equipo con que se preparó el paquete del intérprete'}
     salida = carpeta.with_name(carpeta.name + '.examen.json')
+    # 113:RF-107: la ejecución de un examen anterior se aparta con su fecha (se conserva como evidencia); dejada en su
+    # sitio, la puerta respondía «se conserva una ejecución existente; use otro destino» y el candidato s11 del 06-12
+    # quedó bloqueado sin examinarse.
+    previo = salida.parent / (salida.stem + '_puerta')
+    if previo.exists():
+        previo.rename(previo.with_name(f'{previo.name}_{datetime.now():%Y%m%d%H%M%S}'))
     codigo, r = _informe_de([sys.executable, str(REPO / 'tools' / 'asistente_entrenar.py'), '--output-json',
                              str(salida), '--examinar-colab', str(carpeta), '--corpus', str(corpus)], salida)
+    return _decision_del_interprete(codigo, r)
+
+
+def _decision_del_interprete(codigo: int, r: dict | None) -> dict:
+    """113:RF-107: la decisión de ``asistente_entrenar.py --examinar-colab``, que la deja dentro de ``ordenes``.
+
+    Hasta el 06-12 se leía en el nivel de arriba: ``puerta_local.json`` decía siempre «RECHAZADO», sin
+    ``candidate_id`` ni motivos, y un candidato aprobado se habría activado con el registro diciendo que no."""
     if r is None:
-        return {'pasa': False, 'motivos': [f'la puerta del intérprete terminó con el código {codigo} sin informe'],
-                'metricas': {}, 'reapertura': {'ok': False, 'returncode': codigo}}
-    return {'registrado': {'status': r.get('status') or ('PROMOVIDO' if r.get('promovido') else 'RECHAZADO'),
-                           'promovido': bool(r.get('promovido')), 'candidate_id': r.get('candidate_id'),
-                           'motivo': r.get('motivo') or r.get('error')}}
+        return {'reintentar': f'la puerta del intérprete terminó con el código {codigo} sin informe'}
+    o = r.get('ordenes') if isinstance(r.get('ordenes'), dict) else None
+    if o is None:
+        return {'reintentar': str(r.get('error') or r.get('reason') or f'la puerta terminó con el código {codigo}')}
+    decision = o.get('decision') if isinstance(o.get('decision'), dict) else {}
+    return {'registrado': {'status': o.get('status') or decision.get('status')
+                           or ('PROMOVIDO' if o.get('promovido') else 'RECHAZADO'),
+                           'promovido': bool(o.get('promovido')),
+                           'candidate_id': o.get('candidate_id'),
+                           'motivo': o.get('motivo') or o.get('error'), 'fallos': list(decision.get('fallos') or [])}}
 
 
 def _competir_pronostico(carpeta: Path):
@@ -180,6 +205,9 @@ def _vinculados(args) -> int:
     medidores = _pares(args.medidores, '--medidores')
     examinadores = {
         'masac_obras': _examinar_masac, 'pinn_gemelo': _examinar_pinn, 'interprete_ordenes': _examinar_interprete,
+        # 050:RF-67: la validación cruzada es el mismo intérprete con su corpus en su ``preparar.json``; sin examinador,
+        # sus tres candidatos del 06-12 quedaron «bloqueados por datos».
+        'interprete_ordenes_cruzada': _examinar_interprete,
         # 089: la mejora fijada de su puerta, la misma con que compitió en Colab.
         'pronostico_demanda': lambda c, m, p: ac.examinar_pronostico_traido(c, m, p,
                                                                             mejora_wape=PUERTA['mejora_wape'])}
@@ -314,7 +342,7 @@ def main(argv=None) -> int:
                 if faltan:
                     raise ac.CicloBloqueado(f'familias sin etapa: {faltan}')
                 # El mismo registro común en que anotan sus candidatos los trabajadores (043:RF-1).
-                registro = RegistroModelo(almacen.raiz() / 'model_registry')
+                registro = RegistroModelo(almacen.ruta('model_registry'))
                 salida = ac.ejecutar_ciclo(
                     raiz, inst, etapas, politica_hash=args.politica_hash, registro=registro,
                     presupuesto=ac.Presupuesto(args.tiempo_s, args.memoria_gib, not args.sin_gpu),

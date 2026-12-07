@@ -245,6 +245,20 @@ def test_intervalos_reportan_denominador(banco):
     assert all(meta['particiones_ids'][k] for k in ('entrenamiento', 'validacion', 'calibracion', 'prueba'))
 
 
+def test_examen_guarda_la_cola_por_familia_y_los_esquemas_nuevos(banco):
+    """082:RF-47, 082:RF-50, 082:RF-51, 082:RF-55 — el examen real guarda la cola de cada familia y la compara."""
+    r = banco['correr']()
+    meta = json.loads(banco['registro']['modelo_json'].read_text(encoding='utf-8'))
+    ev, conforme = meta['evaluacion'], meta['conforme']
+    assert ev['schema_version'] == orc.ESQUEMA_EVALUACION and conforme['schema_version'] == orc.ESQUEMA_CONFORME
+    assert ev['unidades']['p95_v'] == 'p.u.' and ev['unidades']['carga_v'] == '%'
+    assert ['p95_v', 'p95_fisica', True] in ev['politica']['comparaciones']
+    for fila in [ev['veredicto']['global'], *ev['veredicto']['familias'].values()]:
+        assert all(fila[k] is not None for k in ('p95_v', 'max_v', 'vmin_v', 'p95_fisica')), (SEMILLA, fila)
+        assert fila['carga_v'] is None                                   # los grafos sintéticos no traen cargabilidad
+    assert r['promovido'], (SEMILLA, r.get('fallos'))
+
+
 def _oraculo_conforme(cuantil):
     return _Doble([], orc.Entrenamiento(), {}, cuantil=cuantil)
 

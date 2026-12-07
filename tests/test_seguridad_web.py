@@ -1070,6 +1070,7 @@ _SIN_SALIDA = {
     'src/convertersmartgrid/aplicacion/asistente/embeddings.py': 'local_files_only: lee la caché de modelos',
     'tools/sistema_web.py': 'a la propia web',
     'tools/validar_totalidad_vnr.py': 'a la propia web',
+    'tools/migrar_datos_por_tipo.py': 'solo mira si la web de 127.0.0.1 está parada antes de mover los datos',
     'tools/verify_architecture_links.py': 'herramienta de desarrollo, no se entrega (T19)',
     'tools/verify_interactive_architecture.mjs': 'herramienta de desarrollo, no se entrega (T19)',
 }

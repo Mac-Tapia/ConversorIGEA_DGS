@@ -24,6 +24,10 @@ from .source_runs import valid_run_id
 from .workspace import expandir_rutas
 
 RUN_EN_TEXTO = re.compile(r'\d{8}T\d{6}-[a-f0-9]{12}')
+#: 062:RF-11: los planes que el guion de DIgSILENT consume una vez: el resultado queda en el espacio (las calibraciones,
+#: la retoma) y en su informe. Los de la escalera no: la web vuelve a leerlos para hallar las obras de una variante.
+PLAN_CONSUMIDO = re.compile(r'ajuste_cabecera_(?P<token>[0-9a-f]{12})(?:_\d+)?(?:_transformadores)?\.json')
+SIETE_DIAS = 7 * 86400
 PESOS = {'.pt', '.pth', '.onnx', '.gguf', '.safetensors', '.bin'}
 _DOCUMENTOS = {'.pdf', '.docx', '.xlsx', '.xls', '.html'}
 
@@ -39,10 +43,19 @@ def es_valioso(path: Path) -> bool:
 class RetencionDiaria:
     """Política elegida por el operador: siete días, revisión cada24 horas."""
 
-    def __init__(self, store, jobs, *, ahora: Callable[[], float] = time.time):
+    def __init__(self, store, jobs, *, ahora: Callable[[], float] = time.time, registro_modelos: Path | None = None):
         self.store, self.jobs, self.ahora = store, jobs, ahora
         self.root = store.root.resolve()
-        self.path = self.root / '_mantenimiento' / 'retencion.json'
+        from ...dominio.runtime_paths import junto_a_espacios
+
+        self.path = junto_a_espacios(self.root, '_mantenimiento', 'retencion.json')   # 065:RF-28
+        # Con los datos por tipos, el resumen va en ``registros/mantenimiento``, fuera de la raíz de los espacios: se
+        # custodia contra su propia raíz (la carpeta que contiene la suya). Contra la de los espacios, la revisión se
+        # paraba sin retirar nada (auditoría del 2026-12-06 tras la mudanza).
+        self.raiz_resumen = self.path.parent.parent.resolve()
+        # 062:RF-12: el registro de modelos de estos espacios (065:RF-28: en su tipo, o junto a los espacios dados a mano).
+        self.registro_modelos = Path(registro_modelos) if registro_modelos else junto_a_espacios(
+            self.root, '_asistente', 'model_registry')
         self._lock = threading.Lock()
         self._ultimo_en_memoria: dict | None = None
 
@@ -50,10 +63,10 @@ class RetencionDiaria:
         ultimo = None
         error = None
         try:
-            if self.path.parent.exists() and (not self.path.parent.is_dir() or not self._sin_redireccion(self.path.parent)):
+            if self.path.parent.exists() and (not self.path.parent.is_dir() or not self._sin_redireccion(self.path.parent, self.raiz_resumen)):
                 raise ValueError('No se puede custodiar el resumen de limpieza en esa carpeta')
             if self.path.exists():
-                if not self._sin_redireccion(self.path):
+                if not self._sin_redireccion(self.path, self.raiz_resumen):
                     raise ValueError('Resumen de limpieza con redirección')
                 ultimo = json.loads(self.path.read_text(encoding='utf-8'))
                 fecha = ultimo.get('terminada') if isinstance(ultimo, dict) else None
@@ -91,19 +104,20 @@ class RetencionDiaria:
             resultado = self.jobs.mantenimiento_si_libre(self._revisar)
             return resultado if resultado is not None else {'estado': 'aplazada', 'motivo': 'Hay trabajos en cola o en curso.'}
 
-    def _sin_redireccion(self, path: Path) -> bool:
-        """Comprueba todos los componentes antes de resolver o recorrer la ruta."""
+    def _sin_redireccion(self, path: Path, raiz: Path | None = None) -> bool:
+        """Comprueba todos los componentes antes de resolver o recorrer la ruta, dentro de ``raiz`` (los espacios)."""
+        raiz = self.root if raiz is None else raiz
         try:
-            relative = path.absolute().relative_to(self.root)
-            current = self.root
-            if self.root.is_symlink():
+            relative = path.absolute().relative_to(raiz)
+            current = raiz
+            if raiz.is_symlink():
                 return False
             for part in relative.parts:
                 current = current / part
                 s = current.lstat()
                 if stat.S_ISLNK(s.st_mode) or getattr(s, 'st_file_attributes', 0) & 1024:
                     return False
-            return path.resolve().is_relative_to(self.root) and path.resolve() != self.root
+            return path.resolve().is_relative_to(raiz) and path.resolve() != raiz
         except (ValueError, OSError):
             return False
 
@@ -227,13 +241,80 @@ class RetencionDiaria:
                 os.utime(d, ns=(fechas[d].st_atime_ns, fechas[d].st_mtime_ns))
         return logicos, liberados, retenidos
 
+    @staticmethod
+    def _anotar_retirado(report: dict, ruta: Path, tamano: int, enlaces: int) -> None:
+        report['eliminados'].append(str(ruta))
+        report['bytes_logicos_retirados'] += tamano
+        report['bytes_liberados_en_disco'] += tamano if enlaces <= 1 else 0                  # 062:RF-10
+
+    def _retirar_planes_consumidos(self, ws, rutas: set[str], ahora: float, report: dict) -> None:
+        """062:RF-11: cada calibración deja un plan por alimentador (~1,7 MB) que el guion lee una vez; en este equipo
+        se juntaron 1 465 (3,1 GB) el 2026-12-06. Se conservan la última calibración del espacio, lo referido y lo
+        de los últimos siete días."""
+        # Un espacio sin carpeta de planes (el de las trazas del asistente en sus pruebas) no tiene nada que revisar
+        # aquí, y no debe cortar el resto de la revisión del espacio (043:RF-24).
+        carpeta = getattr(ws, 'plans_dir', None)
+        if carpeta is None or not Path(carpeta).is_dir():
+            return
+        carpeta = Path(carpeta)
+        if not self._sin_redireccion(carpeta):
+            raise ValueError(f'Planes con redirección: {carpeta}')
+        por_token: dict[str, list[tuple[Path, os.stat_result]]] = {}
+        for p in carpeta.iterdir():
+            m = PLAN_CONSUMIDO.fullmatch(p.name)
+            if m and p.is_file() and not p.is_symlink():
+                por_token.setdefault(m['token'], []).append((p, p.stat()))
+        if not por_token:
+            return
+        ultima = max(por_token, key=lambda t: max(st.st_mtime for _, st in por_token[t]))
+        for token, ficheros in por_token.items():
+            if token == ultima:
+                continue
+            for p, st in ficheros:
+                if os.path.normcase(os.path.abspath(p)) in rutas or st.st_mtime >= ahora - SIETE_DIAS:
+                    continue
+                p.unlink()
+                self._anotar_retirado(report, p, st.st_size, st.st_nlink)
+
+    def _retirar_pesos_rechazados(self, ahora: float, report: dict) -> None:
+        """062:RF-12: los pesos de los candidatos rechazados de hace más de siete días que nadie usa (51 del intérprete
+        de órdenes, 1,7 GB, el 2026-12-06); para diagnosticarlos bastan sus métricas y su decisión, que se quedan."""
+        from datetime import datetime, timezone
+
+        from ...aplicacion.model_registry import EstadoModelo, RegistroModelo
+
+        raiz = self.registro_modelos
+        if not raiz.is_dir():
+            return
+        registro = RegistroModelo(raiz)
+        fecha = datetime.fromtimestamp(ahora, timezone.utc).isoformat(timespec='seconds')
+        for familia in sorted(raiz.iterdir()):
+            candidatos = familia / 'candidates'
+            if not candidatos.is_dir() or not re.fullmatch(r'[a-z][a-z0-9_]*', familia.name):
+                continue
+            protegidos = registro.protegidos(familia.name)
+            for c in sorted(candidatos.iterdir()):
+                decision = c / 'decision.json'
+                if c.name in protegidos or not decision.is_file() or decision.stat().st_mtime >= ahora - SIETE_DIAS:
+                    continue
+                try:
+                    if json.loads(decision.read_text(encoding='utf-8')).get('status') != EstadoModelo.RECHAZADO.value:
+                        continue
+                    # 062:RF-12. El motivo lo lee el operador en el registro del modelo: sin citas internas (spec 056).
+                    for ruta, tamano, enlaces in registro.retirar_pesos(
+                            familia.name, c.name, fecha=fecha,
+                            motivo='candidato rechazado de más de siete días que nadie usa'):
+                        self._anotar_retirado(report, ruta, tamano, enlaces)
+                except (OSError, ValueError) as exc:
+                    report['errores'].append(f'Candidato {familia.name}/{c.name[:12]}: {exc}')
+
     def _revisar(self) -> dict:
         ahora = self.ahora()
         report = {'estado': 'completada', 'iniciada': ahora, 'terminada': ahora,
                   'eliminados': [], 'conservados': [], 'errores': [], 'bytes_logicos_retirados': 0,
                   'bytes_liberados_en_disco': 0}
         try:
-            if self.path.parent.exists() and (not self.path.parent.is_dir() or not self._sin_redireccion(self.path.parent)):
+            if self.path.parent.exists() and (not self.path.parent.is_dir() or not self._sin_redireccion(self.path.parent, self.raiz_resumen)):
                 raise ValueError('No se puede custodiar el resumen de limpieza en esa carpeta')
             espacios, referidos, rutas = self._referencias()
             for ws in espacios:
@@ -275,6 +356,10 @@ class RetencionDiaria:
                                     report['eliminados'].append(str(run))
                             except (OSError, ValueError, TypeError, AttributeError) as exc:
                                 report['errores'].append(str(exc))
+                    try:
+                        self._retirar_planes_consumidos(ws, rutas, ahora, report)                  # 062:RF-11
+                    except (OSError, ValueError) as exc:
+                        report['errores'].append(f'Planes de {ws.root.name}: {exc}')
                     # 043:RF-24: las trazas del asistente, con la misma regla de siete días que los temporales.
                     for folder in (ws.root / 'tmp', ws.inputs_dir / '_auto', ws.root / 'asistente_trazas'):
                         if not folder.exists():
@@ -296,6 +381,10 @@ class RetencionDiaria:
                                 report['bytes_liberados_en_disco'] += st.st_size if st.st_nlink <= 1 else 0
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             report['errores'].append(str(exc))
+        try:
+            self._retirar_pesos_rechazados(ahora, report)                                         # 062:RF-12
+        except (OSError, ValueError, TypeError) as exc:
+            report['errores'].append(f'Registro de modelos: {exc}')
         report['terminada'] = self.ahora()
         from ...dominio.runtime_paths import revisar_temporales_runtime
 
@@ -309,7 +398,7 @@ class RetencionDiaria:
         try:
             # Un único resumen sustituido atómicamente: la limpieza no genera otro histórico ilimitado.
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            if not self._sin_redireccion(self.path.parent):
+            if not self._sin_redireccion(self.path.parent, self.raiz_resumen):
                 raise ValueError('Carpeta de resumen con redirección')
             from ...dominio.util import write_json_atomic
 

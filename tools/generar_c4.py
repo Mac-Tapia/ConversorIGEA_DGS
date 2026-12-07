@@ -351,22 +351,45 @@ def estado_real(asistente: Path, gemelo: Path | None, raiz: Path, familias: list
     ``active.json`` del registro o el ``promovido.json`` de su carpeta. Por agente: si el registro no tiene uno activo,
     propone en sombra (114:RF-7). Las tareas abiertas de sus specs completan la evidencia."""
     asistente = Path(asistente)
-    gemelo = Path(gemelo) if gemelo else asistente.parent / '_digital_twin'
-    registro = asistente / 'model_registry'
+    if str(Path(raiz) / 'src') not in sys.path:
+        sys.path.insert(0, str(Path(raiz) / 'src'))
+    from convertersmartgrid.dominio.runtime_paths import ruta_vecina
+
+    def vecina(base: Path, origen: str, *destino: str) -> Path:
+        # 065:RF-29: con el almacén de la web, cada pieza en su tipo; con una carpeta dada a mano, como antes.
+        return ruta_vecina(base, (origen,), destino)
+
+    gemelo = Path(gemelo) if gemelo else vecina(asistente, '_asistente', '_digital_twin')
+    registro = vecina(asistente, '_asistente', '_asistente', 'model_registry')
     raices = {'asistente': asistente, 'gemelo': gemelo}
-    ciclos = sorted((asistente / 'aprendizaje' / 'ciclos').glob('*/ciclo.json'), key=lambda p: p.stat().st_mtime)
+    ciclos = sorted(vecina(asistente, '_asistente', '_asistente', 'aprendizaje', 'ciclos').glob('*/ciclo.json'),
+                    key=lambda p: p.stat().st_mtime)
     ciclo = _json(ciclos[-1]) if ciclos else None
     etapas = {e.get('model'): e for e in (ciclo or {}).get('etapas', []) if isinstance(e, dict)}
     alias = _registros_de(raiz)
 
+    # La etiqueta es la ruta lógica del componente, la misma con cualquier disposición de los datos. Con los tipos
+    # separados (065:RF-29) el registro va en ``datos/modelos/model_registry``, fuera de ``_asistente``: el 2026-12-06
+    # la puerta escribió «latest.json» a secas donde el árbol tenía «_asistente/model_registry/…/latest.json», y el C4
+    # dejó de coincidir según quién lo generara. Cada raíz lógica se resuelve como la usa el programa, la más larga antes.
+    logicas = [('_asistente/model_registry', registro),
+               ('_asistente/aprendizaje', vecina(asistente, '_asistente', '_asistente', 'aprendizaje')),
+               ('_asistente/modelos', vecina(asistente, '_asistente', '_asistente', 'modelos')),
+               ('_digital_twin/modelos', vecina(gemelo, '_digital_twin', '_digital_twin', 'modelos')),
+               ('_digital_twin/modelos_temporales', vecina(gemelo, '_digital_twin', '_digital_twin',
+                                                           'modelos_temporales')),
+               ('_asistente', asistente), ('_digital_twin', gemelo)]
+    logicas.sort(key=lambda par: len(Path(par[1]).parts), reverse=True)
+
     def corto(ruta: Path) -> str:
-        for nombre, base in (('_asistente', asistente), ('_digital_twin', gemelo)):
+        for nombre, base in logicas:
             try:
-                rel = ruta.relative_to(base).as_posix()
+                rel = Path(ruta).relative_to(base).as_posix()
             except ValueError:
                 continue
-            return f'{nombre}/' + re.sub(r'([0-9a-f]{8})[0-9a-f]{56}', r'\1…', rel)
-        return ruta.name
+            rel = re.sub(r'([0-9a-f]{8})[0-9a-f]{56}', r'\1…', rel)
+            return f'{nombre}/{rel}' if rel != '.' else nombre
+        return Path(ruta).name
 
     elementos, fechas = {}, []
     for f in familias:
@@ -386,7 +409,9 @@ def estado_real(asistente: Path, gemelo: Path | None, raiz: Path, familias: list
             fuente = ultimo
             decision = {'status': dato.get('status'), 'motivo': d.get('reason') or '; '.join(d.get('fallos') or ())}
         activos = [registro / n / 'active.json' for n in alias.get(f, (f,)) if (registro / n / 'active.json').is_file()]
-        puntero = raices[PUNTEROS[f][0]] / PUNTEROS[f][1] if f in PUNTEROS else None
+        componente = {'asistente': '_asistente', 'gemelo': '_digital_twin'}.get(PUNTEROS.get(f, ('',))[0], '')
+        puntero = (vecina(raices[PUNTEROS[f][0]], componente, componente, *PUNTEROS[f][1].split('/'))
+                   if f in PUNTEROS else None)
         version = (_json(puntero) or {}).get('version') if puntero and puntero.is_file() else None
         if version and version.startswith('prov-'):
             en_uso, promovido = f'{version}, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26)', False

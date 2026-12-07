@@ -209,7 +209,12 @@ def filas_de_hoja(libro, hoja: str) -> list[list[Any]]:
 
 def iterar_filas_de_hoja(libro, hoja: str) -> Iterator[list[Any]]:
     """Las filas de ``filas_de_hoja`` una a una: una hoja de cientos de miles de filas no se vuelca entera (072:RF-40)."""
-    return iter(libro.get_sheet_by_name(hoja).iter_rows())
+    datos = libro.get_sheet_by_name(hoja)
+    # calamine entra en pánico (sheet.rs, un unwrap sobre None) al recorrer una hoja sin celdas: el 06-12 la
+    # «|PRIVATE|RawData» de la medición y las hojas vacías de los libros de clientes tumbaron el «Con proyecto» de Nasca.
+    if not datos.height or not datos.width:
+        return iter(())
+    return iter(datos.iter_rows())
 
 
 def hojas_del_libro(path: Path | str, hoja: str | None = None) -> tuple[list[str], str | None, list[list[Any]]]:

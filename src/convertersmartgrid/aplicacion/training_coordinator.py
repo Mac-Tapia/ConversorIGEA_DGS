@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from .model_registry import EstadoModelo
+from .model_registry import EstadoModelo, abrir_guardia_exclusiva  # noqa: F401 - 113:RF-109, sigue aquí
 
 
 from ..dominio.contratos_aprendizaje import ORDEN_MODELOS
@@ -174,35 +174,6 @@ def ruta_guardia_gpu(environ: Mapping[str, str] | None = None) -> Path:
     else:
         base = Path('/tmp')
     return base / 'convertersmartgrid-gpu.lock'
-
-
-def abrir_guardia_exclusiva(ruta: Path | str):
-    """043:RF-6 y 050:RF-4 — devuelve el archivo bloqueado; cerrarlo libera la guardia OS.
-
-    El inode permanece: borrar el archivo de guardia permitiría bloquear dos archivos
-    distintos con el mismo nombre. El bloqueo se libera también al morir el proceso.
-    """
-    ruta = Path(ruta)
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    guardia = ruta.open('a+b')
-    try:
-        if guardia.seek(0, os.SEEK_END) == 0:
-            guardia.write(b'1')
-            guardia.flush()
-        guardia.seek(0)
-        try:
-            if os.name == 'nt':
-                import msvcrt
-                msvcrt.locking(guardia.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(guardia.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
-            raise BlockingIOError('Otro proceso conserva la guardia del recurso.') from exc
-        return guardia
-    except BaseException:
-        guardia.close()
-        raise
 
 
 def _propietario_valido(previo: Any) -> bool:

@@ -8,6 +8,8 @@ aprobado o rechazado (072:RF-53 a RF-57): 0 aprobado, 1 rechazado, 2 error; no p
 `preparar-colab` deja, desde un corpus de redacción sellado, la carpeta que sale a Colab: solo entrenamiento y selección,
 sin rutas ni custodia (113:RF-53, RF-54); `entrenar` la acepta en Colab (RF-55) y `evaluar`, aquí con el sellado,
 comprueba que el candidato salió de esa exportación (RF-56).
+`entrenar` acepta también el corpus de conocimiento (normas y estudios, 072:RF-101) con su lector, su perfil de
+8.192 tokens y hasta tres épocas; ese se examina con `tools/corpus_conocimiento.py examinar`.
 """
 from __future__ import annotations
 import argparse
@@ -69,9 +71,14 @@ def main(argv=None):
             tipo_corpus)
         # 072:RF-51: el lector de cada tipo de corpus; sin tipo, el de órdenes de siempre. 113:RF-55: la exportación
         # para Colab, con el suyo.
-        redaccion=(TIPO_CORPUS,TIPO_EXPORTACION_COLAB)
+        from convertersmartgrid.aplicacion.asistente import corpus_conocimiento
+        redaccion=(TIPO_CORPUS,TIPO_EXPORTACION_COLAB,corpus_conocimiento.TIPO_CORPUS)
         lectores=({TIPO_EXPORTACION_COLAB:leer_particion_exportada} if tipo_corpus(args.dataset)==TIPO_EXPORTACION_COLAB
                   else {TIPO_CORPUS:leer_particion_redaccion})
+        # 072:RF-101: el corpus de conocimiento (normas y estudios), con su lector, que comprueba sus huellas.
+        if tipo_corpus(args.dataset)==corpus_conocimiento.TIPO_CORPUS:
+            lectores={corpus_conocimiento.TIPO_CORPUS:corpus_conocimiento.leer_particion}
+        epocas_max=3 if tipo_corpus(args.dataset)==corpus_conocimiento.TIPO_CORPUS else 2
         if not args.dataset.is_dir():raise ValueError('no existe el corpus generativo sellado')
         if args.accion=='evaluar':
             reporte=args.salida/'evaluacion_redaccion.json'
@@ -81,7 +88,12 @@ def main(argv=None):
             if tipo_corpus(args.dataset)!=TIPO_CORPUS:
                 raise ValueError('evaluar examina el corpus de redacción del PIDE; el de órdenes se examina con '
                                  'llm_destilar.py evaluar')
-        if tipo_corpus(args.dataset)==TIPO_CORPUS:
+        if tipo_corpus(args.dataset)==corpus_conocimiento.TIPO_CORPUS:
+            if args.accion=='evaluar':
+                raise ValueError('el corpus de conocimiento se examina con tools/corpus_conocimiento.py examinar')
+            # 072:RF-93, RF-99: las siete fuentes, las cuatro normas y el informe de calidad, también en Colab.
+            auditoria=corpus_conocimiento.auditar_para_colab(args.dataset)
+        elif tipo_corpus(args.dataset)==TIPO_CORPUS:
             # 072:RF-50: el corpus de redacción del PIDE tiene su auditoría; entrenar_epoca usa su prompt sellado.
             auditoria=auditar_corpus_redaccion(args.dataset)
         elif tipo_corpus(args.dataset)==TIPO_EXPORTACION_COLAB:
@@ -104,7 +116,8 @@ def main(argv=None):
         else:
             if (args.modelo is not None and args.modelo!=base['id']) or (args.revision is not None and args.revision!=base['revision']):
                 raise ValueError('modelo o revision distintos de la base NF4 fijada')
-            if args.epocas not in (1,2) or args.semilla<0:raise ValueError('presupuesto de una o dos epocas y semilla no negativa')
+            if not 1<=args.epocas<=epocas_max or args.semilla<0:
+                raise ValueError('presupuesto de 1 a %d epocas y semilla no negativa'%epocas_max)
             decision_ajuste=None
             if tipo_corpus(args.dataset) not in redaccion:
                 if args.decision is not None:

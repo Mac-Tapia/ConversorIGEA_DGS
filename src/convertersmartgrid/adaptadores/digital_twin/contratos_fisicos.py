@@ -21,8 +21,13 @@ from ...dominio.util import cuenta
 #: Versión del grafo. La 2 traía los acopladores y la consigna de las fuentes. La 3 separa carga,
 #: generación y bancos, trae tomas, fases y alcance, y cuenta las unidades en paralelo: un
 #: episodio versión 2 pudo capturarse antes o después de la 074 (``ntnum``, SM298 al 131 % frente
-#: al 65 % de DIgSILENT) y no hay forma de distinguirlo, así que no enseña.
-VERSION_GRAFO = 3
+#: al 65 % de DIgSILENT) y no hay forma de distinguirlo, así que no enseña. La 4 (082:RF-80 a RF-82)
+#: añade el estado efectivo del control Volt/VAR: la toma que dejó el flujo, el escalón de cada banco
+#: y los reguladores como rama. Solo añade campos: un grafo de la 3 se calcula igual.
+VERSION_GRAFO = 4
+#: 082:RF-85: las versiones que enseñan. La campaña del 06-12 se capturó con la 3, y subir de versión
+#: no puede dejar fuera ninguno de sus episodios.
+VERSIONES_GRAFO = (3, 4)
 #: Tope de la impedancia de una rama en p.u. (r y x): un acoplador cerrado, sin impedancia en el
 #: grafo. Cambiarlo invalida los pesos entrenados con el anterior (027:RF-31).
 Z_ACOPLADOR_PU = 1e-6
@@ -34,8 +39,10 @@ REPRESENTACION = 'equilibrada_secuencia_positiva'
 APROXIMACIONES = ('sin susceptancia de línea', 'sin magnetización ni pérdidas en vacío de transformadores',
                   'sin desfase de grupo de conexión')
 
-#: Equipos de cálculo que no son ni nodo ni rama del grafo: su efecto no está en la física.
-CLASES_NO_REPRESENTADAS = ('ElmTr3', 'ElmTr4', 'ElmVoltreg', 'ElmZpu', 'ElmSind', 'ElmScap', 'ElmPvsys',
+#: Equipos de cálculo que no son ni nodo ni rama del grafo: su efecto no está en la física. El regulador
+#: (``ElmVoltreg``) salió en la versión 4: es rama con su relación efectiva (082:RF-82); uno que no se puede
+#: leer como rama vuelve aquí por su clase.
+CLASES_NO_REPRESENTADAS = ('ElmTr3', 'ElmTr4', 'ElmZpu', 'ElmSind', 'ElmScap', 'ElmPvsys',
                            'ElmAsm', 'ElmSvs', 'ElmVsc', 'ElmVscmono', 'ElmRec', 'ElmInv')
 
 #: Ajustes del ``ComLdf`` sin los que no se sabe qué calculó DIgSILENT.
@@ -69,13 +76,17 @@ def _motivos_de_comldf(grafo: Mapping[str, Any]) -> list[str]:
     # es la física de esta red (spec 045, fuera de alcance).
     if comldf['iopt_net']:
         motivos.append('flujo desequilibrado (iopt_net): la física del gemelo es equilibrada')
+    # 082:RF-84: con el estado efectivo que dejó el flujo (versión 4) la física lo representa; sin él, la posición
+    # escrita no es la calculada y el episodio no enseña. Un grafo de la versión 3 nunca lo trae: se bloquea como antes.
     if comldf['iopt_at']:
-        automaticas = [r.get('id') for r in grafo.get('ramas') or [] if (r.get('toma') or {}).get('automatica')]
+        automaticas = [r.get('id') for r in grafo.get('ramas') or []
+                       if (r.get('toma') or {}).get('automatica') and r['toma'].get('posicion_efectiva') is None]
         if automaticas:
             motivos.append(f'{cuenta(len(automaticas), "toma automática", "tomas automáticas")} con iopt_at: la posición efectiva '
                            f'no está representada (p. ej. {_muestra_de(automaticas)})')
     if comldf['iopt_asht']:
-        bancos = [b.get('id') for b in grafo.get('bancos') or [] if b.get('en_servicio')]
+        bancos = [b.get('id') for b in grafo.get('bancos') or []
+                  if b.get('en_servicio') and b.get('escalon_efectivo') is None]
         if bancos:
             motivos.append(f'{cuenta(len(bancos), "banco", "bancos")} con ajuste automático (iopt_asht): el escalón efectivo '
                            f'no está representado (p. ej. {_muestra_de(bancos)})')
@@ -133,7 +144,7 @@ def validar_alcance_fisico(grafo: Mapping[str, Any]) -> tuple[str, ...]:
     if 'bloqueos_heredados' in grafo:
         return tuple(grafo['bloqueos_heredados'])
     version = grafo.get('version')
-    if version != VERSION_GRAFO:
+    if version not in VERSIONES_GRAFO:
         return (f'grafo de la versión {version}, el contrato vigente es la {VERSION_GRAFO}: '
                 'hay que capturarlo de nuevo',)
     motivos = []
@@ -156,6 +167,54 @@ def validar_alcance_fisico(grafo: Mapping[str, Any]) -> tuple[str, ...]:
         if g.get('en_servicio') and g.get('control') not in MODOS_PQ and not g.get('referencia'):
             motivos.append(f"central {g.get('id')} con control {g.get('control')}: su Q no es lo escrito")
     return tuple(motivos)
+
+
+def posicion_de_toma(toma: Mapping[str, Any]) -> float:
+    """La posición con que se calcula la relación de una toma (082:RF-83): la que dejó el flujo si el grafo la trae.
+
+    La escrita es la de partida del control; con ``iopt_at`` DIgSILENT calcula con otra, y la física con la escrita daba
+    otra tensión aguas abajo que la que medía DIgSILENT.
+    """
+    efectiva = toma.get('posicion_efectiva')
+    return float(efectiva if efectiva is not None else toma.get('posicion') or 0.0)
+
+
+def mover_toma(toma: Mapping[str, Any], pasos: float) -> dict[str, Any]:
+    """La toma movida ``pasos`` desde la posición con que se calcula (082:RF-87).
+
+    Un agente que movía solo la escrita no cambiaba nada en un grafo con la efectiva: la física sigue a la efectiva.
+    """
+    nueva = posicion_de_toma(toma) + pasos
+    return {**toma, 'posicion': nueva, **({'posicion_efectiva': nueva} if toma.get('posicion_efectiva') is not None else {})}
+
+
+def controles_volt_var(grafo: Mapping[str, Any]) -> int:
+    """Cuántos equipos del grafo llevan un control Volt/VAR que la versión 3 no representaba (082:RF-86).
+
+    Los reguladores, que antes no eran rama, y las tomas y los bancos cuyo estado efectivo difiere del escrito. Una toma
+    que el flujo dejó donde estaba se calcula igual que en la versión 3 y no cuenta.
+    """
+    reguladores = sum(1 for r in grafo.get('ramas') or [] if r.get('clase') == 'ElmVoltreg' and r.get('cerrada', True))
+    tomas = sum(1 for r in grafo.get('ramas') or []
+                if r.get('clase') != 'ElmVoltreg' and (t := r.get('toma')) and t.get('posicion_efectiva') is not None
+                and float(t['posicion_efectiva']) != float(t.get('posicion') or 0.0))
+    bancos = sum(1 for b in grafo.get('bancos') or []
+                 if b.get('en_servicio') and b.get('escalon_efectivo') is not None
+                 and float(b['escalon_efectivo']) != float(b.get('escalones') or 0.0))
+    return reguladores + tomas + bancos
+
+
+def version_compatible(version_modelo: Any, version_red: Any, volt_var: int = 0) -> bool:
+    """Si un modelo entrenado con una versión del grafo puede juzgar una red de otra (082:RF-85, RF-86).
+
+    La 4 solo añade campos a la 3: el modelo de la 4 vale en las redes de la 3, y el de la 3 en las de la 4 que no traen
+    control Volt/VAR. Un regulador o una toma movida por el flujo es física que el modelo de la 3 no vio.
+    """
+    if version_modelo == version_red:
+        return True
+    if version_modelo not in VERSIONES_GRAFO or version_red not in VERSIONES_GRAFO:
+        return False
+    return version_modelo > version_red or not volt_var
 
 
 def _suma(valores: Iterable[Any]) -> float | None:

@@ -103,3 +103,9 @@
       Hecho el 2026-11-30: rojo por aserción sobre 0ee6a491 (D:/csg/PM_IMPL/obras_rojo/rojo.log); cabecera en kW, dos
       orígenes, semilla 11 (D:/csg/PM_IMPL/lgbm_gpu/): CPU 43 s, CPU con dos hilos 44 s y GPU 113 s por origen, WAPE
       0,1042 en los tres. La GPU no compensa con estas ~25 columnas: queda como opción.
+- [x] T24. La proyección con el pronóstico activo del espacio sin conjunto del 050, y la emisión de Colab al registro.
+      (RF-135, RF-136, RF-137)
+      Hecho cuando: `pytest -q tests/test_proyeccion_anual.py -k "089_rf135 or 089_rf136"` y
+      `pytest -q tests/test_vinculos_aprendizaje.py -k 089_rf137` en verde, con su rojo por aserción.
+      Hecho el 2026-12-06: rojo por aserción en <repositorio>/datos/registros/puertas/puertas_0512/vinculos/rojo.log (RF-137, en rojo_rf137.log) y verde en
+      <repositorio>/datos/registros/puertas/puertas_0512/vinculos/verde.log, con las pruebas de sus ficheros enteros en verde_ficheros.log.

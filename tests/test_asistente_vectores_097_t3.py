@@ -190,7 +190,7 @@ def test_las_latencias_de_cada_pregunta_quedan_en_la_medicion():
 
 def test_preguntas_del_operador_en_conjunto_propio_y_medidas_aparte(tmp_path):
     """097:RF-16, 097:RF-17 — el conjunto del operador declara su procedencia y nunca se mezcla con el sintético."""
-    real = RAIZ / 'docs' / 'RAG_PREGUNTAS_OPERADOR_097.json'
+    real = RAIZ / 'docs' / 'evaluaciones' / '097' / 'RAG_PREGUNTAS_OPERADOR_097.json'
     conjunto = evaluacion_rag.cargar_conjunto_operador(real)
     assert conjunto['procedencia'] == evaluacion_rag.PROCEDENCIA_OPERADOR and conjunto['sha256']
     assert conjunto['preguntas'] and all(f.get('origen') == 'operador' for f in conjunto['preguntas'])
@@ -377,7 +377,7 @@ def test_097_rf25_la_puerta_compara_con_el_en_uso_sobre_las_mismas_preguntas_y_d
 
 def test_097_rf25_la_herramienta_pide_la_medicion_del_en_uso_y_no_toma_el_documento_por_defecto(tmp_path, capsys,
                                                                                                monkeypatch):
-    """097:RF-25 — ``--poner-en-uso`` sin ``--sellado-en-uso`` no se compara con docs/EVALUACION_ABSTENCION_047.json."""
+    """097:RF-25 — ``--poner-en-uso`` sin ``--sellado-en-uso`` no se compara con docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json."""
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path))
     monkeypatch.setenv(indice.VARIABLE_MODELO, EN_USO)                  # la herramienta lo cambia: se restaura al salir
     sel = _escribir(tmp_path / 'sel_bge.json', _sellada(BGE, 37 / 39))

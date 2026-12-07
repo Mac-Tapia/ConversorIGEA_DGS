@@ -164,8 +164,13 @@ _VINCULADOS = (('agentes', MINIMO_EPISODIOS_AGENTES, 'episodios nuevos de los ag
                ('colab', MINIMO_CANDIDATOS_COLAB, 'candidatos traídos de Colab sin su puerta local'))
 
 
-def revisar_modelos(*, episodios_nuevos: int, ordenes_nuevas: int, minimo_episodios: int = 10,
-                    minimo_ordenes: int = 20, vinculados: Mapping[str, int] | None = None) -> list[Aviso]:
+#: 026:RF-23: episodios del gemelo y órdenes del operador que piden un ciclo.
+MINIMO_EPISODIOS_GEMELO = 10
+MINIMO_ORDENES_ASISTENTE = 20
+
+
+def revisar_modelos(*, episodios_nuevos: int, ordenes_nuevas: int, minimo_episodios: int = MINIMO_EPISODIOS_GEMELO,
+                    minimo_ordenes: int = MINIMO_ORDENES_ASISTENTE, vinculados: Mapping[str, int] | None = None) -> list[Aviso]:
     """Reentrenar cuando hay bastante nuevo (RF-23); las puertas deciden si se promueve.
 
     050:RF-57: también los episodios de los agentes, la cabecera y lo traído de Colab (``vinculados``), cada uno con
@@ -511,7 +516,20 @@ class Vigilante:
     ciclo: Callable[[list[str]], Any] | None = None
     #: 050:RF-56: lo nuevo de los agentes de obras, la cabecera y lo traído de Colab, por familia vinculada.
     contar_vinculados: Callable[[], Mapping[str, int]] | None = None
+    #: 113:RF-104: motivos de un ciclo que no se admitió, por clave; se vuelven a pedir en la vuelta siguiente sin
+    #: anotar otra vez el aviso.
+    pendientes: dict[str, str] = field(default_factory=dict)
     _parar: threading.Event = field(default_factory=threading.Event)
+
+    def _ya_visto_con_mas(self, clave: str) -> bool:
+        """113:RF-98: un aviso de datos nuevos con una cuenta igual o menor que otra ya vista de la misma familia no es
+        nuevo. El 06-12, de 04:25 a 04:27, «colab:24», «colab:23» y «colab:22» (la cuenta bajaba a medida que la
+        etapa traía cada candidato) pidieron un ciclo por minuto: cada clave era distinta y ninguna estaba vista."""
+        prefijo, _, n = clave.rpartition(':')
+        if prefijo not in {'gemelo', 'asistente', 'agentes', 'cabecera', 'colab'} or not n.isdecimal():
+            return False
+        return any(k.startswith(prefijo + ':') and k.rpartition(':')[2].isdecimal()
+                   and int(k.rpartition(':')[2]) >= int(n) for k in self.vistos)
 
     def tic(self, ahora: float | None = None, fecha: datetime | None = None) -> list[Aviso]:
         """Una vuelta de vigilancia; devuelve los avisos nuevos (los ya dados no se repiten)."""
@@ -525,14 +543,21 @@ class Vigilante:
         # 113:RF-88: lo de una familia vinculada que ya se usó (su cuenta bajó del umbral) deja de estar visto, para que
         # lo siguiente pida otro ciclo. Antes «colab:1» quedaba visto toda la sesión de la web: el segundo resultado de
         # Colab, con la misma cuenta, esperaba al reinicio.
-        for clave, minimo, _que in _VINCULADOS:
-            if int((vinculados or {}).get(clave) or 0) < minimo:
+        # 113:RF-104: igual el gemelo y el asistente. Con 113:RF-98 una cuenta menor que otra ya vista no era nueva, y
+        # sus claves nunca salían de ``vistos``: tras un ciclo que consumía los datos (45, luego 0), los 30 siguientes
+        # callaban hasta pasar de 45.
+        cuentas = [(clave, int((vinculados or {}).get(clave) or 0), minimo) for clave, minimo, _q in _VINCULADOS]
+        cuentas += [('gemelo', episodios, MINIMO_EPISODIOS_GEMELO), ('asistente', ordenes, MINIMO_ORDENES_ASISTENTE)]
+        for clave, n, minimo in cuentas:
+            if n < minimo:
                 self.vistos.difference_update({k for k in self.vistos if k.startswith(f'{clave}:')})
+                for k in [k for k in self.pendientes if k.startswith(f'{clave}:')]:
+                    del self.pendientes[k]
         avisos += revisar_modelos(episodios_nuevos=episodios, ordenes_nuevas=ordenes, vinculados=vinculados)
         nuevos, motivos_ciclo = [], []
         del_ciclo = ('entrenar_gemelo', 'entrenar_asistente', 'entrenar_vinculados')
         for a in avisos:
-            if a.clave in self.vistos:
+            if a.clave in self.vistos or self._ya_visto_con_mas(a.clave):
                 continue
             self.vistos.add(a.clave)
             if a.accion == 'reintentar' and a.trabajo:
@@ -546,12 +571,19 @@ class Vigilante:
                 self.entrenar_asistente()
             almacen.anotar('avisos', asdict(a))
             nuevos.append(a)
+        if self.ciclo is not None:
+            for a in nuevos:
+                if a.accion in del_ciclo:
+                    self.pendientes[a.clave] = a.texto
+            motivos_ciclo = list(self.pendientes.values())
         if motivos_ciclo:
             admitida = self.ciclo(motivos_ciclo)
-            if admitida is False:
-                # Sin plan o con datos incompletos, arreglar la causa debe permitir
-                # solicitar de nuevo el mismo lote; no se marca como atendido.
-                self.vistos.difference_update(a.clave for a in nuevos if a.accion in del_ciclo)
+            # Sin plan o con datos incompletos, arreglar la causa debe permitir solicitar de nuevo el mismo lote: queda
+            # pendiente y se pide en la vuelta siguiente. 113:RF-104: hasta el 06-12 se sacaba de ``vistos`` y la vuelta
+            # siguiente anotaba el mismo aviso otra vez: «asistente:45» quedó una vez por minuto en ``avisos.jsonl``
+            # (3160 avisos «asistente:» desde el 29-11, 3,7 MB) mientras la web tenía otro trabajo.
+            if admitida is not False:
+                self.pendientes.clear()
         fecha = fecha or datetime.now().astimezone()
         filas = almacen.leer('suite', 1)
         interrumpida = revisar_suite(filas, self.proceso_vivo)

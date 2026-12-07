@@ -25,7 +25,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
       `Xf` e `iopt_allbus` (lo que la T2 dejó por confirmar); `ComShctrace` existe; 0 `ElmRelay`, 0 `RelFuse`, 0 `StaCt`;
       generación: las dos redes externas. Bloqueo: dispositivos con curva, ajustes y poder de corte (la fuente trae 4 filas
       DEFAULT con poder de corte 0); Scc e impedancia real de cabecera; `protecciones.cti_s`, `factor_sensibilidad` y
-      `margen_poder_corte` del perfil. Evidencia `D:/converter/evidencia_nativa/20261107_PE10_t4c/` (manifiesto
+      `margen_poder_corte` del perfil. Evidencia `<repositorio>/datos/registros/evidencia_nativa/20261107_PE10_t4c/` (manifiesto
       `e582c7c3a660f79b…`); `pytest -q -rs tests/test_protecciones_nativas.py`: 2 passed, 0 omitidas, sin cerrar la tarea.
       Siguiente acción (dueño: quien traiga el libro «Protecciones» de la empresa): con fichas reales, aplicar ajustes en
       `CSG049_ajustes`, reabrir y repetir las fallas.

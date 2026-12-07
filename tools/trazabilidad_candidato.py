@@ -42,7 +42,7 @@ FIJOS = ('CODIGO_FUENTE.md', 'CLAUDE.md', 'README.md', 'LICENSE', 'pyproject.tom
          'frontend/package.json', 'frontend/package-lock.json', 'frontend/vite.config.ts',
          'frontend/tsconfig.json', 'frontend/index.html', 'frontend/.npmrc',
          'output/linea_base_001.json', 'output/linea_base_001_mdb.json')
-PATRONES_FIJOS = ('requirements*.txt', 'requirements*.lock', 'constraints*.txt', 'docs/*_LOCK.json')
+PATRONES_FIJOS = ('requirements*.txt', 'requirements*.lock', 'constraints*.txt', 'docs/candados/*_LOCK.json')
 EXCLUIDOS = {'__pycache__', '.pytest_cache', 'node_modules', '.git', 'dist', 'output'}
 
 

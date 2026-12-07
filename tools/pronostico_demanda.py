@@ -55,6 +55,16 @@ def _modelos(args, dataset, pd_):
     if pares.get('reales'):
         ruta = args.output_json.with_name(args.output_json.stem + '_pares.npz')
         resultado['pares_prueba'] = {'fichero': ruta.name, 'sha256': pd_.guardar_pares_prueba(pares, ruta)}
+    # 113:RF-116: la emisión del ganador, junto al informe, para que el registro la lleve a la proyección local (089:RF-137).
+    if resultado.get('ganador'):
+        with turno_gpu_si('pronostico-demanda', pd_.pide_gpu(nombres, lightgbm_gpu=args.lightgbm_gpu)):
+            emision = pd_.emitir_ganador(objetivos, resultado, exogenas=dataset.exogenas, semilla=args.semilla,
+                                         ajustes=ajustes)
+        if emision is not None:
+            ruta = args.output_json.with_name('pronostico.json')
+            ruta.write_text(json.dumps({**emision, 'clase': args.clase, 'magnitud': args.magnitud,
+                                        'huella_dataset': dataset.huella}, ensure_ascii=False, indent=1), encoding='utf-8')
+            resultado['emision'] = {'fichero': ruta.name, 'objetivos': len(emision['maximas'])}
     return {**resultado, 'clase': args.clase, 'magnitud': args.magnitud, 'huella_dataset': dataset.huella, 'ajustes': ajustes}
 
 

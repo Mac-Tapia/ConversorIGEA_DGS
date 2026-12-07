@@ -1,7 +1,7 @@
 """047:RF-43 / RF-47 — la medida de la T8 tras la corrección del 2026-11-21 (MEJ24) es con el conjunto 047c.
 
 El 047b ya orientó el diagnóstico de MEJ24 (qwen3:8b: falsas alarmas, un perdido y dictámenes favorables con listas
-pendientes), así que la medida que cierra la T8 usa `docs/REVISION_ROLES_CASOS_047c.json`, declarado antes de medir con
+pendientes), así que la medida que cierra la T8 usa `docs/evaluaciones/047/REVISION_ROLES_CASOS_047c.json`, declarado antes de medir con
 las mismas reglas que el 047b. Aquí no hay Ollama: el cliente es falso y prueba el camino de la herramienta y lo que
 guarda el informe; no acredita la calidad de ningún LLM.
 """
@@ -19,8 +19,8 @@ from test_revision_conjunto_047b import (  # noqa: F401  (``ollama_falso`` es un
 from apoyo import bloque_de_tarea
 
 RAIZ = Path(__file__).resolve().parents[1]
-C047 = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047c.json'
-B047 = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047b.json'
+C047 = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047c.json'
+B047 = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047b.json'
 #: Declarada el 2026-11-21 antes de medir; si el conjunto cambia, esta prueba lo dice (047:RF-43).
 HUELLA_047C = '04f19184a45fed27966a880bd0f89a23d819db6836da22f13e3ab79ecd618d88'
 
@@ -38,7 +38,7 @@ def test_conjunto_047c_declarado_antes_de_medir_y_fijo():
     tareas = next((RAIZ / 'specs').glob('047-*')) / 'tasks.md'
     t8 = bloque_de_tarea(tareas.read_text(encoding='utf-8'), 'T8')
     assert HUELLA_047C in t8 and '2026-11-21' in t8
-    assert '--conjunto docs/REVISION_ROLES_CASOS_047c.json' in t8, 'la T8 no deja la orden de la medida con el 047c'
+    assert '--conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047c.json' in t8, 'la T8 no deja la orden de la medida con el 047c'
 
 
 def test_conjunto_047c_nuevo_seis_y_seis_opaco_y_sintetico(tmp_path):

@@ -355,7 +355,7 @@ def test_115_rf7_la_lectura_de_digsilent_trae_lo_del_techref(lector):
 def test_115_rf7_el_oraculo_usa_lo_que_va_a_tierra_de_las_ramas_y_el_banco(lector):
     """115:RF-7 (a, b, e) — la muestra del oráculo lleva la media Y de cada extremo y lo del banco a su ushnm, y su flujo
     da lo mismo que el Z-bus con ``y_extremo``; al rehacer el grafo desde la muestra no se pierde ni se duplica nada."""
-    from convertersmartgrid.adaptadores.digital_twin import oraculo as orc
+    from convertersmartgrid.adaptadores.digital_twin import muestra_radial, oraculo as orc
 
     app = _proyecto_techref()
     g = lector.grafo(app, app.proyecto, lector.clave_pf(app.proyecto), ['F1'])
@@ -367,7 +367,7 @@ def test_115_rf7_el_oraculo_usa_lo_que_va_a_tierra_de_las_ramas_y_el_banco(lecto
     for r in g['ramas']:
         if r['desde'] not in pos or r['hasta'] not in pos or not r.get('cerrada', True):
             continue
-        _en_a, _en_b, z_base = orc._relaciones(r, 10 ** m.x[pos[r['desde']], 0], 10 ** m.x[pos[r['hasta']], 0])
+        _en_a, _en_b, z_base = muestra_radial._relaciones(r, 10 ** m.x[pos[r['desde']], 0], 10 ** m.x[pos[r['hasta']], 0])
         for campo in ('y_desde_s', 'y_hasta_s'):
             if r.get(campo):
                 ye[k + (campo == 'y_hasta_s')] = complex(*r[campo]) * z_base

@@ -64,7 +64,8 @@ def entorno_de_estudio(grafo: Mapping[str, Any], alimentadores: Sequence[str], p
         estructura = {a: {**d, 'sistema': comun} for a, d in estructura.items()}
     red = subred(grafo, {n for a in pedidos for n in todos[f'alimentador:{a}'].nodos})
     if acciones == 'transferencias':
-        p = replace(p, obras=replace(p.obras, candidatos=0), max_tomas=0, max_consignas=0, costo_banco_automatico=None)
+        # 114:RF-98: de la escalera, solo su escalón de transferencia; sin obras de alimentador ni tomas ni consignas.
+        p = replace(p, obras=replace(p.obras, candidatos=0, escalones=('transferencia',)), max_tomas=0, max_consignas=0)
     entorno = EntornoAgente(red, p, estructura=estructura, evaluador=evaluador, protegidos=protegidos,
                             por_subred=por_subred)
     if not transferencias_del(entorno):

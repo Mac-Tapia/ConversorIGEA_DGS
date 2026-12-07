@@ -76,9 +76,16 @@ class PoliticaDeError(PoliticaEvaluacion):
     tolerancia_regresion: float = 1.05
     #: Referencia y si es obligatoria: sin el flujo físico no se demuestra mejora; sin modelo en uso no hay con quién.
     referencias: tuple = (('mae_fisica', True), ('mae_activo', False))
+    #: 082:RF-50: más métricas comparadas con su referencia, con la misma tolerancia: (métrica, referencia, obligatoria).
+    #: El error medio de s13 mejoraba a la física en cada familia; su cola (percentil 95) no se miraba.
+    comparaciones: tuple = ()
 
     def __post_init__(self):
         super().__post_init__()
+        comparaciones = tuple(tuple(c) for c in self.comparaciones)
+        if any(len(c) != 3 or not all(isinstance(x, str) for x in c[:2]) or type(c[2]) is not bool for c in comparaciones):
+            raise ValueError('comparaciones inválidas')
+        object.__setattr__(self, 'comparaciones', comparaciones)
         topes = self.topes
         if isinstance(topes, Mapping):
             topes = tuple(sorted(topes.items()))
@@ -91,6 +98,14 @@ class PoliticaDeError(PoliticaEvaluacion):
 
     def _exige_puertas_minimas(self) -> bool:
         return False
+
+    @property
+    def hash(self) -> str:
+        # 082:RF-50: una política sin comparaciones es la de antes y conserva la huella con que se selló.
+        datos = asdict(self)
+        if not datos['comparaciones']:
+            datos.pop('comparaciones')
+        return huella(datos)
 
 
 def _finito(valor) -> bool:
@@ -190,15 +205,18 @@ def _fallos_de_error(ambito: str, valores: Mapping, politica: PoliticaDeError) -
             fallos.append(f'{ambito}: {nombre} ausente o no finito')
         elif valor > tope:
             fallos.append(f'{ambito}: {nombre} {valor:.4g} sobre el tope {tope:g}')
-    error = valores.get(politica.metrica_error)
-    for referencia, obligatoria in politica.referencias:
-        medida = valores.get(referencia)
+    comparaciones = [(politica.metrica_error, r, o) for r, o in politica.referencias] + list(politica.comparaciones)
+    for metrica, referencia, obligatoria in comparaciones:
+        error, medida = valores.get(metrica), valores.get(referencia)
         if medida is None and not obligatoria:
             continue
         if not _finito(medida):
             fallos.append(f'{ambito}: sin medida de {referencia} con que comparar')
+        elif metrica != politica.metrica_error and not _finito(error):
+            # La métrica principal ya cae en sus topes; una comparada sin tope no puede faltar en silencio.
+            fallos.append(f'{ambito}: {metrica} ausente o no finito')
         elif _finito(error) and error > politica.tolerancia_regresion * medida + 1e-6:
-            fallos.append(f'{ambito}: {politica.metrica_error} {error:.4g} peor que {referencia} {medida:.4g}')
+            fallos.append(f'{ambito}: {metrica} {error:.4g} peor que {referencia} {medida:.4g}')
     return fallos
 
 

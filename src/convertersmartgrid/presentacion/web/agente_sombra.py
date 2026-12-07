@@ -32,12 +32,9 @@ CASOS = ('sin_proyecto', 'con_proyecto')
 
 def raiz_agente() -> Path:
     """``CSG_AGENTE_DATA`` o ``_agente_masac`` junto a los espacios de la web: siempre local, como el gemelo."""
-    env = os.environ.get(VARIABLE_DATOS, '').strip()
-    if env:
-        return Path(env)
-    from ...dominio.runtime_paths import raiz_datos_web
+    from ...dominio.runtime_paths import raiz_agente_obras
 
-    return raiz_datos_web() / '_agente_masac'
+    return raiz_agente_obras()                                  # 113:RF-105: una sola raíz, también para los criterios
 
 
 def episodios_de_agentes() -> Path:
@@ -130,103 +127,119 @@ def _en_km(unidad: str, _km: str = 'km') -> bool:
     return str(unidad or '').strip().casefold().rstrip('.') == 'km'
 
 
-def _terna_del_capex(ws: Any, esc: dict, log) -> tuple[float | None, str]:
-    """114:RF-29: el costo por km de la terna nueva en el libro CAPEX vigente del espacio, en la moneda de trabajo."""
+def _capex_del_espacio(ws: Any, esc: dict, log) -> tuple[dict, str]:
+    """114:RF-99: los costos por alternativa del libro CAPEX vigente del espacio, sin escalar (la escala la pone
+    ``costos_de_alternativas``, como en la escalera), y su nombre; sin libro legible, nada, y se dice."""
     from ...adaptadores.entrada.capex import leer_capex_con_procedencia
-    from ...aplicacion import escalera_optima as eo
-    from ...aplicacion.pide_economia import costos_en_moneda_de_trabajo, costos_por_alternativa
+    from ...aplicacion.pide_economia import costos_por_alternativa
     from ...dominio.perfil_empresa import datos_perfil
     from . import services
     try:
         vigente = services.capex_vigente(ws)
         if not vigente:
-            return None, ''
+            return {}, ''
         conf = (datos_perfil().get('planificacion') or {}).get('capex') or {}
         obras, _avisos, _recibo = leer_capex_con_procedencia(
             Path(vigente['ruta']), conf, contexto_unidades={'moneda': esc.get('moneda'),
                                                              'escala_aplicada': esc.get('escala_capex'), 'tipo_cambio': None})
-        terna = costos_en_moneda_de_trabajo(costos_por_alternativa(obras), esc.get('escala_capex')).get(
-            eo.ALTERNATIVA['terna']) or {}
+        return costos_por_alternativa(obras), str(vigente['nombre'])
     except Exception as exc:  # noqa: BLE001 - sin CAPEX legible, la cadena sigue con el oficial; se dice
         log(f'Costos del agente: el libro CAPEX no se lee ({exc}).')
-        return None, ''
-    if terna.get('costo_unitario') and _en_km(terna.get('unidad', 'km'), 'km'):
-        return float(terna['costo_unitario']), f"libro CAPEX {vigente['nombre']}"
-    return None, ''
+        return {}, ''
 
 
-def costos_de_red(ws: Any, log=lambda _m: None) -> dict[str, float | None]:
-    """114:RF-29: el costo del banco y de un km de terna, de los mismos sitios que la escalera.
+#: 114:RF-99: lo que costea cada escalón de los agentes, con la alternativa de la escalera y su unidad.
+COSTOS_DE_ESCALON = (('banco', 'bancos', None), ('seccion_km', 'seccion', 'km'), ('terna_km', 'terna', 'km'),
+                     ('regulador', 'regulador', None))
 
-    El banco, el de ``escalera.costos_unitarios.bancos`` del perfil; la terna, por km, el del perfil, el del libro CAPEX
-    vigente del espacio (``capex_vigente``, con la moneda y la escala del perfil, como el PIDE) o el oficial de
-    Osinergmin (SICODI) de ``escalera.costos_osinergmin``, en ese orden. No pasa por los parámetros enteros de la escalera: esos piden el
-    tipo de cambio de los precios de pérdidas, que escribe el operador en la web, y aquí no se usan. Sin costos, el banco
-    queda con su peso de siempre y no se ofrecen ternas, y se dice.
+
+def costos_de_red(ws: Any, log=lambda _m: None) -> dict[str, Any]:
+    """114:RF-29, RF-99: el costo de cada escalón de los agentes con la misma cadena que la escalera
+    (``escalera_optima.costos_de_alternativas``): el libro CAPEX vigente del espacio con la escala del perfil, los
+    oficiales de Osinergmin (SICODI) de ``escalera.costos_osinergmin``, los de ``escalera.costos_unitarios`` del perfil y,
+    lo que siga faltando, lo que la escalera deduce o toma de referencia, por confirmar. Cada costo dice su origen. Un
+    escalón sin costo no se ofrece, y se dice.
+
+    Hasta el 2026-12-06 solo se costeaban el banco (del perfil) y la terna, y el banco automático tenía su propio costo.
     """
     from ...aplicacion import escalera_optima as eo
     from ...dominio.perfil_empresa import datos_perfil
-    esc = datos_perfil().get('escalera') or {}
-    propios = esc.get('costos_unitarios') or {}
-    banco = propios.get('bancos')
-    terna = propios.get(eo.ALTERNATIVA['terna'])
-    origen = 'perfil'
-    if not terna and ws is not None:
-        terna, origen = _terna_del_capex(ws, esc, log)
-    if not terna and ws is not None:
+    perfil = datos_perfil()
+    esc = perfil.get('escalera') or {}
+    pc = eo.parametros_de_costos(perfil)
+    capex, libro = _capex_del_espacio(ws, esc, log) if ws is not None else ({}, '')
+    oficiales: dict = {}
+    if ws is not None:
         from . import services
-        oficiales, avisos = services.costos_osinergmin_de_la_escalera(getattr(ws, 'root', None), datos_perfil(),
-                                                                 str(esc.get('moneda') or ''))
+        oficiales, avisos = services.costos_osinergmin_de_la_escalera(getattr(ws, 'root', None), perfil, pc.moneda)
         for a in avisos:
             log(f'Costos del agente: {a}')
-        oficial = oficiales.get(eo.ALTERNATIVA['terna']) or {}
-        if oficial.get('costo_unitario') and _en_km(oficial.get('unidad', 'km'), 'km'):
-            terna, origen = oficial['costo_unitario'], oficial.get('origen') or 'osinergmin'
-    # 114:RF-35: hacer automático un banco fijo existente, de ``escalera.costos_unitarios.banco_automatico``; sin él no
-    # se ofrece, y la factibilidad (RF-34) dice si una sobretensión de valle se queda sin acción.
-    automatico = propios.get('banco_automatico')
-    log(f"Costos del agente: banco {banco if banco else 'sin costo del perfil'}; terna por km "
-        f"{f'{terna} ({origen})' if terna else 'sin costo: no se ofrecen ternas'}; banco automático "
-        f"{automatico if automatico else 'sin costo del perfil (escalera.costos_unitarios.banco_automatico): no se ofrece'}.")
-    return {'banco': float(banco) if banco else None, 'terna_km': float(terna) if terna else None,
-            'banco_automatico': float(automatico) if automatico else None}
+    try:
+        costos = eo.costos_de_alternativas(capex, pc, oficiales)
+    except eo.EscaleraError as exc:
+        log(f'Costos del agente: el libro CAPEX {libro} no se usa ({exc}).')
+        costos = eo.costos_de_alternativas({}, pc, oficiales)
+    salida: dict[str, Any] = {}
+    origenes: dict[str, str] = {}
+    for clave, escalon, unidad in COSTOS_DE_ESCALON:
+        c = costos.get(eo.ALTERNATIVA[escalon]) or {}
+        valor = c.get('costo_unitario')
+        if valor and unidad and not _en_km(c.get('unidad', unidad), unidad):
+            log(f"Costos del agente: {escalon} viene en «{c.get('unidad')}», no por km: no se ofrece.")
+            valor = None
+        salida[clave] = float(valor) if valor else None
+        origen = str(c.get('origen') or '')
+        origenes[clave] = f'libro CAPEX {libro}' if origen == 'capex' and libro else origen
+    log('Costos del agente: ' + '; '.join(
+        f"{escalon} {f'{salida[clave]:g} ({origenes[clave]})' if salida[clave] else 'sin costo: no se ofrece'}"
+        for clave, escalon, _u in COSTOS_DE_ESCALON) + '.')
+    return {**salida, 'origenes': origenes}
 
 
 def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: Any = None, feeders: list[str] = (),
                       log=lambda _m: None):
-    """Los límites del perfil (los mismos de los estudios) y el banco del perfil por tensión, o el que pide el operador.
+    """Los límites del perfil (los mismos de los estudios), el banco del perfil por tensión, o el que pide el operador,
+    y las reglas y los costos de la escalera.
 
-    114:RF-28, RF-29: con el espacio, además, el factor de valle de su medición y los costos del banco y de la terna de
-    la escalera; maniobras y pérdidas, con sus mismos pesos en bancos.
+    114:RF-28, RF-29, RF-99 a RF-101: con el espacio, además, el factor de valle de su medición y los costos de cada
+    escalón con la cadena de la escalera; maniobras y pérdidas, con sus mismos pesos en bancos.
     """
-    from collections import Counter
-
-    from ...adaptadores.madrl_obras import ParametrosObras
+    from ...adaptadores.madrl_obras import ParametrosObras, kv_comun_de
     from ...adaptadores.masac_entorno import ParametrosAgente
+    from ...aplicacion import escalera_optima as eo
     from ...aplicacion.estudios_pf import EstudiosError, limites_de_perfil
-    from ...dominio.perfil_empresa import PerfilError, bancos_kvar_por_tension, datos_perfil
+    from ...dominio.perfil_empresa import (
+        PerfilError,
+        bancos_kvar_por_tension,
+        datos_perfil,
+    )
 
     try:
         limites = limites_de_perfil()
-        por_tension = bancos_kvar_por_tension(datos_perfil())
-    except (EstudiosError, PerfilError) as exc:
+        perfil = datos_perfil()
+        por_tension = bancos_kvar_por_tension(perfil)
+        reglas = eo.reglas_de_obras(perfil)
+    except (EstudiosError, PerfilError, eo.EscaleraError) as exc:
         raise UserError(str(exc)) from exc
+    # 114:RF-100: el módulo de cada tensión del perfil (073:RF-17); el que pide el operador vale para toda la red.
+    por_kv = () if banco_kvar is not None or not por_tension else tuple((kv, q / 1000.0) for kv, q in por_tension.items())
     if banco_kvar is None and por_tension:
-        # La tensión de media más frecuente de la red: la de sus alimentadores.
-        kv = Counter(round(float(d.get('kv') or 0), 1) for d in (grafo.get('nodos') or {}).values()
-                     if 1 <= float(d.get('kv') or 0) < 35).most_common(1)
-        if kv:
-            banco_kvar = next((v for t, v in por_tension.items() if abs(t - kv[0][0]) <= 0.2), None)
+        kv = kv_comun_de(grafo)
+        if kv is not None:
+            banco_kvar = min(por_tension.items(), key=lambda x: (abs(x[0] - kv), x[0]))[1]
     if banco_kvar is None:
         raise UserError('Indique el tamaño del banco en kvar: el perfil de empresa no lo da para la tensión de esta red.')
-    costos = costos_de_red(ws, log) if ws is not None else {'banco': None, 'terna_km': None, 'banco_automatico': None}
+    costos = costos_de_red(ws, log) if ws is not None else dict.fromkeys(('banco', 'seccion_km', 'terna_km', 'regulador'))
     banco = costos['banco'] or PESOS_SOMBRA['costo_banco']
     obras = ParametrosObras(limites.tension_min_pu, limites.tension_max_pu, limites.cargabilidad_max_pct,
-                            banco_kvar / 1000.0, banco, costo_terna_km=costos['terna_km'], candidatos=3, max_bancos=3,
-                            max_pasos=4)
+                            banco_kvar / 1000.0, banco, costo_terna_km=costos['terna_km'], candidatos=3,
+                            max_bancos=reglas['modulos_max'] or 3, max_pasos=4, bancos_mvar_por_kv=por_kv,
+                            costo_seccion_km=costos['seccion_km'], costo_regulador=costos['regulador'],
+                            factor_seguridad_obras=reglas['factor_seguridad_obras'],
+                            regulador_min_km=reglas['regulador_min_km'], margen_sin_tasa=reglas['margen_sin_tasa'],
+                            tolerancia_pu=reglas['tolerancia_pu'], tolerancia_carga_pct=reglas['tolerancia_carga_pct'])
     return ParametrosAgente(obras, MANIOBRA_EN_BANCOS * banco, PERDIDAS_MW_EN_BANCOS * banco,
-                            factor_valle=factor_valle_de_red(ws, list(feeders), log) if ws is not None else None,
-                            costo_banco_automatico=costos.get('banco_automatico'))
+                            factor_valle=factor_valle_de_red(ws, list(feeders), log) if ws is not None else None)
 
 
 def carpeta_politica_obras() -> Path:
@@ -254,6 +267,7 @@ def exigir_politica_de_obras() -> Path:
     """114:RF-57: antes de encolar, que haya una política MAPPO-GAT instalada y de esta observación, sin abrir torch."""
     import json
 
+    from ...adaptadores.madrl_obras import EntornoError, exigir_contrato
     from ...adaptadores.madrl_politica import NOMBRE_METODO, OBSERVACION
 
     carpeta = carpeta_politica_obras()
@@ -267,13 +281,20 @@ def exigir_politica_de_obras() -> Path:
     if manifiesto.get('observacion') != OBSERVACION:
         raise UserError(f'La política de obras instalada se entrenó con otra observación: vuelva a entrenar la '
                         f'{NOMBRE_METODO} e instálela.')
+    try:
+        exigir_contrato(manifiesto, f'La política {NOMBRE_METODO} de obras instalada')      # 114:RF-103
+    except EntornoError as exc:
+        raise UserError(str(exc)) from exc
     return carpeta
 
 
 def demanda_del_proyecto(ws: Any, project: str, log=lambda _m: None):
     """114:RF-47: la proyección aceptada del proyecto (la misma de la escalera) y la evolución de sus fijos, con sus
     versiones; ``None`` si no hay ninguna de las dos. Lo que no se pueda leer se dice y no bloquea la propuesta."""
-    from ...adaptadores.coordinacion_agentes import CoordinacionError, contexto_de_demanda
+    from ...adaptadores.coordinacion_agentes import (
+        CoordinacionError,
+        contexto_de_demanda,
+    )
     from ...aplicacion.escalera_optima import periodo_de_corto_plazo
     from ...dominio.perfil_empresa import datos_perfil
     from . import evolucion_fijas, services
@@ -399,8 +420,13 @@ def guardar_episodios_de_obras(ws: Any, ctx: Any, project: str, resultado: dict[
 
     Lo llama la escalera de la web; no la para nunca: lo que no se pueda guardar se dice en el registro del trabajo.
     """
-    from ...adaptadores.coordinacion_agentes import (AlmacenEpisodios, ContratoVersiones, CoordinacionError, aporte_de,
-                                                     episodios_de_escalera)
+    from ...adaptadores.coordinacion_agentes import (
+        AlmacenEpisodios,
+        ContratoVersiones,
+        CoordinacionError,
+        aporte_de,
+        episodios_de_escalera,
+    )
     from ...aplicacion.escalera_optima import REGLA_DE_PLAZOS
     from ...dominio.perfil_empresa import datos_perfil
     from . import services
@@ -451,8 +477,12 @@ def guardar_correccion(ws: Any, decision: dict[str, Any], accion: str) -> bool:
 
     Se separa por la fuente firmada del proyecto (018); si el proyecto ya no la da, por el propio espacio, y se dice.
     """
-    from ...adaptadores.coordinacion_agentes import (AlmacenEpisodios, CoordinacionError, episodio_de_correccion,
-                                                     separacion_de)
+    from ...adaptadores.coordinacion_agentes import (
+        AlmacenEpisodios,
+        CoordinacionError,
+        episodio_de_correccion,
+        separacion_de,
+    )
     from ...dominio.perfil_empresa import datos_perfil
     from . import services
 

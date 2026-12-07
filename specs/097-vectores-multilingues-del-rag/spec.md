@@ -9,7 +9,7 @@ potencial».
 Los vectores del índice del asistente (047, 077) salen de `nomic-embed-text`, cuya ficha solo declara inglés, y todo el
 corpus del proyecto está en español. La búsqueda servida (047) da un Recall@10 de 0,553, y el corpus ampliado (077), que
 añade skills, documentos y la API, no pasó su puerta: con 19 758 fragmentos el Recall@10 baja a 0,406 y el MRR@10 empeora
-(`docs/EVALUACION_ABSTENCION_077.json`). Hay modelos de vectores multilingües evaluados en MTEB y MIRACL
+(`docs/evaluaciones/077/EVALUACION_ABSTENCION_077.json`). Hay modelos de vectores multilingües evaluados en MTEB y MIRACL
 (multilingual-e5, bge-m3); ninguna fuente los compara en este corpus, así que se miden aquí.
 
 ## Usuarios / actores
@@ -103,7 +103,7 @@ el documento. Descartada la opción B (sacarlo por su contenido): anulaba esa de
 
 Origen: medida de la T5 del bloque de GPU, 2026-11-21. RF-11 eligió bge-m3 por la latencia (p95 de 69 ms frente a 86 y 87),
 sin que ninguno cayera por el intervalo; su sellado del 047 dio Recall@10 0,949 y la puerta de puesta en uso lo rechazó
-(«baja de 0,950 a 0,949»). La referencia era `docs/EVALUACION_ABSTENCION_047.json`, del 2026-11-02, con 80 preguntas y 40
+(«baja de 0,950 a 0,949»). La referencia era `docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json`, del 2026-11-02, con 80 preguntas y 40
 con respuesta; el sellado de hoy tiene 79 y 39 del mismo conjunto por su huella, porque una pregunta perdió su ancla al medir
 (RF-8). Sobre esas mismas 79, nomic-embed-text (en uso, sellado del 2026-11-13) da 0,974: bge-m3 baja 0,025 y la negativa
 era correcta, pero por una comparación de denominadores distintos, y la elección señalaba un modelo que no se podía poner en

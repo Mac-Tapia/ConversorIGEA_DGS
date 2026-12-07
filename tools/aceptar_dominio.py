@@ -26,7 +26,7 @@ def preaceptar(workspace: Path, project: str, feeders: list[str], *, caso: str,
     from convertersmartgrid.adaptadores.powerfactory_binding import require_project_binding
     from convertersmartgrid.dominio.sources.snapshot import fingerprint
     from convertersmartgrid.presentacion.web.source_runs import load_source_run
-    from convertersmartgrid.presentacion.web.workspace import REGISTRO_VINCULOS_FILE
+    from convertersmartgrid.presentacion.web.workspace import registro_vinculos
 
     bloqueos: list[str] = []
     resultado = {'schema_version': 1, 'proyecto': project, 'alimentadores': feeders,
@@ -43,7 +43,7 @@ def preaceptar(workspace: Path, project: str, feeders: list[str], *, caso: str,
             pf_project_bindings=ws_raw.get('pf_project_bindings') or {},
             pf_inventory=ws_raw.get('pf_inventory') or {}, vinculos_compartidos=None)
         # El registro compartido aislado, si existe, tiene la prioridad canónica.
-        registro = workspace.parent / REGISTRO_VINCULOS_FILE
+        registro = registro_vinculos(workspace.parent)                     # 065:RF-28
         if registro.exists():
             ws.vinculos_compartidos = registro
         snapshot = load_source_run(ws, ws.active_run_id)

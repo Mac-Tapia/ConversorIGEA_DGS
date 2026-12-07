@@ -1,7 +1,7 @@
 """047:RF-43 / RF-50 — la medida de la T10, tras las contradicciones estructuradas (MEJ24b), es con el conjunto 047d.
 
 El 047c ya orientó el diagnóstico (comprobaciones que coinciden escritas como contradicciones), así que no vale para la
-aceptación: la medida usa `docs/REVISION_ROLES_CASOS_047d.json`, declarado antes de medir con las mismas reglas que el
+aceptación: la medida usa `docs/evaluaciones/047/REVISION_ROLES_CASOS_047d.json`, declarado antes de medir con las mismas reglas que el
 047b y el 047c. Aquí no hay Ollama: el cliente es falso y prueba el camino de la herramienta; no acredita ningún LLM.
 """
 from __future__ import annotations
@@ -16,8 +16,8 @@ from test_revision_conjunto_047b import (  # noqa: F401  (``ollama_falso`` es un
 from apoyo import bloque_de_tarea
 
 RAIZ = Path(__file__).resolve().parents[1]
-D047 = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047d.json'
-PREVIOS = [RAIZ / 'docs' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c')]
+D047 = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047d.json'
+PREVIOS = [RAIZ / 'docs' / 'evaluaciones' / '047' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c')]
 #: Declarada el 2026-11-21 antes de medir; si el conjunto cambia, esta prueba lo dice (047:RF-43).
 HUELLA_047D = '2da22130778488aa9e2a71583e6799c30fb41ce403796a5d6261fbb1a50887cc'
 
@@ -42,7 +42,7 @@ def test_conjunto_047d_declarado_antes_de_medir_y_fijo():
     assert herramienta.huella(D047) == HUELLA_047D
     t10 = _t10()
     assert HUELLA_047D in t10 and '2026-11-21' in t10
-    assert '--conjunto docs/REVISION_ROLES_CASOS_047d.json' in t10, 'la T10 no deja la orden de la medida con el 047d'
+    assert '--conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047d.json' in t10, 'la T10 no deja la orden de la medida con el 047d'
     assert '047c' in t10 and 'no vale para la aceptación' in t10
 
 

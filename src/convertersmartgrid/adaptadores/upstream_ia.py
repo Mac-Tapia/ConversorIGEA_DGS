@@ -108,7 +108,7 @@ def preparar_catalogo(catalogo: Mapping, destino: Path, *, verificar: bool = Fal
 def verificar_repositorio(nombre: str, *, catalogo: Path | Mapping | None = None,
                           destino: Path | None = None) -> dict:
     if catalogo is None:
-        catalogo = RAIZ / 'docs/UPSTREAM_IA_LOCK.json'
+        catalogo = RAIZ / 'docs/candados/UPSTREAM_IA_LOCK.json'
     if not isinstance(catalogo, Mapping):
         catalogo = json.loads(Path(catalogo).read_text(encoding='utf-8'))
     entradas = [e for e in catalogo.get('repositorios', []) if e.get('id') == nombre]

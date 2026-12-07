@@ -233,7 +233,8 @@ def _solucion_de(sis: SistemaMallado, datos: DatosFases, ids: dict, res: Mapping
     v_fases = np.where(sis.alimentado[:, None], u, 0.0)[idx]
     v = np.where(datos.presentes, v_fases, np.inf).min(axis=1)
     v = np.where(np.isfinite(v), v, 0.0)
-    theta = np.where(sis.alimentado[:, None], res[C.node]['u_angle'], 0.0)[idx][:, 0]
+    theta_fases = np.where(sis.alimentado[:, None], res[C.node]['u_angle'], 0.0)[idx]
+    theta = theta_fases[:, 0]
     i_ramas = np.full(len(sis._arista[0]), np.nan)
     i_ramas[ids['reales']] = 2.0 * np.max(res[C.line]['i_from'], axis=1) / I_BASE_A
     p_fuente, q_fuente = res[C.source]['p'].sum(axis=1), res[C.source]['q'].sum(axis=1)
@@ -241,7 +242,8 @@ def _solucion_de(sis: SistemaMallado, datos: DatosFases, ids: dict, res: Mapping
     por_barra = {int(k): complex(p, q) / 1e6 for k, p, q in zip(ids['fijas'], p_fuente, q_fuente, strict=True)}
     s_fuentes = np.array([por_barra[int(idx[i])] for i in sis._fuentes_orig])
     perdidas = float(p_fuente.sum() - p_carga) / 1e6
-    return Solucion(v, theta, iteraciones, True, perdidas, s_fuentes, v_fases=v_fases, i_ramas=i_ramas)
+    return Solucion(v, theta, iteraciones, True, perdidas, s_fuentes, v_fases=v_fases, i_ramas=i_ramas,
+                    theta_fases=theta_fases)
 
 
 def pgm_fases(sis: SistemaMallado, s_fases: np.ndarray, datos: DatosFases, *, exponente: float = 0.0,

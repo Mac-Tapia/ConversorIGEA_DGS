@@ -47,3 +47,40 @@
 - [x] T17 Puerta integral que conserva los ámbitos de backend, frontend y ML y sus fallos reales. (RF-24)
   Hecho cuando: `tests/test_verificar_entrega_integral.py` sin omitidas; las regresiones reales conservan sus registros y ninguna sustituye aceptación de dominio.
   Evidencia (2026-11-08): en c7e7216ca500e1ad6a05613d4933e7f7f4b00d8c, el módulo aporta 28 casos dentro de 297 aprobados, sin fallos, errores ni omitidos, en 118,68 s. Recibo externo `implementacion/p25_estatica_postg2_20261108/junit.xml`, SHA-256 b7a4279872298b754a0a3797a1d74a4cae4e76e97c44012b6757593bc78d835d. Las puertas mantienen backend/frontend/ML y propagan fallos. G2 c6ec permanece RECHAZADO con registros, XML e inventarios antes/después conservados; este cierre local no cierra T12/T13, G3, 086:T31 ni aceptación nativa/científica.
+- [x] T18 Una raíz de datos por tipos y la ruta de cada pieza desde runtime_paths. (RF-27, RF-28, RF-29)
+  Hecho cuando: `pytest -q tests/test_datos_por_tipo.py -k "tipo or runtime_paths or antigua or mano or defecto"` en verde y ningún módulo de `src/` ni `tools/` compone las rutas de antes (`test_nadie_mas_compone_las_rutas_de_los_datos`).
+  Evidencia (2026-12-06): rojo por aserción contra el índice de `trabajo/datos-0612` y verde en el worktree (`<repositorio>/datos/registros/puertas/puertas_0512/datos/rojo.txt`; verde con las variables reales en `<repositorio>/datos/registros/puertas/puertas_0512/escalera/verde_reorg1.log`).
+- [x] T19 Herramienta de migración idempotente por renombrado. (RF-30)
+  Hecho cuando: `pytest -q tests/test_datos_por_tipo.py -k "migracion or ayuda or web_en_marcha"` en verde: simular no toca nada; aplicar mueve las catorce piezas del árbol de prueba, conserva `colab/traidos`, no sobrescribe, deja el informe y repetirla no mueve nada.
+  Evidencia (2026-12-06): ídem, `<repositorio>/datos/registros/puertas/puertas_0512/escalera/verde_reorg1.log`.
+- [x] T20 La suite con su propia raíz de datos y la raíz nunca dentro del código ni del programa. (RF-31, RF-32)
+  Hecho cuando: `pytest -q tests/test_datos_por_tipo.py -k "suite or codigo or instalado"` en verde.
+- [x] T21 `.gitignore` cubre los restos locales sin tapar ficheros versionados. (RF-33)
+  Hecho cuando: `pytest -q tests/test_datos_por_tipo.py -k gitignore` en verde.
+- [ ] T22 Migración real de los datos de esta máquina, con la web parada. (RF-30)
+  Hecho cuando: `python tools/migrar_datos_por_tipo.py --simular` desde el checkout principal sin conflictos inesperados, `--aplicar` con salida 0 o con solo el conflicto del registro de vínculos de `output/web`, el mismo número de ficheros en `colab/traidos` antes y después, `CSG_ASISTENTE_REAL` apuntando a `<datos>/registros/asistente`, la web arrancada abre sus espacios y la suite completa sin omitidas.
+  Avance (2026-12-06, 14:35, con la web parada): `--aplicar` movió 77 piezas a `bases_de_datos/`, `datasets/`,
+  `espacios/`, `modelos/`, `rag/`, `registros/` y `tmp/`; `colab/traidos` con 402 ficheros antes y después; salida 2 por
+  dos conflictos que se quedan en `output/web`: el registro de vínculos (018:RF-24, ya migrado al actual) y un
+  `_mantenimiento/retencion.json` del 19-11, superado por el del 05-12 de la raíz nueva. `CSG_ASISTENTE_REAL` apunta a
+  `<datos>/registros/asistente`. Informes: `<repositorio>/datos/registros/puertas/puertas_0512/datos/migracion_simulada.json` y
+  `migracion_aplicada.json`.
+  Avance (2026-12-06, tarde, RF-34, con la web parada): `--aplicar` llevó las 58 piezas de la raíz anterior a
+  `<repositorio>/datos/<tipo>` (20,4 GB; la raíz anterior va primero en el plan para que los restos
+  viejos de `output/web` no le quiten el sitio); salida 2 solo por esos dos restos; `colab/traidos` con 402 ficheros
+  antes y después (`registros/puertas/puertas_0512/datos/migracion_raiz_aplicada.json`). A la vez, por orden del
+  usuario, lo del conversor que estaba suelto en `D:/converter` entró en la misma raíz: la evidencia nativa
+  (`registros/evidencia_nativa`, con `CSG_EVIDENCIA_NATIVA` actualizada), los registros de las puertas
+  (`registros/puertas`), los diagnósticos, el archivo de worktrees y los libros de cargas distribuidas
+  (`bases_de_datos/cargas_distribuidas`). Fuera quedan solo el código ajeno (otro repositorio, una librería
+  externa), el intérprete del MCP, los worktrees y los temporales de la ejecución.
+  Avance (2026-12-06, noche, RF-35, RF-36): la raíz quedó comprimida en NTFS y los registros con estado (lo preparado
+  para Colab y los libros de demanda vigilados) reubicados (rojo y verde: `registros/puertas/puertas_0512/datos/rojo_065_rf35.log`, `verde_065_rf35.log` y `verde_065_rf36.log`). La web, arrancada con el código de este cambio,
+  abrió los 35 espacios y todas sus pestañas sin errores de consola ni respuestas 404 o 500
+  (`registros/puertas/puertas_0512/datos/auditoria_web_35.json`). La auditoría del mismo día tras la mudanza encontró y
+  corrigió, cada una con su prueba en rojo y en verde: la retención diaria, que se paraba sin retirar nada (062 T6);
+  la salida de una ejecución en otro espacio (017:RF-154), que se buscaba junto al registro de vínculos y no entre
+  los espacios (`rojo_017_rf154_tipos.log`, `verde_017_rf154_tipos.log`); y la recalibración, que pasaba a la cadena
+  solo la carpeta común de los libros y no cada uno por su tipo (028:RF-23, `rojo_028_libros_por_tipo.log`,
+  `verde_028_libros_por_tipo.log`). Falta: la suite completa sin omitidas y abrir la web desde el acceso directo
+  con el código integrado.

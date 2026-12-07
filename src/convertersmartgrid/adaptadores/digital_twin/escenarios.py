@@ -85,6 +85,11 @@ def familia(episodio: Mapping[str, Any]) -> str:
     abiertos = sorted((accion.get('escenario') or {}).get('tramos_abiertos') or
                       (episodio.get('topologia') or {}).get('frontera') or [])
     base = [nativo.get('project'), sorted(nativo.get('feeders') or []), abiertos]
+    # 082:RF-94, RF-95: la maniobra y la obra de la matriz hacen su propia familia; sin ellas, la de siempre.
+    from .variantes import huella_de_variante
+
+    if variante := huella_de_variante(accion.get('escenario') or {}):
+        base.append(variante)
     return hashlib.sha256(json.dumps(base, sort_keys=True).encode()).hexdigest()[:16]
 
 

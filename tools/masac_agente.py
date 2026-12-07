@@ -70,6 +70,7 @@ def _parametros_juguete(solo_obras: bool):
 
 def juguete(args) -> int:
     from convertersmartgrid.adaptadores.madrl_obras import (
+        CONTRATO_ACCIONES,
         EntornoObras,
         EntornoPlano,
         control_escalera,
@@ -98,7 +99,8 @@ def juguete(args) -> int:
                          'curva': [round(x, 3) for x in curva]}
         salida[f'azar_{clave}'] = evaluar_azar(entorno, args.episodios_azar, args.semilla)
         if clave == 'masac' and args.modelo_salida:
-            guardar_masac(args.modelo_salida, agente, red=JUGUETE, limites=LIMITES_JUGUETE, semilla=args.semilla)
+            guardar_masac(args.modelo_salida, agente, red=JUGUETE, limites=LIMITES_JUGUETE, semilla=args.semilla,
+                          acciones=CONTRATO_ACCIONES)                      # 114:RF-103
     entorno = EntornoAgente(grafo, _parametros_juguete(False))
     entorno.reset()
     zonas = zonas_por_alimentador(grafo)
@@ -223,6 +225,7 @@ def entrenar(args) -> int:
     from contextlib import nullcontext
     from dataclasses import asdict
 
+    from convertersmartgrid.adaptadores.madrl_obras import CONTRATO_ACCIONES
     from convertersmartgrid.adaptadores.masac_entorno import EntornoAgente, parametros_de
     from convertersmartgrid.adaptadores.masac_politica import ConfigMASAC, entrenar_masac, evaluar_masac, guardar_masac
 
@@ -252,8 +255,9 @@ def entrenar(args) -> int:
         r = evaluar_masac(entorno, agente)
     segundos = round(time.perf_counter() - t0, 1)
     mejor = getattr(agente, 'mejor', None)
+    # 114:RF-103: con qué acciones se entrenó; ``examinar`` rechaza las de otro contrato.
     guardar_masac(args.modelo_salida, agente, semilla=args.semilla, episodios=args.episodios, parametros=asdict(p),
-                  agentes=len(entorno.possible_agents), mejor=mejor)
+                  agentes=len(entorno.possible_agents), mejor=mejor, acciones=CONTRATO_ACCIONES)
     salida = {'entrenado': True, 'dispositivo': args.dispositivo, 'episodios': args.episodios, 'semilla': args.semilla,
               'segundos': segundos, 'agentes': len(entorno.possible_agents), 'evaluacion': r,
               'curva': [round(x, 3) for x in curva], 'modelo': str(args.modelo_salida), 'en_uso': False,
@@ -302,6 +306,7 @@ def transferencias(args) -> int:
 
 def examinar(args) -> int:
     """114:RF-26, RF-27: la política traída de Colab en la red real, frente a la escalera y a NSGA-II."""
+    from convertersmartgrid.adaptadores.madrl_obras import EntornoError, exigir_contrato
     from convertersmartgrid.adaptadores.masac_entorno import parametros_de
     from convertersmartgrid.adaptadores.masac_politica import cargar_masac
     from convertersmartgrid.adaptadores.masac_sombra import SombraError, examinar_politica, instalar_politica
@@ -311,6 +316,15 @@ def examinar(args) -> int:
     p = parametros_de(datos)
     manifiesto = json.loads((args.modelo / 'modelo.json').read_text(encoding='utf-8'))
     r: dict = {'modelo': str(args.modelo), 'instalada': False}
+    try:
+        exigir_contrato(manifiesto, 'La política MASAC')                 # 114:RF-103
+    except EntornoError as exc:
+        r.update(pasa=False, motivos=[str(exc)])
+        print(exc)
+        if args.salida:
+            args.salida.parent.mkdir(parents=True, exist_ok=True)
+            args.salida.write_text(json.dumps(r, ensure_ascii=False, indent=2, default=float), encoding='utf-8')
+        return 2
     # Se comparan los parámetros armados, no los diccionarios: desde el 2026-12-03 ParametrosObras guarda tuplas
     # (``modulos``, ``citas``, 114:RF-73) que el JSON trae como listas, y un manifiesto anterior a esos campos vale con
     # sus valores por defecto (sin catálogo de módulos).

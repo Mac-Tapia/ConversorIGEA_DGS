@@ -25,6 +25,14 @@ CALIDAD = 'silver_maestro_texto_real'
 CONFIANZA_MINIMA = .7
 NINGUNA = 'ninguna'
 SUBCARPETA = 'maestro_real'
+
+
+def _etiquetas(raiz: Path | str) -> Path:
+    """065:RF-29: las etiquetas del maestro: ``datasets/maestro_real`` con el almacén del asistente, o dentro de
+    ``raiz`` si es otra carpeta (una copia, una prueba)."""
+    from ...dominio.runtime_paths import ruta_vecina
+
+    return ruta_vecina(Path(raiz), ('_asistente',), ('_asistente', SUBCARPETA, 'etiquetas.jsonl'))
 #: Parte de los mensajes «ninguna» que no entrena y mide el rechazo (069:RF-11).
 PORCENTAJE_RESERVADO = 30
 
@@ -100,7 +108,7 @@ def leer_etiquetas(raiz: Path | str | None = None, *, minimo: float = CONFIANZA_
     if raiz is None:
         from . import almacen
         raiz = almacen.raiz()
-    ruta = Path(raiz) / SUBCARPETA / 'etiquetas.jsonl'
+    ruta = _etiquetas(raiz)
     filas, cuenta = [], Counter()
     if not ruta.is_file():
         return filas, cuenta
@@ -147,7 +155,7 @@ def leer_ninguna(raiz: Path | str | None = None) -> tuple[list[str], list[str]]:
     if raiz is None:
         from . import almacen
         raiz = almacen.raiz()
-    ruta = Path(raiz) / SUBCARPETA / 'etiquetas.jsonl'
+    ruta = _etiquetas(raiz)
     if not ruta.is_file():
         return [], []
     unicos: dict[str, str] = {}

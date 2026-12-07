@@ -94,7 +94,9 @@ CARRIL_DE_TIPO: dict[str, str] = {
     'pide': 'planeamiento', 'pit_diagnostico': 'planeamiento', 'pit_expediente': 'planeamiento',
     'vad_empresa_modelo': 'planeamiento', 'vad_informe_definitivo': 'planeamiento', 'vnr_estudio': 'planeamiento',
     # gemelo y pronóstico.
-    'gemelo_aprender': 'gemelo', 'gemelo_temporal': 'gemelo', 'gemelo_entrenar': 'gemelo',
+    'gemelo_aprender': 'gemelo', 'gemelo_temporal': 'gemelo',
+    # 113:RF-99: reentrenar la PINN es entrenar: va con los demás entrenamientos, uno a la vez y sin quitar el del gemelo.
+    'gemelo_entrenar': 'aprendizaje',
     'gemelo_evaluar': 'gemelo', 'gemelo_deriva': 'gemelo', 'gemelo_pronostico': 'gemelo',
     'proyeccion_anual': 'gemelo',                       # 031:RF-31: la que sigue a la carga de la medición
     # agentes en sombra.
@@ -112,10 +114,83 @@ CARRIL_DE_TIPO: dict[str, str] = {
     'nube_importar': 'datos', 'nube_versiones': 'datos', 'nube_traer': 'datos', 'nube_publicar': 'datos',
     'nube_compartir': 'datos',
 }
+#: 113:RF-99: las bibliotecas de cálculo cuyos hilos se acotan en un entrenamiento en este equipo.
+#: PyTorch toma los suyos de ``OMP_NUM_THREADS``.
+HILOS_DE_ENTRENAMIENTO = ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS')
+#: 113:RF-112: lo que fijó el operador al abrir la web. La conversión pone un hilo en ``os.environ`` mientras reparte
+#: (065:RF-25); un entrenamiento lanzado a la vez lo heredaba como si fuera del operador y entrenaba con un hilo.
+HILOS_DEL_OPERADOR = {v: os.environ[v] for v in HILOS_DE_ENTRENAMIENTO if os.environ.get(v)}
+
+
+def entorno_de_entrenamiento_local(entorno: dict[str, str], nucleos: int | None = None) -> tuple[dict[str, str], int]:
+    """113:RF-99 (usuario, 2026-12-06: «ajusta bien los carriles y los hilos»): un entrenamiento en este equipo usa la
+    mitad de los núcleos y prioridad baja, para que la web, DIgSILENT y la puerta de calidad sigan respondiendo.
+
+    El 06-12 a las 04:26 el PINN entrenó en el equipo con todos los hilos mientras la puerta y DIgSILENT se disputaban
+    la memoria. Lo que haya fijado el operador para un hilo se respeta. Devuelve el entorno y las banderas de creación
+    del proceso (en Windows, ``BELOW_NORMAL_PRIORITY_CLASS``)."""
+    import os
+    import subprocess
+
+    from ...aplicacion.entrenamiento_remoto import presupuesto_de
+
+    salida = dict(entorno)
+    fraccion = presupuesto_de('local')['fraccion_de_nucleos']                     # 113:RF-100
+    hilos = str(max(1, int((nucleos or os.cpu_count() or 2) * fraccion)))
+    for v in HILOS_DE_ENTRENAMIENTO:
+        salida[v] = HILOS_DEL_OPERADOR.get(v, hilos)                               # 113:RF-112
+    return salida, getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
+
+
+def presupuesto_local_s() -> float:
+    """113:RF-100: el tope de tiempo de un entrenamiento en este equipo, en segundos."""
+    from ...aplicacion.entrenamiento_remoto import presupuesto_de
+
+    return float(presupuesto_de('local')['tiempo_max_h']) * 3600
+
+
+#: 113:RF-100: los trabajos que entrenan en este equipo (además del ciclo común con su plan, ``aprendizaje:<huella>``).
+TIPOS_QUE_ENTRENAN = frozenset({'asistente_entrenar', 'asistente_mejora', 'gemelo_entrenar'})
+
+
+def entrena_en_el_equipo(kind: str) -> bool:
+    """113:RF-100: si el trabajo entrena aquí. El ciclo automático sin la orden de entrenar aquí
+    (``aprendizaje:colab``) solo recomienda y examina lo que vuelve de Colab."""
+    kind = str(kind or '')
+    return kind in TIPOS_QUE_ENTRENAN or (kind.startswith('aprendizaje:') and kind != 'aprendizaje:colab')
+
+
+class SinRamParaEntrenar(RuntimeError):
+    """113:RF-100: el equipo no tiene la RAM libre que pide su presupuesto para entrenar."""
+
+
+def exigir_ram_local(libre_gib: float | None = None) -> None:
+    """113:RF-100: un entrenamiento en este equipo no empieza con menos RAM libre que la de su presupuesto: con la
+    web, DIgSILENT y la puerta en 15,7 GiB, empezar sin ella acaba en un «licencia» falso de DIgSILENT o en la web
+    caída (06-12). Se dice cuánta hay y que Colab (H100) es la opción por defecto."""
+    from ...aplicacion.entrenamiento_remoto import presupuesto_de
+
+    if libre_gib is None:
+        import psutil
+
+        libre_gib = psutil.virtual_memory().available / 2 ** 30
+    # El operador puede fijar otro mínimo para su equipo (``CSG_ENTRENAR_RAM_MIN_GIB``); las pruebas lo ponen en 0.
+    import os
+
+    minimo = float(os.environ.get('CSG_ENTRENAR_RAM_MIN_GIB') or presupuesto_de('local')['ram_libre_min_gib'])
+    if libre_gib < minimo:
+        raise SinRamParaEntrenar(f'Hay {libre_gib:.1f} GiB de RAM libre y entrenar en este equipo pide {minimo:g}: '
+                                 'se entrena en Colab (H100), la opción por defecto, o cuando el equipo la libere.')
+
+
 #: Tipos que llevan un sufijo variable: el ciclo de aprendizaje se nombra por su disparador (``aprendizaje:automatico``).
 CARRIL_DE_PREFIJO: dict[str, str] = {'aprendizaje:': 'aprendizaje'}
 
 #: 002:RF-42: los tipos que siempre usan DIgSILENT: toman el recurso al empezar y lo sueltan al terminar.
+#: 113:RF-114: los que usan DIgSILENT tras pasos largos sin él (proyectar la demanda, preparar la calibración en
+#: paralelo): lo toman en su primera orden a DIgSILENT y lo tienen hasta terminar. Auditoría del 06-12: lo tenían desde
+#: el principio y los demás trabajos que lo necesitaban esperaban durante esos pasos.
+DIGSILENT_AL_USARLO = frozenset({'ajuste_simular', 'ajuste_aplicar', 'ajuste_transformadores'})
 USAN_DIGSILENT = frozenset({
     'powerfactory', 'pf_projects', 'pf_escaneo', 'pf_traslado_operador', 'pf_actualizar_red', 'pf_verificar_base',
     'pf_verificar', 'guiones_listar', 'guion_ejecutar', 'pfd_diagnostico', 'sesion', 'pf_borrar_copias',
@@ -219,6 +294,72 @@ def limite_memoria_mb() -> float:
         return float(os.environ.get('CSG_LIMITE_MEMORIA_MB') or LIMITE_MEMORIA_MB)
     except ValueError:
         return float(LIMITE_MEMORIA_MB)
+
+
+#: 113:RF-115: memoria común de los procesos de los trabajos, en MB; se cambia con ``CSG_PRESUPUESTO_MEMORIA_MB``.
+#: Auditoría del 06-12 (E5): cada carril tenía su límite por proceso, pero no había tope común; una calibración, un
+#: pronóstico y un reparto a la vez podían pedir 3 × 6 GB en un equipo con 16 GB y tumbar la web.
+def presupuesto_memoria_mb() -> float:
+    try:
+        valor = float(os.environ.get('CSG_PRESUPUESTO_MEMORIA_MB') or 0)
+    except ValueError:
+        valor = 0.0
+    if valor > 0:
+        return valor
+    try:
+        import psutil
+
+        total = psutil.virtual_memory().total / 2**20
+    except Exception:  # noqa: BLE001 - sin psutil, el límite de un proceso
+        return limite_memoria_mb()
+    return max(limite_memoria_mb(), 0.6 * total)
+
+
+class PresupuestoMemoria:
+    """113:RF-115: los procesos de los trabajos reservan su límite de memoria antes de arrancar.
+
+    Si no cabe, el trabajo espera diciendo quién la tiene, y se puede cancelar mientras espera. Un trabajo solo
+    siempre arranca aunque su límite pase del presupuesto: nunca se queda esperando a nadie.
+    """
+
+    def __init__(self, total_mb: Callable[[], float] = presupuesto_memoria_mb) -> None:
+        self._cond = threading.Condition()
+        self._total = total_mb
+        self._reservas: dict[int, tuple[str, float]] = {}
+        self._ids = itertools.count(1)
+
+    def en_uso(self) -> float:
+        with self._cond:
+            return sum(mb for _q, mb in self._reservas.values())
+
+    def reservar(self, mb: float, quien: str, cancelado: Callable[[], bool],
+                 avisar: Callable[[str], None]) -> int | None:
+        """Devuelve la reserva, o ``None`` si lo cancelan mientras espera."""
+        with self._cond:
+            visto = None
+            while self._reservas and sum(m for _q, m in self._reservas.values()) + mb > self._total():
+                if cancelado():
+                    return None
+                duenos = ', '.join(sorted({q for q, _m in self._reservas.values()}))
+                if duenos != visto:
+                    visto = duenos
+                    avisar(duenos)
+                self._cond.wait(0.2)
+            if cancelado():
+                return None
+            n = next(self._ids)
+            self._reservas[n] = (quien, mb)
+            return n
+
+    def soltar(self, n: int | None) -> None:
+        if n is None:
+            return
+        with self._cond:
+            if self._reservas.pop(n, None) is not None:
+                self._cond.notify_all()
+
+
+MEMORIA_DE_TRABAJOS = PresupuestoMemoria()
 
 
 class ResultadoNoEnviado(RuntimeError):
@@ -564,10 +705,21 @@ class JobContext:
         self._diario = diario
         # 100:RF-16: los demás trabajos sin terminar de la web; ``JobManager`` lo cambia al ejecutar.
         self.pendientes: Callable[[], list[Job]] = list
+        #: 113:RF-114: en los trabajos de ``DIGSILENT_AL_USARLO``, cómo tomar DIgSILENT en su primera orden a él.
+        self.tomar_digsilent: Callable[[], bool] | None = None
 
     @property
     def cancel(self) -> threading.Event:
         return self.job.cancel
+
+    def usar_digsilent(self) -> None:
+        """113:RF-114: toma DIgSILENT si el trabajo lo pide en su primera orden a él (una sola vez); si lo cancelan
+        mientras espera, el trabajo se cancela."""
+        if self.tomar_digsilent is None:
+            return
+        tomar, self.tomar_digsilent = self.tomar_digsilent, None
+        if not tomar():
+            raise JobCancelled()
 
     def log(self, text: str) -> None:
         if text:
@@ -621,11 +773,18 @@ class JobContext:
         cancelado = ctx.Event()
         proc = ctx.Process(target=_en_hijo, args=(fn, args, kwargs, cola, cancelado, self.job.traza), daemon=True,
                            name=f'csg-motor-{self.job.id}')
+        # 113:RF-115: la memoria se reserva antes de arrancar; si no cabe, espera diciendo quién la tiene.
+        reserva = MEMORIA_DE_TRABAJOS.reservar(
+            limite, self.job.title, self.cancel.is_set,
+            lambda quien: self.log(f'Esperando memoria: la usan {quien}.'))
+        if reserva is None:
+            raise JobCancelled()
         self._reservar_proceso()
         try:
             proc.start()
         except BaseException:
             self._retirar_reserva()
+            MEMORIA_DE_TRABAJOS.soltar(reserva)
             raise
         self.anotar_proceso(proc.pid)
         try:
@@ -666,6 +825,7 @@ class JobContext:
                 proc.join(timeout=5)
             if proc.is_alive():
                 proc.kill()
+            MEMORIA_DE_TRABAJOS.soltar(reserva)                     # 113:RF-115
 
     def sin_retorno(self) -> None:
         """Punto sin retorno: la cancelación llega antes o ya no llega.
@@ -728,13 +888,16 @@ class JobContext:
         # 086:RF-127: el guion (y la orden de DIgSILENT que deja) lleva la referencia de soporte de su trabajo.
         full_env.setdefault(referencia_soporte.VARIABLE, self.job.traza)
         es_pf = 'PF_PYTHON' in full_env
+        if es_pf:
+            self.usar_digsilent()                                                   # 113:RF-114
         limite_implicito = es_pf and limite_arranque_s is None
         if limite_implicito:
             limite_arranque_s = LIMITE_ARRANQUE_PF_S
         if es_pf:
+            from ...adaptadores.pf_arnes import guiones_de_digsilent
             from ...adaptadores.powerfactory_env import cerrar_guiones_pf_huerfanos
 
-            for h in cerrar_guiones_pf_huerfanos():
+            for h in cerrar_guiones_pf_huerfanos(guiones_de_digsilent()):
                 self.log(f"Se cierra un guion de PowerFactory de una sesión anterior que "
                          f"seguía vivo (proceso {h['pid']}): {h['cmd']}")
         # 019:RF-7: un guion de DIgSILENT va al proceso que se queda abierto, por medio de
@@ -763,6 +926,15 @@ class JobContext:
                 if cerrar_servidor(orden):
                     self.log('Se cierra el proceso de DIgSILENT que atendía la orden.')
 
+        creacion = 0
+        if self.job.lane == 'aprendizaje':
+            full_env, creacion = entorno_de_entrenamiento_local(full_env)          # 113:RF-99
+            if entrena_en_el_equipo(self.job.kind):
+                # 113:RF-100: el tope de horas y la RAM libre del presupuesto local, solo para lo que entrena aquí:
+                # preparar un paquete de Colab o examinar lo que vuelve no es entrenar.
+                tope = presupuesto_local_s()
+                limite_s = tope if limite_s is None else min(limite_s, tope)
+                exigir_ram_local()
         self.log('$ ' + ' '.join(cmd))
         # Sin consola de entrada: una pregunta del guion o de PowerFactory recibe EOF y
         # falla, en vez de esperar una respuesta que nadie puede dar desde la web.
@@ -770,7 +942,7 @@ class JobContext:
         try:
             proc = subprocess.Popen(
                 cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, encoding='utf-8', errors='replace', env=full_env, cwd=cwd,
+                text=True, encoding='utf-8', errors='replace', env=full_env, cwd=cwd, creationflags=creacion,
             )
         except BaseException:
             self._retirar_reserva()
@@ -844,7 +1016,8 @@ class JobContext:
                              'usuario a la primera.')
                     self.check_cancel()
                     return self.run_process(original, env=env, cwd=cwd, cancel_file=cancel_file,
-                                            limite_s=limite_s, _reintento=True)
+                                            limite_s=limite_s, ceder=ceder, gracia_ceder_s=gracia_ceder_s,
+                                            _reintento=True)                      # 113:RF-110: sin perder ceder
                 if limite_implicito and sin_arrancar:
                     raise PowerFactorySinRespuesta(
                         f'DIgSILENT no respondió en {limite_arranque_s:g} s: no entregó el '
@@ -880,7 +1053,8 @@ class JobContext:
                 self.check_cancel()
                 return self.run_process(original, env=env, cwd=cwd, cancel_file=cancel_file,
                                         limite_s=limite_s, limite_arranque_s=None if limite_implicito
-                                        else limite_arranque_s, _reintento=True)
+                                        else limite_arranque_s, ceder=ceder, gracia_ceder_s=gracia_ceder_s,
+                                        _reintento=True)                          # 113:RF-110: sin perder ceder
             raise PowerFactorySinRespuesta(
                 'DIgSILENT no respondió al conectar, tampoco al reintentar. Cierre la ventana de '
                 'PowerFactory si está abierta o compruebe la licencia, y reintente.')
@@ -1337,9 +1511,12 @@ class JobManager:
             if job.irrevocable:
                 return job
             job.cancel.set()
+            # 113:RF-110: decidido bajo el mismo candado con que el carril lo pasa a en curso; leído fuera, el carril podía
+            # empezarlo entre medias: quedaba «cancelado» mientras corría y se cerraba dos veces.
+            sin_empezar = job.status == QUEUED
             if self._diario is not None and not self._diario.anotar(job):
                 raise OSError('No se pudo guardar la cancelación durable; sigue pedida en memoria y requiere revisión.')
-        if job.status == QUEUED:
+        if sin_empezar:
             # Aún no empezó: se da por cancelado ya; el hilo lo saltará al sacarlo.
             self._finish(job, CANCELLED)
         else:
@@ -1437,7 +1614,10 @@ class JobManager:
         self._finish(job, FAILED)
 
     def _run(self, job: Job) -> None:
-        job.status = RUNNING
+        with job.gate:                                                          # 113:RF-110
+            if job.status != QUEUED or job.cancel.is_set():
+                return
+            job.status = RUNNING
         job.started_at = time.time()
         if self._diario is not None:
             self._diario.anotar(job)
@@ -1453,7 +1633,9 @@ class JobManager:
             job.error = f'No se pudo publicar el inicio del trabajo ({exc}); no se ejecutó.'
             self._finish(job, FAILED)
             return
-        if job.usa_digsilent and not self._tomar_digsilent(job, ctx):
+        if job.usa_digsilent and job.kind in DIGSILENT_AL_USARLO:
+            ctx.tomar_digsilent = lambda: self._tomar_digsilent(job, ctx)            # 113:RF-114
+        elif job.usa_digsilent and not self._tomar_digsilent(job, ctx):
             ctx.log(f'--- {job.title}: cancelado mientras esperaba DIgSILENT; no llegó a usarlo ---')   # 002:RF-43
             self._finish(job, CANCELLED)
             return

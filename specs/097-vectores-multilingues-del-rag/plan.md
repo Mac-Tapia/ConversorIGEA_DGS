@@ -36,13 +36,13 @@ con métricas sintéticas; sin pasar la puerta sigue el modelo en uso.
   latencia de la consulta y la memoria de GPU que da Ollama (`/api/ps`).
 - Decisión: regla de elección por «conserva» con abstención fija, no por MRR@10 del híbrido (descartado: con 37 preguntas el
   MRR del híbrido apenas separa de BM25). Decisión: seguir los ficheros movidos al resolver, no un conjunto v2 (descartado:
-  un conjunto nuevo cambia el sello que cita la política en uso, `docs/EVALUACION_RAG_047.json`).
+  un conjunto nuevo cambia el sello que cita la política en uso, `docs/evaluaciones/047/EVALUACION_RAG_047.json`).
 - Pruebas: `tests/test_asistente_vectores_097_t3.py`, sintéticas sorteadas.
 - T6 (2026-11-21, RF-24, RF-25): `fuera_por_recall_sellado` deja fuera de `elegir_con_intervalo` al candidato que baja el
   Recall@10 sellado del 047 frente al en uso, o que no tiene sellado; `no_comparables` exige la misma huella, el mismo
   corpus y los mismos denominadores, y `poner_en_uso` la usa antes de `_puerta` y añade a cada motivo los dos
   denominadores. La herramienta pide `--sellados` con `--elegir` y `--sellado-en-uso` con `--poner-en-uso`: ya no toma
-  `docs/EVALUACION_ABSTENCION_047.json` por defecto. Decisión: comparar solo con los mismos denominadores, sin recalcular la
+  `docs/evaluaciones/047/EVALUACION_ABSTENCION_047.json` por defecto. Decisión: comparar solo con los mismos denominadores, sin recalcular la
   referencia sobre las preguntas comunes (descartado: el documento del 2026-11-02 se midió con otra calibración de la
   abstención, y recortarlo no lo hace la medición del modelo en uso sobre ese conjunto).
 - Por qué el 047 sellado pasó de 80 y 40 a 79 y 39: una pregunta con respuesta de tipo «modulo» ancla en la ruta de un
@@ -89,7 +89,7 @@ Fuentes, con lo que se toma de cada una:
 - La calibración del 077 rehecha el 2026-11-13: 58 preguntas (33 con respuesta, 25 ajenas), de las 308 de antes; fuera, 269
   filas que el corpus ya lleva, 8 sin respuesta sin confirmar y 13 sin fuente indexada. Ninguna «dominio»: las sin
   respuesta confirmadas del reparto `corpus` están todas en el documento. Formarla tarda 1,2 s. La anterior tenía 233 de
-  sus preguntas en el corpus (232 en el documento del maestro), 176 de seis palabras o más. `docs/CALIBRACION_ABSTENCION_077.json`
+  sus preguntas en el corpus (232 en el documento del maestro), 176 de seis palabras o más. `docs/evaluaciones/077/CALIBRACION_ABSTENCION_077.json`
   queda con el sello del conjunto anterior y `reranker.abstencion` la trata como no calibrada hasta recalibrar (T5).
 - Umbral de seis palabras de la comprobación permanente, medido: las coincidencias que no son copia llegan a cinco
   («¿Y «Con proyecto»?» en 38 ficheros, «si no se puede deducir» en un procedimiento, «como va el avance» citada en la 075);

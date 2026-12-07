@@ -46,6 +46,12 @@ for _variable, _carpeta in (('CSG_ASISTENTE_DATA', '_asistente'), ('CSG_TWIN_DAT
 # de la carpeta de la sesión, que se borra con ella, como una sesión sola; una ruta que fijó otro (no la de la sesión) se
 # respeta.
 TRABAJADOR_XDIST = os.environ.get('PYTEST_XDIST_WORKER', '')
+# 065:RF-31 y 106:RF-17: la raíz de datos por tipos (CSG_DATOS) es siempre de la sesión, aunque el entorno traiga la del
+# usuario: con ella heredada, cada almacén sin variable propia (la cola de trabajos, los vínculos, el catálogo VNR, el
+# corpus) caería en sus modelos y sus espacios. Una prueba que necesite otra la fija con monkeypatch.
+_DATOS_DE_LA_SESION = _SESION_DE_DATOS / (TRABAJADOR_XDIST or '.') / 'datos'
+if not Path(os.environ.get('CSG_DATOS') or '/').resolve().is_relative_to(_SESION_DE_DATOS.resolve()) or TRABAJADOR_XDIST:
+    os.environ['CSG_DATOS'] = str(_DATOS_DE_LA_SESION.resolve())
 if TRABAJADOR_XDIST:
     for _variable, _carpeta in (('CSG_RUNTIME_HOME', 'runtime'), ('CSG_ASISTENTE_DATA', '_asistente'),
                                 ('CSG_TWIN_DATA', '_digital_twin'), ('CSG_AGENTE_DATA', '_agente_masac'),
@@ -107,6 +113,9 @@ os.environ['PYTHONPATH'] = os.pathsep.join(
                             if p and Path(p).resolve() != SRC_DEL_ARBOL.resolve()])
 
 GUARDIA_GPU_DE_LA_MAQUINA = _ruta_guardia_gpu()
+# 113:RF-100: la RAM libre del equipo de la suite varía con la web y DIgSILENT abiertos; las pruebas que corren un
+# entrenamiento falso no deben depender de ella (las del mínimo lo pasan explícito).
+os.environ.setdefault('CSG_ENTRENAR_RAM_MIN_GIB', '0')
 os.environ['CSG_ML_GPU_LOCK'] = str(Path(tempfile.mkdtemp(prefix='csg-gpu-sesion-')) / 'gpu.lock')
 #: Segundos que la suite espera la GPU de la máquina antes de salir sin veredicto (106:RF-3).
 VARIABLE_ESPERA_GPU_SUITE = 'CSG_GPU_ESPERA_SUITE_S'

@@ -80,14 +80,147 @@ otra porque es la que dice cómo se calcula por fases; vuelve a «aprobada» has
 - RF-28: EL SISTEMA resolverá con ese mismo flujo del gemelo todo cálculo de PIT, VAD, PIDE y estudios que use el gemelo sobre una red con fases.
 - RF-29: CUANDO lea los resultados de un flujo de DIgSILENT, EL SISTEMA tomará la potencia como la suma de sus fases y la tensión de una barra como la mínima de sus fases.
 - RF-30: EL SISTEMA quedará contrastado en DIgSILENT, por la web, con la selección de obras de un sistema con ramas de una y dos fases, con la concordancia de RF-18 y los segundos de RF-25 medidos.
+- RF-31: (enmienda 081:RF-96; auditoría del 2026-12-06) EL SISTEMA no juzgará por su propia corriente una rama de
+  impedancia de acoplador (por debajo del umbral con que el flujo une sus dos barras) al buscar corrientes imposibles en
+  un candidato de la PINN; las ramas que no son acopladores se siguen juzgando. Hasta el 2026-12-06 un ElmCoup con un tope
+  de 0,00018 p.u. rechazó los tres candidatos de la PINN traídos de Colab.
+
+### Ampliación del 2026-12-06: lo que aprende la PINN del gemelo (P3 y P4)
+
+- RF-32: (auditoría de la PINN del 2026-12-06) EL SISTEMA entrenará la PINN con la misma física con que la examina
+  la puerta: el balance de cada barra con el shunt entero, su parte activa (pérdidas del banco y rama a tierra, `pfe`
+  del TypTr2 según el catálogo de la 115) y su parte reactiva; el residuo de PyTorch y el de `residuo` darán el mismo
+  valor con un shunt con parte activa.
+
+Investigación del 2026-12-06 (`<repositorio>/datos/registros/puertas/puertas_0512/pinn/investigacion_pinn.md`, propuestas P3 y P4). El modelo en uso
+(`20261130-132743-0bf4`, s13 de Colab) da 0,0030 p.u. de error medio de tensión en la prueba frente a 0,00405 de la física,
+pero su término de datos no baja desde la época 0 (2,488·10⁻⁵ p.u.² en la primera y 2,493·10⁻⁵ en la última): se entrena
+con un grafo por paso, sin normalizar el objetivo y con un peso físico fijo de 10⁻⁴ frente a un término físico de 0,31 a
+0,95 p.u.². Además, la red solo ve tres rasgos por rama (log |z|, ángulo de z y log de la corriente nominal), cuando las
+relaciones de toma, el shunt y las fases ya viajan en la muestra y solo entran en la pérdida. La física de la base sigue
+siendo el flujo equilibrado (ver «Fuera de alcance»): el número de fases entra como rasgo, no como flujo. Ninguna puerta del
+modelo cambia.
+
+- RF-33: DONDE la configuración del entrenamiento pida minilotes, EL SISTEMA ajustará cada paso con varios grafos a la vez y dará por grafo los mismos términos de datos, física y fronteras que el cálculo de cada grafo por separado.
+- RF-34: DONDE la configuración pida el objetivo normalizado, EL SISTEMA medirá el término de datos sobre la diferencia entre la tensión de DIgSILENT y la de la base física dividida por su desviación típica en el entrenamiento.
+- RF-35: CUANDO guarde un modelo entrenado con el objetivo normalizado, EL SISTEMA guardará con él la media y la desviación típica de esa diferencia, y las conservará al reabrirlo.
+- RF-36: DONDE la configuración pida el peso adaptativo de la física, EL SISTEMA lo recalculará con el equilibrio de gradientes de Wang, Teng y Perdikaris (2021) y dejará su valor de cada época en los términos del entrenamiento.
+- RF-37: EL SISTEMA abrirá un modelo guardado sin estas opciones con lo que hacía al entrenarse: un grafo por paso, el objetivo sin normalizar y el peso físico fijo.
+- RF-38: CUANDO entrene en una GPU grande, EL SISTEMA pedirá los minilotes, el objetivo normalizado, el peso adaptativo y la arquitectura `csg2` solo con opciones que la herramienta de entrenamiento admite.
+- RF-39: DONDE la arquitectura sea `csg2`, EL SISTEMA dará a la red, por rama, las relaciones de toma de cada extremo, la susceptancia a tierra, el número de fases y la corriente de la base física relativa a la nominal.
+- RF-40: DONDE la arquitectura sea `csg2`, EL SISTEMA dará a la red, por nodo, el shunt activo y reactivo, la distancia eléctrica a la fuente, el residuo de la base física y, en una SED, su potencia nominal y sus pérdidas en vacío y en cortocircuito.
+- RF-41: EL SISTEMA tomará cada rasgo de RF-39 y RF-40 del grafo y, si el grafo no lo trae, de la ficha del perfil de la empresa y, sin ella, de la NTP 370.400 del conversor.
+- RF-42: SI un rasgo de RF-39 o RF-40 no está en el grafo ni en las fichas, ENTONCES EL SISTEMA lo marcará como «sin dato» en vez de suponer un valor.
+- RF-43: CUANDO lea un proyecto para el gemelo, EL SISTEMA dejará en cada transformador y en cada línea los atributos de su tipo que nombra el catálogo de DIgSILENT (TypTr2: `strn`, `uktr`, `pcutr`, `pfe`, `curmg`, `dutap`, `ntpmn`, `ntpmx`; TypLne: `rline`, `xline`, `bline`, `InomAir`, `nlnph`), sin escribir los que no lea.
+- RF-44: EL SISTEMA guardará con un modelo `csg2` las fichas con que calculó sus rasgos, para que dé los mismos rasgos en otro equipo o en Colab.
+- RF-45: EL SISTEMA dará los mismos rasgos de RF-39 y RF-40 a una muestra y al grafo que se rehace de ella para evaluarla.
+- RF-46: EL SISTEMA abrirá un modelo `csg` guardado antes de `csg2` y predecirá con él lo mismo que predecía.
+
+Investigación del 2026-12-06 (propuestas P10 y P5): la puerta de la PINN solo miraba el error medio de tensión por familia;
+la cola (el percentil 95 y el máximo de |ΔV|) y la barra de tensión mínima, que es la que decide la norma, no entraban. Y
+la cobertura del intervalo conforme se calculaba con las barras de 4 familias de calibración, cuando las barras de una
+familia están correlacionadas y la unidad que se puede tratar como intercambiable es la familia. Ninguna puerta baja.
+
+- RF-47: CUANDO examine un candidato de la PINN, EL SISTEMA medirá en el conjunto de la prueba y en cada familia, para el candidato, la física y el modelo en uso, el percentil 95 y el máximo de |ΔV| en las barras medidas, además del error medio.
+- RF-48: CUANDO examine un candidato de la PINN, EL SISTEMA medirá en cada episodio de la prueba la diferencia entre la tensión mínima del modelo y la de DIgSILENT en las barras medidas, y dará su media por familia.
+- RF-49: DONDE el episodio traiga la cargabilidad de sus ramas leída en DIgSILENT, EL SISTEMA medirá el error de cargabilidad del modelo en esas ramas, en puntos porcentuales; SI no la trae, ENTONCES lo dejará sin dato, no a cero.
+- RF-50: SI en alguna familia de la prueba el percentil 95 de |ΔV| del candidato supera el de la física, o el del modelo en uso, más allá de la tolerancia del error medio, ENTONCES EL SISTEMA no lo promoverá.
+- RF-51: EL SISTEMA guardará la evaluación del candidato con la versión 2 de su esquema y leerá la de la versión 1 con las métricas de RF-47 a RF-49 sin medir.
+- RF-52: CUANDO calibre el intervalo conforme, EL SISTEMA puntuará cada familia de calibración con el máximo de |e|/(σ+ε) de sus barras y episodios y tomará el cuantil conforme de esas puntuaciones.
+- RF-53: SI las g familias de calibración no cumplen ⌈(g+1)·cobertura⌉ ≤ g, ENTONCES EL SISTEMA dirá cuántas hay y no publicará la cobertura, sin cambiar ese umbral.
+- RF-54: DONDE la cobertura sea publicable, EL SISTEMA dará con cada predicción el intervalo del cuantil por familias y medirá en la prueba la fracción de familias con todas sus barras dentro.
+- RF-55: EL SISTEMA guardará el informe conforme con la versión 2 de su esquema y abrirá un modelo de la versión 1 con su cuantil y su cobertura de antes.
+
+### Ampliación del 2026-12-06: la PINN aprende por alimentador (P8)
+
+Investigación del 2026-12-06 (propuesta P8). Cada episodio era una muestra del sistema entero: Pisco, con 4 583 barras y 21
+alimentadores, una sola por flujo de DIgSILENT; el dominio de nodos (de la mitad del menor al doble del mayor) dejaba fuera a
+las redes de otro tamaño, y la calibración conforme tenía 4 familias cuando hacen falta 9 para publicar su cobertura. Cortado
+en la barra de su SET, cada alimentador es una muestra de 2 a 836 barras y su propia familia, sin horas nuevas de DIgSILENT.
+Medido en Pisco (2026-12-06, CPU): con la tensión que el sistema da en su SET, cada subred da en sus barras la tensión del
+sistema entero con 3·10⁻¹¹ p.u. de diferencia, y su flujo tarda de 0,001 a 0,004 s frente a 0,02 s del sistema.
+
+- RF-56: DONDE la configuración del entrenamiento pida la muestra por alimentador, EL SISTEMA hará de cada alimentador de un episodio una muestra: su subred cortada en la barra de su SET, con una fuente equivalente en esa barra.
+- RF-57: EL SISTEMA dará a la fuente equivalente de cada alimentador la tensión que DIgSILENT dio en la barra de su SET en ese episodio.
+- RF-58: SI DIgSILENT no dio la tensión de la barra de la SET de un alimentador en un episodio, ENTONCES EL SISTEMA dejará fuera ese alimentador de ese episodio y dirá el motivo.
+- RF-59: MIENTRAS la muestra sea por alimentador, EL SISTEMA dará a cada alimentador su propia familia, la de su episodio con la cabecera del alimentador.
+- RF-60: MIENTRAS la muestra sea por alimentador, EL SISTEMA repartirá las particiones por episodio antes de cortar, con todos los alimentadores de un episodio en la partición de su episodio y la prueba como el sistema entero de su red.
+- RF-61: DONDE el modelo se haya entrenado por alimentador, EL SISTEMA predecirá una red entera alimentador por alimentador, con la fuente equivalente de cada uno en la tensión de la física en la barra de su SET y la física en las barras que no son de ningún alimentador.
+- RF-62: EL SISTEMA abrirá un modelo guardado sin la opción de muestra como uno entrenado por sistema.
+- RF-63: CUANDO entrene en una GPU grande, EL SISTEMA pedirá la muestra por alimentador con una opción que la herramienta de entrenamiento admite.
+- RF-64: EL SISTEMA quedará contrastado en la red de un sistema real: cada subred con la tensión que el sistema da en su SET tendrá en sus barras la tensión del sistema entero con 10⁻⁶ p.u. o menos, y su flujo tardará menos que el del sistema entero.
+
+### Ampliación del 2026-12-06: la PINN por fases, `csg3f` (P7)
+
+Investigación del 2026-12-06 (`<repositorio>/datos/registros/puertas/puertas_0512/pinn/investigacion_pinn.md`, sección 1.3 y propuesta P7). La
+física de `csg` y `csg2` es equilibrada de secuencia positiva: un episodio con `iopt_net = 1` se bloquea
+(`contratos_fisicos`), la base de la PINN resuelve el sistema equilibrado y la salida es una tensión por barra. Las redes
+con ramas de una y dos fases, como la de un sistema real con 1 057 ramas así (082, ampliación del 2026-12-03), no enseñan a
+la PINN. `csg3f` es una arquitectura nueva y opcional; `csg` y `csg2` no cambian.
+
+- RF-69: DONDE la arquitectura sea `csg3f`, EL SISTEMA tomará como base física de la PINN el flujo por fases del gemelo (RF-21), y el equilibrado solo si el grafo no trae sus fases.
+- RF-70: DONDE la arquitectura sea `csg3f`, EL SISTEMA dará tres tensiones y tres ángulos por barra y solo corregirá las fases que la barra tiene, dejando las demás en su base.
+- RF-71: DONDE la arquitectura sea `csg3f`, EL SISTEMA medirá el término de datos en cada fase medida y el término físico con el balance de potencia de cada fase de cada barra, con la secuencia cero de cada rama.
+- RF-72: MIENTRAS juzgue un modelo `csg3f`, EL SISTEMA tomará como tensión de cada barra la mínima de sus fases y juzgará cada rama por la corriente de su fase más cargada (RF-22).
+- RF-73: DONDE la arquitectura sea `csg3f`, EL SISTEMA enseñará con un episodio de flujo desequilibrado cuyo grafo trae las letras de fase; para `csg` y `csg2` lo seguirá bloqueando.
+- RF-74: SI un episodio de una red con ramas de una o dos fases no trae la tensión de cada fase, ENTONCES EL SISTEMA no lo usará para `csg3f` y dirá por qué.
+- RF-75: SI un episodio de una red con ramas de una o dos fases se calculó con el flujo equilibrado, ENTONCES EL SISTEMA no lo usará para `csg3f` y dirá por qué.
+- RF-76: CUANDO lea los resultados de un flujo para el gemelo, EL SISTEMA guardará con el episodio la tensión de cada fase de cada barra que dé DIgSILENT, además de la de siempre.
+- RF-77: EL SISTEMA abrirá los modelos y los episodios guardados antes de `csg3f` y calculará con ellos lo mismo que antes.
+- RF-78: SI un paquete de Colab se preparó para `csg3f` y se pide entrenarlo con otra arquitectura, o al revés, ENTONCES EL SISTEMA lo rechazará antes de entrenar.
+- RF-79: EL SISTEMA dará la misma base por fases a una muestra y al grafo que se rehace de ella para evaluarla.
+
+### Ampliación del 2026-12-06: el control Volt/VAR en el gemelo (P6)
+
+Investigación del 2026-12-06 (`<repositorio>/datos/registros/puertas/puertas_0512/pinn/investigacion_pinn.md`, §1.3 y propuesta P6). Un episodio con
+tomas automáticas (`iopt_at`), bancos con escalón automático (`iopt_asht`) o reguladores (`ElmVoltreg`) se bloqueaba
+entero: la lectura solo traía la posición escrita y el regulador no era rama. El gemelo nunca veía el control Volt/VAR, que
+MAPDN y los trabajos de control Volt/VAR sobre grafo señalan como la parte con más valor. La lectura deja ahora el estado
+que calculó DIgSILENT como dato fijo del grafo, en su versión 4. La campaña del 06-12 se capturó con la versión 3 y su
+conjunto no puede encoger. El oráculo de la conversión no cambia: el DGS sigue escribiendo los reguladores en su toma
+neutra (ver «Fuera de alcance»).
+
+- RF-65 a RF-68: no se usan (quedaron libres al integrar las ampliaciones del 2026-12-06, que se numeraron por separado).
+- RF-80: CUANDO lea un proyecto para el gemelo, EL SISTEMA dejará en cada transformador y en cada regulador, junto a la posición de toma escrita, la posición que resulta del flujo de carga de DIgSILENT.
+- RF-81: CUANDO lea un proyecto para el gemelo, EL SISTEMA dejará en cada banco, junto al escalón escrito, el escalón en servicio que resulta del flujo.
+- Aclaración de RF-81: la barra del banco suma la potencia reactiva del escalón efectivo; con el escalón escrito, la misma que en la versión 3.
+- RF-82: EL SISTEMA representará cada regulador de tensión con tipo como una rama de su barra de fuente a su barra de carga, con la impedancia serie de su tipo y la relación de su posición de toma efectiva en el lado de carga.
+- RF-83: EL SISTEMA calculará la relación de una toma con la posición efectiva cuando el grafo la traiga, y con la escrita cuando no la traiga.
+- RF-84: SI el flujo de DIgSILENT movió tomas o escalones (`iopt_at` o `iopt_asht`) y el grafo no trae la posición o el escalón efectivo de alguno, ENTONCES EL SISTEMA no enseñará con ese episodio y nombrará el equipo al que le falta.
+- RF-85: EL SISTEMA leerá y entrenará los episodios con el grafo de la versión 3 con la misma muestra que antes de la versión 4, sin quitar ninguno del conjunto de entrenamiento.
+- RF-86: SI un modelo se entrenó con la versión 3 del grafo y la red trae un regulador o un estado efectivo distinto del escrito, ENTONCES EL SISTEMA no usará ese modelo en esa red y dirá que su versión no la cubre.
+- RF-87: CUANDO un agente mueva una toma en el gemelo, EL SISTEMA moverá la posición con que se calcula su relación.
+- RF-88 a RF-89: no se usan (quedaron libres al integrar las ampliaciones del 2026-12-06, que se numeraron por separado).
+
+### Ampliación del 2026-12-06: más familias reales para la PINN (P2)
+
+Investigación del 2026-12-06 (P2). La matriz de escenarios del gemelo vive en la 024 (RF-11, RF-12, cumplida, que no crece)
+y en la 027 (RF-4); esta ampliación la extiende aquí. El examen del modelo en uso tenía 4 familias de calibración, y la
+cobertura conforme solo se publica con g ≥ 9 (⌈(g+1)·0,9⌉ ≤ g). La demanda sola no da familias, porque sus puntos comparten
+la del estado topológico; las dan los estados de la red que el operador puede tener de verdad. La N-1 de la 024 abría
+tramos (`ElmLne.outserv`), que el operador no puede abrir donde no hay maniobra. Meta: más de 150 familias de al menos 5
+redes, con 18 o más de validación.
+
+- RF-90: (amplía 024:RF-11 y 027:RF-4) EL SISTEMA aplicará a cada estado de la matriz del gemelo (el intacto, cada maniobra y cada obra) los factores de demanda del hipercubo latino del valle medido a la punta, con la semilla del perfil.
+- RF-91: (enmienda 024:RF-11) EL SISTEMA abrirá en la N-1 de la matriz solo acopladores e interruptores de cubículo cerrados de la red; nunca un tramo sin punto de maniobra, un transformador ni un enlace ya abierto.
+- RF-92: DONDE haya obras de la escalera de los alimentadores (bancos, cambio de sección, terna, regulador y transferencia), EL SISTEMA las añadirá a la matriz como contrafactuales, cada una construida con el guion de las obras en una copia propia del proyecto que se borra al terminar.
+- RF-93: EL SISTEMA armará cada escenario de la matriz con la red importada y sus obras sobre barras y tramos que existen, sin añadir SED ni cargas, y dejará su resultado a DIgSILENT.
+- RF-94: (amplía 024:RF-12) EL SISTEMA añadirá a la familia de un episodio la huella de su maniobra y de su obra, para que cada variante sea su propia familia y sus puntos de demanda caigan en la misma partición.
+- RF-95: EL SISTEMA dejará igual la familia de un episodio sin maniobra ni obra de la matriz (el caso base y los episodios ya guardados), para que los modelos anteriores conserven su genealogía (060:RF-3).
+- RF-96: EL SISTEMA llevará la versión del reparto por familias en la huella de toda familia de una variante de la matriz.
+- RF-97: EL SISTEMA preseleccionará los escenarios que manda a DIgSILENT con la incertidumbre del oráculo en uso o, sin él, con el flujo por fases en lote de RF-25, tomando una variante de cada familia antes que la segunda de ninguna y descartando las que dejan sin tensión toda la carga.
+- RF-98: EL SISTEMA contará las familias y los escenarios que daría la matriz sobre el grafo de una red real, sin DIgSILENT.
 
 ## Fuera de alcance
 
 - Los reguladores con su tomas en movimiento: el DGS los escribe en la toma neutra, y así se calculan.
 - Cambiar el DGS: el escritor no cambia. Su demanda solo cambia cuando la corrección de RF-11 da otro factor.
 - La calibración de «Sin proyecto», que sigue en DIgSILENT (specs 006, 015, 035).
-- El PINN del gemelo (045): su física base sigue siendo el flujo equilibrado de ``ModeloMallado``; pasarla a fases cambia
-  lo que aprende y va con su propio entrenamiento.
+- El PINN del gemelo (045) en `csg` y `csg2`: su física base sigue siendo el flujo equilibrado de ``ModeloMallado``. La
+  base por fases es solo la de la arquitectura `csg3f` (RF-69 a RF-79), con su propio entrenamiento (T24).
+- Jackknife+ y la validación cruzada conforme por familias (Barber, Candès, Ramdas y Tibshirani, 2021) para el intervalo
+  de la PINN: piden reajustar la red sin cada familia o pliegue, un entrenamiento por pliegue que va con el de Colab
+  (spec 113). La puerta calibra por familias con la partición de RF-52.
 - Los transformadores de una o dos unidades como tales: power-grid-model no los tiene (issue 1691) y van como estrella-estrella
   trifásica con la carga en sus fases, como en RF-6.
 

@@ -74,6 +74,8 @@ class Solucion:
     v_fases: np.ndarray | None = None
     i_ramas: np.ndarray | None = None
     avisos: list[str] = field(default_factory=list)
+    # 082:RF-69: el ángulo de cada fase (barras × 3, radianes), para la base de la PINN por fases (``csg3f``).
+    theta_fases: np.ndarray | None = None
 
 
 class SistemaMallado:

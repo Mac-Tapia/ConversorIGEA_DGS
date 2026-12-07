@@ -35,6 +35,14 @@ Ampliación del 2026-12-03 (el gemelo por fases). Registros rojo y verde de cada
       sintéticas, 16 demandas en lote: 0,30–0,50 s con todos los núcleos frente a 0,9–1,0 s una a una, sin diferencia de
       tensión (`F3_medicion_pisco_oraculo_lote.log`). Falta la subred con su fuente equivalente (RF-24) y medir los
       segundos de un alimentador con sus variantes reales (RF-25).
+      Avance del 2026-12-06 (con la T20): el corte en la barra de la SET con su fuente equivalente ya existe
+      (`digital_twin/subred.py`, RF-64) y se midió en la CPU con `CSG_RED_SISTEMA` (Pisco, 21 alimentadores, un banco de
+      300 kvar en hasta 30 barras de cada uno): con la red entera, 0,018–0,030 s por variante y 0,04–0,90 s por
+      alimentador; con su subred, 0,000–0,004 s por variante y 0,00–0,11 s por alimentador, con 3·10⁻¹¹ p.u. de diferencia
+      (`<repositorio>/datos/registros/puertas/puertas_0512/pinn_subred/segundos_por_alimentador.log`). El flujo no explica los 800–1 300 s por
+      alimentador de Pisco: es el número de flujos de la bayesiana, el frente, Markov y el valle (RF-16). Falta que
+      `seleccion_por_alimentador` mida cada alimentador en su subred con la tensión de su SET en cada demanda, con las
+      cargas nuevas de los demás (RF-24), y medir una selección real por debajo de 60 s (RF-25).
 - [ ] T12. PIT, VAD, PIDE y estudios: el gemelo por el mismo punto de flujo, y las lecturas de DIgSILENT con la suma de las
       fases y la tensión mínima por fase. (RF-28, RF-29)
       Hecho cuando: `pytest tests/test_oraculo_fases_gemelo.py -k "rf28 or rf29"` pasa.
@@ -46,7 +54,115 @@ Ampliación del 2026-12-03 (el gemelo por fases). Registros rojo y verde de cada
       se cambia con su corrida en DIgSILENT), `confiabilidad_pf`, `set_nueva_operacion_pf`, `pit_pf` (equilibrado: `m:u`
       vale) y las herramientas de diagnóstico (`build_system_grid`, `prueba_representacion`, `run_one_study`,
       `informe_casos_guardados`, `convertir_grupos_mdb`, `powerfactory_acceptance`).
+      Avance del 2026-12-06 (T21): la instantánea del gemelo (`digital_twin_snapshot_pf.resultados`) guarda la tensión de
+      cada fase (`m:u:A/B/C`, 082:RF-76) y la PINN `csg3f` aprende y se examina con la mínima de sus fases. Lo demás de
+      arriba sigue en DIgSILENT.
 - [ ] T13. [DIgSILENT] Selección de obras de un sistema con ramas de una y dos fases por la web, con la concordancia y los
       segundos por alimentador medidos. (RF-30)
       Hecho cuando: la concordancia de RF-18 se cumple con las variantes medidas y cada alimentador tarda menos de 60 s en
       el oráculo, con su evidencia.
+      Avance del 2026-12-06: 19 variantes medidas desde el arreglo del oráculo (087:RF-74, Pisco), todas de
+      acuerdo, Wilson 0,83; las anteriores eran de un oráculo sin ese arreglo. Medición de Nasca, Ica y Chincha por la
+      web en curso; hasta que la concordancia pase, su prueba real tiene la excepción de la 102:RF-57.
+
+- [x] T14. La puerta de corriente imposible sin acopladores. (RF-31)
+      Hecho cuando: `pytest -q tests/test_adversarial_081.py -k 082_rf31` en verde, con su rojo por aserción, y
+      `tests/test_adversarial_081.py` entero en verde.
+      Hecho el 2026-12-06: rojo por aserción en <repositorio>/datos/registros/puertas/puertas_0512/vinculos/rojo.log y verde en
+      <repositorio>/datos/registros/puertas/puertas_0512/vinculos/verde.log, con las pruebas de sus ficheros enteros en verde_ficheros.log.
+
+Ampliación del 2026-12-06 (lo que aprende la PINN, P3 y P4 de la investigación del 06-12). Registros rojo y verde en `<repositorio>/datos/registros/puertas/puertas_0512/pinn/`.
+
+- [x] T15. La física de entrenamiento de la PINN con el shunt entero, igual que la de su puerta. (RF-32)
+      Hecho cuando: `pytest -q tests/test_pinn_fisica_y_fronteras.py -k parte_activa` en verde, con su rojo por
+      aserción (<repositorio>/datos/registros/puertas/puertas_0512/pinn/rojo_p1.log: 1,2e-09 frente a 4,2e-04).
+- [x] T16. Entrenamiento por minilotes, objetivo normalizado guardado en el modelo y peso de la física adaptativo (Wang,
+      Teng y Perdikaris, 2021), con los modelos anteriores como estaban; los ajustes de la GPU grande, con opciones que
+      `tools/digital_twin_entrenar.py` admite. (RF-33, RF-34, RF-35, RF-36, RF-37, RF-38)
+      Hecho cuando: `pytest tests/test_pinn_entrenamiento_lotes.py tests/test_cuaderno_colab_coherencia.py` pasa.
+- [x] T17. Arquitectura `csg2` con los rasgos eléctricos del grafo y de las fichas (las del perfil y, de respaldo, la
+      NTP 370.400), «sin dato» donde no los hay, las fichas guardadas en el modelo, los atributos del tipo en el grafo y los
+      modelos `csg` anteriores abiertos y prediciendo igual. (RF-39, RF-40, RF-41, RF-42, RF-43, RF-44, RF-45, RF-46)
+      Hecho cuando: `pytest tests/test_pinn_rasgos_csg2.py tests/test_digital_twin_snapshot_pf.py` pasa.
+- [ ] T18. [Colab] Candidato `csg2` con los ajustes de la GPU grande, examinado en la puerta local sobre la misma prueba
+      de otra red. (RF-33, RF-34, RF-36, RF-39, RF-40)
+      Hecho cuando: el candidato pasa las puertas de siempre (045, 071, 044 por familia y 081:RF-96) y mejora al modelo en
+      uso en la prueba; si no, su diagnóstico queda en esta tarea con la corrida, sin bajar ninguna puerta.
+
+Ampliación del 2026-12-06 (el control Volt/VAR en el gemelo, P6 de la investigación del 06-12). Registros rojo y verde en
+`<repositorio>/datos/registros/puertas/puertas_0512/pinn_tomas/`. T19 a T21 y T23 y T24 son de las otras ampliaciones del mismo día.
+
+- [x] T22. La lectura deja la toma efectiva de transformadores y reguladores y el escalón efectivo de los bancos; el
+      regulador es rama con su relación efectiva; la física calcula con la efectiva y desbloquea esos episodios; grafo de
+      la versión 4 con los de la 3 leídos y entrenados igual. (RF-80, RF-81, RF-82, RF-83, RF-84, RF-85, RF-86, RF-87)
+      Hecho cuando: `pytest tests/test_gemelo_volt_var.py tests/test_gemelo_contratos_v2.py tests/test_digital_twin_snapshot_pf.py`
+      pasa con `CSG_RED_SISTEMA`, con su rojo por aserción (8 fallidas en <repositorio>/datos/registros/puertas/puertas_0512/pinn_tomas/rojo.log).
+- [ ] T25. [DIgSILENT] Episodios reales con tomas automáticas, bancos conmutables y un regulador, capturados por la web
+      con `iopt_at` e `iopt_asht`. (RF-80, RF-81, RF-82, RF-84)
+      Hecho cuando: en un alimentador con regulador, la lectura trae `posicion_efectiva` y `escalon_efectivo` leídos del
+      flujo (se confirman los nombres `c:nntap`, `c:nntap1` y `c:ncapa`, o se corrigen en `tools/digital_twin_snapshot_pf.py`
+      con la sonda), el episodio enseña y la física del gemelo da la tensión aguas abajo del regulador con un error medio
+      no mayor que el de la versión 3 en las barras sin regulador, con su evidencia.
+
+Ampliación del 2026-12-06 (la PINN por alimentador, P8 de la investigación del 06-12). Registros rojo y verde en
+`<repositorio>/datos/registros/puertas/puertas_0512/pinn_subred/`.
+
+- [x] T20. La PINN aprende por alimentador: el corte en la barra de su SET con la tensión de DIgSILENT, cada alimentador
+      su familia, el reparto por episodio antes de cortar, la red entera predicha por sus subredes, los modelos anteriores
+      por sistema, la opción en los ajustes de la H100 y el contraste en una red real. (RF-56, RF-57, RF-58, RF-59, RF-60,
+      RF-61, RF-62, RF-63, RF-64)
+      Hecho cuando: `pytest -rs tests/test_pinn_subred.py` pasa sin omitidas con `CSG_RED_SISTEMA`, con su rojo por
+      aserción.
+      Hecho el 2026-12-06: rojo por aserción (13 fallidas: «falta el módulo digital_twin.subred») en
+      <repositorio>/datos/registros/puertas/puertas_0512/pinn_subred/rojo.log; verde en <repositorio>/datos/registros/puertas/puertas_0512/pinn_subred/verde.log.
+
+Ampliación del 2026-12-06 (más familias reales para la PINN, P2). Registros rojo y verde en `<repositorio>/datos/registros/puertas/puertas_0512/pinn_familias/`.
+
+- [x] T23. Matriz de familias del gemelo (`adaptadores/digital_twin/matriz_familias.py`): demanda del hipercubo sobre cada
+      estado, N-1 solo en acopladores e interruptores de cubículo (los lista la copia de `tools/escenarios_pf.py`), obras de
+      la escalera construidas con `obras_pf.aplicar` en su propia copia, familia con la huella de la variante y la versión
+      del reparto sin cambiar la del caso base, y preselección con el oráculo en uso o el flujo por fases en lote; la web la
+      usa en el aprendizaje activo. (RF-90, RF-91, RF-92, RF-93, RF-94, RF-95, RF-96, RF-97, RF-98)
+      Hecho cuando: `pytest -rs tests/test_pinn_familias_matriz.py tests/test_digital_twin_escenarios.py` en verde y sin
+      omitidas con `CSG_RED_SISTEMA`, con su rojo por aserción.
+      Hecho el 2026-12-06: rojo en <repositorio>/datos/registros/puertas/puertas_0512/pinn_familias/rojo.log (10 fallidas por aserción) y verde en
+      <repositorio>/datos/registros/puertas/puertas_0512/pinn_familias/verde.log. Sobre el grafo de la red real de `CSG_RED_SISTEMA` (VNR-GIS, 4 583
+      barras), solo contando: 22 familias (la intacta y 21 acopladores cerrados) y 176 escenarios con 8 puntos de demanda,
+      las 22 con carga con tensión. Los seccionadores de cubículo no van en ese grafo (spec 021): los lista la copia en
+      DIgSILENT y suman sus familias, igual que las obras de la escalera de cada alimentador.
+- [ ] T26. [DIgSILENT] La matriz de familias corrida por la web («Gemelo: aprender», `gemelo_aprender`) sobre al menos 5
+      redes importadas, con sus episodios capturados en el búfer. (RF-90, RF-91, RF-92, RF-97)
+      Hecho cuando: el búfer tiene más de 150 familias de al menos 5 redes, con 18 o más en validación (g ≥ 9 de
+      calibración), cada episodio con el resultado de DIgSILENT, y la puerta conforme publica su cobertura sin cambiar el
+      umbral; si no se llega, el recuento por red y por clase queda en esta tarea.
+
+Ampliación del 2026-12-06 (cómo se examina la PINN, P10 y P5 de la investigación del 06-12). Registros rojo y verde en
+`<repositorio>/datos/registros/puertas/puertas_0512/pinn_examen/`.
+
+- [x] T19. Examen por familia con la cola (percentil 95 y máximo de |ΔV|), la tensión mínima y la cargabilidad con dato, el
+      percentil 95 comparado con la física y el modelo en uso en cada familia, y el intervalo conforme por familias, publicable
+      solo con g ≥ 9; los dos esquemas en la versión 2 y los de la 1 leídos como estaban. (RF-47, RF-48, RF-49, RF-50,
+      RF-51, RF-52, RF-53, RF-54, RF-55)
+      Hecho cuando: `pytest tests/test_pinn_examen_familias.py tests/test_calibracion_independiente.py` pasa, con su rojo
+      por aserción (<repositorio>/datos/registros/puertas/puertas_0512/pinn_examen/rojo.log: 12 fallidas con los esqueletos de la interfaz) y el
+      verde con las variables reales en <repositorio>/datos/registros/puertas/puertas_0512/pinn_examen/verde.log.
+
+Ampliación del 2026-12-06 (la PINN por fases, P7 de la investigación del 06-12). Registros rojo y verde en
+`<repositorio>/datos/registros/puertas/puertas_0512/pinn_fases/`.
+
+- [x] T21. Arquitectura `csg3f` aparte (`adaptadores/digital_twin/pinn_fases.py`): base de `flujo_fases.resolver_red`, tres
+      tensiones por barra con la máscara de sus fases, datos y balance por fase con la secuencia cero, la mínima de sus
+      fases en las puertas, los episodios desequilibrados con letras y tensión de cada fase solo para `csg3f`, la lectura de
+      `m:u:A/B/C` en la instantánea y el paquete de Colab que no admite otra arquitectura; `csg` y `csg2` como estaban.
+      (RF-69, RF-70, RF-71, RF-72, RF-73, RF-74, RF-75, RF-76, RF-77, RF-78, RF-79)
+      Hecho cuando: `pytest tests/test_pinn_fases_csg3f.py` en verde, con su rojo por aserción
+      (<repositorio>/datos/registros/puertas/puertas_0512/pinn_fases/rojo.log) y el verde con las pruebas del gemelo, de Colab, del inventario y de
+      la trazabilidad, y la muestra desequilibrada de la red real con su base por fases
+      (<repositorio>/datos/registros/puertas/puertas_0512/pinn_fases/verde.log).
+- [ ] T24. [Colab] Candidato `csg3f` con su propio paquete (`tools/digital_twin_entrenar.py --preparar-colab --arquitectura
+      csg3f`), examinado en la puerta local con la mínima de sus fases. (RF-69 a RF-78)
+      Hecho cuando: hay episodios desequilibrados con `m:u:A/B/C` leídos en DIgSILENT (comprobar allí que la fase local k
+      de un terminal de una o dos fases es la k-ésima letra de su barra), el cuaderno tiene su familia o variante `csg3f`
+      (los ajustes de la GPU grande fijan `csg2`, y el paquete por fases rechaza otra arquitectura, RF-78) y el candidato
+      pasa las puertas de siempre (045, 071, 044 por familia y 081:RF-96); si no, su diagnóstico queda aquí sin bajar
+      ninguna puerta.

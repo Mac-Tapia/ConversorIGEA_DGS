@@ -415,9 +415,12 @@ def terminar_arbol(pid: int) -> None:
         pass
 
 
-def cerrar_guiones_pf_huerfanos() -> list[dict]:
-    """Cierra los guiones de PowerFactory huérfanos y devuelve los que cerró."""
-    guiones = {f.name for f in tools_dir().glob('*.py')}
+def cerrar_guiones_pf_huerfanos(guiones: set[str]) -> list[dict]:
+    """Cierra los guiones de PowerFactory huérfanos de ``guiones`` y devuelve los que cerró.
+
+    113:RF-103: la lista la da ``pf_arnes.guiones_de_digsilent``; se pasa desde quien llama para que este módulo no
+    importe el arnés, que ya lo importa a él.
+    """
     huerfanos = guiones_pf_huerfanos(procesos(), guiones, os.getpid())
     for p in huerfanos:
         try:

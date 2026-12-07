@@ -24,6 +24,8 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..dominio.util import finite_or_none
+
 __all__ = ['HOJA_MAXIMAS', 'HOJA_FIJAS', 'ajustes_del_proyecto', 'datos_del_libro', 'escribir_libro',
            'fuera_de_servicio_anterior', 'libro_del_proyecto']
 
@@ -112,12 +114,8 @@ def fuera_de_servicio_anterior(proyecto: str, espacios: Iterable[Path] | None = 
     return fuera
 
 
-def _num(valor: Any) -> float | None:
-    try:
-        x = float(valor)
-    except (TypeError, ValueError):
-        return None
-    return x if math.isfinite(x) else None
+#: 001:RF-4: la utilidad común (``dominio.util``), no una copia.
+_num = finite_or_none
 
 
 def _r(x: float | None, cifras: int) -> float | None:

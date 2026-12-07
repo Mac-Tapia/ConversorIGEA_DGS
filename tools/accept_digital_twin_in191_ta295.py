@@ -97,7 +97,7 @@ def main(argv=None) -> int:
     p.add_argument('--esperado', type=Path, required=True, help='JSON con los hechos del caso dorado')
     p.add_argument('--output-json', type=Path, required=True)
     p.add_argument('--vinculos', type=Path,
-                   help='Registro de vínculos de la web (por defecto, el de output/web)')
+                   help='Registro de vínculos de la web (por defecto, el de la raíz de datos: bases_de_datos/vinculos_pf.json)')
     args = p.parse_args(argv)
 
     from convertersmartgrid.adaptadores.digital_twin.buffer import BuferEpisodios
@@ -107,10 +107,10 @@ def main(argv=None) -> int:
     from convertersmartgrid.dominio.native_action import build_native_action_context
     from convertersmartgrid.dominio.perfil_empresa import datos_perfil, estructura_empresa
     from convertersmartgrid.adaptadores.powerfactory_binding import vinculo_guardado
-    from convertersmartgrid.presentacion.web.workspace import REGISTRO_VINCULOS_FILE, data_root
+    from convertersmartgrid.presentacion.web.workspace import data_root, registro_vinculos
 
     esperado = json.loads(args.esperado.read_text(encoding='utf-8'))
-    registro = args.vinculos or data_root() / REGISTRO_VINCULOS_FILE
+    registro = args.vinculos or registro_vinculos(data_root())                 # 065:RF-28
     vinculo = vinculo_guardado(type('Ws', (), {'vinculos_compartidos': registro,
                                                'pf_project_bindings': {}})(), esperado['project'])
     informe = {'project': esperado['project'], 'comprobaciones': {}, 'episodio': None}

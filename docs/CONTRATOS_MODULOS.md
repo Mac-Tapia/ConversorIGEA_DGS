@@ -27,7 +27,7 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`pit`](#pit) | 2 | planeamiento | digsilent | 9 | 2 | 1 |
 | [`vad`](#vad) | 2 | planeamiento | — | 8 | 1 | 1 |
 | [`vnr`](#vnr) | 3 | datos, planeamiento, red | red | 6 | 4 | 1 |
-| [`gemelo`](#gemelo) | 5 | gemelo | digsilent, gpu | 1 | 2 | 0 |
+| [`gemelo`](#gemelo) | 5 | aprendizaje, gemelo | digsilent, gpu | 1 | 2 | 0 |
 | [`agentes`](#agentes) | 1 | agentes | — | 2 | 1 | 0 |
 | [`asistente`](#asistente) | 6 | asistente, control | gpu | 1 | 4 | 0 |
 | [`aprendizaje`](#aprendizaje) | 3 | aprendizaje | gpu | 2 | 2 | 0 |
@@ -517,7 +517,7 @@ Recursos: red.
 
 **Gemelo digital y oráculo (024, 045).**
 
-Tipos de trabajo: `gemelo_aprender` (gemelo, DIgSILENT), `gemelo_temporal` (gemelo), `gemelo_entrenar` (gemelo), `gemelo_evaluar` (gemelo), `gemelo_deriva` (gemelo).
+Tipos de trabajo: `gemelo_aprender` (gemelo, DIgSILENT), `gemelo_temporal` (gemelo), `gemelo_entrenar` (aprendizaje), `gemelo_evaluar` (gemelo), `gemelo_deriva` (gemelo).
 
 Recursos: digsilent, gpu.
 

@@ -16,7 +16,7 @@
   Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): `propietarios_de_sed(ws,
   proyecto)` lee los DGS del vínculo con `actualizacion_red.alimentadores_de`, con caché por proyecto y firma de sus
   DGS; el plan de la calibración la pide con su proyecto. En la base la prueba de dos sistemas en un espacio fallaba;
-  registros en `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
+  registros en `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
 
 ## Evidencia del 2026-10-31
 

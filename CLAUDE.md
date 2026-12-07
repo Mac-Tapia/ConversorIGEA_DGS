@@ -88,17 +88,17 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 059 La fuente es la del fichero que se carga, sin valor por defecto | cumplida |  |
   | 060 Correcciones verificables del aprendizaje | cumplida |  |
   | 061 Observación y operación integrada del agente | cumplida | T1–T5 cerradas; evidencia en git (`git show 2fd22a65:docs/INTEGRACION_MONITOR_AGENTE_2026-11-01.md`, retirado el 2026-11-24) |
-  | 062 Retención diaria de ejecuciones y temporales | cumplida | T1–T4 verificadas; primera revisión real sin errores |
+  | 062 Retención diaria de ejecuciones y temporales | aprobada | falta T7 (la primera revisión de la web con la raíz de datos por tipos); T6 cerrada (06-12: planes consumidos y pesos rechazados, RF-11 a RF-13) |
   | 063 Evaluación de conexión y operación comercial en un paso, para cualquier alimentador | cumplida |  |
   | 064 Arnés de DIgSILENT sin atajos: un turno para todos y estado restituido | cumplida | — |
-  | 065 Cierre verificable de la auditoría integral | cumplida |  |
+  | 065 Cierre verificable de la auditoría integral | aprobada | ampliada el 06-12 con la raíz de datos por tipos (RF-27 a RF-33, T18 a T21 cerradas): falta T22 (la migración real de esta máquina con `tools/migrar_datos_por_tipo.py`, con la web parada) |
   | 066 Cada informe con su libro Excel, según el perfil de la empresa | cumplida |  |
   | 067 Asistente operativo: revisión, planes, modelos y tareas que funcionan desde la web | cumplida | |
   | 068 Dataset real del maestro: órdenes del operador, etiquetas de plata y currículo con su estilo | cumplida |  |
   | 069 Intérprete de órdenes con codificador preentrenado y clase «ninguna» | aprobada | falta T7 |
   | 070 El asistente opera el conversor de punta a punta | aprobada | falta T11 (DIgSILENT), T28 (GPU) y T31 (las líneas del registro del servidor sin citas); T29 cerrada (05-12, L4: comprobar antes de un efecto y cortar el bucle sin progreso) y T30 (05-12, L7: el «Registro» sin citas); T22 cerrada (24-11: candidato rechazado con su diagnóstico, y el modelo en uso se abre otra vez, T27) |
   | 071 Puertas de los modelos antes de entrenar: PINN en su red, un puntero, sin autoentrenamiento y una guardia de GPU | cumplida |  |
-  | 072 PIDE y planeamiento de largo plazo: dos entregables desde un mismo estudio | aprobada | falta T9b y T34 (DIgSILENT: el PIDE de la empresa de referencia reproducido contra su cartera aprobada) |
+  | 072 PIDE y planeamiento de largo plazo: dos entregables desde un mismo estudio | aprobada | falta T9b, T34 (DIgSILENT: el PIDE de la empresa de referencia reproducido contra su cartera aprobada) y T37 (Colab: el asistente que conoce normas y estudios, en la H100); T36 y T38 cerradas (06-12, el corpus de conocimiento con sus siete fuentes, los antecedentes de la 116 como forma y el PIT aprobado de la biblioteca, RF-89 a RF-103) |
   | 073 El número de bancos lo define la tensión en las ventanas de valle | cumplida |  |
   | 074 Piloto multiagente en obras (MAPPO-GAT lagrangiano): medir antes de aprender | aprobada | falta T11 y T12 (Colab, la escalera en Pisco) y T8; T13 cerrada (03-12, ajustes de MAPPO tras Colab: minilotes, valor normalizado, multiplicadores con tope, métricas) |
   | 075 Validación cruzada con las órdenes confirmadas, y Ollama no adivina cuando el modelo ve charla | cumplida |  |
@@ -139,7 +139,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 110 Envío de informes por correo (Gmail y Outlook) desde la web | cumplida | |
   | 111 Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo | cumplida |  |
   | 112 Datasets de referencia anonimizados y benchmarks reproducibles | aprobada | falta T16 (corrida con los paquetes públicos); T18 y T19 cerradas (21-11, MEJ32) |
-  | 113 Entrenamiento remoto en Colab con evaluación local | aprobada | falta T6, T7 (Colab) y T8 |
+  | 113 Entrenamiento remoto en Colab con evaluación local | aprobada | falta T6, T7 (Colab), T8 y T34 (06-12: reentreno con criterios solo en la H100 y las correcciones de la auditoría del ciclo, RF-94 a RF-116) |
   | 114 Agente MASAC que aprende a operar el conversor | aprobada | T1, T3 y T4 cerradas (27-11, en CPU y en la web, en sombra); falta T2, T5 a T8, T12, T14 a T21 (escalera en Pisco, BenchMARL y AC-MASAC, control en sombra; desde el 02-12, aprender de cada corrida y cooperar con el LLM, el PINN y el pronóstico; T16 a T19 con su código y sus pruebas desde el 03-12, falta DIgSILENT y Colab); T13 cerrada (01-12, red real); T22 cerrada (03-12, contrato de versiones); desde el 03-12 las obras las propone MAPPO-GAT y MASAC hace las transferencias de 2 o 3 alimentadores (T23 a T26 cerradas; falta T27 en Colab y T28 en una red real); desde el 03-12 la norma y la metodología de VAD, PIDE, PIT y VNR en los agentes, el gemelo, los optimizadores y el asistente, y el PIT con la escalera de distribución, el F-100 y las obras aprobadas vinculantes (T29 a T38 cerradas; falta T39 y T40 en DIgSILENT, T41 a T43); falta T44 (05-12, L7: el banco en la tarjeta del agente en sombra) |
   | 115 Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | aprobada | falta T4 (DIgSILENT: `chr_name` y `dat_src` al importar un alimentador) y T7; T1, T2 y T5 cerradas (05-12) |
   | 116 Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado | aprobada | falta T5 y T6 (la comparación con los archivos reales del VAD y del VNR vigentes) |
@@ -158,7 +158,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   entra solo; su subsistema se asigna en `docs/architecture/subsistemas.json`.
 - Los tres planes que quedan en `docs/superpowers/plans/` y `docs/POWERFACTORY_ACCEPTANCE.md` con
   `docs/runbooks/three-source-production-acceptance.md` se quedan solo porque la evaluación sellada de la 077
-  (`docs/EVALUACION_ABSTENCION_077.json`) los espera como fuente; no tienen requisitos ni casillas. Lo demás histórico
+  (`docs/evaluaciones/077/EVALUACION_ABSTENCION_077.json`) los espera como fuente; no tienen requisitos ni casillas. Lo demás histórico
   se retiró el 2026-11-24 y sus citas apuntan a git (`git show 2fd22a65:<ruta>`).
 
 ## Pruebas
@@ -192,15 +192,16 @@ de la confiabilidad, spec 012: `CSG_INTERRUPCIONES="<DATOS>/referencia_retirada_
 pruebas usa Tesseract; el idioma `spa` puede ir en `~/.convertersmartgrid/tessdata` (o `CSG_TESSDATA`)
 si no se puede escribir en la carpeta de Tesseract.
 
-Las pruebas nativas de las T4 (044, 045, 048, 049) no conectan con DIgSILENT desde pytest (084:RF-21): `tools/aceptacion_nativa.py` hace la corrida real y deja la evidencia con sus huellas, y las pruebas la releen con `CSG_EVIDENCIA_NATIVA=<carpeta>` (fuera de git, con datos de la distribuidora; la vigente, del 2026-11-10 con las relecturas tras retirar la obra, está en `D:/converter/evidencia_nativa/20261110_PE10_t4b`). Sin ella se omiten y la suite no se da por buena.
+Las pruebas nativas de las T4 (044, 045, 048, 049) no conectan con DIgSILENT desde pytest (084:RF-21): `tools/aceptacion_nativa.py` hace la corrida real y deja la evidencia con sus huellas, y las pruebas la releen con `CSG_EVIDENCIA_NATIVA=<carpeta>` (fuera de git, con datos de la distribuidora; la vigente, del 2026-11-10 con las relecturas tras retirar la obra, está en `<repositorio>/datos/registros/evidencia_nativa/20261110_PE10_t4b`). Sin ella se omiten y la suite no se da por buena.
 
 La prueba del servidor MCP real (spec 077) pide `CSG_MCP_PYTHON` o el `.venv_mcp` del repositorio, un intérprete aparte con
 `requirements-mcp.txt` (fijado con huella, `pip install --require-hashes`): el paquete es opcional y no se instala en `.venv`.
 Con el intérprete y sin el paquete, falla; sin ninguno, se omite y la suite no se da por buena (077:RF-75, RF-76).
 
 La comprobación de que el intérprete no entrena con lo que lo examina (097:RF-21) pide `CSG_ASISTENTE_REAL`, la carpeta del
-asistente con sus órdenes (`ejemplos.jsonl`, `ordenes_maestro.jsonl`, `maestro_real/`; en el árbol principal,
-`output/web/_asistente`). La prueba la copia a una temporal y nunca escribe en ella.
+asistente con sus órdenes (`ejemplos.jsonl`, `ordenes_maestro.jsonl`; desde el 2026-12-06, en la raíz de datos por
+tipos, `<datos>/registros/asistente`, con las etiquetas del maestro en `<datos>/datasets/maestro_real`, 065:RF-29). La
+prueba la copia a una temporal y nunca escribe en ella.
 
 Las pruebas de los agentes de obras sobre una red real (114 T13; usuario, 2026-12-01: «la red Pisco existe, nada
 debería ser sintético») piden `CSG_RED_SISTEMA`: la carpeta, fuera de git, con el `grafo.json` del gemelo de un sistema

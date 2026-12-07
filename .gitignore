@@ -56,6 +56,23 @@ desktop.ini
 # Generated conversion dumps
 output/
 
+# 065:RF-33: datos locales. Viven en la raíz de datos por tipos (CSG_DATOS), fuera del repositorio; si un resto aparece aquí,
+# no entra en git. Solo carpetas de la raíz del repositorio, para no tapar src/…/vnr/models/ ni otros ficheros versionados.
+/data/
+/datos/
+/models/
+/modelos/
+/datasets/
+/espacios/
+/bases_de_datos/
+/pronosticos/
+/rag/
+/registros/
+/tmp/
+*.sqlite3
+*.sqlite
+*.db
+
 # Lista completa de términos prohibidos (086:RF-33): lleva los nombres; en git solo van sus huellas.
 config/terminos_prohibidos*
 

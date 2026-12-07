@@ -210,8 +210,12 @@ def test_097_el_interprete_no_entrena_con_lo_que_lo_examina(tmp_path, monkeypatc
     for nombre in ('ejemplos.jsonl', 'ordenes_maestro.jsonl', 'vocabulario.json'):
         if (origen / nombre).is_file():
             shutil.copy2(origen / nombre, tmp_path / nombre)
-    if (origen / 'maestro_real').is_dir():
-        shutil.copytree(origen / 'maestro_real', tmp_path / 'maestro_real', ignore=shutil.ignore_patterns('*.xlsx', '*.antes_*'))
+    # 065:RF-29: en la raíz de datos por tipos, CSG_ASISTENTE_REAL es <datos>/registros/asistente y las etiquetas del
+    # maestro están en <datos>/datasets/maestro_real; en la disposición de antes, dentro del propio almacén.
+    maestro = next((c for c in (origen / 'maestro_real', origen.parents[1] / 'datasets' / 'maestro_real')
+                    if c.is_dir()), None)
+    if maestro is not None:
+        shutil.copytree(maestro, tmp_path / 'maestro_real', ignore=shutil.ignore_patterns('*.xlsx', '*.antes_*'))
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path))
     humanas = almacen.leer('ejemplos')
     ninguna, reservados = leer_ninguna(almacen.raiz())

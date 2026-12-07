@@ -33,6 +33,7 @@ TITULOS = {
     'masac_obras': 'Agente MASAC de obras',
     'pinn_gemelo': 'Oráculo PINN del gemelo',
     'asistente_redaccion': 'Asistente de redacción',
+    'asistente_conocimiento': 'Asistente que conoce normas y estudios',
 }
 
 #: 113:RF-31: qué sale y qué se queda, en corto; el detalle de cada anonimización va en el manifiesto del paquete.
@@ -51,6 +52,8 @@ SALE = {
                     'La prueba, los proyectos y la sal de los seudónimos'),
     'asistente_redaccion': ('Entrenamiento y selección del corpus de redacción, ya anonimizados',
                             'Prueba, calibración, rutas y documentos de origen'),
+    'asistente_conocimiento': ('Normas y estudios elaborados, con seudónimos, y su informe de calidad',
+                               'Prueba, examen de la metodología, nombres reales y la sal de los seudónimos'),
 }
 
 #: Las del intérprete comparten preparación; la cruzada añade sus órdenes confirmadas (113:RF-21).
@@ -68,12 +71,36 @@ def _er():
 
 # ------------------------------------------------------------------ de dónde sale el dataset de cada familia
 
-def _ordenes_del_almacen() -> int:
-    from ...aplicacion.asistente import almacen
-    try:
-        return len(almacen.leer('ejemplos'))
-    except (OSError, ValueError):
-        return 0
+def _ordenes_del_almacen() -> dict[str, int]:
+    """113:RF-25: las partes del corpus integral que sale a Colab, no solo las confirmadas.
+
+    El 06-12 el panel decía «45 órdenes» con 899 del maestro, 91 de plata y 529 «ninguna» en el mismo almacén: el
+    operador creyó que el paquete llevaba solo las confirmadas. Las reservadas para el examen no salen y no se cuentan.
+    """
+    from ...aplicacion.asistente import almacen, ordenes_maestro
+    from ...aplicacion.asistente.maestro_real import leer_etiquetas, leer_ninguna
+    partes = {'confirmadas': 0, 'maestro': 0, 'plata': 0, 'ninguna': 0}
+    lectores = {'confirmadas': lambda r: almacen.leer('ejemplos'),
+                'maestro': lambda r: ordenes_maestro.leer(r)[0],
+                'plata': lambda r: leer_etiquetas(r)[0],
+                'ninguna': lambda r: leer_ninguna(r)[0]}
+    for parte, leer in lectores.items():
+        try:
+            partes[parte] = len(leer(almacen.raiz()))
+        except (OSError, ValueError):        # una parte ilegible no tumba el panel: cuenta cero y las demás siguen
+            partes[parte] = 0
+    return partes
+
+
+def texto_corpus(partes: dict[str, int]) -> str:
+    """La fila del panel: el total y de dónde sale, sin rutas (113:RF-24)."""
+    total = sum(partes.values())
+    if not total:
+        return ''
+    nombres = {'confirmadas': ('confirmada', 'confirmadas'), 'maestro': ('del maestro', 'del maestro'),
+               'plata': ('de plata', 'de plata'), 'ninguna': ('«ninguna»', '«ninguna»')}
+    detalle = [f'{n} {nombres[k][0] if n == 1 else nombres[k][1]}' for k, n in partes.items() if n]
+    return f"{cuenta(total, 'orden', 'órdenes')} del asistente ({', '.join(detalle)})"
 
 
 def _proyectos_con_red() -> list[str]:
@@ -107,7 +134,7 @@ def corpus_redaccion() -> Path | None:
     anterior = er.leer_preparados(services.registro_colab()).get('asistente_redaccion') or {}
     if anterior.get('origen'):
         candidatos.append(Path(str(anterior['origen'])))
-    raiz = almacen.raiz() / 'redaccion'
+    raiz = almacen.ruta('redaccion')                                            # 065:RF-28: rag/redaccion
     if raiz.is_dir():
         candidatos += sorted((p for p in raiz.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True)
     return next((p for p in candidatos if p.is_dir() and tipo_corpus(p) == TIPO_CORPUS), None)
@@ -118,9 +145,9 @@ def _fila(ws: Any, familia: str, proyectos: list[str] | None) -> dict[str, Any]:
     fila: dict[str, Any] = {'familia': familia, 'titulo': TITULOS.get(familia, familia), 'listo': False,
                             'dataset': '', 'falta': None, 'proyectos': None}
     if familia in INTERPRETE:
-        n = _ordenes_del_almacen()
-        fila['dataset'] = f"{cuenta(n, 'orden', 'órdenes')} del asistente" if n else ''
-        fila['falta'] = None if n else 'Aún no hay órdenes del asistente.'
+        partes = _ordenes_del_almacen()
+        fila['dataset'] = texto_corpus(partes)
+        fila['falta'] = None if fila['dataset'] else 'Aún no hay órdenes del asistente.'
     elif familia == 'pronostico_demanda':
         hay = _hay_cabecera(ws)
         fila['dataset'] = 'Medición de cabecera del espacio' if hay else ''
@@ -132,6 +159,22 @@ def _fila(ws: Any, familia: str, proyectos: list[str] | None) -> dict[str, Any]:
     elif familia == 'pinn_gemelo':
         fila['dataset'] = 'Episodios del gemelo de este equipo' if proyectos else ''
         fila['falta'] = None if proyectos else 'El gemelo aún no tiene episodios con su red: calibra un proyecto antes.'
+    elif familia == 'asistente_conocimiento':
+        # 072:RF-93: qué fuente falta, mirando solo si están sus ficheros; leer aquí los informes de todos los espacios
+        # haría lento el panel. El trabajo vuelve a comprobarlo al construir, con lo que de verdad se lee.
+        import os
+
+        from ...adaptadores.estudios_elaborados import FUENTES_ESTUDIO, fuentes_de_antecedentes, fuentes_presentes
+        from ...aplicacion.asistente.corpus_conocimiento import estudios_de_la_biblioteca
+        from ...aplicacion.biblioteca_normativa import cargar_biblioteca
+        from ...dominio.runtime_paths import raiz_datos_web
+        # 072:RF-102, RF-103: también los antecedentes de la 116 y el PIT aprobado de la biblioteca.
+        presentes = (fuentes_presentes(raiz_datos_web())
+                     | fuentes_de_antecedentes(os.environ.get('CSG_ANTECEDENTES', '').strip() or None)
+                     | {r['fuente'] for r in estudios_de_la_biblioteca(cargar_biblioteca())})
+        faltan = [f for f in FUENTES_ESTUDIO if f not in presentes]
+        fila['dataset'] = '' if faltan else 'Biblioteca normativa y estudios elaborados en la web'
+        fila['falta'] = (f"Faltan estudios elaborados de: {', '.join(faltan)}." if faltan else None)
     elif familia == 'asistente_redaccion':
         hay = corpus_redaccion() is not None
         fila['dataset'] = 'Corpus de redacción sellado' if hay else ''
@@ -398,6 +441,36 @@ def _dataset_redaccion(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
     return carpeta / 'para_colab', {'por_particion': m['por_particion'], 'sellado': m['sellado']['dataset_hash'][:12]}
 
 
+def _dataset_conocimiento(ctx: Any) -> tuple[Path, dict[str, Any]]:
+    """072:RF-89 a RF-101: el corpus de normas y estudios por la orden de ``tools/``; sale su carpeta ``colab``.
+
+    Se construye siempre en la misma carpeta del almacén del asistente: con los mismos datos no se reescribe nada y el
+    paquete tiene la misma huella, así que no vuelve a salir. La prueba y el examen se quedan en ``local``.
+    """
+    from ...adaptadores.powerfactory_env import project_root
+    from ...aplicacion.asistente import almacen
+    from ...dominio.runtime_paths import raiz_datos_web
+    from . import services
+    destino = almacen.ruta('conocimiento')                                      # 065:RF-28: rag/conocimiento
+    informe = destino.with_name('conocimiento_construir.json')
+    orden = [sys.executable, str(services.tools_dir() / 'corpus_conocimiento.py'), 'construir', '--destino',
+             str(destino), '--espacios', str(raiz_datos_web()), '--output-json', str(informe)]
+    ctx.log('Colab: juntando la biblioteca normativa y los estudios elaborados de los espacios…')
+    informe.unlink(missing_ok=True)
+    rc = ctx.run_process(orden, cwd=str(project_root()))
+    try:
+        hecho = json.loads(informe.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        hecho = {}
+    if rc != 0:
+        faltan = hecho.get('faltan') or []
+        raise UserError('El corpus de conocimiento no sale: '
+                        + (f"faltan {', '.join(faltan)}." if faltan else f"{hecho.get('motivo') or hecho.get('error')}."))
+    ctx.log(f"Colab: corpus de conocimiento con {hecho.get('por_particion')} ejemplos por partición; "
+            f"por fuente {hecho.get('por_fuente')}.")
+    return destino / 'colab', {k: hecho.get(k) for k in ('por_particion', 'por_fuente', 'normas_por_entregable')}
+
+
 def _factibilidad():
     """114:RF-34: la comprobación de las familias de obras, del adaptador del entorno."""
     from ...adaptadores.masac_entorno import factibilidad_de_carpeta
@@ -413,6 +486,11 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
     proyecto = (proyecto or '').strip() or None
     drive = er.carpeta_drive()
     revision = services.git_web('rev-parse', 'HEAD').strip()
+    if not revision:
+        # Auditoría del 06-12: la web instalada (fuera del repositorio) no tiene revisión que Colab pueda clonar; antes
+        # caía más abajo con «el remoto origin no es de GitHub: (vacío)».
+        raise UserError('Colab clona el código de esta web desde GitHub, y esta web no se abrió desde el repositorio: '
+                        'ábrala con el acceso del repositorio (run_gui.bat) para preparar paquetes.')
     avisos = []
     if not services.git_web('branch', '-r', '--contains', revision).strip():
         avisos.append('La revisión no está en GitHub: súbela antes de abrir Colab.')
@@ -428,6 +506,8 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
     try:
         if familia == 'asistente_redaccion':
             datos, detalle = _dataset_redaccion(ctx, carpeta)
+        elif familia == 'asistente_conocimiento':
+            datos, detalle = _dataset_conocimiento(ctx)
         elif familia in INTERPRETE:
             datos, detalle = _dataset_interprete(ws, ctx, familia, carpeta)
         elif familia == 'pronostico_demanda':
@@ -447,11 +527,12 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
     ctx.progress(1, 2, 'Subiendo el paquete a Drive')
     try:
         m = er.preparar_paquete(datos, familia=familia, revision=revision, destino=drive / 'paquetes',
-                                repositorio=repositorio, factibilidad=_factibilidad())
+                                repositorio=repositorio, factibilidad=_factibilidad(),
+                                anterior=er.leer_preparados(services.registro_colab()).get(familia))   # 113:RF-97
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     er.registrar_preparado(services.registro_colab(), familia=familia, origen=datos, ejemplos=er.ejemplos_de(datos),
-                           huella=m['huella'])
+                           huella=m['huella'], revision=m['revision'])
     nombre = f'{familia}_{m["revision"][:8]}_{m["huella"][:8]}'
     ctx.progress(2, 2, 'Paquete en Drive')
     ctx.log(f"Colab: paquete {nombre} en Drive, {cuenta(len(m['ficheros']), 'fichero', 'ficheros')}; "

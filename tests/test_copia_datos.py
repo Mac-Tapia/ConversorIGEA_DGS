@@ -408,9 +408,12 @@ def test_un_fallo_de_lectura_queda_en_la_copia_y_no_cuenta_como_buena(tmp_path, 
         modulo.restaurar_copia(Path(m['ruta']), raices={'datos': raiz})
 
 
-def test_copia_tambien_la_raiz_heredada_y_la_configuracion_local(tmp_path):
+def test_copia_tambien_la_raiz_heredada_y_la_configuracion_local(tmp_path, monkeypatch):
     """086:RF-10 — los espacios de ``output/web`` y el perfil local no están en git: si se pierden, no vuelven."""
     from convertersmartgrid.presentacion.web import copia_datos as modulo
+
+    # Sin la raíz por tipos que fija la suite (065:RF-31): con ella se copian además sus ``registros``.
+    monkeypatch.delenv('CSG_DATOS', raising=False)
 
     programa = tmp_path / 'programa'
     heredada = programa / 'output' / 'web'

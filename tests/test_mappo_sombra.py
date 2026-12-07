@@ -57,9 +57,12 @@ def politica_de_la_escalera(grafo=RED, epocas: int = 80):
 
 
 def instalar_politica_de_la_escalera(carpeta, grafo=RED) -> dict:
+    from convertersmartgrid.adaptadores.madrl_obras import CONTRATO_ACCIONES
     from convertersmartgrid.adaptadores.madrl_politica import guardar_mappo
 
-    return guardar_mappo(carpeta, politica_de_la_escalera(grafo), OBRAS, [('red.json', grafo)])
+    # 114:RF-103: con el contrato de acciones de la escalera, como la guarda madrl_entrenar.py.
+    return guardar_mappo(carpeta, politica_de_la_escalera(grafo), OBRAS, [('red.json', grafo)],
+                         acciones=CONTRATO_ACCIONES)
 
 
 def _episodio(tipo='obras', resultado='con_obra', etiqueta='motor_nativo', obras=()):
@@ -101,7 +104,12 @@ def test_114_rf56_tras_imitar_elige_lo_que_eligio_la_escalera():
     with torch.no_grad():
         k = int(torch.argmax(politica(observacion_grafo(plano))[0]))
     a, i = plano.todas[k - 1]
-    assert (plano.e.acciones[a][i - 1].tipo, plano.e.acciones[a][i - 1].elemento) == demo[0]
+    # 114:RF-98: la escalera ofrece el banco en sus dos barras de la troncal (``PUNTOS_DE_BANCO``), que aquí son
+    # vecinas; la observación de ``madrl_politica.observacion_grafo`` no las distingue antes del primer módulo, así que
+    # se pide su escalón y una de sus barras.
+    elegida = plano.e.acciones[a][i - 1]
+    assert elegida.tipo == demo[0][0]
+    assert elegida.elemento in {x.elemento for x in plano.e.acciones[a] if x.tipo == 'banco'}
 
 
 def test_114_rf55_propone_las_obras_con_su_explicacion_sin_tocar_la_red(tmp_path):

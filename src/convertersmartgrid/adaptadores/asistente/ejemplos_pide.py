@@ -225,10 +225,14 @@ def comparar_formatos(producidos: Mapping[str, Sequence[str]], filas: Mapping[st
 
 
 def ultimo_ejemplos(raiz: Path | str) -> Path | None:
-    """El ``ejemplos_agente.json`` más reciente bajo ``output/pide_dataset`` de ``raiz``."""
+    """El ``ejemplos_agente.json`` más reciente del dataset del PIDE: el de su tipo o ``output/pide_dataset`` de ``raiz``."""
     from ...dominio.runtime_paths import raiz_de_datos_heredados
 
+    from ...dominio.runtime_paths import ruta_componente
+
+    # 065:RF-28: ``datasets/pide_dataset`` de la raíz de datos y, mientras no se migre, ``output/pide_dataset``.
     # 106:RF-17: durante la suite, el output/pide_dataset del checkout real no se lee.
-    candidatos = sorted(raiz_de_datos_heredados(Path(raiz)).glob('output/pide_dataset/*/ejemplos_agente.json'),
+    carpetas = {ruta_componente('pide_dataset'), raiz_de_datos_heredados(Path(raiz)) / 'output' / 'pide_dataset'}
+    candidatos = sorted((f for c in carpetas for f in c.glob('*/ejemplos_agente.json')),
                         key=lambda p: p.stat().st_mtime)
     return candidatos[-1] if candidatos else None

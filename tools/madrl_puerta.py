@@ -78,6 +78,7 @@ def medir_red(nombre: str, grafo: dict, parametros, politica, *, generaciones: i
 
 
 def aplicar(args) -> int:
+    from convertersmartgrid.adaptadores.madrl_obras import exigir_contrato
     from convertersmartgrid.adaptadores.madrl_puerta import (
         PuertaError,
         decidir,
@@ -103,6 +104,8 @@ def aplicar(args) -> int:
             manifiesto, [red_declarada(Path(n).name, g) for n, g in grafos.items()], entrenadas))
         print(f"Separación sellada: {len(separacion['no_vistos'])} redes no vistas, sello {separacion['sello'][:12]}")
         politica = cargar_politica(args.modelo, manifiesto, args.dispositivo)
+        # 114:RF-103: una política de otro contrato de acciones no se mide (la separación ya quedó sellada).
+        exigir_contrato(manifiesto, 'La política de la puerta')
     except (OSError, ValueError, KeyError) as exc:   # justificado: PuertaError es ValueError; todo se dice y sale con 2
         print(f'ERROR: {exc}')
         return 2

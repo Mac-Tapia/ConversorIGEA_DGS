@@ -14,6 +14,8 @@ export function EntrenarEnColab() {
   const [traidos, setTraidos] = useState<ColabTraer | null>(null);
   const leer = () => void run(() => api.colabPanel(ws.id)).then((r) => r && setPanel(r));
   const colab = panel?.opciones.find((o) => o.donde === 'colab');
+  // 113:RF-99: Colab (H100) por defecto con Drive; este equipo, solo si se elige.
+  const porDefecto = panel?.opciones.find((o) => o.por_defecto);
   // El clic es la confirmación del operador: pide la previa con su confirmación de un solo uso y la gasta (RF-29).
   const preparar = async (familia: string, proyecto: string | null) => {
     const p = await run(() => api.colabPreviaFila(ws.id, familia, proyecto));
@@ -24,7 +26,13 @@ export function EntrenarEnColab() {
       <summary className="small">Entrenar en Colab Pro</summary>
       {panel?.reentrenar.map((r) => <p key={String(r.familia)} className="small">
         <strong>{String(r.familia)}: {String(r.nuevos)} ejemplos nuevos</strong> desde el último paquete
-        ({String(r.ejemplos_al_preparar)} → {String(r.ejemplos)}). Conviene reentrenarla, aquí o en Colab.</p>)}
+        ({String(r.ejemplos_al_preparar)} → {String(r.ejemplos)}). Hay datos nuevos; el criterio de reentreno decide.</p>)}
+      {porDefecto && <p className="small">Por defecto: {porDefecto.texto}.</p>}
+      {panel && <ul className="small">{panel.opciones.map((o) => <li key={o.donde}>{o.texto}: {o.presupuesto}</li>)}</ul>}
+      {/* 113:RF-95, RF-96: solo las familias que cumplen los tres criterios; el resto, con su motivo, en el título. */}
+      {panel?.recomendaciones?.filter((r) => r.recomendar).map((r) => <p key={`rec-${String(r.familia)}`}
+        className="small" title="Volumen, necesidad y espera">
+        <strong>Reentrenar {String(r.familia)} en Colab (H100):</strong> {String(r.motivo)}.</p>)}
       {panel && !colab?.disponible && <p className="muted small">Sin Google Drive para escritorio: se entrena en este
         equipo.</p>}
       {panel && colab?.disponible && <div className="stack">

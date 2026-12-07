@@ -16,3 +16,9 @@
       Hecho el 2026-11-24 (d8, N11): pasa (1 passed, 17 s) tras retirar 47 históricos y fundir VNR-GIS en producción y la
       aceptación universal de carga en `docs/MANUAL_COMANDOS.md`; con un documento de ensayo sin citas añadido al índice
       falla y lo nombra (ensayo retirado después).
+- [x] T7. JSON de evaluación en `docs/evaluaciones/<spec>/` y candados en `docs/candados/`, con sus citas al día. (RF-17,
+      RF-18)
+      Hecho cuando: `pytest -q tests/test_docs_vivos.py` pasa sobre el árbol y su prueba de RF-18 falló antes del
+      movimiento nombrando los 37 JSON de la raíz de `docs/`.
+      Hecho el 2026-12-06 (rama `trabajo/docs-0612`): rojo por aserción con los 37; 36 movidos con `git mv` y la misma
+      huella; `docs/CONJUNTO_MAESTRO_CALIBRACION_077.json` se queda porque lo cita la calibración sellada del 077.

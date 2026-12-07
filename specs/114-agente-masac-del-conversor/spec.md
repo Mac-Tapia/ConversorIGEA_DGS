@@ -137,7 +137,8 @@ Referencias (leídas el 2026-12-01):
 - RF-35: EL SISTEMA ofrecerá a cada alimentador, entre sus acciones, retirar un banco fijo existente o hacerlo
   automático (que no actúe en valle, spec 073), con su costo del perfil; y su máscara solo habilitará las obras que
   corrigen la violación que tiene: bancos y ternas con subtensión o sobrecarga, retirar o automatizar un banco con
-  sobretensión en valle.
+  sobretensión en valle. **Retirado el 2026-12-06 por RF-98 a RF-103**: el banco automático no es un escalón de la
+  escalera del conversor; la máscara por violación sigue, con los escalones de RF-102.
 - RF-36: EL SISTEMA no creará un agente de SET ni de sistema que no tenga ninguna acción posible en esa red (tomas sin
   paso ni rango, ninguna maniobra abierta, consigna sin paso), y lo dirá en el informe; en Pisco eran 18 de 39.
 - RF-37: EL SISTEMA guardará como la mejor la política en norma de mayor retorno, y entre las que no llegan, la de
@@ -391,6 +392,65 @@ de los agentes, de arriba; estos siguen después.
   tamaño del banco para la tensión de la red, EL SISTEMA le dejará escribirlo en la misma tarjeta, en lugar de un error
   que pide un dato sin dónde ponerlo. (Hueco hallado por la e2e F14 de la L7: `agente_sombra.py:221` lo pide y
   `agenteSombraPedir` no envía `banco_kvar`.)
+
+### Los agentes de obras eligen los escalones de la escalera del conversor (usuario, 2026-12-06)
+
+«La tensión no necesariamente se corrige con bancos; para eso está la escalera de bancos… el MADRL debe trabajar con el
+conversor ya implementado». MAPPO-GAT (`madrl_obras.py`) y MASAC (`masac_entorno.py`) tenían sus propias acciones (banco,
+terna y banco automático, RF-35), sus propios costos y la norma absoluta en valle: Pisco (CAB_CHI201, 2,95 p.u. de
+sobretensión de valle al empezar) salía `factible: False` aunque la escalera no corrige ni pide corregir esa sobretensión
+(073:RF-26 solo la avisa). Desde aquí los agentes eligen entre las obras de la escalera con sus reglas y sus costos.
+
+- RF-98: EL SISTEMA dará a cada agente de alimentador, como acciones, las obras de los escalones de
+  `escalera_optima.ESCALONES` en su orden, con las reglas de la escalera: bancos en las `PUNTOS_DE_BANCO` barras de su
+  troncal que más reducen las pérdidas (042:RF-128), sección y terna por camino (063:RF-32) con los conductores aptos y su
+  margen (042:RF-117, RF-140), regulador en los puntos de `puntos_de_regulador` de un camino de más de
+  `regulador_min_km` con la unidad del catálogo que lleva su corriente (042:RF-47, RF-49, RF-71); las transferencias, de
+  la SET y del sistema (RF-17). La máscara abrirá un escalón solo cuando el anterior con obras se probó, y no habrá otra
+  acción (ni banco automático ni sus costos).
+- RF-99: EL SISTEMA costeará cada escalón con la misma cadena que la escalera (`costos_de_alternativas`: libro CAPEX
+  vigente con la escala del perfil, oficiales de `escalera.costos_osinergmin`, `escalera.costos_unitarios` y lo que la
+  escalera deduce o toma de referencia, por confirmar), con su origen; Y SI un escalón no tiene costo, conductores,
+  unidad o datos en el grafo, ENTONCES no lo ofrecerá y dirá por qué (el cambio de nivel, siempre: pide la lectura de
+  DIgSILENT, `escalera_optima._escalon_nivel`).
+- RF-100: EL SISTEMA pondrá en cada banco el módulo de la tensión de su alimentador (`calibracion.bancos_kvar_por_tension`,
+  073:RF-17), los módulos de un alimentador en una sola barra y hasta `escalera.modulos_max`; Y CUANDO un módulo más
+  empeore el valle de su zona o no mejore su barra peor en máxima (073:RF-19, RF-20; 098:RF-41), ENTONCES lo quitará,
+  fijará ahí el tope de esa barra y cerrará sus bancos. Toda variante se medirá en máxima y, con factor de valle, en
+  valle.
+- RF-101: EL SISTEMA juzgará la red con la vara de la escalera (`cumple` y `cumple_en_valle`): en máxima, la subtensión y
+  la sobrecarga contra la norma, y la sobretensión que ya había solo si sube más que `escalera.tolerancia_pu`; en valle,
+  nada peor que al empezar (con `tolerancia_pu` y `tolerancia_carga_pct`). La sobretensión de partida que ninguna obra
+  empeora se avisará en la factibilidad, sin bloquear.
+- RF-102: EL SISTEMA dará una violación por «sin acción» (RF-34) solo si ningún escalón de la escalera que la corrige
+  (subtensión: todos; sobrecarga: sección, terna, transferencia y nivel) tiene obra para ese alimentador, con el motivo de
+  cada escalón que falta.
+- RF-103: EL SISTEMA guardará con cada política de obras (MASAC y MAPPO-GAT) la versión de su contrato de acciones y
+  observación (`madrl_obras.CONTRATO_ACCIONES`), Y SI una política guardada trae otra o ninguna, ENTONCES la puerta, el
+  examen y la web la rechazarán con un mensaje que pide volver a entrenarla.
+
+### La política MAPPO-GAT ve el escalón y las magnitudes de cada obra (2026-12-06)
+
+Con los escalones de RF-98, `madrl_politica.observacion_grafo` seguía marcando cada obra con 0 si era banco y 1 si era
+cualquier otra cosa: una sección y una terna que acaban en el mismo tramo llegaban al actor con el mismo logit, y la
+política no veía los Mvar del banco, el largo, la capacidad nueva ni el costo. MASAC no comparte esta observación: cada
+escalón tiene sus huecos fijos en su actor y cada hueco lleva su costo (RF-39, RF-98).
+
+- RF-104: EL SISTEMA dará en la observación de MAPPO-GAT el escalón de cada obra en one-hot, con un tipo por escalón de
+  `escalera_optima.ESCALONES` en su orden (`madrl_politica.TIPOS_OBRA`), aunque la red no los ofrezca todos; Y SI una
+  obra trae un tipo que la escalera no tiene, ENTONCES la rechazará con su nombre.
+- RF-105: EL SISTEMA dará con cada obra sus magnitudes (`MAGNITUDES_OBRA`): el costo en módulos de banco y los km y los
+  tramos de una obra de línea, en logaritmo; los Mvar del módulo de banco; la capacidad nueva (logaritmo de la del
+  conductor de la sección sobre la de sus tramos en la red de partida, log 2 la terna); y los módulos ya puestos en su
+  barra sobre `max_bancos`. Saldrán de la obra y de la red de partida, nunca del flujo tras aplicarla ni del resultado
+  del episodio.
+- RF-106: EL SISTEMA dará al actor de cada obra el one-hot, si ya se hizo, sus magnitudes y los multiplicadores
+  (`RASGOS_OBRA`), con la máscara de siempre, en el PPO, la imitación de la escalera (RF-56) y la sombra (RF-55).
+- RF-107: EL SISTEMA guardará con la política la versión de su observación (`gatv2-escalera-v3`), sus tipos y sus
+  magnitudes, Y SI una política guardada trae otra versión (la `gatv2-lagrange-v2` del 0/1) u otros tipos o
+  magnitudes, ENTONCES no la cargará y dirá cuál trae y cuál pide, con un mensaje que pide volver a entrenarla; su
+  manifiesto se seguirá leyendo. El contrato de acciones (RF-103, `escalera-v1`) no cambia: las acciones son las mismas
+  y las políticas MASAC no se reentrenan por esto.
 
 ## Requisitos no funcionales
 

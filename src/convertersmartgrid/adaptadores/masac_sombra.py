@@ -81,7 +81,15 @@ class RegistroExperiencia:
     def filas(self) -> list[dict[str, Any]]:
         if not self.ruta.is_file():
             return []
-        return [json.loads(x) for x in self.ruta.read_text(encoding='utf-8').splitlines() if x.strip()]
+        # 113:RF-109: una línea rota (un corte a mitad de escribir) se salta; antes tumbaba el registro entero.
+        filas = []
+        for x in self.ruta.read_text(encoding='utf-8').splitlines():
+            if x.strip():
+                try:
+                    filas.append(json.loads(x))
+                except ValueError:
+                    continue
+        return filas
 
     def decisiones(self) -> list[dict[str, Any]]:
         """Cada decisión con su estado y quién la confirmó o deshizo: la experiencia del siguiente entrenamiento."""
@@ -193,12 +201,9 @@ def describir(accion: Mapping[str, Any]) -> str:
 
 def medir_obras(entorno: EntornoAgente, base: EntornoObras, r: Mapping[str, Any]) -> dict[str, Any]:
     """Lo que dejó un control de la 074 (escalera, NSGA-II o su PPO) medido con la medida del agente, máxima y valle."""
-    bancos: dict[str, float] = {}
-    for a, hechas in base.hechas.items():
-        for i in hechas:
-            x = base.acciones[a][i]
-            if x.tipo == 'banco':
-                bancos[x.elemento] = bancos.get(x.elemento, 0.0) + entorno.p.obras.banco_mvar
+    # 114:RF-100: los módulos de banco que dejó la regla, cada uno con la reactiva de su tensión (``base.agregados``);
+    # contar uno de ``banco_mvar`` por acción hecha ignoraba los módulos repetidos en la misma barra.
+    bancos = {n: float(q) for n, q in (getattr(base, 'agregados', None) or {}).items() if q}
     e = entorno.medir(base.grafo, bancos)
     return {'control': r['control'], 'en_norma': e.en_norma, 'en_norma_maxima': e.maxima.en_norma,
             'en_norma_valle': None if e.valle is None else e.valle.en_norma, 'costo': r['costo'], 'costo_maniobras': 0.0,

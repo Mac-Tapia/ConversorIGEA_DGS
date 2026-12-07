@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         from convertersmartgrid.aplicacion import informe_colab as ic
         if a.candidatos is None:
             from convertersmartgrid.aplicacion.asistente import almacen
-            a.candidatos = almacen.raiz() / 'colab' / 'traidos'
+            a.candidatos = almacen.ruta('colab', 'traidos')
         paquetes = a.paquetes or (drive / 'paquetes' if drive is not None else None)
         if paquetes is None:
             print('Indica --paquetes: sin Drive no se sabe dónde están los paquetes de los candidatos.', file=sys.stderr)
@@ -98,9 +98,12 @@ def main(argv: list[str] | None = None) -> int:
         try:
             repositorio = er.repositorio_de(_git('remote', 'get-url', 'origin'))
             from convertersmartgrid.adaptadores.masac_entorno import factibilidad_de_carpeta  # 114:RF-34
+            from convertersmartgrid.aplicacion.asistente import almacen
 
             m = er.preparar_paquete(a.dataset, familia=a.familia, revision=revision, destino=drive / 'paquetes',
-                                    repositorio=repositorio, variantes=a.variantes, factibilidad=factibilidad_de_carpeta)
+                                    repositorio=repositorio, variantes=a.variantes, factibilidad=factibilidad_de_carpeta,
+                                    anterior=er.leer_preparados(almacen.ruta('colab', er.REGISTRO_PREPARADOS))
+                                    .get(a.familia))                                     # 113:RF-97
         except er.PaqueteProhibido as e:
             print(str(e), file=sys.stderr)
             return 2
@@ -108,8 +111,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f'No se preparó el paquete: {e}', file=sys.stderr)
             return 1
         from convertersmartgrid.aplicacion.asistente import almacen
-        er.registrar_preparado(almacen.raiz() / 'colab' / er.REGISTRO_PREPARADOS, familia=a.familia, origen=a.dataset,
-                               ejemplos=er.ejemplos_de(a.dataset), huella=m['huella'])
+        er.registrar_preparado(almacen.ruta('colab', er.REGISTRO_PREPARADOS), familia=a.familia, origen=a.dataset,
+                               ejemplos=er.ejemplos_de(a.dataset), huella=m['huella'], revision=revision)
         print(json.dumps({'paquete': f'{a.familia}_{revision[:8]}_{m["huella"][:8]}', 'huella': m['huella'],
                           'ficheros': len(m['ficheros']), 'anonimizacion': m['anonimizacion']['modo'],
                           'carpeta': str(drive / 'paquetes'),
@@ -118,9 +121,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.destino is None:
         from convertersmartgrid.aplicacion.asistente import almacen
-        a.destino = almacen.raiz() / 'colab' / 'traidos'
+        a.destino = almacen.ruta('colab', 'traidos')
     resultados = er.traer_candidatos(drive / 'candidatos', a.destino, revision=revision,
-                                     paquetes=er.paquetes_de(drive / 'paquetes'))
+                                     paquetes=er.paquetes_de(drive / 'paquetes'),
+                                     # 113:RF-101: también lo entrenado con una revisión antecesora de esta.
+                                     antecesora=lambda r: subprocess.run(
+                                         ['git', '-C', str(RAIZ), 'merge-base', '--is-ancestor', r, 'HEAD'],
+                                         capture_output=True, check=False).returncode == 0)
     print(json.dumps(resultados, ensure_ascii=False, indent=2))
     return 2 if any(not r['aceptado'] for r in resultados) else 0
 

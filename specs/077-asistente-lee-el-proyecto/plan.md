@@ -14,7 +14,7 @@
 - `tools/asistente_evaluar_rag.py`: `--corpus 077` en sus tres modos. (RF-46, RF-49)
 - `tools/generar_contrato_api.py`: escribe también `docs/asistente/openapi.json`. (RF-5)
 - `docs/MCP_CONVERSOR.md`: cómo conectar el MCP. (RF-41)
-- `docs/CONJUNTO_FUERA_077.json`, `docs/CONJUNTO_ABSTENCION_CALIBRACION_077.json`, `docs/CONJUNTO_ABSTENCION_SELLADO_077.json`: los conjuntos nuevos. (RF-43 a RF-45)
+- `docs/evaluaciones/077/CONJUNTO_FUERA_077.json`, `docs/evaluaciones/077/CONJUNTO_ABSTENCION_CALIBRACION_077.json`, `docs/evaluaciones/077/CONJUNTO_ABSTENCION_SELLADO_077.json`: los conjuntos nuevos. (RF-43 a RF-45)
 - `tests/test_asistente_lectura_proyecto.py`, `tests/test_asistente_corpus_ampliado.py`, `tests/test_mcp_conversor.py`.
 
 Decisiones:

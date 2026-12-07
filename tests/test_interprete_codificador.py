@@ -160,7 +160,7 @@ def test_069_rf33_el_modelo_guarda_el_codificador_que_uso(falso):
     meta = json.loads((falso / 'grande' / 'modelo.json').read_text(encoding='utf-8'))
     assert (meta['codificador']['nombre'], meta['codificador']['revision']) == co.CODIFICADORES['large']
     assert co.Configuracion().codificador == 'base' and co.CODIFICADORES['base'] == (co.NOMBRE_CODIFICADOR, co.REVISION_CODIFICADOR)
-    catalogo = json.loads((Path(__file__).resolve().parents[1] / 'docs/MODELOS_IA_LOCK.json').read_text(encoding='utf-8'))
+    catalogo = json.loads((Path(__file__).resolve().parents[1] / 'docs/candados/MODELOS_IA_LOCK.json').read_text(encoding='utf-8'))
     fijados = {x['id']: x['revision'] for x in catalogo['modelos']}
     assert all(fijados.get(nombre) == revision for nombre, revision in co.CODIFICADORES.values())
     # Afinado, el codificador es un envoltorio del congelado: también da el del congelado (el fallo del 2026-11-11).

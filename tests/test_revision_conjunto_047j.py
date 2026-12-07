@@ -2,7 +2,7 @@
 unitario anclado en la única cantidad de piezas, es con el conjunto 047j.
 
 El 047i ya orientó el diagnóstico (precios «la unidad», «por equipo» y «el kilómetro» leídos como totales), así que
-no vale para la aceptación: la medida usa `docs/REVISION_ROLES_CASOS_047j.json`, declarado antes de medir
+no vale para la aceptación: la medida usa `docs/evaluaciones/047/REVISION_ROLES_CASOS_047j.json`, declarado antes de medir
 con las mismas reglas que los anteriores. Aquí no hay Ollama: el cliente es falso y prueba el camino de la herramienta.
 """
 from __future__ import annotations
@@ -17,8 +17,8 @@ from test_revision_conjunto_047b import (  # noqa: F401  (``ollama_falso`` es un
 from apoyo import bloque_de_tarea
 
 RAIZ = Path(__file__).resolve().parents[1]
-G047 = RAIZ / 'docs' / 'REVISION_ROLES_CASOS_047j.json'
-PREVIOS = [RAIZ / 'docs' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c', 'd', 'e', 'f', 'g', 'h', 'i')]
+G047 = RAIZ / 'docs' / 'evaluaciones' / '047' / 'REVISION_ROLES_CASOS_047j.json'
+PREVIOS = [RAIZ / 'docs' / 'evaluaciones' / '047' / f'REVISION_ROLES_CASOS_047{s}.json' for s in ('b', 'c', 'd', 'e', 'f', 'g', 'h', 'i')]
 #: Declarada el 2026-11-23 antes de medir; si el conjunto cambia, esta prueba lo dice (047:RF-43).
 HUELLA_047J = 'db2cdb92c53768d94e21f18cdb449530f5f507d6cfb5866de4fb7faff133333c'
 
@@ -43,7 +43,7 @@ def test_conjunto_047j_declarado_antes_de_medir_y_fijo():
     assert herramienta.huella(G047) == HUELLA_047J
     t18 = _t18()
     assert HUELLA_047J in t18 and '2026-11-23' in t18
-    assert '--conjunto docs/REVISION_ROLES_CASOS_047j.json' in t18, 'la T18 no deja la orden de la medida con el 047j'
+    assert '--conjunto docs/evaluaciones/047/REVISION_ROLES_CASOS_047j.json' in t18, 'la T18 no deja la orden de la medida con el 047j'
     assert '047i' in t18 and 'no vale para la aceptación' in t18
 
 

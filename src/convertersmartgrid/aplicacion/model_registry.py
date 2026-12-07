@@ -27,6 +27,35 @@ class EstadoModelo(str, Enum):
 _REGISTROS_DE_FAMILIA = {'gru': ('gru', 'pronostico_cabecera', 'pronostico_cliente', 'pronostico_escaladas')}
 
 
+def abrir_guardia_exclusiva(ruta: Path | str):
+    """043:RF-6 y 050:RF-4 — devuelve el archivo bloqueado; cerrarlo libera la guardia OS.
+
+    El inode permanece: borrar el archivo de guardia permitiría bloquear dos archivos
+    distintos con el mismo nombre. El bloqueo se libera también al morir el proceso.
+    """
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    guardia = ruta.open('a+b')
+    try:
+        if guardia.seek(0, os.SEEK_END) == 0:
+            guardia.write(b'1')
+            guardia.flush()
+        guardia.seek(0)
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(guardia.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(guardia.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise BlockingIOError('Otro proceso conserva la guardia del recurso.') from exc
+        return guardia
+    except BaseException:
+        guardia.close()
+        raise
+
+
 def registros_de(familia: str) -> tuple[str, ...]:
     """Los nombres del registro común en que anota sus candidatos una familia del coordinador."""
     return _REGISTROS_DE_FAMILIA.get(familia, (familia,))
@@ -59,11 +88,36 @@ def _sha_archivo(ruta: Path) -> str:
         return hashlib.file_digest(contenido, 'sha256').hexdigest()
 
 
+#: 062:RF-12: los ficheros de pesos que la retención puede retirar de un candidato rechazado.
+PESOS_DE_CANDIDATO = frozenset({'.pt', '.pth', '.onnx', '.gguf', '.safetensors', '.bin'})
+#: 062:RF-12: junto al candidato y fuera de su identidad: qué pesos se retiraron, con su huella, cuándo y por qué.
+PESOS_RETIRADOS = 'artefactos_retirados.json'
+
+
+def _pesos_retirados(raiz: Path) -> dict[str, Any]:
+    ruta = raiz / PESOS_RETIRADOS
+    if not ruta.is_file():
+        return {}
+    dato = json.loads(ruta.read_text(encoding='utf-8'))
+    if not isinstance(dato, dict) or not isinstance(dato.get('artefactos'), dict):
+        raise ValueError('integridad: registro de pesos retirados ilegible')
+    return dato['artefactos']
+
+
+def _sin_pesos_retirados(detalle: dict[str, Any]) -> None:
+    """062:RF-13: un candidato sin sus pesos se puede consultar, pero no cargar ni poner en uso."""
+    if detalle.get('artefactos_retirados'):
+        # 062:RF-12: la retención diaria retira los pesos de los rechazados; el mensaje llega al operador sin la cita.
+        raise ValueError('el candidato tiene sus pesos retirados por la retención: '
+                         + ', '.join(detalle['artefactos_retirados']))
+
+
 def materializar_artefactos(detalle: dict[str, Any], destino: Path) -> None:
     """050:RF-7: caché verificada por contenido, publicada de una vez sin mover el original."""
     esperados = detalle.get('artifacts') or {}
     if not esperados:
         raise ValueError('integridad: candidato sin artefactos')
+    _sin_pesos_retirados(detalle)
     for nombre, huella in esperados.items():
         if (not isinstance(nombre, str) or Path(nombre).name != nombre or '/' in nombre or '\\' in nombre
                 or not isinstance(huella, str) or not re.fullmatch(r'[0-9a-f]{64}', huella)):
@@ -85,7 +139,14 @@ def materializar_artefactos(detalle: dict[str, Any], destino: Path) -> None:
         for nombre in esperados:
             shutil.copy2(Path(detalle['path']) / 'artifacts' / nombre, temporal / nombre)
         verificar(temporal)
-        os.replace(temporal, destino)
+        try:
+            os.replace(temporal, destino)
+        except OSError:
+            # 113:RF-109: otro proceso materializó la misma copia entre medias (dos carriles que cargan el PINN a la
+            # vez); si la suya es íntegra se usa esa. Antes el segundo fallaba y caía al flujo físico sin decir por qué.
+            if not destino.is_dir():
+                raise
+            verificar(destino)
 
 
 class RegistroModelo:
@@ -167,29 +228,107 @@ class RegistroModelo:
                  for nombre in ('model_manifest', 'dataset_manifest', 'metrics', 'decision', 'smoke_reload', 'artifacts')}
         if any(not isinstance(valor, dict) for valor in datos.values()):
             raise ValueError('integridad: manifiesto de candidato no es un objeto')
+        retirados = _pesos_retirados(raiz)
         for nombre, esperado in datos['artifacts'].items():
             if Path(nombre).name != nombre or '/' in nombre or '\\' in nombre:
                 raise ValueError('integridad: nombre de artefacto inválido')
             ruta = raiz / 'artifacts' / nombre
+            # 062:RF-13: un peso retirado con la misma huella que el manifiesto no es una falta de integridad.
+            if not ruta.is_file() and (retirados.get(nombre) or {}).get('sha256') == esperado:
+                continue
             if not ruta.is_file() or (verificar_artefactos and _sha_archivo(ruta) != esperado):
                 raise ValueError(f'integridad: artefacto modificado o ausente: {nombre}')
         if hashlib.sha256(_canonico({'model': modelo, **datos})).hexdigest() != candidate_id:
             raise ValueError('integridad: manifiesto de candidato modificado')
-        return {'path': str(raiz), **datos}
+        return {'path': str(raiz), **datos,
+                'artefactos_retirados': sorted(n for n in retirados if not (raiz / 'artifacts' / n).is_file())}
+
+    def protegidos(self, modelo: str) -> set[str]:
+        """062:RF-12: los candidatos que la retención nunca toca: el activo, el anterior, el último y los de uso
+        provisional."""
+        base = self._modelo(modelo)
+        ids: set[str] = set()
+        for nombre in ('active.json', 'previous.json', 'latest.json'):
+            ruta = base / nombre
+            if ruta.is_file():
+                dato = json.loads(ruta.read_text(encoding='utf-8'))
+                if not isinstance(dato, dict) or not isinstance(dato.get('candidate_id'), str):
+                    raise ValueError(f'puntero ilegible: {ruta}')
+                ids.add(dato['candidate_id'])
+        ruta = base / 'usos_provisionales.jsonl'
+        if ruta.is_file():
+            ids.update(json.loads(x).get('candidate_id') for x in ruta.read_text(encoding='utf-8').splitlines()
+                       if x.strip())
+        return ids
+
+    def retirar_pesos(self, modelo: str, candidate_id: str, *, fecha: str, motivo: str) -> list[tuple[Path, int, int]]:
+        """062:RF-12: retira los ficheros de pesos de un candidato rechazado que no está protegido, después de dejar
+        anotada la huella de cada uno; el resto del candidato (manifiestos, métricas, decisión) se queda.
+
+        Devuelve (ruta, bytes, enlaces) de cada peso retirado, para contar lo liberado en disco (062:RF-10)."""
+        detalle = self.detalle(modelo, candidate_id, verificar_artefactos=False)
+        if detalle['decision'].get('status') != EstadoModelo.RECHAZADO.value:
+            raise ValueError('solo se retiran los pesos de un candidato rechazado')
+        if candidate_id in self.protegidos(modelo):
+            raise ValueError('el candidato está en uso, es el anterior o el último: sus pesos se quedan')
+        raiz = Path(detalle['path'])
+        pesos = [raiz / 'artifacts' / n for n in detalle['artifacts']
+                 if Path(n).suffix.lower() in PESOS_DE_CANDIDATO and (raiz / 'artifacts' / n).is_file()]
+        if not pesos:
+            return []
+        anotados = dict(_pesos_retirados(raiz))
+        for p in pesos:
+            anotados[p.name] = {'sha256': detalle['artifacts'][p.name], 'bytes': p.stat().st_size}
+        # La anotación va antes del borrado: si se corta a medias, el candidato sigue siendo legible.
+        self._reemplazar_json(raiz / PESOS_RETIRADOS, {'artefactos': anotados, 'fecha': fecha, 'motivo': motivo})
+        retirados = []
+        for p in pesos:
+            st = p.stat()
+            p.unlink()
+            retirados.append((p, st.st_size, st.st_nlink))
+        return retirados
 
     def promover(self, modelo: str, candidate_id: str) -> dict[str, Any]:
+        _sin_pesos_retirados(self.detalle(modelo, candidate_id))                    # 062:RF-13
         _raiz, decision, smoke = self._candidato(modelo, candidate_id)
         if decision.get('status') != EstadoModelo.PROMOVIDO.value \
                 or (decision.get('gates') or {}).get('approved') is not True or smoke.get('ok') is not True:
             raise ValueError('candidato no aprobado o no reabierto')
         activo_ruta = self._modelo(modelo) / 'active.json'
-        anterior = self.activo(modelo)
         payload = {'candidate_id': candidate_id, 'status': EstadoModelo.PROMOVIDO.value}
-        # Repetir la promoción del activo no borra el anterior al que se puede volver.
-        if anterior is not None and anterior.get('candidate_id') != candidate_id:
-            self._reemplazar_json(self.raiz / modelo / 'previous.json', anterior)
-        self._reemplazar_json(activo_ruta, payload)
+        with self._guardia_punteros(modelo):
+            anterior = self.activo(modelo)
+            # Repetir la promoción del activo no borra el anterior al que se puede volver.
+            if anterior is not None and anterior.get('candidate_id') != candidate_id:
+                self._reemplazar_json(self.raiz / modelo / 'previous.json', anterior)
+            self._reemplazar_json(activo_ruta, payload)
         return payload
+
+    def _guardia_punteros(self, modelo: str):
+        """113:RF-109: los punteros ``active.json`` y ``previous.json`` de un modelo cambian de uno en uno.
+
+        Auditoría del 06-12: una promoción de «Traer» de Colab a la vez que la del ciclo leía el mismo activo, y la
+        segunda escribía como anterior el que la primera acababa de retirar: se perdía el modelo al que volver."""
+        import contextlib
+
+
+        @contextlib.contextmanager
+        def guardia():
+            ruta = self._modelo(modelo) / '.punteros.guard'
+            limite = time.monotonic() + 30.0
+            while True:
+                try:
+                    g = abrir_guardia_exclusiva(ruta)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() > limite:
+                        raise
+                    time.sleep(0.05)
+            try:
+                yield
+            finally:
+                g.close()
+        return guardia()
 
     def activo(self, modelo: str) -> dict[str, Any] | None:
         ruta = self._modelo(modelo) / 'active.json'
@@ -209,23 +348,26 @@ class RegistroModelo:
         if (decision.get('status') != EstadoModelo.PROMOVIDO.value
                 or (decision.get('gates') or {}).get('approved') is not True or smoke.get('ok') is not True):
             raise ValueError('modelo anterior no aprobado o no reabierto')
-        self._reemplazar_json(self.raiz / modelo / 'active.json', payload)
+        with self._guardia_punteros(modelo):
+            self._reemplazar_json(self.raiz / modelo / 'active.json', payload)
         return payload
 
     def retirar_activo(self, modelo: str) -> None:
         """Deja el registro sin activo cuando se vuelve a un modelo heredado, que no está en él (067:RF-23);
         el retirado queda como anterior."""
-        activo = self.activo(modelo)
-        if activo is None:
-            return
-        self._reemplazar_json(self._modelo(modelo) / 'previous.json', activo)
-        (self._modelo(modelo) / 'active.json').unlink()
+        with self._guardia_punteros(modelo):
+            activo = self.activo(modelo)
+            if activo is None:
+                return
+            self._reemplazar_json(self._modelo(modelo) / 'previous.json', activo)
+            (self._modelo(modelo) / 'active.json').unlink()
 
     def validar_uso_provisional(self, modelo: str, candidate_id: str) -> dict[str, Any]:
         """El detalle íntegro de un candidato rechazado y reabierto, el único que se puede usar sin aprobar (085:RF-27).
 
         Uno aprobado entra por ``promover``; uno que no reabrió no cargaría, y uno sin datos no se midió."""
         detalle = self.detalle(modelo, candidate_id)
+        _sin_pesos_retirados(detalle)                                               # 062:RF-13
         if detalle['decision'].get('status') != EstadoModelo.RECHAZADO.value:
             raise ValueError(f"el uso provisional es de un candidato rechazado; este está en {detalle['decision'].get('status')}")
         if detalle['smoke_reload'].get('ok') is not True:

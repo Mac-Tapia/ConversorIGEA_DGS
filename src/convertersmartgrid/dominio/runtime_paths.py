@@ -198,7 +198,12 @@ def rutas_runtime(checkout: Path | None = None,
     runtime = _externa(Path(env.get('CSG_RUNTIME_HOME') or default_runtime), root, primary)
     local = Path(env.get('LOCALAPPDATA') or env.get('XDG_CACHE_HOME') or Path.home() / '.cache')
     cache = _externa(Path(env.get('CSG_CACHE_HOME') or local / 'ConverterSmartGrid' / identity / 'cache'), root, primary)
-    temporary = _externa(Path(env.get('CSG_TEMP_HOME') or runtime / 'tmp'), root, primary)
+    # 065:RF-27: los temporales son el tipo ``tmp`` de la raíz de datos (``raiz_datos``, que se apoya en esta función).
+    # 065:RF-34: con la raíz en la carpeta ``datos`` del repositorio, siguen fuera de él, en ``<runtime>/data/tmp``.
+    datos = Path(str(env.get(VARIABLE_RAIZ_DATOS) or env.get('CSG_WEB_DATA') or '').strip() or runtime / 'data')
+    if datos.expanduser().resolve() == primary / CARPETA_DATOS_DEL_REPOSITORIO and not instalado:
+        datos = runtime / 'data'
+    temporary = _externa(Path(env.get('CSG_TEMP_HOME') or datos / 'tmp'), root, primary)
     return RutasRuntime(root, primary, identity, runtime, cache, temporary)
 
 
@@ -208,8 +213,8 @@ def raiz_datos_web(programa: Path | None = None) -> Path:
     Está aquí, y no solo en ``web.workspace``, porque el asistente y el gemelo guardan sus
     modelos junto a los espacios y no deben importar la presentación para saber dónde (002:RF-2).
     """
-    env = os.environ.get('CSG_WEB_DATA', '').strip()
-    return Path(env) if env else rutas_runtime(programa or raiz_programa()).runtime / 'data' / 'web'
+    # 065:RF-27: el tipo ``espacios`` de la raíz de datos, o ``<runtime>/data/web`` mientras no se haya migrado.
+    return ruta_componente(ESPACIOS, programa=programa)
 
 
 #: La carpeta de datos de la sesión de pytest que fija ``tests/conftest.py`` (106:RF-16, RF-17); fuera de pytest no existe.
@@ -245,17 +250,278 @@ def raiz_de_datos_heredados(programa: Path | None = None, environ: Mapping[str, 
 
 
 def raiz_componente(nombre: str, variable: str, programa: Path | None = None) -> Path:
-    """Mantiene los modelos/episodios heredados hasta una migración explícita (065:RF-12)."""
-    env = os.environ.get(variable, '').strip()
-    if env:
-        return Path(env)
+    """La carpeta propia de un componente (065:RF-12 y RF-28): su variable, la heredada o la de su tipo."""
     # 039:RF-39: ``_empresa``, el registro común de la empresa (las correcciones de sus medidores), como el del gemelo.
-    if nombre not in ('_asistente', '_digital_twin', '_empresa'):
+    if nombre not in ('_asistente', '_digital_twin', '_empresa') or VARIABLES_DE_COMPONENTE[nombre] != variable:
         raise ValueError('Componente de datos no reconocido.')
-    legacy = raiz_de_datos_heredados(programa) / 'output' / 'web' / nombre
-    if not os.environ.get('CSG_WEB_DATA', '').strip() and legacy.is_dir():
-        return legacy
-    return raiz_datos_web(programa) / nombre
+    return ruta_componente(nombre, programa=programa)
+
+
+# --------------------------------------------------------------------------- una raíz de datos por tipos (065:RF-27)
+#: 065:RF-27: la raíz de todos los datos, fuera del código. Convive con ``CSG_WEB_DATA``, que sigue fijando los espacios.
+VARIABLE_RAIZ_DATOS = 'CSG_DATOS'
+#: 065:RF-27: los tipos, uno por carpeta de la raíz. El 2026-12-06 había 21,6 GiB en ``output/web`` y otros tantos en
+#: ``<runtime>/data/web``, con modelos, índices del RAG, bases y registros mezclados dentro de ``_asistente``.
+TIPOS_DE_DATOS = ('datasets', 'bases_de_datos', 'pronosticos', 'rag', 'modelos', 'espacios', 'registros', 'tmp')
+#: Los espacios de la web: su variable es ``CSG_WEB_DATA``; en la disposición de antes, la propia carpeta ``web``.
+ESPACIOS = 'espacios'
+#: La variable que fija la carpeta propia de cada componente, que entonces conserva su disposición interna (065:RF-29).
+VARIABLES_DE_COMPONENTE = {'_asistente': 'CSG_ASISTENTE_DATA', '_digital_twin': 'CSG_TWIN_DATA',
+                           '_empresa': 'CSG_EMPRESA_DATA', '_agente_masac': 'CSG_AGENTE_DATA', ESPACIOS: 'CSG_WEB_DATA'}
+#: 065:RF-28: dónde va cada pieza. Clave: el componente de antes (su carpeta junto a los espacios) y la subcarpeta;
+#: ``''`` es el resto del componente. Valor: el tipo y la ruta dentro de él. El porqué de cada una, en el plan de la 065.
+DISPOSICION: dict[str, dict[str, tuple[str, ...]]] = {
+    '_asistente': {
+        '': ('registros', 'asistente'),                 # sus *.jsonl de solo añadir, sus *.json de estado y observacion/
+        'model_registry': ('modelos', 'model_registry'),
+        'modelos': ('modelos', 'asistente'),
+        'colab': ('modelos', 'colab'),                  # colab/traidos: candidatos de Colab, nunca se borran
+        'aprendizaje': ('datasets', 'aprendizaje'),
+        'dataset': ('datasets', 'asistente'),
+        'maestro_real': ('datasets', 'maestro_real'),
+        'conocimiento': ('rag', 'conocimiento'),
+        'corpus_llm': ('rag', 'corpus_llm'),
+        'indice': ('rag', 'indice'),
+        'normativa': ('rag', 'normativa'),
+        'redaccion': ('rag', 'redaccion'),
+    },
+    # El índice episodios.sqlite3 y sus objetos/ son una sola base: el búfer comprueba el uno contra los otros.
+    '_digital_twin': {'': ('bases_de_datos', 'gemelo'), 'modelos': ('modelos', 'gemelo'),
+                      'modelos_temporales': ('modelos', 'gemelo_temporal')},
+    '_empresa': {'': ('bases_de_datos', 'empresa')},
+    '_agente_masac': {'': ('modelos', 'agente_masac')},
+    '_vnr_catalog': {'': ('bases_de_datos', 'vnr_catalogo')},
+    '_vnr_uploads': {'': ('tmp', 'vnr_subidas')},
+    '_vnr_output': {'': ('datasets', 'vnr_salidas')},
+    '_trabajos': {'': ('registros', 'trabajos')},
+    '_mantenimiento': {'': ('registros', 'mantenimiento')},
+    '_aceptacion': {'': ('registros', 'aceptacion')},
+    'vinculos_pf.json': {'': ('bases_de_datos', 'vinculos_pf.json')},
+    'corpus_llm': {'': ('rag', 'corpus_llm')},
+    'pide_dataset': {'': ('datasets', 'pide_dataset')},
+    ESPACIOS: {'': (ESPACIOS,)},
+}
+
+
+def _entorno(environ: Mapping[str, str] | None) -> Mapping[str, str]:
+    return os.environ if environ is None else environ
+
+
+def _valor(nombre: str, environ: Mapping[str, str] | None = None) -> str:
+    return str(_entorno(environ).get(nombre) or '').strip()
+
+
+#: 065:RF-34: la carpeta de datos de un árbol de desarrollo, en la raíz del repositorio principal e ignorada por git.
+#: 065:RF-33: ``/datos/`` y las demás carpetas de tipo van en ``.gitignore`` solo en la raíz, para no tapar nada versionado.
+CARPETA_DATOS_DEL_REPOSITORIO = 'datos'
+
+
+def datos_del_repositorio(programa: Path | None = None) -> Path:
+    """065:RF-34: ``<repositorio principal>/datos``: la misma desde el checkout y desde cualquiera de sus worktrees."""
+    return _primario((programa or raiz_programa()).resolve()) / CARPETA_DATOS_DEL_REPOSITORIO
+
+
+def raiz_datos(programa: Path | None = None, environ: Mapping[str, str] | None = None) -> Path:
+    """065:RF-27: ``CSG_DATOS``; sin ella, ``CSG_WEB_DATA`` si se fijó, y si no la de esta instalación.
+
+    065:RF-34: en un árbol de desarrollo es la carpeta ``datos`` del repositorio principal, ignorada por git. Hasta el
+    2026-12-06 era ``<runtime>/data``, en ``.convertersmartgrid-runtime/2b84792fb03419aa/data``: fuera de la vista del
+    usuario y con el identificador de la instalación en la ruta («que salga a la raíz lo que corresponde»). Instalado,
+    sigue en la carpeta de datos del usuario (086:RF-38), nunca en la del programa, que se sustituye al actualizar.
+    Con solo ``CSG_WEB_DATA`` (pruebas y entregas que la fijaban), los tipos van dentro de ella, como antes ``_asistente``.
+    """
+    raiz = (programa or raiz_programa()).resolve()
+    instalado = es_programa_instalado(raiz)
+    propia = _valor(VARIABLE_RAIZ_DATOS, environ)
+    if propia:
+        ruta = Path(propia).expanduser().resolve()
+        if not instalado and ruta == datos_del_repositorio(raiz):
+            return ruta                                       # 065:RF-34: la única admitida dentro del repositorio
+        # 065:RF-32: los datos nunca dentro del código: ni en el checkout, ni en su primario, ni en el programa instalado.
+        return _externa(ruta, raiz, _primario(raiz))
+    web = _valor('CSG_WEB_DATA', environ)
+    if web:
+        return Path(web)
+    if not instalado:
+        return datos_del_repositorio(raiz)
+    return rutas_runtime(raiz, environ).runtime / 'data'
+
+
+def ruta_datos(tipo: str, *partes: str, programa: Path | None = None,
+               environ: Mapping[str, str] | None = None) -> Path:
+    """065:RF-28: la ruta de ``partes`` dentro del tipo ``tipo`` de la raíz de datos; la única que las compone."""
+    if tipo not in TIPOS_DE_DATOS:
+        raise ValueError(f'Tipo de datos no reconocido: {tipo}')
+    if tipo == ESPACIOS and _valor('CSG_WEB_DATA', environ):
+        return Path(_valor('CSG_WEB_DATA', environ), *partes)
+    return raiz_datos(programa, environ).joinpath(tipo, *partes)
+
+
+def raiz_web_heredada(programa: Path | None = None, environ: Mapping[str, str] | None = None) -> Path:
+    """La carpeta de los espacios antes de la 065:RF-27: ``CSG_WEB_DATA`` o ``<runtime>/data/web``."""
+    web = _valor('CSG_WEB_DATA', environ)
+    return Path(web) if web else rutas_runtime(programa or raiz_programa(), environ).runtime / 'data' / 'web'
+
+
+def raices_heredadas(componente: str, programa: Path | None = None,
+                     environ: Mapping[str, str] | None = None, *, todas: bool = False) -> list[Path]:
+    """065:RF-29: dónde estaba ``componente`` en la disposición de antes, por orden de preferencia.
+
+    El orden es el de antes de la 065:RF-27: el asistente, el gemelo y la empresa miraban primero ``output/web`` del
+    checkout (sin ``CSG_WEB_DATA``) y después la carpeta de los espacios; lo demás (la cola, los vínculos, el catálogo
+    VNR…) vivía junto a los espacios de la web. Con ``todas``, también las copias de ``output/web`` que la web ya no
+    leía, para que la migración no deje nada atrás. Durante la suite, ``raiz_de_datos_heredados`` da una carpeta vacía
+    de la sesión, nunca los datos del usuario (106:RF-17).
+    """
+    if componente not in DISPOSICION:
+        raise ValueError(f'Componente de datos no reconocido: {componente}')
+    heredados = raiz_de_datos_heredados(programa, environ)
+    if componente == 'pide_dataset':
+        return [heredados / 'output' / 'pide_dataset']
+    web = raiz_web_heredada(programa, environ)
+    if componente == 'corpus_llm':
+        return [] if _valor('CSG_WEB_DATA', environ) else [web.parent / 'corpus_llm']
+    salida = heredados / 'output' / 'web'
+    if componente == ESPACIOS:
+        return [web, salida] if todas and not _misma(web, salida) else [web]
+    if componente in ('_asistente', '_digital_twin', '_empresa') and not _valor('CSG_WEB_DATA', environ):
+        return [salida / componente, web / componente]
+    return [web / componente, *([salida / componente] if todas and not _misma(web, salida) else [])]
+
+
+def _ubicar(componente: str, clave: str, programa: Path | None, environ: Mapping[str, str] | None) -> Path:
+    """La de la disposición por tipos; la heredada solo si existe y la nueva todavía no (065:RF-29)."""
+    nueva = ruta_datos(*DISPOSICION[componente][clave], programa=programa, environ=environ)
+    if nueva.exists():
+        return nueva
+    for raiz in raices_heredadas(componente, programa, environ):
+        # Como antes: la primera carpeta del componente que exista manda, también para sus subcarpetas.
+        if raiz.exists():
+            vieja = raiz / clave if clave else raiz
+            if vieja.exists():
+                return vieja
+            break
+    return nueva
+
+
+def ruta_componente(componente: str, *partes: str, programa: Path | None = None,
+                    environ: Mapping[str, str] | None = None) -> Path:
+    """065:RF-28: la ruta de ``partes`` de un componente de los datos, la única que las resuelve.
+
+    Con la variable del componente fijada (``CSG_ASISTENTE_DATA``…), todo va dentro de ella con la disposición de
+    antes: así la fijan las pruebas y las herramientas que trabajan sobre una copia (065:RF-29). Sin ella, cada pieza
+    va a su tipo según ``DISPOSICION``, o a la disposición heredada mientras no se haya migrado.
+    """
+    if componente not in DISPOSICION:
+        raise ValueError(f'Componente de datos no reconocido: {componente}')
+    variable = VARIABLES_DE_COMPONENTE.get(componente)
+    if variable and _valor(variable, environ):
+        return Path(_valor(variable, environ), *partes)
+    mapa = DISPOSICION[componente]
+    clave = partes[0] if partes and partes[0] in mapa and partes[0] else ''
+    resto = partes[1:] if clave else partes
+    return _ubicar(componente, clave, programa, environ).joinpath(*resto)
+
+
+def _misma(a: Path, b: Path) -> bool:
+    return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(Path(b).resolve()))
+
+
+def ruta_vecina(base: Path, origen: tuple[str, ...], destino: tuple[str, ...], *,
+                programa: Path | None = None) -> Path:
+    """065:RF-29: la ruta de ``destino`` para quien recibió ``base`` como la de ``origen`` (componente y partes).
+
+    Si ``base`` es la que da la disposición por tipos a ``origen``, la de ``destino`` sale de ella. Si no (una carpeta
+    dada a mano: una prueba, ``--almacen`` de una herramienta, la variable del componente), se mantiene la
+    disposición de antes, relativa a ``base``: ``<web>/<componente>/<partes>``, con los espacios en ``<web>``. Antes
+    cada módulo hacía ``registro.raiz.parent / 'aprendizaje'`` o ``almacen.raiz().parent``, que con los tipos
+    separados darían otra carpeta.
+    """
+    variable = VARIABLES_DE_COMPONENTE.get(origen[0])
+    if not (variable and _valor(variable)) and _misma(base, ruta_componente(*origen, programa=programa)):
+        return ruta_componente(*destino, programa=programa)
+    # En la disposición de antes, los espacios son la propia carpeta web y cada componente cuelga de ella.
+    de = origen[1:] if origen[0] == ESPACIOS else origen
+    a = destino[1:] if destino[0] == ESPACIOS else destino
+    comun = 0
+    while comun < min(len(de), len(a)) and de[comun] == a[comun]:
+        comun += 1
+    ruta = Path(base)
+    for _ in range(len(de) - comun):
+        ruta = ruta.parent
+    return ruta.joinpath(*a[comun:])
+
+
+def junto_a_espacios(raiz_espacios: Path, componente: str, *partes: str, programa: Path | None = None) -> Path:
+    """065:RF-29: lo que la web guardaba junto a sus espacios (la cola, el catálogo VNR, los vínculos…) visto desde
+    ``raiz_espacios``: en su tipo si es la carpeta de espacios por defecto; si no, dentro de ella, como antes."""
+    return ruta_vecina(raiz_espacios, (ESPACIOS,), (componente, *partes), programa=programa)
+
+
+def plan_de_migracion(programa: Path | None = None, environ: Mapping[str, str] | None = None) -> list[dict]:
+    """065:RF-30: qué se mueve de la disposición de antes a la de tipos: origen, destino y pieza, sin tocar nada.
+
+    Recorre las carpetas heredadas de cada componente de ``DISPOSICION``: cada subcarpeta con destino propio va al
+    suyo; lo demás del componente, fichero a fichero, al destino de su resto. Los espacios, carpeta a carpeta.
+    """
+    movimientos: list[dict] = []
+    for componente, mapa in DISPOSICION.items():
+        for raiz in raices_heredadas(componente, programa, environ, todas=True):
+            if not raiz.exists():
+                continue
+            if componente == ESPACIOS:
+                destino = ruta_datos(ESPACIOS, programa=programa, environ=environ)
+                if _misma(raiz, destino):
+                    continue
+                for hijo in sorted(raiz.iterdir()):
+                    if hijo.is_dir() and re.fullmatch('[a-f0-9]{8,32}', hijo.name):
+                        movimientos.append({'componente': ESPACIOS, 'pieza': hijo.name, 'origen': hijo,
+                                            'destino': destino / hijo.name})
+                continue
+            resto = ruta_datos(*mapa[''], programa=programa, environ=environ)
+            if raiz.is_file() or len(mapa) == 1:
+                movimientos.append({'componente': componente, 'pieza': '', 'origen': raiz, 'destino': resto})
+                continue
+            for hijo in sorted(raiz.iterdir()):
+                if hijo.name in mapa and hijo.name:
+                    destino = ruta_datos(*mapa[hijo.name], programa=programa, environ=environ)
+                    movimientos.append({'componente': componente, 'pieza': hijo.name, 'origen': hijo,
+                                        'destino': destino})
+                else:
+                    movimientos.append({'componente': componente, 'pieza': '', 'origen': hijo,
+                                        'destino': resto / hijo.name})
+    # 065:RF-34: la raíz anterior va primero: ya trae lo vigente (el registro de vínculos migrado y la retención del
+    # 05-12); los restos viejos de ``output/web`` que la primera migración dejó en conflicto no le quitan el sitio.
+    return _de_la_raiz_anterior(programa, environ) + movimientos
+
+
+#: 065:RF-34: la raíz por tipos de antes del 2026-12-06 en un árbol de desarrollo; de su ``tmp`` solo se lleva lo que
+#: es dato (las subidas del VNR): el resto son los temporales de la ejecución, que siguen allí.
+RAIZ_ANTERIOR = 'raiz_anterior'
+DATOS_EN_TMP = ('vnr_subidas',)
+
+
+def _de_la_raiz_anterior(programa: Path | None, environ: Mapping[str, str] | None) -> list[dict]:
+    """065:RF-34: cada pieza de ``<runtime>/data/<tipo>`` a la carpeta ``datos`` del repositorio, hijo a hijo, para que
+    lo que ya esté en el destino se fusione sin sobrescribirse (RF-30)."""
+    raiz = (programa or raiz_programa()).resolve()
+    if es_programa_instalado(raiz) or _valor(VARIABLE_RAIZ_DATOS, environ) or _valor('CSG_WEB_DATA', environ):
+        return []
+    anterior = rutas_runtime(raiz, environ).runtime / 'data'
+    nueva = datos_del_repositorio(raiz)
+    if _misma(anterior, nueva):
+        return []
+    movimientos = []
+    for tipo in TIPOS_DE_DATOS:
+        carpeta = anterior / tipo
+        if not carpeta.is_dir():
+            continue
+        for hijo in sorted(carpeta.iterdir()):
+            if tipo == 'tmp' and hijo.name not in DATOS_EN_TMP:
+                continue
+            movimientos.append({'componente': RAIZ_ANTERIOR, 'pieza': f'{tipo}/{hijo.name}', 'origen': hijo,
+                                'destino': nueva / tipo / hijo.name})
+    return movimientos
 
 
 def configurar_entorno(checkout: Path | None = None) -> RutasRuntime:
@@ -435,6 +701,9 @@ def revisar_temporales_runtime(*, ahora: float | None = None) -> list[dict]:
     """Reconciliación periódica de scratch/staging y descargas, con la misma custodia."""
     policy = rutas_runtime()
     roots = {policy.temporales, policy.runtime / 'staging', policy.cache.parent / 'staging'}
+    # 065:RF-27: los temporales que quedaron en ``<runtime>/tmp`` antes del tipo ``tmp`` se siguen reconciliando.
+    if (policy.runtime / 'tmp').is_dir():
+        roots.add(policy.runtime / 'tmp')
     downloads = policy.runtime / 'descargas'
     if downloads.is_dir() and not downloads.is_symlink() and not downloads.is_junction():
         roots.update(p for p in downloads.iterdir() if re.fullmatch('[a-f0-9]{16}', p.name)
@@ -447,3 +716,12 @@ def revisar_temporales_runtime(*, ahora: float | None = None) -> list[dict]:
         result = reconciliar_temporales(replace(policy, temporales=folder), simular=False, ahora=ahora)
         results.append({'raiz': str(folder), **result})
     return results
+
+
+def raiz_agente_obras() -> Path:
+    """``CSG_AGENTE_DATA`` o ``_agente_masac`` junto a los espacios de la web: los agentes de obras (114:RF-45).
+
+    113:RF-105: los criterios de reentreno de la web leen aquí los punteros y los episodios de los agentes; tomarlos de
+    ``web.agente_sombra`` cerraba un ciclo con ``web.services``.
+    """
+    return ruta_componente('_agente_masac')                    # 065:RF-28: modelos/agente_masac

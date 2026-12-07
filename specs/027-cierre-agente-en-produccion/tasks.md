@@ -321,4 +321,4 @@ copias de Nasca; T30, top-k de bancos en Chincha; T31, 30/10/10 y curva por fami
       un candado daba «el proceso del trabajo terminó sin resultado (código 0)», como la proyección del sistema real;
       con el cambio, `ResultadoNoEnviado` con la función y la causa, la excepción que no se envía llega con su tipo y su
       mensaje, y un resultado de más de 4 MiB vuelve por un fichero que se borra. Registros en
-      `D:/converter/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
+      `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.

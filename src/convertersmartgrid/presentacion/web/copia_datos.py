@@ -89,6 +89,15 @@ def raices_de_datos(checkout: Path | None = None) -> dict[str, Path]:
     heredada = raiz_de_datos_heredados(programa) / 'output' / 'web'
     if heredada.is_dir() and heredada.resolve() != raices['datos'].resolve():
         raices['heredada'] = heredada
+    # 065:RF-27: cada tipo de la raíz de datos que exista es una raíz de la copia; los espacios ya son «datos» y los
+    # temporales no se copian.
+    from ...dominio.runtime_paths import TIPOS_DE_DATOS, ruta_datos
+
+    for tipo in TIPOS_DE_DATOS:
+        ruta = ruta_datos(tipo, programa=programa)
+        if tipo not in ('espacios', 'tmp') and ruta.is_dir() and not any(
+                ruta.resolve().is_relative_to(base.resolve()) for base in raices.values()):
+            raices[tipo] = ruta
     raices['config'] = raiz_local(programa) / 'config'
     # Instalado, los catálogos con las fichas del operador también se quedan fuera del programa y son datos.
     entrada = raiz_local(programa) / 'input'
@@ -240,7 +249,7 @@ def _ficheros_de_raiz(nombre: str, raiz: Path, ahora: float, sin_modelos: bool, 
             yield from _ficheros_de_espacio(hijo, ahora, omitidos)
         else:
             for fichero in _recorrer(hijo, omitidos):
-                if sin_modelos and (hijo.name in _MODELOS or nombre in ('asistente', 'gemelo')) and fichero.suffix.lower() in PESOS:
+                if sin_modelos and (hijo.name in _MODELOS or nombre in ('asistente', 'gemelo', 'modelos')) and fichero.suffix.lower() in PESOS:
                     omitidos.append({'ruta': str(fichero), 'motivo': 'pesos: pedido sin modelos'})
                 else:
                     yield fichero
@@ -322,7 +331,9 @@ def trabajos_en_marcha(raiz: Path) -> list[str]:
 
     El diario guarda también el recibo terminado de un trabajo relanzado (096:RF-6): ese no está en marcha.
     """
-    carpeta = raiz / '_trabajos'
+    from ...dominio.runtime_paths import junto_a_espacios
+
+    carpeta = junto_a_espacios(Path(raiz), '_trabajos')                    # 065:RF-28: registros/trabajos
     if not carpeta.is_dir():
         return []
     en_marcha = []
@@ -350,7 +361,7 @@ def _inventario(origenes: dict[str, Path], tipos: dict[str, str], extras: dict[s
             if fichero in vistos:
                 continue
             vistos.add(fichero)
-            if sin_modelos and nombre in ('asistente', 'gemelo') and fichero.suffix.lower() in PESOS:
+            if sin_modelos and nombre in ('asistente', 'gemelo', 'modelos') and fichero.suffix.lower() in PESOS:
                 omitidos.append({'ruta': str(fichero), 'motivo': 'pesos: pedido sin modelos'})
                 continue
             relativa = fichero.name if tipos[nombre] == 'archivo' else fichero.relative_to(raiz).as_posix()
@@ -418,6 +429,9 @@ def _preparar(destino: Path, raices: dict[str, Path] | None, sin_modelos: bool, 
 ETIQUETAS_RAIZ = {
     'datos': 'Espacios de trabajo', 'heredada': 'Datos de la versión anterior', 'config': 'Configuración',
     'input': 'Fichas del operador', 'asistente': 'Asistente', 'gemelo': 'Gemelo digital',
+    # 065:RF-27: los tipos de la raíz de datos.
+    'datasets': 'Datasets', 'bases_de_datos': 'Bases de datos', 'pronosticos': 'Pronósticos',
+    'rag': 'Índices y corpus del asistente', 'modelos': 'Modelos', 'registros': 'Registros',
     'perfil_empresa': 'Perfil de la empresa',
 }
 
@@ -906,7 +920,9 @@ def listar_copias(destino: Path) -> list[dict[str, Any]]:
 
 
 def _registro_ultima(raiz: Path) -> Path:
-    return Path(raiz) / '_mantenimiento' / 'ultima_copia.json'
+    from ...dominio.runtime_paths import junto_a_espacios
+
+    return junto_a_espacios(Path(raiz), '_mantenimiento', 'ultima_copia.json')   # 065:RF-28
 
 
 def dias_maximos() -> float:

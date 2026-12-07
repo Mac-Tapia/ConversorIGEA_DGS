@@ -40,6 +40,13 @@
       `--mdb`, con el catálogo de `CSG_CATALOGO_PROYECTO`): mismas entradas, parámetros y resumen del lote; cambian los
       96 + 1 DGS del TXT y los 101 de Access. `pytest -q tests/test_dgs.py tests/test_linea_base_001.py -rs` con las
       variables de la suite: 6 passed, ninguna omitida (incluye los DGS idénticos con `workers=4`).
+      Avance del 2026-12-06: aquellas líneas base quedaron en el `output/` de su worktree; en el de esta rama y en el
+      del checkout principal seguía la del 05-11, y las tres pruebas se omitían sin decirlo («Sin línea base»). La
+      puerta del 06-12 las encontró al ponerla: 97, 96 y 101 DGS distintos. Comprobado con el código anterior al cambio
+      (c4f80768, el padre de b168d033): reproduce la línea base del 05-11 (96 + 1 del TXT y 101 de Access, todos
+      iguales), y el de ahora, sin la columna `chr_name` ni la fila `Source;CSG`, da esos mismos DGS byte a byte (97 y
+      101 de 101). Regeneradas en el `output/` de esta rama con el catálogo de `CSG_CATALOGO_PROYECTO`; las del 05-11
+      se conservan al lado como `*_antes_115.json`. Al integrar, el checkout principal necesita las mismas.
 - [x] T5. El motor abierto como el TechRef: líneas, transformadores, cargas, bancos y carga de las ramas. (RF-7)
       Hecho cuando: `pytest -q tests/test_motores_flujo.py tests/test_catalogo_pf.py` en verde, con un caso por
       apartado (a) a (f) contra el valor de su ecuación, y la diferencia con un flujo guardado de DIgSILENT no crece.

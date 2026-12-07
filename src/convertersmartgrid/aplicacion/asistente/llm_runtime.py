@@ -12,6 +12,92 @@ from .llm_checkpoint import sha256, validar_base_checkpoint, verificar_checkpoin
 from ...dominio.runtime_paths import raiz_programa
 from ...dominio.util import publicar_duradero
 
+#: 072:RF-87: el puntero del modelo de redacción en uso, ``redaccion_en_uso.json`` en el almacén del asistente. Hasta el
+#: 06-12 no existía: lo que aprobaba ``asistente_qlora.py evaluar`` y publicaba :func:`publicar` no lo usaba nadie.
+PUNTERO_REDACCION = 'redaccion_en_uso'
+#: El espacio de nombres de los alumnos publicados (047): ningún modelo ajeno se toma por el aprobado.
+PATRON_ALUMNO = r'csg-alumno:[a-z0-9][a-z0-9._-]{2,100}'
+
+
+def _leer(ruta: Path, que: str) -> dict:
+    try:
+        datos = json.loads(Path(ruta).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f'{que} no se lee: {exc}') from exc
+    if not isinstance(datos, dict):
+        raise ValueError(f'{que} no es un objeto JSON')
+    return datos
+
+
+def activar_redaccion(evaluacion: Path, runtime: Path) -> dict:
+    """072:RF-87: pone en uso el modelo de redacción que aprobó ``asistente_qlora.py evaluar`` redactando con él en
+    Ollama (su ``evaluacion_redaccion.json``) y que publicó :func:`publicar` (su ``runtime.json``).
+
+    Solo con los dos del mismo modelo ``csg-alumno:*`` y la misma huella de Ollama: un aprobado con otra huella no es el
+    publicado, y un modelo examinado solo por su adaptador no dice qué redactaría Ollama."""
+    from . import almacen
+
+    ev, rt = _leer(evaluacion, 'la evaluación'), _leer(runtime, 'la publicación')
+    if ev.get('uso') != 'redaccion_pide' or ev.get('aprobado') is not True or ev.get('status') != 'APROBADO':
+        raise ValueError('la evaluación no aprobó un modelo de redacción del PIDE')  # 072:RF-53 a RF-57
+    examinado = ev.get('ollama') if isinstance(ev.get('ollama'), dict) else {}
+    modelo = str(examinado.get('modelo') or '')
+    if ev.get('redactado_por') != 'ollama' or not modelo:
+        raise ValueError('la evaluación aprobada no redactó con el modelo publicado en Ollama (evaluar --modelo-ollama)')
+    if not re.fullmatch(PATRON_ALUMNO, modelo):
+        raise ValueError(f'{modelo} no es un alumno publicado (csg-alumno:*)')
+    if rt.get('publicado') is not True or rt.get('modelo') != modelo:
+        raise ValueError(f'la publicación no es la de {modelo}')
+    if not examinado.get('digest') or examinado.get('digest') != rt.get('modelo_digest'):
+        raise ValueError(f'la huella de {modelo} examinada ({examinado.get("digest")}) no es la publicada '
+                         f'({rt.get("modelo_digest")})')
+    puntero = {'modelo': modelo, 'digest': examinado['digest'], 'uso': 'redaccion_pide',
+               'dataset_hash': ev.get('dataset_hash'), 'sha256_gguf': rt.get('sha256_gguf'),
+               'evaluacion': {'ruta': str(Path(evaluacion).resolve()), 'sha256': sha256(Path(evaluacion))},
+               'runtime': {'ruta': str(Path(runtime).resolve()), 'sha256': sha256(Path(runtime))},
+               'activado': almacen.ahora()}
+    almacen.guardar_json(PUNTERO_REDACCION, puntero)
+    return puntero
+
+
+def redactor(*, tiempo_max_s: float = 180.0, abrir=None):
+    """072:RF-87, RF-88: el cliente de Ollama que redacta y con qué modelo: el alumno del puntero si sigue en Ollama con
+    su huella; si no, el del asistente (``ollama.json``), con el aviso que lo dice. Devuelve ``(cliente, uso)``."""
+    from . import almacen
+    from .ollama import ClienteOllama, cliente_configurado
+
+    extra = {'abrir': abrir} if abrir is not None else {}
+    puntero = almacen.leer_json(PUNTERO_REDACCION)
+    motivo = None
+    if isinstance(puntero, dict) and puntero.get('modelo'):
+        cliente = ClienteOllama(modelo=str(puntero['modelo']), tiempo_max_s=tiempo_max_s, pensar=False, **extra)
+        tags = cliente._pedir('/api/tags')
+        instalado = next((m for m in (tags or {}).get('models') or [] if m.get('name') == puntero['modelo']), None)
+        if instalado is not None and instalado.get('digest') == puntero.get('digest'):
+            return cliente, {'modelo': cliente.modelo, 'origen': 'aprobado', 'digest': puntero['digest'], 'aviso': None}
+        motivo = ('Ollama no responde' if tags is None else 'no está instalado en Ollama' if instalado is None
+                  else f"su huella en Ollama ({instalado.get('digest')}) no es la aprobada ({puntero.get('digest')})")
+    cliente = ClienteOllama(modelo=cliente_configurado(tiempo_max_s).modelo, tiempo_max_s=tiempo_max_s, pensar=False,
+                            **extra)
+    aviso = (f"el modelo de redacción aprobado {puntero['modelo']} no se usa: {motivo}; " if motivo
+             else 'no hay modelo de redacción csg-alumno aprobado y publicado; ')
+    return cliente, {'modelo': cliente.modelo, 'origen': 'configurado',
+                     'aviso': aviso + f'redacta {cliente.modelo}, el del asistente (ollama.json)'}
+
+
+def redactar(instruccion: str, *, sistema: str | None = None, semilla: int = 0, tiempo_max_s: float = 180.0,
+             abrir=None) -> tuple[str | None, dict]:
+    """072:RF-87, RF-88: un texto con el redactor de :func:`redactor`, con el prompt sellado de la redacción y su
+    decodificación (072:RF-58, RF-59), y el uso que dice con qué modelo se redactó."""
+    from .corpus_redaccion import DECODIFICACION, SISTEMA_REDACCION
+
+    cliente, uso = redactor(tiempo_max_s=tiempo_max_s, abrir=abrir)
+    texto = cliente.redactar(sistema or SISTEMA_REDACCION, instruccion, semilla=semilla,
+                             temperatura=DECODIFICACION['temperature'], top_p=DECODIFICACION['top_p'],
+                             repeat_penalty=DECODIFICACION['repeat_penalty'],
+                             repeat_last_n=DECODIFICACION['repeat_last_n'])
+    return texto, uso
+
 
 def sha256_en_commit(repo: Path, ruta: str) -> str:
     """La huella del fichero en el commit, no en disco: con ``core.autocrlf`` Windows cambia sus saltos de línea y la
@@ -43,7 +129,7 @@ def publicar(checkpoint: Path,destino: Path,modelo: str,*,log=print,parametros: 
     validar_base_checkpoint(estado,ficha_base())
     if destino.exists():
         raise ValueError('destino existente conservado')
-    if not re.fullmatch(r'csg-alumno:[a-z0-9][a-z0-9._-]{2,100}',modelo):
+    if not re.fullmatch(PATRON_ALUMNO,modelo):
         raise ValueError('tag nuevo debe usar el espacio csg-alumno:')
     cliente=ClienteOllama()
     tags=cliente._pedir('/api/tags')
@@ -52,11 +138,11 @@ def publicar(checkpoint: Path,destino: Path,modelo: str,*,log=print,parametros: 
     if any(m.get('name')==modelo for m in tags['models']):
         raise ValueError('tag existente conservado')
     raiz=raiz_programa()
-    lock=json.loads((raiz/'docs/LLAMA_CPP_RUNTIME_LOCK.json').read_text(encoding='utf-8'))
+    lock=json.loads((raiz/'docs/candados/LLAMA_CPP_RUNTIME_LOCK.json').read_text(encoding='utf-8'))
     quant=raiz/lock['exe_relativo']
     if not quant.is_file() or sha256(quant)!=lock['sha256_quantize_exe']:
         raise ValueError('cuantizador no coincide con el binario fijado')
-    upstream=json.loads((raiz/'docs/UPSTREAM_ALUMNO_LLM_LOCK.json').read_text(encoding='utf-8'))['repositorios'][0]
+    upstream=json.loads((raiz/'docs/candados/UPSTREAM_ALUMNO_LLM_LOCK.json').read_text(encoding='utf-8'))['repositorios'][0]
     repo=raiz/'external/upstream/llama_cpp'
     revision=subprocess.run(['git','-C',str(repo),'rev-parse','HEAD'],capture_output=True,text=True,check=True).stdout.strip()
     cambios=subprocess.run(['git','-C',str(repo),'status','--porcelain'],capture_output=True,text=True,check=True).stdout.strip()

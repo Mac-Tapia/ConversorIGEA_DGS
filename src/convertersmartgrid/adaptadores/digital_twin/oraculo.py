@@ -33,18 +33,27 @@ import numpy as np
 
 from ...aplicacion.evaluacion_modelos import PoliticaDeError, alcance_de, evaluar_candidato, particionar_registros
 from .buffer import BuferEpisodios, Consulta
-from .contratos_fisicos import VERSION_GRAFO, Z_ACOPLADOR_PU, validar_alcance_fisico
+from .contratos_fisicos import VERSION_GRAFO, VERSIONES_GRAFO, Z_ACOPLADOR_PU, validar_alcance_fisico, version_compatible
 from ...dominio.digital_twin.episode import Clase, Episodio
 from .escenarios import Escenario, familia, particion, reparto_del_sistema
-from .flujo_fases import aviso_sin_letras, datos_de_fases, tiene_letras
+from .subred import cortes, cortes_serializados, muestras_por_alimentador, subred
+# La muestra y su física viven en ``muestra_radial`` (002:RF-4): aquí se exponen con los mismos nombres de siempre.
+from .muestra_radial import (ARQUITECTURA_FASES, CLAVE_CORTES, EPS_CONFORME, ESCALAS_DE_CORRECCION, FISICAS,
+                             PISO_DESVIACION_OBJETIVO, S_BASE, ModeloMallado, ModeloRadial, Muestra, barras_electricas,
+                             cargabilidad_de_flujo, escalar_nodo, fraccion_fuera_de_rango,
+                             grafo_de_muestra, imponer_fronteras, media_por_grafo, muestra, nodos_fuera_de_rango,
+                             perdidas_fisicas, residuo, sistema_de, torch_ml)
+from .rasgos import DIM_NODO_CSG, DIM_RAMA_CSG, RASGOS_NODO_CSG2, RASGOS_RAMA_CSG2, rasgos_csg2
 from ...dominio.runtime_paths import raiz_programa
 # La GPU del gemelo y del asistente es una sola regla, en el coordinador de entrenamientos: el
 # asistente (aplicación) la pedía importando este adaptador (002:RF-2). Aquí siguen sus nombres.
 from ...aplicacion.training_coordinator import SinGPU, dispositivo
 from ...dominio.contratos_aprendizaje import CicloBloqueado
 
-#: Potencia base del sistema por unidad (MVA).
-S_BASE = 10.0
+_torch = torch_ml
+_media_por_grafo = media_por_grafo
+_nodos_fuera_de_rango = nodos_fuera_de_rango
+
 #: Clases que enseñan tensiones (RF-14: las violaciones y rechazos, no como objetivo).
 CLASES_OBJETIVO = (Clase.ACCEPTED.value, Clase.COUNTERFACTUAL.value)
 #: Miembros del conjunto: la desviación entre ellos es la incertidumbre (RF-15).
@@ -59,145 +68,6 @@ class Modelo(Protocol):
     def predecir(self, grafo: Mapping[str, Any]) -> dict[str, Any]: ...
 
 
-# ------------------------------------------------------------------ grafo → tensores
-@dataclass
-class Muestra:
-    ids: list[str]
-    x: np.ndarray            # nodos × 5: log10 kV, P pu, Q pu, fuente, consigna de la fuente
-    aristas: np.ndarray      # 2 × E (ambos sentidos)
-    z: np.ndarray            # E: impedancia compleja en pu
-    inom: np.ndarray         # E: corriente nominal en pu de la base del nodo de salida
-    ramas: list[str]
-    s_carga: np.ndarray      # nodos: carga compleja en pu (positiva consume)
-    fuente: np.ndarray       # nodos: bool
-    v: np.ndarray | None = None       # objetivo: magnitud en pu
-    mascara: np.ndarray | None = None  # nodos con tensión medida
-    familia: str = ''
-    alimentado: np.ndarray | None = None  # nodos a los que llega una fuente
-    base: np.ndarray | None = None        # V y θ de la física (``_con_base``)
-    base_clave: tuple | None = None       # (física, exponente) con que se calculó ``base``
-    sistema: Any = None                   # ``flujo.SistemaMallado`` factorizado, una vez
-    ru: np.ndarray | None = None          # E: relación de cada arista en su origen (1 sin transformador)
-    proyecto: str = ''                    # 045:RF-13: de qué proyecto viene, para declarar la red de prueba
-    rw: np.ndarray | None = None          # E: relación de cada arista en su destino
-    s_shunt: np.ndarray | None = None     # nodos: lo que consumen los bancos a 1 p.u.
-    version: int | None = None            # versión del grafo de que sale
-    bloqueos: tuple[str, ...] = ()        # por qué su física no vale (045:RF-4)
-    etiquetas_sin_fuente: int = 0         # tensiones medidas en barras que el grafo deja sin fuente
-    s_ramas: np.ndarray | None = None     # nodos: de ``s_shunt``, lo que va a tierra en las ramas (115:RF-7 a, b)
-    fases: Any = None                     # 082:RF-21: ``flujo_fases.DatosFases`` si el grafo trae las letras de fase
-    aviso_fases: str | None = None        # 082:RF-20: el grafo tiene ramas de menos de tres fases sin sus letras
-
-
-def _factor_toma(toma: Mapping[str, Any] | None) -> tuple[float, int]:
-    """Lo que multiplica la tensión nominal la toma, y en qué lado (0 alta, 1 baja)."""
-    if not toma or not toma.get('paso_pct'):
-        return 1.0, 0
-    pasos = float(toma.get('posicion') or 0.0) - float(toma.get('neutra') or 0.0)
-    return 1.0 + pasos * float(toma['paso_pct']) / 100.0, int(toma.get('lado') or 0)
-
-
-def _relaciones(r: Mapping[str, Any], kv_a: float, kv_b: float) -> tuple[float, float, float]:
-    """Relación en cada extremo de la rama e impedancia base de sus ohmios (045:RF-4).
-
-    Los ohmios de un transformador están en la tensión nominal de su lado de alta, que no tiene
-    por qué ser la de la barra. Un grafo hecho desde una muestra trae las relaciones ya calculadas.
-    """
-    if 'ru' in r:
-        return float(r['ru']), float(r['rw']), kv_a ** 2 / S_BASE
-    ua, ub = r.get('u_desde_kv'), r.get('u_hasta_kv')
-    if not ua or not ub:
-        return 1.0, 1.0, kv_a ** 2 / S_BASE
-    t, lado = _factor_toma(r.get('toma'))
-    return float(ua) / kv_a * (t if lado == 0 else 1.0), float(ub) / kv_b * (t if lado == 1 else 1.0), float(ua) ** 2 / S_BASE
-
-
-def escalar_nodo(d: Mapping[str, Any], factor: float) -> dict[str, Any]:
-    """El nodo con la demanda por ``factor``: la carga escala; la central y el banco, no.
-
-    Con la potencia neta del grafo, escalar la demanda escalaba también lo que inyectan.
-    """
-    if 'carga_p_mw' not in d:
-        return {**d, 'p_mw': (d.get('p_mw') or 0.0) * factor, 'q_mvar': (d.get('q_mvar') or 0.0) * factor}
-    p, q = (d.get('carga_p_mw') or 0.0) * factor, (d.get('carga_q_mvar') or 0.0) * factor
-    return {**d, 'carga_p_mw': p, 'carga_q_mvar': q, 'p_mw': p - (d.get('gen_p_mw') or 0.0),
-            'q_mvar': q - (d.get('gen_q_mvar') or 0.0) - (d.get('banco_q_mvar') or 0.0)}
-
-
-def muestra(grafo: Mapping[str, Any], tensiones: Mapping[str, float] | None = None,
-            familia_: str = '') -> Muestra:
-    """Pasa el grafo de ``tools/escenarios_pf.py`` a arrays por unidad."""
-    nodos = grafo.get('nodos') or {}
-    ids = sorted(nodos)
-    pos = {n: i for i, n in enumerate(ids)}
-    kv = np.array([float(nodos[n].get('kv') or 1.0) for n in ids])
-    p = np.array([float(nodos[n].get('p_mw') or 0.0) for n in ids]) / S_BASE
-    q = np.array([float(nodos[n].get('q_mvar') or 0.0) for n in ids]) / S_BASE
-    # ``q_mvar`` es la neta, también en la entrada de la red; el banco en la física consume por |V|².
-    banco = np.array([float(nodos[n].get('banco_q_mvar') or 0.0) for n in ids]) / S_BASE
-    # 115:RF-7 (e): las pérdidas del banco (Bcap·tandc) y, con ``_grafo_de_muestra``, lo que va a tierra en las ramas.
-    banco_p = np.array([float(nodos[n].get('banco_p_mw') or 0.0) for n in ids]) / S_BASE
-    ramas_a_tierra = np.array([complex(*(nodos[n].get('ramas_a_tierra_mva') or (0.0, 0.0))) for n in ids]) / S_BASE
-    fuente = np.array([bool(nodos[n].get('fuente')) for n in ids])
-    # Consigna de la fuente: la del grafo o, en episodios anteriores, la tensión medida en ella.
-    consigna = np.array([float(nodos[n].get('v_pu') or (tensiones or {}).get(n) or 1.0) if fuente[i] else 0.0
-                         for i, n in enumerate(ids)])
-    x = np.stack([np.log10(np.maximum(kv, 1e-3)), p, q, fuente.astype(float), consigna], axis=1)
-    origen, destino, z, inom, ramas, ru, rw = [], [], [], [], [], [], []
-    usadas = []                                          # 082:RF-21: lo de cada rama que pide el flujo por fases
-    for r in grafo.get('ramas') or []:
-        a, b = pos.get(r.get('desde')), pos.get(r.get('hasta'))
-        if a is None or b is None or not r.get('cerrada', True):
-            continue
-        en_a, en_b, z_base = _relaciones(r, kv[a], kv[b])
-        zz = complex(float(r.get('r_ohm') or 0.0), float(r.get('x_ohm') or 0.0)) / z_base
-        if abs(zz) < Z_ACOPLADOR_PU:
-            zz = complex(Z_ACOPLADOR_PU, Z_ACOPLADOR_PU)       # acoplador cerrado
-        i_base = S_BASE / (math.sqrt(3) * kv[a])
-        # 115:RF-7 (a, b): la admitancia en paralelo de cada extremo (media Y de la línea, o el lado de la rama
-        # magnetizante del transformador en π), en siemens en la tensión de ``z_base``. Detrás de su relación es una
-        # admitancia a tierra en la barra, S = |V|²·conj(Y), y entra como un banco: así la ven igual el Z-bus, los otros
-        # motores, el barrido radial y el residuo de la PINN, sin cambiar su contrato.
-        for nodo, campo, rel in ((a, 'y_desde_s', en_a), (b, 'y_hasta_s', en_b)):
-            if r.get(campo):
-                ramas_a_tierra[nodo] += np.conj(complex(*r[campo]) * z_base) / rel ** 2
-        usadas.append((r, a, b, zz, en_a, en_b, z_base))
-        for u, w, r_u, r_w in ((a, b, en_a, en_b), (b, a, en_b, en_a)):
-            origen.append(u)
-            destino.append(w)
-            ru.append(r_u)
-            rw.append(r_w)
-            z.append(zz)
-            inom.append(float(r.get('inom_ka') or 0.0) / i_base if i_base else 0.0)
-            ramas.append(str(r.get('id')))
-    # Una isla sin fuente no puede cumplir el balance: la física solo se exige donde llega
-    # una fuente (IN191–TA295 tenía 392 barras sin tensión en un caso mal activado).
-    alimentado = fuente.copy()
-    vecinos: dict[int, list[int]] = {}
-    for u, w in zip(origen, destino, strict=True):
-        vecinos.setdefault(u, []).append(w)
-    pila = list(np.flatnonzero(fuente))
-    while pila:
-        u = int(pila.pop())
-        for w in vecinos.get(u, []):
-            if not alimentado[w]:
-                alimentado[w] = True
-                pila.append(w)
-    v = mascara = None
-    sin_fuente = 0
-    if tensiones is not None:
-        v = np.array([float(tensiones.get(n, 0.0)) for n in ids])
-        # 045:RF-5: una barra sin fuente no enseña «0 p.u.» ni una tensión que el grafo no explica.
-        leida = np.array([n in tensiones and float(tensiones[n]) > 0 for n in ids])
-        mascara = leida & alimentado
-        sin_fuente = int(np.count_nonzero(leida & ~alimentado))
-    return Muestra(ids, x, np.array([origen, destino], dtype=np.int64).reshape(2, -1),
-                   np.array(z, dtype=complex), np.array(inom), ramas, p + 1j * (q + banco), fuente, v, mascara,
-                   familia_, alimentado, ru=np.array(ru, dtype=float), rw=np.array(rw, dtype=float),
-                   s_shunt=banco_p + ramas_a_tierra - 1j * banco, version=grafo.get('version'),
-                   bloqueos=validar_alcance_fisico(grafo), etiquetas_sin_fuente=sin_fuente, s_ramas=ramas_a_tierra,
-                   fases=datos_de_fases(grafo, ids, usadas) if tiene_letras(grafo) else None,
-                   aviso_fases=aviso_sin_letras(grafo))
 
 
 def por_que_no_ensena(e: Episodio) -> str | None:
@@ -205,8 +75,8 @@ def por_que_no_ensena(e: Episodio) -> str | None:
     grafo = (e.topologia or {}).get('grafo')
     if not grafo or not (e.flujo.get('tensiones') or {}).get('valores'):
         return 'sin grafo o sin tensiones'
-    if grafo.get('version') != VERSION_GRAFO:
-        return f"grafo de la versión {grafo.get('version')}, anterior a la {VERSION_GRAFO}"
+    if grafo.get('version') not in VERSIONES_GRAFO:                       # 082:RF-85: la 3 sigue enseñando
+        return f"grafo de la versión {grafo.get('version')}, anterior a la {min(VERSIONES_GRAFO)}"
     bloqueos = validar_alcance_fisico(grafo)
     return f'física no representada: {bloqueos[0]}' if bloqueos else None
 
@@ -220,211 +90,16 @@ def muestra_de_episodio(e: Episodio) -> Muestra | None:
     # 045:RF-13: el proyecto viaja con la muestra. Solo lo ponía ``_muestras``, y ``reproducir`` sin
     # particiones guardadas repartía por huella un modelo entrenado con la red de prueba declarada aparte.
     m.proyecto = str((e.nativo or {}).get('project') or '')
+    # 082:RF-61: los alimentadores salen de las clases de las ramas, que el grafo rehecho de la muestra ya no trae: sin
+    # ellos, un modelo por alimentador no podría predecir la prueba, que se mide con ese grafo rehecho.
+    m.cortes = cortes_serializados(e.topologia['grafo'])
+    m.cargabilidad = cargabilidad_de_flujo(e.flujo)                     # 082:RF-49
     return m
 
 
-# ------------------------------------------------------------------ física
-def barras_electricas(m: Muestra) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Barra eléctrica de cada nodo (los unidos por acopladores son una), las ramas que no
-    son acopladores y qué barras eléctricas deben cumplir el balance.
-
-    Un acoplador es una rama de 10⁻⁶ p.u.: en el balance por nodo, una diferencia de tensión
-    mínima entre sus dos barras daba corrientes enormes. La PINN de IN191–TA295 (1221
-    acopladores) empezaba con una pérdida de 1,7·10⁷ y acababa peor que la física sola
-    (0,0072 p.u. frente a 0,0032, 2026-10-24).
-    """
-    from .flujo import Z_ACOPLADOR
-
-    sis = sistema_de(m)
-    exigir = np.zeros(sis.n, dtype=bool)
-    exigir[sis.libres] = True
-    return sis.indice, np.abs(m.z) >= Z_ACOPLADOR, exigir, sis.n
-
-
-def residuo(m: Muestra, v: np.ndarray, theta: np.ndarray, exponente: float = 0.0) -> np.ndarray:
-    """Desbalance de potencia (pu) de la barra eléctrica de cada nodo; 0 en las fuentes.
-
-    Las cargas consumen S0·|V|^exponente: 0 potencia, 1 corriente, 2 impedancia constante.
-    """
-    grupo, real, exigir, n = barras_electricas(m)
-    vc = v * np.exp(1j * theta)
-    a, b = m.aristas[:, real]
-    ru, rw = m.ru[real], m.rw[real]
-    corriente = np.zeros(len(m.ids), dtype=complex)
-    np.add.at(corriente, a, (vc[a] / ru - vc[b] / rw) / (m.z[real] * ru))
-    # sale + carga + banco = 0
-    s_nodo = vc * np.conj(corriente) + m.s_carga * np.abs(v) ** exponente + m.s_shunt * np.abs(v) ** 2
-    s_barra = np.zeros(n, dtype=complex)
-    np.add.at(s_barra, grupo, s_nodo)
-    return np.where(exigir, np.abs(s_barra), 0.0)[grupo]
-
-
-def error_de_fronteras(m: Muestra, v: np.ndarray, theta: np.ndarray) -> float:
-    """Error cuadrático medio (p.u.²) de lo que no se predice: es dato (045:RF-5, RF-6).
-
-    Magnitud y ángulo de referencia en cada fuente, una barra eléctrica a una sola tensión y las
-    islas sin fuente a cero.
-    """
-    grupo, _real, _exigir, n = barras_electricas(m)
-    errores = [v[m.fuente] - m.x[m.fuente, 4], theta[m.fuente], v[~m.alimentado], theta[~m.alimentado]]
-    cuenta = np.bincount(grupo, minlength=n)
-    media = np.bincount(grupo, weights=v, minlength=n) / np.maximum(cuenta, 1)
-    errores.append((v - media[grupo])[(cuenta[grupo] > 1) & m.alimentado])
-    todos = np.concatenate(errores)
-    return float(np.mean(todos ** 2)) if todos.size else 0.0
-
-
-def perdidas_fisicas(prediccion: Mapping[str, Any], m: Muestra, *, pesos: Mapping[str, float],
-                     exponente: float = 0.0) -> dict[str, Any]:
-    """Datos, residuo físico y fronteras por separado (045:RF-6), en p.u. al cuadrado.
-
-    Sin barras medidas, ``datos`` es ``None`` y no 0: una ausencia no aparenta un ajuste perfecto.
-    """
-    faltan = [k for k in ('datos', 'fisica', 'fronteras') if k not in pesos]
-    if faltan:
-        raise ValueError(f'faltan los pesos de {", ".join(faltan)}')
-    v, theta = np.asarray(prediccion['v'], dtype=float), np.asarray(prediccion['theta'], dtype=float)
-    datos = None
-    if m.mascara is not None and m.mascara.any():
-        datos = float(np.mean((v - m.v)[m.mascara] ** 2))
-    grupo, _real, exigir, _n = barras_electricas(m)
-    balance = residuo(m, v, theta, exponente)
-    # ``residuo`` da el desbalance de la barra eléctrica en cada nodo suyo: una vez por barra.
-    primero = np.unique(grupo, return_index=True)[1]
-    fisica = float(np.mean(balance[primero][exigir] ** 2)) if exigir.any() else 0.0
-    fronteras = error_de_fronteras(m, v, theta)
-    total = float(pesos['fisica']) * fisica + float(pesos['fronteras']) * fronteras
-    if datos is not None:
-        total += float(pesos['datos']) * datos
-    return {'datos': datos, 'fisica': fisica, 'fronteras': fronteras, 'total': total,
-            'pesos': {k: float(pesos[k]) for k in ('datos', 'fisica', 'fronteras')},
-            'unidades': {'datos': 'p.u.²', 'fisica': 'p.u.²', 'fronteras': 'p.u.²'}}
-
-
-def imponer_fronteras(m: Muestra, v: np.ndarray, theta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """La predicción con lo que es dato: la consigna y el ángulo 0 de la referencia de cada isla
-    energizada, que los acopladores comparten, y las barras sin fuente a 0 (045:RF-5).
-
-    La física fija el ángulo de cada isla en sus fuentes; la red de la 024 lo dejaba flotar.
-    """
-    sis = sistema_de(m)
-    v, theta = np.array(v, dtype=float), np.array(theta, dtype=float)
-    fijas = sis.fuente[sis.indice]
-    v[fijas], theta[fijas] = sis.consigna[sis.indice][fijas], 0.0
-    v[~m.alimentado], theta[~m.alimentado] = 0.0, 0.0
-    return v, theta
-
-
-@dataclass
-class ModeloRadial:
-    """Barrido hacia atrás y adelante sobre el árbol de cada fuente (RF-38).
-
-    Física pura, sin aprendizaje: sirve de oráculo de respaldo sin PyTorch y para generar
-    datos de prueba. Vale para redes radiales (las de distribución en operación).
-    """
-
-    nombre: str = 'radial'
-    iteraciones: int = 50
-    exponente: float = 0.0
-    """Modelo de carga: S0·|V|^exponente (el entrenamiento elige el que reproduce a DIgSILENT)."""
-
-    def predecir(self, grafo: Mapping[str, Any]) -> dict[str, Any]:
-        m = muestra(grafo)
-        n = len(m.ids)
-        vecinos: list[list[tuple[int, int]]] = [[] for _ in range(n)]
-        for k in range(m.aristas.shape[1]):
-            vecinos[m.aristas[0, k]].append((int(m.aristas[1, k]), k))
-        padre, arista, orden = [-1] * n, [-1] * n, []
-        visto = [False] * n
-        for s in np.flatnonzero(m.fuente):
-            pila = [int(s)]
-            visto[s] = True
-            while pila:
-                u = pila.pop()
-                orden.append(u)
-                for w, k in vecinos[u]:
-                    if not visto[w]:
-                        visto[w], padre[w], arista[w] = True, u, k
-                        pila.append(w)
-        vc = np.where(m.fuente, m.x[:, 4], 1.0).astype(complex)   # las fuentes, en su consigna
-        for _ in range(self.iteraciones):
-            i_nodo = np.conj((m.s_carga * np.abs(vc) ** self.exponente + m.s_shunt * np.abs(vc) ** 2) / vc)
-            i_rama = i_nodo.copy()
-            for u in reversed(orden):
-                if padre[u] >= 0:
-                    k = arista[u]
-                    i_rama[padre[u]] += i_rama[u] * m.rw[k] / m.ru[k]
-            nuevo = vc.copy()
-            for u in orden:
-                if padre[u] >= 0:
-                    k = arista[u]
-                    nuevo[u] = m.rw[k] * (nuevo[padre[u]] / m.ru[k] - m.z[k] * m.rw[k] * i_rama[u])
-            if np.max(np.abs(nuevo - vc)) < 1e-9:
-                vc = nuevo
-                break
-            vc = nuevo
-        v = np.where(visto, np.abs(vc), 0.0)
-        return {'ids': m.ids, 'v': v, 'theta': np.where(visto, np.angle(vc), 0.0),
-                'incertidumbre': np.zeros(n), 'residuo': residuo(m, v, np.angle(vc), self.exponente),
-                'fuera_de_dominio': bool(m.bloqueos), 'motivos': list(m.bloqueos), 'modelo': self.nombre}
-
-
-def sistema_de(m: Muestra):
-    """La red de la muestra factorizada para el flujo mallado, construida una sola vez."""
-    if m.sistema is None:
-        from .flujo import SistemaMallado
-
-        m.sistema = SistemaMallado(m.aristas, m.z, m.fuente, m.x[:, 4], m.alimentado, m.ru, m.rw, m.s_shunt)
-        m.sistema.fases = m.fases                     # 082:RF-21: ``flujo_fases.resolver_red`` la resuelve por fases
-    return m.sistema
-
-
-@dataclass
-class ModeloMallado:
-    """Flujo de carga por matriz de admitancias, con los lazos de la red (RF-38, RF-64).
-
-    Es la física de la PINN y el evaluador de los algoritmos evolutivos. A diferencia del
-    barrido radial, respeta las ramas que cierran un lazo: IN191–TA295 tiene 3 y el barrido
-    se apartaba 0,019 p.u. de DIgSILENT frente a 0,0032 de este (2026-10-24).
-    """
-
-    nombre: str = 'mallado'
-    exponente: float = 0.0
-
-    def predecir_muestra(self, m: Muestra) -> dict[str, Any]:
-        sol = sistema_de(m).resolver(m.s_carga, exponente=self.exponente)
-        if not sol.convergio:
-            # 045:RF-14: sin solución mallada, la física base es el barrido radial, nunca ceros. Ciclo del 2026-11-08: la red
-            # 9f53b98… (dos fuentes, barras a 0,54 p.u. en DIgSILENT) no convergía, la base salía a 0 p.u., la PINN aprendía
-            # de ceros (pérdida nan) y su error medio era 0,354 p.u.; el radial se queda a 0,005 de DIgSILENT en esa red.
-            radial = ModeloRadial(exponente=self.exponente).predecir(_grafo_de_muestra(m))
-            # 024:RF-66 sigue: no es un resultado (fuera de dominio); solo la base de la que aprende la PINN.
-            return {**radial, 'modelo': self.nombre, 'convergio': False, 'fuera_de_dominio': True,
-                    'motivos': ['el flujo mallado no converge: física base del barrido radial', *radial.get('motivos', [])]}
-        v, th = sol.v, sol.theta
-        return {'ids': m.ids, 'v': v, 'theta': th, 'incertidumbre': np.zeros(len(m.ids)),
-                'residuo': residuo(m, v, th, self.exponente),
-                # 045:RF-4: converger sobre una red que la física no representa no es un resultado.
-                'fuera_de_dominio': not sol.convergio or bool(m.bloqueos),
-                'motivos': ([] if sol.convergio else ['el flujo físico no converge']) + list(m.bloqueos),
-                'convergio': sol.convergio, 'perdidas_mw': sol.perdidas_pu * S_BASE, 'modelo': self.nombre}
-
-    def predecir(self, grafo: Mapping[str, Any]) -> dict[str, Any]:
-        return self.predecir_muestra(muestra(grafo))
-
-
-#: Física de la base de la PINN, por nombre (se guarda con cada modelo entrenado).
-FISICAS = {'mallado': ModeloMallado, 'radial': ModeloRadial}
 
 
 # ------------------------------------------------------------------ red de grafos
-def _torch():
-    try:
-        import torch
-    except ImportError as exc:     # el extra «ml» no está instalado
-        raise ImportError('PyTorch no está instalado (extra «ml»): el oráculo PINN no está '
-                          'disponible; ModeloRadial cumple el mismo contrato') from exc
-    return torch
 
 
 
@@ -433,16 +108,31 @@ def _parametros(cfg: Entrenamiento) -> int:
     """Parámetros de un miembro de ``_red`` sin construirla (sin GPU), para la auditoría
     (027:RF-33): 309 506 con 64 ocultas y 8 pasos, lo mismo que cuenta PyTorch."""
     h, k = cfg.ocultas, cfg.pasos
+    if cfg.arquitectura == ARQUITECTURA_FASES:
+        from . import pinn_fases
+        return pinn_fases.parametros(cfg)
     if cfg.arquitectura == 'powerflownet':
         return h * h + 19 * h + (k - 1) * (4 * h * h + h) + 8 * h + 2
-    entrada = (7 * h + h) + (h * h + h)
-    por_paso = ((2 * h + 3) * h + h) + (h * h + h) + (6 * h * h + 6 * h)   # mensaje y GRUCell
+    dn, de = _dimensiones(cfg.arquitectura)
+    entrada = (dn * h + h) + (h * h + h)
+    por_paso = ((2 * h + de) * h + h) + (h * h + h) + (6 * h * h + 6 * h)   # mensaje y GRUCell
     salida = (h * h + h) + (2 * h + 2)
     return entrada + k * por_paso + salida
 
 
 #: Nombre de la arquitectura propia antes de la spec 058, en los manifiestos ya guardados.
 ARQUITECTURA_ANTERIOR = {'igea': 'csg'}  # legado-058
+#: 082:RF-39, RF-40: ``csg2`` es la misma red con los rasgos eléctricos de ``rasgos.py``; ``csg`` se queda como estaba.
+ARQUITECTURAS = ('csg', 'csg2', 'powerflownet', ARQUITECTURA_FASES)
+#: 082:RF-56: la unidad de muestra del entrenamiento; la primera es la de siempre.
+MUESTRAS = ('sistema', 'alimentador')
+
+
+def _dimensiones(arquitectura: str) -> tuple[int, int]:
+    """Entradas por nodo y por rama de la red propia: 7 y 3 en ``csg``; 17 y 11 en ``csg2``."""
+    if ARQUITECTURA_ANTERIOR.get(arquitectura, arquitectura) == 'csg2':
+        return len(RASGOS_NODO_CSG2), len(RASGOS_RAMA_CSG2)
+    return DIM_NODO_CSG, DIM_RAMA_CSG
 
 
 def _red(ocultas: int = 64, pasos: int = 8, arquitectura: str = 'csg'):
@@ -450,16 +140,20 @@ def _red(ocultas: int = 64, pasos: int = 8, arquitectura: str = 'csg'):
     if arquitectura == 'powerflownet':
         from .adaptador_pyg import crear_red_powerflownet
         return crear_red_powerflownet(ocultas, pasos)
-    if ARQUITECTURA_ANTERIOR.get(arquitectura, arquitectura) != 'csg':
+    if arquitectura == ARQUITECTURA_FASES:
+        from . import pinn_fases
+        return pinn_fases.crear_red(ocultas, pasos)
+    if ARQUITECTURA_ANTERIOR.get(arquitectura, arquitectura) not in ('csg', 'csg2'):
         raise ValueError(f'arquitectura de gemelo no soportada: {arquitectura}')
     torch = _torch()
     nn = torch.nn
+    por_nodo, por_rama = _dimensiones(arquitectura)
 
     class Red(nn.Module):
         def __init__(self):
             super().__init__()
-            self.entrada = nn.Sequential(nn.Linear(7, ocultas), nn.SiLU(), nn.Linear(ocultas, ocultas))
-            self.mensaje = nn.ModuleList(nn.Sequential(nn.Linear(2 * ocultas + 3, ocultas), nn.SiLU(),
+            self.entrada = nn.Sequential(nn.Linear(por_nodo, ocultas), nn.SiLU(), nn.Linear(ocultas, ocultas))
+            self.mensaje = nn.ModuleList(nn.Sequential(nn.Linear(2 * ocultas + por_rama, ocultas), nn.SiLU(),
                                                        nn.Linear(ocultas, ocultas)) for _ in range(pasos))
             self.actualiza = nn.ModuleList(nn.GRUCell(ocultas, ocultas) for _ in range(pasos))
             self.salida = nn.Sequential(nn.Linear(ocultas, ocultas), nn.SiLU(), nn.Linear(ocultas, 2))
@@ -500,12 +194,28 @@ def _con_base(m: Muestra, exponente: float = 0.0, fisica: str = 'mallado') -> np
     return np.concatenate([m.x, m.base], axis=1)
 
 
-def _tensores(m: Muestra, disp, exponente: float = 0.0, fisica: str = 'mallado'):
+def _tensores(m: Muestra, disp, exponente: float = 0.0, fisica: str = 'mallado', arquitectura: str = 'csg',
+              fichas: Mapping[str, Any] | None = None):
+    """Entradas de la red: las 7 por nodo y 3 por rama de ``csg``, o las 17 y 11 de ``csg2`` (082:RF-39, RF-40) con
+    las fichas de SED del modelo, nunca las del perfil de este equipo (RF-44)."""
     torch = _torch()
-    e = np.stack([np.log10(np.abs(m.z) + 1e-9), np.angle(m.z), np.log10(m.inom + 1e-6)], axis=1)
-    return (torch.tensor(_con_base(m, exponente, fisica), dtype=torch.float32, device=disp),
+    x = _con_base(m, exponente, fisica)
+    if ARQUITECTURA_ANTERIOR.get(arquitectura, arquitectura) == 'csg2':
+        nodo, e = rasgos_csg2(m, residuo(m, m.base[:, 0], m.base[:, 1], exponente), fichas)
+        x = np.concatenate([x, nodo], axis=1)
+    else:
+        e = np.stack([np.log10(np.abs(m.z) + 1e-9), np.angle(m.z), np.log10(m.inom + 1e-6)], axis=1)
+    return (torch.tensor(x, dtype=torch.float32, device=disp),
             torch.tensor(m.aristas, dtype=torch.long, device=disp),
             torch.tensor(e, dtype=torch.float32, device=disp))
+
+
+def _tensores_de(m: Muestra, disp, cfg: Entrenamiento):
+    """``_tensores`` con lo que fija la configuración del modelo: física, modelo de carga, arquitectura y fichas."""
+    if cfg.arquitectura == ARQUITECTURA_FASES:
+        from . import pinn_fases
+        return pinn_fases.tensores(m, disp, cfg)                  # 082:RF-69, RF-70
+    return _tensores(m, disp, cfg.exponente_carga, cfg.fisica, cfg.arquitectura, cfg.fichas_sed)
 
 
 def _fisica(m: Muestra, disp, exponente: float = 0.0, dtype=None) -> dict:
@@ -525,6 +235,9 @@ def _fisica(m: Muestra, disp, exponente: float = 0.0, dtype=None) -> dict:
             'rw': torch.tensor(m.rw[real], dtype=dtype, device=disp),
             'sp': torch.tensor(m.s_carga.real, dtype=dtype, device=disp),
             'sq': torch.tensor(m.s_carga.imag, dtype=dtype, device=disp),
+            # 082:RF-32: el shunt entero, como ``residuo``: su parte activa son las pérdidas del banco y la rama a tierra
+            # (``pfe`` del TypTr2). Hasta el 2026-12-06 solo iba ``bq`` y la PINN aprendía contra otra física.
+            'bp': torch.tensor(m.s_shunt.real, dtype=dtype, device=disp),
             'bq': torch.tensor(m.s_shunt.imag, dtype=dtype, device=disp),
             'grupo': torch.tensor(grupo, dtype=torch.long, device=disp), 'n': n,
             'exigir': torch.tensor(exigir, device=disp), 'exponente': exponente,
@@ -543,6 +256,9 @@ def _residuo_torch(f: dict, v, theta):
 
 def _residuo_medio_torch(f: dict, v, theta) -> float:
     """La media por nodo de ``residuo`` (p.u.), la que miran las puertas de 044, sin gradiente (045:RF-15)."""
+    if f.get('fases3'):
+        from . import pinn_fases
+        return pinn_fases.residuo_medio(f, v, theta)              # 082:RF-71
     torch = _torch()
     with torch.no_grad():
         pb, qb = _balance_torch(f, v, theta)
@@ -562,7 +278,7 @@ def _balance_torch(f: dict, v, theta):
     i_r = torch.zeros_like(v).index_add_(0, a, ir)
     i_i = torch.zeros_like(v).index_add_(0, a, ii)
     e = v.abs() ** f['exponente']
-    p = vr * i_r + vi * i_i + f['sp'] * e
+    p = vr * i_r + vi * i_i + f['sp'] * e + f['bp'] * v * v
     q = vi * i_r - vr * i_i + f['sq'] * e + f['bq'] * v * v
     pb = torch.zeros(f['n'], dtype=v.dtype, device=v.device).index_add_(0, f['grupo'], p)
     qb = torch.zeros(f['n'], dtype=v.dtype, device=v.device).index_add_(0, f['grupo'], q)
@@ -584,12 +300,154 @@ def _fronteras_torch(f: dict, v, theta):
 
 def _terminos_torch(f: dict, v, theta, objetivo, mascara) -> dict:
     """Los tres términos de la pérdida, sin sumar (045:RF-6)."""
+    if f.get('fases3'):
+        from . import pinn_fases
+        return pinn_fases.terminos(f, v, theta, objetivo, mascara)          # 082:RF-71
     balance = _residuo_torch(f, v, theta)
     # Sin barras libres no hay balance que medir: 0, como ``perdidas_fisicas``. La media de nada era NaN y la pérdida de
     # la época salía «nan» (ciclo del 2026-11-12, cinco episodios de TM192).
     fisica = balance.mean() if balance.numel() else balance.sum()
     return {'datos': ((v - objetivo)[mascara] ** 2).mean(), 'fisica': fisica,
             'fronteras': _fronteras_torch(f, v, theta)}
+
+
+def juntar_lote(items: Sequence[tuple]) -> tuple:
+    """Une los grafos de un lote en uno solo, sin ramas entre ellos (082:RF-33), como el ``Batch`` de PyG.
+
+    Cada elemento es lo que ``_entrenar_en`` prepara de una muestra: ``(física, x, aristas, rasgos de rama, objetivo,
+    máscara)``. Los índices de nodo (``a``, ``b`` y las aristas) se desplazan por los nodos de los grafos anteriores y los
+    de barra (``grupo``) por sus barras; los demás tensores de la física se concatenan tal cual, también los que añada
+    ``_fisica`` más adelante. ``grafo_nodo`` y ``grafo_barra`` dicen de qué grafo es cada nodo y cada barra.
+    """
+    torch = _torch()
+    fisicas = [it[0] for it in items]
+    nodos = [int(it[1].shape[0]) for it in items]
+    barras = [int(f['n']) for f in fisicas]
+    off_n = np.concatenate([[0], np.cumsum(nodos)[:-1]]).astype(int)
+    off_b = np.concatenate([[0], np.cumsum(barras)[:-1]]).astype(int)
+    f: dict = {}
+    for clave, primero in fisicas[0].items():
+        if clave == 'n':
+            f[clave] = sum(barras)
+        elif not torch.is_tensor(primero):
+            f[clave] = primero                         # el exponente de la carga: el mismo en todo el modelo
+        elif clave in ('a', 'b'):
+            f[clave] = torch.cat([g[clave] + int(o) for g, o in zip(fisicas, off_n, strict=True)])
+        elif clave == 'grupo':
+            f[clave] = torch.cat([g[clave] + int(o) for g, o in zip(fisicas, off_b, strict=True)])
+        else:
+            f[clave] = torch.cat([g[clave] for g in fisicas])
+    disp = items[0][1].device
+    f['grafos'] = len(items)
+    f['grafo_nodo'] = torch.cat([torch.full((k,), i, dtype=torch.long, device=disp) for i, k in enumerate(nodos)])
+    f['grafo_barra'] = torch.cat([torch.full((k,), i, dtype=torch.long, device=disp) for i, k in enumerate(barras)])
+    x = torch.cat([it[1] for it in items])
+    aristas = torch.cat([it[2] + int(o) for it, o in zip(items, off_n, strict=True)], dim=1)
+    return f, x, aristas, torch.cat([it[3] for it in items]), torch.cat([it[4] for it in items]), \
+        torch.cat([it[5] for it in items])
+
+
+
+
+def terminos_por_grafo(f: dict, v, theta, objetivo, mascara) -> dict:
+    """Los términos de ``_terminos_torch`` de cada grafo de un lote de ``juntar_lote`` (082:RF-33), con gradiente."""
+    if f.get('fases3'):
+        from . import pinn_fases
+        return pinn_fases.terminos_por_grafo(f, v, theta, objetivo, mascara)  # 082:RF-71
+    torch = _torch()
+    grafos, nodo, barra = f['grafos'], f['grafo_nodo'], f['grafo_barra']
+    datos, cuenta_datos = _media_por_grafo(((v - objetivo) ** 2)[mascara], nodo[mascara], grafos)
+    pb, qb = _balance_torch(f, v, theta)
+    fisica, _ = _media_por_grafo((pb ** 2 + qb ** 2)[f['exigir']], barra[f['exigir']], grafos)
+    # ``_fronteras_torch`` por grafo: cada fuente aporta dos errores (tensión y ángulo), cada nodo sin alimentar otros dos
+    # y cada nodo vivo de una barra de varios su distancia a la media de la barra.
+    fuente, vivo, grupo, cuenta = f['fuente'], f['alimentado'], f['grupo'], f['cuenta']
+    media = torch.zeros(f['n'], dtype=v.dtype, device=v.device).index_add_(0, grupo, v) / cuenta.clamp(min=1)
+    cero = torch.zeros_like(v)
+    en_barra = (cuenta[grupo] > 1) & vivo
+    suma = (torch.where(fuente, (v - f['consigna']) ** 2 + theta ** 2, cero)
+            + torch.where(~vivo, v ** 2 + theta ** 2, cero)
+            + torch.where(en_barra, (v - media[grupo]) ** 2, cero))
+    errores = 2 * fuente.to(v.dtype) + 2 * (~vivo).to(v.dtype) + en_barra.to(v.dtype)
+    s = torch.zeros(grafos, dtype=v.dtype, device=v.device).index_add_(0, nodo, suma)
+    k = torch.zeros(grafos, dtype=v.dtype, device=v.device).index_add_(0, nodo, errores)
+    fronteras = torch.where(k > 0, s / k.clamp(min=1), torch.zeros_like(s))
+    return {'datos': datos, 'fisica': fisica, 'fronteras': fronteras, 'con_datos': cuenta_datos > 0}
+
+
+def terminos_del_lote(f: dict, v, theta, objetivo, mascara) -> dict:
+    """La media por grafo de cada término (082:RF-33): un grafo grande no pesa más que uno pequeño. El de datos, en los
+    grafos que tienen alguna barra medida."""
+    t = terminos_por_grafo(f, v, theta, objetivo, mascara)
+    con = t.pop('con_datos')
+    datos = t['datos'][con].mean() if bool(con.any()) else t['datos'].sum() * 0.0
+    return {'datos': datos, 'fisica': t['fisica'].mean(), 'fronteras': t['fronteras'].mean()}
+
+
+
+
+def normalizacion_objetivo(muestras: Sequence[Muestra], exponente: float = 0.0,
+                           fisica: str = 'mallado') -> tuple[float, float]:
+    """Media y desviación de V_DIgSILENT − V_física en las barras medidas del entrenamiento (082:RF-34)."""
+    diferencias = [(m.v - _con_base(m, exponente, fisica)[:, 5])[m.mascara] for m in muestras
+                   if m.v is not None and m.mascara is not None]
+    todas = np.concatenate(diferencias) if diferencias else np.zeros(0)
+    if not todas.size:
+        return 0.0, PISO_DESVIACION_OBJETIVO
+    return float(todas.mean()), max(float(todas.std()), PISO_DESVIACION_OBJETIVO)
+
+
+def escala_de_datos(cfg: Entrenamiento) -> float:
+    """Factor del término de datos (082:RF-34): 1/σ² con el objetivo normalizado; 1 sin él.
+
+    ((v − base − μ)/σ − (V − base − μ)/σ)² = (v − V)²/σ²: la media se cancela y la red sigue dando física + corrección.
+    """
+    if not cfg.normalizar_objetivo or not cfg.objetivo_desviacion:
+        return 1.0
+    return 1.0 / max(float(cfg.objetivo_desviacion), PISO_DESVIACION_OBJETIVO) ** 2
+
+
+def peso_adaptativo(red, datos, fisica, anterior: float, alfa: float = 0.9) -> float:
+    """El peso de la física por el algoritmo 1 de Wang, Teng y Perdikaris (2021, «Understanding and mitigating gradient
+    flow pathologies in physics-informed neural networks», SIAM J. Sci. Comput. 43(5), A3055–A3081) (082:RF-36).
+
+    λ̂ = max|∇θ L_datos| / media|∇θ L_física| sobre todos los pesos y λ ← (1 − α)·λ + α·λ̂. El término de datos es el
+    que no se pondera, como el residuo en el artículo. Los gradientes se piden con ``torch.autograd.grad``, sin dejar
+    nada en ``.grad`` para el paso del optimizador. Sin gradiente de la física no hay cociente: queda ``anterior``.
+    """
+    torch = _torch()
+    pesos = [p for p in red.parameters() if p.requires_grad]
+
+    def gradiente(termino):
+        if not termino.requires_grad:
+            return torch.zeros(sum(p.numel() for p in pesos), dtype=torch.float64)
+        g = torch.autograd.grad(termino, pesos, retain_graph=True, allow_unused=True)
+        return torch.cat([(gi if gi is not None else torch.zeros_like(p)).flatten() for gi, p in zip(g, pesos,
+                                                                                                    strict=True)])
+
+    g_datos, g_fisica = gradiente(datos).abs(), gradiente(fisica).abs()
+    media = float(g_fisica.mean()) if g_fisica.numel() else 0.0
+    if not math.isfinite(media) or media <= 0.0:
+        return anterior
+    nuevo = float(g_datos.max()) / media
+    return (1.0 - alfa) * anterior + alfa * nuevo if math.isfinite(nuevo) else anterior
+
+
+def completar_configuracion(cfg: Entrenamiento, muestras: Sequence[Muestra]) -> Entrenamiento:
+    """Lo que la configuración saca de los datos antes de entrenar: la normalización del objetivo si se pide (082:RF-34,
+    RF-35) y las fichas de SED de ``csg2`` si no las trae (RF-44). Sin pedirlo, la configuración queda como estaba."""
+    cambios: dict[str, Any] = {}
+    if cfg.normalizar_objetivo and cfg.arquitectura == ARQUITECTURA_FASES:
+        from . import pinn_fases
+        media, desviacion = pinn_fases.normalizacion(muestras, cfg.exponente_carga)       # 082:RF-71
+        cambios.update(objetivo_media=media, objetivo_desviacion=desviacion)
+    elif cfg.normalizar_objetivo:
+        media, desviacion = normalizacion_objetivo(muestras, cfg.exponente_carga, cfg.fisica)
+        cambios.update(objetivo_media=media, objetivo_desviacion=desviacion)
+    if cfg.arquitectura == 'csg2' and cfg.fichas_sed is None:
+        from . import rasgos
+        cambios['fichas_sed'] = rasgos.fichas_del_perfil()
+    return Entrenamiento(**{**cfg.__dict__, **cambios}) if cambios else cfg
 
 
 @dataclass
@@ -625,11 +483,37 @@ class Entrenamiento:
     residuo_tope: float = 0.05
     """Residuo físico medio (p.u.) que no puede superar una época elegida en validación ni una predicción
     (045:RF-15, RF-16): el de ``Puertas.residuo_max``, que el entrenamiento copia de sus puertas."""
+    # 082:RF-33 a RF-37 (investigación del 2026-12-06, P4): el modelo en uso no aprendía de los datos (término de datos
+    # 2,488·10⁻⁵ p.u.² en la época 0 y 2,493·10⁻⁵ en la última) con un grafo por paso, sin normalizar y con el peso
+    # físico fijo frente a un término físico de 0,31 a 0,95 p.u.². Por defecto, lo de antes: un ``modelo.json`` sin
+    # estos campos se abre y se reentrena como se entrenó (RF-37).
+    lote: int = 1
+    """Grafos por paso del optimizador (RF-33): su unión disjunta, con la media de los términos de cada grafo."""
+    normalizar_objetivo: bool = False
+    """Término de datos dividido por la varianza de V_DIgSILENT − V_física del entrenamiento (RF-34)."""
+    objetivo_media: float | None = None
+    """Media de V_DIgSILENT − V_física (RF-35); en el cuadrado de una diferencia se cancela y se guarda para leerla."""
+    objetivo_desviacion: float | None = None
+    """Desviación de V_DIgSILENT − V_física (RF-35), nunca menor que ``PISO_DESVIACION_OBJETIVO``."""
+    peso_adaptativo: bool = False
+    """Peso de la física por el algoritmo 1 de Wang, Teng y Perdikaris (2021) en vez de ``peso_fisico`` fijo (RF-36)."""
+    alfa_peso: float = 0.9
+    """α del promedio móvil del peso adaptativo: el de Wang, Teng y Perdikaris (2021)."""
+    cada_peso: int = 10
+    """Cada cuántos pasos se recalcula el peso adaptativo: dos gradientes más por paso duplicarían el tiempo."""
+    fichas_sed: dict | None = None
+    """Las fichas de SED con que se calcularon los rasgos de ``csg2`` (082:RF-44): ``{'perfil': [...], 'conversor':
+    [...]}``. Viajan con el modelo porque Colab y otro equipo no tienen el perfil de la empresa."""
+    muestra: str = 'sistema'
+    """082:RF-56, RF-62: de qué aprende cada paso, ``sistema`` (el episodio entero, lo de antes) o ``alimentador`` (cada
+    subred cortada en la barra de su SET). Un ``modelo.json`` sin el campo se abre por sistema, como se entrenó."""
 
     def __post_init__(self):
         # Los modelos entrenados antes de la spec 058 guardan el nombre anterior.
         object.__setattr__(self, 'arquitectura',
                            ARQUITECTURA_ANTERIOR.get(self.arquitectura, self.arquitectura))
+        if self.muestra not in MUESTRAS:
+            raise ValueError(f"muestra del gemelo no soportada: {self.muestra} (se admiten {', '.join(MUESTRAS)})")
 
 
 def entrenar_miembro(muestras: Sequence[Muestra], cfg: Entrenamiento, inicial: dict | None = None,
@@ -651,6 +535,17 @@ def entrenar_miembro(muestras: Sequence[Muestra], cfg: Entrenamiento, inicial: d
         torch.cuda.empty_cache()     # cada miembro devuelve la memoria de la GPU
 
 
+def _item(m: Muestra, disp, cfg: Entrenamiento) -> tuple:
+    """``(física, x, aristas, rasgos de rama, objetivo, máscara)`` de una muestra, lo que ``_entrenar_en`` ajusta y
+    ``juntar_lote`` une. En ``csg3f`` el objetivo y la máscara son de cada fase (082:RF-71)."""
+    if cfg.arquitectura == ARQUITECTURA_FASES:
+        from . import pinn_fases
+        return pinn_fases.item(m, disp, cfg)
+    torch = _torch()
+    return (_fisica(m, disp, cfg.exponente_carga), *_tensores_de(m, disp, cfg),
+            torch.tensor(m.v, dtype=torch.float32, device=disp), torch.tensor(m.mascara, device=disp))
+
+
 def _entrenar_en(muestras: Sequence[Muestra], cfg: Entrenamiento, inicial: dict | None,
                  log: Callable[[str], None], disp, validacion: Sequence[Muestra] = (),
                  historial: list | None = None, al_validar: Callable[[int, float], None] | None = None,
@@ -667,12 +562,8 @@ def _entrenar_en(muestras: Sequence[Muestra], cfg: Entrenamiento, inicial: dict 
         red.load_state_dict(inicial)
     opt = torch.optim.Adam(red.parameters(), lr=cfg.lr)
     plan = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(cfg.epocas, 1), eta_min=cfg.lr_min)
-    datos = [(_fisica(m, disp, cfg.exponente_carga), *_tensores(m, disp, cfg.exponente_carga, cfg.fisica),
-              torch.tensor(m.v, dtype=torch.float32, device=disp),
-              torch.tensor(m.mascara, device=disp)) for m in muestras]
-    val = [(*_tensores(m, disp, cfg.exponente_carga, cfg.fisica),
-            torch.tensor(m.v, dtype=torch.float32, device=disp),
-            torch.tensor(m.mascara, device=disp), _fisica(m, disp, cfg.exponente_carga)) for m in validacion]
+    datos = [_item(m, disp, cfg) for m in muestras]
+    val = [(*it[1:], it[0]) for it in (_item(m, disp, cfg) for m in validacion)]
     historial = historial if historial is not None else []
 
     def medir_validacion() -> tuple[float, float]:
@@ -702,14 +593,30 @@ def _entrenar_en(muestras: Sequence[Muestra], cfg: Entrenamiento, inicial: dict 
         historial.append((-1, mejor))
         # Una física que no converge ya pasa del tope: la corrección no puede empeorarla, pero tampoco se le exige más.
         tope = max(tope, residuo_fisica)
+    # 082:RF-33, RF-34, RF-36: con ``lote`` > 1 cada paso es la unión de sus grafos; el término de datos va escalado
+    # por 1/σ² con el objetivo normalizado, y el peso de la física se recalcula cada ``cada_peso`` pasos. Con lo de
+    # antes (lote 1, sin normalizar, peso fijo) el bucle es el mismo, paso a paso (RF-37).
+    lote = max(int(cfg.lote or 1), 1)
+    escala = escala_de_datos(cfg)
+    peso, pasos_dados = cfg.peso_fisico, 0
     for epoca in range(cfg.epocas):
         random.shuffle(datos)
         total = 0.0
         suma = {'datos': 0.0, 'fisica': 0.0, 'fronteras': 0.0}
-        for f, x, ar, e, v, mask in datos:
-            vp, th = red(x, ar, e)
-            t = _terminos_torch(f, vp, th, v, mask)
-            perdida = t['datos'] + cfg.peso_fisico * t['fisica'] + cfg.peso_fronteras * t['fronteras']
+        grupos = [datos[i:i + lote] for i in range(0, len(datos), lote)]
+        for grupo in grupos:
+            if lote == 1:
+                f, x, ar, e, v, mask = grupo[0]
+                vp, th = red(x, ar, e)
+                t = _terminos_torch(f, vp, th, v, mask)
+            else:
+                f, x, ar, e, v, mask = juntar_lote(grupo)
+                vp, th = red(x, ar, e)
+                t = terminos_del_lote(f, vp, th, v, mask)
+            if cfg.peso_adaptativo and pasos_dados % max(int(cfg.cada_peso), 1) == 0:
+                peso = peso_adaptativo(red, escala * t['datos'], t['fisica'], peso, cfg.alfa_peso)
+            pasos_dados += 1
+            perdida = escala * t['datos'] + peso * t['fisica'] + cfg.peso_fronteras * t['fronteras']
             for clave in suma:
                 suma[clave] += float(t[clave].detach())
             opt.zero_grad()
@@ -719,9 +626,12 @@ def _entrenar_en(muestras: Sequence[Muestra], cfg: Entrenamiento, inicial: dict 
             total += float(perdida.detach())
         plan.step()
         if terminos is not None:
-            terminos.append({'epoca': epoca, **{k: w / max(len(datos), 1) for k, w in suma.items()}})
+            fila = {'epoca': epoca, **{k: w / max(len(grupos), 1) for k, w in suma.items()}}
+            if cfg.peso_adaptativo:
+                fila['peso_fisico'] = peso          # 082:RF-36: el peso con que acabó la época
+            terminos.append(fila)
         if epoca % 100 == 0:
-            log(f'  época {epoca}: pérdida {total / max(len(datos), 1):.3e}')
+            log(f'  época {epoca}: pérdida {total / max(len(grupos), 1):.3e}')
         if val and (epoca % cfg.cada == 0 or epoca == cfg.epocas - 1):
             err, residuo_val = medir_validacion()
             historial.append((epoca, err))
@@ -777,27 +687,12 @@ def _estado_sin_correccion(red) -> dict | None:
     return estado
 
 
-def _nodos_fuera_de_rango(m: Muestra, dominio: Mapping[str, Any]) -> np.ndarray:
-    """Qué nodos traen algún dato fuera del rango aprendido, con un margen del 10 % del rango."""
-    lo, hi = np.array(dominio['x_min']), np.array(dominio['x_max'])
-    margen = 0.1 * np.maximum(hi - lo, 1e-6)
-    return ((m.x < lo - margen) | (m.x > hi + margen)).any(axis=1)
-
-
-def fraccion_fuera_de_rango(m: Muestra, dominio: Mapping[str, Any]) -> float:
-    """Cuánto se sale una red de lo aprendido, de 0 a 1: la fracción de sus nodos fuera de rango (045:RF-9, RF-16).
-
-    Saber solo si está fuera dejaba igual una red con la carga del día y otra con treinta veces más, y el aprendizaje
-    activo no las distinguía (T6 del 2026-11-21).
-    """
-    return float(np.mean(_nodos_fuera_de_rango(m, dominio))) if len(m.ids) else 0.0
-
 
 def motivos_de_dominio(m: Muestra, dominio: Mapping[str, Any]) -> list[str]:
     """Por qué esta red está fuera de lo que un modelo aprendió (RF-19, 045:RF-4, RF-9)."""
     motivos = list(m.bloqueos)
     # 045:RF-2: los pesos aprendieron con la física de su grafo; un modelo anterior no dice cuál fue.
-    if dominio.get('version_grafo') != m.version:
+    if not version_compatible(dominio.get('version_grafo'), m.version, m.volt_var):      # 082:RF-86
         motivos.append(f"modelo entrenado con el grafo versión {dominio.get('version_grafo')}, esta red es "
                        f'versión {m.version}')
     fuera = _nodos_fuera_de_rango(m, dominio)
@@ -829,6 +724,8 @@ class OraculoPINN:
     """Cuantil conforme de |error| / (dispersión + ε) en calibración (027:RF-12, 044:RF-4)."""
     cobertura_justificada: bool = False
     """Si hay familias de calibración para afirmar la cobertura pedida (044:RF-8)."""
+    cuantil_familia: float | None = None
+    """Cuantil conforme de la puntuación por familia, el que sostiene la cobertura publicada (082:RF-52, RF-54)."""
 
     def _redes(self):
         disp = dispositivo()
@@ -846,11 +743,66 @@ class OraculoPINN:
 
     def predecir(self, grafo: Mapping[str, Any], respaldo_fisico: bool = True) -> dict[str, Any]:
         """Tensión, ángulo, incertidumbre y residuo de la red. Fuera de su dominio devuelve la física (045:RF-9,
-        RF-16) y lo marca; ``respaldo_fisico=False`` da la predicción cruda, para medir lo que la red habría dicho."""
-        torch = _torch()
+        RF-16) y lo marca; ``respaldo_fisico=False`` da la predicción cruda, para medir lo que la red habría dicho.
+
+        082:RF-61: un modelo entrenado por alimentador predice cada alimentador en su subred (``_predecir_por_alimentador``).
+        """
+        if self.cfg.arquitectura == ARQUITECTURA_FASES:
+            from . import pinn_fases
+            return pinn_fases.predecir(self, grafo, respaldo_fisico)       # 082:RF-72: la fase mínima
         m = muestra(grafo)
+        if self.cfg.muestra == 'alimentador':
+            return self._predecir_por_alimentador(grafo, m, respaldo_fisico)
+        return self._predecir_muestra(m, respaldo_fisico)
+
+    def _predecir_por_alimentador(self, grafo: Mapping[str, Any], m: Muestra, respaldo_fisico: bool) -> dict[str, Any]:
+        """082:RF-61: la red entera, alimentador por alimentador.
+
+        El modelo aprendió subredes con la tensión de DIgSILENT en su SET; al predecir no hay DIgSILENT, y la fuente
+        equivalente lleva la tensión de la física en esa barra, la misma con que la física sola daría ese alimentador
+        (082:RF-64). Las barras que no son de ningún alimentador (la SET, la transmisión) se quedan con la física: el
+        modelo no las vio nunca. Con la red entera como una muestra, un sistema de 4 583 barras quedaba fuera del dominio
+        de nodos de un modelo que aprendió alimentadores de 2 a 836.
+        """
+        cortes_ = cortes(grafo)
+        if not cortes_:
+            return self._predecir_muestra(m, respaldo_fisico)
+        _con_base(m, self.cfg.exponente_carga, self.cfg.fisica)
+        v, th = imponer_fronteras(m, m.base[:, 0].copy(), m.base[:, 1].copy())
+        pos = {n: i for i, n in enumerate(m.ids)}
+        sigma = np.zeros(len(m.ids))
+        motivos: list[str] = []
+        fuera = respaldo = False
+        escala, fuera_nodos = 1.0, 0.0
+        for c in cortes_:
+            b = pos.get(c.barra)
+            if b is None:
+                continue
+            ms = muestra(subred(grafo, c, float(v[b])))
+            ms.red = red_de(m)
+            p = self._predecir_muestra(ms, respaldo_fisico)
+            for j, n in enumerate(p['ids']):
+                i = pos.get(n)
+                if i is None or n == c.barra:
+                    continue
+                v[i], th[i], sigma[i] = p['v'][j], p['theta'][j] + th[b], p['incertidumbre'][j]
+            fuera, respaldo = fuera or p['fuera_de_dominio'], respaldo or p['respaldo_fisico']
+            escala = min(escala, p['escala_correccion'])
+            fuera_nodos += p['fraccion_fuera_de_dominio'] * len(ms.ids)
+            motivos += [x for x in p['motivos'] if x not in motivos]
+        semiancho = None if self.cuantil is None else self.cuantil * (sigma + EPS_CONFORME)
+        return {'ids': m.ids, 'v': v, 'theta': th, 'incertidumbre': sigma, 'intervalo_pu': semiancho,
+                'cobertura': self.cfg.cobertura if semiancho is not None and self.cobertura_justificada else None,
+                'residuo': residuo(m, v, th, self.cfg.exponente_carga), 'fuera_de_dominio': fuera,
+                'escala_correccion': escala, 'respaldo_fisico': respaldo,
+                'fraccion_fuera_de_dominio': fuera_nodos / max(sum(len(c.nodos) + 1 for c in cortes_), 1),
+                'motivos': motivos, 'modelo': self.nombre, 'version': self.version}
+
+    def _predecir_muestra(self, m: Muestra, respaldo_fisico: bool = True) -> dict[str, Any]:
+        """Lo de :meth:`predecir` para una muestra: la red entera de un modelo por sistema o una subred (082:RF-61)."""
+        torch = _torch()
         redes, disp = self._redes()
-        x, ar, e = _tensores(m, disp, self.cfg.exponente_carga, self.cfg.fisica)
+        x, ar, e = _tensores_de(m, disp, self.cfg)
         with torch.no_grad():
             salidas = [red(x, ar, e) for red in redes]
         vs = np.stack([s[0].cpu().numpy() for s in salidas])
@@ -868,19 +820,16 @@ class OraculoPINN:
         # La dispersión es la de los miembros antes de la guarda: recortar la corrección no quita el desacuerdo. Al
         # multiplicarla por la fracción usada, el aprendizaje activo de la T6 (2026-11-21) daba f(30) = 1,0 < f(1).
         sigma = vs.std(axis=0)
-        # 027:RF-12: semiancho del intervalo con la cobertura pedida.
-        semiancho = None if self.cuantil is None else self.cuantil * (sigma + EPS_CONFORME)
+        # 027:RF-12, 082:RF-54: semiancho del intervalo con la cobertura pedida.
+        semiancho, cobertura = semiancho_conforme(self, sigma)
         return {'ids': m.ids, 'v': v, 'theta': th, 'incertidumbre': sigma,
-                'intervalo_pu': semiancho,
-                'cobertura': self.cfg.cobertura if semiancho is not None and self.cobertura_justificada else None,
+                'intervalo_pu': semiancho, 'cobertura': cobertura,
                 'residuo': r, 'fuera_de_dominio': bool(motivos), 'escala_correccion': escala,
                 'respaldo_fisico': respaldo, 'fraccion_fuera_de_dominio': fraccion_fuera_de_rango(m, self.dominio),
                 'motivos': motivos,
                 'modelo': self.nombre, 'version': self.version}
 
 
-#: Fracciones de la corrección que se prueban, de mayor a menor; la última es la física sola.
-ESCALAS_DE_CORRECCION = (1.0, 0.5, 0.25, 0.125, 0.0625, 0.0)
 
 
 def acotar_correccion(m: Muestra, v: np.ndarray, theta: np.ndarray, base: np.ndarray | None, tope: float,
@@ -906,9 +855,8 @@ def acotar_correccion(m: Muestra, v: np.ndarray, theta: np.ndarray, base: np.nda
     return v_base, th_base, 0.0, r_base
 
 
-#: Suelo de la dispersión en el cociente conforme: con los tres miembros casi iguales en una
-#: barra, |error|/σ se disparaba y el cuantil salía de una sola barra (027:RF-12).
-EPS_CONFORME = 1e-4
+#: 082:RF-55: versión del informe conforme. La 2 añade la puntuación por familia (RF-52) y publica con ella (RF-53).
+ESQUEMA_CONFORME = 2
 
 
 def cuantil_conforme(puntuaciones: Sequence[float], cobertura: float) -> float:
@@ -930,6 +878,57 @@ def calibrar_conforme(oraculo: OraculoPINN, calibracion: Sequence[Muestra]) -> f
         err = np.abs(np.asarray(p['v']) - m.v)[m.mascara]
         puntuaciones.extend((err / (np.asarray(p['incertidumbre'])[m.mascara] + EPS_CONFORME)).tolist())
     return cuantil_conforme(puntuaciones, oraculo.cfg.cobertura) if puntuaciones else None
+
+
+def puntuaciones_por_familia(oraculo, calibracion: Sequence[Muestra]) -> dict[tuple[str, str], float]:
+    """082:RF-52: la puntuación de cada familia de calibración, el máximo de |v − v_DIgSILENT| / (σ + ε) de sus barras.
+
+    Las barras de un episodio y los episodios de una familia están correlacionados; la unidad intercambiable es la
+    familia (red y topología, ``escenarios.familia``). Con su peor barra como puntuación, el cuantil de las g familias
+    cubre a la vez todas las barras de una familia nueva con la probabilidad pedida (Dunn, Wasserman y Ramdas,
+    «Distribution-free prediction sets for two-layer hierarchical models», JASA, 2023, el caso de grupos con su máximo).
+    """
+    salida: dict[tuple[str, str], float] = {}
+    for m in calibracion:
+        p = oraculo.predecir(_grafo_de_muestra(m))
+        err = np.abs(np.asarray(p['v']) - m.v)[m.mascara]
+        if not err.size:
+            continue
+        s = float(np.max(err / (np.asarray(p['incertidumbre'])[m.mascara] + EPS_CONFORME)))
+        clave = (red_de(m), m.familia or '')
+        salida[clave] = max(salida.get(clave, s), s)
+    return salida
+
+
+def semiancho_conforme(oraculo, sigma: np.ndarray) -> tuple[np.ndarray | None, float | None]:
+    """El semiancho del intervalo y la cobertura que se puede afirmar con él (027:RF-12, 044:RF-8, 082:RF-54).
+
+    Con la cobertura sostenida por familias, el intervalo es el de su cuantil: el de las barras no tiene garantía, y
+    afirmar un 90 % con él era afirmar lo que nadie demostró. Sin ella, el de las barras sigue sirviendo para negar una
+    predicción demasiado ancha (027:RF-13), sin cobertura. Un modelo de antes (esquema 1, sin ``cuantil_familia``)
+    sigue como estaba: su cuantil de barras y la cobertura que se le reconoció (082:RF-55).
+    """
+    por_familia = getattr(oraculo, 'cuantil_familia', None)
+    justificada = bool(getattr(oraculo, 'cobertura_justificada', False))
+    cuantil = por_familia if justificada and por_familia is not None else oraculo.cuantil
+    if cuantil is None:
+        return None, None
+    return cuantil * (np.asarray(sigma, dtype=float) + EPS_CONFORME), oraculo.cfg.cobertura if justificada else None
+
+
+def leer_conforme(meta: Mapping[str, Any]) -> dict[str, Any]:
+    """082:RF-55: el informe conforme guardado con un modelo, de la versión 1 o de la 2.
+
+    El de la versión 1 (antes del 2026-12-06) no tenía versión ni cuantil por familia: se lee con su cuantil de barras y
+    la publicabilidad que se le reconoció, para que el modelo en uso prediga igual que antes.
+    """
+    conforme = dict(meta.get('conforme') or {})
+    version = conforme.get('schema_version', 1)
+    if version not in (1, ESQUEMA_CONFORME):
+        raise ValueError(f'informe conforme de la versión {version}: este conversor lee la 1 y la {ESQUEMA_CONFORME}')
+    return {**conforme, 'schema_version': version, 'cuantil': conforme.get('cuantil'),
+            'cuantil_familia': conforme.get('cuantil_familia') if version >= 2 else None,
+            'publicable': conforme.get('publicable') is True}
 
 
 def confiable(prediccion: Mapping[str, Any], limites=None) -> tuple[bool, str | None]:
@@ -975,7 +974,10 @@ def estado_electrico(prediccion: Mapping[str, Any], grafo: Mapping[str, Any], li
 
 # ------------------------------------------------------------------ registro y puertas
 def _raiz_modelos(bufer: BuferEpisodios) -> Path:
-    return bufer.raiz / 'modelos'
+    """065:RF-29: ``modelos/gemelo`` con el búfer de la web; dentro del búfer si es otro (una prueba, ``--raiz``)."""
+    from ...dominio.runtime_paths import ruta_vecina
+
+    return ruta_vecina(bufer.raiz, ('_digital_twin',), ('_digital_twin', 'modelos'))
 
 
 def mae(modelo: Modelo, muestras: Iterable[Muestra]) -> float | None:
@@ -989,32 +991,14 @@ def mae(modelo: Modelo, muestras: Iterable[Muestra]) -> float | None:
 
 
 def _grafo_de_muestra(m: Muestra) -> dict:
-    """Reconstruye el grafo de una muestra (para evaluar con el contrato ``predecir``)."""
-    nodos = {}
-    # 115:RF-7: las ramas rehechas no llevan su Y; lo que va a tierra en ellas viaja aparte del banco, que entra
-    # también en la Q neta del nodo, para que la muestra rehecha no lo cuente dos veces.
-    ramas_a_tierra = m.s_ramas if m.s_ramas is not None else np.zeros(len(m.ids), dtype=complex)
-    banco = m.s_shunt - ramas_a_tierra
-    for i, n in enumerate(m.ids):
-        nodos[n] = {'kv': 10 ** m.x[i, 0], 'p_mw': m.x[i, 1] * S_BASE, 'q_mvar': m.x[i, 2] * S_BASE,
-                    'fuente': bool(m.fuente[i]), 'v_pu': float(m.x[i, 4]) if m.fuente[i] else None,
-                    'banco_q_mvar': float(-banco[i].imag * S_BASE), 'banco_p_mw': float(banco[i].real * S_BASE),
-                    'ramas_a_tierra_mva': [float(ramas_a_tierra[i].real * S_BASE),
-                                           float(ramas_a_tierra[i].imag * S_BASE)]}
-    ramas, vistos = [], set()
-    kv = 10 ** m.x[:, 0]
-    for k in range(m.aristas.shape[1]):
-        a, b = int(m.aristas[0, k]), int(m.aristas[1, k])
-        if (b, a) in vistos:
-            continue
-        vistos.add((a, b))
-        z_base = kv[a] ** 2 / S_BASE
-        i_base = S_BASE / (math.sqrt(3) * kv[a])
-        ramas.append({'id': m.ramas[k], 'desde': m.ids[a], 'hasta': m.ids[b], 'cerrada': True,
-                      'r_ohm': m.z[k].real * z_base, 'x_ohm': m.z[k].imag * z_base,
-                      'inom_ka': m.inom[k] * i_base, 'ru': float(m.ru[k]), 'rw': float(m.rw[k])})
-    # Sin versión ni motivos, lo evaluado parecería una red distinta de la que salió la muestra.
-    return {'nodos': nodos, 'ramas': ramas, 'version': m.version, 'bloqueos_heredados': list(m.bloqueos)}
+    """Reconstruye el grafo de una muestra (para evaluar con el contrato ``predecir``), con sus fases."""
+    grafo = grafo_de_muestra(m)
+    if m.fases is not None:
+        # 082:RF-79: las fases viajan con el grafo rehecho para que ``csg3f`` lo evalúe con la misma base; ``muestra``
+        # no las lee, así que ``csg`` y ``csg2`` lo siguen calculando equilibrado, como antes.
+        from . import pinn_fases
+        grafo['fases_muestra'] = pinn_fases.fases_de_muestra(m)
+    return grafo
 
 
 def guardar(oraculo: OraculoPINN, bufer: BuferEpisodios, meta: dict) -> Path:
@@ -1067,9 +1051,9 @@ def _abrir_carpeta(carpeta: Path) -> OraculoPINN:
     estados = [torch.load(carpeta / f'miembro_{i}.pt', weights_only=True) for i in range(meta['miembros'])]
     # Los modelos de antes del 2026-10-24 se entrenaron sobre el barrido radial.
     cfg = Entrenamiento(**{'fisica': 'radial', **meta['cfg']})
-    conforme = meta.get('conforme') or {}
-    return OraculoPINN(estados, cfg, meta['dominio'], version=carpeta.name, cuantil=conforme.get('cuantil'),
-                       cobertura_justificada=conforme.get('publicable') is True)
+    conforme = leer_conforme(meta)                                       # 082:RF-55
+    return OraculoPINN(estados, cfg, meta['dominio'], version=carpeta.name, cuantil=conforme['cuantil'],
+                       cobertura_justificada=conforme['publicable'], cuantil_familia=conforme['cuantil_familia'])
 
 
 def verificar_reapertura(carpeta: Path | str) -> dict[str, Any]:
@@ -1253,21 +1237,26 @@ class Puertas:
 
 
 def _muestras(bufer: BuferEpisodios, consulta: Consulta,
-              excluidos: dict[str, int] | None = None) -> tuple[list[Muestra], list[str]]:
+              excluidos: dict[str, int] | None = None, arquitectura: str = 'csg') -> tuple[list[Muestra], list[str]]:
     """Las muestras de la consulta; ``excluidos`` recibe, por motivo, los episodios que no enseñan.
 
     045:RF-2: sin ese recuento, un búfer entero de grafos anteriores parecía un búfer sin episodios.
+    082:RF-73: con ``csg3f`` enseñan también los desequilibrados con sus fases; las demás arquitecturas, como antes.
     """
+    motivo_de, muestra_de = por_que_no_ensena, muestra_de_episodio
+    if arquitectura == ARQUITECTURA_FASES:
+        from . import pinn_fases
+        motivo_de, muestra_de = pinn_fases.por_que_no_ensena, pinn_fases.muestra_de_episodio
     muestras, ids = [], []
     for e in bufer.consultar(consulta):
         if e.clase.value not in CLASES_OBJETIVO:
             continue
-        motivo = por_que_no_ensena(e)
+        motivo = motivo_de(e)
         if motivo is not None:
             if excluidos is not None:
                 excluidos[motivo] = excluidos.get(motivo, 0) + 1
             continue
-        muestras.append(muestra_de_episodio(e))
+        muestras.append(muestra_de(e))
         ids.append(e.episode_id)
     return muestras, ids
 
@@ -1311,15 +1300,29 @@ def fallos_de_corriente(modelo: Modelo, muestras: Iterable[Muestra], fisica: Mod
 
     Las puertas miden el error de tensión y el residuo medio. Un candidato que acierta |V| y yerra los ángulos tiene un
     error de tensión bajo y corrientes que la red no puede llevar; sus cargabilidades y pérdidas serían falsas.
+
+    082:RF-31: un acoplador (|z| bajo ``Z_ACOPLADOR`` del flujo, el mismo umbral con que :func:`barras_electricas` une
+    sus dos barras) no se juzga por su corriente: con z≈0 su corriente no sale de la diferencia de tensión, y el ruido de
+    la física daba topes de 0,00018 p.u. Los tres candidatos de la PINN traídos de Colab el 06-12 quedaron rechazados por
+    un ElmCoup «con 2,7 p.u.». Un error grande en sus barras sigue cayendo en las ramas que no son acopladores.
     """
+    from .flujo import Z_ACOPLADOR
+
     malas, peor = 0, None
     for m in muestras:
         grafo = _grafo_de_muestra(m)
         rehecha = muestra(grafo)
         p, f = modelo.predecir(grafo), fisica.predecir(grafo)
-        candidata = corrientes_de_aristas(rehecha, p['v'], p['theta'])
-        tope = FACTOR_CORRIENTE_IMPOSIBLE * np.maximum(corrientes_de_aristas(rehecha, f['v'], f['theta']), rehecha.inom)
-        imposibles = np.flatnonzero(~np.isfinite(candidata) | ((tope > 0) & (candidata > tope)))
+        if 'corrientes_fase' in p:
+            # 082:RF-72: un modelo por fases se juzga por la corriente de su fase más cargada frente a la de su base por
+            # fases; con la secuencia positiva, un ramal monofásico con toda su carga en una fase parecía imposible.
+            candidata, referencia = np.asarray(p['corrientes_fase']), np.asarray(p['corrientes_fase_base'])
+        else:
+            candidata = corrientes_de_aristas(rehecha, p['v'], p['theta'])
+            referencia = corrientes_de_aristas(rehecha, f['v'], f['theta'])
+        tope = FACTOR_CORRIENTE_IMPOSIBLE * np.maximum(referencia, rehecha.inom)
+        real = np.abs(rehecha.z) >= Z_ACOPLADOR
+        imposibles = np.flatnonzero(real & (~np.isfinite(candidata) | ((tope > 0) & (candidata > tope))))
         malas += len({rehecha.ramas[k] for k in imposibles})
         for k in imposibles:
             exceso = float(candidata[k] / tope[k]) if np.isfinite(candidata[k]) and tope[k] > 0 else math.inf
@@ -1333,8 +1336,14 @@ def fallos_de_corriente(modelo: Modelo, muestras: Iterable[Muestra], fisica: Mod
 
 
 def red_de(m: Muestra) -> str:
-    """La red de una muestra por sus nodos: los escenarios de una misma red comparten huella."""
-    return hashlib.sha256('\n'.join(m.ids).encode('utf-8')).hexdigest()
+    """La red de una muestra por sus nodos: los escenarios de una misma red comparten huella.
+
+    082:RF-60: la subred de un alimentador es de su sistema: con la huella de sus propios nodos, el reparto «un sistema
+    fuera» habría podido dejar alimentadores de un mismo sistema en entrenamiento y en prueba.
+    """
+    # Un objeto con los campos de la muestra de antes de la 082:RF-60 (las pruebas de la 060 y del reparto) no trae
+    # ``red``: su red sigue siendo la de sus nodos, como antes.
+    return getattr(m, 'red', '') or hashlib.sha256('\n'.join(m.ids).encode('utf-8')).hexdigest()
 
 
 def proyectos_de_prueba() -> set[str]:
@@ -1417,7 +1426,10 @@ def politica_pinn(puertas: Puertas, cfg: Entrenamiento, sistema: str | None) -> 
                            cobertura_objetivo=cfg.cobertura,
                            semillas=tuple(cfg.semilla + k for k in range(MIEMBROS)),
                            topes=(('mae_v', puertas.mae_v_max), ('residuo', puertas.residuo_max)),
-                           tolerancia_regresion=puertas.tolerancia_dorados)
+                           tolerancia_regresion=puertas.tolerancia_dorados,
+                           # 082:RF-50: la cola de cada familia, frente a las mismas referencias y con la misma
+                           # tolerancia que el error medio; endurece la puerta, no cambia ninguna de las de antes.
+                           comparaciones=(('p95_v', 'p95_fisica', True), ('p95_v', 'p95_activo', False)))
 
 
 def fallos_de_custodia(grupos: Mapping[str, Sequence[Muestra]], identidades: Mapping[int, str],
@@ -1502,9 +1514,78 @@ def _denominador(muestras: Sequence[Muestra]) -> dict[str, int]:
             'barras': sum(int(np.count_nonzero(m.mascara)) for m in muestras)}
 
 
+#: 082:RF-51: versión de la evaluación guardada con el modelo. La 2 añade la cola, la tensión mínima y la cargabilidad.
+ESQUEMA_EVALUACION = 2
+#: 082:RF-47 a RF-49: lo que se mide de cada modelo además del error medio, con su unidad. ``carga`` va en puntos
+#: porcentuales de cargabilidad; las demás, en p.u. de tensión.
+METRICAS_EXTENDIDAS = {'p95': 'p.u.', 'max': 'p.u.', 'vmin': 'p.u.', 'carga': '%'}
+#: El sufijo de cada modelo en las métricas, el mismo de ``mae_v``, ``mae_fisica`` y ``mae_activo``.
+SUFIJOS_DE_MODELO = ('v', 'fisica', 'activo')
+
+
+def _errores_de_episodio(modelo: Modelo, m: Muestra) -> tuple[np.ndarray, float | None, np.ndarray]:
+    """|ΔV| de las barras medidas, el error de la tensión mínima y |Δcargabilidad| de las ramas con dato de un episodio.
+
+    La tensión mínima es la que decide la norma (la mínima de DIgSILENT frente a la del modelo, cada una en su barra):
+    un modelo con buen error medio y la cola de la red mal cambia el veredicto de tensión. La cargabilidad se calcula
+    como en ``estado_electrico`` (el máximo de las aristas de cada rama) y solo donde DIgSILENT la dio (082:RF-49).
+    """
+    p = modelo.predecir(_grafo_de_muestra(m))
+    v = np.asarray(p['v'], dtype=float)
+    mascara = np.asarray(m.mascara, dtype=bool)
+    absoluto = np.abs(v[mascara] - m.v[mascara])
+    vmin = float(abs(v[mascara].min() - m.v[mascara].min())) if absoluto.size else None
+    carga = np.empty(0)
+    if m.cargabilidad and p.get('theta') is not None:
+        with np.errstate(divide='ignore', invalid='ignore'):
+            pct = 100 * corrientes_de_aristas(m, v, np.asarray(p['theta'], dtype=float)) / m.inom
+        propia: dict[str, float] = {}
+        for k, rama in enumerate(m.ramas):
+            if m.inom[k] > 0 and math.isfinite(pct[k]):
+                propia[rama] = max(propia.get(rama, 0.0), float(pct[k]))
+        carga = np.array([abs(propia[r] - c) for r, c in m.cargabilidad.items() if r in propia])
+    return absoluto, vmin, carga
+
+
+def _resumir_errores(errores: Sequence[tuple[np.ndarray, float | None, np.ndarray]]) -> dict[str, float | None]:
+    absolutos = np.concatenate([e[0] for e in errores]) if errores else np.empty(0)
+    vmins = [e[1] for e in errores if e[1] is not None]
+    cargas = np.concatenate([e[2] for e in errores]) if errores else np.empty(0)
+    return {'p95': float(np.percentile(absolutos, 95)) if absolutos.size else None,
+            'max': float(absolutos.max()) if absolutos.size else None,
+            'vmin': float(np.mean(vmins)) if vmins else None,
+            'carga': float(np.mean(cargas)) if cargas.size else None}
+
+
+def metricas_extendidas(modelos: Mapping[str, Modelo | None], evaluacion: Sequence[Muestra]) -> dict[str, Any]:
+    """082:RF-47 a RF-49: percentil 95 y máximo de |ΔV|, error de la tensión mínima y de la cargabilidad, en el conjunto
+    y por familia, de cada modelo (``modelos`` va del sufijo al modelo; ``None`` si no lo hay, y queda «sin medir»).
+
+    Cada modelo predice una vez cada episodio; la familia y el conjunto salen de los mismos errores.
+    """
+    por_familia: dict[str, list[int]] = {}
+    for i, m in enumerate(evaluacion):
+        por_familia.setdefault(m.familia or '—', []).append(i)
+    vacio = dict.fromkeys(METRICAS_EXTENDIDAS)
+    salida: dict[str, Any] = {'global': {}, 'familias': {f: {} for f in por_familia}}
+    for sufijo, modelo in modelos.items():
+        errores = [_errores_de_episodio(modelo, m) for m in evaluacion] if modelo is not None else None
+        grupos = [('global', range(len(evaluacion)))] + list(por_familia.items())
+        for nombre, indices in grupos:
+            resumen = _resumir_errores([errores[i] for i in indices]) if errores is not None else vacio
+            destino = salida['global'] if nombre == 'global' else salida['familias'][nombre]
+            destino.update({f'{k}_{sufijo}': valor for k, valor in resumen.items()})
+    return salida
+
+
 def metricas_por_familia(candidato: Modelo, evaluacion: Sequence[Muestra], residuos: Sequence[float],
-                         fisica: Modelo, actual: Modelo | None) -> dict[str, dict[str, Any]]:
-    """Error del candidato, de la física y del modelo en uso en cada familia de la prueba (044:RF-5)."""
+                         fisica: Modelo, actual: Modelo | None,
+                         extendidas: Mapping[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+    """Error del candidato, de la física y del modelo en uso en cada familia de la prueba (044:RF-5), con su cola, su
+    tensión mínima y su cargabilidad (082:RF-47 a RF-49); ``extendidas``, si ya se midieron para el conjunto."""
+    if extendidas is None:
+        extendidas = metricas_extendidas(dict(zip(SUFIJOS_DE_MODELO, (candidato, fisica, actual), strict=True)),
+                                         evaluacion)
     por_familia: dict[str, list[int]] = {}
     for i, m in enumerate(evaluacion):
         por_familia.setdefault(m.familia or '—', []).append(i)
@@ -1514,8 +1595,31 @@ def metricas_por_familia(candidato: Modelo, evaluacion: Sequence[Muestra], resid
         salida[familia] = {**_denominador(ms), 'mae_v': mae(candidato, ms),
                            'residuo': float(np.mean([residuos[i] for i in indices])),
                            'mae_fisica': mae(fisica, ms),
-                           'mae_activo': mae(actual, ms) if actual is not None else None}
+                           'mae_activo': mae(actual, ms) if actual is not None else None,
+                           **extendidas['familias'][familia]}
     return salida
+
+
+def leer_evaluacion(meta: Mapping[str, Any]) -> dict[str, Any] | None:
+    """082:RF-51: la evaluación guardada con un modelo, de la versión 1 o de la 2; ``None`` si no la tiene.
+
+    La de la versión 1 (antes del 2026-12-06) solo traía el error medio: se lee con la cola, la tensión mínima y la
+    cargabilidad «sin medir» (``None``), no a cero, para que nadie la compare como si las hubiera pasado.
+    """
+    evaluacion = meta.get('evaluacion')
+    if evaluacion is None:
+        return None
+    version = evaluacion.get('schema_version', 1)
+    if version not in (1, ESQUEMA_EVALUACION):
+        raise ValueError(f'evaluación de la versión {version}: este conversor lee la 1 y la {ESQUEMA_EVALUACION}')
+    if version == ESQUEMA_EVALUACION:
+        return dict(evaluacion)
+    sin_medir = {f'{k}_{s}': None for k in METRICAS_EXTENDIDAS for s in SUFIJOS_DE_MODELO}
+    veredicto = dict(evaluacion.get('veredicto') or {})
+    if isinstance(veredicto.get('global'), Mapping):
+        veredicto['global'] = {**sin_medir, **veredicto['global']}
+    veredicto['familias'] = {f: {**sin_medir, **v} for f, v in (veredicto.get('familias') or {}).items()}
+    return {**evaluacion, 'schema_version': 1, 'veredicto': veredicto}
 
 
 def metricas_de_prueba(modelo: Modelo, prueba: Sequence[Muestra], fisica: Modelo) -> tuple[dict[str, Any], float]:
@@ -1523,9 +1627,10 @@ def metricas_de_prueba(modelo: Modelo, prueba: Sequence[Muestra], fisica: Modelo
     inicio = time.perf_counter()
     residuos = [float(np.mean(modelo.predecir(_grafo_de_muestra(m))['residuo'])) for m in prueba]
     latencia = (time.perf_counter() - inicio) / max(len(prueba), 1)
+    extendidas = metricas_extendidas({'v': modelo, 'fisica': fisica, 'activo': None}, prueba)   # 082:RF-47
     return ({'global': {**_denominador(prueba), 'mae_v': mae(modelo, prueba), 'residuo': float(np.mean(residuos)),
-                        'mae_fisica': mae(fisica, prueba), 'mae_activo': None},
-             'familias': metricas_por_familia(modelo, prueba, residuos, fisica, None)}, latencia)
+                        'mae_fisica': mae(fisica, prueba), 'mae_activo': None, **extendidas['global']},
+             'familias': metricas_por_familia(modelo, prueba, residuos, fisica, None, extendidas)}, latencia)
 
 
 def denominadores(grupos: Mapping[str, Sequence[Muestra]]) -> dict[str, dict[str, int]]:
@@ -1552,34 +1657,59 @@ def particiones_del_bufer(bufer: BuferEpisodios, consulta: Consulta | None = Non
 def informe_conforme(oraculo: OraculoPINN, calibracion: Sequence[Muestra], prueba: Sequence[Muestra]) -> dict[str, Any]:
     """Lo que se puede decir del intervalo, con sus denominadores (044:RF-4, RF-8).
 
-    El cuantil sale de las barras, pero las barras de un episodio y los episodios de una familia están
+    El cuantil de las barras no basta: las barras de un episodio y los episodios de una familia están
     correlacionados: el recuento que cuenta para la cobertura pedida es el de familias, no el de barras. Con
     pocas, ⌈(g+1)·cobertura⌉ no cabe en g y no se afirma la cobertura: el intervalo sigue sirviendo para negar
     una predicción demasiado ancha (027:RF-13), pero no se publica como un 90 % que nadie ha demostrado.
+
+    082:RF-52, RF-53: la cobertura que se publica es la de la puntuación por familia (el máximo de |e|/(σ+ε) de sus
+    barras), con el cuantil conforme de las g familias de calibración; solo con ⌈(g+1)·cobertura⌉ ≤ g (g ≥ 9 para el
+    90 %), sin bajar ese umbral. El cuantil por barras se sigue dando para negar (027:RF-13), sin cobertura.
+
+    Jackknife+ y la validación cruzada conforme (Barber, Candès, Ramdas y Tibshirani, «Predictive inference with the
+    jackknife+», Ann. Statist. 49(1), 2021) sacarían las puntuaciones de las familias del ajuste, y con ellas g pasaría
+    de 4 a decenas; pero exigen reajustar la red sin cada familia o pliegue, un entrenamiento por pliegue que se hace en
+    Colab (spec 113) y no en la puerta. Con un modelo ya ajustado, lo válido es la partición: la de una de cada dos
+    familias de validación (060:RF-2), aquí puntuada por familia.
     """
     objetivo = oraculo.cfg.cobertura
     grupos = _denominador(calibracion)['grupos']
+    puntuaciones = puntuaciones_por_familia(oraculo, calibracion) if oraculo.cuantil is not None else {}
+    cuantil_familia = cuantil_conforme(list(puntuaciones.values()), objetivo) if puntuaciones else None
     motivo = None
     if oraculo.cuantil is None or not math.isfinite(oraculo.cuantil):
         motivo = 'sin cuantil calibrado'
     elif math.ceil((grupos + 1) * objetivo) > grupos:
         motivo = f'{_cuenta(grupos, "familia de calibración no basta", "familias de calibración no bastan")} para afirmar una cobertura de {objetivo:g}'
+    elif cuantil_familia is None or not math.isfinite(cuantil_familia):
+        motivo = 'sin puntuaciones de familia en la calibración'
     cubiertas = barras = 0
+    familias_prueba: dict[tuple[str, str], bool] = {}
     if oraculo.cuantil is not None and math.isfinite(oraculo.cuantil):
         for m in prueba:
             p = oraculo.predecir(_grafo_de_muestra(m))
             error = np.abs(np.asarray(p['v']) - m.v)[m.mascara]
-            semi = oraculo.cuantil * (np.asarray(p['incertidumbre'])[m.mascara] + EPS_CONFORME)
-            cubiertas += int(np.count_nonzero(error <= semi))
+            sigma = np.asarray(p['incertidumbre'])[m.mascara] + EPS_CONFORME
+            cubiertas += int(np.count_nonzero(error <= oraculo.cuantil * sigma))
             barras += int(error.size)
+            if cuantil_familia is not None and error.size:
+                # 082:RF-54: una familia queda cubierta si todas sus barras, en todos sus episodios, caen dentro.
+                clave = (red_de(m), m.familia or '')
+                familias_prueba[clave] = familias_prueba.get(clave, True) and bool(np.all(error <= cuantil_familia * sigma))
     empirica = cubiertas / barras if barras else None
-    if motivo is None and empirica is None:
+    empirica_familias = sum(familias_prueba.values()) / len(familias_prueba) if familias_prueba else None
+    if motivo is None and empirica_familias is None:
         motivo = 'sin barras de prueba donde medir la cobertura'
-    return {'cuantil': oraculo.cuantil, 'cobertura': objetivo if motivo is None else None,
-            'cobertura_objetivo': objetivo, 'cobertura_empirica': empirica, 'calibracion': len(calibracion),
+    return {'schema_version': ESQUEMA_CONFORME, 'cuantil': oraculo.cuantil, 'cuantil_familia': cuantil_familia,
+            'cobertura': objetivo if motivo is None else None,
+            'cobertura_objetivo': objetivo, 'cobertura_empirica': empirica,
+            'cobertura_empirica_familias': empirica_familias, 'calibracion': len(calibracion),
             'denominadores': {'calibracion': _denominador(calibracion), 'prueba': _denominador(prueba)},
-            'metodo': 'conforme partida por barra', 'agrupacion': AGRUPACION_DE_CUSTODIA,
-            'garantia': 'sin garantía de datos intercambiables: las barras y los episodios están correlacionados',
+            'metodo': 'conforme partida por familias', 'puntuacion': 'máximo de |e|/(σ+ε) de cada familia',
+            'metodo_negacion': 'conforme partida por barra (027:RF-13), sin cobertura afirmada',
+            'agrupacion': AGRUPACION_DE_CUSTODIA,
+            'garantia': ('por familia, si las familias son intercambiables: las barras y los episodios de una familia '
+                         'están correlacionados y no cuentan por separado'),
             'publicable': motivo is None, 'motivo': motivo}
 
 
@@ -1636,6 +1766,11 @@ def reproducir(bufer: BuferEpisodios, version: str, log: Callable[[str], None] =
         grupos = _grupos(muestras, [i for _m, i in pares], man.get('sistema'))
     if not all(grupos.get(k) for k in ('entrenamiento', 'validacion', 'prueba')):
         raise ValueError('no se reproduce ajustando con particiones de respaldo')
+    if cfg.muestra == 'alimentador':                                      # 082:RF-60: cortado como se entrenó
+        bloqueo, prep = _por_alimentador(bufer, {'grupos': grupos, 'identidades': {id(m): i for m, i in pares}}, log)
+        if bloqueo is not None:
+            raise ValueError(bloqueo['motivo'])
+        grupos = prep['grupos']
     inicial = cargar(bufer, man['parte_de']) if man.get('parte_de') else None
     estados = [entrenar_miembro(grupos['entrenamiento'], Entrenamiento(**{**cfg.__dict__, 'semilla': s}),
                                 inicial.estados[k] if inicial and k < len(inicial.estados) else None,
@@ -1652,13 +1787,15 @@ def reproducir(bufer: BuferEpisodios, version: str, log: Callable[[str], None] =
 
 
 def _preparar_ajuste(bufer: BuferEpisodios, consulta: Consulta, cfg: Entrenamiento | None, puertas: Puertas,
-                     sistema: str | None, log: Callable[[str], None]) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+                     sistema: str | None, log: Callable[[str], None],
+                     arquitectura: str | None = None) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """Muestras, auditoría y particiones de custodia: lo común a entrenar aquí y a preparar o examinar lo de Colab.
 
     Devuelve ``(bloqueo, contexto)``: con un bloqueo, el resultado que ``entrenar`` devolvía antes sin ajustar nada.
+    ``arquitectura`` (082:RF-73), la de ``cfg`` si no se da: con ``csg3f`` entran los episodios desequilibrados.
     """
     excluidos: dict[str, int] = {}
-    muestras, ids = _muestras(bufer, consulta, excluidos)
+    muestras, ids = _muestras(bufer, consulta, excluidos, arquitectura or (cfg.arquitectura if cfg else 'csg'))
     for motivo, cuantos in sorted(excluidos.items()):
         log(f'Gemelo: {_cuenta(cuantos, "episodio no enseña", "episodios no enseñan")}: {motivo}')
     if sistema:
@@ -1714,6 +1851,51 @@ def _ids_de_particiones(grupos: Mapping[str, Sequence[Muestra]], identidades: Ma
                                      for k, ms in grupos.items()}}
 
 
+def _expandir(grupos: Mapping[str, Sequence[Muestra]], episodio: Callable[[Muestra], tuple[Mapping, Mapping]],
+              log: Callable[[str], None]) -> tuple[dict[str, Any] | None, dict[str, list[Muestra]], dict[str, int]]:
+    """082:RF-56, RF-58, RF-60: cada episodio de ajuste en sus alimentadores, cada uno en la partición de su episodio.
+
+    El reparto ya está hecho por episodio (y su prueba, por sistema): se corta después, para que los alimentadores de un
+    mismo episodio no caigan nunca en particiones distintas. Repartir por alimentador habría dejado, en un sistema con su
+    propia prueba (027:RF-68), un alimentador en entrenamiento y otro del mismo flujo de DIgSILENT en prueba. La prueba se
+    queda entera: se mide sobre el sistema, como el modelo en uso y la física, y el candidato la predice por alimentador.
+    """
+    nuevos: dict[str, list[Muestra]] = {'prueba': list(grupos.get('prueba') or [])}
+    motivos: dict[str, int] = {}
+    for parte in PARTICIONES_COLAB:
+        nuevos[parte] = []
+        for m in grupos.get(parte) or []:
+            grafo, tensiones = episodio(m)
+            subs, fuera = muestras_por_alimentador(grafo, tensiones, m.familia, proyecto=m.proyecto, red=red_de(m))
+            nuevos[parte] += subs
+            for motivo in fuera.values():
+                generico = motivo.split(' (')[0]
+                motivos[generico] = motivos.get(generico, 0) + 1
+    for motivo, cuantos in sorted(motivos.items()):
+        log(f'Gemelo: {_cuenta(cuantos, "alimentador no entra", "alimentadores no entran")}: {motivo}')
+    log('Gemelo: por alimentador, ' + ', '.join(f'{len(nuevos[p])} de {p}' for p in PARTICIONES_COLAB))
+    vacias = [p for p in PARTICIONES_COLAB if not nuevos[p]]
+    if vacias:
+        detalle = '; '.join(f'{cuantos} {motivo}' for motivo, cuantos in sorted(motivos.items()))
+        motivo = f"sin alimentadores de {', '.join(vacias)} que enseñen" + (f': {detalle}' if detalle else '')
+        return {'entrenado': False, 'promovido': False, 'status': 'BLOQUEADO_POR_DATOS', 'motivo': motivo,
+                'fallos': [motivo], 'sin_alimentador': motivos}, nuevos, motivos
+    return None, nuevos, motivos
+
+
+def _por_alimentador(bufer: BuferEpisodios, prep: Mapping[str, Any],
+                     log: Callable[[str], None]) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """082:RF-60: ``_expandir`` con los episodios del búfer, leídos uno a uno como en ``preparar_colab``."""
+    identidades = prep['identidades']
+
+    def episodio(m: Muestra) -> tuple[Mapping, Mapping]:
+        e = bufer.leer(identidades[id(m)])
+        return e.topologia['grafo'], e.flujo['tensiones']['valores']
+
+    bloqueo, grupos, motivos = _expandir(prep['grupos'], episodio, log)
+    return bloqueo, {**prep, 'grupos': grupos, 'unidad': 'alimentador', 'sin_alimentador': motivos}
+
+
 def _configurar(bufer: BuferEpisodios, cfg: Entrenamiento | None, puertas: Puertas, prep: Mapping[str, Any],
                 sistema: str | None, log: Callable[[str], None], *, elegir: bool = True) -> dict[str, Any]:
     """El modelo en uso, la configuración del candidato y si hereda sus pesos (RF-17, RF-43).
@@ -1729,8 +1911,12 @@ def _configurar(bufer: BuferEpisodios, cfg: Entrenamiento | None, puertas: Puert
         # Un modelo en uso sobre el barrido radial no fija la física del candidato: la mallada lo sustituye.
         # 045:RF-15, RF-16: la selección por validación y la predicción respetan el mismo tope de residuo que la puerta.
         cfg = Entrenamiento(**{**cfg.__dict__, 'fisica': 'mallado', 'residuo_tope': puertas.residuo_max})
+        # 082:RF-56: la muestra es la de las particiones ya cortadas, no la del modelo en uso.
+        cfg = Entrenamiento(**{**cfg.__dict__, 'muestra': prep.get('unidad', 'sistema')})
         cfg = Entrenamiento(**{**cfg.__dict__,
                                'exponente_carga': elegir_exponente(grupos['entrenamiento'], fisica=cfg.fisica)})
+        # 082:RF-34, RF-44: la normalización con la física ya elegida y las fichas de csg2, antes de sellar la política.
+        cfg = completar_configuracion(cfg, grupos['entrenamiento'])
     log(f'Gemelo: física {cfg.fisica}, modelo de carga S0·|V|^{cfg.exponente_carga:g}')
     politica = politica_pinn(puertas, cfg, sistema)                      # 044:RF-3: sellada antes de ajustar.
     compatible = actual is not None and (actual.cfg.ocultas, actual.cfg.pasos, actual.cfg.fisica, actual.cfg.arquitectura) == \
@@ -1791,6 +1977,10 @@ def entrenar(bufer: BuferEpisodios, *, consulta: Consulta | None = None, cfg: En
     bloqueo, prep = _preparar_ajuste(bufer, consulta, cfg, puertas, sistema, log)
     if bloqueo is not None:
         return bloqueo
+    if (cfg or Entrenamiento()).muestra == 'alimentador':                 # 082:RF-56, RF-60
+        bloqueo, prep = _por_alimentador(bufer, prep, log)
+        if bloqueo is not None:
+            return bloqueo
     conf = _configurar(bufer, cfg, puertas, prep, sistema, log)
     estados, curvas, terminos = _ajustar_miembros(prep['grupos'], conf['cfg'], conf['actual'], conf['compatible'], log)
     candidato = OraculoPINN(estados, conf['cfg'], _dominio(prep['grupos']))
@@ -1847,6 +2037,7 @@ def examinar_candidato(bufer: BuferEpisodios, candidato: OraculoPINN, prep: Mapp
     if prep.get('origen'):
         meta['origen'] = prep['origen']                                   # 113:RF-61: de dónde vino el ajuste
     candidato.cobertura_justificada = meta['conforme']['publicable']
+    candidato.cuantil_familia = meta['conforme']['cuantil_familia']      # 082:RF-54
     fallos = fallos_de_particion(grupos)                                 # 027:RF-3
     if error is None or error > puertas.mae_v_max:
         fallos.append(f'error de tensión {error} p.u. sobre {puertas.mae_v_max}')
@@ -1861,17 +2052,20 @@ def examinar_candidato(bufer: BuferEpisodios, candidato: OraculoPINN, prep: Mapp
             error_dorados > puertas.tolerancia_dorados * error_dorados_actual + 1e-6:
         fallos.append('empeora los casos dorados')
     # 044:RF-5: las de arriba miran la media; una familia pequeña que empeora no se ve en ella.
+    # 082:RF-47 a RF-50: y la cola de cada familia, su tensión mínima y su cargabilidad, con una predicción por modelo.
+    fisica = ModeloMallado(exponente=cfg.exponente_carga)
+    extendidas = metricas_extendidas({'v': candidato, 'fisica': fisica, 'activo': actual}, evaluacion)
     metricas = {'global': {**_denominador(evaluacion), 'mae_v': error, 'residuo': meta['residuo_medio'],
-                           'mae_fisica': error_fisica, 'mae_activo': error_actual},
-                'familias': metricas_por_familia(candidato, evaluacion, residuos,
-                                                 ModeloMallado(exponente=cfg.exponente_carga), actual)}
+                           'mae_fisica': error_fisica, 'mae_activo': error_actual, **extendidas['global']},
+                'familias': metricas_por_familia(candidato, evaluacion, residuos, fisica, actual, extendidas)}
     veredicto = evaluar_candidato(metricas, politica)
     fallos += [b for b in veredicto['bloqueos'] if not b.startswith('global:')]
     # 044:RF-8: con esto, el manifiesto y los identificadores de cada partición se puede repetir la evaluación.
     meta['evaluacion'] = {
-        'schema_version': 1, 'politica': asdict(politica), 'politica_hash': politica.hash,
+        'schema_version': ESQUEMA_EVALUACION, 'politica': asdict(politica), 'politica_hash': politica.hash,   # 082:RF-51
         'alcance': alcance_de(politica), 'veredicto': veredicto,
-        'unidades': {'mae_v': 'p.u.', 'residuo': 'p.u.', 'mae_fisica': 'p.u.', 'mae_activo': 'p.u.'},
+        'unidades': {'mae_v': 'p.u.', 'residuo': 'p.u.', 'mae_fisica': 'p.u.', 'mae_activo': 'p.u.',
+                     **{f'{k}_{s}': u for k, u in METRICAS_EXTENDIDAS.items() for s in SUFIJOS_DE_MODELO}},
         'agrupacion': AGRUPACION_DE_CUSTODIA,
         'denominadores': {k: _denominador(v) for k, v in grupos.items()}}
     carpeta = guardar(candidato, bufer, meta)
@@ -1925,6 +2119,10 @@ def preparar_colab(bufer: BuferEpisodios, destino: Path | str, *, seudonimo: Cal
     actual = cargar(bufer)
     base = cfg or (actual.cfg if actual else Entrenamiento())
     base = Entrenamiento(**{**base.__dict__, 'fisica': 'mallado', 'residuo_tope': puertas.residuo_max})
+    if base.fichas_sed is None:
+        # 082:RF-44: Colab no tiene el perfil de la empresa; si allí se pide csg2, sus rasgos salen de las fichas de aquí.
+        from . import rasgos
+        base = Entrenamiento(**{**base.__dict__, 'fichas_sed': rasgos.fichas_del_perfil()})
     destino.mkdir(parents=True, exist_ok=True)
     filas = {}
     for parte in PARTICIONES_COLAB:
@@ -1932,7 +2130,10 @@ def preparar_colab(bufer: BuferEpisodios, destino: Path | str, *, seudonimo: Cal
         with (destino / f'{parte}.jsonl').open('w', encoding='utf-8', newline='\n') as f:
             for m in grupos[parte]:
                 e = bufer.leer(identidades[id(m)])        # uno a uno: un búfer grande no cabe entero
-                fila = seudonimo({'grafo': e.topologia['grafo'], 'tensiones': e.flujo['tensiones']['valores']})
+                # 082:RF-78: las tensiones de cada fase, con los mismos seudónimos que sus barras, si la lectura las trae.
+                por_fase = e.flujo['tensiones'].get('fases')
+                fila = seudonimo({'grafo': e.topologia['grafo'], 'tensiones': e.flujo['tensiones']['valores'],
+                                  **({'tensiones_fases': por_fase} if por_fase else {})})
                 fila.update(id=e.episode_id, familia=seudonimo_familia(m.familia, seudonimo))
                 f.write(json.dumps(fila, ensure_ascii=False, sort_keys=True, default=float) + '\n')
                 n += 1
@@ -1959,33 +2160,70 @@ def leer_paquete_colab(datos: Path | str) -> tuple[dict[str, list[Muestra]], dic
         raise ValueError(f'el paquete trae particiones que no salen del equipo: {", ".join(sobrantes)}')
     grupos: dict[str, list[Muestra]] = {}
     ids: dict[str, list[str]] = {}
+    cfg = Entrenamiento(**json.loads((datos / 'cfg.json').read_text(encoding='utf-8')))
+    de_fila = lambda fila: muestra(fila['grafo'], fila['tensiones'], fila.get('familia') or '')  # noqa: E731
+    if cfg.arquitectura == ARQUITECTURA_FASES:
+        from . import pinn_fases
+        de_fila = pinn_fases.muestra_de_fila                     # 082:RF-78: con las tensiones de cada fase
     for parte in PARTICIONES_COLAB:
         grupos[parte], ids[parte] = [], []
-        with (datos / f'{parte}.jsonl').open(encoding='utf-8') as f:
-            for linea in f:
-                if linea.strip():
-                    fila = json.loads(linea)
-                    grupos[parte].append(muestra(fila['grafo'], fila['tensiones'], fila.get('familia') or ''))
-                    ids[parte].append(fila['id'])
+        for fila in _filas_colab(datos, parte):
+            grupos[parte].append(de_fila(fila))
+            ids[parte].append(fila['id'])
         if not grupos[parte]:
             raise ValueError(f'el paquete no trae episodios de {parte}')
-    cfg = Entrenamiento(**json.loads((datos / 'cfg.json').read_text(encoding='utf-8')))
     return grupos, ids, cfg
 
 
+def _filas_colab(datos: Path, parte: str):
+    """Las filas de una partición del paquete de Colab, una a una."""
+    with (datos / f'{parte}.jsonl').open(encoding='utf-8') as f:
+        for linea in f:
+            if linea.strip():
+                yield json.loads(linea)
+
+
+#: 082:RF-38: lo que la GPU grande puede cambiar de la configuración del paquete, además de la semilla y las épocas.
+AJUSTES_COLAB = ('lote', 'normalizar_objetivo', 'peso_adaptativo', 'arquitectura', 'muestra')   # 082:RF-63: la muestra
+
+
 def entrenar_colab(datos: Path | str, salida: Path | str, *, semilla: int | None = None, epocas: int | None = None,
-                   log: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
+                   log: Callable[[str], None] = lambda _m: None,
+                   ajustes: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """113:RF-60: ajusta los miembros en Colab con el código de siempre y deja el candidato en ``salida``.
 
     Sin prueba, sin registro y sin promover nada: la puerta es la local (``examinar_colab``). El modelo de carga se elige
     con el entrenamiento, como aquí; la calibración conforme se mide para el informe y la vuelve a hacer la puerta.
+    ``ajustes`` (082:RF-38) son los de ``AJUSTES_COLAB`` que pide la GPU grande; la normalización y las fichas se
+    completan después, con la física y el modelo de carga ya elegidos, y quedan en el ``modelo.json``.
     """
+    ajustes = dict(ajustes or {})
+    otros = sorted(set(ajustes) - set(AJUSTES_COLAB))
+    if otros:
+        raise ValueError(f'ajustes de Colab que no existen: {", ".join(otros)}')
+    if 'arquitectura' in ajustes and ajustes['arquitectura'] not in ARQUITECTURAS:
+        raise ValueError(f"arquitectura de gemelo no soportada: {ajustes['arquitectura']} "
+                         f"(se admiten {', '.join(ARQUITECTURAS)})")
+    if 'arquitectura' in ajustes:
+        from . import pinn_fases
+        # 082:RF-78: antes de leer ni entrenar nada, el paquete y la arquitectura pedida tienen que ser de la misma física.
+        pinn_fases.comprobar_paquete(Entrenamiento(**json.loads((Path(datos) / 'cfg.json').read_text(
+            encoding='utf-8'))).arquitectura, ajustes['arquitectura'])
     torch = _torch()
     grupos, ids, cfg = leer_paquete_colab(datos)
     cambios = {k: v for k, v in (('semilla', semilla), ('epocas', epocas)) if v is not None}
-    cfg = Entrenamiento(**{**cfg.__dict__, **cambios})
+    cfg = Entrenamiento(**{**cfg.__dict__, **cambios, **ajustes})
+    if cfg.muestra == 'alimentador':
+        # 082:RF-60, RF-63: cada episodio del paquete en sus alimentadores, en la partición de su episodio, antes de
+        # elegir el modelo de carga y la normalización, que son de lo que se entrena.
+        filas = {id(m): (f['grafo'], f['tensiones']) for parte in PARTICIONES_COLAB
+                 for m, f in zip(grupos[parte], _filas_colab(Path(datos), parte), strict=True)}
+        bloqueo, grupos, _motivos = _expandir(grupos, lambda m: filas[id(m)], log)
+        if bloqueo is not None:
+            raise ValueError(bloqueo['motivo'])
     cfg = Entrenamiento(**{**cfg.__dict__,
                            'exponente_carga': elegir_exponente(grupos['entrenamiento'], fisica=cfg.fisica)})
+    cfg = completar_configuracion(cfg, grupos['entrenamiento'])
     log(f'Gemelo (Colab): física {cfg.fisica}, modelo de carga S0·|V|^{cfg.exponente_carga:g}')
     estados, curvas, terminos = _ajustar_miembros(grupos, cfg, None, False, log)
     candidato = OraculoPINN(estados, cfg, _dominio(grupos))
@@ -2027,7 +2265,9 @@ def examinar_colab(bufer: BuferEpisodios, carpeta: Path | str, *, puertas: Puert
     if meta.get('schema') != SCHEMA_COLAB:
         raise ValueError(f'{carpeta}: no es una PINN ajustada en Colab ({meta.get("schema")})')
     puertas = puertas or Puertas()
-    bloqueo, prep = _preparar_ajuste(bufer, Consulta(), None, puertas, None, log)
+    # 082:RF-73: la prueba de aquí, con los episodios que la arquitectura del candidato sabe calcular.
+    bloqueo, prep = _preparar_ajuste(bufer, Consulta(), None, puertas, None, log,
+                                     arquitectura=(meta.get('cfg') or {}).get('arquitectura'))
     if bloqueo is not None:
         return bloqueo
     vistos = meta['particiones_ids']
@@ -2054,6 +2294,12 @@ def examinar_colab(bufer: BuferEpisodios, carpeta: Path | str, *, puertas: Puert
     grupos['prueba'] = list(prep['grupos']['prueba'])
     prep = {**prep, 'grupos': grupos, **_ids_de_particiones(grupos, prep['identidades']), 'origen': 'colab'}
     cfg = Entrenamiento(**meta['cfg'])
+    if cfg.muestra == 'alimentador':
+        # 082:RF-60: los episodios que vio Colab, cortados aquí igual que allí; el dominio sale de sus alimentadores.
+        bloqueo, prep = _por_alimentador(bufer, prep, log)
+        if bloqueo is not None:
+            return bloqueo
+        grupos = prep['grupos']
     conf = {**_configurar(bufer, cfg, puertas, prep, None, log, elegir=False), 'compatible': False}
     estados = [torch.load(carpeta / f'miembro_{i}.pt', weights_only=True) for i in range(int(meta['miembros']))]
     candidato = OraculoPINN(estados, cfg, _dominio(grupos))
@@ -2098,7 +2344,7 @@ def evaluar(bufer: BuferEpisodios, consulta: Consulta | None = None) -> dict[str
     return {'modelo': actual.version if actual else None, 'por_particion': resumen, 'episodios': filas,
             'unidades': {'mae_fisica': 'p.u.', 'mae_modelo': 'p.u.'},
             'reparto': 'guardado con el modelo' if guardadas else 'calculado ahora: el modelo no guardó el suyo',
-            'politica_hash': (meta.get('evaluacion') or {}).get('politica_hash')}
+            'politica_hash': (leer_evaluacion(meta) or {}).get('politica_hash')}
 
 
 def deriva(bufer: BuferEpisodios, nuevos: Sequence[str], puertas: Puertas | None = None) -> bool:

@@ -40,7 +40,12 @@ def prompt_de_perfil(meta: dict) -> str:
 
 #: 047:RF-69: tokens de cada ejemplo (prompt de sistema, orden y respuesta) por perfil. El prompt v2 del contrato vigente
 #: ocupa unos 2.200 con el tokenizador de la base; el v1, unos 1.100.
-MAX_TOKENS_PERFIL = {'llm_destilado_v1': 2048, 'llm_destilado_v2': 3072}
+MAX_TOKENS_PERFIL = {'llm_destilado_v1': 2048, 'llm_destilado_v2': 3072,
+                     # 072:RF-95: el corpus de conocimiento (normas y estudios) lleva citas literales enteras de hasta
+                     # 2.701 caracteres y fichas de estudio de más de 30.000: con 8.192 solo se parten las fichas, y la
+                     # base NF4 con LoRA de rango 8, lote 1 y gradient checkpointing cabe de sobra en los 80 GB de la
+                     # H100 (113:RF-94).
+                     'conocimiento_planeamiento': 8192}
 
 
 def tareas_de_perfil(perfil: str) -> dict:
@@ -701,7 +706,7 @@ def validar_reanudacion(estado: dict, configuracion: dict, epoca: int, base: dic
 
 
 def ficha_base() -> dict:
-    catalogo=json.loads((raiz_programa()/'docs/MODELOS_IA_LOCK.json').read_text(encoding='utf-8'))
+    catalogo=json.loads((raiz_programa()/'docs/candados/MODELOS_IA_LOCK.json').read_text(encoding='utf-8'))
     return next(m for m in catalogo['modelos'] if m['backend']=='huggingface' and 'Instruct-2507-bnb-4bit' in m['id'])
 
 

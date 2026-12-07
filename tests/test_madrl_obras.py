@@ -151,7 +151,8 @@ def test_sin_metrado_ni_costo_no_hay_terna():
     g, z = _red()
     sin_costo = ParametrosObras(0.95, 1.05, 100.0, 0.3, 10.0)
     assert {a.tipo for a in candidatos_de(g, set(z['A']), sin_costo)} == {'banco'}
-    assert any(a.costo == 50.0 for a in candidatos_de(g, set(z['A']), P) if a.tipo == 'terna')
+    # 114:RF-98: la terna va por el camino entero hasta la barra peor (063:RF-32): siete tramos de 1 km.
+    assert any(a.costo == 7 * 50.0 for a in candidatos_de(g, set(z['A']), P) if a.tipo == 'terna')
 
 
 def test_las_penalidades_se_aprenden_y_la_recompensa_paga_el_costo():
@@ -173,7 +174,7 @@ def test_las_penalidades_se_aprenden_y_la_recompensa_paga_el_costo():
 
 
 def _red_con_arreglo():
-    """Una red fuera de norma que cinco bancos dejan en norma."""
+    """Una red fuera de norma que unos módulos de banco en una barra dejan en norma (114:RF-100)."""
     n = {f'A{i}': {'kv': 10.0, 'p_mw': 0.35, 'q_mvar': 0.3} for i in range(1, 7)}
     n['A0'] = {'kv': 10.0, 'fuente': True, 'v_pu': 1.0}
     r = [{'id': f'AL{i}', 'clase': 'ElmLne', 'desde': f'A{i}', 'hasta': f'A{i + 1}', 'r_ohm': 0.6, 'x_ohm': 0.5, 'inom_ka': 1.0,
@@ -218,15 +219,14 @@ def test_nsga2_y_escalera_sobre_las_mismas_obras():
     nsga = control_nsga2(e, generaciones=25, poblacion=24)
     esc = control_escalera(EntornoObras(g, z, p))
     assert nsga['en_norma'] and esc['en_norma']
-    bancos = e.acciones['A']
+    # 114:RF-100: los módulos de un alimentador van en una sola barra, hasta ``max_bancos``.
+    bancos = [a for a in e.acciones['A'] if a.tipo == 'banco']
     mejor = None
-    for k in range(len(bancos) + 1):
-        for combo in itertools.combinations(bancos, k):
-            copia = copy.deepcopy(g)
-            for a in combo:
-                copia['nodos'][a.elemento]['q_mvar'] -= p.banco_mvar
-            if evaluar_grafo(copia, p).en_norma and (mejor is None or k * p.costo_banco < mejor):
-                mejor = k * p.costo_banco
+    for a, k in itertools.product(bancos, range(p.max_bancos + 1)):
+        copia = copy.deepcopy(g)
+        copia['nodos'][a.elemento]['q_mvar'] -= k * a.q_mvar
+        if evaluar_grafo(copia, p).en_norma and (mejor is None or k * p.costo_banco < mejor):
+            mejor = k * p.costo_banco
     assert mejor is not None and nsga['costo'] == mejor
     assert esc['costo'] >= mejor, 'la escalera nunca puede ganar a la óptima'
 

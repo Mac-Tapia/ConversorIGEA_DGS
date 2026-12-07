@@ -68,7 +68,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
 - Proyecto de prueba `20261106-233549_CSG_TXT_8fc733e4_01_PE10` (CA191 + PE194), DIgSILENT 24.0.2. Obra: banco de 300 kvar en
   la barra 14932 de CA191, en «Con proyecto», por `tools/aceptacion_nativa.py obras --guion-local` (el mismo `tools/obras_pf.py`
   con el plan firmado por la web; detalle y arreglos de la fecha de «Con proyecto» en la T4 de la 044). Evidencia:
-  `D:/converter/evidencia_nativa/20261107_PE10_t4c/` (manifiesto `e582c7c3a660f79b…`, fuera de git).
+  `<repositorio>/datos/registros/evidencia_nativa/20261107_PE10_t4c/` (manifiesto `e582c7c3a660f79b…`, fuera de git).
 - `CSG_EVIDENCIA_NATIVA=… pytest -q -rs tests/test_optimizacion_mixta_nativa.py`: 3 passed, 0 omitidas.
   `test_obras_persisten_sin_tocar_referencia`: `persistencia.ok` del guion, la variación activa y el banco en su barra tras
   reabrir en otra sesión; «Caso base» y «Sin proyecto» releídos antes y después en procesos nuevos, iguales (1 065 barras,

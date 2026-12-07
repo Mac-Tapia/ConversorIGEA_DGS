@@ -66,7 +66,7 @@ def test_el_paso_de_un_alimentador_se_mide_por_su_subred_y_cerca_de_la_red_enter
         assert contador.barras and max(contador.barras) < total
         assert e.estado.motor.endswith('(subred)')
         assert e.flujos_subred == 2
-        entera = e.medir(e.grafo, e.bancos_agregados, e.automaticos)
+        entera = e.medir(e.grafo, e.bancos_agregados)
         assert max(abs(e.estado.tension[n] - entera.tension[n]) for n in entera.tension) < 0.005
         assert e.estado.por_agente[fuera[0]].vm_min == pytest.approx(entera.por_agente[fuera[0]].vm_min, abs=0.005)
 
@@ -83,7 +83,7 @@ def test_al_terminar_el_episodio_se_mide_la_red_entera():
         obs, *_ = e.step(acciones)
     assert len(grafo['nodos']) in contador.barras
     assert not e.estado.motor.endswith('(subred)')
-    final = e.medir(e.grafo, e.bancos_agregados, e.automaticos)
+    final = e.medir(e.grafo, e.bancos_agregados)
     assert e.estado.en_norma == final.en_norma and e.estado.tension == final.tension
 
 

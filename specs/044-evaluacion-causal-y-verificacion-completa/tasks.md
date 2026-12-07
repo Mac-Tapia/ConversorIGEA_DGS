@@ -27,7 +27,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
       Hecho cuando: `.venv/Scripts/python.exe -m pytest -q tests/test_verificacion_top_k_nativa.py` pasa
       y están guardadas las evidencias adicionales descritas en T4 del plan, con motor real, reapertura y relectura; no se admiten dobles para cerrar esta tarea.
       Hecho el 2026-11-07 con DIgSILENT 24.0.2 en el proyecto de prueba `20261106-233549_CSG_TXT_8fc733e4_01_PE10`
-      (CA191 + PE194): ver «T4, 2026-11-07» abajo. `CSG_EVIDENCIA_NATIVA=D:/converter/evidencia_nativa/20261107_PE10_t4c
+      (CA191 + PE194): ver «T4, 2026-11-07» abajo. `CSG_EVIDENCIA_NATIVA=<repositorio>/datos/registros/evidencia_nativa/20261107_PE10_t4c
       pytest -q -rs tests/test_verificacion_top_k_nativa.py`: 3 passed, 0 omitidas.
 
 ## Evidencia de ejecución
@@ -68,7 +68,7 @@ T4 (RF-9), 2026-11-07, rama `worktree-agent-a578852c96aa94605` sobre `main` `7e8
   de CA191, el escalón de 10 kV del perfil). Cada relectura es un proceso nuevo de `digital_twin_snapshot_pf.py` (sesión
   nueva por el arnés, con el plan que firmó la web); la obra se aplica con `tools/obras_pf.py` de esta rama y el plan firmado
   por la web, porque la web ejecuta los guiones de su copia y sin el arreglo de abajo la obra quedaba inactiva. Evidencia
-  fuera de git: `D:/converter/evidencia_nativa/20261107_PE10_t4c/` (31 ficheros con SHA-256 en `aceptacion_nativa.json`,
+  fuera de git: `<repositorio>/datos/registros/evidencia_nativa/20261107_PE10_t4c/` (31 ficheros con SHA-256 en `aceptacion_nativa.json`,
   huella del manifiesto `e582c7c3a660f79b…`); las pruebas comprueban las huellas y recalculan los veredictos.
 - Medido: tras reabrir en otra sesión, «Con proyecto» tiene `Obra_condensador_CA191` activa y `Banco_14932` con 0,300 Mvar;
   converge, tensión mínima de media 0,8033 p.u. y pérdidas 2 448,9 kW. La evaluación nativa (`evaluar`, la de

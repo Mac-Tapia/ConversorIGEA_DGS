@@ -17,7 +17,7 @@
     "docs/PERFIL_EMPRESA.md",
     "input/README.md",
     "frontend/dist/*",
-    "docs/MODELOS_IA_LOCK.json",
+    "docs/candados/MODELOS_IA_LOCK.json",
     "documentos/*.md",
     "documentos/CONJUNTO_ABSTENCION_ENTREGA.json",
     "documentos/CALIBRACION_ABSTENCION_ENTREGA.json"
@@ -126,7 +126,7 @@
      "sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f", "entrenado_con": "publico",
      "modelo": "qwen3:8b", "licencia": "Apache-2.0"}
   ],
-  "_comentario_complemento_ia": "Lo que el complemento de IA trae además de sus ruedas, cada modelo con su revisión del catálogo (docs/MODELOS_IA_LOCK.json) y Ollama con la huella que publica su página de versiones. Las licencias, por su id en config/licencias_terceros/manifest.json.",
+  "_comentario_complemento_ia": "Lo que el complemento de IA trae además de sus ruedas, cada modelo con su revisión del catálogo (docs/candados/MODELOS_IA_LOCK.json) y Ollama con la huella que publica su página de versiones. Las licencias, por su id en config/licencias_terceros/manifest.json.",
   "complemento_ia": {
     "modelos": [
       {"backend": "huggingface", "id": "intfloat/multilingual-e5-base", "licencia": "multilingual-e5-base"},

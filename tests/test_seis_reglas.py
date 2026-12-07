@@ -483,7 +483,7 @@ BORRADOS = {
         'tools/capacidad_pf.py::alojamiento', 'tools/capacidad_pf.py::curvas_pv', 'tools/capacidad_pf.py::condensadores',
         'tools/cargas_pf.py::crear_variacion', 'tools/cargas_pf.py::_una_carga', 'tools/check_pf_license.py::main',
         'tools/confiabilidad_pf.py::fiabilidad', 'tools/confiabilidad_pf.py::reconectadores',
-        'tools/escenarios_pf.py::ejecutar', 'tools/estudios_pf.py::_optimizador', 'tools/estudios_pf.py::_contingencias',
+        'tools/escenarios_pf.py::_en_una_copia', 'tools/estudios_pf.py::_optimizador', 'tools/estudios_pf.py::_contingencias',
         'tools/estudios_pf.py::_estudio_de_red', 'tools/obras_pf.py::_grabar_una', 'tools/obras_pf.py::_Sorteo.__exit__',
         'tools/estudios_pf.py::retirar_variacion_del_estudio',     # 011:RF-136: la variación que el estudio crea y retira
         # 012:RF-83 a RF-86: la variación temporal con la Pcc cargada y las características de tiempo de la cuasi-dinámica,

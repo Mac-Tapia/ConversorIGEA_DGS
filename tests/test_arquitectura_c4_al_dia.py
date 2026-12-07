@@ -449,6 +449,32 @@ def test_090_rf28_el_estado_sale_del_registro_de_los_punteros_y_del_ultimo_ciclo
     assert real["masac"]["estado"] == real["mappo_gat"]["estado"] == c4.EN_SOMBRA
 
 
+def test_090_rf28_la_evidencia_se_nombra_igual_con_los_datos_por_tipos(c4, tmp_path, monkeypatch):
+    """090:RF-28, 065:RF-29 — la evidencia se cita por su ruta lógica, la misma con la disposición de antes y con los
+    tipos separados. El 2026-12-06 la puerta generó «latest.json» a secas (el registro en ``datos/modelos``) donde el
+    árbol decía «_asistente/model_registry/evolutivos/latest.json», y las tres pruebas del C4 al día cayeron."""
+    from convertersmartgrid.dominio.runtime_paths import ruta_componente
+
+    def sembrar(asistente: Path, registro: Path, modelos_gemelo: Path) -> dict:
+        _registro(registro.parent, "evolutivos", "latest.json", "RECHAZADO", {"status": "RECHAZADO", "reason": "x"})
+        modelos_gemelo.mkdir(parents=True)
+        (modelos_gemelo / "promovido.json").write_text(json.dumps({"version": "20261130-0bf4"}), encoding="utf-8")
+        return c4.estado_real(asistente, None, ROOT, _familias_del_codigo(), ["masac"])["elementos"]
+
+    for variable in ("CSG_ASISTENTE_DATA", "CSG_TWIN_DATA", "CSG_WEB_DATA"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("CSG_DATOS", str(tmp_path / "datos"))
+    antes = tmp_path / "web" / "_asistente"
+    de_antes = sembrar(antes, antes / "model_registry", tmp_path / "web" / "_digital_twin" / "modelos")
+    por_tipos = sembrar(ruta_componente("_asistente"), ruta_componente("_asistente", "model_registry"),
+                        ruta_componente("_digital_twin", "modelos"))
+    assert ruta_componente("_asistente", "model_registry").parent != ruta_componente("_asistente")
+    assert "_asistente/model_registry/evolutivos/latest.json: RECHAZADO" in por_tipos["evolutivos"]["evidencia"]
+    assert por_tipos["pinn"]["en_uso"] == de_antes["pinn"]["en_uso"] == "20261130-0bf4 (_digital_twin/modelos/promovido.json)"
+    for familia in ("evolutivos", "pinn"):
+        assert por_tipos[familia]["evidencia"] == de_antes[familia]["evidencia"]
+
+
 def test_090_rf29_cada_carril_con_sus_elementos_y_sus_tipos_de_trabajo(c4, copia, capsys):
     """090:RF-29 — una relación «Ejecuta en el carril X» por carril, con los tipos de CARRIL_DE_TIPO; sin ella, se nombra."""
     dsl = DSL.read_text(encoding="utf-8")

@@ -12,7 +12,11 @@ import json
 import pytest
 from apoyo import cargar_herramienta
 
-from convertersmartgrid.adaptadores.madrl_obras import Accion, ParametrosObras
+from convertersmartgrid.adaptadores.madrl_obras import (
+    CONTRATO_ACCIONES,
+    Accion,
+    ParametrosObras,
+)
 from convertersmartgrid.adaptadores.madrl_puerta import (
     PREFIJO_PRUEBA,
     SEPARACION,
@@ -58,7 +62,8 @@ def _sistema(redes: tuple[str, ...], carga: float = 0.4) -> dict:
 
 def _manifiesto(*redes: tuple[str, dict]) -> dict:
     return manifiesto_modelo(politica='gatv2', ocultas=32, cabezas=2, parametros=P,
-                             entrenamiento=[red_declarada(n, g) for n, g in redes], huella_pesos='0' * 64)
+                             entrenamiento=[red_declarada(n, g) for n, g in redes], huella_pesos='0' * 64,
+                             acciones=CONTRATO_ACCIONES)  # 114:RF-103
 
 
 def _medida(nombre, ref_norma=True, ref_costo=20.0, apr_norma=True, apr_costo=20.0, obras=None):
@@ -200,7 +205,12 @@ def _politica_doble(actua: bool):
     def evaluar(plano, _politica):
         plano.e.reiniciar()
         if actua:
-            plano.e.hechas[min(plano.e.acciones)].add(0)
+            a = min(plano.e.acciones)
+            if not plano.e.acciones[a]:
+                # 114:RF-98: en norma, la escalera no ofrece bancos que no bajen pérdidas; el doble deja uno igual,
+                # en una barra de su zona, para que la orden lleve una obra que confirmar.
+                plano.e.acciones[a].append(Accion('banco', max(plano.e.zonas[a]), P.costo_banco, q_mvar=P.banco_mvar))
+            plano.e.hechas[a].add(0)
             return {**resultado(plano.e, 'doble', 1), 'en_norma': True, 'costo': 0.0}
         return {**resultado(plano.e, 'doble', 1), 'en_norma': False}
     return evaluar
@@ -221,7 +231,7 @@ def test_aplicar_sella_mide_y_decide(tmp_path, capsys, monkeypatch):
     (modelo / 'politica.pt').write_bytes(b'pesos')
     manifiesto = manifiesto_modelo(politica='gatv2', ocultas=8, cabezas=1, parametros=P,
                                    entrenamiento=[red_declarada('entreno.json', _sistema(('ALIM_A', 'ALIM_B')))],
-                                   huella_pesos=huella_fichero(modelo / 'politica.pt'))
+                                   huella_pesos=huella_fichero(modelo / 'politica.pt'), acciones=CONTRATO_ACCIONES)
     (modelo / 'modelo.json').write_text(json.dumps(manifiesto), encoding='utf-8')
     # MaskablePPO no se guarda para redes no vistas: sale antes de entrenar.
     assert entrenar.main(['--grafo', str(vista), '--tension-min', '0.95', '--tension-max', '1.05', '--carga-max', '100',
