@@ -336,3 +336,13 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       norma (expreso medido o SET nueva). (RF-141 a RF-145; 016:RF-90 a RF-95)
       Hecho cuando: la corrida de `tools/sistema_web.py` de Pisco deja cada alimentador con cargas nuevas en norma o con su
       SET nueva, la sonda de casos no muestra dos expresos del mismo alimentador y PA217 ya no dice «sin camino cerrado».
+- [x] T102. Las variaciones de carga nueva en azul y cada alimentador con un color oscuro distinto, sin azul.
+      (RF-150, RF-151)
+      Hecho cuando: `pytest -q tests/test_colores_cargas_y_alimentadores.py` en verde con su rojo.
+      Hecho el 2026-12-07: rojo con el perfil y el guion de a1bd5282 (la carga nueva en el 3; sin colores de
+      alimentadores) y verde con las pruebas de cargas, obras y perfil (registros fuera de git, `rojo_042_colores.log`
+      y `verde_042_colores.log`, en el scratchpad de la sesión del 07-12).
+- [ ] T103. [DIgSILENT] Pisco: con «Alimentadores», cada alimentador con su color oscuro; con «Modificaciones en
+      variaciones», las cargas nuevas en azul. (RF-150, RF-151)
+      Hecho cuando: tras aplicar el libro por `tools/sistema_web.py`, la sonda de colores lee los `icolor` de los
+      alimentadores distintos y oscuros y los de las `Carga_*` en 4, y el usuario lo ve en el diagrama.

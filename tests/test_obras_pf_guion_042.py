@@ -539,8 +539,8 @@ def test_las_obras_se_colorean_y_achuran_en_los_diagramas():
     guion = cargar_herramienta('obras_pf.py', 'obras_rf109', tools_en_path=True)
     app, proyecto, obra, de_carga, graficos, llamadas, rojo = _proyecto_con_obras()
     hecho = guion.resaltar_obras(app, proyecto, guion_estilo(ESTILO_ACHURADO))
-    # 042:RF-121: la obra con el primer color de colores_obras y la carga nueva con el suyo.
-    assert obra.atributos['icolor'] == 2 and de_carga.atributos['icolor'] == 3 and hecho['colores']['Obra_seccion_F1'] == 2
+    # 042:RF-121: la obra con el primer color de colores_obras y la carga nueva con el suyo, el azul (042:RF-150).
+    assert obra.atributos['icolor'] == 2 and de_carga.atributos['icolor'] == 4 and hecho['colores']['Obra_seccion_F1'] == 2
     assert hecho['variaciones'] == ['Obra_seccion_F1']
     assert llamadas == [('101', -1, -1, 8), ('102', -1, -1, 8)]
     for n in ('nuevo', 'banco'):

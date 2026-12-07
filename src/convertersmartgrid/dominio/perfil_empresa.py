@@ -508,10 +508,22 @@ MODOS_COLOREADO_OBRAS = {'variaciones': 8, 'etapa_de_registro': 24, 'ubicacion_o
 #: Todas las variaciones del proyecto (obras, cargas nuevas, fichas de conductores y SED) estaban en el color 1 y la
 #: obra no se distinguía de las 211 fichas. Cada obra toma en orden un color de ``colores_obras``, las cargas nuevas
 #: ``color_cargas_nuevas`` y las variaciones del conversor que no son obra ni carga quedan en ``color_indice``.
+#: 042:RF-150: el usuario (2026-12-07, Pisco): «las nuevas cargas deben ser de color azul para distinguir en DIgSILENT
+#: dónde se ha dibujado» y «no deben ser del mismo color del feeder». La sonda de la paleta de Pisco (DecodeColour,
+#: 2026-12-07) da el 4 como azul puro (0, 0, 255) y el 3 como verde puro; el 4 sale de las obras para que el azul solo
+#: sea de las cargas nuevas.
+#: 042:RF-151: «los feeders deben ser de diferentes colores para identificar; color oscuro debe ser». La misma sonda
+#: leyó 18 de los 30 alimentadores de Pisco con el mismo rojo oscuro (el 11) y dos con un azul. Cada alimentador toma
+#: en orden de nombre un RGB de ``colores_alimentadores``, todos oscuros y sin tonos azules; DIgSILENT los guarda
+#: codificados (``Application.EncodeColour``), como los que ya traía el proyecto.
 ESTILO_OBRAS_GRAFICAS: dict[str, Any] = {
     'color_indice': 1,
-    'colores_obras': [2, 4, 5, 6, 7, 8, 9, 10],
-    'color_cargas_nuevas': 3,
+    'colores_obras': [2, 3, 5, 6, 7, 8, 9, 10],
+    'color_cargas_nuevas': 4,
+    'colores_alimentadores': [[128, 0, 0], [0, 100, 0], [139, 69, 19], [85, 107, 47], [128, 0, 128],
+                              [0, 128, 128], [178, 34, 34], [47, 79, 79], [184, 134, 11], [139, 0, 139],
+                              [0, 0, 0], [165, 42, 42], [34, 139, 34], [128, 128, 0], [199, 21, 133],
+                              [105, 105, 105]],
     'coloreado': 'variaciones',
     'paginas': [101, 102],
     'grafico': {},
@@ -628,7 +640,15 @@ def estilo_obras_graficas(datos: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(cargas, int) or isinstance(cargas, bool) or not 0 <= cargas <= 255:
         raise PerfilError(f'obras_graficas.color_cargas_nuevas tiene que ser un color de la paleta de DIgSILENT, '
                           f'de 0 a 255, no {cargas!r}.')
+    alims = estilo['colores_alimentadores']
+    if (not isinstance(alims, (list, tuple)) or not alims
+            or not all(isinstance(c, (list, tuple)) and len(c) == 3
+                       and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 255 for x in c)
+                       for c in alims)):
+        raise PerfilError(f'obras_graficas.colores_alimentadores tiene que ser una lista de colores [rojo, verde, azul] '
+                          f'de 0 a 255, no {alims!r}.')
     salida = {'color_indice': indice, 'colores_obras': list(colores), 'color_cargas_nuevas': cargas,
+              'colores_alimentadores': [list(c) for c in alims],
               'coloreado': estilo['coloreado'],
               'modo': MODOS_COLOREADO_OBRAS.get(estilo['coloreado']), 'paginas': list(paginas),
               **{s: _atributos_graficos(s, estilo[s]) for s in ('grafico', 'conector', 'normal')}}

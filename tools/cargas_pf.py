@@ -2333,6 +2333,67 @@ class Diagrama:
         return True
 
 
+def color_codificado(app, rgb) -> int:
+    """El color RGB como lo guarda DIgSILENT en un atributo de color (``Application.EncodeColour``).
+
+    Sin el método (el doble de las pruebas), el mismo entero ARGB con signo: la sonda de Pisco (2026-12-07) leyó así
+    los colores que ya tenían sus alimentadores, p. ej. -15572290 para (18, 98, 190)."""
+    r, g, b = (int(x) for x in rgb)
+    codificar = getattr(app, 'EncodeColour', None)
+    if callable(codificar):
+        return int(codificar(r, g, b, 255))
+    valor = (255 << 24) | (r << 16) | (g << 8) | b
+    return valor - (1 << 32) if valor >= 1 << 31 else valor
+
+
+def colorear_alimentadores(app, proyecto, caso_base, estilo: dict | None = None) -> dict:
+    """042:RF-150 y RF-151: los alimentadores con colores oscuros distintos y las cargas nuevas en azul.
+
+    Usuario (2026-12-07, Pisco): «las nuevas cargas deben ser de color azul para distinguir en DIgSILENT dónde se ha
+    dibujado», «no deben ser del mismo color del feeder» y «los feeders deben ser de diferentes colores; color oscuro
+    debe ser». Con lo nativo de DIgSILENT: el coloreado «Alimentadores» pinta cada uno con el ``icolor`` de su
+    ``ElmFeeder``, y «Modificaciones en variaciones», cada variación con el suyo. Cada alimentador toma en orden de
+    nombre un color de ``colores_alimentadores`` (los del mismo nombre, el mismo) y cada variación ``Carga_*``
+    ``color_cargas_nuevas``. El color del alimentador es dato de la red: se escribe con el «Caso base» activo y sin
+    etapa que grabe, para que no quede en una variación; si graba alguna, no se toca y se dice.
+    """
+    from convertersmartgrid.dominio.perfil_empresa import datos_perfil, estilo_obras_graficas
+
+    estilo = estilo_obras_graficas(datos_perfil()) if estilo is None else estilo
+    hecho: dict = {'alimentadores': {}, 'cambiados': 0, 'variaciones': 0, 'avisos': []}
+    carpeta = app.GetProjectFolder('scheme')
+    for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta is not None else None) or []:
+        if str(v.loc_name).startswith('Carga_') and getattr(v, 'icolor', None) != estilo['color_cargas_nuevas']:
+            try:
+                v.icolor = estilo['color_cargas_nuevas']
+                hecho['variaciones'] += 1
+            except Exception as exc:  # noqa: BLE001 - una versión sin el atributo: se dice una vez
+                hecho['avisos'].append(f'La variación {v.loc_name} no admite color: {type(exc).__name__}.')
+                break
+    previo = app.GetActiveStudyCase()
+    try:
+        if caso_base is not None and not _misma(previo, caso_base):
+            caso_base.Activate()
+        if app.GetRecordingStage() is not None:
+            hecho['avisos'].append('Los alimentadores no se recolorean: en el «Caso base» graba una etapa y su '
+                                   'color quedaría en esa variación.')
+            return hecho
+        feeders = sorted(proyecto.GetContents('*.ElmFeeder', 1) or [], key=lambda f: str(f.loc_name))
+        paleta = estilo['colores_alimentadores']
+        nombres = sorted({str(f.loc_name) for f in feeders})
+        color_de = {n: color_codificado(app, paleta[i % len(paleta)]) for i, n in enumerate(nombres)}
+        for f in feeders:
+            color = color_de[str(f.loc_name)]
+            if getattr(f, 'icolor', None) != color:
+                f.icolor = color
+                hecho['cambiados'] += 1
+        hecho['alimentadores'] = color_de
+    finally:
+        if previo is not None and not _misma(app.GetActiveStudyCase(), previo):
+            previo.Activate()
+    return hecho
+
+
 def completar_diagrama(app, proyecto) -> dict:
     """016:RF-89 con el caso activo; un fallo del dibujo no tumba lo que ya se creó."""
     try:
@@ -3301,6 +3362,13 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
                                  previas_con + de_cargas + reutilizadas)
             if inicial is not None:
                 inicial.Activate()
+        if casos:
+            # 042:RF-150, RF-151: las cargas nuevas en azul y cada alimentador con su color oscuro.
+            try:
+                informe['colores'] = colorear_alimentadores(app, proyecto, casos.get('base'))
+                informe['avisos'] += informe['colores']['avisos']
+            except Exception as exc:  # noqa: BLE001 - sin colores la red calcula igual; se dice
+                informe['avisos'].append(f'No se pudieron poner los colores: {type(exc).__name__}: {exc}.')
         informe['variaciones_activas_fin'] = variaciones_activas(app)
     informe['feeders'] = [por_feeder[f] for f in empezados]
     fallos = sum(len(f['fallos']) for f in informe['feeders'])
