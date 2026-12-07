@@ -452,6 +452,73 @@ escalón tiene sus huecos fijos en su actor y cada hueco lleva su costo (RF-39, 
   manifiesto se seguirá leyendo. El contrato de acciones (RF-103, `escalera-v1`) no cambia: las acciones son las mismas
   y las políticas MASAC no se reentrenan por esto.
 
+### Las reglas del conversor, también en los agentes (2026-12-07)
+
+Usuario (2026-12-07): «el conversor aplicará las lecciones aprendidas, la mejora continua; esto mismo debe ser aplicado
+para el entrenamiento de MADRL, ya que tomará el control». Hasta entonces los agentes no conocían la recalibración sin
+cambios físicos (101:RF-21), el bloque sin rehacer obras (042:RF-152), el cuadre (091:RF-39, RF-42, RF-43) ni el
+diagnóstico (091:RF-40); MAPPO-GAT ofrecía obras sobre lo que puso el operador, MASAC trataba un fusible como maniobra y
+la versión de sus reglas era un texto fijo.
+
+- RF-108: EL SISTEMA tendrá las reglas del conversor que gobiernan a los agentes en un solo registro de dominio
+  (`dominio/reglas_conversor.REGLAS`), cada una con su id, el RF que la pide y su ámbito (modo, máscara, episodio o
+  maniobra); la escalera, MAPPO-GAT, MASAC y el empaquetado de Colab las leerán de allí, Y SI una regla del registro no
+  tiene prueba que la cite por su id, ENTONCES la suite fallará.
+- RF-109: EL SISTEMA dará a cada alimentador de un entorno de agentes su modo de trabajo (`MODOS`: calibración,
+  recalibración, bloque con obras, desde cero), Y SI el modo es recalibración (sin «Partir de los transformadores del
+  archivo») o bloque con obras ya hechas, ENTONCES su máscara solo dejará «no hacer nada», como la calibración del
+  conversor (`ajuste_cabecera_pf.sin_cambios_fisicos`, que decide con el mismo registro).
+- RF-110: EL SISTEMA no usará para entrenar (ni lo empaquetará para Colab) un episodio cuya cabecera no cuadra, un «Con
+  proyecto» sin diagnóstico de la norma ni una obra física hecha en una recalibración, y contará los descartados aparte
+  (`descartados_por_reglas`).
+- RF-111: EL SISTEMA solo ofrecerá como maniobra de transferencia un acoplador que no sea fusible (por su `uso` o
+  `aUsage`); uno sin uso declarado se admitirá diciendo que no consta.
+- RF-112: EL SISTEMA no ofrecerá a MAPPO-GAT ninguna obra cuyo elemento o tramos puso o cambió el operador (`operador`
+  en el grafo, o pedidos), y dirá en sus motivos cuántas quitó.
+- RF-113: EL SISTEMA dará como versión de la regla con que se compara en sombra la huella del registro de RF-108, de modo
+  que cambie al cambiar cualquier regla.
+
+### El MADRL toma el control del conversor (2026-12-07)
+
+Usuario (2026-12-07): «el MADRL debe aprender a controlar, a ejecutar códigos, a ordenar al equipo de modelos»; «debe dar
+soluciones con obras de corto y largo plazo, multiobjetivo, conocer el CAPEX, el SICODI, coordinar con el RAG y el
+asistente»; «tienen que ser los MADRL los que hagan los módulos de PIDE, VAD, VNR, PIT y todos los estudios eléctricos»;
+«operar el motor implementado OPEN SOURCE»; «debe trabajar con sistemas en conjunto, empresas; debe ser poderoso, fuerte»;
+«debe aprender a usar y cargar los archivos de entrada como los TXT, MDB, VNR-GIS, leer todos los archivos de libros que
+se cargan; haz los hilos, implementa el harness engineering para los MADRL». Arquitectura elegida (fuentes revisadas):
+un director LLM sobre agentes jerárquicos heterogéneos con restricciones (HAPPO con lagrangiano y HASAC), un coordinador
+por SET o área de demanda, el escudo de RF-108, arranque fuera de línea con las corridas reales y entrenamiento en línea
+sobre el motor abierto en Colab; la IA decide y lo normado calcula.
+
+- RF-114: EL SISTEMA dará a los agentes un evaluador por fases sobre el motor abierto (`flujo_fases.resolver_red`,
+  082:RF-21) y una observación con la tensión y la carga de cada fase, Y SI el motor por fases no está instalado,
+  ENTONCES lo dirá y usará el equilibrado marcándolo en la observación.
+- RF-115: EL SISTEMA formará el entorno de agentes con cualquier número de alimentadores, SET, sistemas eléctricos y
+  empresas a la vez (un agente por alimentador, un coordinador por SET o área de demanda y uno por sistema), sin
+  tamaños fijos, y el paso del episodio será un año del PIDE con las obras heredadas con su año de entrada.
+- RF-116: EL SISTEMA dará a los agentes una recompensa vectorial (CAPEX y O&M del SICODI o de los módulos estándar sin
+  mezclar, pérdidas valorizadas, energía no suministrada y violaciones de la norma), su valor presente a 10 años y el
+  frente de Pareto, Y SI falta un costo, ENTONCES no lo inventará y dirá cuál falta.
+- RF-117: EL SISTEMA dará a los agentes, como acciones de operación del conversor, las tareas del catálogo del asistente
+  (cargar una fuente TXT, MDB o VNR-GIS, leer los libros cargados, convertir, calibrar, correr un estudio o un módulo),
+  validadas por el mismo validador de órdenes (efectos y reglas de RF-108), Y SI una tarea no está en el catálogo o la
+  rechaza el validador, ENTONCES no se ejecutará y el motivo entrará en su observación.
+- RF-118: EL SISTEMA correrá cada entorno de agentes en su propio hilo de trabajo, con un arnés que registre cada
+  episodio (acciones, observación, recompensa, reglas aplicadas, motor y versión), se cancele por su fichero y retome
+  lo hecho, sin compartir DIgSILENT ni la GPU fuera de sus turnos.
+- RF-119: EL SISTEMA hará con el motor abierto, para los agentes, los estudios que hoy hace con DIgSILENT (flujo por
+  fases, N-1, cortocircuito IEC 60909, confiabilidad, capacidad y perfil), con la tolerancia de la spec 117 frente a
+  DIgSILENT, y usará N-1, cortocircuito y confiabilidad como restricciones (escudo y lagrangiano), no como acciones.
+- RF-120: EL SISTEMA dejará que los agentes propongan las carteras del PIDE, el PIT y las opciones de diseño del VAD,
+  que se calcularán y comprobarán con los módulos normados existentes; el VNR solo recibirá avisos de los agentes,
+  nunca costos.
+- RF-121: EL SISTEMA dará al director LLM la elección de la tarea siguiente del catálogo y su explicación, nunca las
+  obras, y coordinará con el RAG de las normas y el asistente; un plan inválido se corregirá una vez y si no, seguirá
+  la secuencia determinista.
+- RF-122: EL SISTEMA no pondrá una política en control sin pasar sus puertas: valor presente no peor que la escalera,
+  0 violaciones tras el escudo, concordancia de «factible» con DIgSILENT de al menos el 95 % y generalización a un
+  sistema no visto; hasta entonces trabajará en sombra.
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.

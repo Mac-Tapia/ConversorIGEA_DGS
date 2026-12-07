@@ -33,6 +33,7 @@ from typing import Any
 import numpy as np
 
 from ..dominio.contratos_aprendizaje import HEX_SHA256, CicloBloqueado, crear_observacion_id, huella
+from ..dominio import reglas_conversor
 from ..dominio.util import publicar_duradero
 from .digital_twin.oraculo import escalar_nodo, muestra
 from .masac_entorno import MotorAbierto, ParametrosAgente, dimensiones_de, jerarquia
@@ -142,7 +143,11 @@ def aporte_de_politica(carpeta: Path | str) -> Aporte:
 
 
 #: La regla con que se compara en sombra y la que explica: no son modelos entrenados, pero también tienen versión.
-APORTE_REGLA = aporte_de('regla', 'escalera de la 074 (control_escalera)', 'madrl_obras.control_escalera', 'código del conversor')
+#: 114:RF-113: la versión de la regla es la huella del registro común (``dominio/reglas_conversor``): antes era un texto
+#: fijo que no cambiaba al cambiar una regla del conversor, y una política entrenada con otras reglas pasaba por buena.
+APORTE_REGLA = aporte_de('regla', f'escalera de la 074 y reglas del conversor {reglas_conversor.huella()}',
+                         {'escalera': 'madrl_obras.control_escalera', 'reglas': reglas_conversor.resumen()},
+                         'código del conversor (114:RF-113)')
 APORTE_ASISTENTE = aporte_de('asistente', 'explicación por plantilla', 'coordinacion_agentes.explicar_propuesta',
                              'código del conversor; el LLM solo la redacta, no decide (050:RF-3)')
 APORTE_MOTOR_ABIERTO = aporte_de('oraculo', 'motor abierto (083)', 'motor_abierto', 'flujo físico, sin modelo entrenado')
@@ -979,6 +984,11 @@ def episodios_obras_para_colab(episodios: Iterable[Mapping[str, Any]], grafo: Ma
         if (ep.get('tipo') != 'obras' or ep.get('proyecto') != proyecto or ep.get('resultado') != 'con_obra'
                 or (ep.get('procedencia') or {}).get('etiqueta') != 'motor_nativo'):
             cuenta['otros'] += 1
+            continue
+        # 114:RF-110, 050:RF-68: lo que el conversor no da por bueno (no cuadra, sin diagnóstico, obra en una
+        # recalibración) tampoco enseña a la política.
+        if not reglas_conversor.episodio_admitido(ep)[0]:
+            cuenta['descartados_por_reglas'] = cuenta.get('descartados_por_reglas', 0) + 1
             continue
         obras = []
         for o in ((ep.get('elegida') or {}).get('obras') or []):

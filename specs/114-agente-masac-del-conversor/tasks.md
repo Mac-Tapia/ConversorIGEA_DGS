@@ -284,3 +284,37 @@
       <repositorio>/datos/registros/puertas/puertas_0512/madrl_obs/rojo.log; verde en <repositorio>/datos/registros/puertas/puertas_0512/madrl_obs/verde.log. Cierra la
       parte de `observacion_grafo` que la T45 dejaba al integrador. Las políticas MAPPO-GAT de Colab anteriores se
       reentrenan; las MASAC, no (su contrato de acciones sigue en `escalera-v1`).
+- [x] T47. Las reglas del conversor en un registro común para la escalera y los agentes. (RF-108 a RF-113)
+      Hecho cuando: `dominio/reglas_conversor.py` con sus ocho reglas y su huella; la calibración, MAPPO-GAT, MASAC, sus
+      transferencias y el empaquetado de Colab las leen de allí; `tests/test_reglas_conversor.py` y las pruebas 114:RF-109
+      a RF-112 de los agentes en verde con su rojo en la base.
+      Hecho el 2026-12-07 en la rama `feat/ia-control-0712` (evidencia en
+      <repositorio>/datos/registros/puertas/puertas_0612/ia_0712/).
+- [ ] T48. Evaluador por fases del motor abierto en los agentes. (RF-114)
+      Hecho cuando: un `MotorAbiertoFases` sobre `flujo_fases.resolver_red` da la tensión y la carga por fase a MAPPO-GAT
+      y MASAC; con `CSG_RED_SISTEMA` la observación de Pisco trae las tres fases y un tramo monofásico desequilibrado se ve.
+- [ ] T49. Entorno de sistemas y empresas con el año del PIDE como paso. (RF-115)
+      Hecho cuando: un entorno con dos sistemas y dos empresas sintéticas y con la red real forma sus agentes y
+      coordinadores sin tamaños fijos, y cada paso es un año con las obras heredadas con su año de entrada.
+- [ ] T50. Recompensa vectorial con CAPEX/SICODI, pérdidas, ENS y violaciones; valor presente y Pareto. (RF-116)
+      Hecho cuando: la recompensa sale con sus cuatro componentes y su VP a 10 años de la cadena de costos de la
+      escalera; sin un costo, el entorno dice cuál falta; el frente de Pareto se guarda con la política.
+- [ ] T51. Acciones de operación del conversor (cargar TXT, MDB, VNR-GIS, leer libros, convertir, calibrar, estudios)
+      por el catálogo y el validador del asistente. (RF-117)
+      Hecho cuando: un agente carga una fuente de cada clase y lee los libros de un espacio de prueba por el catálogo de
+      tareas; una tarea fuera del catálogo o rechazada no se ejecuta y su motivo entra en la observación.
+- [ ] T52. Arnés de hilos de los agentes: registro, cancelación por fichero y retoma. (RF-118)
+      Hecho cuando: dos entornos corren en hilos a la vez con su registro de episodios; uno se cancela por su fichero y
+      al retomarlo sigue desde su último episodio, sin tomar DIgSILENT ni la GPU fuera de turno.
+- [ ] T53. Estudios del motor abierto como restricciones de los agentes (spec 117 T5 a T9). (RF-119)
+      Hecho cuando: N-1, cortocircuito IEC 60909 y confiabilidad del motor abierto entran como escudo y multiplicadores, y
+      su paridad con DIgSILENT en Pisco queda en la tolerancia de la 117.
+- [ ] T54. Agentes en los módulos PIDE, PIT y VAD; avisos al VNR. (RF-120)
+      Hecho cuando: las carteras propuestas por los agentes pasan por los módulos normados y sus cifras se recalculan; el
+      VNR recibe solo avisos.
+- [ ] T55. Director LLM sobre el catálogo de tareas, con el RAG y el asistente. (RF-121)
+      Hecho cuando: el director elige la tarea siguiente con su explicación, un plan inválido se corrige una vez o sigue
+      la secuencia determinista, y en ≥ 99 % de los planes de prueba la tarea es válida.
+- [ ] T56. Puertas de toma de control y sombra. (RF-122)
+      Hecho cuando: una política que no pasa VP, violaciones, concordancia o generalización se queda en sombra con su
+      motivo, y una que pasa queda registrada en control con su evidencia.

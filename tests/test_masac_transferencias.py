@@ -189,3 +189,19 @@ def test_la_orden_transferencias_entrena_y_compara_con_la_referencia(tmp_path):
     r = json.loads((tmp_path / 'r.json').read_text(encoding='utf-8'))
     assert r['acierta'] in ('agente', 'empate') and r['referencia']['obras'] == ['transferencia:ENL|AL2SEC']
     assert r['estudio']['alimentadores'] == ['AL1', 'AL2'] and r['agentes'] == 3
+
+def test_114_rf111_un_fusible_no_es_punto_de_transferencia():
+    """114:RF-111 — 'maniobras_solo_en_interruptor_o_seccionador': el mismo enlace abierto, si es un fusible, no da
+    ninguna transferencia ni un estudio de la red; si es un seccionador, sí."""
+    from convertersmartgrid.adaptadores.masac_transferencias import entorno_de_estudio, estudios_de_la_red
+
+    def con_uso(uso):
+        g = _red()
+        next(r for r in g['ramas'] if r['id'] == 'ENL')['uso'] = uso
+        return g
+
+    assert [e['alimentadores'] for e in estudios_de_la_red(con_uso('sdc'))] == [['AL1', 'AL2']]
+    assert entorno_de_estudio(con_uso('sdc'), ['AL1', 'AL2'], P)
+    assert estudios_de_la_red(con_uso('fusible')) == []
+    with pytest.raises(EntornoAgenteError, match='no hay ninguna transferencia posible'):
+        entorno_de_estudio(con_uso('fus'), ['AL1', 'AL2'], P)

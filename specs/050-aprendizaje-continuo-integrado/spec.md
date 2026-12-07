@@ -121,6 +121,10 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
   puerta local correrá sola con la del intérprete (`asistente_entrenar.py --examinar-colab`), con el corpus completo que
   anotó el `preparar.json` de su paquete, y anotará la decisión de la herramienta (RF-66, 113:RF-107). Hasta el
   2026-12-06 esa familia no tenía examinador y sus tres candidatos quedaron bloqueados por datos.
+- RF-68: (2026-12-07) EL SISTEMA no aprenderá de un episodio que el conversor no da por bueno (cabecera que no cuadra,
+  «Con proyecto» sin diagnóstico, obra física en una recalibración): lo juzgará con el registro de reglas de la 114
+  (`reglas_conversor.episodio_admitido`, 114:RF-108, RF-110) y contará los descartados aparte. La mejora continua del
+  conversor y la de los agentes usan así las mismas lecciones.
 
 ## Requisitos no funcionales
 

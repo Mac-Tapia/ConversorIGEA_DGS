@@ -314,3 +314,19 @@ def test_113_rf90_sin_episodios_mappo_entrena_solo_con_ppo():
     assert 'if demos:' in fuente and 'solo PPO' in fuente
     web = (RAIZ / 'src/convertersmartgrid/presentacion/web/entrenar_colab.py').read_text(encoding='utf-8')
     assert "con_episodios=familia == 'madrl_obras'" in web and "'episodios' / 'colab' / 'obras.jsonl'" in web
+
+def test_114_rf110_los_episodios_que_el_conversor_no_da_por_buenos_no_van_a_colab():
+    """114:RF-110, 050:RF-68 — 'episodio_que_cuadra' y 'episodio_con_diagnostico': un episodio cuya cabecera no cuadra,
+    un «Con proyecto» sin diagnóstico o una obra en una recalibración no se empaquetan, y se cuentan aparte."""
+    from convertersmartgrid.adaptadores.coordinacion_agentes import episodios_obras_para_colab
+    grafo = {'nodos': {_BARRA: {'v': 1.0}}, 'ramas': []}
+    obra = [{'clase': 'condensador', 'barra': 'Barra Uno'}]
+    bueno = _episodio('Proyecto Inventado', obra)
+    episodios = [bueno,
+                 {**bueno, 'cuadre': {'estado': 'no cuadra'}},
+                 {**bueno, 'caso': 'Con proyecto'},
+                 {**bueno, 'modo': 'recalibracion'},
+                 {**bueno, 'caso': 'Con proyecto', 'diagnostico': 'en norma', 'cuadre': {'estado': 'cuadra'}}]
+    salen, cuenta = episodios_obras_para_colab(episodios, grafo, proyecto='Proyecto Inventado')
+    assert cuenta == {'episodios': 2, 'obras': 2, 'obras_fuera': 0, 'otros': 0, 'descartados_por_reglas': 3}
+    assert len(salen) == 2

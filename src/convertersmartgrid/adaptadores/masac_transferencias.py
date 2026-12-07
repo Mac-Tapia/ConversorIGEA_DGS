@@ -17,6 +17,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
+from ..dominio import reglas_conversor
 from .madrl_obras import subred
 from .masac_entorno import EntornoAgente, EntornoAgenteError, ParametrosAgente, jerarquia
 from .masac_sombra import clave_de_acierto
@@ -91,7 +92,9 @@ def estudios_de_la_red(grafo: Mapping[str, Any], *, protegidos: Iterable[str] = 
                 dueno[n] = ag.codigo
     pares: dict[tuple[str, str], list[str]] = {}
     for r in grafo.get('ramas') or []:
-        if r.get('cerrada', True) or r.get('clase') != 'ElmCoup' or str(r.get('id')) in protegidos or r.get('operador'):
+        # 114:RF-111: un fusible no es punto de maniobra aunque sea ElmCoup; la regla es la del registro común.
+        if (r.get('cerrada', True) or not reglas_conversor.maniobra_admitida(r)[0] or str(r.get('id')) in protegidos
+                or r.get('operador')):
             continue
         a, b = dueno.get(r.get('desde')), dueno.get(r.get('hasta'))
         if a and b and a != b:

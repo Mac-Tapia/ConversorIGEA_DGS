@@ -73,6 +73,7 @@ from _plural import cuenta, plural
 
 from convertersmartgrid.adaptadores.carpeta_pf import proyecto_ausente
 from convertersmartgrid.dominio.comprobacion_flujo import huella_de_caso
+from convertersmartgrid.dominio import reglas_conversor
 from convertersmartgrid.aplicacion.demanda_medida import BANDA_TENSION_FUENTE_PU, origen_de_la_tension
 from convertersmartgrid.dominio.native_action import native_action_block_report
 from convertersmartgrid.dominio.ajuste_cabecera import ESCALADA_CASI_CERO_KW, escaladas_casi_cero
@@ -4170,7 +4171,10 @@ def sin_cambios_fisicos(plan: dict) -> bool:
     Usuario (2026-12-07, Pisco): «la recalibración sin tocar lo físico, con la actualización de cargas máximas, pero sí al
     final se debe hacer un diagnóstico para ver si con proyecto no existen problemas o están fuera de los límites de la
     normativa» (el diagnóstico es la 091:RF-40)."""
-    return int(plan.get('recalibracion') or 0) > 0 and not plan.get('transformadores_del_archivo')
+    # 114:RF-109: el mismo registro de reglas que leen los agentes de obras: ninguno propone obras en una recalibración.
+    modo = reglas_conversor.modo_de_trabajo(recalibracion=int(plan.get('recalibracion') or 0) > 0,
+                                            transformadores_del_archivo=bool(plan.get('transformadores_del_archivo')))
+    return not reglas_conversor.obras_admitidas(modo)
 
 
 def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,

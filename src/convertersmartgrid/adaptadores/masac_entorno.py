@@ -28,6 +28,7 @@ import numpy as np
 
 from ..aplicacion.escalera_optima import ESCALONES as ESCALONES_DE_LA_ESCALERA
 from ..aplicacion.escalera_optima import PUNTOS_DE_BANCO
+from ..dominio import reglas_conversor
 from .digital_twin.contratos_fisicos import mover_toma, posicion_de_toma
 from .digital_twin.motores_flujo import resolver_con
 from .digital_twin.oraculo import S_BASE, ModeloRadial, muestra, sistema_de
@@ -444,13 +445,15 @@ def transferencias_de(grafo: Mapping[str, Any], agentes: Mapping[str, Agente], e
             camino.append(r)
             n = u
         for r in reversed(camino[1:]):           # camino[0] es la cabecera, junto a la barra de la SET
-            if r.get('clase') == 'ElmCoup' and str(r['id']) not in protegidos and not _protegido(r):
+            if (reglas_conversor.maniobra_admitida(r)[0] and str(r['id']) not in protegidos  # 114:RF-111
+                    and not _protegido(r)):
                 return str(r['id'])
         return None
 
     salida: list[Accion] = []
     for r in sorted(ramas, key=lambda r: str(r.get('id'))):
-        if r.get('cerrada', True) or r.get('clase') != 'ElmCoup' or str(r['id']) in protegidos or _protegido(r):
+        if (r.get('cerrada', True) or not reglas_conversor.maniobra_admitida(r)[0]            # 114:RF-111
+                or str(r['id']) in protegidos or _protegido(r)):
             continue
         a, b = de_nodo.get(r.get('desde')), de_nodo.get(r.get('hasta'))
         if not a or not b or a == b:
@@ -532,8 +535,14 @@ class EntornoAgente(_BaseParalela):
                  protegidos: Iterable[str] = (), deshechas: Iterable[tuple[str, str, str]] = (),
                  escenario: Callable[[dict[str, Any], np.random.Generator], dict[str, Any]] | None = None,
                  demanda: Any = None, por_subred: bool = False,
-                 cambios_perfil: Mapping[str, Iterable[Mapping[str, Any]]] | None = None) -> None:
+                 cambios_perfil: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
+                 modos: Mapping[str, str] | None = None) -> None:
         self.original, self.p = grafo, p
+        #: 114:RF-109: el modo de trabajo de cada alimentador (por su código); sin decirlo, desde cero. En la
+        #: recalibración y en el bloque con obras el conversor no hace obras, y el agente tampoco.
+        self.modos = {str(k): str(v) for k, v in (modos or {}).items()}
+        for modo in self.modos.values():
+            reglas_conversor.obras_admitidas(modo)
         self.cambios = None if cambios_perfil is None else {str(k): list(v) for k, v in cambios_perfil.items()}
         self.por_subred = bool(por_subred)
         #: Cuántos flujos de subred se resolvieron en los pasos, antes y después de cada obra (114:RF-41).
@@ -877,6 +886,8 @@ class EntornoAgente(_BaseParalela):
         Solo lo que corrige la violación que tiene: en la red real del 2026-12-01 un alimentador con solo sobretensión en
         valle recibía bancos, que la empeoraban (2,95 → 4,11) y creaban sobretensión en máxima. Desde el 2026-12-06 esa
         sobretensión de partida no cuenta (la vara de la escalera, RF-101) y ningún escalón la baja (RF-102)."""
+        if not reglas_conversor.obras_admitidas(self.modos.get(agente.split(':', 1)[1], 'desde_cero')):
+            return set(), []                                           # 114:RF-109
         if self.estado.en_norma_agente(agente):
             return set(), []
         z, zv = self.estado.por_agente[agente], self.estado.por_agente_valle.get(agente)

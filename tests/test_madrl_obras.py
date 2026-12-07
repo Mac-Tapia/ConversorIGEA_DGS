@@ -367,3 +367,36 @@ def test_074_rf21_los_seccionadores_tras_un_tramo_no_abren_otro_alimentador():
     # En la barra de la SET, sin tramo antes, el acoplador sí es la cabecera de su alimentador.
     z = zonas_por_alimentador(_sistema())
     assert sorted(z) == ['CB0', 'CB1', 'CB2']
+
+def test_114_rf109_en_la_recalibracion_mappo_no_tiene_obras_que_elegir():
+    """114:RF-109 — 'recalibracion_sin_cambios_fisicos' y 'bloque_sin_rehacer_obras': con el mismo alimentador fuera de
+    norma, en una recalibración o en un bloque con obras ya hechas la máscara solo deja «no hacer nada»; desde cero, la
+    escalera ofrece sus obras ('obras_solo_si_hay_problemas', 'escalera_en_orden')."""
+    g, z = _red()
+    desde_cero = EntornoObras(g, z, P)
+    assert desde_cero.mascara('A').sum() > 1 and desde_cero.mascara('B').sum() == 1
+    for modo in ('recalibracion', 'bloque_con_obras'):
+        e = EntornoObras(g, z, P, modos={'A': modo})
+        assert e.mascara('A').tolist() == [True] + [False] * len(e.acciones['A']), modo
+        assert control_escalera(e)['obras'] == [], modo
+    with pytest.raises(ValueError):
+        EntornoObras(g, z, P, modos={'A': 'otro'})
+
+
+def test_114_rf112_lo_que_puso_el_operador_no_se_ofrece():
+    """114:RF-112 — 'obras_del_operador_vinculantes': una barra o un tramo marcado por el operador (o pedido) no entra
+    en ninguna obra de MAPPO-GAT, y el motivo queda dicho."""
+    g, z = _red()
+    libre = EntornoObras(g, z, P)
+    tocados = {x.elemento for x in libre.acciones['A']} | {r for x in libre.acciones['A'] for r in x.ramas}
+    assert tocados
+    uno = sorted(tocados)[0]
+    e = EntornoObras(g, z, P, protegidos=[uno])
+    assert all(uno != x.elemento and uno not in x.ramas for x in e.acciones['A'])
+    assert 'obras_del_operador_vinculantes' in e.motivos['A']['operador']
+    marcado = copy.deepcopy(g)
+    if uno in marcado['nodos']:
+        marcado['nodos'][uno]['operador'] = True
+    else:
+        next(r for r in marcado['ramas'] if r['id'] == uno)['operador'] = True
+    assert uno in EntornoObras(marcado, z, P).protegidos

@@ -148,3 +148,7 @@ ni DIgSILENT. No hay entrenamiento real: las tareas «b» siguen abiertas y dice
       Hecho cuando: `pytest -q tests/test_vinculos_aprendizaje.py -k 050_rf67` en verde, con su rojo por aserción.
       Hecho el 2026-12-06: rojo por aserción en <repositorio>/datos/registros/puertas/puertas_0512/vinculos/rojo.log y verde en
       <repositorio>/datos/registros/puertas/puertas_0512/vinculos/verde.log, con las pruebas de sus ficheros enteros en verde_ficheros.log.
+- [x] T20. El aprendizaje descarta los episodios que el conversor no da por bueno, con las reglas de la 114. (RF-68)
+      Hecho cuando: `pytest -q tests/test_cuaderno_colab_coherencia.py -k 114_rf110` en verde, con su rojo por aserción.
+      Hecho el 2026-12-07: rojo en <repositorio>/datos/registros/puertas/puertas_0612/ia_0712/rojo.log y verde en
+      <repositorio>/datos/registros/puertas/puertas_0612/ia_0712/verde.log (114 T47).

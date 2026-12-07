@@ -23,6 +23,7 @@ from ..aplicacion.catalogo_reguladores import (
     unidades_para,
 )
 
+from ..dominio import reglas_conversor
 # 113:RF-47: la puerta vive en el dominio para que el estudio de Colab la aplique igual; aquí se sigue ofreciendo.
 from ..dominio.puerta_obras import (
     puerta_del_aprendizaje,  # noqa: F401 - la importan madrl_puerta y las pruebas
@@ -716,6 +717,24 @@ def kv_comun_de(grafo: Mapping[str, Any]) -> float | None:
     return kvs.most_common(1)[0][0] if kvs else None
 
 
+def protegidos_de(grafo: Mapping[str, Any], pedidos: Iterable[str] = ()) -> frozenset[str]:
+    """114:RF-112: los nodos y ramas que puso o cambió el operador (``operador`` en el grafo) más los pedidos. MAPPO-GAT no
+    los recibía (solo MASAC): podía ofrecer un banco o una terna sobre lo que el operador ya había decidido."""
+    salida = {str(x) for x in pedidos}
+    for n, d in (grafo.get('nodos') or {}).items():
+        if isinstance(d, Mapping) and d.get('operador'):
+            salida.add(str(n))
+    for r in grafo.get('ramas') or []:
+        if isinstance(r, Mapping) and r.get('operador') and r.get('id') is not None:
+            salida.add(str(r['id']))
+    return frozenset(salida)
+
+
+def accion_libre(x: Accion, protegidos: frozenset[str]) -> bool:
+    """114:RF-112: una obra que no toca nada del operador: ni su elemento ni ninguna de sus ramas."""
+    return x.elemento not in protegidos and not any(r in protegidos for r in x.ramas)
+
+
 def abiertos(disponibles: Mapping[str, bool], probados: Iterable[str]) -> list[str]:
     """114:RF-98: los escalones que se pueden elegir ahora, en el orden de la escalera (098:RF-45): se salta el que no
     tiene nada que ofrecer, y uno que aún no se probó cierra el paso a los siguientes. Probado un escalón (se hizo
@@ -869,10 +888,17 @@ class EntornoObras:
 
     def __init__(self, grafo: Mapping[str, Any], zonas: Mapping[str, Sequence[str]], p: ParametrosObras,
                  lagrange: Lagrange | None = None, escala_costo: float | None = None,
-                 factor_valle: float | None = None) -> None:
+                 factor_valle: float | None = None, modos: Mapping[str, str] | None = None,
+                 protegidos: Iterable[str] = ()) -> None:
         if not zonas:
             raise EntornoError('El piloto necesita al menos un alimentador con sus barras.')
         self.original, self.p = grafo, p
+        #: 114:RF-109: el modo de trabajo de cada alimentador (``reglas_conversor.MODOS``); sin decirlo, desde cero.
+        self.modos = {a: (modos or {}).get(a, 'desde_cero') for a in zonas}
+        for modo in self.modos.values():
+            reglas_conversor.obras_admitidas(modo)                       # un modo desconocido no entra
+        #: 114:RF-112: lo que puso o cambió el operador (``operador`` en el grafo, o pedido): no se ofrece ni se deshace.
+        self.protegidos = protegidos_de(grafo, protegidos)
         self.factor_valle = factor_valle
         self.zonas = {a: set(n) for a, n in zonas.items()}
         self.lagrange = lagrange or Lagrange()
@@ -893,6 +919,11 @@ class EntornoObras:
         for a, n in self.zonas.items():
             self.acciones[a], self.motivos[a] = escalones_de(grafo, n, p, flujo=(m, v, th), arbol=self.arbol,
                                                              kv_comun=self.kv_comun)
+            fuera = [x for x in self.acciones[a] if not accion_libre(x, self.protegidos)]
+            if fuera:
+                self.acciones[a] = [x for x in self.acciones[a] if accion_libre(x, self.protegidos)]
+                self.motivos[a]['operador'] = (f'{len(fuera)} obra(s) sobre lo que puso el operador no se ofrecen '
+                                               '(obras_del_operador_vinculantes, 114:RF-112)')
         self.escala = escala_costo or max(p.costo_banco, 1.0)
         self.presupuesto = max(sum(x.costo * (p.max_bancos if x.tipo == 'banco' else 1)
                                    for lista in self.acciones.values() for x in lista) / self.escala, 1.0)
@@ -933,6 +964,8 @@ class EntornoObras:
     def permitidas(self, agente: str) -> tuple[set[int], list[str]]:
         """Los índices de las obras que puede elegir ``agente`` y los escalones abiertos (114:RF-98, RF-102)."""
         z = self.por_zona[agente]
+        if not reglas_conversor.obras_admitidas(self.modos[agente]):
+            return set(), []                                           # recalibración o bloque con obras (114:RF-109)
         if z.en_norma:
             return set(), []                                           # obras solo si hay problemas
         return obras_permitidas(self.acciones[agente], self.hechas[agente], sub=z.subtension > 0,
@@ -1237,11 +1270,15 @@ def control_nsga2_sistema(entorno: EntornoObras, *, generaciones: int = 30, pobl
     por_alimentador: dict[str, Any] = {}
     evaluaciones = 0
     for agente, nodos in sorted(entorno.zonas.items()):
-        if entorno.por_zona[agente].en_norma or not entorno.acciones[agente]:
+        if (entorno.por_zona[agente].en_norma or not entorno.acciones[agente]
+                or not reglas_conversor.obras_admitidas(entorno.modos[agente])):           # 114:RF-109
             por_alimentador[agente] = {'en_norma': entorno.por_zona[agente].en_norma, 'obras': 0}
+            if not reglas_conversor.obras_admitidas(entorno.modos[agente]):
+                por_alimentador[agente]['modo'] = entorno.modos[agente]      # por qué no se buscaron obras
             continue
         sub = EntornoObras(subred(entorno.original, nodos), {agente: nodos}, entorno.p, escala_costo=entorno.escala,
-                           factor_valle=entorno.factor_valle)
+                           factor_valle=entorno.factor_valle, modos={agente: entorno.modos[agente]},
+                           protegidos=entorno.protegidos)
         sub.acciones = {agente: entorno.acciones[agente]}
         r = control_nsga2(sub, generaciones=generaciones, poblacion=poblacion, semilla=semilla)
         evaluaciones += r['evaluaciones']
