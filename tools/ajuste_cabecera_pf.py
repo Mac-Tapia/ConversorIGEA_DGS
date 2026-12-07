@@ -5155,7 +5155,7 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
         if res.cuadrado and res.repartos and not res.cancelado:
             res = _probabilistico_del_proyecto(
                 res, preps, informes, objetivos, flujo, alims, quietas=quietas,
-                tolerancia=tolerancia, max_flujos=max_flujos, remedio=remedios.aplicar,
+                tolerancia=tolerancia, max_flujos=max_flujos,
                 cancelado=cancelado, con_q=con_q, oraculo=para_muestras.get('flujo') if del_oraculo.get('cuadrado')
                 else oraculo_para_muestras(para_muestras.get('flujo'), res.repartos))           # 083:RF-23
         crono.marca('reparto probabilístico')
@@ -5267,8 +5267,9 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
         guardar_lo_escrito(nombre, {f: {s: o for s, o in p['cargas'].items() if s not in p['con_manual']}
                                     for f, p in preps.items() if not p['central']})
         cerrar_diario(nombre, list(preps))                                            # 083:RF-35
-        # 015:RF-46: un solo ComLdf para el proyecto; sus ajustes se quedan si cuadró.
-        if remedios.originales and guardado:
+        # 015:RF-46: un solo ComLdf para el proyecto; sus ajustes se quedan si cuadró. 041:RF-11: y si algún alimentador
+        # vale con ellos; si ninguno vale, se restituyen y la siguiente calibración no los hereda.
+        if remedios.originales and guardado and len(invalidos) < len(preps):
             aplicados = remedios.aplicados()
             if con is not None:
                 con.Activate()
@@ -5298,7 +5299,7 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
 
 
 def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, flujo, alims, *,
-                                  quietas, tolerancia: float, max_flujos: int, remedio,
+                                  quietas, tolerancia: float, max_flujos: int,
                                   cancelado, con_q, oraculo=None):
     """El reparto probabilístico de cada alimentador sin central del proyecto (041).
 
@@ -5306,6 +5307,12 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
     proyecto (021:RF-54); al final, todos los P50 juntos se cuadran como la calibración.
     Con ``oraculo``, las muestras corren en él y DIgSILENT confirma los P50 (083:RF-20): en Pisco
     eran 200 flujos por alimentador, a unos 8 s cada uno.
+
+    041:RF-11: ni las muestras ni el P50 llevan los remedios de la escalera. Pisco, 2026-12-07: una muestra de PA217
+    que no convergía activó en el ComLdf del proyecto el paso automático y la adaptación del modelo (``iopt_lev=1``);
+    se quedaron para las demás muestras y el flujo final, las cargas no consumieron lo escrito y AL209 y PA217
+    fallaron la validación, con los ajustes guardados en «Sin» y «Con proyecto». La muestra que no converge se
+    descarta, y el P50 que no converge sin ellos deja el determinista, que convergió sin ellos.
     """
     from convertersmartgrid.dominio.ajuste_cabecera import cuadrar_conjunto, montecarlo
 
@@ -5330,7 +5337,7 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
                 return r.repartos[f], oraculo.lectura(f, r.repartos[f], p['plan'].get('banda_tension'))
             r = cuadrar_conjunto({**res.repartos, f: m}, objetivos, flujo, quietas=otras,
                                  tolerancia=tolerancia, max_flujos=MAX_FLUJOS_MUESTRA,
-                                 remedio=remedio, cancelado=cancelado)
+                                 cancelado=cancelado)
             if not r.cuadrado:
                 return None, {}
             return r.repartos[f], lectura_probabilistica(alims, f, p['cargas'], r.repartos[f],
@@ -5351,7 +5358,7 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
     final = cuadrar_conjunto({**res.repartos, **{f: (r.con_q() if f in con_q else r)
                                                  for f, r in p50s.items()}},
                              objetivos, flujo, quietas=quietas, tolerancia=tolerancia,
-                             max_flujos=max_flujos, remedio=remedio, cancelado=cancelado,
+                             max_flujos=max_flujos, cancelado=cancelado,
                              con_q=con_q, fp_minimo_escaladas=next(
                                  (p['plan'].get('factor_potencia_minimo_escaladas')
                                   for p in preps.values()), None))

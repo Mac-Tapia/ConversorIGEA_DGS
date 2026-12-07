@@ -63,6 +63,12 @@ cruzadas»; «es 3.1 demanda en bloque»)
   comprobaciones seguidas, para y lo dice con cuántas muestras. Con la misma semilla para siempre en la misma muestra.
   En Ica (2026-12-01) los 200 repartos de cada uno de 28 alimentadores tardaban unos 2,4 minutos cada uno, una hora,
   cuando el cuadre del sistema entero tardaba 12 s.
+- RF-11: (Pisco, 2026-12-07: una muestra de PA217 que no convergía activó en el ComLdf del proyecto el paso automático y
+  la adaptación del modelo, `iopt_lev=1`; se quedaron para las demás muestras y el P50, las cargas no consumieron lo
+  escrito y AL209 y PA217 fallaron la validación, con los ajustes guardados en «Sin» y «Con proyecto») EL SISTEMA no
+  aplicará los remedios de la escalera del flujo a las muestras ni al P50: la muestra que no converge se descarta y el P50
+  que no converge deja el reparto determinista. Los ajustes del flujo solo se quedan en los casos si algún alimentador
+  vale con ellos.
 
 Decisiones (aprobadas por el usuario el 2026-10-31, «haz las correcciones e implementación
 correcta según ya manifestado»): N = 200 por defecto (`calibracion.reparto_probabilistico.n` lo

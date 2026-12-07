@@ -281,7 +281,7 @@ def test_las_muestras_corren_en_el_oraculo_y_no_en_digsilent():
     preps = {'F': {'central': False, 'plan': {'banda_tension': [0.95, 1.05]}, 'cargas': {}}}
     informes = {'F': {'avisos': []}}
     final = guion._probabilistico_del_proyecto(res, preps, informes, obj, flujo_real, None, quietas=(), tolerancia=0.01,
-                                               max_flujos=10, remedio=lambda n, a: [], cancelado=lambda: False, con_q=(),
+                                               max_flujos=10, cancelado=lambda: False, con_q=(),
                                                oraculo=oraculo)
     assert final.cuadrado and informes['F']['probabilistico']
     # Ocho muestras: DIgSILENT hace solo el cuadre final del P50, no uno por muestra.

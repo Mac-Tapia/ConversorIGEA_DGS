@@ -24,3 +24,6 @@
 - [x] T6. Los repartos paran solos cuando el P50 de cada SED ya no cambia. (RF-10)
       Hecho cuando: `pytest -q tests/test_reparto_probabilistico.py -k rf10` en verde con su rojo por aserción en la base.
       Cerrada el 2026-12-02: rojo por aserción y verde.
+- [x] T7. Las muestras del reparto probabilístico y su P50 no activan los remedios del flujo. (RF-11)
+      Hecho cuando: `pytest -q tests/test_probabilistico_sin_remedios.py` en verde. Hecho el 2026-12-07: verde; con el
+      código anterior la función aceptaba `remedio` y lo pasaba a cada muestra.
