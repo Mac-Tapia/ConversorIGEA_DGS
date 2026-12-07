@@ -57,6 +57,10 @@ NUEVA_ALIASES = {
     # 099:RF-9: el expediente de la solicitud; dos expedientes son dos cargas aunque el cliente se repita.
     'exp': 'expediente', 'expediente': 'expediente', 'nexpediente': 'expediente', 'nroexpediente': 'expediente',
     'numeroexpediente': 'expediente', 'expedientes': 'expediente',
+    # 099:RF-14: el tipo de la solicitud («Factibilidad y Pto. de diseño», «Incremento de potencia»), como lo trae la
+    # base de solicitudes de demanda en «DOCUMENTO» (libro v2_1, hoja «BASE SOL. DE DEMANDA», 2026-12-07).
+    'documento': 'tipo_solicitud', 'tiposolicitud': 'tipo_solicitud', 'tipodesolicitud': 'tipo_solicitud',
+    'tipodedocumento': 'tipo_solicitud',
     # 030:RF-10: año de ingreso, calendario (2030) o del PIDE (4); con o sin ñ.
     'añodeingreso': 'anio_ingreso', 'añoingreso': 'anio_ingreso', 'anodeingreso': 'anio_ingreso',
     'anoingreso': 'anio_ingreso', 'aniodeingreso': 'anio_ingreso', 'anioingreso': 'anio_ingreso',
@@ -155,6 +159,8 @@ class CargaNueva:
     (PA297, 2026-11-12) llegó con Y = 476 517 y su GPS, ya convertido, solo decía «cerca del Polo Sur»."""
     expediente: str = ''
     """099:RF-9: el expediente de la solicitud en el libro; vacío si el libro no lo trae."""
+    tipo_solicitud: str = ''
+    """099:RF-14: «Incremento de potencia», «Factibilidad…»; vacío si el libro no lo trae (manda la descripción)."""
 
     def para_pf(self) -> dict[str, Any]:
         datos = asdict(self)
@@ -169,6 +175,8 @@ class Lectura:
     avisos: list[str] = field(default_factory=list)        # valores deducidos (RF-52, RF-53)
     omitidas: list[str] = field(default_factory=list)      # accion = omitir
     sin_datos: list[str] = field(default_factory=list)     # ni kW ni kVA/FP
+    # 099:RF-13: cada fila del libro de cargas nuevas (alimentador, nombre, expediente); vacío sin libro (el formulario).
+    del_libro: list[dict] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- libros
@@ -276,7 +284,7 @@ def leer_nuevas(path: Path | str, *, source_crs: str = '', fp_por_defecto: float
     for hoja, (header, body, fila_cabecera) in _hojas(path).items():
         filas, errores = leer_hoja_nuevas(header, body, hoja, source_crs=source_crs,
                                           avisos=lectura.avisos, fila_cabecera=fila_cabecera,
-                                          fp_por_defecto=fp_por_defecto)
+                                          fp_por_defecto=fp_por_defecto, registro=lectura.del_libro)
         lectura.filas += filas
         lectura.errores += errores
     return lectura
@@ -285,8 +293,11 @@ def leer_nuevas(path: Path | str, *, source_crs: str = '', fp_por_defecto: float
 def leer_hoja_nuevas(
     header: Sequence[Any], body: Sequence[Sequence[Any]], hoja: str, *, source_crs: str = '',
     avisos: list[str] | None = None, fila_cabecera: int = 1, fp_por_defecto: float | None = None,
+    registro: list[dict] | None = None,
 ) -> tuple[list[CargaNueva], list[str]]:
-    """Filas de una hoja de cargas nuevas. Lo deducido se anota en ``avisos`` (RF-52, RF-53)."""
+    """Filas de una hoja de cargas nuevas. Lo deducido se anota en ``avisos`` (RF-52, RF-53).
+
+    ``registro`` recibe el alimentador, el nombre y el expediente de cada fila leída, válida o con error (099:RF-13)."""
     avisos = [] if avisos is None else avisos
     mapping = dict(canonical_columns(header))
     for index, raw in enumerate(header):
@@ -361,6 +372,9 @@ def leer_hoja_nuevas(
             continue
         vistas[clave] = fila
         vistas.setdefault(sed, fila)
+        if registro is not None:
+            # 099:RF-13: toda fila del libro, también la que sale con error, para no retirar de DIgSILENT su carga.
+            registro.append({'alimentador': texto.get('alimentador', ''), 'sed': sed, 'expediente': expediente})
         numeros: dict[str, float | None] = {}
         malo = ''
         for nombre in ('Lat', 'Lon', 'CoordX', 'CoordY', 'kVA_instalado', 'Kw', 'Kvar',
@@ -462,6 +476,7 @@ def leer_hoja_nuevas(
             descripcion=texto.get('nombre', ''),                                     # 093:RF-3
             coord_x=x if tiene_xy else None, coord_y=y if tiene_xy else None,       # 004:RF-74
             expediente=expediente,                                                   # 099:RF-9
+            tipo_solicitud=texto.get('tipo_solicitud', ''),                          # 099:RF-14
         ))
     if pendientes_xy:
         gps = a_wgs84([(x, y) for _i, x, y in pendientes_xy], source_crs)
@@ -541,7 +556,42 @@ def _expedientes_distintos(a: dict, b: dict) -> bool:
     return bool(ea and eb and ea != eb)
 
 
-def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = 1.0) -> dict[str, str]:
+#: 099:RF-14 (usuario, 2026-12-07: «la comparación para inserción puede ser en radio de 100 metros: si está una carga
+#: nueva, entonces es duplicado», y luego «ponle 25 metros»): dos cargas nuevas del mismo alimentador a esta distancia o menos son la misma. La
+#: conexión, en cambio, va precisa en su coordenada (004:RF-76, a 1 m).
+RADIO_DUPLICADA_M = 25.0
+
+#: 099:RF-14: el incremento de potencia de un cliente lo dice su descripción, no una columna: «AMPC …», «AMP …»,
+#: «AMP. CARGA 75 KW A 297 KW», «AMPLIACION DE CARGA …», «Ampliacion de potencia de 200 a 800 KW», «Incrementar
+#: Carga …» (libro v2_1, 2026-12-07), y «SU-<a> a <b> kW-…» (040:RF-14). También en el nombre de DIgSILENT («AMPC_…»).
+_INCREMENTO = re.compile(r'^[\s_]*(?:AMPC?|AMPLIACI[OÓ_]N|INCREMENT[A-ZÁÉÍÓÚ]*)(?![A-ZÁÉÍÓÚÑ])', re.IGNORECASE)
+
+
+#: 099:RF-14: el tipo de solicitud que es un incremento: «Incremento de potencia», «Ampliación de carga/potencia».
+_TIPO_INCREMENTO = re.compile(r'INCREMENT|AMPLIACI[OÓ]N\s+DE\s+(?:LA\s+)?(?:CARGA|POTENCIA|DEMANDA)', re.IGNORECASE)
+
+
+def es_incremento(fila: dict | str) -> bool:
+    """099:RF-14: la fila (o el nombre) es un incremento de potencia de un cliente: va junto a su carga, nunca es su
+    duplicada."""
+    if isinstance(fila, str):
+        textos = [fila]
+    else:
+        if fila.get('ampliacion') or fila.get('incremento'):
+            return True
+        # El tipo de la solicitud manda cuando el libro lo trae: «MACHU PICCHU FOODS SAC» (AL209) es un incremento de
+        # potencia y su descripción no lo dice.
+        tipo = str(fila.get('tipo_solicitud') or '').strip()
+        if tipo:
+            # «Ampliación vigencia de proyecto» es una prórroga del trámite, no más potencia.
+            return bool(_TIPO_INCREMENTO.search(tipo))
+        textos = [fila.get('descripcion') or '', fila.get('sed') or '']
+    # En el nombre de DIgSILENT el punto decimal y los espacios son «_»: «SU-443_12_a_1500_kW-…».
+    return any(_INCREMENTO.match(t or '')
+               or ampliacion_por_nombre(re.sub(r'(\d)_(\d)', r'\1.\2', t or '').replace('_', ' ')) for t in textos)
+
+
+def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = RADIO_DUPLICADA_M) -> dict[str, str]:
     """099:RF-1, RF-3, RF-4: de cada fila que repite el cliente de otra posterior del mismo alimentador del libro,
     por el nombre (:func:`mismo_cliente`) o por el mismo punto (040:RF-1, a ``radio_m`` o menos), la fila que
     queda. Cuenta la última del libro: es la versión vigente de la solicitud (usuario, 2026-11-07: «considera
@@ -555,9 +605,13 @@ def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = 1.0) -> dict[
         for i, fila in enumerate(grupo):
             nombre = fila.get('descripcion') or fila.get('sed') or ''
             for posterior in reversed(grupo[i + 1:]):
-                if _expedientes_distintos(fila, posterior) or _ampliacion_de_la_otra(fila, posterior):
-                    continue                                                         # 099:RF-9, 040:RF-16
-                if posterior['sed'] != fila['sed'] and (_mismo_punto(fila, posterior, radio_m) or mismo_cliente(
+                if posterior['sed'] == fila['sed'] or _ampliacion_de_la_otra(fila, posterior):
+                    continue                                                         # 040:RF-16
+                if es_incremento(fila) or es_incremento(posterior):
+                    continue                                                         # 099:RF-14: van las dos
+                # 099:RF-14: a ``radio_m`` o menos es la misma carga, aunque cambie el expediente; por el nombre del
+                # cliente, solo si no son dos solicitudes (099:RF-9).
+                if _mismo_punto(fila, posterior, radio_m) or (not _expedientes_distintos(fila, posterior) and mismo_cliente(
                         nombre, posterior.get('descripcion') or posterior.get('sed') or '')):
                     queda[fila['sed']] = posterior['sed']
                     break
@@ -571,7 +625,8 @@ def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = 1.0) -> dict[
     return queda
 
 
-def repetidas_del_libro(filas: Sequence[dict], feeders: Sequence[str] = (), radio_m: float = 1.0) -> list[dict]:
+def repetidas_del_libro(filas: Sequence[dict], feeders: Sequence[str] = (),
+                        radio_m: float = RADIO_DUPLICADA_M) -> list[dict]:
     """099:RF-7: lo que la web enseña al cargar el libro, antes de aplicar: cada fila repetida de los alimentadores
     que se trabajan (todos, sin ``feeders``), la fila que cuenta y por qué (el mismo cliente o el mismo punto).
 
@@ -1046,6 +1101,8 @@ def armar_plan(
         'variacion_demandas': f'Demandas_{stamp}',
         'demandas': [d.para_pf() for d in (demandas.filas if demandas else [])],
         'nuevas': [n.para_pf() for n in (nuevas.filas if nuevas else [])],
+        # 099:RF-13: el bloque de cargas nuevas de cada alimentador marcado es el del libro.
+        'filas_del_libro': list(getattr(nuevas, 'del_libro', None) or []),
         'omitidas_por_el_operador': list(demandas.omitidas) if demandas else [],
         'sin_datos': list(demandas.sin_datos) if demandas else [],
         'row_errors': errores,

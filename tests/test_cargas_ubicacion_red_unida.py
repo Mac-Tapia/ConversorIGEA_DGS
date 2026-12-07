@@ -237,7 +237,8 @@ def test_rf11_una_variacion_de_carga_nueva_es_de_una_sola_fila(guion):
     expediente."""
     primera = _nueva('CLIENTE POLIMETALICO DEL SUR S.A.C.', alimentador='F1', lat=-14.0, lon=-75.0,
                      expediente='EXP-1')
-    segunda = _nueva('CLIENTE POLIMETALICO DEL SUR S.A.C. EXP-2', alimentador='F1', lat=-14.0005, lon=-75.0,
+    # A más de 25 m: más cerca sería la misma carga (099:RF-14).
+    segunda = _nueva('CLIENTE POLIMETALICO DEL SUR S.A.C. EXP-2', alimentador='F1', lat=-14.002, lon=-75.0,
                      expediente='EXP-2', kw=60.0)
     nombre = guion.nombre_pf(primera['sed'])
     carga = _carga_con_huella(guion, primera, nombre + '(1)')
@@ -264,38 +265,144 @@ def _app():
     return fake_pf.proyecto(alimentadores=('F1', 'F2'), cargas_por_alim=4, bt=True, flujo=True)
 
 
-def test_099_rf9_rf11_dos_expedientes_en_el_mismo_punto_son_dos_cargas_y_ninguna_borra_la_otra(guion):
-    """099:RF-9, RF-11 — Pisco (2026-12-07): SUREXPORT en PA217 con dos expedientes, la primera sin coordenadas (toma las
-    de la segunda, RF-12), en el mismo punto y con un nombre de más de 40 caracteres. La segunda se descartaba como
-    duplicada por el punto, pedía borrar la variación que la primera reutilizaba, y su nombre recortado era el de la
-    primera. Ahora se crean las dos, cada una en su variación, y al repetir el envío las dos se reutilizan sin borrar
-    nada."""
-    from convertersmartgrid.aplicacion import cargas_pf as cp
+def _variaciones_de(app, prefijo):
+    return sorted(v.loc_name for v in app.carpetas['scheme'].GetContents('*.IntScheme') if v.loc_name.startswith(prefijo))
+
+
+def _caso_base(app):
+    next(c for c in app.carpetas['study'].GetContents('*.IntCase') if c.loc_name == 'Caso base').Activate()
+
+
+def test_099_rf13_el_bloque_de_cada_alimentador_es_el_del_libro(guion):
+    """099:RF-13 — Pisco (2026-12-07): el libro v2_1 deja una sola solicitud de un cliente que antes iba dos veces, y la
+    carga de la que sale seguía en su variación junto a la nueva. Al aplicar el libro, por alimentador, sale del bloque
+    la carga que ninguna fila reclama: por su expediente o, en una creada sin él en su huella, por su nombre; la que
+    queda se reutiliza, la fila con error en el libro conserva la suya, y sin libro (el formulario) no se retira nada."""
     app = _app()
     b2 = next(b for b in app.proyecto.GetContents('*.ElmTerm', 1) if b.loc_name == 'F1_B2')
-    lat, lon = b2.GPSlat + 0.0003, b2.GPSlon
+    # Más de 25 m entre las tres: a 25 m o menos serían la misma carga (099:RF-14).
+    p1, p2, p3 = ((b2.GPSlat + 0.0006, b2.GPSlon), (b2.GPSlat - 0.0006, b2.GPSlon),
+                  (b2.GPSlat + 0.0006, b2.GPSlon + 0.0012))
+    vieja = _nueva('CLIENTE NORTE SAC', alimentador='F1', lat=p1[0], lon=p1[1], kw=1000.0, expediente='EXP-1')
+    segunda = _nueva('CLIENTE NORTE SAC EXP-2', alimentador='F1', lat=p3[0], lon=p3[1], kw=1600.0,
+                     expediente='EXP-2')
+    otra = _nueva('VIVERO SUR', alimentador='F1', lat=p2[0], lon=p2[1], kw=300.0, expediente='EXP-3')
+    libro = [{'alimentador': f['alimentador'], 'sed': f['sed'], 'expediente': f['expediente']}
+             for f in (vieja, segunda, otra)]
+    informe, rc = guion.ejecutar(app, {**_plan(['F1'], nuevas=[vieja, segunda, otra]), 'filas_del_libro': libro},
+                                 simular=False)
+    assert rc == 0 and len(informe['cargas']) == 3, informe
+    var_segunda = next(c['variacion'] for c in informe['cargas'] if c['sed'] == segunda['sed'])
+    var_vieja = next(c['variacion'] for c in informe['cargas'] if c['sed'] == vieja['sed'])
+    # La carga de antes no guardaba el expediente en su huella: solo el nombre la une a la fila.
+    carga = next(d['carga'] for (f, n), d in guion.indice_de_cargas_nuevas(app, ['F1']).items()
+                 if n == guion.nombre_pf(vieja['sed']))
+    h = guion.huella_de(carga)
+    h.pop('expediente')
+    carga.desc = [guion.HUELLA + json.dumps(h)]
+    # El libro nuevo: una sola solicitud del cliente, la de EXP-2, ya sin su expediente en el nombre; VIVERO SUR sigue
+    # en el libro, aunque ahora con error (no llega como fila).
+    nueva = _nueva('CLIENTE NORTE SAC', alimentador='F1', lat=p3[0], lon=p3[1], kw=1600.0, expediente='EXP-2')
+    libro = [{'alimentador': 'F1', 'sed': 'CLIENTE NORTE SAC', 'expediente': 'EXP-2'},
+             {'alimentador': 'F1', 'sed': 'VIVERO SUR', 'expediente': 'EXP-3'}]
+    _caso_base(app)
+    sin_libro, rc = guion.ejecutar(app, {**_plan(['F1'], nuevas=[nueva]), 'filas_del_libro': []}, simular=True)
+    assert rc == 0 and not any(x.get('fuera_del_libro') for x in sin_libro['no_creadas']), sin_libro
+    _caso_base(app)
+    segundo, rc = guion.ejecutar(app, {**_plan(['F1'], nuevas=[nueva]), 'filas_del_libro': libro}, simular=False)
+    assert rc == 0, segundo
+    fuera = [x for x in segundo['no_creadas'] if x.get('fuera_del_libro')]
+    assert [(x['eliminar'], x['alimentador']) for x in fuera] == [([var_vieja], 'F1')], segundo['no_creadas']
+    assert var_vieja not in _variaciones_de(app, 'Carga_'), 'la variación de la solicitud que salió del libro sigue'
+    # La solicitud que queda reutiliza su carga, la de su expediente en su punto, sin crear otra.
+    assert segundo['cargas'] == [], segundo['cargas']
+    assert [x['variacion'] for x in segundo['no_creadas'] if x.get('reutilizada')] == [var_segunda]
+    assert _variaciones_de(app, 'Carga_VIVERO'), 'la fila con error en el libro perdió su carga'
+    # Otra vez el mismo libro: nada más sale.
+    _caso_base(app)
+    tercero, rc = guion.ejecutar(app, {**_plan(['F1'], nuevas=[nueva]), 'filas_del_libro': libro}, simular=False)
+    assert rc == 0 and not any(x.get('fuera_del_libro') for x in tercero['no_creadas']), tercero['no_creadas']
+
+
+def test_099_rf13_el_lector_registra_toda_fila_del_libro():
+    """099:RF-13 — el plan lleva cada fila del libro, también la que sale con error, y el formulario ninguna."""
+    from convertersmartgrid.aplicacion import cargas_pf as cp
+    registro: list[dict] = []
+    cabecera = ['EXP', 'DESCRIPCION', 'DEM PROY (KW)', 'TRONCAL', 'Lat', 'Lon']
+    filas, errores = cp.leer_hoja_nuevas(cabecera, [['EXP-1', 'CLIENTE A', 500, 'F1', -14.0, -75.0],
+                                                    ['EXP-2', 'CLIENTE B', 300, 'F2', '', '']], 'H', registro=registro)
+    assert len(filas) == 1 and len(errores) == 1
+    assert registro == [{'alimentador': 'F1', 'sed': 'CLIENTE A', 'expediente': 'EXP-1'},
+                        {'alimentador': 'F2', 'sed': 'CLIENTE B', 'expediente': 'EXP-2'}]
+    lectura = cp.Lectura(filas=filas, del_libro=registro)
+    plan = cp.armar_plan(project='P', feeders=['F1'], demandas=None, nuevas=lectura)
+    assert plan['filas_del_libro'] == registro
+    assert cp.armar_plan(project='P', feeders=['F1'], demandas=None, nuevas=cp.Lectura(filas=filas))[
+        'filas_del_libro'] == []
+
+
+def test_099_rf14_el_incremento_lo_dice_el_documento_y_a_25_m_es_la_misma_en_el_libro():
+    """099:RF-14 — usuario (2026-12-07): «la comparación para inserción puede ser en radio de 100 metros: si está una
+    carga nueva, entonces es duplicado», luego «ponle 25 metros», y «si es incremento se meten ambos». Lo distingue la columna DOCUMENTO de la base
+    de solicitudes («Incremento de potencia»; MACHU PICCHU FOODS SAC, AL209, no lo dice en su nombre) o, sin ella, la
+    descripción («AMPC …», «SU-<a> a <b> kW-…»)."""
+    from convertersmartgrid.aplicacion import cargas_pf as cp
+    cabecera = ['EXP', 'DESCRIPCION', 'DEM PROY (KW)', 'TRONCAL', 'Lat', 'Lon', 'DOCUMENTO']
+    leidas, errores = cp.leer_hoja_nuevas(cabecera, [
+        ['EXP-1', 'CLIENTE ORIENTE SAC', 1600, 'F1', -14.0, -75.0, 'Incremento de potencia'],
+        ['EXP-2', 'AMPC OTRO CLIENTE', 300, 'F1', -14.1, -75.0, 'Factibilidad y Pto. de diseño'],
+        ['EXP-3', 'AMPC SIN COLUMNA', 300, 'F1', -14.2, -75.0, '']], 'H')
+    assert errores == []
+    assert [cp.es_incremento(c.para_pf()) for c in leidas] == [True, False, True]
+    assert cp.es_incremento('SU-443_12_a_1500_kW-PlantaItalicaMinera') and not cp.es_incremento('AMPARO SAC')
+    # En el libro: a 20 m en el mismo alimentador, cuenta la última; el incremento va con las dos; a 55 m es otra.
+    a = {'sed': 'PREDIO UNO', 'alimentador': 'F1', 'lat': -14.0, 'lon': -75.0, 'expediente': 'EXP-1'}
+    b = {'sed': 'PREDIO DOS', 'alimentador': 'F1', 'lat': -14.00018, 'lon': -75.0, 'expediente': 'EXP-2'}
+    c = {'sed': 'PREDIO TRES', 'alimentador': 'F1', 'lat': -14.0001, 'lon': -75.0, 'expediente': 'EXP-3',
+         'tipo_solicitud': 'Incremento de potencia'}
+    lejos = {'sed': 'PREDIO CUATRO', 'alimentador': 'F1', 'lat': -14.0007, 'lon': -75.0, 'expediente': 'EXP-4'}
+    otro_alim = {**b, 'sed': 'PREDIO CINCO', 'alimentador': 'F2'}
+    assert cp.duplicadas_por_cliente([a, b, c, lejos, otro_alim]) == {'PREDIO UNO': 'PREDIO DOS'}
+
+
+def test_099_rf14_en_digsilent_a_25_m_es_la_misma_y_el_incremento_va_aparte(guion):
+    """099:RF-14 — la conexión va precisa en su coordenada: una carga ya creada a 20 m de la fila es la misma y se
+    reemplaza en el punto del libro, sin otra aparte; un incremento de potencia a 11 m de ella va aparte, sin tocarla."""
+    app = _app()
+    b2 = next(x for x in app.proyecto.GetContents('*.ElmTerm', 1) if x.loc_name == 'F1_B2')
+    antes = _nueva('CLIENTE SUR SAC', alimentador='F1', lat=b2.GPSlat + 0.0006, lon=b2.GPSlon, expediente='EXP-7')
+    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[antes]), simular=False)
+    assert rc == 0 and len(informe['cargas']) == 1, informe
+    (var_antes,) = _variaciones_de(app, 'Carga_CLIENTE_SUR')
+    _caso_base(app)
+    movida = {**antes, 'sed': 'CLIENTE SUR S.A.C.', 'lat': b2.GPSlat + 0.0006 + 0.00018}
+    segundo, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[movida]), simular=False)
+    assert rc == 0, segundo
+    assert [c['sed'] for c in segundo['cargas']] == ['CLIENTE SUR S.A.C.'], segundo['no_creadas']
+    assert var_antes not in _variaciones_de(app, 'Carga_'), 'la carga a 20 m quedó junto a la nueva'
+    assert len(_variaciones_de(app, 'Carga_CLIENTE_SUR')) == 1
+    # Un incremento a 11 m de ella va aparte, sin tocarla.
+    _caso_base(app)
+    inc = _nueva('CLIENTE SUR SAC AMPLIA', alimentador='F1', lat=movida['lat'] + 0.0001, lon=b2.GPSlon,
+                 expediente='EXP-8', tipo_solicitud='Incremento de potencia')
+    tercero, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[movida, inc]), simular=False)
+    assert rc == 0, tercero
+    assert [c['sed'] for c in tercero['cargas']] == ['CLIENTE SUR SAC AMPLIA'], tercero['no_creadas']
+    assert not any(x.get('eliminar') for x in tercero['no_creadas']), tercero['no_creadas']
+
+
+def test_099_rf9_el_nombre_de_la_segunda_solicitud_guarda_su_expediente():
+    """099:RF-9 — el nombre de la segunda solicitud del mismo cliente se recorta antes de su expediente para que este
+    quepa en los 40 caracteres de DIgSILENT (Pisco, 2026-12-07: «EMPRESA SUREXPORT PERÚ BERRIES SAC EXP-2026-000149»
+    se recortaba al nombre de la primera)."""
+    from convertersmartgrid.aplicacion import cargas_pf as cp
     cabecera = ['EXP', 'DESCRIPCION', 'DEM PROY (KW)', 'TRONCAL', 'Lat', 'Lon']
     cliente = 'EMPRESA AGROEXPORTADORA DEL SUR BERRIES SAC, El Lugar'
-    leidas, errores = cp.leer_hoja_nuevas(cabecera, [['EXP-2026-000086', cliente, 1900, 'F1', '', ''],
-                                                     ['EXP-2026-000149', cliente, 1600, 'F1', lat, lon]], 'H')
+    leidas, errores = cp.leer_hoja_nuevas(cabecera, [['EXP-2026-000086', cliente, 1900, 'F1', -14.0, -75.0],
+                                                     ['EXP-2026-000149', cliente, 1600, 'F1', -14.1, -75.0]], 'H')
     assert errores == [] and len(leidas) == 2
     segunda = leidas[1].sed
     assert segunda.endswith(' EXP-2026-000149') and len(segunda) <= 40   # loc_name de DIgSILENT
-    assert guion.nombre_pf(segunda) != guion.nombre_pf(leidas[0].sed)
-    filas = [_nueva(c.sed, alimentador='F1', lat=lat, lon=lon, kw=c.kw, expediente=c.expediente) for c in leidas]
-    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=filas), simular=False)
-    assert rc == 0, informe
-    assert {c['sed'] for c in informe['cargas']} == {f['sed'] for f in filas}, informe.get('no_creadas')
-    variaciones = sorted(v.loc_name for v in app.carpetas['scheme'].GetContents('*.IntScheme')
-                         if v.loc_name.startswith('Carga_EMPRESA_AGRO'))
-    assert len(variaciones) == 2, variaciones
-    # Otra vez el mismo envío: las dos se reutilizan, cada una la suya, y ninguna se borra.
-    next(c for c in app.carpetas['study'].GetContents('*.IntCase') if c.loc_name == 'Caso base').Activate()
-    otra, rc = guion.ejecutar(app, _plan(['F1'], nuevas=filas), simular=False)
-    assert rc == 0, otra
-    reutilizadas = sorted(x['variacion'] for x in otra['no_creadas'] if x.get('reutilizada'))
-    assert reutilizadas == variaciones, otra['no_creadas']
-    assert not otra.get('eliminadas') and not any(x.get('eliminar') for x in otra['no_creadas']), otra
 
 
 def test_rf121_la_variacion_de_la_fila_rechazada_se_elimina(guion):

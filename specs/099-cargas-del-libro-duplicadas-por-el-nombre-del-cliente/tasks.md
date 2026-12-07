@@ -34,3 +34,14 @@
       Cerrada el 2026-12-07: rojo por aserción con el lector y el guion anteriores (69 caracteres) y con el guion
       anterior solo (la segunda «duplicada … mismo punto»), y verde (registros fuera de git, `rojo_099_rf9_rf11.log`,
       `rojo_099_rf9_guion.log` y `verde_099_rf9_rf11.log`, en el scratchpad de la sesión del 07-12).
+- [x] T10. Al aplicar un libro, la carga nueva que ninguna fila reclama se retira con su variación; toda fila
+      cuenta, también la que sale con error, y sin libro no se retira nada. (RF-13)
+      Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k rf13` en verde con su rojo por aserción.
+      Cerrada el 2026-12-07: rojo por aserción con el lector y el guion del commit anterior (ninguna retirada) y
+      verde (registros fuera de git, `rojo_099_rf13_rf14.log` y `verde_099_rf13_rf14.log`, en el scratchpad de la
+      sesión del 07-12).
+- [x] T11. A 25 m o menos en el mismo alimentador, dos cargas nuevas son la misma, en el libro y frente a las ya
+      creadas en DIgSILENT, salvo un incremento de potencia, que dice la columna DOCUMENTO. (RF-14)
+      Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k rf14` en verde con su rojo por aserción.
+      Cerrada el 2026-12-07: rojo por aserción con el guion del commit anterior (la carga a 20 m quedaba junto a la
+      nueva) y verde, con las pruebas de cargas enteras (444 pasadas, 4 omitidas sin datos reales; mismos registros).

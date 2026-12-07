@@ -133,8 +133,9 @@ def test_dos_cargas_en_el_mismo_tramo(guion):
     conecta en el extremo existente del tramo más cercano, con su propia línea, sin partir
     otra vez ni colgar del nodo de la primera; desactivar la primera no la deja sin red."""
     app = _app(alimentadores=('F1',))
+    # N2 al otro lado del tramo, a unos 120 m de N1: a 25 m o menos serían la misma carga (099:RF-14).
     nuevas = [_nueva('N1', alimentador='F1', lat=LAT + 0.0005, lon=LON0 + 0.0013),
-              _nueva('N2', alimentador='F1', lat=LAT + 0.0005, lon=LON0 + 0.0017)]
+              _nueva('N2', alimentador='F1', lat=LAT - 0.0005, lon=LON0 + 0.0017)]
     informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=nuevas), simular=False)
     assert rc == 0, informe
     creadas = informe['feeders'][0]['creadas']
@@ -169,7 +170,7 @@ def test_cada_carga_se_mide_con_las_demas_inactivas(guion, monkeypatch):
 
     monkeypatch.setattr(guion, 'medir_estado', medir_con_registro)
     nuevas = [_nueva('N1', alimentador='F1', lat=LAT + 0.0005, lon=LON0 + 0.0013),
-              _nueva('N2', alimentador='F1', lat=LAT + 0.0005, lon=LON0 + 0.0017)]
+              _nueva('N2', alimentador='F1', lat=LAT - 0.0005, lon=LON0 + 0.0017)]
     informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=nuevas), simular=False)
     assert rc == 0, informe
     propias = [c['variacion'] for c in informe['feeders'][0]['creadas']]

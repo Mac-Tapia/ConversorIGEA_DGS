@@ -563,7 +563,7 @@ def test_la_carga_con_sufijo_de_la_etapa_se_reutiliza(guion):
 def test_la_carga_en_el_mismo_punto_con_otro_nombre_se_reutiliza(guion):
     """014:RF-30 — la fila del libro trae otro nombre pero el mismo punto que una carga nueva
     ya creada: es esa carga, se reutiliza su variación y el motivo dice con qué nombre está;
-    otra fila a unos 11 m sí se crea."""
+    otra fila a unos 130 m sí se crea (a 25 m o menos sería la misma, 099:RF-14)."""
     app = _app()
     punto = _cerca(app, 'F1_B2')
     primero, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[_nueva('N1', **punto)]), simular=False)
@@ -571,7 +571,7 @@ def test_la_carga_en_el_mismo_punto_con_otro_nombre_se_reutiliza(guion):
     var = f'Carga_N1_F1_{STAMP}'
     _caso(app, 'Caso base').Activate()
 
-    lejos = {**punto, 'lat': punto['lat'] + 0.0001}
+    lejos = {**punto, 'lat': punto['lat'] + 0.0012}
     segundo, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[_nueva('OTRO', **punto),
                                                            _nueva('N3', **lejos)]), simular=True)
 

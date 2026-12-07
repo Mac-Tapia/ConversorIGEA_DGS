@@ -48,6 +48,7 @@ from collections import Counter
 from pathlib import Path
 
 from convertersmartgrid.aplicacion.cargas_pf import FRACCION_LINEA_LARGA, distancia_es, verificar_ubicacion, zona_del_alimentador
+from convertersmartgrid.aplicacion.cargas_pf import RADIO_DUPLICADA_M, es_incremento
 from convertersmartgrid.dominio.native_action import native_action_block_report
 from convertersmartgrid.adaptadores.pf_arnes import borrar_en_su_proyecto
 from convertersmartgrid.dominio.troncal import Barra, Red, Tramo, cortar_trazado, punto_en_troncal, red_de
@@ -985,12 +986,12 @@ def _diferencias_con_la_fila(sed: str, carga, fila: dict) -> list[str]:
     return avisos
 
 
-def _en_el_punto(carga, punto: tuple[float, float]) -> bool:
-    """La carga ya creada está a :data:`MISMO_PUNTO_M` o menos de ``punto`` (014:RF-30)."""
+def _en_el_punto(carga, punto: tuple[float, float], radio_m: float = MISMO_PUNTO_M) -> bool:
+    """La carga ya creada está a ``radio_m`` o menos de ``punto`` (014:RF-30, 099:RF-14)."""
     lat, lon = getattr(carga, 'GPSlat', None), getattr(carga, 'GPSlon', None)
     if not lat or not lon:
         return False
-    return distancia_m((float(lat), float(lon)), punto) <= MISMO_PUNTO_M
+    return distancia_m((float(lat), float(lon)), punto) <= radio_m
 
 
 def entradas_del_indice(indice: dict, candidatos: list[str], nombre: str,
@@ -1048,11 +1049,16 @@ def creadas_de_la_fila(fila: dict, candidatos: list[str], indice: dict,
         if halladas:
             criterio = f"ya existe en {', '.join(sorted({d['feeder'] for d in halladas}))}"
     # 040:RF-16: una ampliación movida al punto de su cliente no es la carga de ese cliente por estar en su punto.
-    if not halladas and fila.get('lat') is not None and not (fila.get('ampliacion') or {}).get('de'):
+    # 099:RF-14 (usuario, 2026-12-07): una carga nueva a 25 m o menos en su alimentador es la misma (se reutiliza,
+    # o se reemplaza si cambió: la conexión va precisa en su coordenada, 004:RF-76); un incremento de potencia, en
+    # la fila o en la carga ya creada, va aparte de la carga de su cliente.
+    if not halladas and fila.get('lat') is not None and not es_incremento(fila):
         punto = (float(fila['lat']), float(fila['lon']))
         halladas = [d for (f, n), d in sorted(indice.items(), key=lambda x: x[0])
-                    if f in candidatos and (f, n) not in otras and _en_el_punto(d['carga'], punto)
-                    and not _de_otro_expediente(d, fila) and not (fuera and set(d['variaciones']) <= fuera)]
+                    if f in candidatos and (f, n) not in otras
+                    and _en_el_punto(d['carga'], punto, RADIO_DUPLICADA_M)
+                    and not ((huella_de(d['carga']) or {}).get('incremento') or es_incremento(n))
+                    and not (fuera and set(d['variaciones']) <= fuera)]
         if halladas:
             otros = ', '.join(sorted({SUFIJO_PF.sub('', d['carga'].loc_name) for d in halladas}))
             criterio = f'ya existe en el mismo punto, como {otros},'
@@ -1112,7 +1118,9 @@ def huella_de_la_fila(fila: dict) -> dict:
             # 004:RF-77: las coordenadas como se escribieron, para decir dónde está la que ya existe.
             'coord_x': fila.get('coord_x'), 'coord_y': fila.get('coord_y'),
             # 099:RF-11: el expediente, para no tomar por suya la carga de otra solicitud del mismo cliente.
-            'expediente': str(fila.get('expediente') or '').strip()}
+            'expediente': str(fila.get('expediente') or '').strip(),
+            # 099:RF-14: un incremento de potencia va junto a la carga de su cliente, nunca en su lugar.
+            'incremento': es_incremento(fila)}
 
 
 def ficha_de_existente(carga, feeder: str | None, variaciones: list[str], accion: str,
@@ -1200,6 +1208,52 @@ def reemplazo_de(fila: dict, candidatos: list[str], ya: dict | None) -> dict | N
                                    'se reemplaza', cambios)
     return {'variaciones': variaciones, 'cambios': cambios, 'existente': existente,
             'aviso': f"{fila['sed']}: cambió {que}; se reemplaza la carga anterior ({', '.join(variaciones)})."}
+
+
+def fuera_del_libro(indice: dict, elegidos, filas_del_libro: list[dict]) -> list[dict]:
+    """099:RF-13: las cargas nuevas que el conversor creó en los alimentadores marcados y que ninguna fila del libro
+    reclama ya: se retiran con su variación, para que el bloque de cada alimentador sea el del libro.
+
+    Una fila reclama la carga cuya huella guarda su expediente, en cualquier alimentador marcado (el expediente es la
+    solicitud). Sin ninguna así, la de su nombre (o la que DIgSILENT recortó para su sufijo, 040:RF-12) en su alimentador
+    y, si no, en otro marcado (040:RF-13), siempre que su huella no guarde otro expediente. Las cargas sin huella (de
+    antes del 2026-11-12) no se tocan: no se sabe si las creó el conversor. Pisco (2026-12-07): el libro v2_1 deja una
+    sola solicitud de SUREXPORT (PA217), Huayruro (AL209) y Castrovirreyna (CHI201), y las del libro anterior seguían
+    activas en «Cargas nuevas» y «Con proyecto» junto a las nuevas."""
+    if not filas_del_libro:
+        return []
+    marcados = {str(f).strip().upper(): f for f in elegidos}
+    entradas = {}
+    for (f, n), d in sorted(indice.items(), key=lambda x: x[0]):
+        if f not in elegidos or not d.get('variaciones'):
+            continue
+        h = huella_de(d['carga'])
+        if h is None:
+            continue
+        entradas[(f, n)] = (d, str(h.get('expediente') or '').strip())
+    reclamadas = set()
+    for fila in filas_del_libro:
+        exp = str(fila.get('expediente') or '').strip()
+        por_exp = {k for k, (_d, e) in entradas.items() if exp and e == exp}
+        if por_exp:
+            reclamadas |= por_exp
+            continue
+        nombre = nombre_pf(str(fila.get('sed') or ''))
+        suyo = marcados.get(str(fila.get('alimentador') or '').strip().upper())
+
+        def _suya(k, d, e):
+            return (k[1] == nombre or (d.get('recortado') and nombre.startswith(k[1]))) and not (exp and e and e != exp)
+        propias = {k for k, (d, e) in entradas.items() if k[0] == suyo and _suya(k, d, e)}
+        reclamadas |= propias or {k for k, (d, e) in entradas.items() if _suya(k, d, e)}
+    fuera = []
+    for (f, n), (d, e) in entradas.items():
+        if (f, n) in reclamadas:
+            continue
+        que = f'su expediente {e}' if e else 'su nombre'
+        fuera.append({'sed': SUFIJO_PF.sub('', d['carga'].loc_name), 'alimentador': f, 'fuera_del_libro': True,
+                      'motivo': f'ninguna fila del libro en {f} la reclama ({que}): se retira del bloque',
+                      'eliminar': sorted(d['variaciones'])})
+    return fuera
 
 
 def _gps_de_sed(carga) -> tuple[float, float] | None:
@@ -1444,7 +1498,8 @@ def tipo_de_linea_con_fases(proyecto, typ_folder, tipo, n: int):
 
 def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict | None = None,
                     minima_m: float | None = None, repetidas: list[dict] | None = None,
-                    tope_m: float | None = None, rechazadas: list[dict] | None = None):
+                    tope_m: float | None = None, rechazadas: list[dict] | None = None,
+                    filas_del_libro: list[dict] | None = None):
     """Cada carga nueva → cómo se conecta, o el motivo para no crearla. Solo lectura.
 
     Devuelve (resueltas por alimentador, no creadas, avisos). Solo se buscan barras en
@@ -1492,8 +1547,8 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
     vistas: dict[str, list[tuple[tuple[float, float], str, dict]]] = {}   # 040:RF-1
     # 099:RF-1 a RF-4: el mismo cliente dos veces en el mismo alimentador del libro, por su nombre o por su punto:
     # cuenta la última fila. CH_20 y CH_23 (Tierra Larga, CA191) estaban a 2,6 km y se creaban las dos.
-    from convertersmartgrid.aplicacion.cargas_pf import _expedientes_distintos, duplicadas_por_cliente
-    superadas = duplicadas_por_cliente(nuevas, MISMO_PUNTO_M)
+    from convertersmartgrid.aplicacion.cargas_pf import duplicadas_por_cliente
+    superadas = duplicadas_por_cliente(nuevas, RADIO_DUPLICADA_M)                    # 099:RF-14
     # 099:RF-8: las repetidas que la web ya quitó del plan no llegan como filas; solo se borra lo que se creó para ellas.
     previas = [r for r in repetidas or [] if r.get('sed') not in {f['sed'] for f in nuevas}]
     superadas.update({r['sed']: r.get('cuenta') or '' for r in previas})
@@ -1504,6 +1559,13 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
                          if (f, nombre_pf(x['sed'])) in indice}
         ya['reemplazadas'] = set()                       # de este envío: una segunda pasada empieza de cero
         ya['tomadas'] = set()                            # las que reutiliza una fila de este envío
+    # 099:RF-13: lo que el libro ya no trae en los alimentadores marcados sale del bloque, antes de las filas: así
+    # ninguna fila reutiliza la variación que se retira.
+    for x in fuera_del_libro(indice, list(alims.elegidos), filas_del_libro or []):
+        no_creadas.append(x)
+        avisos.append(f"{x['sed']} ({x['alimentador']}): {x['motivo']} ({', '.join(x['eliminar'])}).")
+        if ya is not None:
+            ya['reemplazadas'].update(x['eliminar'])
     # 004:RF-121: la carga creada antes para una fila que ahora la web rechaza por su ubicación no se queda activa en
     # «Con proyecto». Nasca (2026-12-03): la ampliación creada a 55 km seguía en su variación tras corregir el libro.
     # Solo por su nombre: su punto es justo lo que está mal.
@@ -1562,11 +1624,10 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
         clave = suyo.upper()
         # 040:RF-16: la ampliación que la web movió al punto de su cliente no es duplicada de él por el punto.
         de_quien = (fila.get('ampliacion') or {}).get('de')
-        # 099:RF-9: con expedientes distintos son dos solicitudes aunque compartan el punto. Pisco (2026-12-07): la de
-        # 1 600 kW de SUREXPORT (PA217) y las segundas de Huayruro (AL209) y Castrovirreyna (CHI201) se descartaban así.
+        # 099:RF-14: a 25 m o menos en su alimentador es duplicada, salvo un incremento de potencia (van las dos).
         primera = next((n for p, n, otra in vistas.get(clave, [])
-                        if punto_fila is not None and distancia_m(p, punto_fila) <= MISMO_PUNTO_M
-                        and n != de_quien and not _expedientes_distintos(fila, otra)), None)
+                        if punto_fila is not None and distancia_m(p, punto_fila) <= RADIO_DUPLICADA_M
+                        and n != de_quien and not es_incremento(fila) and not es_incremento(otra)), None)
         if primera is not None:
             dup = {'sed': sed, 'alimentador': suyo or None, 'duplicada_de': primera,
                    'motivo': f'duplicada de {primera}: mismo alimentador y mismo punto en el libro'}
@@ -2931,7 +2992,8 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
                                                     minima_m=plan.get('minima_m'),
                                                     repetidas=plan.get('repetidas_del_libro'),
                                                     tope_m=plan.get('distancia_max_al_nodo_m'),      # 004:RF-73
-                                                    rechazadas=plan.get('ubicaciones_rechazadas'))   # 004:RF-121
+                                                    rechazadas=plan.get('ubicaciones_rechazadas'),   # 004:RF-121
+                                                    filas_del_libro=plan.get('filas_del_libro'))     # 099:RF-13
     informe['reutilizadas'] = [x for x in no_creadas if x.get('reutilizada')]
     # 004:RF-77: antes de conectar, lo que ya está en DIgSILENT, con su nombre, su punto y su potencia.
     informe['ya_en_digsilent'] = (
