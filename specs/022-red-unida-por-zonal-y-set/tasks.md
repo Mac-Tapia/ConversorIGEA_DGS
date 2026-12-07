@@ -298,3 +298,28 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): rojo en la base (no existía
       `avisos_de_su_barra` y el plan no llevaba `avisos_de_la_medida`), verde con el cambio; registros en
       `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
+- [x] T44. La subestación, sus barras, su fuente y su red que solo cambian de nombre se renombran en el proyecto, sin
+      copiarse. (RF-121)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf121` en verde, con su rojo en la base.
+      Hecho el 2026-12-07 (la SET de PO101, renombrada por error y devuelta a «SET 35 Pampa de Ocas»): `Diferencias.renombrados` en
+      `aplicacion/actualizacion_red.py` y `_renombrar` en `tools/actualizar_red_pf.py`; rojo en la base (no existían),
+      verde 21.
+- [x] T45. La red del proyecto sin diagrama toma el del archivo nuevo con sus objetos del proyecto. (RF-122)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf122` en verde, con su rojo en la base.
+      Hecho el 2026-12-07: `_diagramas_que_faltan` en `tools/actualizar_red_pf.py`, paso 7b; rojo en la base (no existía).
+- [x] T46. La misma fuente convertida otra vez con otro DGS se actualiza por diferencias. (RF-123)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf123` en verde, con su rojo en la base.
+      Hecho el 2026-12-07: `_dgs_distinto_del_vinculo` en `services.py`; rojo con el `services.py` de la base (1 fallida,
+      decía «al día»), verde 21.
+- [ ] T47. [DIgSILENT] Pisco con la SET de PO101 renombrada de ida y vuelta (su nombre es «SET 35 Pampa de Ocas»,
+      usuario, 2026-12-07), su diagrama con PO101 en sus coordenadas, una sola fuente, y todo el sistema recalibrado con
+      la máxima propia de 2026. (RF-121 a RF-123, RF-125, RF-126)
+      Hecho cuando: los informes de `actualizar_red_pf.py` dicen los 4 renombres de ida y los 4 de vuelta con su diagrama, una sonda de
+      solo lectura no halla ningún «PAMPA DE OCAS» sin «SET 35» ni dos fuentes en la barra de PO101, y la calibración
+      del sistema da cada alimentador con su máxima de 2026.
+- [x] T48. `tools/sistema_web.py` carga el paquete de su propio árbol. (RF-124)
+      Hecho cuando: `pytest -q tests/test_sistema_web_paquete_propio.py` en verde, con su rojo en la base.
+      Hecho el 2026-12-07: rojo en el worktree (cargaba el `src` del árbol principal), verde con `_SRC_PROPIO`.
+- [x] T49. La copia aceptada del DGS del vínculo y el diagrama de la red renombrada. (RF-125, RF-126)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k "rf125 or rf121"` en verde. Hecho el 2026-12-07: verdes
+      (23 de la actualización), con las clases del renombre tomadas del catálogo (115:RF-1).

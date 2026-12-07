@@ -208,6 +208,92 @@ def test_022_rf100_rf101_rf103_el_proyecto_existente_se_actualiza_y_pasa_a_la_fu
     assert services.actualizar_red(ws, ctx, 'P_SISTEMA_X').get('al_dia')
 
 
+def test_022_rf123_la_misma_fuente_con_otro_dgs_se_actualiza(tmp_path, monkeypatch):
+    """022:RF-123 — Pisco, 2026-12-07: la SET de PO101 pasó a «SET Pampa de Ocas» en el perfil; con el mismo TXT la web
+    decía «no hay nada que actualizar». La misma fuente convertida otra vez con otro DGS se actualiza; con el mismo DGS,
+    o sin otra conversión que la del vínculo, sigue al día."""
+    import hashlib
+    from types import SimpleNamespace
+
+    import convertersmartgrid.adaptadores.validate as validate
+    from convertersmartgrid.adaptadores.powerfactory_binding import PowerFactoryProjectBinding
+    from convertersmartgrid.presentacion.web import services
+
+    rutas = {}
+    for run, red in (('viejo', _red('1', '0.02')), ('nuevo', _red('2', '0.02'))):
+        dgs = tmp_path / 'runs' / run / 'salida' / 'SISTEMA_X.dgs'
+        dgs.parent.mkdir(parents=True)
+        dgs.write_text(run, encoding='utf-8')
+        rutas[str(dgs)] = red
+    huella = hashlib.sha256(b'viejo').hexdigest()
+    anterior = PowerFactoryProjectBinding(project='P_SISTEMA_X', folder='carpeta', source_run_id='viejo', source_mode='txt',
+                                          source_fingerprint='h1', feeders=('F1', 'F2'),
+                                          dgs_sha256={'SISTEMA_X': huella}, native_inventory_sha256='n',
+                                          native_reread={})
+    ws = _espacio(tmp_path, anterior)
+    monkeypatch.setattr(validate, 'parse_dgs', lambda p: rutas[str(p)])
+    monkeypatch.setattr(services, '_ejecucion_del_vinculo', lambda _ws, _raw: tmp_path / 'runs' / 'viejo')
+    monkeypatch.setattr(services, 'carpeta_de', lambda _ws, _p=None: 'carpeta')
+    monkeypatch.setattr(services, '_ultima_actualizacion', lambda *_a: {})
+    monkeypatch.setattr(services, 'pendientes_de_la_actualizacion', lambda *_a: [])
+    planes = []
+    monkeypatch.setattr(services, '_guion_pf', lambda _ws, _ctx, guion, plan, **_k: (
+        planes.append(plan) or 0, {'flujo_caso_base': {'converged': True}, 'avisos': []}, None))
+    ctx = SimpleNamespace(log=lambda *_a: None)
+    # Solo la conversión del vínculo: al día.
+    ws.active_run = lambda: SimpleNamespace(run_id='viejo', mode='txt', fingerprint='h1', root=tmp_path / 'runs' / 'viejo')
+    assert services.actualizar_red(ws, ctx, 'P_SISTEMA_X').get('al_dia') and not planes
+    # La misma fuente convertida otra vez, con otro DGS: se actualiza.
+    ws.active_run = lambda: SimpleNamespace(run_id='nuevo', mode='txt', fingerprint='h1', root=tmp_path / 'runs' / 'nuevo')
+    r = services.actualizar_red(ws, ctx, 'P_SISTEMA_X')
+    assert not r.get('al_dia') and len(planes) == 1 and 'F1' in r['tocados']
+    assert ws.pf_project_bindings['P_SISTEMA_X']['source_run_id'] == 'nuevo'
+    # Ya actualizado con ese DGS: al día otra vez.
+    assert services.actualizar_red(ws, ctx, 'P_SISTEMA_X').get('al_dia') and len(planes) == 1
+
+
+def test_022_rf125_la_copia_aceptada_sobrevive_a_la_reconversion_de_la_misma_ejecucion(tmp_path, monkeypatch):
+    """022:RF-125 — Pisco, 2026-12-07: reconvertir la misma fuente reescribió el DGS de la ejecución del vínculo; la
+    actualización lo comparó consigo mismo y los nombres viejos se quedaron en DIgSILENT. Al aceptar, el DGS se copia
+    con su huella; la actualización compara el archivo nuevo con esa copia aunque sea la misma ejecución."""
+    import hashlib
+    from types import SimpleNamespace
+
+    import convertersmartgrid.adaptadores.validate as validate
+    from convertersmartgrid.adaptadores.powerfactory_binding import PowerFactoryProjectBinding
+    from convertersmartgrid.presentacion.web import services
+
+    carpeta = tmp_path / 'esp' / 'runs' / 'r1'
+    salida = carpeta / 'salida' / 'SISTEMA_X.dgs'
+    salida.parent.mkdir(parents=True)
+    salida.write_bytes(b'aceptado')
+    huella = hashlib.sha256(b'aceptado').hexdigest()
+    assert services.conservar_dgs_aceptados(carpeta, {'SISTEMA_X': huella}) and not services.conservar_dgs_aceptados(
+        carpeta, {'SISTEMA_X': huella}), 'una copia, una vez'
+    copia = services.dgs_aceptado(carpeta, 'SISTEMA_X', huella)
+    assert copia is not None and copia.parent.name == 'aceptados'
+    assert not services.conservar_dgs_aceptados(carpeta, {'OTRO': huella}), 'sin su DGS no se copia nada'
+    salida.write_bytes(b'reconvertido')                                       # la reconversión reescribe la salida
+    assert services.dgs_aceptado(carpeta, 'SISTEMA_X', huella) == copia
+    rutas = {str(copia): _red('1', '0.02'), str(salida): _red('2', '0.02')}
+    anterior = PowerFactoryProjectBinding(project='P_SISTEMA_X', folder='carpeta', source_run_id='r1', source_mode='txt',
+                                          source_fingerprint='h1', feeders=('F1', 'F2'),
+                                          dgs_sha256={'SISTEMA_X': huella}, native_inventory_sha256='n',
+                                          native_reread={})
+    ws = _espacio(tmp_path, anterior)
+    monkeypatch.setattr(validate, 'parse_dgs', lambda p: rutas[str(p)])
+    monkeypatch.setattr(services, '_ejecucion_del_vinculo', lambda _ws, _raw: carpeta)
+    monkeypatch.setattr(services, 'carpeta_de', lambda _ws, _p=None: 'carpeta')
+    planes = []
+    monkeypatch.setattr(services, '_guion_pf', lambda _ws, _ctx, guion, plan, **_k: (
+        planes.append(plan) or 0, {'flujo_caso_base': {'converged': True}, 'avisos': []}, None))
+    ws.active_run = lambda: SimpleNamespace(run_id='r1', mode='txt', fingerprint='h1', root=carpeta)
+    r = services.actualizar_red(ws, SimpleNamespace(log=lambda *_a: None), 'P_SISTEMA_X')
+    assert not r.get('al_dia') and len(planes) == 1 and 'F1' in r['tocados']
+    assert ws.pf_project_bindings['P_SISTEMA_X']['dgs_sha256'] == {'SISTEMA_X': hashlib.sha256(b'reconvertido').hexdigest()}
+    assert services.dgs_aceptado(carpeta, 'SISTEMA_X', hashlib.sha256(b'reconvertido').hexdigest()) is not None
+
+
 def test_022_rf105_cada_alimentador_dice_que_trae_el_archivo_y_que_ya_estaba(tmp_path, monkeypatch):
     """022:RF-105 — usuario, 2026-12-03: «se escaneó todo el sistema y no había nuevas SED y nuevos tramos, verdad, según
     los nuevos TXT»; el escaneo decía «0 tramos nuevos» (lo del operador) y el archivo del 23-10 traía 7 SED y 18 tramos
@@ -536,6 +622,167 @@ def test_115_rf3_dos_objetos_del_mismo_nombre_en_dos_redes_se_emparejan_por_su_r
     d = ar.diferencias(doble, _dgs_con_redes(tramos=[('n1', 'L1', 1.5), ('n2', 'L1', 2.0)]))
     assert d.ambiguos == {'ElmLne': [f'Pisco SET 31{sep}L1']} and d.a_dict()['ambiguos'] == d.ambiguos
     assert d.cambiados['ElmLne'] == {} and d.nuevos['ElmLne'] == [] and d.quitados['ElmLne'] == []
+
+
+def _dgs_set(codigo: str, nombre: str = '') -> dict:
+    """Una SET con su red, su subestación, su barra (en el mismo sitio siempre), su fuente y la cabecera de PO101."""
+    red = f'Pisco {codigo}' + (f' {nombre}' if nombre else '')
+    barra, fuente = f"B_{codigo.replace(' ', '')}_10kV", f'External Grid {codigo} 10kV'
+    return {
+        'ElmNet': {'rows_dict': [{'FID': 'n1', 'loc_name': 'Pisco SET 33'}, {'FID': 'n2', 'loc_name': red}]},
+        'ElmSubstat': {'rows_dict': [{'FID': 's2', 'loc_name': codigo + (f' {nombre}' if nombre else ''),
+                                      'fold_id': 'n2'}]},
+        'ElmTerm': {'rows_dict': [
+            {'FID': 'b1', 'loc_name': barra, 'fold_id': 's2', 'GPSlat': '-13.7225820', 'GPSlon': '-76.1534347',
+             'uknom': '10', 'phtech': '0'},
+            {'FID': 'b2', 'loc_name': 'NODE_2030_1193054_PO101', 'fold_id': 'n2', 'GPSlat': '-13.7225820',
+             'GPSlon': '-76.1534000', 'uknom': '10', 'phtech': '0'}]},
+        'ElmXnet': {'rows_dict': [{'FID': 'x1', 'loc_name': fuente, 'fold_id': 'n2'}]},
+        'ElmCoup': {'rows_dict': [{'FID': 'k1', 'loc_name': 'CAB_PO101', 'fold_id': 'n2'}]},
+        'StaCubic': {'rows_dict': [
+            {'FID': 'c1', 'fold_id': 'b1', 'obj_id': 'x1', 'obj_bus': '0', 'it2p1': '0', 'it2p2': '1', 'it2p3': '2'},
+            {'FID': 'c2', 'fold_id': 'b1', 'obj_id': 'k1', 'obj_bus': '0', 'it2p1': '0', 'it2p2': '1', 'it2p3': '2'},
+            {'FID': 'c3', 'fold_id': 'b2', 'obj_id': 'k1', 'obj_bus': '1', 'it2p1': '0', 'it2p2': '1', 'it2p3': '2'}]},
+    }
+
+
+def test_022_rf121_una_set_que_cambia_de_nombre_se_renombra_y_no_se_copia():
+    """022:RF-121 — Pisco, 2026-12-07: la SET de PO101, «SET 35 Pampa de Ocas», cambió de nombre en el perfil y volvió
+    al suyo. Con un nombre distinto, la red, la subestación, su barra y su fuente son las mismas (la barra en el mismo
+    sitio y la fuente en ella): se renombran en los dos sentidos, no cuentan como nuevas ni quitadas y no se copia una
+    segunda fuente."""
+    d = ar.diferencias(_dgs_set('SET 35', 'Pampa de Ocas'), _dgs_set('SET Pampa de Ocas'))
+    assert d.renombrados == {
+        'ElmNet': {'Pisco SET 35 Pampa de Ocas': 'Pisco SET Pampa de Ocas'},
+        'ElmSubstat': {'SET 35 Pampa de Ocas': 'SET Pampa de Ocas'},
+        'ElmTerm': {'B_SET35_10kV': 'B_SETPampadeOcas_10kV'},
+        'ElmXnet': {'External Grid SET 35 10kV': 'External Grid SET Pampa de Ocas 10kV'}}
+    assert d.nuevos['ElmXnet'] == [] and d.quitados['ElmXnet'] == []
+    assert d.nuevos['ElmTerm'] == [] and d.barras['B_SETPampadeOcas_10kV'] == 'B_SET35_10kV'
+    assert not d.vacio() and 'renombrad' in d.resumen() and d.a_dict()['renombrados'] == d.renombrados
+    assert ar.diferencias(_dgs_set('SET 35', 'Pampa de Ocas'), _dgs_set('SET 35', 'Pampa de Ocas')).vacio()
+    vuelta = ar.diferencias(_dgs_set('SET Pampa de Ocas'), _dgs_set('SET 35', 'Pampa de Ocas'))
+    assert vuelta.renombrados['ElmSubstat'] == {'SET Pampa de Ocas': 'SET 35 Pampa de Ocas'}
+    assert vuelta.renombrados['ElmXnet'] == {'External Grid SET Pampa de Ocas 10kV': 'External Grid SET 35 10kV'}
+    # Una fuente nueva en otra barra no es un renombre: sigue siendo nueva.
+    otra = _dgs_set('SET Pampa de Ocas')
+    otra['ElmTerm']['rows_dict'][0]['GPSlat'] = '-13.80'
+    d = ar.diferencias(_dgs_set('SET 35', 'Pampa de Ocas'), otra)
+    assert 'ElmXnet' not in d.renombrados and d.nuevos['ElmXnet'] == ['External Grid SET Pampa de Ocas 10kV']
+
+
+def test_022_rf121_el_guion_renombra_en_el_proyecto_y_es_idempotente():
+    """022:RF-121 — el guion pone el nombre nuevo a cada objeto de la red base; si ya lo tiene (una segunda
+    actualización), no hace nada; el cubículo de la fuente toma el nombre de la suya."""
+    guion = _guion()
+    red = _Pf('Pisco SET 35 Pampa de Ocas', 'ElmNet')
+    sub = _Pf('SET 35 Pampa de Ocas', 'ElmSubstat', red)
+    barra = _Pf('B_SET35_10kV', 'ElmTerm', sub)
+    fuente = _Pf('External Grid SET 35 10kV', 'ElmXnet', red)
+    cub = _Pf('Cub_Source_SET 35 10kV', 'StaCubic', barra, obj_id=fuente)
+    por_clase = {'ElmNet': [red], 'ElmSubstat': [sub], 'ElmTerm': [barra], 'ElmXnet': [fuente], 'StaCubic': [cub]}
+    raiz = type('R', (), {'GetContents': lambda self, p, r=0: por_clase.get(p.split('.')[-1], [])})()
+    ren = {'ElmNet': {'Pisco SET 35 Pampa de Ocas': 'Pisco SET Pampa de Ocas'},
+           'ElmSubstat': {'SET 35 Pampa de Ocas': 'SET Pampa de Ocas'},
+           'ElmTerm': {'B_SET35_10kV': 'B_SETPampadeOcas_10kV'},
+           'ElmXnet': {'External Grid SET 35 10kV': 'External Grid SET Pampa de Ocas 10kV'}}
+    avisos: list[str] = []
+    hecho = guion._renombrar(raiz, ren, avisos)
+    assert (red.loc_name, sub.loc_name, barra.loc_name, fuente.loc_name) == (
+        'Pisco SET Pampa de Ocas', 'SET Pampa de Ocas', 'B_SETPampadeOcas_10kV', 'External Grid SET Pampa de Ocas 10kV')
+    assert cub.loc_name == 'Cub_Source_SET Pampa de Ocas 10kV'
+    assert len(hecho) == 4 and not avisos
+    assert guion._renombrar(raiz, ren, avisos) == [] and not avisos, 'una segunda vez no cambia nada'
+    barras_map = {'B_SETPampadeOcas_10kV': 'B_SET35_10kV', 'N1': 'N1'}
+    assert guion._barras_renombradas(barras_map, ren) == {'B_SETPampadeOcas_10kV': 'B_SETPampadeOcas_10kV', 'N1': 'N1'}
+
+
+def test_022_rf121_el_diagrama_de_la_red_renombrada_toma_su_nombre():
+    """022:RF-121, 022:RF-126 — Pisco, 2026-12-07: al devolver la red a «Pisco SET 35 Pampa de Ocas», su diagrama seguía llamándose
+    «Pisco SET PAMPA DE OCAS». El diagrama cuya red es la renombrada toma el nombre nuevo; el de otra red no se toca."""
+    guion = _guion()
+    red = _Pf('Pisco SET PAMPA DE OCAS', 'ElmNet')
+    otra = _Pf('Pisco SET 33', 'ElmNet')
+    dib = _Pf('Pisco SET PAMPA DE OCAS', 'IntGrfnet', pDataFolder=red)
+    dib_otra = _Pf('Pisco SET 33', 'IntGrfnet', pDataFolder=otra)
+    raiz = type('R', (), {'GetContents': lambda self, p, r=0: [red, otra] if p.endswith('ElmNet') else []})()
+    dia = type('D', (), {'GetContents': lambda self, p, r=0: [dib, dib_otra] if p.endswith('IntGrfnet') else []})()
+    ren = {'ElmNet': {'Pisco SET PAMPA DE OCAS': 'Pisco SET 35 Pampa de Ocas'}}
+    avisos: list[str] = []
+    hecho = guion._renombrar(raiz, ren, avisos, dia)
+    assert red.loc_name == dib.loc_name == 'Pisco SET 35 Pampa de Ocas'
+    assert dib_otra.loc_name == 'Pisco SET 33' and not avisos
+    assert 'IntGrfnet Pisco SET 35 Pampa de Ocas' in hecho
+
+
+class _Obj(_Pf):
+    """Con nombre completo (el proyecto en la raíz) y lo que contiene."""
+
+    def __init__(self, nombre, clase, padre=None, hijos=(), **kw):
+        super().__init__(nombre, clase, padre, **kw)
+        self.hijos = list(hijos)
+        self.borrado = False
+        for h in self.hijos:
+            h.padre = self
+
+    def GetFullName(self):
+        return (self.padre.GetFullName() + '\\' if self.padre is not None else '') + f'{self.loc_name}.{self.clase}'
+
+    def GetContents(self, patron='*', recursivo=0):
+        clase = patron.split('.')[-1] if '.' in patron else None
+        out = []
+        for h in self.hijos:
+            if clase is None or h.clase == clase:
+                out.append(h)
+            if recursivo:
+                out += h.GetContents(patron, 1)
+        return out
+
+    def Delete(self):
+        self.borrado = True
+        self.padre.hijos.remove(self)
+
+    def AddCopy(self, o):
+        copia = _Obj(o.loc_name, o.clase, self, hijos=[_Obj(h.loc_name, h.clase, pDataObj=getattr(h, 'pDataObj', None))
+                                                        for h in o.hijos], pDataFolder=getattr(o, 'pDataFolder', None))
+        self.hijos.append(copia)
+        return copia
+
+
+def test_022_rf122_la_red_sin_diagrama_toma_el_del_archivo_con_sus_objetos():
+    """022:RF-122 — Pisco, 2026-12-07: el usuario buscó PO101 por sus coordenadas y no lo halló: la red de su SET no tenía
+    diagrama y su barra y su fuente no estaban dibujadas en ninguno (sus tramos, en el de la SET 33). Cada red del
+    proyecto sin diagrama toma el del archivo nuevo, con su red y cada gráfico apuntando al objeto del proyecto (la barra
+    renumerada, por su pareja); el gráfico de lo que el proyecto no tiene se quita. Una red con diagrama no se toca."""
+    guion = _guion()
+    tmp_red = _Obj('Pisco SET Pampa de Ocas', 'ElmNet', hijos=[_Obj('B_SETPampadeOcas_10kV', 'ElmTerm'),
+                                                               _Obj('External Grid SET Pampa de Ocas 10kV', 'ElmXnet'),
+                                                               _Obj('N_NUEVO', 'ElmTerm'), _Obj('N9', 'ElmTerm')])
+    b_t, x_t, n_t, n9_t = tmp_red.hijos
+    tmp_dia = _Obj('Pisco SET Pampa de Ocas', 'IntGrfnet', pDataFolder=tmp_red,
+                   hijos=[_Obj('G1', 'IntGrf', pDataObj=b_t), _Obj('G2', 'IntGrf', pDataObj=x_t),
+                          _Obj('G3', 'IntGrf', pDataObj=n_t), _Obj('G4', 'IntGrf', pDataObj=n9_t),
+                          _Obj('T', 'IntGrf', pDataObj=None)])
+    tmp = _Obj('TMP', 'IntPrj', hijos=[_Obj('Network Data', 'IntPrjfolder', hijos=[tmp_red]),
+                                       _Obj('Diagrams', 'IntPrjfolder', hijos=[tmp_dia])])
+    red = _Obj('Pisco SET Pampa de Ocas', 'ElmNet', hijos=[_Obj('B_SETPampadeOcas_10kV', 'ElmTerm'),
+                                                           _Obj('External Grid SET Pampa de Ocas 10kV', 'ElmXnet'),
+                                                           _Obj('N1', 'ElmTerm')])
+    b, x, n1 = red.hijos
+    otra = _Obj('Pisco SET 33', 'ElmNet')
+    dia_33 = _Obj('Pisco SET 33', 'IntGrfnet', pDataFolder=otra)
+    datos = _Obj('Network Data', 'IntPrjfolder', hijos=[red, otra])
+    dia = _Obj('Diagrams', 'IntPrjfolder', hijos=[dia_33])
+    proyecto = _Obj('PISCO', 'IntPrj', hijos=[datos, dia])
+    avisos: list[str] = []
+    hechos = guion._diagramas_que_faltan(proyecto, tmp, datos, dia, {'N9': 'N1'}, avisos)
+    assert hechos == ['Pisco SET Pampa de Ocas']
+    [nuevo] = [d for d in dia.hijos if d.loc_name == 'Pisco SET Pampa de Ocas']
+    assert nuevo.pDataFolder is red
+    por = {g.loc_name: g.pDataObj for g in nuevo.hijos}
+    assert por == {'G1': b, 'G2': x, 'G4': n1, 'T': None}, 'el gráfico de N_NUEVO, que el proyecto no tiene, se quita'
+    assert any('1 gráfico' in a for a in avisos)
+    assert guion._diagramas_que_faltan(proyecto, tmp, datos, dia, {}, []) == [], 'ya tiene su diagrama'
 
 
 def test_115_rf3_el_guion_busca_por_carpeta_y_nombre():

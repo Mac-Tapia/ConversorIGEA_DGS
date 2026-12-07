@@ -31,7 +31,9 @@ SALIDA = ROOT / 'src' / 'convertersmartgrid' / 'recursos' / 'pf_catalogo.json'
 #: Lo que decide el conversor de cada clase. ``rol``: red (une barras), demanda, fuente, compensacion, regulacion,
 #: barra, maniobra, contenedor, tipo, grafico o general. ``barras``: cuántas barras une. ``recorre``: un alimentador
 #: pasa por ella desde su cabecera (022:RF-104), en este orden. ``compara``: atributos de la red base que cuentan como
-#: cambio al actualizar por diferencias (022:RF-100); ``compara_tipo``: también el nombre de su tipo.
+#: cambio al actualizar por diferencias (022:RF-100); ``compara_tipo``: también el nombre de su tipo. ``renombra``: la
+#: clase cambia de nombre sin copiarse cuando la estructura del perfil renombra su SET (022:RF-121), en este orden (la
+#: red, la subestación, su barra y la fuente de la barra).
 DECISIONES: dict[str, dict[str, Any]] = {
     'ElmLne': {'rol': 'red', 'barras': 2, 'tipo': 'TypLne', 'recorre': 1, 'compara': ['dline', 'nlnum'],
                'compara_tipo': True},
@@ -40,8 +42,8 @@ DECISIONES: dict[str, dict[str, Any]] = {
     'ElmLod': {'rol': 'demanda', 'barras': 1, 'tipo': 'TypLod', 'recorre': 4, 'compara': ['plini', 'qlini', 'i_sym']},
     'ElmShnt': {'rol': 'compensacion', 'barras': 1, 'recorre': 5, 'compara': ['qcapn', 'ncapx']},
     'ElmVoltreg': {'rol': 'regulacion', 'barras': 2, 'tipo': 'TypVoltreg', 'recorre': 6, 'compara': []},
-    'ElmXnet': {'rol': 'fuente', 'barras': 1, 'recorre': 7, 'compara': []},
-    'ElmTerm': {'rol': 'barra', 'barras': 0, 'tipo': 'TypBar', 'recorre': 8},
+    'ElmXnet': {'rol': 'fuente', 'barras': 1, 'recorre': 7, 'compara': [], 'renombra': 4},
+    'ElmTerm': {'rol': 'barra', 'barras': 0, 'tipo': 'TypBar', 'recorre': 8, 'renombra': 3},
     'ElmFeeder': {'rol': 'contenedor', 'barras': 0, 'compara': []},
     'ElmGenstat': {'rol': 'fuente', 'barras': 1},
     'ElmSym': {'rol': 'fuente', 'barras': 1, 'tipo': 'TypSym'},
@@ -51,8 +53,8 @@ DECISIONES: dict[str, dict[str, Any]] = {
     'ElmLodlvp': {'rol': 'demanda', 'barras': 0},
     'StaCubic': {'rol': 'conexion', 'barras': 1},
     'StaSwitch': {'rol': 'maniobra', 'barras': 0},
-    'ElmNet': {'rol': 'contenedor', 'barras': 0},
-    'ElmSubstat': {'rol': 'contenedor', 'barras': 0},
+    'ElmNet': {'rol': 'contenedor', 'barras': 0, 'renombra': 1},
+    'ElmSubstat': {'rol': 'contenedor', 'barras': 0, 'renombra': 2},
     'ElmTrfstat': {'rol': 'contenedor', 'barras': 0},
     'ElmZone': {'rol': 'contenedor', 'barras': 0},
     'ElmArea': {'rol': 'contenedor', 'barras': 0},
@@ -147,6 +149,8 @@ def generar(extractos: Path, esquema: Path = ESQUEMA) -> dict[str, Any]:
         }
         if 'recorre' in dec:
             entrada['recorre_alimentador'] = dec['recorre']
+        if 'renombra' in dec:                                                   # 022:RF-121
+            entrada['renombra'] = dec['renombra']
         if 'compara' in dec:
             entrada['compara'] = dec['compara']
             entrada['compara_tipo'] = bool(dec.get('compara_tipo'))

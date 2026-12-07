@@ -887,6 +887,28 @@ def test_solo_se_registra_la_calibracion_guardada(tmp_path):
     assert ws.calibraciones['P']['A1']['sed'] == {'SE1': [100.0, 20.0]}
 
 
+def test_028_rf60_un_intento_que_no_queda_quita_la_huella_de_la_calibracion(tmp_path):
+    """028:RF-60 — Pisco, 2026-12-07: AL209 con sus fijas en el máximo del mes no convergió con su red ya cambiada; al
+    volver a las coincidentes, la huella de la mañana la dio por calibrada. Un intento que tocó DIgSILENT y no quedó
+    deja el registro sin huella; uno que no tocó nada, no."""
+    from convertersmartgrid.presentacion.web.workspace import Workspace
+
+    ws = Workspace(id='w', root=tmp_path / 'ws')
+    sed = [{'sed': 'SE1', 'despues': {'kw': 100.0, 'kvar': 20.0}}]
+    objetivo = {'medidor': 'M1', 'kw': 1000.0, 'kvar': 200.0, 'fecha': '2026-07-14 16:45'}
+    services._guardar_calibracion(ws, 'P', 'A1', {'cuadrado': True, 'sed': sed, 'objetivo': objetivo,
+                                                  'criterio_fijas': 'coincidente', 'escenarios': ['Sin proyecto']})
+    firma = ws.calibraciones['P']['A1']['firma']
+    assert firma
+    services._guardar_calibracion(ws, 'P', 'A1', {'error': 'TIMEOUT antes de DIgSILENT'})
+    assert ws.calibraciones['P']['A1']['firma'] == firma, 'sin tocar DIgSILENT, la huella sigue'
+    services._guardar_calibracion(ws, 'P', 'A1', {'cuadrado': False, 'status': 'NO_CONVERGE', 'sed': sed,
+                                                  'objetivo': objetivo, 'criterio_fijas': 'maximo_mes'})
+    registro = ws.calibraciones['P']['A1']
+    assert registro['firma'] is None and registro['firma_invalidada']['por']
+    assert registro['sed'] == {'SE1': [100.0, 20.0]}, 'lo guardado sigue'
+
+
 def test_el_plan_lleva_la_barra_de_set_de_cada_alimentador(client, monkeypatch):
     """022:RF-41, 022:RF-41b, 022:RF-44 — con la máxima por barra, el plan de cada
     alimentador lleva su barra de SET (medida, fecha y central) y su objetivo es el de esa

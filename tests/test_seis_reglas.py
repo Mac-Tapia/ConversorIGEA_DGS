@@ -519,7 +519,9 @@ BORRADOS = {
         # cubículos que pasan de una barra o de una red a otra, en el proyecto de la orden.
         'tools/actualizar_red_pf.py::ejecutar', 'tools/actualizar_red_pf.py::ejecutar.barra_del_proyecto',
         'tools/actualizar_red_pf.py::ejecutar.sin_cubiculos_de_fuera', 'tools/actualizar_red_pf.py::_reasignar',
-        'tools/actualizar_red_pf.py::_mover_cubiculo'},
+        'tools/actualizar_red_pf.py::_mover_cubiculo',
+        # 022:RF-122: en el diagrama recién copiado por la misma orden, los gráficos de objetos que el proyecto no tiene.
+        'tools/actualizar_red_pf.py::_diagramas_que_faltan'},
     # Con su guarda: la de esta spec, o la de la copia de prueba (064).
     # 086:RF-147 a RF-150: las copias de prueba que pide la web, solo de un espacio de aceptación y por su ruta exacta.
     'con_guarda': {'src/convertersmartgrid/adaptadores/pf_arnes.py::borrar_en_su_proyecto', 'tools/restitucion_pf.py::borrar',

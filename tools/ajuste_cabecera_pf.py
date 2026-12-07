@@ -1002,7 +1002,9 @@ def consigna_por_fuente(tensiones: dict[str, dict], cabeceras: dict[str, str | N
         clave = clave_pf(barra) if barra is not None else None
         suyas = [f for f in tensiones if clave is not None and cabeceras.get(f) == clave]
         if not suyas:
-            if len(distintas) != 1:
+            # Una medida es de la barra de su SET: Pisco, 2026-12-07, al recalibrar solo PA111 su medida de
+            # la SET 32 (10,313 kV) fue a todas las fuentes de 10 kV, también a la de la SET 35 de PO101.
+            if len(distintas) != 1 or any(t.get('origen') == 'medida' for t in tensiones.values()):
                 avisos[f'{x.loc_name}: no es la fuente de ningún alimentador con consigna; queda como está '
                        '(021:RF-81).'] = None
                 return None, None

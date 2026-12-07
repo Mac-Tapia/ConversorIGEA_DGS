@@ -3069,6 +3069,18 @@ def _hojas_de_clientes(libro: Any, path: Path | str, alias=ALIAS) -> dict[str, s
     return {h: claves[k] for k, h in _hojas_por_contenido(libro, claves, path).items()}
 
 
+def _es_registro(fila, cols: Mapping[str, int]) -> bool:
+    """039:RF-54: una fila de 15 minutos lleva su día (o su fecha) y su hora con cifras.
+
+    Pisco, 2026-12-07: en los libros .xlsb la fila de los títulos («día, hora») lleva bajo el último grupo «EA, ERI, ERC,
+    Pot» los totales del mes y la POT máxima. La POT del cliente coincidía con la de esa fila y su ERI era el del mes:
+    SE30045 escribió 498,7 kW con 502 452 kvar y PA217 no convergió."""
+    cuando = texto_de_celda(fila, cols['fecha']) if 'fecha' in cols else (
+        texto_de_celda(fila, cols['dia']) if 'dia' in cols else '1')
+    hora = texto_de_celda(fila, cols['hora']) if 'hora' in cols else '1'
+    return any(c.isdigit() for c in cuando) and any(c.isdigit() for c in hora)
+
+
 def registros_de_maxima(path: Path | str, pot_de: Mapping[str, float | None],
                         instante: datetime | None = None, *, solo_instante: bool = False,
                         ) -> tuple[dict[str, tuple[str, float, float | None] | None], list[str]]:
@@ -3127,7 +3139,7 @@ def registros_de_maxima(path: Path | str, pot_de: Mapping[str, float | None],
         en_el_instante = fila is not None
         if fila is None:
             tol = max(1e-6, 1e-4 * abs(pot))
-            fila = next((f for f in datos if numero(_celda(f, cols['pot'])) is not None
+            fila = next((f for f in datos if _es_registro(f, cols) and numero(_celda(f, cols['pot'])) is not None
                          and abs(numero(_celda(f, cols['pot'])) - pot) <= tol), None)
         eri = numero(_celda(fila, cols['eri'])) if fila is not None else None
         if fila is None or eri is None:

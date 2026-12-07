@@ -49,6 +49,13 @@ def clases_conectadas() -> tuple[str, ...]:
     return tuple(c for c in clases_del_alimentador() if clase(c)['rol'] != 'barra')
 
 
+def renombrables() -> tuple[str, ...]:
+    """Las clases que cambian de nombre sin copiarse al actualizar por diferencias, en su orden (022:RF-121): la red,
+    la subestación, su barra y la fuente de la barra."""
+    cs = catalogo()['clases']
+    return tuple(sorted((c for c, v in cs.items() if 'renombra' in v), key=lambda c: cs[c]['renombra']))
+
+
 def por_nombre() -> dict[str, tuple[str, ...]]:
     """Clase → atributos de la red base que cuentan como cambio al actualizar por diferencias (022:RF-100)."""
     return {c: tuple(v['compara']) for c, v in catalogo()['clases'].items() if 'compara' in v}

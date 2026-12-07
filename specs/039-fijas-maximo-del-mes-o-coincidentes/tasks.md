@@ -149,3 +149,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       deja la Q cuadrada de los demás. (RF-52, RF-53)
       Hecho cuando: `pytest -q tests/test_sm119_dedicado.py` en verde, y la de RF-53 en rojo sin el arreglo. Hecho el
       2026-12-04: rojo (1 failed) con el código anterior y verde (3 passed), con las 101 del cuadre y la Q.
+- [x] T33. El registro de la POT de una fija nunca es la fila de los títulos, y la fija imposible se libera aunque el
+      kVA de su grupo sea dudoso. (RF-54, RF-55)
+      Hecho cuando: `pytest -q tests/test_registro_maxima_sin_resumen.py` en verde y en rojo con el código anterior.
+      Hecho el 2026-12-07: rojo con el código de la base («día día hora»; SE30480 sin liberar) y verde.

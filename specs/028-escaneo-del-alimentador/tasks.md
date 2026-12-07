@@ -150,3 +150,6 @@ cuando el usuario ponga a mano la central de NA295.
 - [x] T30. El equipo del operador nuevo frente al «Caso base» se revisa aunque no tenga variación propia. (RF-59)
       Hecho cuando: `pytest -q tests/test_escaneo.py -k rf59` en verde. Hecho el 2026-12-07: rojo sin la lectura
       frente al «Caso base» (``revisados: 0``) y verde.
+- [x] T31. Un intento de calibración que tocó DIgSILENT y no quedó quita la huella de la guardada. (RF-60)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf60` en verde. Hecho el 2026-12-07: verde; sin el
+      arreglo la huella se quedaba y AL209 y PA217 se saltaban («ya está calibrado… no se repite»).

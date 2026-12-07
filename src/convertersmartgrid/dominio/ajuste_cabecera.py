@@ -757,11 +757,17 @@ def plausibilidad_fijas(objetivo: Objetivo, fijas: Mapping[str, Fija], *, p_base
         s = math.hypot(f.kw, f.kvar)
         fila: dict[str, Any] = {'sed': sed, 'clientes': list(f.clientes), 'p_kw': f.kw, 'kva_carga': s,
                                 'kva_grupo': kg, 'p_media_kw': pmed}
-        if kg and pmed is not None and pmed > kg:
+        incoherente = bool(kg and pmed is not None and pmed > kg)
+        if incoherente:
             fila['kva_fuente_incoherente'] = {'codigo': KVA_FUENTE_INCOHERENTE, 'p_media_kw': pmed, 'kva_grupo': kg}
-        elif kg and s > VECES_KVA_GRUPO_DUDOSA * kg:
+        # 039:RF-55: con el kVA del grupo dudoso, la medida del cliente es la referencia: cuatro veces su media del mes.
+        # Pisco, 2026-12-07: SE30480 pedía 1 816 856 kVA (el ERI del mes entero como kvar) con su media sobre los kVA de
+        # su grupo; la comprobación se saltaba, la fija no se liberó y la calibración le puso 3 605 transformadores.
+        referencia = max(kg, pmed) if incoherente else kg
+        if referencia and s > VECES_KVA_GRUPO_DUDOSA * referencia:
             motivos.append({'codigo': 'SUPERA_SU_GRUPO', 'kva_carga': s, 'kva_grupo': kg,
-                            'texto': f'pide {s:,.0f} kVA con {kg:,.0f} kVA en su grupo'})
+                            'texto': f'pide {s:,.0f} kVA con {kg:,.0f} kVA en su grupo'
+                                     + (f' y {pmed:,.0f} kW de media en su mes' if incoherente else '')})
         fila['motivos'] = motivos
         filas.append(fila)
     p_fijas = sum(f.kw for f in fijas.values()) + otras_fijas_kw

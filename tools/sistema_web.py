@@ -58,6 +58,13 @@ from pathlib import Path
 
 import requests
 
+# 022:RF-124: el paquete de este árbol, no el instalado de otro checkout. Pisco, 2026-12-07: lanzado desde un worktree sin
+# PYTHONPATH, importó el src del árbol principal, anterior a la migración de los datos (065:RF-34); buscó las
+# calibraciones en la carpeta vieja y dio SI112 por «nunca calibrado» un minuto después de calibrarlo.
+_SRC_PROPIO = Path(__file__).resolve().parents[1] / 'src'
+if (_SRC_PROPIO / 'convertersmartgrid').is_dir() and str(_SRC_PROPIO) not in sys.path[:1]:
+    sys.path.insert(0, str(_SRC_PROPIO))
+
 from convertersmartgrid.aplicacion.demanda_medida import (MAX_ALIMENTADORES_ANALISIS, TIPOS_DEMANDA, DemandaError,
                                      clasificar_carpeta_demanda, descubrir_libro_suministros)
 from convertersmartgrid.adaptadores.pf_arnes import huella_del_plan

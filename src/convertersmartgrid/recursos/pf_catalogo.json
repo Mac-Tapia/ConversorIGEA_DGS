@@ -673,6 +673,7 @@
      "referencia": "V7.X/Example5.sqlite"
     }
    },
+   "renombra": 1,
    "faltan_utiles": [
     "for_name",
     "chr_name",
@@ -964,6 +965,7 @@
      "referencia": "DGS_Documentation p. 52 (PDF 58)"
     }
    },
+   "renombra": 2,
    "faltan_utiles": [
     "for_name",
     "chr_name",
@@ -1202,6 +1204,7 @@
     }
    },
    "recorre_alimentador": 8,
+   "renombra": 3,
    "modelo_flujo": "Nodo. Base de tensión Ubase = uknom/√3 (fase-tierra); en flujo equilibrado todo es secuencia positiva (p.3).",
    "resultados": {
     "m:u": "p.u., |u| (= u1 en equilibrado)",
@@ -1719,6 +1722,7 @@
     }
    },
    "recorre_alimentador": 7,
+   "renombra": 4,
    "compara": [],
    "compara_tipo": false,
    "modelo_flujo": "Según el tipo de barra: SL controla tensión, ángulo y frecuencia de su barra (o de una barra de referencia), con consigna en p.u. y ángulo en grados; PV inyecta P constante y controla la tensión; PQ inyecta P y Q constantes (P>0 genera) (p.2). Control primario P = Pset − Kpf·dFin y secundario P = Pset + Kp·dPsco − K·dFin (p.2-3). Límites de Q solo si el ComLdf los considera (p.3-4). En flujo desequilibrado, impedancias de secuencia negativa y cero a partir de S''k, c, R/X, X0/X1, R0/X0 y Z2/Z1 (ec. 1-3 p.4); la secuencia positiva no se usa en el flujo.",

@@ -533,6 +533,30 @@ Informe
   evidenciarse) CUANDO un alimentador se calibre con la potencia de su barra (RF-113), EL SISTEMA lo dirá en los avisos
   del informe de su calibración, con la barra, sus medidores, su medida y la parte que le toca, también si la
   calibración falla antes de correr.
+- RF-121: (Pisco, 2026-12-07: el usuario, «su SET es SET Pampa de Ocas, no 35»; con el nombre corregido en el perfil la
+  red, la subestación, la barra y la fuente de PO101 salían como nuevas y las viejas como quitadas, y la actualización
+  habría copiado una segunda fuente) CUANDO el archivo nuevo traiga con otro nombre una subestación cuyas barras son las
+  de una sola del proyecto (por nombre o por su sitio, RF-98), una fuente en la misma barra o la red de una de ellas,
+  EL SISTEMA las renombrará en el proyecto, con sus barras y el cubículo de la fuente, sin copiarlas ni darlas por
+  quitadas, y lo dirá; lo que ya tiene el nombre nuevo no se toca.
+- RF-122: (Pisco, 2026-12-07: el usuario buscó PO101 por sus coordenadas en DIgSILENT y no lo halló: la red de su SET no
+  tenía diagrama y su barra y su fuente no estaban dibujadas en ninguno) CUANDO una red del proyecto no tenga diagrama
+  y el archivo nuevo traiga el suyo, EL SISTEMA lo copiará con su red y cada gráfico apuntando al objeto del proyecto
+  (la barra renumerada, por su pareja), quitará y dirá el de lo que el proyecto no tiene, y no tocará la red que ya
+  tiene diagrama.
+- RF-123: (Pisco, 2026-12-07: con el mismo TXT y la estructura del perfil corregida, la web decía «no hay nada que
+  actualizar») CUANDO la misma fuente se haya convertido otra vez en otra ejecución que la del vínculo y su DGS sea
+  distinto del vinculado, EL SISTEMA actualizará el proyecto por diferencias (RF-100); con el mismo DGS, seguirá al día.
+- RF-124: (Pisco, 2026-12-07: `tools/sistema_web.py`, lanzado desde un worktree, importó el paquete del árbol principal,
+  anterior a la migración de los datos; dio SI112 por «nunca calibrado» y lo recalibró otra vez) CUANDO se ejecute
+  `tools/sistema_web.py`, EL SISTEMA usará el paquete de su propio árbol, con o sin `PYTHONPATH`.
+- RF-125: (Pisco, 2026-12-07: reconvertir la misma fuente con el perfil de antes reescribió el DGS de la ejecución del
+  vínculo; la actualización comparó el archivo nuevo consigo mismo, los nombres se quedaron en DIgSILENT y el «Caso base»
+  dio PROJECT_BINDING_DGS_MISMATCH) CUANDO se acepte un vínculo, EL SISTEMA guardará una copia de cada DGS con su huella
+  junto a su ejecución, que no se reescribe, y la actualización por diferencias comparará con ella, también si la
+  ejecución del vínculo se convirtió otra vez.
+- RF-126: (Pisco, 2026-12-07: devuelta la red de PO101 a «Pisco SET 35 Pampa de Ocas», su diagrama seguía llamándose
+  «Pisco SET PAMPA DE OCAS») CUANDO se renombre una red (RF-121), EL SISTEMA renombrará también el diagrama de esa red.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no

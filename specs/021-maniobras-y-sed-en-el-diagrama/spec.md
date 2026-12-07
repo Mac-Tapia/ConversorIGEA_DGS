@@ -296,7 +296,9 @@ tensión se suba a la fuente en pu en DIgSILENT»)
   la suya o dejará la fuente como está.
 - RF-81: MIENTRAS el análisis junte alimentadores con fuentes distintas, EL SISTEMA escribirá en cada
   red externa la consigna de los alimentadores que salen de su barra; SI una fuente es de varios con
-  medidas distintas, ENTONCES pondrá su promedio y lo dirá.
+  medidas distintas, ENTONCES pondrá su promedio y lo dirá. Una medida es de la barra de su SET: la
+  fuente que no es de ningún alimentador calibrado queda como está y se dice, aunque se recalibre uno
+  solo (Pisco, 2026-12-07: la de PA111 en la SET 32 fue a la fuente de la SET 35 de PO101).
 - RF-82: SI la tensión medida da menos de 0,90 o más de 1,10 pu, ENTONCES EL SISTEMA no la aplicará
   sola: lo avisará y el operador la escribe en el campo si la confirma.
 - RF-83: EL SISTEMA dirá en el informe de la calibración y en la tabla de cambios en la red qué

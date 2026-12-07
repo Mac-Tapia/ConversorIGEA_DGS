@@ -6078,6 +6078,7 @@ def _guardar_calibracion(ws: Workspace, project: str, feeder: str, informe: dict
     ya = (informe.get('decision_carga_nativa') or {}).get('status') == 'YA_CARGADO_VALIDADO'
     if (informe.get('error') or informe.get('calibracion_revertida') or not informe.get('sed')
             or not (informe.get('escenarios') or ya)):
+        _invalidar_firma(ws, project, feeder, informe, anio_casos)
         return
     sed = {x['sed']: [(x.get('despues') or {}).get('kw'), (x.get('despues') or {}).get('kvar')]
            for x in informe['sed'] if (x.get('despues') or {}).get('kw') is not None}
@@ -6128,6 +6129,27 @@ def _guardar_calibracion(ws: Workspace, project: str, feeder: str, informe: dict
         if anio_medicion and not anio_casos:
             # 025:RF-17: desde ahora los casos sin año son de este año.
             ws.anios_casos.setdefault(project.strip(), int(anio_medicion))
+        ws.save()
+
+
+def _invalidar_firma(ws: Workspace, project: str, feeder: str, informe: dict, anio_casos: int | None) -> None:
+    """028:RF-60: un intento que escribió en DIgSILENT y no quedó deja la calibración guardada sin su huella.
+
+    Pisco, 2026-12-07: AL209 y PA217 con sus fijas en el máximo del mes no convergieron, pero sus cargas y sus
+    transformadores ya estaban cambiados en el proyecto. Al volver a las fijas coincidentes, la huella era la de la
+    calibración de la mañana y se dio por hecha («ya está calibrado… no se repite») con la red del intento fallido.
+    Lo que guarda el registro sigue (sus cargas, su factor), pero ya no basta para saltarse la calibración."""
+    toco = bool(informe.get('sed') or (informe.get('transformadores_implementados') or {}).get('cambios')
+                or informe.get('escenarios'))
+    if not toco:
+        return
+    with ws.lock:
+        previa = (ws.calibraciones.get(clave_calibracion(project, anio_casos)) or {}).get(feeder)
+        if not previa or not previa.get('firma'):
+            return
+        previa['firma'] = None
+        previa['firma_invalidada'] = {'en': time.strftime('%Y-%m-%d %H:%M'),
+                                      'por': informe.get('error') or 'el intento no quedó en DIgSILENT'}
         ws.save()
 
 
@@ -6660,7 +6682,47 @@ def _registrar_vinculo(ws: Workspace, acceptance: dict, proyecto: str):
         record_project_binding(ws, fusionado)
     except ProjectBindingError as exc:
         raise UserError(str(exc)) from exc
+    conservar_dgs_aceptados(Path(ws.root) / 'runs' / fusionado.source_run_id, fusionado.dgs_sha256)   # 022:RF-125
     return fusionado
+
+
+def _ruta_aceptado(carpeta: Path, grupo: str, sha: str) -> Path:
+    return carpeta / 'salida' / 'aceptados' / f'{grupo}_{sha[:12]}.dgs'
+
+
+def conservar_dgs_aceptados(carpeta: Path, huellas: Mapping[str, str]) -> list[Path]:
+    """022:RF-125: una copia de cada DGS del vínculo, con su huella en el nombre, junto a su ejecución.
+
+    Pisco, 2026-12-07: reconvertir la misma fuente con el perfil corregido reescribió ``salida/SISTEMA_PISCO.dgs`` de
+    la ejecución del vínculo; la actualización comparó el archivo nuevo consigo mismo («no hay nada que actualizar»),
+    los nombres viejos se quedaron en DIgSILENT y el «Caso base» dio PROJECT_BINDING_DGS_MISMATCH. La copia aceptada
+    no se reescribe nunca: es con la que se compara. ``carpeta``: la de la ejecución del vínculo."""
+    hechas: list[Path] = []
+    for grupo, sha in (huellas or {}).items():
+        destino = _ruta_aceptado(carpeta, grupo, sha)
+        fuente = carpeta / 'salida' / f'{grupo}.dgs'
+        if destino.is_file() or not fuente.is_file():
+            continue
+        datos = fuente.read_bytes()
+        if hashlib.sha256(datos).hexdigest() != sha:
+            continue
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_bytes(datos)
+        hechas.append(destino)
+    return hechas
+
+
+def dgs_aceptado(carpeta: Path, grupo: str, sha: str | None) -> Path | None:
+    """022:RF-125: el DGS con que se aceptó el vínculo: su copia, o el de ``salida`` si aún tiene su huella."""
+    actual = carpeta / 'salida' / f'{grupo}.dgs'
+    if not sha:
+        return actual if actual.is_file() else None
+    copia = _ruta_aceptado(carpeta, grupo, sha)
+    if copia.is_file():
+        return copia
+    if actual.is_file() and hashlib.sha256(actual.read_bytes()).hexdigest() == sha:
+        return actual
+    return None
 
 
 def _caso_base_fusionado(acceptance: dict, fusionado) -> dict:
@@ -9344,6 +9406,24 @@ def _ejecucion_con_los_dgs(ws: Workspace, activa, grupos: Sequence[str]):
     return None
 
 
+def _dgs_distinto_del_vinculo(ws: Workspace, activa, anterior) -> bool:
+    """022:RF-123: la misma fuente convertida otra vez dio otro DGS (el perfil cambió la estructura).
+
+    Pisco, 2026-12-07: la SET de PO101 pasó de «SET 35» a «SET Pampa de Ocas» en el perfil; con el mismo TXT la
+    actualización decía «no hay nada que actualizar» y el proyecto se quedaba con los nombres viejos. Solo cuenta un DGS
+    de otra ejecución que la del vínculo: la suya es con la que se compara. 022:RF-125: la misma ejecución reconvertida
+    también cuenta, si su copia aceptada guarda el DGS de antes con que comparar."""
+    grupos = sorted(anterior.dgs_sha256 or {})
+    con = _ejecucion_con_los_dgs(ws, activa, grupos) if grupos else None
+    if con is None:
+        return False
+    distintos = [g for g in grupos
+                 if hashlib.sha256((con.root / 'salida' / f'{g}.dgs').read_bytes()).hexdigest() != anterior.dgs_sha256[g]]
+    if con.run_id != anterior.source_run_id:
+        return bool(distintos)
+    return any(_ruta_aceptado(con.root, g, anterior.dgs_sha256[g]).is_file() for g in distintos)
+
+
 def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, Any]:
     """022:RF-100 a RF-104: el proyecto ya importado toma la red de la conversión activa del espacio por diferencias,
     sin reconvertir, y dice qué alimentadores hay que rehacer.
@@ -9375,7 +9455,8 @@ def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, An
     run = ws.active_run()
     if run is None:
         raise UserError('Cargue y convierta la fuente nueva antes de actualizar la red del proyecto.')
-    if (run.mode, run.fingerprint) == (anterior.source_mode, anterior.source_fingerprint):
+    if ((run.mode, run.fingerprint) == (anterior.source_mode, anterior.source_fingerprint)
+            and not _dgs_distinto_del_vinculo(ws, run, anterior)):              # 022:RF-123
         ctx.log(f'{project} ya se hizo con la fuente activa: no hay nada que actualizar.')
         # 022:RF-107: lo que cambió en la última actualización sigue pendiente aunque la red ya esté al día. Pisco
         # (2026-12-03): la calibración se cortó tras actualizar y, al retomar, «al día» sin lista recalibraba los 22.
@@ -9435,7 +9516,9 @@ def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, An
                                  'sed_quitadas': [], 'ya_estaban': {}, 'copiados': {}, 'informes': {}, 'avisos': []}
     huellas: dict[str, str] = {}
     for grupo in grupos:
-        viejo, nuevo = carpeta / 'salida' / f'{grupo}.dgs', salida_nueva / f'{grupo}.dgs'
+        nuevo = salida_nueva / f'{grupo}.dgs'
+        # 022:RF-125: el DGS aceptado del vínculo (su copia), no el que una reconversión dejó en su sitio.
+        viejo = dgs_aceptado(carpeta, grupo, anterior.dgs_sha256.get(grupo)) or carpeta / 'salida' / f'{grupo}.dgs'
         if not nuevo.is_file():
             # La ejecución activa no convirtió esta red: no hay archivo nuevo que integrar y el proyecto sigue igual.
             ctx.log(f'La ejecución activa ({run.run_id}) no tiene {grupo}: {project} se queda como está.')
@@ -9499,6 +9582,7 @@ def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, An
         record_project_binding(ws, binding)
     except ProjectBindingError as exc:
         raise UserError(str(exc)) from exc
+    conservar_dgs_aceptados(run.root, huellas)                                          # 022:RF-125
     with ws.lock:
         for grupo in grupos:
             ws.pf_projects[grupo] = project

@@ -367,6 +367,19 @@ def test_cada_fuente_con_la_suya(guion):
     assert todas(_xnet('X3', b3))[0] == 1.05
 
 
+def test_la_medida_de_una_set_no_va_a_la_fuente_de_otra(guion):
+    """021:RF-81 — Pisco, 2026-12-07: al recalibrar solo PA111, su medida en la barra de la SET 32
+    (10,313 kV) se escribió en todas las fuentes de 10 kV del sistema, también en la de la SET 35
+    Pampa de Ocas, nueva, cuyo PO101 mide 10,336 kV en su salida. Una medida es de su barra: la
+    fuente que no es de ningún alimentador calibrado queda como está y se dice."""
+    b32, b35 = _Barra(loc_name='B32', uknom=10.0), _Barra(loc_name='B35', uknom=10.0)
+    pa111 = {**MEDIDA, 'kv': 10.3133, 'nominal_kv': 10.0, 'pu': 1.0313}
+    consigna = guion.consigna_por_fuente({'PA111': pa111}, {'PA111': 'B32'})
+    assert consigna(_xnet('SET 32', b32))[0] == 1.0313
+    assert consigna(_xnet('SET 35', b35)) == (None, None)
+    assert any('SET 35' in a for a in consigna.avisos)
+
+
 def test_escribe_la_consigna_y_su_origen_en_la_tabla_de_cambios(guion):
     """021:RF-83, 021:RF-81 — cada red externa con la suya en los casos, y la tabla de cambios dice de
     dónde salió; los dos caminos de la calibración usan la consigna por fuente."""

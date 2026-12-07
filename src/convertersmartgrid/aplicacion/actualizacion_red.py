@@ -56,16 +56,19 @@ class Diferencias:
     repetidos: dict[str, list[str]] = field(default_factory=dict)
     #: 115:RF-3: clase → ``carpeta\nombre`` que se repite dentro de la misma carpeta: no se comparan.
     ambiguos: dict[str, list[str]] = field(default_factory=dict)
+    #: 022:RF-121: clase → {nombre en el proyecto: nombre en el archivo nuevo} de lo que solo cambió de nombre.
+    renombrados: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def vacio(self) -> bool:
-        return not any(self.nuevos.values()) and not any(self.cambiados.values())
+        return (not any(self.nuevos.values()) and not any(self.cambiados.values())
+                and not any(self.renombrados.values()))
 
     def a_dict(self) -> dict[str, Any]:
         return {'nuevos': self.nuevos, 'quitados': self.quitados,
                 'cambiados': {c: {n: {a: list(v) for a, v in d.items()} for n, d in x.items()}
                               for c, x in self.cambiados.items()},
                 'barras': self.barras, 'barras_por_gps': self.barras_por_gps, 'repetidos': self.repetidos,
-                'ambiguos': self.ambiguos}
+                'ambiguos': self.ambiguos, 'renombrados': self.renombrados}
 
     def resumen(self) -> str:
         partes = []
@@ -78,6 +81,8 @@ class Diferencias:
                        len(self.quitados.get(clase) or []))
             if n or c or q:
                 partes.append(f'{varios}: {n} nuevos, {c} cambiados, {q} quitados')
+        if r := sum(len(v) for v in self.renombrados.values()):
+            partes.append(f'{r} objetos renombrados (red, SET, barras o fuente)')
         return '; '.join(partes) or 'sin diferencias'
 
 
@@ -273,7 +278,71 @@ def diferencias(viejo: Mapping[str, Any], nuevo: Mapping[str, Any]) -> Diferenci
             if d:
                 cambios[nombre] = d
         out.cambiados[clase] = cambios
+    _renombres(viejo, nuevo, cv, cn, out)                                  # 022:RF-121
     return out
+
+
+def _por_carpeta(claves: _Claves) -> dict[str, list[str]]:
+    """``fold_id`` → las claves de las barras que contiene (su subestación o su red)."""
+    out: dict[str, list[str]] = {}
+    for clave, r in claves.de('ElmTerm')[0].items():
+        out.setdefault(r.get('fold_id') or '', []).append(clave)
+    return out
+
+
+def _renombres(viejo: Mapping[str, Any], nuevo: Mapping[str, Any], cv: _Claves, cn: _Claves,
+               out: Diferencias) -> None:
+    """022:RF-121: lo que solo cambió de nombre, en ``out.renombrados``, y fuera de lo nuevo y lo quitado.
+
+    Pisco, 2026-12-07: la SET de PO101, «SET 35 Pampa de Ocas», cambió de nombre en el perfil. Con el nombre cambiado, su red,
+    su subestación, su barra y su fuente salían como nuevas y las de antes como quitadas: la actualización habría copiado
+    una segunda fuente y dejado la vieja. Una subestación es la misma si sus barras son las de una sola subestación del
+    proyecto (por nombre o por su sitio, RF-98); sus barras con otro nombre, también; una fuente, si está en la misma
+    barra; una red, la de una subestación o una fuente renombradas, si su nombre viejo ya no está.
+    """
+    ren: dict[str, dict[str, str]] = {c: {} for c in catalogo_pf.renombrables()}
+    subs_v = {r['FID']: r for r in _filas(viejo, 'ElmSubstat') if r.get('FID')}
+    subs_n = {r['FID']: r for r in _filas(nuevo, 'ElmSubstat') if r.get('FID')}
+    nombres_v = {r.get('loc_name') for r in subs_v.values()}
+    nombres_n = {r.get('loc_name') for r in subs_n.values()}
+    bv, bn = _por_carpeta(cv), _por_carpeta(cn)
+    redes: list[tuple[str | None, str | None]] = []
+    for fn, rn in subs_n.items():
+        suyas = bn.get(fn) or []
+        viejas = {out.barras.get(c) for c in suyas}
+        if rn.get('loc_name') in nombres_v or not suyas or None in viejas:
+            continue
+        cand = [fv for fv, rv in subs_v.items()
+                if rv.get('loc_name') not in nombres_n and set(bv.get(fv) or []) == viejas]
+        if len(cand) != 1:
+            continue
+        rv = subs_v[cand[0]]
+        ren['ElmSubstat'][rv['loc_name']] = rn['loc_name']
+        for c in suyas:
+            if out.barras[c] != c:
+                ren['ElmTerm'][out.barras[c]] = c
+        redes.append((rv.get('fold_id'), rn.get('fold_id')))
+    ext_v, ext_n = _extremos(cv, 'ElmXnet'), _extremos(cn, 'ElmXnet')
+    filas_xv, filas_xn = cv.de('ElmXnet')[0], cn.de('ElmXnet')[0]
+    for n in list(out.nuevos.get('ElmXnet') or []):
+        lados = {lado: out.barras.get(b) for lado, (b, _f) in (ext_n.get(n) or {}).items()}
+        if not lados or None in lados.values():
+            continue
+        cand = [q for q in out.quitados.get('ElmXnet') or [] if q not in ren['ElmXnet']
+                and {lado: b for lado, (b, _f) in (ext_v.get(q) or {}).items()} == lados]
+        if len(cand) != 1:
+            continue
+        ren['ElmXnet'][cand[0]] = n
+        out.nuevos['ElmXnet'].remove(n)
+        out.quitados['ElmXnet'].remove(cand[0])
+        redes.append(((filas_xv.get(cand[0]) or {}).get('fold_id'), (filas_xn.get(n) or {}).get('fold_id')))
+    redes_v = {r['FID']: r.get('loc_name') for r in _filas(viejo, 'ElmNet') if r.get('FID')}
+    redes_n = {r['FID']: r.get('loc_name') for r in _filas(nuevo, 'ElmNet') if r.get('FID')}
+    for fv, fn in redes:
+        nv, nn = redes_v.get(fv or ''), redes_n.get(fn or '')
+        if nv and nn and nv != nn and nv not in redes_n.values() and nn not in redes_v.values():
+            ren['ElmNet'][nv] = nn
+    out.renombrados = {k: v for k, v in ren.items() if v}
 
 
 #: Atributos de una carga que son solo la demanda del archivo, no la red (022:RF-104): los de operación del catálogo

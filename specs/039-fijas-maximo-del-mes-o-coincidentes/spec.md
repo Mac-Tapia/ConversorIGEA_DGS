@@ -269,6 +269,13 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   recalibración quedaron sin calibrar por SM119) CUANDO el cuadre conjunto pare porque solo quedan alimentadores que no
   pueden cuadrar, EL SISTEMA dará por cuadrada la Q de cada uno de los demás que la cumpla en ese mismo flujo, como al
   cuadrar todos, para que valgan por sí mismos (RF-47) y no se repitan (028:RF-47).
+- RF-54: (Pisco, 2026-12-07: PA217 con sus fijas en el máximo del mes no convergió; en los libros .xlsb la fila de los
+  títulos «día, hora» lleva los totales del mes y la POT máxima, y SE30045 tomó 498,7 kW con 502 452 kvar) CUANDO se
+  busque el registro de la POT de una fija, EL SISTEMA solo tomará filas con su día o su fecha y su hora en cifras.
+- RF-55: (Pisco, 2026-12-07: SE30480 pedía 1 816 856 kVA con su media del mes sobre los kVA de su grupo; la comprobación
+  del grupo se saltaba y la calibración le puso 3 605 transformadores de 630 kVA) CUANDO la media del mes de una fija
+  supere los kVA de su grupo (KVA_FUENTE_INCOHERENTE), EL SISTEMA comparará su potencia con cuatro veces la mayor de las
+  dos y la liberará si la pasa (RF-25), sin dimensionar transformadores con ella.
 ## Relación con otras specs
 
 - Con «coincidente», RF-4 cambia 035:RF-19 y 004:RF-67: un libro de otro mes, o una hoja sin el

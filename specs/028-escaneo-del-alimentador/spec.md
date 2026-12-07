@@ -257,6 +257,10 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   revisará en la operación (RF-50, RF-52) aunque ninguna variación lo grabe. EBCPA1_1 de PA111 (Pisco, 2026-12-07):
   puesto a mano, el escaneo lo daba «nuevo frente al Caso base», pero la revisión no lo miraba (``revisados: 0``) y
   su tensión fase-neutro (RF-58) quedaba sin corregir. Uno del conversor (``BC_CAL_``) no pasa a ser del operador.
+- RF-60: (Pisco, 2026-12-07: AL209 y PA217 en el máximo del mes no convergieron con sus cargas y transformadores ya
+  cambiados; al volver a las fijas coincidentes, la huella de la mañana los dio por calibrados) CUANDO un intento de
+  calibración escriba en DIgSILENT y no quede, EL SISTEMA quitará la huella (RF-47) de la calibración guardada de ese
+  alimentador, para que la siguiente no se la salte.
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

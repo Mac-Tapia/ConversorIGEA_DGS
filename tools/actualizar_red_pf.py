@@ -368,6 +368,106 @@ def _redes_a_su_sitio(app, tmp, red_base, avisos: list[str]) -> dict[str, list[s
     return hecho
 
 
+#: 022:RF-121: el orden del renombre, de la carpeta a lo que contiene, desde el catálogo (115:RF-1).
+ORDEN_RENOMBRE = catalogo_pf.renombrables()
+#: El prefijo con que el conversor nombra la red externa de una SET (``adaptadores.dgs``): su cubículo lleva el resto.
+PREFIJO_FUENTE = 'External Grid '
+
+
+def _renombrar(red_base, renombrados: dict, avisos: list[str], dia=None) -> list[str]:
+    """022:RF-121: cada objeto de la red base que solo cambió de nombre toma el del archivo nuevo, sin copiarse.
+
+    Pisco, 2026-12-07: la SET de PO101, «SET 35 Pampa de Ocas», cambió de nombre en el perfil; copiar la red y la
+    fuente nuevas habría dejado dos fuentes. Lo que ya tiene el nombre nuevo (una segunda actualización) no se toca. El
+    cubículo de la fuente (``Cub_Source_<fuente>``) toma el de la suya, y el diagrama de una red renombrada (en ``dia``),
+    el de su red: al volver al nombre de antes, el diagrama seguía llamándose «Pisco SET PAMPA DE OCAS»."""
+    hecho: list[str] = []
+    for clase in ORDEN_RENOMBRE:
+        pares = renombrados.get(clase) or {}
+        if not pares:
+            continue
+        indice = _por_nombre(red_base, clase)
+        for viejo, nuevo in sorted(pares.items()):
+            o = indice.get(viejo)
+            if o is None:
+                if nuevo not in indice:
+                    avisos.append(f'{clase} {viejo}: no está en el proyecto; no se renombra a {nuevo}')
+                continue
+            nombre_v, nombre_n = nombre_y_carpeta(viejo)[0], nombre_y_carpeta(nuevo)[0]
+            cubiculos = []
+            if clase == 'ElmXnet':
+                cubiculos = [c for c in red_base.GetContents('*.StaCubic', 1) or []
+                             if _misma(getattr(c, 'obj_id', None), o)]
+            elif clase == 'ElmNet' and dia is not None:
+                for d in dia.GetContents('*.IntGrfnet', 1) or []:
+                    if _misma(getattr(d, 'pDataFolder', None), o) and nombre_v in d.loc_name:
+                        d.loc_name = d.loc_name.replace(nombre_v, nombre_n)
+                        hecho.append(f'IntGrfnet {d.loc_name}')
+            o.loc_name = nombre_n
+            hecho.append(f'{clase} {nombre_v} → {nombre_n}')
+            base_v, base_n = nombre_v.removeprefix(PREFIJO_FUENTE), nombre_n.removeprefix(PREFIJO_FUENTE)
+            for c in cubiculos:
+                if base_v in c.loc_name:
+                    c.loc_name = c.loc_name.replace(base_v, base_n)
+    return hecho
+
+
+def _barras_renombradas(barras_map: dict[str, str], renombrados: dict) -> dict[str, str]:
+    """022:RF-121: el mapa barra del archivo → barra del proyecto, con el nombre nuevo de las renombradas."""
+    ren = renombrados.get('ElmTerm') or {}
+    return {n: ren.get(v, v) for n, v in barras_map.items()}
+
+
+def _diagramas_que_faltan(proyecto, tmp, red_base, dia, barras_map: dict[str, str], avisos: list[str]) -> list[str]:
+    """022:RF-122: cada red del proyecto sin diagrama toma el del archivo nuevo, con sus objetos del proyecto.
+
+    Pisco, 2026-12-07: el usuario buscó PO101 por sus coordenadas y no lo halló: la red de su SET no tenía diagrama y su
+    barra y su fuente no estaban dibujadas en ninguno; sus tramos, solo en el de la SET 33. El diagrama del temporal se
+    copia en la carpeta de diagramas, su red pasa a ser la del proyecto (``pDataFolder``) y cada gráfico apunta al objeto
+    del proyecto por su clase y su nombre (una barra renumerada, por su pareja del GPS); el de lo que el proyecto no tiene
+    se quita y se dice. Una red que ya tiene diagrama no se toca."""
+    if dia is None:
+        return []
+    dibujadas = set()
+    for d in proyecto.GetContents('*.IntGrfnet', 1) or []:
+        red = getattr(d, 'pDataFolder', None)
+        if red is not None:
+            dibujadas.add(red.GetFullName())
+    del_tmp: dict[str, Any] = {}
+    for d in tmp.GetContents('*.IntGrfnet', 1) or []:
+        red = getattr(d, 'pDataFolder', None)
+        del_tmp.setdefault(red.loc_name if red is not None else d.loc_name, d)
+    indices: dict[str, _Indice] = {}
+    hechos: list[str] = []
+    for red in red_base.GetContents('*.ElmNet', 1) or []:
+        if red.GetFullName() in dibujadas or red.loc_name not in del_tmp:
+            continue
+        copia = _copiar(dia, del_tmp[red.loc_name], avisos)
+        if copia is None:
+            continue
+        copia.pDataFolder = red
+        quitados = 0
+        for g in copia.GetContents('*.IntGrf', 1) or []:
+            ref = getattr(g, 'pDataObj', None)
+            if ref is None or not _de_otro_proyecto(ref, proyecto):
+                continue
+            clase = ref.GetClassName()
+            nombre = barras_map.get(ref.loc_name, ref.loc_name) if clase == 'ElmTerm' else ref.loc_name
+            if clase not in indices:
+                indices[clase] = _por_nombre(red_base, clase)
+            objeto = indices[clase].get(nombre, como=ref)
+            if objeto is not None:
+                g.pDataObj = objeto
+            else:
+                g.Delete()
+                quitados += 1
+        if quitados:
+            avisos.append(f'{red.loc_name}: diagrama del archivo nuevo; {quitados} gráfico(s) de objetos que el '
+                          'proyecto no tiene, quitados')
+        hechos.append(red.loc_name)
+    return hechos
+
+
 def _mover_cubiculo(cub, barra, elemento, lado: int):
     """Lleva el cubículo a otra barra con lo que tenga dentro (su interruptor); si DIgSILENT no lo mueve, se rehace.
 
@@ -439,6 +539,11 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         # Solo la red base: en las variaciones hay copias de los mismos objetos con su nombre (Pisco, 2026-12-03: los
         # tramos partidos se tomaban de una etapa y sus extremos no se movían).
         red_base = app.GetProjectFolder('netdat') or proyecto
+        # 0. 022:RF-121: lo que solo cambió de nombre se renombra antes de buscar nada por su nombre.
+        renombrados = dif.get('renombrados') or {}
+        if renombrados:
+            informe['renombrados'] = _renombrar(red_base, renombrados, avisos, app.GetProjectFolder('dia'))
+            barras_map = _barras_renombradas(barras_map, renombrados)
         red = _red_destino(red_base)
         biblioteca = app.GetProjectFolder('equip') or proyecto
         tipos = {}
@@ -658,6 +763,9 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         informe['gps_actualizado'] = _sincronizar_gps(tmp, red_base, barras_map, avisos, app)
         # 7. 022:RF-109: la red de una SET nueva, creada y activa en todos los casos, con sus elementos.
         informe['redes_nuevas'] = _redes_a_su_sitio(app, tmp, red_base, avisos)
+        # 7b. 022:RF-122: la red sin diagrama, con el del archivo nuevo.
+        informe['diagramas_nuevos'] = _diagramas_que_faltan(proyecto, tmp, red_base, app.GetProjectFolder('dia'),
+                                                             barras_map, avisos)
         # 8. 115:RF-4: los alimentadores, en su carpeta, también los que una actualización anterior dejó en una red.
         informe['alimentadores_a_su_carpeta'] = _alimentadores_a_su_carpeta(app, red_base, avisos)
         # 9. 022:RF-110: la etiqueta del alimentador de cada elemento, la del archivo nuevo.
