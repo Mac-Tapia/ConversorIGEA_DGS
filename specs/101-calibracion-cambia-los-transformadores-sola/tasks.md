@@ -38,3 +38,7 @@
       Hecho el 2026-11-27 en DIgSILENT (20261126-082314_CSG_TXT_LL203, informe ajuste_cabecera_aplicacion_f9c157515b8e):
       VALIDO con desvío −0,33 %; pérdidas de 1 072 a 659 kW y factor de escala de 0,034 a 0,089; solo el grupo de
       SE80083 queda sobre el kVA del archivo (2 × 630 kVA por SED, su ficha); el regulador sigue en SED_NTP_.
+- [x] T10 LOS-QUE-NO-SE-CALIBRAN (07-12). Tras restituir los transformadores de todo el proyecto, los alimentadores que
+      no se calibran toman el de su ficha donde su demanda no cabe. (RF-20)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_guion.py -k rf20` en verde. Hecho el 2026-12-07: verde; sin la
+      función, la prueba falla.

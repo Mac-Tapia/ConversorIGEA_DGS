@@ -68,6 +68,12 @@ por la misma ruta.
   solo de los transformadores del archivo (RF-16, RF-18) antes de calibrar y lo dirá con las dos cifras; con RF-18,
   los restituye escribiendo el tipo y las unidades del «Caso base» y comprueba los kVA, y si no vuelven no calibra.
   (LL203: 67 895 kVA frente a 5 069; `Delete` sobre la etapa no los deshacía y las escaladas quedaban en casi cero.)
+- RF-20: (Pisco, 2026-12-07: «no converge es error que debe corregir»; al recalibrar solo AL209 y PA217, la restitución
+  de RF-19 devolvió al «Caso base» los 1 303 transformadores del proyecto y SE30197, fija de AL108 con 512 kW, quedó en
+  40 kVA, al 985 %: el flujo solo convergía con la adaptación del modelo) CUANDO la calibración calibre solo parte de los
+  alimentadores de un proyecto (con la restitución de RF-16 y RF-19 en esa corrida o en una anterior), EL SISTEMA pondrá, en «Sin proyecto» y en la variación `SED_NTP_`,
+  el transformador de su ficha (020:RF-6 a RF-12) en cada SED de los alimentadores que no se calibran cuya demanda escrita
+  pase de su potencia instalada, y lo dirá en el informe; las que no tengan propuesta se nombran.
 
 ## Requisitos no funcionales
 

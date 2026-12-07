@@ -4003,6 +4003,47 @@ def agrandados_por_una_calibracion_anterior(app, plan: dict) -> dict | None:
             'kva_sin': sum(de_sin[n] for n in comunes), 'kva_base': sum(de_base[n] for n in comunes)}
 
 
+def transformadores_de_los_que_no_se_calibran(app, planes: list[dict]) -> dict:
+    """101:RF-20: al calibrar solo parte de un proyecto, los alimentadores que no se calibran ponen en cada SED cuya demanda
+    escrita supera su potencia instalada el transformador de su ficha.
+
+    Pisco (2026-12-07): al recalibrar solo AL209 y PA217, la restitución devolvió al «Caso base» los 1 303 transformadores
+    del proyecto; las fijas de AL108, PA108, PA111, PI103 y SI112 quedaron con su medida sobre 40 a 400 kVA (SE30197, 512 kW
+    en 40 kVA, al 985 %) y el flujo solo convergía con la adaptación del modelo. Solo las que pasan del 100 %: las demás
+    las dimensiona la calibración de su alimentador. Devuelve lo hecho para el informe.
+    """
+    from convertersmartgrid.aplicacion.trafos_sed import sed_sobre_umbral
+
+    proyecto = activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
+    calibrados = {p['feeder'] for p in planes}
+    otros = sorted({f.loc_name for f in (proyecto.GetContents('*.ElmFeeder', 1) if proyecto else [])} - calibrados)
+    sin = caso_del_sistema(app, 'sin', anio_del_plan(planes[0])) or caso_del_sistema(app, 'sin', None)
+    if not otros or sin is None:
+        return {'alimentadores': otros, 'sed': [], 'cambios': []}
+    inicial = app.GetActiveStudyCase()
+    try:
+        sin.Activate()
+        alims = Alimentadores(app, proyecto, otros)
+        cargas: dict = {}
+        for f in otros:
+            cargas.update(cargas_sed(alims, f)[0])
+        kva, _origen = kva_por_sed(cargas, {})
+        demandas = {s: math.hypot(*potencia_efectiva(o)) for s, o in cargas.items()
+                    if not int(getattr(o, 'outserv', 0) or 0)}
+        sobre = sed_sobre_umbral(demandas, kva, 100.0)
+        fichas, motivo = fichas_del_plan(planes[0])
+        proponer_transformadores(sobre, cargas, fichas, motivo)
+        cambios = [{'sed': x['sed'], 'transformador': x['transformadores'][0]['transformador'],
+                    'propuesta': x['propuesta']} for x in sobre
+                   if (x.get('propuesta') or {}).get('kva') and len(x.get('transformadores') or []) == 1]
+        hecho = (implementar_transformadores(app, cargas, cambios, planes[0].get('project') or '') if cambios
+                 else {'cambios': [], 'omitidas': [], 'avisos': []})
+    finally:
+        if inicial is not None:
+            inicial.Activate()
+    return {'alimentadores': otros, 'sed': sobre, **hecho}
+
+
 def retirar_transformadores_de_la_calibracion(app, plan: dict) -> dict:
     """101:RF-16: quita la variación ``SED_NTP_`` del conversor de este proyecto: los transformadores vuelven a los del
     archivo y la calibración cambia después solo los que su máxima pida (RF-1 a RF-6).
@@ -4164,6 +4205,23 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
             return [({'project': p.get('project'), 'feeder': p.get('feeder'), 'error': retirados['error'],
                       'transformadores_retirados': retirados, 'avisos': list(retirados.get('avisos') or [])}, 2)
                     for p in planes]
+    # 101:RF-20: con la restitución en esta corrida o en una anterior (Pisco, 07-12: la de las 12:53 ya estaba hecha y la
+    # siguiente no restituía nada), los que no se calibran no se quedan con SED por encima de su potencia instalada.
+    demas = transformadores_de_los_que_no_se_calibran(app, planes)
+    if demas.get('error'):
+        return [({'project': p.get('project'), 'feeder': p.get('feeder'), 'error': demas['error'],
+                  'transformadores_de_los_que_no_se_calibran': demas}, 2) for p in planes]
+    avisos_demas = []
+    if demas.get('cambios'):
+        avisos_demas.append(
+            f"{cuenta(len(demas['cambios']), 'transformador', 'transformadores')} de la ficha en los alimentadores que "
+            'no se calibran, cuya demanda pasaba de su potencia instalada: '
+            + '; '.join(f"{h['sed']} {h['antes']['unidades']} × {h['antes']['kva']:,.0f} kVA → "
+                        f"{h['despues']['unidades']} × {h['despues']['kva']:g} kVA" for h in demas['cambios']) + '.')
+    sin_propuesta = [x['sed'] for x in demas.get('sed') or [] if not (x.get('propuesta') or {}).get('kva')]
+    if sin_propuesta:
+        avisos_demas.append('Sin transformador de la ficha (más de uno en la SED o sin ficha), por encima de su potencia '
+                            'instalada, en los que no se calibran: ' + ', '.join(sin_propuesta) + '.')
     activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
     bancos_retirados = retirar_bancos_de_la_calibracion(app, planes)                  # 039:RF-44
     try:
@@ -4194,6 +4252,9 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
             inf.update(fuera_de_servicio=abiertos['fuera_de_servicio'], en_servicio=abiertos.get('en_servicio') or {})
         if isinstance(inf, dict) and i < len(planes):
             anotar_kva_de_la_fuente(inf, planes[i].get('kva_entrada') or {})   # 015:RF-75
+            if demas.get('alimentadores'):                                      # 101:RF-20
+                inf['transformadores_de_los_que_no_se_calibran'] = demas
+                inf.setdefault('avisos', []).extend(avisos_demas)
             if bancos_retirados:                                                # 039:RF-44
                 inf['bancos_retirados'] = bancos_retirados.get('retirados')
                 inf.setdefault('avisos', []).extend(bancos_retirados.get('avisos') or [])

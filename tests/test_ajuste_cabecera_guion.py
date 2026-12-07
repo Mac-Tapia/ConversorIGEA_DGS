@@ -2709,6 +2709,48 @@ def test_101_rf18_restituye_el_tipo_y_las_unidades_del_caso_base(guion, monkeypa
     assert (round(r['kva_antes']), round(r['kva_despues']), r['error']) == (1260, 100, None), r
 
 
+def test_101_rf20_los_que_no_se_calibran_recuperan_el_transformador_de_su_ficha(guion, monkeypatch):
+    """101:RF-20 — Pisco (07-12): recalibrar AL209 y PA217 devolvió al «Caso base» los transformadores de todo el
+    proyecto; SE30197, fija de AL108 con 512 kW, quedó en 40 kVA (985 %) y el flujo no convergía. Las SED de los
+    alimentadores que no se calibran que pasan de su potencia instalada toman la de su ficha; las de los que se calibran,
+    y las que caben, no se tocan."""
+    from types import SimpleNamespace as NS
+
+    estado = {'caso': 'base'}
+    sin, base = NS(loc_name='Sin proyecto', Activate=lambda: estado.update(caso='sin')), NS(
+        loc_name='Caso base', Activate=lambda: estado.update(caso='base'))
+    proyecto = NS(GetContents=lambda patron, r=0: [NS(loc_name='AL108'), NS(loc_name='AL209')])
+    app = NS(GetActiveStudyCase=lambda: base)
+    cargas = {'AL108': {'SE30197': NS(p=(512.0, 280.9), kva=40.0, outserv=0), 'SE30100': NS(p=(30.0, 6.0), kva=100.0,
+                                                                                            outserv=0)},
+              'AL209': {'SE30037': NS(p=(2778.6, 1046.0), kva=300.0, outserv=0)}}
+    vistos = {}
+    monkeypatch.setattr(guion, 'activar_proyecto', lambda app, nombre, carpeta=None: proyecto)
+    monkeypatch.setattr(guion, 'caso_del_sistema', lambda app, rol, anio=None: {'sin': sin, 'base': base}[rol])
+    monkeypatch.setattr(guion, 'Alimentadores', lambda app, p, feeders: vistos.setdefault('alims', list(feeders)))
+    monkeypatch.setattr(guion, 'cargas_sed', lambda alims, f: (cargas[f], []))
+    monkeypatch.setattr(guion, 'kva_por_sed', lambda c, e: ({s: o.kva for s, o in c.items()}, {}))
+    monkeypatch.setattr(guion, 'potencia_efectiva', lambda o: o.p)
+    monkeypatch.setattr(guion, 'fichas_del_plan', lambda plan: ({'umbral_carga_pct': 80.0, 'tablas': []}, None))
+
+    def proponer(sobre, c, fichas, motivo=None, **_k):
+        for x in sobre:
+            x['transformadores'] = [{'transformador': f"TR_{x['sed']}"}]
+            x['propuesta'] = {'kva': 630, 'unidades': 2}
+
+    def implementar(app, c, cambios, proyecto=''):
+        vistos['caso'] = estado['caso']
+        return {'cambios': [{'sed': x['sed'], 'antes': {'unidades': 1, 'kva': 40.0},
+                             'despues': {'unidades': 2, 'kva': 630}} for x in cambios], 'omitidas': [], 'avisos': []}
+
+    monkeypatch.setattr(guion, 'proponer_transformadores', proponer)
+    monkeypatch.setattr(guion, 'implementar_transformadores', implementar)
+    r = guion.transformadores_de_los_que_no_se_calibran(app, [{'project': 'P', 'feeder': 'AL209'}])
+    assert vistos['alims'] == ['AL108'] and r['alimentadores'] == ['AL108'], 'el que se calibra no se toca'
+    assert [x['sed'] for x in r['sed']] == ['SE30197'] and [h['sed'] for h in r['cambios']] == ['SE30197'], r
+    assert vistos['caso'] == 'sin' and estado['caso'] == 'base', 'en «Sin proyecto», y vuelve el caso que estaba'
+
+
 def test_101_rf19_detecta_los_agrandados_por_una_calibracion_anterior(guion, monkeypatch):
     """101:RF-19 — LL203 (27-11): 167 de 167 transformadores con 67 895 kVA en «Sin proyecto» frente a 5 069 del «Caso
     base»: se detecta solo y se parte de los del archivo. Unas pocas SED agrandadas por su máxima no cuentan."""
