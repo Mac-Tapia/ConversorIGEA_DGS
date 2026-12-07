@@ -68,7 +68,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 039 Fijas del máximo del mes o coincidentes con la cabecera | aprobada | falta T22; T20 cerrada (05-12, en DIgSILENT: Ica con sus fijas a escala 1) |
   | 040 Cargas del bloque sin duplicados, y ampliaciones de clientes existentes | cumplida | T7 cerrada (05-12, en DIgSILENT: Pisco por sistema sin cargas duplicadas); todas sus tareas cerradas |
   | 041 Reparto probabilístico de las SED escaladas | cumplida |  |
-  | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | implementada | falta T97 (DIgSILENT: Pisco sin obras apiladas, con SI112 y PA217 en norma); T96 cerrada (07-12, RF-141 a RF-143: el expreso y la SET nueva con el origen de la escalera, retirados al empezar y medidos antes de quedar) |
+  | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | implementada | falta T97 (DIgSILENT: Pisco sin obras apiladas, con SI112 y PA217 en norma), T103 (DIgSILENT: los colores) y T105 (DIgSILENT: el bloque actualizado sin escalera); T102 y T104 cerradas (07-12, RF-150 a RF-153); T96 cerrada (07-12, RF-141 a RF-143: el expreso y la SET nueva con el origen de la escalera, retirados al empezar y medidos antes de quedar) |
   | 043 Consolidación y gobierno de modelos | aprobada | falta T9 y T13 (la 050 aprende de los episodios de las órdenes); T11 y T12 cerradas (05-12, L4: la traza de cada orden del asistente y su medida en el harness) |
   | 044 Evaluación causal y verificación completa | cumplida |  |
   | 045 Gemelo físico y contratos PINN/GNN | cumplida | T6 cerrada (22-11, en la GPU: el híbrido aprobado en global y en sus familias); todas sus tareas cerradas |
@@ -117,7 +117,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 088 Q negativa desde el factor de potencia | cumplida |  |
   | 089 Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método | aprobada | falta T18 (iTransformer en la cabecera: código y prueba en CPU hechos, falta la corrida en Colab); T7 y T19 cerradas (05-12, con la corrida de Colab del 29-11) |
   | 090 La arquitectura se cataloga sola: todos los módulos, el asistente y su equipo | cumplida |  |
-  | 091 De la calibración al estudio, en su orden y sin avisos que engañen | implementada | falta T11 (DIgSILENT: de la calibración al resumen ejecutivo sin pasos a mano); T10 cerrada (05-12) |
+  | 091 De la calibración al estudio, en su orden y sin avisos que engañen | implementada | falta T11 (DIgSILENT: de la calibración al resumen ejecutivo sin pasos a mano) y T13 (DIgSILENT: el cuadre y el diagnóstico de Pisco); T10 cerrada (05-12); T12 cerrada (07-12, RF-39 a RF-41: cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden) |
   | 092 El «Caso base» de una red reconstruida se verifica con lo que hay en disco | cumplida |  |
   | 093 La sigla de la carga nombra la carga nueva y su variación | cumplida |  |
   | 094 Perfil de tensión en la calibración y bancos ubicados según el perfil | cumplida |  |
@@ -127,7 +127,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 098 La transferencia de carga del operador, en la calibración y en las obras | implementada | falta T29 (DIgSILENT: «Con proyecto» del sistema Nasca) |
   | 099 Cargas del libro duplicadas por el nombre del cliente | cumplida |  |
   | 100 Aceptación automática por versión, sin tareas pendientes por proyecto | cumplida | T4 cerrada (28-11, la matriz entera aceptada sobre 1ec36ff5); todas sus tareas cerradas |
-  | 101 La calibración cambia sola los transformadores que impiden converger | cumplida | — |
+  | 101 La calibración cambia sola los transformadores que impiden converger | implementada | falta T12 (DIgSILENT: Pisco recalibrado sin cambiar transformadores ni bancos); T11 cerrada (07-12, RF-21: la recalibración solo escala demandas) |
   | 102 Puerta de calidad: ningún commit ni subida con la suite en rojo | aprobada | falta T12, T13, T14, T15, T16, T17, T20 |
   | 103 DIgSILENT de cualquier versión instalada | cumplida |  |
   | 104 Los libros nuevos de demanda se reconocen solos | cumplida |  |

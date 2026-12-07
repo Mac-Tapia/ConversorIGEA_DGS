@@ -1,6 +1,6 @@
 # Spec 091 — De la calibración al estudio, en su orden y sin avisos que engañen
 
-Estado: implementada (2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
+Estado: implementada (2026-12-07: RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
 
 Sustituye a la reserva del número 091 (rama `fix/091-flujo-calibracion`). Al integrarla, el integrador de `main`
 cambió tres cosas según las reglas del proyecto («Reconstruir, no bloquear» y «Cada fallo, una comprobación»): el
@@ -101,6 +101,21 @@ Lo que se informa
   de «Con proyecto»), ENTONCES EL SISTEMA no los repetirá, ni el resumen de la misma corrida.
 - RF-38: SI un estudio falla, ENTONCES EL SISTEMA lo dejará escrito en su paso con su motivo, sin huella para que la orden
   siguiente lo repita, conservará lo escrito por los pasos anteriores y la orden saldrá con el código 1.
+- RF-39: CUANDO termine una orden de `tools/sistema_web.py`, EL SISTEMA comparará, con el flujo del sistema entero en
+  «Sin proyecto», la cabecera de cada alimentador marcado (o de todos los calibrados) con la máxima del libro con que se
+  calibró, y dirá la diferencia en kW y en % y si cuadra dentro de la tolerancia de su calibración (o del 2 % de la
+  017:RF-157 si no la dice); SI alguno no cuadra, ENTONCES lo nombrará y la orden saldrá con el código 1. Usuario
+  (2026-12-07): «la verificación y contrastación del cuadre con la ejecución total de flujo con máximas demandas también
+  debe estar implementada, para ver si realmente se insertó la máxima del alimentador seleccionado de los libros; en las
+  simulaciones de flujo en DIgSILENT debería salir el mismo valor, cero la diferencia o con el error de calibración».
+  Pisco: la sonda a mano leyó PA218 a +5,0 % y PA110 a +2,9 % de su máxima.
+- RF-40: CUANDO termine una orden, EL SISTEMA dirá, por alimentador, si «Con proyecto» converge y si queda en norma o
+  fuera de ella, con cada violación de tensión o cargabilidad del estudio de flujo frente a los límites de la norma, sin
+  cambiar nada. Usuario (2026-12-07): «al final se debe hacer un diagnóstico para ver si con proyecto no existen
+  problemas o están fuera de los límites de la normativa».
+- RF-41: EL SISTEMA terminará toda orden con el estudio de flujo para RF-39 y RF-40, también si se piden otros estudios,
+  salvo con `--sin-diagnostico`; el cuadre y el diagnóstico quedan en el paso de los estudios y una orden retomada con
+  la misma huella (RF-37) los dice otra vez sin volver a DIgSILENT.
 
 ## Fuera de alcance
 

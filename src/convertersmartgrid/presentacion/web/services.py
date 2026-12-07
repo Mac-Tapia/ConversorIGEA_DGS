@@ -6402,6 +6402,11 @@ def _transformadores_hasta_converger(ws: Workspace, ctx: JobContext, token: str,
     """
     rondas: list[dict] = []
     hechos: dict[tuple[str, str], tuple[Any, Any]] = {}
+    if resultado['informes'] and all(i.get('sin_cambios_fisicos') for i in resultado['informes']):
+        # 101:RF-21: una recalibración no cambia transformadores; lo que no cabe queda para el diagnóstico (091:RF-40).
+        ctx.log('Recalibración: los transformadores no se cambian; lo que no cabe queda en el informe y el diagnóstico.')
+        resultado['transformadores_automaticos'] = rondas
+        return resultado
     while True:
         cambios, sin = cambios_automaticos(resultado['informes'], hechos)
         for motivo in sin:                                                         # 101:RF-7

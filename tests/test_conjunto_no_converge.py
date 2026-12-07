@@ -263,7 +263,7 @@ def test_rf73_sistema_web_pide_solo_la_conjunta_tras_aplicar_el_libro(tmp_path, 
 
     assert '--solo-conjunto' in inspect.getsource(herramienta.main), 'falta --solo-conjunto (087:RF-73)'
     herramienta._RESUMEN[:] = []
-    rc = herramienta.main(['--espacio', 'E', '--zonal', 'Z', '--demanda-dir', str(tmp_path), '--con-proyecto', 'F1',
+    rc = herramienta.main(['--espacio', 'E', '--zonal', 'Z', '--demanda-dir', str(tmp_path), '--sin-diagnostico', '--con-proyecto', 'F1',
                            'F2', '--proyecto', 'P', '--cargas-nuevas', str(tmp_path / 'libro.xlsx'), '--solo-conjunto'])
     assert rc == 0, hechos
     assert hechos[0] == ('cargas', 'P')

@@ -3282,7 +3282,7 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
     if sobre:
         proponer_transformadores(sobre, cargas, fichas, motivo_fichas, plausibilidad=plaus)
     if (sobre and plan.get('transformadores_automaticos') and not simular
-            and not plan.get('transformadores')):
+            and not plan.get('transformadores') and not sin_cambios_fisicos(plan)):      # 101:RF-21
         # 083:RF-31: los transformadores de la ficha en esta misma pasada, antes de calibrar. PRUEBA_007
         # (2026-11-06): con SE20497 (1 429 kW en 160 kVA) la calibración fallaba siempre la primera vez
         # y se repetía entera tras cambiarlo (083:RF-8).
@@ -4162,6 +4162,17 @@ def retirar_bancos_de_la_calibracion(app, planes: list[dict]) -> dict:
     return {'retirados': retirados, 'avisos': avisos}
 
 
+def sin_cambios_fisicos(plan: dict) -> bool:
+    """101:RF-21: una recalibración (con calibración anterior en esos casos, 035:RF-21) solo escala demandas: no cambia
+    transformadores ni bancos. Solo «Partir de los transformadores del archivo» (RF-16), que lo pide el operador, los
+    cambia.
+
+    Usuario (2026-12-07, Pisco): «la recalibración sin tocar lo físico, con la actualización de cargas máximas, pero sí al
+    final se debe hacer un diagnóstico para ver si con proyecto no existen problemas o están fuera de los límites de la
+    normativa» (el diagnóstico es la 091:RF-40)."""
+    return int(plan.get('recalibracion') or 0) > 0 and not plan.get('transformadores_del_archivo')
+
+
 def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
                       cancelado=lambda: False) -> list[tuple[dict, int]]:
     """El ajuste de los alimentadores de un proyecto, todos a la vez (021:RF-54 a RF-60).
@@ -4176,7 +4187,9 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
     if all(p.get('solo_fuera_de_servicio') for p in planes):
         # 022:RF-112: nada que calibrar, solo cabeceras que abrir (Pisco, 2026-12-03: los cinco pendientes sin medición).
         return _solo_fuera_de_servicio(app, planes, simular=simular)
-    bancos = any(p.get('completar_bancos') for p in planes)            # 021:RF-64
+    # 101:RF-21: con todos en recalibración, nada físico: ni bancos nuevos ni restituciones ni transformadores de ficha.
+    recalibracion = all(sin_cambios_fisicos(p) for p in planes)
+    bancos = any(p.get('completar_bancos') and not sin_cambios_fisicos(p) for p in planes)   # 021:RF-64
     barra = any(p.get('barra_set') for p in planes)                     # 022:RF-41b
     if simular:
         return [ejecutar(app, p, simular=simular, cancelado=cancelado) for p in planes]
@@ -4188,7 +4201,7 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
     _RED_DE_LA_FUENTE = red
     retirados = None
     agrandados = None
-    if not any(p.get('transformadores_del_archivo') for p in planes):                # 101:RF-19
+    if not recalibracion and not any(p.get('transformadores_del_archivo') for p in planes):   # 101:RF-19, RF-21
         activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
         agrandados = agrandados_por_una_calibracion_anterior(app, planes[0])
     if agrandados or any(p.get('transformadores_del_archivo') for p in planes):      # 101:RF-16
@@ -4207,7 +4220,7 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
                     for p in planes]
     # 101:RF-20: con la restitución en esta corrida o en una anterior (Pisco, 07-12: la de las 12:53 ya estaba hecha y la
     # siguiente no restituía nada), los que no se calibran no se quedan con SED por encima de su potencia instalada.
-    demas = transformadores_de_los_que_no_se_calibran(app, planes)
+    demas = {} if recalibracion else transformadores_de_los_que_no_se_calibran(app, planes)    # 101:RF-21
     if demas.get('error'):
         return [({'project': p.get('project'), 'feeder': p.get('feeder'), 'error': demas['error'],
                   'transformadores_de_los_que_no_se_calibran': demas}, 2) for p in planes]
@@ -4223,7 +4236,8 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
         avisos_demas.append('Sin transformador de la ficha (más de uno en la SED o sin ficha), por encima de su potencia '
                             'instalada, en los que no se calibran: ' + ', '.join(sin_propuesta) + '.')
     activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
-    bancos_retirados = retirar_bancos_de_la_calibracion(app, planes)                  # 039:RF-44
+    bancos_retirados = (None if recalibracion                                          # 101:RF-21
+                        else retirar_bancos_de_la_calibracion(app, planes))           # 039:RF-44
     try:
         if len(planes) == 1 and not bancos and not barra:
             resultados = [ejecutar(app, p, simular=simular, cancelado=cancelado) for p in planes]
@@ -4252,6 +4266,11 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
             inf.update(fuera_de_servicio=abiertos['fuera_de_servicio'], en_servicio=abiertos.get('en_servicio') or {})
         if isinstance(inf, dict) and i < len(planes):
             anotar_kva_de_la_fuente(inf, planes[i].get('kva_entrada') or {})   # 015:RF-75
+            if sin_cambios_fisicos(planes[i]):                                  # 101:RF-21
+                inf['sin_cambios_fisicos'] = True
+                inf.setdefault('avisos', []).append(
+                    'Recalibración: solo se escalan las demandas; transformadores y bancos quedan como estaban y lo que '
+                    'no cabe va al diagnóstico de «Con proyecto».')
             if demas.get('alimentadores'):                                      # 101:RF-20
                 inf['transformadores_de_los_que_no_se_calibran'] = demas
                 inf.setdefault('avisos', []).extend(avisos_demas)

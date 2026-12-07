@@ -727,7 +727,7 @@ def test_con_proyecto_sin_proyecto_sigue_tras_calibrar(herramienta, monkeypatch,
     monkeypatch.setattr(herramienta, 'correr', lambda *a, **k: hechos.append('calibra') or 0)
     monkeypatch.setattr(herramienta, 'aplicar_cargas_nuevas', lambda web, p, f, libro: hechos.append(('cargas', p, f)) or 0)
     monkeypatch.setattr(herramienta, 'con_proyecto', lambda web, p, f, **k: hechos.append(('con', p, f, k['rehacer_obras'])) or 0)
-    base = ['--espacio', 'E', '--red', 'CA191', 'CHN192', '--grupo', 'CA191_CHN192', '--demanda-dir', str(tmp_path),
+    base = ['--espacio', 'E', '--red', 'CA191', 'CHN192', '--grupo', 'CA191_CHN192', '--demanda-dir', str(tmp_path), '--sin-diagnostico',
             '--con-proyecto', 'CA191', 'CHN192', '--rehacer-obras']
     assert herramienta.main(base + ['--cargas-nuevas', str(tmp_path / 'n.xlsx')]) == 0
     assert hechos == ['calibra', ('cargas', 'P_CAL', ['CA191', 'CHN192']), ('con', 'P_CAL', ['CA191', 'CHN192'], True)]
@@ -842,10 +842,10 @@ def test_100_rf15_otro_guion_vivo_sobre_el_mismo_espacio_no_deja_convertir_ni_im
     monkeypatch.setattr(herramienta, 'correr', lambda *a, **k: hechos.append('correr') or 0)
     monkeypatch.setattr(herramienta, 'libros_de_la_demanda', lambda d, dados: ({}, []))
     monkeypatch.setattr(herramienta, 'Web', lambda *a, **k: object())
-    assert herramienta.main(['--espacio', 'E', '--red', 'A1', '--demanda-dir', str(tmp_path)]) == 1
+    assert herramienta.main(['--espacio', 'E', '--red', 'A1', '--demanda-dir', str(tmp_path), '--sin-diagnostico']) == 1
     salida = capsys.readouterr().out
     assert hechos == [] and '4242' in salida and 'espacio E' in salida
-    assert herramienta.main(['--espacio', 'F', '--red', 'A1', '--demanda-dir', str(tmp_path)]) == 0 and hechos == ['correr']
+    assert herramienta.main(['--espacio', 'F', '--red', 'A1', '--demanda-dir', str(tmp_path), '--sin-diagnostico']) == 0 and hechos == ['correr']
 
 
 def test_101_rf17_rf16_039_rf30_proyecto_existente_del_archivo_y_correccion(herramienta):
@@ -1027,7 +1027,7 @@ def test_039_rf41_el_sistema_sigue_a_con_proyecto_sin_los_que_no_valen(herramien
     monkeypatch.setattr(herramienta, 'libros_de_la_demanda', lambda d, dados: ({}, []))
     monkeypatch.setattr(herramienta, 'correr', correr)
     monkeypatch.setattr(herramienta, 'con_proyecto', lambda web, p, f, **k: hechos.append(('con', p, list(f))) or 0)
-    base = ['--espacio', 'E', '--red', 'A', 'B', 'C', '--grupo', 'SIS', '--demanda-dir', str(tmp_path),
+    base = ['--espacio', 'E', '--red', 'A', 'B', 'C', '--grupo', 'SIS', '--demanda-dir', str(tmp_path), '--sin-diagnostico',
             '--con-proyecto', 'A', 'B', 'C']
     assert herramienta.main(base) == 1, 'los sin validar se dicen en el código de salida'
     assert hechos == ['calibra', ('con', 'P_SIS', ['A', 'C'])], hechos

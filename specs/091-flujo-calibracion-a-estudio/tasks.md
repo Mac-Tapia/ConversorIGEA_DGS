@@ -41,3 +41,11 @@
 - [ ] T11. [DIgSILENT] Un sistema por la web de la calibración al resumen ejecutivo sin pasos a mano. (RF-36, RF-37)
       Hecho cuando: `tools/sistema_web.py --estudios flujo --informe` sobre un sistema ya calibrado en un espacio de prueba
       deja el resumen ejecutivo, y la misma orden repetida no vuelve a ejecutar los estudios.
+- [x] T12. El cuadre de la máxima y el diagnóstico de «Con proyecto» al final de toda orden. (RF-39, RF-40, RF-41)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py` en verde con su rojo.
+      Hecho el 2026-12-07: rojo sobre 36f7f003 (sin `cuadre_de_la_maxima` ni `diagnostico_con_proyecto`) y verde
+      (registros fuera de git, `rojo_091_101.log` y `verde_091_101.log`, en el scratchpad de la sesión del 07-12).
+- [ ] T13. [DIgSILENT] Pisco: la orden termina con el cuadre de cada alimentador y el diagnóstico de «Con proyecto».
+      (RF-39, RF-40, RF-41)
+      Hecho cuando: el registro de `tools/sistema_web.py` de Pisco lista la máxima, la cabecera de DIgSILENT y la
+      diferencia de cada alimentador, coincide con la sonda de cabeceras, y dice el estado de norma de «Con proyecto».

@@ -42,3 +42,9 @@
       no se calibran toman el de su ficha donde su demanda no cabe. (RF-20)
       Hecho cuando: `pytest -q tests/test_ajuste_cabecera_guion.py -k rf20` en verde. Hecho el 2026-12-07: verde; sin la
       función, la prueba falla.
+- [x] T11 RECALIBRACION-SIN-CAMBIOS-FISICOS (07-12). La recalibración solo escala demandas. (RF-21)
+      Hecho cuando: `pytest -q tests/test_recalibracion_sin_cambios_fisicos.py` en verde con su rojo. Hecho el
+      2026-12-07: rojo sobre 36f7f003 (sin `sin_cambios_fisicos`) y verde (registros fuera de git en el scratchpad).
+- [ ] T12 [DIgSILENT] Pisco recalibrado con las máximas actualizadas sin cambiar transformadores ni bancos. (RF-21)
+      Hecho cuando: la corrida de `tools/sistema_web.py` deja la variación `SED_NTP_` y los bancos como estaban (sonda
+      antes y después) y su informe dice «solo se escalan las demandas».

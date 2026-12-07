@@ -1220,6 +1220,53 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
     return 0
 
 
+#: 091:RF-41: el estudio con que termina toda orden si no pide otros: el flujo, que da la cabecera y las violaciones.
+ESTUDIO_DEL_DIAGNOSTICO = 'flujo'
+
+
+def cuadre_y_diagnostico(web: Web, proyecto: str, feeders: list[str], resultado: dict) -> tuple[int, dict]:
+    """091:RF-39, RF-40: con el flujo del sistema entero, el cuadre de la máxima de cada alimentador en «Sin proyecto» y
+    el diagnóstico de «Con proyecto» frente a los límites de la norma. No cambia nada en DIgSILENT: lo dice. Devuelve 1
+    si algún alimentador no cuadra (la máxima del libro no es la que da DIgSILENT); fuera de norma no es un fallo de la
+    cadena, es lo que el diagnóstico tiene que decir.
+
+    Usuario (2026-12-07): «la verificación y contrastación del cuadre con la ejecución total de flujo con máximas demandas
+    también debe estar implementada» y «al final se debe hacer un diagnóstico para ver si con proyecto no existen
+    problemas o están fuera de los límites de la normativa». Pisco: la sonda a mano leyó PA218 a +5,0 %."""
+    from convertersmartgrid.aplicacion.resumen_casos import cuadre_de_la_maxima, diagnostico_con_proyecto
+
+    ajuste = (web.get('/demanda/ajuste/ultimo', params={'project': proyecto}) or {}).get('ajuste') or {}
+    objetivos = {str(i['feeder']): {**(i.get('objetivo') or {}), 'tolerancia': i.get('tolerancia')}
+                 for i in ajuste.get('informes') or [] if i.get('feeder')}
+    alims = list(feeders) or sorted(objetivos)
+    filas = resultado.get('resultados') or []
+    hecho = {'cuadre': cuadre_de_la_maxima(filas, objetivos, alims),
+             'diagnostico': diagnostico_con_proyecto(filas, resultado.get('violaciones') or [], alims)}
+    return imprimir_cuadre_y_diagnostico(hecho), hecho
+
+
+def imprimir_cuadre_y_diagnostico(hecho: dict) -> int:
+    """091:RF-39, RF-40: el cuadre y el diagnóstico en la salida, también los de una corrida retomada; 1 si alguno no
+    cuadra."""
+    print('Cuadre de la máxima con el flujo del sistema («Sin proyecto»):', flush=True)
+    for c in hecho.get('cuadre') or []:
+        cifras = (f"máxima {c['maxima_kw']:,.1f} kW, DIgSILENT {c['cabecera_kw']:,.1f} kW, diferencia "
+                  f"{c['diferencia_kw']:+,.1f} kW ({c['diferencia_pct']:+.2f} %, tolerancia {c['tolerancia_pct']:.1f} %): "
+                  if c.get('diferencia_kw') is not None else '')
+        print(f"  {c['alimentador']}: {cifras}{c['estado']}", flush=True)
+    print('Diagnóstico de «Con proyecto» frente a la norma:', flush=True)
+    for d in hecho.get('diagnostico') or []:
+        detalle = '; '.join(f"{v['tipo']} en {v['elemento']}: {v['valor']} (límite {v['limite']})"
+                            for v in d['violaciones'][:5])
+        resto = len(d['violaciones']) - 5
+        print(f"  {d['alimentador']}: {d['estado']}" + (f': {detalle}' if detalle else '')
+              + (f' y {resto} más' if resto > 0 else ''), flush=True)
+    no_cuadran = [c['alimentador'] for c in hecho.get('cuadre') or [] if c['estado'] == 'no cuadra']
+    if no_cuadran:
+        print(f"No cuadran con su máxima: {', '.join(no_cuadran)}: revise su calibración.", flush=True)
+    return 1 if no_cuadran else 0
+
+
 def estudios_e_informe(web: Web, proyecto: str, feeders: list[str], estudios: list[str], *,
                        informe: bool = False) -> int:
     """091:RF-36 a RF-38: los estudios sobre la última calibración del proyecto y, si se pide, su resumen ejecutivo.
@@ -1240,6 +1287,8 @@ def estudios_e_informe(web: Web, proyecto: str, feeders: list[str], estudios: li
               'no se repiten.', flush=True)
         CADENA.anotar('estudios', 'hecho')
         token = previo.get('token')
+        # 091:RF-41: el cuadre y el diagnóstico de esa corrida se dicen otra vez; sin ellos (anterior a la 091:RF-39), nada.
+        rc_cuadre = imprimir_cuadre_y_diagnostico(previo) if previo.get('cuadre') else 0
     else:
         plan = web.post('/pf/estudios/plan', json={
             'project': proyecto, 'feeders': list(feeders), 'estudios': list(estudios),
@@ -1266,16 +1315,17 @@ def estudios_e_informe(web: Web, proyecto: str, feeders: list[str], estudios: li
                 print(f'  {f}', flush=True)
             CADENA.anotar('estudios', 'con_fallos', token=token, fallidos=fallidos)
             return 1
-        CADENA.anotar('estudios', 'hecho', token=token, huella=huella, trabajo=estado.get('id'))
+        rc_cuadre, hecho_cuadre = cuadre_y_diagnostico(web, proyecto, feeders, resultado)       # 091:RF-39, RF-40
+        CADENA.anotar('estudios', 'hecho', token=token, huella=huella, trabajo=estado.get('id'), **hecho_cuadre)
     if not informe:
-        return 0
+        return rc_cuadre
     huella_informe = huella_del_plan({'token': token})
     ya = CADENA.hecho('informe', huella_informe)
     CADENA.empezar('informe')
     if ya:
         print(f"Resumen ejecutivo de la corrida {token}: ya hecho ({CADENA.paso('informe').get('docx')}).", flush=True)
         CADENA.anotar('informe', 'hecho')
-        return 0
+        return rc_cuadre
     try:
         hecho = web.post(f'/pf/estudios/{token}/resumen')
     except RuntimeError as exc:
@@ -1286,7 +1336,7 @@ def estudios_e_informe(web: Web, proyecto: str, feeders: list[str], estudios: li
         print(f'  hueco: {hueco}', flush=True)
     CADENA.anotar('informe', 'hecho', huella=huella_informe, token=token, docx=hecho.get('docx'),
                   xlsx=hecho.get('xlsx'))
-    return 0
+    return rc_cuadre
 
 
 def _procesos_de_la_maquina() -> tuple[list[tuple[int, list[str]]], set[int]]:
@@ -1461,7 +1511,10 @@ def main(argv=None) -> int:
                    help='Con --con-proyecto, solo la confirmación conjunta del sistema, con sus obras aprobadas y las '
                         'rondas donde no converge; sin evaluar de nuevo ninguna escalera (087:RF-73)')
     p.add_argument('--estudios', nargs='+', metavar='ESTUDIO',
-                   help='Al final, estos estudios sobre la última calibración y las obras del proyecto (091:RF-36)')
+                   help='Al final, estos estudios sobre la última calibración y las obras del proyecto (091:RF-36); sin '
+                        'ella, el flujo del sistema para el cuadre y el diagnóstico (091:RF-41)')
+    p.add_argument('--sin-diagnostico', action='store_true',
+                   help='Sin el flujo final del cuadre de la máxima y del diagnóstico de «Con proyecto» (091:RF-41)')
     p.add_argument('--informe', action='store_true',
                    help='Con --estudios, el resumen ejecutivo de esa corrida (091:RF-36, 017:RF-142)')
     p.add_argument('--cancel-file', type=Path,
@@ -1487,6 +1540,11 @@ def main(argv=None) -> int:
     web = Web(args.url, args.espacio, cancelar=args.cancel_file)                                     # 002:RF-49
     try:
         rc = _calibrar_y_obras(args, web)
+        # 091:RF-41: toda orden termina con el flujo del sistema, para el cuadre de la máxima y el diagnóstico de «Con
+        # proyecto», salvo que se pida lo contrario; el usuario (2026-12-07) lo hacía a mano con una sonda.
+        args.estudios = list(args.estudios or [])
+        if not args.sin_diagnostico and ESTUDIO_DEL_DIAGNOSTICO not in args.estudios:
+            args.estudios.insert(0, ESTUDIO_DEL_DIAGNOSTICO)
         if args.estudios and rc in (0, 1):
             # 091:RF-36: tras la calibración o las obras, los estudios y el informe, en ese orden. Un alimentador
             # sin validar (rc 1) no impide estudiar los demás: la web los deja fuera con su motivo (011:RF-14).

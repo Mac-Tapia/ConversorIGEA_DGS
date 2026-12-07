@@ -9,7 +9,7 @@ los escribe ``informe_docx`` y lo guardado lo lee la web. Nada de una distribuid
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 #: Los casos que se resumen, con su nombre para el operador.
 CASOS = {'sin_proyecto': 'Sin proyecto', 'cargas_nuevas': 'Cargas nuevas', 'con_proyecto': 'Con proyecto'}
@@ -383,6 +383,70 @@ def cuadro_de_perdidas(estudios: Sequence[Mapping[str, Any]],
     faltan = [{'proyecto': p, 'caso': c} for p in proyectos for c in ORDEN_CASOS
               if not any(r['proyecto'] == p and r['caso'] == c for r in filas)]
     return {'filas': filas, 'faltan': faltan}
+
+
+#: 091:RF-39: el estudio cuya cabecera vale para el cuadre: el flujo de carga equilibrado del sistema entero.
+ESTUDIO_DEL_CUADRE = 'flujo'
+
+
+def cuadre_de_la_maxima(resultados: Iterable[Mapping[str, Any]], objetivos: Mapping[str, Mapping[str, Any]],
+                        alimentadores: Iterable[str]) -> list[dict[str, Any]]:
+    """091:RF-39: por alimentador, la máxima del libro con que se calibró frente a la cabecera que da DIgSILENT en «Sin
+    proyecto» con el flujo del sistema entero; cuadra si la diferencia no pasa de la tolerancia de su calibración (la del
+    plan, o :data:`DESVIO_CABECERA` si no la dice).
+
+    Usuario (2026-12-07): «la verificación y contrastación del cuadre con la ejecución total de flujo con máximas demandas
+    también debe estar implementada, para ver si realmente se insertó la máxima del alimentador seleccionado de los
+    libros; en las simulaciones de flujo en DIgSILENT debería salir el mismo valor, cero la diferencia o con el error de
+    calibración». Pisco (07-12): la sonda a mano leyó PA218 a +5,0 % y PA110 a +2,9 % de su máxima.
+    """
+    cabeceras = {str(r.get('alimentador')): r for r in resultados
+                 if r.get('caso') == CASOS['sin_proyecto'] and r.get('estudio') == ESTUDIO_DEL_CUADRE}
+    filas = []
+    for f in alimentadores:
+        obj = objetivos.get(str(f)) or {}
+        maxima = numero_o_none(obj.get('kw'))
+        tol = numero_o_none(obj.get('tolerancia')) or DESVIO_CABECERA
+        r = cabeceras.get(str(f)) or {}
+        medido = numero_o_none(r.get('cabecera_kw')) if r.get('converge', True) else None
+        fila = {'alimentador': str(f), 'maxima_kw': maxima, 'fecha': obj.get('fecha'), 'cabecera_kw': medido,
+                'diferencia_kw': None, 'diferencia_pct': None, 'tolerancia_pct': 100.0 * tol, 'estado': None}
+        if maxima is None:
+            fila['estado'] = 'sin máxima calibrada'
+        elif not r:
+            fila['estado'] = 'sin flujo del sistema'
+        elif medido is None:
+            fila['estado'] = 'el flujo no converge'
+        else:
+            fila['diferencia_kw'] = medido - maxima
+            fila['diferencia_pct'] = 100.0 * (medido - maxima) / maxima if maxima else None
+            fila['estado'] = 'cuadra' if abs(medido - maxima) <= tol * abs(maxima) else 'no cuadra'
+        filas.append(fila)
+    return filas
+
+
+def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violaciones: Iterable[Mapping[str, Any]],
+                             alimentadores: Iterable[str]) -> list[dict[str, Any]]:
+    """091:RF-40: por alimentador, si «Con proyecto» converge y qué queda fuera de los límites de la norma (tensión y
+    cargabilidad del estudio de flujo), sin cambiar nada: es el diagnóstico con que termina la recalibración o la
+    actualización del bloque. Usuario (2026-12-07): «al final se debe hacer un diagnóstico para ver si con proyecto no
+    existen problemas o están fuera de los límites de la normativa»."""
+    con = {str(r.get('alimentador')): r for r in resultados
+           if r.get('caso') == CASOS['con_proyecto'] and r.get('estudio') == ESTUDIO_DEL_CUADRE}
+    fuera: dict[str, list[dict[str, Any]]] = {}
+    for v in violaciones:
+        if v.get('caso') == CASOS['con_proyecto'] and v.get('estudio') == ESTUDIO_DEL_CUADRE:
+            fuera.setdefault(str(v.get('alimentador')), []).append(
+                {k: v.get(k) for k in ('tipo', 'elemento', 'valor', 'limite', 'nueva')})
+    filas = []
+    for f in alimentadores:
+        r = con.get(str(f))
+        converge = None if r is None else bool(r.get('converge', True))
+        lista = fuera.get(str(f)) or []
+        estado = ('sin flujo de «Con proyecto»' if r is None else 'no converge' if not converge
+                  else 'fuera de norma' if lista else 'en norma')
+        filas.append({'alimentador': str(f), 'converge': converge, 'estado': estado, 'violaciones': lista})
+    return filas
 
 
 def seccion_de_perdidas(cuadro: Mapping[str, Any]) -> dict[str, Any] | None:

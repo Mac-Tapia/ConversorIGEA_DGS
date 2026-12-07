@@ -1,6 +1,6 @@
 # Spec 101 — La calibración cambia sola los transformadores que impiden converger
 
-Estado: cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-15) · antes cumplida (2026-11-10: T3 en DIgSILENT y RF-14) · Fecha: 2026-11-09 · Origen: usuario, 2026-11-09, calibración de CA191 + CHN192
+Estado: implementada (2026-12-07: RF-21, la recalibración solo escala demandas, T11; falta T12 en DIgSILENT) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-15) · antes cumplida (2026-11-10: T3 en DIgSILENT y RF-14) · Fecha: 2026-11-09 · Origen: usuario, 2026-11-09, calibración de CA191 + CHN192
 (`20261109-152654_CSG_TXT_CA191_CHN192`): «no se acepta que no converge, todo tiene que converger, y para eso
 debería hacer los cambios físicos según corresponde».
 
@@ -74,6 +74,13 @@ por la misma ruta.
   alimentadores de un proyecto (con la restitución de RF-16 y RF-19 en esa corrida o en una anterior), EL SISTEMA pondrá, en «Sin proyecto» y en la variación `SED_NTP_`,
   el transformador de su ficha (020:RF-6 a RF-12) en cada SED de los alimentadores que no se calibran cuya demanda escrita
   pase de su potencia instalada, y lo dirá en el informe; las que no tengan propuesta se nombran.
+- RF-21: (usuario, 2026-12-07, Pisco: «la recalibración sin tocar lo físico, con la actualización de cargas máximas,
+  pero sí al final se debe hacer un diagnóstico para ver si con proyecto no existen problemas o están fuera de los
+  límites de la normativa») CUANDO todos los alimentadores de la calibración tengan una calibración anterior en esos
+  casos (recalibración, 035:RF-21), EL SISTEMA solo escalará las demandas: no restituirá transformadores (RF-16, RF-19),
+  no pondrá los de ficha (RF-1 a RF-6, RF-20, 083:RF-31) ni retirará o añadirá bancos (039:RF-44, 021:RF-64), y lo dirá en
+  cada informe; lo que no cabe queda en el informe y en el diagnóstico final (091:RF-40). «Partir de los transformadores
+  del archivo» (RF-16), que lo pide el operador, sigue valiendo.
 
 ## Requisitos no funcionales
 
