@@ -443,6 +443,11 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   SISTEMA la medirá en el alimentador que la tenga, buscándola en toda la red por su nombre, para el criterio de cada
   variante y la confirmación del sistema (087:RF-45). SI112 de Pisco (2026-12-07): con su barra ya en SI213, la
   confirmación decía «la carga nueva en NODE_T_SU_FUNDO_GINI queda a ? p.u.» y el conjunto no cumplía.
+- RF-149: CUANDO la escalera de un alimentador vaya a apartar sus obras aprobadas para medir variantes (098:RF-36), EL
+  SISTEMA medirá antes «Con proyecto» con ellas frente a «Sin proyecto»; SI cumple, no reabrirá la escalera y lo dirá
+  con sus obras (los sorteos y el valle se miden en la confirmación del sistema, 087:RF-45); SI no, dirá por qué y
+  seguirá. Pisco (2026-12-07): tras corregir solo el banco de PA111, AL209 y CHI201 apartaban sus obras ya
+  confirmadas y volvían a probar variantes.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

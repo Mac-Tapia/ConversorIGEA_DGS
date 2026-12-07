@@ -2303,9 +2303,33 @@ def test_la_vieja_con_operacion_se_mide_sin_su_operacion(tmp_path, monkeypatch):
               'operacion_apartadas': [{'variacion': vieja, 'abiertos': [['ElmLne', f'{f}_L3', CON]]}]}
     informe, codigo = obras.evaluar(app, plan_e)
     assert codigo == 0, informe
-    assert vistos and all(v == (0, False) for v in vistos), vistos
+    # 042:RF-149: la primera, antes de apartarla, con la vieja y su operación; las demás, sin ellas.
+    assert vistos[0] == (1, True) and vistos[1:] and all(v == (0, False) for v in vistos[1:]), vistos
     assert _activa(app, vieja) and int(tramo.outserv) == 1
     assert not [e for e in obras.leer_aperturas(tmp_path / 'aperturas.json') if e.get('accion') == 'apartada']
+
+
+@pytest.mark.parametrize('ya_cumple', [True, False], ids=['cumple_con_sus_obras', 'no_cumple'])
+def test_042_rf149_con_sus_obras_aprobadas_que_cumplen_no_se_reabre_la_escalera(tmp_path, monkeypatch, ya_cumple):
+    """042:RF-149 — antes de apartar sus obras, «Con proyecto» se mide con ellas: si cumple, la escalera no se reabre (no
+    se mide ninguna variante y la obra sigue activa); si no, se dice por qué y la escalera sigue (Pisco, 2026-12-07)."""
+    from test_obras_pf_guion import CON, PERFIL_ESCALERA, _obra_terna, _terna
+
+    obras = cargar_herramienta('obras_pf.py', f'obras_rf149_{ya_cumple}', tools_en_path=True)
+    app, alims, f, vieja, plan = _con_obra_vieja(obras, tmp_path, 70)
+    monkeypatch.setitem(obras.CONSTRUCTORES, 'terna', _terna)
+    from convertersmartgrid.aplicacion import escalera_optima
+
+    monkeypatch.setattr(escalera_optima, 'cumple', lambda *a, **k: (ya_cumple, [] if ya_cumple else ['F1_B3 a 0.93 p.u.']))
+    plan_e = {**plan, 'variantes': [{'nombre': 'otra', 'obras': [_obra_terna(f, [CON], ('L2',))], 'costo_base': 1.0}],
+              'sorteos': [], 'barras_cargas': [], 'parametros': PERFIL_ESCALERA, 'apartar_obras': [vieja]}
+    informe, codigo = obras.evaluar(app, plan_e)
+    assert codigo == 0, informe
+    if ya_cumple:
+        assert informe['ya_cumple']['con_sus_obras'] == [vieja] and not informe.get('variantes'), informe
+    else:
+        assert 'ya_cumple' not in informe and any('no cumple: F1_B3 a 0.93 p.u.' in a for a in informe['avisos'])
+    assert _activa(app, vieja)
 
 
 def test_si_no_se_puede_quitar_lo_nuevo_la_vieja_no_se_reactiva(tmp_path):
@@ -2411,6 +2435,35 @@ def test_en_con_proyecto_la_transferencia_se_deshace_para_medirla_como_alternati
     assert int(_obj(app, 'ElmLne', 'F1_L6').outserv) == 0 and int(nuevo.outserv) == 1
     _caso(app, 'Sin proyecto').Activate()
     assert int(_obj(app, 'ElmLne', 'F1_L6').outserv) == 1 and int(nuevo.outserv) == 0, '«Sin proyecto», como lo dejó'
+
+
+@pytest.mark.parametrize('en_sin', [True, False], ids=['del_operador', 'obra_aprobada'])
+def test_098_rf57_la_transferencia_que_solo_esta_en_con_proyecto_es_una_obra_y_no_se_deshace(guion, tpf, en_sin):
+    """098:RF-57 — la zona transferida que también está en «Sin proyecto» es del operador y se deshace en «Con proyecto»;
+    la que solo está en «Con proyecto» es una obra aprobada (Pisco, 2026-12-07: el enlace de la migración de SI112) y
+    se queda como está, dicha en el informe."""
+    import sys
+
+    app, planes, nuevo = _caso_ca191(guion)
+    sin = _caso(app, 'Sin proyecto')
+    sin.Activate()
+    _obj(app, 'ElmLne', 'F1_L6').outserv, nuevo.outserv = (1, 0) if en_sin else (0, 1)
+    app.GetActiveScenario().Save()
+    con = _caso(app, 'Con proyecto')
+    con.Activate()
+    _obj(app, 'ElmLne', 'F1_L6').outserv = 1
+    nuevo.outserv = 0
+    app.GetActiveScenario().Save()
+    alims = sys.modules['cargas_pf'].Alimentadores(app, app.proyecto, ['F1', 'F2'])
+    informe = tpf.deshacer_en_con_proyecto(app, alims, con, planes[0], sin=sin)
+    con.Activate()
+    corte, enlace = int(_obj(app, 'ElmLne', 'F1_L6').outserv), int(nuevo.outserv)
+    if en_sin:
+        assert [z['corte'] for z in informe['zonas']] == [['F1_L6']] and not informe.get('de_obras')
+        assert (corte, enlace) == (0, 1)
+    else:
+        assert informe['zonas'] == [] and [z['enlace'] for z in informe['de_obras']] == [[nuevo.loc_name]]
+        assert (corte, enlace) == (1, 0), 'la obra aprobada sigue en «Con proyecto»'
 
 
 def _zona_operador():

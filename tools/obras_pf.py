@@ -5039,6 +5039,27 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
     barras = list(dict.fromkeys(barras + barras_propias_de_cargas(
         [t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTerm') or [] if float(getattr(t, 'uknom', 0) or 0) > 1.0],
         plan.get('cargas_sed'))))
+    # 042:RF-149: las obras aprobadas del alimentador se miden antes de apartarlas; si con ellas ya cumple, no se reabre la
+    # escalera. Pisco (2026-12-07): tras corregir solo el banco de PA111, AL209 y CHI201 apartaban sus obras ya
+    # confirmadas en el conjunto (087:RF-45) y volvían a probar variantes: trabajo doble.
+    activas = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
+    propias = [n for n in plan.get('apartar_obras') or [] if n in activas]
+    if propias and not plan.get('aplicando_elegida'):
+        con_obras = medida_para_criterio(app, alims, feeders, barras=barras)
+        casos['sin'].Activate()
+        sin_obras = medida_para_criterio(app, alims, feeders, barras=barras)
+        casos['con'].Activate()
+        bien, motivos = cumple(sin_obras, con_obras, barras, p)
+        if bien:
+            informe['ya_cumple'] = {'fraccion': 1.0, 'perdidas_kw': con_obras.get('perdidas_kw'), 'con_sus_obras': propias,
+                                    'medida': 'con la máxima y sus obras aprobadas; los sorteos y el valle, en la '
+                                              'confirmación del sistema (087:RF-45)'}
+            print(f"  «Con proyecto» ya cumple con sus obras ({', '.join(propias)}): no se reabre la escalera", flush=True)
+            if inicial is not None:
+                inicial.Activate()
+            return informe, 0
+        informe['avisos'].append(f"Con sus obras ({', '.join(propias)}) no cumple: {'; '.join(list(motivos)[:3])}; se reabre "
+                                 'la escalera.')
     ajenas: list = []
     diario_apartadas = None
     try:
@@ -5891,3 +5912,4 @@ def main(argv=None) -> int:
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

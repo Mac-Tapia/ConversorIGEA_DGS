@@ -315,6 +315,11 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
 - RF-56: CUANDO la obra aplicada se conserva porque vuelve a ser la elegida (RF-36), EL SISTEMA la registrará como
   aplicada con sus variaciones y obras, como al aplicarla. Pisco (2026-12-07): AL209 y CHI201 «vuelven a ser la de corto
   plazo» y el PIDE por años los diagnosticó sin sus obras.
+- RF-57: CUANDO se deshaga en «Con proyecto» la transferencia del operador (RF-44), EL SISTEMA solo deshará la zona
+  que también esté transferida en «Sin proyecto» por el mismo enlace; la que solo esté en «Con proyecto» es una obra
+  aprobada: no se tocará y el informe la dirá aparte. Pisco (2026-12-07): ``Obra_enlace_SI213_SI112``, con la
+  migración de SI112, se leía como del operador; cada orden abría su enlace, lo guardaba en el escenario y 374 barras
+  de media de SI112 quedaban sin tensión.
 
 ## Relación con otras specs
 

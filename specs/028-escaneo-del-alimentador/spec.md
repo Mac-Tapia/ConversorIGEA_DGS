@@ -253,6 +253,10 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   la pondrá en la de línea en la variación de operación (RF-50, RF-52) y dirá en el informe cuántas veces sus kvar
   entregaba. EBCPA1_1 de PA111 (Pisco, 2026-12-07): 6 kV en una barra de 10 kV, 960 kvar que daban 3 070; la cabecera
   salía capacitiva (−2 508 kvar) y 70 barras de «Sin proyecto» quedaban sobre 1,06 p.u.
+- RF-59: CUANDO un equipo de «Sin proyecto» no esté en el «Caso base» y sea de origen operador (RF-45), EL SISTEMA lo
+  revisará en la operación (RF-50, RF-52) aunque ninguna variación lo grabe. EBCPA1_1 de PA111 (Pisco, 2026-12-07):
+  puesto a mano, el escaneo lo daba «nuevo frente al Caso base», pero la revisión no lo miraba (``revisados: 0``) y
+  su tensión fase-neutro (RF-58) quedaba sin corregir. Uno del conversor (``BC_CAL_``) no pasa a ser del operador.
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

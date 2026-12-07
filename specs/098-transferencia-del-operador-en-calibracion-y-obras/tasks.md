@@ -128,5 +128,8 @@
 - [x] T30. La obra que se conserva por volver a ser la elegida queda registrada con sus variaciones. (RF-56)
       Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k rf56` en rojo con HEAD y en verde.
       Hecho el 2026-12-07: rojo con HEAD de 245daee3 por aserción (sin registro) y verde.
+- [x] T31. Solo se deshace en «Con proyecto» la transferencia que también está en «Sin proyecto». (RF-57)
+      Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k rf57` en verde con la del operador y con la obra
+      aprobada. Hecho el 2026-12-07: rojo con `tools/transferencia_operador_pf.py` de 23614fff y verde.
 - [ ] T29. [DIgSILENT] «Con proyecto» del sistema Nasca por la web, sin cargas nuevas, termina sin fallar. (RF-53 a RF-55)
       Hecho cuando: «Con proyecto» de sus alimentadores por `tools/sistema_web.py` en la carpeta de trabajo acaba «done».

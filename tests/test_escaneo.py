@@ -752,6 +752,24 @@ def test_028_rf58_el_banco_del_operador_en_fase_neutro_pasa_a_su_tension_de_line
         assert revisar_operacion({**base, 'ushnm_kv': ushnm}) == {'correcciones': [], 'sin_arreglo': []}
 
 
+def test_028_rf59_el_equipo_nuevo_frente_al_base_sin_variacion_es_del_operador(guion):
+    """028:RF-59 — EBCPA1_1 de PA111 (Pisco, 2026-12-07): puesto a mano sin variación que lo grabe, el escaneo lo
+    daba «nuevo frente al Caso base» y de origen operador, pero la revisión de operación no lo miraba (``revisados: 0``)
+    y su tensión fase-neutro quedaba sin corregir. Uno del conversor (``BC_CAL_``) no pasa a ser del operador."""
+    from types import SimpleNamespace
+
+    fila = {'bancos': [{'banco': 'B_OP', 'origen': 'operador', 'frente_al_caso_base': 'nuevo'},
+                       {'banco': 'B_ARCHIVO', 'origen': 'operador'}],
+            'frente_al_caso_base': {'sed_nuevas': [{'sed': 'SED_OP'}], 'tramos_nuevos': [{'tramo': 'L_OP'}]}}
+    nuevos = guion._nuevos_frente_al_base(fila)
+    assert nuevos == {('ElmShnt', 'B_OP'), ('ElmTr2', 'SED_OP'), ('ElmLne', 'L_OP')}
+    assert guion._del_operador(SimpleNamespace(loc_name='B_OP'), 'ElmShnt', {}, set(), nuevos)
+    assert not guion._del_operador(SimpleNamespace(loc_name='B_ARCHIVO'), 'ElmShnt', {}, set(), nuevos), \
+        'lo que trae el archivo sin variación es de la fuente'
+    cal = {('ElmShnt', 'BC_CAL_A1_1')}
+    assert not guion._del_operador(SimpleNamespace(loc_name='BC_CAL_A1_1'), 'ElmShnt', {}, set(), cal)
+
+
 def test_042_rf136_vinculantes_son_las_obras_del_operador():
     """042:RF-136 — las obras que el operador puso a mano son las vinculantes del PIT; las del conversor, no."""
     activas = ['Obra_PA217_bancos', 'Carga_SE1_PA217_2026', 'Fichas_PISCO', 'Ajuste_PA217_1', 'Operacion_20261203',

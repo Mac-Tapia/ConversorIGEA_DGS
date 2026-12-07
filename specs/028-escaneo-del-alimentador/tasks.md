@@ -147,3 +147,6 @@ cuando el usuario ponga a mano la central de NA295.
 - [x] T29. El banco del operador en fase-neutro, a su tensión de línea en la variación de operación. (RF-58)
       Hecho cuando: `pytest -q tests/test_escaneo.py -k rf58` en verde con 10; 13,8; 22,9 y 33 kV. Hecho el 2026-12-07:
       rojo con HEAD (sin corrección) y verde; en DIgSILENT entra con la recalibración de PA111 (T24).
+- [x] T30. El equipo del operador nuevo frente al «Caso base» se revisa aunque no tenga variación propia. (RF-59)
+      Hecho cuando: `pytest -q tests/test_escaneo.py -k rf59` en verde. Hecho el 2026-12-07: rojo sin la lectura
+      frente al «Caso base» (``revisados: 0``) y verde.

@@ -429,18 +429,38 @@ def aviso_de_la_medida(plan: dict) -> str | None:
     return None
 
 
-def deshacer_en_con_proyecto(app, alims, caso, plan: dict) -> dict:
+def _clave_de_zona(z) -> tuple:
+    return z.desde, z.hacia, frozenset(r.nombre for r in z.abrir)
+
+
+def deshacer_en_con_proyecto(app, alims, caso, plan: dict, sin=None) -> dict:
     """098:RF-44: en «Con proyecto», la transferencia del operador es una alternativa más de la escalera del que cede, no
     un dato: se deshace allí (lo que el operador abrió, cerrado; lo que cerró, abierto) para medir sin ella, y la
     escalera la vuelve a proponer, con los otros puntos de corte, por el enlace que queda abierto (RF-21, RF-22). En
     «Sin proyecto», nunca: el cambio del operador se respeta (098:RF-10 lo cambia solo para «Con proyecto»).
-    Devuelve las zonas deshechas, con el enlace (lo que cerró el operador) y el corte (lo que abrió)."""
+    Devuelve las zonas deshechas, con el enlace (lo que cerró el operador) y el corte (lo que abrió).
+
+    098:RF-57: con ``sin`` («Sin proyecto» del mismo año), solo es del operador la zona que también está transferida
+    allí, por el mismo enlace. La que solo está en «Con proyecto» es una obra aprobada del conversor (Pisco, 2026-12-07:
+    ``Obra_enlace_SI213_SI112`` con la migración de SI112 se leía como del operador; se abría su enlace, se guardaba en
+    el escenario y 374 barras de media de SI112 quedaban sin tensión en cada orden): no se toca y se dice."""
+    deshacibles = None
+    if sin is not None:
+        sin.Activate()
+        _flujo(app)
+        _reiniciar(alims)
+        deshacibles = {_clave_de_zona(z) for z in leer_transferencias(app, alims, plan)[0]}
+        _reiniciar(alims)
     caso.Activate()
     _flujo(app)
     zonas, objetos, _frente = leer_transferencias(app, alims, plan)
-    hechas = []
+    hechas, de_obra = [], []
     for z in zonas:
         if z.motivo:
+            continue
+        if deshacibles is not None and _clave_de_zona(z) not in deshacibles:
+            de_obra.append({**z.resumen(), 'enlace': [r.nombre for r in z.abrir], 'corte': [r.nombre for r in z.cerrar],
+                            'motivo': 'solo está en «Con proyecto»: es una obra aprobada, no del operador'})
             continue
         acciones = []
         for r in z.abrir:
@@ -456,7 +476,7 @@ def deshacer_en_con_proyecto(app, alims, caso, plan: dict) -> dict:
             escenario.Save()
         _flujo(app)
         _reiniciar(alims)
-    return {'zonas': hechas}
+    return {'zonas': hechas, **({'de_obras': de_obra} if de_obra else {})}
 
 
 def main(argv=None) -> int:
@@ -486,10 +506,12 @@ def main(argv=None) -> int:
         else:
             if args.deshacer_en_con:                                                    # 098:RF-44
                 anio, creado = anio_del_plan(plan), []
-                con = con_o_copia(app, casos_del_proyecto(app, anio), anio, creado)            # 098:RF-53
+                casos = casos_del_proyecto(app, anio)
+                con = con_o_copia(app, casos, anio, creado)                                    # 098:RF-53
                 alims = Alimentadores(app, proyecto, plan.get('feeders') or [])
                 informe = ({'error': 'falta «Con proyecto»'} if con is None
-                           else {'project': plan['project'], **deshacer_en_con_proyecto(app, alims, con, plan)})
+                           else {'project': plan['project'],
+                                 **deshacer_en_con_proyecto(app, alims, con, plan, sin=casos.get('sin'))})  # 098:RF-57
                 if creado:
                     informe['avisos'] = creado + list(informe.get('avisos') or [])
                 Path(args.output_json).write_text(json.dumps(informe, indent=2, ensure_ascii=False) + '\n',

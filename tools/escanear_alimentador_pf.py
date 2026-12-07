@@ -337,12 +337,32 @@ CLASES_MANIOBRA = ('ElmLne', 'ElmCoup')
 SIN_TENSION_PU = 0.05
 
 
-def _del_operador(o, clase: str, de_objeto: dict, de_dgs: set[str]) -> bool:
-    """028:RF-52: un equipo es del operador si lo graba una variación suya, o si es un tramo que no venía en el DGS
-    aceptado. Lo que trae el archivo sin variación es de la fuente: su estado lo decide ella, no se toca."""
+def _nuevos_frente_al_base(fila: dict) -> set[tuple[str, str]]:
+    """028:RF-59: lo que está en «Sin proyecto» y no en el «Caso base» y es del operador (RF-45), por clase y nombre.
+
+    EBCPA1_1 de PA111 (Pisco, 2026-12-07): puesto a mano, sin ninguna variación que lo grabe, salía «nuevo frente al
+    Caso base» y de origen operador, pero la revisión de operación no lo miraba (``revisados: 0``) y su tensión
+    fase-neutro (RF-58) quedaba sin corregir.
+    """
+    nuevos = {('ElmShnt', str(b.get('banco'))) for b in list(fila.get('bancos') or []) + list(fila.get('bancos_en_barra') or [])
+              if b.get('frente_al_caso_base') == 'nuevo' and b.get('origen', 'operador') == 'operador'}
+    d = fila.get('frente_al_caso_base') or {}
+    nuevos |= {('ElmShnt', str(b.get('banco'))) for b in d.get('bancos_nuevos') or []}
+    nuevos |= {('ElmTr2', str(x.get('sed'))) for x in d.get('sed_nuevas') or []}
+    nuevos |= {('ElmLne', str(t.get('tramo'))) for t in d.get('tramos_nuevos') or []}
+    return nuevos
+
+
+def _del_operador(o, clase: str, de_objeto: dict, de_dgs: set[str],
+                  nuevos: set[tuple[str, str]] = frozenset()) -> bool:
+    """028:RF-52: un equipo es del operador si lo graba una variación suya, si es nuevo frente al «Caso base» sin ser
+    del conversor (:func:`_nuevos_frente_al_base`), o si es un tramo que no venía en el DGS aceptado. Lo que trae el
+    archivo sin variación es de la fuente: su estado lo decide ella, no se toca."""
     variacion = de_objeto.get((clase, o.loc_name))
     if variacion is not None:
         return origen_de('', variacion)['origen'] == 'operador'
+    if (clase, o.loc_name) in nuevos:
+        return origen_de(o.loc_name)['origen'] == 'operador'
     return clase == 'ElmLne' and bool(de_dgs) and o.loc_name not in de_dgs \
         and origen_de(o.loc_name)['origen'] == 'operador'
 
@@ -426,6 +446,7 @@ def _operacion(app, alims, feeders: list[str], de_objeto: dict, de_dgs: set[str]
         if f not in alims.elm or fila.get('error'):
             continue
         propia = {'revisados': 0, 'correcciones': [], 'sin_arreglo': []}
+        nuevos = _nuevos_frente_al_base(fila)
         for clase in CLASES_OPERACION:
             try:
                 objetos = alims.objetos(f, clase)
@@ -433,7 +454,7 @@ def _operacion(app, alims, feeders: list[str], de_objeto: dict, de_dgs: set[str]
                 informe['avisos'].append(f'{f}: no se leyeron sus {clase}: {type(exc).__name__}: {exc}')
                 continue
             for o in objetos:
-                if not _del_operador(o, clase, de_objeto, de_dgs):
+                if not _del_operador(o, clase, de_objeto, de_dgs, nuevos):
                     continue
                 try:
                     ficha, barras, interruptores = _ficha_operativa(o, clase)
