@@ -312,6 +312,9 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
 - RF-55: CUANDO ningún alimentador marcado tenga cargas nuevas, la confirmación del sistema entero (087:RF-45) se
   preparará igual y medirá la red como está; ningún paso de «Con proyecto» dirá que «no hay escalera que hacer» por no
   tener cargas nuevas (086:RF-76). Nasca (2026-12-01): «Con proyecto» terminó en «fallido» con ese mensaje.
+- RF-56: CUANDO la obra aplicada se conserva porque vuelve a ser la elegida (RF-36), EL SISTEMA la registrará como
+  aplicada con sus variaciones y obras, como al aplicarla. Pisco (2026-12-07): AL209 y CHI201 «vuelven a ser la de corto
+  plazo» y el PIDE por años los diagnosticó sin sus obras.
 
 ## Relación con otras specs
 

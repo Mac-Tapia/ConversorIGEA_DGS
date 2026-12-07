@@ -428,8 +428,9 @@ def test_sin_maniobra_no_se_propone_la_transferencia_y_se_avisa():
 
 
 def test_la_migracion_abre_el_seccionador_del_tramo_y_se_restituye_solo_ese():
-    """098:RF-12 — con un seccionador en el tramo de entrada, la migración lo abre por ``abrir`` (081:RF-80) en vez de
-    sacar el tramo de servicio; al restituir se cierra ese y no otro con el mismo nombre."""
+    """098:RF-12, 016:RF-95 — con un seccionador en el tramo de entrada, la migración lo abre por ``abrir`` (081:RF-80);
+    al restituir se cierra ese y no otro con el mismo nombre. Entre dos tensiones, además, el tramo sale de servicio
+    (DIgSILENT no ejecuta el flujo con él, Pisco 2026-12-07), también anotado."""
     from test_obras_pf_guion import CON, _activas, _calibrada, _linea
     from test_obras_pf_guion import _plan as _plan_obras
 
@@ -446,9 +447,10 @@ def test_la_migracion_abre_el_seccionador_del_tramo_y_se_restituye_solo_ese():
     assert codigo == 0, informe
     (fila,) = informe['obras']
     _activas(app, CON)
-    assert seccionadores[0].on_off == 0 and _linea(app, 'F1_L2').outserv == 0
+    assert seccionadores[0].on_off == 0 and _linea(app, 'F1_L2').outserv == 1
     assert seccionadores[1].on_off == 1
-    (entrada,) = fila['abiertos']
+    entrada, tramo = fila['abiertos']
+    assert tramo[:2] == ['ElmLne', 'F1_L2']
     assert entrada[:2] == ['StaSwitch', 'Switch'] and entrada[3] == seccionadores[0].GetFullName()
     assert obras.cerrar_lo_abierto(app, {'abiertos': [entrada], 'avisos': []}) == ['Switch']
     assert seccionadores[0].on_off == 1 and seccionadores[1].on_off == 1
@@ -1524,6 +1526,26 @@ def test_sustituir_aplica_la_nueva_y_si_no_queda_la_vieja_sigue(tmp_path):
     n = len(pedidas)
     r = services._sustituir(ws, ctx, 'P', 'F1', vieja, {**fila, 'elegida': None}, aplicar({'hecha': True}), 2026)
     assert len(pedidas) == n and r['sustituta'] is None
+
+
+def test_098_rf56_la_obra_que_vuelve_a_ser_la_elegida_lleva_sus_variaciones(tmp_path, monkeypatch):
+    """098:RF-56 — Pisco (2026-12-07): AL209 y CHI201 «vuelven a ser la de corto plazo»; la obra se conserva, pero su
+    alternativa elegida quedaba sin ``aplicada`` y el PIDE por años las ponía en «sin variación» y medía sin ellas."""
+    from convertersmartgrid.presentacion.web import services
+
+    marcadas = []
+    monkeypatch.setattr(services, '_marcar_aplicada', lambda *a: marcadas.append(a))
+    ws = _ws_con_obras(tmp_path, [])
+    vieja = {'nombre': 'regulador 150 A', 'variaciones': ['Obra_regulador_F1_2', 'Obra_terna_F1_2'], 'operacion': []}
+    fila = {'elegida': 'regulador 150 A', 'tabla': [], 'vieja': {'factible': True, 'costo_anual': 10.0}}
+    r = services._sustituir(ws, _Registro(), 'P', 'F1', vieja, fila, lambda s: pytest.fail('no se cambia'), 2026)
+    assert r['sustituta'] is None and r['ok']
+    assert marcadas == [(ws, 'P', 'F1', 'regulador 150 A', ['Obra_regulador_F1_2', 'Obra_terna_F1_2'], [])]
+    # Otra elegida que no cuesta menos: la vieja sigue, pero no es la alternativa elegida y no se marca.
+    marcadas.clear()
+    otra = {**fila, 'elegida': 'bancos', 'tabla': [{'nombre': 'bancos', 'costo_anual': 50.0}]}
+    services._sustituir(ws, _Registro(), 'P', 'F1', vieja, otra, lambda s: pytest.fail('no se cambia'), 2026)
+    assert marcadas == []
 
 
 def _con_obra_vieja(obras, tmp_path, semilla):

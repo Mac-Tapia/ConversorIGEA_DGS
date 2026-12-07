@@ -328,6 +328,26 @@ Cable hasta la carga nueva (usuario, 2026-10-16)
   cerrado si está en servicio y sin interruptor abierto. En Pisco (2026-12-07) el regulador
   que una obra anterior dejó en PA217 partía la red leída: 188 de sus 779 barras quedaban
   «sin camino cerrado desde la cabecera» y la SET nueva de sus cinco cargas no se creaba.
+- RF-91: CUANDO crea el seccionador abierto de un enlace (RF-36) y DIgSILENT no lo deja en el cubículo del alimentador
+  que cede, EL SISTEMA lo pondrá abierto en el otro extremo del enlace, con un aviso; si no lo deja en ninguno, el error
+  dirá su nombre y lo que escribió DIgSILENT. Pisco (2026-12-07), SI112 → SI213: la transferencia acababa en
+  «'NoneType' object has no attribute 'aUsage'».
+- RF-92: CUANDO una migración cambia de tensión, EL SISTEMA, antes del primer flujo con la obra y con la etapa de la
+  obra grabando, recorrerá desde la parte que pasa todo lo unido por tramos y acopladores cerrados, sin entrar en barras
+  de otro alimentador, y pasará a la tensión de destino lo que siga a la de origen: barras, tipos de tramo, la alta de
+  los transformadores y bancos; los reguladores se dirán. Pisco (2026-12-07): la migración se construye con las cargas
+  nuevas apartadas (025:RF-69) y la de SU FUNDO GINI, con su tramo partido, su línea, sus barras y su transformador,
+  volvía a 10 kV dentro de una parte a 22,9 kV; el banco EBCSI12_1 también.
+- RF-93: CUANDO el flujo con una obra no converge tras RF-92, EL SISTEMA lo repetirá con más iteraciones (``itrlx`` × 3)
+  y con paso automático (``iStepAdapt``), anotados como los valores de la obra (098:RF-34); si converge se quedan
+  mientras se mide la obra y, si no, vuelven a su valor.
+- RF-94: CUANDO, aun así, el flujo con la obra no converge, EL SISTEMA la dejará inactiva en ese caso con un aviso que
+  dirá lo que se probó y las últimas líneas de error o advertencia de DIgSILENT, no solo que no converge.
+- RF-95: CUANDO una migración cambia de tensión, EL SISTEMA sacará de servicio, además de abrir su maniobra, el tramo
+  de entrada a la parte que pasa y todo tramo en servicio con una barra a cada tensión que toque la parte, anotados para
+  volver si la obra no queda (081:RF-80). Sonda en DIgSILENT de Pisco (2026-12-07): «SEC_1091_313552.ElmLne: Nominal
+  voltage differs by -56,33 % from bus voltage … Load flow calculation not executed» con su seccionador abierto; fuera de
+  servicio, el flujo converge en dos iteraciones con las 227 barras, 210 tramos y 72 SED de la parte a 22,9 kV.
 
 ## Requisitos no funcionales
 

@@ -317,7 +317,12 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       or rf130"` en rojo sin el arreglo y en verde con él. Hecho el 2026-12-07: rojo
       `datos/registros/puertas/puertas_0612/integra_b/rojo_042_rf141_143.log` (4 fallidas: sin origen, sin retiro y la zona
       de 12 MW bajo un umbral de 20 MW sin medir), verde `verde_042_rf141_143.log` (900 pasan en 25 ficheros vecinos).
+- [x] T98. La SET nueva que no converge dice lo de DIgSILENT y se acerca a la rama peor; el enlace es obra de sus dos
+      alimentadores al retirarlo. (RF-144, RF-145)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf144 or rf145"` en rojo con HEAD y en verde.
+      Hecho el 2026-12-07: rojo con HEAD de 245daee3 (AttributeError en RF-144; el enlace no era obra de ninguno en
+      RF-145) y verde. En DIgSILENT, la sonda de Pisco retiró ``Obra_enlace_SI213_SI112`` con ``retirar_obras``.
 - [ ] T97. [DIgSILENT] Pisco: «Con proyecto» sin obras de corridas anteriores apiladas, SI112 y PA217 con una solución en
-      norma (expreso medido o SET nueva). (RF-141 a RF-143; 016:RF-90)
+      norma (expreso medido o SET nueva). (RF-141 a RF-145; 016:RF-90 a RF-95)
       Hecho cuando: la corrida de `tools/sistema_web.py` de Pisco deja cada alimentador con cargas nuevas en norma o con su
       SET nueva, la sonda de casos no muestra dos expresos del mismo alimentador y PA217 ya no dice «sin camino cerrado».

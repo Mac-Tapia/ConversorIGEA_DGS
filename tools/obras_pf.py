@@ -64,12 +64,14 @@ import re
 import time
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable
 
 from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico
 from cargas_pf import (
     Alimentadores, activar_proyecto, adaptar_banco, cabecera_de, cifras_de_banco, clave_pf, crear_variacion,
     error_inesperado, es_cable, completar_diagrama, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
+    flujo_de_carga_con_mensajes,
     gps_de,
     leer_cabecera, leer_red, medir_estado,
     nombre_libre, nombre_pf, partir_tramo, trazado_de, u_minima_de_fases,
@@ -1144,6 +1146,36 @@ def _describir(conexion: Conexion) -> dict:
             'fraccion': round(conexion.fraccion, 4), 'gps': list(conexion.gps)}
 
 
+def _salida_de_digsilent(app, tope: int = 4) -> str:
+    """Las últimas líneas de la ventana de salida de DIgSILENT, o nada si no se pueden leer."""
+    try:
+        lineas = [str(x).strip() for x in (app.GetOutputWindow().GetContent() or [])]
+    except Exception:  # noqa: BLE001 - versiones o dobles sin ventana de salida
+        return ''
+    return ' | '.join(ln for ln in lineas[-tope:] if ln)
+
+
+def _seccionador_del_enlace(app, cubiculos, nombre: str, fila: dict):
+    """El seccionador abierto del enlace: del lado del que cede y, si DIgSILENT no lo crea allí,
+    del lado del que recibe (016:RF-91).
+
+    Pisco (2026-12-07, SI112 → SI213 a 22,9 kV): ``CreateObject`` devolvió ``None`` en el cubículo
+    del lado de SI213 y la transferencia acababa en «'NoneType' object has no attribute 'aUsage'»,
+    sin decir por qué. Un enlace normalmente abierto separa igual con el seccionador en cualquiera
+    de sus dos extremos; si no se crea en ninguno, el error dice lo que respondió DIgSILENT.
+    """
+    for i, cub in ((1, cubiculos[1]), (0, cubiculos[0])):
+        seccionador = cub.CreateObject('StaSwitch', nombre)
+        if seccionador is not None:
+            if i == 0:
+                fila['avisos'].append(f'DIgSILENT no creó el seccionador {nombre} en {cubiculos[1].loc_name}: '
+                                      f'queda abierto en el otro extremo del enlace, {cub.loc_name}.')
+            return seccionador
+    dice = _salida_de_digsilent(app)
+    raise RuntimeError(f'DIgSILENT no creó el seccionador {nombre} en ninguno de los dos extremos del enlace'
+                       + (f'; dice: {dice}' if dice else ''))
+
+
 def construir_enlace(ctx) -> None:
     """Línea nueva entre dos alimentadores, abierta del lado del que cede (016:RF-26 a RF-43).
 
@@ -1246,7 +1278,7 @@ def construir_enlace(ctx) -> None:
         cub = barra.CreateObject('StaCubic', nombre_pf(f'Cub_{linea.loc_name}_{cola}'))
         cub.obj_id, cub.obj_bus = linea, lado
         cubiculos.append(cub)
-    seccionador = cubiculos[1].CreateObject('StaSwitch', nombre_pf(f'SECC_{linea.loc_name}'))
+    seccionador = _seccionador_del_enlace(ctx.app, cubiculos, nombre_pf(f'SECC_{linea.loc_name}'), fila)
     seccionador.aUsage, seccionador.on_off = 'dct', 0                                # RF-36
     if int(getattr(seccionador, 'on_off', 1)) != 0:                                   # RF-43
         raise RuntimeError(f'el seccionador {seccionador.loc_name} no quedó abierto')
@@ -1377,6 +1409,7 @@ def construir_migracion_camino(ctx) -> None:
              'ramales': list(camino.ramales), 'sin_alimentar': {**fila.get('parte', {}).get('sin_alimentar', {}),
                                                                 'barras': len(camino.fuera), 'kw': round(kw_fuera, 1)}}
     fila['parte'] = parte
+    PARTES_MIGRADAS[fila.get('variacion') or ''] = (frozenset(dentro), origen, destino)        # 016:RF-92
     if camino.ramales:
         fila['avisos'].append(f'Con los ramales abiertos salen del flujo {kw_fuera:.1f} kW de demanda escrita: la mejora de '
                               f'«Con proyecto» incluye esa baja, no es solo efecto de la migración.')
@@ -1524,6 +1557,11 @@ def construir_migracion(ctx) -> None:
                     if c is not None and (c.GetContents('*.StaSwitch') or [])), None)
         if cub is not None:
             abrir(ctx, 'StaSwitch', (cub.GetContents('*.StaSwitch') or [])[0])
+            if not misma:
+                # 016:RF-95: entre dos tensiones el tramo de entrada queda con una barra a cada una, y DIgSILENT no
+                # ejecuta el flujo aunque su seccionador esté abierto. Pisco (2026-12-07), SI112 → SI213: «SEC_1091_313552.
+                # ElmLne: Nominal voltage differs by -56,33 % from bus voltage … Load flow calculation not executed».
+                abrir(ctx, 'ElmLne', lineas[entrada])
         else:
             abrir(ctx, 'ElmLne', lineas[entrada])
             fila['avisos'].append(f'{entrada} no tiene interruptor ni seccionador: sale de servicio para separar la parte '
@@ -1569,6 +1607,7 @@ def construir_migracion(ctx) -> None:
     fila['parte'] = {**fila.get('parte', {}), 'barras': len(parte.barras),
                      'tramos': len([n for n in parte.tramos if n in lineas]),
                      'entrada': entrada}
+    PARTES_MIGRADAS[fila.get('variacion') or ''] = (frozenset(dentro), origen, destino)        # 016:RF-92
 
 
 def construir_consigna(ctx) -> None:
@@ -1884,7 +1923,9 @@ def construir_set_nueva(ctx) -> None:
     tomas = int(cfg.get('tomas') or 0)
 
     def medir() -> tuple[dict, list]:
-        flujo = flujo_de_carga(app)
+        # 042:RF-144: si no converge, lo que dice DIgSILENT. SI112 de Pisco (2026-12-07) quedó en «no converge» sin
+        # ningún motivo y la SET nueva se dejó inactiva sin saber por qué.
+        flujo = flujo_de_carga_con_mensajes(app)
         fuera = []
         if flujo['converged']:
             for b in app.GetCalcRelevantObjects('*.ElmTerm'):
@@ -1921,9 +1962,16 @@ def construir_set_nueva(ctx) -> None:
         flujo, fuera = medir()
         intento = {'lat': punto[0], 'lon': punto[1], 'converge': flujo['converged'], 'fuera': len(fuera),
                    'vmin': flujo.get('vm_min'), 'vmin_barra': flujo.get('vm_min_bus'),
-                   'toma': int(getattr(tr, 'nntap', 0) or 0), 'u_media': u_media()}
+                   'toma': int(getattr(tr, 'nntap', 0) or 0),
+                   'u_media': u_media() if flujo['converged'] else None}
+        if not flujo['converged']:
+            intento['mensajes'] = list(flujo.get('mensajes') or [])
         intentos.append(intento)
         peor = min(fuera, key=lambda x: x[0])[1] if fuera else None
+        if not flujo['converged'] and lineas:
+            # 042:RF-144: sin converger no hay barra «fuera» a la que acercarse; antes se paraba en el primer punto
+            # (SI112, 2026-12-07). Se acerca al nodo de la rama que recibe, como el expreso que sí convergía.
+            peor = lineas[0]['nodo']
         if mejor is None or clave(intento) > clave(mejor['intento']):
             mejor = {'intento': intento, 'punto': punto, 'peor': peor}
         else:
@@ -1949,7 +1997,9 @@ def construir_set_nueva(ctx) -> None:
     fila['avisos'] += [a for a in sitio['avisos'] if a not in fila['avisos']]
     no_convergen = [k for k, v in flujos_finales.items() if not v['converge']]
     if no_convergen:
-        fila['avisos'].append(f'En el punto final no converge el flujo {" ni el ".join(no_convergen)}.')
+        dice = (elegido.get('mensajes') or [])[-3:]
+        fila['avisos'].append(f'En el punto final no converge el flujo {" ni el ".join(no_convergen)}'
+                              + (f'; DIgSILENT dice: {" | ".join(dice)}' if dice else '') + '.')
     cumple = bool(elegido['converge'] and not elegido['fuera'] and not no_convergen)
     if not cumple:
         fila['avisos'].append(f'Ningún punto de los {len(intentos)} probados deja todas las barras de media '
@@ -2409,23 +2459,207 @@ def _grabar_una(app, plan, proyecto, casos, alims, obra: Obra, fila: dict, red,
 
 
 
+#: Variación de una migración → (barras de la parte que pasa, kV de origen, kV de destino) (016:RF-92).
+PARTES_MIGRADAS: dict[str, tuple[frozenset, float, float]] = {}
+#: Ajustes del ``ComLdf`` que solo cambian cómo busca la solución, no el resultado, por orden (016:RF-93; los mismos
+#: de la calibración, ``ajuste_cabecera.ESCALERA`` sin la adaptación del modelo, que vuelve las cargas impedancia).
+AJUSTES_DEL_SOLVER = (('más iteraciones', 'itrlx', ('x', 3)), ('paso automático', 'iStepAdapt', 1))
+
+
+def _flujo_y_mensajes(app) -> dict:
+    """:func:`flujo_de_carga` de este módulo y, si no converge, ``mensajes`` de la ventana de salida (016:RF-94)."""
+    ventana = app.GetOutputWindow() if hasattr(app, 'GetOutputWindow') else None
+    if ventana is not None:                     # sin ventana (el doble de las pruebas), solo el código del flujo
+        ventana.Clear()
+    flujo = flujo_de_carga(app)
+    if not flujo['converged']:
+        lineas = _salida_de_digsilent(app, tope=40).split(' | ')
+        marcadas = [x for x in lineas if re.match(r'(?i)(err|warn)\b', x)]
+        utiles = marcadas or [x for x in lineas if re.search(r'(?i)error|converg|iteration|iteraci', x)]
+        flujo['mensajes'] = utiles[-5:] or [f"el flujo no converge (código {flujo.get('return_code')})"]
+    return flujo
+
+
+def _misma_tension(a, b) -> bool:
+    return math.isclose(float(a or 0), float(b or 0), rel_tol=2e-2)
+
+
+def _terminales(app, objeto) -> list:
+    return [c.cterm for c in _cubiculos(app, objeto) if getattr(c, 'cterm', None) is not None]
+
+
+def _cerrado(app, objeto) -> bool:
+    if int(getattr(objeto, 'outserv', 0) or 0):
+        return False
+    if objeto.GetClassName() == 'ElmCoup' and not int(getattr(objeto, 'on_off', 1)):
+        return False
+    return all(int(getattr(sw, 'on_off', 1)) for c in _cubiculos(app, objeto) for sw in (c.GetContents('*.StaSwitch') or []))
+
+
+def corregir_tensiones_de_la_migracion(app, fila: dict, plan: dict | None = None) -> list[str]:
+    """Lo que quedó a la tensión de origen dentro de la parte que pasa, a la de destino (016:RF-92).
+
+    Pisco (2026-12-07): el traslado de la rama de SI112 a SI213 (10 → 22,9 kV) no convergía y la obra quedaba inactiva
+    sin decir qué faltaba. La migración cambia lo que el alimentador devuelve; lo que cuelga de la parte por fuera de él
+    (la barra de media de una SED, otra mitad de un tramo) o un banco a la tensión de origen deja dos niveles de tensión
+    unidos sin transformador, y DIgSILENT no resuelve ese flujo. Se recorre la parte por lo cerrado (líneas y acopladores,
+    nunca a través de un transformador) y se corrige lo que haya: barras, tipos de línea y de la alta de las SED, y
+    bancos. Devuelve una línea por corrección; los reguladores no se cambian solos: se dicen.
+    """
+    registro = PARTES_MIGRADAS.get(fila.get('variacion') or '')
+    if registro is None:
+        return []
+    dentro, origen, destino = registro
+    if _misma_tension(origen, destino):
+        return []
+    barras = {b.loc_name: b for b in app.GetCalcRelevantObjects('*.ElmTerm')}
+    alcance = {n for n in dentro if n in barras}
+    # Lo de otro alimentador no pasa aunque un tramo cerrado lo una a la parte: ese tramo es frontera y sale de servicio
+    # abajo. El que recibe la parte (el que ya contiene alguna de sus barras) no cuenta como otro.
+    ajenas: set[str] = set()
+    for alim in app.GetCalcRelevantObjects('*.ElmFeeder') or []:
+        if alim.loc_name == fila.get('alimentador'):
+            continue
+        suyas = {b.loc_name for b in alim.GetObjs('ElmTerm') or []}
+        if not suyas & alcance:
+            ajenas |= suyas
+    pendientes = list(alcance)
+    while pendientes:
+        barra = barras[pendientes.pop()]
+        for cub in barra.GetContents('*.StaCubic') or []:
+            rama = getattr(cub, 'obj_id', None)
+            if rama is None or rama.GetClassName() not in ('ElmLne', 'ElmCoup') or not _cerrado(app, rama):
+                continue
+            for otra in _terminales(app, rama):
+                if otra.loc_name not in alcance and otra.loc_name in barras and otra.loc_name not in ajenas:
+                    alcance.add(otra.loc_name)
+                    pendientes.append(otra.loc_name)
+    hechas = []
+    for n in sorted(alcance):
+        if _misma_tension(barras[n].uknom, origen):
+            barras[n].uknom = destino
+            hechas.append(f'barra {n}: {origen:g} → {destino:g} kV')
+    for linea in app.GetCalcRelevantObjects('*.ElmLne'):
+        extremos = {t.loc_name for t in _terminales(app, linea)}
+        tipo = getattr(linea, 'typ_id', None)
+        if (extremos and extremos <= alcance and tipo is not None
+                and _misma_tension(getattr(tipo, 'uline', None), origen)):
+            copia, _r, _a = copiar_tipo(app, tipo, nombre_copia(tipo.loc_name, kv=destino, kv_origen=origen),
+                                        {**datos_tipo(tipo), 'uline': destino})
+            linea.typ_id = copia
+            hechas.append(f'tipo de {linea.loc_name}: {tipo.loc_name} → {copia.loc_name}')
+    for trafo in app.GetCalcRelevantObjects('*.ElmTr2'):
+        alta = getattr(getattr(getattr(trafo, 'bushv', None), 'cterm', None), 'loc_name', None)
+        tipo = getattr(trafo, 'typ_id', None)
+        if alta in alcance and tipo is not None and _misma_tension(getattr(tipo, 'utrn_h', None), origen):
+            copia, _r, _a = copiar_tipo(app, tipo, nombre_copia(tipo.loc_name, kv=destino, kv_origen=origen),
+                                        {**datos_tipo(tipo), 'utrn_h': destino})
+            trafo.typ_id = copia
+            hechas.append(f'tipo de {trafo.loc_name}: {tipo.loc_name} → {copia.loc_name}')
+    for banco in app.GetCalcRelevantObjects('*.ElmShnt'):
+        donde = getattr(getattr(getattr(banco, 'bus1', None), 'cterm', None), 'loc_name', None)
+        if donde in alcance and _misma_tension(getattr(banco, 'ushnm', None), origen):
+            banco.ushnm = destino
+            hechas.append(f'banco {banco.loc_name}: {origen:g} → {destino:g} kV')
+    # 016:RF-95: un tramo en servicio con una barra a cada tensión es la frontera de la parte que pasa: sale de servicio,
+    # anotado para volver si la obra no queda. DIgSILENT no ejecuta el flujo con él aunque su seccionador esté abierto.
+    anotador = SimpleNamespace(app=app, plan=plan if plan is not None else {}, fila=fila)
+    for linea in app.GetCalcRelevantObjects('*.ElmLne'):
+        extremos = _terminales(app, linea)
+        if (len(extremos) == 2 and not int(getattr(linea, 'outserv', 0) or 0)
+                and {t.loc_name for t in extremos} & alcance
+                and not _misma_tension(extremos[0].uknom, extremos[1].uknom)):
+            abrir(anotador, 'ElmLne', linea)
+            hechas.append(f'fuera de servicio {linea.loc_name}, entre {extremos[0].uknom:g} y {extremos[1].uknom:g} kV')
+    reguladores = sorted(r.loc_name for r in app.GetCalcRelevantObjects('*.ElmVoltreg')
+                         if {t.loc_name for t in _terminales(app, r)} & alcance)
+    if reguladores:
+        fila['avisos'].append(f'Reguladores en la parte que pasa a {destino:g} kV, sin cambiar: {", ".join(reguladores)}.')
+    return hechas
+
+
+def _con_ajustes_del_solver(app, fila: dict, plan: dict | None) -> tuple[dict, list[str]]:
+    """El flujo con los ajustes de :data:`AJUSTES_DEL_SOLVER`, uno sobre otro, hasta converger (016:RF-93).
+
+    Si converge, los ajustes se quedan en el caso mientras se mide la obra (como ``ajustes_del_flujo_conservados`` de la
+    calibración), anotados como los demás valores de la obra (098:RF-34) para restituirlos al borrar la variante; si no,
+    vuelve cada uno a su valor.
+    """
+    ldf = app.GetFromStudyCase('ComLdf')
+    antes, usados = {}, []
+    flujo = {'converged': False}
+    anotador = SimpleNamespace(app=app, plan=plan if plan is not None else {}, fila=fila)
+    for etiqueta, atributo, valor in AJUSTES_DEL_SOLVER:
+        actual = getattr(ldf, atributo, None)
+        if ldf is None or actual is None:
+            continue
+        nuevo = int(actual) * valor[1] if isinstance(valor, tuple) else valor
+        if nuevo == actual:
+            continue
+        antes[atributo] = actual
+        anotar_valor(anotador, 'ComLdf', ldf, atributo, nuevo)
+        usados.append(f'{etiqueta} ({atributo}: {actual} → {nuevo})')
+        flujo = _flujo_y_mensajes(app)
+        if flujo['converged']:
+            return flujo, usados
+    for atributo, valor in antes.items():
+        setattr(ldf, atributo, valor)
+    return flujo, [f'{u}, sin converger: vuelve a su valor' for u in usados]
+
+
 def _flujo_con_la_obra(app, proyecto, casos, obra: Obra, fila: dict, variacion, rol: str,
                        plan: dict | None = None) -> None:
-    """El flujo del caso con la obra activa; si no converge, la obra queda inactiva allí."""
+    """El flujo del caso con la obra activa; si no converge, se corrige lo que se pueda y, solo si aun así no converge,
+    la obra queda inactiva allí con lo que dice DIgSILENT (016:RF-92 a RF-94)."""
     nombre = NOMBRES[rol]
     casos[rol].Activate()
-    flujo = flujo_de_carga(app)
+    # 016:RF-92, RF-95: la migración se construye con las cargas nuevas apartadas (025:RF-69) y estas vuelven después;
+    # lo suyo que cuelga de la parte (Pisco, 2026-12-07: barras, línea, tramo partido y transformador de SU FUNDO GINI)
+    # quedaba a 10 kV. Se revisa siempre antes del primer flujo, solo con la etapa de la obra grabando: lo corregido es
+    # de la obra y se va con ella.
+    previas = []
+    etapa = app.GetRecordingStage()
+    if etapa is not None and getattr(etapa, 'GetParent', None) and _misma_variacion(etapa.GetParent(), variacion):
+        previas = corregir_tensiones_de_la_migracion(app, fila, plan)
+        if previas:
+            fila['avisos'].append(f'Pasa también a {PARTES_MIGRADAS[fila["variacion"]][2]:g} kV lo que cuelga de la '
+                                  f'parte: {"; ".join(previas[:8])}' + (f' y {len(previas) - 8} más' if len(previas) > 8
+                                                                        else '') + '.')
+    flujo = _flujo_y_mensajes(app)
     fila['flujo'][nombre] = {'converge': flujo['converged']}
+    intentos = [f'corregido a la tensión de destino: {"; ".join(previas[:8])}'] if previas else []
+    if not flujo['converged']:
+        fila['flujo'][nombre]['mensajes'] = list(flujo.get('mensajes') or [])
+        if not flujo['converged']:
+            flujo, usados = _con_ajustes_del_solver(app, fila, plan)                    # 016:RF-93
+            if usados:
+                intentos.append('ajustes del flujo: ' + ', '.join(usados))
+        if flujo['converged']:
+            fila['flujo'][nombre].update(converge=True, corregido=intentos)
+            fila['avisos'].append(f'Con la obra, el flujo de «{nombre}» no convergía; converge tras: '
+                                  + ' | '.join(intentos) + '.')
     if flujo['converged']:
         fila['casos_activos'].append(nombre)
         return
+    dice = list(flujo.get('mensajes') or fila['flujo'][nombre].get('mensajes') or [])
+    fila['flujo'][nombre]['mensajes'] = dice
     # RF-67: el diagnóstico se lee antes de desactivarla, con lo que dejó este flujo.
     fila['flujo'][nombre]['diagnostico'] = diagnostico(
         Alimentadores(app, proyecto, [obra.alimentador]), obra.alimentador, {}, {})
     variacion.Deactivate()
     cerrar_lo_abierto(app, fila, plan)                                        # 042:RF-19
+    # 016:RF-94: con lo que dice DIgSILENT y lo que se probó, para corregir la causa y no solo saber que no converge.
     fila['avisos'].append(f'Con la obra, el flujo de «{nombre}» no converge: queda inactiva '
-                          'en ese caso y se conserva en el proyecto.')
+                          'en ese caso y se conserva en el proyecto'
+                          + (f'; se probó: {" | ".join(intentos)}' if intentos else '')
+                          + (f'; DIgSILENT dice: {" | ".join(dice[-3:])}' if dice else '') + '.')
+
+
+def _misma_variacion(a, b) -> bool:
+    try:
+        return a.GetFullName() == b.GetFullName()
+    except Exception:  # noqa: BLE001
+        return a is b
 
 
 def cerrar_lo_abierto(app, fila: dict, plan: dict | None = None) -> list[str]:
@@ -3773,7 +4007,10 @@ def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
 
 def es_obra_de(nombre: str, alimentador: str) -> bool:
     """``Obra_<clase>_<alimentador>`` con su número si se repite; otro alimentador no entra por parecerse (042:RF-60)."""
-    return bool(re.fullmatch(rf'Obra_[A-Za-z_]+?_{re.escape(alimentador)}(_\d+)?', nombre))
+    # 042:RF-145: el enlace se llama ``Obra_enlace_<recibe>_<cede>`` y es de los dos. Pisco (2026-12-07): el patrón no lo
+    # reconocía (el otro alimentador lleva dígitos) y el retiro lo dejaba en el proyecto.
+    a, otro = re.escape(alimentador), r'[A-Za-z0-9\-]+'
+    return bool(re.fullmatch(rf'Obra_(?:[A-Za-z_]+?_{a}|enlace_{a}_{otro}|enlace_{otro}_{a})(_\d+)?', str(nombre)))
 
 
 def retirar_obras(app, plan: dict) -> tuple[dict, int]:
@@ -4848,7 +5085,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                              and NOMBRES['con'] not in (o.get('casos_activos') or [])]
                 if inactivas and not errores:
                     errores = [f"{NO_APLICADA}: {o['variacion']} quedó inactiva en «{NOMBRES['con']}»: "
-                               + '; '.join(a for a in o.get('avisos') or [] if 'no converge' in a)[:300] for o in inactivas]
+                               + '; '.join(a for a in o.get('avisos') or [] if 'no converge' in a)[:900] for o in inactivas]
                 if errores:
                     return None, '; '.join(errores)
                 casos['con'].Activate()

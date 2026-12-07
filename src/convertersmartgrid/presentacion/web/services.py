@@ -10707,7 +10707,8 @@ ORIGEN_OPERADOR = 'operador'
 
 def _es_obra_de(nombre: str, alimentador: str) -> bool:
     """El nombre de variación ``Obra_<clase>_<alimentador>`` (con su número), como ``tools/obras_pf.es_obra_de``."""
-    return bool(re.fullmatch(rf'Obra_[A-Za-z_]+?_{re.escape(alimentador)}(_\d+)?', str(nombre)))
+    a, otro = re.escape(alimentador), r'[A-Za-z0-9\-]+'
+    return bool(re.fullmatch(rf'Obra_(?:[A-Za-z_]+?_{a}|enlace_{a}_{otro}|enlace_{otro}_{a})(_\d+)?', str(nombre)))
 
 
 def _registros_de(ws, project: str, f: str) -> list[dict]:
@@ -10915,6 +10916,13 @@ def _sustituir(ws, ctx: JobContext, project: str, f: str, vieja: dict, fila: Map
     nombre = vieja.get('nombre') or ', '.join(vieja.get('variaciones') or [])
     if not cambia:
         ctx.log(f'{f}: se conserva «{nombre}»: {motivo} (098:RF-36).')
+        e = fila.get('elegida')
+        elegida = str(e.get('nombre') if isinstance(e, dict) else e) if e else None
+        if vieja.get('variaciones') and elegida and elegida == vieja.get('nombre'):
+            # 098:RF-56: la que queda es la elegida: lleva sus variaciones, o el PIDE por años no la ve. Pisco
+            # (2026-12-07): AL209 y CHI201 «vuelven a ser la de corto plazo» y sus años se diagnosticaron sin ellas.
+            _marcar_aplicada(ws, project, f, elegida, [str(v) for v in vieja['variaciones'] if v],
+                             [dict(o) for o in vieja.get('obras') or []])
         return {'obra': nombre, 'sustituta': None, 'motivo': motivo, 'hecha': None, 'ok': ok}
     ctx.log(f'{f}: «{nombre}» se sustituye: {motivo}; primero se aplica la nueva y después se borra (098:RF-36).')
     hecha = aplicar_nueva({'variaciones': list(vieja.get('variaciones') or []),

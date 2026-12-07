@@ -201,6 +201,41 @@ def test_enlace_parte_un_tramo_llega_a_una_barra_y_queda_abierto(semilla):
     assert _linea(app, 'F1_L2').dline == pytest.approx(1.0) and nueva not in _barras(app, 'F1')
 
 
+def test_016_rf91_sin_seccionador_en_un_extremo_va_al_otro_y_sin_ninguno_dice_por_que(monkeypatch):
+    """016:RF-91 — Pisco (2026-12-07, SI112 → SI213): DIgSILENT devolvió ``None`` al crear el
+    seccionador en el cubículo del que cede y la obra caía con «'NoneType' object has no attribute
+    'aUsage'». Ahora queda abierto en el otro extremo, con su aviso; si no se crea en ninguno, el
+    error lo dice con su nombre."""
+    import fake_pf
+
+    original = fake_pf.Obj.CreateObject
+    rechaza = {'F2_B2'}
+
+    def crear(self, clase, nombre):
+        if clase == 'StaSwitch' and self._clase == 'StaCubic' and self._padre.loc_name in rechaza:
+            return None
+        return original(self, clase, nombre)
+
+    monkeypatch.setattr(fake_pf.Obj, 'CreateObject', crear)
+    app, alims = _dos_alimentadores(61)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_enlace()]))
+    assert codigo == 0, informe
+    (fila,) = informe['obras']
+    assert not fila.get('error') and any('otro extremo del enlace' in a for a in fila['avisos'])
+    _activas(app, CON)
+    linea = _linea(app, 'Enlace_F1_F2')
+    (cub,) = [c for c in app.proyecto.GetContents('*.StaCubic', 1)
+              if c.obj_id is linea and c.GetContents('*.StaSwitch')]
+    assert cub.cterm.loc_name != 'F2_B2' and cub.GetContents('*.StaSwitch')[0].on_off == 0
+
+    app, alims = _dos_alimentadores(61)
+    rechaza.add(fila['enlace']['origen']['barra_final'])
+    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_enlace()]))
+    (fila,) = informe['obras']
+    assert 'no creó el seccionador SECC_Enlace_F1_F2 en ninguno' in fila['error']
+    assert 'aUsage' not in fila['error']
+
+
 def test_el_enlace_queda_dibujado():
     """016:RF-89 — el enlace, la mitad del tramo que parte y su nodo quedan dibujados en el
     diagrama, con los extremos del enlace en el símbolo de sus barras (IN191 + TA295,
@@ -356,6 +391,132 @@ def test_migracion_de_lo_que_queda_aguas_abajo_del_nodo(semilla):
     _activas(app, SIN)
     assert {b.uknom for b in _elm(app, 'F1').GetObjs('ElmTerm')} == {10.0}
     assert {ln.outserv for ln in _elm(app, 'F1').GetObjs('ElmLne')} == {0}
+
+
+def _colgada_fuera_del_alimentador(app, desde='F1_B3'):
+    """Una barra a 10 kV y su tramo, colgados de la parte que pasa pero fuera de lo que devuelve el ``ElmFeeder``."""
+    red = _barra(app, desde).GetParent()
+    extra = red.CreateObject('ElmTerm', 'EXTRA')
+    extra.uknom = 10.0
+    ln = red.CreateObject('ElmLne', 'L_EXTRA')
+    ln.typ_id, ln.nlnum, ln.outserv, ln.dline = _linea(app, 'F1_L1').typ_id, 1, 0, 0.2
+    ln.typ_id.uline = 10.0                                  # en DIgSILENT todo TypLne dice su tensión
+    for lado, b in ((0, _barra(app, desde)), (1, extra)):
+        cub = b.CreateObject('StaCubic', f'c{lado}_L_EXTRA')
+        cub.obj_id, cub.obj_bus = ln, lado
+    return extra, ln
+
+
+def test_016_rf92_lo_que_quedo_a_10_kv_en_la_parte_que_pasa_se_corrige_y_converge(monkeypatch):
+    """016:RF-92 — Pisco (2026-12-07): la rama de SI112 pasaba a 22,9 kV y el flujo no convergía; la obra quedaba
+    inactiva. Una barra y un tramo colgados de la parte que pasa, fuera de lo que devuelve el alimentador, se quedaban a
+    10 kV entre barras de 22,9. Ahora se corrigen en la etapa de la obra y el flujo vuelve a medirse."""
+    app, alims = _calibrada(random.Random(71), n_min=2, cargas_min=3)
+    extra, ln = _colgada_fuera_del_alimentador(app)
+    flujo = guion.flujo_de_carga
+
+    def sin_converger_a_dos_tensiones(app_):
+        return {**flujo(app_), 'converged': False} if extra.uknom == 10.0 and _uknom(app_, 'F1_B3') == 22.9 else flujo(app_)
+
+    monkeypatch.setattr(guion, 'flujo_de_carga', sin_converger_a_dos_tensiones)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    assert codigo == 0, informe
+    (fila,) = informe['obras']
+    assert fila['casos_activos'] == [CON], fila['avisos']
+    assert any('Pasa también a 22.9 kV' in a and 'barra EXTRA' in a for a in fila['avisos'])
+    _activas(app, CON)
+    assert extra.uknom == 22.9 and ln.typ_id.uline == 22.9
+    _activas(app, SIN)
+    assert extra.uknom == 10.0                                    # lo corregido es de la etapa de la obra
+
+
+def test_016_rf95_el_tramo_de_entrada_entre_dos_tensiones_sale_de_servicio():
+    """016:RF-95 — Pisco (2026-12-07), sonda en DIgSILENT: con la rama de SI112 a 22,9 kV, «SEC_1091_313552.ElmLne:
+    Nominal voltage differs by -56,33 % from bus voltage … Load flow calculation not executed», aunque su seccionador
+    estuviera abierto. El tramo de entrada, con una barra a cada tensión, sale de servicio, anotado para volver."""
+    app, alims = _calibrada(random.Random(71), n_min=2, cargas_min=3)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    assert codigo == 0, informe
+    (fila,) = informe['obras']
+    _activas(app, CON)
+    entrada = fila['parte']['entrada']
+    assert _linea(app, entrada).outserv == 1
+    assert ['ElmLne', entrada] in [a[:2] for a in fila['abiertos']]
+
+
+def test_016_rf95_una_frontera_entre_dos_tensiones_fuera_del_alimentador_sale_de_servicio(monkeypatch):
+    """016:RF-95 — un tramo que cuelga de la parte por fuera del alimentador hacia una barra que no pasa (de otra tensión
+    tras migrar) también es frontera: sale de servicio y el flujo converge."""
+    app, alims = _calibrada(random.Random(72), n_min=2, cargas_min=3)
+    extra, ln = _colgada_fuera_del_alimentador(app)
+    lejana = _barra(app, 'F2_B1')
+    cub = next(c for c in extra.GetContents('*.StaCubic') if c.obj_id is ln)
+    red = extra.GetParent()
+    puente = red.CreateObject('ElmLne', 'L_PUENTE')
+    puente.typ_id, puente.nlnum, puente.outserv, puente.dline = ln.typ_id, 1, 0, 0.1
+    for lado, b in ((0, extra), (1, lejana)):
+        c = b.CreateObject('StaCubic', f'c{lado}_L_PUENTE')
+        c.obj_id, c.obj_bus = puente, lado
+    del cub
+    flujo = guion.flujo_de_carga
+
+    def a_dos_tensiones(app_):
+        return {**flujo(app_), 'converged': False} if not int(puente.outserv) and _uknom(app_, 'F1_B3') == 22.9 \
+            else flujo(app_)
+
+    monkeypatch.setattr(guion, 'flujo_de_carga', a_dos_tensiones)
+    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    (fila,) = informe['obras']
+    assert fila['casos_activos'] == [CON], fila['avisos']
+    assert any('fuera de servicio L_PUENTE' in a for a in fila['avisos'])
+
+
+def _ajustes_de_digsilent(app):
+    """Los ajustes del `ComLdf` con sus valores de DIgSILENT (el doble simple no los trae)."""
+    for k, v in (('itrlx', 25), ('iStepAdapt', 0)):
+        object.__setattr__(app.ldf, k, v)
+
+
+def test_016_rf93_mas_iteraciones_antes_de_dejar_la_obra_inactiva(monkeypatch):
+    """016:RF-93 — si el flujo con la obra solo pide más iteraciones, converge con ellas y la obra queda; los ajustes se
+    dicen y se quedan para medirla."""
+    app, alims = _calibrada(random.Random(72), n_min=2, cargas_min=3)
+    _ajustes_de_digsilent(app)
+    flujo = guion.flujo_de_carga
+
+    def con_pocas_iteraciones(app_):
+        con = _uknom(app_, 'F1_B3') == 22.9
+        return {**flujo(app_), 'converged': False} if con and app_.ldf.itrlx < 75 else flujo(app_)
+
+    monkeypatch.setattr(guion, 'flujo_de_carga', con_pocas_iteraciones)
+    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    (fila,) = informe['obras']
+    assert fila['casos_activos'] == [CON]
+    assert any('itrlx: 25 → 75' in a for a in fila['avisos'])
+    # 098:RF-34: anotado como los demás valores de la obra; al terminar, el caso vuelve a los ajustes del operador.
+    assert any(v['clase'] == 'ComLdf' and v['atributo'] == 'itrlx' and v['nuevo'] == 75 for v in fila['valores'])
+
+
+def test_016_rf94_si_no_converge_dice_lo_que_probo_y_lo_que_dice_digsilent(monkeypatch):
+    """016:RF-94 — la obra queda inactiva solo tras probar las correcciones, y el aviso lleva lo que escribió DIgSILENT
+    (antes, solo «no converge»); los ajustes del flujo vuelven a su valor."""
+    app, alims = _calibrada(random.Random(73), n_min=2, cargas_min=3)
+    _ajustes_de_digsilent(app)
+    flujo = guion.flujo_de_carga
+
+    def nunca(app_):
+        if _uknom(app_, 'F1_B3') == 22.9:
+            app_.salida.append('err  - Load flow: Newton-Raphson: Maximum number of iterations reached')
+            return {**flujo(app_), 'converged': False}
+        return flujo(app_)
+
+    monkeypatch.setattr(guion, 'flujo_de_carga', nunca)
+    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    (fila,) = informe['obras']
+    assert fila['casos_activos'] == []
+    aviso = next(a for a in fila['avisos'] if 'no converge' in a)
+    assert 'se probó: ajustes del flujo' in aviso and 'DIgSILENT dice: err  - Load flow' in aviso
+    assert fila['flujo'][CON]['mensajes'] and app.ldf.itrlx == 25 and app.ldf.iStepAdapt == 0
 
 
 def test_enlace_y_migracion_en_la_misma_tanda():

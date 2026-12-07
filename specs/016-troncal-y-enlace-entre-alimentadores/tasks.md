@@ -164,3 +164,14 @@ Cierre
       `datos/registros/puertas/puertas_0612/integra_b/rojo_016_rf90.log` (KeyError: el regulador no era un tramo), verde
       `verde_016_rf90.log` (3 pasan) y `vecinas_016_rf90.log` (1029 pasan en 23 ficheros). La corrida de Pisco lo comprueba
       en la 042 T97.
+- [x] T20. La migración, la transferencia y el traslado que no convergen se corrigen antes de quedar inactivos: el
+      seccionador del enlace en el otro extremo, la parte que pasa entera a la tensión de destino (cargas nuevas
+      incluidas), la frontera fuera de servicio, más iteraciones y lo que dice DIgSILENT. (RF-91 a RF-95)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_016.py -k "rf91 or rf92 or rf93 or rf94 or rf95"` y
+      `tests/test_transferencia_operador.py -k abre_el_seccionador_del_tramo` en rojo con HEAD y en verde con el arreglo,
+      y la sonda de DIgSILENT de Pisco con la migración de SI112 a SI213 converge con toda la parte a 22,9 kV.
+      Hecho el 2026-12-07: rojo con HEAD de 245daee3 (9 fallan) y verde (385 pasan en los siete ficheros de obras). En
+      DIgSILENT, la primera sonda dijo «SEC_1091_313552.ElmLne: Nominal voltage differs by -56,33 % … Load flow
+      calculation not executed»; con el arreglo, «Load flow calculation successful» en dos iteraciones: 227 barras,
+      210 tramos, 72 SED y el banco EBCSI12_1 a 22,9 kV, solo el tramo de entrada a 10 kV y fuera de servicio. Las dos
+      obras de la sonda se retiraron después (042:RF-145).

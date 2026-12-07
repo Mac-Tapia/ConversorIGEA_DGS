@@ -104,6 +104,38 @@ def test_set_nueva_regula_la_media_y_queda_en_el_mejor_punto(perfil):
     assert tr.ntrcn == 1 and tr.usetp == pytest.approx(1.02) and tr.nntap == s['toma']
 
 
+def test_042_rf145_el_enlace_es_obra_de_los_dos_alimentadores():
+    """042:RF-145 — Pisco (2026-12-07): ``Obra_enlace_SI213_SI112`` no era «obra de» ninguno de los dos (el otro nombre
+    lleva dígitos) y el retiro lo dejaba en el proyecto. Es de los dos; otro alimentador que se parece, no."""
+    from convertersmartgrid.presentacion.web.services import _es_obra_de
+
+    for es in (guion.es_obra_de, _es_obra_de):
+        assert es('Obra_enlace_SI213_SI112', 'SI112') and es('Obra_enlace_SI213_SI112', 'SI213')
+        assert es('Obra_enlace_SI213_SI112_2', 'SI112') and es('Obra_migracion_SI112', 'SI112')
+        assert not es('Obra_enlace_SI213_SI1120', 'SI112') and not es('Obra_enlace_SI213_SI112', 'SI11')
+        assert not es('Obra_migracion_SI1120', 'SI112') and not es('Carga_SI112', 'SI112')
+
+
+def test_042_rf144_sin_converger_dice_lo_de_digsilent_y_se_acerca_a_su_rama(perfil, monkeypatch):
+    """042:RF-144 — SI112 de Pisco (2026-12-07): la SET nueva no convergía en su primer punto y se paraba allí, sin
+    barra «fuera» a la que acercarse y sin decir por qué. Ahora cada intento guarda lo que dice DIgSILENT, la SET se
+    acerca al nodo de su rama y el aviso final lo cita."""
+    app, alims = _calibrada(random.Random(31), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    dice = 'err - Newton-Raphson: Maximum number of iterations reached'
+    no = {'return_code': 1, 'ldf_valid': False, 'converged': False, 'mensajes': [dice]}
+    monkeypatch.setattr(guion, 'flujo_de_carga_con_mensajes', lambda _app: dict(no))
+    monkeypatch.setattr(guion, '_ambos_flujos', lambda _app: {'equilibrado': {'converge': False},
+                                                              'desequilibrado': {'converge': False}})
+    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_obra(ramas=['F1/F1_B2'])]))
+    fila = informe['obras'][0]
+    s = fila['set_nueva']
+    assert len(s['intentos']) == guion.INTENTOS_SET, s['intentos']
+    assert len({(x['lat'], x['lon']) for x in s['intentos']}) > 1
+    assert all(x['mensajes'] == [dice] and x['u_media'] is None for x in s['intentos'])
+    assert any('DIgSILENT dice' in a and 'Maximum number of iterations' in a for a in fila['avisos']), fila['avisos']
+
+
 def test_set_nueva_con_transformadores_en_paralelo(perfil):
     """042:RF-14 — la obra con dos unidades crea un ElmTr2 con ntnum = 2, cada uno con la uk de su
     potencia; sin el dato, uno; cero no es un número de unidades."""

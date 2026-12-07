@@ -426,6 +426,12 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
 - RF-143: CUANDO una zona por debajo del umbral de la SET nueva va al alimentador expreso (RF-22), EL SISTEMA lo medirá en
   DIgSILENT como en RF-130 y, si no deja la zona en norma, lo retirará y la zona pasará a la SET nueva (RF-131). Pisco
   (2026-12-07): el expreso de SI112 quedaba aplicado con 0,852 p.u. en el plan medido.
+- RF-144: CUANDO la SET nueva no converge en un punto (RF-10), EL SISTEMA guardará lo que dice DIgSILENT en ese
+  intento, acercará el siguiente a la rama de la barra peor leída de la red y, si al final no converge, el aviso dirá lo
+  que dijo DIgSILENT. Pisco (2026-12-07): la SET nueva de SI112 se probó en un solo punto y quedó inactiva sin causa.
+- RF-145: EL SISTEMA reconocerá como obra de un alimentador también el enlace ``Obra_enlace_<recibe>_<cede>``, de los dos
+  alimentadores, en el retiro y en el registro de la web; otro alimentador que solo se parece no entra. Pisco
+  (2026-12-07): ``Obra_enlace_SI213_SI112`` no se retiraba y podía quedar apilado.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

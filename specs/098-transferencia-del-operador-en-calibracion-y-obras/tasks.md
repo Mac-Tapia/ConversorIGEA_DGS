@@ -125,5 +125,8 @@
       Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k "rf53 or rf54 or rf55"` en verde con su rojo por
       aserción en la base.
       Cerrada el 2026-12-01: rojo por aserción (sin `con_o_copia`, sin parar, «no hay escalera que hacer») y verde.
+- [x] T30. La obra que se conserva por volver a ser la elegida queda registrada con sus variaciones. (RF-56)
+      Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k rf56` en rojo con HEAD y en verde.
+      Hecho el 2026-12-07: rojo con HEAD de 245daee3 por aserción (sin registro) y verde.
 - [ ] T29. [DIgSILENT] «Con proyecto» del sistema Nasca por la web, sin cargas nuevas, termina sin fallar. (RF-53 a RF-55)
       Hecho cuando: «Con proyecto» de sus alimentadores por `tools/sistema_web.py` en la carpeta de trabajo acaba «done».
