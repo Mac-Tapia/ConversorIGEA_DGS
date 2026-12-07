@@ -13087,7 +13087,7 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
     se renuevan y no se duplican.
     """
     from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
-    from ...adaptadores.proyeccion_anual import factores_anuales_de_la_proyeccion, proyeccion_aceptada
+    from ...adaptadores.proyeccion_anual import alcance_anual, factores_anuales_de_la_proyeccion, proyeccion_aceptada
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion import pide_corto_plazo as pcp
     from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
@@ -13107,17 +13107,26 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
     tasa_perfil = _tasa_del_perfil(perfil)                                              # 086:RF-176, RF-177
     proyeccion = proyeccion_aceptada(_carpeta_de_proyeccion(ws, project), project)
     propias = {f: (factores_anuales_de_la_proyeccion(proyeccion, f, periodo) if proyeccion else None) for f in feeders}
+    # 030:RF-28: el factor de cada año es el mismo que usa la escalera (042:RF-133): la tasa manual del operador, la
+    # proyección del modelo elegido validada en el corto plazo o, sin ella, la tasa. Pisco (2026-12-07): la escalera iba
+    # con la proyección (3,5 %/año, factor 1,146 en el año 04) y el PIDE, sin la «aceptada», con la tasa medida en la
+    # cabecera (14,71 %/año, factor 1,73): «Cargas nuevas» y «Con proyecto» no convergían del año 02 al 04 y las obras
+    # elegidas para una demanda no se medían con otra.
+    alcances = {f: alcance_anual(_carpeta_de_proyeccion(ws, project), project, f, periodo, tasa_perfil or 0.0)
+                for f in feeders if not propias[f]}
+    de_la_escalera = {f: a for f, a in alcances.items() if a.get('origen') != 'perfil' and a.get('factores')}
     avisos: list[str] = []
     medidas: dict = {}
-    faltan = [f for f in feeders if not propias[f]]
+    faltan = [f for f in feeders if not propias[f] and f not in de_la_escalera]
     if faltan:
         try:
             medidas = _crecimiento_de_la_cabecera(ws, ctx, project, faltan, avisos, todos=True) or {}
         except (UserError, KeyError, TypeError, ValueError, OSError) as exc:
             avisos.append(f'Tasa de la cabecera sin leer: {exc}; los años siguen con la del perfil.')
-    factores = {f: pcp.factores_del_alimentador(f, periodo, proyeccion=propias[f],
-                                                tasa_alimentador=(medidas.get(f) or {}).get('tasa'),
-                                                tasa_perfil=tasa_perfil) for f in feeders}
+    factores = {f: (pcp.factores_de_la_escalera(f, periodo, de_la_escalera[f]) if f in de_la_escalera else
+                    pcp.factores_del_alimentador(f, periodo, proyeccion=propias[f],
+                                                 tasa_alimentador=(medidas.get(f) or {}).get('tasa'),
+                                                 tasa_perfil=tasa_perfil)) for f in feeders}
     ingreso = _ingreso_de_las_cargas(ws, project)
     corto = pcp.plan_por_anios(feeders, periodo, factores, ingreso, alternativas_de_la_escalera(ws, project, feeders))
     avisos += corto['avisos']

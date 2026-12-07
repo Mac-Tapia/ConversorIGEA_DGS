@@ -34,3 +34,7 @@ origen, activo, con el `scale0` de cada carga por el factor de su alimentador; e
       casos y alimentadores pedidos, las fijas con su proyección y los `informes` por año y caso. (RF-21 a RF-27)
       Hecho cuando: `pytest -q tests/test_recalibrar_por_anio.py` en verde con su rojo, `tests/test_pide_corto_plazo.py` y
       `tests/test_pide_pf.py` sin regresiones, y las pruebas de la pantalla (086 T124, T125) en verde contra estas rutas.
+- [x] T6. Los años del corto plazo con el mismo factor que la escalera. (RF-28)
+      Hecho cuando: `pytest -q tests/test_pide_corto_plazo.py -k rf28` en rojo con el `services.py` anterior y en verde
+      con el nuevo. Hecho el 2026-12-07: rojo `assert 'tasa_del_alimentador' == 'sin_validar'` con HEAD y verde; con
+      las de PIDE, proyección y escalera, 695 passed y 5 omitidas.

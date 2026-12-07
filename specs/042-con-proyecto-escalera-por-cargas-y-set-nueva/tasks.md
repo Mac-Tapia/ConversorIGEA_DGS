@@ -322,6 +322,10 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf144 or rf145"` en rojo con HEAD y en verde.
       Hecho el 2026-12-07: rojo con HEAD de 245daee3 (AttributeError en RF-144; el enlace no era obra de ninguno en
       RF-145) y verde. En DIgSILENT, la sonda de Pisco retiró ``Obra_enlace_SI213_SI112`` con ``retirar_obras``.
+- [x] T99. La SET nueva sale por celdas con su interruptor y, si el lazo externo no converge, queda con toma fija.
+      (RF-146, RF-147)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf146 or rf147"` en verde, el interruptor solo en
+      «Con proyecto». Hecho el 2026-12-07: verde con las tres semillas; 300 passed con las de obras.
 - [ ] T97. [DIgSILENT] Pisco: «Con proyecto» sin obras de corridas anteriores apiladas, SI112 y PA217 con una solución en
       norma (expreso medido o SET nueva). (RF-141 a RF-145; 016:RF-90 a RF-95)
       Hecho cuando: la corrida de `tools/sistema_web.py` de Pisco deja cada alimentador con cargas nuevas en norma o con su

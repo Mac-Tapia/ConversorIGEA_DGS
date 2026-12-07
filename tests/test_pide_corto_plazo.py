@@ -295,3 +295,58 @@ def test_con_proyecto_deja_los_anios_del_corto_plazo(tmp_path, monkeypatch):
     monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (1, {'error': 'sin motor'}, None))
     r = services.con_proyecto_optimizar(ws, Ctx(), 'P', feeders, escalera_primero=True)
     assert r['pide_por_anios'] == {'error': 'sin motor'} and 'escalera_por_cargas' in r
+
+def test_030_rf28_los_anios_con_el_mismo_factor_que_la_escalera(tmp_path, monkeypatch):
+    """030:RF-28 — Pisco (2026-12-07): la escalera eligió las obras con la proyección del modelo (3,5 %/año) y el PIDE por
+    años, sin la «aceptada», las midió con la tasa de la cabecera (14,71 %/año): del año 02 al 04 no convergía. Con
+    proyección o tasa manual para un alimentador, sus años llevan ese mismo factor; sin ella, la tasa de su cabecera."""
+    from convertersmartgrid.adaptadores import proyeccion_anual
+    from convertersmartgrid.adaptadores.digital_twin import integration
+    from convertersmartgrid.dominio import perfil_empresa
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.workspace import Workspace
+
+    rnd = random.Random()
+    feeders = [f'AL{i}' for i in range(rnd.randint(2, 6))]
+    periodo = rnd.randint(2, 6)
+    modelo = {k: 1.035 ** k for k in range(1, periodo + 1)}
+    planes = []
+
+    class Ctx:
+        def log(self, *_a, **_k):
+            pass
+
+    class Lim:
+        tension_min_pu, tension_max_pu, cargabilidad_max_pct, transformador_max_pct = 0.95, 1.05, 100, 80
+
+    def alcance(carpeta, proyecto, f, per, tasa):
+        if f == feeders[-1]:
+            return {'factores': {k: (1 + tasa) ** k for k in range(1, per + 1)}, 'origen': 'perfil', 'tasa': tasa,
+                    'aviso': f'sin pronóstico del modelo para {f}'}
+        return {'factores': dict(modelo), 'origen': 'sin_validar', 'aviso': 'proyección del modelo elegido'}
+
+    monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {
+        'planificacion': {'crecimiento_demanda_anual': 0.03, 'periodo_corto_plazo_anios': periodo}})
+    monkeypatch.setattr(perfil_empresa, 'estructura_empresa', lambda: {})
+    monkeypatch.setattr(integration, 'normas_de', lambda *a, **k: {})
+    monkeypatch.setattr(integration, 'limites_combinados', lambda *a, **k: Lim())
+    monkeypatch.setattr(proyeccion_anual, 'alcance_anual', alcance)
+    monkeypatch.setattr(services, 'native_action_context', lambda ws, p, f, accion: {'feeders': list(f)})
+    monkeypatch.setattr(services, 'carpeta_de', lambda ws, p=None: 'Carpeta')
+    monkeypatch.setattr(services, '_carpeta_de_proyeccion', lambda ws, p: tmp_path / 'sin_aceptada')
+    monkeypatch.setattr(services, '_crecimiento_de_la_cabecera',
+                        lambda ws, ctx, p, f, avisos, todos=False: {x: {'tasa': 0.1471} for x in f})
+    monkeypatch.setattr(services, '_ingreso_de_las_cargas', lambda ws, p: [])
+    monkeypatch.setattr(services, 'alternativas_de_la_escalera', lambda ws, p, f=None: {})
+    monkeypatch.setattr(services, '_guion_pf', lambda ws_, ctx, script, plan, **k: (
+        planes.append(plan) or (0, {'anios': [{'anio': a, 'diagnostico': {}} for a in plan['anios']]}, None)))
+    services.pide_corto_plazo_por_anios(Workspace(id='w', root=tmp_path / 'ws'), Ctx(), 'P', feeders, anio_casos=2026)
+    (plan,) = planes
+    factores, origen = plan['corto_plazo']['factores'], plan['corto_plazo']['origen']
+    for f in feeders[:-1]:
+        assert origen[f] == 'sin_validar'
+        assert factores[str(periodo)][f] == pytest.approx(1.035 ** periodo), 'no la tasa de la cabecera'
+    assert origen[feeders[-1]] == 'tasa_del_alimentador'
+    assert factores[str(periodo)][feeders[-1]] == pytest.approx(1.1471 ** periodo)
+    with pytest.raises(ValueError, match='todos los años'):
+        pcp.factores_de_la_escalera('F1', 4, {'factores': {1: 1.0}, 'origen': 'manual'})

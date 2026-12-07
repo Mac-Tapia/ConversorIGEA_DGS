@@ -1850,6 +1850,7 @@ def construir_set_nueva(ctx) -> None:
         c.obj_id, c.obj_bus = tr, lado
     # 042:RF-20: una barra de media por tensión, cada una con su transformador desde la alta.
     medias = {round(kv_mt, 1): mt}
+    transformadores = [tr]
     niveles = [{'kv': kv_mt, 'barra': mt.loc_name, 'transformador': tr.loc_name}]
 
     def media_de(kv: float):
@@ -1872,6 +1873,7 @@ def construir_set_nueva(ctx) -> None:
             c = b.CreateObject('StaCubic', nombre_pf(f'Cub{lado + 1}_{otro.loc_name}'))
             c.obj_id, c.obj_bus = otro, lado
         medias[round(kv, 1)] = barra
+        transformadores.append(otro)
         niveles.append({'kv': kv, 'barra': barra.loc_name, 'transformador': otro.loc_name})
         return barra
 
@@ -1904,6 +1906,14 @@ def construir_set_nueva(ctx) -> None:
             c.obj_id, c.obj_bus = linea, lado
             if lado == 0:
                 salida = c
+        # 042:RF-146: la salida es una celda con su interruptor, como la del expreso (087:RF-35); sin él la línea nueva
+        # quedaba unida a la barra sin nada que la maniobre ni la proteja.
+        interruptor = salida.CreateObject('StaSwitch', nombre_pf(f'CB_{linea.loc_name}'))
+        if interruptor is None:
+            dice = _salida_de_digsilent(app)
+            raise RuntimeError(f'DIgSILENT no creó el interruptor de la salida {linea.loc_name}'
+                               + (f'; dice: {dice}' if dice else ''))
+        interruptor.aUsage, interruptor.on_off = 'cbk', 1
         nuevo = red.CreateObject('ElmFeeder', nombre_libre(red, 'ElmFeeder', nombre_pf(f'SETN_{alim}_{nodo}')))
         nuevo.obj_id, nuevo.iorient = salida, 0
         lineas.append({'linea': linea, 'nodo': barras[nodo], 'alimentador': alim, 'entrada': parte.entrada,
@@ -1926,6 +1936,16 @@ def construir_set_nueva(ctx) -> None:
         # 042:RF-144: si no converge, lo que dice DIgSILENT. SI112 de Pisco (2026-12-07) quedó en «no converge» sin
         # ningún motivo y la SET nueva se dejó inactiva sin saber por qué.
         flujo = flujo_de_carga_con_mensajes(app)
+        if not flujo['converged'] and regula.get('ntrcn') and _lazo_externo(flujo):
+            # 042:RF-147: SI112 de Pisco (2026-12-07): «Outer loop did not converge» en los seis puntos probados. El
+            # lazo externo es el de las tomas; la SET nueva pasa a toma fija (la que deja la media en la consigna, RF-16)
+            # y se mide otra vez. Lo dice el aviso: nada cambia en silencio.
+            for t in transformadores:
+                t.ntrcn = 0
+            regula['ntrcn'] = 0
+            fila['avisos'].append('El lazo externo de DIgSILENT no convergía con el cambiador de la SET nueva '
+                                  'regulando: queda con toma fija, ajustada a la consigna.')
+            flujo = flujo_de_carga_con_mensajes(app)
         fuera = []
         if flujo['converged']:
             for b in app.GetCalcRelevantObjects('*.ElmTerm'):
@@ -2463,7 +2483,10 @@ def _grabar_una(app, plan, proyecto, casos, alims, obra: Obra, fila: dict, red,
 PARTES_MIGRADAS: dict[str, tuple[frozenset, float, float]] = {}
 #: Ajustes del ``ComLdf`` que solo cambian cómo busca la solución, no el resultado, por orden (016:RF-93; los mismos
 #: de la calibración, ``ajuste_cabecera.ESCALERA`` sin la adaptación del modelo, que vuelve las cargas impedancia).
-AJUSTES_DEL_SOLVER = (('más iteraciones', 'itrlx', ('x', 3)), ('paso automático', 'iStepAdapt', 1))
+# 016:RF-96: «Outer loop did not converge» (SET nueva de SI112, Pisco, 2026-12-07) es el lazo de tomas y bancos, que
+# tiene su propio tope (``ictrlx``); subir solo el de Newton (``itrlx``) no lo toca.
+AJUSTES_DEL_SOLVER = (('más iteraciones', 'itrlx', ('x', 3)), ('más iteraciones del lazo externo', 'ictrlx', ('x', 3)),
+                      ('paso automático', 'iStepAdapt', 1))
 
 
 def _flujo_y_mensajes(app) -> dict:
@@ -2576,6 +2599,11 @@ def corregir_tensiones_de_la_migracion(app, fila: dict, plan: dict | None = None
     if reguladores:
         fila['avisos'].append(f'Reguladores en la parte que pasa a {destino:g} kV, sin cambiar: {", ".join(reguladores)}.')
     return hechas
+
+
+def _lazo_externo(flujo: dict) -> bool:
+    """Si DIgSILENT dice que no convergió el lazo externo (tomas, bancos y controles), no el de Newton."""
+    return any('outer loop' in str(m).lower() for m in flujo.get('mensajes') or ())
 
 
 def _con_ajustes_del_solver(app, fila: dict, plan: dict | None) -> tuple[dict, list[str]]:

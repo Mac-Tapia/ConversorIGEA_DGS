@@ -53,6 +53,22 @@ def factores_del_alimentador(alimentador: str, periodo: int, *, proyeccion: Mapp
                      'existente se queda en la del año 00 en todos los años.'}
 
 
+def factores_de_la_escalera(alimentador: str, periodo: int, alcance: Mapping[str, Any]) -> dict[str, Any]:
+    """030:RF-28: los factores de cada año con el mismo alcance que la escalera (042:RF-133, ``alcance_anual``): la tasa
+    manual del operador o la proyección del modelo elegido, con su aviso. El año 00 es la demanda calibrada: factor 1.
+
+    Pisco (2026-12-07): la escalera eligió las obras con la proyección (factor 1,146 en el año 04) y el PIDE por años las
+    midió con la tasa de la cabecera (factor 1,73): del año 02 al 04 no convergía. Si al alcance le falta un año, no vale.
+    """
+    anios = anios_del_corto_plazo(periodo)
+    propios = alcance.get('factores') or {}
+    if not all(k in propios for k in anios[1:]):
+        raise ValueError(f'{alimentador}: el alcance de la escalera no trae todos los años del 01 al {int(periodo):02d}')
+    return {'factores': {0: 1.0, **{k: float(propios[k]) for k in anios[1:]}}, 'origen': str(alcance.get('origen')),
+            'tasa': alcance.get('tasa'), 'aviso': f"{alimentador}: la demanda de cada año, la misma que la escalera: "
+                                                   f"{alcance.get('aviso') or alcance.get('origen')}"}
+
+
 def fraccion_acumulada(perfil: Sequence[Sequence[Any]] | None, anio: int) -> float:
     """030:RF-18: la fracción del total de una carga nueva en ``anio``: la acumulada de sus columnas de año hasta él y 0
     antes de la primera. ``perfil``: ``[[año, fracción acumulada], ...]`` (030:RF-13, RF-15); sin perfil, entera desde el

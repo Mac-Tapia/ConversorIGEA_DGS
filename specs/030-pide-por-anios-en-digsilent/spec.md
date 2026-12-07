@@ -106,6 +106,12 @@ servidor. La proyección y las tasas manuales son de la 031 (RF-32, RF-34, RF-35
   converge, las pérdidas y lo que no cumple, y por alimentador la máxima objetivo, la lograda en su cabecera, las fijas,
   las escaladas con su factor y los kW de cargas nuevas en bloque de ese año; el caso que el proyecto no tiene, como
   saltado con su motivo.
+- RF-28: EL SISTEMA dará a la demanda de cada alimentador en cada año el mismo factor con que la escalera eligió sus
+  obras (042:RF-133, ``alcance_anual``): la tasa manual del operador (031:RF-40) o la proyección del modelo elegido
+  (031:RF-32), aceptada o validada en el corto plazo; solo sin ninguna, la tasa medida en su cabecera (029) o la del
+  perfil (RF-17), y lo dirá. Pisco (2026-12-07): la escalera iba con la proyección (3,5 %/año, factor 1,146 en el año
+  04) y los años, sin la «aceptada», con la tasa de la cabecera (14,71 %/año, factor 1,73): «Cargas nuevas» y «Con
+  proyecto» no convergían del año 02 al 04.
 
 ## Fuera de alcance
 

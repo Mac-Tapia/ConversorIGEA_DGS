@@ -407,47 +407,61 @@ def _colgada_fuera_del_alimentador(app, desde='F1_B3'):
     return extra, ln
 
 
-def test_016_rf92_lo_que_quedo_a_10_kv_en_la_parte_que_pasa_se_corrige_y_converge(monkeypatch):
+@pytest.mark.parametrize('semilla,destino', [(71, 22.9), (74, 22.9), (75, 22.9), (76, 22.9), (77, 22.9)])
+def test_016_rf92_lo_que_quedo_a_10_kv_en_la_parte_que_pasa_se_corrige_y_converge(monkeypatch, semilla, destino):
     """016:RF-92 — Pisco (2026-12-07): la rama de SI112 pasaba a 22,9 kV y el flujo no convergía; la obra quedaba
     inactiva. Una barra y un tramo colgados de la parte que pasa, fuera de lo que devuelve el alimentador, se quedaban a
-    10 kV entre barras de 22,9. Ahora se corrigen en la etapa de la obra y el flujo vuelve a medirse."""
-    app, alims = _calibrada(random.Random(71), n_min=2, cargas_min=3)
+    10 kV entre barras de 22,9. Ahora se corrigen en la etapa de la obra y el flujo vuelve a medirse. Con redes
+    distintas (cualquier alimentador, sistema y empresa: nada de nombres fijos), siempre a 22,9 kV. Lo
+    corregido es de la variación de la obra: sin ella (otro caso, o la obra retirada) todo vuelve a como estaba."""
+    app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
     extra, ln = _colgada_fuera_del_alimentador(app)
     flujo = guion.flujo_de_carga
 
     def sin_converger_a_dos_tensiones(app_):
-        return {**flujo(app_), 'converged': False} if extra.uknom == 10.0 and _uknom(app_, 'F1_B3') == 22.9 else flujo(app_)
+        return ({**flujo(app_), 'converged': False} if extra.uknom == 10.0 and _uknom(app_, 'F1_B3') == destino
+                else flujo(app_))
 
     monkeypatch.setattr(guion, 'flujo_de_carga', sin_converger_a_dos_tensiones)
-    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    plan = _plan(alims, obras=[_migracion('F1', 'F1_B2', destino)])
+    informe, codigo = guion.aplicar(app, plan)
     assert codigo == 0, informe
     (fila,) = informe['obras']
     assert fila['casos_activos'] == [CON], fila['avisos']
-    assert any('Pasa también a 22.9 kV' in a and 'barra EXTRA' in a for a in fila['avisos'])
+    assert any(f'Pasa también a {destino:g} kV' in a and 'barra EXTRA' in a for a in fila['avisos'])
     _activas(app, CON)
-    assert extra.uknom == 22.9 and ln.typ_id.uline == 22.9
+    assert extra.uknom == destino and ln.typ_id.uline == destino
     _activas(app, SIN)
     assert extra.uknom == 10.0                                    # lo corregido es de la etapa de la obra
+    retiro, rc = guion.retirar_obras(app, {**plan, 'variaciones': [fila['variacion']]})
+    assert rc == 0 and retiro['retiradas'] == [fila['variacion']], retiro
+    _activas(app, CON)
+    assert extra.uknom == 10.0 and ln.typ_id.uline == 10.0        # y se va con ella
 
 
-def test_016_rf95_el_tramo_de_entrada_entre_dos_tensiones_sale_de_servicio():
+@pytest.mark.parametrize('semilla,destino', [(71, 22.9), (78, 22.9), (79, 22.9)])
+def test_016_rf95_el_tramo_de_entrada_entre_dos_tensiones_sale_de_servicio(semilla, destino):
     """016:RF-95 — Pisco (2026-12-07), sonda en DIgSILENT: con la rama de SI112 a 22,9 kV, «SEC_1091_313552.ElmLne:
     Nominal voltage differs by -56,33 % from bus voltage … Load flow calculation not executed», aunque su seccionador
-    estuviera abierto. El tramo de entrada, con una barra a cada tensión, sale de servicio, anotado para volver."""
-    app, alims = _calibrada(random.Random(71), n_min=2, cargas_min=3)
-    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    estuviera abierto. El tramo de entrada, con una barra a cada tensión, sale de servicio, anotado para volver. Con
+    cualquier red, a 22,9 kV; sin la obra, el tramo sigue en servicio."""
+    app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2', destino)]))
     assert codigo == 0, informe
     (fila,) = informe['obras']
     _activas(app, CON)
     entrada = fila['parte']['entrada']
     assert _linea(app, entrada).outserv == 1
     assert ['ElmLne', entrada] in [a[:2] for a in fila['abiertos']]
+    _activas(app, SIN)
+    assert _linea(app, entrada).outserv == 0
 
 
-def test_016_rf95_una_frontera_entre_dos_tensiones_fuera_del_alimentador_sale_de_servicio(monkeypatch):
+@pytest.mark.parametrize('semilla,destino', [(72, 22.9), (80, 22.9), (81, 22.9)])
+def test_016_rf95_una_frontera_entre_dos_tensiones_fuera_del_alimentador_sale_de_servicio(monkeypatch, semilla, destino):
     """016:RF-95 — un tramo que cuelga de la parte por fuera del alimentador hacia una barra que no pasa (de otra tensión
     tras migrar) también es frontera: sale de servicio y el flujo converge."""
-    app, alims = _calibrada(random.Random(72), n_min=2, cargas_min=3)
+    app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
     extra, ln = _colgada_fuera_del_alimentador(app)
     lejana = _barra(app, 'F2_B1')
     cub = next(c for c in extra.GetContents('*.StaCubic') if c.obj_id is ln)
@@ -461,14 +475,16 @@ def test_016_rf95_una_frontera_entre_dos_tensiones_fuera_del_alimentador_sale_de
     flujo = guion.flujo_de_carga
 
     def a_dos_tensiones(app_):
-        return {**flujo(app_), 'converged': False} if not int(puente.outserv) and _uknom(app_, 'F1_B3') == 22.9 \
+        return {**flujo(app_), 'converged': False} if not int(puente.outserv) and _uknom(app_, 'F1_B3') == destino \
             else flujo(app_)
 
     monkeypatch.setattr(guion, 'flujo_de_carga', a_dos_tensiones)
-    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2')]))
+    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_migracion('F1', 'F1_B2', destino)]))
     (fila,) = informe['obras']
     assert fila['casos_activos'] == [CON], fila['avisos']
     assert any('fuera de servicio L_PUENTE' in a for a in fila['avisos'])
+    _activas(app, SIN)
+    assert int(puente.outserv) == 0                               # la frontera vuelve sin la obra
 
 
 def _ajustes_de_digsilent(app):

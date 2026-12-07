@@ -432,6 +432,13 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
 - RF-145: EL SISTEMA reconocerá como obra de un alimentador también el enlace ``Obra_enlace_<recibe>_<cede>``, de los dos
   alimentadores, en el retiro y en el registro de la web; otro alimentador que solo se parece no entra. Pisco
   (2026-12-07): ``Obra_enlace_SI213_SI112`` no se retiraba y podía quedar apilado.
+- RF-146: EL SISTEMA creará cada alimentador nuevo de la SET nueva con su celda: un interruptor cerrado en el cubículo
+  de la barra de media de su línea, en la variación de la obra, como la salida del expreso (087:RF-35); si DIgSILENT
+  no lo crea, el error dice lo que respondió. Antes la línea nueva quedaba unida a la barra sin nada que la maniobre ni
+  la proteja (usuario, 2026-12-07: «la creación de seccionadores o interruptores correctos, aplicados y creados»).
+- RF-147: CUANDO el flujo de la SET nueva no converge porque no converge el lazo externo con su cambiador regulando,
+  EL SISTEMA dejará sus transformadores con toma fija, la que lleva la media a la consigna (RF-16), lo dirá en un aviso y
+  volverá a medir. SI112 de Pisco (2026-12-07): «Outer loop did not converge» en los seis puntos y la SET quedó inactiva.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

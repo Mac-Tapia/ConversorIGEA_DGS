@@ -348,6 +348,10 @@ Cable hasta la carga nueva (usuario, 2026-10-16)
   volver si la obra no queda (081:RF-80). Sonda en DIgSILENT de Pisco (2026-12-07): «SEC_1091_313552.ElmLne: Nominal
   voltage differs by -56,33 % from bus voltage … Load flow calculation not executed» con su seccionador abierto; fuera de
   servicio, el flujo converge en dos iteraciones con las 227 barras, 210 tramos y 72 SED de la parte a 22,9 kV.
+- RF-96: CUANDO el flujo con una obra no converge porque DIgSILENT dice «Outer loop did not converge», EL SISTEMA subirá
+  también el tope de iteraciones del lazo externo (``ictrlx``, el de tomas, bancos y controles), anotado como los demás
+  ajustes del flujo (RF-93); subir solo el de Newton (``itrlx``) no lo toca. SET nueva de SI112 en Pisco (2026-12-07):
+  «Outer loop did not converge. Maximum number of iterations reached» en los seis puntos probados con ``itrlx`` 75.
 
 ## Requisitos no funcionales
 

@@ -175,3 +175,6 @@ Cierre
       calculation not executed»; con el arreglo, «Load flow calculation successful» en dos iteraciones: 227 barras,
       210 tramos, 72 SED y el banco EBCSI12_1 a 22,9 kV, solo el tramo de entrada a 10 kV y fuera de servicio. Las dos
       obras de la sonda se retiraron después (042:RF-145).
+- [x] T21. El lazo externo que no converge sube su propio tope de iteraciones. (RF-96)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf147` en verde, con la lista de ajustes del flujo en
+      su orden. Hecho el 2026-12-07: verde; las pruebas de obras (016, 042, transferencia y guion), 300 passed.

@@ -136,6 +136,51 @@ def test_042_rf144_sin_converger_dice_lo_de_digsilent_y_se_acerca_a_su_rama(perf
     assert any('DIgSILENT dice' in a and 'Maximum number of iterations' in a for a in fila['avisos']), fila['avisos']
 
 
+@pytest.mark.parametrize('semilla', SEMILLAS)
+def test_042_rf146_cada_salida_de_la_set_nueva_tiene_su_interruptor(semilla, perfil):
+    """042:RF-146 — cada alimentador nuevo sale de la barra de media por una celda con su interruptor cerrado, en la
+    variación de la obra; sin la obra no queda nada."""
+    app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra()]))
+    assert codigo == 0, informe
+    s = informe['obras'][0]['set_nueva']
+    _activas(app, CON)
+    interruptores = {o.loc_name: o for o in app.proyecto.GetContents('*.StaSwitch', 1)}
+    for x in s['alimentadores_nuevos']:
+        cb = interruptores.get(f"CB_{x['linea']}")
+        assert cb is not None and (cb.aUsage, int(cb.on_off)) == ('cbk', 1), x
+        assert cb.GetParent().obj_id.loc_name == x['linea']
+    _activas(app, SIN)
+    assert not any(o.loc_name.startswith('CB_SETN_') for o in app.proyecto.GetContents('*.StaSwitch', 1))
+
+
+def test_042_rf147_el_lazo_externo_que_no_converge_deja_la_toma_fija(perfil, monkeypatch):
+    """042:RF-147, 016:RF-96 — SI112 de Pisco (2026-12-07): «Outer loop did not converge» con el cambiador de la SET
+    nueva regulando, en los seis puntos. Con toma fija converge: la SET queda, y el aviso lo dice."""
+    app, alims = _calibrada(random.Random(31), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    propio = guion.flujo_de_carga_con_mensajes
+
+    def lazo(app_):
+        tr = next((o for o in app_.proyecto.GetContents('*.ElmTr2', 1) if o.loc_name == 'TR_SET_NUEVA'), None)
+        if tr is not None and int(getattr(tr, 'ntrcn', 0) or 0) == 1:
+            return {'return_code': 1, 'ldf_valid': False, 'converged': False,
+                    'mensajes': ['err  - Outer loop did not converge. Maximum number of iterations reached.']}
+        return propio(app_)
+
+    monkeypatch.setattr(guion, 'flujo_de_carga_con_mensajes', lazo)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra(ramas=['F1/F1_B2'])]))
+    assert codigo == 0, informe
+    fila = informe['obras'][0]
+    assert fila['set_nueva']['regula'].get('ntrcn') == 0
+    assert any('toma fija' in a for a in fila['avisos']), fila['avisos']
+    assert all(x['converge'] for x in fila['set_nueva']['intentos'][1:])
+    assert guion._lazo_externo({'mensajes': ['err  - Outer loop did not converge.']})
+    assert not guion._lazo_externo({'mensajes': ['err - Newton-Raphson: Maximum number of iterations reached']})
+    assert [a for _e, a, _v in guion.AJUSTES_DEL_SOLVER][:2] == ['itrlx', 'ictrlx']
+
+
 def test_set_nueva_con_transformadores_en_paralelo(perfil):
     """042:RF-14 — la obra con dos unidades crea un ElmTr2 con ntnum = 2, cada uno con la uk de su
     potencia; sin el dato, uno; cero no es un número de unidades."""
