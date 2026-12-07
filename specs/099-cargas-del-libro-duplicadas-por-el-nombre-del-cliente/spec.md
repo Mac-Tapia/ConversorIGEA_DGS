@@ -1,6 +1,6 @@
 # Spec 099 — Cargas del libro duplicadas por el nombre del cliente
 
-Estado: cumplida (2026-12-06: RF-12, el punto de la otra fila del mismo cliente, T8. 2026-12-03: RF-11, una variación por fila, con su código y sus pruebas, T7. 2026-11-08: T3 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, estudio de CA191 + CHN192: «considera uno solo de
+Estado: cumplida (2026-12-07: RF-9 y RF-11 en el guion, dos expedientes en el mismo punto, T9. 2026-12-06: RF-12, el punto de la otra fila del mismo cliente, T8. 2026-12-03: RF-11, una variación por fila, con su código y sus pruebas, T7. 2026-11-08: T3 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, estudio de CA191 + CHN192: «considera uno solo de
 Tierra Larga, la CH_23; la otra es duplicado; los duplicados no deben considerarse» y «debe hacer la comparativa con el
 nombre del cliente».
 
@@ -58,14 +58,20 @@ Operador que aplica las cargas nuevas en bloque desde la web («Cargas en DIgSIL
   cargas distintas dos filas con expedientes distintos, aunque repitan el cliente o el punto (RF-1, RF-4): solo es
   repetida la fila que repite su expediente. La segunda carga del mismo nombre se nombrará con su expediente para que
   DIgSILENT las distinga. Usuario, 2026-12-03, con el libro V4 de solicitudes: «no existen duplicados»; SUREXPORT
-  (PA217) va con dos expedientes y 1900 y 1600 kW, y la segunda se rechazaba por repetir el nombre.
+  (PA217) va con dos expedientes y 1900 y 1600 kW, y la segunda se rechazaba por repetir el nombre. También en el guion
+  de DIgSILENT, donde el mismo punto (040:RF-1) solo es duplicada con el mismo expediente, y el nombre de la segunda se
+  recorta antes de su expediente para que este quepa en los 40 caracteres de DIgSILENT. Pisco (2026-12-07): la de
+  1 600 kW de SUREXPORT, y las segundas solicitudes de AL209 y CHI201, en el punto de la primera, se descartaban como
+  duplicadas, y el nombre recortado de la segunda era el de la primera.
 - RF-10: EL SISTEMA saltará, con un aviso, la fila con demanda sin cliente, alimentador, barra ni expediente: es la fila
   de totales al pie del libro (V4, 2026-12-03), no una carga, y salía como error «sin barra ni coordenadas».
 - RF-11: EL SISTEMA no dará a dos filas del libro la misma variación de carga nueva: la que lleva el nombre entero de la
   fila es de esa fila y otra no la tomará por su nombre recortado (040:RF-12), la que una fila reemplaza (004:RF-76) no la
   reutilizará otra, y una carga creada con otro expediente (guardado en su huella) no es la de la fila. Nasca
   (2026-12-03): dos filas del mismo cliente en NA205, con expedientes distintos, quedaron las dos activas: la primera
-  reemplazaba la variación anterior y la segunda, con el nombre recortado igual, la reutilizaba.
+  reemplazaba la variación anterior y la segunda, con el nombre recortado igual, la reutilizaba. La variación que una
+  fila reutiliza tampoco la toma ni la borra otra fila del mismo envío, ni siquiera la que sale duplicada: Pisco
+  (2026-12-07), la segunda de SUREXPORT pedía borrar la variación que reutilizaba la primera.
 - RF-12: SI una fila del libro no trae barra ni coordenadas y otra fila del mismo cliente (RF-2) y del mismo alimentador
   sí las trae, ENTONCES EL SISTEMA le dará el punto de esa otra fila y lo dirá en un aviso con las dos filas. Pisco
   (2026-12-06): la primera solicitud de SUREXPORT en PA217, de 1 900 kW, no repetía sus coordenadas y se omitía.

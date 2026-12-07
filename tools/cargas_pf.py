@@ -1031,7 +1031,7 @@ def creadas_de_la_fila(fila: dict, candidatos: list[str], indice: dict,
     una variación que otra fila de este envío ya reemplaza (``ya['exactas']``, ``ya['reemplazadas']``)."""
     ya = ya or {}
     otras = frozenset(ya.get('exactas') or ())
-    fuera = set(ya.get('reemplazadas') or ())
+    fuera = set(ya.get('reemplazadas') or ()) | set(ya.get('tomadas') or ())
     halladas = entradas_del_indice(indice, candidatos, nombre_pf(fila['sed']), otras)
     halladas = [d for d in halladas if not _de_otro_expediente(d, fila)
                 and not (fuera and set(d['variaciones']) <= fuera)]
@@ -1074,10 +1074,12 @@ def ya_creada(fila: dict, candidatos: list[str], existentes: set[str], ya: dict 
     en_red = (ya or {}).get('red')
     halladas, criterio = creadas_de_la_fila(fila, candidatos, indice, ya)
     # 099:RF-11: la variación que otra fila de este envío reemplaza no se reutiliza (NA205, Nasca, 2026-12-03).
-    fuera = set((ya or {}).get('reemplazadas') or ())
+    fuera = set((ya or {}).get('reemplazadas') or ()) | set((ya or {}).get('tomadas') or ())
     variaciones = sorted({v for d in halladas for v in d['variaciones']} - fuera)
     if variaciones:
         conserva, sobran = variaciones[0], variaciones[1:]
+        if ya is not None:
+            ya.setdefault('tomadas', set()).add(conserva)                    # 099:RF-11: ya es de esta fila
         no_creada = {'sed': sed, 'motivo': f'{criterio} en la variación {conserva}: se reutiliza, '
                                            'activa en «Con proyecto»',
                      'variacion': conserva, 'reutilizada': True,
@@ -1186,7 +1188,8 @@ def reemplazo_de(fila: dict, candidatos: list[str], ya: dict | None) -> dict | N
     SE0001 (PA297, 2026-11-12) se creó con un dígito de menos en Y, cerca del Polo Sur; al corregirla se reutilizaba
     la mal puesta por su nombre."""
     halladas, _criterio = creadas_de_la_fila(fila, candidatos, (ya or {}).get('indice') or {}, ya)
-    variaciones = sorted({v for d in halladas for v in d['variaciones']} - set((ya or {}).get('reemplazadas') or ()))
+    variaciones = sorted({v for d in halladas for v in d['variaciones']}
+                         - set((ya or {}).get('reemplazadas') or ()) - set((ya or {}).get('tomadas') or ()))
     if not variaciones:
         return None
     cambios = cambios_de_la_carga(halladas[0]['carga'], fila)
@@ -1486,10 +1489,10 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
     de_otros: dict[str, int] = {}
     indice = (ya or {}).get('indice') or {}
     sed_de = sed_existentes(alims, ya)                   # 040:RF-3, una vez por trabajo
-    vistas: dict[str, list[tuple[tuple[float, float], str]]] = {}   # 040:RF-1
+    vistas: dict[str, list[tuple[tuple[float, float], str, dict]]] = {}   # 040:RF-1
     # 099:RF-1 a RF-4: el mismo cliente dos veces en el mismo alimentador del libro, por su nombre o por su punto:
     # cuenta la última fila. CH_20 y CH_23 (Tierra Larga, CA191) estaban a 2,6 km y se creaban las dos.
-    from convertersmartgrid.aplicacion.cargas_pf import duplicadas_por_cliente
+    from convertersmartgrid.aplicacion.cargas_pf import _expedientes_distintos, duplicadas_por_cliente
     superadas = duplicadas_por_cliente(nuevas, MISMO_PUNTO_M)
     # 099:RF-8: las repetidas que la web ya quitó del plan no llegan como filas; solo se borra lo que se creó para ellas.
     previas = [r for r in repetidas or [] if r.get('sed') not in {f['sed'] for f in nuevas}]
@@ -1500,6 +1503,7 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
         ya['exactas'] = {(f, nombre_pf(x['sed'])) for x in nuevas for f in alims.elegidos
                          if (f, nombre_pf(x['sed'])) in indice}
         ya['reemplazadas'] = set()                       # de este envío: una segunda pasada empieza de cero
+        ya['tomadas'] = set()                            # las que reutiliza una fila de este envío
     # 004:RF-121: la carga creada antes para una fila que ahora la web rechaza por su ubicación no se queda activa en
     # «Con proyecto». Nasca (2026-12-03): la ampliación creada a 55 km seguía en su variación tras corregir el libro.
     # Solo por su nombre: su punto es justo lo que está mal.
@@ -1558,20 +1562,25 @@ def resolver_nuevas(alims: Alimentadores, proyecto, nuevas: list[dict], ya: dict
         clave = suyo.upper()
         # 040:RF-16: la ampliación que la web movió al punto de su cliente no es duplicada de él por el punto.
         de_quien = (fila.get('ampliacion') or {}).get('de')
-        primera = next((n for p, n in vistas.get(clave, [])
+        # 099:RF-9: con expedientes distintos son dos solicitudes aunque compartan el punto. Pisco (2026-12-07): la de
+        # 1 600 kW de SUREXPORT (PA217) y las segundas de Huayruro (AL209) y Castrovirreyna (CHI201) se descartaban así.
+        primera = next((n for p, n, otra in vistas.get(clave, [])
                         if punto_fila is not None and distancia_m(p, punto_fila) <= MISMO_PUNTO_M
-                        and n != de_quien), None)
+                        and n != de_quien and not _expedientes_distintos(fila, otra)), None)
         if primera is not None:
             dup = {'sed': sed, 'alimentador': suyo or None, 'duplicada_de': primera,
                    'motivo': f'duplicada de {primera}: mismo alimentador y mismo punto en el libro'}
-            if entrada and entrada['variaciones']:
-                dup['eliminar'] = sorted(entrada['variaciones'])          # 040:RF-6
+            # 099:RF-11: solo las variaciones de esta fila; la que reutiliza la primera es suya y no se borra.
+            propias, _criterio = creadas_de_la_fila(fila, candidatos, indice, ya)
+            propias_v = sorted({v for d in propias for v in d['variaciones']} - set((ya or {}).get('tomadas') or ()))
+            if propias_v:
+                dup['eliminar'] = propias_v                                # 040:RF-6
             no_creadas.append(dup)
             avisos.append(f'{sed}: duplicada de {primera} en el libro (mismo alimentador y mismo '
                           'punto); no se crea.')
             continue
         if punto_fila is not None:
-            vistas.setdefault(clave, []).append((punto_fila, sed))
+            vistas.setdefault(clave, []).append((punto_fila, sed, fila))
         # 040:RF-3, RF-4: la ampliación de un cliente existente no es duplicada ni SED nueva.
         # Una fila que se llama igual que una SED es esa SED, y sigue 004:RF-15.
         amp = None

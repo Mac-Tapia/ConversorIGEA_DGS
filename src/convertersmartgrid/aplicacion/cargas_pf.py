@@ -72,6 +72,9 @@ _ANIO_DE_ETAPA = re.compile(r'^(?:año|ano|anio)?(\d{1,4})$')
 # instalado de una carga que solo trae su demanda (RF-52). Se repite ×10 hasta cubrirla.
 SERIE_R10_KVA = (10, 12.5, 16, 20, 25, 31.5, 40, 50, 63, 80)
 
+#: El largo de ``loc_name`` en DIgSILENT: el guion de las cargas recorta ahí el nombre de la SED (099:RF-9).
+LARGO_NOMBRE_PF = 40
+
 
 def _columna_por_patron(clave: str) -> str:
     """Nombre canónico de una cabecera que no es un alias exacto (RF-51).
@@ -349,7 +352,9 @@ def leer_hoja_nuevas(
         # la clave es el expediente; la segunda del mismo cliente se nombra con él para que DIgSILENT las distinga.
         clave = f'{sed}\x00{expediente}' if expediente else sed
         if expediente and clave not in vistas and any(f.sed == sed for f in filas):
-            sed = f'{sed} {expediente}'
+            # Recortado para que el expediente quepa en los 40 caracteres del nombre de DIgSILENT: Pisco (2026-12-07),
+            # «EMPRESA SUREXPORT PERÚ BERRIES SAC EXP-2026-000149» se recortaba al nombre de la primera y no se creaba.
+            sed = f'{sed[:max(LARGO_NOMBRE_PF - len(expediente) - 1, 1)].rstrip()} {expediente}'
         donde = f'hoja {hoja}, fila {fila}: {sed}'
         if clave in vistas:
             errores.append(f'{donde} repetida (fila {vistas[clave]})')

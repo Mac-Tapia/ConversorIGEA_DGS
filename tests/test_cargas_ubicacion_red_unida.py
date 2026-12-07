@@ -264,6 +264,40 @@ def _app():
     return fake_pf.proyecto(alimentadores=('F1', 'F2'), cargas_por_alim=4, bt=True, flujo=True)
 
 
+def test_099_rf9_rf11_dos_expedientes_en_el_mismo_punto_son_dos_cargas_y_ninguna_borra_la_otra(guion):
+    """099:RF-9, RF-11 — Pisco (2026-12-07): SUREXPORT en PA217 con dos expedientes, la primera sin coordenadas (toma las
+    de la segunda, RF-12), en el mismo punto y con un nombre de más de 40 caracteres. La segunda se descartaba como
+    duplicada por el punto, pedía borrar la variación que la primera reutilizaba, y su nombre recortado era el de la
+    primera. Ahora se crean las dos, cada una en su variación, y al repetir el envío las dos se reutilizan sin borrar
+    nada."""
+    from convertersmartgrid.aplicacion import cargas_pf as cp
+    app = _app()
+    b2 = next(b for b in app.proyecto.GetContents('*.ElmTerm', 1) if b.loc_name == 'F1_B2')
+    lat, lon = b2.GPSlat + 0.0003, b2.GPSlon
+    cabecera = ['EXP', 'DESCRIPCION', 'DEM PROY (KW)', 'TRONCAL', 'Lat', 'Lon']
+    cliente = 'EMPRESA AGROEXPORTADORA DEL SUR BERRIES SAC, El Lugar'
+    leidas, errores = cp.leer_hoja_nuevas(cabecera, [['EXP-2026-000086', cliente, 1900, 'F1', '', ''],
+                                                     ['EXP-2026-000149', cliente, 1600, 'F1', lat, lon]], 'H')
+    assert errores == [] and len(leidas) == 2
+    segunda = leidas[1].sed
+    assert segunda.endswith(' EXP-2026-000149') and len(segunda) <= 40   # loc_name de DIgSILENT
+    assert guion.nombre_pf(segunda) != guion.nombre_pf(leidas[0].sed)
+    filas = [_nueva(c.sed, alimentador='F1', lat=lat, lon=lon, kw=c.kw, expediente=c.expediente) for c in leidas]
+    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=filas), simular=False)
+    assert rc == 0, informe
+    assert {c['sed'] for c in informe['cargas']} == {f['sed'] for f in filas}, informe.get('no_creadas')
+    variaciones = sorted(v.loc_name for v in app.carpetas['scheme'].GetContents('*.IntScheme')
+                         if v.loc_name.startswith('Carga_EMPRESA_AGRO'))
+    assert len(variaciones) == 2, variaciones
+    # Otra vez el mismo envío: las dos se reutilizan, cada una la suya, y ninguna se borra.
+    next(c for c in app.carpetas['study'].GetContents('*.IntCase') if c.loc_name == 'Caso base').Activate()
+    otra, rc = guion.ejecutar(app, _plan(['F1'], nuevas=filas), simular=False)
+    assert rc == 0, otra
+    reutilizadas = sorted(x['variacion'] for x in otra['no_creadas'] if x.get('reutilizada'))
+    assert reutilizadas == variaciones, otra['no_creadas']
+    assert not otra.get('eliminadas') and not any(x.get('eliminar') for x in otra['no_creadas']), otra
+
+
 def test_rf121_la_variacion_de_la_fila_rechazada_se_elimina(guion):
     """004:RF-121 — una carga creada antes que ahora se rechaza por su ubicación no se queda en «Con proyecto»: su
     variación se desactiva y se elimina, y el informe lo dice; al simular, solo se lista."""

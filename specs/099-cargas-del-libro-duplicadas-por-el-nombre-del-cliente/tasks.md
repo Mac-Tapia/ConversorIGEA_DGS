@@ -28,3 +28,9 @@
       Hecho cuando: `pytest -q tests/test_cargas_duplicadas_cliente.py -k rf12` en verde con su rojo por aserción.
       Cerrada el 2026-12-06: rojo por aserción con el lector anterior y verde (registros fuera de git,
       `rojo_099_rf12.log` y `verde_099_rf12.log` de la card medidas).
+- [x] T9. Dos expedientes en el mismo punto son dos cargas en DIgSILENT, cada una con su nombre y su variación, y
+      ninguna borra la de la otra. (RF-9, RF-11)
+      Hecho cuando: `pytest -q tests/test_cargas_ubicacion_red_unida.py -k rf9_rf11` en verde con su rojo por aserción.
+      Cerrada el 2026-12-07: rojo por aserción con el lector y el guion anteriores (69 caracteres) y con el guion
+      anterior solo (la segunda «duplicada … mismo punto»), y verde (registros fuera de git, `rojo_099_rf9_rf11.log`,
+      `rojo_099_rf9_guion.log` y `verde_099_rf9_rf11.log`, en el scratchpad de la sesión del 07-12).
