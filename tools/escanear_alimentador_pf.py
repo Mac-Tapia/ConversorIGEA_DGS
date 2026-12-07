@@ -376,7 +376,9 @@ def _ficha_operativa(o, clase: str) -> tuple[dict, list, list]:
     if clase == 'ElmShnt':
         q = _num(o, 'qcapn')
         ficha.update(pasos_activos=_num(o, 'ncapa'), pasos_max=_num(o, 'ncapx'),
-                     q_paso_kvar=None if q is None else q * 1000.0)
+                     q_paso_kvar=None if q is None else q * 1000.0,
+                     ushnm_kv=_num(o, 'ushnm'),                                                    # 028:RF-58
+                     barra_kv=_num(barras[0], 'uknom') if barras and barras[0] is not None else None)
     elif clase == 'ElmVoltreg':
         n = _num(o, 'ntrcn')
         ficha['control'] = None if n is None else bool(n)

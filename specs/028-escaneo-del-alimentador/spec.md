@@ -249,6 +249,10 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
 - RF-57: (L7, 2026-12-05, recorrido e2e f11) CUANDO una calibración arranque del factor guardado de RF-51, EL SISTEMA lo
   dirá en el paso 2.4 junto al alimentador, y ofrecerá descargar las entradas de la calibración y su informe desde el
   resultado del ajuste.
+- RF-58: CUANDO un banco del operador tenga como tensión nominal la fase-neutro de sus unidades (115:RF-9), EL SISTEMA
+  la pondrá en la de línea en la variación de operación (RF-50, RF-52) y dirá en el informe cuántas veces sus kvar
+  entregaba. EBCPA1_1 de PA111 (Pisco, 2026-12-07): 6 kV en una barra de 10 kV, 960 kvar que daban 3 070; la cabecera
+  salía capacitiva (−2 508 kvar) y 70 barras de «Sin proyecto» quedaban sobre 1,06 p.u.
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la

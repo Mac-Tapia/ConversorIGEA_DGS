@@ -73,3 +73,7 @@
 - [ ] T7. [DIgSILENT] Pisco actualizado con el catálogo: redes, alimentadores y avisos de etapa. (RF-1 a RF-5)
       Hecho cuando: por la web, la actualización de Pisco deja cada SET en su red activa y el alimentador nuevo en su
       carpeta, con el «Caso base» verificado.
+- [x] T8. La tensión de un banco en fase-neutro pasa a la de línea al convertir, para cualquier tensión. (RF-9)
+      Hecho cuando: `pytest -q tests/test_capacitor_canonical.py -k rf9` en verde con 10; 13,8; 22,9 y 33 kV. Hecho el
+      2026-12-07: rojo sin la corrección («6.0 == 10.39…») y verde; los 96 DGS de los TXT de prueba, iguales con y sin
+      ella (ninguno trae bancos así).

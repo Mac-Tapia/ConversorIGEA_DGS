@@ -731,6 +731,27 @@ def test_028_rf50_los_equipos_del_operador_quedan_en_operacion():
     assert bien == {'correcciones': [], 'sin_arreglo': []}
 
 
+@pytest.mark.parametrize('barra_kv', [10.0, 13.8, 22.9, 33.0])
+def test_028_rf58_el_banco_del_operador_en_fase_neutro_pasa_a_su_tension_de_linea(barra_kv):
+    """028:RF-58 — EBCPA1_1 de PA111 (Pisco, 2026-12-07): 6 kV de sus unidades en estrella en una barra de 10 kV;
+    DIgSILENT lo toma como de línea y entregaba 2,8 veces sus kvar. Cualquier tensión: la de la barra entre √3."""
+    import math
+
+    from convertersmartgrid.aplicacion.escaneo import revisar_operacion
+
+    base = {'clase': 'ElmShnt', 'nombre': 'B1', 'en_servicio': True, 'conectado': True, 'barras_en_servicio': True,
+            'interruptores_cerrados': True, 'pasos_activos': 1, 'pasos_max': 1, 'q_paso_kvar': 960.0,
+            'energizado': True, 'barra_kv': barra_kv}
+    fase = round(barra_kv / math.sqrt(3.0), 1)
+    r = revisar_operacion({**base, 'ushnm_kv': fase})
+    assert [c[0] for c in r['correcciones']] == ['ushnm']
+    assert r['correcciones'][0][1] == pytest.approx(fase * math.sqrt(3.0), abs=1e-3)
+    assert 'fase-neutro' in r['correcciones'][0][2]
+    # El de línea, o uno algo por encima (10,5 kV en 10 kV), se queda como está; sin dato tampoco se toca.
+    for ushnm in (barra_kv, barra_kv * 1.05, None):
+        assert revisar_operacion({**base, 'ushnm_kv': ushnm}) == {'correcciones': [], 'sin_arreglo': []}
+
+
 def test_042_rf136_vinculantes_son_las_obras_del_operador():
     """042:RF-136 — las obras que el operador puso a mano son las vinculantes del PIT; las del conversor, no."""
     activas = ['Obra_PA217_bancos', 'Carga_SE1_PA217_2026', 'Fichas_PISCO', 'Ajuste_PA217_1', 'Operacion_20261203',

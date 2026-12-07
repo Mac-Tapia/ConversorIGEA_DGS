@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from ..dominio.model import tension_entre_fases_del_banco
+
 #: Prefijos de lo que crea el conversor, con quién lo crea (specs 004, 006, 007, 011, 016, 021, 022).
 PREFIJOS_PROPIOS: tuple[tuple[str, str], ...] = (
     ('Central_', 'central de la calibración (021)'),
@@ -252,6 +254,16 @@ def revisar_operacion(equipo: Mapping[str, Any]) -> dict[str, list]:
         elif equipo.get('pasos_activos') == 0 and maximo:
             correcciones.append(('ncapa', int(maximo), f'{nombre}: no tenía ningún escalón en servicio; se ponen '
                                                          f'los {int(maximo)}.'))
+        # 028:RF-58: DIgSILENT toma ``ushnm`` como tensión de línea (Bcap = Qcap/ushnm²). EBCPA1_1 de PA111 (Pisco,
+        # 2026-12-07), puesto a mano con los 6 kV de sus unidades en estrella en una barra de 10 kV, entregaba
+        # (10/6)² = 2,8 veces sus 960 kvar: la cabecera salía capacitiva (−2 508 kvar) y 70 barras sobre 1,06 p.u.
+        ushnm, barra_kv = equipo.get('ushnm_kv'), equipo.get('barra_kv')
+        linea = tension_entre_fases_del_banco(ushnm, barra_kv)
+        if linea is not None:
+            correcciones.append(('ushnm', round(linea, 4), (
+                f'{nombre}: su tensión nominal ({ushnm:g} kV) es la fase-neutro de sus unidades en una barra de '
+                f'{barra_kv:g} kV y entregaba {(barra_kv / ushnm) ** 2:.1f} veces sus kvar; se pone la de línea, '
+                f'{linea:.2f} kV ({ushnm:g}·√3).')))
     if equipo.get('clase') == 'ElmVoltreg' and equipo.get('control') is False:
         correcciones.append(('ntrcn', 1, f'{nombre}: tenía el control de tomas desactivado; se activa.'))
     if equipo.get('energizado') is False and not correcciones and equipo.get('conectado') is not False:

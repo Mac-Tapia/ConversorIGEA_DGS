@@ -220,6 +220,25 @@ def tamano_de_catalogo(bancos: Mapping[float, float] | None, voltage: float) -> 
     return None
 
 
+#: 115:RF-9: cuánto se aparta, como mucho, la tensión fase-neutro de un banco de la de su barra entre √3.
+TOLERANCIA_FASE_NEUTRO = 0.10
+
+
+def tension_entre_fases_del_banco(banco_kv: float | None, barra_kv: float | None) -> float | None:
+    """115:RF-9: la tensión de línea de un banco que la fuente da en fase-neutro, o ``None`` si ya es de línea.
+
+    Unidades en estrella de 6 kV en una barra de 10 kV (10/√3 = 5,77 kV) son de 6·√3 = 10,39 kV entre fases. Solo si la
+    tensión del banco queda a un 10 % de la de la barra entre √3 y a más de un 25 % de la de la barra: un banco de 10,5 kV
+    en 10 kV es de línea y se queda como está.
+    """
+    if not banco_kv or not barra_kv or banco_kv <= 0 or barra_kv <= 0:
+        return None
+    fase = float(barra_kv) / math.sqrt(3.0)
+    if abs(float(banco_kv) / fase - 1.0) <= TOLERANCIA_FASE_NEUTRO and abs(float(banco_kv) / float(barra_kv) - 1.0) > 0.25:
+        return float(banco_kv) * math.sqrt(3.0)
+    return None
+
+
 def resolve_capacitor_capacity(
     bank: CapacitorBank, nominal_kv: float, bancos: Mapping[float, float] | None = None,
 ) -> CapacitorCapacityResolution:
@@ -235,11 +254,18 @@ def resolve_capacitor_capacity(
     total = bank.total_kvar
     origin = 'source'
     correction = None
+    tension = tension_entre_fases_del_banco(bank.nominal_kv, nominal_kv)
+    if tension is not None:
+        # 115:RF-9: la fuente da la tensión de las unidades en estrella, fase-neutro; DIgSILENT pide la de línea. EBCPA1_1
+        # de Pisco (2026-12-07): 6 kV en una barra de 10 kV entregaba 3,07 Mvar de sus 0,96 y subía PA111 a 1,072 p.u.
+        voltage = tension
+        correction = {'code': 'CAPACITOR_KV_FASE_NEUTRO', 'node_id': bank.node_id, 'before_kv': bank.nominal_kv,
+                      'after_kv': round(tension, 4), 'barra_kv': float(nominal_kv)}
     if total is not None and per_step is not None and not math.isclose(
         total, per_step * bank.steps, rel_tol=1e-9, abs_tol=1e-9,
     ):
         per_step = total / bank.steps
-        correction = {
+        correction = ({'tension': correction} if correction else {}) | {
             'code': 'CAPACITOR_SOURCE_CAPACITY_NORMALIZED',
             'node_id': bank.node_id,
             'before_kvar_per_step': bank.kvar_per_step,
@@ -247,12 +273,12 @@ def resolve_capacitor_capacity(
             'total_kvar': total,
         }
     elif total is None or per_step is None:
-        catalog_total = tamano_de_catalogo(bancos, voltage)
+        catalog_total = tamano_de_catalogo(bancos, float(nominal_kv) if tension is not None else voltage)
         if catalog_total is not None:
             total = catalog_total
             per_step = catalog_total / bank.steps
             origin = 'catalog_voltage'
-            correction = {
+            correction = ({'tension': correction} if correction else {}) | {
                 'code': 'CAPACITOR_CAPACITY_FROM_CATALOG',
                 'node_id': bank.node_id,
                 'nominal_kv': voltage,
@@ -278,6 +304,8 @@ def capacitor_resolution_issue(
     }]
     if resolution.correction:
         codes.append(str(resolution.correction['code']))
+        if resolution.correction.get('tension'):                                      # 115:RF-9
+            codes.append(str(resolution.correction['tension']['code']))
     elif resolution.total_kvar is None:
         codes.append('MISSING_CAPACITOR_CAPACITY_OUTSIDE_CATALOG')
     if not node_exists:
@@ -296,6 +324,10 @@ def capacitor_resolution_issue(
             f'Capacidad faltante corregida en {bank.node_id}: catálogo '
             f'{resolution.nominal_kv:g} kV = {resolution.total_kvar:g} kVAr.'
         )
+    elif resolution.correction and resolution.correction['code'] == 'CAPACITOR_KV_FASE_NEUTRO':
+        c = resolution.correction
+        result['message'] = (f"Banco {bank.capacitor_id}: {c['before_kv']:g} kV en una barra de {c['barra_kv']:g} kV es la "
+                             f"tensión fase-neutro de sus unidades; se escribe la de línea, {c['after_kv']:g} kV.")
     elif sin_tamanos and resolution.total_kvar is None:
         # 086:RF-179: el banco no se inventa; el aviso dice qué dato del perfil lo completaría.
         result['message'] = (

@@ -144,3 +144,6 @@ cuando el usuario ponga a mano la central de NA295.
       desde el resultado del ajuste (`AjusteCabecera.tsx`). (RF-57)
       Hecho cuando: `frontend/test/e2e/f11_calibracion.e2e.mjs` cancela un ajuste, lo vuelve a lanzar, ve la retoma y
       descarga sus entradas.
+- [x] T29. El banco del operador en fase-neutro, a su tensión de línea en la variación de operación. (RF-58)
+      Hecho cuando: `pytest -q tests/test_escaneo.py -k rf58` en verde con 10; 13,8; 22,9 y 33 kV. Hecho el 2026-12-07:
+      rojo con HEAD (sin corrección) y verde; en DIgSILENT entra con la recalibración de PA111 (T24).

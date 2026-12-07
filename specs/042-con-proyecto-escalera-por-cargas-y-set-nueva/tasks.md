@@ -326,6 +326,9 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       (RF-146, RF-147)
       Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf146 or rf147"` en verde, el interruptor solo en
       «Con proyecto». Hecho el 2026-12-07: verde con las tres semillas; 300 passed con las de obras.
+- [x] T100. La barra de una carga nueva se mide en el alimentador que la tenga tras la obra. (RF-148)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf148` en verde. Hecho el 2026-12-07: rojo con
+      HEAD de a404f8a2 (la barra fuera de los ElmFeeder medidos quedaba sin tensión) y verde.
 - [ ] T97. [DIgSILENT] Pisco: «Con proyecto» sin obras de corridas anteriores apiladas, SI112 y PA217 con una solución en
       norma (expreso medido o SET nueva). (RF-141 a RF-145; 016:RF-90 a RF-95)
       Hecho cuando: la corrida de `tools/sistema_web.py` de Pisco deja cada alimentador con cargas nuevas en norma o con su

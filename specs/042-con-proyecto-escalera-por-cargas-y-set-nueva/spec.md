@@ -439,6 +439,10 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
 - RF-147: CUANDO el flujo de la SET nueva no converge porque no converge el lazo externo con su cambiador regulando,
   EL SISTEMA dejará sus transformadores con toma fija, la que lleva la media a la consigna (RF-16), lo dirá en un aviso y
   volverá a medir. SI112 de Pisco (2026-12-07): «Outer loop did not converge» en los seis puntos y la SET quedó inactiva.
+- RF-148: CUANDO una obra pase la barra de una carga nueva a otro alimentador (una transferencia o un enlace), EL
+  SISTEMA la medirá en el alimentador que la tenga, buscándola en toda la red por su nombre, para el criterio de cada
+  variante y la confirmación del sistema (087:RF-45). SI112 de Pisco (2026-12-07): con su barra ya en SI213, la
+  confirmación decía «la carga nueva en NODE_T_SU_FUNDO_GINI queda a ? p.u.» y el conjunto no cumplía.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

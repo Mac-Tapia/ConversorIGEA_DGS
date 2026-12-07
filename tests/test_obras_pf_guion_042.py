@@ -181,6 +181,21 @@ def test_042_rf147_el_lazo_externo_que_no_converge_deja_la_toma_fija(perfil, mon
     assert [a for _e, a, _v in guion.AJUSTES_DEL_SOLVER][:2] == ['itrlx', 'ictrlx']
 
 
+@pytest.mark.parametrize('semilla', SEMILLAS)
+def test_042_rf148_la_barra_de_una_carga_nueva_se_mide_en_el_alimentador_que_la_tenga(semilla):
+    """042:RF-148 — Pisco (2026-12-07): con SI112 transferido a SI213, la confirmación del sistema medía solo SI112 y
+    decía «la carga nueva en NODE_T_SU_FUNDO_GINI queda a ? p.u.». La barra de una carga nueva se mide esté donde esté;
+    las demás barras de otros alimentadores no entran."""
+    app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
+    leidos = guion.Alimentadores(app, app.proyecto, [alims[0]])
+    otra = f'{alims[1]}_B2'
+    sin = guion.medida_para_criterio(app, leidos, [alims[0]])
+    assert sin['converge'] and otra not in sin['u']
+    con = guion.medida_para_criterio(app, leidos, [alims[0]], barras=[otra])
+    assert con['u'].get(otra) is not None, con['u']
+    assert not any(b.startswith(f'{alims[1]}_') and b != otra for b in con['u'])
+
+
 def test_set_nueva_con_transformadores_en_paralelo(perfil):
     """042:RF-14 — la obra con dos unidades crea un ElmTr2 con ntnum = 2, cada uno con la uk de su
     potencia; sin el dato, uno; cero no es un número de unidades."""

@@ -144,3 +144,27 @@ def test_combined_model_preserves_capacitor_identity_and_resolves_shared_node():
         ('BC_A', 'N_SHARED@A', 'A', 'NET_A'),
         ('BC_B', 'N_SHARED@B', 'B', 'NET_B'),
     ]
+
+@pytest.mark.parametrize('barra_kv', [10.0, 13.8, 22.9, 33.0])
+def test_115_rf9_el_banco_en_fase_neutro_se_escribe_con_su_tension_de_linea(barra_kv):
+    """115:RF-9 — Pisco (2026-12-07): EBCPA1_1 venía de la fuente a 6 kV en una barra de 10 kV, la tensión fase-neutro
+    de sus unidades en estrella; DIgSILENT lo tomó como de línea y entregaba 3,07 Mvar de sus 0,96, con PA111 a 1,072
+    p.u. Con cualquier tensión de barra, el de fase-neutro pasa a su tensión de línea y se dice; uno de línea se queda."""
+    import math
+
+    from convertersmartgrid.dominio.model import CapacitorBank, capacitor_resolution_issue, resolve_capacitor_capacity
+
+    fase = round(barra_kv / math.sqrt(3) * 1.04, 2)                 # unidades algo sobre la fase-neutro, como 6 kV en 10
+    banco = CapacitorBank('BC_F', 'N1', 'NET', 'F', 'ABC', 320, 3, 960, fase, True)
+    r = resolve_capacitor_capacity(banco, barra_kv)
+    assert r.nominal_kv == pytest.approx(fase * math.sqrt(3)) and abs(r.nominal_kv / barra_kv - 1) < 0.1
+    assert r.total_kvar == 960 and r.correction['code'] == 'CAPACITOR_KV_FASE_NEUTRO'
+    aviso = capacitor_resolution_issue(banco, r, node_exists=True)
+    assert 'CAPACITOR_KV_FASE_NEUTRO' in aviso['codes'] and 'fase-neutro' in aviso['message']
+    for linea in (barra_kv, barra_kv * 1.05):                       # de línea: no se toca
+        r = resolve_capacitor_capacity(CapacitorBank('BC_L', 'N1', 'NET', 'F', 'ABC', 320, 3, 960, linea, True), barra_kv)
+        assert r.nominal_kv == linea and r.correction is None
+    # Sin capacidad en la fuente, el tamaño del perfil sale de la tensión de la barra.
+    sin = CapacitorBank('BC_S', 'N1', 'NET', 'F', 'ABC', None, 1, None, fase, True)
+    r = resolve_capacitor_capacity(sin, barra_kv, {barra_kv: 300.0})
+    assert r.total_kvar == 300.0 and r.correction['tension']['code'] == 'CAPACITOR_KV_FASE_NEUTRO'

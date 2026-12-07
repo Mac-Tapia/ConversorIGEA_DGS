@@ -65,7 +65,7 @@ import time
 import traceback
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico
 from cargas_pf import (
@@ -4749,9 +4749,13 @@ def _monofasicos_del_caso(app) -> bool:
 TOPOLOGIA = frozenset({'enlace', 'migracion', 'tension', 'expreso', 'set_nueva'})
 
 
-def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False) -> dict[str, Any]:
+def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False,
+                         barras: Iterable[str] = ()) -> dict[str, Any]:
     """Lo que juzga ``escalera_optima.cumple``: si converge, la tensión de cada barra de media
-    y la carga de cada tramo de los alimentadores, y sus pérdidas (025:RF-50, RF-53)."""
+    y la carga de cada tramo de los alimentadores, y sus pérdidas (025:RF-50, RF-53).
+
+    ``barras``: las de las cargas nuevas, que se miden estén en el alimentador que estén (042:RF-148).
+    """
     inicio = time.perf_counter()
     flujo = flujo_de_carga(app, extremos=False, monofasicos=_monofasicos_del_caso(app)) if ligera else flujo_de_carga(app)
     medio = time.perf_counter()
@@ -4798,6 +4802,16 @@ def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False
                     out['carga'][e.loc_name] = float(e.GetAttribute('c:loading'))
                 except Exception:  # noqa: BLE001, S110
                     pass
+    # 042:RF-148: la barra de una carga nueva que una transferencia pasó a otro alimentador ya no está en el suyo; sin
+    # medirla, la confirmación del sistema decía «la carga nueva en NODE_T_SU_FUNDO_GINI queda a ? p.u.» (Pisco,
+    # 2026-12-07, SI112 a SI213). Se busca en toda la red, por su nombre.
+    faltan = {str(b) for b in barras} - set(out['u'])
+    relevantes = getattr(app, 'GetCalcRelevantObjects', None) if faltan else None
+    for b in (relevantes('*.ElmTerm') or []) if relevantes is not None else []:
+        if b.loc_name in faltan and float(getattr(b, 'uknom', 0) or 0) >= 1.0 and b.HasResults():
+            u = u_minima_de_fases(b)
+            if u is not None:
+                out['u'][b.loc_name] = u
     if ligera:                                                                  # 042:RF-89: el criterio no usa pérdidas
         TIEMPOS['lectura_s'] += time.perf_counter() - medio
         return out
@@ -5046,7 +5060,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             if fuera:
                 informe['avisos'].append(f'{f}: {len(fuera)} cargas de otra troncal, fuera de su ElmFeeder, entran '
                                          'en los sorteos, las pérdidas y el criterio.')
-        sin_max = medida_para_criterio(app, alims, feeders)
+        sin_max = medida_para_criterio(app, alims, feeders, barras=barras)
         informe['sin_proyecto'] = {'converge': sin_max['converge'], 'perdidas_kw': sin_max['perdidas_kw']}
         # 087:RF-28: la referencia sin obra se mide una vez por trabajo y se guarda; 042:RF-87 y RF-88: solo
         # la de los sorteos que van a usarse. Juntas: lo guardado puede ser solo la primera etapa.
@@ -5065,7 +5079,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                         informe['cancelado'] = True
                         return False
                     s.escalar(sorteos[i]['factores'])
-                    sin_sorteos.append(medida_para_criterio(app, alims, feeders, ligera=True))
+                    sin_sorteos.append(medida_para_criterio(app, alims, feeders, ligera=True, barras=barras))
             if base is not None or puntos_valle_listos():
                 guardar_base(plan.get('base_sin_fichero'), sin_sorteos, sin_valle)
             return True
@@ -5077,7 +5091,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             with _Sorteo(app, alims, feeders, existentes) as s:
                 for pt in puntos_valle:
                     s.escalar(pt['factores'], 0.0)
-                    sin_valle.append(medida_para_criterio(app, alims, feeders, ligera=True))
+                    sin_valle.append(medida_para_criterio(app, alims, feeders, ligera=True, barras=barras))
         if not referencia_hasta(en_primera):
             return informe, 2
         guardar_base(plan.get('base_sin_fichero'), sin_sorteos, sin_valle)
@@ -5091,7 +5105,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 for pt, sin_i in zip(puntos_valle, sin_valle):
                     for caso, factor_nuevas in casos_valle:
                         s.escalar(pt['factores'], factor_nuevas)
-                        con = medida_para_criterio(app, alims, feeders, ligera=True)
+                        con = medida_para_criterio(app, alims, feeders, ligera=True, barras=barras)
                         bien, motivos = cumple_en_valle(sin_i, con, barras if factor_nuevas else [], p)    # 042:RF-85
                         anotar_punto(fila, pt, caso, bien, motivos, con.get('u') or {})
             return fila
@@ -5184,7 +5198,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                         informe['cancelado'] = True
                         return None
                     s.escalar(sorteo['factores'])
-                    bien, motivos = cumple(sin_i, medida_para_criterio(app, alims, feeders, ligera=True), barras, p)
+                    bien, motivos = cumple(sin_i, medida_para_criterio(app, alims, feeders, ligera=True, barras=barras), barras, p)
                     if not bien:
                         fallidos.append({'instante': sorteo.get('instante'), 'factores': sorteo.get('factores'),
                                          'motivos': list(motivos)[:3]})
@@ -5272,7 +5286,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         # RF-74: con lo que ya tiene «Con proyecto» (una obra de una escalera anterior), si
         # cumple no se prueba ninguna variante.
         casos['con'].Activate()
-        con_actual = medida_para_criterio(app, alims, feeders)
+        con_actual = medida_para_criterio(app, alims, feeders, barras=barras)
         if plan.get('solo_confirmar'):
             informe['conjunto'] = confirmar_conjunto(con_actual)                 # 087:RF-45
             if not con_actual.get('converge'):
@@ -5320,7 +5334,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 for anios in horizonte['anios']:
                     s.escalar(horizonte['factores'][str(anios)])
                     # 042:RF-107: el horizonte de vida útil, con el límite de planeamiento; el periodo, con el de los estudios.
-                    bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True), p,
+                    bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True, barras=barras), p,
                                                largo_plazo=not horizonte.get('periodo'))
                     if bien:
                         return {'definitiva': anios == horizonte['anios'][0], 'aguanta_anios': anios, 'motivos': primeros,
@@ -5344,7 +5358,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                     ultimo = anios[-1]
                     s.escalar(horizonte['factores'][str(ultimo)],
                               por_nombre_nuevas=(horizonte.get('nuevas') or {}).get(str(ultimo)))
-                    medida = medida_para_criterio(app, alims, feeders, ligera=True)
+                    medida = medida_para_criterio(app, alims, feeders, ligera=True, barras=barras)
                     bien, motivos = definitiva(medida, p, largo_plazo=False)
                     if bien:
                         por_anio = {str(a): {'cumple': True, 'motivos': [], 'deducido_del_anio': ultimo}
@@ -5365,7 +5379,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                                 'mas_corto': min(horizonte['anios']), 'probados': sorted(por_anio, key=int)}
                     s.escalar(horizonte['factores'][str(anio)],
                               por_nombre_nuevas=(horizonte.get('nuevas') or {}).get(str(anio)))
-                    medida = medida_para_criterio(app, alims, feeders, ligera=True)
+                    medida = medida_para_criterio(app, alims, feeders, ligera=True, barras=barras)
                     bien, motivos = definitiva(medida, p, largo_plazo=False)
                     # 042:RF-137: las pérdidas de cada año, para el valor presente a 10 años.
                     por_anio[str(anio)] = {'cumple': bool(bien), 'motivos': list(motivos),
@@ -5444,7 +5458,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 # con poca demanda; sección, terna, regulador o migración se dimensionan con la máxima demanda.
                 # Usuario (2026-11-30, LL202): «solo debería ser del valle solo para bancos; lo de sección solo debe ser
                 # en su máxima demanda».
-                con = medida_para_criterio(app, alims, feeders)
+                con = medida_para_criterio(app, alims, feeders, barras=barras)
                 return con, (medir_valle() if puntos_valle and con.get('converge') and con_bancos(v) else None)
 
             medido, fila['error'] = con_variante(v, medir_todo)

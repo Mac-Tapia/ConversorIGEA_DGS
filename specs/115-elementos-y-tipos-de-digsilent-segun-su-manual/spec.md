@@ -57,6 +57,10 @@ requisitos para cada parte que los usa.
 - RF-8: LA web y los mapas nombrarán los resultados del flujo con las variables y unidades del catálogo (m:Psum en kW,
   m:u en p.u., c:loading en %, CommonResultVariables_LoadFlow), las mismas en las tablas, la leyenda del plano y los
   informes.
+- RF-9: CUANDO la fuente dé la tensión de un banco de condensadores como la fase-neutro de sus unidades en estrella (a un
+  10 % de la de su barra entre √3 y a más de un 25 % de la de la barra), EL SISTEMA escribirá en el DGS la de línea
+  (por √3) y lo anotará como corrección. DIgSILENT toma ``ushnm`` como tensión de línea (Shunt, Bcap = Qcap/Ur²): 6 kV en
+  una barra de 10 kV entregan (10/6)² = 2,8 veces sus kvar. Un banco de 10,5 kV en 10 kV es de línea y no se toca.
 
 ## Fuera de alcance
 
