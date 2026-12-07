@@ -20839,6 +20839,16 @@
               "title": "Project",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "por_alimentador",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Por Alimentador",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

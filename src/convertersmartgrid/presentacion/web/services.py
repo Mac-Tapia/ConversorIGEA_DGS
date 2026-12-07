@@ -6637,6 +6637,33 @@ def ajuste_aplicado_en_disco(ws: Workspace, project: str | None,
             'finished_at': max(p.stat().st_mtime for _, p, _ in filas)}
 
 
+#: 091:RF-42: lo que el cuadre de la máxima necesita de cada informe de calibración.
+CLAVES_DEL_CUADRE = ('objetivo', 'tolerancia', 'criterio_cuadre', 'zonas', 'central', 'calibrado_con', 'caso')
+
+
+def ultimo_informe_por_alimentador(ws: Workspace, project: str) -> dict[str, dict[str, Any]]:
+    """091:RF-42: el informe de la última calibración aplicada de cada alimentador del proyecto, en cualquier ejecución
+    del espacio, con lo que necesita el cuadre de la máxima.
+
+    Nasca (2026-12-07): el cuadre leía solo el último ajuste del proyecto (el de NA205, recalibrado aparte a las 18:34) y
+    los otros 12 alimentadores, calibrados el mismo día a las 06:57 con otro token, salían «sin máxima calibrada»."""
+    project = str(project or '').strip()
+    if not project:
+        return {}
+    grupos = _ajustes_por_token(sorted(ws.root.glob('runs/*/salida/ajuste_cabecera_aplicacion_*.json')), project, None)
+    ultimos: dict[str, tuple[float, dict[str, Any]]] = {}
+    for filas in grupos.values():
+        for _n, path, informe in filas:
+            f = str(informe.get('feeder') or '').strip()
+            if not f:
+                continue
+            cuando = path.stat().st_mtime
+            if f not in ultimos or cuando > ultimos[f][0]:
+                ultimos[f] = (cuando, informe)
+    return {f: {k: inf.get(k) for k in CLAVES_DEL_CUADRE if inf.get(k) is not None}
+            for f, (_t, inf) in sorted(ultimos.items())}
+
+
 def _informe_del_token(path: Path, token: str) -> bool:
     """Si ``path`` es un informe de la calibración ``token``: ``…_<token>_<n>.json`` con
     varios alimentadores, ``…_<token>.json`` con uno solo (CA191, 2026-10-24)."""

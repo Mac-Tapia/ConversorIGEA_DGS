@@ -2527,11 +2527,14 @@ def create_app(
 
     # Spec 007, RF-40: el último ajuste aplicado guardado en disco, para la base.
     @app.get('/api/workspaces/{wid}/demanda/ajuste/ultimo')
-    def ajuste_ultimo(wid: str, project: str) -> dict:
+    def ajuste_ultimo(wid: str, project: str, por_alimentador: bool = False) -> dict:
         ws = ws_or_404(wid)
         # 072:RF-33: con lo demás que ya consta en disco, para ir directo al estudio y al informe.
-        return {'ajuste': services.ajuste_aplicado_en_disco(ws, project),
-                'avance': services.avance_en_disco(ws, project)}
+        respuesta = {'ajuste': services.ajuste_aplicado_en_disco(ws, project),
+                     'avance': services.avance_en_disco(ws, project)}
+        if por_alimentador:                     # 091:RF-42: la última calibración de cada alimentador, para el cuadre
+            respuesta['por_alimentador'] = services.ultimo_informe_por_alimentador(ws, project)
+        return respuesta
 
     # Spec 018, RF-10: usar la ejecución fuente con la que se aceptó el proyecto. Carril del
     # motor: cambia la ejecución activa, y una conversión en marcha escribe en ella.

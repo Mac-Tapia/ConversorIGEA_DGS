@@ -417,12 +417,47 @@ def cuadre_de_la_maxima(resultados: Iterable[Mapping[str, Any]], objetivos: Mapp
             fila['estado'] = 'sin flujo del sistema'
         elif medido is None:
             fila['estado'] = 'el flujo no converge'
+        elif _por_zonas(obj):
+            _cuadre_por_zonas(fila, obj, medido, tol)
         else:
             fila['diferencia_kw'] = medido - maxima
             fila['diferencia_pct'] = 100.0 * (medido - maxima) / maxima if maxima else None
             fila['estado'] = 'cuadra' if abs(medido - maxima) <= tol * abs(maxima) else 'no cuadra'
         filas.append(fila)
     return filas
+
+
+#: 091:RF-43: el criterio de la calibración con una central en el tramo del alimentador.
+CRITERIO_POR_ZONAS = 'ZONAS_DE_LA_CENTRAL'
+
+
+def _por_zonas(obj: Mapping[str, Any]) -> bool:
+    zonas = obj.get('zonas') or {}
+    return obj.get('criterio') == CRITERIO_POR_ZONAS and numero_o_none(zonas.get('cabecera_calculada_kw')) is not None
+
+
+def _cuadre_por_zonas(fila: dict[str, Any], obj: Mapping[str, Any], medido: float, tol: float) -> None:
+    """091:RF-43: con una central en el tramo, la máxima del libro se reparte entre la zona aguas arriba y la de aguas
+    abajo de la central y la cabecera es lo que queda tras la generación: cuadra si cada zona quedó en su objetivo dentro
+    de la tolerancia y si la cabecera del flujo del sistema es la que dejó la calibración.
+
+    Nasca (2026-12-07): NA205, con la central CT_NASCA_205 (9 627 kW) en su tramo, se calibró por zonas (arriba
+    1 565,8 kW frente a 1 563,5; abajo 9 846,8 frente a 9 760,2) y DIgSILENT daba en cabecera 1 858,2 kW, la de la
+    calibración; comparada con la máxima entera (11 323,7 kW) salía «no cuadra» al −83,6 %."""
+    zonas = obj.get('zonas') or {}
+    referencia = float(zonas['cabecera_calculada_kw'])
+    desvios = {}
+    for zona in ('arriba', 'abajo'):
+        kw, objetivo = numero_o_none(zonas.get(f'{zona}_kw')), numero_o_none(zonas.get(f'{zona}_objetivo_kw'))
+        if kw is not None and objetivo:
+            desvios[zona] = 100.0 * (kw - objetivo) / objetivo
+    fila.update({'criterio': 'por zonas de la central', 'cabecera_calibrada_kw': referencia,
+                 'generacion_kw': numero_o_none(zonas.get('generacion_kw')), 'zonas_pct': desvios,
+                 'diferencia_kw': medido - referencia,
+                 'diferencia_pct': 100.0 * (medido - referencia) / referencia if referencia else None})
+    en_zonas = all(abs(d) <= 100.0 * tol for d in desvios.values())
+    en_cabecera = abs(medido - referencia) <= tol * max(abs(referencia), 1.0)
+    fila['estado'] = 'cuadra' if en_zonas and en_cabecera else 'no cuadra'
 
 
 def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violaciones: Iterable[Mapping[str, Any]],

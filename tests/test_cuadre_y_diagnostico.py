@@ -49,6 +49,55 @@ def test_091_rf40_el_diagnostico_de_con_proyecto_dice_lo_que_queda_fuera_de_norm
     assert filas['F3']['estado'] == 'no converge'
 
 
+def test_091_rf43_con_una_central_en_el_tramo_cuadra_por_zonas():
+    """091:RF-43 — Nasca (07-12): NA205 tiene la central en su tramo y se calibró por zonas; la cabecera del flujo es la
+    que dejó la calibración, no la máxima entera. Cuadra si cada zona quedó en su objetivo y la cabecera es la calibrada;
+    si una zona se aleja, no."""
+    zonas = {'arriba_kw': 1565.8, 'arriba_objetivo_kw': 1563.5, 'abajo_kw': 9846.8, 'abajo_objetivo_kw': 9760.2,
+             'cabecera_calculada_kw': 1858.2, 'generacion_kw': 9627.0}
+    objetivos = {'N1': {'kw': 11323.7, 'tolerancia': 0.01, 'criterio': 'ZONAS_DE_LA_CENTRAL', 'zonas': zonas}}
+    fila = cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 1858.2)], objetivos, ['N1'])[0]
+    assert fila['estado'] == 'cuadra' and fila['criterio'] == 'por zonas de la central'
+    assert fila['diferencia_kw'] == pytest.approx(0.0) and fila['zonas_pct']['abajo'] == pytest.approx(0.887, abs=1e-3)
+    lejos = {'N1': {**objetivos['N1'], 'zonas': {**zonas, 'abajo_kw': 10400.0}}}
+    assert cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 1858.2)], lejos, ['N1'])[0]['estado'] == 'no cuadra'
+    movida = cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 2100.0)], objetivos, ['N1'])[0]
+    assert movida['estado'] == 'no cuadra'
+    # Sin el criterio, la misma cifra se compara con la máxima entera, como antes.
+    sin = {'N1': {'kw': 11323.7, 'tolerancia': 0.01}}
+    assert cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 1858.2)], sin, ['N1'])[0]['estado'] == 'no cuadra'
+
+
+def test_091_rf42_la_maxima_de_cada_alimentador_es_la_de_su_ultima_calibracion(tmp_path):
+    """091:RF-42 — Nasca (07-12): doce alimentadores calibrados a las 06:57 con un token y NA205 recalibrado a las 18:34
+    con otro; el cuadre toma de cada uno su último informe, en cualquier ejecución del espacio y solo del proyecto."""
+    import json
+    import os
+
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.workspace import Workspace
+
+    ws = Workspace(id='w', root=tmp_path)
+    salida = tmp_path / 'runs' / 'r1' / 'salida'
+    salida.mkdir(parents=True)
+
+    def informe(nombre, feeder, kw, cuando, proyecto='P'):
+        p = salida / f'ajuste_cabecera_aplicacion_{nombre}.json'
+        p.write_text(json.dumps({'project': proyecto, 'feeder': feeder, 'objetivo': {'kw': kw}, 'tolerancia': 0.01,
+                                 'criterio_cuadre': 'MAXIMA', 'flujos': [1, 2, 3]}), encoding='utf-8')
+        os.utime(p, (cuando, cuando))
+
+    informe('manana_1', 'F1', 100.0, 1000)
+    informe('manana_2', 'F2', 200.0, 1000)
+    informe('tarde', 'F2', 210.0, 2000)
+    informe('otro', 'F3', 300.0, 3000, proyecto='OTRO')
+    ultimos = services.ultimo_informe_por_alimentador(ws, 'P')
+    assert sorted(ultimos) == ['F1', 'F2']
+    assert ultimos['F1']['objetivo']['kw'] == 100.0 and ultimos['F2']['objetivo']['kw'] == 210.0
+    assert 'flujos' not in ultimos['F2'] and ultimos['F2']['criterio_cuadre'] == 'MAXIMA'
+    assert services.ultimo_informe_por_alimentador(ws, '') == {}
+
+
 class _WebCuadre:
     """Doble de la web: el último ajuste con la máxima de cada alimentador y el resultado de los estudios."""
 

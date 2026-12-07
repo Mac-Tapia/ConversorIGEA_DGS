@@ -1,6 +1,6 @@
 # Spec 091 — De la calibración al estudio, en su orden y sin avisos que engañen
 
-Estado: implementada (2026-12-07: RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
+Estado: implementada (2026-12-07: RF-42 y RF-43, la máxima de la última calibración de cada alimentador y el cuadre por zonas de la central, T14; RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
 
 Sustituye a la reserva del número 091 (rama `fix/091-flujo-calibracion`). Al integrarla, el integrador de `main`
 cambió tres cosas según las reglas del proyecto («Reconstruir, no bloquear» y «Cada fallo, una comprobación»): el
@@ -116,6 +116,15 @@ Lo que se informa
 - RF-41: EL SISTEMA terminará toda orden con el estudio de flujo para RF-39 y RF-40, también si se piden otros estudios,
   salvo con `--sin-diagnostico`; el cuadre y el diagnóstico quedan en el paso de los estudios y una orden retomada con
   la misma huella (RF-37) los dice otra vez sin volver a DIgSILENT.
+- RF-42: EL SISTEMA tomará para el cuadre (RF-39) la máxima del último informe de calibración aplicado de cada
+  alimentador del proyecto, en cualquier ejecución del espacio, y no solo los del último ajuste del proyecto. Nasca
+  (2026-12-07): NA205 se recalibró aparte a las 18:34 y los otros doce, calibrados a las 06:57 con otro informe, salían
+  «sin máxima calibrada».
+- RF-43: CUANDO un alimentador se haya calibrado por las zonas de su central (criterio `ZONAS_DE_LA_CENTRAL`), EL SISTEMA
+  dirá que cuadra si cada zona quedó en su objetivo dentro de la tolerancia y si la cabecera del flujo del sistema es la
+  que dejó la calibración, y dirá la generación de la central y la desviación de cada zona; no comparará la cabecera con
+  la máxima entera. Nasca (2026-12-07): NA205, con 9 627 kW de su central en el tramo, cuadraba por zonas (+0,15 % y
+  +0,89 %) con 1 858,2 kW en cabecera, y salía «no cuadra» al −83,6 % de la máxima entera.
 
 ## Fuera de alcance
 

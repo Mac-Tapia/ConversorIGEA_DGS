@@ -49,3 +49,8 @@
       (RF-39, RF-40, RF-41)
       Hecho cuando: el registro de `tools/sistema_web.py` de Pisco lista la máxima, la cabecera de DIgSILENT y la
       diferencia de cada alimentador, coincide con la sonda de cabeceras, y dice el estado de norma de «Con proyecto».
+- [x] T14. El cuadre con la última calibración de cada alimentador y por las zonas de su central. (RF-42, RF-43)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py` en verde con su rojo.
+      Hecho el 2026-12-07: rojo sobre 2041b61e (dos fallidas: sin `ultimo_informe_por_alimentador` y sin el cuadre por
+      zonas) y verde (registros fuera de git, `rojo_091_rf42_43.log` y `verde_091_rf42_43.log`, en el scratchpad de la
+      sesión del 07-12). La corrida de Nasca que lo mostró queda para la T13.

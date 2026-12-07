@@ -1235,9 +1235,16 @@ def cuadre_y_diagnostico(web: Web, proyecto: str, feeders: list[str], resultado:
     problemas o están fuera de los límites de la normativa». Pisco: la sonda a mano leyó PA218 a +5,0 %."""
     from convertersmartgrid.aplicacion.resumen_casos import cuadre_de_la_maxima, diagnostico_con_proyecto
 
-    ajuste = (web.get('/demanda/ajuste/ultimo', params={'project': proyecto}) or {}).get('ajuste') or {}
-    objetivos = {str(i['feeder']): {**(i.get('objetivo') or {}), 'tolerancia': i.get('tolerancia')}
-                 for i in ajuste.get('informes') or [] if i.get('feeder')}
+    # 091:RF-42: la última calibración de cada alimentador, no solo la del último ajuste del proyecto (Nasca, 07-12: 12 de
+    # 13 salían «sin máxima calibrada» porque NA205 se recalibró aparte después); con su criterio y sus zonas.
+    respuesta = web.get('/demanda/ajuste/ultimo', params={'project': proyecto, 'por_alimentador': 'true'}) or {}
+    informes = dict(respuesta.get('por_alimentador') or {})
+    for i in ((respuesta.get('ajuste') or {}).get('informes') or []):
+        if i.get('feeder'):
+            informes.setdefault(str(i['feeder']), i)
+    objetivos = {f: {**(i.get('objetivo') or {}), 'tolerancia': i.get('tolerancia'),
+                     'criterio': i.get('criterio_cuadre'), 'zonas': i.get('zonas'), 'central': i.get('central')}
+                 for f, i in informes.items()}
     alims = list(feeders) or sorted(objetivos)
     filas = resultado.get('resultados') or []
     hecho = {'cuadre': cuadre_de_la_maxima(filas, objetivos, alims),
@@ -1253,6 +1260,12 @@ def imprimir_cuadre_y_diagnostico(hecho: dict) -> int:
         cifras = (f"máxima {c['maxima_kw']:,.1f} kW, DIgSILENT {c['cabecera_kw']:,.1f} kW, diferencia "
                   f"{c['diferencia_kw']:+,.1f} kW ({c['diferencia_pct']:+.2f} %, tolerancia {c['tolerancia_pct']:.1f} %): "
                   if c.get('diferencia_kw') is not None else '')
+        if c.get('criterio') == 'por zonas de la central':                     # 091:RF-43
+            zonas = ', '.join(f'{z} {p:+.2f} %' for z, p in (c.get('zonas_pct') or {}).items())
+            cifras = (f"máxima {c['maxima_kw']:,.1f} kW con la central ({c.get('generacion_kw') or 0:,.1f} kW), por "
+                      f"zonas: {zonas}; cabecera DIgSILENT {c['cabecera_kw']:,.1f} kW frente a "
+                      f"{c['cabecera_calibrada_kw']:,.1f} kW de la calibración ({c['diferencia_pct']:+.2f} %, tolerancia "
+                      f"{c['tolerancia_pct']:.1f} %): ")
         print(f"  {c['alimentador']}: {cifras}{c['estado']}", flush=True)
     print('Diagnóstico de «Con proyecto» frente a la norma:', flush=True)
     for d in hecho.get('diagnostico') or []:

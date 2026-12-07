@@ -117,7 +117,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 088 Q negativa desde el factor de potencia | cumplida |  |
   | 089 Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método | aprobada | falta T18 (iTransformer en la cabecera: código y prueba en CPU hechos, falta la corrida en Colab); T7 y T19 cerradas (05-12, con la corrida de Colab del 29-11) |
   | 090 La arquitectura se cataloga sola: todos los módulos, el asistente y su equipo | cumplida |  |
-  | 091 De la calibración al estudio, en su orden y sin avisos que engañen | implementada | falta T11 (DIgSILENT: de la calibración al resumen ejecutivo sin pasos a mano) y T13 (DIgSILENT: el cuadre y el diagnóstico de Pisco); T10 cerrada (05-12); T12 cerrada (07-12, RF-39 a RF-41: cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden) |
+  | 091 De la calibración al estudio, en su orden y sin avisos que engañen | implementada | falta T11 (DIgSILENT: de la calibración al resumen ejecutivo sin pasos a mano) y T13 (DIgSILENT: el cuadre y el diagnóstico de Pisco); T10 cerrada (05-12); T12 cerrada (07-12, RF-39 a RF-41: cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden); T14 cerrada (07-12, RF-42 y RF-43: la máxima de la última calibración de cada alimentador y el cuadre por zonas de la central) |
   | 092 El «Caso base» de una red reconstruida se verifica con lo que hay en disco | cumplida |  |
   | 093 La sigla de la carga nombra la carga nueva y su variación | cumplida |  |
   | 094 Perfil de tensión en la calibración y bancos ubicados según el perfil | cumplida |  |
