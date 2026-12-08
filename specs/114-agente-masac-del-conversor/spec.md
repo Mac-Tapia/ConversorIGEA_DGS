@@ -540,11 +540,32 @@ según la fórmula de los criterios de selección de alternativas del PIDE».
   familia, y el año con su tolerancia) será una medida de las puertas (072 T34).
 - RF-125: EL SISTEMA enseñará a los agentes a diagnosticar cada caso («Sin proyecto», «Cargas nuevas» y «Con
   proyecto») con la etiqueta del diagnóstico del PIDE sobre el flujo de ese caso (``pide.diagnosticar``): cada problema
-  con su causa y las alternativas que la resuelven; y medirá su exactitud por causa (F1 de los elementos y su media).
+  con su causa y las alternativas que la resuelven; y medirá su exactitud por causa (F1 de los elementos y su media);
+  una causa sin elementos en lo predicho ni en la etiqueta no cuenta en la media.
 - RF-126: CUANDO un agente proponga obras para «Con proyecto», EL SISTEMA las ordenará con los criterios de selección de
   alternativas del PIDE (``pide_economia.priorizar`` sobre la evaluación del art. 14) junto con las de la escalera: la
   elegida por la norma valdrá 1; otra que cumple, su puntaje frente al de la elegida, con su aviso si queda
   sobredimensionada; una que no cumple la norma o una ampliación con VAN privado negativo, −1, con su motivo.
+
+### Las reglas del registro en producción (revisión del 2026-12-07)
+
+La revisión de la rama encontró que RF-109 a RF-112 solo actuaban en las pruebas: los episodios reales no llevaban lo que
+mira el filtro, la sombra no daba modos ni protegidos, MAPPO-GAT y MASAC leían el modo con claves distintas y el gemelo no
+guardaba el uso de los acopladores.
+
+- RF-127: CUANDO la escalera de obras guarde el episodio de un alimentador, EL SISTEMA escribirá en él su caso («Con
+  proyecto»), su diagnóstico frente a la norma (el que midió DIgSILENT en esa escalera; ninguno si no midió nada), el
+  cuadre de su calibración vigente y su modo de trabajo, Y el registro reconocerá «Con proyecto» como lo escriba cada capa
+  («Con proyecto», «Con proyecto 2026», ``con_proyecto``); la imitación de ``madrl_politica.demostraciones_de`` aplicará
+  el mismo filtro que el paquete de Colab.
+- RF-128: CUANDO la web proponga en sombra, EL SISTEMA dará a MAPPO-GAT, a MASAC y a la regla con que se les compara los
+  mismos modos de trabajo (de la calibración vigente, las obras aplicadas y el bloque de cargas nuevas) y los mismos
+  protegidos (las obras del operador, con su identidad en la red capturada), con el código del alimentador como clave en
+  los dos entornos; una clave que no es ningún alimentador de la red será un error, Y la transferencia de un agente de SET
+  o de sistema no se ofrecerá si cualquiera de los dos alimentadores está en un modo sin cambios físicos.
+- RF-129: EL SISTEMA guardará en el grafo del gemelo el uso (``aUsage``) de cada acoplador leído de DIgSILENT, Y los
+  entornos de MASAC, sus estudios de transferencias y la propuesta en sombra dirán qué maniobras ofrecieron sin uso que
+  conste (RF-111).
 
 ## Requisitos no funcionales
 

@@ -751,7 +751,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T…"
                     }
                 }
                 agtMappoGat = component "MAPPO-GAT" "Agente mappo_gat (074, 114:RF-55): GATv2 compartida y PPO lagrangiano; propone obra a obra la escalera en sombra; se entrena en Colab o a mano." "PyTorch: GATv2 + PPO" {

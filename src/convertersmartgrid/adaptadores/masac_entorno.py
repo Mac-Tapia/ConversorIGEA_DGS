@@ -403,13 +403,24 @@ def _protegido(elemento: Mapping[str, Any] | None) -> bool:
     return bool(elemento and elemento.get('operador'))
 
 
+def maniobra_libre(r: Mapping[str, Any], sin_uso: set[str] | None = None) -> bool:
+    """114:RF-111, RF-129: si la regla del registro admite la rama como maniobra; si la admite sin saber su uso (el grafo
+    no trae ``uso`` ni ``aUsage``), su id queda en ``sin_uso`` para decirlo. Hasta el 2026-12-07 los tres llamadores se
+    quedaban con el sí y tiraban el «no consta» que pide la propia RF-111."""
+    ok, motivo = reglas_conversor.maniobra_admitida(r)
+    if ok and motivo and sin_uso is not None:
+        sin_uso.add(str(r.get('id')))
+    return ok
+
+
 def transferencias_de(grafo: Mapping[str, Any], agentes: Mapping[str, Agente], entre: Iterable[str],
-                      protegidos: set[str]) -> list[Accion]:
+                      protegidos: set[str], sin_uso: set[str] | None = None) -> list[Accion]:
     """Las transferencias posibles entre unos alimentadores, solo en maniobras (114:RF-17).
 
     Cerrar la maniobra abierta entre dos alimentadores y abrir la primera maniobra cerrada del que cede, subiendo desde
     la maniobra hacia su cabecera: lo que queda debajo pasa al otro y la red sigue radial. Sin esa segunda maniobra no se
     ofrece, porque cerrar solo haría un lazo (memoria del operador: las transferencias, solo en interruptor o seccionador).
+    ``sin_uso`` recoge las maniobras ofrecidas cuyo uso no consta en el grafo (114:RF-129).
     """
     entre = set(entre)
     de_nodo = {n: a for a in entre for n in agentes[f'alimentador:{a}'].nodos}
@@ -445,14 +456,15 @@ def transferencias_de(grafo: Mapping[str, Any], agentes: Mapping[str, Agente], e
             camino.append(r)
             n = u
         for r in reversed(camino[1:]):           # camino[0] es la cabecera, junto a la barra de la SET
-            if (reglas_conversor.maniobra_admitida(r)[0] and str(r['id']) not in protegidos  # 114:RF-111
+            if (maniobra_libre(r) and str(r['id']) not in protegidos                       # 114:RF-111
                     and not _protegido(r)):
                 return str(r['id'])
         return None
 
+    por_id = {str(r.get('id')): r for r in ramas}
     salida: list[Accion] = []
     for r in sorted(ramas, key=lambda r: str(r.get('id'))):
-        if (r.get('cerrada', True) or not reglas_conversor.maniobra_admitida(r)[0]            # 114:RF-111
+        if (r.get('cerrada', True) or not maniobra_libre(r)                                # 114:RF-111
                 or str(r['id']) in protegidos or _protegido(r)):
             continue
         a, b = de_nodo.get(r.get('desde')), de_nodo.get(r.get('hasta'))
@@ -462,6 +474,8 @@ def transferencias_de(grafo: Mapping[str, Any], agentes: Mapping[str, Agente], e
             abrir = maniobra_hacia_cabecera(extremo, cede)
             if abrir:
                 salida.append(Accion('transferencia', f'{r["id"]}|{abrir}', 0.0))
+                for ident in (str(r['id']), abrir):                                       # 114:RF-129
+                    maniobra_libre(por_id[ident], sin_uso)
     return salida
 
 
@@ -554,6 +568,12 @@ class EntornoAgente(_BaseParalela):
         self.deshechas = {tuple(x) for x in deshechas}
         self.escenario = escenario
         self.estructura = jerarquia(grafo, estructura)
+        # 114:RF-128: una clave que no es ningún alimentador de la red es un error, como en MAPPO-GAT
+        # (``madrl_obras.modos_por_zona``): tirarla en silencio dejaba proponer obras en lo que se quiso prohibir.
+        sobran = sorted(k for k in self.modos if f'alimentador:{k}' not in self.estructura)
+        if sobran:
+            raise EntornoAgenteError(f"Modo de trabajo de {', '.join(sobran)}, que no es ningún alimentador "
+                                     'de esta red.')
         self.possible_agents = list(self.estructura)
         self.agents: list[str] = []
         self.niveles = acciones_por_nivel(p)
@@ -621,6 +641,8 @@ class EntornoAgente(_BaseParalela):
         self._ramas_de = {a: [i for i, r in self._rama.items() if r.get('desde') in ag.nodos]
                           for a, ag in self.estructura.items() if ag.nivel == 'alimentador'}
         self._dueno = {n: ag.codigo for ag in self.estructura.values() if ag.nivel == 'alimentador' for n in ag.nodos}
+        #: 114:RF-129: las maniobras que se ofrecen sin saber si son interruptor o seccionador (el grafo no trae su uso).
+        self.maniobras_sin_uso: set[str] = set()
         self._preparar_acciones()
 
     def state(self) -> np.ndarray:
@@ -801,7 +823,8 @@ class EntornoAgente(_BaseParalela):
                 for t in tomas + [None] * (p.max_tomas - len(tomas)):
                     huecos += [Accion('toma+', t, p.costo_maniobra), Accion('toma-', t, p.costo_maniobra)] if t else [None, None]
                 tr = [Accion(a.tipo, a.elemento, p.costo_maniobra)
-                      for a in transferencias_de(self.grafo, self.estructura, ag.alimentadores, self.protegidos)]
+                      for a in transferencias_de(self.grafo, self.estructura, ag.alimentadores, self.protegidos,
+                                                 self.maniobras_sin_uso)]
                 tr = tr[:p.max_transferencias]
                 self.huecos[nombre] = huecos + tr + [None] * (p.max_transferencias - len(tr))
             else:
@@ -813,7 +836,8 @@ class EntornoAgente(_BaseParalela):
                 # Las del sistema son las transferencias entre SET distintas: las de una misma SET son de su agente.
                 set_de = {a: self.estructura[f'alimentador:{a}'].superior for a in ag.alimentadores}
                 tr = [Accion(x.tipo, x.elemento, p.costo_maniobra)
-                      for x in transferencias_de(self.grafo, self.estructura, ag.alimentadores, self.protegidos)
+                      for x in transferencias_de(self.grafo, self.estructura, ag.alimentadores, self.protegidos,
+                                                 self.maniobras_sin_uso)
                       if self._cruza_sets(x, set_de)]
                 tr = tr[:p.max_transferencias]
                 self.huecos[nombre] = huecos + tr + [None] * (p.max_transferencias - len(tr))
@@ -851,9 +875,12 @@ class EntornoAgente(_BaseParalela):
                 # seccionadores: las colas quedaban aisladas, sin tensión que violar, y la red parecía en norma.
                 # 114:RF-98: y solo cuando la escalera de un alimentador fuera de norma de los dos llegó a la
                 # transferencia (después de bancos, sección y terna, como en la escalera del conversor).
+                # 114:RF-128: y ninguno de los dos en un modo sin cambios físicos (recalibración, bloque con obras):
+                # con AL1 en recalibración y AL2 en su transferencia, el agente de SET abría y cerraba maniobras de AL1.
+                unidos = self._alimentadores_de(x)
                 m[i] = (i not in hechas and self._transferencia_libre(x)
-                        and any('transferencia' in self._permitidas(f'alimentador:{a}')[1]
-                                for a in self._alimentadores_de(x)))
+                        and all(self._modo_admite(a) for a in unidos)
+                        and any('transferencia' in self._permitidas(f'alimentador:{a}')[1] for a in unidos))
             elif x.tipo.startswith('toma'):
                 m[i] = self._toma_admite(x)
             elif x.tipo.startswith('consigna'):
@@ -880,13 +907,17 @@ class EntornoAgente(_BaseParalela):
                     libre = True
         return libre, hecha
 
+    def _modo_admite(self, alimentador: str) -> bool:
+        """114:RF-109: si el modo de trabajo de ``alimentador`` (por su código) admite cambios físicos."""
+        return reglas_conversor.obras_admitidas(self.modos.get(str(alimentador), 'desde_cero'))
+
     def _permitidas(self, agente: str) -> tuple[set[int], list[str]]:
         """114:RF-98, RF-102: los huecos del alimentador que se pueden elegir y los escalones abiertos de su escalera.
 
         Solo lo que corrige la violación que tiene: en la red real del 2026-12-01 un alimentador con solo sobretensión en
         valle recibía bancos, que la empeoraban (2,95 → 4,11) y creaban sobretensión en máxima. Desde el 2026-12-06 esa
         sobretensión de partida no cuenta (la vara de la escalera, RF-101) y ningún escalón la baja (RF-102)."""
-        if not reglas_conversor.obras_admitidas(self.modos.get(agente.split(':', 1)[1], 'desde_cero')):
+        if not self._modo_admite(agente.split(':', 1)[1]):
             return set(), []                                           # 114:RF-109
         if self.estado.en_norma_agente(agente):
             return set(), []

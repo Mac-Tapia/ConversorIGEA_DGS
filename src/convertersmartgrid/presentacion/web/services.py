@@ -18744,3 +18744,7 @@ def aplicar_obra_aparte(ws: Workspace, ctx: JobContext, project: str, feeder: st
     ctx.log(f'{feeder}: {_cuenta(len(ids), "obra", "obras")} de «{nombre[:120]}» a «Con proyecto» (042:RF-114).')
     return obras_ejecutar(ws, ctx, project, [feeder], ids, BIBLIOTECA_TIPOS, simular=False)
 
+#: 114:RF-109 y RF-125: la sombra de los agentes (`agente_sombra`) lee la calibración vigente y el bloque de cargas
+#: aplicado; la regla de capas (002:RF-5) no deja importar un nombre privado de otro módulo.
+informes_de_la_calibracion_vigente = _informes_de_la_calibracion_vigente
+cargas_nuevas_aplicadas = _cargas_nuevas_aplicadas

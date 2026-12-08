@@ -606,9 +606,16 @@ def grafo(app, proyecto, raiz: str, feeders: list[str], factor: float = 1.0) -> 
     for cp in app.GetCalcRelevantObjects('*.ElmCoup'):
         cubs = [c for c in (getattr(cp, 'bus1', None), getattr(cp, 'bus2', None)) if c is not None]
         if len(cubs) == 2:
-            ramas.append({'id': _id(cp, raiz), 'clase': 'ElmCoup', 'desde': _barra(cubs[0], raiz),
-                          'hasta': _barra(cubs[1], raiz), 'cerrada': _cerrado(cp, cubs),
-                          'r_ohm': 0.0, 'x_ohm': 0.0, 'inom_ka': 0.0})
+            rama = {'id': _id(cp, raiz), 'clase': 'ElmCoup', 'desde': _barra(cubs[0], raiz),
+                    'hasta': _barra(cubs[1], raiz), 'cerrada': _cerrado(cp, cubs),
+                    'r_ohm': 0.0, 'x_ohm': 0.0, 'inom_ka': 0.0}
+            # 114:RF-129: su uso (``aUsage``: interruptor, seccionador…), para que la regla de las maniobras (RF-111) lo
+            # juzgue. Hasta el 2026-12-07 el gemelo no lo guardaba y todo acoplador pasaba por maniobra «sin uso que
+            # conste», también uno que en DIgSILENT no es interruptor ni seccionador.
+            uso = str(getattr(cp, 'aUsage', '') or '').strip()
+            if uso:
+                rama['uso'] = uso
+            ramas.append(rama)
     for tr in app.GetCalcRelevantObjects('*.ElmTr2'):
         tipo = getattr(tr, 'typ_id', None)
         hv, lv = getattr(tr, 'bushv', None), getattr(tr, 'buslv', None)

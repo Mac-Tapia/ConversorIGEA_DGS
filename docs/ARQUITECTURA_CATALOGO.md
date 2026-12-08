@@ -17,7 +17,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 351 |
 
-`web/services.py` tiene 18746 líneas y 621 funciones, pendiente de partir (002).
+`web/services.py` tiene 18750 líneas y 621 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 8 |
 | retirada | 1 |
 
-117 specs con 5119 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+117 specs con 5122 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 

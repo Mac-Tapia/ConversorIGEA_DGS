@@ -88,6 +88,17 @@ def test_114_rf125_la_exactitud_del_diagnostico_es_por_causa():
     assert mp.exactitud_del_diagnostico({}, {})['f1_medio'] == 1.0
 
 
+def test_114_rf125_una_causa_vacia_en_los_dos_lados_no_cuenta():
+    """114:RF-125 — una cabeza multietiqueta devuelve todas las causas, las vacías también: un diagnóstico perfecto sacaba
+    0,5 (revisión del 2026-12-07) y ``{'sobretension': []}`` frente a ``{}`` daba 0 mientras ``{}`` frente a ``{}`` daba 1."""
+    perfecto = mp.exactitud_del_diagnostico({'caida_de_tension': ['MT1'], 'sobretension': []},
+                                            {'caida_de_tension': ['MT1']})
+    assert perfecto['f1_medio'] == 1.0 and 'sobretension' not in perfecto['por_causa']
+    assert mp.exactitud_del_diagnostico({'sobretension': []}, {})['f1_medio'] == 1.0
+    # La causa que el agente no ve sigue contando como cero.
+    assert mp.exactitud_del_diagnostico({'sobretension': []}, {'sobretension': ['MT1']})['f1_medio'] == 0.0
+
+
 def _candidata(codigo, alternativa, ci, *, cumple=True, van_privado=None, problema='P1'):
     indicadores = {'costo_kw': ci / 100.0, 'costo_kwh': None, 'costo_usuario': ci / 10.0, 'costo_km': None}
     privada = {'van': van_privado} if van_privado is not None else None

@@ -91,20 +91,26 @@ def estudios_de_la_red(grafo: Mapping[str, Any], *, protegidos: Iterable[str] = 
             for n in ag.nodos:
                 dueno[n] = ag.codigo
     pares: dict[tuple[str, str], list[str]] = {}
+    sin_uso: dict[tuple[str, str], list[str]] = {}
     for r in grafo.get('ramas') or []:
         # 114:RF-111: un fusible no es punto de maniobra aunque sea ElmCoup; la regla es la del registro común.
-        if (r.get('cerrada', True) or not reglas_conversor.maniobra_admitida(r)[0] or str(r.get('id')) in protegidos
-                or r.get('operador')):
+        if r.get('cerrada', True) or str(r.get('id')) in protegidos or r.get('operador'):
+            continue
+        admitida, motivo = reglas_conversor.maniobra_admitida(r)
+        if not admitida:
             continue
         a, b = dueno.get(r.get('desde')), dueno.get(r.get('hasta'))
         if a and b and a != b:
             pares.setdefault(tuple(sorted((a, b))), []).append(str(r['id']))
+            if motivo:                                       # 114:RF-129: admitida sin saber su uso; se dice
+                sin_uso.setdefault(tuple(sorted((a, b))), []).append(str(r['id']))
     salida = []
     for (a, b), maniobras in sorted(pares.items()):
         sistemas = sorted({_codigo(todos[f'set:{_codigo(todos[f"alimentador:{x}"].superior or "")}'].superior or '')
                            for x in (a, b)})
         salida.append({'alimentadores': [a, b], 'sistemas': sistemas, 'mismo_sistema': len(sistemas) == 1,
-                       'maniobras': sorted(maniobras)})
+                       'maniobras': sorted(maniobras),
+                       **({'maniobras_sin_uso': sorted(sin_uso[(a, b)])} if sin_uso.get((a, b)) else {})})
     return salida
 
 

@@ -12,7 +12,7 @@ decisión en el registro de experiencia (RF-11). Lo que el operador deshizo no s
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import numpy as np
@@ -51,13 +51,18 @@ def _cifra(x: float) -> str:
 def proponer_mappo_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: Any, *,
                              registro: RegistroExperiencia | None = None, modulo: str = 'obras',
                              regla: str = 'escalera', puertas: Mapping[str, bool] | None = None, evaluador: Any = None,
-                             contexto: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                             contexto: Mapping[str, Any] | None = None, protegidos: Iterable[str] = (),
+                             modos: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Lo que propone MAPPO-GAT junto a la regla actual, sin aplicar nada, con la explicación de cada obra.
 
     Los pasos los mide el barrido radial del entorno de la 074 (el de su entrenamiento); el resultado final, la vara del
     agente con ``evaluador`` (el PINN del conjunto publicado o el motor abierto, 114:RF-48), la misma con que se mide la
     regla. Devuelve la misma forma que la propuesta de MASAC, para el director, la web y el registro.
+
+    114:RF-128: ``protegidos`` (114:RF-112) y ``modos`` (114:RF-109, por el código del alimentador) van al entorno de
+    MAPPO-GAT, al de la medida y a la regla de referencia: la comparación se hace con las mismas prohibiciones.
     """
+    protegidos = tuple(str(x) for x in protegidos)
     if not es_mappo(politica):
         raise SombraError(f'La propuesta de obras se hace con {NOMBRE_METODO}, no con esta política.')
     huella = huella_grafo(grafo)
@@ -65,7 +70,7 @@ def proponer_mappo_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, poli
     if not zonas:
         raise SombraError('La red no tiene ningún alimentador con su cabecera: no hay obras que proponer.')
     nombre = nombres_de_agente(grafo)
-    base = EntornoObras(grafo, zonas, p.obras)
+    base = EntornoObras(grafo, zonas, p.obras, modos=modos, protegidos=protegidos)
     plano = EntornoPlano(base)
     plano.reiniciar()
     deshechas = registro.deshechas() if registro else set()
@@ -109,14 +114,15 @@ def proponer_mappo_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, poli
         decisiones.append(d)
     if huella_grafo(grafo) != huella:
         raise SombraError('La red del operador cambió al proponer: la propuesta no vale.')
-    entorno = EntornoAgente(grafo, p, evaluador=evaluador)
+    entorno = EntornoAgente(grafo, p, evaluador=evaluador, protegidos=protegidos, modos=modos)
     entorno.reset()
     del_agente = {**medir_obras(entorno, base, resultado(base, FAMILIA, len(decisiones))), 'control': FAMILIA,
                   'motor': entorno.estado.motor, 'metodo': NOMBRE_METODO}
     de_la_regla = regla_actual(entorno, regla)
     acierta = quien_acierta(del_agente, de_la_regla)
     salida = {'propuesta': ident, 'modulo': modulo, 'modo': modo_del_modulo(modulo, puertas), 'aplicada': False,
-              'agente': del_agente, 'regla': de_la_regla, 'acierta': acierta, 'decisiones': decisiones}
+              'agente': del_agente, 'regla': de_la_regla, 'acierta': acierta, 'decisiones': decisiones,
+              'maniobras_sin_uso': sorted(entorno.maniobras_sin_uso)}                       # 114:RF-129
     if registro is not None:
         registro.registrar_sombra({**dict(contexto or {}), 'propuesta': ident, 'modulo': modulo, 'acierta': acierta,
                                    'agente': del_agente, 'regla': de_la_regla})

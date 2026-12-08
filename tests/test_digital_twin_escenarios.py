@@ -149,6 +149,32 @@ def test_el_grafo_trae_los_acopladores_y_la_version(guion):
     assert [r['clase'] for r in g['ramas']].count('ElmCoup') == 1
 
 
+def test_114_rf129_el_grafo_guarda_el_uso_de_cada_acoplador(guion):
+    """114:RF-129, 114:RF-111 — 'maniobras_solo_en_interruptor_o_seccionador': el gemelo guarda el ``aUsage`` que lee de
+    DIgSILENT, y la regla del registro lo juzga. Hasta el 2026-12-07 la rama ElmCoup no lo llevaba y todo acoplador pasaba
+    por maniobra «sin uso que conste»."""
+    from convertersmartgrid.dominio import reglas_conversor
+
+    app = _app()
+    red = next(o for o in app.proyecto.GetContents('*.ElmNet', 1))
+    b0, b1 = (next(o for o in app.proyecto.GetContents('*.ElmTerm', 1) if o.loc_name == n) for n in ('F1_B0', 'F1_B1'))
+    for nombre, uso in (('CB_F1', 'cbk'), ('SIN_USO', None)):
+        cp = red.CreateObject('ElmCoup', nombre)
+        for lado, barra in ((1, b0), (2, b1)):
+            cub = barra.CreateObject('StaCubic', f'c_{nombre}{lado}')
+            cub.obj_id = cp
+            object.__setattr__(cp, f'bus{lado}', cub)
+        cp.on_off = 1
+        if uso:
+            cp.aUsage = uso
+    informe, rc = guion.ejecutar(app, _plan(solo_tramos=True))
+    acopladores = {n: r for r in informe['grafo']['ramas'] if r['clase'] == 'ElmCoup'
+                   for n in ('CB_F1', 'SIN_USO') if n in r['id']}
+    assert rc == 0 and acopladores['CB_F1']['uso'] == 'cbk' and 'uso' not in acopladores['SIN_USO']
+    assert reglas_conversor.maniobra_admitida(acopladores['CB_F1']) == (True, None)
+    assert 'no consta' in reglas_conversor.maniobra_admitida(acopladores['SIN_USO'])[1]
+
+
 def test_el_grafo_cuenta_las_unidades_en_paralelo_y_el_largo(guion):
     """074:RF-8 — dos unidades reparten la impedancia y suman corriente; cada tramo lleva su largo."""
     app = _app()

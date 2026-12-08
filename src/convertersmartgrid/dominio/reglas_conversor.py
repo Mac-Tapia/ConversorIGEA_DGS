@@ -65,10 +65,25 @@ def huella() -> str:
 
 
 def regla(id_: str) -> Regla:
+    """La regla ``id_`` del registro; un id que no está es un error, no un texto suelto que se desfasa."""
     for r in REGLAS:
         if r.id == id_:
             return r
     raise KeyError(id_)
+
+
+def _motivo(id_: str, texto: str) -> str:
+    """Un motivo de descarte con el id y la cita de su regla, leídos del registro: si la regla cambia de cita, el motivo
+    también (114:RF-108)."""
+    r = regla(id_)
+    return f'{texto} ({r.id}, {r.cita})'
+
+
+def es_con_proyecto(caso: Any) -> bool:
+    """Si ``caso`` es «Con proyecto», como lo escriba cada capa: «Con proyecto», «Con proyecto 2026» (025:RF-14) o
+    ``con_proyecto`` (la web del agente). El 2026-12-07 el registro comparaba solo con «Con proyecto» y la capa de agentes
+    escribe ``con_proyecto``: un episodio sin diagnóstico pasaba igual (114:RF-127)."""
+    return ' '.join(str(caso or '').replace('_', ' ').split()).lower().startswith('con proyecto')
 
 
 def modo_de_trabajo(*, recalibracion: bool = False, transformadores_del_archivo: bool = False,
@@ -98,8 +113,10 @@ def obras_admitidas(modo: str) -> bool:
 def maniobra_admitida(rama: Mapping[str, Any]) -> tuple[bool, str | None]:
     """114:RF-111: si una rama del grafo puede abrirse o cerrarse en una transferencia, y por qué no.
 
-    Solo un acoplador (``ElmCoup``) que no sea un fusible; si el grafo no dice su uso, se admite y se dice que no consta
-    (el gemelo no lleva el ``aUsage`` de todas las fuentes)."""
+    Solo un acoplador (``ElmCoup``) que no sea un fusible; si el grafo no dice su uso, se admite y se dice que no consta.
+    Desde la 114:RF-129 el gemelo guarda el ``aUsage`` que lee de DIgSILENT y los llamadores dicen qué maniobras
+    ofrecieron sin él (``masac_entorno.maniobra_libre``). Límite que se dice: el DGS del conversor escribe un fusible
+    del tramo puente con el mismo ``aUsage`` que un seccionador (``dgs.USO_POR_CLASE``); ahí el uso no lo distingue."""
     if str(rama.get('clase') or '') != 'ElmCoup':
         return False, 'no es un acoplador'
     uso = str(rama.get('uso') or rama.get('aUsage') or '').strip().lower()
@@ -113,27 +130,24 @@ def maniobra_admitida(rama: Mapping[str, Any]) -> tuple[bool, str | None]:
 def episodio_admitido(episodio: Mapping[str, Any]) -> tuple[bool, list[str]]:
     """114:RF-110 (050:RF-68): si un episodio sirve para entrenar a los agentes, y los motivos si no.
 
-    Lo descartan: un cuadre que dice «no cuadra» (091:RF-39), un «Con proyecto» sin diagnóstico (091:RF-40) y una obra
-    física hecha en una recalibración (101:RF-21). Un episodio sin cuadre (anterior a la 091) se admite: no hay con qué
-    juzgarlo, y se marca en sus motivos."""
+    Lo descartan: un cuadre que dice «no cuadra» (091:RF-39), un «Con proyecto» sin diagnóstico (091:RF-40; un
+    diagnóstico que dice que no hubo flujo de «Con proyecto» tampoco vale) y una obra física hecha en una recalibración
+    (101:RF-21). Un episodio sin cuadre (anterior a la 091) se admite sin motivos: no hay con qué juzgarlo. Desde la
+    114:RF-127 los episodios de la escalera llevan su caso, su diagnóstico, el cuadre de su calibración y su modo."""
     motivos: list[str] = []
     cuadre = episodio.get('cuadre')
     if isinstance(cuadre, Mapping) and cuadre.get('estado') == 'no cuadra':
-        motivos.append('su cabecera no cuadra con la máxima de su calibración (091:RF-39)')
-    if episodio.get('caso') == 'Con proyecto' and not episodio.get('diagnostico'):
-        motivos.append('«Con proyecto» sin diagnóstico de la norma (091:RF-40)')
+        motivos.append(_motivo('episodio_que_cuadra', 'su cabecera no cuadra con la máxima de su calibración'))
+    diagnostico = episodio.get('diagnostico')
+    sin_flujo = isinstance(diagnostico, Mapping) and str(diagnostico.get('estado') or '').startswith('sin flujo')
+    if es_con_proyecto(episodio.get('caso')) and (not diagnostico or sin_flujo):
+        motivos.append(_motivo('episodio_con_diagnostico', '«Con proyecto» sin diagnóstico de la norma'))
     # Las obras de un episodio de la escalera van en ``elegida.obras`` (AlmacenEpisodios); las de una orden, en ``obras``.
     elegida = episodio.get('elegida') if isinstance(episodio.get('elegida'), Mapping) else {}
     if episodio.get('modo') == 'recalibracion' and (episodio.get('obras') or episodio.get('acciones_fisicas')
                                                     or elegida.get('obras')):
-        motivos.append('obras físicas en una recalibración (101:RF-21)')
+        motivos.append(_motivo('recalibracion_sin_cambios_fisicos', 'obras físicas en una recalibración'))
     return not motivos, motivos
-
-
-def reglas_de(ambito: str) -> list[Regla]:
-    if ambito not in AMBITOS:
-        raise ValueError(f'ámbito desconocido: {ambito}')
-    return [r for r in REGLAS if r.ambito == ambito]
 
 
 def resumen(ids: Iterable[str] | None = None) -> list[dict[str, str]]:

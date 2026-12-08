@@ -205,3 +205,83 @@ def test_114_rf111_un_fusible_no_es_punto_de_transferencia():
     assert estudios_de_la_red(con_uso('fusible')) == []
     with pytest.raises(EntornoAgenteError, match='no hay ninguna transferencia posible'):
         entorno_de_estudio(con_uso('fus'), ['AL1', 'AL2'], P)
+
+
+def _solo_transferencias():
+    from dataclasses import replace
+
+    return replace(P, obras=replace(P.obras, candidatos=0, escalones=('transferencia',)), max_tomas=0, max_consignas=0)
+
+
+def test_114_rf128_una_transferencia_no_toca_un_alimentador_en_recalibracion():
+    """114:RF-128, 114:RF-109 — 'recalibracion_sin_cambios_fisicos', 'bloque_sin_rehacer_obras': la máscara del agente
+    de SET no abre una transferencia que maniobra en un alimentador cuyo modo no admite cambios físicos.
+
+    Hasta el 2026-12-07 bastaba con que el otro (AL2, fuera de norma y en su transferencia) la admitiera: con AL1 en
+    recalibración, el agente de SET cerraba el enlace y abría maniobras que tocan AL1."""
+    from convertersmartgrid.adaptadores.masac_entorno import EntornoAgente
+
+    def abierta(**kw):
+        e = EntornoAgente(_red(), _solo_transferencias(), **kw)
+        e.reset(seed=1)
+        huecos = e.huecos['set:XA']
+        i = next(k for k, x in enumerate(huecos) if x is not None and x.tipo == 'transferencia')
+        return bool(e.mascara('set:XA')[i])
+
+    assert abierta()
+    for modo in ('recalibracion', 'bloque_con_obras'):
+        assert not abierta(modos={'AL1': modo}), modo
+        assert not abierta(modos={'AL2': modo}), modo
+    with pytest.raises(EntornoAgenteError, match='no es ningún alimentador'):
+        EntornoAgente(_red(), P, modos={'AL9': 'recalibracion'})
+
+
+def test_114_rf128_mappo_lee_el_modo_por_el_codigo_del_alimentador():
+    """114:RF-128, 114:RF-109 — 'recalibracion_sin_cambios_fisicos': MAPPO-GAT y MASAC leen el modo con la misma clave,
+    el código del alimentador. Antes MAPPO-GAT solo entendía la zona (el id del acoplador de cabecera) y tiraba sin aviso
+    ``{'AL2': 'recalibracion'}``: seguía ofreciendo obras donde MASAC ya no."""
+    from convertersmartgrid.adaptadores.madrl_obras import EntornoError, EntornoObras, zonas_por_alimentador
+
+    g = _red(enlace=False)
+    zonas = zonas_por_alimentador(g)
+    assert sorted(zonas) == ['AL1CAB', 'AL2CAB']
+    libre = EntornoObras(g, zonas, OBRAS)
+    assert libre.mascara('AL2CAB').sum() > 1, 'AL2 cargado: la escalera ofrece obras'
+    e = EntornoObras(g, zonas, OBRAS, modos={'AL2': 'recalibracion'})
+    assert e.modos == {'AL1CAB': 'desde_cero', 'AL2CAB': 'recalibracion'}
+    assert e.mascara('AL2CAB').sum() == 1
+    with pytest.raises(EntornoError, match='no es ningún alimentador'):
+        EntornoObras(g, zonas, OBRAS, modos={'PE101': 'recalibracion'})
+
+
+def test_114_rf128_la_regla_de_referencia_respeta_protegidos_y_modos():
+    """114:RF-128, 114:RF-112 — 'obras_del_operador_vinculantes': la escalera con que se compara al agente en sombra
+    usa los mismos protegidos y modos que él. Con ``masac_agente.py sombra --protegido`` la regla ponía su obra en lo
+    que el operador había vetado y «acierta la regla» se decidía con ella."""
+    from convertersmartgrid.adaptadores.masac_entorno import EntornoAgente
+    from convertersmartgrid.adaptadores.masac_sombra import regla_actual
+
+    g = _red(enlace=False)
+    libre = regla_actual(EntornoAgente(g, P), 'escalera')
+    assert libre['obras'], 'AL2 cargado: la escalera pone obras'
+    vetado = libre['obras'][0].rsplit(':', 1)[1]          # «zona:tipo:elemento»
+    con_veto = regla_actual(EntornoAgente(g, P, protegidos=[vetado]), 'escalera')
+    assert con_veto['obras'] and all(o.rsplit(':', 1)[1] != vetado for o in con_veto['obras'])
+    assert regla_actual(EntornoAgente(g, P, modos={'AL2': 'recalibracion'}), 'escalera')['obras'] == []
+
+
+def test_114_rf129_las_maniobras_sin_uso_se_dicen():
+    """114:RF-129, 114:RF-111 — 'maniobras_solo_en_interruptor_o_seccionador': un acoplador sin uso en el grafo se
+    admite diciendo que no consta; los tres llamadores tiraban ese «no consta» que pide la RF-111."""
+    from convertersmartgrid.adaptadores.masac_entorno import EntornoAgente
+    from convertersmartgrid.adaptadores.masac_transferencias import estudios_de_la_red
+
+    sin = estudios_de_la_red(_red())
+    assert sin[0]['maniobras_sin_uso'] == ['ENL']
+    g = _red()
+    for r in g['ramas']:
+        if r['clase'] == 'ElmCoup':
+            r['uso'] = 'dct'
+    assert 'maniobras_sin_uso' not in estudios_de_la_red(g)[0]
+    assert EntornoAgente(_red(), _solo_transferencias()).maniobras_sin_uso == {'ENL', 'AL2SEC'}
+    assert EntornoAgente(g, _solo_transferencias()).maniobras_sin_uso == set()

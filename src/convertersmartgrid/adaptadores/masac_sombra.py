@@ -211,8 +211,13 @@ def medir_obras(entorno: EntornoAgente, base: EntornoObras, r: Mapping[str, Any]
 
 
 def regla_actual(entorno: EntornoAgente, regla: str) -> dict[str, Any]:
-    """La regla de hoy (la escalera o NSGA-II de la 074) sobre una copia de la red."""
-    base = EntornoObras(entorno.original, zonas_por_alimentador(entorno.original), entorno.p.obras)
+    """La regla de hoy (la escalera o NSGA-II de la 074) sobre una copia de la red.
+
+    114:RF-128: con los mismos protegidos y modos que el agente. Hasta el 2026-12-07 la escalera de referencia se armaba
+    sin ellos: con ``masac_agente.py sombra --protegido N5`` el agente no tocaba N5 y la regla ponía allí su banco, y
+    «acierta la regla» se decidía con una obra que el operador había vetado."""
+    base = EntornoObras(entorno.original, zonas_por_alimentador(entorno.original), entorno.p.obras,
+                        modos=entorno.modos, protegidos=entorno.protegidos)
     r = control_escalera(base) if regla == 'escalera' else control_nsga2_sistema(base)
     return {**medir_obras(entorno, base, r), 'control': regla}
 
@@ -220,7 +225,8 @@ def regla_actual(entorno: EntornoAgente, regla: str) -> dict[str, Any]:
 def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: MASAC, *, registro: RegistroExperiencia | None = None,
                        modulo: str = 'obras', regla: str = 'escalera', puertas: Mapping[str, bool] | None = None,
                        estructura: Any = None, evaluador: Any = None, protegidos: Iterable[str] = (),
-                       contexto: Mapping[str, Any] | None = None, demanda: Any = None) -> dict[str, Any]:
+                       contexto: Mapping[str, Any] | None = None, demanda: Any = None,
+                       modos: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Lo que propone el agente junto a la regla actual, sin aplicar nada, con la explicación de cada decisión.
 
     La red de entrada no cambia: si su huella cambiara, la propuesta no vale (114:RF-9). Las acciones que el operador ya
@@ -230,7 +236,7 @@ def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: 
     huella = huella_grafo(grafo)
     deshechas = registro.deshechas() if registro else set()
     entorno = EntornoAgente(grafo, p, estructura=estructura, evaluador=evaluador, protegidos=protegidos, deshechas=deshechas,
-                            demanda=demanda)
+                            demanda=demanda, modos=modos)                                    # 114:RF-128
     obs, _info = entorno.reset()
     if entorno.dimensiones() != politica.dims:
         raise SombraError(f'La política se entrenó con otros huecos de acción {politica.dims} que los de esta red '
@@ -278,7 +284,8 @@ def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: 
     de_la_regla = regla_actual(entorno, regla)
     acierta = quien_acierta(del_agente, de_la_regla)
     salida = {'propuesta': ident, 'modulo': modulo, 'modo': modo_del_modulo(modulo, puertas), 'aplicada': False,
-              'agente': del_agente, 'regla': de_la_regla, 'acierta': acierta, 'decisiones': decisiones}
+              'agente': del_agente, 'regla': de_la_regla, 'acierta': acierta, 'decisiones': decisiones,
+              'maniobras_sin_uso': sorted(entorno.maniobras_sin_uso)}                       # 114:RF-129
     if registro is not None:
         registro.registrar_sombra({**dict(contexto or {}), 'propuesta': ident, 'modulo': modulo, 'acierta': acierta,
                                    'agente': del_agente, 'regla': de_la_regla})

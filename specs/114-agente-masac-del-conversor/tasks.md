@@ -341,3 +341,15 @@
 - [ ] T56. Puertas de toma de control y sombra. (RF-122)
       Hecho cuando: una política que no pasa VP, violaciones, concordancia o generalización se queda en sombra con su
       motivo, y una que pasa queda registrada en control con su evidencia.
+- [x] T62. Las reglas del registro en producción: episodios con su cuadre, caso, diagnóstico y modo; modos y protegidos
+      de la sombra en los dos entornos y en la regla; el uso de los acopladores en el gemelo. (RF-125, RF-127 a RF-129)
+      Hecho cuando: `pytest -q tests/test_reglas_conversor.py tests/test_masac_transferencias.py tests/test_mappo_sombra.py
+      tests/test_digital_twin_escenarios.py tests/test_madrl_pide.py -k "rf125 or rf127 or rf128 or rf129"` en verde, con
+      su rojo sobre la revisión fa30d25e.
+      Hecho el 2026-12-07 en la rama `feat/ia-control-0712`, con código y pruebas sintéticas; la lectura real del
+      ``aUsage`` queda en la T63.
+- [ ] T63. [DIgSILENT] El gemelo de un proyecto importado guarda el ``aUsage`` de sus acopladores y la sombra dice qué
+      maniobras quedan sin uso. (RF-129)
+      Hecho cuando: una captura del gemelo de un sistema real trae ``uso`` en sus ramas ElmCoup y una propuesta en sombra
+      de ese sistema lista las maniobras sin uso. Límite conocido: el DGS del conversor escribe un fusible de tramo puente
+      con el ``aUsage`` de un seccionador (``dgs.USO_POR_CLASE``); su uso no lo distingue.

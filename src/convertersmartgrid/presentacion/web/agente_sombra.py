@@ -89,6 +89,92 @@ def recortar(grafo: dict[str, Any], feeders: list[str]) -> dict[str, Any]:
     return subred(grafo, {n for z in elegidas for n in zonas[z]})
 
 
+def _clave(codigo: Any) -> str:
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    return clave_codigo(str(codigo or ''))
+
+
+def modos_de_trabajo(caso: str, codigos: list[str], informes: list[dict[str, Any]],
+                     obras_aplicadas: list[dict[str, Any]], project: str, hay_bloque: bool) -> dict[str, str]:
+    """114:RF-109, RF-128: el modo de trabajo de cada alimentador de la sombra, por su código, con las reglas del registro.
+
+    En «Sin proyecto», el de su calibración vigente: si fue una recalibración sin cambios físicos (``sin_cambios_fisicos``
+    en su informe, 101:RF-21), «recalibracion». En «Con proyecto», si el bloque de cargas nuevas está aplicado y el
+    alimentador ya tiene obras, «bloque_con_obras» (042:RF-152). Hasta el 2026-12-07 la sombra no daba ningún modo y
+    MAPPO-GAT y MASAC proponían obras donde el conversor solo verifica."""
+    from ...dominio import reglas_conversor
+
+    recal = {_clave(i.get('feeder')) for i in informes if i.get('sin_cambios_fisicos')}
+    con_obras = {_clave((a.get('obra') or {}).get('alimentador')) for a in obras_aplicadas
+                 if a.get('project') == project}
+    modos = {}
+    for f in codigos:
+        if caso == 'con_proyecto':
+            modo = reglas_conversor.modo_de_trabajo(bloque=hay_bloque, con_obras=_clave(f) in con_obras)
+        else:
+            modo = reglas_conversor.modo_de_trabajo(recalibracion=_clave(f) in recal)
+        if modo != 'desde_cero':
+            modos[f] = modo
+    return modos
+
+
+def protegidos_del_operador(caso: str, obras_aplicadas: list[dict[str, Any]], project: str,
+                            identidad_de) -> tuple[list[str], list[str]]:
+    """114:RF-112, RF-128: lo que puso el operador en «Con proyecto» (sus obras aplicadas, no las de la escalera,
+    042:RF-133), con la identidad que tiene en la red del gemelo; y lo que no se encuentra en ella, para decirlo.
+
+    Nadie escribía ``operador`` en el grafo capturado y la sombra no pedía ningún protegido: la regla
+    'obras_del_operador_vinculantes' solo actuaba en las pruebas. Cada clase de obra guarda sus elementos en claves
+    distintas: el banco en ``barra``; la sección y la terna en la lista ``tramos`` (escalera_optima, madrl_puerta,
+    ``services._misma_obra``); la transferencia en ``tramo``, ``maniobra`` (el corte) y ``enlace`` (el cierre,
+    obras_integrales). Hasta el 2026-12-07 solo se leían ``barra`` y ``tramo``, y una sección del operador en dos tramos
+    quedaba sin proteger y sin aviso."""
+    from .services import ORIGEN_ESCALERA
+
+    if caso != 'con_proyecto':
+        return [], []
+    protegidos, sin_red = [], []
+    for a in obras_aplicadas:
+        if a.get('project') != project or a.get('origen', 'operador') == ORIGEN_ESCALERA:
+            continue
+        obra = a.get('obra') or {}
+        nombres = [obra.get(c) for c in ('barra', 'tramo', 'maniobra', 'enlace')] + list(obra.get('tramos') or ())
+        for nombre in (str(n or '') for n in nombres):
+            if not nombre:
+                continue
+            ident = identidad_de(nombre)
+            (protegidos if ident else sin_red).append(ident or nombre)
+    return sorted(set(protegidos)), sorted(set(sin_red))
+
+
+def condiciones_de_la_sombra(ws: Any, project: str, caso: str, grafo: dict[str, Any],
+                             log=lambda _m: None) -> tuple[dict[str, str], list[str]]:
+    """114:RF-128: los modos y los protegidos con que proponen MAPPO-GAT y MASAC y con que se arma la regla de referencia,
+    leídos del espacio: la calibración vigente, las obras aplicadas y las cargas nuevas del proyecto."""
+    from ...adaptadores.coordinacion_agentes import identidades_en_grafo
+    from ...adaptadores.mappo_sombra import nombres_de_agente
+    from . import services
+
+    codigos = sorted({a.split(':', 1)[1] for a in nombres_de_agente(grafo).values()})
+    aplicadas = list(getattr(ws, 'obras_aplicadas', None) or [])
+    try:
+        informes = services.informes_de_la_calibracion_vigente(ws, project)
+        hay_bloque = caso == 'con_proyecto' and bool(services.cargas_nuevas_aplicadas(ws, project))
+    except (OSError, ValueError) as exc:
+        log(f'Modos de trabajo de la sombra: no se leen ({exc}); todos desde cero.')
+        informes, hay_bloque = [], False
+    modos = modos_de_trabajo(caso, codigos, informes, aplicadas, project, hay_bloque)
+    protegidos, sin_red = protegidos_del_operador(caso, aplicadas, project, identidades_en_grafo(grafo))
+    for f, modo in sorted(modos.items()):
+        log(f'{f}: en modo «{modo}», el agente no propone obras (114:RF-109).')
+    if protegidos:
+        log(f'{len(protegidos)} elemento(s) del operador protegidos para los agentes y la regla (114:RF-112).')
+    if sin_red:
+        log(f"Obras del operador que no están en la red capturada: {', '.join(sin_red)}; no se pueden proteger.")
+    return modos, protegidos
+
+
 def factor_valle_de_red(ws: Any, feeders: list[str], log=lambda _m: None) -> float | None:
     """114:RF-28: el factor de valle de los alimentadores de la red, de la medición de cabecera del espacio (073).
 
@@ -337,6 +423,8 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
     ctx.check_cancel()
     p = parametros_de_red(grafo, banco_kvar, ws=ws, feeders=list(feeders), log=ctx.log)
     ctx.check_cancel()
+    modos, protegidos = condiciones_de_la_sombra(ws, project, caso, grafo, ctx.log)          # 114:RF-128
+    ctx.check_cancel()
     demanda = demanda_del_proyecto(ws, project, ctx.log)
     ctx.check_cancel()
     pinn, sin_pinn = pinn_en_uso(ctx.log)
@@ -345,7 +433,11 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
     contexto = {'espacio': ws.id, 'proyecto': project, 'caso': caso, 'feeders': list(feeders)}
     r = Director(registro=_registro(), log=ctx.log).coordinar(
         grafo, p, politica, demanda=demanda, pinn=pinn, sin_pinn=sin_pinn,
-        aporte_politica=_aporte_de_la_politica(carpeta_politica_obras()), contexto=contexto)
+        aporte_politica=_aporte_de_la_politica(carpeta_politica_obras()), contexto=contexto,
+        protegidos=protegidos, modos=modos)
+    if r.get('maniobras_sin_uso'):                                                          # 114:RF-129
+        ctx.log(f"Maniobras ofrecidas sin su uso en la red capturada (interruptor o seccionador no consta): "
+                f"{', '.join(r['maniobras_sin_uso'][:10])}.")
     quien = {'agente': 'acierta el agente', 'regla': 'acierta la regla actual', 'empate': 'empatan'}[r['acierta']]
     ctx.log(f'Propuesta en sombra de {project}: {quien}. No se aplicó nada.')
     ctx.log(f"Explicación (114:RF-49): {r['explicacion']['texto']}")
@@ -414,6 +506,16 @@ def decidir(ws: Any, ident: str, accion: str) -> dict[str, Any]:
     return {'id': ident, 'estado': d['estado'], 'confirmo': d['confirmo'], 'aplicada': False}
 
 
+def cuadres_de_la_calibracion(ws: Any, project: str, feeders: list[str]) -> dict[str, dict[str, Any]]:
+    """114:RF-127: el cuadre de la calibración vigente de cada alimentador de la escalera, para su episodio. Uno sin
+    calibración en ella sale «sin máxima calibrada»; lo que juzga es ``reglas_conversor.episodio_admitido``."""
+    from ...aplicacion.resumen_casos import cuadre_de_calibracion
+    from . import services
+
+    por = {_clave(i.get('feeder')): i for i in services.informes_de_la_calibracion_vigente(ws, project)}
+    return {f: cuadre_de_calibracion(por.get(_clave(f))) for f in feeders}
+
+
 def guardar_episodios_de_obras(ws: Any, ctx: Any, project: str, resultado: dict[str, Any], *, fase: str,
                                ofrecidas: dict[str, list], objetivos: dict[str, Any], revision: str) -> dict | None:
     """114:RF-45: al terminar la escalera, un episodio por alimentador, con obra o sin ella, con su procedencia.
@@ -461,7 +563,8 @@ def guardar_episodios_de_obras(ws: Any, ctx: Any, project: str, resultado: dict[
         r = episodios_de_escalera(resultado, AlmacenEpisodios(raiz_agente() / 'episodios'), proyecto=project,
                                   contexto_nativo=nativo, empresa=str(datos_perfil().get('codigo_empresa') or ''),
                                   fase=fase, ofrecidas=ofrecidas, grafo_de=grafo_de, objetivos=objetivos,
-                                  demanda=demanda, correcciones_de=correcciones_de, contrato=contrato)
+                                  demanda=demanda, correcciones_de=correcciones_de, contrato=contrato,
+                                  cuadres=cuadres_de_la_calibracion(ws, project, feeders))       # 114:RF-127
     except (UserError, CoordinacionError, OSError, ValueError, KeyError, TypeError) as exc:
         ctx.log(f'Episodios del agente: no se guardan ({exc}); la escalera sigue.')
         return None

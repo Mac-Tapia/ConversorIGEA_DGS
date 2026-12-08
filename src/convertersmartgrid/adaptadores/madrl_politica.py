@@ -397,7 +397,13 @@ def demostracion_de_episodio(episodio: Mapping[str, Any]) -> tuple[list[tuple[st
 
 
 def demostraciones_de(episodios: Iterable[Mapping[str, Any]]) -> tuple[list[list[tuple[str, str]]], list[str]]:
-    """114:RF-56: las demostraciones de los episodios con obra verificados por DIgSILENT; lo demás se dice."""
+    """114:RF-56: las demostraciones de los episodios con obra verificados por DIgSILENT; lo demás se dice.
+
+    114:RF-110, RF-127: lo que el conversor no da por bueno (no cuadra, «Con proyecto» sin diagnóstico, obra en una
+    recalibración) tampoco se imita. Hasta el 2026-12-07 solo filtraba el paquete de Colab; ``madrl_entrenar.py
+    --episodios`` imitaba aquí cualquier episodio de la carpeta de la web."""
+    from ..dominio import reglas_conversor
+
     demos, avisos = [], []
     for ep in episodios:
         if ep.get('tipo') != 'obras' or ep.get('resultado') != 'con_obra':
@@ -405,6 +411,10 @@ def demostraciones_de(episodios: Iterable[Mapping[str, Any]]) -> tuple[list[list
         nombre = f"{ep.get('proyecto')}/{ep.get('alimentador')}"
         if (ep.get('procedencia') or {}).get('etiqueta') != 'motor_nativo':
             avisos.append(f'{nombre}: sin la medida de DIgSILENT, no se imita')
+            continue
+        admitido, motivos = reglas_conversor.episodio_admitido(ep)
+        if not admitido:
+            avisos.append(f"{nombre}: no se imita: {'; '.join(motivos)}")
             continue
         obras, fuera = demostracion_de_episodio(ep)
         if fuera:

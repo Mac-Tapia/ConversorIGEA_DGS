@@ -146,10 +146,15 @@ def etiquetas_de_diagnostico(problemas: Iterable[Problema]) -> dict[str, Any]:
 def exactitud_del_diagnostico(predicho: Mapping[str, Iterable[str]], etiquetas: Mapping[str, Iterable[str]]
                               ) -> dict[str, Any]:
     """114:RF-125: la exactitud del diagnóstico del agente frente al del PIDE, por causa (precisión, exhaustividad y
-    F1 de los elementos) y su media; una causa que el agente no ve, o que inventa, cuenta como cero."""
+    F1 de los elementos) y su media; una causa que el agente no ve, o que inventa, cuenta como cero.
+
+    Una causa sin elementos en los dos lados no cuenta: una cabeza multietiqueta devuelve todas las causas, las vacías
+    también, y un diagnóstico perfecto sacaba menos de 1 (``{'sobretension': []}`` frente a ``{}`` daba 0)."""
     por_causa: dict[str, dict[str, float]] = {}
     for causa in sorted(set(predicho) | set(etiquetas)):
         p, e = set(predicho.get(causa) or ()), set(etiquetas.get(causa) or ())
+        if not p and not e:
+            continue
         comunes = len(p & e)
         prec = comunes / len(p) if p else 0.0
         exh = comunes / len(e) if e else 0.0

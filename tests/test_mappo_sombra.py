@@ -170,3 +170,20 @@ def test_114_rf58_la_puerta_instala_la_politica_en_el_modo_sombra(tmp_path, monk
     assert destino == agente_sombra.carpeta_politica_obras()
     assert agente_sombra.politica_de_obras().familia == 'mappo_gat'
     assert '[--instalar]' in puerta.__doc__
+
+
+def test_114_rf128_el_director_pasa_protegidos_y_modos_a_mappo_y_a_su_regla(tmp_path):
+    """114:RF-128, 114:RF-112, 114:RF-109 — 'obras_del_operador_vinculantes', 'recalibracion_sin_cambios_fisicos': lo que
+    el operador vetó no lo propone MAPPO-GAT ni lo pone la regla con que se le compara, y en recalibración ninguno de los
+    dos propone obras. Hasta el 2026-12-07 el director solo daba los protegidos a MASAC."""
+    from convertersmartgrid.adaptadores.coordinacion_agentes import Director
+
+    politica = politica_de_la_escalera()
+    libre = Director().coordinar(RED, P, politica)
+    vetado = libre['decisiones'][0]['accion']['elemento']
+    r = Director().coordinar(RED, P, politica, protegidos=[vetado])
+    assert all(d['accion']['elemento'] != vetado for d in r['decisiones'])
+    assert r['regla']['obras'] and all(o.rsplit(':', 1)[1] != vetado for o in r['regla']['obras'])
+    quieto = Director().coordinar(RED, P, politica, modos={'S0T0F0': 'recalibracion'})
+    assert quieto['decisiones'] == [] and quieto['regla']['obras'] == []
+    assert 'maniobras_sin_uso' in quieto, '114:RF-129: la propuesta dice qué maniobras no tienen uso'

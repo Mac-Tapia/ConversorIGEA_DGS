@@ -730,6 +730,30 @@ def protegidos_de(grafo: Mapping[str, Any], pedidos: Iterable[str] = ()) -> froz
     return frozenset(salida)
 
 
+def modos_por_zona(grafo: Mapping[str, Any], zonas: Iterable[str], modos: Mapping[str, str] | None) -> dict[str, str]:
+    """114:RF-109, RF-128: el modo de cada zona, dicho por la zona (el id del acoplador de su cabecera) o por el código del
+    alimentador (``alimentador`` de esa rama), que es la clave con que lo da la web y con que lo lee MASAC.
+
+    Hasta el 2026-12-07 solo valía la zona y cualquier otra clave se tiraba sin aviso: con ``{'PE101': 'recalibracion'}``
+    MASAC dejaba de proponer obras en PE101 y MAPPO-GAT seguía. Un modo desconocido o una clave que no es ningún
+    alimentador de la red es un error, no un silencio."""
+    modos = {str(k): str(v) for k, v in (modos or {}).items()}
+    ramas = {str(r.get('id')): r for r in grafo.get('ramas') or [] if isinstance(r, Mapping)}
+    salida, usadas = {}, set()
+    for z in zonas:
+        codigo = str((ramas.get(str(z)) or {}).get('alimentador') or z)
+        clave = str(z) if str(z) in modos else codigo if codigo in modos else None
+        salida[z] = modos[clave] if clave is not None else 'desde_cero'
+        if clave is not None:
+            usadas.add(clave)
+    for modo in modos.values():
+        reglas_conversor.obras_admitidas(modo)                       # un modo desconocido no entra
+    sobran = sorted(set(modos) - usadas)
+    if sobran:
+        raise EntornoError(f"Modo de trabajo de {', '.join(sobran)}, que no es ningún alimentador de esta red.")
+    return salida
+
+
 def accion_libre(x: Accion, protegidos: frozenset[str]) -> bool:
     """114:RF-112: una obra que no toca nada del operador: ni su elemento ni ninguna de sus ramas."""
     return x.elemento not in protegidos and not any(r in protegidos for r in x.ramas)
@@ -894,9 +918,7 @@ class EntornoObras:
             raise EntornoError('El piloto necesita al menos un alimentador con sus barras.')
         self.original, self.p = grafo, p
         #: 114:RF-109: el modo de trabajo de cada alimentador (``reglas_conversor.MODOS``); sin decirlo, desde cero.
-        self.modos = {a: (modos or {}).get(a, 'desde_cero') for a in zonas}
-        for modo in self.modos.values():
-            reglas_conversor.obras_admitidas(modo)                       # un modo desconocido no entra
+        self.modos = modos_por_zona(grafo, zonas, modos)
         #: 114:RF-112: lo que puso o cambió el operador (``operador`` en el grafo, o pedido): no se ofrece ni se deshace.
         self.protegidos = protegidos_de(grafo, protegidos)
         self.factor_valle = factor_valle
