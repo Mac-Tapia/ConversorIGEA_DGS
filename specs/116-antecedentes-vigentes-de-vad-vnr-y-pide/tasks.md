@@ -32,5 +32,8 @@
       Avance (2026-12-08): la tabla por empresa, periodo, corte y año previsto (previstos, en servicio, brecha, meses
       vencido) y los factores de frenaje, desde los informes de supervisión del PIT de todas las concesionarias
       (`tools/dataset_regulatorio.py`; `pytest -q tests/test_dataset_regulatorio.py`, 3 verdes; con 16 informes
-      reales, 19 empresas, 1188 filas, 245 factores y ninguna línea descartada). Falta el detalle por elemento y la
-      sanción con su multa, cuando la T7 baje las resoluciones.
+      reales, 19 empresas, 1188 filas, 245 factores y ninguna línea descartada). El mismo día, con los 53 informes
+      de 2020 a 2026: el cuadro de 2025 en adelante («Concluido (sin AVA)») y el de 2024, que es una imagen y se lee
+      por OCR (`pytest -q tests/test_dataset_regulatorio.py`, 3 verdes): 51 informes leídos, 25 empresas, 1731 filas,
+      1162 factores; los de febrero y diciembre de 2024 quedan contados sin cuadro (el OCR no recupera sus filas).
+      Falta el detalle por elemento y la sanción con su multa, cuando la T7 baje las resoluciones.

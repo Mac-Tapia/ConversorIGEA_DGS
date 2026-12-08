@@ -39,8 +39,15 @@ def main(argv: list[str] | None = None) -> int:
     from convertersmartgrid.dominio.supervision_pit import leer_texto
 
     def leer_pdf(ruta: Path):
-        # Sin OCR: los informes de la supervisión llevan texto.
-        return leer_texto(ruta.name, '\n'.join((p.extract_text() or '') for p in PdfReader(str(ruta)).pages))
+        texto = '\n'.join((p.extract_text() or '') for p in PdfReader(str(ruta)).pages)
+        informe = leer_texto(ruta.name, texto)
+        if informe.filas or informe.periodo is None:
+            return informe
+        # Los informes de 2024 llevan texto, pero el cuadro por concesionaria es una imagen: OCR de todas sus
+        # páginas, con la capa de texto delante para el periodo y el corte.
+        from convertersmartgrid.adaptadores.documentos_solicitud import texto_pdf
+        ocr, _paginas, _metodo, _avisos = texto_pdf(ruta, forzar_ocr=True)
+        return leer_texto(ruta.name, f'{texto}\n{ocr}')
 
     from convertersmartgrid.aplicacion import dataset_regulatorio as dr
     from convertersmartgrid.aplicacion.entrenamiento_remoto import sal_colab

@@ -68,6 +68,7 @@ def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] 
             filas[(empresa, f.periodo, f.corte, f.anio)] = {
                 'empresa': seudonimo(empresa, sal), 'periodo': f.periodo, 'corte': f.corte, 'anio_previsto': f.anio,
                 'previstos': f.previstos, 'en_servicio': f.en_servicio, 'pendientes': f.previstos - f.en_servicio,
+                'concluido_sin_acta': f.concluido_sin_acta,
                 'cumplimiento': round(f.en_servicio / f.previstos, 4) if f.previstos else None,
                 'meses_vencido': _meses_vencido(f.anio, f.corte),
                 'particion': particion_de(empresa, prueba=prueba, sal=sal)}

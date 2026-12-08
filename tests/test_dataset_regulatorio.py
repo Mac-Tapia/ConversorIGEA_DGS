@@ -2,7 +2,7 @@
 
 Los informes son inventados con las dos formas reales de la supervisión del PIT: la de 2017-2021 (``p c %``, coma
 decimal, porcentaje omitido sin previstos) y la de 2021-2025 (``P S %``); y la de 2023 en adelante, que solo trae el total
-del periodo por concesionaria. Ningún nombre es de una empresa real.
+del periodo por concesionaria (en 2024, una imagen leída por OCR). Ningún nombre es de una empresa real.
 """
 import json
 
@@ -54,6 +54,33 @@ GAMA SUR 10 0 0,00%
 Total 18 4 22,22%
 """
 
+INFORME_2026 = """INFORME TÉCNICO Nº DSE-SIE-1-2026
+PIT 2025-2029 CORRESPONDIENTE AL MES DE OCTUBRE 2026
+CONCESIONARIAS
+TOTAL PIT 2025-2029
+N° Elementos En servicio Concluido (sin AVA) % de Cumplimiento (*)
+ALFA NORTE 27 0 1 0.00%
+BETA 63 4 3 6.35%
+OMEGA 5 4 3 80.00%
+TOTAL 95 8 7 8.42%
+"""
+
+
+# 2024: el cuadro es una imagen; el OCR escribe los nombres en mayúsculas y minúsculas, lee mal alguna cifra y
+# el cuadro acaba en el pie de la página, sin fila del total.
+INFORME_2024_OCR = """INFORME TECNICO N° DSE-SIE-1-2024
+PIT 2021-2025 CORRESPONDIENTE AL MES DE ABRIL 2024
+Total, PIT-2021-2025
+CONCESIONARIAS N° Elementos En servicio %
+Alfa Norte 8 5 62.50%
+Beta 17 17 100.00%
+Gama Sur 10 i?) 0.00%
+Zeta del Sur 5 1 20.00%
+‘Informe Técnico N° DSE-SIE-1-2024 Pagina 3
+5. AVANCE DEL PIT 2017-2021
+Delta 9 9 100.00%
+"""
+
 
 def test_116_rf18_lee_las_dos_formas_del_cuadro_y_descarta_lo_que_no_cuadra():
     viejo = sp.leer_texto('viejo.pdf', INFORME_2017)
@@ -75,6 +102,19 @@ def test_116_rf18_lee_las_dos_formas_del_cuadro_y_descarta_lo_que_no_cuadra():
     total = sp.leer_texto('total.pdf', INFORME_2023)
     assert {(f.empresa, f.anio, f.previstos, f.en_servicio) for f in total.filas} == {
         ('ALFANORTE', None, 8, 4), ('GAMASUR', None, 10, 0)}
+
+    # Desde 2025: «Concluido (sin AVA)» entre «En servicio» y el porcentaje; OMEGA (4 + 3 > 5) no cuadra.
+    nuevo = sp.leer_texto('2026.pdf', INFORME_2026)
+    assert nuevo.periodo == '2025-2029' and nuevo.corte == '2026-10'
+    assert {(f.empresa, f.previstos, f.en_servicio, f.concluido_sin_acta) for f in nuevo.filas} == {
+        ('ALFANORTE', 27, 0, 1), ('BETA', 63, 4, 3)}
+    assert nuevo.descartadas == ['OMEGA 5 4 3 80.00%']
+
+    ocr = sp.leer_texto('2024.pdf', INFORME_2024_OCR)
+    assert ocr.periodo == '2021-2025' and ocr.corte == '2024-04'
+    assert {(f.empresa, f.previstos, f.en_servicio) for f in ocr.filas} == {
+        ('ALFANORTE', 8, 5), ('BETA', 17, 17), ('ZETADELSUR', 5, 1)}
+    assert ocr.descartadas == ['Gama Sur 10 i?) 0.00%']               # una cifra ilegible no se adivina
 
 
 def test_116_rf19_las_empresas_de_prueba_no_entrenan_y_ninguna_esta_en_dos_particiones(tmp_path):

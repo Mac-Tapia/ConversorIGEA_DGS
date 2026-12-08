@@ -22,13 +22,19 @@ from dataclasses import dataclass, field
 
 MESES = {'ENERO': 1, 'FEBRERO': 2, 'MARZO': 3, 'ABRIL': 4, 'MAYO': 5, 'JUNIO': 6, 'JULIO': 7, 'AGOSTO': 8,
          'SETIEMBRE': 9, 'SEPTIEMBRE': 9, 'OCTUBRE': 10, 'NOVIEMBRE': 11, 'DICIEMBRE': 12}
-_PERIODO = re.compile(r'(?:PERIODO|PER[IÍ]ODO|PIT)[\s-]*(?:MAYO\s*)?(20\d\d)\s*[-–]\s*(?:ABRIL\s*)?(20\d\d)', re.I)
+_PERIODO = re.compile(r'(?:PERIODO|PER[IÍ]ODO|PIT)[\s-]*(?:MAYO\s*)?(20\d\d)\s*[-–—]\s*(?:ABRIL\s*)?(20\d\d)', re.I)
 _CORTE = re.compile(r'MES\s+DE\s+([A-ZÁÉÍÓÚ]+)\s*(?:DEL?\s*)?(20\d\d)', re.I)
 _EMISION = re.compile(r'INFORME\s+T[EÉ]CNICO\s+N[º°o]?\s*[\w-]*?-([A-ZÁÉÍÓÚ]+)[\s-]+(20\d\d)', re.I)
 _NUMERO = re.compile(r'^\d+$')
 #: Con la errata de algún informe (``4.,2%``, marzo de 2021): la cifra del porcentaje no se usa, solo se salta.
 _PORCENTAJE = re.compile(r'^\d+[.,]*\d*%$')
 _NOMBRE = re.compile(r'^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ.&]*$')
+#: En el cuadro del total, los informes de 2024 (una imagen, leída por OCR) escriben «Electro Dunas», no «ELECTRO DUNAS».
+_NOMBRE_FILA = re.compile(r'^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ.&]*$')
+#: El pie de cada página: el cuadro de 2024 no tiene fila del total y acaba en él.
+_PIE = re.compile(r'Informe\s+T[eé]cnico', re.I)
+#: Los conectores en minúscula dentro de un nombre ya empezado («Luz del Sur»).
+_CONECTOR = re.compile(r'^(?:de|del|la|las|los|y)$')
 _FRENAJE = re.compile(r'factores?\s+de\s+frenaje\s+(?:reportados|indicados?)\s+por', re.I)
 
 
@@ -48,6 +54,8 @@ class FilaCumplimiento:
     anio: int | None
     previstos: int
     en_servicio: int
+    #: Desde 2025 el informe separa los concluidos sin acta de verificación de alta (AVA); antes, None.
+    concluido_sin_acta: int | None = None
 
 
 @dataclass
@@ -183,25 +191,40 @@ _ES_CABECERA = re.compile(r'^(?:[PpSsCc%]\s*)+$')
 
 
 def _por_empresa(texto: str, inf: Informe) -> None:
-    """Desde 2023 el informe trae solo el total del periodo por concesionaria («N° Elementos En servicio %»): una fila
-    por empresa con ``anio`` None (el periodo entero)."""
+    """Desde 2023 el informe trae solo el total del periodo por concesionaria («N° Elementos En servicio %»; desde
+    2025 con «Concluido (sin AVA)» entre los dos): una fila por empresa con ``anio`` None (el periodo entero)."""
     m = re.search(r'N[°º]\s*Elementos\s+En\s+servicio', texto, re.I)
     if not m:
         inf.descartadas.append('sin cuadro de cumplimiento por concesionaria')
         return
     for linea in texto[m.end():].splitlines():
         s = linea.strip()
-        if re.match(r'total\b', s, re.I):
+        if re.match(r'total\b', s, re.I) or (inf.filas and _PIE.search(s)):
             break
-        if not s or s.startswith('%') or not _NOMBRE.match(s.split()[0]):
+        # Una línea sin cifras (el resto de la cabecera, «Concluido (sin AVA)») no es una fila.
+        if (not s or s.startswith('%') or not _NOMBRE_FILA.match(s.split()[0])
+                or not re.search(r'\d', s)):
             continue
         partes = s.split()
         nombre = []
-        while partes and _NOMBRE.match(partes[0]):
+        while partes and (_NOMBRE_FILA.match(partes[0]) or (nombre and _CONECTOR.match(partes[0]))):
             nombre.append(partes.pop(0))
-        pares = _pares(partes)
-        if not nombre or pares is None or len(pares) != 1:
+        cifras = _cifras(partes)
+        if not nombre or cifras is None:
             inf.descartadas.append(s)
             continue
         inf.filas.append(FilaCumplimiento(clave_empresa(' '.join(nombre)), inf.periodo, inf.corte or '', None,
-                                          *pares[0]))
+                                          *cifras))
+
+
+def _cifras(tokens: list[str]) -> tuple[int, int, int | None] | None:
+    """(previstos, en servicio, concluidos sin acta) de una fila del total: dos o tres enteros y un porcentaje
+    optativo; los en servicio y los concluidos no pueden pasar de los previstos."""
+    if tokens and _PORCENTAJE.match(tokens[-1]):
+        tokens = tokens[:-1]
+    if len(tokens) not in (2, 3) or not all(_NUMERO.match(t) for t in tokens):
+        return None
+    n = [int(t) for t in tokens]
+    if sum(n[1:]) > n[0]:
+        return None
+    return n[0], n[1], (n[2] if len(n) == 3 else None)
