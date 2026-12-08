@@ -8,9 +8,13 @@ límites de la normativa». Los resultados de estas pruebas son sintéticos.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from apoyo import cargar_herramienta
+
+RAIZ = Path(__file__).resolve().parents[1]
 from convertersmartgrid.aplicacion.resumen_casos import cuadre_de_la_maxima, diagnostico_con_proyecto
 
 
@@ -97,6 +101,42 @@ def test_091_rf42_la_maxima_de_cada_alimentador_es_la_de_su_ultima_calibracion(t
     assert 'flujos' not in ultimos['F2'] and ultimos['F2']['criterio_cuadre'] == 'MAXIMA'
     assert services.ultimo_informe_por_alimentador(ws, '') == {}
 
+
+def test_091_rf44_los_estudios_toman_la_ultima_calibracion_de_cada_alimentador_del_mismo_anio(tmp_path):
+    """091:RF-44 — Nasca (07-12): el plan de los estudios con el ajuste de NA205 dejaba fuera a los otros doce, calibrados
+    con otro token. Cada alimentador pedido que no está en el ajuste entra con su última calibración aplicada en otra
+    ejecución, del mismo año de casos; uno de otro año o sin calibrar queda fuera, y el ajuste pedido no cambia."""
+    import json
+    import os
+
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.workspace import Workspace
+
+    ws = Workspace(id='w', root=tmp_path)
+    salida = tmp_path / 'runs' / 'r1' / 'salida'
+    salida.mkdir(parents=True)
+
+    def informe(nombre, feeder, caso, cuando):
+        p = salida / f'ajuste_cabecera_aplicacion_{nombre}.json'
+        p.write_text(json.dumps({'project': 'P', 'feeder': feeder, 'caso': caso, 'objetivo': {'kw': 1.0},
+                                 'variacion': None, 'cuadrado': True}), encoding='utf-8')
+        os.utime(p, (cuando, cuando))
+
+    informe('manana_1', 'F1', 'Sin proyecto', 1000)
+    informe('manana_2', 'F2', 'Sin proyecto', 1000)
+    informe('anio_1', 'F3', 'Sin proyecto 2025', 1500)
+    pedido = {'project': 'P', 'informes': [{'feeder': 'F9', 'caso': 'Sin proyecto', 'objetivo': {'kw': 2.0}}]}
+    combinado, avisos = services.ajuste_con_los_ultimos(ws, 'P', pedido, ['F9', 'F1', 'F2', 'F3', 'F4'])
+    assert [i['feeder'] for i in combinado['informes']] == ['F9', 'F1', 'F2']
+    assert pedido['informes'] == [{'feeder': 'F9', 'caso': 'Sin proyecto', 'objetivo': {'kw': 2.0}}]
+    assert avisos and 'F1, F2' in avisos[0] and 'F3' not in avisos[0]
+    base = services.base_del_ajuste(combinado, 'P')
+    assert base['feeders'] == ['F9', 'F1', 'F2'] and base['anio_casos'] is None
+    assert services.ajuste_con_los_ultimos(ws, 'P', pedido, ['F9']) == (pedido, [])
+    fuente = (RAIZ / 'src/convertersmartgrid/presentacion/web/services.py').read_text(encoding='utf-8')
+    plan = fuente[fuente.index('def estudios_plan('):]
+    assert plan.index('ajuste_con_los_ultimos(') < plan.index('base_del_ajuste(ajuste, project)'), \
+        'el plan de los estudios no combina las últimas calibraciones antes de su base'
 
 class _WebCuadre:
     """Doble de la web: el último ajuste con la máxima de cada alimentador y el resultado de los estudios."""

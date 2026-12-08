@@ -1,6 +1,6 @@
 # Spec 091 — De la calibración al estudio, en su orden y sin avisos que engañen
 
-Estado: implementada (2026-12-07: RF-42 y RF-43, la máxima de la última calibración de cada alimentador y el cuadre por zonas de la central, T14; RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
+Estado: implementada (2026-12-07: RF-44, los estudios con la última calibración de cada alimentador, T15; RF-42 y RF-43, la máxima de la última calibración de cada alimentador y el cuadre por zonas de la central, T14; RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
 
 Sustituye a la reserva del número 091 (rama `fix/091-flujo-calibracion`). Al integrarla, el integrador de `main`
 cambió tres cosas según las reglas del proyecto («Reconstruir, no bloquear» y «Cada fallo, una comprobación»): el
@@ -125,6 +125,11 @@ Lo que se informa
   que dejó la calibración, y dirá la generación de la central y la desviación de cada zona; no comparará la cabecera con
   la máxima entera. Nasca (2026-12-07): NA205, con 9 627 kW de su central en el tramo, cuadraba por zonas (+0,15 % y
   +0,89 %) con 1 858,2 kW en cabecera, y salía «no cuadra» al −83,6 % de la máxima entera.
+- RF-44: CUANDO se planeen los estudios de un proyecto con un ajuste que no tiene a todos los alimentadores pedidos, EL
+  SISTEMA tomará para cada uno de ellos su última calibración aplicada en cualquier ejecución del espacio, del mismo año
+  de casos, y lo dirá en los avisos del plan; uno sin calibración aplicada o de otro año quedará fuera con su motivo.
+  Nasca (2026-12-07): con el ajuste de NA205, recalibrado aparte, los estudios del sistema salieron solo de NA205 y el
+  cuadre de los otros doce alimentadores decía «sin flujo del sistema».
 
 ## Fuera de alcance
 

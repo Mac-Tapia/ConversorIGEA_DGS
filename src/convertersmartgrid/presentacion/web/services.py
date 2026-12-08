@@ -6647,6 +6647,12 @@ def ultimo_informe_por_alimentador(ws: Workspace, project: str) -> dict[str, dic
 
     Nasca (2026-12-07): el cuadre leía solo el último ajuste del proyecto (el de NA205, recalibrado aparte a las 18:34) y
     los otros 12 alimentadores, calibrados el mismo día a las 06:57 con otro token, salían «sin máxima calibrada»."""
+    return {f: {k: inf.get(k) for k in CLAVES_DEL_CUADRE if inf.get(k) is not None}
+            for f, inf in _ultimos_informes(ws, project).items()}
+
+
+def _ultimos_informes(ws: Workspace, project: str) -> dict[str, dict[str, Any]]:
+    """El informe entero de la última calibración de cada alimentador del proyecto, en cualquier ejecución del espacio."""
     project = str(project or '').strip()
     if not project:
         return {}
@@ -6660,8 +6666,41 @@ def ultimo_informe_por_alimentador(ws: Workspace, project: str) -> dict[str, dic
             cuando = path.stat().st_mtime
             if f not in ultimos or cuando > ultimos[f][0]:
                 ultimos[f] = (cuando, informe)
-    return {f: {k: inf.get(k) for k in CLAVES_DEL_CUADRE if inf.get(k) is not None}
-            for f, (_t, inf) in sorted(ultimos.items())}
+    return {f: inf for f, (_t, inf) in sorted(ultimos.items())}
+
+
+def _anio_del_caso(informe: Mapping[str, Any]) -> int | None:
+    m = re.search(r'\s(\d{4})$', str(informe.get('caso') or ''))
+    return int(m.group(1)) if m else None
+
+
+def ajuste_con_los_ultimos(ws: Workspace, project: str, ajuste: dict,
+                           feeders: Iterable[str]) -> tuple[dict, list[str]]:
+    """091:RF-44: el ajuste con que se estudia el proyecto: el pedido y, para cada alimentador pedido que no está en él,
+    su última calibración aplicada en cualquier ejecución del espacio, del mismo año de casos. Sin ninguno, el mismo.
+
+    Nasca (2026-12-07): tras recalibrar NA205 aparte, los estudios del sistema se planearon con ese ajuste y los otros
+    doce alimentadores, calibrados el mismo día con otro token, quedaron fuera «no está calibrado»: el cuadre de la
+    máxima (091:RF-39) dijo «sin flujo del sistema» en todos ellos."""
+    propios = list(ajuste.get('informes') or ([ajuste['informe']] if ajuste.get('informe') else []))
+    tiene = {str(i.get('feeder') or '').strip() for i in propios}
+    pedidos = [f for f in dict.fromkeys(str(x).strip() for x in feeders) if f and f not in tiene]
+    if not pedidos:
+        return ajuste, []
+    anios = {a for i in propios if (a := _anio_del_caso(i)) is not None}
+    ultimos = _ultimos_informes(ws, project)
+    anadidos = []
+    for f in pedidos:
+        inf = ultimos.get(f)
+        # Un año de casos distinto no se mezcla (025:RF-37): ese alimentador queda fuera con su motivo de siempre.
+        if inf is None or (anios and _anio_del_caso(inf) not in anios) or (not anios and _anio_del_caso(inf)):
+            continue
+        anadidos.append(inf)
+    if not anadidos:
+        return ajuste, []
+    avisos = [f"{', '.join(i['feeder'] for i in anadidos)}: se estudian con su última calibración aplicada, de otra "
+              'ejecución del espacio.']
+    return {**ajuste, 'informes': propios + anadidos}, avisos
 
 
 def _informe_del_token(path: Path, token: str) -> bool:
@@ -14114,6 +14153,8 @@ def estudios_plan(ws: Workspace, project: str, feeders: list[str], estudios: lis
     if ajuste is None:
         return _estudios_sin_calibracion(ws, project, requested_for_gate, claves, lim, libro,
                                          limite_s, opciones, elegidos)
+    # 091:RF-44: los alimentadores pedidos que no están en ese ajuste, con su última calibración de otra ejecución.
+    ajuste, avisos_ultimos = ajuste_con_los_ultimos(ws, project, ajuste, feeders)
     base = base_del_ajuste(ajuste, project)
     pedidos = list(dict.fromkeys(feeders)) or list(base['feeders'])
     excluidos = [x for x in base['excluidos'] if x['feeder'] in pedidos]
@@ -14124,9 +14165,9 @@ def estudios_plan(ws: Workspace, project: str, feeders: list[str], estudios: lis
     if not estudiables:
         raise UserError('Ningún alimentador marcado tiene su ajuste aplicado: primero hay que '
                         'calibrar.')
-    avisos = [f"{a['feeder']}: su ajuste no cuadró ({a.get('motivo') or 'fuera de tolerancia'}); "
-              'se estudia igual.' for a in base['ajustes']
-              if a['feeder'] in estudiables and not a.get('cuadrado')]
+    avisos = avisos_ultimos + [
+        f"{a['feeder']}: su ajuste no cuadró ({a.get('motivo') or 'fuera de tolerancia'}); se estudia igual."
+        for a in base['ajustes'] if a['feeder'] in estudiables and not a.get('cuadrado')]
     avisos += avisos_de_recalibracion(ajuste, estudiables)                   # 091:RF-20, RF-22
     token = uuid.uuid4().hex[:12]
     plan = {'project': project.strip(), 'folder': carpeta_de(ws, project), 'feeders': estudiables,
