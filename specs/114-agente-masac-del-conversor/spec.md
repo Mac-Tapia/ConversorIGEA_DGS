@@ -519,6 +519,33 @@ sobre el motor abierto en Colab; la IA decide y lo normado calcula.
   0 violaciones tras el escudo, concordancia de «factible» con DIgSILENT de al menos el 95 % y generalización a un
   sistema no visto; hasta entonces trabajará en sombra.
 
+### Con qué entrena el MADRL (2026-12-07)
+
+Usuario (2026-12-07): «los MADRL deben entrenar con 4 sistemas eléctricos y si es posible con todo el sistema de
+empresas distribuidoras»; «de las empresas, de todas tienes en Osinergmin el VNR-GIS ZIP de cada empresa»; «ya existen
+muchas obras en los PIDE [de la empresa de referencia]; ahí busca e implementa para el entrenamiento de los MADRL»; «los MADRL también deberán
+aprender a diagnosticar los casos sin proyecto, casos con carga, y en el caso con proyecto deberán proponer nuevas obras
+según la fórmula de los criterios de selección de alternativas del PIDE».
+
+- RF-123: EL SISTEMA entrenará y examinará a los agentes con las redes de los cuatro sistemas eléctricos de la empresa
+  de prueba (Pisco, Nasca, Ica y Chincha: el grafo del gemelo de cada proyecto calibrado, con su huella) y con las
+  redes enteras de las distribuidoras que se conviertan desde su paquete VNR-GIS oficial de Osinergmin (spec 080), una
+  fuente por empresa y sin mezclarlas; cada paquete se descarga solo cuando el operador lo pide desde la web, viendo
+  antes su tamaño. Lo que sale a Colab va con seudónimos (113:RF-23).
+- RF-124: EL SISTEMA dará al coordinador de los agentes, como demostraciones de experto, las obras de las carteras de
+  PIDE del catálogo de antecedentes (116:RF-15): por alimentador y año, las familias de obra elegidas, su inversión y las
+  causas que resuelven, con peso 1 la del PIDE aprobado vigente y 0,5 la de uno anterior; la alternativa descartada no
+  enseña, y lo que no tiene alimentador, año o familia se cuenta con su motivo. No serán episodios medidos de la
+  política por elemento (RF-56). La reproducción de la cartera aprobada (precisión, exhaustividad y F1 por alimentador y
+  familia, y el año con su tolerancia) será una medida de las puertas (072 T34).
+- RF-125: EL SISTEMA enseñará a los agentes a diagnosticar cada caso («Sin proyecto», «Cargas nuevas» y «Con
+  proyecto») con la etiqueta del diagnóstico del PIDE sobre el flujo de ese caso (``pide.diagnosticar``): cada problema
+  con su causa y las alternativas que la resuelven; y medirá su exactitud por causa (F1 de los elementos y su media).
+- RF-126: CUANDO un agente proponga obras para «Con proyecto», EL SISTEMA las ordenará con los criterios de selección de
+  alternativas del PIDE (``pide_economia.priorizar`` sobre la evaluación del art. 14) junto con las de la escalera: la
+  elegida por la norma valdrá 1; otra que cumple, su puntaje frente al de la elegida, con su aviso si queda
+  sobredimensionada; una que no cumple la norma o una ampliación con VAN privado negativo, −1, con su motivo.
+
 ## Requisitos no funcionales
 
 - Decisiones explicables: cada propuesta dice qué eligió, por qué (valores del crítico, alternativas) y qué la confirmó.

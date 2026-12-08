@@ -197,6 +197,7 @@
     "aplicacion/sitio_set.py",
     "aplicacion/vias.py",
     "adaptadores/madrl_obras.py",
+    "adaptadores/madrl_pide.py",
     "dominio/reglas_conversor.py",
     "adaptadores/agentes_norma.py",
     "adaptadores/madrl_politica.py",

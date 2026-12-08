@@ -120,7 +120,7 @@ retirada.
 | [111](111-editor-electrico-sobre-el-plano-gis/spec.md) | Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo | cumplida | 34 | 34 | — |
 | [112](112-datasets-de-referencia-anonimizados-y-benchmarks/spec.md) | Datasets de referencia anonimizados y benchmarks reproducibles | aprobada | 23 | 23 | T16 |
 | [113](113-entrenamiento-remoto-en-colab/spec.md) | Entrenamiento remoto en Colab con evaluación local | aprobada | 117 | 103 | T7, T8, T26, T28, T29, T30, T34 |
-| [114](114-agente-masac-del-conversor/spec.md) | Agente MASAC que aprende a operar el conversor | aprobada | 122 | 101 | T2, T5, T6, T7, T12, T14, T15, T8, T16, T17, T18, T19, T20, T21, T27, T28, T39 (DIgSILENT), T40 (DIgSILENT), T41, T42, T43, T44, T45, T48, T49, T50, T51, T52, T53, T54, T55, T56 |
+| [114](114-agente-masac-del-conversor/spec.md) | Agente MASAC que aprende a operar el conversor | aprobada | 126 | 104 | T2, T5, T6, T7, T12, T14, T15, T8, T16, T17, T18, T19, T20, T21, T27, T28, T39 (DIgSILENT), T40 (DIgSILENT), T41, T42, T43, T44, T45, T48, T49, T50, T51, T52, T53, T54, T55, T57, T61, T56 |
 | [115](115-elementos-y-tipos-de-digsilent-segun-su-manual/spec.md) | Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | aprobada | 9 | 9 | T4, T7 (DIgSILENT) |
 | [116](116-antecedentes-vigentes-de-vad-vnr-y-pide/spec.md) | Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado | aprobada | 17 | 12 | T5, T6 |
 | [117](117-motor-abierto-en-paralelo-a-digsilent/spec.md) | Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto | aprobada | 25 | 9 | T3, T4, T5, T6, T7, T8, T9, T10, T11, T12 (DIgSILENT), T13 |

@@ -8,12 +8,12 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 535 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 536 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 53 |
 | Herramientas y guiones | `tools/` | 151 |
 | Interfaz | `frontend/src/` | 137 |
 | Pruebas de la interfaz | `frontend/test/` | 84 |
-| Pruebas | `tests/` | 779 |
+| Pruebas | `tests/` | 780 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 351 |
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 8 |
 | retirada | 1 |
 
-117 specs con 5115 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+117 specs con 5119 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 224 |
+| adaptadores | Ada | 225 |
 | aplicacion | Apl | 151 |
 | dominio | Dom | 86 |
 | presentacion | Pre | 56 |
 | puertos | Pue | 5 |
 
-522 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+523 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -462,6 +462,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/sitio_set.py` | Apl | 084 | Sitio de una SET nueva: distancia al trazado de los alimentadores y a las calles de un fichero local, punto apartado y «sin verificar en plano» si… |
 | `aplicacion/vias.py` | Apl | 016 | Trazado de una línea nueva por la vía pública con un enrutador OSRM (OpenStreetMap): ruta con sus curvas, largo con los accesos, metros fuera de vía… |
 | `adaptadores/madrl_obras.py` | Ada | 074 | Entorno multiagente de obras, sus controles, su fidelidad contra DIgSILENT y la puerta del aprendizaje (ahora en `dominio/puerta_obras.py`). |
+| `adaptadores/madrl_pide.py` | Ada | 114, 124, 126 | Lo que el PIDE enseña a los agentes: las carteras de PIDE como demostraciones del coordinador con su peso y la reproducción de la cartera aprobada,… |
 | `dominio/reglas_conversor.py` | Dom | 114, 108, 113, 050 | Registro de las reglas del conversor que gobiernan a los agentes (recalibración sin cambios físicos, bloque sin rehacer obras, obras solo si hay… |
 | `adaptadores/agentes_norma.py` | Ada | 114 | Parámetros de los agentes de obras (MAPPO-GAT, MASAC) desde la norma: límites por nivel, costos en valor presente de sus módulos con el COyM de la… |
 | `adaptadores/madrl_politica.py` | Ada | 074, 114 | Política GATv2 compartida entre agentes (MAPPO-GAT lagrangiano), con crítico central, PPO en minilotes, valor normalizado, métricas por iteración,… |

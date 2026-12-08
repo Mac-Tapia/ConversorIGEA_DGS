@@ -315,6 +315,29 @@
 - [ ] T55. Director LLM sobre el catálogo de tareas, con el RAG y el asistente. (RF-121)
       Hecho cuando: el director elige la tarea siguiente con su explicación, un plan inválido se corrige una vez o sigue
       la secuencia determinista, y en ≥ 99 % de los planes de prueba la tarea es válida.
+- [ ] T57. Las redes de los cuatro sistemas y de las distribuidoras desde su VNR-GIS oficial, para entrenar y examinar. (RF-123)
+      Hecho cuando: el corpus tiene el grafo de Pisco, Nasca, Ica y Chincha con su huella, y el de al menos una
+      distribuidora convertida desde su paquete oficial descargado desde la web con su tamaño a la vista; el paquete de
+      Colab los lleva con seudónimos y el examen separa sistemas no vistos.
+- [x] T58. Las carteras de PIDE como demostraciones del coordinador y la reproducción de la cartera aprobada. (RF-124)
+      Hecho cuando: `pytest -q tests/test_madrl_pide.py -k rf124` en verde con su rojo; con los episodios de antecedentes
+      reales de la empresa de referencia salen las demostraciones con su peso y la cuenta de lo que no entra.
+      Hecho el 2026-12-07: `adaptadores/madrl_pide.demostraciones_de_coordinador` y `reproduccion_de_cartera`; con los
+      255 episodios de antecedentes de la empresa de referencia, 220 demostraciones (103 del aprobado vigente, 117 del
+      anterior), 28 de la alternativa descartada y 7 sin familia fuera. Evidencia en
+      <repositorio>/datos/registros/puertas/puertas_0612/ia_0712b/.
+- [x] T59. El diagnóstico del PIDE de los tres casos como etiqueta de los agentes, con su exactitud. (RF-125)
+      Hecho cuando: `pytest -q tests/test_madrl_pide.py -k rf125` en verde con su rojo.
+      Hecho el 2026-12-07: `lectura_del_flujo`, `ejemplo_de_diagnostico`, `etiquetas_de_diagnostico` y
+      `exactitud_del_diagnostico` sobre `pide.diagnosticar`; evidencia en la misma carpeta que la T58.
+- [x] T60. La recompensa de «Con proyecto» con los criterios de selección de alternativas del PIDE. (RF-126)
+      Hecho cuando: `pytest -q tests/test_madrl_pide.py -k rf126` en verde con su rojo.
+      Hecho el 2026-12-07: `recompensa_por_criterio_pide` sobre `pide_economia.priorizar`; evidencia en la misma carpeta.
+- [ ] T61. El entrenamiento en Colab con las demostraciones del PIDE, el diagnóstico y la recompensa del PIDE sobre los
+      cuatro sistemas. (RF-123 a RF-126)
+      Hecho cuando: el paquete de Colab lleva las demostraciones, los ejemplos de diagnóstico y la recompensa; lo que
+      vuelve pasa su puerta local con la reproducción de la cartera, la exactitud del diagnóstico y la recompensa
+      media frente a la escalera, sobre un sistema no visto.
 - [ ] T56. Puertas de toma de control y sombra. (RF-122)
       Hecho cuando: una política que no pasa VP, violaciones, concordancia o generalización se queda en sombra con su
       motivo, y una que pasa queda registrada en control con su evidencia.
