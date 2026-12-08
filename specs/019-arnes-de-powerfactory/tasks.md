@@ -57,6 +57,9 @@ pf_servidor.py» y entró cuando el servidor se cerró solo a los 120 s sin órd
       Hecho cuando: `pytest -q tests/test_pf_servidor.py` en verde.
 - [x] T12. [DIgSILENT] Comprobar la recarga entre órdenes del servidor real. (RF-26)
       Hecho cuando: dos órdenes reales consecutivas acreditan la versión actual del guion y sus herramientas importadas, sin reiniciar un trabajo activo ni alterar proyectos para esta comprobación.
+- [x] T15. El servidor se recicla entre órdenes cuando su memoria pasa del tope. (RF-29)
+      Hecho cuando: `pytest -q tests/test_pf_servidor.py -k rf29` en verde.
+      Hecho el 2026-12-08: `demasiada_memoria` con `psutil` tras cada orden; la siguiente queda en la cola para un servidor nuevo.
 
 Corrección de trazabilidad, 2026-11-01: RF-26 ya estaba añadido en el árbol local
 sin tarea y con estado «cumplida». Se mantienen sus cambios de código; no se

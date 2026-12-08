@@ -119,6 +119,26 @@ def test_recursos_inline_ausentes_tambien_impiden_arranque(tmp_path, contenido):
     assert front_desactualizado(frontend)
 
 
+def test_065_rf3_111_rf39_un_mensaje_del_codigo_no_es_un_recurso_y_un_modulo_sin_empaquetar_si(tmp_path):
+    """065:RF-3, 111:RF-39 — el texto «from "+c+" to …» de un mensaje de ELK no es un recurso de la compilación; un
+    módulo importado por su nombre sin empaquetar (``react``) o un chunk que falta sí impiden el arranque."""
+    frontend = _front(tmp_path)
+    dist = frontend / 'dist'
+    (dist / 'index.html').write_text('<script type="module" src="/main.js"></script>')
+    (dist / 'main.js').write_text('throw new Error("placed the edge from "+c+" to "+s);'
+                                  'const m = "from " + x; new URL("" + y, import.meta.url);'
+                                  "console.warn(`Please import '@xyflow/${a}/dist/style.css' or base.css`);"
+                                  'const t = "import \'a b.css\'";')
+    for fichero in frontend.rglob('*'):
+        if fichero.is_file():
+            _edad(fichero, 0)
+    _edad(dist / 'index.html', 10)
+    assert front_desactualizado(frontend) == ''
+    for falta in ('import "react";', 'import("./chunk-falta.js");', 'new Worker(new URL("/assets/trabajador.js", import.meta.url));'):
+        (dist / 'main.js').write_text(falta)
+        assert front_desactualizado(frontend), falta
+
+
 def test_dependencia_preload_generada_por_vite_no_puede_faltar(tmp_path):
     """065:RF-3 — el CSS diferido de Vite también forma parte del build completo."""
     frontend = _front(tmp_path)

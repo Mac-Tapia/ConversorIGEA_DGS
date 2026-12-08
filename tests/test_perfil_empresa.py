@@ -270,6 +270,8 @@ def test_electro_dunas_es_un_perfil_mas():
         'patron_libro_clientes', 'informes', 'calibracion', 'estudios',
         # 016:RF-81: el enrutador de vías del enlace lo elige cada empresa.
         'vias',
+        # 039:RF-57: la corrección de las hojas de medidor por prefijo de alimentador.
+        'correcciones_por_alimentador',
         # 024:RF-31, RF-58c: normas de calidad de sus sistemas, tasas, tarifas y libro CAPEX.
         'normas', 'planificacion',
         # 072:RF-17 y 055:RF-6: su nombre en los entregables y su código, para saber si una fuente es suya.

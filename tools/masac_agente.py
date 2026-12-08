@@ -199,6 +199,12 @@ def sombra(args) -> int:
     obras = ParametrosObras(args.tension_min, args.tension_max, args.carga_max, args.banco_mvar, args.costo_banco,
                             args.costo_terna_km, args.candidatos, args.max_bancos)
     p = ParametrosAgente(obras, args.costo_maniobra, args.costo_perdidas_mw, args.factor_valle, args.paso_consigna)
+    # 114:RF-113: una política entrenada con otras reglas del conversor tampoco propone en sombra; se dice por qué.
+    from convertersmartgrid.adaptadores.madrl_obras import motivo_de_reglas
+    motivo = motivo_de_reglas(json.loads((args.modelo / 'modelo.json').read_text(encoding='utf-8')), 'La política MASAC')
+    if motivo:
+        print(f'ERROR: {motivo}')
+        return 2
     politica = cargar_masac(args.modelo)
     propuesta = proponer_en_sombra(grafo, p, politica, registro=RegistroExperiencia(args.registro),
                                    protegidos=args.protegido or ())
@@ -306,7 +312,11 @@ def transferencias(args) -> int:
 
 def examinar(args) -> int:
     """114:RF-26, RF-27: la política traída de Colab en la red real, frente a la escalera y a NSGA-II."""
-    from convertersmartgrid.adaptadores.madrl_obras import EntornoError, exigir_contrato
+    from convertersmartgrid.adaptadores.madrl_obras import (
+        EntornoError,
+        exigir_contrato,
+        exigir_reglas,
+    )
     from convertersmartgrid.adaptadores.masac_entorno import parametros_de
     from convertersmartgrid.adaptadores.masac_politica import cargar_masac
     from convertersmartgrid.adaptadores.masac_sombra import SombraError, examinar_politica, instalar_politica
@@ -318,6 +328,7 @@ def examinar(args) -> int:
     r: dict = {'modelo': str(args.modelo), 'instalada': False}
     try:
         exigir_contrato(manifiesto, 'La política MASAC')                 # 114:RF-103
+        exigir_reglas(manifiesto, 'La política MASAC')                   # 114:RF-113
     except EntornoError as exc:
         r.update(pasa=False, motivos=[str(exc)])
         print(exc)

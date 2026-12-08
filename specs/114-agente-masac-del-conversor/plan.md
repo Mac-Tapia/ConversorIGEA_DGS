@@ -79,3 +79,153 @@
   y su validación con lo medido; las transferencias no declaradas por SET, que la SET ve con
   `EntornoAgente(cambios_perfil=...)` (dos valores más en su observación; sin ellos, el tamaño de siempre).
 - Pruebas: `tests/test_masac_escenarios.py`, sintéticas sorteadas y la red real con `CSG_RED_SISTEMA`; nada entrena.
+
+## Las reglas del conversor en los agentes (RF-108 a RF-113, 2026-12-07)
+
+Por qué: el usuario pidió que lo aprendido por el conversor valga también para el MADRL, que tomará el control. Hasta el
+07-12 cada regla vivía en su sitio y los agentes no las veían: MAPPO-GAT ofrecía obras sobre lo que puso el operador,
+MASAC trataba un fusible como maniobra y la versión de sus reglas era un texto fijo en `coordinacion_agentes.APORTE_REGLA`.
+
+- `src/convertersmartgrid/dominio/reglas_conversor.py` (RF-108; T47): el registro `REGLAS`, ocho reglas con su id, su
+  cita y su ámbito (`AMBITOS`: modo, máscara, episodio, maniobra): la recalibración sin cambios físicos (101:RF-21), el
+  bloque sin rehacer obras (042:RF-152, RF-153), obras solo si hay problemas, la escalera en orden, las obras del operador
+  vinculantes, maniobras solo en interruptor o seccionador, el episodio que cuadra (091:RF-39, RF-42, RF-43) y el
+  episodio con diagnóstico (091:RF-40). Va en `dominio/` y sin dependencias porque lo leen a la vez la escalera
+  (aplicación y guiones) y los agentes (adaptadores). `tests/test_reglas_conversor.py` falla si una regla no tiene
+  prueba que cite su id.
+- Quién lo usa, comprobado en el código de la rama `feat/ia-control-0712`:
+  - `tools/ajuste_cabecera_pf.sin_cambios_fisicos` decide con `modo_de_trabajo` y `obras_admitidas` (RF-109): la
+    calibración del conversor y los agentes juzgan la recalibración con la misma función.
+  - `adaptadores/madrl_obras.py` (MAPPO-GAT): el modo de cada alimentador en su máscara (RF-109) y fuera las obras que
+    tocan lo del operador, con su cuenta en los motivos (RF-112).
+  - `adaptadores/masac_entorno.py` y `masac_transferencias.py` (MASAC): `maniobra_admitida` para las transferencias
+    (RF-111; un acoplador sin uso declarado entra diciendo que no consta) y el modo en la máscara (RF-109).
+  - `adaptadores/coordinacion_agentes.py`: `episodio_admitido` antes de empaquetar para Colab, con
+    `descartados_por_reglas` aparte (RF-110, 050:RF-68), y `APORTE_REGLA` con la `huella()` del registro (RF-113): una
+    política entrenada con otra huella no se compara en sombra como si fuera la misma regla.
+- Regla de trabajo: una regla nueva del conversor entra en `REGLAS` en el mismo cambio que la implementa, con su prueba
+  en la escalera y en los agentes. Así la mejora continua del conversor y la de los agentes usan las mismas lecciones.
+
+## Arquitectura destino: el MADRL toma el control (RF-114 a RF-126)
+
+La IA decide y lo normado calcula. Un director LLM elige la tarea siguiente del catálogo del asistente y la explica;
+debajo, agentes jerárquicos heterogéneos con restricciones (uno por alimentador, un coordinador por SET o área de
+demanda y uno por sistema) eligen obras y maniobras; el escudo del registro de reglas filtra cada acción; los módulos
+normados (escalera, PIDE, PIT, VAD) calculan las cifras. DIgSILENT queda fuera del bucle y solo confirma en la
+aceptación. Lo que sigue es el orden de construcción; cada fase dice qué es código hecho y qué falta.
+
+- F1. Escudo único. **Hecho** (T47, RF-108 a RF-113): el registro de arriba es la capa dura de las restricciones.
+  Falta que el validador de órdenes del asistente lo lea para las acciones de operación (F6, RF-117).
+- F2. Paridad del motor abierto y fases (RF-114, RF-119; T48, T53). **En curso, sin integrar**: en la rama
+  `feat/madrl-fases-0712` (sin commit), `masac_entorno.MotorAbiertoFases` sobre `flujo_fases.resolver_red` (082:RF-21),
+  `EstadoRed.tension_fases` y el tramo `TAM_FASES` de la observación del alimentador (la mínima de cada fase, el mayor
+  desequilibrio y si el flujo fue por fases), con `tests/test_masac_fases.py`. Por qué: `MotorAbierto` resolvía el flujo
+  equilibrado y el agente veía una tensión por barra; un ramal monofásico cargado en una fase no se veía. Sin motor por
+  fases (power-grid-model u OpenDSS, en `requirements-motores.txt`, que `digital_twin/motores_flujo` añade a la ruta),
+  `resolver_red` cae al equilibrado, lo dice en sus avisos y la observación lo marca. Falta: la carga por fase de cada tramo
+  (RF-114; lo hecho solo trae tensiones), lo mismo en MAPPO-GAT y la observación de Pisco por fases con
+  `CSG_RED_SISTEMA` (T48); y N-1, cortocircuito IEC 60909 y confiabilidad del motor abierto
+  como escudo y multiplicadores, no como acciones, con su paridad frente a DIgSILENT en la tolerancia de la spec 117
+  (T53; depende de la 117 T5 a T9).
+- F3. Entorno multisistema y por año del PIDE (RF-115, RF-116; T49, T50). **Falta**: agentes y coordinadores para
+  cualquier número de alimentadores, SET, sistemas y empresas sin tamaños fijos; el paso del episodio es un año del
+  PIDE, con las obras heredadas con su año de entrada. La recompensa es un vector (CAPEX y O&M del SICODI o de los
+  módulos estándar sin mezclar, pérdidas valorizadas, ENS y violaciones), con su valor presente a 10 años de la cadena
+  de costos de la escalera y el frente de Pareto guardado con la política; un costo que falta se dice, no se inventa.
+- F4. Aprender desde las corridas y las demostraciones del PIDE (RF-123 a RF-126; T57 a T61). **Hecho en parte**:
+  `adaptadores/madrl_pide.py` en la rama `feat/ia-control-0712`, con `tests/test_madrl_pide.py`:
+  - `demostraciones_de_coordinador` (RF-124; T58): las obras de las carteras del catálogo de antecedentes (116:RF-15)
+    por alimentador y año, con su familia, inversión y causas; peso 1 el PIDE aprobado vigente y 0,5 uno anterior
+    (`PESO_POR_ETIQUETA`); la alternativa descartada no enseña y lo que no tiene alimentador, año o familia se cuenta
+    con su motivo. No son episodios medidos de la política por elemento (RF-56). Con los 255 episodios de antecedentes
+    de la empresa de referencia: 220 demostraciones (103 del aprobado vigente, 117 del anterior), 28 de la alternativa
+    descartada y 7 sin familia fuera.
+  - `reproduccion_de_cartera` (RF-124): precisión, exhaustividad y F1 por alimentador y familia, y el año con su
+    tolerancia; es una medida de las puertas (072 T34).
+  - `lectura_del_flujo`, `ejemplo_de_diagnostico`, `etiquetas_de_diagnostico` y `exactitud_del_diagnostico` (RF-125;
+    T59): la etiqueta de «Sin proyecto», «Cargas nuevas» y «Con proyecto» es la de `pide.diagnosticar` sobre el flujo de
+    ese caso, con la exactitud por causa.
+  - `recompensa_por_criterio_pide` (RF-126; T60): las obras de «Con proyecto» se ordenan con `pide_economia.priorizar`
+    junto con las de la escalera; la elegida por la norma vale 1, otra que cumple su puntaje frente a ella (con aviso si
+    queda sobredimensionada), y una que no cumple o una ampliación con VAN privado negativo, −1 con su motivo.
+  Falta: el corpus de redes (T57) y el entrenamiento con todo ello en Colab (T61). El arranque fuera de línea usa los
+  episodios que `coordinacion_agentes` ya filtra con el escudo (RF-110).
+- F5. HAPPO con lagrangiano y HASAC (arquitectura elegida en el párrafo que abre la sección del 2026-12-07 de la spec,
+  la de RF-114 a RF-122; sin RF ni tarea propios todavía). **Planeado**: las obras pasan de
+  MAPPO-GAT a HAPPO con lagrangiano PID y las transferencias de MASAC a HASAC, con el codificador GAT común. Se entrena
+  en línea sobre el motor abierto en Colab H100 (113), nunca en la GPU local. Sobre qué se escriben está por decidir: la
+  investigación los ponía sobre BenchMARL/TorchRL, que la RF-14 dejó fuera para MASAC mientras no admita la TorchRL del
+  conversor.
+- F6. Director LLM y acciones de operación (RF-117, RF-121; T51, T55). **Falta**: las tareas del catálogo del asistente
+  (cargar TXT, MDB o VNR-GIS, leer los libros, convertir, calibrar, correr un estudio o un módulo) como acciones, pasadas
+  por el mismo validador de órdenes; una tarea fuera del catálogo o rechazada no se ejecuta y su motivo entra en la
+  observación. El director elige la tarea siguiente y la explica, nunca las obras; coordina con el RAG de las normas y
+  el asistente; un plan inválido se corrige una vez y si no, sigue la secuencia determinista. Puerta: ≥ 99 % de planes
+  válidos (T55). El arnés de hilos (RF-118; T52) va aquí: cada entorno en su hilo, su registro de episodios (acciones,
+  observación, recompensa, reglas aplicadas, motor y versión), cancelación por fichero y retoma, sin tomar DIgSILENT ni
+  la GPU fuera de turno.
+- F7. Módulos PIDE, PIT y VAD (RF-120; T54). **Falta**: los agentes proponen las carteras del PIDE y del PIT y las
+  opciones de diseño del VAD; las cifras las recalculan y comprueban los módulos normados existentes (072, 107, 108). El
+  VNR solo recibe avisos, nunca costos.
+- F8. Sombra y toma de control (RF-122; T56). **Falta**: una política pasa a control solo con valor presente no peor
+  que la escalera, 0 violaciones tras el escudo, concordancia de «factible» con DIgSILENT de al menos el 95 % y
+  generalización a un sistema no visto; hasta entonces trabaja en sombra (`masac_sombra.py`, T4) y su motivo queda
+  registrado.
+
+## Con qué entrena el MADRL (RF-123)
+
+- Los cuatro sistemas eléctricos de la empresa de referencia (Pisco, Nasca, Ica y Chincha): el grafo del gemelo de cada
+  proyecto calibrado, con su huella. Solo cuentan los episodios que el escudo admite: el 07-12 el cuadre de Nasca da
+  los doce alimentadores dentro del 1 % y NA205, el de la central, por zonas (+0,15 % y +0,89 %; 091:RF-42 a RF-44,
+  rama `fix/cuadre-0712`; la corrida con los trece en los estudios queda para la 091 T13), así que sus episodios pueden
+  pasar la regla `episodio_que_cuadra` (RF-110).
+- Las redes enteras de otras distribuidoras convertidas desde su paquete VNR-GIS oficial (spec 080), una fuente por
+  empresa y sin mezclarlas; cada paquete lo descarga el operador desde la web viendo antes su tamaño. El 07-12 está en
+  curso la descarga de los paquetes de 25 distribuidoras, cada una en su propio espacio.
+- Las carteras de PIDE del catálogo de antecedentes (116) como demostraciones del coordinador (F4).
+- Lo que sale a Colab va con seudónimos (113:RF-23). El examen separa sistemas no vistos, que es la puerta de
+  generalización de F8.
+
+## Hecho y pendiente (2026-12-07)
+
+| Tarea | RF | Estado | Dónde |
+| --- | --- | --- | --- |
+| T47 | RF-108 a RF-113 | hecha | `dominio/reglas_conversor.py`, rama `feat/ia-control-0712` |
+| T48 | RF-114 | código en curso (MASAC, solo tensiones por fase) | `masac_entorno.MotorAbiertoFases`, rama `feat/madrl-fases-0712`, sin commit |
+| T49 | RF-115 | pendiente | |
+| T50 | RF-116 | pendiente | |
+| T51 | RF-117 | pendiente | |
+| T52 | RF-118 | pendiente | |
+| T53 | RF-119 | pendiente (depende de la 117 T5 a T9) | |
+| T54 | RF-120 | pendiente | |
+| T55 | RF-121 | pendiente | |
+| T56 | RF-122 | pendiente | |
+| T57 | RF-123 | pendiente (descarga VNR-GIS en curso) | |
+| T58 | RF-124 | hecha | `adaptadores/madrl_pide.py`, rama `feat/ia-control-0712` |
+| T59 | RF-125 | hecha | `adaptadores/madrl_pide.py`, rama `feat/ia-control-0712` |
+| T60 | RF-126 | hecha | `adaptadores/madrl_pide.py`, rama `feat/ia-control-0712` |
+| T61 | RF-123 a RF-126 | pendiente (Colab) | |
+
+RF-108 a RF-126 y T47 a T61 están en el `spec.md` y el `tasks.md` de la rama `feat/ia-control-0712` (e1e6f8b4 y
+fa30d25e); la parte de MASAC de la T48, en `feat/madrl-fases-0712`, sin commit. Ni esas ramas ni `fix/cuadre-0712`,
+que trae el cuadre de Nasca citado arriba, están integradas en `main` a esta fecha. El estado de cada tarea manda en
+ese `tasks.md`, y este plan se integra con `feat/ia-control-0712` o después de ella.
+
+## Decisiones de la toma de control, con sus fuentes
+
+- Director LLM que elige la tarea y no las obras: L2M2 (IJCAI 2025, DOI 10.24963/ijcai.2025/12) y CCMA (e-Energy 2025,
+  DOI 10.1145/3679240.3734602). Por qué: un LLM no garantiza la norma; sí puede ordenar las tareas y explicarlas, y el
+  validador de órdenes ya existe para comprobarlas.
+- Agentes heterogéneos con restricciones: HAPPO y la familia HARL (JMLR 25(32), 2024), MACPO y MAPPO-Lagrangiano
+  (arXiv 2110.02793; Artificial Intelligence 2023, 103905) y HASAC (ICLR 2024, arXiv 2306.10715). Por qué: los
+  alimentadores, las SET y los sistemas no son iguales y la norma es una restricción, no un término más de la recompensa.
+- Escudo determinista antes del aprendizaje: Safe MARL via shielding (AAMAS 2021, arXiv 2101.11196). Es F1.
+- Estudios como restricciones y no como acciones: Lehna et al. (Energy and AI 2023, DOI 10.1016/j.egyai.2023.100276) y
+  Liu y Wu (IEEE TSG 2021, DOI 10.1109/TSG.2021.3060027, MACSAC, el SAC multiagente con restricciones, con OpenDSS en la red IEEE de 37 nudos
+  desequilibrada).
+- Motor por fases en el bucle: Liu y Wu (arriba), Zhang et al. (IEEE TSG 2021, DOI 10.1109/TSG.2020.3010130) y Cao et
+  al. (IEEE TSG 2021, DOI 10.1109/TSG.2021.3072251, MASAC en una red real de 342 nudos).
+- Arranque fuera de línea antes del entrenamiento en línea: OMIGA (NeurIPS 2023, arXiv 2307.11620) y Cal-QL (NeurIPS
+  2023, arXiv 2303.05479).
+- Recompensa multiobjetivo y Pareto: Hayes et al. (AAMAS journal 36, 2022, DOI 10.1007/s10458-022-09552-y).
+- Las referencias que son preprints o talleres (MOMAland, SMALL, gridfm-datakit) orientan, no deciden.

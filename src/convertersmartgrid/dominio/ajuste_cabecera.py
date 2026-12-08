@@ -42,6 +42,8 @@ class Objetivo:
     medidor: str
     alimentador: str = ''
     fecha: str | None = None
+    #: 039:RF-56: la corrección registrada del medidor con que se buscó la máxima, o None si se leyó tal cual.
+    correccion: str | None = None
 
     @property
     def tan_phi(self) -> float:

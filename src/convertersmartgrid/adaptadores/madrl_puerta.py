@@ -79,12 +79,17 @@ SEUDONIMO = re.compile(r'^[A-Za-z0-9]+:[0-9a-f]{16}$')
 
 def manifiesto_modelo(*, politica: str, ocultas: int, cabezas: int, parametros: ParametrosObras,
                       entrenamiento: Sequence[Mapping[str, Any]], huella_pesos: str, **extra: Any) -> dict[str, Any]:
-    """Lo que el entrenamiento deja junto a los pesos: con qué redes se entrenó y con qué límites y costos."""
+    """Lo que el entrenamiento deja junto a los pesos: con qué redes se entrenó y con qué límites y costos.
+
+    114:RF-113: también la huella del registro de reglas del código que entrenó (``reglas``); al volver de Colab, una
+    política con otra huella no se usa (``madrl_obras.exigir_reglas``)."""
     from dataclasses import asdict
+
+    from ..dominio import reglas_conversor
 
     return {'esquema': ESQUEMA_MODELO, 'politica': politica, 'ocultas': ocultas, 'cabezas': cabezas,
             'parametros': asdict(parametros), 'entrenamiento': [dict(r) for r in entrenamiento],
-            'huella_pesos': huella_pesos, **extra}
+            'huella_pesos': huella_pesos, 'reglas': reglas_conversor.huella(), **extra}
 
 
 def parametros_de(manifiesto: Mapping[str, Any]) -> ParametrosObras:

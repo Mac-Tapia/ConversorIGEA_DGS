@@ -47,6 +47,7 @@ from ..aplicacion.demanda_medida import (
 )
 from .digital_twin.pronostico import Objetivo
 from ..aplicacion.libros_nuevos import mes_anterior, nombre_de_mes, repite_otro_mes
+from ..dominio.correcciones_empresa import correcciones_de_la_empresa, huella_de_correcciones
 from ..dominio.perfil_empresa import PerfilError, centrales_termicas, datos_perfil
 from ..dominio.util import publicar_duradero, cuenta
 # 113:RF-39: las medidas de 089:RF-120 viven en el dominio para que el estudio de Colab las use sin copiarlas.
@@ -295,8 +296,11 @@ def _leer_por_libro(libros: Sequence[Path], por_alimentador: Mapping[str, list[s
     de_central = {(a, k): _UnionDeLibros([centrales[a][k]]) for a in por_alimentador if centrales.get(a)
                   for k in MEDIDORES_DE_CENTRAL}
     cabeceras: list[Cabecera] = []
+    # 039:RF-56: las correcciones de los medidores de la empresa, como en la calibración. Sin ellas, el pronóstico de
+    # LL202, LL203 y LL204 (Nasca, 2026-12-08) aprendía de hojas diez veces más altas y con el signo cambiado.
+    correcciones = correcciones_de_la_empresa('correcciones_cabecera')
     for ruta in _por_modificacion(libros):
-        cabecera = Cabecera([ruta])
+        cabecera = Cabecera([ruta], ALIAS, correcciones)
         try:
             for alimentador, medidores in por_alimentador.items():
                 uniones[alimentador].sumar(maximas([ruta], [(alimentador, m) for m in medidores], cabecera=cabecera))
@@ -2489,7 +2493,9 @@ def guardar_dataset(dataset: Dataset, carpeta: Path | str, *, anuales: Any = Non
     publicar_duradero(carpeta / 'dataset.json', json.dumps({'huella': texto, 'objetivos': indice, 'apartados': dataset.apartados,
                                                             'libros': dataset.libros, 'ultimo_dato': dataset.ultimo_dato,
                                                             'avisos': dataset.avisos,
-                                                            'huellas_exogenas': huellas_de_exogenas(dataset.exogenas, anuales)},
+                                                            'huellas_exogenas': huellas_de_exogenas(dataset.exogenas, anuales),
+                                                            # 039:RF-56: con qué correcciones de medidor se leyó.
+                                                            'huella_correcciones': huella_de_correcciones()},
                                                            ensure_ascii=False, default=str))
     return texto
 
@@ -2570,6 +2576,7 @@ def regenerar_dataset(fuentes: Fuentes, carpeta: Path | str, *, anuales: Any = N
 
     Lo llama la web cuando llega un mes nuevo; entrenar sigue siendo una orden del operador.
     """
+    correcciones = huella_de_correcciones()                          # 039:RF-56: las de antes de leer
     dataset = armar_dataset(fuentes)
     huella = guardar_dataset(dataset, carpeta, anuales=anuales)      # 089:RF-127: la huella del registro anual también
     perfil = perfil_del_dataset(dataset)
@@ -2583,7 +2590,8 @@ def regenerar_dataset(fuentes: Fuentes, carpeta: Path | str, *, anuales: Any = N
     return {'huella': huella, 'objetivos': perfil['objetivos'], 'registros': perfil['registros'],
             'apartados': perfil['apartados'], 'motivos_apartados': perfil['motivos_apartados'],
             'ultimo_dato': dataset.ultimo_dato, 'por_clase': perfil['por_clase'], 'avisos': list(dataset.avisos)[:50],
-            'libros_apartados': libros_apartados, 'avisos_de_libros': avisos_de_libros}
+            'libros_apartados': libros_apartados, 'avisos_de_libros': avisos_de_libros,
+            'huella_correcciones': correcciones}
 
 
 def _curvas_del_parquet(ruta: Path) -> dict[str, tuple[np.ndarray, np.ndarray]]:

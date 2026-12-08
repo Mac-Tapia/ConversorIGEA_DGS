@@ -189,9 +189,11 @@ def test_042_rf154_el_guion_mide_la_norma_de_los_que_tienen_obras(guion, monkeyp
                 'ElmTr2': [_Res('T1', **{'c:loading': 60.0})]})
     alims = type('A', (), {'elm': {'NA205': elm}})()
     hecho = guion.verificar_con_proyecto(app, con, ['NA205', 'NA102'], alims)
-    assert hecho['estados']['NA205'] == {'tension_minima': [0.98, 'B1'], 'tension_maxima': [0.98, 'B1'],
+    # 042:RF-155: también las barras de baja, como el diagnóstico (091:RF-40); antes la BT a 0,80 p.u. no contaba.
+    assert hecho['estados']['NA205'] == {'tension_minima': [0.8, 'BT'], 'tension_maxima': [0.98, 'B1'],
                                          'cargabilidad_maxima': [248.0, 'L1']}
     assert list(hecho['fuera_de_norma']) == ['NA205'] and 'L1 al 248 %' in hecho['fuera_de_norma']['NA205']
+    assert 'tensión 0.800 p.u. en BT' in hecho['fuera_de_norma']['NA205']
     assert app.activo is sin
     assert 'fuera_de_norma' not in guion.verificar_con_proyecto(app, con, ['NA205'])
 
@@ -237,3 +239,53 @@ def test_042_rf153_sin_verificacion_o_rehacer_obras_sigue_la_escalera_de_todos(s
     verificado = {'converge': True, 'con_obras': {'AL209': ['Obra_terna_AL209_2']}, 'desde_cero': []}
     assert h.con_proyecto_tras_bloque(None, 'P', ['AL209'], verificado, rehacer_obras=True) == 0
     assert llamadas == [(['AL209'], {}), (['AL209'], {'rehacer_obras': True})]
+
+
+def test_042_rf155_el_que_cumple_sin_obras_solo_se_verifica(sistema, capsys):
+    """042:RF-155 — tras el bloque, el que no tiene obras y queda dentro de la norma no sube su escalera; Nasca (08-12):
+    la retoma relanzaba desde cero cuatro alimentadores ya medidos."""
+    h, llamadas = sistema
+    verificado = {'caso': 'Con proyecto', 'converge': True, 'mensajes': [], 'con_obras': {}, 'desde_cero': [],
+                  'estados': {'XA1': {}, 'XA2': {}, 'XA3': {}}, 'fuera_de_norma': {'XA3': 'L9 al 130 % (límite 100 %)'}}
+    assert h.con_proyecto_tras_bloque(None, 'P', ['XA1', 'XA2', 'XA3'], verificado) == 0
+    assert llamadas == [(['XA3'], {})], 'solo el que queda fuera de norma sube la escalera'
+    assert 'cumple la norma sin obras en XA1, XA2: solo se verifican' in capsys.readouterr().out
+    llamadas.clear()
+    assert h.con_proyecto_tras_bloque(None, 'P', ['XA1', 'XA2'], {**verificado, 'fuera_de_norma': {}}) == 0
+    assert llamadas == [], 'todos cumplen: nada que lanzar'
+    llamadas.clear()
+    # Sin la norma medida (norma_error), el flujo de siempre.
+    assert h.con_proyecto_tras_bloque(None, 'P', ['XA1'], {**verificado, 'norma_error': 'x'}) == 0
+    assert llamadas == [(['XA1'], {})]
+
+
+def test_042_rf156_el_resultado_de_cada_alimentador_se_guarda_y_no_se_repite(tmp_path):
+    """042:RF-156 — el resultado guardado con la misma huella vale; con otras cargas u otra calibración, no."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+
+    ws = SimpleNamespace(root=tmp_path)
+    cargas = [{'variacion': 'V1', 'sed': 'S1', 'kw': 100}]
+    h1 = services._huella_escalera('P', 'XA1', cargas, ['V1', 'V2'], 'disco:t1', {'anio_casos': None})
+    assert services._resultado_escalera_previo(ws, 'P', 'XA1', h1) is None
+    services._guardar_resultado_escalera(ws, 'P', 'XA1', h1, {'cargas': 1, 'cumple': False}, 'a_set_nueva')
+    previo = services._resultado_escalera_previo(ws, 'P', 'XA1', h1)
+    assert previo['resultado'] == 'a_set_nueva' and previo['por_feeder']['cargas'] == 1
+    otra_base = services._huella_escalera('P', 'XA1', cargas, ['V1', 'V2'], 'disco:t2', {'anio_casos': None})
+    otras_cargas = services._huella_escalera('P', 'XA1', cargas, ['V1', 'V3'], 'disco:t1', {'anio_casos': None})
+    assert services._resultado_escalera_previo(ws, 'P', 'XA1', otra_base) is None
+    assert services._resultado_escalera_previo(ws, 'P', 'XA1', otras_cargas) is None
+    assert services._resultado_escalera_previo(ws, 'P', 'XA1', None) is None, 'rehacer_obras no reutiliza'
+
+
+def test_042_rf156_un_alimentador_que_falla_no_tumba_a_los_demas():
+    """042:RF-156 — el bucle de la escalera aísla cada alimentador; cancelar, ceder o DIgSILENT sin respuesta no se aíslan."""
+    import inspect
+
+    from convertersmartgrid.presentacion.web import services
+
+    fuente = inspect.getsource(services.escalera_por_alimentador)
+    assert 'except Exception as exc:  # noqa: BLE001 - 042:RF-156' in fuente
+    assert 'fallidos.append(f)' in fuente and "'fallidos': fallidos" in fuente
+    assert {'JobCancelled', 'Cedido', 'PowerFactorySinRespuesta'} <= services.NO_SE_AISLAN

@@ -14,9 +14,11 @@ que prepara el dataset y su paquete (RF-29, RF-30). El empaquetado y la anonimiz
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import shutil
 import sys
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -213,7 +215,7 @@ def estado(ws: Any) -> dict[str, Any]:
             'cuaderno': _cuaderno() if drive is not None else {'url': None, 'motivo': 'Sin carpeta de Google Drive.'}}
 
 
-def _exigir(ws: Any, familia: str, proyecto: str | None) -> dict[str, Any]:
+def _exigir(ws: Any, familia: str, proyecto: str | None, otros: Sequence[str] = ()) -> dict[str, Any]:
     er = _er()
     if familia not in er.FAMILIAS:
         raise UserError(f'Familia desconocida: {familia}.')
@@ -227,8 +229,12 @@ def _exigir(ws: Any, familia: str, proyecto: str | None) -> dict[str, Any]:
         proyecto = (proyecto or '').strip()
         if not proyecto:
             raise UserError('Elige el proyecto cuya red se entrena.')
-        if proyecto not in fila['proyectos']:
-            raise UserError(f'El proyecto «{proyecto}» no tiene red en el gemelo: calíbralo antes.')
+        # 114:RF-123: también cada otro proyecto cuya red va en el mismo paquete.
+        for p in [proyecto, *((o or '').strip() for o in otros)]:
+            if p and p not in fila['proyectos']:
+                raise UserError(f'El proyecto «{p}» no tiene red en el gemelo: calíbralo antes.')
+    elif otros:
+        raise UserError(f'{TITULOS.get(familia, familia)} no entrena con la red de varios proyectos.')
     return fila
 
 
@@ -349,42 +355,165 @@ def dataset_para_colab(fuentes: Any, armado: Path, datos: Path, sal: bytes, anua
             'huella': hecho['huella']}
 
 
-def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False, ws: Any = None,
-                   con_episodios: bool = False) -> tuple[Path, dict[str, Any]]:
-    """113:RF-26: la red que el gemelo capturó del proyecto; el paquete la saca con seudónimos (113:RF-23).
+#: 114:RF-123: el índice de los sistemas de un paquete de MADRL con varias redes.
+ESQUEMA_SISTEMAS = 'csg-madrl-sistemas-v1'
+#: 114:RF-124: dónde van, en el paquete de MADRL, las demostraciones del coordinador de las carteras de PIDE.
+DEMOSTRACIONES_COORDINADOR = Path('coordinador') / 'demostraciones.jsonl'
 
-    Para MASAC (``con_parametros``, RF-63) van además los límites y costos de su modo sombra en la web, los mismos que
-    relee su puerta local: una política entrenada con otros no se compararía con la misma vara (114:RF-26).
-    """
+
+def _grafo_del_gemelo(proyecto: str) -> dict[str, Any]:
+    """113:RF-26: la red que el gemelo capturó del «Sin proyecto» del proyecto, o lo que falta."""
     from ...adaptadores.digital_twin.buffer import BuferEpisodios, Consulta
     from ...adaptadores.digital_twin.evolutivo import red_del_gemelo
-    from ...dominio.util import write_json_atomic
     grafo = red_del_gemelo(BuferEpisodios().consultar(Consulta(proyecto=proyecto, caso='sin_proyecto')))
     if grafo is None:
         raise UserError(f'No hay red capturada de «{proyecto}»: calíbralo antes y el gemelo la guarda.')
-    datos = carpeta / 'red'
+    return grafo
+
+
+def _seudonimo(sal: bytes, prefijo: str, texto: str) -> str:
+    """113:RF-23: un seudónimo estable con la sal del equipo (la misma de la red y del intérprete); la sal no sale."""
+    return prefijo + hmac.new(sal, texto.encode('utf-8'), 'sha256').hexdigest()[:12]
+
+
+def _red_en(ctx: Any, destino: Path, proyecto: str, grafo: dict[str, Any], *, con_parametros: bool, ws: Any,
+            con_episodios: bool, nombre: str) -> dict[str, Any]:
+    """Una red en ``destino``: ``grafo.json``, sus ``parametros.json`` del modo sombra y sus episodios de la escalera.
+
+    ``nombre`` es lo que dice el registro: el proyecto en un paquete de una red, como siempre; su seudónimo en uno de
+    varias, para que el registro del trabajo no liste juntos los proyectos que salen."""
+    from ...dominio.util import write_json_atomic
     if con_parametros:
         from dataclasses import asdict
 
         from .agente_sombra import parametros_de_red
         # 114:RF-28, RF-29: el valle de su medición y los costos de la escalera, los alimentadores del vínculo.
         feeders = list(((getattr(ws, 'pf_project_bindings', None) or {}).get(proyecto) or {}).get('feeders') or [])
-        write_json_atomic(datos / 'parametros.json',
+        write_json_atomic(destino / 'parametros.json',
                           asdict(parametros_de_red(grafo, None, ws=ws, feeders=feeders, log=ctx.log)))
-    write_json_atomic(datos / 'grafo.json', grafo)
-    ctx.log(f"Colab: red de {proyecto} con {len(grafo.get('nodos') or {})} barras.")
+    write_json_atomic(destino / 'grafo.json', grafo)
+    ctx.log(f"Colab: red de {nombre} con {len(grafo.get('nodos') or {})} barras.")
     detalle: dict[str, Any] = {'barras': len(grafo.get('nodos') or {})}
     if con_episodios:
-        detalle['episodios'] = _episodios_de_la_escalera(ctx, datos, proyecto, grafo)
+        # Revisión del 07-12: el aviso de «sin episodios» escribía el nombre real del otro proyecto en el registro;
+        # el filtro sigue con el proyecto, el texto con lo que se muestra.
+        detalle['episodios'] = _episodios_de_la_escalera(ctx, destino, proyecto, grafo, nombre=nombre)
+    return detalle
+
+
+def _huella_de_red(grafo: dict[str, Any], sal: bytes) -> str:
+    """114:RF-123: la huella de la red tal como sale (con sus seudónimos), la misma ``huella_grafo`` con que la puerta
+    sella las redes vistas y no vistas (074:RF-13, 114:RF-122): así se compara directamente que una red «no vista» no
+    iba entre los sistemas del paquete. Revisión del 07-12: antes era una copia propia, cortada a 16 cifras."""
+    from ...adaptadores.madrl_puerta import huella_grafo
+    return huella_grafo(_er().grafo_sin_nombres(grafo, sal))
+
+
+def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False, ws: Any = None,
+                   con_episodios: bool = False, otros: Sequence[str] = (),
+                   con_coordinador: bool = False, familia: str = 'madrl_obras') -> tuple[Path, dict[str, Any]]:
+    """113:RF-26: la red que el gemelo capturó del proyecto; el paquete la saca con seudónimos (113:RF-23).
+
+    Para MASAC (``con_parametros``, RF-63) van además los límites y costos de su modo sombra en la web, los mismos que
+    relee su puerta local: una política entrenada con otros no se compararía con la misma vara (114:RF-26).
+
+    114:RF-123 (usuario, 2026-12-07: «los MADRL deben entrenar con 4 sistemas eléctricos»): con ``otros``, el paquete
+    lleva además la red de cada otro proyecto en ``sistemas/<seudónimo>/``, con sus parámetros y sus episodios, y un
+    ``sistemas.json`` con el seudónimo, la huella y las barras de cada uno; la del proyecto elegido sigue arriba, como
+    hasta hoy, para que las órdenes de ``FAMILIAS`` no cambien. Una red de otro proyecto con la que ninguna acción llega
+    a norma no sale (114:RF-34, como la principal) y se dice. Con un solo proyecto el paquete es el de siempre.
+
+    114:RF-124: con ``con_coordinador``, las demostraciones del coordinador de las carteras de PIDE
+    (:func:`_demostraciones_del_coordinador`).
+    """
+    datos = carpeta / 'red'
+    grafo = _grafo_del_gemelo(proyecto)
+    otros = [p for p in dict.fromkeys((p or '').strip() for p in otros) if p and p != proyecto]
+    detalle = _red_en(ctx, datos, proyecto, grafo, con_parametros=con_parametros, ws=ws, con_episodios=con_episodios,
+                      nombre=proyecto if not otros else 'el proyecto elegido')
+    sal = _er().sal_colab() if otros or con_coordinador else b''
+    if otros:
+        from ...dominio.util import write_json_atomic
+        comprobar = _factibilidad()
+        sistemas = [{'seudonimo': _seudonimo(sal, 'S', proyecto), 'carpeta': '.', 'principal': True,
+                     'huella': _huella_de_red(grafo, sal), **detalle}]
+        fuera: list[dict[str, Any]] = []
+        for otro in otros:
+            seudo = _seudonimo(sal, 'S', otro)
+            destino = datos / 'sistemas' / seudo
+            red = _grafo_del_gemelo(otro)
+            hecho = _red_en(ctx, destino, otro, red, con_parametros=con_parametros, ws=ws,
+                            con_episodios=con_episodios, nombre=f'el sistema {seudo}')
+            factible = dict(comprobar(destino, familia))
+            if not factible.get('factible'):
+                # 114:RF-34: lo mismo que la principal; entrenar con una red que nada deja en norma gasta GPU.
+                shutil.rmtree(destino, ignore_errors=True)
+                # Revisión del 07-12: el motivo de la factibilidad cita el agente («p. ej. ElmCoup:…\<proyecto>\…»),
+                # metido en la frase, y el paquete solo cambia las cadenas que son enteras una ruta: copiado tal cual
+                # sacaba a Colab el nombre del sistema que justamente no salía. Fuera y en el registro, solo la cuenta.
+                sin_accion = len(factible.get('sin_accion') or [])
+                fuera.append({'seudonimo': seudo, 'motivo': 'no llega a norma con sus acciones',
+                              'violaciones_sin_accion': sin_accion})
+                ctx.log(f'Colab: el sistema {seudo} no sale: no llega a norma con sus acciones '
+                        f"({cuenta(sin_accion, 'violación', 'violaciones')} sin ninguna que la corrija).")
+                continue
+            sistemas.append({'seudonimo': seudo, 'carpeta': f'sistemas/{seudo}', 'principal': False,
+                             'huella': _huella_de_red(red, sal), **hecho})
+        write_json_atomic(datos / 'sistemas.json', {'schema': ESQUEMA_SISTEMAS, 'sistemas': sistemas,
+                                                    'fuera': fuera})
+        ctx.log(f"Colab: {cuenta(len(sistemas), 'sistema', 'sistemas')} en el paquete"
+                + (f"; {cuenta(len(fuera), 'sistema', 'sistemas')} fuera por no llegar a norma." if fuera else '.'))
+        detalle['sistemas'] = [{k: s[k] for k in ('seudonimo', 'huella', 'barras')} for s in sistemas]
+        detalle['sistemas_fuera'] = fuera
+    if con_coordinador:
+        detalle['coordinador'] = _demostraciones_del_coordinador(ctx, datos, sal)
     return datos, detalle
 
 
-def _episodios_de_la_escalera(ctx: Any, datos: Path, proyecto: str, grafo: dict[str, Any]) -> dict[str, int]:
+def _demostraciones_del_coordinador(ctx: Any, datos: Path, sal: bytes) -> dict[str, int]:
+    """114:RF-124: las obras de las carteras de PIDE (episodios de antecedentes de la 116:RF-15 en el almacén de los
+    agentes) como demostraciones del coordinador, con seudónimos para la empresa, el alimentador, el proyecto y el
+    libro de donde salió cada una (113:RF-23).
+
+    Las elige ``madrl_pide.demostraciones_de_coordinador`` (aprobado con peso 1, anterior con 0,5; la referencia no
+    enseña). El seudónimo del alimentador lleva su empresa: «101» de dos distribuidoras son alimentadores distintos y
+    las fuentes no se mezclan. Sin carteras en el almacén el paquete sale igual, sin demostraciones, y se dice.
+    """
+    from ...adaptadores.coordinacion_agentes import AlmacenEpisodios
+    from ...adaptadores.madrl_pide import demostraciones_de_coordinador
+    from .agente_sombra import raiz_agente
+    demos, contadas = demostraciones_de_coordinador(AlmacenEpisodios(raiz_agente() / 'episodios').episodios(tipo='obras'))
+    filas = []
+    for d in demos:
+        empresa = str(d.get('empresa') or '')
+        cita = dict(d.get('cita') or {})
+        filas.append({**d,
+                      'empresa': _seudonimo(sal, 'E', f'empresa:{empresa}'),
+                      'alimentador': _seudonimo(sal, 'A', f'alimentador:{empresa}:{d["alimentador"]}'),
+                      'proyecto': _seudonimo(sal, 'P', f"proyecto:{empresa}:{d.get('proyecto') or ''}"),
+                      'cita': ({'libro': _seudonimo(sal, 'L', f"libro:{cita['libro']}")} if cita.get('libro') else {})
+                      | ({'fila': cita['fila']} if 'fila' in cita else {})})
+    if not filas:
+        ctx.log('Colab: el almacén de los agentes no tiene carteras de PIDE (antecedentes); el coordinador sale sin '
+                'demostraciones.')
+        return contadas
+    ruta = datos / DEMOSTRACIONES_COORDINADOR
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    publicar_duradero(ruta, ''.join(json.dumps(f, ensure_ascii=False, sort_keys=True) + '\n' for f in filas))
+    fuera = [f"{v} {k.replace('_', ' ')}" for k, v in contadas.items() if k != 'demostraciones' and v]
+    ctx.log(f"Colab: {cuenta(len(filas), 'demostración', 'demostraciones')} del coordinador de las carteras de PIDE"
+            + (f"; no entran: {', '.join(fuera)}." if fuera else '.'))
+    return contadas
+
+
+def _episodios_de_la_escalera(ctx: Any, datos: Path, proyecto: str, grafo: dict[str, Any], *,
+                              nombre: str | None = None) -> dict[str, int]:
     """113:RF-89, 114:RF-56: los episodios de la escalera del proyecto, para que MAPPO-GAT los imite en Colab.
 
     Van en ``episodios/colab/obras.jsonl`` (la forma que lee ``AlmacenEpisodios``, sin el nombre de la distribuidora
     en la carpeta) y el paquete les pone los mismos seudónimos que a la red. Sin episodios, el paquete sale igual y la
-    política aprende solo con PPO, y se dice.
+    política aprende solo con PPO, y se dice. ``nombre`` es lo que dice el registro (el seudónimo en un paquete de
+    varias redes, 114:RF-123); ``proyecto`` solo filtra los episodios.
     """
     from ...adaptadores.coordinacion_agentes import AlmacenEpisodios, episodios_obras_para_colab
     from .agente_sombra import raiz_agente
@@ -398,7 +527,7 @@ def _episodios_de_la_escalera(ctx: Any, datos: Path, proyecto: str, grafo: dict[
                 + (f"; {cuenta['obras_fuera']} obras sin su elemento en la red no salen." if cuenta['obras_fuera']
                    else '.'))
     else:
-        ctx.log(f'Colab: {proyecto} no tiene episodios de la escalera con obra medida en DIgSILENT; la política '
+        ctx.log(f'Colab: {nombre or proyecto} no tiene episodios de la escalera con obra medida en DIgSILENT; la política '
                 'aprenderá solo con PPO.')
     return cuenta
 
@@ -478,12 +607,16 @@ def _factibilidad():
     return factibilidad_de_carpeta
 
 
-def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> dict[str, Any]:
-    """113:RF-29, RF-30: el trabajo del botón: resuelve el dataset, lo empaqueta en Drive y dice qué salió."""
+def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None,
+             otros: Sequence[str] = ()) -> dict[str, Any]:
+    """113:RF-29, RF-30: el trabajo del botón: resuelve el dataset, lo empaqueta en Drive y dice qué salió.
+
+    114:RF-123: ``otros`` son los demás proyectos cuya red va en el mismo paquete de MADRL o MASAC (uno por sistema)."""
     er = _er()
     from . import services
-    fila = _exigir(ws, familia, proyecto)
+    fila = _exigir(ws, familia, proyecto, otros)
     proyecto = (proyecto or '').strip() or None
+    otros = [o for o in dict.fromkeys((o or '').strip() for o in otros) if o and o != proyecto]
     drive = er.carpeta_drive()
     revision = services.git_web('rev-parse', 'HEAD').strip()
     if not revision:
@@ -502,7 +635,7 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
     except ValueError as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     ctx.progress(0, 2, f"Preparando {fila['titulo']}")
-    carpeta = _carpeta_nueva(ws, familia, proyecto)
+    carpeta = _carpeta_nueva(ws, familia, '|'.join([proyecto, *otros]) if proyecto and otros else proyecto)
     try:
         if familia == 'asistente_redaccion':
             datos, detalle = _dataset_redaccion(ctx, carpeta)
@@ -517,7 +650,9 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None) -> di
         elif familia in RED_DEL_GEMELO:
             datos, detalle = _dataset_madrl(ctx, carpeta, proyecto or '',
                                             con_parametros=True, ws=ws,     # 074:RF-15: también MADRL
-                                            con_episodios=familia == 'madrl_obras')        # 113:RF-89
+                                            con_episodios=familia == 'madrl_obras',        # 113:RF-89
+                                            otros=otros, familia=familia,                  # 114:RF-123
+                                            con_coordinador=familia == 'madrl_obras')      # 114:RF-124
         else:
             raise UserError(f'Esta familia aún no se prepara desde la web: {familia}.')
     except BaseException:

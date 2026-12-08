@@ -2630,8 +2630,11 @@ def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
         caso_con.Activate()
         reparto = reparto_del_bloque(variaciones_activas(app), alimentadores)
         converge, mensajes = flujo_con_mensajes(app)
-        if converge and alims is not None and reparto['con_obras']:
-            norma = _norma_tras_bloque(alims, list(reparto['con_obras']))
+        if converge and alims is not None and alimentadores:
+            # 042:RF-155: la norma de todos los marcados, no solo de los que tienen obras: el que cumple con el bloque
+            # sin obras solo se verifica. Nasca (2026-12-08): LL202, LL204, NA102 y NA101 volvían a la escalera
+            # «desde cero» sin mirar antes si ya cumplían, y la retoma repetía horas de DIgSILENT.
+            norma = _norma_tras_bloque(alims, list(alimentadores))
     finally:
         if previo is not None:
             previo.Activate()
@@ -2640,15 +2643,19 @@ def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
 
 
 def estado_de_norma(elm) -> dict:
-    """042:RF-154: con el flujo que acaba de converger, la tensión mínima y la máxima de media del alimentador (por su
-    peor fase, 082:RF-29) con su barra, y la mayor cargabilidad de sus líneas y transformadores con su elemento.
+    """042:RF-154, RF-155: con el flujo que acaba de converger, la tensión mínima y la máxima del alimentador en todas sus
+    barras, de media y de baja (por su peor fase, 082:RF-29), con su barra, y la mayor cargabilidad de sus líneas y
+    transformadores con su elemento: lo mismo que juzga el diagnóstico (091:RF-40).
 
     Se lee del ``ElmFeeder`` en el momento, sin la caché de los alimentadores: las obras de «Con proyecto» añaden tramos
     y transformadores que no estaban cuando se llenó con otro caso activo."""
     tensiones, cargas, sin_leer = [], [], []
     for b in elm.GetObjs('ElmTerm') or []:
         try:
-            if float(getattr(b, 'uknom', 0) or 0) >= KV_MINIMO_MT and b.HasResults():
+            # 042:RF-155: todas las barras, también las de baja, como el estudio de flujo del diagnóstico (091:RF-40).
+            # Nasca (2026-12-08): solo media tensión daba «en norma» a LL202, LL203 y NA101, y el diagnóstico los dio
+            # fuera de norma por sus barras de BT (0,94 p.u.): no subieron la escalera.
+            if b.HasResults():
                 fases = tensiones_de_fases(b)
                 vivas = [u for u in fases if u > UMBRAL_SIN_TENSION]
                 if vivas:

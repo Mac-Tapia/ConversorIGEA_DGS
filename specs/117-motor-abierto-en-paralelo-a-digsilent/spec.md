@@ -1,6 +1,6 @@
 # Spec 117 — Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto
 
-Estado: aprobada (2026-12-07: T1 y T2 cerradas; falta T3 a T13) · Fecha: 2026-12-06 · Origen: orden del usuario del 2026-12-06 y Plan Maestro §6 (PAQUETE P1)
+Estado: aprobada (2026-12-07: T1 y T2 cerradas; RF-26 a RF-31, lo que los agentes piden al motor abierto, con T14 a T16; falta T3 a T16) · Fecha: 2026-12-06 · Origen: orden del usuario del 2026-12-06 y Plan Maestro §6 (PAQUETE P1)
 
 ## Contexto y objetivo
 
@@ -13,10 +13,12 @@ el plan maestro».
 El Plan Maestro (§6.1) pide abrir un puerto **por capacidad del estudio** en lugar de `usa_powerfactory` y
 `SesionPowerFactory` como obligación central, y que cada estudio declare implementado, piloto, experimental o no
 disponible. También dice (§6.5) que la ausencia de DIgSILENT no debe impedir abrir el GIS ni correr los estudios que el
-motor abierto soporta. Hoy `dominio/matriz_estudios.py` da una columna abierta solo a flujo, flujo desequilibrado,
-calibración, obras y PIT; el cortocircuito figura como «no disponible», y N-1, perfil de tensión, condensadores, balance
-de fases, troncal, punto de apertura, curvas PV, cuasi-dinámica, capacidad de alojamiento y fiabilidad dependen solo de
-DIgSILENT. Sin DIgSILENT, la web no estudia.
+motor abierto soporta. El 2026-12-06, `dominio/matriz_estudios.py` daba una columna abierta solo a flujo, flujo
+desequilibrado, calibración, obras y PIT; el cortocircuito figuraba como «no disponible», y N-1, perfil de tensión,
+condensadores, balance de fases, troncal, punto de apertura, curvas PV, cuasi-dinámica, capacidad de alojamiento y
+fiabilidad dependían solo de DIgSILENT. Sin DIgSILENT, la web no estudiaba. Desde la 107:RF-61 (2026-12-06), el
+cortocircuito tiene columna abierta en piloto (la Ik″ máxima trifásica con pandapower); N-1 y fiabilidad siguen sin
+motor abierto (T6, T9).
 
 Los motores ya están en el equipo y se importan (`~/.convertersmartgrid/motores_deps`): power-grid-model (flujo
 simétrico y asimétrico, cortocircuito IEC 60909), OpenDSS por DSS-Python (flujo por fases, series temporales),
@@ -111,11 +113,37 @@ coteja un resultado abierto con el de DIgSILENT; el asistente y los agentes, que
 - RF-25: EL SISTEMA guardará con cada resultado abierto el motor, su versión y la huella del modelo y del caso, para que
   la corrida se reproduzca.
 
+### Lo que los agentes piden al motor abierto (2026-12-07)
+
+El usuario, 2026-12-07: los MADRL deben «operar el motor implementado OPEN SOURCE» y hacer «todos los estudios
+eléctricos». Hasta entonces MASAC evaluaba con el flujo equilibrado (`MotorAbierto`) y veía una tensión por barra: un
+ramal monofásico cargado en una sola fase no se veía (114:RF-114). Y N-1, cortocircuito y confiabilidad solo los daba
+DIgSILENT, así que los agentes no podían usarlos como restricción sin pedir su turno (114:RF-119). Los agentes son un
+cliente más de este contrato: no traen otro motor ni otro cálculo.
+
+- RF-26: CUANDO un agente de obras o de transferencias pida evaluar una red, EL SISTEMA resolverá su flujo por fases con
+  el motor abierto por el contrato de RF-1 y le dará la tensión de cada fase de cada barra (114:RF-114).
+- RF-27: EL SISTEMA dará al agente, con el mismo flujo, la carga de cada fase de cada tramo y de cada transformador, con
+  0 en la fase que el elemento no tiene.
+- RF-28: SI el motor por fases no está instalado o la red no trae sus fases, ENTONCES EL SISTEMA dará al agente el flujo
+  equilibrado como estudio `flujo` (no `flujo_desequilibrado`), con `por_fases` en falso y su motivo; el estudio por
+  fases queda bloqueado según RF-4 y no se cuenta como hecho. Es la única excepción a RF-4, y solo para los agentes:
+  el episodio no se detiene, pero nadie lo lee como un flujo por fases.
+- RF-29: CUANDO un agente pida las restricciones de una red propuesta, EL SISTEMA calculará con el motor abierto las
+  contingencias N-1 (RF-15), el cortocircuito IEC 60909 (RF-14) y la fiabilidad (RF-20), y dará cada violación con su
+  elemento, su límite y su margen (114:RF-119).
+- RF-30: SI uno de esos estudios no está implementado en el motor abierto (RF-2), ENTONCES EL SISTEMA dará al agente su
+  estado y su motivo, y no lo contará como cumplido.
+- RF-31: EL SISTEMA dará con cada resultado que pida un agente el motor, su versión y el estado del estudio, para que el
+  episodio lo registre (114:RF-118) y su paridad con DIgSILENT se mida con la tolerancia de RF-6.
+
 ## Fuera de alcance
 
 - Flujo armónico, dinámica RMS, transitorios EMT, puesta a tierra y arco eléctrico (RF-21): se muestran no disponibles.
 - ETAP (Plan Maestro §6.5): adaptador opcional, en otra spec.
 - Retirar DIgSILENT: sigue como motor de referencia en paralelo.
+- Cómo usan los agentes las restricciones (escudo, multiplicadores lagrangianos, recompensa): es de la 114 (RF-119). Aquí
+  solo se calcula lo que piden.
 
 ## Relación con otras specs
 
@@ -126,6 +154,11 @@ coteja un resultado abierto con el de DIgSILENT; el asistente y los agentes, que
 - 107 (PIT): su motor abierto pasa a este contrato.
 - 025, 030 y 031 (casos por año y proyección): RF-11.
 - 017 (informes): RF-24.
+- 114 (agentes MADRL y MASAC): sus RF-114 y RF-119 piden al motor abierto el flujo por fases y los estudios de
+  restricción (RF-26 a RF-31); su T48 y su T53 dependen de las T14 y T15 de aquí.
+- 111 (unifilar): su RF-35 a RF-39 sacan del oráculo la tensión por fase de cada barra y la cargabilidad por fase de
+  cada tramo para las capas del plano (rama sin integrar el 2026-12-07); RF-27 reutiliza la de los tramos, y la de los
+  transformadores queda por hacer.
 
 ## Criterios de aceptación
 
@@ -134,3 +167,5 @@ coteja un resultado abierto con el de DIgSILENT; el asistente y los agentes, que
 - Con DIgSILENT, cada estudio implementado en los dos corre en paralelo y deja su comparación por barra y fase en Pisco.
 - La matriz de estudios declara el estado de cada estudio en el motor abierto, y la suite falla si un estudio de la
   matriz no lo declara.
+- Un agente de la 114 recibe del motor abierto, en Pisco, la tensión y la carga de cada fase y las violaciones de N-1,
+  cortocircuito y fiabilidad con el motor y el estado de cada estudio, sin tomar DIgSILENT.

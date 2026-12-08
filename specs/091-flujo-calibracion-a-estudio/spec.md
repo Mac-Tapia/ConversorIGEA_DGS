@@ -133,6 +133,20 @@ Lo que se informa
   año quedará fuera con su motivo. Sin alimentadores pedidos (la orden de un sistema entero), los pedidos son todos los
   calibrados del proyecto en ese año. Nasca (2026-12-07): con el ajuste de NA205, recalibrado aparte, los estudios del
   sistema salieron solo de NA205 y el cuadre de los otros doce alimentadores decía «sin flujo del sistema».
+- RF-45: CUANDO se busque el último ajuste aplicado, la calibración vigente o la última calibración de cada alimentador
+  (RF-42, RF-44; 007:RF-40), EL SISTEMA elegirá con un índice de los informes de calibración del espacio, guardado en él y
+  rehecho solo para los informes nuevos o cambiados (fecha y tamaño), y leerá enteros únicamente los informes elegidos.
+  Nasca (2026-12-08): la web leía y guardaba en memoria los 467 informes del espacio (124 MiB) en cada consulta y murió
+  con MemoryError al terminar una escalera de 4 h; con miles de ejecuciones y de empresas, cada consulta crecía sin tope.
+- RF-46: CUANDO algún estudio de la orden falle (por ejemplo, «Con proyecto» sin converger), EL SISTEMA calculará igual
+  el cuadre de la máxima (RF-39) y el diagnóstico (RF-40) con los estudios que sí terminaron, los dirá y los guardará
+  con los fallidos, que siguen sin huella para que la orden siguiente los repita (RF-38). Ica (2026-12-08): «Con
+  proyecto» no convergió y la orden terminó sin el cuadre de «Sin proyecto», que sí tenía su flujo.
+- RF-47: CUANDO el último cuadre (RF-39) de un proyecto diga «no cuadra» para un alimentador con una calibración que,
+  por lo demás, vale, EL SISTEMA lo recalibrará en la orden siguiente (solo demandas, 101:RF-21), sin repetir los que
+  cuadran; y SI ya se recalibró por ese motivo y su cuadre sigue sin cuadrar, no lo recalibrará otra vez: lo dirá como
+  calibración por revisar. Ica (2026-12-08): SM220 (+7,55 %), TA124 (+3,09 %) y SM119 (+1,47 %) no cuadraban y la
+  orden siguiente dijo «todos con una calibración válida: no se recalibra».
 
 ## Fuera de alcance
 

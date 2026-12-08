@@ -163,6 +163,19 @@ class Cadena:
 CADENA = Cadena()
 
 
+def sin_cuadrar_de_la_cadena(cadena: Cadena) -> tuple[list[str], list[str]]:
+    """091:RF-47: los alimentadores que el último cuadre dejó en «no cuadra»: (a recalibrar, por revisar).
+
+    Por revisar son los que ya se recalibraron por su cuadre y siguen sin cuadrar: recalibrarlos en cada orden sería un
+    bucle que no arregla nada (la causa no es la demanda: una transferencia, una SED compartida). Siguen en la lista
+    mientras no cuadren; al cuadrar salen solos, y un descuadre posterior vuelve a recalibrarse una vez.
+    """
+    no_cuadran = [c['alimentador'] for c in cadena.paso('estudios').get('cuadre') or []
+                  if c.get('estado') == 'no cuadra' and c.get('alimentador')]
+    ya = {a.upper() for a in cadena.paso('calibracion').get('recalibrados_por_cuadre') or []}
+    return [a for a in no_cuadran if a.upper() not in ya], [a for a in no_cuadran if a.upper() in ya]
+
+
 def _error(texto: str, **_kw) -> None:
     """Dice el error y lo deja escrito en el paso en curso de la cadena (002:RF-50)."""
     print(f'ERROR: {texto}', flush=True)
@@ -758,7 +771,12 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
             return 2
     if trasladar is not None and trasladar_operador(web, proyecto, trasladar):              # 028:RF-49
         return 2
+    a_recalibrar, por_revisar = sin_cuadrar_de_la_cadena(CADENA)               # 091:RF-47, antes de empezar
     CADENA.empezar('calibracion')                                              # 002:RF-50
+    CADENA.anotar('calibracion', 'en_curso', recalibrados_por_cuadre=sorted({*a_recalibrar, *por_revisar}))
+    if por_revisar:
+        print('  Siguen sin cuadrar tras recalibrarlos por su cuadre: ' + ', '.join(por_revisar)
+              + ': calibración por revisar (no se recalibran otra vez).', flush=True)
     for tipo in TIPOS_DEMANDA:
         if tipo in libros:
             print(f'  {TIPOS_DEMANDA[tipo]}: {libros[tipo]}', flush=True)
@@ -790,6 +808,11 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         # espacio. El 03-12 se recalibraron solo los 7 que cambiaban, y PA110 (sin validar el 01-12) y AL107, SI114,
         # PA218 y PI101 (nunca calibrados) se quedaron así, rotulados «sin medidor». Lo que ya vale no se repite.
         faltan = sin_calibracion_valida(proyecto, list(sistema.get('medidores') or {}))
+        # 091:RF-47 (Ica, 2026-12-08): una calibración «válida» cuyo cuadre no cuadró no vale: se recalibra una vez.
+        con_medidor = {a.upper(): a for a in sistema.get('medidores') or {}}
+        for a in a_recalibrar:
+            if a.upper() in con_medidor and con_medidor[a.upper()] not in faltan:
+                faltan[con_medidor[a.upper()]] = 'no cuadró con su máxima'
         nuevos = {a: m for a, m in faltan.items() if a.upper() not in {s.upper() for s in solo or []}}
         if nuevos:
             print('  Sin una calibración válida, se calibran también: '
@@ -1118,6 +1141,21 @@ def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verifi
         return con_proyecto(web, proyecto, feeders, **({'rehacer_obras': True} if rehacer_obras else {}), **kw)
     con_obras = {f: o for f, o in (verificado.get('con_obras') or {}).items() if f in feeders}
     desde_cero = [f for f in feeders if f not in con_obras]
+    # 042:RF-155: el que no tiene obras y con el bloque converge dentro de la norma no sube la escalera: solo se verifica.
+    # Nasca (2026-12-08): la retoma relanzaba «desde cero» a LL202, LL204, NA102 y NA101, ya medidos la noche anterior.
+    medidos = set(verificado.get('estados') or {})
+    if verificado.get('converge') and not verificado.get('norma_error') and medidos:
+        fuera_todos = verificado.get('fuera_de_norma') or {}
+        cumplen_sin_obras = [f for f in desde_cero if f in medidos and f not in fuera_todos]
+        if cumplen_sin_obras:
+            print(f'«{verificado.get("caso") or "Con proyecto"}» converge y cumple la norma sin obras en '
+                  f'{", ".join(cumplen_sin_obras)}: solo se verifican', flush=True)  # 042:RF-155
+            desde_cero = [f for f in desde_cero if f not in cumplen_sin_obras]
+            if not con_obras and not desde_cero:
+                CADENA.empezar('con_proyecto')                                    # 002:RF-50
+                CADENA.anotar('con_proyecto', 'hecho', solo_verificado=True, alimentadores=cumplen_sin_obras,
+                              converge=True)
+                return 0
     # 042:RF-154: los que tienen obras y, con el bloque nuevo, quedan fuera de norma siguen la escalera desde ellas.
     fuera = ({f: m for f, m in (verificado.get('fuera_de_norma') or {}).items() if f in con_obras}
              if verificado.get('converge') else {})
@@ -1213,6 +1251,11 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
         for clave, rotulo in (('deficit_previo', 'déficit previo'), ('sin_comparacion', 'sin comparación')):
             for a in (datos.get(clave) or {}).get('alternativas') or []:
                 print(f"  {f}, {rotulo}: alternativa {a['numero']}: {a['nombre']}", flush=True)
+    # 042:RF-156: los que fallaron se dicen con su motivo; los demás quedaron hechos y la próxima orden solo los retoma.
+    fallidos = por_cargas.get('fallidos') or resultado.get('fallidos') or []
+    for f in fallidos:
+        motivo = ((por_cargas.get('por_alimentador') or {}).get(f) or {}).get('error') or 'sin motivo'
+        print(f'  {f}: su escalera falló ({motivo}); queda pendiente', flush=True)  # 042:RF-156
     for clave in ('zonas', 'expresos', 'set_nueva', 'aplicadas'):
         if resultado.get(clave):
             print(f'  {clave}: {json.dumps(resultado[clave], ensure_ascii=False, default=str)[:600]}', flush=True)
@@ -1232,6 +1275,10 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
         CADENA.error(str(estado.get('error') or estado['status']))
         return 1
     # 091:RF-37: las obras que quedaron, en la huella de los estudios: otras obras, otros estudios.
+    if fallidos:
+        # 042:RF-156: no se da por hecho: la cadena se retoma y la escalera solo repite los fallidos (su huella).
+        CADENA.error('escalera fallida en ' + ', '.join(fallidos))
+        return 1
     CADENA.anotar('con_proyecto', 'hecho', trabajo=estado['id'], alimentadores=list(feeders),
                   huella_obras=huella_del_plan({'aplicadas': resultado.get('aplicadas'),
                                                 'elegidas': [(f.get('alimentador'), f.get('elegida')) for f in filas]}))
@@ -1351,7 +1398,10 @@ def estudios_e_informe(web: Web, proyecto: str, feeders: list[str], estudios: li
             # 091:RF-38: sin huella, para que la orden siguiente los repita; los terminados se retoman (002:RF-48).
             for f in fallidos:
                 print(f'  {f}', flush=True)
-            CADENA.anotar('estudios', 'con_fallos', token=token, fallidos=fallidos)
+            # 091:RF-46: el cuadre y el diagnóstico con lo que sí se estudió. Ica (2026-12-08): «Con proyecto» no
+            # convergió y la orden terminaba sin el cuadre de «Sin proyecto», que sí tenía su flujo.
+            _rc, hecho_cuadre = cuadre_y_diagnostico(web, proyecto, feeders, resultado)
+            CADENA.anotar('estudios', 'con_fallos', token=token, fallidos=fallidos, **hecho_cuadre)
             return 1
         rc_cuadre, hecho_cuadre = cuadre_y_diagnostico(web, proyecto, feeders, resultado)       # 091:RF-39, RF-40
         CADENA.anotar('estudios', 'hecho', token=token, huella=huella, trabajo=estado.get('id'), **hecho_cuadre)

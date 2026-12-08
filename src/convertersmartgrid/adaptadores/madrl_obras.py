@@ -23,6 +23,7 @@ from ..aplicacion.catalogo_reguladores import (
     unidades_para,
 )
 
+from ..dominio import reglas_conversor
 # 113:RF-47: la puerta vive en el dominio para que el estudio de Colab la aplique igual; aquí se sigue ofreciendo.
 from ..dominio.puerta_obras import (
     puerta_del_aprendizaje,  # noqa: F401 - la importan madrl_puerta y las pruebas
@@ -79,6 +80,31 @@ def exigir_contrato(manifiesto: Mapping[str, Any] | None, quien: str = 'La polí
         antes = contrato or 'las anteriores a la escalera: banco, terna y banco automático'
         raise EntornoError(f'{quien} se entrenó con otras acciones ({antes}) y el entorno usa las de la escalera del '
                            f'conversor ({CONTRATO_ACCIONES}): vuelva a entrenarla.')
+
+
+def motivo_de_reglas(manifiesto: Mapping[str, Any] | None, quien: str = 'La política') -> str | None:
+    """114:RF-113: por qué una política (o su paquete) no se usa con las reglas de hoy, o ``None`` si son las mismas.
+
+    La huella es la del registro común (``reglas_conversor.huella``). El 2026-12-07 entraron en el registro la
+    recalibración sin cambios físicos (101:RF-21) y el bloque sin rehacer obras (042:RF-152): una política entrenada en
+    Colab antes de ese cambio proponía obras en una recalibración y nada lo decía al traerla. Sin huella, la política
+    es anterior al registro y tampoco se sabe con qué reglas aprendió."""
+    actual = reglas_conversor.huella()
+    suya = (manifiesto or {}).get('reglas')
+    if suya == actual:
+        return None
+    if not suya:
+        return (f'{quien} se entrenó antes del registro de reglas del conversor (sin su huella) y las reglas de hoy '
+                f'tienen la huella {actual}: vuelva a entrenarla.')
+    return (f'{quien} se entrenó con las reglas del conversor de huella {suya} y las de hoy tienen la huella {actual} '
+            '(cambió alguna regla de reglas_conversor.REGLAS): vuelva a entrenarla.')
+
+
+def exigir_reglas(manifiesto: Mapping[str, Any] | None, quien: str = 'La política') -> None:
+    """114:RF-113: una política entrenada con otra huella del registro de reglas no se usa; se dice por qué."""
+    motivo = motivo_de_reglas(manifiesto, quien)
+    if motivo:
+        raise EntornoError(motivo)
 
 
 @dataclass(frozen=True)
@@ -254,7 +280,50 @@ class Vara:
     tope_carga: Mapping[str, float]
 
 
-def vara_de(m, v: np.ndarray, th: np.ndarray, p: ParametrosObras, caso: str) -> Vara:
+def carga_por_fase(m, i_ramas: np.ndarray | None) -> dict[str, float]:
+    """114:RF-114: la carga (%) de la fase más cargada de cada rama, con el flujo por fases (082:RF-22).
+
+    ``i_ramas`` es la corriente de la fase más cargada de cada arista (``Solucion.i_ramas`` de ``flujo_fases``), en la
+    misma base que ``m.inom``; la rama se queda con la mayor de sus dos aristas, como ``c:loading``. Las aristas sin
+    corriente por fases (``nan``: lo que el motor no modela como línea) o sin Inom no entran: quien la use cae ahí a la
+    equilibrada, como ``optimizacion_oraculo``. Un tramo monofásico con toda su carga en una fase lleva tres veces la
+    corriente equilibrada: con la de secuencia positiva el agente lo veía al 40 % cuando su fase iba al 120 %."""
+    if i_ramas is None:
+        return {}
+    i = np.asarray(i_ramas, dtype=float)
+    cargas: dict[str, float] = {}
+    for k, rama in enumerate(m.ramas):
+        if k < len(i) and np.isfinite(i[k]) and m.inom[k] > 0:
+            cargas[rama] = max(cargas.get(rama, 0.0), 100.0 * float(i[k]) / float(m.inom[k]))
+    return cargas
+
+
+def tension_de_fases_presentes(m, v_fases: np.ndarray) -> np.ndarray:
+    """114:RF-114: la tensión de cada fase de cada barra (barras × 3), con 0 en la fase que la barra no tiene.
+
+    power-grid-model modela cada barra trifásica y da tensión en las tres fases aunque la barra sea de una sola (la del
+    ramal de la fase A salía con 1,004 p.u. en la B); OpenDSS da ``nan``. Las dos se dejan en 0 con las fases presentes
+    de la muestra (``DatosFases.presentes``), las mismas con que ``flujo_fases`` toma la mínima."""
+    vf = np.nan_to_num(np.asarray(v_fases, dtype=float), nan=0.0)
+    presentes = getattr(getattr(m, 'fases', None), 'presentes', None)
+    if presentes is not None and np.shape(presentes) == vf.shape:
+        vf = np.where(presentes, vf, 0.0)
+    return vf
+
+
+def flujo_por_fases(m, motor: str | None = None):
+    """114:RF-114: el flujo por fases del gemelo (``flujo_fases.resolver_red``, 082:RF-21) de una muestra, o ``None`` si
+    no converge. Con una red sin letras de fase, o sin motor por fases, ``resolver_red`` da el flujo equilibrado y lo dice
+    en sus avisos; su ``v_fases`` queda entonces en ``None``."""
+    from .digital_twin.flujo_fases import resolver_red
+    from .digital_twin.muestra_radial import sistema_de
+
+    sol = resolver_red(sistema_de(m), m.s_carga, motor=motor)
+    return sol if sol.convergio else None
+
+
+def vara_de(m, v: np.ndarray, th: np.ndarray, p: ParametrosObras, caso: str,
+            cargas: Mapping[str, float] | None = None) -> Vara:
     """114:RF-101: la vara del flujo de partida. En máxima la subtensión y la sobrecarga se corrigen (son las que piden
     obras, «obras solo si hay problemas»), y la sobretensión, como en ``cumple``: la que ya había puede quedar si no sube
     más de ``tolerancia_pu``. En valle, todo como en ``cumple_en_valle``: nada peor que al empezar, y subir por milésimas
@@ -274,7 +343,9 @@ def vara_de(m, v: np.ndarray, th: np.ndarray, p: ParametrosObras, caso: str) -> 
             piso[n] = lo
             techo[n] = hi if s <= hi else s + tol
     lim, tol_c = p.cargabilidad_max_pct, p.tolerancia_carga_pct + RUIDO_CARGA_PCT
-    tope = {rama: (lim if caso != 'valle' or c <= lim else c + tol_c) for rama, c in cargas_de_rama(m, v, th).items()}
+    # 114:RF-114: con el flujo por fases, la carga de la fase más cargada donde la hay; la equilibrada en lo demás.
+    medidas = {**cargas_de_rama(m, v, th), **(cargas or {})}
+    tope = {rama: (lim if caso != 'valle' or c <= lim else c + tol_c) for rama, c in medidas.items()}
     return Vara(piso, techo, tope)
 
 
@@ -312,31 +383,39 @@ def con_reguladores(grafo: Mapping[str, Any], m, v: np.ndarray) -> np.ndarray:
 
 
 def evaluar_zonas(grafo: Mapping[str, Any], p: ParametrosObras,
-                  zonas: Mapping[str, set[str]] | None = None, vara: Vara | None = None
-                  ) -> tuple[Evaluacion, dict[str, Evaluacion]]:
+                  zonas: Mapping[str, set[str]] | None = None, vara: Vara | None = None,
+                  por_fases: bool = False) -> tuple[Evaluacion, dict[str, Evaluacion]]:
     """Toda la red y cada zona con un solo flujo (074:RF-1).
 
     En un sistema, cada agente pedía su flujo: con los 30 alimentadores de Chincha eran 30 flujos de 0,7 s por paso.
+    Con ``por_fases`` (114:RF-114) el flujo es el del gemelo por fases: la tensión de cada barra es la de su fase peor y
+    la carga de cada tramo, la de su fase más cargada; si no converge, el barrido radial de siempre.
     """
     m = muestra(grafo)
+    sol = flujo_por_fases(m) if por_fases else None
+    if sol is not None:
+        v = con_reguladores(grafo, m, np.asarray(sol.v, dtype=float))
+        return evaluar_flujo(m, v, np.asarray(sol.theta, dtype=float), p, zonas, vara,
+                             cargas=carga_por_fase(m, sol.i_ramas))
     r = ModeloRadial().predecir(grafo)
     v = con_reguladores(grafo, m, np.asarray(r['v']))
     return evaluar_flujo(m, v, np.asarray(r['theta']), p, zonas, vara)
 
 
 def evaluar_flujo(m, v: np.ndarray, th: np.ndarray, p: ParametrosObras,
-                  zonas: Mapping[str, set[str]] | None = None, vara: Vara | None = None
-                  ) -> tuple[Evaluacion, dict[str, Evaluacion]]:
+                  zonas: Mapping[str, set[str]] | None = None, vara: Vara | None = None,
+                  cargas: Mapping[str, float] | None = None) -> tuple[Evaluacion, dict[str, Evaluacion]]:
     """Lo mismo que ``evaluar_zonas`` con un flujo ya resuelto, venga de quien venga.
 
     El agente de la 114 evalúa sus pasos con el oráculo PINN o con el motor abierto, no solo con el barrido radial:
     la medida de las violaciones tiene que ser la misma con cualquiera de ellos (114:RF-4). Con ``vara`` (114:RF-101),
-    los límites de cada barra y tramo son los de la escalera frente al flujo de partida.
+    los límites de cada barra y tramo son los de la escalera frente al flujo de partida. ``cargas`` (114:RF-114) es la
+    carga de la fase más cargada de cada rama (:func:`carga_por_fase`), que manda sobre la equilibrada donde la hay.
     """
     kv = 10 ** m.x[:, 0]
     # Una barra sin fuente sale con 0 p.u.: no es una subtensión, es una isla (spec 024).
     medible = (kv >= 1) & (v > 0) & ~m.fuente
-    cargas = cargas_de_rama(m, v, th)
+    cargas = {**cargas_de_rama(m, v, th), **(cargas or {})}
     origen_de_rama = {m.ramas[k]: m.ids[m.aristas[0, k]] for k in range(0, m.aristas.shape[1], 2)}
     # 074:RF-18: solo los tramos de media, como la escalera (042), que mide la carga de los tramos y no la de las SED.
     de_media = tramos_de_media(m)
@@ -716,6 +795,48 @@ def kv_comun_de(grafo: Mapping[str, Any]) -> float | None:
     return kvs.most_common(1)[0][0] if kvs else None
 
 
+def protegidos_de(grafo: Mapping[str, Any], pedidos: Iterable[str] = ()) -> frozenset[str]:
+    """114:RF-112: los nodos y ramas que puso o cambió el operador (``operador`` en el grafo) más los pedidos. MAPPO-GAT no
+    los recibía (solo MASAC): podía ofrecer un banco o una terna sobre lo que el operador ya había decidido."""
+    salida = {str(x) for x in pedidos}
+    for n, d in (grafo.get('nodos') or {}).items():
+        if isinstance(d, Mapping) and d.get('operador'):
+            salida.add(str(n))
+    for r in grafo.get('ramas') or []:
+        if isinstance(r, Mapping) and r.get('operador') and r.get('id') is not None:
+            salida.add(str(r['id']))
+    return frozenset(salida)
+
+
+def modos_por_zona(grafo: Mapping[str, Any], zonas: Iterable[str], modos: Mapping[str, str] | None) -> dict[str, str]:
+    """114:RF-109, RF-128: el modo de cada zona, dicho por la zona (el id del acoplador de su cabecera) o por el código del
+    alimentador (``alimentador`` de esa rama), que es la clave con que lo da la web y con que lo lee MASAC.
+
+    Hasta el 2026-12-07 solo valía la zona y cualquier otra clave se tiraba sin aviso: con ``{'PE101': 'recalibracion'}``
+    MASAC dejaba de proponer obras en PE101 y MAPPO-GAT seguía. Un modo desconocido o una clave que no es ningún
+    alimentador de la red es un error, no un silencio."""
+    modos = {str(k): str(v) for k, v in (modos or {}).items()}
+    ramas = {str(r.get('id')): r for r in grafo.get('ramas') or [] if isinstance(r, Mapping)}
+    salida, usadas = {}, set()
+    for z in zonas:
+        codigo = str((ramas.get(str(z)) or {}).get('alimentador') or z)
+        clave = str(z) if str(z) in modos else codigo if codigo in modos else None
+        salida[z] = modos[clave] if clave is not None else 'desde_cero'
+        if clave is not None:
+            usadas.add(clave)
+    for modo in modos.values():
+        reglas_conversor.obras_admitidas(modo)                       # un modo desconocido no entra
+    sobran = sorted(set(modos) - usadas)
+    if sobran:
+        raise EntornoError(f"Modo de trabajo de {', '.join(sobran)}, que no es ningún alimentador de esta red.")
+    return salida
+
+
+def accion_libre(x: Accion, protegidos: frozenset[str]) -> bool:
+    """114:RF-112: una obra que no toca nada del operador: ni su elemento ni ninguna de sus ramas."""
+    return x.elemento not in protegidos and not any(r in protegidos for r in x.ramas)
+
+
 def abiertos(disponibles: Mapping[str, bool], probados: Iterable[str]) -> list[str]:
     """114:RF-98: los escalones que se pueden elegir ahora, en el orden de la escalera (098:RF-45): se salta el que no
     tiene nada que ofrecer, y uno que aún no se probó cierra el paso a los siguientes. Probado un escalón (se hizo
@@ -869,22 +990,30 @@ class EntornoObras:
 
     def __init__(self, grafo: Mapping[str, Any], zonas: Mapping[str, Sequence[str]], p: ParametrosObras,
                  lagrange: Lagrange | None = None, escala_costo: float | None = None,
-                 factor_valle: float | None = None) -> None:
+                 factor_valle: float | None = None, modos: Mapping[str, str] | None = None,
+                 protegidos: Iterable[str] = (), por_fases: bool = False) -> None:
         if not zonas:
             raise EntornoError('El piloto necesita al menos un alimentador con sus barras.')
         self.original, self.p = grafo, p
+        #: 114:RF-114: medir con el flujo por fases del gemelo (tensión de la fase peor, carga de la fase más cargada) y
+        #: dar a la política la tensión de cada fase; sin pedirlo, el barrido radial equilibrado de siempre.
+        self.por_fases = bool(por_fases)
+        #: 114:RF-109: el modo de trabajo de cada alimentador (``reglas_conversor.MODOS``); sin decirlo, desde cero.
+        self.modos = modos_por_zona(grafo, zonas, modos)
+        #: 114:RF-112: lo que puso o cambió el operador (``operador`` en el grafo, o pedido): no se ofrece ni se deshace.
+        self.protegidos = protegidos_de(grafo, protegidos)
         self.factor_valle = factor_valle
         self.zonas = {a: set(n) for a, n in zonas.items()}
         self.lagrange = lagrange or Lagrange()
         m = muestra(grafo)
-        r = ModeloRadial().predecir(grafo)
-        v, th = np.asarray(r['v']), np.asarray(r['theta'])
-        self.vara = vara_de(m, v, th, p, 'maxima')
+        v, th, cargas = self._flujo_de_partida(grafo, m)
+        self.vara = vara_de(m, v, th, p, 'maxima', cargas)
         self.vara_valle: Vara | None = None
         if factor_valle is not None:
             gv = grafo_en_valle(grafo, factor_valle, {})
-            rv = ModeloRadial().predecir(gv)
-            self.vara_valle = vara_de(muestra(gv), np.asarray(rv['v']), np.asarray(rv['theta']), p, 'valle')
+            mv = muestra(gv)
+            vv, thv, cargas_v = self._flujo_de_partida(gv, mv)
+            self.vara_valle = vara_de(mv, vv, thv, p, 'valle', cargas_v)
         self.arbol = arbol_de(grafo)
         self.kv_comun = kv_comun_de(grafo)
         self.acciones: dict[str, list[Accion]] = {}
@@ -893,6 +1022,11 @@ class EntornoObras:
         for a, n in self.zonas.items():
             self.acciones[a], self.motivos[a] = escalones_de(grafo, n, p, flujo=(m, v, th), arbol=self.arbol,
                                                              kv_comun=self.kv_comun)
+            fuera = [x for x in self.acciones[a] if not accion_libre(x, self.protegidos)]
+            if fuera:
+                self.acciones[a] = [x for x in self.acciones[a] if accion_libre(x, self.protegidos)]
+                self.motivos[a]['operador'] = (f'{len(fuera)} obra(s) sobre lo que puso el operador no se ofrecen '
+                                               '(obras_del_operador_vinculantes, 114:RF-112)')
         self.escala = escala_costo or max(p.costo_banco, 1.0)
         self.presupuesto = max(sum(x.costo * (p.max_bancos if x.tipo == 'banco' else 1)
                                    for lista in self.acciones.values() for x in lista) / self.escala, 1.0)
@@ -901,13 +1035,24 @@ class EntornoObras:
         self.reiniciar()
         self.inicial = self.estado
 
+    def _flujo_de_partida(self, grafo: Mapping[str, Any], m) -> tuple[np.ndarray, np.ndarray, dict[str, float] | None]:
+        """La tensión, el ángulo y, por fases (114:RF-114), la carga de la fase más cargada de la red de partida, con
+        el mismo flujo con que el entorno mide después: con una vara equilibrada y una medida por fases, un tramo
+        monofásico ya cargado contaba como sobrecarga nueva de la primera obra."""
+        sol = flujo_por_fases(m) if self.por_fases else None
+        if sol is not None:
+            return np.asarray(sol.v, dtype=float), np.asarray(sol.theta, dtype=float), carga_por_fase(m, sol.i_ramas)
+        r = ModeloRadial().predecir(grafo)
+        return np.asarray(r['v']), np.asarray(r['theta']), None
+
     def medir_grafo(self, grafo: Mapping[str, Any], agregados: Mapping[str, float]
                     ) -> tuple[Evaluacion, dict[str, Evaluacion], Evaluacion, dict[str, Evaluacion]]:
         """Una red cualquiera con la vara del entorno, en máxima y valle: (total, por zona, máxima, por zona en máxima)."""
-        total, por = evaluar_zonas(grafo, self.p, self.zonas, self.vara)
+        total, por = evaluar_zonas(grafo, self.p, self.zonas, self.vara, por_fases=self.por_fases)
         if self.factor_valle is None:
             return total, por, total, por
-        tv, pv = evaluar_zonas(grafo_en_valle(grafo, self.factor_valle, agregados), self.p, self.zonas, self.vara_valle)
+        tv, pv = evaluar_zonas(grafo_en_valle(grafo, self.factor_valle, agregados), self.p, self.zonas, self.vara_valle,
+                               por_fases=self.por_fases)
         return sumar(total, tv), {z: sumar(e, pv.get(z)) for z, e in por.items()}, total, por
 
     def _medir(self) -> None:
@@ -933,6 +1078,8 @@ class EntornoObras:
     def permitidas(self, agente: str) -> tuple[set[int], list[str]]:
         """Los índices de las obras que puede elegir ``agente`` y los escalones abiertos (114:RF-98, RF-102)."""
         z = self.por_zona[agente]
+        if not reglas_conversor.obras_admitidas(self.modos[agente]):
+            return set(), []                                           # recalibración o bloque con obras (114:RF-109)
         if z.en_norma:
             return set(), []                                           # obras solo si hay problemas
         return obras_permitidas(self.acciones[agente], self.hechas[agente], sub=z.subtension > 0,
@@ -1237,11 +1384,15 @@ def control_nsga2_sistema(entorno: EntornoObras, *, generaciones: int = 30, pobl
     por_alimentador: dict[str, Any] = {}
     evaluaciones = 0
     for agente, nodos in sorted(entorno.zonas.items()):
-        if entorno.por_zona[agente].en_norma or not entorno.acciones[agente]:
+        if (entorno.por_zona[agente].en_norma or not entorno.acciones[agente]
+                or not reglas_conversor.obras_admitidas(entorno.modos[agente])):           # 114:RF-109
             por_alimentador[agente] = {'en_norma': entorno.por_zona[agente].en_norma, 'obras': 0}
+            if not reglas_conversor.obras_admitidas(entorno.modos[agente]):
+                por_alimentador[agente]['modo'] = entorno.modos[agente]      # por qué no se buscaron obras
             continue
         sub = EntornoObras(subred(entorno.original, nodos), {agente: nodos}, entorno.p, escala_costo=entorno.escala,
-                           factor_valle=entorno.factor_valle)
+                           factor_valle=entorno.factor_valle, modos={agente: entorno.modos[agente]},
+                           protegidos=entorno.protegidos, por_fases=entorno.por_fases)     # 114:RF-114: la misma medida
         sub.acciones = {agente: entorno.acciones[agente]}
         r = control_nsga2(sub, generaciones=generaciones, poblacion=poblacion, semilla=semilla)
         evaluaciones += r['evaluaciones']
@@ -1257,9 +1408,10 @@ def control_nsga2_sistema(entorno: EntornoObras, *, generaciones: int = 30, pobl
 
 def comparar_controles(grafo: Mapping[str, Any], zonas: Mapping[str, Sequence[str]], p: ParametrosObras,
                        medir_nsga2: Callable[..., dict[str, Any]] = control_nsga2, *,
-                       factor_valle: float | None = None) -> dict[str, Any]:
-    """Los dos controles sobre la misma red: la referencia que el aprendizaje tendrá que superar."""
-    entorno = EntornoObras(grafo, zonas, p, factor_valle=factor_valle)
+                       factor_valle: float | None = None, por_fases: bool = False) -> dict[str, Any]:
+    """Los dos controles sobre la misma red: la referencia que el aprendizaje tendrá que superar. Con ``por_fases``
+    (114:RF-114), medidos por fases, como la política que se compara con ellos."""
+    entorno = EntornoObras(grafo, zonas, p, factor_valle=factor_valle, por_fases=por_fases)
     inicio = entorno.estado
     return {'inicio': {'en_norma': inicio.en_norma, 'vm_min': inicio.vm_min, 'subtension': inicio.subtension,
                        'sobrecarga': inicio.sobrecarga},

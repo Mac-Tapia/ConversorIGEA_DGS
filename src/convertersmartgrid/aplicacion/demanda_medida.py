@@ -1756,8 +1756,19 @@ class Cabecera:
         self.alias = alias
         #: 004:RF-112: la máxima y el valor en un instante, por la hora seguida; el valle (073) pide el registro.
         self.sostenida = True
-        #: 039:RF-26: las correcciones del operador de los medidores de cabecera, del espacio.
-        self.correcciones = list(correcciones or ())
+        #: 039:RF-26: las correcciones del operador de los medidores de cabecera. 039:RF-56: sin ``correcciones`` (None),
+        #: las del registro de la empresa: el pronóstico, el crecimiento y el valle leían las hojas de los LL de Nasca en
+        #: crudo, diez veces más altas y con el signo cambiado, porque nadie se las pasaba. ``()`` es «ninguna» a propósito.
+        if correcciones is None:
+            from ..dominio.correcciones_empresa import correcciones_de_la_empresa
+
+            correcciones = correcciones_de_la_empresa('correcciones_cabecera')
+        self.correcciones = list(correcciones)
+        #: 039:RF-57: las reglas del perfil por prefijo de alimentador (LL: factor 0,1 y valor absoluto); por defecto,
+        #: ninguna (factor 1). Una corrección registrada del medidor manda sobre la regla.
+        from ..dominio.correcciones_empresa import reglas_por_alimentador
+
+        self.reglas = reglas_por_alimentador()
         #: 022:RF-116: medidor (por :func:`clave_codigo`) → lo que su red de hoy puede dar, en kW.
         self.topes: dict[str, float] = {}
         #: Libros abiertos, del usado hace más tiempo al último.
@@ -1873,7 +1884,14 @@ class Cabecera:
                instante: datetime | None) -> MaximaCabecera:
         """La máxima y la curva, con la Q negativa desde el FP (088:RF-9). Aquí y no en cada consumidor:
         calibración, valle, crecimiento y pronóstico leen por esta clase."""
-        aviso = aplicar_correcciones_cabecera(registros, res.medidor, self.correcciones)       # 039:RF-26
+        correcciones = self.correcciones
+        if self.reglas and not any(normalizar(c.get('medidor')) == normalizar(res.medidor) for c in correcciones):
+            # 039:RF-57: sin una registrada de este medidor, la regla del prefijo de su alimentador, antes de la máxima.
+            from ..dominio.correcciones_empresa import correccion_por_regla
+
+            regla = correccion_por_regla(res.alimentador, res.medidor, self.reglas)
+            correcciones = [*correcciones, regla] if regla else correcciones
+        aviso = aplicar_correcciones_cabecera(registros, res.medidor, correcciones)            # 039:RF-26
         if aviso:
             res.avisos.append(aviso)
         calculados, conservados = q_negativa_con_fp(registros)
@@ -4070,7 +4088,8 @@ def completar_sin_medida(res: Sequence[MaximaCabecera], fecha: datetime, periodo
 
 def maximas_por_barra(libros, alias, barras, pares, periodo, avisos, *, progreso=lambda *_a: None,
                       log=lambda _t: None, cancelado=lambda: False, comun_60kv: bool = False,
-                      balances: Sequence[BalanceLinea] = (), correcciones: Sequence[Mapping[str, Any]] = ()):
+                      balances: Sequence[BalanceLinea] = (),
+                      correcciones: Sequence[Mapping[str, Any]] | None = None):                     # 039:RF-56
     """La máxima de cada barra de SET y sus alimentadores en ese instante (022:RF-37 a RF-46,
     RF-84 a RF-91), sin nada de la web: corre en el proceso de su trabajo (027:RF-25). Devuelve
     ``(resultados, barras_informe, avisos, maximas_de_barra, instantes)``."""

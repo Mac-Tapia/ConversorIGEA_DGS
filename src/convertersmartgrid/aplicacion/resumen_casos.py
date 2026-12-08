@@ -33,6 +33,28 @@ def _num(valor: Any, decimales: int = 0) -> str:
     return texto.replace(',', ' ') if decimales == 0 else texto.replace(',', ' ')
 
 
+def calibracion_valida(inf: Mapping[str, Any]) -> bool:
+    """017:RF-150: si la calibración de un alimentador cuadró: cuadrada, y sin otro estado que un aviso que no bloquea
+    (AVISO_KVAR, AVISO_PERSISTENCIA_CORREGIDA). Pisco (2026-11-25): 16 de 17 salían «sin validar» por su aviso de kvar."""
+    estado = str(inf.get('status') or '').upper()
+    return bool(inf.get('cuadrado')) and (estado in ('', 'OK', 'CUADRADO', 'VALIDADO', 'CALIBRADO')
+                                          or estado in AVISOS_QUE_NO_BLOQUEAN)
+
+
+def cuadre_de_calibracion(inf: Mapping[str, Any] | None) -> dict[str, Any]:
+    """114:RF-127: el cuadre de un alimentador según su calibración vigente, para su episodio de la escalera.
+
+    El cuadre de la 091:RF-39 sale del flujo del sistema al final de la orden, después de la escalera; el episodio se
+    guarda al terminar la escalera y no lo puede esperar. Lo que sí hay entonces es el veredicto de la calibración con que
+    trabaja la escalera (el mismo de :func:`filas_sin_proyecto`): si no cuadró, su episodio no entrena (114:RF-110)."""
+    if not inf:
+        return {'estado': 'sin máxima calibrada', 'origen': 'calibracion'}
+    return {'estado': 'cuadra' if calibracion_valida(inf) else 'no cuadra', 'origen': 'calibracion',
+            'maxima_kw': numero_o_none((inf.get('objetivo') or {}).get('kw')),
+            'cabecera_kw': numero_o_none((inf.get('cabecera') or {}).get('kw')),
+            **({'motivo': str(inf['motivo'])[:300]} if inf.get('motivo') else {})}
+
+
 def filas_sin_proyecto(informes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """017:RF-145: por alimentador, la calibración: la máxima de cabecera, el factor de las escaladas, si cuadró y por qué
     no, y los bancos en servicio."""
@@ -41,11 +63,7 @@ def filas_sin_proyecto(informes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     for inf in sorted(informes or [], key=lambda i: str(i.get('feeder') or '')):
         f = str(inf.get('feeder') or '—')
         objetivo = (inf.get('objetivo') or {}).get('kw')
-        # 017:RF-150: cuadrada con un aviso que no bloquea (AVISO_KVAR, AVISO_PERSISTENCIA_CORREGIDA) es válida. Pisco
-        # (2026-11-25): 16 de 17 salían «sin validar» por su aviso de kvar.
-        estado = str(inf.get('status') or '').upper()
-        bien = bool(inf.get('cuadrado')) and (estado in ('', 'OK', 'CUADRADO', 'VALIDADO', 'CALIBRADO')
-                                              or estado in AVISOS_QUE_NO_BLOQUEAN)
+        bien = calibracion_valida(inf)
         (validos if bien else invalidos).append(f)
         # Los avisos del informe son los del sistema entero: el de cada alimentador empieza por su nombre.
         propios = [str(a) for a in inf.get('avisos') or [] if str(a).startswith(f'{f}:')]

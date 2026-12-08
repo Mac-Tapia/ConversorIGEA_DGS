@@ -1373,6 +1373,61 @@ def test_licencias_del_front_no_aceptan_un_lock_distinto(tmp_path):
         CC._licencias_del_front(tmp_path, CC._componentes_del_front(tmp_path))
 
 
+def test_111_rf39_el_inventario_del_front_cubre_el_lock_del_repositorio():
+    """111:RF-39, 086:RF-39 — cada paquete de producción del lock real tiene su texto en ``frontend/licencias``, con la
+    licencia de ELK (EPL-2.0) y la de React Flow (MIT). El 2026-12-07 el unifilar trajo 24 paquetes nuevos y el manifest
+    seguía con tres: el candidato no se armaba (KeyError convertido en «Licencias del front incompletas»)."""
+    componentes = CC._componentes_del_front(RAIZ)
+    textos = CC._licencias_del_front(RAIZ, componentes)
+    assert set(textos) == {f'{c["name"]} {c["version"]}' for c in componentes}
+    licencias = {c['name']: c['license'] for c in componentes}
+    assert licencias.get('@xyflow/react') == 'MIT' and 'EPL-2.0' in licencias.get('elkjs', '')
+    assert 'Eclipse Public License' in next(t for k, v in textos.items() if k.startswith('elkjs ') for _r, t in v)
+
+
+def test_111_rf39_licencias_front_se_rehacen_del_tarball_que_fija_el_lock(tmp_path):
+    """111:RF-39 — ``licencias-front`` saca el texto del tarball comprobado por su ``integrity``; un tarball sin texto
+    toma el de su repositorio declarado, y uno con otra huella no entra."""
+    import base64
+    import io
+    import tarfile
+
+    def tarball(miembros):
+        b = io.BytesIO()
+        with tarfile.open(fileobj=b, mode='w:gz') as tar:
+            for nombre, datos in miembros.items():
+                info = tarfile.TarInfo(nombre)
+                info.size = len(datos)
+                tar.addfile(info, io.BytesIO(datos))
+        return b.getvalue()
+
+    blobs = {'react': tarball({'package/LICENSE': b'MIT de facebook/react\n', 'package/index.js': b''}),
+             'react-compiler-runtime': tarball({'package/dist/index.js': b'// MIT'})}
+    cache = tmp_path / 'cache'
+    lock = {'packages': {'': {}}}
+    for nombre, datos in blobs.items():
+        digest = hashlib.sha512(datos).digest()
+        h = digest.hex()
+        ruta = cache / '_cacache' / 'content-v2' / 'sha512' / h[:2] / h[2:4] / h[4:]
+        ruta.parent.mkdir(parents=True)
+        ruta.write_bytes(datos)
+        lock['packages'][f'node_modules/{nombre}'] = {'version': '1.0.0', 'license': 'MIT',
+                                                      'resolved': f'https://ejemplo.invalid/{nombre}.tgz',
+                                                      'integrity': 'sha512-' + base64.b64encode(digest).decode()}
+    (tmp_path / 'frontend').mkdir()
+    (tmp_path / 'frontend/package-lock.json').write_text(json.dumps(lock), encoding='utf-8')
+    manifest = CC.escribir_licencias_del_front(tmp_path, cache_npm=cache)
+    por_nombre = {p['name']: p for p in manifest['packages']}
+    assert por_nombre['react']['license_member'] == 'package/LICENSE'
+    assert 'facebook/react' in por_nombre['react-compiler-runtime']['license_member']
+    textos = CC._licencias_del_front(tmp_path, CC._componentes_del_front(tmp_path))
+    assert textos['react-compiler-runtime 1.0.0'][0][1] == 'MIT de facebook/react\n'
+
+    ruta.write_bytes(datos + b'x')  # el último tarball, con otra huella
+    with pytest.raises(CE.EntregaError, match='huella'):
+        CC.escribir_licencias_del_front(tmp_path, cache_npm=cache)
+
+
 def test_avisos_incluyen_licencia_embebida_con_prefijo(tmp_path):
     """086:RF-44 — MIT-LICENSE se recoge como LICENSE, sin perder el texto del titular."""
     rueda = tmp_path / 'ejemplo-1.0-py3-none-any.whl'

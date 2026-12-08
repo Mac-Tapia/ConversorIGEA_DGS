@@ -358,9 +358,12 @@ def guardar_masac(carpeta: Path, agente: MASAC, **extra) -> dict[str, Any]:
     torch = _torch()
     carpeta.mkdir(parents=True, exist_ok=True)
     torch.save(agente.estado(), carpeta / 'masac.pt')
+    from ..dominio import reglas_conversor
+
+    # 114:RF-113: la huella del registro de reglas con que aprendió; al volver de Colab, con otra no se usa.
     manifiesto = {'politica': FAMILIA, 'implementacion': IMPLEMENTACION, 'dims': {n: list(d) for n, d in agente.dims.items()},
                   'tam_estado': agente.tam_estado, 'config': asdict(agente.cfg),
-                  'dispositivo_entrenamiento': agente.dispositivo.type, **extra}
+                  'dispositivo_entrenamiento': agente.dispositivo.type, 'reglas': reglas_conversor.huella(), **extra}
     from ..dominio.util import write_json_atomic
 
     write_json_atomic(carpeta / 'modelo.json', manifiesto)          # 001:RF-5

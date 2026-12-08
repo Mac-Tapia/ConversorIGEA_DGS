@@ -71,3 +71,10 @@
       (6) una prueba de la cadena de `sistema_web.py` con `por_alimentador` y `criterio_cuadre`. Rojo sobre el índice de
       `fix/cuadre-0712` (5 fallidas) y verde con las 12 del fichero (`rojo_cuadre_0712.log` y `verde_cuadre_0712.log`,
       en el scratchpad de la sesión).
+- [x] T17. El índice de los informes de calibración del espacio y el cuadre con estudios fallidos. (RF-45, RF-46)
+      Hecho cuando: `pytest -q tests/test_indice_ajustes.py tests/test_sistema_web_cadena.py` en verde.
+      Hecho el 2026-12-08: `indices/ajustes_cabecera.json`; solo se leen enteros los elegidos; el cuadre se calcula aunque un estudio falle.
+- [x] T18. Lo que no cuadró se recalibra en la orden siguiente, una vez. (RF-47)
+      Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k rf47` en verde con su rojo.
+      Hecho el 2026-12-08: `sin_cuadrar_de_la_cadena` en `tools/sistema_web.py`; los recalibrados quedan en el paso de
+      la calibración (`recalibrados_por_cuadre`) para no repetirlos.

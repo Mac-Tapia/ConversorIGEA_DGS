@@ -402,7 +402,7 @@ def test_039_rf26_la_correccion_del_medidor_de_cabecera_se_registra_y_se_valida(
 
     wid = client.post('/api/workspaces').json()['id']
     url = f'/api/workspaces/{wid}/demanda/cabecera/correccion'
-    assert client.get(url).json() == {'correcciones': []}
+    assert client.get(url).json()['correcciones'] == []          # 039:RF-57: y las reglas del perfil
     r = client.put(url, json={'medidor': 'L-LL123', 'factor': 0.1, 'absoluto': True, 'desde': '', 'motivo': 'x10'})
     assert r.status_code == 200, r.text
     (corr,) = r.json()['correcciones']

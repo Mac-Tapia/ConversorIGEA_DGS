@@ -230,6 +230,33 @@ def normas_de_las_capas(registro: Any, fecha: str | None = None, *, limites: Lim
     return salida
 
 
+def _con_fases(valores: Mapping[str, float] | None, banda) -> dict[str, Any]:
+    """111:RF-37: el valor de cada fase con su banda, decidida aquí con los mismos límites que el elemento (el navegador
+    no decide ninguna regla eléctrica). Sin flujo por fases, nada: el elemento lleva solo el valor de su fase peor."""
+    if not valores:
+        return {}
+    return {'por_fase': [{'fase': f, 'valor': v, 'banda': banda(v)} for f, v in sorted(valores.items())]}
+
+
+def _tension_fase_peor(b: Mapping[str, Any], limites: Limites) -> float | None:
+    """111:RF-37: la tensión de la fase peor, la más fuera de su banda (o la más cerca de salirse).
+
+    El oráculo da en ``u_pu`` la menor de las fases, que es la que decide su veredicto de tensión baja; pero una barra con
+    A 0,99, B 1,07 y C 1,00 p.u. y el máximo en 1,05 salía «normal», en verde y sin incumplimiento, mientras su fase B
+    estaba en «alta». La banda y el incumplimiento del elemento son los de la fase que más se sale por arriba o por abajo.
+    """
+    fases = [v for v in (b.get('u_pu_fases') or {}).values() if v is not None]
+    if not fases:
+        return b.get('u_pu')
+    return max(fases, key=lambda u: max(limites.tension_min_pu - u, u - limites.tension_max_pu))
+
+
+def _carga_fase_peor(t: Mapping[str, Any]) -> float | None:
+    """111:RF-37: la cargabilidad de la fase más cargada; sin fases, la del tramo."""
+    valores = [v for v in [t.get('carga_pct'), *(t.get('carga_pct_fases') or {}).values()] if v is not None]
+    return max(valores) if valores else None
+
+
 def _no_pintable(resultado: Mapping[str, Any], motivo: str) -> dict[str, Any]:
     return {'pintable': False, 'motivo': motivo, 'mensajes': list(resultado.get('mensajes') or ()), 'capas': {},
             'motor': resultado.get('motor'), 'motor_texto': MOTORES.get(resultado.get('motor'), ''),
@@ -272,15 +299,21 @@ def capas(resultado: Mapping[str, Any], *, limites: Limites, revision: str, caso
         v = variables_resultado.variables()[clave]
         return capa(f"{v['nombre']} {donde}", v['unidad'], umbral, elementos, norma, v['variable'])
 
-    tension = [{'codigo': n, 'valor': b['u_pu'], 'kv': b.get('kv'), 'banda': _banda_tension(b['u_pu'], limites),
-                'incumple': _incumple_tension(b['u_pu'], limites)} for n, b in sorted(resultado['barras'].items())]
+    tension = [{'codigo': n, 'valor': u, 'kv': b.get('kv'), 'banda': _banda_tension(u, limites),
+                'incumple': _incumple_tension(u, limites),
+                **_con_fases(b.get('u_pu_fases'), lambda u: _banda_tension(u, limites))}
+               for n, b in sorted(resultado['barras'].items()) for u in (_tension_fase_peor(b, limites),)]
     corriente = [{'codigo': s, 'valor': t.get('i_a'), 'banda': 'sin_valor' if t.get('i_a') is None else 'calculada',
                   'incumple': None} for s, t in sorted(resultado['tramos'].items())]
-    carga = [{'codigo': s, 'valor': t.get('carga_pct'), 'banda': _banda_carga(t.get('carga_pct'), limites),
-              'incumple': _incumple_carga(t.get('carga_pct'), limites)} for s, t in sorted(resultado['tramos'].items())]
+    carga = [{'codigo': s, 'valor': c, 'banda': _banda_carga(c, limites), 'incumple': _incumple_carga(c, limites),
+              **_con_fases(t.get('carga_pct_fases'), lambda c: _banda_carga(c, limites))}
+             for s, t in sorted(resultado['tramos'].items()) for c in (_carga_fase_peor(t),)]
     estado = [{'codigo': c, 'valor': e['estado'], 'banda': e['estado'], 'incumple': None}
               for c, e in sorted((resultado.get('equipos') or {}).items())]
+    # 111:RF-37: el flujo que corrió el motor («equilibrado», «desequilibrado» o «DIgSILENT»): la leyenda no deduce
+    # «equilibrado» de que falten valores por fase, porque DIgSILENT no los da aquí aunque haya corrido desequilibrado.
     return {'pintable': True, 'motivo': '', 'mensajes': list(resultado.get('mensajes') or ()), **comun,
+            'flujo': resultado.get('flujo'),
             'capas': {
                 'tension': de_catalogo('tension', 'por barra',
                                        {'min': limites.tension_min_pu, 'max': limites.tension_max_pu}, tension, 'tension'),
@@ -347,15 +380,19 @@ def comparar(a: Mapping[str, Any], b: Mapping[str, Any], *, limites: Limites) ->
         return y - x if isinstance(x, (int, float)) and isinstance(y, (int, float)) else None
 
     elementos = []
-    fuentes = (('tension', 'barras', 'u_pu', lambda v: _banda_tension(v, limites)),
-               ('corriente', 'tramos', 'i_a', lambda v: 'sin_valor' if v is None else 'calculada'),
-               ('cargabilidad', 'tramos', 'carga_pct', lambda v: _banda_carga(v, limites)),
-               ('estado', 'equipos', 'estado', lambda v: v or 'sin_valor'))
-    for magnitud, clase, campo, banda in fuentes:
+    # 111:RF-37: la tensión y la cargabilidad, de la fase peor, igual que en las capas. Con ``u_pu`` (la menor de las
+    # fases) una barra con A 0,99, B 1,07 y C 1,00 p.u. salía «alta» con su incumplimiento en la capa y «normal» con
+    # 0,99 en la comparación del mismo caso; y un tramo con la fase C al 120 % salía en sobrecarga en la capa y al 80 %
+    # «normal» aquí. Cada fuente lleva la función que saca el valor del elemento.
+    fuentes = (('tension', 'barras', lambda e: _tension_fase_peor(e, limites), lambda v: _banda_tension(v, limites)),
+               ('corriente', 'tramos', lambda e: e.get('i_a'), lambda v: 'sin_valor' if v is None else 'calculada'),
+               ('cargabilidad', 'tramos', _carga_fase_peor, lambda v: _banda_carga(v, limites)),
+               ('estado', 'equipos', lambda e: e.get('estado'), lambda v: v or 'sin_valor'))
+    for magnitud, clase, valor, banda in fuentes:
         da, db = a.get(clase) or {}, b.get(clase) or {}
         for codigo in sorted(set(da) | set(db)):
-            va = da[codigo].get(campo) if codigo in da else None
-            vb = db[codigo].get(campo) if codigo in db else None
+            va = valor(da[codigo]) if codigo in da else None
+            vb = valor(db[codigo]) if codigo in db else None
             elementos.append({'codigo': codigo, 'magnitud': magnitud, 'a': va, 'b': vb, 'diferencia': resta(va, vb),
                               'banda_a': banda(va), 'banda_b': banda(vb),
                               'solo_en': None if codigo in da and codigo in db else ('a' if codigo in da else 'b')})

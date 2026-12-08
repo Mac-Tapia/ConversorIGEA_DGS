@@ -131,6 +131,10 @@ Obras enchufables
   querían probar, y nada lo decía.
 - RF-28: CUANDO EL SISTEMA borre el turno de un dueño muerto y otro proceso lo esté leyendo, reintentará y no se caerá. Pisco (2026-11-03): el servidor murió con
   `PermissionError` (WinError 32) al arrancar, y la web dijo «No se pudo conectar con DIgSILENT» con DIgSILENT libre.
+- RF-29: CUANDO el servidor termine una orden y su memoria privada pase del tope (`CSG_PF_MEMORIA_MAX_MB`, 3 000 MB por
+  defecto), EL SISTEMA lo cerrará entre órdenes, nunca en medio de una, y la orden siguiente arrancará uno nuevo (RF-22).
+  Nasca (2026-12-08): tras horas de escalera el servidor retenía 3,6 GB y la web cayó sin memoria dos veces; con 2 500 MB se
+  reabría en casi cada orden (DIgSILENT parte de unos 2,5 GB con el proyecto cargado).
 - RF-11: EL SISTEMA definirá cada clase de obra en un módulo propio con su validación, su
   simulación y su construcción, registrado por nombre, sin cambiar la lógica común de
   variaciones, casos, flujos y comprobación de «Sin proyecto».

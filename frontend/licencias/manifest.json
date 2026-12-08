@@ -2,6 +2,248 @@
   "source": "npm tarballs verificados con integrity del package-lock.json",
   "packages": [
     {
+      "name": "@types/d3-color",
+      "version": "3.1.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/d3-color/-/d3-color-3.1.3.tgz",
+      "integrity": "sha512-iO90scth9WAbmgv7ogoq57O9YpKmFBbmoEoCHDB2xMBY0+/KVrqAaCDyCE16dUspeOvIxFFRI+0sEtqDqy2b4A==",
+      "verified_tarball": true,
+      "license_member": "d3-color/LICENSE",
+      "license_file": "types-d3-color-3.1.3-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@types/d3-drag",
+      "version": "3.0.7",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/d3-drag/-/d3-drag-3.0.7.tgz",
+      "integrity": "sha512-HE3jVKlzU9AaMazNufooRJ5ZpWmLIoc90A37WU2JMmeq28w1FQqCZswHZ3xR+SuxYftzHq6WU6KJHvqxKzTxxQ==",
+      "verified_tarball": true,
+      "license_member": "d3-drag/LICENSE",
+      "license_file": "types-d3-drag-3.0.7-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@types/d3-interpolate",
+      "version": "3.0.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/d3-interpolate/-/d3-interpolate-3.0.4.tgz",
+      "integrity": "sha512-mgLPETlrpVV1YRJIglr4Ez47g7Yxjl1lj7YKsiMCb27VJH9W8NVM6Bb9d8kkpG/uAQS5AmbA48q2IAolKKo1MA==",
+      "verified_tarball": true,
+      "license_member": "d3-interpolate/LICENSE",
+      "license_file": "types-d3-interpolate-3.0.4-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@types/d3-selection",
+      "version": "3.0.14",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/d3-selection/-/d3-selection-3.0.14.tgz",
+      "integrity": "sha512-MNPlh+N6rSlRKvFXYpjof2vI5jplJcKrupkztVPbILLXHGTuP1UruCpAwEFZcfDuV4WBy86dENp6tEhQcfwSEg==",
+      "verified_tarball": true,
+      "license_member": "d3-selection/LICENSE",
+      "license_file": "types-d3-selection-3.0.14-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@types/d3-transition",
+      "version": "3.0.9",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/d3-transition/-/d3-transition-3.0.9.tgz",
+      "integrity": "sha512-uZS5shfxzO3rGlu0cC3bjmMFKsXv+SmZZcgp0KD22ts4uGXp5EVYGzu/0YdwZeKmddhcAccYtREJKkPfXkZuCg==",
+      "verified_tarball": true,
+      "license_member": "d3-transition/LICENSE",
+      "license_file": "types-d3-transition-3.0.9-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@types/d3-zoom",
+      "version": "3.0.9",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/d3-zoom/-/d3-zoom-3.0.9.tgz",
+      "integrity": "sha512-0sE1406XBYJGiqD3AusTl9ZqC//2mIXix51tbom25gDCA8ri4xnSZg28CaSE8Srl6FClqABUKfsn0qghgdepMA==",
+      "verified_tarball": true,
+      "license_member": "d3-zoom/LICENSE",
+      "license_file": "types-d3-zoom-3.0.9-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@types/react",
+      "version": "19.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/react/-/react-19.3.0.tgz",
+      "integrity": "sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==",
+      "verified_tarball": true,
+      "license_member": "react/LICENSE",
+      "license_file": "types-react-19.3.0-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz",
+      "integrity": "sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==",
+      "verified_tarball": true,
+      "license_member": "react-dom/LICENSE",
+      "license_file": "types-react-dom-19.3.0-LICENSE.txt",
+      "license_sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "name": "@xyflow/react",
+      "version": "13.0.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@xyflow/react/-/react-13.0.3.tgz",
+      "integrity": "sha512-deKfJUYe1aAMd2j6g/LL+5YRbqIeebOXNfwHhdu6qk4L+h7XRY9UcBgqVSYT8WyXSX+3k6ZGr/hnfx7hLfgUtA==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "xyflow-react-13.0.3-LICENSE.txt",
+      "license_sha256": "023119ac20fb1c8c9930abe0bcd196989a1960388529a96fc43cebf96f07c9ff"
+    },
+    {
+      "name": "@xyflow/system",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@xyflow/system/-/system-1.0.1.tgz",
+      "integrity": "sha512-0vMyv9EbnV9lNe15USaIbBxJVuLF2awbzZNT+foIOd59Mpc2rw04oaozoms1TaSetTa376aHl7mJ/YNKqIoqJA==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "xyflow-system-1.0.1-LICENSE.txt",
+      "license_sha256": "023119ac20fb1c8c9930abe0bcd196989a1960388529a96fc43cebf96f07c9ff"
+    },
+    {
+      "name": "classcat",
+      "version": "5.0.5",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/classcat/-/classcat-5.0.5.tgz",
+      "integrity": "sha512-JhZUT7JFcQy/EzW605k/ktHtncoo9vnyW/2GspNYwFlN1C/WmjuV/xtS04e9SOkL2sTdw0VAZ2UGCcQ9lR6p6w==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE.md",
+      "license_file": "classcat-5.0.5-LICENSE.txt",
+      "license_sha256": "f101c761d255d0dddc77dd8a9327733b03d381798ec54a1bb718367207b48a8e"
+    },
+    {
+      "name": "csstype",
+      "version": "3.2.3",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz",
+      "integrity": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "csstype-3.2.3-LICENSE.txt",
+      "license_sha256": "11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e"
+    },
+    {
+      "name": "d3-color",
+      "version": "3.1.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-color/-/d3-color-3.1.1.tgz",
+      "integrity": "sha512-lfab8x0Bj0UO7SNsY8dZSbNIA6ipbkE3X0NG9nqjCu6CfCHZseuDnOSJY7hidKrjpP++i1M2qT+FlAdPKYRilA==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-color-3.1.1-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "d3-dispatch",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-dispatch/-/d3-dispatch-3.0.2.tgz",
+      "integrity": "sha512-sAzH4Y4nsLo8eSqw5jKiZt+LU2wZmL/qS+OkxQGjhwazB/D7TY34R/QK1eshfGr7cZEKymKZ/Haem7m+lu98Sg==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-dispatch-3.0.2-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "d3-drag",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-drag/-/d3-drag-3.0.1.tgz",
+      "integrity": "sha512-OWeoayCq8J69hUIjvL+Mb6Q6Oaj/fyHV5XaXByEUAG+JUjIfTGDnk3qGpcXrD3VmQ3BSV96fcbM6fqq7C0tbPA==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-drag-3.0.1-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "d3-ease",
+      "version": "3.0.2",
+      "license": "BSD-3-Clause",
+      "source": "https://registry.npmjs.org/d3-ease/-/d3-ease-3.0.2.tgz",
+      "integrity": "sha512-B5znKqRmKROAN4oHWQ50W/qisVjA9GXh2WMsVKdFVp4DxWmcrOsweqgUOUVsv5th96kwaZlokU6SlV4J3gak1w==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-ease-3.0.2-LICENSE.txt",
+      "license_sha256": "82f2a38e51f9013690c0cea086e901b33e51b5f0c3ba837941d7a58073c72917"
+    },
+    {
+      "name": "d3-interpolate",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-interpolate/-/d3-interpolate-3.0.2.tgz",
+      "integrity": "sha512-IRzGU62DtxhvsnSTWMQIdnoZ6gA+BCWwBon1EJI6SjoN595799b6z/QRBzXfFhE8iupUPp3042yBNo0STPqnzQ==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-interpolate-3.0.2-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "d3-selection",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-selection/-/d3-selection-3.0.1.tgz",
+      "integrity": "sha512-ODSf35vqCrlCfp7hrm0eZjvOosSXSYLjqvIlhMBV9q9VOx7EBJG6pc+uXBswEZNJgCGJ+qnKYcWutbZDIxe/Xg==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-selection-3.0.1-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "d3-timer",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-timer/-/d3-timer-3.0.2.tgz",
+      "integrity": "sha512-1Il1aliroVSErrv5aulRBxAY+7+DnaoLIWGd1C6SsBTWDeobWiP/V69vwb8vT6abR1kKwaNe1196pmaQ1fK90A==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-timer-3.0.2-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "d3-transition",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-transition/-/d3-transition-3.0.2.tgz",
+      "integrity": "sha512-RcjCsdFgyFoDB+QXLC5m60ZkTN0k9zH+ovoLlTdJnDS1AbfbcuowiM4pCKSTOclNibS4f4J4cbv2m7O7y8NTOQ==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-transition-3.0.2-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "d3-zoom",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/d3-zoom/-/d3-zoom-3.0.1.tgz",
+      "integrity": "sha512-kfjD3BDQu/FOatpZ6JdMSyIoDwTxIpI29ySTI2J5ZlDaH1WbuJGQJ2Q9oJkWTEZEW98j6idezoomSD3Cn2zwiw==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "d3-zoom-3.0.1-LICENSE.txt",
+      "license_sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    {
+      "name": "elkjs",
+      "version": "0.12.2",
+      "license": "EPL-2.0 OR GPL-3.0-or-later",
+      "source": "https://registry.npmjs.org/elkjs/-/elkjs-0.12.2.tgz",
+      "integrity": "sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE.md",
+      "license_file": "elkjs-0.12.2-LICENSE.txt",
+      "license_sha256": "637e81f4a1b6b4079535c499fca05e238cf7605c1ff5b76d60d7da7ce96700c9"
+    },
+    {
       "name": "react",
       "version": "19.3.0",
       "license": "MIT",
@@ -10,6 +252,17 @@
       "verified_tarball": true,
       "license_member": "package/LICENSE",
       "license_file": "react-19.3.0-LICENSE.txt",
+      "license_sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    },
+    {
+      "name": "react-compiler-runtime",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/react-compiler-runtime/-/react-compiler-runtime-1.0.0.tgz",
+      "integrity": "sha512-rRfjYv66HlG8896yPUDONgKzG5BxZD1nV9U6rkm+7VCuvQc903C4MjcoZR4zPw53IKSOX9wMQVpA1IAbRtzQ7w==",
+      "verified_tarball": true,
+      "license_member": "package/dist/index.js: «MIT license found in the LICENSE file in the root directory» de facebook/react; texto del tarball de react",
+      "license_file": "react-compiler-runtime-1.0.0-LICENSE.txt",
       "license_sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
     },
     {
@@ -33,6 +286,17 @@
       "license_member": "package/LICENSE",
       "license_file": "scheduler-0.28.0-LICENSE.txt",
       "license_sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    },
+    {
+      "name": "zustand",
+      "version": "5.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/zustand/-/zustand-5.1.0.tgz",
+      "integrity": "sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA==",
+      "verified_tarball": true,
+      "license_member": "package/LICENSE",
+      "license_file": "zustand-5.1.0-LICENSE.txt",
+      "license_sha256": "c1e6e266563517467b1bf874817d23e426f3149252bd7d42758cd697514b8417"
     }
   ]
 }

@@ -314,3 +314,154 @@ VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartg
   VNR de la Guía 232-2017: anualidad de contraste           src/convertersmartgrid/adaptadores/vad/costos.py::anualidad_vnr_real
   la TIR solo se calcula en el PIDE                         src/convertersmartgrid/aplicacion/pide_economia.py::tir
 ```
+
+## cuadre-maxima — Cuadre de la máxima con la última calibración de cada alimentador
+
+```text
+sistema_web: al final de cada orden, cuadre y diagnóstico con el flujo del sistema entero (091:RF-39, RF-40)
+                                                            tools/sistema_web.py::cuadre_y_diagnostico
+  informes ← GET /demanda/ajuste/ultimo con por_alimentador: la última calibración aplicada de cada alimentador del
+      proyecto, en cualquier ejecución del espacio, no solo la del último ajuste (091:RF-42)
+                                                            src/convertersmartgrid/presentacion/web/services.py::ultimo_informe_por_alimentador
+      para cada informe runs/*/salida/ajuste_cabecera_aplicacion_*.json del proyecto: el más reciente de cada
+          alimentador gana; de él, solo objetivo, tolerancia, criterio del cuadre, zonas, central, calibrado_con y caso
+  completar con los informes del ajuste devuelto, sin pisar los de arriba
+  objetivos ← máxima, fecha, tolerancia, criterio y zonas de cada alimentador
+  para cada alimentador pedido, o cada uno con objetivo:    src/convertersmartgrid/aplicacion/resumen_casos.py::cuadre_de_la_maxima
+      cabecera ← la que da DIgSILENT en «Sin proyecto» con el estudio de flujo del sistema
+      si no hay máxima entonces «sin máxima calibrada»
+      si no hay flujo del sistema entonces «sin flujo del sistema»; si no converge, «el flujo no converge»
+      si el criterio es ZONAS_DE_LA_CENTRAL (CRITERIO_POR_ZONAS) y la calibración dejó su cabecera calculada
+          entonces cuadre por zonas (091:RF-43); sin cabecera calculada, se compara con la máxima entera
+                                                            src/convertersmartgrid/aplicacion/resumen_casos.py::_cuadre_por_zonas
+          referencia ← la cabecera que dejó la calibración, ya descontada la generación de la central
+          cuadra si cada zona (aguas arriba y aguas abajo de la central) quedó en su objetivo dentro de la tolerancia
+              y la cabecera del flujo es la referencia dentro de la tolerancia
+      si no, cuadra si |cabecera − máxima| ≤ tolerancia × máxima (la del plan, o DESVIO_CABECERA)
+  devuelve 1 si alguno «no cuadra»; fuera de norma en «Con proyecto» no es un fallo: es lo que dice el diagnóstico
+estudios del sistema: el plan toma la última calibración de cada alimentador pedido (091:RF-44)
+                                                            src/convertersmartgrid/presentacion/web/services.py::estudios_plan
+                                                            src/convertersmartgrid/presentacion/web/services.py::ajuste_con_los_ultimos
+  para cada alimentador pedido que no está en el ajuste:
+      si tiene una calibración aplicada del mismo año de casos, en cualquier ejecución, entonces entra con su aviso
+      si solo la tiene de otro año entonces queda fuera con ese motivo: los años no se mezclan (025:RF-37)
+      si no tiene ninguna entonces queda fuera: «no está calibrado»
+  el filtro por año y sus motivos están en fix/cuadre-0712 después de 2ab6b88a, aún sin commit: al integrar, esa versión
+Nasca (07-12): NA205, con su central en el tramo, se recalibró aparte; los otros 12 alimentadores, calibrados antes con
+otro token, salían «sin máxima calibrada» en el cuadre y fuera de los estudios. Con RF-42 a RF-44 los doce entran en el
+cuadre con su última calibración y NA205 cuadra por zonas; la corrida de Nasca que lo comprueba queda para la 091 T13.
+```
+
+## escudo-agentes — Un paso del entorno de los agentes con el escudo de reglas
+
+```text
+registro común de reglas del conversor (114:RF-108): cada regla con su id, el RF que la pide y su ámbito
+    (modo, máscara, episodio o maniobra); lo leen la escalera, MAPPO-GAT, MASAC y el empaquetado de Colab
+  versión de la regla en sombra ← la huella del registro: cambia con cualquier regla (114:RF-113)
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::huella
+modo de trabajo de cada alimentador (114:RF-109): recalibración, bloque con obras, calibración o desde cero
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::modo_de_trabajo
+  la calibración del conversor decide con el mismo registro que una recalibración no cambia nada físico (101:RF-21)
+                                                            tools/ajuste_cabecera_pf.py::sin_cambios_fisicos
+entorno ← red, parámetros, modos por alimentador (un modo desconocido no entra) y evaluador
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente
+paso(acciones de todos los agentes)                         src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente.step
+  máscara de cada agente ← «no hacer nada» siempre; lo demás, solo si su zona incumple
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente.mascara
+      alimentador: si su modo no admite obras (recalibración, bloque con obras) entonces solo «no hacer nada»
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::obras_admitidas
+          si no, los escalones de la escalera que corrigen su violación, en su orden
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente._permitidas
+          lo mismo en el entorno de MAPPO-GAT               src/convertersmartgrid/adaptadores/madrl_obras.py::EntornoObras.permitidas
+      SET y sistema: una transferencia libre solo si la escalera de un alimentador fuera de norma llegó a ella;
+          tomas y consignas dentro de su rango
+  transferencias ofrecidas ← solo en acopladores (ElmCoup) que no son fusibles (114:RF-111) y que no puso ni cambió
+      el operador (114:RF-9); uno sin uso declarado se admite diciendo que no consta
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::transferencias_de
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::maniobra_admitida
+  primero el sistema, luego las SET y luego los alimentadores: la consigna baja antes que las obras
+  para cada agente: si eligió fuera de su máscara entonces cuenta como «no hacer nada» (114:RF-20); si no, aplicar
+  medir: con por_subred (para entrenar), la subred de cada alimentador si solo hubo obras de alimentador; la red
+      entera al terminar, y es la que cuenta (114:RF-41)
+  recompensa común ← − costo de obras y maniobras − tiempo − castigo por lo que el operador ya deshizo;
+      al terminar, − penalidad de la norma + pérdidas ahorradas, y los multiplicadores de Lagrange se actualizan (074:RF-27)
+  terminado si la red queda en norma o nadie hizo nada; truncado al límite de pasos
+observación por fases (114:RF-114): con MotorAbiertoFases como evaluador (082:RF-21); sin fases, Z-bus equilibrado
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::MotorAbiertoFases.predecir
+                                                            src/convertersmartgrid/adaptadores/digital_twin/flujo_fases.py::resolver_red
+  observación del alimentador += mínima de cada fase, desequilibrio y carga de la fase más cargada (TAM_FASES = 6)
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::tramo_de_fases
+  la vara de la escalera y evaluar_flujo usan la misma carga de la fase más cargada
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente._preparar_acciones
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente._evaluar
+episodios para entrenar (114:RF-110, 050:RF-68): fuera el que no cuadra, el «Con proyecto» sin diagnóstico y el de una
+obra física en una recalibración; se cuentan aparte en descartados_por_reglas
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::episodio_admitido
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::episodios_obras_para_colab
+```
+
+## recompensa-pide — «Con proyecto» con los criterios del PIDE y demostraciones del coordinador
+
+```text
+demostraciones del coordinador (114:RF-124)                 src/convertersmartgrid/adaptadores/madrl_pide.py::demostraciones_de_coordinador
+  para cada episodio de una cartera de PIDE del catálogo de antecedentes (116:RF-15):
+      peso ← 1 si es del PIDE aprobado vigente, 0,5 si es de uno anterior; la alternativa descartada y los episodios
+          medidos de la política por elemento (114:RF-56) no enseñan aquí
+      si no tiene alimentador, año o familia de obra entonces se cuenta con su motivo y se sigue
+      demostración ← alimentador, año, familias de obra, su inversión y las causas que resuelven
+  reproducción de la cartera aprobada (072 T34): precisión, exhaustividad y F1 por alimentador y familia, cuántas
+      caen en su año con su tolerancia, y lo que sobra y lo que falta, listado
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::reproduccion_de_cartera
+diagnóstico de los tres casos (114:RF-125): «Sin proyecto», «Cargas nuevas» y «Con proyecto»
+  lectura ← el flujo del caso (motor abierto o DIgSILENT) con la forma del diagnóstico del PIDE; no decide nada
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::lectura_del_flujo
+  etiqueta ← cada problema con su causa y las alternativas que la resuelven, con los límites de la norma y el perfil
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::ejemplo_de_diagnostico
+                                                            src/convertersmartgrid/aplicacion/pide.py::diagnosticar
+  exactitud del agente ← F1 de los elementos por causa y su media; una causa que no ve, o que inventa, cuenta cero
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::exactitud_del_diagnostico
+recompensa de «Con proyecto» (114:RF-126)                   src/convertersmartgrid/adaptadores/madrl_pide.py::recompensa_por_criterio_pide
+  candidatas ← las alternativas de cada problema, las del agente y las de la escalera, con su evaluación del art. 14
+  orden ← criterios de selección de alternativas del PIDE (art. 15): puntaje, descarte y sobredimensión
+                                                            src/convertersmartgrid/aplicacion/pide_economia.py::priorizar
+  elegida por la norma ← la primera no descartada de cada problema
+  para cada problema, la que eligió el agente:
+      si no es candidata de ese problema entonces error
+      si está descartada (no cumple la norma, o ampliación con VAN privado negativo) entonces −1, con su motivo
+      si es la elegida por la norma entonces 1
+      si no, su puntaje frente al de la elegida, por debajo de 1, con el aviso si queda sobredimensionada
+  recompensa ← la media de los problemas
+hoy son piezas con sus pruebas: ni el paso del entorno ni el entrenamiento las llaman todavía. La arquitectura destino
+(114:RF-114 a RF-122): un director LLM que elige la tarea siguiente y la explica, nunca las obras, sobre agentes
+jerárquicos con restricciones y un coordinador por SET o área de demanda; la IA decide y lo normado calcula.
+```
+
+## unifilar-elk — Disposición del unifilar con ELK y su respaldo
+
+```text
+servidor: capas del plano con lo que calculó el motor para ese caso y esa revisión
+  resultados ← tensión de cada barra y carga de cada tramo; con flujo por fases, también las de cada fase
+                                                            src/convertersmartgrid/adaptadores/oraculo.py::resultados_por_elemento
+  capas ← cada valor con su banda; cada valor por fase, con su banda decidida aquí con los límites del elemento (111:RF-37)
+                                                            src/convertersmartgrid/adaptadores/resultados_plano.py::capas
+                                                            src/convertersmartgrid/adaptadores/resultados_plano.py::_con_fases
+navegador: unifilar de un alimentador con React Flow y ELK (frontend/src/features/plano/UnifilarFlujo.tsx, 111:RF-35 a RF-38)
+  motivo ← si barras + maniobras + SED pasan de LIMITE_NODOS_FLUJO (1 500) entonces vista simple, diciendo cuántos son
+  elementos ← cada barra un nodo y cada tramo una arista con sus fases; una maniobra sobre un tramo lo parte con su
+      nodo, la de una barra se dibuja en la barra, cada SED cuelga de su barra o del final de su tramo; lo que no tiene
+      sus dos extremos en la vista se cuenta sin dibujar            (logicaUnifilarFlujo.ts: elementosUnifilar)
+  fases de cada tramo ← las letras de la fuente; sin ellas, «fases sin dato», nunca trifásico supuesto (111:RF-36)
+  grafo de ELK ← la cabecera primero y las barras en el orden del servidor; capas hacia la derecha, rutas ortogonales
+                                                                    (logicaUnifilarFlujo.ts: grafoElk, OPCIONES_ELK)
+  clave ← alimentador, revisión y cuántas barras, tramos, maniobras y SED tiene la vista
+  si la disposición de esa clave ya está guardada entonces usarla: no se recalcula   (disposicionElk.ts: disponer)
+  si no, mandar el grafo al trabajador de ELK, fuera del hilo de la página        (elkTrabajador.ts)
+      si el navegador no admite trabajadores, o ELK falla, entonces la promesa se rechaza con el motivo
+  si hay motivo, o el operador elige «vista simple», entonces la vista simple de siempre (UnifilarRed), con el motivo
+  si no, React Flow con las posiciones de ELK: los tramos de menos de tres fases rotulados con sus letras, cada barra
+      con sus fases y su tensión por fase en su información emergente y en su lectura accesible, y las bandas del
+      servidor; sin valores por fase, «flujo equilibrado»
+  el navegador no decide ninguna regla eléctrica: las fases son las de la fuente y las bandas, las del servidor
+validador de la compilación (065:RF-3): el texto de un mensaje ya no se toma por un recurso
+                                                            src/convertersmartgrid/presentacion/web/runtime.py::_referencias_js
+```

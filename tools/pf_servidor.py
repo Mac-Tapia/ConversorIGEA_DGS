@@ -188,6 +188,29 @@ def limpiar_cola(cola: Path, ahora=time.time) -> None:
                 pass
 
 
+#: 019:RF-29: memoria privada del servidor (MB) a partir de la cual se recicla entre órdenes; ``CSG_PF_MEMORIA_MAX_MB``.
+MEMORIA_MAX_MB = 3000
+
+
+def memoria_maxima_mb() -> int:
+    try:
+        return int(os.environ.get('CSG_PF_MEMORIA_MAX_MB') or MEMORIA_MAX_MB)
+    except ValueError:
+        return MEMORIA_MAX_MB
+
+
+def demasiada_memoria(medir=None) -> bool:
+    """019:RF-29: si la memoria privada de este proceso pasa del tope. Sin poder medirla, no se recicla."""
+    try:
+        if medir is None:
+            import psutil
+
+            medir = lambda: psutil.Process().memory_info().private  # noqa: E731
+        return medir() / 2**20 > memoria_maxima_mb()
+    except Exception:  # noqa: BLE001 - medir es opcional: sin psutil o sin permiso el servidor sigue como antes
+        return False
+
+
 def servir(inactividad_s: float = pf_arnes.INACTIVIDAD_S, *,
            reloj=time.monotonic, dormir=time.sleep, vivo=pf_arnes.pid_vivo) -> int:
     """Atiende la cola hasta ``inactividad_s`` sin órdenes (RF-7, RF-8)."""
@@ -246,6 +269,12 @@ def servir(inactividad_s: float = pf_arnes.INACTIVIDAD_S, *,
                    estadistica_ordenes.ultima_causa(cola / f"{orden['id']}.log") if codigo else '')   # 081:RF-71
         _decir(f"Orden {orden['id']} terminada con código {codigo} en {segundos:.0f} s.")
         ultima = reloj()
+        if demasiada_memoria():
+            # 019:RF-29: entre órdenes, nunca en medio de una. Nasca (2026-12-08): tras horas de escalera el servidor
+            # retenía 3,6 GB y la web cayó sin memoria dos veces; el cliente de la orden siguiente arranca uno nuevo.
+            _decir(f'Memoria del servidor sobre {memoria_maxima_mb()} MB: se cierra para liberarla; la orden siguiente '
+                   'abre uno nuevo.')  # 019:RF-29
+            return 0
     _decir(f'Sin órdenes en {inactividad_s:g} s: se cierra.')
     return 0
 

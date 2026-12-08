@@ -220,8 +220,10 @@ def test_114_rf103_una_politica_de_otro_contrato_se_rechaza(tmp_path, monkeypatc
     monkeypatch.setattr(agente_sombra, 'carpeta_politica_obras', lambda: tmp_path)
     with pytest.raises(UserError, match='vuelva a entrenarla'):
         agente_sombra.exigir_politica_de_obras()
-    (tmp_path / 'modelo.json').write_text(json.dumps({'observacion': OBSERVACION, 'acciones': mo.CONTRATO_ACCIONES}),
-                                          encoding='utf-8')
+    # 114:RF-113: con la huella de las reglas de hoy, como la deja quien entrena (``manifiesto_modelo``).
+    from convertersmartgrid.dominio.reglas_conversor import huella
+    (tmp_path / 'modelo.json').write_text(json.dumps({'observacion': OBSERVACION, 'acciones': mo.CONTRATO_ACCIONES,
+                                                      'reglas': huella()}), encoding='utf-8')
     assert agente_sombra.exigir_politica_de_obras() == tmp_path
 
 

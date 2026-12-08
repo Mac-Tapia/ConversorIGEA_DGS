@@ -12,3 +12,11 @@ test('039:RF-27 la fila de la máxima muestra la escala propuesta y la registra 
   assert.match(pantalla, /api\.demandaCorreccionCabecera\(wsId, \{ medidor: r\.medidor, factor: e\.factor!/);
   assert.match(pantalla, /Corregir ×\{e\.factor\}\{e\.absoluto \? ' y valor absoluto' : ''\}/);
 });
+
+// 039:RF-56: las correcciones de medidor, a la vista y en cada fila de la máxima (coincidente o no), no plegadas.
+test('039:RF-56 las correcciones se ven en una sección abierta y la fila dice si se corrigió', () => {
+  assert.doesNotMatch(pantalla, /<details className="corregir-cabecera">/);
+  assert.match(pantalla, /<section className="corregir-cabecera" aria-label="Correcciones de medidor">/);
+  assert.match(pantalla, /\{correccionAplicada\(r\) && <span className="badge warn"/);
+  assert.match(pantalla, /vigentesPorMedidor\(hechas\)\.map/);
+});

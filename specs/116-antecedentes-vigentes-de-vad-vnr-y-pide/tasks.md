@@ -21,3 +21,16 @@
       Hecho cuando: `tools/antecedentes.py --comparar` sobre los formatos del conversor y los del vigente.
       Bloqueo (2026-12-03): el vigente llega como copia de SQL Server (.bak); su conversión pide un turno de SQL Server
       Express, fuera de esta card.
+
+- [ ] T7. Corpus regulatorio histórico de todas las distribuidoras: PIT (procesos, supervisión mensual, liquidaciones),
+      VAD, VNR y sanciones (supervisión y TASTEM) con multa y cálculo; índice con huella y descarga reanudable. (RF-18)
+      Hecho cuando: el índice lista todas las empresas y periodos publicados, y una prueba con un sitio simulado comprueba
+      que lo ya bajado con la misma huella no se baja otra vez.
+- [ ] T8. Dataset tabular por empresa, área, periodo y elemento (estado, retraso, sanción), anonimizado para Colab,
+      partido por empresa para validar fuera de la empresa de entrenamiento. (RF-18, RF-19)
+      Hecho cuando: una prueba con datos inventados arma las tablas y deja fuera del entrenamiento las empresas de prueba.
+      Avance (2026-12-08): la tabla por empresa, periodo, corte y año previsto (previstos, en servicio, brecha, meses
+      vencido) y los factores de frenaje, desde los informes de supervisión del PIT de todas las concesionarias
+      (`tools/dataset_regulatorio.py`; `pytest -q tests/test_dataset_regulatorio.py`, 3 verdes; con 16 informes
+      reales, 19 empresas, 1188 filas, 245 factores y ninguna línea descartada). Falta el detalle por elemento y la
+      sanción con su multa, cuando la T7 baje las resoluciones.

@@ -389,3 +389,149 @@ def test_111_rf21_una_regla_que_la_biblioteca_no_da_se_nombra_sin_suponerla():
     assert 'falta' in normas['tension'] and 'acto' not in normas['tension']
     assert 'calidad.tension.tolerancia_ntcse' in normas['tension']['falta']
     assert 'criterio_empresa' in normas['cargabilidad'], 'el criterio de la empresa no depende de la biblioteca'
+
+@pytest.mark.parametrize('layout', LAYOUTS)
+def test_111_rf37_con_el_flujo_por_fases_cada_fase_lleva_su_valor_y_su_banda(tmp_path, layout):
+    """111:RF-37 — con las cargas en una sola fase el motor abierto calcula desequilibrado: cada barra da la tensión de
+    cada fase y cada tramo la cargabilidad de cada fase, con su banda del servidor; el valor del elemento es el de su
+    fase peor. Con la red equilibrada no hay valores por fase."""
+    from convertersmartgrid.aplicacion.estudios_pf import Limites, LIMITES_POR_DEFECTO
+    from test_oraculo_por_fases import _en_fase, _escalar, _modelo, _trifasico
+    rp = _resultados()
+    modelo = _trifasico(_modelo(tmp_path, layout))
+    equilibrado = oraculo.resultados_por_elemento(modelo)
+    assert equilibrado['convergio'] and equilibrado['flujo'] == 'equilibrado', equilibrado['mensajes']
+    assert not any('u_pu_fases' in b for b in equilibrado['barras'].values())
+    equilibrado.update(caso='Caso base', revision='rev-1', motor='abierto')
+    c = rp.capas(equilibrado, limites=LIMITES_POR_DEFECTO, revision='rev-1', caso='Caso base')
+    assert not any('por_fase' in e for capa in c['capas'].values() for e in capa['elementos'])
+
+    _en_fase(modelo, 'A')
+    _escalar(modelo, 20.0)
+    r = oraculo.resultados_por_elemento(modelo)
+    assert r['convergio'] and r['flujo'] == 'desequilibrado', r['mensajes']
+    con_fases = [b for b in r['barras'].values() if b.get('u_pu_fases')]
+    assert con_fases, 'el flujo por fases no da la tensión de cada fase'
+    for b in con_fases:
+        assert set(b['u_pu_fases']) <= {'A', 'B', 'C'}
+        assert b['u_pu'] == pytest.approx(min(b['u_pu_fases'].values()), abs=1e-5), 'el valor no es el de la fase peor'
+    # Las cargas en la fase A la cargan más que a las otras.
+    lejana = min(con_fases, key=lambda b: b['u_pu'])
+    assert lejana['u_pu_fases']['A'] < max(lejana['u_pu_fases'].values())
+    assert any(t.get('carga_pct_fases') for t in r['tramos'].values())
+
+    r.update(caso='Caso base', revision='rev-1', motor='abierto')
+    # Un umbral entre la fase A y la siguiente (siempre por debajo de 1 p.u.): solo la A queda baja.
+    otras = [v for f, v in lejana['u_pu_fases'].items() if f != 'A']
+    estrecho = Limites(tension_min_pu=(lejana['u_pu_fases']['A'] + min(1.0, *otras)) / 2, tension_max_pu=1.5,
+                       cargabilidad_max_pct=LIMITES_POR_DEFECTO.cargabilidad_max_pct, origen='perfil')
+    c = rp.capas(r, limites=estrecho, revision='rev-1', caso='Caso base')
+    tension = {e['codigo']: e for e in c['capas']['tension']['elementos']}
+    codigo = next(n for n, b in r['barras'].items() if b is lejana)
+    fases = {f['fase']: f for f in tension[codigo]['por_fase']}
+    assert fases['A']['banda'] == 'baja' and fases['A']['valor'] == lejana['u_pu_fases']['A']
+    assert all(f['banda'] == 'normal' for x, f in fases.items() if x != 'A' and f['valor'] > estrecho.tension_min_pu)
+    assert any(e.get('por_fase') for e in c['capas']['cargabilidad']['elementos'])
+    assert c['flujo'] == 'desequilibrado', 'las capas no dicen qué flujo corrió el motor'
+
+
+def test_111_rf37_el_valor_y_el_incumplimiento_son_los_de_la_fase_peor():
+    """111:RF-37 — «el valor del elemento sigue siendo el de su fase peor». Una barra con A 0,99, B 1,07 y C 1,00 p.u.
+    y el máximo en 1,05 salía «normal» y sin incumplimiento (``u_pu`` del oráculo es la menor de las fases) mientras su
+    fase B estaba «alta». Un tramo con su fase C al 120 % sale en sobrecarga aunque su ``carga_pct`` diga menos."""
+    from convertersmartgrid.aplicacion.estudios_pf import LIMITES_POR_DEFECTO as L
+    rp = _resultados()
+    r = {'motor': 'abierto', 'caso': 'Caso base', 'revision': 'rev-1', 'convergio': True, 'flujo': 'desequilibrado',
+         'barras': {'N1': {'u_pu': 0.99, 'kv': 10.0, 'u_pu_fases': {'A': 0.99, 'B': L.tension_max_pu + 0.02, 'C': 1.0}},
+                    'N2': {'u_pu': 0.99, 'kv': 10.0}},
+         'tramos': {'T1': {'i_a': 10.0, 'carga_pct': 80.0,
+                           'carga_pct_fases': {'A': 80.0, 'C': L.cargabilidad_max_pct + 20.0}}},
+         'equipos': {}}
+    c = rp.capas(r, limites=L, revision='rev-1', caso='Caso base')
+    tension = {e['codigo']: e for e in c['capas']['tension']['elementos']}
+    n1 = tension['N1']
+    assert n1['valor'] == L.tension_max_pu + 0.02 and n1['banda'] == 'alta', n1
+    assert n1['incumple'] and n1['incumple']['valor'] == n1['valor'], 'la fase alta no llega al incumplimiento'
+    assert tension['N2']['valor'] == 0.99 and tension['N2']['banda'] == 'normal', 'sin fases, el valor del oráculo'
+    t1 = c['capas']['cargabilidad']['elementos'][0]
+    assert t1['valor'] == L.cargabilidad_max_pct + 20.0 and t1['banda'] == 'sobrecarga' and t1['incumple'], t1
+
+
+def test_111_rf37_la_comparacion_usa_la_fase_peor():
+    """111:RF-37 con RF-12 — la comparación de dos casos da, por elemento, el mismo valor que la capa: el de su fase
+    peor. Con ``u_pu`` (la menor de las fases), la barra con A 0,99, B 1,07 y C 1,00 p.u. salía «alta» en la capa de
+    tensión y 0,99 «normal» en la comparación del mismo caso; el tramo con la fase C al 120 %, en sobrecarga en la capa
+    y al 80 % «normal» en la comparación."""
+    from convertersmartgrid.aplicacion.estudios_pf import LIMITES_POR_DEFECTO as L
+    rp = _resultados()
+    alta, sobre = L.tension_max_pu + 0.02, L.cargabilidad_max_pct + 20.0
+    comun = {'motor': 'abierto', 'revision': 'rev-1', 'convergio': True, 'flujo': 'desequilibrado', 'equipos': {}}
+    a = {**comun, 'caso': 'Caso base',
+         'barras': {'N1': {'u_pu': 0.99, 'kv': 10.0, 'u_pu_fases': {'A': 0.99, 'B': alta, 'C': 1.0}}},
+         'tramos': {'T1': {'i_a': 10.0, 'carga_pct': 80.0, 'carga_pct_fases': {'A': 80.0, 'C': sobre}}}}
+    b = {**comun, 'caso': 'Con proyecto', 'barras': {'N1': {'u_pu': 1.0, 'kv': 10.0}},
+         'tramos': {'T1': {'i_a': 10.0, 'carga_pct': 80.0}}}
+    c = rp.comparar(a, b, limites=L)
+    assert c['comparable'], c
+    por = {(e['magnitud'], e['codigo']): e for e in c['elementos']}
+    n1 = por[('tension', 'N1')]
+    assert n1['a'] == alta and n1['banda_a'] == 'alta', n1
+    assert n1['b'] == 1.0 and n1['banda_b'] == 'normal', 'sin fases, el valor del oráculo'
+    # La comparación y la capa del mismo caso dicen lo mismo de la barra.
+    capa = {e['codigo']: e for e in rp.capas(a, limites=L, revision='rev-1', caso='Caso base')['capas']['tension']['elementos']}
+    assert (n1['a'], n1['banda_a']) == (capa['N1']['valor'], capa['N1']['banda'])
+    t1 = por[('cargabilidad', 'T1')]
+    assert t1['a'] == sobre and t1['banda_a'] == 'sobrecarga', t1
+    assert t1['b'] == 80.0 and t1['banda_b'] == 'normal'
+    assert t1['diferencia'] == pytest.approx(80.0 - sobre)
+
+
+def test_111_rf37_digsilent_dice_su_flujo_y_no_pasa_por_equilibrado(tmp_path):
+    """111:RF-37 — los resultados de DIgSILENT no traen valores por fase: las capas dicen el flujo que los dio
+    («DIgSILENT»), y el navegador no los anuncia como «flujo equilibrado»."""
+    from convertersmartgrid.adaptadores.plano_red import identidad
+    from convertersmartgrid.aplicacion.estudios_pf import LIMITES_POR_DEFECTO
+    rp, modelo, _v, r = _base(tmp_path)
+    t = rp.traducir_resultados_pf(_de_digsilent(modelo, r), identidad(modelo), caso='Caso base', revision='rev-1')
+    c = rp.capas(t, limites=LIMITES_POR_DEFECTO, revision='rev-1', caso='Caso base')
+    assert c['pintable'] and c['flujo'] == 'DIgSILENT'
+    assert not any('por_fase' in e for capa in c['capas'].values() for e in capa['elementos'])
+
+
+@pytest.mark.parametrize('layout', LAYOUTS)
+def test_111_rf37_un_tramo_monofasico_da_solo_su_fase(tmp_path, layout):
+    """111:RF-37 (T36) — un alimentador con tramos monofásicos: cada tramo y cada barra dan solo las fases que tienen
+    (``letras_de_fase`` del tramo, ``fases_de_barra``), nunca las ausentes en cero o sin dato; y el valor del elemento
+    en la capa es el de su fase peor. La prueba de arriba deja todos los tramos en ABC y no pasaba por ese filtrado."""
+    from convertersmartgrid.aplicacion.estudios_pf import LIMITES_POR_DEFECTO
+    from test_oraculo_por_fases import _en_fase, _escalar, _modelo, _trifasico
+    rp = _resultados()
+    modelo = _trifasico(_modelo(tmp_path, layout))
+    salen = {ln.from_node for ln in modelo.lines}
+    hojas = [ln for ln in modelo.lines if ln.to_node not in salen]
+    assert hojas, 'el alimentador sintético no tiene tramos finales'
+    monofasicos = {ln.section_id for ln in hojas}
+    modelo.lines = [dataclasses.replace(ln, phase='A') if ln.section_id in monofasicos else ln for ln in modelo.lines]
+    _en_fase(modelo, 'A')
+    _escalar(modelo, 5.0)
+    r = oraculo.resultados_por_elemento(modelo)
+    assert r['convergio'] and r['flujo'] == 'desequilibrado', r['mensajes']
+    fases_mono = {s: r['tramos'][s].get('carga_pct_fases') for s in monofasicos}
+    assert any(fases_mono.values()), 'ningún tramo monofásico da su cargabilidad por fase'
+    for s, fases in fases_mono.items():
+        if fases is not None:
+            assert set(fases) == {'A'}, (s, fases)
+    finales = {ln.to_node for ln in hojas}
+    con_fases = {n: b['u_pu_fases'] for n, b in r['barras'].items() if n in finales and b.get('u_pu_fases')}
+    assert con_fases, 'ninguna barra final da su tensión por fase'
+    assert all(set(f) == {'A'} for f in con_fases.values()), con_fases
+    assert any(set(t.get('carga_pct_fases') or ()) == {'A', 'B', 'C'} for t in r['tramos'].values()), \
+        'los tramos trifásicos dan sus tres fases'
+
+    r.update(caso='Caso base', revision='rev-1', motor='abierto')
+    c = rp.capas(r, limites=LIMITES_POR_DEFECTO, revision='rev-1', caso='Caso base')
+    for e in c['capas']['cargabilidad']['elementos']:
+        if e.get('por_fase') and e['valor'] is not None:
+            assert e['valor'] >= max(f['valor'] for f in e['por_fase']) - 1e-9, e
+        if e['codigo'] in monofasicos and e.get('por_fase'):
+            assert [f['fase'] for f in e['por_fase']] == ['A'], e

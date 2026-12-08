@@ -1,6 +1,6 @@
 import type { AgenteSombraEstado, CapexVigenteRespuesta, CuadroPerdidas, DecisionAgenteRespuesta } from './types';
 import type { AvanceDisco, DiagnosticoCargas, Diagnostico, Escaneo, AsistenteRespuesta, CentralDeBarra, SetDeCentral, SistemaDelProyecto, EstructuraResumen,
-  AjustePlan, AjusteResultado, CargasPlan, CentralTermica, ClientesCruce, CorreccionCabecera, CorreccionMedidor, CriterioFijas, CurvaCabecera, DemandaMedidores,
+  AjustePlan, AjusteResultado, CargasPlan, CentralTermica, ClientesCruce, CorreccionCabecera, CorreccionMedidor, ReglaCorreccion, CriterioFijas, CurvaCabecera, DemandaMedidores,
   MaximaConCentral, MedidoresExternos, Economia, EstudiosCatalogo, EstudiosPlan, EstudiosResumen, ResumenCaso, DatosEmpresa, OpcionesEstudios, ProteccionesEstado, FallaProteccion,
   FeederRow, Health, InformeEstudioForm, ResumenEspacio, InformeFactibilidadForm, InformesContexto, Job, Limites, MaximaCabecera, Obra,
   ObraGuardada, Options, OutputFile, LibrosNuevos, RevisarLibros, PfInventario, PowerFactoryStatus, PreviaCopiaDatos, InstalacionesPowerFactory, ReconstructionReport, SalidasRed, WorkspaceState, EpisodioResumen } from './types';
@@ -439,7 +439,7 @@ export const api = {
   // 039:RF-23: la corrección fechada del factor del medidor de un cliente, en el espacio (004:RF-111).
   // 039:RF-26: las correcciones de los medidores de cabecera (factor y valor absoluto), en el espacio.
   demandaCorreccionesCabecera: (id: string) =>
-    request<{ correcciones: CorreccionCabecera[] }>(`${ws(id)}/demanda/cabecera/correccion`),
+    request<{ correcciones: CorreccionCabecera[]; reglas?: ReglaCorreccion[] }>(`${ws(id)}/demanda/cabecera/correccion`),
   demandaCorreccionCabecera: (id: string, body: { medidor: string; factor: number; absoluto: boolean; desde: string;
     motivo?: string }) =>
     request<{ correcciones: CorreccionCabecera[] }>(`${ws(id)}/demanda/cabecera/correccion`, json('PUT', body)),

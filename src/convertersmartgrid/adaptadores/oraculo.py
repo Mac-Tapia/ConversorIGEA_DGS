@@ -524,6 +524,23 @@ def _tensiones(net):
     return tabla.min(axis=1, skipna=True).dropna()
 
 
+def _por_fase(tabla, fila, columna: str, letras: str, decimales: int) -> dict[str, float] | None:
+    """111:RF-37: los valores de una fila del flujo por fases, solo de las fases presentes (``letras``) y calculadas.
+
+    pandapower da las tres columnas aunque la barra o el tramo sea monofásico: la fase que no tiene sale en cero o NaN y
+    no es un resultado. ``columna`` lleva ``{f}`` donde va la letra en minúscula."""
+    if fila not in tabla.index:
+        return None
+    salida = {}
+    for letra in 'ABC':
+        if letra not in letras:
+            continue
+        x = tabla.at[fila, columna.format(f=letra.lower())]
+        if x is not None and not math.isnan(float(x)):
+            salida[letra] = round(float(x), decimales)
+    return salida or None
+
+
 def _p_fuente(net, eg: int | None = None) -> float:
     if 'fases_de_barra' not in net:
         p = net.res_ext_grid.p_mw
@@ -1046,13 +1063,20 @@ def resultados_por_elemento(model: FeederModel) -> dict[str, Any]:
     if set(net.bus.index) - sin_alimentar - set(vm.index):
         # 082:RF-9, como en el veredicto: una barra alimentada sin tensión es que no convergió.
         return _sin_resultado('el flujo de potencia no converge (barras alimentadas sin tensión)', flujo)
+    # 111:RF-37: con el flujo por fases, el valor de cada fase presente además del de la fase peor; con el equilibrado,
+    # ninguno: una red sin fases no tiene una tensión por fase que enseñar.
+    fases_de_barra = net['fases_de_barra'] if 'fases_de_barra' in net else None
     barras = {}
     for nodo in sorted(model.nodes):
         i = barra[nodo]
         barras[nodo] = {'u_pu': round(float(vm.at[i]), 6) if i in vm.index else None,
                         'kv': float(net.bus.at[i, 'vn_kv'])}
+        if fases_de_barra is not None and i in vm.index:
+            barras[nodo]['u_pu_fases'] = _por_fase(net.res_bus_3ph, i, 'vm_{f}_pu', fases_de_barra.get(i, 'ABC'), 6)
     carga = _carga_lineas(net) if len(net.line) else None
     linea_de = {str(net.line.at[i, 'name']): i for i in net.line.index}
+    if fases_de_barra is not None:
+        from .dgs import letras_de_fase
     tramos = {}
     for ln in sorted(model.lines, key=lambda ln: ln.section_id):
         i = linea_de.get(ln.section_id)
@@ -1062,6 +1086,9 @@ def resultados_por_elemento(model: FeederModel) -> dict[str, Any]:
         pct = carga.at[i] if carga is not None and i in carga.index else None
         tramos[ln.section_id] = {'i_a': _corriente_a(net, i), 'carga_pct': round(float(pct), 4) if pct is not None else None,
                                  'como_conexion': False}
+        if fases_de_barra is not None:
+            tramos[ln.section_id]['carga_pct_fases'] = _por_fase(net.res_line_3ph, i, 'loading_{f}_percent',
+                                                                 letras_de_fase(ln.phase) or 'ABC', 4)
     carga_trafo = _carga_trafos(net) if len(net.trafo) else None
     trafo_de = {str(net.trafo.at[i, 'name']): i for i in net.trafo.index}
     sed = {}

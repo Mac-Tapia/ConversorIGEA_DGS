@@ -375,6 +375,7 @@ class VigilanciaLibros:
             e['ultima_revision'] = self.ahora()
             return e
         e = self._modificar(ws, marcar)
+        e = self._correcciones_al_dia(ws, e)                                  # 039:RF-56
         if (e.get('dataset') or {}).get('estado') == 'desactualizado':
             with self._cv:
                 self._datasets.add(ws.id)
@@ -816,6 +817,28 @@ class VigilanciaLibros:
                          'falta': [x.strip() for x in falta.group(1).split(',')] if falta else []}
                 self._avisar(ws, avisos, 'formato', texto, libro=texto.split(':', 1)[0], ficha=ficha)
         return avisos
+
+    def _correcciones_al_dia(self, ws, e: dict) -> dict:
+        """039:RF-56: el dataset al día leído con otras correcciones de medidor (o antes de que el pronóstico las
+        aplicara, sin huella) queda desactualizado y se regenera en reposo, como con una regla nueva (089:RF-110).
+
+        Nasca (2026-12-08): el pronóstico de los LL se armó con sus hojas en crudo, diez veces más altas."""
+        from ...dominio.correcciones_empresa import huella_de_correcciones
+
+        d = e.get('dataset') or {}
+        if d.get('estado') != 'al_dia':
+            return e
+        actual = huella_de_correcciones()
+        if d.get('huella_correcciones') == actual:
+            return e
+
+        def poner(x):
+            dd = x.setdefault('dataset', {})
+            if dd.get('estado') == 'al_dia':
+                dd.update(estado='desactualizado', desde=self.ahora(),
+                          motivo='correcciones de medidor distintas de las de su lectura')  # 039:RF-56
+            return x
+        return self._modificar(ws, poner)
 
     def formato_confirmado(self, ws, huella: str) -> None:
         """089:RF-110: una regla nueva cambia lo que se lee: el dataset queda desactualizado y se regenera en reposo."""

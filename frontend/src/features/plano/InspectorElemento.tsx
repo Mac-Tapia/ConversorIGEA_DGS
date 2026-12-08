@@ -1,8 +1,9 @@
 import { Fragment } from 'react';
 
-import type { DeducidoPlano } from '../../api/plano';
+import type { DeducidoPlano, ValorFase } from '../../api/plano';
 import { Pill } from '../../shared/ui';
 import { textoValor, type Elemento, type Hallazgo } from './logicaPlano';
+import { filasPorFase, type ValoresPorFase } from './logicaUnifilarFlujo';
 import { CALIDAD, CLASE, TEXTOS } from './textosPlano';
 
 const tono = (c: string) => (c === 'ok' ? 'ok' : c === 'aviso' ? 'warn' : c === 'error' ? 'error' : 'muted');
@@ -45,11 +46,30 @@ function DelHallazgo({ h }: { h: Hallazgo }) {
   );
 }
 
+/** 111:RF-37: la tensión o la cargabilidad de cada fase, con la banda que decidió el servidor (texto además del color). */
+function PorFase({ titulo, valores, unidad }: { titulo: string; valores: ValorFase[] | undefined; unidad: string }) {
+  const filas = filasPorFase(valores, unidad);
+  if (!filas.length) return null;
+  return (
+    <>
+      <h4>{titulo}</h4>
+      <dl className="datos">
+        {filas.map((f) => (
+          <Fragment key={f.fase}><dt>{f.fase}</dt>
+            <dd>{f.texto} <Pill tone={f.fuera ? 'warn' : 'ok'}>{f.banda}</Pill></dd></Fragment>
+        ))}
+      </dl>
+    </>
+  );
+}
+
 /** 111:RF-2, RF-3: el elemento con su código de la fuente, su dato original, lo deducido con su motivo y su calidad.
- * RF-20: sus nodos se eligen desde aquí y la selección se quita con un botón (o Escape); RF-21: y su hallazgo. */
-export function InspectorElemento({ elemento, hallazgo = null, onElegir, onQuitar }: {
+ * RF-20: sus nodos se eligen desde aquí y la selección se quita con un botón (o Escape); RF-21: y su hallazgo.
+ * RF-37: con el flujo por fases, la tensión de cada fase de la barra y la cargabilidad de cada fase del tramo. */
+export function InspectorElemento({ elemento, hallazgo = null, porFase, onElegir, onQuitar }: {
   elemento: Elemento | null;
   hallazgo?: Hallazgo | null;
+  porFase?: ValoresPorFase;
   onElegir?: (codigo: string) => void;
   onQuitar?: () => void;
 }) {
@@ -66,6 +86,8 @@ export function InspectorElemento({ elemento, hallazgo = null, onElegir, onQuita
         {calidad && <> <Pill tone={tono(calidad)}>{CALIDAD[calidad] ?? calidad}</Pill></>}
         {onQuitar && <> <button type="button" className="btn btn-sm btn-ghost" onClick={onQuitar}>{TEXTOS.quitarSeleccion}</button></>}</p>
       {hallazgo && <DelHallazgo h={hallazgo} />}
+      <PorFase titulo={TEXTOS.tensionPorFase} valores={porFase?.tension} unidad="p.u." />
+      <PorFase titulo={TEXTOS.cargabilidadPorFase} valores={porFase?.cargabilidad} unidad="%" />
       {elemento.clase === 'tramo' && (
         <>
           <dl className="datos">

@@ -201,6 +201,16 @@
       ]
     }
   },
+  "_comentario_correcciones_por_alimentador": "039:RF-57: corrección de las hojas de los medidores de cabecera por el prefijo del alimentador, antes de calibrar y de recalibrar. Por defecto, factor 1 (se leen tal cual). Los de prefijo LL registran diez veces de más y con el signo cambiado (usuario, 2026-12-08): factor 0,1 y valor absoluto. Una corrección registrada de un medidor concreto (039:RF-26) manda sobre esta regla.",
+  "correcciones_por_alimentador": [
+    {
+      "prefijo": "LL",
+      "factor": 0.1,
+      "absoluto": true,
+      "desde": "",
+      "motivo": "regla del perfil: los medidores de los alimentadores LL registran diez veces de más y con el signo cambiado"
+    }
+  ],
   "_comentario_vias": "Enrutador de vías para trazar el enlace por la vía pública (spec 016, RF-81 a RF-87), elegido por el usuario el 2026-10-16: OSRM sobre OpenStreetMap. Solo salen las coordenadas de los dos extremos.",
   "vias": {
     "servicio": "osrm",
@@ -218,6 +228,9 @@
     "tolerancia_pu": 0.005,
     "tolerancia_carga_pct": 1.0,
     "max_variantes": 150,
+    "_comentario_migrar": "Cambio de nivel de la escalera (042:RF-157, definitiva integral): los alimentadores de 10 kV pasan a 22,9 kV (usuario, 2026-12-08: «en la escalera existen muchas obras… migraciones, SET nuevas»). Sin estas claves el escalón se omitía y la escalera de Nasca no llegaba a las definitivas.",
+    "migrar_desde_kv": 10.0,
+    "migrar_a_kv": 22.9,
     "_comentario_normalizadas": "Secciones de refuerzo de Electro Dunas (CAPEX 2027 y ratios de inversión): aéreos AL 50, 120 y 240 mm², subterráneo N2XSY 120 mm²; planeamiento al 80 % de capacidad (usuario, 2026-11-03, 042:RF-27, RF-28).",
     "_comentario_70": "042:RF-126 (usuario, 2026-12-01): la sección sube de calibre en calibre, 50, 70, 120 y 240 mm²; el AAAC de 70 mm² (AA07003D, 235 A, ficha Indeco del catálogo) faltaba y la escalera pasaba de 50 a 120 mm².",
     "_comentario_modulos_max": "Bancos de 300 kvar en 10 kV y 450 kvar en 22,9 kV, de 1 a 3 módulos según se requiera; el valle (mínima demanda del periodo largo, spec 073) puede admitir menos (usuario, 2026-12-01).",

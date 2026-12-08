@@ -28,8 +28,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..dominio import reglas_conversor
 from ..dominio.util import write_json_atomic
 from .asistente.corpus_redaccion import ARCHIVO_PROCEDENCIA_LOCAL, rutas_del_equipo, sin_nombres
+
+#: 114:RF-113: las familias de los agentes de obras; su paquete lleva la huella del registro de reglas del conversor
+#: (``reglas_conversor.huella``) y su candidato, al volver, no se trae si las reglas cambiaron desde que salió.
+FAMILIAS_CON_REGLAS = frozenset({'madrl_obras', 'masac_obras'})
 
 SCHEMA_PAQUETE = 'csg-paquete-colab-v1'
 SCHEMA_CANDIDATO = 'csg-candidato-colab-v1'
@@ -685,6 +690,8 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
         }
         if elegidas:
             manifiesto['variantes'] = elegidas              # 113:RF-83
+        if familia in FAMILIAS_CON_REGLAS:                  # 114:RF-113
+            manifiesto['reglas'] = reglas_conversor.huella()
         if comprobada is not None:                          # 114:RF-34: con qué llegó a norma
             # 114:RF-103: también el contrato de acciones con que se midió y los avisos de lo que ya estaba al empezar.
             manifiesto['factibilidad'] = {k: comprobada.get(k) for k in ('factible', 'escalera', 'nsga2', 'agentes',
@@ -797,6 +804,12 @@ def verificar_candidato(carpeta: Path | str, *, revision: str,
     if paquete.get('familia') != m.get('familia'):
         raise CandidatoRechazado(f'{carpeta.name}: familia {m.get("familia")} con un paquete de '
                                  f'{paquete.get("familia")}')
+    # 114:RF-113: el paquete salió con la huella de las reglas del conversor de entonces; si cambió alguna desde que
+    # salió, la política aprendió con otras y no se trae (un paquete anterior a la huella lo examina su puerta local).
+    suyas, hoy = paquete.get('reglas'), reglas_conversor.huella()
+    if suyas and suyas != hoy:
+        raise CandidatoRechazado(f'{carpeta.name}: se entrenó con las reglas del conversor de huella {suyas} y las de '
+                                 f'hoy tienen la huella {hoy}: prepare otro paquete y vuelva a entrenarla')
     # 113:RF-117: un candidato de antes listaba la caché del entrenamiento; no se trae, así que tampoco se exige.
     artefactos = [a for a in m.get('artefactos') or () if not _es_intermedio(a['ruta'])]
     if not artefactos:

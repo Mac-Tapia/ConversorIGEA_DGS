@@ -13,7 +13,8 @@ import { ajustarPanel, alimentadoresAnadibles, alimentadoresDelPlano, almacenDel
 import { leerMensaje, mensajeAlPlano } from './mensajesPlano';
 import { TablaElementos } from './TablaElementos';
 import { TEXTOS } from './textosPlano';
-import { UnifilarRed } from './UnifilarRed';
+import { UnifilarFlujo } from './UnifilarFlujo';
+import { valoresPorFase } from './logicaUnifilarFlujo';
 
 /**
  * 111: la pestaña «Plano de la red». El plano es una página del servidor en un `<iframe sandbox>` (sin origen propio)
@@ -145,6 +146,8 @@ export function PlanoRed() {
   const elegir = (codigo: string) => seleccionar(codigo);
   /** 111:RF-21: un hallazgo lleva al elemento en el plano y al inspector, con su valor, umbral, norma, caso y motor. */
   const hallazgos = useMemo(() => hallazgosDe(capas), [capas]);
+  /** 111:RF-37: los valores de cada fase del elemento elegido, para el inspector. */
+  const porFase = useMemo(() => valoresPorFase(capas), [capas]);
   const abrirHallazgo = (codigo: string, capa: string) => {
     const h = hallazgos.find((x) => x.codigo === codigo && x.capa === capa) ?? null;
     seleccionar(codigo);
@@ -281,7 +284,7 @@ export function PlanoRed() {
       <div className="plano-espacio" ref={espacio}
         style={{ '--ancho-plano': `${paneles.plano}%`, '--alto-tabla': `${paneles.tabla}%` } as CSSProperties}>
         <div className="plano-espacio-mapa">
-          {modo === 'unifilar' && vista && <UnifilarRed vista={vista} elegido={elegido} capas={capas} onElegir={elegir} />}
+          {modo === 'unifilar' && vista && <UnifilarFlujo vista={vista} elegido={elegido} capas={capas} onElegir={elegir} />}
           {modo === 'plano' && actual && (
             <iframe ref={marco} key={`${claveElegidos}|${refresco}|${capas?.variacion ?? ''}`} className="map-frame" title={TEXTOS.marco}
               src={plano.paginaUrl(ws.id, elegidos, capas?.pintable ? capas.variacion ?? null : null)} sandbox="allow-scripts" />
@@ -300,7 +303,7 @@ export function PlanoRed() {
           <div className="plano-espacio-inspector">
           <h4>{TEXTOS.inspector}</h4>
           <InspectorElemento elemento={seleccion} hallazgo={hallazgo && hallazgo.codigo === elegido ? hallazgo : null}
-            onElegir={elegir} onQuitar={() => seleccionar(null)} />
+            porFase={elegido ? porFase.get(elegido) : undefined} onElegir={elegir} onQuitar={() => seleccionar(null)} />
           {maniobra && variacion && variacion.estado === 'abierta' && (
             <button type="button" disabled={ocupado} onClick={() => void editar(
               { tipo: 'maniobra', codigo: maniobra.codigo, estado: estadoActual === 'abierto' ? 'cerrado' : 'abierto' },

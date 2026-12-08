@@ -230,3 +230,38 @@ Cada fichero nuevo entra en `CODIGO_FUENTE.md` y en `docs/architecture/subsistem
       (5 repeticiones, equipo cargado; 5,4 y 6,0 s las de equipo libre) → 2,09/3,02 s (10 repeticiones); el guion de la
       página, 3,9 → 0,29 s; la página, 3,38 → 3,16 MB. Evidencia: `D:/csg/PM_IMPL/L11_PLANO/` (antes/, despues/,
       rojo.log, verde.log).
+- [x] T36. Los valores por fase en el resultado del motor abierto y en las capas, con su banda del servidor. (RF-37)
+      Hecho cuando: rojo por aserción sobre la base y verde con `tests/test_resultados_plano.py` (111:RF-37): un alimentador
+      con tramos monofásicos da `por_fase` en tensión y cargabilidad con su banda, y uno equilibrado no lo da y lo dice.
+      Hecho el 2026-12-07: rojo por aserción sobre 2041b61e (las dos disposiciones) en
+      <repositorio>/datos/registros/puertas/puertas_0612/unifilar_0712/rojo_python.log; verde en verde_python.log de esa
+      carpeta: `oraculo.resultados_por_elemento` da `u_pu_fases` y `carga_pct_fases` con el flujo por fases y
+      `resultados_plano.capas` el `por_fase` de cada elemento con su banda.
+- [ ] T37. El unifilar con React Flow y ELK, con sus fases y la vista simple de respaldo. (RF-35, RF-36, RF-38, RF-39)
+      Hecho cuando: rojo por aserción sobre la base y verde con `frontend/test/unifilarFlujo.test.mjs` (la disposición de
+      ELK desde la cabecera, una maniobra sobre su tramo, los trazos por fases, el respaldo por tamaño) y
+      `frontend/test/unifilar.test.mjs`; `npm run typecheck`, `npm run lint` y `npm run build` correctos; y en un
+      navegador real el unifilar de un alimentador de prueba se ve, se elige un elemento y se pasa a la vista simple.
+      Código y pruebas hechos el 2026-12-07 (rojo 6 de 6 por aserción sobre 2041b61e en rojo_frontend.log; verde 394 de
+      394 en verde_frontend.log; build publicado con el validador de 065:RF-3 que ya no toma por recurso el texto de un
+      mensaje). Falta verlo en un navegador real.
+- [ ] T38. El unifilar por fases con el flujo desequilibrado de una red real, en la web. (RF-37)
+      Hecho cuando: en la web, el unifilar de un alimentador con tramos monofásicos muestra la tensión de cada fase tras
+      su estudio con el motor abierto, con la evidencia de la captura y del resultado.
+- [x] T39. La revisión del 2026-12-07 del unifilar: el inspector con los valores de cada fase y su banda; el valor, la
+      banda y el incumplimiento del elemento, los de su fase peor; las capas dicen su `flujo` y la leyenda solo dice
+      «equilibrado» si el motor lo corrió (DIgSILENT no da fases); dos SED con el mismo código no repiten id en ELK ni
+      en React Flow; y un tramo monofásico da solo su fase. (RF-35, RF-37)
+      Hecho cuando: rojo por aserción sobre la base y verde con `tests/test_resultados_plano.py` (111:RF-37: la fase
+      peor, el `flujo` de DIgSILENT y el tramo monofásico en las dos disposiciones) y
+      `frontend/test/unifilarFlujo.test.mjs` (111:RF-35, RF-37: SED repetidas, leyenda e inspector).
+      Hecho el 2026-12-07 sobre 2041b61e: Python, 4 rojas con el `resultados_plano` de la base y 23 de 23 verdes; el
+      tramo monofásico falla si `_por_fase` ignora las letras del tramo; front, 3 rojas sobre la base y 30 de 30 verdes
+      con `plano.test.mjs` y `planoEspacio.test.mjs`.
+- [x] T40. El inventario de licencias del front cubre el lock: `tools/construir_candidato.py licencias-front` rehace
+      `frontend/licencias/` de los tarballs que fija `package-lock.json`, comprobados por su `integrity`. (RF-39)
+      Hecho cuando: rojo por aserción sobre la base y verde con `tests/test_instalacion_programa.py` (111:RF-39): cada
+      paquete de producción del lock tiene su texto, con EPL-2.0 para ELK y MIT para React Flow.
+      Hecho el 2026-12-07: rojo con el manifest de tres paquetes (KeyError de `@types/d3-color` convertido en
+      «Licencias del front incompletas»); regenerado con 27 paquetes (MIT, ISC, BSD-3-Clause y EPL-2.0 OR
+      GPL-3.0-or-later); 14 verdes de las licencias y avisos del candidato.

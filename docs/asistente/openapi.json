@@ -2338,6 +2338,17 @@
             ],
             "title": "Caso"
           },
+          "flujo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flujo"
+          },
           "mensajes": {
             "items": {
               "type": "string"
@@ -5770,6 +5781,20 @@
           "motor": {
             "title": "Motor",
             "type": "string"
+          },
+          "por_fase": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValorFaseRespuesta"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Por Fase"
           },
           "valor": {
             "$ref": "#/components/schemas/JsonValue"
@@ -15387,6 +15412,36 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ValorFaseRespuesta": {
+        "additionalProperties": false,
+        "description": "111:RF-37: el valor de una fase con su banda, decidida por el servidor.",
+        "properties": {
+          "banda": {
+            "title": "Banda",
+            "type": "string"
+          },
+          "fase": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ],
+            "title": "Fase",
+            "type": "string"
+          },
+          "valor": {
+            "title": "Valor",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fase",
+          "valor",
+          "banda"
+        ],
+        "title": "ValorFaseRespuesta",
         "type": "object"
       },
       "VariableResultadoRespuesta": {

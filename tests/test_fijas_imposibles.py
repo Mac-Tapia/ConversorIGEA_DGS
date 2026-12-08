@@ -438,7 +438,10 @@ def test_039_rf39_las_correcciones_de_un_medidor_valen_en_cualquier_espacio(tmp_
     previo.write_text(json.dumps({'correcciones_cabecera': [
         {'medidor': 'M-1', 'factor': 0.1, 'absoluto': True, 'desde': '2026-01', 'motivo': '',
          'registrada': '2026-11-26T15:09:51'}]}), encoding='utf-8')
-    monkeypatch.setattr(services, '_espacios_para_el_registro', lambda: [previo])
+    from convertersmartgrid.dominio import correcciones_empresa
+
+    # 039:RF-56: el registro vive en el dominio, para que toda lectura de medidor lo aplique.
+    monkeypatch.setattr(correcciones_empresa, 'espacios_para_el_registro', lambda: [previo])
 
     def espacio():
         return SimpleNamespace(lock=threading.RLock(), correcciones_cabecera=[], correcciones_medidor=[],

@@ -1,6 +1,7 @@
 # Plan — Spec 111
 
 Lee: `docs/constitution.md`, `specs/111-editor-electrico-sobre-el-plano-gis/spec.md` y sus «Decisiones (2026-11-14)».
+El 2026-12-07 se añade el unifilar con React Flow y ELK (RF-35 a RF-39): sección «Unifilar con React Flow y ELK».
 Contexto de la auditoría G0, que no se rehace: `D:/csg/G0_PLAN_MAESTRO/B/B_FILAS_BP.md` (BP-10, BP-11),
 `A/G0_FRONTEND_AS_IS.md`, `A/G0_UX_RUTAS_Y_WIREFRAMES.md` (W1) y `A/G0_CONTRATOS_API_DATOS.md` §4 (identificadores).
 Base leída: `trabajo/plan-maestro-specs@51895566`.
@@ -66,6 +67,9 @@ públicas (`ultimo_estudio`, `guion_pf`), o que las mueva a un módulo de aplica
 | API: `GET …/plano` (vista), `GET …/plano/pagina` (HTML), `GET/POST/PATCH …/plano/variaciones[/{id}]` con versión (`409` si la versión o la revisión de la red cambiaron), `POST …/deshacer`, `…/rehacer`, `…/confirmar`, `POST …/estudiar` (trabajo en `engine` o en `powerfactory`), `GET …/plano/resultados` y `…/comparar`. Toda regla eléctrica vive aquí, no en el navegador | nuevo `src/convertersmartgrid/presentacion/web/plano_api.py` (`registrar_rutas_plano`); contratos en `web/api_contract.py`; **cableado mínimo, pactado con el integrador**: dos líneas en `web/app.py`, como `mapa_cargas_api` | RF-4, RF-9, RF-15, RF-17 |
 | Página del plano generada por el servidor: Leaflet propio con lienzo (`preferCanvas`), capas por vista (tramos, SED, maniobras, cargas, resultados), nivel de detalle solo gráfico y reversible (`smoothFactor` al alejar; los datos siguen enteros), leyenda, tokens claro/oscuro con `prefers-color-scheme`, sin fondo si la salida de teselas está apagada; mensajes `postMessage` validados con el padre (seleccionar, resaltar, capa, propuesta) | nuevo `src/convertersmartgrid/adaptadores/pagina_plano.py` (reutiliza `preview._recurso_leaflet`, `politica_pagina_generada`, `guion_de_fondos`) | RF-1, RF-2, RF-10, RF-13, RF-14 |
 | Pestaña «Plano de la red» en la web: plano en `iframe sandbox`, buscador por código, inspector, ediciones pendientes con deshacer y rehacer, tabla enlazada y virtualizada, capas, caso y comparación; anuncios `aria-live`; todo con teclado (trazar un tramo eligiendo nodo de origen y de destino y pegando los vértices; mover un extremo editando sus coordenadas o eligiendo la propuesta en una lista) | nuevos `frontend/src/api/plano.ts`, `frontend/src/features/plano/{PlanoRed,InspectorElemento,EdicionesPlano,TablaElementos,CapasResultados}.tsx`, `mensajesPlano.ts`, `textosPlano.ts`; `frontend/src/app/App.tsx` (una pestaña más en `TABS`) | RF-2, RF-3, RF-9, RF-13, RF-14, RF-15, RF-16 |
+| Unifilar con React Flow y ELK (2026-12-07): nodos y aristas desde la vista del servidor, grafo de ELK con la cabecera primero, disposición en un trabajador guardada por vista, trazo por fases de la fuente, valores por fase de las capas y respaldo a la vista simple de RF-23. Ninguna regla eléctrica en el navegador; ver «Unifilar con React Flow y ELK» | nuevos `frontend/src/features/plano/{UnifilarFlujo.tsx,logicaUnifilarFlujo.ts,disposicionElk.ts,elkTrabajador.ts}`; `PlanoRed.tsx` (cambia `UnifilarRed` por `UnifilarFlujo`, que lo conserva dentro como respaldo); `textosPlano.ts`; `app/main.tsx` (estilos de React Flow); `frontend/src/shared/styles.css` (el contenedor del esquema, los trazos por fases y la leyenda); `frontend/package.json` y `frontend/package-lock.json` | RF-35, RF-36, RF-38, RF-39 |
+| Valores por fase en el resultado y en las capas: `oraculo.resultados_por_elemento` añade `u_pu_fases` por barra y `carga_pct_fases` por tramo cuando el flujo fue por fases; `resultados_plano.capas` da `por_fase` (fase, valor, banda) con los mismos límites del elemento; contrato `api_contract.ValorFaseRespuesta` y `ElementoCapaRespuesta.por_fase` | `oraculo.py` (`_por_fase`), `resultados_plano.py` (`_con_fases`), `web/api_contract.py`, `frontend/src/api/esquema.ts` regenerado, `frontend/src/api/plano.ts` (el tipo `ValorFase`, que leen `logicaUnifilarFlujo.ts` y `UnifilarFlujo.tsx`) | RF-37 |
+| Validador de la compilación: `runtime._referencias_js` ya no toma por recurso el texto de un mensaje del código | `presentacion/web/runtime.py` | 065:RF-3, 111:RF-39 |
 | Arnés e2e en navegador real | recorridos en `frontend/e2e/` con la dependencia de desarrollo de T0c, sin paquete aparte (`playwright.config.ts`, `preparar.mjs`, `web_de_prueba.py`, `sin_red.ts`, `linea_base.spec.ts`, `medicion_plano.spec.ts`, `plano.spec.ts`); ver «Aclaración T1» | RF-1, RF-10, RF-12, RF-13, RF-14, RF-16 |
 
 Cada fichero nuevo entra en `CODIGO_FUENTE.md` con la spec 111 y su subsistema en `docs/architecture/subsistemas.json`
@@ -122,6 +126,96 @@ en la misma tarea que lo crea (`tests/test_inventario.py`, spec 009 y 090); el g
   y `sin_red.ts` sirve las teselas en local y aborta cualquier otra salida, que hace fallar la prueba. La línea base
   lee las pestañas de `TABS` y compara las acciones con `linea_base_acciones.json`, que fija la primera corrida con
   `CSG_E2E_FIJAR_LINEA_BASE=1`.
+
+- **El unifilar con bibliotecas libres y fijadas (2026-12-07, RF-35, RF-39).** Orden del usuario: «implementa los
+  unifilares con React Flow y ELK», tras investigar bibliotecas abiertas para reemplazar los grids de DIgSILENT.
+  `@xyflow/react` 13.0.3 (MIT) y `elkjs` 0.12.2 (EPL-2.0) entran en `dependencies` con la versión exacta, sin `^`, y con
+  su lock; la prueba lee la licencia del propio paquete instalado. Se deja la atribución de React Flow
+  (`hideAttribution: false`): no se usa su versión de pago. Descartado: GoJS y JointJS+, de pago; la prueba falla si
+  aparecen.
+- **ELK fuera del hilo de la página (RF-35).** La disposición de un alimentador de cientos de barras no debe congelar la
+  pestaña, así que `elkjs` corre en un trabajador (`elkTrabajador.ts`) y la página solo espera su respuesta. Algoritmo
+  `layered` de la cabecera hacia la derecha, con rutas ortogonales y el orden del modelo (el nivel y el orden de RF-23
+  que ya da el servidor), el enfoque por capas de los alimentadores casi radiales. Descartado: disponer en el hilo de
+  la página, y una disposición propia, que ya es la vista simple.
+- **Las fases desde la fuente (RF-36).** El trazo de cada tramo sale de `fases` de la vista, que viene de la fuente: un
+  tramo sin fases se dibuja como «fases sin dato» y no se supone trifásico. La barra muestra las fases de los tramos que
+  le llegan. Descartado: deducir las fases en el navegador, que sería una regla eléctrica fuera del servidor.
+- **Las bandas por fase las decide el servidor (RF-37).** `resultados_plano._con_fases` pone la banda de cada fase con
+  los mismos límites del perfil que el elemento; el navegador solo la lee. `valor` del elemento sigue siendo el de su
+  fase peor, así que las capas, el plano y la comparación de antes no cambian. Sin flujo por fases no hay `por_fase`;
+  con capas pintables, el unifilar dice «Flujo equilibrado: un valor por elemento», y sin resultado pintable no dice
+  ni eso ni «Por fase». Descartado: mandar las tres fases siempre, porque pandapower da las tres
+  columnas aunque el tramo sea monofásico, y la fase que no existe sale en cero o vacía y no es un resultado.
+- **Respaldo a la vista simple (RF-38).** Con más de `LIMITE_NODOS_FLUJO` (1 500) barras, maniobras y SED, si el
+  navegador no tiene trabajadores o si ELK falla, se muestra la vista simple de RF-23 (`UnifilarRed`, sin cambios) con
+  el motivo en un `role="status"`, y el botón «Esquema» queda desactivado. Sin motivo, los botones «Esquema» y «Vista
+  simple» pasan de una vista a la otra. Nada se quita de la web (memoria «web, línea base: no eliminar»).
+
+## Unifilar con React Flow y ELK (RF-35 a RF-39, 2026-12-07)
+
+Rama `feat/unifilar-react-flow-0712`, sin integrar todavía. Lo que sigue describe el código de esa rama.
+
+**Componentes y flujo de datos.**
+
+1. **Vista del servidor.** La misma `GET …/plano` de siempre: barras, tramos con sus `fases`, SED, maniobras y el bloque
+   `unifilar` de RF-23 (`dominio/disposicion_unifilar.unifilar_de_vista`: cabecera, nivel y orden de cada barra y las
+   barras sin alcanzar). El unifilar nuevo no pide nada más.
+2. **`elementosUnifilar` (`logicaUnifilarFlujo.ts`).** Cada barra es un nodo `b:`; cada tramo, una arista `t:` con sus
+   fases. Una maniobra sobre un tramo es un nodo `m:` de dos puertos que parte su tramo en dos aristas; la misma
+   maniobra listada en los dos extremos del tramo se dibuja una sola vez. Una maniobra en una barra va en el título de
+   la barra. Cada SED es un nodo `s:` colgado de su barra, o del extremo final de su tramo, con una arista de conexión
+   que no es un tramo de la fuente. Un tramo o una SED sin sus extremos en la vista no se dibuja y se cuenta.
+3. **`grafoElk`.** Arma el grafo de ELK con `OPCIONES_ELK` y la cabecera primero; las demás barras, por su nivel y su
+   orden del servidor.
+4. **Trabajador de ELK.** `disposicionElk.disponer(clave, grafo)` lo manda a `elkTrabajador.ts` y guarda el resultado por
+   `claveDisposicion` (alimentador, revisión y número de elementos): volver al mismo alimentador no recalcula. Un fallo
+   vuelve con su mensaje.
+5. **Nodos y aristas de React Flow (`UnifilarFlujo.tsx`).** `posicionesDe` pasa las `x`, `y` de ELK a cada nodo. Tres
+   tipos de nodo (barra, maniobra con su símbolo de abierta o cerrada, SED) y aristas `step` con la clase de sus fases;
+   solo se rotulan con sus letras los tramos de una o dos fases, para no llenar el esquema. Zoom, desplazamiento,
+   controles y minimapa de React Flow; nodos sin arrastre ni conexiones (es un esquema: RF-15). Pulsar un nodo o una
+   arista llama a `onElegir` con el código de la fuente, la misma selección del plano, la tabla y el inspector.
+6. **Por fase de las capas.** `valoresPorFase` lee `por_fase` de las capas `tension` y `cargabilidad`; `textoPorFase` lo
+   escribe con coma decimal y la banda que no es normal, en el título de la barra y en la etiqueta accesible del tramo.
+   Las bandas del elemento siguen saliendo de `logicaUnifilar.bandasPorCodigo`. La leyenda dice qué trazo es cada caso
+   y, con capas pintables, si el flujo fue por fases («Por fase») o equilibrado («Flujo equilibrado: un valor por
+   elemento»); sin resultado pintable no dice ninguna de las dos cosas.
+7. **Respaldo.** `motivoVistaSimple` o el error de ELK llevan a `UnifilarRed` con el motivo en un `role="status"`, y el
+   botón «Esquema» queda desactivado mientras haya motivo.
+
+Los estilos de React Flow se importan en `main.tsx` desde el paquete local, antes de los propios, que mandan: nada se
+pide de fuera (086:RF-21).
+
+**Validador de la compilación (065:RF-3, 111:RF-39).** La primera compilación con ELK se rechazó por un recurso «assets/+c+»: el
+validador tomaba por ruta el texto de un mensaje de ELK («placed the edge from "+c+" to …»), y React Flow trae otro
+con una plantilla (`'@xyflow/${a}/dist/style.css'`). `runtime._referencias_js` exige ahora que el especificador empiece
+como los que emite Vite y no lleve `${` ni espacios; uno sin empaquetar se sigue detectando.
+
+**Pruebas.**
+
+- `frontend/test/unifilarFlujo.test.mjs` (111:RF-35 a RF-39), sin navegador: fases de tramos y barras, la maniobra que
+  parte su tramo y la SED colgada, la disposición con el mismo ELK del trabajador (de la cabecera hacia la derecha), los
+  valores por fase y el flujo equilibrado, el respaldo por tamaño con su motivo y la clave por vista, y las versiones
+  fijadas con su licencia.
+- `tests/test_resultados_plano.py` (111:RF-37), una prueba en las dos disposiciones: la red trifásica equilibrada no da
+  `u_pu_fases` ni `por_fase`. Con todas las cargas en la fase A y multiplicadas por 20, el flujo sale desequilibrado:
+  las barras dan `u_pu_fases` y los tramos `carga_pct_fases`, y las capas de tensión y cargabilidad, `por_fase`. `u_pu`
+  es el de la fase peor, y con un umbral estrecho solo la fase A queda en banda «baja», decidida por el servidor.
+- `tests/test_web_runtime_front.py` (065:RF-3, 111:RF-39): los mensajes de ELK y de React Flow no son recursos; un
+  módulo sin empaquetar (`import "react"`), un chunk o el trabajador que faltan siguen impidiendo el arranque.
+
+**Lo que falta.**
+
+- **T37, navegador real.** El código y las pruebas están (rojo 6 de 6 por aserción y verde 394 de 394 del frontend, con
+  la compilación aceptada por el validador), pero falta ver en un navegador real el unifilar de un alimentador de
+  prueba, elegir un elemento y pasar a la vista simple. Hasta entonces T37 sigue abierta.
+- **T38, red real por fases.** Falta, en la web, el unifilar de un alimentador real con tramos monofásicos estudiado con
+  el motor abierto, con la tensión de cada fase a la vista y la evidencia de la captura y del resultado.
+- **El inspector por fase.** RF-37 pide la tensión y la cargabilidad de cada fase también en el inspector; en la rama solo
+  las muestra el unifilar (`InspectorElemento.tsx` no lee `por_fase`). Se cierra con T38 o se dice en ella.
+- **Escala del esquema.** `LIMITE_NODOS_FLUJO` = 1 500 sale de que React Flow aguanta del orden de mil nodos con
+  fluidez (comentario de `logicaUnifilarFlujo.ts`), no de una medición en este equipo; T37 en el navegador real debe confirmarla con un alimentador grande o bajarla.
 
 ## Comprobación contra la constitución
 

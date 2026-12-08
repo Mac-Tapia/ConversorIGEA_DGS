@@ -22,6 +22,8 @@ estricto.
 - [ADR-011](ADR-011-matriz-normativa-de-vinculos-entre-modulos.md) · Los vínculos entre módulos, una matriz citada en la norma
 - [ADR-012](ADR-012-carril-de-red-para-lo-que-espera-a-internet.md) · Lo que espera a internet va en su propio carril
 - [ADR-013](ADR-013-estudios-por-anio-desde-la-proyeccion.md) · Los estudios por año salen de la proyección aceptada
+- [ADR-014](ADR-014-madrl-tras-un-escudo-de-reglas-sobre-el-motor-abierto.md) · El MADRL toma el control tras un escudo de reglas común y sobre el motor abierto
+- [ADR-015](ADR-015-unifilar-con-react-flow-y-elk.md) · El unifilar se dibuja con React Flow y la disposición de ELK en un trabajador
 
 ## Formato
 

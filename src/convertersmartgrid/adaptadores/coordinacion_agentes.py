@@ -33,6 +33,7 @@ from typing import Any
 import numpy as np
 
 from ..dominio.contratos_aprendizaje import HEX_SHA256, CicloBloqueado, crear_observacion_id, huella
+from ..dominio import reglas_conversor
 from ..dominio.util import publicar_duradero
 from .digital_twin.oraculo import escalar_nodo, muestra
 from .masac_entorno import MotorAbierto, ParametrosAgente, dimensiones_de, jerarquia
@@ -142,7 +143,11 @@ def aporte_de_politica(carpeta: Path | str) -> Aporte:
 
 
 #: La regla con que se compara en sombra y la que explica: no son modelos entrenados, pero también tienen versión.
-APORTE_REGLA = aporte_de('regla', 'escalera de la 074 (control_escalera)', 'madrl_obras.control_escalera', 'código del conversor')
+#: 114:RF-113: la versión de la regla es la huella del registro común (``dominio/reglas_conversor``): antes era un texto
+#: fijo que no cambiaba al cambiar una regla del conversor, y una política entrenada con otras reglas pasaba por buena.
+APORTE_REGLA = aporte_de('regla', f'escalera de la 074 y reglas del conversor {reglas_conversor.huella()}',
+                         {'escalera': 'madrl_obras.control_escalera', 'reglas': reglas_conversor.resumen()},
+                         'código del conversor (114:RF-113)')
 APORTE_ASISTENTE = aporte_de('asistente', 'explicación por plantilla', 'coordinacion_agentes.explicar_propuesta',
                              'código del conversor; el LLM solo la redacta, no decide (050:RF-3)')
 APORTE_MOTOR_ABIERTO = aporte_de('oraculo', 'motor abierto (083)', 'motor_abierto', 'flujo físico, sin modelo entrenado')
@@ -561,16 +566,26 @@ def episodio_de_obras(fila: Mapping[str, Any], *, proyecto: str, anio_casos: int
                       grafo_huella: str | None = None, sin_grafo: str = '',
                       demanda_calibrada: Mapping[str, Any] | None = None, demanda: ContextoDemanda | None = None,
                       correcciones: Sequence[Mapping[str, Any]] = (), contrato: ContratoVersiones | None = None,
-                      instante: str | None = None) -> dict[str, Any]:
+                      instante: str | None = None, cuadre: Mapping[str, Any] | None = None,
+                      modo: str = 'desde_cero') -> dict[str, Any]:
     """114:RF-45: el episodio de un alimentador al terminar su escalera, con o sin obra, y su procedencia (050:RF-2).
 
     Lleva el estado de su red (el grafo por su huella, la demanda calibrada y su pronóstico por año), las variantes que
     midió DIgSILENT con su resultado y su costo, la elegida con sus años, y las correcciones del operador. La etiqueta es
     la de DIgSILENT (``motor_nativo``): es la verificada con que aprenden MASAC y MAPPO-GAT.
+
+    114:RF-127: lleva también lo que juzga ``reglas_conversor.episodio_admitido``: su caso («Con proyecto», el de la
+    escalera), su diagnóstico frente a la norma (lo que midió DIgSILENT en esa escalera), el cuadre de su calibración
+    (``cuadre``) y su modo de trabajo (``modo``). Hasta el 2026-12-07 no llevaba ninguno y el filtro de la 114:RF-110 no
+    descartaba ningún episodio real: un alimentador que no cuadraba se empaquetaba para Colab igual.
     """
     alimentador = str(fila['alimentador'])
     if fase not in ('evaluacion', 'aplicacion'):
         raise CoordinacionError(f'fase desconocida: {fase!r}')
+    try:
+        reglas_conversor.obras_admitidas(modo)
+    except ValueError as exc:
+        raise CoordinacionError(str(exc)) from exc
     variantes = [{k: t.get(k) for k in CAMPOS_DE_VARIANTE if k in t} for t in fila.get('tabla') or []]
     if fila.get('ya_cumple'):
         resultado = 'ya_cumple'
@@ -581,6 +596,9 @@ def episodio_de_obras(fila: Mapping[str, Any], *, proyecto: str, anio_casos: int
     else:
         resultado = 'sin_variantes'
     elegida = next((a for a in fila.get('alternativas') or [] if a.get('nombre') == fila.get('elegida')), None)
+    medida_elegida = next((t for t in fila.get('tabla') or [] if fila.get('elegida')
+                           and t.get('nombre') == fila.get('elegida')), None)
+    flujo = flujo_de_variante(medida_elegida) if medida_elegida is not None else None
     medidas = {'variantes': variantes, 'ofrecidas': [{'nombre': v['nombre'], 'costo_base': v.get('costo_base'),
                                                         'escalones': list(v.get('escalones') or ()),
                                                         'clases': sorted({str(o.get('clase')) for o in v.get('obras') or []}),
@@ -611,7 +629,48 @@ def episodio_de_obras(fila: Mapping[str, Any], *, proyecto: str, anio_casos: int
             'anios': (elegida or {}).get('anios'), 'escalones': (elegida or {}).get('escalones')},
         'correcciones': list(correcciones),
         'versiones': (contrato or ContratoVersiones((APORTE_REGLA,))).como_dict(),
+        'caso': CASO_DE_LA_ESCALERA, 'diagnostico': diagnostico_de_escalera(fila, resultado),
+        'cuadre': dict(cuadre) if cuadre else None, 'modo': modo,
+        # 114:RF-110 ('flujo_que_converge'): sin esta señal la regla admitía todo episodio de obras y lo empaquetaba
+        # para Colab, porque «sin señal se admite».
+        **({'flujo': flujo} if flujo else {}),
     }
+
+
+#: 114:RF-127: el caso que mide la escalera de obras (042): siempre «Con proyecto».
+CASO_DE_LA_ESCALERA = 'Con proyecto'
+
+
+def diagnostico_de_escalera(fila: Mapping[str, Any], resultado: str) -> dict[str, Any] | None:
+    """114:RF-127: el diagnóstico de «Con proyecto» (091:RF-40) que dejó la propia escalera al medir en DIgSILENT.
+
+    Ya cumple: en norma con lo que tiene; con obra: en norma con la elegida; ninguna cumple: fuera de norma, con la más
+    cercana. Sin variantes medidas no hay diagnóstico (``None``): DIgSILENT no dijo nada de ese alimentador y su episodio
+    no entrena (114:RF-110)."""
+    if resultado == 'ya_cumple':
+        return {'estado': 'en norma', 'origen': 'escalera'}
+    if resultado == 'con_obra':
+        return {'estado': 'en norma con la obra', 'origen': 'escalera', 'obra': str(fila.get('elegida'))}
+    if resultado == 'ninguna_cumple':
+        return {'estado': 'fuera de norma', 'origen': 'escalera',
+                **({'mas_cercana': str(fila['mas_cercana'])} if fila.get('mas_cercana') else {})}
+    return None
+
+
+def flujo_de_variante(medida: Mapping[str, Any]) -> dict[str, str] | None:
+    """114:RF-110: si convergió el flujo de DIgSILENT con una variante medida por la escalera, en la forma de la 078.
+
+    La fila de la tabla no guarda ``converge``, pero ``escalera_optima.cumple`` (042:RF-50) lo deja dicho: si no
+    converge, devuelve solo el motivo «no converge»; los demás motivos y el «cumple» solo salen de un flujo que convergió.
+    Una variante sin medida (error, no aplicada) no dice nada: ``None``."""
+    from .powerfactory_metadata import FLUJO_CONVERGE, FLUJO_NO_CONVERGE
+
+    motivos = [str(m) for m in medida.get('motivos') or []]
+    if 'no converge' in motivos:
+        return {'estado': FLUJO_NO_CONVERGE, 'fuente': 'escalera'}
+    if medida.get('maxima') is True or motivos:
+        return {'estado': FLUJO_CONVERGE, 'fuente': 'escalera'}
+    return None
 
 
 def episodio_de_obras_pit(eleccion: Mapping[str, Any], *, area: str, anio: int | None, separacion: Mapping[str, str],
@@ -650,8 +709,13 @@ def episodios_de_escalera(resultado: Mapping[str, Any], almacen: AlmacenEpisodio
                           objetivos: Mapping[str, Mapping[str, Any]] | None = None,
                           demanda: ContextoDemanda | None = None,
                           correcciones_de: Callable[[str], Sequence[Mapping[str, Any]]] | None = None,
-                          contrato: ContratoVersiones | None = None) -> dict[str, Any]:
-    """114:RF-45: un episodio por alimentador de la escalera, con obra o sin ella; lo que no se guarda se dice."""
+                          contrato: ContratoVersiones | None = None,
+                          cuadres: Mapping[str, Mapping[str, Any]] | None = None,
+                          modos: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """114:RF-45: un episodio por alimentador de la escalera, con obra o sin ella; lo que no se guarda se dice.
+
+    114:RF-127: ``cuadres`` es el cuadre de la calibración de cada alimentador y ``modos`` su modo de trabajo (sin
+    decirlo, desde cero: la escalera solo sube por los alimentadores que parten de cero, 042:RF-153)."""
     separacion = separacion_de(contexto_nativo, empresa)
     guardados, repetidos, avisos = [], [], []
     for fila in resultado.get('alimentadores') or []:
@@ -669,7 +733,8 @@ def episodios_de_escalera(resultado: Mapping[str, Any], almacen: AlmacenEpisodio
                                contexto_nativo=contexto_nativo, fase=fase, ofrecidas=(ofrecidas or {}).get(f) or (),
                                grafo_huella=grafo_h, sin_grafo=sin_grafo,
                                demanda_calibrada=(objetivos or {}).get(f), demanda=demanda,
-                               correcciones=correcciones_de(f) if correcciones_de else (), contrato=contrato)
+                               correcciones=correcciones_de(f) if correcciones_de else (), contrato=contrato,
+                               cuadre=(cuadres or {}).get(f), modo=(modos or {}).get(f, 'desde_cero'))
         (guardados if almacen.guardar(ep) else repetidos).append(f)
         if sin_grafo:
             avisos.append(f'{f}: episodio sin grafo: {sin_grafo}')
@@ -910,7 +975,14 @@ class Director:
                   demanda: ContextoDemanda | None = None, pinn: Any = None, sin_pinn: str = '',
                   aporte_politica: Aporte | None = None, puertas: Mapping[str, bool] | None = None,
                   contexto: Mapping[str, Any] | None = None, estructura: Any = None,
-                  protegidos: Iterable[str] = ()) -> dict[str, Any]:
+                  protegidos: Iterable[str] = (), modos: Mapping[str, str] | None = None) -> dict[str, Any]:
+        """La propuesta en sombra coordinada (114:RF-50).
+
+        ``protegidos`` (lo que puso el operador, 114:RF-112) y ``modos`` (el modo de trabajo de cada alimentador por su
+        código, 114:RF-109) llegan a la política que proponga, MAPPO-GAT o MASAC, y a la regla con que se la compara
+        (114:RF-128). Hasta el 2026-12-07 solo MASAC recibía los protegidos y nadie los modos: MAPPO-GAT podía proponer
+        un banco en una barra que el operador había vetado y la escalera de referencia, también."""
+        protegidos = tuple(str(x) for x in protegidos)
         pasos: list[dict[str, str]] = []
         usada, motivo_demanda = self.demanda_para(politica, p, demanda)
         aportes = list(usada.aportes) if usada is not None else []
@@ -930,10 +1002,11 @@ class Director:
         if es_mappo(politica):
             # 114:RF-55: las obras las propone MAPPO-GAT; sus pasos los mide su entorno y el final, ``evaluador``.
             r = proponer_mappo_en_sombra(grafo, p, politica, registro=self.registro, evaluador=evaluador,
-                                         puertas=puertas, contexto=contexto)
+                                         puertas=puertas, contexto=contexto, protegidos=protegidos, modos=modos)
         else:
             r = proponer_en_sombra(grafo, p, politica, registro=self.registro, evaluador=evaluador, demanda=usada,
-                                   puertas=puertas, estructura=estructura, protegidos=protegidos, contexto=contexto)
+                                   puertas=puertas, estructura=estructura, protegidos=protegidos, contexto=contexto,
+                                   modos=modos)
         pasos.append({'paso': 'agente', 'quien': contrato.de('politica').version,
                       'nota': f"{len(r['decisiones'])} decisiones"})
         pasos.append({'paso': 'digsilent', 'quien': 'DIgSILENT', 'nota': 'pendiente: en sombra no se abre'})
@@ -957,6 +1030,26 @@ def _corto(identidad: str) -> str:
     return identidad.rsplit('\\', 1)[-1].rsplit(':', 1)[-1].rsplit('.', 1)[0]
 
 
+def identidades_en_grafo(grafo: Mapping[str, Any]) -> Callable[[str], str | None]:
+    """Cómo se escribe en ``grafo`` un elemento que la web nombra por su ``loc_name``: su identidad exacta, o la única con
+    ese nombre corto; ``None`` si no está o si el nombre es ambiguo. Lo usan el paquete de Colab (113:RF-23) y los
+    protegidos del operador en la sombra (114:RF-128): con el nombre corto, la máscara no los habría reconocido."""
+    ids = [str(n) for n in (grafo.get('nodos') or {})] + [str(r.get('id')) for r in grafo.get('ramas') or []
+                                                           if isinstance(r, Mapping) and r.get('id')]
+    exactos = set(ids)
+    por_corto: dict[str, list[str]] = {}
+    for i in ids:
+        por_corto.setdefault(_corto(i), []).append(i)
+
+    def identidad(elemento: str) -> str | None:
+        elemento = str(elemento or '')
+        if elemento in exactos:
+            return elemento
+        return por_corto[elemento][0] if len(por_corto.get(elemento) or ()) == 1 else None
+
+    return identidad
+
+
 def episodios_obras_para_colab(episodios: Iterable[Mapping[str, Any]], grafo: Mapping[str, Any], *,
                                proyecto: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """113:RF-89, 114:RF-56: los episodios de la escalera de ``proyecto`` que la política imita, listos para Colab.
@@ -968,24 +1061,23 @@ def episodios_obras_para_colab(episodios: Iterable[Mapping[str, Any]], grafo: Ma
     distribuidora, el cliente y una obra cuyo elemento no está en la red. El 2026-12-05 el paquete de MAPPO-GAT no
     llevaba ningún episodio y la 114 T27 no se podía lanzar en Colab.
     """
-    ids = [str(n) for n in (grafo.get('nodos') or {})] + [str(r.get('id')) for r in grafo.get('ramas') or []
-                                                           if isinstance(r, Mapping) and r.get('id')]
-    exactos = set(ids)
-    por_corto: dict[str, list[str]] = {}
-    for i in ids:
-        por_corto.setdefault(_corto(i), []).append(i)
+    identidad_de = identidades_en_grafo(grafo)
     salida, cuenta = [], {'episodios': 0, 'obras': 0, 'obras_fuera': 0, 'otros': 0}
     for ep in episodios:
         if (ep.get('tipo') != 'obras' or ep.get('proyecto') != proyecto or ep.get('resultado') != 'con_obra'
                 or (ep.get('procedencia') or {}).get('etiqueta') != 'motor_nativo'):
             cuenta['otros'] += 1
             continue
+        # 114:RF-110, 050:RF-68: lo que el conversor no da por bueno (no cuadra, sin diagnóstico, obra en una
+        # recalibración) tampoco enseña a la política.
+        if not reglas_conversor.episodio_admitido(ep)[0]:
+            cuenta['descartados_por_reglas'] = cuenta.get('descartados_por_reglas', 0) + 1
+            continue
         obras = []
         for o in ((ep.get('elegida') or {}).get('obras') or []):
             campo = _CAMPO_DE_OBRA.get(str(o.get('clase')))
             elemento = str(o.get(campo) or '') if campo else ''
-            identidad = elemento if elemento in exactos else (
-                por_corto[elemento][0] if len(por_corto.get(elemento) or ()) == 1 else None)
+            identidad = identidad_de(elemento)
             if identidad is None:
                 cuenta['obras_fuera'] += 1
                 continue

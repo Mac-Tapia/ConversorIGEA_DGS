@@ -193,7 +193,7 @@
 
   <h2 class="c4-heading">Arquitectura C4 - ConverterSmartGrid</h2>
   <p class="c4-subtitle">Reproduce el flujo, selecciona una flecha o abre una caja para ver su acceso directo. Debajo, el pseudocódigo del flujo de cada vista.</p>
-  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 28, 30, 31, 107, 108, 112, 113). 521 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
+  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 28, 30, 31, 107, 108, 111, 112, 113). 535 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
 
   <div class="c4-toolbar">
     <div class="nav nav-pills c4-view-tabs" role="tablist" aria-label="Vista de arquitectura">
@@ -559,6 +559,149 @@ VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartg
   VNR de la Guía 232-2017: anualidad de contraste           src/convertersmartgrid/adaptadores/vad/costos.py::anualidad_vnr_real
   la TIR solo se calcula en el PIDE                         src/convertersmartgrid/aplicacion/pide_economia.py::tir</code></pre>
     </details>
+    <details id="pseudo-cuadre-maxima" class="c4-pseudo-block">
+      <summary>Cuadre de la máxima con la última calibración de cada alimentador</summary>
+      <pre><code>sistema_web: al final de cada orden, cuadre y diagnóstico con el flujo del sistema entero (091:RF-39, RF-40)
+                                                            tools/sistema_web.py::cuadre_y_diagnostico
+  informes ← GET /demanda/ajuste/ultimo con por_alimentador: la última calibración aplicada de cada alimentador del
+      proyecto, en cualquier ejecución del espacio, no solo la del último ajuste (091:RF-42)
+                                                            src/convertersmartgrid/presentacion/web/services.py::ultimo_informe_por_alimentador
+      para cada informe runs/*/salida/ajuste_cabecera_aplicacion_*.json del proyecto: el más reciente de cada
+          alimentador gana; de él, solo objetivo, tolerancia, criterio del cuadre, zonas, central, calibrado_con y caso
+  completar con los informes del ajuste devuelto, sin pisar los de arriba
+  objetivos ← máxima, fecha, tolerancia, criterio y zonas de cada alimentador
+  para cada alimentador pedido, o cada uno con objetivo:    src/convertersmartgrid/aplicacion/resumen_casos.py::cuadre_de_la_maxima
+      cabecera ← la que da DIgSILENT en «Sin proyecto» con el estudio de flujo del sistema
+      si no hay máxima entonces «sin máxima calibrada»
+      si no hay flujo del sistema entonces «sin flujo del sistema»; si no converge, «el flujo no converge»
+      si el criterio es ZONAS_DE_LA_CENTRAL (CRITERIO_POR_ZONAS) y la calibración dejó su cabecera calculada
+          entonces cuadre por zonas (091:RF-43); sin cabecera calculada, se compara con la máxima entera
+                                                            src/convertersmartgrid/aplicacion/resumen_casos.py::_cuadre_por_zonas
+          referencia ← la cabecera que dejó la calibración, ya descontada la generación de la central
+          cuadra si cada zona (aguas arriba y aguas abajo de la central) quedó en su objetivo dentro de la tolerancia
+              y la cabecera del flujo es la referencia dentro de la tolerancia
+      si no, cuadra si |cabecera − máxima| ≤ tolerancia × máxima (la del plan, o DESVIO_CABECERA)
+  devuelve 1 si alguno «no cuadra»; fuera de norma en «Con proyecto» no es un fallo: es lo que dice el diagnóstico
+estudios del sistema: el plan toma la última calibración de cada alimentador pedido (091:RF-44)
+                                                            src/convertersmartgrid/presentacion/web/services.py::estudios_plan
+                                                            src/convertersmartgrid/presentacion/web/services.py::ajuste_con_los_ultimos
+  para cada alimentador pedido que no está en el ajuste:
+      si tiene una calibración aplicada del mismo año de casos, en cualquier ejecución, entonces entra con su aviso
+      si solo la tiene de otro año entonces queda fuera con ese motivo: los años no se mezclan (025:RF-37)
+      si no tiene ninguna entonces queda fuera: «no está calibrado»
+  el filtro por año y sus motivos están en fix/cuadre-0712 después de 2ab6b88a, aún sin commit: al integrar, esa versión
+Nasca (07-12): NA205, con su central en el tramo, se recalibró aparte; los otros 12 alimentadores, calibrados antes con
+otro token, salían «sin máxima calibrada» en el cuadre y fuera de los estudios. Con RF-42 a RF-44 los doce entran en el
+cuadre con su última calibración y NA205 cuadra por zonas; la corrida de Nasca que lo comprueba queda para la 091 T13.</code></pre>
+    </details>
+    <details id="pseudo-escudo-agentes" class="c4-pseudo-block">
+      <summary>Un paso del entorno de los agentes con el escudo de reglas</summary>
+      <pre><code>registro común de reglas del conversor (114:RF-108): cada regla con su id, el RF que la pide y su ámbito
+    (modo, máscara, episodio o maniobra); lo leen la escalera, MAPPO-GAT, MASAC y el empaquetado de Colab
+  versión de la regla en sombra ← la huella del registro: cambia con cualquier regla (114:RF-113)
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::huella
+modo de trabajo de cada alimentador (114:RF-109): recalibración, bloque con obras, calibración o desde cero
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::modo_de_trabajo
+  la calibración del conversor decide con el mismo registro que una recalibración no cambia nada físico (101:RF-21)
+                                                            tools/ajuste_cabecera_pf.py::sin_cambios_fisicos
+entorno ← red, parámetros, modos por alimentador (un modo desconocido no entra) y evaluador
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente
+paso(acciones de todos los agentes)                         src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente.step
+  máscara de cada agente ← «no hacer nada» siempre; lo demás, solo si su zona incumple
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente.mascara
+      alimentador: si su modo no admite obras (recalibración, bloque con obras) entonces solo «no hacer nada»
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::obras_admitidas
+          si no, los escalones de la escalera que corrigen su violación, en su orden
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente._permitidas
+          lo mismo en el entorno de MAPPO-GAT               src/convertersmartgrid/adaptadores/madrl_obras.py::EntornoObras.permitidas
+      SET y sistema: una transferencia libre solo si la escalera de un alimentador fuera de norma llegó a ella;
+          tomas y consignas dentro de su rango
+  transferencias ofrecidas ← solo en acopladores (ElmCoup) que no son fusibles (114:RF-111) y que no puso ni cambió
+      el operador (114:RF-9); uno sin uso declarado se admite diciendo que no consta
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::transferencias_de
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::maniobra_admitida
+  primero el sistema, luego las SET y luego los alimentadores: la consigna baja antes que las obras
+  para cada agente: si eligió fuera de su máscara entonces cuenta como «no hacer nada» (114:RF-20); si no, aplicar
+  medir: con por_subred (para entrenar), la subred de cada alimentador si solo hubo obras de alimentador; la red
+      entera al terminar, y es la que cuenta (114:RF-41)
+  recompensa común ← − costo de obras y maniobras − tiempo − castigo por lo que el operador ya deshizo;
+      al terminar, − penalidad de la norma + pérdidas ahorradas, y los multiplicadores de Lagrange se actualizan (074:RF-27)
+  terminado si la red queda en norma o nadie hizo nada; truncado al límite de pasos
+observación por fases (114:RF-114): con MotorAbiertoFases como evaluador (082:RF-21); sin fases, Z-bus equilibrado
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::MotorAbiertoFases.predecir
+                                                            src/convertersmartgrid/adaptadores/digital_twin/flujo_fases.py::resolver_red
+  observación del alimentador += mínima de cada fase, desequilibrio y carga de la fase más cargada (TAM_FASES = 6)
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::tramo_de_fases
+  la vara de la escalera y evaluar_flujo usan la misma carga de la fase más cargada
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente._preparar_acciones
+                                                            src/convertersmartgrid/adaptadores/masac_entorno.py::EntornoAgente._evaluar
+episodios para entrenar (114:RF-110, 050:RF-68): fuera el que no cuadra, el «Con proyecto» sin diagnóstico y el de una
+obra física en una recalibración; se cuentan aparte en descartados_por_reglas
+                                                            src/convertersmartgrid/dominio/reglas_conversor.py::episodio_admitido
+                                                            src/convertersmartgrid/adaptadores/coordinacion_agentes.py::episodios_obras_para_colab</code></pre>
+    </details>
+    <details id="pseudo-recompensa-pide" class="c4-pseudo-block">
+      <summary>«Con proyecto» con los criterios del PIDE y demostraciones del coordinador</summary>
+      <pre><code>demostraciones del coordinador (114:RF-124)                 src/convertersmartgrid/adaptadores/madrl_pide.py::demostraciones_de_coordinador
+  para cada episodio de una cartera de PIDE del catálogo de antecedentes (116:RF-15):
+      peso ← 1 si es del PIDE aprobado vigente, 0,5 si es de uno anterior; la alternativa descartada y los episodios
+          medidos de la política por elemento (114:RF-56) no enseñan aquí
+      si no tiene alimentador, año o familia de obra entonces se cuenta con su motivo y se sigue
+      demostración ← alimentador, año, familias de obra, su inversión y las causas que resuelven
+  reproducción de la cartera aprobada (072 T34): precisión, exhaustividad y F1 por alimentador y familia, cuántas
+      caen en su año con su tolerancia, y lo que sobra y lo que falta, listado
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::reproduccion_de_cartera
+diagnóstico de los tres casos (114:RF-125): «Sin proyecto», «Cargas nuevas» y «Con proyecto»
+  lectura ← el flujo del caso (motor abierto o DIgSILENT) con la forma del diagnóstico del PIDE; no decide nada
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::lectura_del_flujo
+  etiqueta ← cada problema con su causa y las alternativas que la resuelven, con los límites de la norma y el perfil
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::ejemplo_de_diagnostico
+                                                            src/convertersmartgrid/aplicacion/pide.py::diagnosticar
+  exactitud del agente ← F1 de los elementos por causa y su media; una causa que no ve, o que inventa, cuenta cero
+                                                            src/convertersmartgrid/adaptadores/madrl_pide.py::exactitud_del_diagnostico
+recompensa de «Con proyecto» (114:RF-126)                   src/convertersmartgrid/adaptadores/madrl_pide.py::recompensa_por_criterio_pide
+  candidatas ← las alternativas de cada problema, las del agente y las de la escalera, con su evaluación del art. 14
+  orden ← criterios de selección de alternativas del PIDE (art. 15): puntaje, descarte y sobredimensión
+                                                            src/convertersmartgrid/aplicacion/pide_economia.py::priorizar
+  elegida por la norma ← la primera no descartada de cada problema
+  para cada problema, la que eligió el agente:
+      si no es candidata de ese problema entonces error
+      si está descartada (no cumple la norma, o ampliación con VAN privado negativo) entonces −1, con su motivo
+      si es la elegida por la norma entonces 1
+      si no, su puntaje frente al de la elegida, por debajo de 1, con el aviso si queda sobredimensionada
+  recompensa ← la media de los problemas
+hoy son piezas con sus pruebas: ni el paso del entorno ni el entrenamiento las llaman todavía. La arquitectura destino
+(114:RF-114 a RF-122): un director LLM que elige la tarea siguiente y la explica, nunca las obras, sobre agentes
+jerárquicos con restricciones y un coordinador por SET o área de demanda; la IA decide y lo normado calcula.</code></pre>
+    </details>
+    <details id="pseudo-unifilar-elk" class="c4-pseudo-block">
+      <summary>Disposición del unifilar con ELK y su respaldo</summary>
+      <pre><code>servidor: capas del plano con lo que calculó el motor para ese caso y esa revisión
+  resultados ← tensión de cada barra y carga de cada tramo; con flujo por fases, también las de cada fase
+                                                            src/convertersmartgrid/adaptadores/oraculo.py::resultados_por_elemento
+  capas ← cada valor con su banda; cada valor por fase, con su banda decidida aquí con los límites del elemento (111:RF-37)
+                                                            src/convertersmartgrid/adaptadores/resultados_plano.py::capas
+                                                            src/convertersmartgrid/adaptadores/resultados_plano.py::_con_fases
+navegador: unifilar de un alimentador con React Flow y ELK (frontend/src/features/plano/UnifilarFlujo.tsx, 111:RF-35 a RF-38)
+  motivo ← si barras + maniobras + SED pasan de LIMITE_NODOS_FLUJO (1 500) entonces vista simple, diciendo cuántos son
+  elementos ← cada barra un nodo y cada tramo una arista con sus fases; una maniobra sobre un tramo lo parte con su
+      nodo, la de una barra se dibuja en la barra, cada SED cuelga de su barra o del final de su tramo; lo que no tiene
+      sus dos extremos en la vista se cuenta sin dibujar            (logicaUnifilarFlujo.ts: elementosUnifilar)
+  fases de cada tramo ← las letras de la fuente; sin ellas, «fases sin dato», nunca trifásico supuesto (111:RF-36)
+  grafo de ELK ← la cabecera primero y las barras en el orden del servidor; capas hacia la derecha, rutas ortogonales
+                                                                    (logicaUnifilarFlujo.ts: grafoElk, OPCIONES_ELK)
+  clave ← alimentador, revisión y cuántas barras, tramos, maniobras y SED tiene la vista
+  si la disposición de esa clave ya está guardada entonces usarla: no se recalcula   (disposicionElk.ts: disponer)
+  si no, mandar el grafo al trabajador de ELK, fuera del hilo de la página        (elkTrabajador.ts)
+      si el navegador no admite trabajadores, o ELK falla, entonces la promesa se rechaza con el motivo
+  si hay motivo, o el operador elige «vista simple», entonces la vista simple de siempre (UnifilarRed), con el motivo
+  si no, React Flow con las posiciones de ELK: los tramos de menos de tres fases rotulados con sus letras, cada barra
+      con sus fases y su tensión por fase en su información emergente y en su lectura accesible, y las bandas del
+      servidor; sin valores por fase, «flujo equilibrado»
+  el navegador no decide ninguna regla eléctrica: las fases son las de la fuente y las bandas, las del servidor
+validador de la compilación (065:RF-3): el texto de un mensaje ya no se toma por un recurso
+                                                            src/convertersmartgrid/presentacion/web/runtime.py::_referencias_js</code></pre>
+    </details>
   </section>
 <!-- pseudocodigo:fin -->
 
@@ -648,7 +791,7 @@ VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartg
         mcp: { label: 'MCP local', tech: 'stdio, solo lectura', path: 'tools/mcp_conversor.py', kind: 'ai', detail: 'Las lecturas del asistente para un cliente de esta máquina, entre ellas consultar_norma con su cita.' },
         journal: { label: 'Diario de operaciones', tech: 'SQLite + JSON + SHA-256', path: 'src/convertersmartgrid/aplicacion/asistente/observacion.py', kind: 'store', detail: 'Estados por espacio, contexto inicial y evidencias custodiadas; no promueve modelos.' },
         tooling: { label: 'Herramientas de órdenes', tech: 'Operación, calidad y modelos', path: 'tools/arquitectura.py', kind: 'engine', detail: 'Operación, aceptación, entrenamientos y calidad desde la línea de órdenes.' },
-        gisEditor: { label: 'Editor sobre el plano', tech: 'Maniobras y obras sobre el plano', spec: '111', path: 'src/convertersmartgrid/presentacion/web/plano_api.py', kind: 'web', detail: 'Ver la red, elegir un equipo, proponer maniobras u obras y ver resultados en el mismo trazo, sin tocar el Caso base.' },
+        gisEditor: { label: 'Editor sobre el plano', tech: 'Maniobras y obras sobre el plano', spec: '111', status: PLAN, path: 'src/convertersmartgrid/presentacion/web/plano_api.py', kind: 'web', detail: 'Ver la red, elegir un equipo, proponer maniobras u obras y ver resultados en el mismo trazo, sin tocar el Caso base.' },
         cloudConn: { label: 'Conector de nube', tech: 'Almacenamiento en Google Drive', spec: '109', path: 'src/convertersmartgrid/adaptadores/nube', kind: 'engine', detail: 'Almacenamiento en Google Drive (decisión del 05-12): fuentes con copia fija y huella, expedientes y paquetes de Colab. OneDrive queda opcional.' },
         mailer: { label: 'Envío de informes', tech: 'Opcional, con recibo', spec: '110', path: 'src/convertersmartgrid/presentacion/web/correo_api.py', kind: 'engine', detail: 'Opcional. Envía el informe cerrado o un enlace privado a su expediente; queda un recibo.' },
         normativa: { label: 'Biblioteca normativa', tech: 'Vigencia y cita de cada regla', path: 'src/convertersmartgrid/aplicacion/biblioteca_normativa.py', kind: 'engine', detail: 'Normas nacionales e internacionales con su vigencia, sus modificaciones y la cita de cada regla; vale para toda empresa, estudio y módulo, y para el asistente.' },
@@ -678,7 +821,7 @@ VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartg
         motor_dss: { label: 'OpenDSS', tech: 'dss · dss-python', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red equilibrada; puede crecer al desequilibrado con las fases (082).' },
         motor_pandapower: { label: 'pandapower', tech: 'Newton-Raphson', path: 'src/convertersmartgrid/adaptadores/pit/red_pandapower.py', kind: 'engine', detail: 'Preflight y dimensionamiento del VAD sobre el FeederModel, y la red del área del PIT con tomas, SVC y compensación.' },
         // Componentes (subsistemas de docs/architecture/subsistemas.json; uno por componente de workspace.dsl)
-        cInterfaz: { label: 'Interfaz común', tech: '101 ficheros', path: 'frontend/src', kind: 'web', detail: 'Compilación, cliente tipado de la API y piezas comunes de las pestañas.' },
+        cInterfaz: { label: 'Interfaz común', tech: '106 ficheros', path: 'frontend/src', kind: 'web', detail: 'Compilación, cliente tipado de la API y piezas comunes de las pestañas.' },
         cInterfazConversion: { label: 'Conversión y perfil', tech: '7 ficheros', path: 'frontend/src/features/conversion', kind: 'web', detail: 'Entradas, alimentadores, opciones, reconstrucción y perfil de la empresa.' },
         cInterfazEstudios: { label: 'Cargas, estudios, obras e informes', tech: '34 ficheros', path: 'frontend/src/features/powerfactory', kind: 'web', detail: '«Cargas en DIgSILENT», demanda, estudios, obras e informes.' },
         cInterfazRegulatorio: { label: 'Módulos regulatorios', tech: '4 ficheros', path: 'frontend/src/features/pit', kind: 'web', detail: 'Pestañas del PIT, del VAD, del VNR y de la biblioteca normativa.' },
@@ -697,12 +840,12 @@ VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartg
         cSalida: { label: 'Salida y módulos enchufables', tech: '22 ficheros', path: 'src/convertersmartgrid/adaptadores/dgs.py', kind: 'engine', detail: 'Esquemas versionados, escritor DGS, validación y módulos enchufables.' },
         cEnlace: { label: 'Enlace con DIgSILENT', tech: '9 ficheros', path: 'src/convertersmartgrid/adaptadores/pf_arnes.py', kind: 'native', detail: 'Arnés de turno exclusivo, entorno, metadatos y vínculo fuente-proyecto.' },
         cGuiones: { label: 'Guiones de DIgSILENT', tech: '45 ficheros', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'Importan, verifican, calibran, insertan cargas, aplican obras y corren estudios.' },
-        cDemanda: { label: 'Demanda y calibración', tech: '21 ficheros', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'engine', detail: 'Libros por año y libros nuevos, cabecera, cargas y reparto.' },
-        cObras: { label: 'Obras y optimización', tech: '26 ficheros', path: 'src/convertersmartgrid/aplicacion/obras_pf.py', kind: 'ai', detail: 'Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización.' },
+        cDemanda: { label: 'Demanda y calibración', tech: '22 ficheros', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'engine', detail: 'Libros por año y libros nuevos, cabecera, cargas y reparto.' },
+        cObras: { label: 'Obras y optimización', tech: '37 ficheros', path: 'src/convertersmartgrid/aplicacion/obras_pf.py', kind: 'ai', detail: 'Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización.' },
         cEstudios: { label: 'Estudios', tech: '12 ficheros', path: 'src/convertersmartgrid/aplicacion/estudios_pf.py', kind: 'engine', detail: 'Estudios de red, protecciones y transferencia.' },
         cInformes: { label: 'Informes', tech: '18 ficheros', path: 'src/convertersmartgrid/adaptadores/informes.py', kind: 'engine', detail: 'Word, libros, mapas del informe y mapa de cargas.' },
         cNormativa: { label: 'Biblioteca normativa y fuentes de la empresa', tech: '5 ficheros', path: 'src/convertersmartgrid/aplicacion/biblioteca_normativa.py', kind: 'engine', detail: 'Registro normativo con esquema, huellas de términos, fuentes de la empresa y vínculos del .pfd.' },
-        cPide: { label: 'PIDE y planeamiento', tech: '21 ficheros', path: 'src/convertersmartgrid/dominio/estudio_planeamiento.py', kind: 'engine', detail: 'PIDE, economía, proyecciones de mercado y estudio de planeamiento.' },
+        cPide: { label: 'PIDE y planeamiento', tech: '23 ficheros', path: 'src/convertersmartgrid/dominio/estudio_planeamiento.py', kind: 'engine', detail: 'PIDE, economía, proyecciones de mercado y estudio de planeamiento.' },
         cPit: { label: 'PIT', tech: '34 ficheros', path: 'src/convertersmartgrid/dominio/pit', kind: 'engine', detail: 'Ámbito y red del área de demanda, demanda regulatoria, diagnóstico con la norma, alternativas, formatos, expediente e informe.' },
         cVad: { label: 'VAD', tech: '24 ficheros', path: 'src/convertersmartgrid/aplicacion/vad', kind: 'engine', detail: 'Caracterización, dimensionamiento con pandapower, costos, COyM, modelos urbano y rural, formatos y entregables.' },
         cVnrGuia: { label: 'VNR de la Guía', tech: '6 ficheros', path: 'src/convertersmartgrid/aplicacion/vad/vnr_guia.py', kind: 'engine', detail: 'Zonificación, equivalencias del Anexo 6, adaptación de la red MT, BT y SED, estudio y formatos del VNR.' },
@@ -714,7 +857,7 @@ VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartg
         cAsisDatos: { label: 'Datos y entrenamiento', tech: '27 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/ordenes_maestro.py', kind: 'ai', detail: 'Órdenes sintéticas, fijas y del maestro; currículos y destilación.' },
         cAsisRag: { label: 'Conocimiento y RAG', tech: '12 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/indice.py', kind: 'ai', detail: 'Índice con el corpus normativo, vectores, reordenación y evaluación de la recuperación.' },
         cGobierno: { label: 'Gobierno de modelos', tech: '34 ficheros', path: 'src/convertersmartgrid/aplicacion/model_registry.py', kind: 'ai', detail: 'Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación.' },
-        cHerrOper: { label: 'Operación, datos y aceptación', tech: '41 ficheros', path: 'tools/sistema_web.py', kind: 'engine', detail: 'Flujo completo por la web, informes de casos guardados y aceptación nativa.' },
+        cHerrOper: { label: 'Operación, datos y aceptación', tech: '42 ficheros', path: 'tools/sistema_web.py', kind: 'engine', detail: 'Flujo completo por la web, informes de casos guardados y aceptación nativa.' },
         cHerrModelos: { label: 'Modelos, asistente y MADRL', tech: '41 ficheros', path: 'tools/digital_twin_entrenar.py', kind: 'ai', detail: 'Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL.' },
         cHerrCalidad: { label: 'Calidad y entrega', tech: '24 ficheros', path: 'tools/arquitectura.py', kind: 'engine', detail: 'Capas, arquitectura generada, contrato de la API, estado de specs, suite por tandas y candidato.' },
         // Inteligencia (090:RF-27): una familia por cada una de ORDEN_MODELOS y un agente por política MADRL; su estado
@@ -725,9 +868,9 @@ VAD: el PIDE aprobado entra en series de sus 4 años         src/convertersmartg
         fam_pinn: { label: 'PINN-GNN', tech: 'PyTorch (CUDA) + GNN', path: 'src/convertersmartgrid/adaptadores/digital_twin/oraculo.py', kind: 'ai', estado: 'en uso (promovido en el registro)', evidencia: '2026-12-06 · en uso: 20261130-132743-0bf4 (_digital_twin/modelos/promovido.json) · el último candidato no lo sustituye: _asistente/model_registry/pinn/latest.json: RECHAZADO (corriente imposible en 219 ramas de la prueba con error de tensión aparte: ElmCoup:Network Model.IntPrjfolder/Network Data.IntPrjfolder/CA101_CHN102.ElmNet/EQ_1080_837764.ElmCoup da 1.673 p.u. sobre un tope de 0.0001825 p.u. (2 veces la física o su nominal))', detail: 'Familia pinn (045): aprende el flujo de los episodios y corrige al motor abierto, que queda de respaldo.' },
         fam_evolutivos: { label: 'Evolutivos', tech: 'GA, NSGA-II, evolución diferencial', path: 'src/convertersmartgrid/adaptadores/digital_twin/evolutivo.py', kind: 'ai', estado: 'candidato rechazado por sus puertas', evidencia: '2026-11-08 · en uso: ninguno · _asistente/model_registry/evolutivos/latest.json: RECHAZADO (evaluación de configuraciones sobre captura; faltan contraste nativo independiente y retención)', detail: 'Familia evolutivos (048): optimizadores con el oráculo como evaluador; DIgSILENT confirma los mejores.' },
         fam_embeddings: { label: 'Vectores (embeddings)', tech: 'Recuperador contrastivo', path: 'src/convertersmartgrid/aplicacion/asistente/embeddings.py', kind: 'ai', estado: 'código y pruebas sin corrida real', evidencia: '— · en uso: ninguno · sin decisión en el registro ni en el último ciclo', detail: 'Familia embeddings: búsqueda con citas; hoy se usa nomic-embed-text de Ollama sin afinar (097).' },
-        fam_qlora: { label: 'QLoRA del LLM local', tech: 'PEFT QLoRA + Ollama', path: 'src/convertersmartgrid/aplicacion/asistente/llm_destilacion.py', kind: 'ai', estado: 'pendiente de Colab', evidencia: '2026-11-01 · en uso: ninguno · _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34', detail: 'Familia qlora (047): destila las respuestas del maestro en un LLM pequeño; necesita GPU con memoria.' },
-        agt_masac: { label: 'MASAC', tech: 'Transferencias de 2 o 3 alimentadores', path: 'src/convertersmartgrid/adaptadores/masac_transferencias.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45', detail: 'Agente masac (114): SAC discreto multiagente con CTDE; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
-        agt_mappo_gat: { label: 'MAPPO-GAT', tech: 'Obras de la escalera, GATv2 + PPO', path: 'src/convertersmartgrid/adaptadores/mappo_sombra.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45', detail: 'Agente mappo_gat (074, 114:RF-55): propone obra a obra en sombra; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
+        fam_qlora: { label: 'QLoRA del LLM local', tech: 'PEFT QLoRA + Ollama', path: 'src/convertersmartgrid/aplicacion/asistente/llm_destilacion.py', kind: 'ai', estado: 'pendiente de Colab', evidencia: '2026-11-01 · en uso: ninguno · _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34, 113 T36, 113 T37, 113 T38, 113 T39 [Colab]', detail: 'Familia qlora (047): destila las respuestas del maestro en un LLM pequeño; necesita GPU con memoria.' },
+        agt_masac: { label: 'MASAC', tech: 'Transferencias de 2 o 3 alimentadores', path: 'src/convertersmartgrid/adaptadores/masac_transferencias.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T63', detail: 'Agente masac (114): SAC discreto multiagente con CTDE; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
+        agt_mappo_gat: { label: 'MAPPO-GAT', tech: 'Obras de la escalera, GATv2 + PPO', path: 'src/convertersmartgrid/adaptadores/mappo_sombra.py', kind: 'ai', estado: 'en sombra (propone y no actúa)', evidencia: '— · en uso: ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) · sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T63', detail: 'Agente mappo_gat (074, 114:RF-55): propone obra a obra en sombra; se entrena en Colab o a mano, fuera del ciclo y del registro.' },
         director: { label: 'Director de los agentes', tech: 'Versiones, demanda y evaluador', path: 'src/convertersmartgrid/adaptadores/coordinacion_agentes.py', kind: 'ai', detail: 'Une cada propuesta con el oráculo o el flujo físico, la proyección aceptada, el crecimiento de fijos y la explicación del asistente (114:RF-45 a RF-54).' },
         oraculoCal: { label: 'Oráculo antes de calibrar', tech: 'Motor abierto + PINN', path: 'src/convertersmartgrid/adaptadores/oraculo_calibracion.py', kind: 'ai', detail: 'Factores de arranque de cada alimentador antes de gastar flujos de DIgSILENT (083).' },
         optuna: { label: 'Optuna', tech: 'Hiperparámetros', path: 'src/convertersmartgrid/adaptadores/digital_twin/hiperparametros.py', kind: 'ai', detail: 'Busca los hiperparámetros de cada candidato con su presupuesto.' },

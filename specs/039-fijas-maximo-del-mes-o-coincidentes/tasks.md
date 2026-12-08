@@ -153,3 +153,11 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       kVA de su grupo sea dudoso. (RF-54, RF-55)
       Hecho cuando: `pytest -q tests/test_registro_maxima_sin_resumen.py` en verde y en rojo con el código anterior.
       Hecho el 2026-12-07: rojo con el código de la base («día día hora»; SE30480 sin liberar) y verde.
+- [x] T34. Toda lectura de una hoja de medidor de cabecera aplica su corrección registrada en la empresa, sin que nadie se la pase; el pronóstico guarda su huella y se regenera si cambia. (RF-56)
+      Hecho cuando: `pytest -q tests/test_correcciones_en_toda_lectura.py` en verde, con la prueba permanente de que ningún lector del conversor lee con una lista vacía.
+      Hecho el 2026-12-08: `Cabecera` aplica por defecto el registro de la empresa (`dominio/correcciones_empresa.py`); el pronóstico, el crecimiento y el valle dejan de leer los LL en crudo; la web las muestra junto a la máxima y el `objetivo` del informe dice la corrección aplicada.
+- [x] T35. La regla del perfil por prefijo de alimentador (por defecto factor 1), aplicada antes de la máxima y visible en la web. (RF-57)
+      Hecho cuando: `pytest -q tests/test_correcciones_en_toda_lectura.py -k rf57` en verde.
+      Hecho el 2026-12-08: `correcciones_por_alimentador` en el perfil de la empresa de referencia (prefijo LL, factor 0,1 y valor absoluto); el código no nombra empresas ni alimentadores.
+- [ ] T36. [DIgSILENT] Recalibrar un sistema con la regla del perfil y ver en el informe la corrección de cada medidor de los alimentadores con regla. (RF-56, RF-57)
+      Hecho cuando: el `objetivo` de cada informe de calibración trae `correccion` y su kW es el corregido.

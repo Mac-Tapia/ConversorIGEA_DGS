@@ -68,6 +68,7 @@ es de 60 Hz y las normas de referencia son las peruanas.
 | `raices_llm` | empresa | Carpetas que puede leer el asistente local | Solo las del proyecto |
 | `estructura` | empresa | Zonales, SET y sistemas: un JSON aparte junto al perfil | La de la propia fuente si la trae |
 | `centrales_termicas` | empresa | Medidores de una central dentro de un alimentador | Se conectan desde la web |
+| `correcciones_por_alimentador` | empresa | Factor y valor absoluto de las hojas de cabecera por prefijo de alimentador, antes de calibrar y recalibrar (039:RF-57) | Factor 1; valen las registradas por medidor |
 | `calendario_feriados` | norma | Código de dos letras del país cuyo calendario de `config/calendarios/` entra en el pronóstico | No se distinguen los feriados |
 | `clima` | empresa | `latitud`, `longitud`, `lugar` y `desde` del punto cuya temperatura horaria (Open-Meteo) entra en el pronóstico | Sin temperatura |
 | `exogenas_anuales` | empresa | `registro` (carpeta de `config/exogenas/` con su `registro_anual.xlsx`) y `region`: el PBI y la población del corto y el largo plazo | Sin PBI ni población |

@@ -4,7 +4,7 @@ import { api, type DemandaTipo } from '../../api/client';
 import { estadoCatalogoClientes } from './clientesCatalogo';
 import { alimentadoresDeSet, motivoNoEntra, setDeLaCentral, setsPorAnalisis } from './centralesDeSet';
 import { useApp } from '../../shared/context';
-import type { BarraDeSet, CentralDeBarra, CentralTermica, SetDeCentral, ComparacionFijas, CriterioFijas, Escaneo, SistemaDelProyecto, ClientesCruce, ClienteImportante, CorreccionCabecera, MaximaCabecera, MedidoresExternos, ValorFija, WorkspaceState } from '../../api/types';
+import type { BarraDeSet, CentralDeBarra, CentralTermica, SetDeCentral, ComparacionFijas, CriterioFijas, Escaneo, SistemaDelProyecto, ClientesCruce, ClienteImportante, CorreccionCabecera, MaximaCabecera, ReglaCorreccion, MedidoresExternos, ValorFija, WorkspaceState } from '../../api/types';
 import { AjusteCabecera } from './AjusteCabecera';
 import { AvisosAntesDeLanzar, OpcionesRecalibrar, TrasladoOperador } from './BotonesOperador';
 import { RecalibrarPorAnio } from './RecalibrarPorAnio';
@@ -853,7 +853,9 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
             <tbody>{cabecera.map((r) => (
               <tr key={`${r.alimentador}-${r.medidor}`}>
                 <td>{r.alimentador || '—'}</td>
-                <td className="strong">{r.medidor}</td>
+                <td className="strong">{r.medidor}
+                  {/* 039:RF-56: la corrección aplicada a la vista, en coincidente y no coincidente. */}
+                  {correccionAplicada(r) && <span className="badge warn" title={correccionAplicada(r)}> corregido</span>}</td>
                 {r.error ? <td colSpan={columnasDeDatos} className="alert-error small">{r.error}</td> : <>
                   <td className="mono" title={horaDeLaVentana(r) ? `Media de ${horaDeLaVentana(r)}` : 'Un registro'}>
                     {r.fecha}
@@ -1544,6 +1546,11 @@ function EscalaPropuesta({ wsId, r, disabled }: { wsId: string; r: MaximaCabecer
   );
 }
 
+/** 039:RF-56: el aviso que deja la lectura cuando aplicó la corrección registrada del medidor. */
+export function correccionAplicada(r: MaximaCabecera): string | undefined {
+  return r.avisos.find((a) => a.startsWith('corrección del medidor'));
+}
+
 function CorregirMedidorCabecera({ wsId, medidores, disabled }: { wsId: string; medidores: string[]; disabled: boolean }) {
   const { run } = useApp();
   const toast = useToast();
@@ -1553,8 +1560,10 @@ function CorregirMedidorCabecera({ wsId, medidores, disabled }: { wsId: string; 
   const [desde, setDesde] = useState('');
   const [motivo, setMotivo] = useState('');
   const [hechas, setHechas] = useState<CorreccionCabecera[]>([]);
+  const [reglas, setReglas] = useState<ReglaCorreccion[]>([]);
   useEffect(() => {
-    void api.demandaCorreccionesCabecera(wsId).then((r) => setHechas(r.correcciones)).catch(() => undefined);
+    void api.demandaCorreccionesCabecera(wsId).then((r) => { setHechas(r.correcciones); setReglas(r.reglas ?? []); })
+      .catch(() => undefined);
   }, [wsId]);
   useEffect(() => { if (!medidores.includes(medidor)) setMedidor(medidores[0] ?? ''); }, [medidores.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const valor = Number(factor.replace(',', '.'));
@@ -1566,9 +1575,24 @@ function CorregirMedidorCabecera({ wsId, medidores, disabled }: { wsId: string; 
     }
   };
   if (!medidores.length) return null;
+  // 039:RF-56: a la vista, no plegada: las vigentes de la empresa valen para cualquier alimentador, SET o sistema.
   return (
-    <details className="corregir-cabecera">
-      <summary>Corregir un medidor de cabecera</summary>
+    <section className="corregir-cabecera" aria-label="Correcciones de medidor">
+      <h5>Correcciones de medidor</h5>
+      {/* 039:RF-57: la regla del perfil por prefijo de alimentador; los demás, factor 1. */}
+      <p className="small">{reglas.length
+        ? reglas.map((g) => `Alimentadores ${g.prefijo}…: ×${g.factor}${g.absoluto ? ' y valor absoluto' : ''}`
+          + (g.desde ? ` desde ${g.desde}` : '')).join('; ') + '. Los demás: factor 1.'
+        : 'Todos los alimentadores: factor 1.'}</p>
+      {hechas.length > 0 && (
+        <table className="table compact small">
+          <thead><tr><th>Medidor</th><th className="num">Factor</th><th>Valor absoluto</th><th>Desde</th><th>Motivo</th></tr></thead>
+          <tbody>{vigentesPorMedidor(hechas).map((c) => (
+            <tr key={c.medidor}><td className="strong">{c.medidor}</td><td className="num">×{c.factor}</td>
+              <td>{c.absoluto ? 'sí' : 'no'}</td><td>{c.desde || 'todo'}</td><td className="muted">{c.motivo || '—'}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
       <div className="row wrap">
         <select aria-label="Medidor" value={medidor} disabled={disabled} onChange={(e) => setMedidor(e.target.value)}>
           {medidores.map((m) => <option key={m}>{m}</option>)}
@@ -1584,10 +1608,14 @@ function CorregirMedidorCabecera({ wsId, medidores, disabled }: { wsId: string; 
         <button className="btn btn-sm" disabled={disabled || !medidor || !(valor > 0 && valor <= 100)}
           onClick={() => void guardar()}>Guardar</button>
       </div>
-      {hechas.length > 0 && (
-        <small className="muted">Guardadas: {hechas.map((c) => `${c.medidor} ×${c.factor}${c.absoluto ? ', |x|' : ''}`
-          + (c.desde ? ` desde ${c.desde}` : '')).join('; ')}. La última de cada medidor manda.</small>
-      )}
-    </details>
+      <small className="muted">Se aplican al buscar la máxima y en toda lectura del medidor; la última de cada uno manda.</small>
+    </section>
   );
+}
+
+/** La que manda de cada medidor: la última registrada (039:RF-26). */
+export function vigentesPorMedidor(hechas: CorreccionCabecera[]): CorreccionCabecera[] {
+  const por = new Map<string, CorreccionCabecera>();
+  for (const c of hechas) por.set(c.medidor, c);
+  return [...por.values()].sort((a, b) => a.medidor.localeCompare(b.medidor));
 }

@@ -75,6 +75,20 @@ que leen los antecedentes con su cita; el revisor que coteja un estudio nuevo co
   entregable, su periodo, su empresa, su fichero, su hoja y su fila.
 - RF-17: EL SISTEMA no tendrá en el código, en las pruebas ni en la configuración versionada el nombre, el periodo ni las
   rutas de los antecedentes de una empresa (constitución P13, MEJ7-NOMBRES).
+- RF-18: (usuario, 2026-12-08: «descarga las resoluciones de sanción con sus multas y los cálculos de las multas; de todas
+  las empresas del PIT, VNR y VAD, para hacer un dataset sólido con datos históricos para entrenar todos los componentes
+  de la arquitectura de inteligencia artificial»; «para todas las empresas distribuidoras: el conversor es universal y los
+  de inteligencia artificial deben operar para todas las empresas») EL SISTEMA reunirá, para todas las distribuidoras y
+  todos los periodos, el corpus regulatorio público de Osinergmin: los procesos del PIT (aprobaciones, modificaciones,
+  formatos F-100 a F-400), su supervisión (estado de cada elemento por mes: en servicio, concluido sin acta, en ejecución,
+  sin avance, y los factores de demora), las liquidaciones anuales (actas de alta y de baja), los procesos del VAD y del
+  VNR (VNR-GIS por empresa), y las resoluciones de sanción de la supervisión y del TASTEM con su multa, su fórmula y su
+  memoria de cálculo. Cada fichero con su URL, fecha, tamaño y huella, sin descargarlo dos veces; un fichero a la vez y
+  sin enviar nada del usuario. De él armará un dataset tabular por empresa, área de demanda, periodo y elemento (obra,
+  módulo, año previsto, año real, retraso, estado, sanción) que alimenta a todos los componentes de IA (agentes, oráculo,
+  pronóstico, asistente), anonimizado para Colab (113:RF-6).
+- RF-19: Ningún componente de IA se entrena ni se valida con una sola empresa: el dataset de RF-18 se parte por empresa
+  (las de prueba fuera del entrenamiento) para medir que la política vale para cualquier distribuidora.
 
 ## Requisitos no funcionales
 

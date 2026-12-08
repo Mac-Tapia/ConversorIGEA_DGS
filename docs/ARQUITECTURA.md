@@ -173,6 +173,11 @@ con el estado del «Caso base» de cada alimentador. Lo único que bloquea la ca
 El flujo que usa un informe es el equilibrado si el desequilibrado no cuadra con la cabecera (063:RF-45). Las fases `plinir/s/t` de
 una carga son dato de la red, compartido entre casos, y `plini` es de cada escenario.
 
+Una recalibración solo escala demandas: ningún transformador, banco ni obra cambia, salvo que se pida «Partir de los
+transformadores del archivo» (101:RF-21). Desde el 2026-12-07 la regla vive en el registro común de reglas (114:RF-108, ver
+«Inteligencia»), y `tools/ajuste_cabecera_pf.sin_cambios_fisicos` decide con él; las dos cosas siguen sin integrar en `main`
+(«Deudas y trabajo sin integrar»).
+
 ### Obras y cargas nuevas
 
 | Paso | Módulo | Qué hace |
@@ -193,6 +198,35 @@ una carga son dato de la red, compartido entre casos, y `plini` es de cada escen
 apertura, perfil de tensión y balance de fases (011). Los de la 012 van por `tools/confiabilidad_pf.py` (`ComRel3`, `ComOpri`) y
 `tools/capacidad_pf.py` (`ComHostcap`, `ComPvcurves`, `ComCapo`), según la licencia y el libro de la empresa. La transferencia de
 carga (`tools/transferencia_pf.py`, 013) no deja nada en el proyecto. Los guiones DPL y Python del operador corren con `--guion`.
+
+**Cuadre de la máxima y diagnóstico al final de toda orden** (091:RF-39 a RF-44; en la base común de las ramas del
+2026-12-07 y en `fix/cuadre-0712`, todavía fuera de `main`). Calibrar no basta: hay que ver que DIgSILENT da la máxima que
+se insertó. Pisco lo mostró: la sonda a mano leyó PA218 a +5,0 % y PA110 a +2,9 % de su máxima.
+
+- Toda orden termina con el estudio de flujo, también si se piden otros, salvo con `--sin-diagnostico`; una orden retomada
+  con la misma huella lo repite sin volver a DIgSILENT (RF-41).
+- `aplicacion/resumen_casos.cuadre_de_la_maxima` compara, en «Sin proyecto», la cabecera de cada alimentador con la máxima del
+  libro con que se calibró: la diferencia en kW y en %, y si cuadra dentro de la tolerancia de su calibración (o del 2 % de
+  la 017:RF-157). Si uno no cuadra, se nombra y la orden sale con el código 1 (RF-39).
+- `diagnostico_con_proyecto` dice, por alimentador, si «Con proyecto» converge y cada violación de tensión o cargabilidad
+  frente a la norma. No cambia nada (RF-40).
+- La máxima sale del último informe de calibración aplicado de cada alimentador, en cualquier ejecución del espacio
+  (`presentacion/web/services.ultimo_informe_por_alimentador`, RF-42), y no solo del último ajuste del proyecto. Nasca: NA205
+  se recalibró aparte a las 18:34 y los otros doce, calibrados a las 06:57 con otro informe, salían «sin máxima calibrada».
+- Con una central en el tramo (criterio `ZONAS_DE_LA_CENTRAL`), `resumen_casos._cuadre_por_zonas` cuadra cada zona con su
+  objetivo y la cabecera con la que dejó la calibración, y dice la generación de la central y la desviación de cada zona
+  (RF-43). NA205, con 9 627 kW de su central en el tramo, cuadraba por zonas (+0,15 % y +0,89 %) y salía «no cuadra» al
+  −83,6 % de la máxima entera.
+- El plan de los estudios completa el ajuste pedido con la última calibración aplicada de cada alimentador que falta, del
+  mismo año de casos (`services.ajuste_con_los_ultimos`, RF-44), y lo dice en sus avisos. Uno calibrado solo para otro año
+  queda fuera con ese motivo: los años no se mezclan (025:RF-37). Sin esto, los estudios del sistema Nasca salieron solo de
+  NA205 y el cuadre de los otros doce decía «sin flujo del sistema».
+
+Con RF-42 a RF-44 el cuadre de Nasca toma a sus trece alimentadores, cada uno con la tolerancia de su calibración
+(`DESVIO_CABECERA`, 2 %, si no la dice), y NA205, el de la central, cuadra por zonas (RF-43). Las T14 y T15 se cerraron con
+sus pruebas; la corrida de Nasca que lo muestra, con su registro, queda para la 091 T13, junto con la orden de Pisco (el
+cuadre de cada alimentador y el diagnóstico de «Con proyecto»). El filtro por año de RF-44, corregido tras la revisión
+adversarial, está en el índice de `fix/cuadre-0712`, sin commit.
 
 ### Arnés de DIgSILENT (019, 064)
 
@@ -570,6 +604,25 @@ vistas de la misma red convertida y de los mismos libros de la empresa, no produ
 - **Página** (`pagina_plano.py`): Leaflet en lienzo, con capas encendibles y todos los vértices de la fuente. Va aislada como toda
   página generada (086:RF-21) y habla con la pestaña solo por `postMessage`, con un esquema cerrado. Sin la salida «teselas» no hay
   fondo, y se dice.
+- **Unifilar con React Flow y ELK** (111:RF-35 a RF-39; en la rama `feat/unifilar-react-flow-0712`, en el índice y sin
+  commit). Usuario (2026-12-07): «implementa los unifilares con React Flow y ELK», tras la investigación de bibliotecas
+  abiertas para reemplazar los grids de DIgSILENT (111:RF-35). El unifilar de RF-23 se
+  dibuja con React Flow (`@xyflow/react` 13, MIT) y la disposición por capas de ELK (`elkjs` 0.12, EPL-2.0, `layered`, de la
+  cabecera hacia la derecha y con rutas ortogonales), calculada en un trabajador para no bloquear la página
+  (`frontend/src/features/plano/UnifilarFlujo.tsx`, `logicaUnifilarFlujo.ts`, `disposicionElk.ts`, `elkTrabajador.ts`). Cada
+  barra es un nodo, cada tramo una arista, cada maniobra un nodo de dos puertos sobre su tramo y cada SED cuelga de su barra.
+  Es un esquema: no cambia geometrías ni impedancias, y comparte la selección con el plano, la tabla y el inspector.
+- **Fases en el unifilar** (RF-36). Cada tramo lleva las fases de la fuente: trifásico, bifásico o monofásico con su trazo y
+  sus letras, y la leyenda lo explica. Un tramo sin fases conocidas se dice; no se supone trifásico.
+- **Valores por fase** (RF-37). Con el flujo por fases del motor abierto (082:RF-22), `adaptadores/oraculo.resultados_por_elemento`
+  da `u_pu_fases` y `carga_pct_fases`, y `adaptadores/resultados_plano.capas` pone en cada elemento su `por_fase` con la banda
+  que decide el servidor (`api_contract.ValorFaseRespuesta`). El valor del elemento sigue siendo el de su fase peor; con el
+  flujo equilibrado se dice y se muestra un solo valor.
+- **Vista simple de respaldo** (RF-38). Si ELK falla o la vista pasa de `LIMITE_NODOS_FLUJO` elementos (barras, maniobras y
+  SED), se muestra la vista simple de antes y se dice por qué; el operador puede pasar de una a otra.
+- **Licencias** (RF-39): las dos bibliotecas, con su versión fijada y su licencia en el inventario; ninguna dependencia de
+  pago. Faltan la 111 T37 en un navegador real (el código y sus pruebas están hechos) y la T38: el unifilar por fases de una
+  red real tras su estudio con el motor abierto.
 
 ## Benchmarks anonimizados (112)
 
@@ -593,12 +646,19 @@ seudónimos se queda en el equipo.
 | Trazabilidad de specs | `tools/estado_specs.py` (033) | `specs/README.md` y la tabla de `CLAUDE.md` distintos del estado real |
 | Capas | `tools/arquitectura.py`, `tests/test_capas.py` (065) | Violaciones nuevas y deuda que crece |
 | Contrato de la API | `tests/test_contrato_api.py` (065) | Front y API divergentes |
+| Compilación del front | `presentacion/web/runtime.integridad_del_front`, `tests/test_web_runtime_front.py` (065:RF-3) | Abrir una instancia nueva con una compilación a la que le falta un recurso local o que sale de `dist` |
 | Regresiones | `docs/regresiones/`, `comprobacion_*.py` (081) | Que un fallo real se repita |
 | Línea base del DGS | `tools/linea_base_dgs.py`, una por fuente | Una reorganización que cambie el DGS |
 | Suite | `tools/suite_por_tandas.py`; solo vale con las variables `CSG_*` y ninguna omitida | Una suite que pasa sin probar lo real |
 | Aceptación nativa | `tools/powerfactory_acceptance.py`, `tools/accept_*.py`, `tools/sistema_web.py` | Lo que solo se ve en DIgSILENT real |
 | Candidato | `tools/verificar_candidato.py`, `tools/trazabilidad_candidato.py` | Entregar con evidencia de otra revisión |
 | Puerta de calidad | `tools/puerta_calidad.py`, sus ganchos y GitHub Actions (102) | Un commit o una subida con la suite en rojo; una subida a `main` sin la suite fresca |
+
+El validador de la compilación lee las referencias de cada `.js` con `runtime._referencias_js`. En la rama
+`feat/unifilar-react-flow-0712` ya no toma por recurso el texto de un mensaje: un especificador entre comillas que empieza por
+«+» o un espacio, o que lleva `${` o espacios, es un mensaje del código. El 2026-12-07 ELK traía «placed the edge from "+c+" to
+…» y la compilación se rechazaba por un recurso `assets/+c+`; React Flow avisa de `import '@xyflow/${a}/dist/style.css'` en
+otro mensaje. Ninguna ruta que emite Vite lleva una plantilla ni un espacio.
 
 ## Deudas y trabajo sin integrar
 
@@ -614,14 +674,20 @@ seudónimos se queda en el equipo.
    antes el cliente OAuth en `config/nube.json`.
 8. La puerta corre la suite en una sola sesión hasta que su T20 compare uno, dos y tres procesos y mida el pico de memoria.
 
-**En ramas, fuera de esta descripción** (anotadas el 2026-11-04; el 2026-11-16 ninguna de las tres existe ya: lo que traían se
-integró o se retiró, y su estado está en `specs/README.md`):
+**En ramas, sin integrar** (2026-12-07). Las cuatro contienen `2041b61e` (091:RF-39 a RF-41 y 101:RF-21), que tampoco está
+en `main`. `feat/madrl-fases-0712` parte de `e1e6f8b4` de `feat/ia-control-0712` (su `masac_entorno.py` usa
+`reglas_conversor`) y se integra después de ella. Este documento ya las describe en su sección, marcadas como «en rama»:
 
-| Rama | Worktree | Qué trae |
-| --- | --- | --- |
-| `entrega/087-conjunto` | `.worktrees/entrega-087q` | Spec 087, sin commit: transferencia y traslado, confirmación conjunta, costos con cita |
-| `entrega/042-nivel-rebase` | `.worktrees/entrega-042e` | 042, sin medida en DIgSILENT; base de la 087 |
-| `fix/088-q-desde-fp` | `.worktrees/q-fp-088` | Spec 088, sin commit: Q de cabecera desde el FP |
+| Rama | Worktree | Qué trae | Qué le falta |
+| --- | --- | --- | --- |
+| `fix/cuadre-0712` | `wt_cuadre_0712` | 091:RF-42 a RF-44 (commits `91340b97` y `2ab6b88a`): el cuadre con la última calibración de cada alimentador, por zonas con una central, y los estudios con la última calibración del mismo año | Commit del filtro por año de RF-44 (en el índice); 091 T13 en DIgSILENT |
+| `feat/ia-control-0712` | `wt_ia_0712` | `e1e6f8b4`: 114:RF-108 a RF-113 (el registro de reglas, con su código), RF-114 a RF-122 (la toma de control, solo como requisitos) y 050:RF-68; `fa30d25e`: RF-123 a RF-126 con `adaptadores/madrl_pide.py` | 114 T48 a T56 (la toma de control, RF-114 a RF-122: solo especificada, salvo la parte de la T48 en `feat/madrl-fases-0712`), T57 (el corpus, RF-123) y T61 (el entrenamiento en Colab con lo del PIDE) |
+| `feat/unifilar-react-flow-0712` | `wt_unifilar_0712` | 111:RF-35 a RF-39: el unifilar con React Flow y ELK, sus fases y los valores por fase; el validador de 065:RF-3 | Commit (todo en el índice); 111 T37 en un navegador real y T38 con una red real |
+| `feat/madrl-fases-0712` | `wt_fases_0712` | 114:RF-114 (sobre `e1e6f8b4`): `masac_entorno.MotorAbiertoFases` y el tramo de fases en la observación de MASAC, con su prueba; empezado, el flujo por fases en el entorno y la observación de MAPPO-GAT. El árbol sigue cambiando | Commit, después de `feat/ia-control-0712`; la prueba de la parte de MAPPO-GAT y su nota en la T48; la observación de Pisco con `CSG_RED_SISTEMA` (114 T48) |
+
+Hay además otras ramas de la 114 (`feat/madrl-c2-arnes` a `feat/madrl-c10-converge` e `integracion/ia-0712`) que este
+documento no describe. Las ramas anotadas el 2026-11-04 (`entrega/087-conjunto`, `entrega/042-nivel-rebase` y
+`fix/088-q-desde-fp`) ya no existen: lo que traían se integró o se retiró, y su estado está en `specs/README.md`.
 
 ## Correcciones a versiones anteriores
 
@@ -677,6 +743,59 @@ paso, en los bloques «aprendizaje» y «madrl» de [`architecture/pseudocodigo.
   obras de la escalera obra a obra y **MASAC** (`masac`, 114) las transferencias de 2 o 3 alimentadores. Los dos proponen en
   sombra y no actúan; el **director** (`coordinacion_agentes.py`) les da la proyección aceptada, el oráculo o el flujo físico
   y la explicación del asistente. Se entrenan solo en Colab o a mano: están fuera del ciclo y del registro (050 T12).
+- **Registro común de reglas** (114:RF-108 a RF-113, 050:RF-68; en la rama `feat/ia-control-0712`). Usuario (2026-12-07): «el
+  conversor aplicará las lecciones aprendidas, la mejora continua; esto mismo debe ser aplicado para el entrenamiento de
+  MADRL». Hasta entonces cada regla vivía en su sitio y los agentes no conocían las de la recalibración, el bloque y el
+  cuadre; su versión de las reglas era un texto fijo. `dominio/reglas_conversor.REGLAS` tiene ocho reglas, cada una con su id,
+  el RF que la pide y su ámbito (modo, máscara, episodio o maniobra), y una huella que cambia con cualquiera de ellas: una
+  política entrenada con otra huella no se usa (RF-113). La leen `tools/ajuste_cabecera_pf.py`, `adaptadores/madrl_obras.py`,
+  `masac_entorno.py`, `masac_transferencias.py` y `coordinacion_agentes.py`. Con ella, la máscara solo deja «no hacer nada» en
+  una recalibración o en un bloque con obras hechas (RF-109); un episodio que no cuadra, un «Con proyecto» sin diagnóstico o
+  una obra física en una recalibración no entrenan a nadie y se cuentan aparte (RF-110, 050:RF-68); un fusible no es maniobra
+  (RF-111), y lo que puso el operador no se ofrece a MAPPO-GAT (RF-112).
+- **Lo que enseña el PIDE** (114:RF-123 a RF-126, `adaptadores/madrl_pide.py`; en la misma rama). Las obras de las carteras
+  de PIDE del catálogo de antecedentes (116:RF-15) son demostraciones del coordinador por alimentador y año, con peso 1 la
+  del aprobado vigente y 0,5 la de uno anterior; la alternativa descartada no enseña (`demostraciones_de_coordinador`).
+  `reproduccion_de_cartera` mide precisión, exhaustividad y F1 frente a la cartera aprobada. Con los episodios de
+  antecedentes de la empresa de referencia salieron 220 demostraciones (103 del vigente y 117 del anterior), 28 de la
+  alternativa descartada y 7 sin familia, fuera (114 T58). El diagnóstico de cada caso usa como etiqueta el de
+  `aplicacion/pide.diagnosticar`, con su exactitud por causa (RF-125), y las obras propuestas para «Con proyecto» se
+  puntúan con `aplicacion/pide_economia.priorizar` (`recompensa_por_criterio_pide`, RF-126): 1 la elegida por la norma, su
+  puntaje relativo otra que cumple y −1, con su motivo, la que no cumple o una ampliación con VAN privado negativo. El corpus
+  de los cuatro sistemas y de las distribuidoras desde su VNR-GIS oficial (RF-123, T57) y el entrenamiento en Colab con todo
+  ello (T61) faltan; la descarga de los paquetes oficiales por la web, cada distribuidora en su espacio (080), está en curso.
+- **Evaluador por fases** (114:RF-114; la parte de MASAC en la rama `feat/madrl-fases-0712`, sin commit). `MotorAbierto`
+  resuelve el flujo equilibrado y el agente solo veía una tensión por barra: un ramal monofásico cargado en una fase no se veía.
+  `masac_entorno.MotorAbiertoFases` resuelve con `digital_twin/flujo_fases.resolver_red` (082:RF-21) y deja la tensión de
+  cada fase de cada barra en `EstadoRed.tension_fases`. La observación del alimentador puede llevar un tramo de fases
+  (`TAM_FASES`): la mínima de cada fase en su zona, el mayor desequilibrio, la carga de la fase más cargada de sus ramas
+  (`carga_por_fase`; la rama sin carga por fases lleva la equilibrada) y si el flujo fue por fases. Sin motor por fases
+  instalado, `resolver_red` cae al Z-bus equilibrado, lo dice y la marca queda en cero. power-grid-model y OpenDSS van
+  aparte del `.venv` (`requirements-motores.txt`) y `digital_twin/motores_flujo.py` los añade a la ruta. En el mismo árbol,
+  sin commit y todavía cambiando, está empezada la parte de MAPPO-GAT: el entorno puede medir con el flujo por fases
+  (`madrl_obras.flujo_por_fases`, `evaluar_zonas(por_fases=)`, `EntornoObras(por_fases=)`: la tensión de la fase peor y la
+  carga de la fase más cargada), y la política puede ver la tensión de cada fase de cada barra
+  (`madrl_politica.observacion_grafo(fases=)`, `OBSERVACION_FASES`). Falta su prueba (`tests/test_masac_fases.py` solo
+  cubre MASAC), su nota en la T48, que todavía dice «Falta la carga por fase, MAPPO-GAT», y la observación de Pisco con
+  `CSG_RED_SISTEMA` (114 T48).
+- **Arquitectura destino: el MADRL toma el control** (114:RF-114 a RF-122, especificados el 2026-12-07; salvo lo de arriba,
+  sin código). Usuario: «el MADRL debe aprender a controlar, a ejecutar códigos, a ordenar al equipo de modelos». Se eligió,
+  tras revisar fuentes, un director LLM sobre agentes jerárquicos heterogéneos con restricciones (HAPPO con lagrangiano y
+  HASAC), un coordinador por SET o área de demanda y uno por sistema, el escudo del registro de reglas, arranque fuera de
+  línea con las corridas reales y las demostraciones del PIDE, entrenamiento en línea sobre el motor abierto en Colab H100,
+  sombra en el conversor y puertas antes de tomar el control. La IA decide y lo normado calcula. Lo que falta, por tarea:
+
+  | RF | Qué | Estado |
+  | --- | --- | --- |
+  | RF-114 | Evaluador y observación por fases | En rama sin commit: MASAC con su prueba; MAPPO-GAT empezado (T48) |
+  | RF-115 | Entorno con cualquier número de alimentadores, SET, sistemas y empresas; el paso es un año del PIDE | Planeado (T49) |
+  | RF-116 | Recompensa vectorial con CAPEX y O&M del SICODI, pérdidas, ENS y violaciones; VP a 10 años y Pareto | Planeado (T50) |
+  | RF-117 | Acciones de operación: cargar TXT, MDB o VNR-GIS, leer libros, convertir, calibrar y estudios, por el catálogo y el validador del asistente | Planeado (T51) |
+  | RF-118 | Arnés: un hilo por entorno, registro de episodios, cancelación por fichero y retoma | Planeado (T52) |
+  | RF-119 | N-1, cortocircuito IEC 60909 y confiabilidad del motor abierto como restricciones, no como acciones | Planeado (T53, con la 117) |
+  | RF-120 | Los agentes proponen las carteras del PIDE, el PIT y el VAD; los módulos normados calculan; al VNR, solo avisos | Planeado (T54) |
+  | RF-121 | El director LLM elige la tarea siguiente del catálogo y la explica, nunca las obras | Planeado (T55) |
+  | RF-122 | Puertas para tomar el control: VP no peor que la escalera, 0 violaciones tras el escudo, ≥ 95 % de concordancia con DIgSILENT y generalización a un sistema no visto | Planeado (T56); hasta entonces, sombra |
 - **LLM y asistente.** El **intérprete Transformer** (`transformer`) lleva cada orden a su tarea; el **clasificador**
   (`clasificador`) reconoce los informes; los **vectores** (`embeddings`) buscan con citas, aunque hoy la búsqueda usa
   nomic-embed-text de Ollama sin afinar; la **QLoRA** (`qlora`) destila al maestro en el LLM local de Ollama y necesita una
@@ -709,8 +828,8 @@ Deducido el 2026-12-06 por `python tools/generar_c4.py --estado-desde <carpeta _
 | `pinn` | familia | en uso (promovido en el registro) | 20261130-132743-0bf4 (_digital_twin/modelos/promovido.json) | 2026-12-06 | el último candidato no lo sustituye: _asistente/model_registry/pinn/latest.json: RECHAZADO (corriente imposible en 219 ramas de la prueba con error de tensión aparte: ElmCoup:Network Model.IntPrjfolder/Network Data.IntPrjfolder/CA101_CHN102.ElmNet/EQ_1080_837764.ElmCoup da 1.673 p.u. sobre un tope de 0.0001825 p.u. (2 veces la física o su nominal)) |
 | `evolutivos` | familia | candidato rechazado por sus puertas | ninguno | 2026-11-08 | _asistente/model_registry/evolutivos/latest.json: RECHAZADO (evaluación de configuraciones sobre captura; faltan contraste nativo independiente y retención) |
 | `embeddings` | familia | código y pruebas sin corrida real | ninguno | — | sin decisión en el registro ni en el último ciclo |
-| `qlora` | familia | pendiente de Colab | ninguno | 2026-11-01 | _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34 |
-| `mappo_gat` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45 |
-| `masac` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45 |
+| `qlora` | familia | pendiente de Colab | ninguno | 2026-11-01 | _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34, 113 T36, 113 T37, 113 T38, 113 T39 [Colab] |
+| `mappo_gat` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T63 |
+| `masac` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T63 |
 
 <!-- estado-inteligencia:fin -->

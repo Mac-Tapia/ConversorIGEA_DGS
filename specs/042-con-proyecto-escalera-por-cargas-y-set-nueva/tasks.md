@@ -367,3 +367,20 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: el registro de `tools/sistema_web.py` dice «fuera de norma con el bloque nuevo» en NA205 y la escalera
       con `desde_sus_obras`; la sonda de casos lee sus obras de antes, más las nuevas, y el diagnóstico de «Con proyecto»
       (091:RF-40) lo da en norma.
+- [x] T108. Tras el bloque, el que cumple la norma sin obras solo se verifica; un alimentador que falla en la escalera no tumba a los demás y su resultado se guarda con su huella. (RF-155, RF-156)
+      Hecho cuando: `pytest -q tests/test_actualizacion_bloque_cargas.py` en verde.
+      Hecho el 2026-12-08: la verificación mide la norma de todos los marcados; `fallidos` en el resultado y en la cadena; `indices/escalera_resultados.json` en el espacio.
+- [ ] T109. [DIgSILENT] Nasca: la retoma del «Con proyecto» no repite los alimentadores ya resueltos y un fallo en uno deja hechos los demás. (RF-155, RF-156)
+      Hecho cuando: el registro de `tools/sistema_web.py` dice «solo se verifican (042:RF-155)» o «no se repite (042:RF-156)».
+- [ ] T110. Mínimo tres alternativas por problema del diagnóstico, de corto plazo y definitivas integrales, evaluadas por
+      el oráculo por fases y validadas en DIgSILENT. (RF-157)
+      Hecho cuando: una prueba con un alimentador que el refuerzo no resuelve da al menos tres alternativas, una definitiva
+      integral entre ellas, ordenadas por la priorización multiobjetivo; y en DIgSILENT, NA203 de Nasca con su informe.
+- [ ] T111. El diagnóstico con todos los problemas técnicos: interrupciones, vida útil, capacidad y ampacidad por
+      temperatura; cada alternativa dice qué resuelve y cuánto mejora. (RF-158)
+      Hecho cuando: una prueba con un conductor viejo, caliente y al límite de ampacidad y un alimentador con interrupciones
+      da esos problemas en el diagnóstico y alternativas que los resuelven con su mejora; y en DIgSILENT, Nasca.
+- [ ] T112. Capacidad de los transformadores de potencia de cada SET del PIT vigente y de VNR-GIS, contrastadas; la
+      escalera plantea transformador nuevo, ampliación o SET nueva cuando la SET pasa su capacidad firme. (RF-159)
+      Hecho cuando: con los F-200 de la empresa de referencia y su CentroTransformacion, una prueba da la capacidad de cada
+      SET y una SET que la pasa recibe esas definitivas; y en DIgSILENT, el sistema Nasca.

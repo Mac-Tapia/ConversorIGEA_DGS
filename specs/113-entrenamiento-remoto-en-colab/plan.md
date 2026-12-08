@@ -25,6 +25,25 @@
 - RF-50: `destilacion_integral.predicciones_de` (solo en la vía de Colab) y la curva de `tools/madrl_entrenar.py`.
 - Puertas: las existentes de cada familia (047/070 asistente, 045/071 PINN y gemelo, 089 pronóstico, 074/114 MASAC).
 
+- El paquete del MADRL (RF-118 a RF-128, 2026-12-07; por hacer, sobre la rama `feat/ia-control-0712` de la 114):
+  - Reglas (RF-118, RF-119): el manifiesto de `aplicacion/entrenamiento_remoto.py` toma `dominio/reglas_conversor.huella()`
+    y `resumen()` para las familias `madrl_obras` y `masac_obras`; la puerta local compara esa huella con la de hoy y,
+    si difiere, da en el diagnóstico las reglas que cambiaron (las de un `resumen()` frente al otro). El filtro de
+    episodios por el registro (114:RF-110) ya está en `coordinacion_agentes.episodios_obras_para_colab`, que
+    `presentacion/web/entrenar_colab._episodios_de_la_escalera` usa; su cuenta (`descartados_por_reglas`) pasa del
+    detalle de la fila al manifiesto (RF-128).
+  - Corpus (RF-120 a RF-123): `entrenar_colab` resuelve hoy una sola red, la del proyecto elegido (RF-26, RF-63). Se
+    añade un modo de corpus que toma el grafo del gemelo de cada sistema calibrado y el de cada distribuidora convertida
+    desde su VNR-GIS (114 T57), cada uno en `datos/redes/<seudónimo>/`, con el modo «grafo» de RF-23 y un seudónimo de
+    sistema y de empresa con la sal de RF-18. El sistema no visto se elige en el equipo y no entra en el paquete.
+  - PIDE (RF-124 a RF-127): `adaptadores/madrl_pide.demostraciones_de_coordinador` sobre los episodios de antecedentes
+    (116:RF-15), `ejemplo_de_diagnostico` sobre la lectura del flujo de cada caso y las candidatas con su evaluación del
+    art. 14 que lee `recompensa_por_criterio_pide`, cada una en su fichero JSONL de `datos/pide/`, con el alimentador y
+    las barras bajo el seudónimo de su red como en RF-89. Sin una de las tres, el fichero no va y el manifiesto lo dice.
+  - Decisión: lo del PIDE sale ya derivado (demostraciones, ejemplos y candidatas), nunca el libro ni el catálogo de
+    antecedentes, que son datos de la distribuidora (RF-6). Descartado: subir el catálogo y derivar en Colab, que sacaría
+    los nombres de las obras y de los proyectos del PIDE.
+
 ## Decisiones
 
 - El cuaderno se abre desde GitHub en la revisión exacta (`colab.research.google.com/github/…/blob/<commit>/…`) y no
@@ -53,4 +72,8 @@
 - Sintéticas: manifiesto con huellas; rechazo por huella o revisión distintas; los sellados nunca en el paquete; el
   cuaderno sin salidas; anonimización por tipo con nombres sintéticos.
 - Doble de Drive (como 109) para subir y traer sin red.
+- MADRL (T36 a T38): grafos sintéticos de dos sistemas y dos empresas con nombres inventados; el paquete lleva la huella
+  de reglas, una carpeta por red, ningún nombre inventado y no lleva la red reservada; un candidato con otra huella sale
+  con las reglas que cambiaron; sin demostraciones el paquete sale y lo dice. La coherencia del cuaderno (RF-92) cubre
+  las opciones nuevas de cada orden.
 - Real: un ensayo corto en Colab Pro con un dataset pequeño, medido, y un candidato traído que pasa o no sus puertas.

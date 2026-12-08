@@ -1,5 +1,5 @@
 {
-  "huella": "3617392568ce6d224302e1631dca70790c46d04be71e2ada36f08cdfb2b7a591",
+  "huella": "84dc777e4f3024291bb0847c7b2f0cd7c5855576b39da83da04519be71fc6867",
   "vistas": {
     "context": {
       "png": "c4_vista_context.png",
@@ -8,12 +8,12 @@
     },
     "containers": {
       "png": "c4_vista_containers.png",
-      "sha256": "27d28b257f4321515dd86f3c8a15f759b3dc778d48bfd876779b1f82b6a04178",
+      "sha256": "b09b9d81119960d9fa874271008047a21cf3ead20e1ea446f94e03524e6d555b",
       "fallos": []
     },
     "components": {
       "png": "c4_vista_components.png",
-      "sha256": "e6e1074dd4ecc1280fca99369149f3e4c31b2bd305730f5d3e1d5281712b8f89",
+      "sha256": "4b5eca875ea74bfa6d47aba93685b72ae53483ab53352b0b80f9a6cf31f473a8",
       "fallos": []
     },
     "conversion": {
@@ -43,7 +43,7 @@
     },
     "engines": {
       "png": "c4_vista_engines.png",
-      "sha256": "cd09d26b30d9ce16744b98fa02be9240f7f2ad5023093622e088b78d8a3ecc60",
+      "sha256": "54f12226ebf5d09f900161e85c691ae11b619f6407afb0aa971a5d3d55ae4a6c",
       "fallos": []
     },
     "regulatory": {
@@ -64,7 +64,7 @@
   },
   "pdf": {
     "archivo": "plano_flujo_arquitectura_converter_smart_grid.pdf",
-    "sha256": "37e766f337c28a8986b4dcbb337fc57013e8d5fa532ac389bdd33ab0757f4be7",
-    "paginas": 27
+    "sha256": "30f9f606aa73f4d9e20792c8e6a8d503c28c0cda98ad9a30dfe261ec7ef5255a",
+    "paginas": 31
   }
 }

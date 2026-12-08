@@ -225,3 +225,28 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k rf117` en verde con su rojo por aserción en la base.
       Hecho el 2026-12-06: rojo por aserción (<repositorio>/datos/registros/puertas/puertas_0512/escalera/rojo_113_rf117.log); verde en
       <repositorio>/datos/registros/puertas/puertas_0512/escalera/verde_113_rf117.log. Las cachés ya traídas se retiran al migrar los datos.
+- [ ] T36 REGLAS-EN-EL-PAQUETE (07-12). El manifiesto de `madrl_obras` y `masac_obras` lleva la huella y la lista del
+      registro de reglas, y la puerta local dice qué reglas cambiaron si no es la de hoy. (RF-118, RF-119; 114:RF-113)
+      Avance (2026-12-07, rama `feat/ia-control-0712`): `dominio/reglas_conversor.huella()` y `resumen()` existen, y
+      `coordinacion_agentes.episodios_obras_para_colab` ya deja fuera los episodios que el registro no admite (114 T47);
+      el manifiesto aún no lleva la huella.
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf118 or rf119"` en verde con su rojo por aserción
+      en la base.
+- [ ] T37 CORPUS-DE-SISTEMAS-Y-EMPRESAS (07-12). Los cuatro sistemas y las distribuidoras convertidas desde su VNR-GIS, cada
+      red en su carpeta con su huella y sus seudónimos, y el sistema no visto fuera del paquete. (RF-120 a RF-123;
+      114:RF-123) Depende de la 114 T57 (las redes) y de la 080 (los paquetes descargados).
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf120 or rf121 or rf122 or rf123"` en verde con su
+      rojo por aserción en la base, y un paquete preparado desde la web con los grafos reales escaneado sin ningún nombre
+      de sistema, empresa, proyecto ni SED (escaneo fuera del repositorio).
+- [ ] T38 PIDE-EN-EL-PAQUETE (07-12). Las demostraciones del coordinador, los ejemplos de diagnóstico y las candidatas de
+      la recompensa del PIDE en el paquete, con seudónimos, lo que falta dicho y lo descartado contado. (RF-124 a RF-128;
+      114:RF-124 a RF-126)
+      Avance (2026-12-07, rama `feat/ia-control-0712`): `adaptadores/madrl_pide.py` da `demostraciones_de_coordinador`,
+      `ejemplo_de_diagnostico` y `recompensa_por_criterio_pide` (114 T58 a T60 cerradas); el empaquetado no los usa aún.
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf124 or rf125 or rf126 or rf127 or rf128"` en verde
+      con su rojo por aserción en la base, y `tests/test_cuaderno_colab_coherencia.py` (RF-92) en verde con las opciones
+      nuevas de la orden de cada familia.
+- [ ] T39 [Colab] MADRL-CON-EL-PAQUETE-COMPLETO (07-12). La corrida de las familias de obras en la H100 con el corpus de
+      sistemas y lo del PIDE, y su vuelta por la puerta local. (RF-118 a RF-128; cierra con la 114 T61)
+      Hecho cuando: los candidatos vuelven con la huella de reglas de su paquete y la puerta local de la 114 los examina
+      sobre el sistema no visto; la evidencia consta aquí. Lo lanza el usuario, con su celda del cuaderno (RF-91).

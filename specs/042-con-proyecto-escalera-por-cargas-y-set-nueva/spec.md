@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: implementada (2026-12-07: RF-154, con obras y fuera de norma tras el bloque la escalera sigue desde ellas, T106; falta T107 en DIgSILENT con Nasca; RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: aprobada (2026-12-08: RF-157 a RF-159, la escalera con alternativas cortas y definitivas, por implementar en T110 a T112) · implementada (2026-12-07: RF-154, con obras y fuera de norma tras el bloque la escalera sigue desde ellas, T106; falta T107 en DIgSILENT con Nasca; RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -475,6 +475,39 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   compararlas ni quitarlas, hasta cumplir; los que tienen obras y cumplen solo se verificarán (RF-153). Nasca
   (2026-12-07): con el libro nuevo, NA205 ya tenía obras y «Con proyecto» convergía, así que solo se verificó y quedó con
   una sobrecarga del 248 %. Regla deducida: tras el bloque nuevo decide cumplir la norma; converger no basta.
+- RF-155: CUANDO, tras aplicar el bloque, «Con proyecto» converja y un alimentador marcado sin obras quede dentro de los
+  límites de la norma del perfil, EL SISTEMA solo lo verificará y no subirá su escalera; la verificación del bloque mide
+  la norma de todos los marcados en todas sus barras, de media y de baja, como el diagnóstico (091:RF-40). Nasca (2026-12-08): la retoma relanzaba «desde cero» LL202, LL204, NA102 y NA101,
+  medidos la noche anterior, y repetía horas de DIgSILENT.
+- RF-156: CUANDO la escalera de un alimentador falle (el guion de DIgSILENT termina sin informe o lanza un error), EL
+  SISTEMA lo dejará en `fallidos` con su motivo y seguirá con los demás, salvo que el operador cancele, el trabajo ceda
+  el motor o DIgSILENT no responda; y guardará en el espacio el resultado de cada alimentador en cuanto termine, con la
+  huella de sus cargas, las del proyecto, la calibración aplicada y las opciones, para que una orden con la misma huella
+  no lo repita. Nasca (2026-12-07): NA203 falló tras 4 h y el trabajo entero terminó sin informe; la retoma volvió a
+  lanzar LL202, LL204 y NA102, ya resueltos.
+- RF-157: (usuario, 2026-12-08: «en la escalera deben seleccionar soluciones cortas y soluciones definitivas integrales;
+  ahí plantear las alternativas, como mínimo 3, según el diagnóstico») CUANDO el diagnóstico de «Con proyecto» de un
+  alimentador tenga problemas (sobrecarga, tensión fuera de banda o calidad de producto), EL SISTEMA planteará para cada
+  uno como mínimo tres alternativas que lo corrijan, entre ellas soluciones de corto plazo (la más barata que cumple hoy)
+  y soluciones definitivas integrales (alimentador nuevo, migración de nivel o SET nueva, que aguantan hasta el horizonte
+  del PIDE), cada una con su costo, pérdidas, calidad y el año hasta el que aguanta, ordenadas por la priorización
+  multiobjetivo del perfil; el oráculo por fases las evalúa todas y DIgSILENT valida las elegidas. Entre las obras de la
+  escalera están también más conductores por fase y dos ternas en paralelo (usuario, 2026-12-08), además de sección,
+  bancos, regulador, transferencia, alimentador nuevo, migración y SET nueva. Nasca (2026-12-08):
+  NA203 recibía 16 MW de cargas nuevas, el refuerzo no bastaba y la escalera no llegaba a las definitivas.
+- RF-158: (usuario, 2026-12-08: «interrupciones, todos los problemas técnicos según el diagnóstico; debe considerar el
+  tiempo de vida útil, la capacidad, la ampacidad, la temperatura») EL SISTEMA diagnosticará cada alimentador con todos
+  sus problemas técnicos, no solo sobrecarga y tensión: interrupciones y confiabilidad con el histórico de la empresa
+  (spec 012), vida útil de cada equipo frente a la normativa, capacidad de transformadores y SED, y ampacidad de cada
+  conductor corregida por la temperatura ambiente y de operación de la ficha o del perfil; y cada alternativa de RF-157
+  dirá qué problemas resuelve y cuánto mejora cada indicador.
+- RF-159: (usuario, 2026-12-08: «el último PIT vigente debería tener las capacidades de los transformadores de potencia;
+  esas van a determinar implementar un transformador nuevo o una SET nueva») EL SISTEMA leerá la capacidad de los
+  transformadores de potencia de cada SET del PIT vigente de la empresa (formatos F-200 y análisis de reserva
+  compartida) y su potencia instalada de VNR-GIS (`CentroTransformacion`), las contrastará, y CUANDO la demanda de una
+  SET con las cargas nuevas pase de su capacidad firme (con su reserva), la escalera planteará como definitivas un
+  transformador nuevo, la ampliación de la SET o una SET nueva; las inversiones ya aprobadas del PIT (F-300/400) entran
+  como vinculantes con su año. Los libros oficiales se leen solo en copia.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

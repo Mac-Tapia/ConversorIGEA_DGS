@@ -21,6 +21,8 @@ export type PropuestaAjuste = S['PropuestaAjusteRespuesta'];
 export type CapasPlano = S['CapasPlanoRespuesta'];
 export type CapaPlano = S['CapaPlanoRespuesta'];
 export type ElementoCapa = S['ElementoCapaRespuesta'];
+/** 111:RF-37: el valor de una fase con su banda, decidida por el servidor. */
+export type ValorFase = S['ValorFaseRespuesta'];
 export type ComparacionPlano = S['ComparacionPlanoRespuesta'];
 export type ElementoComparado = S['ElementoComparadoRespuesta'];
 /** 111:RF-29: el motor que pide el operador al estudiar una variación. */

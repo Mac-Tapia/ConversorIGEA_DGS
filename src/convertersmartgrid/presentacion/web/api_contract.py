@@ -1279,6 +1279,13 @@ class IncumplePlanoRespuesta(Respuesta):
     norma: NormaHallazgoRespuesta | None = None
 
 
+class ValorFaseRespuesta(Respuesta):
+    """111:RF-37: el valor de una fase con su banda, decidida por el servidor."""
+    fase: Literal['A', 'B', 'C']
+    valor: float
+    banda: str
+
+
 class ElementoCapaRespuesta(Respuesta):
     codigo: str
     valor: JsonValue = None
@@ -1286,6 +1293,8 @@ class ElementoCapaRespuesta(Respuesta):
     banda: str
     incumple: IncumplePlanoRespuesta | None
     motor: str
+    #: 111:RF-37: con el flujo por fases, cada fase presente; ``valor`` es el de la fase peor.
+    por_fase: list[ValorFaseRespuesta] | None = None
 
 
 class LeyendaCapaRespuesta(Respuesta):
@@ -1317,6 +1326,8 @@ class CapasPlanoRespuesta(Respuesta):
     revision: str | None
     origen_umbral: str | None = None
     variacion: str | None = None
+    #: 111:RF-37: el flujo que corrió el motor («equilibrado», «desequilibrado», «DIgSILENT»); sin él, no se sabe.
+    flujo: str | None = None
 
 
 class CasoComparadoRespuesta(Respuesta):

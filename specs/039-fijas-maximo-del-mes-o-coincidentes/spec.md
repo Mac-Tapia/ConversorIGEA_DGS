@@ -276,6 +276,22 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   del grupo se saltaba y la calibración le puso 3 605 transformadores de 630 kVA) CUANDO la media del mes de una fija
   supere los kVA de su grupo (KVA_FUENTE_INCOHERENTE), EL SISTEMA comparará su potencia con cuatro veces la mayor de las
   dos y la liberará si la pasa (RF-25), sin dimensionar transformadores con ella.
+- RF-56: (amplía RF-26 y RF-39; Nasca, 2026-12-08: la calibración usaba las correcciones de L-LL122, L-LL123, L-LL124 y
+  B-LL1T1, de los alimentadores de Llipata, pero el pronóstico, el crecimiento, el valle y el instante del sistema leían
+  sus hojas en crudo, diez veces más altas y con el signo cambiado; usuario: «se ha corregido más de tres veces») CUANDO
+  cualquier camino lea la hoja de un medidor de cabecera, EL SISTEMA aplicará la corrección registrada de ese medidor en
+  el registro de la empresa sin que el llamador la pase; solo una lista vacía explícita lee sin corregir, y ningún código
+  del conversor la usa. Los medidores sin corrección registrada se leen tal cual. El dataset del pronóstico guarda la
+  huella de las correcciones con que se leyó y, si cambian, queda desactualizado y se regenera en reposo.
+- RF-57: (usuario, 2026-12-08: «por defecto los factores para todos los alimentadores deben ser 1, con excepción esta
+  vez de los alimentadores que comienzan con LL, que llevan factor 0,1 y valor absoluto, y con esos factores se calibra
+  y se recalibra; debe ser universal, nada fijado a una empresa o alimentador») CUANDO se lea la hoja de un medidor de
+  cabecera, EL SISTEMA aplicará antes de buscar su máxima la regla del perfil de la empresa
+  (`correcciones_por_alimentador`: prefijo del alimentador, factor, valor absoluto y mes desde) cuyo prefijo sea el más
+  largo que case con su alimentador; sin regla que case, factor 1. Una corrección registrada de ese medidor (RF-26)
+  manda sobre la regla. El código no nombra empresas ni alimentadores: las reglas viven en el perfil, y la web las
+  muestra junto a la búsqueda de la máxima, en coincidente y no coincidente.
+
 ## Relación con otras specs
 
 - Con «coincidente», RF-4 cambia 035:RF-19 y 004:RF-67: un libro de otro mes, o una hoja sin el

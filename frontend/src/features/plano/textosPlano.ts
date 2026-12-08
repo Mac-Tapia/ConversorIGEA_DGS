@@ -74,6 +74,21 @@ export const TEXTOS = {
   cabecera: 'cabecera',
   sinAlcanzar: 'Barras sin camino desde la cabecera',
   sinDibujar: 'Tramos sin sus dos barras',
+  esquema: 'Esquema',
+  vistaSimple: 'Vista simple',
+  disponiendo: 'Disponiendo el esquema…',
+  sinEsquema: 'Se muestra la vista simple',
+  trifasico: 'Trifásico',
+  bifasico: 'Bifásico',
+  monofasico: 'Monofásico',
+  fasesSinDato: 'Fases sin dato',
+  porFase: 'Por fase',
+  flujoEquilibrado: 'Flujo equilibrado: un valor por elemento',
+  sinValoresPorFase: 'Sin valores por fase: un valor por elemento',
+  tensionPorFase: 'Tensión por fase',
+  cargabilidadPorFase: 'Cargabilidad por fase',
+  abierta: 'abierta',
+  cerrada: 'cerrada',
 } as const;
 
 /** Cómo se lee la calidad de un elemento. */

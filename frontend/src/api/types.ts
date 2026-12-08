@@ -1062,6 +1062,11 @@ export interface FmCambiado {
 /** 039:RF-23: una corrección fechada del factor del medidor de un cliente, registrada en el espacio. */
 export type CorreccionMedidor = components['schemas']['CorreccionMedidorRespuesta'];
 // 039:RF-26: la corrección del operador de un medidor de cabecera.
+/** 039:RF-57: regla del perfil por prefijo de alimentador (LL: factor 0,1 y valor absoluto). */
+export interface ReglaCorreccion {
+  prefijo: string; factor: number; absoluto: boolean; desde?: string; motivo?: string;
+}
+
 export interface CorreccionCabecera {
   medidor: string; factor: number; absoluto: boolean; desde: string; motivo: string; registrada?: string;
 }

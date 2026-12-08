@@ -1,4 +1,4 @@
-workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 521 módulos de Python en 39 subsistemas." {
+workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 535 módulos de Python en 39 subsistemas." {
 
     // Las relaciones de componentes no se suben solas a los contenedores: cada vista muestra solo lo declarado.
     !impliedRelationships false
@@ -11,6 +11,14 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
     // (adaptadores/digital_twin/motores_flujo.py), y «Colas de trabajo» una «Carril <nombre>» por cada carril de LANES
     // (presentacion/web/jobs.py); generar_c4.py --comprobar nombra el que falte o sobre. El VNR de la Guía 232-2017 es un
     // contenedor aparte del adaptador de entrada VNR-GIS y del VAD. El pseudocódigo de cada flujo: pseudocodigo.md (RF-23).
+    // 07-12: el registro de reglas, lo que el PIDE enseña y el evaluador por fases de los agentes (114:RF-108 a RF-126), y
+    // el unifilar de React Flow del plano (111:RF-35 a RF-39), vienen de las ramas feat/ia-control-0712,
+    // feat/madrl-fases-0712 y feat/unifilar-react-flow-0712. Sus ficheros aún no están en la revisión fijada de los
+    // enlaces: van en «Código» o en sus propiedades, sin enlace, y las piezas nuevas no tienen «Subsistemas» porque son
+    // de la inteligencia («Inteligencia» «pieza»), como el director. El evaluador por fases sigue en rama, sin commit
+    // (114 T48 abierta). Este DSL se integra después de feat/ia-control-0712 y feat/madrl-fases-0712, o en el mismo
+    // cambio, nunca antes: la copia de tests/test_arquitectura_c4_al_dia.py lleva cada «Código» del DSL, y sin
+    // dominio/reglas_conversor.py ni adaptadores/madrl_pide.py en el árbol sus pruebas dan FileNotFoundError.
 
     model {
         operador = person "Operador eléctrico" "Elige el alcance, confirma cada escritura y decide con evidencia." {
@@ -99,7 +107,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             frontend = container "Interfaz web" "Selección, seguimiento, confirmación y descarga; compilada en frontend/dist." "React + TypeScript" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/frontend/src"
                 tags "Web"
-                cmpInterfaz = component "Interfaz común" "Compilación, cliente tipado de la API y piezas comunes de las pestañas (101 ficheros)." "React + TypeScript" {
+                cmpInterfaz = component "Interfaz común" "Compilación, cliente tipado de la API y piezas comunes de las pestañas (106 ficheros)." "React + TypeScript" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/frontend/src"
                     tags "Web"
                     properties {
@@ -150,11 +158,16 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 }
             }
 
-            gisEditor = container "Editor sobre el plano" "Ver la red, elegir un equipo, proponer maniobras u obras y ver los resultados en el mismo trazo, sin tocar el Caso base." "React + Leaflet" {
+            gisEditor = container "Editor sobre el plano" "Ver la red, elegir un equipo, proponer maniobras u obras y ver los resultados en el mismo trazo, sin tocar el Caso base; el unifilar, con React Flow y la disposición de ELK en un trabajador." "React + Leaflet + React Flow" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/specs/111-editor-electrico-sobre-el-plano-gis/spec.md"
-                tags "Web"
+                tags "Web,en implementación"
                 properties {
+                    "Estado" "en implementación"
                     "Spec" "111"
+                    "Unifilar" "frontend/src/features/plano/UnifilarFlujo.tsx y logicaUnifilarFlujo.ts: React Flow 13 (@xyflow/react 13.0.3, MIT) en lugar de los grids de DIgSILENT; cada barra un nodo, cada tramo una arista ortogonal con sus fases y cada maniobra un nodo de dos puertos con su estado (111:RF-35, RF-36)."
+                    "Disposición" "frontend/src/features/plano/elkTrabajador.ts y disposicionElk.ts: ELK 0.12 (elkjs 0.12.2, EPL-2.0) por capas, en un trabajador fuera del hilo de la página, para que un alimentador de cientos de barras no congele la pestaña (111:RF-35, RF-39)."
+                    "Valores por fase" "Con el flujo por fases del motor abierto, la tensión de cada fase de la barra y la cargabilidad de cada fase del tramo, con la banda que decide el servidor (oraculo.resultados_por_elemento, resultados_plano.capas con por_fase, api_contract.ValorFaseRespuesta); con el equilibrado, un solo valor y lo dice (111:RF-37)."
+                    "Vista simple" "Si ELK falla o la vista pasa de LIMITE_NODOS_FLUJO (1500) elementos, el unifilar simple de siempre, diciendo por qué (111:RF-38)."
                 }
             }
 
@@ -346,7 +359,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             calibration = container "Demanda y calibración" "Libros por año, máxima coincidente y reparto de la demanda; el Caso base no se toca." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/demanda_medida.py"
                 tags "Engine"
-                cmpDemanda = component "Demanda y calibración" "Libros por año y libros nuevos, cabecera, cargas y reparto (21 ficheros)." "Python" {
+                cmpDemanda = component "Demanda y calibración" "Libros por año y libros nuevos, cabecera, cargas y reparto (22 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/demanda_medida.py"
                     tags "Engine"
                     properties {
@@ -358,7 +371,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             optimizer = container "Obras y optimización" "Escalera de bancos, sección y terna, Optuna y NSGA-II; DIgSILENT confirma cada obra." "Python + NumPy + Optuna" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/escalera_optima.py"
                 tags "AI"
-                cmpObras = component "Obras y optimización" "Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización (26 ficheros)." "Python" {
+                cmpObras = component "Obras y optimización" "Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización (37 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/obras_pf.py"
                     tags "AI"
                     properties {
@@ -432,7 +445,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             planning = container "PIDE y planeamiento" "Largo plazo y PIDE de distribución: diagnóstico, obras, costos oficiales y formatos." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/pide.py"
                 tags "Engine"
-                cmpPide = component "PIDE y planeamiento" "PIDE, economía, proyecciones de mercado y estudio de planeamiento (21 ficheros)." "Python" {
+                cmpPide = component "PIDE y planeamiento" "PIDE, economía, proyecciones de mercado y estudio de planeamiento (23 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/dominio/estudio_planeamiento.py"
                     tags "Engine"
                     properties {
@@ -643,7 +656,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "pendiente de Colab"
                         "En uso" "ninguno"
                         "Desde" "2026-11-01"
-                        "Evidencia" "_asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34"
+                        "Evidencia" "_asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34, 113 T36, 113 T37, 113 T38, 113 T39 [Colab]"
                     }
                 }
             }
@@ -717,7 +730,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             tooling = container "Herramientas de órdenes" "Operación, aceptación, entrenamientos y calidad desde la línea de órdenes." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools"
                 tags "Engine"
-                cmpHerrOperacion = component "Operación, datos y aceptación" "Flujo completo por la web, informes de casos guardados y aceptación nativa (41 ficheros)." "Python" {
+                cmpHerrOperacion = component "Operación, datos y aceptación" "Flujo completo por la web, informes de casos guardados y aceptación nativa (42 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools/sistema_web.py"
                     tags "Engine"
                     properties {
@@ -751,7 +764,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T…"
                     }
                 }
                 agtMappoGat = component "MAPPO-GAT" "Agente mappo_gat (074, 114:RF-55): GATv2 compartida y PPO lagrangiano; propone obra a obra la escalera en sombra; se entrena en Colab o a mano." "PyTorch: GATv2 + PPO" {
@@ -763,7 +776,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T…"
                     }
                 }
                 pzDirector = component "Director de los agentes" "Une las versiones de cada propuesta: el oráculo o el flujo físico, la proyección aceptada y el crecimiento de fijos, y la explicación del asistente (114:RF-45 a RF-54)." "Python" {
@@ -771,6 +784,33 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                     properties {
                         "Inteligencia" "pieza"
                         "Código" "src/convertersmartgrid/adaptadores/coordinacion_agentes.py"
+                    }
+                }
+                // 114:RF-108 a RF-113: hasta el 07-12 cada regla vivía en su sitio y los agentes no conocían la recalibración
+                // sin cambios físicos, el bloque sin rehacer obras, el cuadre ni el diagnóstico: MAPPO-GAT ofrecía obras sobre
+                // lo que puso el operador y MASAC trataba un fusible como maniobra.
+                pzReglas = component "Reglas del conversor" "Escudo de los agentes: cada regla con su id, el RF que la pide y su ámbito (modo, máscara, episodio o maniobra), y una huella que versiona la regla en sombra; el guion de la calibración decide con el mismo registro (114:RF-108 a RF-113)." "Python, dominio puro" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/dominio/reglas_conversor.py"
+                    }
+                }
+                // 114:RF-124 a RF-126: la IA decide y lo normado calcula; las funciones son las del PIDE, sin copiarlas.
+                pzPideAgentes = component "Lo que el PIDE enseña" "Demostraciones del coordinador con las carteras del PIDE (aprobado, peso 1; anterior, 0,5; la referencia no enseña), reproducción de la cartera aprobada, diagnóstico de los tres casos con pide.diagnosticar y recompensa de «Con proyecto» con pide_economia.priorizar; aún no lo llama ningún entorno (114:RF-124 a RF-126)." "Python" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/madrl_pide.py"
+                    }
+                }
+                // 114:RF-114: MotorAbierto resuelve el flujo equilibrado y el agente veía una tensión por barra: un ramal
+                // monofásico cargado en una fase no se veía.
+                pzEvaluadorFases = component "Evaluador por fases" "El flujo por fases del motor abierto (flujo_fases.resolver_red, 082:RF-21) en los dos entornos: en MASAC, MotorAbiertoFases y el tramo TAM_FASES de la observación del alimentador (la mínima de cada fase, el mayor desequilibrio, la carga de la fase más cargada de sus ramas y si el flujo fue por fases); en MAPPO-GAT, madrl_obras.flujo_por_fases y carga_por_fase cuando el entorno se crea con por_fases, y madrl_politica.tension_de_fases. Sin red por fases o sin motor por fases, el Z-bus equilibrado, marcado. En la rama feat/madrl-fases-0712, sin commit ni integrar: 114 T48 abierta (114:RF-114)." "Python + power-grid-model u OpenDSS" {
+                    tags "AI"
+                    properties {
+                        "Inteligencia" "pieza"
+                        "Código" "src/convertersmartgrid/adaptadores/masac_entorno.py"
                     }
                 }
             }
@@ -1032,6 +1072,16 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         agentEpisodeStore -> agtMasac "Episodios con procedencia"
         agtMappoGat -> assistant "Propuesta en sombra junto a la regla actual"
         agtMasac -> assistant "Transferencias propuestas en sombra"
+        // 114:RF-108 a RF-114, RF-124 a RF-126 (07-12): el escudo, lo que enseña el PIDE y el evaluador por fases.
+        cmpGuiones -> pzReglas "La calibración decide sin cambios físicos con el mismo registro (114:RF-109, 101:RF-21)"
+        agtMappoGat -> pzReglas "Máscara: el modo de trabajo de cada alimentador y sin obras del operador (114:RF-109, RF-112)"
+        agtMasac -> pzReglas "Ningún fusible como maniobra de transferencia; el acoplador sin uso declarado, admitido y dicho (114:RF-111)"
+        pzDirector -> pzReglas "Filtra los episodios que salen a Colab y versiona la regla con la huella (114:RF-110, RF-113)"
+        agentEpisodeStore -> pzPideAgentes "La forma de los episodios de cartera que leerá (pide_aprobado, pide_anterior; 116:RF-15); aún sin llamada"
+        pzPideAgentes -> cmpPide "Diagnóstico del art. 8.5 y criterios de selección del art. 15, con las funciones del PIDE"
+        agtMasac -> pzEvaluadorFases "Con MotorAbiertoFases, cada paso por fases y el tramo TAM_FASES en la observación (114:RF-114)"
+        agtMappoGat -> pzEvaluadorFases "Mide por fases con flujo_por_fases cuando el entorno se crea con por_fases (114:RF-114)"
+        pzEvaluadorFases -> cmpMotoresAbiertos "Flujo por fases; sin motor por fases, el Z-bus equilibrado y lo dice"
 
         // ------------------------------------------------------------------ relaciones entre componentes
         cmpInterfaz -> cmpWeb "Llama a la API"

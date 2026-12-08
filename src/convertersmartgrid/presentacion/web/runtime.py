@@ -154,7 +154,14 @@ def _referencias_css(texto: str) -> list[str]:
 
 
 def _referencias_js(texto: str) -> list[str]:
-    referencias = re.findall(r'(?:\bfrom\s*|\bimport\s*\(?\s*|\bnew\s+URL\s*\(\s*)[\'\"]([^\'\"]+)', texto)
+    # Un especificador de módulo de la compilación empieza por «./», «../», «/», una letra, una cifra o «@» (Vite no
+    # emite otro, y uno sin empaquetar se sigue detectando). Un texto entre comillas que empieza por «+» o un espacio es
+    # un mensaje del código, no un recurso: el 2026-12-07 ELK (111:RF-35) traía «placed the edge from "+c+" to …» y la
+    # compilación se rechazaba por un recurso «assets/+c+».
+    # Tampoco lo es un texto con «${» o con espacios: React Flow avisa «import '@xyflow/${a}/dist/style.css'» en un
+    # mensaje, y ninguna ruta que emite Vite lleva una plantilla ni un espacio.
+    referencias = [r for r in re.findall(r'(?:\bfrom\s*|\bimport\s*\(?\s*|\bnew\s+URL\s*\(\s*)[\'\"]([\w@./][^\'\"]*)', texto)
+                   if '${' not in r and not any(c.isspace() for c in r)]
     if '__vite__mapDeps' in texto:
         # Vite retira el import CSS del chunk y lo conserva en su mapa de precarga.
         for grupo in re.findall(r'\b\w+\.f\s*=\s*\[([^\]]*)\]', texto):

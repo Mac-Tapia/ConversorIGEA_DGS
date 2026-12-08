@@ -1,6 +1,6 @@
 # Spec 113 — Entrenamiento remoto en Colab con evaluación local
 
-Estado: aprobada (2026-12-06: RF-94 a RF-116, cuándo se reentrena y solo en la H100, y la auditoría del ciclo, T34) · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
+Estado: aprobada (2026-12-07: RF-118 a RF-128, el paquete del MADRL con la huella de las reglas, el corpus de sistemas y empresas y lo del PIDE, T36 a T39; 2026-12-06: RF-94 a RF-116, cuándo se reentrena y solo en la H100, y la auditoría del ciclo, T34) · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
 proyecto […] con el mismo nombre del proyecto […] entrenar desde VS Code con la extensión de Colab […] con todos los
 datasets reales […] y regresar el modelo para que se integre en su operación»).
 
@@ -455,6 +455,44 @@ Colab que bajaba (24, 23, 22) pidió un ciclo por minuto.
   una celda de tarea sin paquetes ni tareas lo dice y no corta «Ejecutar todo»; y un paquete que ya falló en la sesión no
   se vuelve a entrenar en otra celda.
 
+### El paquete del MADRL para Colab (2026-12-07)
+
+El usuario, 2026-12-07: «los MADRL deben entrenar con 4 sistemas eléctricos y si es posible con todo el sistema de
+empresas distribuidoras» y con las obras de los PIDE ya aprobados. La 114 tiene desde ese día el registro común de las
+reglas del conversor con su huella (114:RF-108 a RF-113) y, en `adaptadores/madrl_pide.py`, las demostraciones del
+coordinador, los ejemplos de diagnóstico y la recompensa del PIDE (114:RF-124 a RF-126). Nada de eso viajaba a Colab: el
+paquete de las familias de obras llevaba una sola red y, como mucho, los episodios de la escalera de su proyecto
+(RF-89), y una política que vuelve no decía con qué reglas aprendió.
+
+- RF-118: EL SISTEMA escribirá en el manifiesto de cada paquete de las familias de agentes de obras (`madrl_obras` y
+  `masac_obras`) la huella del registro de reglas del conversor con que se preparó y la lista de sus reglas (id y RF que
+  la pide) (114:RF-108, RF-113).
+- RF-119: CUANDO la puerta local examine un candidato de esas familias, SI la huella de reglas de su paquete no es la del
+  código que lo examina, ENTONCES EL SISTEMA lo examinará con las reglas de hoy (RF-101) y dirá en su diagnóstico qué
+  reglas cambiaron desde que aprendió.
+- RF-120: DONDE el operador prepare el corpus de varios sistemas, EL SISTEMA pondrá en el paquete el grafo del gemelo de
+  cada uno de los cuatro sistemas de la empresa de prueba (Pisco, Nasca, Ica y Chincha) con su huella, cada red en su
+  carpeta (114:RF-123).
+- RF-121: DONDE haya distribuidoras convertidas desde su paquete VNR-GIS oficial (080), EL SISTEMA pondrá en el corpus la
+  red de cada una en su carpeta, una fuente por empresa y sin mezclarlas en un mismo grafo (RF-15).
+- RF-122: EL SISTEMA sacará cada red del corpus con los seudónimos de RF-23 y pondrá a cada sistema y a cada empresa un
+  seudónimo estable con la sal de RF-18, que no sale del equipo.
+- RF-123: EL SISTEMA dirá en el manifiesto qué redes del corpus entrenan y cuál se reserva como sistema no visto para la
+  puerta local (114:RF-122), y la red reservada no saldrá a Colab, como los conjuntos sellados (RF-6).
+- RF-124: CUANDO se prepare el paquete de una familia de agentes de obras, EL SISTEMA pondrá en él las demostraciones del
+  coordinador sacadas de las carteras del PIDE (114:RF-124), con su año, sus familias de obra, su inversión, sus causas
+  y su peso, el alimentador bajo el mismo seudónimo que su red, y sin el nombre de la empresa, del PIDE ni del proyecto.
+- RF-125: EL SISTEMA pondrá en el paquete los ejemplos de diagnóstico de los tres casos (114:RF-125), cada uno con su
+  caso, la lectura de su flujo y su etiqueta de causas, con las barras bajo el seudónimo de su red.
+- RF-126: EL SISTEMA pondrá en el paquete las candidatas de cada alimentador con su evaluación del art. 14 que la
+  recompensa del PIDE necesita (114:RF-126), para que Colab la calcule con el mismo código que el equipo.
+- RF-127: SI faltan las demostraciones, los ejemplos de diagnóstico o las candidatas del PIDE, ENTONCES el paquete saldrá
+  sin esa parte, lo dirá en su manifiesto y en su fila del panel (RF-30), y la política entrenará sin ella, como en
+  RF-90.
+- RF-128: EL SISTEMA dirá en el manifiesto cuántas demostraciones, episodios y ejemplos dejó fuera y por qué: los que el
+  registro de reglas no admite (114:RF-110), los de la alternativa descartada y los que no tienen alimentador, año o
+  familia (114:RF-124).
+
 ## Requisitos no funcionales
 
 - Reproducible: misma revisión, mismos datasets y misma semilla dan el mismo candidato (salvo el no determinismo de la GPU,
@@ -473,4 +511,7 @@ Colab que bajaba (24, 23, 22) pidió un ciclo por minuto.
 ## Fuera de alcance
 
 Entrenar en otra nube que no sea Colab; subir datos sin la confirmación del operador; activar un modelo sin puertas;
-decidir la activación con el veredicto del estudio de Colab (RF-48).
+decidir la activación con el veredicto del estudio de Colab (RF-48); las medidas con que la puerta local examina al MADRL
+(reproducción de la cartera aprobada, exactitud del diagnóstico y recompensa frente a la escalera en un sistema no visto),
+que son de la 114 (T56 y T61); descargar los paquetes VNR-GIS oficiales, que es de la 080 (RF-121 solo empaqueta los ya
+convertidos).

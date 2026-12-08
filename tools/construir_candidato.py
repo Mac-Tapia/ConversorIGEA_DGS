@@ -8,6 +8,10 @@ Uso:
   python tools/construir_candidato.py complemento-ia --salida DIR --ruedas-cache DIR (--modelos DIR | --sin-modelos)
       [--version VERSION]
       [--capacidades integrales --versiones-capturadas FREEZE --procedencias JSON --licencias-suplementarias JSON]
+  python tools/construir_candidato.py licencias-front [--cache-npm DIR]
+
+`licencias-front` rehace `frontend/licencias/` (los textos y su `manifest.json`) de los tarballs que fija el
+`package-lock.json`, tras cambiar una dependencia de producción del front (086:RF-39, 111:RF-39).
 
 `rueda` construye el programa: lo que `config/entrega.json` deja entrar, con `tools/`, `config/` y `frontend/dist/`
 dentro del paquete y los comentarios neutralizados (D5). `lock` fija con huella lo que necesita el núcleo, sin
@@ -661,6 +665,91 @@ def _licencias_del_front(raiz: Path, componentes: list[dict[str, Any]]) -> dict[
         return textos
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise CE.EntregaError(f'Licencias del front incompletas o distintas del lock: {exc}') from exc
+
+
+#: El texto de licencia que el tarball trae en su raíz (``package/LICENSE``, ``LICENSE.md``, ``LICENCE``…). La carpeta
+#: de arriba no siempre es ``package``: los de @types la llaman como el paquete (``d3-color/LICENSE``).
+_MIEMBRO_LICENCIA = re.compile(r'^[^/]+/(licen[cs]e|copying)([.-][\w.-]+)?$', re.I)
+#: 111:RF-39: paquetes cuyo tarball no trae el texto. react-compiler-runtime 1.0.0 (lo arrastra @xyflow/react) solo
+#: dice en la cabecera de ``dist/index.js`` «licensed under the MIT license found in the LICENSE file in the root
+#: directory of this source tree», que es facebook/react: el mismo texto que trae el tarball de ``react``.
+LICENCIA_DE_SU_REPOSITORIO: dict[str, tuple[str, str]] = {
+    'react-compiler-runtime': ('react', 'package/dist/index.js: «MIT license found in the LICENSE file in the root '
+                                        'directory» de facebook/react; texto del tarball de react'),
+}
+
+
+def _tarball_verificado(fila: dict[str, Any], cache_npm: Path | None) -> bytes:
+    """El tarball que fija el lock, de la caché de npm (cacache, por su ``integrity``); con otra huella, no se usa."""
+    import base64
+
+    algoritmo, b64 = fila['integrity'].split('-', 1)
+    esperado = base64.b64decode(b64)
+    datos = None
+    if cache_npm is not None:
+        h = esperado.hex()
+        ruta = cache_npm / '_cacache' / 'content-v2' / algoritmo / h[:2] / h[2:4] / h[4:]
+        if ruta.is_file():
+            datos = ruta.read_bytes()
+    if datos is None:
+        # 086:RF-21: la herramienta no abre la red (no está en salidas_red.SALIDAS); el tarball lo deja en la caché el
+        # «npm ci» del front, que ya lo comprobó por su integrity.
+        raise CE.EntregaError(f'El tarball de {fila["resolved"]} no está en la caché de npm ({cache_npm}): corra '
+                              '«npm ci» en frontend y repita.')
+    if hashlib.new(algoritmo, datos).digest() != esperado:
+        raise CE.EntregaError(f'El tarball de {fila["resolved"]} no tiene la huella del lock.')
+    return datos
+
+
+def _licencia_del_tarball(datos: bytes) -> tuple[str, bytes] | None:
+    import io
+    import tarfile
+
+    with tarfile.open(fileobj=io.BytesIO(datos), mode='r:gz') as tar:
+        miembros = sorted((m for m in tar.getmembers() if m.isfile() and _MIEMBRO_LICENCIA.match(m.name)),
+                          key=lambda m: (len(m.name), m.name))
+        if not miembros:
+            return None
+        return miembros[0].name, tar.extractfile(miembros[0]).read()
+
+
+def escribir_licencias_del_front(raiz: Path, *, cache_npm: Path | None = None) -> dict[str, Any]:
+    """086:RF-39, 111:RF-39 — regenera ``frontend/licencias/``: un texto por paquete de producción del lock, sacado del
+    tarball que el lock fija (comprobado por su ``integrity``), y el ``manifest.json`` que lee :func:`_licencias_del_front`.
+
+    El 2026-12-07 el unifilar trajo @xyflow/react y elkjs con 24 paquetes de producción nuevos y el manifest seguía con
+    react, react-dom y scheduler: el candidato no se armaba («Licencias del front incompletas o distintas del lock»)
+    y los avisos no llevaban el texto EPL-2.0 de ELK. Esta orden lo rehace del lock, sin escribir nada a mano.
+    """
+    carpeta = raiz / 'frontend' / 'licencias'
+    lock = json.loads((raiz / 'frontend' / 'package-lock.json').read_text(encoding='utf-8'))['packages']
+    filas = {r.rsplit('node_modules/', 1)[-1]: p for r, p in lock.items() if r.startswith('node_modules/') and not p.get('dev')}
+    carpeta.mkdir(parents=True, exist_ok=True)
+    paquetes, escritos = [], set()
+    for c in _componentes_del_front(raiz):
+        fila = filas[c['name']]
+        miembro = None
+        hallado = _licencia_del_tarball(_tarball_verificado(fila, cache_npm))
+        if hallado is None and c['name'] in LICENCIA_DE_SU_REPOSITORIO:
+            otro, miembro = LICENCIA_DE_SU_REPOSITORIO[c['name']]
+            hallado = _licencia_del_tarball(_tarball_verificado(filas[otro], cache_npm))
+        if hallado is None:
+            raise CE.EntregaError(f'El tarball de {c["name"]} {c["version"]} no trae su licencia: declárela en '
+                                  'LICENCIA_DE_SU_REPOSITORIO con su fuente.')
+        nombre_fichero = f'{c["name"].lstrip("@").replace("/", "-")}-{c["version"]}-LICENSE.txt'
+        (carpeta / nombre_fichero).write_bytes(hallado[1])
+        escritos.add(nombre_fichero)
+        paquetes.append({'name': c['name'], 'version': c['version'], 'license': c['license'],
+                         'source': fila['resolved'], 'integrity': fila['integrity'], 'verified_tarball': True,
+                         'license_member': miembro or hallado[0], 'license_file': nombre_fichero,
+                         'license_sha256': _sha256(carpeta / nombre_fichero)})
+    # Un texto de un paquete que ya no está en el lock no se entrega.
+    for viejo in carpeta.glob('*-LICENSE.txt'):
+        if viejo.name not in escritos:
+            viejo.unlink()
+    manifest = {'source': 'npm tarballs verificados con integrity del package-lock.json', 'packages': paquetes}
+    (carpeta / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    return manifest
 
 
 # --------------------------------------------------------------------------- candidato
@@ -1537,8 +1626,15 @@ def main(argv: list[str] | None = None) -> int:
     p_ia.add_argument('--modelos', type=Path, help='Caché fuera del repositorio con e5-base, qwen3:8b y Ollama (complemento_ia de config/entrega.json).')
     p_ia.add_argument('--sin-modelos', action='store_true', help='Solo ruedas: el complemento no trae modelos y lo dice.')
     p_ia.add_argument('--lista-local', type=Path, help='Lista de términos fuera de git para revisar el corpus neutro.')
+    p_lic = orden.add_parser('licencias-front', help='Rehace frontend/licencias/ del package-lock.json (086:RF-39, 111:RF-39).')
+    p_lic.add_argument('--cache-npm', type=Path, help='Caché de npm (npm config get cache); lo que no esté, del registro.')
     args = parser.parse_args(argv)
     try:
+        if args.orden == 'licencias-front':
+            manifest = escribir_licencias_del_front(RAIZ, cache_npm=args.cache_npm)
+            print(json.dumps({'paquetes': len(manifest['packages']),
+                              'licencias': sorted({p['license'] for p in manifest['packages']})}, ensure_ascii=False, indent=2))
+            return 0
         if args.orden == 'complemento-ia':
             if (args.modelos is None) == (not args.sin_modelos):
                 raise CE.EntregaError('Indique --modelos con la caché de los modelos, o --sin-modelos para un complemento sin ellos.')

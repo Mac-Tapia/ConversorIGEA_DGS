@@ -733,3 +733,23 @@ def test_el_cliente_no_usa_el_servidor_de_otro_codigo(cola, cliente, monkeypatch
     vivo['servidor'] = {'pid': 1, 'guion': pf_arnes.SERVIDOR, 'codigo': propio}
     reloj = Reloj()
     assert cliente.asegurar_servidor(cola, 60.0, reloj=reloj, dormir=reloj.dormir)
+
+
+def test_019_rf29_con_demasiada_memoria_se_recicla_entre_ordenes(cola, servidor, monkeypatch, capsys):
+    """019:RF-29 — Nasca (08-12): tras horas de escalera el servidor retenía 3,6 GB y la web cayó sin memoria. Pasado el
+    tope, el servidor termina la orden en curso, se cierra entre órdenes y la siguiente queda en la cola para uno nuevo."""
+    atendidas = []
+    monkeypatch.setattr(servidor, '_cargar', lambda guion: SimpleNamespace(main=lambda argv: atendidas.append(argv[0]) or 0))
+    monkeypatch.setattr(servidor, 'demasiada_memoria', lambda: True)
+    _orden(cola, 'a', argv=['primera'])
+    _orden(cola, 'b', argv=['segunda'])
+    reloj = Reloj()
+    assert servidor.servir(120.0, reloj=reloj, dormir=reloj.dormir) == 0
+    assert atendidas == ['primera'] and (cola / 'b.orden.json').exists()
+    assert 'se cierra para liberarla' in capsys.readouterr().out
+
+
+def test_019_rf29_el_tope_se_mide_y_se_configura(servidor, monkeypatch):
+    monkeypatch.setenv('CSG_PF_MEMORIA_MAX_MB', '100')
+    assert servidor.demasiada_memoria(lambda: 101 * 2**20) and not servidor.demasiada_memoria(lambda: 99 * 2**20)
+    assert servidor.demasiada_memoria(lambda: 1 / 0) is False, 'sin poder medir, no se recicla'

@@ -1,6 +1,6 @@
 # Spec 111 — Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo
 
-Estado: cumplida (2026-12-05: RF-33 y RF-34, T34 y T35) · antes cumplida (2026-11-22: T18 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-32, BP-10 y BP-11, y orden del usuario del
+Estado: aprobada (2026-12-07: RF-35 a RF-39, el unifilar con React Flow y ELK y sus fases; T36 a T38) · antes cumplida (2026-12-05: RF-33 y RF-34, T34 y T35) · antes cumplida (2026-11-22: T18 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-32, BP-10 y BP-11, y orden del usuario del
 2026-11-14: «haz nuevos spec». G0: `D:/csg/G0_PLAN_MAESTRO/G0_UX_RUTAS_Y_WIREFRAMES.md` y `B/B_FILAS_BP.md`.
 
 ## Contexto y objetivo
@@ -133,6 +133,25 @@ Todo esto sin tocar nunca el caso base ni la geometría de la fuente.
   (`spec_de_escala`), una prueba que corre en CPU, sin DIgSILENT ni GPU, medirá la construcción de las vistas y de la
   página y el dibujo en un Chromium sin cabeza, y fallará si el dibujo supera su umbral o si la suma supera los 12 s de
   RF-30.
+- RF-35: (orden del usuario del 2026-12-07: «implementa los unifilares con React Flow y ELK», tras la investigación de
+  bibliotecas abiertas para reemplazar los grids de DIgSILENT) EL SISTEMA dibujará el unifilar de RF-23 con React Flow
+  (MIT) y la disposición por capas de ELK (`layered`, de la cabecera hacia la derecha, con rutas ortogonales), calculada
+  fuera del hilo de la página: cada barra un nodo, cada tramo una arista, cada maniobra un nodo de dos puertos sobre su
+  tramo con su símbolo y su estado, y cada SED colgada de su barra; con zoom, desplazamiento, minimapa y la misma
+  selección del plano, la tabla y el inspector (RF-2, RF-20). Es un esquema: no cambia geometrías ni impedancias, y
+  ninguna edición sale del navegador sin la API (RF-15).
+- RF-36: EL SISTEMA dibujará cada tramo del unifilar con sus fases (las de la fuente, `fases` de la vista): trifásico,
+  bifásico o monofásico con su trazo distinto y sus letras, y cada barra con las fases que le llegan; la leyenda dirá
+  qué trazo es cada caso. Un tramo sin fases conocidas se dice, no se supone trifásico.
+- RF-37: CUANDO el motor haya calculado el flujo por fases (desequilibrado, 082:RF-22), EL SISTEMA dará en cada capa,
+  por elemento, el valor de cada fase con su banda decidida por el servidor (`por_fase`), y el unifilar y el inspector
+  mostrarán la tensión de cada fase de la barra y la cargabilidad de cada fase del tramo; con el flujo equilibrado, lo
+  dirán y mostrarán un solo valor. El valor del elemento sigue siendo el de su fase peor.
+- RF-38: SI la disposición de ELK falla o la vista pasa de `LIMITE_NODOS_FLUJO` elementos, ENTONCES EL SISTEMA mostrará
+  la vista simple de RF-23 (la que había) y dirá por qué; el operador podrá pasar de una a otra. La disposición se
+  guarda por vista (alimentador y revisión) para no recalcularla al volver.
+- RF-39: EL SISTEMA declarará en el inventario las bibliotecas del unifilar con su versión fijada y su licencia
+  (React Flow, MIT; ELK, EPL-2.0), y el unifilar no tendrá dependencias de pago.
 ## Requisitos no funcionales
 - Escala: un plano con todos los alimentadores de la entrega, sin bloquear la página mientras calcula, con capas por
   vista y tablas virtualizadas. El presupuesto de latencia se mide primero sobre la línea base.

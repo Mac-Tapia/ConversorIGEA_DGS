@@ -23,7 +23,19 @@ import numpy as np
 
 from ..aplicacion.escalera_optima import ESCALONES
 from .digital_twin.oraculo import ModeloRadial, muestra
-from .madrl_obras import ORDEN_LAGRANGE, TIPO_DE_ESCALON, Accion, EntornoPlano, resultado
+from .madrl_obras import (
+    ORDEN_LAGRANGE,
+    TIPO_DE_ESCALON,
+    Accion,
+    EntornoPlano,
+    carga_por_fase,
+    cargas_de_rama,
+    con_reguladores,
+    flujo_por_fases,
+    motivo_de_reglas,
+    resultado,
+    tension_de_fases_presentes,
+)
 
 #: Rasgos de cada barra: log10 kV, P, Q, fuente, consigna (del oráculo) y la tensión que da la física ahora.
 RASGOS = 6
@@ -42,6 +54,16 @@ RASGOS_OBRA = len(TIPOS_OBRA) + 1 + len(MAGNITUDES_OBRA) + len(ORDEN_LAGRANGE)
 #: ``gatv2-lagrange-v2`` (hasta el 2026-12-06) marcaba cada obra con 0 si banco y 1 si no; la anterior, sin los
 #: multiplicadores ni la normalización del valor, es la de los candidatos de Colab hasta el 2026-12-03.
 OBSERVACION = 'gatv2-escalera-v3'
+#: 114:RF-114: los rasgos que añade a cada barra la observación por fases: la tensión de las fases A, B y C (0 en la que
+#: la barra no tiene), la carga (sobre 100 %) de la fase más cargada de las ramas que la tocan y si salieron del flujo
+#: por fases (1) o son la equilibrada (0).
+RASGOS_FASES = 5
+#: 114:RF-114: la observación por fases, con su versión propia: la política que la ve tiene otra entrada en su primera
+#: capa y no se abre con la de ``OBSERVACION`` ni al revés. Un ramal monofásico cargado en una fase no se veía con una
+#: tensión por barra. La ``-v1`` (solo en el árbol de trabajo del 2026-12-07, nunca publicada) no llevaba la carga.
+OBSERVACION_FASES = 'gatv2-escalera-fases-v2'
+#: Las observaciones que se abren aquí.
+OBSERVACIONES = (OBSERVACION, OBSERVACION_FASES)
 #: El nombre del método en los manifiestos y en el contrato de versiones (074:RF-22).
 FAMILIA = 'mappo_gat'
 NOMBRE_METODO = 'MAPPO-GAT lagrangiano'
@@ -95,13 +117,56 @@ def magnitudes_de_obra(accion: Accion, *, escala: float, inom_ka: Mapping[str, f
     return np.array([valores[k] for k in MAGNITUDES_OBRA], dtype=np.float32)
 
 
-def observacion_grafo(plano: EntornoPlano) -> dict[str, Any]:
+def rasgos_de_fases(m, v_equilibrada: np.ndarray, th_equilibrada: np.ndarray,
+                    grafo: Mapping[str, Any] | None = None) -> np.ndarray:
+    """114:RF-114: los rasgos de fases de cada barra (:data:`RASGOS_FASES`): la tensión de A, B y C del flujo por fases
+    del gemelo (0 en la fase que la barra no tiene), la carga de la fase más cargada de las ramas que tocan la barra
+    (:func:`madrl_obras.carga_por_fase`; la equilibrada en la rama que no la tiene, como un transformador) y un 1; sin
+    flujo por fases (red sin letras, sin motor o sin converger), la tensión y la carga equilibradas y un 0, para que la
+    política sepa que no vio las fases.
+
+    Con solo la tensión, un ramal monofásico al 140 % en su fase con su barra aún sobre 0,95 p.u. no se distinguía de
+    uno descargado, aunque el entorno sí lo medía como sobrecarga."""
+    v = np.asarray(v_equilibrada, dtype=float)
+    cargas = cargas_de_rama(m, v, np.asarray(th_equilibrada, dtype=float))
+    sol = flujo_por_fases(m)
+    if sol is not None and sol.v_fases is not None:
+        tensiones, marca = tension_de_fases_presentes(m, sol.v_fases), 1.0
+        if grafo is not None:
+            # 114:RF-98, RF-114 (revisión del 07-12): aguas abajo de un regulador, las fases suben con el mismo factor
+            # que con_reguladores da a su barra, como en el entorno MASAC (masac_entorno._fases_reguladas).
+            crudo = np.asarray(sol.v, dtype=float)
+            regulado = con_reguladores(grafo, m, crudo)
+            factor = np.divide(regulado, crudo, out=np.ones(len(crudo)), where=crudo > 0)
+            tensiones = tensiones * factor[:len(tensiones), None]
+        cargas = {**cargas, **carga_por_fase(m, sol.i_ramas)}
+    else:
+        tensiones, marca = np.repeat(v[:, None], 3, axis=1), 0.0
+    # La carga de una barra es la de las ramas que la tocan; en una red radial la mayor es la que la alimenta.
+    carga = np.zeros(len(v))
+    for k in range(m.aristas.shape[1]):
+        c = cargas.get(m.ramas[k])
+        if c is not None:
+            for j in (int(m.aristas[0, k]), int(m.aristas[1, k])):
+                carga[j] = max(carga[j], float(c) / 100.0)
+    return np.concatenate([tensiones, carga[:, None], np.full((len(v), 1), marca)], axis=1)
+
+
+def observacion_grafo(plano: EntornoPlano, fases: bool | None = None) -> dict[str, Any]:
     """La red tal como está tras las obras hechas, dónde cae cada obra posible, su escalón y sus magnitudes, y los
-    multiplicadores (074:RF-32, 114:RF-104, RF-105)."""
+    multiplicadores (074:RF-32, 114:RF-104, RF-105).
+
+    Con ``fases`` (114:RF-114; sin decirlo, si el entorno mide por fases, ``EntornoObras.por_fases``) cada barra lleva
+    además la tensión de cada fase y la carga de su fase más cargada (:func:`rasgos_de_fases`): es la observación
+    :data:`OBSERVACION_FASES`."""
+    if fases is None:
+        fases = bool(getattr(plano.e, 'por_fases', False))
     g = plano.e.grafo
     m = muestra(g)
-    v = np.asarray(ModeloRadial().predecir(g)['v'])
-    x = np.concatenate([m.x, v[:, None]], axis=1).astype(np.float32)
+    radial = ModeloRadial().predecir(g)
+    v = np.asarray(radial['v'])
+    columnas = [m.x, v[:, None]] + ([rasgos_de_fases(m, v, np.asarray(radial['theta']), g)] if fases else [])
+    x = np.concatenate(columnas, axis=1).astype(np.float32)
     pos = {n: i for i, n in enumerate(m.ids)}
     rama_desde = {str(r['id']): r['desde'] for r in g.get('ramas') or []}
     # La capacidad de la red de partida: la sección ya hecha no cambia lo que la obra ofrecía (sin fuga, RF-105).
@@ -121,14 +186,17 @@ def observacion_grafo(plano: EntornoPlano) -> dict[str, Any]:
             'tipo': np.array(tipo, dtype=np.float32).reshape(n, len(TIPOS_OBRA)),
             'magnitudes': np.array(magnitudes, dtype=np.float32).reshape(n, len(MAGNITUDES_OBRA)),
             'hechas': np.array(hechas, dtype=np.float32),
-            'lagrange': np.asarray(plano.e.lagrange.vector(), dtype=np.float32), 'mascara': plano.mascara()}
+            'lagrange': np.asarray(plano.e.lagrange.vector(), dtype=np.float32), 'mascara': plano.mascara(),
+            'observacion': OBSERVACION_FASES if fases else OBSERVACION}
 
 
-def crear_politica(ocultas: int = 32, cabezas: int = 2):
+def crear_politica(ocultas: int = 32, cabezas: int = 2, fases: bool = False):
     """La red: dos capas GATv2, un actor por obra y un crítico central sobre toda la red.
 
     074:RF-31: 32 de dimensión y 2 cabezas son las de la CPU de la web, que solo infiere; en Colab, 128 y 4
-    (``AJUSTES_GPU_GRANDE``). Las dos ven los multiplicadores (RF-32) y guardan la norma del valor (RF-29).
+    (``AJUSTES_GPU_GRANDE``). Las dos ven los multiplicadores (RF-32) y guardan la norma del valor (RF-29). Con
+    ``fases`` (114:RF-114) su primera capa recibe además la tensión de cada fase de cada barra y la carga de su fase más
+    cargada (:data:`OBSERVACION_FASES`).
     """
     import torch
     from torch import nn
@@ -138,10 +206,13 @@ def crear_politica(ocultas: int = 32, cabezas: int = 2):
 
     class Politica(nn.Module):
         familia = FAMILIA
+        #: 114:RF-114: la observación que espera; va al manifiesto y se exige al abrirla.
+        observacion = OBSERVACION_FASES if fases else OBSERVACION
 
         def __init__(self) -> None:
             super().__init__()
-            self.g1 = GATv2Conv(RASGOS, ocultas, heads=cabezas, concat=False)
+            self.fases = bool(fases)
+            self.g1 = GATv2Conv(RASGOS + (RASGOS_FASES if fases else 0), ocultas, heads=cabezas, concat=False)
             self.g2 = GATv2Conv(ocultas, ocultas, heads=cabezas, concat=False)
             self.actor = nn.Sequential(nn.Linear(ocultas + RASGOS_OBRA, ocultas), nn.Tanh(), nn.Linear(ocultas, 1))
             self.nada = nn.Sequential(nn.Linear(ocultas + lagrange, ocultas), nn.Tanh(), nn.Linear(ocultas, 1))
@@ -152,6 +223,10 @@ def crear_politica(ocultas: int = 32, cabezas: int = 2):
             self.register_buffer('valor_sesgo', torch.zeros(()))
 
         def forward(self, o: dict[str, Any]):
+            if o.get('observacion', self.observacion) != self.observacion:
+                # 114:RF-114: con la otra observación la primera capa fallaría por su dimensión sin decir por qué.
+                raise PoliticaError(f'La política espera la observación {self.observacion} y recibe '
+                                    f"{o.get('observacion')}: con fases, cada barra lleva la tensión de sus tres fases y su carga.")
             d = next(self.parameters()).device
             x = torch.as_tensor(o['x'], device=d)
             ei = torch.as_tensor(o['aristas'], device=d)
@@ -233,7 +308,7 @@ def _episodio(plano: EntornoPlano, politica, *, muestrear: bool, escala: float =
     pasos, fin = [], False
     plano.reiniciar()
     while not fin:
-        o = observacion_grafo(plano)
+        o = observacion_grafo(plano, fases=getattr(politica, 'fases', False))     # 114:RF-114
         with torch.no_grad():
             logits, valor = politica(o)
         dist = torch.distributions.Categorical(logits=logits)
@@ -278,7 +353,7 @@ def entrenar_ppo(plano: EntornoPlano, cfg: Entrenamiento | None = None, politica
     cfg = cfg or Entrenamiento()
 
     torch.manual_seed(cfg.semilla)
-    politica = (politica or crear_politica()).to(dispositivo)
+    politica = (politica or crear_politica(fases=bool(getattr(plano.e, 'por_fases', False)))).to(dispositivo)
     opt = torch.optim.Adam(politica.parameters(), lr=cfg.tasa)
     # 074:RF-30: el presupuesto de obras de la red; la penalidad por quedar fuera de norma es un múltiplo de él.
     escala = float(plano.e.presupuesto) if cfg.escalar_recompensa else 1.0
@@ -397,7 +472,13 @@ def demostracion_de_episodio(episodio: Mapping[str, Any]) -> tuple[list[tuple[st
 
 
 def demostraciones_de(episodios: Iterable[Mapping[str, Any]]) -> tuple[list[list[tuple[str, str]]], list[str]]:
-    """114:RF-56: las demostraciones de los episodios con obra verificados por DIgSILENT; lo demás se dice."""
+    """114:RF-56: las demostraciones de los episodios con obra verificados por DIgSILENT; lo demás se dice.
+
+    114:RF-110, RF-127: lo que el conversor no da por bueno (no cuadra, «Con proyecto» sin diagnóstico, obra en una
+    recalibración) tampoco se imita. Hasta el 2026-12-07 solo filtraba el paquete de Colab; ``madrl_entrenar.py
+    --episodios`` imitaba aquí cualquier episodio de la carpeta de la web."""
+    from ..dominio import reglas_conversor
+
     demos, avisos = [], []
     for ep in episodios:
         if ep.get('tipo') != 'obras' or ep.get('resultado') != 'con_obra':
@@ -405,6 +486,10 @@ def demostraciones_de(episodios: Iterable[Mapping[str, Any]]) -> tuple[list[list
         nombre = f"{ep.get('proyecto')}/{ep.get('alimentador')}"
         if (ep.get('procedencia') or {}).get('etiqueta') != 'motor_nativo':
             avisos.append(f'{nombre}: sin la medida de DIgSILENT, no se imita')
+            continue
+        admitido, motivos = reglas_conversor.episodio_admitido(ep)
+        if not admitido:
+            avisos.append(f"{nombre}: no se imita: {'; '.join(motivos)}")
             continue
         obras, fuera = demostracion_de_episodio(ep)
         if fuera:
@@ -427,7 +512,7 @@ def preentrenar_por_imitacion(plano: EntornoPlano, demostraciones: Sequence[Sequ
     import torch
 
     torch.manual_seed(semilla)
-    politica = (politica or crear_politica()).to(dispositivo)
+    politica = (politica or crear_politica(fases=bool(getattr(plano.e, 'por_fases', False)))).to(dispositivo)
     indice = {(plano.e.acciones[a][i - 1].tipo, plano.e.acciones[a][i - 1].elemento): k + 1
               for k, (a, i) in enumerate(plano.todas)}
     pares: list[tuple[dict[str, Any], int]] = []
@@ -442,11 +527,11 @@ def preentrenar_por_imitacion(plano: EntornoPlano, demostraciones: Sequence[Sequ
                 fuera += 1
                 completa = False
                 continue
-            pares.append((observacion_grafo(plano), k))
+            pares.append((observacion_grafo(plano, fases=getattr(politica, 'fases', False)), k))
             _o, _r, fin = plano.paso(k)
         # «Nada» solo si se jugó entera: con una obra fuera, la red ya no es la que dejó la escalera al parar.
         if not fin and completa:
-            pares.append((observacion_grafo(plano), 0))
+            pares.append((observacion_grafo(plano, fases=getattr(politica, 'fases', False)), 0))
     plano.e.lagrange.multiplicadores = multiplicadores
     plano.reiniciar()
     perdidas: list[float] = []
@@ -484,7 +569,7 @@ def guardar_mappo(carpeta: Path, politica, parametros, redes: Sequence[tuple[str
     manifiesto = manifiesto_modelo(politica='gatv2', ocultas=politica.g1.out_channels, cabezas=politica.g1.heads,
                                    parametros=parametros, entrenamiento=[red_declarada(n, g) for n, g in redes],
                                    huella_pesos=huella_fichero(pesos), metodo=NOMBRE_METODO, familia=FAMILIA,
-                                   observacion=OBSERVACION, tipos_obra=list(TIPOS_OBRA),
+                                   observacion=getattr(politica, 'observacion', OBSERVACION), tipos_obra=list(TIPOS_OBRA),
                                    magnitudes_obra=list(MAGNITUDES_OBRA), **extra)
     write_json_atomic(carpeta / MANIFIESTO, manifiesto)            # 001:RF-5
     return manifiesto
@@ -506,7 +591,7 @@ def cargar_mappo(carpeta: Path, manifiesto: Mapping[str, Any] | None = None, dis
     if manifiesto.get('politica') != 'gatv2':
         raise PoliticaError('Solo la política GATv2 se aplica a redes no vistas: la de MaskablePPO tiene el espacio de '
                             'acciones de su red de entrenamiento.')
-    if manifiesto.get('observacion') != OBSERVACION:
+    if manifiesto.get('observacion') not in OBSERVACIONES:
         # 114:RF-107: la de antes no cabe en este actor (``load_state_dict`` fallaría por su dimensión, sin decir por
         # qué) y, con la misma dimensión, puntuaría las obras con rasgos de otro orden: no se abre ni se adapta.
         raise PoliticaError(f'La política de {carpeta} se entrenó con otra observación '
@@ -518,12 +603,17 @@ def cargar_mappo(carpeta: Path, manifiesto: Mapping[str, Any] | None = None, dis
         raise PoliticaError(f"La política de {carpeta} ve las obras como {manifiesto.get('tipos_obra')} con "
                             f"{manifiesto.get('magnitudes_obra')}, y la escalera de ahora las da como "
                             f'{list(TIPOS_OBRA)} con {list(MAGNITUDES_OBRA)}: vuelva a entrenarla.')
+    # 114:RF-113: la que vuelve de Colab entrenada con otras reglas del conversor no se abre (puerta y web).
+    motivo = motivo_de_reglas(manifiesto, f'La política de {carpeta}')
+    if motivo:
+        raise PoliticaError(motivo)
     pesos = carpeta / PESOS
     if not pesos.is_file() or huella_fichero(pesos) != manifiesto.get('huella_pesos'):
         raise PoliticaError(f'{pesos}: los pesos no son los del manifiesto del modelo.')
     import torch
 
-    politica = crear_politica(int(manifiesto['ocultas']), int(manifiesto['cabezas']))
+    politica = crear_politica(int(manifiesto['ocultas']), int(manifiesto['cabezas']),
+                              fases=manifiesto['observacion'] == OBSERVACION_FASES)
     politica.load_state_dict(torch.load(pesos, map_location=dispositivo, weights_only=True))
     politica.manifiesto = dict(manifiesto)
     return politica.to(dispositivo).eval()

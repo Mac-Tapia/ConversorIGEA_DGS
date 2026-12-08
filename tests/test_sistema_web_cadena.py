@@ -387,3 +387,31 @@ def test_escaneo_de_la_web_pide_operacion_y_retoma_el_cortado(tmp_path, monkeypa
     # 028:RF-54: el escaneo que precede a la calibración no se corta; la cancelación la recoge la calibración.
     services._escanear_sin_bloquear(ws, ctx, 'P', ['F1'], None, operacion=True)
     assert pedidos[2][1]['cancelable'] is False
+
+
+def test_091_rf46_con_un_estudio_fallido_el_cuadre_se_calcula_igual(sw, tmp_path, monkeypatch):
+    """091:RF-46 — Ica (08-12): «Con proyecto» no convergió y la orden terminaba sin el cuadre de «Sin proyecto»."""
+    monkeypatch.setattr(sw, 'CADENA', sw.Cadena(tmp_path / 'cadena.json'))
+    llamadas = []
+    monkeypatch.setattr(sw, 'cuadre_y_diagnostico',
+                        lambda web, p, f, r: llamadas.append(r) or (0, {'cuadre': [{'alimentador': 'F1'}],
+                                                                        'diagnostico': []}))
+    assert sw.estudios_e_informe(WebCadena(fallido=True), 'P', ['F1'], ['flujo'], informe=False) == 1
+    assert len(llamadas) == 1
+    paso = json.loads((tmp_path / 'cadena.json').read_text(encoding='utf-8'))['pasos']['estudios']
+    assert paso['estado'] == 'con_fallos' and paso['cuadre'] == [{'alimentador': 'F1'}]
+
+def test_091_rf47_lo_que_no_cuadro_se_recalibra_una_vez(sw, tmp_path):
+    """091:RF-47. Ica (2026-12-08): SM220, TA124 y SM119 no cuadraban y la orden siguiente no los recalibró."""
+    ruta = tmp_path / 'cadena.json'
+    cadena = sw.Cadena(ruta)
+    cadena.anotar('estudios', 'con_fallos', cuadre=[
+        {'alimentador': 'IC103', 'estado': 'cuadra'}, {'alimentador': 'SM220', 'estado': 'no cuadra'},
+        {'alimentador': 'TA124', 'estado': 'no cuadra'}])
+    assert sw.sin_cuadrar_de_la_cadena(cadena) == (['SM220', 'TA124'], [])
+    # Recalibrados por su cuadre; TA124 cuadra después y SM220 no: SM220 queda por revisar, sin bucle.
+    cadena.anotar('calibracion', 'hecho', recalibrados_por_cuadre=['SM220', 'TA124'])
+    cadena.anotar('estudios', 'hecho', cuadre=[
+        {'alimentador': 'SM220', 'estado': 'no cuadra'}, {'alimentador': 'TA124', 'estado': 'cuadra'}])
+    leida = sw.Cadena(ruta)
+    assert sw.sin_cuadrar_de_la_cadena(leida) == ([], ['SM220'])

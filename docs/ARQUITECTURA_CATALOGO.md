@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 534 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 548 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 53 |
-| Herramientas y guiones | `tools/` | 151 |
-| Interfaz | `frontend/src/` | 137 |
-| Pruebas de la interfaz | `frontend/test/` | 84 |
-| Pruebas | `tests/` | 778 |
+| Herramientas y guiones | `tools/` | 152 |
+| Interfaz | `frontend/src/` | 141 |
+| Pruebas de la interfaz | `frontend/test/` | 85 |
+| Pruebas | `tests/` | 794 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 351 |
 
-`web/services.py` tiene 18848 líneas y 624 funciones, pendiente de partir (002).
+`web/services.py` tiene 18944 líneas y 624 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 81 |
-| aprobada | 27 |
-| implementada | 8 |
+| cumplida | 80 |
+| aprobada | 29 |
+| implementada | 7 |
 | retirada | 1 |
 
-117 specs con 5103 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+117 specs con 5161 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 224 |
-| aplicacion | Apl | 151 |
-| dominio | Dom | 85 |
+| adaptadores | Ada | 231 |
+| aplicacion | Apl | 153 |
+| dominio | Dom | 90 |
 | presentacion | Pre | 56 |
 | puertos | Pue | 5 |
 
-521 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+535 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -425,6 +425,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | Fichero | Capa | Specs | Papel |
 | --- | --- | --- | --- |
 | `aplicacion/demanda_medida.py` | Apl | 004, 013, 021, 022, 025, 038, 039, 060, 088, 089, 091 | Máxima de cabecera por medidor y clientes importantes con su SED. |
+| `dominio/correcciones_empresa.py` | Dom | 039 | Registro común de las correcciones de los medidores de la empresa del perfil, que toda lectura de una hoja de medidor aplica sin que se lo pasen, y… |
 | `aplicacion/libros_por_anio.py` | Apl | 025 | Libros de demanda por año de medición: árbol de libros con su año (carpeta de cuatro cifras a cualquier altura) y su ruta relativa, años disponibles… |
 | `aplicacion/libros_nuevos.py` | Apl | 104 | Foto de una fuente de demanda y sus cambios, verificación de un libro de clientes (mes, registros frente a días × 96, nuevos, sin suministro, en… |
 | `aplicacion/cabecera_ancha.py` | Apl | 051 | Medición de cabecera entregada a lo ancho (una columna por alimentador, fecha y hora en dos columnas, hojas de activa y reactiva) y tablas de máximas… |
@@ -462,6 +463,17 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/sitio_set.py` | Apl | 084 | Sitio de una SET nueva: distancia al trazado de los alimentadores y a las calles de un fichero local, punto apartado y «sin verificar en plano» si… |
 | `aplicacion/vias.py` | Apl | 016 | Trazado de una línea nueva por la vía pública con un enrutador OSRM (OpenStreetMap): ruta con sus curvas, largo con los accesos, metros fuera de vía… |
 | `adaptadores/madrl_obras.py` | Ada | 074 | Entorno multiagente de obras, sus controles, su fidelidad contra DIgSILENT y la puerta del aprendizaje (ahora en `dominio/puerta_obras.py`). |
+| `adaptadores/madrl_pide.py` | Ada | 114, 124, 126 | Lo que el PIDE enseña a los agentes: las carteras de PIDE como demostraciones del coordinador con su peso y la reproducción de la cartera aprobada,… |
+| `adaptadores/arnes_agentes.py` | Ada | 114, 118 | El arnés de hilos de los agentes: varios entornos a la vez, cada episodio registrado con la huella de las reglas, cancelación por fichero y retoma… |
+| `adaptadores/acciones_conversor.py` | Ada | 114, 117 | Las acciones de operación del conversor para los agentes (cargar TXT, MDB o VNR-GIS, leer libros, convertir, calibrar, estudios), del catálogo del… |
+| `dominio/recompensa_vectorial.py` | Dom | 114, 116 | La recompensa vectorial de los agentes por año: CAPEX y O&M sin mezclar fuentes, pérdidas y ENS valorizadas y violaciones. |
+| `adaptadores/madrl_anios.py` | Ada | 114, 115 | La red de varios sistemas o empresas a la vez (unión disjunta con su jerarquía) y el entorno por años del PIDE con las obras heredadas con su año de… |
+| `adaptadores/n1_motor_abierto.py` | Ada | 114, 119 | El N-1 con el motor abierto como restricción de los agentes: contingencias, sus violaciones con la vara del entorno, las barras sin alimentar y la… |
+| `aplicacion/director_agentes.py` | Apl | 114, 121 | El director LLM de los agentes: la tarea siguiente del catálogo con su explicación, nunca obras. |
+| `dominio/puerta_control.py` | Dom | 114, 122 | La puerta para pasar una política de sombra a control: valor presente frente a la escalera, violaciones tras el escudo, concordancia con su cota de… |
+| `adaptadores/registro_control.py` | Ada | 114, 122 | El registro de los veredictos de la puerta de control de cada política, con su evidencia. |
+| `adaptadores/correcciones_convergencia.py` | Ada | 114, 110 | Las correcciones que el conversor ya hace cuando un flujo no converge, como demostraciones para los agentes, y la penalidad de no convergencia de la… |
+| `dominio/reglas_conversor.py` | Dom | 114, 108, 113, 050 | Registro de las reglas del conversor que gobiernan a los agentes (recalibración sin cambios físicos, bloque sin rehacer obras, obras solo si hay… |
 | `adaptadores/agentes_norma.py` | Ada | 114 | Parámetros de los agentes de obras (MAPPO-GAT, MASAC) desde la norma: límites por nivel, costos en valor presente de sus módulos con el COyM de la… |
 | `adaptadores/madrl_politica.py` | Ada | 074, 114 | Política GATv2 compartida entre agentes (MAPPO-GAT lagrangiano), con crítico central, PPO en minilotes, valor normalizado, métricas por iteración,… |
 | `adaptadores/madrl_puerta.py` | Ada | 074 | Puerta del aprendizaje en alimentadores no vistos: separación sellada con huella, decisión «pasa» o «archivar» y la orden de confirmación en un… |
@@ -542,6 +554,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/antecedentes.py` | Dom | 116, 072 | El estudio nuevo frente al aprobado, sin E/S: cada cifra con su estado y su causa, la tabla de costos que parte del vigente, la familia de una obra… |
 | `aplicacion/antecedentes.py` | Apl | 116, 072 | El catálogo de antecedentes (PIDE, VAD y VNR aprobados) del espacio con su huella, su rol y su vigencia, sin copiar los ficheros. |
 | `adaptadores/antecedentes.py` | Ada | 116 | El libro de la comparación con el vigente, sus cifras del informe del estudio y las obras de las carteras de PIDE como episodios de los agentes (con… |
+| `dominio/supervision_pit.py` | Dom | 116 | Sin E/S, los informes mensuales de supervisión del PIT de Osinergmin: periodo, mes de corte, el cuadro de elementos previstos y en servicio por… |
+| `aplicacion/dataset_regulatorio.py` | Apl | 116 | El dataset regulatorio de todas las distribuidoras: cumplimiento por empresa, periodo, corte y año previsto (brecha y meses vencido) y factores de… |
 
 ### Motor: PIT (plan de inversiones en transmisión)
 
@@ -1031,6 +1045,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `costos_cruce.py` | — | 072 | Mide cuánto de una red convertida encuentra costo en el SICODI público, y nombra lo que no. |
 | `construir_dataset_pide.py` | — | 024 | Construye el corpus PIDE universal de una empresa con `pide_dataset`. |
 | `antecedentes.py` | — | 116, 072 | Registra, lista y verifica los antecedentes de PIDE, VAD y VNR desde la configuración local. |
+| `dataset_regulatorio.py` | — | 116 | Construye el dataset regulatorio desde la carpeta de informes de supervisión del PIT: empresas de prueba, alias entre periodos, carpeta nueva con… |
 | `corpus_redaccion_pide.py` | — | 072 | Revisión humana del corpus PIDE para redactar: lista lo pendiente, registra decisiones con su revisor y exporta lo aprobado sin cifras. |
 | `corpus_conocimiento.py` | — | 072, 103 | Construye el corpus de conocimiento (normas, estudios y antecedentes de `CSG_ANTECEDENTES`) para Colab, deja la instantánea de estudios del índice… |
 | `copia_datos.py` | — | 086 | Órdenes de cálculo, copia, verificación, restauración, estado de la copia e identidad de la instalación. |
@@ -1105,7 +1120,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `verificar_candidato.py` | — | 065 | Regresión de un candidato con hashes antes/después, JUnit y matriz de trazabilidad. |
 | `fijar_entorno.py` | — | 065 | Cierre reproducible de dependencias para CPython 3.12/Windows. |
 | `comprobar_entrega.py` | — | 086 | Comprueba lo que se entregaría según `config/entrega.json`: términos prohibidos (perfiles excluidos, huellas con sal y lista local fuera de git),… |
-| `construir_candidato.py` | — | 086 | Arma el candidato: rueda con lo de `config/entrega.json` y comentarios neutralizados, lock con huellas, Python embebido, documentos, SBOM y… |
+| `construir_candidato.py` | — | 086, 111 | Arma el candidato: rueda con lo de `config/entrega.json` y comentarios neutralizados, lock con huellas, Python embebido, documentos, SBOM y… |
 | `instalar_candidato.py` | — | 086 | Instala, actualiza y vuelve atrás desde un candidato: huellas, sin red, puntero de versión y copia previa de los datos. |
 | `build_interactive_architecture.py` | — | 009 | Página distribuible de la arquitectura C4 interactiva desde su fuente en `docs/architecture/`. |
 | `verify_architecture_links.py` | — | 009 | Comprueba los enlaces públicos y locales del espacio Structurizr de la arquitectura. |
@@ -1160,6 +1175,11 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/features/plano/logicaPlano.ts` | — | 111 | Lógica de la pestaña del plano sin reglas eléctricas: elementos, búsqueda por código, teclado, ventana de filas, lectura de vértices y la variación… |
 | `src/features/plano/UnifilarRed.tsx` | — | 111 | El unifilar del alimentador junto al plano, con la misma selección y los mismos resultados, sin tocar geometrías ni impedancias. |
 | `src/features/plano/logicaUnifilar.ts` | — | 111 | Lógica del unifilar sin reglas eléctricas: coordenadas del dibujo desde el nivel y el orden del servidor, tramos por sus barras y bandas de… |
+| `src/features/plano/UnifilarFlujo.tsx` | — | 111 | El unifilar con React Flow y la disposición de ELK: barras, tramos con sus fases, maniobras de dos puertos y SED, con la misma selección y los… |
+| `src/features/plano/logicaUnifilarFlujo.ts` | — | 111 | Lógica del unifilar de React Flow sin reglas eléctricas: nodos y aristas desde la vista, fases de cada tramo y barra, el grafo de ELK con sus… |
+| `src/features/plano/disposicionElk.ts` | — | 111 | La disposición de ELK pedida a su trabajador y guardada por vista. |
+| `src/features/plano/elkTrabajador.ts` | — | 111 | El trabajador que corre ELK fuera del hilo de la página. |
+| `test/unifilarFlujo.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/plano.test.mjs` | — | 111 | Pruebas de la pestaña del plano sin navegador: tipos del contrato, mensajes, teclado, tabla virtualizada, inspector, capas, comparación, ediciones,… |
 | `test/planoEspacio.test.mjs` | — | 111 | Pruebas del plano en el espacio de ingeniería sin navegador: la selección enlazada entre plano, tabla, inspector y capas, el hallazgo con su norma o… |
 | `test/planoVariosAlimentadores.test.mjs` | — | 111 | Pruebas del plano con varios alimentadores sin navegador: el principal primero y los añadidos sin repetir, las casillas con filtro, la lista que se… |

@@ -246,7 +246,10 @@ def test_090_rf23_cada_funcion_citada_por_el_pseudocodigo_existe(c4):
     bloques = c4.pseudocodigo(texto)
     assert [i for i, _, _ in bloques] == ["conversion", "powerfactory", "calibracion", "con-proyecto", "motores", "pit",
                                          "vad", "vnr-guia", "carriles", "asistente", "aprendizaje", "madrl",
-                                         "flujo-real", "pide-por-anio"]
+                                         "flujo-real", "pide-por-anio",
+                                         # 07-12: el cuadre de la máxima (091), el escudo de reglas de los agentes
+                                         # (ADR-014), la recompensa del PIDE (114:RF-123 a RF-126) y el unifilar (ADR-015).
+                                         "cuadre-maxima", "escudo-agentes", "recompensa-pide", "unifilar-elk"]
     for ident, _, codigo in bloques:
         assert c4.citas(codigo), f"el bloque {ident} no cita ninguna función"
     assert c4.citas_sin_codigo(texto, ROOT) == []

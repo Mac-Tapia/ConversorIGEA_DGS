@@ -1,0 +1,111 @@
+"""116 T8: el dataset regulatorio de todas las distribuidoras, partido por empresa (116:RF-18, RF-19).
+
+Los informes son inventados con las dos formas reales de la supervisión del PIT: la de 2017-2021 (``p c %``, coma
+decimal, porcentaje omitido sin previstos) y la de 2021-2025 (``P S %``); y la de 2023 en adelante, que solo trae el total
+del periodo por concesionaria. Ningún nombre es de una empresa real.
+"""
+import json
+
+import pytest
+
+from convertersmartgrid.dominio import supervision_pit as sp
+from convertersmartgrid.aplicacion import dataset_regulatorio as dr
+
+SAL = b'sal-de-prueba'
+
+INFORME_2017 = """INFORME TÉCNICO Nº JSTE-PIT-ENERO 2021
+Período Mayo2017 – Abril 2021
+Cuadro Nº 1
+p c % p c % p c % p c % p c % p c %
+ALFA NORTE 2 2 100% 0 0  1 0 0% 0 0  3 1 33,3% 6 3 50%
+BETA 1 0 0% 1 1 100% 0 0  0 0  0 0  2 1 50,0%
+GAMA SUR 4 1 25% 0 0  0 0  0 0  0 0  4 1 25%
+DELTA 0 0  0 0  0 0  2 0 0% 0 0  9 9 100%
+total 7 3 42% 1 1 100% 1 0 0% 2 0 0% 3 1 33% 21 14 66%
+"""
+
+INFORME_2021 = """INFORME TÉCNICO Nº JSTE-PI-FEBRERO 2023
+PERIODO MAYO 2021-ABRIL 2025 CORRESPONDIENTE AL
+MES DE ENERO 2023
+Cuadro Nº 1
+2021 2022 2023 2024 2025 TOTAL PIT-2021-2025
+Concesionarias
+P S % P S % P S % P S % P S % P S %
+ALFA NORTE 1 1 100% 2 0 0% 0 0 0% 0 0 0% 0 0 0% 3 1 33.33%
+BETA 0 0 0% 0 0 0% 5 0 0% 0 0 0% 0 0 0% 5 0 0%
+EPSILON 3 3 100% 0 0 0% 0 0 0% 0 0 0% 0 0 0% 3 3 100%
+Total 4 4 100% 2 0 0% 5 0 0% 0 0 0% 0 0 0% 11 4 36%
+5.1.1 Factor de Frenaje indicado por Beta
+Cuadro Nº 5, factores de frenaje reportados por Beta
+BETA
+- Demora en la aprobación del instrumento
+ambiental.
+- Falta de terreno para la subestación.
+Página 8
+"""
+
+INFORME_2023 = """INFORME TÉCNICO Nº JSTE-PI-JULIO 2023
+PERIODO MAYO 2021-ABRIL 2025 CORRESPONDIENTE AL MES DE JUNIO 2023
+CONCESIONARIAS
+PIT-2021-2025
+N° Elementos En servicio % de cumplimiento
+ALFA NORTE 8 4 50,00%
+GAMA SUR 10 0 0,00%
+Total 18 4 22,22%
+"""
+
+
+def test_116_rf18_lee_las_dos_formas_del_cuadro_y_descarta_lo_que_no_cuadra():
+    viejo = sp.leer_texto('viejo.pdf', INFORME_2017)
+    assert viejo.periodo == '2017-2021' and viejo.corte == '2020-12'     # emitido en enero: corte, diciembre
+    por = {(f.empresa, f.anio): (f.previstos, f.en_servicio) for f in viejo.filas}
+    assert por[('ALFANORTE', 2017)] == (2, 2) and por[('ALFANORTE', 2021)] == (3, 1)
+    assert por[('GAMASUR', 2017)] == (4, 1)
+    # DELTA: sus años suman 2 previstos y el total dice 9; no se adivina.
+    assert not any(f.empresa == 'DELTA' for f in viejo.filas)
+    assert any('DELTA' in d for d in viejo.descartadas)
+
+    nuevo = sp.leer_texto('nuevo.pdf', INFORME_2021)
+    assert nuevo.periodo == '2021-2025' and nuevo.corte == '2023-01'
+    assert len(nuevo.filas) == 3 * 5 and not nuevo.descartadas          # la cabecera «P S %» no es una fila
+    assert nuevo.frenaje == [
+        {'empresa': 'BETA', 'corte': '2023-01', 'factor': 'Demora en la aprobación del instrumento ambiental.'},
+        {'empresa': 'BETA', 'corte': '2023-01', 'factor': 'Falta de terreno para la subestación.'}]
+
+    total = sp.leer_texto('total.pdf', INFORME_2023)
+    assert {(f.empresa, f.anio, f.previstos, f.en_servicio) for f in total.filas} == {
+        ('ALFANORTE', None, 8, 4), ('GAMASUR', None, 10, 0)}
+
+
+def test_116_rf19_las_empresas_de_prueba_no_entrenan_y_ninguna_esta_en_dos_particiones(tmp_path):
+    informes = [sp.leer_texto(n, t) for n, t in (('a', INFORME_2017), ('b', INFORME_2021), ('c', INFORME_2023))]
+    ds = dr.construir(informes, sal=SAL, prueba=['Gama Sur'])
+    prueba = dr.seudonimo('GAMASUR', SAL)
+    assert {r['particion'] for r in ds['cumplimiento'] if r['empresa'] == prueba} == {'prueba'}
+    assert all(r['particion'] != 'prueba' for r in ds['cumplimiento'] if r['empresa'] != prueba)
+    particiones = {}
+    for r in ds['cumplimiento'] + ds['frenaje']:
+        particiones.setdefault(r['empresa'], set()).add(r['particion'])
+    assert all(len(p) == 1 for p in particiones.values())
+
+    manifiesto = dr.escribir(ds, tmp_path / 'ds')
+    salida = ''.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'ds').iterdir())
+    for nombre in ('ALFA', 'BETA', 'GAMA', 'EPSILON'):                  # 113:RF-23: ningún nombre sale a Colab
+        assert nombre not in salida
+    entrena = [json.loads(l) for l in (tmp_path / 'ds' / 'cumplimiento_entrenamiento.jsonl').read_text(
+        encoding='utf-8').splitlines()]
+    assert entrena and prueba not in {r['empresa'] for r in entrena}
+    assert manifiesto['ficheros']['cumplimiento_prueba.jsonl']['filas'] == 5 + 1   # 2017-2021 por año y el total
+    fila = next(r for r in entrena if r['anio_previsto'] == 2021 and r['periodo'] == '2021-2025'
+                and r['previstos'] == 1)
+    assert fila['meses_vencido'] == 13 and fila['cumplimiento'] == 1.0      # vencido en diciembre de 2021, corte 2023-01
+
+
+def test_116_rf18_los_alias_juntan_dos_escrituras_de_una_empresa_y_el_dataset_no_se_pisa(tmp_path):
+    informes = [sp.leer_texto('b', INFORME_2021), sp.leer_texto('c', INFORME_2023)]
+    sin = dr.construir(informes, sal=SAL)
+    con = dr.construir(informes, sal=SAL, alias={'EPSILON': 'Alfa Norte'})
+    assert con['resumen']['empresas'] == sin['resumen']['empresas'] - 1
+    dr.escribir(con, tmp_path / 'ds')
+    with pytest.raises(ValueError, match='no se pisa'):
+        dr.escribir(con, tmp_path / 'ds')
