@@ -6643,16 +6643,31 @@ CLAVES_DEL_CUADRE = ('objetivo', 'tolerancia', 'criterio_cuadre', 'zonas', 'cent
 
 def ultimo_informe_por_alimentador(ws: Workspace, project: str) -> dict[str, dict[str, Any]]:
     """091:RF-42: el informe de la última calibración aplicada de cada alimentador del proyecto, en cualquier ejecución
-    del espacio, con lo que necesita el cuadre de la máxima.
+    del espacio, de los casos de siempre, con lo que necesita el cuadre de la máxima.
 
     Nasca (2026-12-07): el cuadre leía solo el último ajuste del proyecto (el de NA205, recalibrado aparte a las 18:34) y
-    los otros 12 alimentadores, calibrados el mismo día a las 06:57 con otro token, salían «sin máxima calibrada»."""
+    los otros 12 alimentadores, calibrados el mismo día a las 06:57 con otro token, salían «sin máxima calibrada».
+    Solo los casos de siempre (025:RF-37): el cuadre compara con la cabecera de «Sin proyecto» (RF-39), y una
+    calibración posterior para «Sin proyecto 2025» daba su máxima a un flujo que tiene la de 2026: «no cuadra» falso."""
     return {f: {k: inf.get(k) for k in CLAVES_DEL_CUADRE if inf.get(k) is not None}
-            for f, inf in _ultimos_informes(ws, project).items()}
+            for f, inf in _ultimos_informes(ws, project, anio=None).items()}
 
 
-def _ultimos_informes(ws: Workspace, project: str) -> dict[str, dict[str, Any]]:
-    """El informe entero de la última calibración de cada alimentador del proyecto, en cualquier ejecución del espacio."""
+_CUALQUIER_ANIO = object()
+
+
+# 091:RF-42: el criterio vive en ``aplicacion.resumen_casos`` para que la cadena de ``tools/sistema_web.py`` filtre con el
+# mismo, sin copiarlo, lo que completa del último ajuste.
+from ...aplicacion.resumen_casos import anio_del_caso as _anio_del_caso  # noqa: E402
+from ...aplicacion.resumen_casos import calibracion_aplicada as _calibracion_aplicada  # noqa: E402
+
+
+def _ultimos_informes(ws: Workspace, project: str, *, anio: Any = _CUALQUIER_ANIO) -> dict[str, dict[str, Any]]:
+    """El informe entero de la última calibración aplicada de cada alimentador del proyecto, en cualquier ejecución del
+    espacio; con ``anio``, solo las de ese año de casos (``None``, los casos de siempre). 091:RF-44: sin el filtro, una
+    calibración de 2025 posterior tapaba la de 2026, ya aplicada, y el alimentador salía «no está calibrado». Los
+    intentos fallidos no cuentan (:func:`_calibracion_aplicada`): uno posterior tapaba la calibración que sigue en
+    DIgSILENT y el alimentador salía fuera de los estudios con el error viejo, o «sin máxima calibrada» en el cuadre."""
     project = str(project or '').strip()
     if not project:
         return {}
@@ -6661,7 +6676,8 @@ def _ultimos_informes(ws: Workspace, project: str) -> dict[str, dict[str, Any]]:
     for filas in grupos.values():
         for _n, path, informe in filas:
             f = str(informe.get('feeder') or '').strip()
-            if not f:
+            if not f or not _calibracion_aplicada(informe) or (
+                    anio is not _CUALQUIER_ANIO and _anio_del_caso(informe) != anio):
                 continue
             cuando = path.stat().st_mtime
             if f not in ultimos or cuando > ultimos[f][0]:
@@ -6669,38 +6685,44 @@ def _ultimos_informes(ws: Workspace, project: str) -> dict[str, dict[str, Any]]:
     return {f: inf for f, (_t, inf) in sorted(ultimos.items())}
 
 
-def _anio_del_caso(informe: Mapping[str, Any]) -> int | None:
-    m = re.search(r'\s(\d{4})$', str(informe.get('caso') or ''))
-    return int(m.group(1)) if m else None
-
-
 def ajuste_con_los_ultimos(ws: Workspace, project: str, ajuste: dict,
-                           feeders: Iterable[str]) -> tuple[dict, list[str]]:
+                           feeders: Iterable[str]) -> tuple[dict, list[str], dict[str, str]]:
     """091:RF-44: el ajuste con que se estudia el proyecto: el pedido y, para cada alimentador pedido que no está en él,
     su última calibración aplicada en cualquier ejecución del espacio, del mismo año de casos. Sin ninguno, el mismo.
+    Sin alimentadores pedidos (la orden de un sistema entero), todos los calibrados del proyecto en ese año.
 
     Nasca (2026-12-07): tras recalibrar NA205 aparte, los estudios del sistema se planearon con ese ajuste y los otros
     doce alimentadores, calibrados el mismo día con otro token, quedaron fuera «no está calibrado»: el cuadre de la
-    máxima (091:RF-39) dijo «sin flujo del sistema» en todos ellos."""
+    máxima (091:RF-39) dijo «sin flujo del sistema» en todos ellos. La orden por defecto de ``tools/sistema_web.py`` para
+    un zonal no nombra alimentadores: con la lista vacía no se añadía ninguno y el síntoma seguía."""
     propios = list(ajuste.get('informes') or ([ajuste['informe']] if ajuste.get('informe') else []))
     tiene = {str(i.get('feeder') or '').strip() for i in propios}
-    pedidos = [f for f in dict.fromkeys(str(x).strip() for x in feeders) if f and f not in tiene]
+    nombrados = [f for f in dict.fromkeys(str(x).strip() for x in feeders) if f]
+    anios = {_anio_del_caso(i) for i in propios} or {None}
+    del_anio: dict[str, dict[str, Any]] = {}
+    for a in sorted(anios, key=lambda x: (x is None, x or 0)):
+        for f, inf in _ultimos_informes(ws, project, anio=a).items():
+            del_anio.setdefault(f, inf)
+    pedidos = [f for f in (nombrados or list(del_anio)) if f not in tiene]
     if not pedidos:
-        return ajuste, []
-    anios = {a for i in propios if (a := _anio_del_caso(i)) is not None}
-    ultimos = _ultimos_informes(ws, project)
-    anadidos = []
+        return ajuste, [], {}
+    cualquiera = _ultimos_informes(ws, project)
+    anadidos, motivos = [], {}
     for f in pedidos:
-        inf = ultimos.get(f)
-        # Un año de casos distinto no se mezcla (025:RF-37): ese alimentador queda fuera con su motivo de siempre.
-        if inf is None or (anios and _anio_del_caso(inf) not in anios) or (not anios and _anio_del_caso(inf)):
-            continue
-        anadidos.append(inf)
+        if f in del_anio:
+            anadidos.append(del_anio[f])
+        elif f in cualquiera:
+            # Un año de casos distinto no se mezcla (025:RF-37): fuera, con el motivo verdadero.
+            otro = _anio_del_caso(cualquiera[f])
+            motivos[f] = (f'solo está calibrado para los casos de {otro}' if otro
+                          else 'solo está calibrado para los casos de siempre, no los de este año')
+    # 091:RF-44: «de otra calibración del proyecto», no «de otra ejecución»: los doce de Nasca estaban en la misma
+    # ejecución que NA205, con otro token, y el aviso decía una procedencia falsa.
+    avisos = ([f"{', '.join(i['feeder'] for i in anadidos)}: se estudian con su última calibración aplicada, de otra "
+               'calibración del proyecto.'] if anadidos else [])
     if not anadidos:
-        return ajuste, []
-    avisos = [f"{', '.join(i['feeder'] for i in anadidos)}: se estudian con su última calibración aplicada, de otra "
-              'ejecución del espacio.']
-    return {**ajuste, 'informes': propios + anadidos}, avisos
+        return ajuste, avisos, motivos
+    return {**ajuste, 'informes': propios + anadidos}, avisos, motivos
 
 
 def _informe_del_token(path: Path, token: str) -> bool:
@@ -11684,8 +11706,12 @@ def _escalera_sin_cargas(ws: Workspace, ctx: JobContext, project: str, feeders: 
 def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                              anio_casos: int | None = None, tipo_cambio: float | None = None,
                              capex: str | None = None, cargas: list[str] | None = None,
-                             rehacer_obras: bool = False) -> dict:
-    """042:RF-24: cada alimentador con sus cargas nuevas sube la escalera; los que no cumplen pasan sus cargas a la siguiente obra."""
+                             rehacer_obras: bool = False, desde_sus_obras: bool = False) -> dict:
+    """042:RF-24: cada alimentador con sus cargas nuevas sube la escalera; los que no cumplen pasan sus cargas a la siguiente obra.
+
+    042:RF-154: con ``desde_sus_obras``, las obras que ya tiene cada alimentador se quedan activas como están: ni se
+    retiran ni se comparan con otra de corto plazo (098:RF-36); la escalera mide con ellas y solo añade lo que falta
+    para cumplir la norma. Nasca (2026-12-07): NA205 con sus obras y el bloque nuevo quedó al 248 %."""
     from ...aplicacion import escalera_optima as eo
     from ...dominio import modelo_obras as mo
     from ...adaptadores import optimizacion_oraculo as oo
@@ -11711,7 +11737,11 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
         _retirar_obras(ws, ctx, project, feeders, anio_casos, sin_origen=True)
     # 098:RF-36: la obra que aplicó la escalera se mide fuera y se compara con la de corto plazo; cambia solo si la
     # nueva cumple y cuesta menos, y si algo falla tras retirarla, se repone.
-    comparar = {} if rehacer_obras else _obras_a_comparar(ws, ctx, project, feeders)
+    # 042:RF-154: desde sus obras, nada que comparar ni retirar: la escalera sigue sobre ellas.
+    comparar = {} if rehacer_obras or desde_sus_obras else _obras_a_comparar(ws, ctx, project, feeders)
+    if desde_sus_obras and not rehacer_obras:
+        ctx.log('Las obras que ya tienen estos alimentadores se quedan como están; la escalera sigue desde ellas hasta '
+                'cumplir la norma (042:RF-154).')
     operador = _transferencias_como_alternativa(ws, ctx, project, feeders, anio_casos)       # 098:RF-44
     if aplicadas:
         _reponer_cargas_nuevas(ws, ctx, project, feeders, anio_casos, [str(c['variacion']) for c in aplicadas])
@@ -13094,7 +13124,8 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
                            capex: str | None = None, alimentadores_nuevos: int = 4,
                            set_nueva_nombre: str = '', directo_set_nueva: bool = False,
                            cargas: list[str] | None = None, escalera_primero: bool = False,
-                           rehacer_obras: bool = False, solo_conjunto: bool = False) -> dict:
+                           rehacer_obras: bool = False, solo_conjunto: bool = False,
+                           desde_sus_obras: bool = False) -> dict:
     """«Con proyecto» optimizado: escalera carga a carga y SET nueva para las que no caben (spec 042).
 
     Con ``directo_set_nueva``, sin escalera: muchas cargas que bancos y ternas no resuelven van a
@@ -13143,7 +13174,8 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
                     'escalera por alimentador (086:RF-76).')
         escalera = escalera_por_alimentador(ws, ctx, project, feeders, anio_casos=anio_casos,
                                             tipo_cambio=tipo_cambio, capex=capex, cargas=cargas,
-                                            rehacer_obras=rehacer_obras)
+                                            rehacer_obras=rehacer_obras,
+                                            desde_sus_obras=desde_sus_obras)            # 042:RF-154
     else:
         escalera = optimizar_con_proyecto(ws, ctx, project, feeders, anio_casos=anio_casos,
                                           tipo_cambio=tipo_cambio, capex=capex, cargas=cargas)
@@ -14153,11 +14185,13 @@ def estudios_plan(ws: Workspace, project: str, feeders: list[str], estudios: lis
     if ajuste is None:
         return _estudios_sin_calibracion(ws, project, requested_for_gate, claves, lim, libro,
                                          limite_s, opciones, elegidos)
-    # 091:RF-44: los alimentadores pedidos que no están en ese ajuste, con su última calibración de otra ejecución.
-    ajuste, avisos_ultimos = ajuste_con_los_ultimos(ws, project, ajuste, feeders)
+    # 091:RF-44: los alimentadores pedidos (sin ninguno, todos los calibrados) que no están en ese ajuste, con su última
+    # calibración aplicada del mismo año.
+    ajuste, avisos_ultimos, otro_anio = ajuste_con_los_ultimos(ws, project, ajuste, feeders)
     base = base_del_ajuste(ajuste, project)
     pedidos = list(dict.fromkeys(feeders)) or list(base['feeders'])
     excluidos = [x for x in base['excluidos'] if x['feeder'] in pedidos]
+    excluidos += [{'feeder': f, 'motivo': m} for f, m in otro_anio.items() if f in pedidos]
     fuera = {x['feeder'] for x in excluidos}
     excluidos += [{'feeder': f, 'motivo': 'no está calibrado'}
                   for f in pedidos if f not in base['feeders'] and f not in fuera]

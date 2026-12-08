@@ -389,6 +389,28 @@ def cuadro_de_perdidas(estudios: Sequence[Mapping[str, Any]],
 ESTUDIO_DEL_CUADRE = 'flujo'
 
 
+def calibracion_aplicada(informe: Mapping[str, Any]) -> bool:
+    """091:RF-42, RF-44: si el informe es de una calibración que quedó en la red: sin ``error``, no revertida y empezada,
+    lo mismo que acepta ``base_del_ajuste`` de la web. Un intento que falla (proyecto ausente, «no tiene ElmFeeder con
+    cabecera», 101:RF-18) deja su informe con el mismo nombre y no cambia DIgSILENT: vale la anterior (086:RF-120)."""
+    return not (informe.get('error') or informe.get('calibracion_revertida') or informe.get('no_empezado'))
+
+
+def anio_del_caso(informe: Mapping[str, Any]) -> int | None:
+    """025:RF-37: el año de casos de una calibración («Sin proyecto 2025» → 2025); ``None`` para los casos de siempre."""
+    m = re.search(r'\s(\d{4})$', str(informe.get('caso') or ''))
+    return int(m.group(1)) if m else None
+
+
+def vale_para_el_cuadre(informe: Mapping[str, Any]) -> bool:
+    """091:RF-42: si la máxima de un informe de calibración puede juzgar el cuadre de RF-39: una calibración aplicada
+    (:func:`calibracion_aplicada`) de los casos de siempre (:func:`anio_del_caso` ``None``), los que compara con la
+    cabecera de «Sin proyecto». La web filtra así su ``por_alimentador`` y la cadena de ``tools/sistema_web.py`` el resto
+    que completa con el último ajuste: sin el filtro allí, un intento fallido o una calibración de «Sin proyecto 2025»
+    daban al alimentador una máxima que nunca entró en ese flujo y la orden terminaba con un «no cuadra» falso."""
+    return calibracion_aplicada(informe) and anio_del_caso(informe) is None
+
+
 def cuadre_de_la_maxima(resultados: Iterable[Mapping[str, Any]], objetivos: Mapping[str, Mapping[str, Any]],
                         alimentadores: Iterable[str]) -> list[dict[str, Any]]:
     """091:RF-39: por alimentador, la máxima del libro con que se calibró frente a la cabecera que da DIgSILENT en «Sin
@@ -451,11 +473,16 @@ def _cuadre_por_zonas(fila: dict[str, Any], obj: Mapping[str, Any], medido: floa
         kw, objetivo = numero_o_none(zonas.get(f'{zona}_kw')), numero_o_none(zonas.get(f'{zona}_objetivo_kw'))
         if kw is not None and objetivo:
             desvios[zona] = 100.0 * (kw - objetivo) / objetivo
+    # 021:RF-45: la zona que solo tiene clientes fijos queda quieta (factor 1) y no decide el cuadre de la calibración;
+    # tampoco este. Su desvío se dice, pero solo juzgan las de ``zonas_ajustadas``. Sin ese dato (un informe anterior),
+    # todas, como antes.
+    ajustadas = zonas.get('zonas_ajustadas')
+    deciden = [z for z in desvios if z in ajustadas] if isinstance(ajustadas, (list, tuple)) else list(desvios)
     fila.update({'criterio': 'por zonas de la central', 'cabecera_calibrada_kw': referencia,
                  'generacion_kw': numero_o_none(zonas.get('generacion_kw')), 'zonas_pct': desvios,
-                 'diferencia_kw': medido - referencia,
+                 'zonas_que_deciden': deciden, 'diferencia_kw': medido - referencia,
                  'diferencia_pct': 100.0 * (medido - referencia) / referencia if referencia else None})
-    en_zonas = all(abs(d) <= 100.0 * tol for d in desvios.values())
+    en_zonas = all(abs(desvios[z]) <= 100.0 * tol for z in deciden)
     en_cabecera = abs(medido - referencia) <= tol * max(abs(referencia), 1.0)
     fila['estado'] = 'cuadra' if en_zonas and en_cabecera else 'no cuadra'
 

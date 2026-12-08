@@ -138,6 +138,98 @@ def test_042_rf153_todo_con_obras_y_sin_converger_lo_dice_y_no_cambia_nada(siste
     assert 'Maximum number of iterations reached' in capsys.readouterr().out
 
 
+def test_042_rf154_la_norma_tras_el_bloque_dice_quien_queda_fuera_y_por_que():
+    """042:RF-154 — con lo medido en «Con proyecto» tras el bloque, fuera de norma el que pasa la cargabilidad o sale de
+    la banda de tensión; Nasca (07-12): NA205 con un elemento al 248 %."""
+    from convertersmartgrid.aplicacion.obras_pf import fuera_de_norma_tras_bloque
+
+    estados = {'NA205': {'tension_minima': [0.97, 'B1'], 'tension_maxima': [1.01, 'B2'],
+                         'cargabilidad_maxima': [248.0, 'L_NA205_7']},
+               'NA102': {'tension_minima': [0.93, 'B9'], 'tension_maxima': [1.0, 'B0'], 'cargabilidad_maxima': [80.0, 'L']},
+               'NA203': {'tension_minima': [0.96, 'B'], 'tension_maxima': [1.02, 'B'], 'cargabilidad_maxima': [99.0, 'L']},
+               'NA301': {'tension_minima': None, 'tension_maxima': None, 'cargabilidad_maxima': None}}
+    fuera = fuera_de_norma_tras_bloque(estados, 0.95, 1.05, 100.0)
+    assert sorted(fuera) == ['NA102', 'NA205']
+    assert 'L_NA205_7 al 248 %' in fuera['NA205'] and '0.930 p.u. en B9' in fuera['NA102']
+
+
+class _Elm:
+    def __init__(self, objs):
+        self.objs = objs
+
+    def GetObjs(self, clase):
+        return self.objs.get(clase, [])
+
+
+class _Res(_Obj):
+    def __init__(self, nombre, uknom=None, **attrs):
+        super().__init__(nombre)
+        self.uknom, self.attrs = uknom, attrs
+
+    def HasResults(self):
+        return True
+
+    def GetAttribute(self, attr):
+        if attr not in self.attrs:
+            raise AttributeError(attr)
+        return self.attrs[attr]
+
+
+def test_042_rf154_el_guion_mide_la_norma_de_los_que_tienen_obras(guion, monkeypatch):
+    """042:RF-154 — si «Con proyecto» converge, el guion mide en los alimentadores con obras la peor tensión de media y
+    la mayor cargabilidad de líneas y transformadores, y dice cuáles quedan fuera de norma; sin los alimentadores
+    (``alims``), como la RF-152."""
+    monkeypatch.setattr(guion, 'flujo_de_carga', lambda app, **_k: {'converged': True, 'return_code': 0})
+    app = _App()
+    sin = _Caso('Sin proyecto', app, [], True)
+    con = _Caso('Con proyecto', app, ['Obra_terna_NA205_2', 'Carga_X_NA205_20261207'], True)
+    app.activo = sin
+    elm = _Elm({'ElmTerm': [_Res('B1', 22.9, **{'m:u': 0.98}), _Res('BT', 0.38, **{'m:u': 0.80})],
+                'ElmLne': [_Res('L1', **{'c:loading': 248.0}), _Res('L2', **{'c:loading': 30.0})],
+                'ElmTr2': [_Res('T1', **{'c:loading': 60.0})]})
+    alims = type('A', (), {'elm': {'NA205': elm}})()
+    hecho = guion.verificar_con_proyecto(app, con, ['NA205', 'NA102'], alims)
+    assert hecho['estados']['NA205'] == {'tension_minima': [0.98, 'B1'], 'tension_maxima': [0.98, 'B1'],
+                                         'cargabilidad_maxima': [248.0, 'L1']}
+    assert list(hecho['fuera_de_norma']) == ['NA205'] and 'L1 al 248 %' in hecho['fuera_de_norma']['NA205']
+    assert app.activo is sin
+    assert 'fuera_de_norma' not in guion.verificar_con_proyecto(app, con, ['NA205'])
+
+
+def test_042_rf154_fuera_de_norma_con_obras_sigue_la_escalera_desde_ellas(sistema, capsys):
+    """042:RF-154 — NA205 tiene obras y con el bloque nuevo converge pero queda al 248 %: su escalera sigue desde sus
+    obras (``desde_sus_obras``), con los que empiezan de cero; el que tiene obras y cumple solo se verifica."""
+    h, llamadas = sistema
+    verificado = {'caso': 'Con proyecto', 'converge': True, 'mensajes': [],
+                  'con_obras': {'NA205': ['Obra_terna_NA205'], 'NA102': ['Obra_banco_NA102']}, 'desde_cero': ['NA301'],
+                  'fuera_de_norma': {'NA205': 'L1 al 248 % (límite 100 %)'}}
+    assert h.con_proyecto_tras_bloque(None, 'P', ['NA205', 'NA102', 'NA301'], verificado) == 0
+    assert llamadas == [(['NA205', 'NA301'], {'desde_sus_obras': True})]
+    salida = capsys.readouterr().out
+    assert 'NA205: fuera de norma con el bloque nuevo (L1 al 248 %' in salida and 'sin rehacerlas ni quitarlas' in salida
+    assert 'cumple la norma en NA102: solo se verifican' in salida
+    # Todos en norma: solo se verifica, como la RF-153.
+    llamadas.clear()
+    assert h.con_proyecto_tras_bloque(None, 'P', ['NA205', 'NA102'], {**verificado, 'fuera_de_norma': {}}) == 0
+    assert llamadas == []
+
+
+def test_042_rf154_la_web_pasa_desde_sus_obras_a_la_escalera():
+    """042:RF-154 — la petición de «Con proyecto» lleva ``desde_sus_obras`` hasta la escalera, que entonces no compara
+    ni retira las obras que ya hay (098:RF-36)."""
+    import inspect
+
+    from convertersmartgrid.presentacion.web import app as app_web
+    from convertersmartgrid.presentacion.web import services
+
+    assert app_web.ObrasIn(project='P', desde_sus_obras=True).desde_sus_obras is True
+    assert 'desde_sus_obras=body.desde_sus_obras' in inspect.getsource(app_web)
+    assert 'desde_sus_obras' in inspect.signature(services.con_proyecto_optimizar).parameters
+    fuente = inspect.getsource(services.escalera_por_alimentador)
+    assert 'comparar = {} if rehacer_obras or desde_sus_obras else' in fuente
+    assert 'desde_sus_obras=desde_sus_obras' in inspect.getsource(services.con_proyecto_optimizar)
+
+
 def test_042_rf153_sin_verificacion_o_rehacer_obras_sigue_la_escalera_de_todos(sistema):
     """042:RF-153 — sin la verificación del guion (una web anterior) o con ``--rehacer-obras``, el flujo de siempre."""
     h, llamadas = sistema

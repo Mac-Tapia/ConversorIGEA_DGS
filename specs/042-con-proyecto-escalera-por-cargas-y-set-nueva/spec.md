@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: implementada (2026-12-07: RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: implementada (2026-12-07: RF-154, con obras y fuera de norma tras el bloque la escalera sigue desde ellas, T106; falta T107 en DIgSILENT con Nasca; RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -469,6 +469,12 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   (2026-12-07): «en caso con proyecto déjalos los proyectos u obras, solo verifica si converge, ya no hagas cambios» y
   «cada vez que actualicemos las cargas nuevas en bloque así debe ser la metodología, pero si es desde cero continúa el
   flujo como está en el conversor con su escalera normal».
+- RF-154: CUANDO, tras aplicar el bloque, «Con proyecto» converja y un alimentador marcado que ya tiene obras quede fuera
+  de los límites de la norma del perfil (tensión de media fuera de su banda o una línea o un transformador sobre su
+  cargabilidad máxima), EL SISTEMA lo dirá con su motivo y su escalera seguirá desde sus obras, sin rehacerlas,
+  compararlas ni quitarlas, hasta cumplir; los que tienen obras y cumplen solo se verificarán (RF-153). Nasca
+  (2026-12-07): con el libro nuevo, NA205 ya tenía obras y «Con proyecto» convergía, así que solo se verificó y quedó con
+  una sobrecarga del 248 %. Regla deducida: tras el bloque nuevo decide cumplir la norma; converger no basta.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

@@ -10707,6 +10707,11 @@
             "title": "Cargas",
             "type": "array"
           },
+          "desde_sus_obras": {
+            "default": false,
+            "title": "Desde Sus Obras",
+            "type": "boolean"
+          },
           "directo_set_nueva": {
             "default": false,
             "title": "Directo Set Nueva",

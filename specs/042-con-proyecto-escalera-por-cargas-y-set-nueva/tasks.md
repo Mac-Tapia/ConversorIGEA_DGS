@@ -356,3 +356,14 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       dice si «Con proyecto» converge, sin escalera. (RF-152, RF-153)
       Hecho cuando: el registro de la corrida dice «no se tocan» en los alimentadores con obras y la sonda de casos lee
       las mismas obras antes y después.
+- [x] T106. Tras el bloque, un alimentador con obras que converge pero queda fuera de norma sigue su escalera desde sus
+      obras, sin rehacerlas ni quitarlas; el que cumple solo se verifica. (RF-154)
+      Hecho cuando: `pytest -q tests/test_actualizacion_bloque_cargas.py -k rf154` en verde con su rojo.
+      Hecho el 2026-12-07: rojo sobre el índice de `fix/cuadre-0712` (4 fallidas: sin `fuera_de_norma_tras_bloque`, el
+      guion sin `alims`, `sistema_web.py` solo verificaba y `ObrasIn` sin `desde_sus_obras`) y verde con las 13 del
+      fichero (registros fuera de git, `rojo_cuadre_0712.log` y `verde_cuadre_0712.log`, en el scratchpad de la sesión).
+- [ ] T107. [DIgSILENT] Nasca: con el libro nuevo, NA205 (con obras y al 248 %) sigue su escalera desde sus obras hasta
+      cumplir, y los demás con obras en norma solo se verifican. (RF-154)
+      Hecho cuando: el registro de `tools/sistema_web.py` dice «fuera de norma con el bloque nuevo» en NA205 y la escalera
+      con `desde_sus_obras`; la sonda de casos lee sus obras de antes, más las nuevas, y el diagnóstico de «Con proyecto»
+      (091:RF-40) lo da en norma.

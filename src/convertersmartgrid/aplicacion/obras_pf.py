@@ -1594,3 +1594,27 @@ def reparto_del_bloque(variaciones: Iterable[str], alimentadores: Iterable[str])
         else:
             desde_cero.append(str(alim))
     return {'con_obras': con_obras, 'desde_cero': desde_cero}
+
+
+def fuera_de_norma_tras_bloque(estados: Mapping[str, Mapping[str, Any]], tension_min_pu: float,
+                               tension_max_pu: float, cargabilidad_max_pct: float) -> dict[str, str]:
+    """042:RF-154: de lo que midió el guion en «Con proyecto» tras el bloque (por alimentador, la tensión mínima y la
+    máxima de media con su barra y la mayor cargabilidad de líneas y transformadores con su elemento), qué alimentadores
+    quedan fuera de los límites de la norma y por qué.
+
+    Nasca (2026-12-07): con el libro nuevo, NA205 ya tenía obras y «Con proyecto» convergía, así que solo se verificó
+    (RF-153) y quedó con una sobrecarga del 248 %. Un alimentador que converge pero no cumple la norma no está resuelto:
+    su escalera sigue desde sus obras."""
+    out: dict[str, str] = {}
+    for alim, e in estados.items():
+        motivos = []
+        u_min, u_max, carga = e.get('tension_minima'), e.get('tension_maxima'), e.get('cargabilidad_maxima')
+        if u_min and u_min[0] is not None and float(u_min[0]) < tension_min_pu:
+            motivos.append(f'tensión {float(u_min[0]):.3f} p.u. en {u_min[1]} (mínimo {tension_min_pu:g})')
+        if u_max and u_max[0] is not None and float(u_max[0]) > tension_max_pu:
+            motivos.append(f'tensión {float(u_max[0]):.3f} p.u. en {u_max[1]} (máximo {tension_max_pu:g})')
+        if carga and carga[0] is not None and float(carga[0]) > cargabilidad_max_pct:
+            motivos.append(f'{carga[1]} al {float(carga[0]):.0f} % (límite {cargabilidad_max_pct:g} %)')
+        if motivos:
+            out[str(alim)] = '; '.join(motivos)
+    return out

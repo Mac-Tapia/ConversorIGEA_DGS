@@ -2611,25 +2611,79 @@ def flujo_con_mensajes(app) -> tuple[bool, list[str]]:
     return bool(flujo['converged']), list(flujo.get('mensajes') or [])
 
 
-def verificar_con_proyecto(app, caso_con, alimentadores) -> dict:
+def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
     """042:RF-152: «Con proyecto» con sus obras como están y el bloque de cargas nuevas recién aplicado: si converge (con
     lo que dice DIgSILENT si no) y qué obras tiene cada alimentador marcado. No escribe nada en el proyecto y deja
     activo el caso que estaba.
 
     Pisco (2026-12-07): tras el libro nuevo, la escalera se reabría sobre las 11 obras ya hechas. El usuario: «en caso
-    con proyecto déjalos los proyectos u obras, solo verifica si converge, ya no hagas cambios»."""
+    con proyecto déjalos los proyectos u obras, solo verifica si converge, ya no hagas cambios».
+
+    042:RF-154: si converge y llegan los alimentadores del proyecto (``alims``), también qué alimentadores con obras
+    quedan fuera de la norma (``fuera_de_norma``, con su motivo). Nasca (2026-12-07): NA205 tenía obras, convergía y se
+    quedó con una sobrecarga del 248 % porque solo se miraba la convergencia."""
     from convertersmartgrid.aplicacion.obras_pf import reparto_del_bloque
 
     previo = app.GetActiveStudyCase()
+    norma: dict = {}
     try:
         caso_con.Activate()
         reparto = reparto_del_bloque(variaciones_activas(app), alimentadores)
         converge, mensajes = flujo_con_mensajes(app)
+        if converge and alims is not None and reparto['con_obras']:
+            norma = _norma_tras_bloque(alims, list(reparto['con_obras']))
     finally:
         if previo is not None:
             previo.Activate()
     return {'caso': getattr(caso_con, 'loc_name', 'Con proyecto'), 'converge': bool(converge),
-            'mensajes': mensajes, **reparto}
+            'mensajes': mensajes, **reparto, **norma}
+
+
+def estado_de_norma(elm) -> dict:
+    """042:RF-154: con el flujo que acaba de converger, la tensión mínima y la máxima de media del alimentador (por su
+    peor fase, 082:RF-29) con su barra, y la mayor cargabilidad de sus líneas y transformadores con su elemento.
+
+    Se lee del ``ElmFeeder`` en el momento, sin la caché de los alimentadores: las obras de «Con proyecto» añaden tramos
+    y transformadores que no estaban cuando se llenó con otro caso activo."""
+    tensiones, cargas, sin_leer = [], [], []
+    for b in elm.GetObjs('ElmTerm') or []:
+        try:
+            if float(getattr(b, 'uknom', 0) or 0) >= KV_MINIMO_MT and b.HasResults():
+                fases = tensiones_de_fases(b)
+                vivas = [u for u in fases if u > UMBRAL_SIN_TENSION]
+                if vivas:
+                    tensiones.append((min(vivas), max(vivas), b.loc_name))
+        except Exception as exc:  # noqa: BLE001 - una barra sin resultados no decide, pero se dice cuál (ADR-005)
+            sin_leer.append(f'{getattr(b, "loc_name", "?")}: {type(exc).__name__}')
+    for clase in ('ElmLne', 'ElmTr2'):
+        for o in elm.GetObjs(clase) or []:
+            c = _num(o, 'c:loading')
+            if c is not None:
+                cargas.append((c, o.loc_name))
+    baja = min(tensiones, key=lambda t: t[0]) if tensiones else None
+    alta = max(tensiones, key=lambda t: t[1]) if tensiones else None
+    return {'tension_minima': [baja[0], baja[2]] if baja else None,
+            'tension_maxima': [alta[1], alta[2]] if alta else None,
+            'cargabilidad_maxima': list(max(cargas)) if cargas else None,
+            **({'barras_sin_leer': sin_leer} if sin_leer else {})}
+
+
+def _norma_tras_bloque(alims, con_obras: list[str]) -> dict:
+    """042:RF-154: ``estados`` y ``fuera_de_norma`` de los alimentadores con obras, con los límites del perfil (011:RF-35).
+    Si no se puede medir, se dice en ``norma_error`` y la verificación sigue como la de la RF-152."""
+    from convertersmartgrid.aplicacion.estudios_pf import limites_de_perfil
+    from convertersmartgrid.aplicacion.obras_pf import fuera_de_norma_tras_bloque
+
+    try:
+        lim = limites_de_perfil()
+        estados = {f: estado_de_norma(alims.elm[f]) for f in con_obras if alims.elm.get(f) is not None}
+        return {'estados': estados,
+                'limites': {'tension_min_pu': lim.tension_min_pu, 'tension_max_pu': lim.tension_max_pu,
+                            'cargabilidad_max_pct': lim.cargabilidad_max_pct},
+                'fuera_de_norma': fuera_de_norma_tras_bloque(estados, lim.tension_min_pu, lim.tension_max_pu,
+                                                             lim.cargabilidad_max_pct)}
+    except Exception as exc:  # noqa: BLE001 - sin la norma, la verificación de la RF-152 vale igual; se dice
+        return {'norma_error': f'{type(exc).__name__}: {exc}'}
 
 
 def _carga_kva_de_la_sed(trafo) -> float:
@@ -3170,7 +3224,7 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
             _a_cargas_nuevas(app, c011, casos, anio, alims, plan, informe, reutilizadas)  # 025:RF-61
             if previo is not None:
                 previo.Activate()
-            _verificar_bloque(app, casos, alims.elegidos, informe)                    # 042:RF-152
+            _verificar_bloque(app, casos, alims.elegidos, informe, alims)             # 042:RF-152, RF-154
         # Sin esto la web decía «al terminar: ninguna» con el ajuste aún activo (2026-10-13).
         informe['variaciones_activas_fin'] = variaciones_activas(app)
         return informe, 0
@@ -3382,7 +3436,7 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
                 # 025:RF-61 a RF-66: la situación real con las cargas nuevas y sin obras.
                 _a_cargas_nuevas(app, c011, casos, anio, alims, plan, informe,
                                  previas_con + de_cargas + reutilizadas)
-                _verificar_bloque(app, casos, alims.elegidos, informe)                # 042:RF-152
+                _verificar_bloque(app, casos, alims.elegidos, informe, alims)         # 042:RF-152, RF-154
             if inicial is not None:
                 inicial.Activate()
         if casos:
@@ -3399,13 +3453,15 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
     return informe, (2 if fallos else 0)
 
 
-def _verificar_bloque(app, casos, alimentadores, informe) -> None:
+def _verificar_bloque(app, casos, alimentadores, informe, alims=None) -> None:
     """042:RF-152: la verificación de «Con proyecto» en el informe; la web y ``sistema_web.py`` deciden con ella qué
-    alimentadores solo se verifican y cuáles van por la escalera (RF-153). Si falla, se dice y la escalera sigue."""
+    alimentadores solo se verifican y cuáles van por la escalera (RF-153). Si falla, se dice y la escalera sigue. Con
+    ``alims``, también los que quedan fuera de norma (RF-154)."""
     if casos.get('con') is None:
         return
     try:
-        informe['con_proyecto_verificado'] = verificar_con_proyecto(app, casos['con'], list(alimentadores))
+        informe['con_proyecto_verificado'] = verificar_con_proyecto(app, casos['con'], list(alimentadores),
+                                                                    alims)                    # 042:RF-154
     except Exception as exc:  # noqa: BLE001 - sin verificación, el flujo de siempre; se dice
         informe['avisos'].append(f'«Con proyecto» no se pudo verificar: {type(exc).__name__}: {exc}.')
 

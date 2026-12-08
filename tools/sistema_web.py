@@ -1118,15 +1118,31 @@ def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verifi
         return con_proyecto(web, proyecto, feeders, **({'rehacer_obras': True} if rehacer_obras else {}), **kw)
     con_obras = {f: o for f, o in (verificado.get('con_obras') or {}).items() if f in feeders}
     desde_cero = [f for f in feeders if f not in con_obras]
+    # 042:RF-154: los que tienen obras y, con el bloque nuevo, quedan fuera de norma siguen la escalera desde ellas.
+    fuera = ({f: m for f, m in (verificado.get('fuera_de_norma') or {}).items() if f in con_obras}
+             if verificado.get('converge') else {})
     rc = 0
     if con_obras:
         CADENA.empezar('con_proyecto')                                        # 002:RF-50
         caso = verificado.get('caso') or 'Con proyecto'
         for f, obras in con_obras.items():
             print(f'  {f}: ya tiene sus obras ({", ".join(obras)}): no se tocan', flush=True)
+        if verificado.get('converge') and fuera:
+            # Nasca (2026-12-07): NA205 tenía obras, convergía y quedó al 248 %; solo verificar lo dejaba así.
+            for f, motivo in fuera.items():
+                print(f'  {f}: fuera de norma con el bloque nuevo ({motivo}): la escalera sigue desde sus obras, sin '
+                      'rehacerlas ni quitarlas', flush=True)
+            en_norma = [f for f in con_obras if f not in fuera]
+            if en_norma:
+                print(f'«{caso}» converge y cumple la norma en {", ".join(en_norma)}: solo se verifican', flush=True)
+            if verificado.get('norma_error'):
+                print(f"  la norma no se pudo medir en todos: {verificado['norma_error']}", flush=True)
+            return con_proyecto(web, proyecto, list(fuera) + desde_cero, desde_sus_obras=True, **kw)
         if verificado.get('converge'):
             print(f'«{caso}» converge con el bloque nuevo y sus obras; la escalera no se reabre en '
                   f'{", ".join(con_obras)}', flush=True)
+            if verificado.get('norma_error'):
+                print(f"  la norma no se pudo medir: {verificado['norma_error']}", flush=True)
             CADENA.anotar('con_proyecto', 'hecho', solo_verificado=True, alimentadores=list(con_obras),
                           converge=True)
         elif desde_cero:
@@ -1147,7 +1163,7 @@ def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verifi
 
 def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: float | None = None,
                  capex: str | None = None, rehacer_obras: bool = False, obra_integral: bool = False,
-                 solo_conjunto: bool = False) -> int:
+                 solo_conjunto: bool = False, desde_sus_obras: bool = False) -> int:
     """042:RF-31: «Con proyecto» del sistema ya calibrado, sin nadie mirando, y su estadística (081:RF-72).
 
     Pisco (2026-11-03): el usuario pidió que lo que falta se lance y cierre solo. Si ya corre un «Con proyecto»
@@ -1169,6 +1185,8 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
             **({'directo_set_nueva': True} if obra_integral else {'escalera_primero': True}),
             **({'tipo_cambio': tipo_cambio} if tipo_cambio else {}), **({'capex': capex} if capex else {}),
             **({'rehacer_obras': True} if rehacer_obras else {}),
+            # 042:RF-154: sus obras se quedan; la escalera sigue desde ellas.
+            **({'desde_sus_obras': True} if desde_sus_obras else {}),
             # 087:RF-73: solo la confirmación conjunta, con las obras aprobadas activas y sin evaluar escaleras.
             **({'solo_conjunto': True} if solo_conjunto else {})})
     else:
@@ -1233,14 +1251,18 @@ def cuadre_y_diagnostico(web: Web, proyecto: str, feeders: list[str], resultado:
     Usuario (2026-12-07): «la verificación y contrastación del cuadre con la ejecución total de flujo con máximas demandas
     también debe estar implementada» y «al final se debe hacer un diagnóstico para ver si con proyecto no existen
     problemas o están fuera de los límites de la normativa». Pisco: la sonda a mano leyó PA218 a +5,0 %."""
-    from convertersmartgrid.aplicacion.resumen_casos import cuadre_de_la_maxima, diagnostico_con_proyecto
+    from convertersmartgrid.aplicacion.resumen_casos import (cuadre_de_la_maxima, diagnostico_con_proyecto,
+                                                             vale_para_el_cuadre)
 
     # 091:RF-42: la última calibración de cada alimentador, no solo la del último ajuste del proyecto (Nasca, 07-12: 12 de
     # 13 salían «sin máxima calibrada» porque NA205 se recalibró aparte después); con su criterio y sus zonas.
     respuesta = web.get('/demanda/ajuste/ultimo', params={'project': proyecto, 'por_alimentador': 'true'}) or {}
     informes = dict(respuesta.get('por_alimentador') or {})
+    # Lo que falta se completa con el último ajuste, con el mismo filtro que ``por_alimentador``: un intento fallido o
+    # una calibración de «Sin proyecto 2025» no entraron en el flujo de «Sin proyecto» y daban un «no cuadra» falso;
+    # mejor «sin máxima calibrada», que es lo cierto.
     for i in ((respuesta.get('ajuste') or {}).get('informes') or []):
-        if i.get('feeder'):
+        if i.get('feeder') and vale_para_el_cuadre(i):
             informes.setdefault(str(i['feeder']), i)
     objetivos = {f: {**(i.get('objetivo') or {}), 'tolerancia': i.get('tolerancia'),
                      'criterio': i.get('criterio_cuadre'), 'zonas': i.get('zonas'), 'central': i.get('central')}
@@ -1261,7 +1283,10 @@ def imprimir_cuadre_y_diagnostico(hecho: dict) -> int:
                   f"{c['diferencia_kw']:+,.1f} kW ({c['diferencia_pct']:+.2f} %, tolerancia {c['tolerancia_pct']:.1f} %): "
                   if c.get('diferencia_kw') is not None else '')
         if c.get('criterio') == 'por zonas de la central':                     # 091:RF-43
-            zonas = ', '.join(f'{z} {p:+.2f} %' for z, p in (c.get('zonas_pct') or {}).items())
+            deciden = c.get('zonas_que_deciden')
+            # 021:RF-45: la zona quieta (solo clientes fijos) se dice, pero no decide el cuadre.
+            zonas = ', '.join(f'{z} {p:+.2f} %' + ('' if deciden is None or z in deciden else ' (quieta, no decide)')
+                              for z, p in (c.get('zonas_pct') or {}).items())
             cifras = (f"máxima {c['maxima_kw']:,.1f} kW con la central ({c.get('generacion_kw') or 0:,.1f} kW), por "
                       f"zonas: {zonas}; cabecera DIgSILENT {c['cabecera_kw']:,.1f} kW frente a "
                       f"{c['cabecera_calibrada_kw']:,.1f} kW de la calibración ({c['diferencia_pct']:+.2f} %, tolerancia "

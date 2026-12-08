@@ -59,3 +59,15 @@
       Hecho el 2026-12-07: rojo sobre 91340b97 (sin `ajuste_con_los_ultimos`) en
       <repositorio>/datos/registros/puertas/puertas_0612/rojo_091_rf44.log; verde con las 7 del fichero. La corrida de
       Nasca con los trece alimentadores en los estudios queda para la T13.
+      Corregido el 2026-12-07 tras la revisión adversarial: se toma la última calibración DEL MISMO AÑO (antes, una de
+      2025 posterior tapaba la de 2026 y el alimentador salía «no está calibrado»), y el que solo tiene otro año queda
+      fuera con ese motivo. Rojo sobre 2ab6b88a en <repositorio>/datos/registros/puertas/puertas_0612/rojo_091_rf44_anio.log
+      (la firma devuelve ya los motivos); verde con las 7 de tests/test_cuadre_y_diagnostico.py.
+- [x] T16. Lo que dejó la segunda revisión adversarial del 07-12 en RF-42 a RF-44. (RF-42, RF-43, RF-44)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py` en verde con su rojo.
+      Hecho el 2026-12-07: (1) sin alimentadores pedidos (la orden de un zonal) entran todos los calibrados del año;
+      (2) un intento fallido, revertido o sin empezar no tapa la calibración aplicada; (3) el cuadre toma la de los casos
+      de siempre; (4) la zona quieta de la central no decide; (5) el aviso dice «de otra calibración del proyecto»;
+      (6) una prueba de la cadena de `sistema_web.py` con `por_alimentador` y `criterio_cuadre`. Rojo sobre el índice de
+      `fix/cuadre-0712` (5 fallidas) y verde con las 12 del fichero (`rojo_cuadre_0712.log` y `verde_cuadre_0712.log`,
+      en el scratchpad de la sesión).

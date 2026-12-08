@@ -125,18 +125,113 @@ def test_091_rf44_los_estudios_toman_la_ultima_calibracion_de_cada_alimentador_d
     informe('manana_1', 'F1', 'Sin proyecto', 1000)
     informe('manana_2', 'F2', 'Sin proyecto', 1000)
     informe('anio_1', 'F3', 'Sin proyecto 2025', 1500)
+    # La revisión del 07-12: F1, calibrado para los casos de siempre y DESPUÉS para 2025, entra con su calibración del
+    # año que se estudia; antes la de 2025 la tapaba y F1 salía «no está calibrado».
+    informe('anio_f1', 'F1', 'Sin proyecto 2025', 2000)
     pedido = {'project': 'P', 'informes': [{'feeder': 'F9', 'caso': 'Sin proyecto', 'objetivo': {'kw': 2.0}}]}
-    combinado, avisos = services.ajuste_con_los_ultimos(ws, 'P', pedido, ['F9', 'F1', 'F2', 'F3', 'F4'])
+    combinado, avisos, motivos = services.ajuste_con_los_ultimos(ws, 'P', pedido, ['F9', 'F1', 'F2', 'F3', 'F4'])
     assert [i['feeder'] for i in combinado['informes']] == ['F9', 'F1', 'F2']
+    assert next(i for i in combinado['informes'] if i['feeder'] == 'F1')['caso'] == 'Sin proyecto'
     assert pedido['informes'] == [{'feeder': 'F9', 'caso': 'Sin proyecto', 'objetivo': {'kw': 2.0}}]
     assert avisos and 'F1, F2' in avisos[0] and 'F3' not in avisos[0]
+    assert motivos == {'F3': 'solo está calibrado para los casos de 2025'}, motivos
     base = services.base_del_ajuste(combinado, 'P')
     assert base['feeders'] == ['F9', 'F1', 'F2'] and base['anio_casos'] is None
-    assert services.ajuste_con_los_ultimos(ws, 'P', pedido, ['F9']) == (pedido, [])
+    assert services.ajuste_con_los_ultimos(ws, 'P', pedido, ['F9']) == (pedido, [], {})
+    de_2025 = {'project': 'P', 'informes': [{'feeder': 'F9', 'caso': 'Sin proyecto 2025', 'objetivo': {'kw': 2.0}}]}
+    combinado, _avisos, motivos = services.ajuste_con_los_ultimos(ws, 'P', de_2025, ['F9', 'F1', 'F2', 'F3'])
+    assert [i['feeder'] for i in combinado['informes']] == ['F9', 'F1', 'F3']
+    assert motivos == {'F2': 'solo está calibrado para los casos de siempre, no los de este año'}
     fuente = (RAIZ / 'src/convertersmartgrid/presentacion/web/services.py').read_text(encoding='utf-8')
     plan = fuente[fuente.index('def estudios_plan('):]
     assert plan.index('ajuste_con_los_ultimos(') < plan.index('base_del_ajuste(ajuste, project)'), \
         'el plan de los estudios no combina las últimas calibraciones antes de su base'
+
+
+def _espacio_con_informes(tmp_path):
+    """Un espacio con su ejecución y una función para dejar en ella informes de calibración con su hora."""
+    import json
+    import os
+
+    from convertersmartgrid.presentacion.web.workspace import Workspace
+
+    ws = Workspace(id='w', root=tmp_path)
+    salida = tmp_path / 'runs' / 'r1' / 'salida'
+    salida.mkdir(parents=True)
+
+    def informe(nombre, feeder, cuando, **extra):
+        p = salida / f'ajuste_cabecera_aplicacion_{nombre}.json'
+        p.write_text(json.dumps({'project': 'P', 'feeder': feeder, 'caso': 'Sin proyecto', 'objetivo': {'kw': 1.0},
+                                 'cuadrado': True, **extra}), encoding='utf-8')
+        os.utime(p, (cuando, cuando))
+
+    return ws, informe
+
+
+def test_091_rf44_sin_alimentadores_pedidos_entran_todos_los_calibrados(tmp_path):
+    """091:RF-44 — la orden de un zonal sin ``--alimentadores`` planea los estudios con ``feeders: []``: tras recalibrar
+    NA205 aparte, el ajuste solo lo traía a él y los otros doce seguían «sin flujo del sistema». Sin pedidos, entran
+    todos los calibrados del proyecto en el año del ajuste; el aviso no dice «otra ejecución» si es la misma."""
+    from convertersmartgrid.presentacion.web import services
+
+    ws, informe = _espacio_con_informes(tmp_path)
+    informe('manana_1', 'F1', 1000)
+    informe('manana_2', 'F2', 1000)
+    informe('otro_anio', 'F3', 1000, caso='Sin proyecto 2025')
+    pedido = {'project': 'P', 'informes': [{'feeder': 'F9', 'caso': 'Sin proyecto', 'objetivo': {'kw': 2.0}}]}
+    combinado, avisos, motivos = services.ajuste_con_los_ultimos(ws, 'P', pedido, [])
+    assert [i['feeder'] for i in combinado['informes']] == ['F9', 'F1', 'F2'] and motivos == {}
+    assert avisos and 'F1, F2' in avisos[0] and 'otra ejecución' not in avisos[0], avisos
+    assert 'otra calibración del proyecto' in avisos[0]
+
+
+def test_091_rf42_rf44_un_intento_fallido_no_tapa_la_calibracion_aplicada(tmp_path):
+    """091:RF-42, RF-44 — F1 se calibra a las 06:57; a las 12:00 un intento de recalibrarlo falla («no tiene ElmFeeder con
+    cabecera») sin tocar la red. El cuadre y los estudios siguen con la de las 06:57: antes el fallido, más reciente,
+    sacaba a F1 de los estudios con el error viejo y el cuadre decía «sin máxima calibrada»."""
+    from convertersmartgrid.presentacion.web import services
+
+    ws, informe = _espacio_con_informes(tmp_path)
+    informe('a', 'F1', 1000, objetivo={'kw': 500.0})
+    informe('b', 'F1', 2000, error='F1 no tiene ElmFeeder con cabecera', objetivo=None)
+    informe('c', 'F2', 2500, calibracion_revertida=True, objetivo={'kw': 9.0})
+    informe('d', 'F2', 1500, objetivo={'kw': 300.0})
+    informe('e', 'F3', 3000, no_empezado=True)
+    ultimos = services.ultimo_informe_por_alimentador(ws, 'P')
+    assert ultimos['F1']['objetivo'] == {'kw': 500.0} and ultimos['F2']['objetivo'] == {'kw': 300.0}
+    assert 'F3' not in ultimos
+    pedido = {'project': 'P', 'informes': [{'feeder': 'F9', 'caso': 'Sin proyecto', 'objetivo': {'kw': 2.0}}]}
+    combinado, _avisos, _motivos = services.ajuste_con_los_ultimos(ws, 'P', pedido, ['F9', 'F1', 'F2', 'F3'])
+    base = services.base_del_ajuste(combinado, 'P')
+    assert base['feeders'] == ['F9', 'F1', 'F2'] and base['excluidos'] == []
+
+
+def test_091_rf42_el_cuadre_toma_la_calibracion_de_los_casos_de_siempre(tmp_path):
+    """091:RF-42 (025:RF-37) — el cuadre compara con la cabecera de «Sin proyecto»: F1 calibrado para los casos de siempre
+    con 5 000 kW y después para «Sin proyecto 2025» con 4 700 kW da su máxima de 5 000; antes tomaba la de 2025 y decía
+    «no cuadra» (+6,4 %) con un flujo que tiene la de 2026."""
+    from convertersmartgrid.presentacion.web import services
+
+    ws, informe = _espacio_con_informes(tmp_path)
+    informe('siempre', 'F1', 1000, objetivo={'kw': 5000.0})
+    informe('de_2025', 'F1', 2000, caso='Sin proyecto 2025', objetivo={'kw': 4700.0})
+    informe('solo_2025', 'F2', 2000, caso='Sin proyecto 2025', objetivo={'kw': 100.0})
+    ultimos = services.ultimo_informe_por_alimentador(ws, 'P')
+    assert ultimos['F1']['objetivo'] == {'kw': 5000.0} and 'F2' not in ultimos
+
+
+def test_091_rf43_la_zona_quieta_no_decide_el_cuadre():
+    """091:RF-43 (021:RF-45) — NA205 con su zona de abajo de solo clientes fijos: la calibración la deja quieta y cuadra
+    con la de arriba (+0,15 %) aunque abajo quede a −2,7 %. El cuadre dice el −2,7 % y no lo juzga; sin
+    ``zonas_ajustadas`` (un informe anterior) juzga las dos, como antes."""
+    zonas = {'arriba_kw': 1565.8, 'arriba_objetivo_kw': 1563.5, 'abajo_kw': 9496.7, 'abajo_objetivo_kw': 9760.2,
+             'cabecera_calculada_kw': 1858.2, 'generacion_kw': 9627.0, 'zonas_ajustadas': ['arriba']}
+    objetivos = {'N1': {'kw': 11323.7, 'tolerancia': 0.01, 'criterio': 'ZONAS_DE_LA_CENTRAL', 'zonas': zonas}}
+    fila = cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 1858.2)], objetivos, ['N1'])[0]
+    assert fila['estado'] == 'cuadra' and fila['zonas_que_deciden'] == ['arriba']
+    assert fila['zonas_pct']['abajo'] == pytest.approx(-2.7, abs=0.01)
+    sin_dato = {'N1': {**objetivos['N1'], 'zonas': {k: v for k, v in zonas.items() if k != 'zonas_ajustadas'}}}
+    assert cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 1858.2)], sin_dato, ['N1'])[0]['estado'] == 'no cuadra'
 
 class _WebCuadre:
     """Doble de la web: el último ajuste con la máxima de cada alimentador y el resultado de los estudios."""
@@ -178,6 +273,75 @@ def test_091_rf39_rf40_la_cadena_dice_el_cuadre_y_el_diagnostico_y_falla_si_no_c
     web.posts.clear()
     assert sistema.estudios_e_informe(web, 'P', ['F1', 'F2'], ['flujo']) == 1
     assert web.posts == [] and 'No cuadran con su máxima: F2' in capsys.readouterr().out
+
+
+class _WebPorAlimentador(_WebCuadre):
+    """Doble de la web que responde a ``por_alimentador`` como ``/demanda/ajuste/ultimo`` (app.py) y anota lo pedido."""
+
+    def __init__(self, resultado, por_alimentador):
+        super().__init__(resultado)
+        self.por_alimentador, self.pedidos = por_alimentador, []
+
+    def get(self, ruta, params=None):
+        self.pedidos.append(dict(params or {}))
+        respuesta = super().get(ruta, params)
+        if (params or {}).get('por_alimentador') == 'true':
+            respuesta['por_alimentador'] = self.por_alimentador
+        return respuesta
+
+
+def test_091_rf42_rf43_la_cadena_pide_la_ultima_de_cada_uno_y_pasa_su_criterio(sistema, capsys):
+    """091:RF-42, RF-43 — la cadena de ``tools/sistema_web.py``: pide ``por_alimentador``, ese informe manda sobre el del
+    último ajuste y su ``criterio_cuadre`` llega al cuadre como criterio, con las zonas. Nasca (07-12): sin la petición,
+    los doce volvían a «sin máxima calibrada»; leyendo otra clave, NA205 volvía a «no cuadra» al −83,6 %."""
+    zonas = {'arriba_kw': 1565.8, 'arriba_objetivo_kw': 1563.5, 'abajo_kw': 9846.8, 'abajo_objetivo_kw': 9760.2,
+             'cabecera_calculada_kw': 1858.2, 'generacion_kw': 9627.0, 'zonas_ajustadas': ['arriba']}
+    por = {'F1': {'objetivo': {'kw': 1004.0}, 'tolerancia': 0.01},
+           'N1': {'objetivo': {'kw': 11323.7}, 'tolerancia': 0.01, 'criterio_cuadre': 'ZONAS_DE_LA_CENTRAL',
+                  'zonas': zonas}}
+    resultado = {'resultados': [_fila('Sin proyecto', 'F1', 1004.0), _fila('Sin proyecto', 'N1', 1858.2)],
+                 'violaciones': []}
+    web = _WebPorAlimentador(resultado, por)
+    rc, hecho = sistema.cuadre_y_diagnostico(web, 'P', ['F1', 'N1'], resultado)
+    assert {'project': 'P', 'por_alimentador': 'true'} in web.pedidos
+    filas = {c['alimentador']: c for c in hecho['cuadre']}
+    # F1: el del último ajuste dice 1 000 kW; manda su última calibración, 1 004 kW.
+    assert filas['F1']['maxima_kw'] == 1004.0 and filas['F1']['estado'] == 'cuadra'
+    assert filas['N1']['criterio'] == 'por zonas de la central' and filas['N1']['estado'] == 'cuadra'
+    assert rc == 0
+    salida = capsys.readouterr().out
+    assert 'N1: máxima 11,323.7 kW con la central (9,627.0 kW), por zonas: arriba +0.15 %, abajo +0.89 % (quieta, ' \
+           'no decide)' in salida, salida
+
+
+class _WebAjusteFallido(_WebPorAlimentador):
+    """Doble cuyo último ajuste trae informes que no valen para el cuadre: uno fallido y uno de «Sin proyecto 2025»."""
+
+    def __init__(self, resultado, por_alimentador, informes_del_ajuste):
+        super().__init__(resultado, por_alimentador)
+        self.informes_del_ajuste = informes_del_ajuste
+
+    def get(self, ruta, params=None):
+        respuesta = super().get(ruta, params)
+        respuesta['ajuste']['informes'] = self.informes_del_ajuste
+        return respuesta
+
+
+def test_091_rf42_la_cadena_no_completa_con_un_intento_fallido_ni_con_otro_anio(sistema, capsys):
+    """091:RF-42 — lo que ``por_alimentador`` no trae, la cadena lo completa con el último ajuste solo si es una
+    calibración aplicada de los casos de siempre (el mismo criterio que la web, ``vale_para_el_cuadre``). Un intento
+    fallido (con ``error``) o una calibración de «Sin proyecto 2025» no entraron en el flujo de «Sin proyecto»: con su
+    máxima la orden terminaba en 1 con un «no cuadra» falso; ahora sale «sin máxima calibrada». El tercero, válido, sí
+    completa."""
+    informes = [{'feeder': 'F1', 'objetivo': {'kw': 4700.0}, 'error': 'no tiene ElmFeeder con cabecera'},
+                {'feeder': 'F2', 'objetivo': {'kw': 4700.0}, 'caso': 'Sin proyecto 2025'},
+                {'feeder': 'F3', 'objetivo': {'kw': 5000.0}, 'tolerancia': 0.01, 'caso': 'Sin proyecto'}]
+    resultado = {'resultados': [_fila('Sin proyecto', f, 5000.0) for f in ('F1', 'F2', 'F3')], 'violaciones': []}
+    web = _WebAjusteFallido(resultado, {}, informes)
+    rc, hecho = sistema.cuadre_y_diagnostico(web, 'P', ['F1', 'F2', 'F3'], resultado)
+    estados = {c['alimentador']: c['estado'] for c in hecho['cuadre']}
+    assert estados == {'F1': 'sin máxima calibrada', 'F2': 'sin máxima calibrada', 'F3': 'cuadra'}
+    assert rc == 0 and 'No cuadran' not in capsys.readouterr().out
 
 
 def test_091_rf41_toda_orden_termina_con_el_flujo_salvo_sin_diagnostico(sistema, monkeypatch):
