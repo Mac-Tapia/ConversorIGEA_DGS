@@ -62,6 +62,16 @@ for ruta_plan, ruta_salida in zip(a.plan, a.output_json):
       while not Path(a.cancel_file).exists() and time.time() < limite:
           time.sleep(0.05)
       informe['cancelado'] = True
+  if plan['project'] == 'RETOMA':
+      # 028:RF-51, RF-57: como el de verdad, con su objetivo; cancelado, deja el factor del último flujo bueno, y con la
+      # retoma en el plan termina sin esperar.
+      informe.update(objetivo=plan['objetivo'], criterio_fijas=plan.get('criterio_fijas'))
+      if not plan.get('retoma'):
+          import time
+          limite = time.time() + 20
+          while not Path(a.cancel_file).exists() and time.time() < limite:
+              time.sleep(0.05)
+          informe.update(cancelado=True, cuadrado=False, factor_escala=1.25)
   Path(ruta_salida).write_text(json.dumps(informe), encoding='utf-8')
   informe_listo = True
 '''
@@ -529,6 +539,35 @@ def test_cancelar_termina_el_proyecto(client):
     assert a1['cancelado'] and a2['cancelado'] and 'recibido' in a2
 
 
+def test_028_rf57_la_retoma_se_dice_en_el_plan_y_las_entradas_salen_en_el_resultado(client):
+    """028:RF-57, 028:RF-51 — cancelada a mitad, la calibración guarda su factor; el plan siguiente con la misma medida lo
+    trae junto al alimentador (lo que 2.4 dice) y el ajuste que termina nombra el libro de sus entradas para descargarlo."""
+    import time
+
+    wid, job = _maxima(client)
+    plan = _plan(client, wid, job, project='RETOMA').json()
+    assert plan['ajustes'][0]['retoma'] is None
+    trabajo = client.post(f"/api/workspaces/{wid}/demanda/ajuste/{plan['token']}/aplicar").json()
+    limite = time.time() + 20
+    while time.time() < limite and not any('Conectado a DIgSILENT' in (e['data'].get('text') or '')
+                                           for e in client.get(f'/api/workspaces/{wid}/events').json()):
+        time.sleep(0.05)
+    time.sleep(0.5)
+    client.post(f"/api/jobs/{trabajo['id']}/cancel")
+    assert esperar_trabajo(client, trabajo)['status'] == 'cancelled'
+
+    plan = _plan(client, wid, job, project='RETOMA').json()
+    retoma = plan['ajustes'][0]['retoma']
+    assert retoma['factor_escala'] == 1.25 and retoma['cancelado'] is True
+    estado = esperar_trabajo(client, client.post(f"/api/workspaces/{wid}/demanda/ajuste/{plan['token']}/aplicar").json())
+    assert estado['status'] == 'done', estado
+    entradas = estado['result']['entradas']
+    assert entradas == 'entradas_calibracion_RETOMA.xlsx'
+    r = client.get(f'/api/workspaces/{wid}/files/{entradas}?download=1')
+    assert r.status_code == 200 and r.content[:2] == b'PK'
+    assert client.get(f"/api/workspaces/{wid}/files/{estado['result']['report']}?download=1").status_code == 200
+
+
 def test_sin_caso_base_verificado_no_se_calibra(client, monkeypatch):
     """015:RF-13, 015:RF-15 — un alimentador sin «Caso base» verificado no se calibra; con
     varios, los demás sí, y el que queda fuera se dice."""
@@ -783,17 +822,17 @@ def _recibido(client, wid, token):
 
 
 def test_el_plan_lleva_la_central_y_su_maxima_de_demanda(client):
-    """021:RF-25, 021:RF-33, 021:RF-35 — con la central declarada, el plan lleva su barra, sus
-    medidores y la máxima de demanda (zonas y generación), no la de cabecera."""
+    """021:RF-25, 021:RF-35, 021:RF-90 — con la central declarada, el plan lleva su barra, sus medidores y el
+    registro de la máxima de la cabecera (02:15) con sus zonas y la central como medía entonces (parada)."""
     wid, job = _maxima_con_central(client)
     r = _plan(client, wid, job, medidores=['M1'], centrales={'A1': CENTRAL})
     assert r.status_code == 200, r.text
     plan = _recibido(client, wid, r.json()['token'])
     c = plan['central']
     assert c['nodo'] == 'B5' and c['medidores'] == {'generacion': 'CG', 'llegada': 'CL', 'salida': 'CS'}
-    assert c['maxima']['fecha'] == '2026-07-01 02:45:00'
-    assert (c['maxima']['arriba_kw'], c['maxima']['abajo_kw']) == (811.0, 6100.0)
-    assert c['maxima']['generacion_kw'] == 6000.0
+    assert c['maxima']['fecha'] == '2026-07-01 02:15:00'
+    assert (c['maxima']['arriba_kw'], c['maxima']['abajo_kw']) == (809.0, 5900.0)
+    assert c['maxima']['generacion_kw'] == 0.0
 
 
 def test_sin_la_barra_de_la_central_se_calibra_sin_ella(client):
@@ -1304,6 +1343,39 @@ def test_028_rf47_lo_calibrado_con_la_misma_huella_no_se_repite(client):
     assert sorted(body['feeders']) == ['A1', 'A2']
     assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente') == firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente')
     assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente') != firma(ws, 'M1', 10.0, 1.0, 'f', 'maximo_mes')
+    # 039:RF-16 (usuario, 2026-12-10: las opciones del desplegable operativas): sin marcas, la huella de siempre; con un
+    # cliente marcado a su máxima, otra, y la calibración ya no se salta.
+    assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente', ()) == firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente')
+    assert firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente', ['C9']) != firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente')
+    calibrados()
+    ws.fijas_a_su_maxima = ['C9']
+    body = _plan(client, wid, job).json()
+    assert body.get('token') and sorted(body['feeders']) == ['A1', 'A2'], body
+    informe = {'objetivo': {'medidor': 'M1', 'kw': 10.0, 'kvar': 1.0, 'fecha': 'f'}, 'criterio_fijas': 'coincidente',
+               'a_su_maxima_marcados': ['C9']}
+    assert services._firma_del_informe(ws, informe) == firma(ws, 'M1', 10.0, 1.0, 'f', 'coincidente', ['C9'])
+
+
+def test_028_rf47_la_orden_de_uno_del_sistema_tampoco_repite_lo_calibrado(client):
+    """028:RF-47 — Nasca (2026-12-10): la orden que pedía solo NA205 del sistema lo recalibró con la misma huella y
+    relanzó «Con proyecto» de los trece. El proyecto de varios alimentadores es el del sistema, aunque se pida uno; el
+    proyecto de un alimentador solo se calibra si se pide."""
+    from convertersmartgrid.presentacion.web import services
+
+    wid, job = _maxima_dos(client, (('A1', 'M1'),))
+    ws = client.app.state.store.get(wid)
+    primero = _plan(client, wid, job).json()
+    assert primero['feeder'] == 'A1'
+    a = primero['objetivo']
+    huella = services.firma_de_calibracion(ws, a['medidor'], a['kw'], a.get('kvar'), a.get('fecha'),
+                                           primero['criterios']['A1'] if primero.get('criterios') else 'coincidente')
+    ws.calibraciones = {clave: {'A1': {'recalibracion': 1, 'cuadrado': True, 'firma': huella, 'nombre': 'prueba'}}
+                        for clave in ('P', 'P@2025', 'P@2026')}
+    assert _plan(client, wid, job).json().get('token'), 'un proyecto de un alimentador se calibra si se pide'
+    ws.pf_projects = {**(ws.pf_projects or {}), 'SISTEMA_B': 'P'}
+    ws.groups = {**(ws.groups or {}), 'SISTEMA_B': {'tipo': 'sistema', 'feeders': ['A1', 'A2']}}
+    body = _plan(client, wid, job).json()
+    assert body.get('token') is None and body.get('al_dia') == ['A1'], body
 
 
 def _dgs_de_un_sistema(ruta: Path, alimentador: str, sed: str) -> str:

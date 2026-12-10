@@ -121,7 +121,8 @@ def motivo_para_operador(motivo: str) -> str:
     El aviso enseñaba «se prepara con: python tools/preparar_modelos_ia.py --descargar …: We couldn't connect to
     'https://huggingface.co' …» (auditor, 2026-11-14). El motivo entero queda en el registro de la orden.
     """
-    texto = re.split(r';\s*se prepara con:', motivo, maxsplit=1)[0]
+    # 069:RF-42: el motivo nuevo dice que lo trae el complemento de IA; el viejo, la orden de la consola.
+    texto = re.split(r';\s*(?:se prepara con:|lo trae el complemento de IA)', motivo, maxsplit=1)[0]
     texto = re.sub(r'\s*\(revisi[oó]n [0-9a-f]{7,}\)', '', sin_citas(texto)).strip().rstrip('.:;')
     return f'{texto}. Lo prepara quien instala el programa.' if texto != motivo.strip().rstrip('.:;') else f'{texto}.'
 

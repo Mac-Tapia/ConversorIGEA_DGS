@@ -26,9 +26,15 @@ from ...dominio.pit import PitError
 from ...dominio.pit.ambito import reunir
 from ...adaptadores.pit import procedimiento
 from ...adaptadores.pit.armado import armar_expediente, leer_alternativas
+from ...adaptadores.pit.capacidad_set import buscar_junto_al_f100
+from ...adaptadores.pit.elementos_modificacion import elementos_de_las_modificaciones, leer_lista_local
+from ...adaptadores.pit.escalera import EscaleraPit, confirmacion_en_digsilent
+from ...adaptadores.pit import obras_pfd, pfd_pit
+from ...adaptadores.pit.obras_aprobadas import leer_obras_del_plan
 from ...adaptadores.pit.diagnostico import diagnosticar, emergencia_rm129, limites_de_tension, limites_del_estudio
 from ...adaptadores.pit.motores import (ESTUDIOS, MOTORES, capacidad, elegir_motor, estado_de_trabajo, leer_informe_pf,
                                          plan_pf)
+from ...adaptadores.pit.por_anio import plan_digsilent_por_anios
 from ...dominio.pit.observaciones import escribir_observaciones, registrar
 from ...aplicacion.pit.red_area import desde_ambito, leer_libro_red
 from ...dominio.registro_normativo import RegistroError
@@ -57,6 +63,17 @@ class PedidoDiagnostico(BaseModel):
     casos_pf: dict[str, str] | None = None
 
 
+class PedidoRedPf(BaseModel):
+    """107:RF-19: la red del área desde su proyecto de transmisión de DIgSILENT (el del pedido o el del perfil)."""
+    workspace_id: str
+    area: str
+    proyecto_pf: str | None = None
+    carpeta_pf: str | None = None
+    #: Sin años: la exportación no estudia ningún caso, solo lee la red con su flujo.
+    anios: list[int] = Field(default_factory=list)
+    casos_pf: dict[str, str] | None = None
+
+
 class PedidoExpediente(BaseModel):
     workspace_id: str
     area: str
@@ -75,6 +92,30 @@ class PedidoExpediente(BaseModel):
     proyecto_pf: str | None = None
     carpeta_pf: str | None = None
     casos_pf: dict[str, str] | None = None
+    #: 107 T64: el estudio año a año dentro del expediente; con DIgSILENT, además sus carpetas «PIT/Año NN».
+    por_anios: bool = False
+    #: Las cargas nuevas del estudio por años, un JSON del espacio (``[{nombre, alimentador, anio, p_kw, …}]``).
+    cargas_nuevas: str | None = None
+    #: 114:RF-85, RF-86: el libro F-300/F-400 del PIT aprobado (sin él, el que está junto al F-100) y su alternativa
+    #: («Alt1»…), cuando el libro trae varias hojas F-305.
+    obras_aprobadas: str | None = None
+    alternativa_aprobada: str | None = None
+
+
+class PedidoPfd(BaseModel):
+    """107:RF-161 a RF-184: un paso del PIT sobre un .pfd."""
+    workspace_id: str
+    #: «referencia» (el .pfd vigente que se analiza) o «base» (el del periodo sobre el que se construye).
+    rol: str = 'referencia'
+    fuente: str | None = None       # un .pfd registrado: se importa en la carpeta del PIT
+    proyecto: str | None = None     # uno ya cargado en esa carpeta: no se reimporta
+    periodo: str | None = None
+    area: str | None = None
+    redes_area: list[str] | None = None
+    factor_potencia: float | None = Field(default=None, gt=0, le=1)
+    exportar: bool = True
+    #: 107:RF-187: construir sobre una copia del propio de referencia, sin sus obras del periodo, para compararlo.
+    sobre_referencia: bool = False
 
 
 class PedidoObservaciones(BaseModel):
@@ -144,7 +185,8 @@ def _estado_del_diagnostico(diag: Any) -> dict[str, str]:
 def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[], Mapping[str, Any]],
                  normativa: Path, *, licencia: Callable[[], bool] = lambda: False,
                  fuentes: Callable[[], Path | None] = lambda: None,
-                 digsilent: Callable[[str, Any, dict, str], tuple[int, dict]] | None = None) -> APIRouter:
+                 digsilent: Callable[[str, Any, dict, str], tuple[int, dict]] | None = None,
+                 importar_pfd: Callable[[str, Any, Path, str], dict] | None = None) -> APIRouter:
     """``jobs``: la cola de la web (``JobManager``); ``espacio``: carpeta de un espacio; ``perfil``: el activo;
     ``fuentes``: la carpeta de fuentes normativas, o ``None``; ``licencia``: si DIgSILENT está disponible en el equipo
     (en la web, ``services.digsilent_disponible``); ``digsilent(espacio, ctx, plan, nombre)``: corre
@@ -195,20 +237,57 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                            'cargue el del área')
         return libro
 
+    def _obras_aprobadas(raiz: Path, p: Any, f100: Mapping[str, Any] | None) -> Path | None:
+        """114:RF-86: el libro F-300/F-400 del PIT aprobado: el nombrado o, sin él, el que está junto al F-100 (del
+        pedido o el vigente), como el F-200 de la capacidad de las SET. Sin ninguno, el estudio va sin vinculantes."""
+        if p.obras_aprobadas:
+            ruta = _dentro(raiz, p.obras_aprobadas)
+            if not ruta.is_file():
+                raise PitError(f'obras_aprobadas: {ruta.name} no está en el espacio de trabajo')
+            return ruta
+        ancla = f100 if f100 is not None else procedimiento.libro_f100(raiz)
+        if not ancla or not ancla.get('ruta'):
+            return None
+        return buscar_junto_al_f100(ancla['ruta'], 'F-300')
+
+    def _elementos_de_las_modificaciones(res: dict[str, Any], registro: Any, area: Any, fecha: str) -> None:
+        """107 T3: los elementos que las modificaciones vigentes del PIT agregan, reprograman o dan de baja, casados por
+        huella con las SET y el titular del área, en ``elementos_modificacion.json`` del área. Sin la lista local
+        de nombres, los elementos se muestran por su huella y se dice cómo verlos con su nombre."""
+        try:
+            lista = leer_lista_local()
+            elementos = elementos_de_las_modificaciones(registro, fecha, sets=area.set, titulares=area.titulares,
+                                                        lista=lista)
+        except PitError as exc:
+            res['pendientes_del_armado'] = [*res.get('pendientes_del_armado', []),
+                                            f'elementos de las modificaciones del PIT: {exc}']
+            return
+        # Junto a la demanda del F-100 y el diagnóstico de trabajo, fuera de la carpeta del periodo: es consulta del
+        # área, no un documento del expediente, y dentro rompía el armado siguiente («documento sin descripción»).
+        ruta = Path(res['carpeta']).parent / 'elementos_modificacion.json'
+        publicar_duradero(ruta, json.dumps({'elementos': elementos, 'en_la_red': sum(e['en_la_red'] for e in elementos),
+                                            'con_nombre': bool(lista)}, ensure_ascii=False, indent=1,
+                                           sort_keys=True, default=str) + '\n')
+        res['salidas'] = {**res['salidas'], 'elementos_modificacion': str(ruta)}
+        if elementos and not lista:
+            res['avisos'] = [*res.get('avisos', []), 'los elementos de las modificaciones del PIT se muestran por su '
+                             'huella: sin la lista local de nombres (CSG_NORMATIVA_ELEMENTOS) no se ven en claro']
+
     def _demanda(raiz: Path, area: Any, red: Any, registro: Any, f100: Mapping[str, Any] | None,
-                 proyeccion: Path | None) -> tuple[Any, list[dict[str, Any]], dict[str, Any]]:
-        """(el área, las filas de la demanda, su origen): las cargas concentradas del F-121 con la traza a su celda
-        (107:RF-56), o la proyección en JSON de la empresa."""
+                 proyeccion: Path | None) -> tuple[Any, list[dict[str, Any]], dict[str, Any], Any]:
+        """(el área, las filas de la demanda, su origen y la demanda por barra): las cargas concentradas del F-121 con
+        la traza a su celda (107:RF-56), o la proyección en JSON de la empresa (sin demanda por barra)."""
         if f100 is not None:
             area_d, filas, resumen = procedimiento.demanda_del_f100(f100, area, red, registro)
+            por_barra = resumen.pop('_por_anio', None)
             # La traza entera (barra, año y celdas) va a su fichero junto al diagnóstico; la respuesta lleva un ejemplo.
             ruta = raiz / 'expedientes_pit' / area.codigo / 'demanda_f100.json'
             ruta.parent.mkdir(parents=True, exist_ok=True)
             publicar_duradero(ruta, json.dumps(resumen, ensure_ascii=False, indent=1, sort_keys=True, default=str) + '\n')
             corto = {k: v for k, v in resumen.items() if k != 'traza'}
-            return area_d, filas, {'origen': 'F-100', **corto, 'traza_relativa': _relativa(raiz, ruta)}
+            return area_d, filas, {'origen': 'F-100', **corto, 'traza_relativa': _relativa(raiz, ruta)}, por_barra
         return area, json.loads(proyeccion.read_text(encoding='utf-8')), {'origen': 'proyeccion',
-                                                                          'fichero': proyeccion.name}
+                                                                          'fichero': proyeccion.name}, None
 
     @r.get('/areas')
     def areas(workspace_id: str | None = None) -> dict[str, Any]:
@@ -308,11 +387,14 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             elementos = leer_libro_red(libro, cfg)
             red = desde_ambito(reunir(area, elementos))
             red.avisos.extend(elementos.avisos)  # las hojas que no se tomaron, con su nombre (107:RF-12)
-            area_d, filas, demanda = _demanda(raiz, area, red, registro, f100, proyeccion)
+            area_d, filas, demanda, por_barra = _demanda(raiz, area, red, registro, f100, proyeccion)
             # La tensión, por barra desde la norma; los huecos y las referencias van a la respuesta (107 T7, PIT-TEN).
+            # 114:RF-83 (T42): con el F-100, la demanda va por barra (el .pfd trae una barra de carga por tensión en
+            # cada SET y sumarlas por SET las juntaba en una).
             diag = diagnosticar(area_d, red, filas, p.anios, limites, motor=motor, cancel=ctx.cancel,
                                 on_progress=lambda i, n, anio: ctx.progress(i, n, f'año {anio}'),
-                                tension=limites_de_tension(red, area, registro, datos), registro=registro)
+                                tension=limites_de_tension(red, area, registro, datos), registro=registro,
+                                demanda=por_barra)
             salida = raiz / 'expedientes_pit' / area.codigo / 'diagnostico_de_trabajo.json'
             salida.parent.mkdir(parents=True, exist_ok=True)
             publicar_duradero(salida, json.dumps(diag.como_dict(), ensure_ascii=False, indent=1, sort_keys=True,
@@ -324,6 +406,37 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                     **_estado_del_diagnostico(diag)}                                # 107:RF-24
 
         job = jobs.submit(p.workspace_id, 'pit_diagnostico', f'Diagnóstico PIT {area.codigo}', trabajo)
+        return {'job': job.id}
+
+    @r.post('/red/digsilent')
+    def red_desde_pf(p: PedidoRedPf) -> dict[str, Any]:
+        """107:RF-19, RF-25: la red del área desde su proyecto de transmisión de DIgSILENT, exportada en una copia que se
+        borra, escrita como libro de la red (las columnas del perfil) y registrada como fuente «red_area» de la empresa.
+        Por qué: con DIgSILENT, el estudio por años pedía además un libro de la red hecho a mano (107 T65)."""
+        from ...aplicacion import fuentes_empresa as fe
+        from ...aplicacion.pit.red_area import escribir_libro_red
+
+        raiz = espacio(p.workspace_id)
+        datos = perfil()
+        try:
+            area, datos, _avisos = procedimiento.area_del_estudio(raiz, datos, _registro(), p.area)
+            base = _plan_digsilent(p, datos, area)
+            cfg = (datos.get('pit') or {}).get('libro_red') or {}
+        except PitError as exc:
+            raise HTTPException(422, str(exc)) from None
+        plan = {'copiar_de': base['project'], 'folder': base['folder'], 'project': f'{base["project"]}_csg_red',
+                'exportar_red': True, 'area': base['area'], 'titular': base['titular'], 'borrar_copia': True}
+
+        def trabajo(ctx) -> dict[str, Any]:
+            informe = _guion(p.workspace_id, ctx, plan, 'pit_red_digsilent')
+            nombre = nombre_seguro(f'red_{area.codigo}_{base["project"]}') + '.xlsx'
+            res = escribir_libro_red(informe.get('elementos') or (), raiz / CARPETA_ENTRADAS / 'red_area' / nombre, cfg)
+            fuente = fe.registrar(raiz, 'red_area', res['ruta'], nombre=nombre)
+            return {'fuente': fuente.id, 'elementos': res['elementos'], 'sin_columna': res['sin_columna'],
+                    'copia': informe.get('copia'), 'proyecto': base['project']}
+
+        job = jobs.submit(p.workspace_id, 'pit_pfd', f'PIT: red del área {area.codigo} desde DIgSILENT', trabajo,
+                          digsilent=True)
         return {'job': job.id}
 
     @r.post('/expediente')
@@ -362,6 +475,18 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                     raise PitError(f'alternativa_elegida: {p.alternativa_elegida!r} no está en {nombres}')
             plan = _plan_digsilent(p, datos, area) if motor == 'digsilent' else None
             limites = limites_del_estudio(registro, datos) if plan is not None else {}
+            cargas_nuevas: list[dict[str, Any]] = []
+            if p.cargas_nuevas:
+                if not p.por_anios:
+                    raise PitError('cargas_nuevas: solo las usa el estudio por años (por_anios)')
+                ruta_nuevas = _dentro(raiz, p.cargas_nuevas)
+                try:
+                    cargas_nuevas = json.loads(ruta_nuevas.read_text(encoding='utf-8'))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise PitError(f'cargas_nuevas: {ruta_nuevas.name} no es un JSON ({exc})') from None
+                if not isinstance(cargas_nuevas, list):
+                    raise PitError('cargas_nuevas: tiene que ser una lista de cargas')
+            ruta_plan = _obras_aprobadas(raiz, p, f100) if p.por_anios else None
         except PitError as exc:
             raise HTTPException(422, str(exc)) from None
 
@@ -371,22 +496,56 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                 # 107:RF-56: las cargas concentradas del F-121 en la red del libro; el armado lee el área del perfil, así
                 # que va el perfil con el área de esas cargas (una por SET).
                 elementos = leer_libro_red(libro, datos['pit']['libro_red'])
-                area_d, filas, demanda = _demanda(raiz, area, desde_ambito(reunir(area, elementos)), registro, f100,
-                                                  None)
+                area_d, filas, demanda, _por_barra = _demanda(raiz, area, desde_ambito(reunir(area, elementos)),
+                                                              registro, f100, None)
                 datos_e = procedimiento.perfil_con_area(datos, area_d)
             else:
                 filas = json.loads(proyeccion.read_text(encoding='utf-8'))
             estudio = None
-            if plan is not None:
+            if plan is not None and not p.por_anios:
                 # 107:RF-23: el estudio del área en DIgSILENT va junto al expediente; los cuadros salen del motor
                 # abierto, que es el que los arma, y el resultado lo dice (cada cifra nombra el motor que la dio).
                 estudio = _estudio_digsilent(ctx, p.workspace_id, plan, limites,
                                              raiz / 'expedientes_pit' / area.codigo / p.periodo /
                                              'estudio_digsilent.json', 'pit_expediente')
+            # 114:RF-85, RF-86: las obras del PIT aprobado entran como vinculantes; un libro que no se lee no detiene el
+            # expediente: se dice entre sus pendientes y el estudio sigue sin ellas.
+            plan_aprobado, sin_plan = None, []
+            if ruta_plan is not None:
+                try:
+                    plan_aprobado = leer_obras_del_plan(ruta_plan, alternativa=p.alternativa_aprobada)
+                except (PitError, OSError, ValueError) as exc:
+                    sin_plan.append(f'obras del PIT aprobado: {exc}; el estudio por años sigue sin ellas')
+            hoy = date.today().isoformat()
             res = armar_expediente(raiz, datos_e, registro, area=area.codigo, periodo=p.periodo, anios=p.anios,
-                                   libro_red=libro, proyeccion=filas, fecha_apertura=date.today().isoformat(),
+                                   libro_red=libro, proyeccion=filas, fecha_apertura=hoy,
                                    alternativas=alternativas, alternativa_elegida=p.alternativa_elegida,
-                                   fuentes=fuentes(), motor='abierto', cancel=ctx.cancel, on_progress=ctx.progress)
+                                   fuentes=fuentes(), motor='abierto', por_anios=p.por_anios,
+                                   cargas_nuevas=cargas_nuevas, plan_aprobado=plan_aprobado, cancel=ctx.cancel,
+                                   on_progress=ctx.progress)
+            res['pendientes_del_armado'] = [*sin_plan, *res.get('pendientes_del_armado', [])]
+            _elementos_de_las_modificaciones(res, registro, area, hoy)
+            if plan is not None and p.por_anios and res.get('por_anios'):
+                # 107 T64: con DIgSILENT, cada año del estudio en «PIT/Año NN» con sus tres casos y escenarios y, en
+                # «Con proyecto», las variaciones de las obras heredadas hasta ese año.
+                ctx.progress(0, 1, 'DIgSILENT')
+                plan_anios = {**plan, 'estudios': ['ComLdf'], 'por_anios': plan_digsilent_por_anios(
+                    res['por_anios'], plan['anios'], cargas_nuevas=cargas_nuevas),
+                    # 114:RF-80: lo que DIgSILENT verifica de cada obra que propuso la escalera (052:RF-5).
+                    'confirmacion': [confirmacion_en_digsilent(
+                        EscaleraPit(**e['resultado']), proyecto=plan['project'],
+                        casos_por_anio={int(a): c for a, c in plan['anios'].items()})
+                        for e in res['por_anios'].get('escaleras') or ()]}
+                rc, informe_pf = digsilent(p.workspace_id, ctx, plan_anios, 'pit_expediente')
+                salida_pf = Path(res['carpeta']) / 'casos_por_anios_digsilent.json'
+                publicar_duradero(salida_pf, json.dumps({'codigo': rc, **(informe_pf or {})}, ensure_ascii=False,
+                                                        indent=1, sort_keys=True, default=str) + '\n')
+                res['salidas'] = {**res['salidas'], 'casos_por_anios_digsilent': str(salida_pf)}
+                estudio = {'completo': rc == 0, 'avisos': list((informe_pf or {}).get('avisos') or ()),
+                           'salida_relativa': _relativa(raiz, salida_pf),
+                           **({'estado_trabajo': 'fallido', 'motivo': (informe_pf or {}).get('error') or f'código {rc}'}
+                              if rc != 0 else {})}
+                ctx.progress(1, 1, 'DIgSILENT')
             # 107 T13: el panel descarga las salidas y pide las observaciones con rutas del espacio.
             relativas = {k: _relativa(raiz, v) for k, v in res['salidas'].items()}
             out = {**res, 'carpeta_relativa': _relativa(raiz, res['carpeta']),
@@ -405,6 +564,218 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
         job = jobs.submit(p.workspace_id, 'pit_expediente', f'Expediente PIT {area.codigo} {p.periodo}', trabajo,
                           digsilent=plan is not None)                              # 002:RF-42: con su guion
         return {'job': job.id}
+
+    # --------------------------------------------------------------- 107:RF-161 a RF-184: el PIT sobre un .pfd
+    def _carpeta_pit() -> str:
+        try:
+            return obras_pfd.carpeta_pit_digsilent(perfil())                          # 107:RF-164
+        except PitError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    def _guion(wid: str, ctx: Any, plan: dict[str, Any], nombre: str) -> dict[str, Any]:
+        if digsilent is None:
+            raise PitError('DIgSILENT no está conectado a esta web')
+        rc, informe = digsilent(wid, ctx, plan, nombre)
+        if rc != 0 or informe.get('error'):
+            raise PitError(f'{nombre}: {informe.get("error") or f"el guion terminó con el código {rc}"}')
+        return informe
+
+    def _pasos(raiz: Path) -> list[dict[str, Any]]:
+        try:
+            pasos = procedimiento.procedimiento(raiz, perfil(), _registro())['pasos']
+        except (PitError, RegistroError):
+            pasos = []
+        return pfd_pit.estado_del_flujo(raiz, pasos)
+
+    def _exigir_f121(raiz: Path, f100: dict[str, Any]) -> None:
+        """107:RF-204: el diagnóstico (caso 20xx_D) y la construcción esperan al F-121 del F-100: sin él se dice antes de
+        encolar nada en DIgSILENT."""
+        f121 = pfd_pit.f121_del_f100(raiz, f100)
+        if not f121['listo']:
+            raise HTTPException(422, f121['motivo'])
+
+    @r.get('/pfd')
+    def pfd_estado(workspace_id: str) -> dict[str, Any]:
+        """107:RF-172 a RF-176, RF-183: lo que el módulo PIT muestra del flujo del .pfd: la carpeta del PIT en
+        DIgSILENT, los .pfd registrados, los ya cargados de la última relectura, el F-100 del espacio con su periodo y el
+        aviso si no casa, los pasos con su numeral y estado, y el análisis y la construcción con sus descargas."""
+        raiz = espacio(workspace_id)
+        try:
+            carpeta = obras_pfd.carpeta_pit_digsilent(perfil())
+            falta_carpeta = None
+        except PitError as exc:
+            carpeta, falta_carpeta = None, str(exc)
+        estado = pfd_pit.leer_estado(raiz)
+        registrados = pfd_pit.pfds_del_espacio(raiz)
+        f100 = pfd_pit.f100_del_espacio(raiz)
+        referencia = estado.get('referencia') or {}
+        try:
+            registro = _registro()
+        except PitError:
+            registro = None
+        aviso = pfd_pit.aviso_de_periodos(referencia.get('periodo', ''), (f100 or {}).get('periodo', ''), registro)
+        descargas = {k: _relativa(raiz, v) for k, v in ((estado.get('analisis') or {}).get('ficheros') or {}).items()}
+        for k, v in ((estado.get('construccion') or {}).get('ficheros') or {}).items():          # 107:RF-189
+            descargas[k] = _relativa(raiz, v)
+        pfd = (estado.get('construccion') or {}).get('pfd')
+        if pfd:
+            descargas['pfd'] = _relativa(raiz, pfd)
+        return {'carpeta': carpeta, 'falta_carpeta': falta_carpeta, 'registrados': registrados,
+                'ya_cargados': pfd_pit.ya_cargados(estado.get('carpeta_releida') or {}, registrados,
+                                                   estado.get('declarados')),
+                'referencia': estado.get('referencia'), 'base': estado.get('base'),
+                'f100': {k: v for k, v in (f100 or {}).items() if k != 'ruta'} or None, 'aviso_periodo': aviso,
+                'f121': pfd_pit.f121_del_f100(raiz, f100),                                # 107:RF-204
+                'analisis': {k: v for k, v in (estado.get('analisis') or {}).items() if k != 'ficheros'} or None,
+                'construccion': estado.get('construccion'), 'pasos': _pasos(raiz),
+                'descargas': {k: v for k, v in descargas.items() if v}}
+
+    @r.post('/pfd')
+    async def pfd_cargar(workspace_id: str = Form(...), periodo: str = Form(...), area: str = Form(...),
+                         ruta: str | None = Form(None), file: UploadFile | None = File(None)) -> dict[str, Any]:
+        """107:RF-161, RF-162: el .pfd subido o por su ruta, registrado en el espacio con su huella y el periodo que
+        declara el operador; reemplazable por periodo y área. Lo que no es un .pfd se rechaza antes de copiar nada."""
+        raiz = espacio(workspace_id)
+        try:
+            if file is not None:
+                nombre = Path(file.filename or '').name
+                if Path(nombre).suffix.lower() != '.pfd' or nombre_seguro(Path(nombre).stem) != Path(nombre).stem:
+                    raise PitError(f'{nombre or "el fichero"}: se sube un .pfd de DIgSILENT con un nombre de letras, '
+                                   'dígitos, «-» y «_»')
+                destino = raiz / CARPETA_ENTRADAS / 'pfd' / nombre
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                with destino.open('wb') as salida:                  # por trozos: un .pfd puede pasar de 1 GiB
+                    while trozo := await file.read(2 ** 20):
+                        salida.write(trozo)
+                origen = destino
+            elif ruta:
+                origen = Path(ruta)
+                if not origen.is_absolute():
+                    origen = _dentro(raiz, ruta)
+            else:
+                raise PitError('falta el .pfd: súbalo o dé su ruta')
+            return pfd_pit.registrar_pfd(raiz, origen, periodo=periodo, area=area)
+        except PitError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+
+    @r.post('/pfd/releer')
+    def pfd_releer(p: PedidoPfd) -> dict[str, Any]:
+        """107:RF-173: relee la carpeta del PIT en DIgSILENT (sin activar ni cambiar nada)."""
+        carpeta = _carpeta_pit()
+        raiz = espacio(p.workspace_id)
+
+        def trabajo(ctx) -> dict[str, Any]:
+            informe = _guion(p.workspace_id, ctx, {'listar_carpeta': True, 'folder': carpeta}, 'pit_pfd_releer')
+            pfd_pit.guardar_estado(raiz, carpeta_releida=informe)
+            return {'modelos': len(informe.get('modelos') or ()), 'copias': len(informe.get('copias') or ())}
+
+        return {'job': jobs.submit(p.workspace_id, 'pit_pfd', 'PIT: releer la carpeta', trabajo, digsilent=True).id}
+
+    @r.post('/pfd/elegir')
+    def pfd_elegir(p: PedidoPfd) -> dict[str, Any]:
+        """107:RF-174: un .pfd ya cargado como referencia o base, sin reimportarlo."""
+        raiz = espacio(p.workspace_id)
+        estado = pfd_pit.leer_estado(raiz)
+        cargados = pfd_pit.ya_cargados(estado.get('carpeta_releida') or {}, pfd_pit.pfds_del_espacio(raiz),
+                                       estado.get('declarados'))
+        try:
+            return pfd_pit.elegir_cargado(raiz, p.proyecto or '', cargados, rol=p.rol, periodo=p.periodo or '',
+                                          area=p.area or '')
+        except PitError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    def _modelo(wid: str, ctx: Any, raiz: Path, p: Any, carpeta: str, *, borrar: bool) -> tuple[dict, dict]:
+        """El diagnóstico del .pfd pedido y lo que se eligió: uno registrado se importa en la carpeta del PIT (el
+        diagnóstico de la importación es de solo lectura); uno ya cargado se lee sobre una copia (RF-165)."""
+        if p.fuente:
+            from ...aplicacion import fuentes_empresa as fe
+
+            fuente = next((f for f in pfd_pit.pfds_del_espacio(raiz) if f['id'] == p.fuente), None)
+            if fuente is None:
+                raise PitError(f'fuente {p.fuente}: no es un .pfd registrado en el espacio')
+            if importar_pfd is None:
+                raise PitError('esta web no importa .pfd en DIgSILENT')
+            imp = importar_pfd(wid, ctx, fe.ruta(raiz, p.fuente), carpeta)
+            diag = json.loads(Path(imp['report_path']).read_text(encoding='utf-8'))
+            proyecto = ((diag.get('proyectos') or [{}])[0]).get('proyecto')
+            sel = {'proyecto': proyecto, 'sha256': fuente['huella'], 'periodo': fuente['periodo'],
+                   'area': fuente['area'], 'origen': 'importado'}
+            if not borrar:
+                copia = _guion(wid, ctx, {'copiar_de': proyecto, 'folder': carpeta, 'project': f'{proyecto}_csg',
+                                          'leer_modelo': True, 'periodo': fuente['periodo']}, 'pit_pfd_leer')
+                return copia['diagnostico'], {**sel, 'copia': copia['copia']['copia']}
+            return diag, sel
+        sel = pfd_pit.leer_estado(raiz).get(p.rol) or {}
+        proyecto = p.proyecto or sel.get('proyecto')
+        if not proyecto:
+            raise PitError(f'falta el .pfd {p.rol}: súbalo, dé su ruta o elija uno ya cargado')
+        informe = _guion(wid, ctx, {'copiar_de': proyecto, 'folder': carpeta, 'project': f'{proyecto}_csg',
+                                    'leer_modelo': True, 'borrar_copia': borrar, 'periodo': sel.get('periodo')},
+                         'pit_pfd_leer')
+        return informe['diagnostico'], {**sel, 'proyecto': proyecto, 'copia': informe['copia']['copia']}
+
+    @r.post('/pfd/analizar')
+    def pfd_analizar(p: PedidoPfd) -> dict[str, Any]:
+        """107:RF-177 a RF-180, RF-183: estructura del .pfd de referencia y su F-121 por caso, con la regla."""
+        carpeta = _carpeta_pit()
+        raiz = espacio(p.workspace_id)
+        f100 = pfd_pit.f100_del_espacio(raiz)
+        if f100 is None:
+            raise HTTPException(422, 'falta el F-100 del área en el espacio (clase «pit»): súbalo una vez')
+        _exigir_f121(raiz, f100)                                                       # 107:RF-204
+
+        def trabajo(ctx) -> dict[str, Any]:
+            diag, sel = _modelo(p.workspace_id, ctx, raiz, p.model_copy(update={'rol': 'referencia'}), carpeta,
+                                borrar=True)
+            pfd_pit.guardar_estado(raiz, referencia=sel)
+            res = pfd_pit.analizar_referencia(raiz, diag, f100['ruta'], redes_area=p.redes_area)
+            return {'resumen': res['resumen'],
+                    'descargas': {k: _relativa(raiz, v) for k, v in res['ficheros'].items()}}
+
+        return {'job': jobs.submit(p.workspace_id, 'pit_pfd', 'PIT: analizar el .pfd de referencia', trabajo,
+                                   digsilent=True).id}
+
+    @r.post('/pfd/construir')
+    def pfd_construir(p: PedidoPfd) -> dict[str, Any]:
+        """107:RF-181, RF-182: sobre una copia del .pfd base, la organización del de referencia con el F-121 por la
+        regla y las obras por carpeta de plan; el .pfd resultante y su comparación con la referencia."""
+        carpeta = _carpeta_pit()
+        raiz = espacio(p.workspace_id)
+        f100 = pfd_pit.f100_del_espacio(raiz)
+        ruta_analisis = raiz / pfd_pit.CARPETA / 'analisis.json'
+        if f100 is not None:
+            _exigir_f121(raiz, f100)                                                   # 107:RF-204
+        if f100 is None or not ruta_analisis.is_file():
+            raise HTTPException(422, 'primero el F-100 en el espacio y el análisis del .pfd de referencia')
+
+        def trabajo(ctx) -> dict[str, Any]:
+            analisis = json.loads(ruta_analisis.read_text(encoding='utf-8'))
+            # 107:RF-187: sobre una copia del propio de referencia (sin sus obras del periodo) o del .pfd base.
+            rol = 'referencia' if p.sobre_referencia else 'base'
+            base, sel = _modelo(p.workspace_id, ctx, raiz, p.model_copy(update={'rol': rol}), carpeta,
+                                borrar=False)
+            if not p.sobre_referencia:
+                pfd_pit.guardar_estado(raiz, base=sel)
+            salida = raiz / pfd_pit.CARPETA / f'{nombre_seguro(sel["copia"])}.pfd' if p.exportar else None
+            plan = pfd_pit.plan_de_construccion(analisis, f100['ruta'], copia=sel['copia'], carpeta=carpeta,
+                                                base=base, factor_potencia=p.factor_potencia,
+                                                exportar=str(salida) if salida else None,
+                                                periodo=p.periodo or f100.get('periodo'),
+                                                sobre_referencia=p.sobre_referencia)
+            if digsilent is None:
+                raise PitError('DIgSILENT no está conectado a esta web')
+            rc, informe = digsilent(p.workspace_id, ctx, plan, 'pit_pfd_construir')
+            res = pfd_pit.cerrar_construccion(raiz, analisis, {**informe, 'plan': plan,
+                                                               'copia': {'copia': sel['copia']}})
+            return {'misma': res['comparacion']['misma'], 'diferencias': res['comparacion']['diferencias'][:50],
+                    'huecos': res['huecos'][:50], 'copia': sel['copia'],
+                    'pfd': _relativa(raiz, salida) if salida and salida.is_file() else None,
+                    **({'estado_trabajo': 'fallido', 'motivo': informe.get('error') or f'código {rc}'}
+                       if rc != 0 else {})}
+
+        return {'job': jobs.submit(p.workspace_id, 'pit_pfd', 'PIT: construir sobre el .pfd base', trabajo,
+                                   digsilent=True).id}
 
     @r.post('/observaciones')
     def observaciones(p: PedidoObservaciones) -> dict[str, Any]:

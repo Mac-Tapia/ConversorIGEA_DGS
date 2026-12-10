@@ -29,7 +29,13 @@ CLASES_DE_MOTIVO = (('no converge', 'no_converge'), ('aislad', 'aisladas'), ('la
                     ('sale de los límites', 'tension_fuera'), ('baja más', 'tension_baja_mas'),
                     ('sube más', 'tension_sube_mas'), (' pasa al ', 'cargabilidad'), ('se carga más', 'cargabilidad'),
                     ('en valle no', 'valle'), ('de los sorteos', 'sorteos'), ('sin costo', 'sin_costo'),
-                    ('no se sorteó', 'sin_sortear'))
+                    ('no se sorteó', 'sin_sortear'),
+                    # 082:RF-111: lo que el oráculo no pudo aplicar como DIgSILENT.
+                    ('no puede modelar', 'no_modelada'))
+
+#: 082:RF-112: lo que se guarda de la medida de DIgSILENT junto a su veredicto, para reevaluar el oráculo sin volver a
+#: medir: si cumplió con la máxima, la carga máxima, la tensión mínima y máxima de media y la fracción de los sorteos.
+MEDIDO_DE_DIGSILENT = ('maxima', 'carga_max_pct', 'u_min_mt', 'u_max_mt', 'fraccion')
 
 
 def clases_de_motivo(motivos: Any) -> list[str]:
@@ -58,15 +64,38 @@ def rasgos_de(variante: Any, oraculo: Mapping[str, Any] | None) -> dict[str, flo
             'v_min_juzgadas': float(o['v_min_juzgadas']) if o.get('v_min_juzgadas') is not None else v_min}
 
 
+def _numero(x: Any, decimales: int) -> float | bool | None:
+    if x is None or isinstance(x, bool):
+        return x
+    try:
+        return round(float(x), decimales)
+    except (TypeError, ValueError):
+        return None
+
+
 def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: bool, *, elegida: bool = False,
-                motivo_oraculo: Any = (), motivo_digsilent: Any = ()) -> dict[str, Any]:
+                motivo_oraculo: Any = (), motivo_digsilent: Any = (), medido: Mapping[str, Any] | None = None,
+                version_oraculo: str | None = None, fecha: str | None = None) -> dict[str, Any]:
     """087:RF-17: una variante medida en DIgSILENT: ``grupo`` es su alimentador dentro de esa evaluación.
 
     087:RF-62, RF-64: ``cumple`` es si DIgSILENT la dio por factible (``etiqueta``); ``elegida``, si fue la que se
-    eligió; los motivos del oráculo y de DIgSILENT, en clases sin nombres."""
-    return {'sistema': str(sistema), 'grupo': str(grupo), 'rasgos': {k: float(rasgos[k]) for k in RASGOS}, 'cumple': bool(cumple),
+    eligió; los motivos del oráculo y de DIgSILENT, en clases sin nombres.
+
+    082:RF-112: ``medido`` (lo de :data:`MEDIDO_DE_DIGSILENT`), la versión del oráculo que juzgó y la fecha. Hasta el
+    2026-12-09 la fila no decía con qué oráculo ni qué midió DIgSILENT, y la concordancia de 0,604 de las 466 variantes no
+    se podía separar por versión ni reevaluar. Sin ellos (filas de antes), la fila es la de siempre."""
+    fila = {'sistema': str(sistema), 'grupo': str(grupo), 'rasgos': {k: float(rasgos[k]) for k in RASGOS}, 'cumple': bool(cumple),
             'etiqueta': ETIQUETA, 'elegida': bool(elegida), 'motivo_oraculo': clases_de_motivo(motivo_oraculo),
             'motivo_digsilent': clases_de_motivo(motivo_digsilent)}
+    if medido is not None:
+        fila['digsilent'] = {k: (_numero(medido.get(k), 1) if k == 'carga_max_pct' else
+                                 bool(medido[k]) if k == 'maxima' and medido.get(k) is not None else
+                                 _numero(medido.get(k), 4)) for k in MEDIDO_DE_DIGSILENT}
+    if version_oraculo:
+        fila['version_oraculo'] = str(version_oraculo)
+    if fecha:
+        fila['fecha'] = str(fecha)
+    return fila
 
 
 def anadir(ruta: Path | str, filas: Iterable[Mapping[str, Any]]) -> None:

@@ -10,14 +10,15 @@ cada tramo por las zonas que cruza, adapta (arts. 23 a 44), codifica y valoriza 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ...dominio.registro_normativo import RegistroNormativo
 from ...aplicacion.vad.vnr_guia import (EQUIPO_POR_PREFIJO, RAICES_ANEXO2, ItemMetrado, ResultadoVnr, SedZonificable, Tramo,
-                       TramoAdaptado, VnrGuiaError, adaptar_equipo, adaptar_red_bt, adaptar_red_mt, adaptar_sed,
-                       calcular_vnr, codigo_de_equipo, codigo_de_sed, items_de_red, kva_adaptado, porciones_por_zona,
-                       zonificar)
+                       TramoAdaptado, VnrGuiaError, Zonificacion, adaptar_equipo, adaptar_red_bt, adaptar_red_mt,
+                       adaptar_sed, calcular_vnr, codigo_de_equipo, codigo_de_sed, items_de_red, kva_adaptado,
+                       porciones_por_zona, zonificar)
 from ...dominio.util import cuenta as _cuenta
 
 POSTES = {'urbano_alta': 'C', 'urbano_media_baja': 'C', 'urbano_rural': 'C', 'rural_ser': 'A'}  # Tabla 11: C/A
@@ -58,6 +59,29 @@ def instalacion_de_codigo(anexo2: Mapping, codigo: str) -> Instalacion:
     raise VnrGuiaError(f'{codigo}: no es un código de red del Anexo 2 que el estudio sepa leer')
 
 
+#: 108:RF-154: el conductor desnudo de la red aérea MT del Anexo 2 y su par en la red aérea BT (A1.1 «SP COND. DESNUDO DE
+#: AL O SIMIL.» / «DE CU»), el origen de la Tabla 7 del Anexo 6. «AA o símil» (aleación de aluminio) y «AL o símil» son
+#: el mismo conductor desnudo de aluminio con el nombre de cada nivel.
+_DESNUDO_BT = {'aa desnudo': 'al desnudo', 'cu desnudo': 'cu desnudo'}
+_LETRAS_BT = frozenset('XYZ')
+
+
+def instalacion_en_su_red(inst: Instalacion, *, de_la_red_bt: bool, letra: str) -> tuple[Instalacion, str]:
+    """108:RF-154: el nivel de un tramo lo dan su red y su letra de tensión, no la familia de su código. Un tramo de la
+    red de BT (art. 6.3 de la Guía: los tramos de BT) con letra de BT (Tabla 9 del Anexo 3: X, Y o Z) que declara un
+    conductor desnudo con el código de la red aérea MT es un tramo BT desnudo, y se adapta con la Tabla 7 del Anexo 6.
+    Devuelve la instalación y la nota; sin cambio, la misma y ``''``.
+
+    Caso real (2026-12-09): 96 tramos BT del expediente de prueba con AA01603 a AA12003 y letra X, Y o Z se adaptaban
+    como MT con letra de BT, una clave que el SICODI no tiene."""
+    if not de_la_red_bt or letra not in _LETRAS_BT or inst.nivel != 'MT' or inst.subterranea \
+            or inst.material not in _DESNUDO_BT:
+        return inst, ''
+    bt = replace(inst, nivel='BT', material=_DESNUDO_BT[inst.material])
+    return bt, (f'tramo de la red BT (Guía, art. 6.3) con letra {letra} (Anexo 3, Tabla 9) y conductor {inst.material} '
+                f'del código MT: se adapta como BT {bt.material} (Anexo 6, Tabla 7)')
+
+
 def _del_anexo2(anexo2: Mapping, codigo: str) -> dict | None:
     """108:RF-72: un código que el Anexo 2 trae pero sin material y sección que adaptar (el neutro subterráneo
     «RED SUBTERRÁNEA - NEUTRO N2SXY 1x35 mm2», N203506, del espacio de prueba): se valoriza con su código."""
@@ -93,20 +117,43 @@ class EstudioVnr:
     equipos: list[dict] = field(default_factory=list)
     #: 108:RF-65: la partida de cada instalación (porción de tramo por su id y su zona, SED por su id), para el art. 18.
     partidas: dict[str, ItemMetrado] = field(default_factory=dict)
+    #: 108:RF-86: los mapas de densidad de MT y de BT con que se adaptó (cada cuadrícula con sus SED).
+    mapa_mt: Zonificacion | None = None
+    mapa_bt: Zonificacion | None = None
+    #: 108:RF-115 a RF-119: los criterios que cambiaron el metrado, con cuántas instalaciones y su cita.
+    criterios: list[str] = field(default_factory=list)
+    #: 108:RF-121: las tablas N° 44 a 52 del Anexo 4, num. 4 (instalaciones adaptadas), cada una con sus filas.
+    anexo4: dict[str, list[dict]] = field(default_factory=dict)
 
 
 def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, registro: RegistroNormativo,
                 anexo2: Mapping, anexo6: Mapping, corrosivo: Callable[[float, float], bool] | None = None,
                 fecha: str | None = None, conservar: Mapping[str, Mapping] | None = None,
-                adicionales: Iterable[ItemMetrado] = ()) -> EstudioVnr:
+                adicionales: Iterable[ItemMetrado] = (),
+                zonificacion: tuple[Zonificacion, Zonificacion] | None = None,
+                info_sed: Mapping[str, Mapping] | None = None,
+                especial: Callable[[float, float], str] | None = None) -> EstudioVnr:
     """El VNR adaptado de ``modelo`` (CanonicalModel). ``corrosivo(x, y)`` dice si un punto está en ambiente corrosivo
     (franja costera; ver ``vnr_guia.es_corrosivo``); sin él, todo es no corrosivo y queda dicho en los huecos.
 
     108:RF-72, RF-74 (expediente VNR-GIS completo): ``conservar`` son los códigos de tramo que la base de parámetros del
     expediente reconoce ({código: {subfamilia, descripcion}}): si el Anexo 2 no da material y sección que adaptar, el
     tramo se valoriza con su código en vez de quedar sin VNR. ``adicionales`` son las demás partidas del expediente
-    (estructuras, equipos, alumbrado, suministros), que entran en el mismo cálculo."""
+    (estructuras, equipos, alumbrado, suministros), que entran en el mismo cálculo.
+
+    108:RF-83, RF-86: ``zonificacion`` son los mapas de MT y de BT ya hechos con todas las SED del área de concesión
+    (de todos los sistemas y de terceros): al estudiar un sistema, su densidad no se mide solo con sus SED.
+
+    108:RF-114, RF-115, RF-120: ``info_sed`` da de cada SED su tipo y sus fases existentes, si es subterránea y el
+    origen de su máxima demanda; ``especial(x, y)`` dice si el punto está en zona histórica o en calle angosta. Las SED
+    se adaptan antes que la BT: cada tramo BT sigue el tipo adaptado de su SED (art. 26.1.3), y la BT adaptada va a la
+    tensión de la regla de su sector (art. 26.4)."""
+    from ...aplicacion.vad.vnr_adaptacion import (TENSIONES_DEL_ANEXO_6, codigo_de_zona, letra_de_postes,
+                                                  seccion_a_potencia_constante, tension_adaptada, texto_kv)
     huecos: list[str] = []
+    criterios: list[str] = []
+    especial = especial or (lambda x, y: '')  # noqa: E731
+    postes = {nivel: letra_de_postes(registro, sector, nivel, anexo2, fecha=fecha)[0] for nivel in ('MT', 'BT')}
     conservar = conservar or {}
     if corrosivo is None:
         huecos.append('sin la franja costera del ambiente corrosivo: todos los tramos se adaptan como no corrosivos '
@@ -125,16 +172,65 @@ def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, regist
             continue
         seds_z.append(SedZonificable(t.transformer_id, n.x, n.y, md or 0.0))
         seds_info.append((t, n, md))
-    z_mt = zonificar(seds_z, registro, mapa='MT', fecha=fecha)
-    z_bt = zonificar(seds_z, registro, mapa='BT', fecha=fecha)
+    if zonificacion is None:
+        z_mt = zonificar(seds_z, registro, mapa='MT', fecha=fecha)
+        z_bt = zonificar(seds_z, registro, mapa='BT', fecha=fecha)
+    else:
+        z_mt, z_bt = zonificacion
+    anexo4: dict[str, list[dict]] = {f'tabla_{n}': [] for n in range(44, 53)}
+
+    def zona_t30(zona: str, corr: bool) -> str:
+        try:
+            return codigo_de_zona(zona, corr, sector, anexo2)
+        except VnrGuiaError:
+            return ''
+
+    # 108:RF-115: las SED primero, para que cada tramo BT siga el tipo adaptado de su SED (art. 26.1.3).
+    seds, items_sed, tipo_por_sed = [], [], {}
+    for t, n, md in seds_info:
+        if md is None or md <= 0:
+            huecos.append(f'SED {t.transformer_id}: sin máxima demanda de sus cargas; su kVA adaptado no se calcula')
+            continue
+        kva = kva_adaptado(md, sector, registro, fecha=fecha)
+        zona = z_mt.zona_en(n.x, n.y)
+        info = (info_sed or {}).get(t.transformer_id) or {}
+        tipo_ex = str(info.get('tipo') or 'Todas')                                          # 108:RF-114
+        fases = info.get('fases') or (1 if (n.phases and len(n.phases) == 1) else 3)
+        esp = especial(n.x, n.y)                                                            # 108:RF-120
+        try:
+            tipo, cita = adaptar_sed(tipo_ex, kva, fases, zona, sector, registro,
+                                     instalada_subterranea=bool(info.get('subterranea')), especial=esp, fecha=fecha)
+            codigo, kva_cat = codigo_de_sed(anexo2, tipo, kva)
+        except VnrGuiaError as exc:
+            huecos.append(f'SED {t.transformer_id}: {exc}')
+            continue
+        letra, bt = letra_de_tension(anexo2, t.hv_kv), letra_de_tension(anexo2, t.lv_kv, baja=True)
+        if letra is None or bt is None:
+            huecos.append(f'SED {t.transformer_id}: tensión {t.hv_kv} kV / {t.lv_kv} kV sin código en la Tabla 9 del '
+                          'Anexo 3; no se valoriza')
+            continue
+        tipo_por_sed[t.transformer_id] = tipo
+        seds.append({'sed': t.transformer_id, 'md_kw': md, 'kva_adaptado': kva, 'zona': zona, 'tipo': tipo,
+                     'codigo': codigo, 'kva_catalogo': kva_cat, 'regla': cita, 'tipo_existente': tipo_ex,
+                     'fases': fases, 'md_origen': str(info.get('md_origen') or ''), 'especial': esp})
+        items_sed.append(ItemMetrado(codigo, 1, letra, bt, f'SED {t.transformer_id}'))
+        anexo4['tabla_46'].append({'sed': t.transformer_id, 'tension_1': letra, 'tension_2': bt,
+                                   'zona': zona_t30(zona, corrosivo(n.x, n.y))})
     tramos = {'MT': [], 'BT': []}
     conservados: list[ItemMetrado] = []
     partidas: dict[str, ItemMetrado] = {}
+    notas_mt: dict[str, str] = {}
+    cambios_mt: dict[tuple, list] = {}
     # 108:RF-23: VNR-GIS deja la baja tensión aparte (``sections_bt``, por SED): entra igual que la MT, con su SED.
+    de_bt = {id(s) for s in getattr(modelo, 'sections_bt', [])}
+    pasan_a_bt: list[str] = []
     for s in [*modelo.sections, *getattr(modelo, 'sections_bt', [])]:
         codigo, letra = (s.conductor_code[:-1], s.conductor_code[-1:]) if s.conductor_code else ('', '')
         try:
             inst = instalacion_de_codigo(anexo2, codigo)
+            inst, nota_red = instalacion_en_su_red(inst, de_la_red_bt=id(s) in de_bt, letra=letra)   # 108:RF-154
+            if nota_red:
+                pasan_a_bt.append(nota_red)
         except VnrGuiaError as exc:
             info = conservar.get(codigo) or _del_anexo2(anexo2, codigo)
             if info:
@@ -151,52 +247,86 @@ def estudio_vnr(modelo, *, sector: str, sector_sicodi: str, tabla_costos, regist
         zonas = z_mt if inst.nivel == 'MT' else z_bt
         partes = porciones_por_zona(puntos, zonas) if len(puntos) >= 2 else {'Baja': float(s.length_m or 0.0)}
         x, y = puntos[len(puntos) // 2] if puntos else (0.0, 0.0)
+        sed = getattr(s, 'sed_id', '') or s.feeder_id
+        esp = especial(x, y) if puntos else ''
+        kv, seccion, nota = getattr(s, 'nominal_kv', None), inst.seccion_mm2, ''
+        if inst.nivel == 'MT':
+            # 108:RF-146 (art. 23.1): la MT va a una tensión que su sector admite; 13,2 kV en el urbano de alta
+            # densidad no tiene tabla en el Anexo 6 y su sección se deduce a potencia constante.
+            kv_a, nota = tension_adaptada(kv, sector, registro, fecha=fecha)
+            if nota:
+                letra = letra_de_tension(anexo2, kv_a) or letra
+                if round(kv, 1) not in TENSIONES_DEL_ANEXO_6:
+                    try:
+                        seccion = seccion_a_potencia_constante(anexo6, inst.material, inst.seccion_mm2, kv, kv_a)
+                        nota += f'; {inst.material} {inst.seccion_mm2:g} mm2 a {seccion:g} mm2'
+                    except VnrGuiaError as exc:
+                        nota += f'; {exc}: se conserva su sección'
+                    kv = kv_a
+                cambio = (getattr(s, 'nominal_kv', None), kv_a)
+                cambios_mt.setdefault(cambio, [0, nota.split(';')[0]])[0] += len(partes)
         for zona, largo in sorted(partes.items()):
-            tramos[inst.nivel].append((Tramo(f'{s.section_id}/{zona}', inst.material, inst.seccion_mm2, largo,
+            if nota:
+                notas_mt[f'{s.section_id}/{zona}'] = nota
+            tramos[inst.nivel].append((Tramo(f'{s.section_id}/{zona}', inst.material, seccion, largo,
                                              inst.subterranea, zona, corrosivo(x, y),
-                                             kv=getattr(s, 'nominal_kv', None),
+                                             kv=kv,
                                              fases=inst.conductores if inst.nivel == 'BT' else 3,
-                                             sed=getattr(s, 'sed_id', '') or s.feeder_id),
+                                             sed=sed, especial=esp,
+                                             sed_adaptada=tipo_por_sed.get(sed, '') if inst.nivel == 'BT' else ''),
                                        letra))
     adaptados_mt = _adaptar_conservando([t for t, _ in tramos['MT']], adaptar_red_mt, sector, registro, anexo6,
                                         huecos, fecha)
+    adaptados_mt = [replace(a, regla=f'{a.regla}; {notas_mt[a.existente.codigo]}')
+                    if a.existente.codigo in notas_mt else a for a in adaptados_mt]
+    for (kv0, kv1), (n, nota) in sorted(cambios_mt.items(), key=lambda kv: str(kv[0])):
+        criterios.append(f'{n} porciones de tramo MT de {texto_kv(kv0)} pasan a {texto_kv(kv1)} ({nota})')
+    for nota, n in sorted(Counter(pasan_a_bt).items()):                                    # 108:RF-154
+        criterios.append(f'{n} tramos: {nota}')
     adaptados_bt = _adaptar_conservando([t for t, _ in tramos['BT']], adaptar_red_bt, sector, registro, anexo6,
                                         huecos, fecha)
+    # 108:RF-115 (art. 26.4): la BT adaptada a la tensión de la regla de su sector, si la fija.
+    v_bt = registro.regla(f'vnr.adaptacion.{sector}.bt', fecha)
+    tension_v = (v_bt.regla.valor or {}).get('tension_v')
+    letra_bt = letra_de_tension(anexo2, float(tension_v) / 1000.0, baja=True) if tension_v else None
     items: list[ItemMetrado] = list(conservados)
     for nivel, adaptados in (('MT', adaptados_mt), ('BT', adaptados_bt)):
         por_letra: dict[str, list[TramoAdaptado]] = {}
+        cambian = 0
         for (_, letra), a in zip(tramos[nivel], adaptados, strict=True):
-            por_letra.setdefault(letra or ('D' if nivel == 'MT' else 'X'), []).append(a)
+            destino = letra or ('D' if nivel == 'MT' else 'X')
+            if nivel == 'BT' and letra_bt:
+                cambian += destino != letra_bt
+                destino = letra_bt
+            por_letra.setdefault(destino, []).append(a)
+        if cambian:
+            criterios.append(f'{cambian} porciones de tramo BT pasan a {tension_v} V '
+                             f'({v_bt.norma.acto}, {v_bt.regla.articulo_o_anexo}.4)')
         for letra, grupo in sorted(por_letra.items()):
-            items += items_de_red(grupo, anexo2, nivel, letra, postes=POSTES[sector], por_tramo=partidas)
-    seds = []
-    for t, n, md in seds_info:
-        if md is None or md <= 0:
-            huecos.append(f'SED {t.transformer_id}: sin máxima demanda de sus cargas; su kVA adaptado no se calcula')
-            continue
-        kva = kva_adaptado(md, sector, registro, fecha=fecha)
-        zona = z_mt.zona_en(n.x, n.y)
-        fases = 1 if (n.phases and len(n.phases) == 1) else 3
-        try:
-            tipo, cita = adaptar_sed('Todas', kva, fases, zona, sector, registro, fecha=fecha)
-            codigo, kva_cat = codigo_de_sed(anexo2, tipo, kva)
-        except VnrGuiaError as exc:
-            huecos.append(f'SED {t.transformer_id}: {exc}')
-            continue
-        letra, bt = letra_de_tension(anexo2, t.hv_kv), letra_de_tension(anexo2, t.lv_kv, baja=True)
-        if letra is None or bt is None:
-            huecos.append(f'SED {t.transformer_id}: tensión {t.hv_kv} kV / {t.lv_kv} kV sin código en la Tabla 9 del '
-                          'Anexo 3; no se valoriza')
-            continue
-        seds.append({'sed': t.transformer_id, 'md_kw': md, 'kva_adaptado': kva, 'zona': zona, 'tipo': tipo,
-                     'codigo': codigo, 'kva_catalogo': kva_cat, 'regla': cita})
-        items.append(ItemMetrado(codigo, 1, letra, bt, f'SED {t.transformer_id}'))
-        partidas[f'SED {t.transformer_id}'] = items[-1]
+            items += items_de_red(grupo, anexo2, nivel, letra, postes=postes[nivel], por_tramo=partidas)
+    for nivel, adaptados, tabla in (('MT', adaptados_mt, 'tabla_44'), ('BT', adaptados_bt, 'tabla_47')):
+        secuencia: dict[str, int] = {}
+        for a in adaptados:                                                                 # 108:RF-121
+            ident = a.existente.codigo.rpartition('/')[0] or a.existente.codigo
+            p = partidas.get(a.existente.codigo)
+            fila = {'tramo': ident, 'secuencia': secuencia.get(ident, 0)}
+            if nivel == 'MT':
+                fila['tension'] = p.tension if p else ''
+            fila['red'] = 'S' if a.subterranea else 'A'
+            if nivel == 'BT':
+                fila.update(servicio='SP', codigo_sp=p.codigo if p else '', codigo_adicional='', codigo_ap='')
+            fila['estructura'] = 'X' if a.subterranea else postes[nivel]
+            fila['zona'] = zona_t30(a.existente.zona, a.existente.corrosivo)
+            anexo4[tabla].append(fila)
+            secuencia[ident] = secuencia.get(ident, 0) + 1
+    for it in items_sed:
+        items.append(it)
+        partidas[it.origen] = it
     equipos = _equipos(modelo, sector, registro, anexo2, items, huecos, fecha)
     items.extend(adicionales)
-    resultado = calcular_vnr(items, tabla_costos, sector_sicodi, registro, fecha=fecha)
+    resultado = calcular_vnr(items, tabla_costos, sector_sicodi, registro, fecha=fecha, exigir_partidas=True)
     return EstudioVnr(z_mt.resumen(), z_bt.resumen(), adaptados_mt, adaptados_bt, seds, resultado, huecos, equipos,
-                      partidas)
+                      partidas, z_mt, z_bt, criterios, anexo4)
 
 
 def _adaptar_conservando(lista: list[Tramo], adaptar_red, sector: str, registro: RegistroNormativo, anexo6: Mapping,

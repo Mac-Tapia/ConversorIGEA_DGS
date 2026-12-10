@@ -6,12 +6,14 @@
  * tests/e2e_libros_sinteticos.py (alimentador «A1», medidor «M1»), sin datos de ninguna empresa. axe en cada estado.
  *
  * Reanudar: el ajuste no se reanuda (/api/jobs/{id}/reanudar solo acepta «Con proyecto» y «Recalibrar»); se retoma
- * desde su factor guardado (028:RF-51), que la web no enseña: anotado en la spec 028 (RF-57, T28).
+ * desde su factor guardado (028:RF-51): cancelado por su fichero y lanzado otra vez, 2.4 dice desde qué factor sigue,
+ * y del resultado se descargan las entradas de la calibración y su informe (028:RF-57).
  */
 import { readFileSync } from 'node:fs';
 import { captura, revisarAxe, sinRedNiErrores } from './comun.mjs';
-import { test, expect, cajaAjuste, cerrarResumen, elegirProyecto, esperarTrabajo, maximaDeA1, paso,
-  sinErroresHttpEsperados, trabajoEnCurso, vincular } from './pf_simulado.mjs';
+import { test, expect, cajaAjuste, canceladoPorFichero, cerrarResumen, contar, elegirProyecto, esperarTrabajo,
+  guionConectado, marcaRegistro, maximaDeA1, paso, sinErroresHttpEsperados, trabajoEnCurso,
+  vincular } from './pf_simulado.mjs';
 
 const FLUJO = 'F11_calibracion';
 
@@ -48,24 +50,46 @@ test('F11 calibración: libros, máxima de cabecera, simular y ajustar A1 en «S
     sinRedNiErrores(externas, errores);
   });
 
-test('F11 calibración: un ajuste a mitad se cancela desde la barra de trabajos y la web lo dice',
+test('F11 calibración: un ajuste a mitad se cancela, se retoma desde su factor y se descargan sus entradas',
   async ({ pf: { page, wid }, externas, errores }, testInfo) => {
     test.setTimeout(420_000);
     // LENTO: el guion espera a mitad del alimentador hasta que la web lo cancela.
     await vincular(page, wid, 'LENTO');
     const { dos } = await elegirProyecto(page, 'LENTO', ['A1']);
     await maximaDeA1(page, wid, dos);
-    await cajaAjuste(page, dos).getByRole('button', { name: /^Ajustar A1 en DIgSILENT/ }).click();
+    const ajuste = cajaAjuste(page, dos);
+    const desde = marcaRegistro(page);
+    await ajuste.getByRole('button', { name: /^Ajustar A1 en DIgSILENT/ }).click();
     const enCurso = trabajoEnCurso(page, 'LENTO');
     await expect(enCurso).toBeVisible({ timeout: 60_000 });
     await revisarAxe(page, FLUJO, '3_en_curso', testInfo);
+    // Cancelado con el guion ya conectado: para por su fichero y deja el factor del último flujo bueno (028:RF-51).
+    await guionConectado(page, 'ajuste_cabecera_pf', desde);
     await enCurso.getByRole('button', { name: 'Cancelar' }).click();
-    expect((await esperarTrabajo(page, wid, 'ajuste_aplicar')).status).toBe('cancelled');
+    await canceladoPorFichero(page, await esperarTrabajo(page, wid, 'ajuste_aplicar'));
     await cerrarResumen(page);
     await expect(enCurso).toHaveCount(0);
     await expect(paso(page, '2 · Alimentadores y calibración').locator('[data-aviso-trabajo="ajuste_aplicar"]'))
       .toContainText('Trabajo cancelado');
     await captura(page, FLUJO, '3_cancelado');
+
+    // 028:RF-57: lanzado otra vez con la misma medida, 2.4 dice desde qué factor sigue, junto al alimentador.
+    const antes = await contar(page, wid, 'ajuste_aplicar');
+    await ajuste.getByRole('button', { name: /^(Ajustar|Recalibrar) A1( \(n\.º \d+\))? en DIgSILENT/ }).click();
+    await expect(ajuste.locator('[data-retoma="A1"]')).toContainText(/Sigue desde el factor de escala 1[.,]25/);
+    const hecho = await esperarTrabajo(page, wid, 'ajuste_aplicar', 120_000, antes);
+    expect(hecho.status, JSON.stringify(hecho.error)).toBe('done');
+    await cerrarResumen(page);
+    // Las entradas de la calibración y su informe, desde el resultado del ajuste.
+    const [entradas] = await Promise.all([page.waitForEvent('download'),
+      ajuste.getByRole('link', { name: 'Descargar las entradas de la calibración' }).click()]);
+    expect(entradas.suggestedFilename()).toMatch(/^entradas_calibracion_.*\.xlsx$/);
+    expect(readFileSync(await entradas.path()).length).toBeGreaterThan(0);
+    const [informe] = await Promise.all([page.waitForEvent('download'),
+      ajuste.getByRole('link', { name: /^Descargar el informe/ }).first().click()]);
+    expect(informe.suggestedFilename()).toMatch(/^ajuste_cabecera_aplicacion_.*\.json$/);
+    await captura(page, FLUJO, '3_retomado');
+    await revisarAxe(page, FLUJO, '3_retomado', testInfo);
     sinRedNiErrores(externas, errores);
   });
 

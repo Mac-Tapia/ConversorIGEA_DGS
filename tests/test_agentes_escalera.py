@@ -240,3 +240,30 @@ def test_114_rf102_la_red_real_es_factible_con_la_escalera(familia):
     assert r['factible'] is True, r['motivo']
     assert r['sin_accion'] == [] and r.get('acciones') == _de(mo, 'CONTRATO_ACCIONES')
     assert all(a['violacion'] == 'sobretension' for a in r['avisos'])
+
+
+@pytest.mark.skipif(not RED_REAL, reason='sin CSG_RED_SISTEMA (la red real de un sistema, fuera de git)')
+@pytest.mark.parametrize('familia', ['madrl_obras', 'masac_obras'])
+def test_114_rf98_rf103_humo_del_entrenamiento_en_cpu_con_la_red_real(familia, tmp_path):
+    """114:RF-98, RF-103 (T45) — el montaje de ``madrl_entrenar.py`` y de ``masac_agente.py entrenar`` con la red real
+    y sus parámetros termina con 0 en la CPU, con lo mínimo (una iteración o un episodio: no es un entrenamiento, que
+    va por Colab), y la política que deja lleva el contrato de acciones de la escalera."""
+    import subprocess
+    import sys
+
+    repo = Path(__file__).resolve().parents[1]
+    red = Path(RED_REAL)
+    modelo = tmp_path / 'modelo'
+    if familia == 'madrl_obras':
+        orden = [repo / 'tools' / 'madrl_entrenar.py', '--grafo', red / 'grafo.json', '--parametros',
+                 red / 'parametros.json', '--politica', 'gatv2', '--iteraciones', '1', '--dispositivo', 'cpu',
+                 '--modelo-salida', modelo, '--salida', tmp_path / 'r.json']
+    else:
+        orden = [repo / 'tools' / 'masac_agente.py', 'entrenar', '--grafo', red / 'grafo.json', '--parametros',
+                 red / 'parametros.json', '--episodios', '1', '--semilla', '1', '--dispositivo', 'cpu',
+                 '--modelo-salida', modelo, '--salida', tmp_path / 'r.json']
+    r = subprocess.run([sys.executable, *map(str, orden)], capture_output=True, text=True, encoding='utf-8',
+                       errors='replace', timeout=1800, cwd=repo)
+    assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-3000:])
+    manifiestos = [json.loads(p.read_text(encoding='utf-8')) for p in modelo.rglob('*.json')]
+    assert any(m.get('acciones') == _de(mo, 'CONTRATO_ACCIONES') for m in manifiestos if isinstance(m, dict))

@@ -29,7 +29,7 @@ def _leer(ruta: Path, que: str) -> dict:
     return datos
 
 
-def activar_redaccion(evaluacion: Path, runtime: Path) -> dict:
+def activar_redaccion(evaluacion: Path, runtime: Path, *, candidato: str | None = None) -> dict:
     """072:RF-87: pone en uso el modelo de redacción que aprobó ``asistente_qlora.py evaluar`` redactando con él en
     Ollama (su ``evaluacion_redaccion.json``) y que publicó :func:`publicar` (su ``runtime.json``).
 
@@ -55,9 +55,11 @@ def activar_redaccion(evaluacion: Path, runtime: Path) -> dict:
                'dataset_hash': ev.get('dataset_hash'), 'sha256_gguf': rt.get('sha256_gguf'),
                'evaluacion': {'ruta': str(Path(evaluacion).resolve()), 'sha256': sha256(Path(evaluacion))},
                'runtime': {'ruta': str(Path(runtime).resolve()), 'sha256': sha256(Path(runtime))},
-               'activado': almacen.ahora()}
-    almacen.guardar_json(PUNTERO_REDACCION, puntero)
-    return puntero
+               'activado': almacen.ahora(), 'candidato': candidato}
+    # 113:RF-159: el mismo puntero que pone la puerta automática, con el anterior para volver atrás.
+    from .lenguaje_en_uso import PUNTEROS, poner_en_uso
+    assert PUNTEROS['asistente_redaccion'] == PUNTERO_REDACCION
+    return poner_en_uso('asistente_redaccion', puntero)
 
 
 def redactor(*, tiempo_max_s: float = 180.0, abrir=None):

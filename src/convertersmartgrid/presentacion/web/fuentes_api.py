@@ -71,7 +71,10 @@ def fuente_o_subida(ws, clase: str, fuente_id: str | None, subida: UploadFile | 
     return fe.ruta(raiz, vig.id)
 
 
-def registrar_rutas_fuentes(app: FastAPI, *, ws_or_404, guardar_subida: Callable[[Path, UploadFile], None]) -> None:
+def registrar_rutas_fuentes(app: FastAPI, *, ws_or_404, guardar_subida: Callable[[Path, UploadFile], None],
+                            al_registrar: Callable[[object, fe.Fuente], None] | None = None) -> None:
+    """Las rutas de las fuentes. ``al_registrar`` se llama con el espacio y la fuente recién registrada: lo que la
+    web encadena a una fuente nueva (027:RF-83: el dataset del PIDE al registrar el PIDE vigente)."""
     base = '/api/workspaces/{wid}/fuentes'
 
     @app.get(base, response_model=FuentesRespuesta, response_model_exclude_unset=True)
@@ -89,7 +92,10 @@ def registrar_rutas_fuentes(app: FastAPI, *, ws_or_404, guardar_subida: Callable
         with tempfile.TemporaryDirectory() as tmp:
             temporal = Path(tmp) / Path(file.filename or 'fichero').name
             guardar_subida(temporal, file)
-            return fe.registrar(Path(ws.root), clase, temporal, nombre=file.filename or '', periodo=periodo).__dict__
+            fuente = fe.registrar(Path(ws.root), clase, temporal, nombre=file.filename or '', periodo=periodo)
+        if al_registrar is not None:
+            al_registrar(ws, fuente)
+        return fuente.__dict__
 
     @app.get(f'{base}/red', response_model=RedDelEspacioRespuesta, response_model_exclude_unset=True)
     def fuentes_red(wid: str) -> dict:

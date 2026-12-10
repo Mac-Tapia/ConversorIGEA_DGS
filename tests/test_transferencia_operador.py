@@ -1040,7 +1040,7 @@ def test_el_alimentador_sin_cargas_que_viola_limites_lleva_su_escalera(monkeypat
     assert llamadas.index(de_f2[0]) < next(i for i, x in enumerate(llamadas) if x[0] == 'F1')
     f2 = r['por_alimentador']['F2']
     assert f2['sin_cargas_nuevas'] and f2['cumple'] and f2['barras_bajas'] == ['F2_B3', 'F2_B2']
-    assert any('098:RF-29' in t for t in ctx.textos)
+    assert any('bajo el límite en «Con proyecto»' in t for t in ctx.textos)
     assert eo is not None
 
 
@@ -1173,7 +1173,7 @@ def test_lo_medido_con_la_misma_red_se_reutiliza_y_lo_dudoso_se_mide():
     ctx = _C()
     ya, nuevas = services._medidas_ya_hechas(ctx, 'X', dict(plan), memo)
     assert set(ya) == {'sec', 'ter'} and [v['nombre'] for v in nuevas] == ['mal']
-    assert any('reutilizadas' in t and 'de nuevo' in t and '098:RF-32' in t for t in ctx.textos)
+    assert any('reutilizadas' in t and 'de nuevo' in t for t in ctx.textos)
     otra_ronda = {**plan, 'estado_con_proyecto': ['Carga_A', 'Carga_B', 'Obra_tension_Y']}
     ya, nuevas = services._medidas_ya_hechas(_C(), 'X', otra_ronda, memo)
     assert ya == {} and len(nuevas) == 3
@@ -2581,7 +2581,7 @@ def test_se_evaluan_todos_los_escalones_y_gana_la_mas_barata(monkeypatch, tmp_pa
     reg = r['por_alimentador']['F1']['escalones']
     assert [(x['escalon'], x['resuelve']) for x in reg][:2] == [('bancos', False), ('seccion', True)]
     assert any('escalón seccion' in t and 'candidata por coste' in t for t in ctx.textos)
-    assert any('098:RF-46' in t and 'la más barata' in t for t in ctx.textos)
+    assert any('se elige la más barata' in t for t in ctx.textos)
 
 
 def test_no_se_llega_a_la_obra_integral_sin_los_cuatro_escalones(monkeypatch, tmp_path):

@@ -21,7 +21,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Literal
@@ -555,20 +555,66 @@ def _sec(seccion_mm2: float) -> str:
 def codigo_de_red(anexo2: Mapping, nivel: str, subterranea: bool, material: str, seccion_mm2: float,
                   conductores: int = 3, subcomponente: str = '') -> str:
     """El código VNR (Anexo 2) de un tramo: subcomponente, raíz de su material y «Nx<sección> mm2» (o «N-1x»)."""
+    codigos, sub = _codigos_de_red(anexo2, nivel, subterranea, material, seccion_mm2, conductores, subcomponente)
+    if len(codigos) != 1:
+        raise VnrGuiaError(f'{material} {conductores}x{_sec(seccion_mm2)} mm2 en {sub}: '
+                           + ('sin código en el Anexo 2' if not codigos else f'varios códigos {codigos}'))
+    return codigos[0]
+
+
+def _familia_de_red(anexo2: Mapping, nivel: str, subterranea: bool, material: str, conductores: int,
+                    subcomponente: str = '') -> tuple[list[dict], str, str]:
+    """(códigos del Anexo 2 de la familia, subcomponente, raíz): el material en su subcomponente, sin calificativos."""
     sub, raices = _RAICES[(nivel, subterranea)]
     raiz = raices.get(_n(material))
     if raiz is None:
         raise VnrGuiaError(f'{material} ({nivel}, {"subterránea" if subterranea else "aérea"}): sin raíz en el Anexo 2')
     sub = subcomponente or sub
-    forma = re.compile(rf'(?<![\d,])(?:{conductores}x|{conductores}-1x){re.escape(_sec(seccion_mm2))} mm2')
-    cand = [c for c in anexo2['codigos'] if c['subcomponente'].startswith(sub) and raiz in c['descripcion']
-            and forma.search(c['descripcion'])
-            and not any(q in c['descripcion'] and q not in raiz for q in _CALIFICATIVOS)]
-    codigos = sorted({c['codigo'] for c in cand})
-    if len(codigos) != 1:
-        raise VnrGuiaError(f'{material} {conductores}x{_sec(seccion_mm2)} mm2 en {sub}: '
-                           + ('sin código en el Anexo 2' if not codigos else f'varios códigos {codigos}'))
-    return codigos[0]
+    familia = [c for c in anexo2['codigos'] if c['subcomponente'].startswith(sub) and raiz in c['descripcion']
+               and not any(q in c['descripcion'] and q not in raiz for q in _CALIFICATIVOS)]
+    return familia, sub, raiz
+
+
+def _forma(conductores: int, seccion: str) -> re.Pattern:
+    return re.compile(rf'(?<![\d,])(?:{conductores}x|{conductores}-1x){seccion} mm2')
+
+
+def _codigos_de_red(anexo2: Mapping, nivel: str, subterranea: bool, material: str, seccion_mm2: float,
+                    conductores: int = 3, subcomponente: str = '') -> tuple[list[str], str]:
+    familia, sub, _raiz = _familia_de_red(anexo2, nivel, subterranea, material, conductores, subcomponente)
+    forma = _forma(conductores, re.escape(_sec(seccion_mm2)))
+    return sorted({c['codigo'] for c in familia if forma.search(c['descripcion'])}), sub
+
+
+#: 108:RF-156: en los códigos VNR de red del Anexo 2, la sección va en tres cifras tras las dos letras del material
+#: («ND03513» es «SP CABLE NA2XY 3-1x35 mm2», «NA05003» es «CABLE NA2XSY 3x50 mm2»).
+_SECCION_EN_EL_CODIGO = slice(2, 5)
+
+
+def codigos_de_la_familia(anexo2: Mapping, nivel: str, subterranea: bool, material: str, seccion_mm2: float,
+                          conductores: int = 3, subcomponente: str = '') -> tuple[tuple[str, str], ...]:
+    """108:RF-156: los códigos que la familia del Anexo 2 daría al material con su sección cuando el Anexo 2 no la
+    trae: el de cada hermano (mismo subcomponente, raíz y conductores) con su sección cambiada, solo si el hermano
+    lleva su propia sección en el lugar de la sección del código. Devuelve (código deducido, hermano). Solo valen los
+    que el SICODI de la fijación tenga (art. 9.4: los códigos los crea Osinergmin; art. 12.1: se valoriza con los de la
+    última fijación); el filtro lo hace el cálculo, que tiene la tabla."""
+    if float(seccion_mm2) != int(seccion_mm2) or not 0 < int(seccion_mm2) < 1000:
+        return ()
+    try:
+        familia, _sub, _raiz = _familia_de_red(anexo2, nivel, subterranea, material, conductores, subcomponente)
+    except VnrGuiaError:
+        return ()
+    propia = f'{int(seccion_mm2):03d}'
+    salida: dict[str, str] = {}
+    del_anexo = {c['codigo'] for c in anexo2['codigos']}   # un código del Anexo 2 ya describe otra cosa: no se toma
+    for c in familia:
+        m = re.search(rf'(?<![\d,])(?:{conductores}x|{conductores}-1x)(\d+) mm2', c['descripcion'])
+        if not m or c['codigo'][_SECCION_EN_EL_CODIGO] != f'{int(m.group(1)):03d}':
+            continue
+        deducido = c['codigo'][:2] + propia + c['codigo'][5:]
+        if deducido not in del_anexo:
+            salida.setdefault(deducido, c['codigo'])
+    return tuple(sorted(salida.items()))
 
 
 def codigo_de_sed(anexo2: Mapping, tipo_adaptado: str, kva: float) -> tuple[str, float]:
@@ -637,6 +683,23 @@ class ItemMetrado:
     secundario: str
     origen: str = ''      # qué instalación existente lo produjo
     subfamilia: str = ''  # la del subcomponente del Anexo 2: desambigua el SICODI (A1.1 y A1.3 comparten código)
+    #: 108:RF-102: por qué la partida se mide pero no tiene costo propio (el Anexo 3 le da unidad de costo «-»: las
+    #: estructuras 1 D1 y 3 A6.x y las subestaciones 2 B1 y 2 B2). No es un hueco: su costo va en la red por km.
+    sin_costo: str = ''
+    #: 108:RF-150: el ítem del Anexo 2 (A5, B5, A6.1…) cuando dos filas comparten subfamilia (el control del AP de la red
+    #: aérea y el de la subterránea): sin él, la fila del formato es la primera.
+    item: str = ''
+    #: 108:RF-153: la partida es una conexión (acometida, punto de conexión o suministro, Anexo 2 «4 CONEXIONES»):
+    #: fuera del SER se excluye del VNR del VAD por norma, medida y con su motivo.
+    conexion: bool = False
+    #: 108:RF-156, RF-157: los códigos posibles de una partida «SIN CÓDIGO» de red, cada uno con el código del Anexo 2
+    #: que da su fila del formato: los varios del Anexo 2 (``regla`` «varios») o los que se deducen de su familia por
+    #: la sección (``regla`` «familia»). El cálculo elige con el SICODI de la fijación; nunca el más parecido.
+    alternativas: tuple[tuple[str, str], ...] = ()
+    regla_alternativas: str = ''
+    #: 108:RF-156: el código del Anexo 2 cuya fila del formato toma una partida con un código de la fijación que el
+    #: Anexo 2 cargado no trae (su hermano de familia).
+    fila_como: str = ''
 
 
 @dataclass(frozen=True)
@@ -645,6 +708,76 @@ class LineaVnr:
     costo_unitario: float | None
     subtotal: float | None
     motivo: str = ''  # por qué no hay costo: hueco nombrado, nunca cero
+    #: 108:RF-151: con qué clave del SICODI se valoró cuando no es la de la partida (la letra de BT o el secundario
+    #: únicos que la fijación da a su código); vacío si la clave es la misma.
+    anotacion: str = ''
+    #: 108:RF-153: excluida del VNR del VAD por norma (su motivo va en ``motivo``): no es hueco ni vale cero.
+    excluida: bool = False
+    #: 108:RF-158: el código es de la fijación (o del Anexo 2), pero el SICODI vigente no le da costo en su sector,
+    #: tensión y secundario: hueco declarado, que el operador resuelve con su costo sustentado (art. 16.3).
+    sin_costo_sicodi: bool = False
+    #: 108:RF-159: valorizada con el costo que cargó la empresa con su sustento (art. 16.3), no con el SICODI.
+    costo_empresa: bool = False
+
+
+#: 108:RF-153: por qué las conexiones salen del VNR del VAD. La Guía las costea aparte (art. 16.4, num. 4: «Costos de
+#: Conexión de Suministros Convencionales» y «No Convencionales», que fija el proceso de los costos de conexión) y el
+#: TdR del VAD excluye de lo que reconoce el VAD la atención de nuevos suministros (conexiones) (num. 6.3). En el SER
+#: el VADBT sí incluye los costos de conexión (TdR 8.4.2) y la exclusión no vale.
+MOTIVO_CONEXIONES = ('excluida por norma: la conexión se costea en la fijación de los costos de conexión (Guía RCD '
+                     '232-2017, art. 16.4, num. 4, a y b) y no entra en el VAD (TdR del VAD, num. 6.3)')
+
+
+def es_sector_ser(sector_sicodi: str) -> bool:
+    """108:RF-153: el sector típico SER del SICODI («SER», «ST SER»), donde el VADBT incluye las conexiones."""
+    return str(sector_sicodi or '').replace(' ', '').upper().endswith('SER')
+
+
+#: 108:RF-151: las letras de baja tensión de la Tabla N.° 9 del Anexo 3 (220 V, 380/220 V y 440/220 V).
+LETRAS_BT = frozenset('XYZ')
+#: 108:RF-151: los materiales de estructura de la Tabla N.° 11 del Anexo 3 (madera, hormigón, concreto, fierro y fibra
+#: de vidrio). Un costo con otro secundario («E» sin estructura o red compartida, «X» ninguno, «I») no lleva estructura
+#: propia: la de la partida no cambia su costo.
+MATERIALES_DE_ESTRUCTURA = frozenset('ABCDF')
+
+
+def costo_de_partida(tabla_costos, it: ItemMetrado, sector: str):
+    """108:RF-151: el costo de una partida en el SICODI y, si su clave exacta no está, el que la fijación da a su código
+    con la única letra de BT o el único secundario sin estructura que tiene en ese sector. Devuelve (costo, motivo,
+    anotación); ``costo`` es ``None`` si no hay ninguno, nunca el más parecido.
+
+    Caso real (2026-12-09, expediente de la empresa de prueba): el SICODI de la RR VAD 2023-2027 da la BT de 1 039
+    códigos con la letra X sola (una fila con Y en todo el libro), y el expediente declara su BT con Y (380/220 V) y Z
+    (440/220 V): 1 077 partidas quedaban sin costo. Y los equipos de la MT y el control del AP los da con secundario
+    «E», «I» o «X» (sin estructura), mientras la partida lleva el material de los postes de su sector."""
+    costo, motivo = tabla_costos.resolver(it.codigo, it.tension, it.secundario, sector, it.subfamilia)
+    if costo is not None or not hasattr(tabla_costos, 'tensiones_de'):
+        return costo, motivo, ''
+    notas: list[str] = []
+    tension = it.tension
+    # La letra se cambia solo dentro de su nivel (Tabla 9): una partida de BT nunca toma el costo de una tensión de MT,
+    # ni al revés. En la MT, el código del Anexo 2 ya fija el equipo (SE040002311 dice «22.9 kV» y el SICODI de prueba
+    # lo da en ST2 solo con la letra D): la única tensión de MT que la fijación le da en el sector es su costo.
+    mismo_nivel = LETRAS_BT if tension in LETRAS_BT else (tabla_costos.tensiones_de(it.codigo, sector) - LETRAS_BT)
+    letras = tabla_costos.tensiones_de(it.codigo, sector) & mismo_nivel
+    if tension not in letras and len(letras) == 1:
+        (unica,) = letras
+        nivel = 'BT' if tension in LETRAS_BT else 'MT'
+        notas.append(f'{nivel} {tension} con la letra {unica}, la única de {nivel} que el SICODI da a {it.codigo} en '
+                     f'{sector}')
+        tension = unica
+    secundario = it.secundario
+    secundarios = tabla_costos.estructuras_de(it.codigo, tension, sector)
+    if secundario not in secundarios and len(secundarios) == 1:
+        (unico,) = secundarios
+        if unico not in MATERIALES_DE_ESTRUCTURA:
+            notas.append(f'secundario {unico} (sin estructura propia), el único que el SICODI da a {it.codigo}/'
+                         f'{tension} en {sector}')
+            secundario = unico
+    if not notas:
+        return costo, motivo, ''
+    costo, motivo = tabla_costos.resolver(it.codigo, tension, secundario, sector, it.subfamilia)
+    return (costo, motivo, '; '.join(notas)) if costo is not None else (None, motivo, '')
 
 
 @dataclass(frozen=True)
@@ -665,7 +798,12 @@ class ResultadoVnr:
 
     @property
     def huecos(self) -> tuple[LineaVnr, ...]:
-        return tuple(x for x in self.lineas if x.subtotal is None)
+        return tuple(x for x in self.lineas if x.subtotal is None and not x.item.sin_costo and not x.excluida)
+
+    @property
+    def excluidas(self) -> tuple[LineaVnr, ...]:
+        """108:RF-153: las partidas excluidas del VNR del VAD por norma, medidas y con su motivo."""
+        return tuple(x for x in self.lineas if x.excluida)
 
     @property
     def completo(self) -> bool:
@@ -676,9 +814,146 @@ class ResultadoVnr:
         """VNR = MIE × CEIE + MINE × CINE; sin total mientras quede un hueco."""
         return self.vnr_ie + self.vnr_ine if self.completo else None
 
+    @property
+    def sin_costo_sicodi(self) -> tuple[LineaVnr, ...]:
+        """108:RF-158: las partidas con código que el SICODI vigente no costea en su sector, declaradas."""
+        return tuple(x for x in self.huecos if x.sin_costo_sicodi)
+
+    @property
+    def total_declarado(self) -> float | None:
+        """108:RF-158: el VNR con las partidas sin costo en el SICODI vigente declaradas (medidas, sin valor): existe
+        cuando son los únicos huecos. Con cualquier otro hueco (sin código, sin dato) no hay total."""
+        if self.huecos and all(x.sin_costo_sicodi for x in self.huecos):
+            return self.vnr_ie + self.vnr_ine
+        return self.total
+
+
+#: 108:RF-158: lo que puede hacer el operador con una partida que el SICODI vigente no costea en su sector.
+QUE_HACER_SIN_COSTO = ('cargue su costo con su sustento (órdenes de compra, contratos, facturas o estudios; Guía RCD '
+                       '232-2017, art. 16.3) en «Costos de la empresa» del estudio VNR, o pida a Osinergmin el código '
+                       'o su costo (art. 9.4)')
+
+
+def _total(costo) -> float | None:
+    return None if costo is None else costo.componentes.get('total')
+
+
+def _linea_valorizada(it: ItemMetrado, tabla_costos, sector: str, anotacion_codigo: str = '') -> LineaVnr:
+    """La partida con el costo de la fijación (art. 12.1, 108:RF-151); si el SICODI vigente no lo trae, con el costo
+    que cargó la empresa con su sustento (art. 16.3, 108:RF-159) o declarada sin costo en el SICODI (108:RF-158)."""
+    costo, motivo, anotacion = costo_de_partida(tabla_costos, it, sector)
+    total = _total(costo)
+    notas = '; '.join(x for x in (anotacion_codigo, anotacion) if x)
+    if total is not None:
+        return LineaVnr(it, total, total * it.cantidad, anotacion=notas)
+    propio = costo_de_empresa(tabla_costos, it, sector)
+    if propio is not None:
+        valor, fuente = propio
+        nota = f'costo de la empresa (Guía RCD 232-2017, art. 16.3), sustento: {fuente}'
+        return LineaVnr(it, valor, valor * it.cantidad, anotacion='; '.join(x for x in (anotacion_codigo, nota) if x),
+                        costo_empresa=True)
+    base = motivo or f'{it.codigo}/{it.tension}/{it.secundario}/{sector}'
+    return LineaVnr(it, None, None, f'sin costo estándar en el SICODI vigente para {base}'
+                                    f'{"; " + anotacion_codigo if anotacion_codigo else ""}: {QUE_HACER_SIN_COSTO}',
+                    anotacion=anotacion_codigo, sin_costo_sicodi=True)
+
+
+def codigos_de_la_fuente(tabla_costos) -> set[str]:
+    """Los códigos VNR que trae la fuente de costos (el SICODI de la fijación), en cualquier sector."""
+    return {k[0] for k in getattr(tabla_costos, 'filas', {})} | {k[0] for k in getattr(tabla_costos, 'ambiguos', {})}
+
+
+def _linea_por_alternativas(it: ItemMetrado, tabla_costos, sector: str) -> LineaVnr | None:
+    """108:RF-156, RF-157: una partida «SIN CÓDIGO» de red que el SICODI de la fijación resuelve sin elegir el más
+    parecido. ``None`` si no la resuelve: queda el hueco nombrado de siempre."""
+    if not it.alternativas:
+        return None
+    if it.regla_alternativas == 'varios':
+        # 108:RF-157: el Anexo 2 da varios códigos (NA2XY «1x10» casa con «2-1x10» y «3-1x10») y la fijación les da el
+        # mismo costo en el sector: el VNR (art. 17.2, con el costo del art. 12.1) no depende de cuál sea.
+        lineas = [_linea_valorizada(replace(it, codigo=c, fila_como=f, alternativas=(), regla_alternativas=''),
+                                    tabla_costos, sector) for c, f in it.alternativas]
+        valores = {round(x.costo_unitario, 6) for x in lineas if x.costo_unitario is not None and not x.costo_empresa}
+        if len(valores) != 1 or any(x.costo_unitario is None or x.costo_empresa for x in lineas):
+            return None
+        elegida = lineas[0]
+        codigos = ', '.join(c for c, _ in it.alternativas)
+        nota = (f'{it.origen}: {codigos} tienen el mismo costo estándar en {sector} ({elegida.costo_unitario:,.2f}); '
+                f'la valorización no depende de cuál aplica (Guía RCD 232-2017, arts. 12.1 y 17.2); se registra '
+                f'{elegida.item.codigo}')
+        return replace(elegida, anotacion='; '.join(x for x in (nota, elegida.anotacion) if x))
+    if it.regla_alternativas == 'familia':
+        # 108:RF-156: el código no está en el Anexo 2 cargado pero sí en el SICODI de la fijación, que lo creó (art.
+        # 9.4): se deduce de su familia por la sección y se valoriza con el costo de la fijación (art. 12.1).
+        de_la_fijacion = codigos_de_la_fuente(tabla_costos)
+        hallados = [(c, f) for c, f in it.alternativas if c in de_la_fijacion]
+        if len(hallados) != 1:
+            return None
+        ((codigo, hermano),) = hallados
+        nota = (f'código {codigo} de la fijación (SICODI), que el Anexo 2 cargado no trae: deducido de su familia por la '
+                f'sección, como {hermano} (Guía RCD 232-2017, art. 9.4) y valorizado con el costo de la última fijación '
+                f'(art. 12.1)')
+        return _linea_valorizada(replace(it, codigo=codigo, fila_como=hermano, alternativas=(), regla_alternativas='',
+                                         origen=f'{it.origen}; {nota}'), tabla_costos, sector, nota)
+    return None
+
+
+# ============================================================== costos de la empresa con su sustento — 108:RF-159
+
+def _clave_costo(d: Mapping) -> tuple[str, str, str, str]:
+    return tuple(str(d.get(k) or '').strip() for k in ('codigo', 'tension', 'secundario', 'sector'))  # type: ignore
+
+
+def validar_costos_de_empresa(costos: Iterable[Mapping]) -> list[dict]:
+    """108:RF-159: cada costo de la empresa con su clave completa (código, tensión, secundario y sector típico del
+    SICODI), un valor positivo y su sustento (art. 16.3: órdenes de compra, contratos, facturas o estudios)."""
+    salida = []
+    for d in costos:
+        clave = _clave_costo(d)
+        if not all(clave):
+            raise VnrGuiaError('cada costo de la empresa lleva código, tensión, secundario y sector típico del SICODI')
+        try:
+            valor = float(d.get('costo'))
+        except (TypeError, ValueError):
+            raise VnrGuiaError(f'{"/".join(clave)}: el costo no es un número') from None
+        if not valor > 0:
+            raise VnrGuiaError(f'{"/".join(clave)}: el costo debe ser mayor que cero')
+        fuente = str(d.get('fuente') or '').strip()
+        if not fuente:
+            raise VnrGuiaError(f'{"/".join(clave)}: falta el sustento del costo (orden de compra, contrato, factura o '
+                               f'estudio; Guía RCD 232-2017, art. 16.3)')
+        salida.append({'codigo': clave[0], 'tension': clave[1], 'secundario': clave[2], 'sector': clave[3],
+                       'costo': valor, 'fuente': fuente, **({'fecha': d['fecha']} if d.get('fecha') else {})})
+    return salida
+
+
+class _ConCostosDeEmpresa:
+    """La fuente de costos del SICODI con los costos de la empresa al lado: el SICODI manda; los de la empresa solo
+    valen donde el SICODI vigente no da costo (108:RF-159)."""
+
+    def __init__(self, tabla, costos: dict[tuple[str, str, str, str], tuple[float, str]]):
+        self._tabla = tabla
+        self.costos_empresa = costos
+
+    def __getattr__(self, nombre):
+        return getattr(self._tabla, nombre)
+
+
+def con_costos_de_empresa(tabla_costos, costos: Iterable[Mapping]):
+    """108:RF-159: la tabla de costos con los costos validados de la empresa (``validar_costos_de_empresa``)."""
+    validos = validar_costos_de_empresa(costos)
+    if not validos:
+        return tabla_costos
+    return _ConCostosDeEmpresa(tabla_costos, {_clave_costo(d): (d['costo'], d['fuente']) for d in validos})
+
+
+def costo_de_empresa(tabla_costos, it: ItemMetrado, sector: str) -> tuple[float, str] | None:
+    return (getattr(tabla_costos, 'costos_empresa', None) or {}).get((it.codigo, it.tension, it.secundario, sector))
+
 
 def calcular_vnr(items_ie: Iterable[ItemMetrado], tabla_costos, sector_sicodi: str, registro: RegistroNormativo, *,
-                 ine: Iterable[tuple[str, float, float]] = (), fecha: str | None = None) -> ResultadoVnr:
+                 ine: Iterable[tuple[str, float, float]] = (), fecha: str | None = None,
+                 exigir_partidas: bool = False) -> ResultadoVnr:
     """Art. 17.2: cada partida con el costo estándar de la última fijación (art. 12.1) que la tabla del SICODI da para su
     código, tensión, secundario y sector típico; INE como (descripción, cantidad, costo de la empresa) (art. 16.5)."""
     formula = registro.regla('vnr.formula', fecha)
@@ -689,22 +964,94 @@ def calcular_vnr(items_ie: Iterable[ItemMetrado], tabla_costos, sector_sicodi: s
     for it in items_ie:
         if it.cantidad < 0:
             raise VnrGuiaError(f'{it.codigo}: cantidad negativa {it.cantidad}')
-        if it.codigo.startswith(SIN_CODIGO):
-            lineas.append(LineaVnr(it, None, None, it.origen))
+        if it.conexion and not es_sector_ser(sector_sicodi):     # 108:RF-153: fuera del VNR del VAD, medida
+            lineas.append(LineaVnr(it, None, None, MOTIVO_CONEXIONES, excluida=True))
             continue
-        costo, motivo = tabla_costos.resolver(it.codigo, it.tension, it.secundario, sector_sicodi, it.subfamilia)
-        total = None if costo is None else costo.componentes.get('total')
-        if total is None:
-            lineas.append(LineaVnr(it, None, None, motivo or f'sin costo estándar para {it.codigo}/{it.tension}/'
-                                                             f'{it.secundario}/{sector_sicodi}'))
-        else:
-            lineas.append(LineaVnr(it, total, total * it.cantidad))
+        if it.codigo.startswith(SIN_CODIGO):
+            lineas.append(_linea_por_alternativas(it, tabla_costos, sector_sicodi) or LineaVnr(it, None, None, it.origen))
+            continue
+        if it.sin_costo:  # 108:RF-102: se mide, no se valoriza dos veces
+            lineas.append(LineaVnr(it, None, None, it.sin_costo))
+            continue
+        lineas.append(_linea_valorizada(it, tabla_costos, sector_sicodi))
+    ine = tuple(ine)
     for desc, cant, costo in ine:
         if cant < 0 or costo < 0:
             raise VnrGuiaError(f'INE {desc}: cantidad o costo negativo')
+    if exigir_partidas and not lineas and not ine:
+        # 09-12 (e2e F17 de la 108): con un inventario cuyos tramos no se pudo leer ninguno, el estudio salía «completo»
+        # con un VNR de 0; sin ninguna partida no hay VNR que dar, y lo que falta se nombra como hueco, nunca cero.
+        # Las altas y bajas (art. 18) sí valoran a propósito un conjunto vacío: un año sin bajas vale 0.
+        lineas.append(LineaVnr(ItemMetrado(f'{SIN_CODIGO}sin partidas', 0.0, '', ''), None, None,
+                               'ningún elemento del inventario dio una partida valorizable: el VNR no puede ser 0'))
     huella = getattr(getattr(tabla_costos, 'fuente', None), 'huella', '')
     return ResultadoVnr(sector_sicodi, tuple(lineas), tuple(ine), huella,
                         f'{formula.regla.valor} ({formula.norma.acto}, {formula.regla.articulo_o_anexo})')
+
+
+def sumar_resultados(resultados: Iterable[ResultadoVnr], sector_sicodi: str = '') -> ResultadoVnr:
+    """108:RF-85: el VNR de varios sistemas (un sector típico, la empresa) con las partidas de cada uno, sin volver a
+    costearlas: cada una conserva el costo de su sector. Sin ningún sistema, un resultado vacío."""
+    lista = list(resultados)
+    lineas = tuple(x for r in lista for x in r.lineas)
+    ine = tuple(x for r in lista for x in r.ine)
+    huella = next((r.huella_costos for r in lista if r.huella_costos), '')
+    formula = next((r.formula for r in lista if r.formula), '')
+    return ResultadoVnr(sector_sicodi or ', '.join(dict.fromkeys(r.sector_sicodi for r in lista)), lineas, ine, huella,
+                        formula)
+
+
+# ============================================================== el sector típico de cada sistema — 108:RF-83
+
+REGLA_SECTORES_TIPICOS = 'vad.sectores_tipicos'
+#: El capítulo de la Guía por las palabras de la descripción del sector en la norma de sectores típicos. Los títulos de
+#: los capítulos de la Guía son «Sector Típico Urbano de Alta Densidad», «… de Media y Baja Densidad», «… Urbano Rural»
+#: y «Sectores Típicos Rural y SER»; la RD 204-2025-MINEM/DGE (art. 1) describe el 1 «urbano de alta densidad», el 2
+#: «urbano de media y baja densidad», el 3 «urbano-rural», el 4 «rural» y el SER «rural … Electrificación Rural». Se
+#: busca en este orden: «urbano-rural» antes que «rural».
+_CAPITULO_POR_DESCRIPCION = (('alta densidad', 'urbano_alta'), ('media y baja', 'urbano_media_baja'),
+                             ('urbano-rural', 'urbano_rural'), ('urbano rural', 'urbano_rural'),
+                             ('rural', 'rural_ser'))
+
+
+def _codigo_sector(texto: str) -> str:
+    """«ST2», «st 2» y «2» son el mismo sector: el SICODI y el expediente de una misma empresa no lo escriben igual."""
+    t = str(texto or '').strip().upper()
+    m = re.fullmatch(r'S(?:T|D)?\s*(\d+)', t)
+    return m.group(1) if m else t
+
+
+def sector_de_la_guia(sector_tipico: str, registro: RegistroNormativo, fecha: str | None = None) -> tuple[str, str]:
+    """108:RF-83: (sector de la Guía, cita) del código de sector típico que declara el expediente, por la norma de
+    sectores típicos vigente en ``fecha`` (``vad.sectores_tipicos``). Sin norma vigente o con un código que ella no
+    trae, error: el capítulo de la Guía no se supone."""
+    from ...dominio.registro_normativo import RegistroError
+    try:
+        v = registro.regla(REGLA_SECTORES_TIPICOS, fecha)
+    except RegistroError as exc:
+        raise VnrGuiaError(f'sector típico {sector_tipico}: sin la norma de sectores típicos vigente al '
+                           f'{fecha or "día de hoy"} ({exc})') from exc
+    codigo = _codigo_sector(sector_tipico)
+    for s in v.regla.valor or ():
+        if _codigo_sector(s.get('sector')) != codigo:
+            continue
+        desc = _n(str(s.get('descripcion') or ''))
+        for palabras, sector in _CAPITULO_POR_DESCRIPCION:
+            if palabras in desc:
+                return sector, f'{v.norma.acto}, {v.regla.articulo_o_anexo}: «{s.get("descripcion")}»'
+        break
+    raise VnrGuiaError(f'sector típico {sector_tipico}: la norma de sectores típicos vigente ({v.norma.acto}) no lo '
+                       'trae con una descripción que diga su capítulo de la Guía')
+
+
+def sector_en_tabla(sector_tipico: str, tabla_costos) -> str | None:
+    """108:RF-83: el sector del SICODI que corresponde al declarado (el mismo o el mismo número); ``None`` si no está.
+    Una tabla sin filas por sector (las pruebas) acepta el declarado tal cual."""
+    sectores = {k[3] for k in getattr(tabla_costos, 'filas', {})}
+    if not sectores or sector_tipico in sectores:
+        return sector_tipico
+    codigo = _codigo_sector(sector_tipico)
+    return next((s for s in sorted(sectores) if _codigo_sector(s) == codigo), None)
 
 
 def items_de_red(adaptados: Iterable[TramoAdaptado], anexo2: Mapping, nivel: str, tension: str, *,
@@ -713,24 +1060,37 @@ def items_de_red(adaptados: Iterable[TramoAdaptado], anexo2: Mapping, nivel: str
     """Partidas de una red adaptada: km por código. ``postes`` es el código de estructura de la Tabla 11 del sector
     (C concreto, A madera) y la red subterránea va con X. La subfamilia de cada partida es la del subcomponente del
     Anexo 2 donde está su código: en el SICODI, la BT sobre estructura del SP (A.1.3) se distingue por ella."""
-    salida: dict[tuple[str, str], float] = {}
+    salida: dict[tuple, float] = {}
     for a in adaptados:
         sub = a.subcomponente.replace('A.1.', 'A1.') if a.subcomponente else ''
         sec = 'X' if a.subterranea else postes
         subfam = ''
+        alternativas: tuple[tuple[str, str], ...] = ()
+        regla = ''
+        n = a.existente.fases if nivel == 'BT' else conductores
         try:
-            n = a.existente.fases if nivel == 'BT' else conductores
             cod, origen = codigo_de_red(anexo2, nivel, a.subterranea, a.material, a.seccion_mm2, n, sub),                 f'{nivel} adaptada'
             sub_real = sub or _RAICES[(nivel, a.subterranea)][0]
             subfam = next(c['subcomponente'] for c in anexo2['codigos']
                           if c['codigo'] == cod and c['subcomponente'].startswith(sub_real)).split(' ', 1)[1]
         except VnrGuiaError as exc:  # el Anexo 2 no tiene ese código: la partida queda como hueco nombrado
             cod, origen = f'{SIN_CODIGO}{a.material} {_sec(a.seccion_mm2)} mm2', str(exc)
-        clave = (cod, sec, origen, subfam)
+            if (nivel, a.subterranea) in _RAICES and _n(a.material) in _RAICES[(nivel, a.subterranea)][1]:
+                # 108:RF-156, RF-157: lo que el SICODI de la fijación puede resolver sin elegir el más parecido.
+                varios, _ = _codigos_de_red(anexo2, nivel, a.subterranea, a.material, a.seccion_mm2, n, sub)
+                if len(varios) > 1:
+                    alternativas, regla = tuple((c, c) for c in varios), 'varios'
+                elif not varios:
+                    alternativas = codigos_de_la_familia(anexo2, nivel, a.subterranea, a.material, a.seccion_mm2, n,
+                                                         sub)
+                    regla = 'familia' if alternativas else ''
+        clave = (cod, sec, origen, subfam, alternativas, regla)
         salida[clave] = salida.get(clave, 0.0) + a.longitud_m / 1000.0
         if por_tramo is not None:  # 108:RF-65: la partida de cada instalación, para las altas y bajas del art. 18
-            por_tramo[a.existente.codigo] = ItemMetrado(cod, a.longitud_m / 1000.0, tension, sec, origen, subfam)
-    return [ItemMetrado(c, km, tension, s, o, f) for (c, s, o, f), km in sorted(salida.items())]
+            por_tramo[a.existente.codigo] = ItemMetrado(cod, a.longitud_m / 1000.0, tension, sec, origen, subfam,
+                                                        alternativas=alternativas, regla_alternativas=regla)
+    return [ItemMetrado(c, km, tension, s, o, f, alternativas=alt, regla_alternativas=r)
+            for (c, s, o, f, alt, r), km in sorted(salida.items())]
 
 
 # ============================================================== formatos del Anexo 5 (A1, B1, C1 y D1) — 108:RF-24
@@ -762,6 +1122,16 @@ class Formato:
     moneda: str
     filas: tuple[FilaFormato, ...]
     sin_fila: tuple[str, ...]  # códigos VNR que el formato no tiene dónde poner
+    #: 108:RF-85: el sector típico (B1) o el sistema eléctrico (C1) del formato, cuando la empresa tiene varios.
+    clave: str = ''
+    #: 108:RF-102: la cabecera del Anexo 5 (código y nombre de la empresa, máxima demanda total y del alumbrado, y
+    #: el tipo de metrado: «adaptado» o «existente»); lo que el expediente no trae va vacío, nunca inventado.
+    cabecera: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def hoja(self) -> str:
+        """El nombre del formato en el libro y en el resumen: «B1 2», «C1 SE01»; solo el código si no hay clave."""
+        return f'{self.codigo} {self.clave}' if self.clave else self.codigo
 
     @property
     def total_miles(self) -> float | None:
@@ -770,49 +1140,149 @@ class Formato:
         return sum(f.subtotal_miles or 0.0 for f in self.filas)
 
 
-def _fila_de(codigo: str, anexo2: Mapping, subfamilia: str = '') -> tuple[str, str] | None:
+def fila_del_anexo2(codigo: str, anexo2: Mapping, subfamilia: str = '', item: str = '') -> tuple[str, str] | None:
     """(grupo, ítem del formato) del subcomponente del código en el Anexo 2 (el de su subfamilia si el código está en
     varios, como A1.1 y A1.3); la red subterránea de MT es «B»."""
     entradas = [c for c in anexo2['codigos'] if c['codigo'] == codigo]
     if subfamilia:
         entradas = [c for c in entradas if _n(c['subcomponente'].split(' ', 1)[-1]) == _n(subfamilia)] or entradas
+    if item:                                   # 108:RF-150
+        entradas = [c for c in entradas if c['subcomponente'].split()[0] == item] or entradas
     if not entradas:
         return None
     grupo, sub = entradas[0]['grupo'].split()[0], entradas[0]['subcomponente'].split()[0]
     return grupo, ('B' if grupo == '1' and sub == 'B1' else sub)
 
 
+GUIA_TABLAS_DEFECTO = Path(__file__).resolve().parents[4] / 'config' / 'vnr' / 'guia_tablas.json'
+
+
+def cargar_guia_tablas(ruta: Path | str | None = None) -> dict:
+    """108:RF-96 a RF-108: las tablas de la Guía (Anexos 1, 3 y 4, arts. 19.1 y 45 a 49) que genera
+    ``tools/normativa/generar_vnr_anexo3_ine.py`` del texto oficial."""
+    return json.loads(Path(ruta or GUIA_TABLAS_DEFECTO).read_text(encoding='utf-8'))
+
+
+#: 108:RF-102: el grupo de las conexiones en el formato. El Anexo 2 las numera «4 CONEXIONES» y el Anexo 5 usa el 4
+#: para las INE: sin este cambio de nombre, un suministro caería en la fila de los terrenos.
+GRUPO_CONEXIONES = 'C'
+_ORDEN_GRUPOS = {'1': 0, '2': 1, '3': 2, GRUPO_CONEXIONES: 3, '4': 4}
+
+
+def _filas_propias(guia: Mapping) -> list[dict]:
+    """108:RF-102: las filas que el Formato N° 1 no trae y la Guía sí mide (Anexo 3): las estructuras de MT (1 D1) y de
+    BT (3 A6.1 y A6.2), sin costo propio, y las conexiones (4 A1 y A2), con el suyo."""
+    salida = []
+    for g in guia['anexo3']['grupos']:
+        for s in g['subcomponentes']:
+            propia = (g['grupo'], s['codigo']) in {('1', 'D1'), ('3', 'A6.1'), ('3', 'A6.2')} or g['grupo'] == '4'
+            if propia:
+                salida.append({'grupo': GRUPO_CONEXIONES if g['grupo'] == '4' else g['grupo'], 'item': s['codigo'],
+                               'descripcion': s['nombre'].capitalize(), 'unidad': s['unidad_metrado'].lower(),
+                               'sin_costo': s['unidad_costo'] == '-'})
+    return salida
+
+
+def sin_costo_propio(codigo: str, anexo2: Mapping, subfamilia: str = '', guia: Mapping | None = None) -> str:
+    """108:RF-102, RF-107: el motivo por el que la partida del código se mide sin valorizar: su subcomponente del Anexo 3
+    tiene unidad de costo «-» (las estructuras 1 D1 y 3 A6.x, cuyo costo va en el de la red por km, y las subestaciones
+    elevadoras o de seccionamiento 2 B1 y 2 B2). Vacío si tiene costo propio."""
+    fila = fila_del_anexo2(codigo, anexo2, subfamilia)
+    if fila is None:
+        return ''
+    grupo, sub = fila
+    sub = 'B1' if grupo == '1' and sub == 'B' else sub
+    guia = guia if guia is not None else cargar_guia_tablas()
+    for g in guia['anexo3']['grupos']:
+        if g['grupo'] == grupo:
+            for s in g['subcomponentes']:
+                if s['codigo'] == sub and s['unidad_costo'] == '-':
+                    return (f'{grupo} {sub} sin costo propio en el Anexo 3 (unidad de costo «-», Tabla N° '
+                            f'{g["tabla"]}): se mide sin valorizar')
+    return ''
+
+
+def _cabecera(cabecera: Mapping | None, tipo_metrado: str) -> tuple[tuple[str, str], ...]:
+    c = dict(cabecera or {})
+    filas = [('Código de la empresa', str(c.get('codigo_empresa') or '')),
+             ('Nombre de la empresa', str(c.get('nombre_empresa') or '')),
+             ('Máxima demanda total (kW)', '' if c.get('md_kw') is None else f'{float(c["md_kw"]):.2f}'),
+             ('Máxima demanda del alumbrado público (kW)',
+              '' if c.get('md_ap_kw') is None else f'{float(c["md_ap_kw"]):.2f}'),
+             ('Tipo de metrado', tipo_metrado)]
+    filas += [(str(k), str(v)) for k, v in c.get('extra', ())]
+    return tuple(filas)
+
+
 def formato_resumen(resultado: ResultadoVnr, anexo2: Mapping, anexo5: Mapping, *, codigo: str = 'A1',
-                    ambito: str = '', moneda: str = '') -> Formato:
+                    ambito: str = '', moneda: str = '', clave: str = '', ine: Iterable[Formato] = (),
+                    cabecera: Mapping | None = None, tipo_metrado: str = 'adaptado',
+                    guia: Mapping | None = None) -> Formato:
     """El formato ``codigo`` (A1 empresa, B1 sector típico, C1 sistema eléctrico, D1 INE por unidad de gestión) con las
     filas del Formato N° 1 del Anexo 5: cantidad, costo (subtotal / cantidad) y subtotal en miles. Una fila con alguna
-    partida sin costo lleva sus huecos y no tiene subtotal."""
+    partida sin costo lleva sus huecos y no tiene subtotal.
+
+    108:RF-102: además, las filas que la Guía mide y el Formato N° 1 no trae (estructuras sin costo propio y conexiones,
+    con su grupo «C»), la cabecera del Anexo 5 y, en el A1, el grupo 4 de las INE con lo de los D1 de ``ine``."""
     if codigo not in anexo5['formatos']:
         raise VnrGuiaError(f'formato {codigo} no está en el Anexo 5 ({", ".join(anexo5["formatos"])})')
+    guia = guia if guia is not None else cargar_guia_tablas()
     acum: dict[tuple[str, str], list] = {}
     sin_fila = []
     if codigo != 'D1':
         for linea in resultado.lineas:
-            clave = None if linea.item.codigo.startswith(SIN_CODIGO) else _fila_de(linea.item.codigo, anexo2,
-                                                                                    linea.item.subfamilia)
-            if clave is None:
+            fila = None if linea.item.codigo.startswith(SIN_CODIGO) else fila_del_anexo2(linea.item.fila_como  # 108:RF-156
+                                                                                   or linea.item.codigo, anexo2,
+                                                                                   linea.item.subfamilia,
+                                                                                   linea.item.item)
+            if fila is None:
                 sin_fila.append(linea.item.codigo)
                 continue
-            a = acum.setdefault(clave, [0.0, 0.0, []])
+            if fila[0] == '4':                         # «4 CONEXIONES» del Anexo 2 (108:RF-102)
+                fila = (GRUPO_CONEXIONES, fila[1])
+            a = acum.setdefault(fila, [0.0, 0.0, [], [], 0])
             a[0] += linea.item.cantidad
-            if linea.subtotal is None:
+            a[3].append(linea.item.codigo)
+            if linea.item.sin_costo or linea.excluida:     # 108:RF-153: la conexión excluida se mide, sin valor
+                a[4] += 1
+            elif linea.subtotal is None:
                 a[2].append(f'{linea.item.codigo}: {linea.motivo}')
             else:
                 a[1] += linea.subtotal
+    especificas = [] if codigo == 'D1' else [f for f in anexo5['filas'] if f['grupo'] != '4'] + _filas_propias(guia)
+    if codigo == 'D1':
+        especificas = [f for f in anexo5['filas'] if f['grupo'] == '4']
+    especificas.sort(key=lambda f: (_ORDEN_GRUPOS.get(f['grupo'], 9), f['item']))
     filas = []
-    for f in anexo5['filas']:
-        if (codigo == 'D1') != (f['grupo'] == '4'):
-            continue
-        cant, sub, huecos = acum.get((f['grupo'], f['item']), (0.0, 0.0, []))
+    usadas = set()
+    for f in especificas:
+        usadas.add((f['grupo'], f['item']))
+        cant, sub, huecos, _, sin_costo = acum.get((f['grupo'], f['item']), (0.0, 0.0, [], [], 0))
+        solo_metrado = bool(f.get('sin_costo')) or (sin_costo and not sub and not huecos)
         filas.append(FilaFormato(f['grupo'], f['item'], f['descripcion'], f['unidad'], cant,
-                                 None if huecos or not cant else sub / cant,
-                                 None if huecos else sub / 1000.0, tuple(huecos)))
-    return Formato(codigo, anexo5['formatos'][codigo], ambito, moneda, tuple(filas), tuple(sin_fila))
+                                 None if huecos or not cant or solo_metrado else sub / cant,
+                                 None if huecos or solo_metrado else sub / 1000.0, tuple(huecos)))
+    if codigo == 'A1':  # 108:RF-102: el grupo 4 (INE) del Formato N° 1, con lo de los D1 de cada unidad de gestión
+        por_rubro: dict[str, list] = {}
+        for d1 in ine:
+            for fila_ine in d1.filas:
+                r = por_rubro.setdefault(fila_ine.item[:1], [0.0, 0.0, []])
+                r[0] += fila_ine.cantidad
+                if fila_ine.huecos or fila_ine.subtotal_miles is None:
+                    r[2].extend(fila_ine.huecos or (f'{d1.hoja} {fila_ine.item}: sin costo',))
+                else:
+                    r[1] += fila_ine.subtotal_miles
+        if por_rubro:
+            for f in (x for x in anexo5['filas'] if x['grupo'] == '4'):
+                cant, miles, huecos = por_rubro.get(f['item'], (0.0, 0.0, []))
+                filas.append(FilaFormato('4', f['item'], f['descripcion'], f['unidad'], cant,
+                                         None if huecos or not cant else miles * 1000.0 / cant,
+                                         None if huecos else miles, tuple(huecos)))
+    for fila, a in acum.items():
+        if fila not in usadas:
+            sin_fila.extend(dict.fromkeys(a[3]))
+    return Formato(codigo, anexo5['formatos'][codigo], ambito, moneda, tuple(filas), tuple(sin_fila), clave,
+                   _cabecera(cabecera, tipo_metrado))
 
 
 def formato_ine(ine_por_rubro: Mapping[str, tuple[float, float]], anexo5: Mapping, *, ambito: str = '',

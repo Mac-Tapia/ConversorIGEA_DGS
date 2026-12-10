@@ -1,6 +1,6 @@
 # Spec 087 — Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora
 
-Estado: cumplida (2026-12-06: RF-75 y T45, lo medido se guarda tanda por tanda; T41 en DIgSILENT, Pisco 19 de 19; 2026-12-05: RF-74, el oráculo leído sin la obra que la escalera aparta; 2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
+Estado: implementada (2026-12-09: T41 reabierta, el acuerdo en «factible» no llega al 95 % en ningún sistema con todas sus filas nuevas; RF-89 a RF-91, revisión física en el oráculo y ninguna carga sin dueño, con su código y sus pruebas; falta T51 en DIgSILENT. 2026-12-08: RF-76 a RF-82, «Con proyecto» siempre convergido antes de la escalera, con correcciones físicas, con su código y sus pruebas; falta T46 en DIgSILENT. 2026-12-06: RF-75 y T45, lo medido se guarda tanda por tanda; T41 en DIgSILENT, Pisco 19 de 19; 2026-12-05: RF-74, el oráculo leído sin la obra que la escalera aparta; 2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
 
 ## Contexto y objetivo
 Pisco (2026-11-04): la evaluación por alimentador (042:RF-24) prueba cada variante en DIgSILENT, a cerca de 1 min cada una, hasta 150 por
@@ -192,3 +192,124 @@ fallos. El desequilibrio, juzgar cada alimentador solo con sus cargas y el rendi
   proporción de la caída de su extremo de aguas abajo.
 - RF-69: EL SISTEMA dará por variante, en la tabla del oráculo y en los rasgos del modelo de obras, la tensión mínima de
   las barras que juzga el criterio, además de la de todo el sistema.
+
+
+## «Con proyecto» siempre convergido antes de la escalera (2026-12-08)
+Ica (2026-12-08, paso 2): «Con proyecto», con las cargas nuevas de todos los alimentadores activas (RF-60) y la obra
+vinculante del operador, no convergía antes de ninguna obra (`converge: false` en los catorce informes de la lectura de la
+escalera; el oráculo tampoco convergía). La escalera de IN110 probó 19 variantes en más de dos horas y todas salieron
+«no aplicada: … no converge» con el mismo mensaje de DIgSILENT, y lo habría repetido en los 24 alimentadores con cargas.
+Usuario (2026-12-08): «no converge» no es una respuesta válida; es un error del conversor que se corrige con cambios
+físicos en la red, y los ajustes del flujo no cuentan como corrección; apartar cargas solo sirve para aislar.
+
+- RF-76: ANTES de la escalera de ningún alimentador, EL SISTEMA predirá con el oráculo si «Con proyecto» converge con
+  todas las cargas nuevas y, si no, qué cargas no caben (las que solas tampoco convergen; si no hay, las que basta quitar;
+  si ninguna basta, las mayores hasta que converja) y por qué: su potencia, la parte de ella que la red admite y el
+  elemento que lo impide (la barra más baja y el tramo más cargado con esa parte). El oráculo elige las obras de lo
+  demás sin ellas, y lo dice en el Registro en palabras del operador.
+- RF-77: CUANDO el oráculo prediga que no converge, o la lectura de la escalera en DIgSILENT halle que «Con proyecto» no
+  converge antes de ninguna obra, EL SISTEMA lo confirmará en DIgSILENT: sin las que dio el oráculo y, si aun así no
+  converge, aislándolas en DIgSILENT (RF-70 y, si ninguna sola basta, las mayores hasta que converja), con lo que dice su
+  flujo. El aislamiento se hace una vez por estado de «Con proyecto» en el trabajo. SI ni sin ninguna carga nueva
+  converge, ENTONCES el error es de la red de partida y se dice así.
+- RF-78: MIENTRAS haya cargas que no caben, EL SISTEMA subirá primero la escalera de sus alimentadores (de la mayor a la
+  menor): esa escalera es la corrección física (bancos, sección, terna, transferencia en un punto de maniobra, cambio de
+  nivel o regulador), de la más barata a la más cara entre las que convergen y cumplen, y DIgSILENT la valida con la carga
+  activa. Las que no caben de otros alimentadores se apartan solo durante cada medida y aplicación (devueltas al terminar
+  y comprobadas con una relectura, diciendo cuál no vuelve), y la escalera de los demás alimentadores mide así sobre un
+  «Con proyecto» que converge.
+- RF-79: SI la escalera de su alimentador no deja converger y en norma una carga que no cabe, ENTONCES EL SISTEMA la
+  mandará a la SET nueva en área libre (042); ninguna queda apartada como resultado.
+- RF-80: SI la red de partida no converge ni sin cargas nuevas, o no se halla qué carga lo impide, ENTONCES EL SISTEMA no
+  medirá ninguna variante de ese alimentador ni de sus escalones siguientes, dirá lo que leyó DIgSILENT y que hay que
+  corregir la red de partida, seguirá con el siguiente alimentador y no guardará ese resultado como terminado.
+- RF-81: EL SISTEMA no contará como corrección, en la escalera ni al aplicar su obra, un flujo que converge solo con más
+  iteraciones o con el paso automático: la obra vale si la red converge con ella tal cual.
+- RF-82: AL terminar las escaleras, EL SISTEMA dirá de cada carga que no cabía qué la impedía (el elemento del oráculo y
+  lo que dijo DIgSILENT) y el cambio físico que la corrigió (la obra de su alimentador o la SET nueva), en el Registro y
+  en el resultado, antes de la confirmación conjunta (RF-45), que se hace con todas las cargas activas.
+
+## El transformador de la SED, corrección física de la escalera (2026-12-08)
+Ica (2026-12-08): la carga nueva de una SED de 50 kVA pedía unos 1 500 kVA y «Con proyecto» no convergía; la escalera no
+tenía la obra que cambia el transformador de una SED, así que lo único que quedaba era la SET nueva. Usuario (2026-12-08,
+por el coordinador): «no converge = error; se corrige en físico: transformador de SED, sección o terna, regulador, bancos,
+transferencia en maniobra, alimentador nuevo, SET nueva». El regulador (042:RF-49, más de 15 km) y la transferencia en un
+punto de maniobra (098:RF-21) ya son obras de la escalera con su constructor; faltaba el transformador.
+
+- RF-83: EL SISTEMA tendrá en la escalera de cada alimentador (042) la obra «transformador»: el transformador de una SED
+  por el de su ficha (101; 020:RF-6 a RF-12, NTP 370.400 del conversor si el perfil no trae la suya, 020:RF-63), con el
+  menor kVA normalizado, y unidades en paralelo si ninguno basta, que deja la SED en el umbral del perfil
+  (`calibracion.transformadores_sed.umbral_carga_pct`, 80 %) o por debajo en la máxima.
+- RF-84: CUANDO la lectura de la escalera halle una SED del alimentador cuya demanda en «Con proyecto», con todas las
+  cargas nuevas, pase de ese umbral y haya crecido con ellas o pase del 100 %, EL SISTEMA propondrá su transformador
+  (RF-83) aunque «Con proyecto» no converja (la demanda se lee de las cargas, sin flujo): la primera variante será el cambio
+  de esos transformadores solo, y las demás lo llevarán, como el refuerzo de los tramos (042:RF-43), salvo el paso de
+  tensión, que ya cambia los de las SED. Una SED sin ficha, sin transformador o con varios no tiene obra y se dice por qué.
+- RF-85: EL SISTEMA costeará el cambio de transformador por MVA instalado con la alternativa «cambio_transformador» del
+  libro CAPEX, del SICODI vigente (`escalera.costos_osinergmin.codigos`) o del perfil (`escalera.costos_unitarios`), en ese
+  orden; sin ninguno, con el MVA del elevador, por confirmar y dicho. Compite por costo en el primer escalón (098:RF-45),
+  con los bancos: ninguna carga va a la SET nueva (RF-79) si un cambio de transformador, de sección, una terna, un
+  regulador o una transferencia en un punto de maniobra la deja converger y en norma.
+- RF-86: AL aplicar la obra en DIgSILENT, EL SISTEMA copiará el `TypTr2` del transformador con la potencia, las pérdidas,
+  la corriente de vacío y la tensión de cortocircuito de la ficha (con el nombre de 020:RF-21) y lo asignará con `ntnum`
+  igual a sus unidades, en la variación de la obra en «Con proyecto» (nunca en «Sin proyecto», que es de la calibración,
+  101), una variación por SED; el informe la describe con la SED, el transformador y los kVA.
+- RF-87: EL SISTEMA calculará el cambio de transformador también en el oráculo (su rama con la impedancia y la nominal de
+  la ficha) y el oráculo dirá, de cada carga que no cabe (RF-76), el transformador más cargado; SI pasa de su nominal y de
+  la carga del tramo más cargado, ENTONCES dirá que el primer remedio es el transformador de esa SED, en el Registro y en
+  el resultado (RF-82). DIgSILENT valida la variante con la carga activa, como las demás.
+- RF-88: CUANDO el oráculo no converja ni sin las cargas nuevas (RF-80) y DIgSILENT, al comprobar la partida (RF-77), aísle
+  las cargas que impiden converger, sean o no de este trabajo, EL SISTEMA leerá otra vez la red para el oráculo sin ellas
+  y el oráculo elegirá en su hilo mientras DIgSILENT confirma (RF-59), en vez de medir todas las variantes en DIgSILENT.
+  Ica (2026-12-09): la carga de IN112 de una corrida anterior impedía converger; el oráculo la leía activa y las 25
+  escaleras se midieron variante a variante en DIgSILENT.
+
+## Revisión física en el oráculo y ninguna carga sin dueño (2026-12-09)
+Ica (2026-12-09): «Con proyecto» de un sistema de 30 alimentadores no convergía antes de ninguna obra. El oráculo solo
+sabía culpar a cargas nuevas (RF-76); si ni sin ellas convergía, se rendía (RF-80) y la web decía «hay que corregir la
+red de partida (transformadores o calibración)», sin que nadie la corrigiera. DIgSILENT halló que lo impedía una carga de
+una corrida anterior cuyo alimentador tenía sus obras conservadas (042:RF-153): se apartó solo para medir y nadie la
+corrigió. Usuario (2026-12-09): «quién corrige en físico lo que no converge por algún elemento o tipo mal conectado, mal
+puesto o de capacidad equivocada; el oráculo debe verlo todo» y «no cabe ninguna carga si existen tantas obras: nada
+debe quedar apartado; nuevo alimentador, nueva terna, SET nueva».
+
+- RF-89: CUANDO el oráculo prediga que «Con proyecto» no converge (RF-76), ANTES de culpar a ninguna carga nueva y también
+  si ni sin ellas converge (RF-80), EL SISTEMA revisará elemento por elemento la red que lee el oráculo y dirá cada
+  hallazgo con su corrección física: un tramo de línea con largo y sin impedancia o sin capacidad (por el tipo del
+  catálogo que cubre la capacidad de sus vecinos), un transformador de SED cuya carga existente, sin las cargas nuevas
+  del trabajo, pasa de su nominal (por el de su ficha, 020:RF-6 a RF-12), barras con carga sin camino a una fuente (la
+  rama abierta que las une a una barra con tensión) y un tramo que une barras de distinta tensión (mal conectado, sin
+  obra automática). Un acoplador o un puente sin largo, con z≈0 e inom 0, no es un hallazgo (082:RF-31); el
+  transformador que pasa de su nominal por las cargas nuevas es obra de la escalera (RF-84).
+- RF-90: CUANDO las correcciones de RF-89 dejen converger al oráculo con todas las cargas nuevas, o hagan converger sin
+  ellas una red que sin ellas no convergía, EL SISTEMA las aplicará en «Con proyecto» antes de confirmar la partida
+  (RF-77) y de ninguna escalera, como obras de corrección con su variación (como las de la escalera, sin ajustes del
+  flujo, RF-81), buscará las cargas que no caben (RF-76) y elegirá las obras sobre la red corregida, y dirá en el
+  Registro y en el resultado cada hallazgo, su corrección y si DIgSILENT la confirmó (activa en «Con proyecto» y
+  convergida). SI nada físico lo explica, ENTONCES sigue el camino de las cargas (RF-76, RF-77) o el de la red de partida
+  (RF-80), con los hallazgos dichos.
+- RF-91: CUANDO una carga que impide converger sea de un alimentador que no está en el trabajo (sus obras se conservaron,
+  042:RF-153), EL SISTEMA reabrirá la escalera de ese alimentador para ella, la primera (RF-78), desde sus obras, que
+  siguen activas como vinculantes (042:RF-154), o la mandará a la SET nueva si ninguna obra basta (RF-79); ninguna queda
+  apartada sin dueño, y el Registro y el resultado dicen qué alimentador se reabrió y qué cambio físico la corrigió (RF-82).
+- RF-92: CUANDO un alimentador con cargas nuevas quede con tensión bajo el límite en el oráculo, EL SISTEMA probará con
+  el oráculo un regulador en cada tramo de su troncal y de los caminos de sus cargas (salvo el de la cabecera), dejará en
+  la escalera las ubicaciones que mejor lo dejan (las que cumplen primero, después la tensión mínima más alta) en lugar
+  de los sitios fijos, y el regulador así medido competirá por costo aunque el camino no llegue a
+  `escalera.regulador_min_km` (042:RF-49 sigue sin el oráculo). Ica (2026-12-09), SM218: camino de 14,8 km, sin
+  regulador por 200 m. Usuario: «el oráculo debe aplicar la ubicación óptima de bancos en la troncal y de los
+  reguladores de tensión en la troncal».
+- RF-93: EL SISTEMA buscará los bancos en las barras trifásicas de la troncal y de los caminos de las cargas que existen
+  sin las cargas nuevas (042:RF-128), y comprobará el valle con el banco solo en cada barra: la que no admite ningún
+  módulo sale de la búsqueda sin dejar sin bancos a las demás, y la combinación se juzga en el valle entera (073:RF-21).
+  Ica (2026-12-09), SM218: el valle con un banco en cada barra de las cargas a la vez no admitía ninguno y la búsqueda
+  se quedó sin bancos en sus 30 barras candidatas.
+- RF-94: SI ninguna variante cumple en el oráculo, ENTONCES EL SISTEMA dirá qué escalones probó, la más cercana con su
+  tensión mínima y que la escalera sigue en DIgSILENT con la transferencia, el cambio de nivel, la obra integral, el
+  alimentador nuevo o la SET nueva. Ica (2026-12-09): «SM218: ninguna variante cumple» parecía el final de la escalera.
+- RF-95: CUANDO las variantes que DIgSILENT mide en una tanda de los escalones de sección o terna cumplan con la máxima,
+  fallen en los sorteos solo por tensión sobre el máximo del perfil y al menos una no lleve bancos, EL SISTEMA dejará de
+  medir tandas de conductor en ese alimentador, dirá en el Registro la sobretensión más alta y que hace falta el
+  regulador, otro nivel o transferir carga, y seguirá con la transferencia, el nivel y el regulador. Nasca (2026-12-09),
+  NA205: doce tandas de terna y sección en el 10-20 % de los sorteos, todas por las cargas nuevas a 1,05-1,12 p.u. en
+  los instantes de factor negativo (flujo inverso); un conductor mayor baja la caída y sube la tensión.

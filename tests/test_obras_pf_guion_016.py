@@ -617,6 +617,41 @@ def test_obra_de_con_proyecto_con_las_cargas_nuevas_apartadas():
     assert _linea(app, 'F1_L1').nlnum == 2
 
 
+@pytest.mark.parametrize('pedido', [['F1_L1'], ['F1_L1(1)'], ['F1_L1', 'F1_L1(1)']])
+def test_082_rf114_la_obra_del_tramo_partido_llega_a_su_mitad(pedido, monkeypatch):
+    """082:RF-114 — NA203 (Nasca, 2026-12-08): la carga nueva parte F1_L1 al conectarse y su variación crea la mitad
+    F1_L1(1); la obra se graba con las cargas apartadas, cuando la mitad no existe, y DIgSILENT la dejaba con su único
+    circuito (al 190 % en las 147 variantes). La terna llega a las dos mitades, grabada en la variación de la obra (sin
+    ella, la mitad vuelve a como estaba), y la variación de la carga no cambia."""
+    app, alims = _calibrada(random.Random(76))
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', lambda ctx: [
+        setattr(ln, 'nlnum', int(getattr(ln, 'nlnum', 1) or 1) + 1)
+        for ln in (ctx.objeto('ElmLne', e['elemento']) for e in ctx.fila['elementos'])])
+    _activas(app, CON)
+    carga = app.carpetas['scheme'].CreateObject('IntScheme', 'Carga_N0_F1_20261016_000000')
+    carga.NewStage('Etapa_N0', 1000, 1)
+    assert app.GetRecordingStage() is not None and app.GetRecordingStage()._padre is carga
+    app.SplitLine(_linea(app, 'F1_L1'), 50)
+    app.grabando = None
+    assert _linea(app, 'F1_L1(1)').nlnum == _linea(app, 'F1_L1').nlnum == 1
+    obra = {'clase': 'terna', 'alimentador': 'F1', 'casos': [CON], 'tramos': pedido}
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[obra]))
+    assert codigo == 0, informe
+    (fila,) = informe['obras']
+    assert not fila.get('error'), fila
+    activas = _activas(app, CON)
+    assert carga.loc_name in activas and fila['variacion'] in activas
+    assert _linea(app, 'F1_L1').nlnum == 2
+    assert _linea(app, 'F1_L1(1)').nlnum == 2
+    assert fila['mitades'] == ['F1_L1(1)']
+    assert any('F1_L1(1)' in a and 'la mitad de F1_L1' in a for a in fila['avisos']), fila['avisos']
+    # La mitad la cambia la obra a propósito: no es un objeto que se pisen (el tramo entero, que acortó la carga, sí).
+    assert not any('graban los mismos objetos' in a and 'F1_L1(1)' in a for a in fila['avisos']), fila['avisos']
+    # Lo de la mitad es de la obra: sin su variación, la mitad vuelve a su circuito.
+    next(v for v in app.carpetas['scheme'].GetContents('*.IntScheme') if v.loc_name == fila['variacion']).Deactivate()
+    assert _linea(app, 'F1_L1(1)').nlnum == 1
+
+
 # --------------------------------------------------------------------------- T9: orden de los casos
 casos_t9 = cargar_herramienta('casos_pf.py', 'casos_t9_016', tools_en_path=True)
 

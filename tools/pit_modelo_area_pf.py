@@ -41,6 +41,19 @@ def _barra_de(carga: Any) -> str | None:
     return term.loc_name if term is not None else None
 
 
+def _set_y_kv(carga: Any) -> dict[str, Any]:
+    """La subestación (``cpSubstat`` de su barra) y la tensión nominal de la barra de una carga; sin ellas, nada."""
+    term = getattr(carga, 'bus1', None)
+    term = term.cterm if term is not None and hasattr(term, 'cterm') else None
+    if term is None:
+        return {}
+    sub = getattr(getattr(term, 'cpSubstat', None), 'loc_name', None)
+    out = {'kv': _num(term, 'uknom')}
+    if sub:
+        out['subestacion'] = sub
+    return out
+
+
 def leer(app: Any) -> dict[str, Any]:
     """El inventario del modelo: barras, cargas con su barra, transformadores de tres devanados y casos."""
     estudios = app.GetProjectFolder('study')
@@ -48,7 +61,10 @@ def leer(app: Any) -> dict[str, Any]:
         'barras': [{'nombre': b.loc_name, 'kv': _num(b, 'uknom'),
                     'subestacion': getattr(getattr(b, 'cpSubstat', None), 'loc_name', None)}
                    for b in app.GetCalcRelevantObjects('*.ElmTerm')],
-        'cargas': [{'nombre': c.loc_name, 'barra': _barra_de(c), 'p_mw': _num(c, 'plini'), 'q_mvar': _num(c, 'qlini')}
+        # 107:RF-169: con la subestación y la tensión de su barra, cada carga es la «barra de carga» de su SET para
+        # repartir el F-121 (``obras_pfd.cargas_por_anio``): las barras se llaman «1», «2»… y el nombre no basta.
+        'cargas': [{'nombre': c.loc_name, 'barra': _barra_de(c), 'p_mw': _num(c, 'plini'), 'q_mvar': _num(c, 'qlini'),
+                    **_set_y_kv(c)}
                    for c in app.GetCalcRelevantObjects('*.ElmLod')],
         'trafos3': [t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTr3')],
         'casos': sorted(c.loc_name for c in (estudios.GetContents('*.IntCase', 1) if estudios else [])),

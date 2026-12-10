@@ -536,6 +536,51 @@ def h(p):
     assert lineas == [4, 8, 11, 12, 13], lineas
 
 
+# ------------------------------------------------------------------ líneas del registro de la web
+#: 070:RF-97: la carpeta del servidor web cuyas líneas de registro (`ctx.log`) enseña el «Registro» al operador.
+WEB = RAIZ / 'src' / 'convertersmartgrid' / 'presentacion' / 'web'
+
+
+def citas_en_registro(codigo: str, ruta: str) -> list[str]:
+    """070:RF-97 — el texto de cada `<objeto>.log(...)` (el primer argumento, siguiendo las variables de su función) con
+    una cita interna. La cita va en un comentario, que la web no enseña."""
+    vistas: dict[tuple[int, str], str] = {}
+    for ambito, nombres in _ambitos(ast.parse(codigo)):
+        for n in ast.walk(ambito):
+            if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'log' and n.args):
+                continue
+            for texto in _textos_con_variables(n.args[0], nombres):
+                if CITA.search(texto):
+                    vistas.setdefault((n.lineno, texto), f'{ruta}:{n.lineno}: {texto[:100]!r}')
+    return sorted(vistas.values(), key=lambda c: (c.split(':')[0], int(c.split(':')[1])))
+
+
+def test_ninguna_linea_del_registro_de_la_web_cita_requisitos():
+    """070:RF-97 — ninguna línea que `presentacion/web/` escribe en el registro de un trabajo (`ctx.log`) cita requisitos,
+    specs ni tareas: el «Registro» la enseña tal cual y «Guardar» la conserva. El recorrido f14 vio «… con la escalera
+    por alimentador (086:RF-76).» en el registro de un «Con proyecto» (2026-12-05)."""
+    citas = [c for p in sorted(WEB.rglob('*.py'))
+             for c in citas_en_registro(p.read_text(encoding='utf-8'), p.relative_to(RAIZ).as_posix())]
+    assert citas == [], f'{len(citas)} línea(s) del registro de la web con citas internas:\n' + '\n'.join(citas)
+
+
+def test_el_detector_del_registro_ve_cada_forma_sembrada():
+    """070:RF-97 — caso sembrado: el texto directo, el f-string, la concatenación y la variable de la misma función se
+    ven; el comentario con la cita, el texto sin cita y otra llamada que no es `log`, no."""
+    py = '''
+def f(ctx, x):
+    ctx.log(f'{x}: se aplica su escalera (042:RF-4).')
+    ctx.log('Oráculo: ' + str(x) + ' (087:RF-70).')
+    texto = 'ya cumple (098:RF-29).'
+    ctx.log(texto)
+    # 042:RF-1: la cita en un comentario
+    ctx.log(f'{x}: caben las cargas nuevas.')
+    ctx.progress(1, 2, 'paso (042:RF-2)')
+    ctx.log(f'{x}: transformadores (T1, T2) en alta.')
+'''
+    assert [int(c.split(':')[1]) for c in citas_en_registro(py, 'x.py')] == [3, 4, 6]
+
+
 # ------------------------------------------------------------------ datos que van en la entrega
 #: 070:RF-78 (datos): ficheros de datos entregados que pueden citar, cada uno con su motivo. Hoy ninguno: todos se limpiaron.
 #: `test_la_lista_de_datos_declarados_no_esconde_nada` obliga a quitar una entrada en cuanto su fichero quede limpio.

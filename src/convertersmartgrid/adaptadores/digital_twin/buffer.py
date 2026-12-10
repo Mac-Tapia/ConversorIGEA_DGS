@@ -8,6 +8,7 @@ aprendió de un proyecto anterior tiene que seguir ahí para no olvidarlo (RF-10
 from __future__ import annotations
 
 from ...dominio.runtime_paths import staging_publicacion
+from ...dominio.util import MemoPorFichero
 
 import json
 import os
@@ -33,6 +34,10 @@ from ...dominio.digital_twin.episode import (
 VERSION_INDICE = 1
 
 _SHA256 = re.compile(r'[0-9a-f]{64}')
+
+#: 113:RF-172: si cada episodio trae la red de su proyecto. Un episodio no cambia nunca (su nombre es su huella), así que
+#: se lee y se verifica una sola vez: el 2026-12-09 el panel de Colab releía 140 episodios en cada vista (8 s).
+_CON_RED = MemoPorFichero('episodios_con_red')
 
 
 class ColisionEpisodio(RuntimeError):
@@ -316,16 +321,49 @@ class BuferEpisodios:
             filas = con.execute('SELECT proyecto, episode_id FROM episodios WHERE caso = ? '
                                 'ORDER BY proyecto, creado DESC, episode_id DESC', (caso,)).fetchall()
         hallados: list[str] = []
-        for proyecto, grupo in groupby(filas, key=lambda f: f[0]):
-            for _, episode_id in grupo:
-                try:
-                    e = self.leer(episode_id)
-                except (OSError, ValueError):
-                    continue
-                if ((e.topologia or {}).get('grafo') or {}).get('nodos'):
-                    hallados.append(proyecto)
-                    break
+        try:
+            for proyecto, grupo in groupby(filas, key=lambda f: f[0]):
+                for _, episode_id in grupo:
+                    if _SHA256.fullmatch(str(episode_id)) and _CON_RED(self._ruta(episode_id), self._trae_red):
+                        hallados.append(proyecto)
+                        break
+        finally:
+            _CON_RED.guardar()
         return hallados
+
+    def _trae_red(self, ruta: Path) -> bool:
+        """113:RF-172: si el episodio de ``ruta`` trae el grafo de su red; ilegible, no (como antes, se salta)."""
+        try:
+            e = self.leer(ruta.stem)
+        except (KeyError, OSError, ValueError):
+            return False
+        return bool(((e.topologia or {}).get('grafo') or {}).get('nodos'))
+
+    def alguno(self, cumple, memo: MemoPorFichero | None = None) -> bool:
+        """113:RF-149: si algún episodio cumple ``cumple``, leyendo del más reciente hacia atrás y parando en el primero.
+
+        La fila de la PINN por fases pregunta si hay un episodio desequilibrado con la tensión de cada fase; ``consultar``
+        leería el búfer entero (cientos de episodios el 08-12) en cada vista del panel. 113:RF-172: con ``memo``, lo que
+        dio cada episodio (inmutable) se recuerda y no se vuelve a leer."""
+        with closing(self._conectar()) as con:
+            ids = [f[0] for f in con.execute('SELECT episode_id FROM episodios ORDER BY creado DESC, episode_id DESC')]
+
+        def mira(episode_id: str) -> bool:
+            try:
+                return bool(cumple(self.leer(episode_id)))
+            except (KeyError, OSError, ValueError):
+                return False
+        try:
+            for episode_id in ids:
+                if memo is None or not _SHA256.fullmatch(str(episode_id)):
+                    if mira(episode_id):
+                        return True
+                elif memo(self._ruta(episode_id), lambda _r, e=episode_id: mira(e)):
+                    return True
+            return False
+        finally:
+            if memo is not None:
+                memo.guardar()
 
     def consultar(self, consulta: Consulta) -> list[Episodio]:
         """Episodios que cumplen todos los filtros, por fecha y huella (RF-8)."""

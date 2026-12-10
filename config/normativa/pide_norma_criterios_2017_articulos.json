@@ -1,0 +1,2882 @@
+{
+ "amplia": "Norma Criterios y Metodología del PIDE (prepublicada)",
+ "esquema": "registro_normativo_v1",
+ "nota": "072:RF-120. Norma Criterios y Metodología de Planificación para la Elaboración del Plan de Inversión en Distribución Eléctrica (PIDE), completa: cada artículo o sección, numeral, literal, viñeta, disposición, anexo y formato, con su texto literal de la copia pide/rm_428_2017/Anexo.txt (sha256 ebc1a8719fe4ba3be7eb79dc963ffa9f789618a65435bbbf8bfd122886947377), sus líneas y su página. Los cuadros de los anexos quedan con su título y sus primeros 1500 caracteres; la relación de empresas no se copia (la declara cada perfil) y en las citas cada nombre de una empresa va como «[empresa]». Generado por tools/registro_norma_completa.py; no se edita a mano.",
+ "reglas": [
+  {
+   "articulo_o_anexo": "art. 1",
+   "clave": "pide.norma.art_1",
+   "cita_literal": "Artículo 1.- Objetivo La presente norma tiene como objetivo establecer los criterios y metodología de planificación a ser utilizados en la elaboración del Plan de Inversión en Distribución Eléctrica (PIDE), a efectos de la fijación tarifaria del Valor Agregado de Distribución (VAD) de las empresas a que se refiere el artículo 2° de la presente norma.",
+   "lineas": "55-61",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "1",
+    "tipo": "articulo",
+    "titulo_seccion": "Objetivo"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 2",
+   "clave": "pide.norma.art_2",
+   "cita_literal": "Artículo 2.- Alcance",
+   "lineas": "62-63",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "2",
+    "tipo": "articulo",
+    "titulo_seccion": "Alcance"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 2.1",
+   "clave": "pide.norma.2.1",
+   "cita_literal": "2.1 La presente norma es aplicable a todas las empresas de distribución eléctrica bajo el ámbito del Fondo Nacional de Financiamiento de la Actividad Empresarial del Estado (FONAFE).",
+   "lineas": "64-66",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "2",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcance",
+    "numeral": "2.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 2.2",
+   "clave": "pide.norma.2.2",
+   "cita_literal": "2.2 Conforme a lo dispuesto en el Decreto Legislativo N° 1208 y su Reglamento, las empresas de distribución eléctrica bajo el ámbito del FONAFE deben de presentar al Organismo Supervisor de la Inversión en Energía y Minería (Osinergmin), antes del inicio de cada fijación tarifaria del VAD, un Estudio de Planeamiento Eléctrico de Largo Plazo que tenga asociado un PIDE, que es aprobado por Osinergmin e incorporado en la anualidad de inversión reconocida en la fijación tarifaria del VAD que corresponda.",
+   "lineas": "67-73",
+   "pagina": "2",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "2",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcance",
+    "numeral": "2.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 3",
+   "clave": "pide.norma.art_3",
+   "cita_literal": "Artículo 3.- Base Legal La presente norma se ha elaborado de acuerdo a las disposiciones legales que se indican a continuación, resultando aplicables estas y aquellas que las modifiquen o sustituyan:  Decreto Legislativo N° 1208 (DL 1208), Decreto Legislativo que promueve el desarrollo de Planes de Inversión en las empresas distribuidoras bajo el ámbito de FONAFE y su financiamiento.  Decreto Supremo N° 023-2016-EM, que aprueba el Reglamento del DL 1208.  Decreto Ley N° 25844, Ley de Concesiones Eléctricas (LCE).  Decreto Supremo N° 009-93-EM, que aprueba el Reglamento de la LCE.  Ley N° 28749, Ley General de Electrificación Rural (LGER).  Decreto Supremo N° 025-2007-EM, que aprueba el Reglamento de la LGER.  Normas Técnicas aplicables a los sistemas de distribución eléctrica.  Resolución del Consejo Directivo del Osinergmin N° 264-2016-OS/CD, que establece el procedimiento para la aprobación de los planes de inversión en distribución eléctrica de las empresas bajo el ámbito del FONAFE.",
+   "lineas": "74-103",
+   "pagina": "2-3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "3",
+    "tipo": "articulo",
+    "titulo_seccion": "Base Legal"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 4",
+   "clave": "pide.norma.art_4",
+   "cita_literal": "Artículo 4.- Obligaciones de las empresas de distribución eléctrica bajo el ámbito del FONAFE y de OSINERGMIN",
+   "lineas": "104-106",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "4",
+    "tipo": "articulo",
+    "titulo_seccion": "Obligaciones de las empresas de distribución eléctrica bajo el ámbito del FONAFE y de OSINERGMIN"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 4.1",
+   "clave": "pide.norma.4.1",
+   "cita_literal": "4.1 Las empresas de distribución eléctrica bajo el ámbito del FONAFE deben de presentar al Osinergmin, al inicio de cada fijación tarifaria del VAD, un Estudio de Planeamiento Eléctrico de Largo Plazo que tenga asociado un PIDE, de acuerdo con el procedimiento aprobado por dicho Organismo.",
+   "lineas": "107-110",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "4",
+    "tipo": "numeral",
+    "titulo_seccion": "Obligaciones de las empresas de distribución eléctrica bajo el ámbito del FONAFE y de OSINERGMIN",
+    "numeral": "4.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 4.2",
+   "clave": "pide.norma.4.2",
+   "cita_literal": "4.2 Osinergmin debe de aprobar el PIDE e incorporarlo en la anualidad de inversión reconocida en la fijación tarifaria del VAD que corresponda. Para ello, Osinergmin determina la anualidad señalada considerando una vida útil de 30 años y la tasa de actualización establecida por el artículo 79 de la LCE. Asimismo, debe de incorporar sus correspondientes costos estándar de operación y mantenimiento, y la demanda que le corresponda.",
+   "lineas": "111-116",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "4",
+    "tipo": "numeral",
+    "titulo_seccion": "Obligaciones de las empresas de distribución eléctrica bajo el ámbito del FONAFE y de OSINERGMIN",
+    "numeral": "4.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5",
+   "clave": "pide.norma.art_5",
+   "cita_literal": "Artículo 5.- Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+   "lineas": "117-118",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "articulo",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.1",
+   "clave": "pide.norma.5.1",
+   "cita_literal": "5.1 El Estudio de Planeamiento Eléctrico de Largo Plazo comprende un análisis del mercado eléctrico y un diagnóstico de los sistemas de distribución eléctrica existentes de la empresa, tomando en cuenta el ámbito de su concesión, así como el de su zona de responsabilidad técnica (ZRT). Además, comprende una formulación de alternativas de inversión para el desarrollo de dichos sistemas, que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, considerando un horizonte de planificación de 20 años. De acuerdo con los resultados del estudio, se elabora el PIDE para los 4 años del periodo de fijación tarifaria del VAD que corresponda.",
+   "lineas": "119-127",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "numeral",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+    "numeral": "5.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.2",
+   "clave": "pide.norma.5.2",
+   "cita_literal": "5.2 Los sistemas de distribución eléctrica existentes comprenden los que están bajo el ámbito de la LCE y LGER, clasificados en sectores de distribución típicos y Sistemas Eléctricos Rurales (SER).",
+   "lineas": "128-130",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "numeral",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+    "numeral": "5.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.3",
+   "clave": "pide.norma.5.3",
+   "cita_literal": "5.3 El PIDE comprende una formulación de alternativas de inversión para el periodo de fijación, las cuales se evalúan desde el punto de vista técnico y económico, siguiendo criterios de costos eficientes. En ese sentido, el PIDE comprende una evaluación técnica y una económica:",
+   "lineas": "131-134",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "numeral",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+    "numeral": "5.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.3.1",
+   "clave": "pide.norma.5.3.1",
+   "cita_literal": "5.3.1 La evaluación técnica está vinculada a la factibilidad técnica de las alternativas, evaluándose la caída de tensión, calidad de suministro y cargabilidad de las instalaciones a través de la simulación de las condiciones de operación de cada alternativa para atender la demanda proyectada para el periodo de fijación.",
+   "lineas": "135-139",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "numeral",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+    "numeral": "5.3.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.3.2",
+   "clave": "pide.norma.5.3.2",
+   "cita_literal": "5.3.2 La evaluación económica está vinculada con la evaluación de los costos de inversión, costos de operación y mantenimiento, costos de pérdidas y costos de calidad de servicio eléctrico, buscando la alternativa de mínimo costo. Además, comprende la evaluación de rentabilidad de cada alternativa.",
+   "lineas": "140-144",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "numeral",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+    "numeral": "5.3.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.3.3",
+   "clave": "pide.norma.5.3.3",
+   "cita_literal": "5.3.3 A partir de los resultados, se realiza la priorización y selección de alternativas de inversión para su ejecución en el periodo de fijación, elaborándose la propuesta del PIDE para cada año del periodo de fijación.",
+   "lineas": "145-154",
+   "pagina": "3",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "numeral",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+    "numeral": "5.3.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 5.4",
+   "clave": "pide.norma.5.4",
+   "cita_literal": "5.4 El PIDE considera el reforzamiento, ampliación, remodelación, ahorro energético, mejora de la calidad del servicio, seguridad eléctrica, seguridad de suministro, innovación tecnológica y cualquier otra medida que mejore la eficiencia o eficacia de las redes de distribución. En primera instancia, el PIDE considera las alternativas de inversión asociadas a la atención de nueva demanda, es decir, a la atención de nuevos suministros (ampliaciones y sus reforzamientos asociados). Asimismo, la propuesta del PIDE debe tomar en consideración la inversión que se reconoce en el VAD de la empresa modelo para la demanda actual o existente, a efectos de evitar duplicación de inversión a través de la propuesta del PIDE. Para ello, Osinergmin, como parte de la aprobación del PIDE, efectúa una verificación de los proyectos propuestos en el PIDE a través de su especificación según la estructura y formatos establecidos en la presente norma, separando los proyectos vinculados a la demanda actual y cuyos costos se reconocen como parte del VAD de la empresa modelo.",
+   "lineas": "155-168",
+   "pagina": "4",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Primero DISPOSICIONES GENERALES",
+    "seccion": "5",
+    "tipo": "numeral",
+    "titulo_seccion": "Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE",
+    "numeral": "5.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 6",
+   "clave": "pide.norma.art_6",
+   "cita_literal": "Artículo 6.- Alcances y etapas",
+   "lineas": "172-173",
+   "pagina": "4",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "6",
+    "tipo": "articulo",
+    "titulo_seccion": "Alcances y etapas"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 6.1",
+   "clave": "pide.norma.6.1",
+   "cita_literal": "6.1 El Estudio de Planeamiento Eléctrico de Largo Plazo tiene por finalidad formular las alternativas de inversión para el desarrollo de los sistemas de distribución eléctrica, considerando un horizonte Diagnóstico de los Sistemas de Distribución Eléctrica Existentes Análisis del Mercado Eléctrico Evaluación Técnica Evaluación Económica Formulación de Alternativas Horizonte de Planificación Priorización y Selección de Alternativas Propuesta del PIDE Estudio de Planeamiento Eléctrico de Largo Plazo Plan de Inversión en Distribución Eléctrica (PIDE) Formulación de Alternativas Periodo de Fijación Gráfico N° 1: Desarrollo General del Estudio de Planeamiento Eléctrico de Largo Plazo y del PIDE de planificación de 20 años, a efectos de elaborar el PIDE para los 4 años del periodo de fijación tarifaria del VAD que corresponda. El estudio alcanza a los sistemas de distribución eléctrica existentes bajo el ámbito de la LCE y LGER, dentro de la zona de concesión y ZRT de la empresa.",
+   "lineas": "174-218",
+   "pagina": "4-5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "6",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "6.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 6.2",
+   "clave": "pide.norma.6.2",
+   "cita_literal": "6.2 El estudio comprende las siguientes etapas:",
+   "lineas": "219-220",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "6",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "6.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 6.2.a",
+   "clave": "pide.norma.6.2.a",
+   "cita_literal": "a) Análisis del mercado eléctrico, es el análisis de la evolución del mercado eléctrico atendido por los sistemas de distribución eléctrica y su proyección para el horizonte de planificación de 20 años, así como a la distribución geográfica de la carga.",
+   "lineas": "221-224",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "6",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "6.2.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 6.2.b",
+   "clave": "pide.norma.6.2.b",
+   "cita_literal": "b) Diagnóstico de los sistemas de distribución eléctrica existentes, es la evaluación de sus características técnicas, estado y condiciones de operación.",
+   "lineas": "225-227",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "6",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "6.2.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 6.2.c",
+   "clave": "pide.norma.6.2.c",
+   "cita_literal": "c) Formulación de alternativas de inversión, es la formulación de alternativas de inversión para el desarrollo de los sistemas de distribución eléctrica, que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, considerando el horizonte de planificación de 20 años.",
+   "lineas": "228-232",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "6",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "6.2.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7",
+   "clave": "pide.norma.art_7",
+   "cita_literal": "Artículo 7.- Análisis del Mercado Eléctrico",
+   "lineas": "233-234",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "articulo",
+    "titulo_seccion": "Análisis del Mercado Eléctrico"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.1",
+   "clave": "pide.norma.7.1",
+   "cita_literal": "7.1 Comprende el análisis de la evolución del mercado eléctrico atendido por los sistemas de distribución eléctrica y su proyección para el horizonte de planificación de 20 años, así como la distribución geográfica de la carga a través de la elaboración de mapas de densidad de carga de aquellos sistemas que atienden zonas urbanas.",
+   "lineas": "235-239",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.2",
+   "clave": "pide.norma.7.2",
+   "cita_literal": "7.2 Se toma como año base (año 00), el año anterior a aquel en que se presente el PIDE y considera la información comercial de cada sistema de distribución eléctrica de los últimos 10 años, que terminan en el año base. La información comprende registros de energía y demanda a nivel de suministro, circuito de baja tensión, subestación de distribución eléctrica, alimentador de media tensión y sistema de distribución eléctrica.",
+   "lineas": "240-245",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.3",
+   "clave": "pide.norma.7.3",
+   "cita_literal": "7.3 El análisis de la evolución del mercado eléctrico debe determinar las tendencias y tasas de crecimiento de los requerimientos de energía y demanda de cada sistema de distribución eléctrica. Asimismo, debe determinarse la evolución de los niveles de pérdidas y factores de carga de cada sistema. El análisis debe efectuarse por sectores de consumo (residencial, comercial, industrial y alumbrado público), diferenciando el tipo de mercado (libre y regulado) y nivel de tensión (media y baja). Debe tenerse en consideración el análisis individualizado de cargas de grandes consumidores a efectos de evitar distorsiones en el análisis.",
+   "lineas": "246-253",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.4",
+   "clave": "pide.norma.7.4",
+   "cita_literal": "7.4 A partir del análisis de la evolución del mercado eléctrico, se efectúa la proyección de los requerimientos de energía y demanda de cada sistema de distribución eléctrica, así como de los niveles de pérdidas y factores de carga.",
+   "lineas": "254-257",
+   "pagina": "5",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.5",
+   "clave": "pide.norma.7.5",
+   "cita_literal": "7.5 En la proyección se consideran los futuros proyectos de electrificación dentro de la zona de concesión y ZRT, realizados por la empresa, la Dirección General de Electrificación Rural (DGER), gobiernos regionales, gobiernos municipales u otras entidades. Asimismo, deben considerarse los planes de crecimiento de cargas de grandes consumidores que puedan afectar el dimensionamiento de las instalaciones de distribución eléctrica.",
+   "lineas": "258-269",
+   "pagina": "5-6",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.6",
+   "clave": "pide.norma.7.6",
+   "cita_literal": "7.6 El análisis de la evolución del mercado eléctrico y su proyección se realizan a través de técnicas estadísticas y econométricas que sean adecuadas para la proyección en base a la información disponible vinculada al sector eléctrico, considerando variables socioeconómicas.",
+   "lineas": "270-273",
+   "pagina": "6",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.6"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.7",
+   "clave": "pide.norma.7.7",
+   "cita_literal": "7.7 En el análisis de la evolución del mercado eléctrico y su proyección, se puede considerar la aplicación de factores de caracterización de la carga (factores de carga, coincidencia, contribución a la punta, pérdidas, entre otros), determinados a través de estudios o análisis desarrollados en los sistemas de distribución eléctrica o como parte de la última fijación tarifaria del VAD.",
+   "lineas": "274-278",
+   "pagina": "6",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.7"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.8",
+   "clave": "pide.norma.7.8",
+   "cita_literal": "7.8 Producto del análisis de la evolución del mercado eléctrico y su proyección, se obtiene información sobre los requerimientos de energía y demanda para el año base (año 00) y todos los años (01 al 20) del horizonte de planificación por cada sistema de distribución eléctrica a nivel de media y baja tensión. El resumen de los resultados debe consignarse en la Tabla N° 1 y los resultados por sistema en el Formato N° 01.",
+   "lineas": "279-286",
+   "pagina": "6",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.8"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.9",
+   "clave": "pide.norma.7.9",
+   "cita_literal": "7.9 Posteriormente, en los sistemas de distribución eléctrica que atienden zonas urbanas, se efectúa una distribución geográfica de la carga para la evaluación de la densidad de carga a través de una zonificación por cuadrículas según los rangos de densidad de carga indicados en la Tabla N° 2.",
+   "lineas": "287-292",
+   "pagina": "6",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.9"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.10",
+   "clave": "pide.norma.7.10",
+   "cita_literal": "7.10 La zonificación por cuadrículas debe considerar la información y resultados del análisis del mercado eléctrico, teniendo en cuenta la ubicación geográfica de los suministros a través de coordenadas Universal Transverse Mercator (UTM) y la demanda máxima anual de cada sistema de distribución eléctrica.",
+   "lineas": "293-297",
+   "pagina": "6",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.10"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.11",
+   "clave": "pide.norma.7.11",
+   "cita_literal": "7.11 La zonificación debe considerar cuadrículas de 1 000 m x 1 000 m, 500 m x 500 m y 250 m x 250 m, alineadas a coordenadas UTM múltiplos de mil y tomando el sistema de coordenadas datum WGS84. En cada cuadrícula, en la esquina superior izquierda se indica la demanda total de la Código Nombre Sector Año 00 Año 04 Año 08 Año 12 Año 16 Año 20 Año 00 Año 04 Año 08 Año 12 Año 16 Año 20 Total Nota: La información corresponde a lo ingresado a media tensión. Sistema Eléctrico Energía (MW.h) Demanda Máxima (MW) Tabla N° 1: Resumen de la Proyección de la Energía y Demanda Máxima Zona Rango de Densidad de Carga MW/km2 Color Muy Alta d  4,00 Rojo Alta 1 4,00 > d  2,50 Anaranjado Alta 2 2,50 > d  1,50 Azul Media 1,50 > d  0,25 Verde Baja d < 0,25 Amarillo Tabla N° 2: Rangos de Densidad de Carga cuadrícula en MW y en la esquina inferior izquierda, la demanda total de cargas concentradas en MW.",
+   "lineas": "298-322",
+   "pagina": "6-7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.11"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.12",
+   "clave": "pide.norma.7.12",
+   "cita_literal": "7.12 La demanda del alumbrado público (AP) es asignada a cada subestación de distribución eléctrica. Se debe considerar un factor de carga igual a 0,5 y un factor de coincidencia igual a 1,0.",
+   "lineas": "323-325",
+   "pagina": "7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.12"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.13",
+   "clave": "pide.norma.7.13",
+   "cita_literal": "7.13 Producto de la zonificación, se obtienen mapas de densidad de carga para el año base (año 00) y los años 04, 08, 12, 16 y 20 de cada sistema de distribución eléctrica a nivel de media y baja tensión. Los mapas deben ser elaborados en formato A3, considerando cualquiera de las siguientes escalas 1:25 000, 1:50 000 o 1:100 000.",
+   "lineas": "326-330",
+   "pagina": "7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.13"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 7.14",
+   "clave": "pide.norma.7.14",
+   "cita_literal": "7.14 Como resultado del análisis del mercado eléctrico, se debe determinar a cuánto ascienden los requerimientos de energía y demanda, así como, en qué lugares están ubicados y en qué momento serán requeridos.",
+   "lineas": "331-334",
+   "pagina": "7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "7",
+    "tipo": "numeral",
+    "titulo_seccion": "Análisis del Mercado Eléctrico",
+    "numeral": "7.14"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8",
+   "clave": "pide.norma.art_8",
+   "cita_literal": "Artículo 8.- Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+   "lineas": "335-336",
+   "pagina": "7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "articulo",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.1",
+   "clave": "pide.norma.8.1",
+   "cita_literal": "8.1 El diagnóstico de los sistemas de distribución eléctrica existentes, comprende la evaluación de sus características, estado y condiciones de operación (normales y en contingencia) para atender la demanda del año base (año 00), así como las demandas proyectadas.",
+   "lineas": "337-340",
+   "pagina": "7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "numeral",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.2",
+   "clave": "pide.norma.8.2",
+   "cita_literal": "8.2 En cuanto a sus características, se debe efectuar una descripción por cada sistema, es decir, del tipo de sistema (delta neutro aislado, estrella neutro a tierra, etc.), topología (anillo o radial), niveles de tensión, tecnología utilizada en las redes de media y baja tensión, y subestaciones de distribución eléctrica (tipo de conductores y cables, tipo de postes, tipo de transformadores, tipo de lámparas de alumbrado público, tipos de equipos de protección y seccionamiento, etc.). Además, debe elaborarse un resumen de la información de metrados de las instalaciones utilizando la Tabla N° 3. La información de metrados por sistema se consignará en el Formato N° 02.",
+   "lineas": "341-348",
+   "pagina": "7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "numeral",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.3",
+   "clave": "pide.norma.8.3",
+   "cita_literal": "8.3 Respecto al estado, se debe efectuar una evaluación y descripción de la antigüedad, nivel de conservación, estandarización y nivel de seguridad de las instalaciones por cada sistema.",
+   "lineas": "349-360",
+   "pagina": "7",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "numeral",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4",
+   "clave": "pide.norma.8.4",
+   "cita_literal": "8.4 Para el diagnóstico de las condiciones de operación, se debe efectuar simulaciones por cada sistema de las condiciones de operación en condiciones normales y en contingencia, para el escenario de demanda máxima del año base, evaluándose los niveles de tensión, los niveles de pérdidas de energía y potencia, y los niveles de cargabilidad. Además, deben efectuarse los siguientes análisis: Empresa Redes Aéreas km Redes Subterráneas km Total km En Redes Aéreas cantidad En Redes Subterráneas cantidad Total cantidad Concreto cantidad Madera cantidad Otros cantidad Total cantidad cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA cantidad kVA Redes Aéreas km Redes Subterráneas km Total km Concreto cantidad Madera cantidad Otros cantidad Total cantidad Redes Aéreas km Redes Subterráneas km Total km Concreto cantidad Madera cantidad Otros cantidad Total cantidad Vapor de Sodio cantidad Vapor de Mercurio cantidad Otros cantidad Total cantidad Total Empresa Terceros Total Tabla N° 3: Resumen de la Información de Metrados de las Instalaciones de Distribución Eléctrica Empresa Terceros Total Empresa Terceros Media Tensión Subestaciones de Distribución Eléctrica Baja Tensión Redes Equipos de Protección y Seccionamiento Postes Aéreas Subterráneas Total Redes Servicio Particular (SP) Postes SP Redes Alumbrado Público (AP) Postes AP Equipos AP",
+   "lineas": "361-449",
+   "pagina": "8",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "numeral",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.a",
+   "clave": "pide.norma.8.4.a",
+   "cita_literal": "a) Análisis de los niveles de tensión con relación a las exigencias de las normas técnicas. Los resultados deben consignarse en los Formatos N° 03 y N° 04.",
+   "lineas": "450-451",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.b",
+   "clave": "pide.norma.8.4.b",
+   "cita_literal": "b) Análisis de los perfiles de carga de potencia activa y reactiva, considerando el escenario de demanda máxima, evaluándose los niveles de cargabilidad y compensación reactiva.",
+   "lineas": "452-454",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.c",
+   "clave": "pide.norma.8.4.c",
+   "cita_literal": "c) Análisis de los niveles de pérdidas de energía y potencia (técnicas y no técnicas) con relación a los niveles reconocidos en el VAD. El resumen de los resultados debe consignarse en la Tabla N° 4. Los resultados se consignan en el Formato N° 05.",
+   "lineas": "455-460",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.d",
+   "clave": "pide.norma.8.4.d",
+   "cita_literal": "d) Evaluación de la configuración de los alimentadores de media tensión, revisando la cargabilidad, a fin de determinar posibles reconfiguraciones que permitan balancear la carga en los casos donde sea factible.",
+   "lineas": "461-464",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.d"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.e",
+   "clave": "pide.norma.8.4.e",
+   "cita_literal": "e) Evaluación de los enlaces entre alimentadores de media tensión de una misma Subestación Eléctrica de Transformación (SET) y de los enlaces con otra SET, así como de las características de los equipos de protección y seccionamiento para efectuar las transferencias.",
+   "lineas": "465-468",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.e"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.f",
+   "clave": "pide.norma.8.4.f",
+   "cita_literal": "f) Evaluación del equipamiento de protección y seccionamiento, a fin de determinar las distintas opciones de maniobra y su eficiencia para la flexibilidad de la operación. Asimismo, comprende la evaluación de la coordinación y selectividad de dicho equipamiento.",
+   "lineas": "469-472",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.f"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.g",
+   "clave": "pide.norma.8.4.g",
+   "cita_literal": "g) Evaluación del programa de remodelación de redes y subestaciones de distribución eléctrica que generan situaciones críticas (obsolescencia, fallas frecuentes, peligro de accidentes, entre otros).",
+   "lineas": "473-475",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.g"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.h",
+   "clave": "pide.norma.8.4.h",
+   "cita_literal": "h) Evaluación de las interrupciones del servicio eléctrico y sus causas, así como las mejoras para reducir dichas interrupciones.",
+   "lineas": "476-478",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.h"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.4.i",
+   "clave": "pide.norma.8.4.i",
+   "cita_literal": "i) Evaluación de la confiabilidad de los sistemas de distribución eléctrica, a través de los indicadores globales System Average Interruption Frecuency Index (SAIFI) y System Average Interruption Duration Index (SAIDI), y los indicadores individuales Número de Interrupciones por Cliente (N) y Duración de Interrupciones por Cliente (D). Los indicadores deben calcularse para el periodo anual. El resumen de los resultados debe consignarse en la Tabla N° 5 y en el Formato N° 06. Empresa (%) Energía Potencia Técnicas SED Redes SP Redes AP No Técnicas Total Técnicas SED Redes SP Redes AP No Técnicas Total Nota: Los porcentajes serán referidos al ingreso en cada nivel de tensión. Energía PotenciaBaja Tensión Tabla N° 4: Resumen de los Niveles de Pérdidas de Energía y Potencia Media Tensión",
+   "lineas": "479-511",
+   "pagina": "9",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "literal",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.4.i"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 8.5",
+   "clave": "pide.norma.8.5",
+   "cita_literal": "8.5 Como resultado del diagnóstico, se definen las características, estado y condiciones de operación de los sistemas de distribución eléctrica existentes, identificándose condiciones inadecuadas de operación por razones físicas u operacionales, debido a los niveles de cargabilidad, niveles de tensión o niveles de confiabilidad. Esto se constituye en el punto de partida o escenario base.",
+   "lineas": "512-517",
+   "pagina": "10",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "8",
+    "tipo": "numeral",
+    "titulo_seccion": "Diagnóstico de los Sistemas de Distribución Eléctrica Existentes",
+    "numeral": "8.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9",
+   "clave": "pide.norma.art_9",
+   "cita_literal": "Artículo 9.- Formulación de Alternativas de Inversión",
+   "lineas": "518-519",
+   "pagina": "10",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "articulo",
+    "titulo_seccion": "Formulación de Alternativas de Inversión"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.1",
+   "clave": "pide.norma.9.1",
+   "cita_literal": "9.1 De acuerdo a los resultados del análisis del mercado eléctrico y diagnóstico de los sistemas existentes, se formulan alternativas de inversión que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, viables para dotar a dichos sistemas de condiciones óptimas a fin de atender las demandas proyectadas en el horizonte de planificación de 20 años, así como para corregir condiciones inadecuadas. Con este fin, se deben formular las alternativas de inversión para los años 04, 08, 12, 16 y 20 del horizonte de planificación por cada sistema de distribución eléctrica.",
+   "lineas": "520-528",
+   "pagina": "10",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "numeral",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.2",
+   "clave": "pide.norma.9.2",
+   "cita_literal": "9.2 Estas alternativas deben asegurar que el desarrollo de los sistemas sea óptimo y flexible, permitiendo atender el crecimiento de la demanda, con una calidad de servicio eléctrico adecuada y cumpliendo con las normas técnicas y de seguridad. Cada alternativa será evaluada desde el punto de vista técnico a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas. Asimismo, se debe efectuar una evaluación económica preliminar de las diferentes alternativas mediante indicadores tales como costo/kW, costo/kW.h, costo/usuario y costo/km, comparando dichos indicadores con indicadores de proyectos ejecutados y en operación, a fin de descartar alternativas inviables por sus elevados costos.",
+   "lineas": "529-538",
+   "pagina": "10",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "numeral",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.3",
+   "clave": "pide.norma.9.3",
+   "cita_literal": "9.3 Las alternativas deben tener presente, para las zonas urbanas, los resultados de la distribución geográfica de la carga, es decir, los mapas de densidad de carga, a efectos de definir las características de dichas alternativas en cuanto a tipo de sistema (delta neutro aislado, estrella neutro a tierra, etc.), topología (anillo o radial), niveles de tensión, tipo de redes (aéreas o subterráneas), tecnología de equipamiento de protección, entre otros. De acuerdo con la formulación que se proponga, las alternativas de inversión deben clasificarse en los siguientes rubros: SAIFI SAIDI N D Código Nombre Sector interrupciones/año horas/año interrupciones/año horas/año Total Tabla N° 5: Resumen de Indicadores de Calidad de Suministro Sistema Eléctrico",
+   "lineas": "539-558",
+   "pagina": "10",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "numeral",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.3.a",
+   "clave": "pide.norma.9.3.a",
+   "cita_literal": "a) Ampliación y reforzamiento: Alternativas de inversión para la ampliación y reforzamiento de los sistemas para efectos de atender el crecimiento de la demanda dentro de la zona de concesión y la ZRT. Las alternativas deben especificar la demanda a atender.",
+   "lineas": "559-561",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.3.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.3.b",
+   "clave": "pide.norma.9.3.b",
+   "cita_literal": "b) Mejoramiento: Alternativas de inversión para el cumplimiento de la norma técnica de calidad de servicio eléctrico, normas de seguridad y demás normas técnicas aplicables.",
+   "lineas": "562-564",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.3.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.3.c",
+   "clave": "pide.norma.9.3.c",
+   "cita_literal": "c) Remodelación: Alternativas de inversión para mejoras tecnológicas que hagan eficiente la expansión, operación y mantenimiento de los sistemas de distribución eléctrica y otorguen beneficios a los usuarios.",
+   "lineas": "565-568",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.3.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.3.d",
+   "clave": "pide.norma.9.3.d",
+   "cita_literal": "d) Innovación tecnológica y/o eficiencia energética: Alternativas de inversión para proyectos de innovación tecnológica y/o eficiencia energética, que beneficien a los usuarios, tales como la automatización de las redes de distribución eléctrica.",
+   "lineas": "569-572",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.3.d"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 9.3.e",
+   "clave": "pide.norma.9.3.e",
+   "cita_literal": "e) Seguridad eléctrica y seguridad de suministro: Alternativas de inversión para proyectos de mejora de la seguridad eléctrica y seguridad de suministro, que beneficien a los usuarios. En todos los rubros, se debe tomar como referencia las características técnicas (tipo de sistema, topología, nivel de tensión, tipo de redes, tecnologías, etc.) consideradas en los estudios de costos del VAD de la última fijación de tarifas de distribución eléctrica. Asimismo, las alternativas deben justificarse en función de los beneficios para los usuarios. El resumen de los resultados de la formulación de alternativas de inversión debe consignarse en el Formato N° 07.",
+   "lineas": "573-583",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "9",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "9.3.e"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10",
+   "clave": "pide.norma.art_10",
+   "cita_literal": "Artículo 10.- Resultados del Estudio Comprende la elaboración del resumen ejecutivo e informe del Estudio de Planeamiento Eléctrico de Largo Plazo, así como la preparación de la información de sustento del estudio, los cuales se deben presentar al Osinergmin, según lo siguiente:",
+   "lineas": "584-589",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "articulo",
+    "titulo_seccion": "Resultados del Estudio"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.a",
+   "clave": "pide.norma.10.a",
+   "cita_literal": "a) Resumen Ejecutivo (en medio impreso y electrónico).",
+   "lineas": "590-591",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "literal",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b",
+   "clave": "pide.norma.10.b",
+   "cita_literal": "b) Informe (en medio impreso y electrónico), con la siguiente estructura:",
+   "lineas": "592-593",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "literal",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.01",
+   "clave": "pide.norma.10.b.01",
+   "cita_literal": "Objetivo.",
+   "lineas": "594-594",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.01"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.02",
+   "clave": "pide.norma.10.b.02",
+   "cita_literal": "Antecedentes.",
+   "lineas": "595-595",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.02"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.03",
+   "clave": "pide.norma.10.b.03",
+   "cita_literal": "Criterios y metodologías.",
+   "lineas": "596-596",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.03"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.04",
+   "clave": "pide.norma.10.b.04",
+   "cita_literal": "Análisis del mercado eléctrico.",
+   "lineas": "597-597",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.04"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.05",
+   "clave": "pide.norma.10.b.05",
+   "cita_literal": "Evolución del mercado eléctrico.",
+   "lineas": "598-598",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.05"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.06",
+   "clave": "pide.norma.10.b.06",
+   "cita_literal": "Proyección del mercado eléctrico.",
+   "lineas": "599-599",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.06"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.07",
+   "clave": "pide.norma.10.b.07",
+   "cita_literal": "Distribución geográfica de la carga.",
+   "lineas": "600-600",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.07"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.08",
+   "clave": "pide.norma.10.b.08",
+   "cita_literal": "Diagnóstico de los sistemas de distribución eléctrica existentes.",
+   "lineas": "601-601",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.08"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.09",
+   "clave": "pide.norma.10.b.09",
+   "cita_literal": "Características técnicas y estado.",
+   "lineas": "602-602",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.09"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.10",
+   "clave": "pide.norma.10.b.10",
+   "cita_literal": "Condiciones de operación.",
+   "lineas": "603-603",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.10"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.11",
+   "clave": "pide.norma.10.b.11",
+   "cita_literal": "Identificación de condiciones inadecuadas de operación.",
+   "lineas": "604-604",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.11"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.12",
+   "clave": "pide.norma.10.b.12",
+   "cita_literal": "Formulación de alternativas de inversión.",
+   "lineas": "605-605",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.12"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.13",
+   "clave": "pide.norma.10.b.13",
+   "cita_literal": "Formulación.",
+   "lineas": "606-612",
+   "pagina": "11",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.13"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.14",
+   "clave": "pide.norma.10.b.14",
+   "cita_literal": "Evaluación técnica.",
+   "lineas": "613-613",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.14"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.b.15",
+   "clave": "pide.norma.10.b.15",
+   "cita_literal": "Evaluación económica preliminar.",
+   "lineas": "614-615",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.b.15"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.c",
+   "clave": "pide.norma.10.c",
+   "cita_literal": "c) Información de sustento (en medio electrónico)",
+   "lineas": "616-617",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "literal",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.c.01",
+   "clave": "pide.norma.10.c.01",
+   "cita_literal": "Formatos N° 01 al N° 07 (por empresa y cada sistema eléctrico según corresponda).",
+   "lineas": "618-618",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.c.01"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.c.02",
+   "clave": "pide.norma.10.c.02",
+   "cita_literal": "Datos de la información comercial histórica y proyectada.",
+   "lineas": "619-619",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.c.02"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.c.03",
+   "clave": "pide.norma.10.c.03",
+   "cita_literal": "Información de la distribución geográfica de la carga y mapas de densidad de carga.",
+   "lineas": "620-620",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.c.03"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.c.04",
+   "clave": "pide.norma.10.c.04",
+   "cita_literal": "Información y/o estudios sobre el diagnóstico de las instalaciones eléctricas existentes.",
+   "lineas": "621-621",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.c.04"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 10.c.05",
+   "clave": "pide.norma.10.c.05",
+   "cita_literal": "Información (comercial, técnica, costos, etc.) y/o estudios de las alternativas de inversión.",
+   "lineas": "622-623",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Segundo ELABORACIÓN DEL ESTUDIO DE PLANEAMIENTO ELÉCTRICO DE LARGO PLAZO",
+    "seccion": "10",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del Estudio",
+    "numeral": "10.c.05"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11",
+   "clave": "pide.norma.art_11",
+   "cita_literal": "Artículo 11.- Alcances y etapas",
+   "lineas": "627-628",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "articulo",
+    "titulo_seccion": "Alcances y etapas"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.1",
+   "clave": "pide.norma.11.1",
+   "cita_literal": "11.1 El Plan de Inversión en Distribución Eléctrica (PIDE) formula, evalúa, prioriza y selecciona las alternativas de inversión para los 4 años del periodo de fijación tarifaria del VAD que corresponda, considerando los resultados del Estudio de Planeamiento Eléctrico de Largo Plazo.",
+   "lineas": "629-632",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.2",
+   "clave": "pide.norma.11.2",
+   "cita_literal": "11.2 Consideración la formulación efectuada en el Estudio de Planeamiento Eléctrico de Largo Plazo para los años 04 y 08 del horizonte de planificación, se debe formular, de forma detallada, las alternativas de inversión para los años 04, 05, 06 y 07 del horizonte de planificación, los cuales pertenecen al periodo de 4 años de la fijación tarifaria del VAD donde corresponde la incorporación del PIDE.",
+   "lineas": "633-638",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.3",
+   "clave": "pide.norma.11.3",
+   "cita_literal": "11.3 Posteriormente, se debe efectuar una evaluación técnica y económica detallada de las alternativas de inversión. Asimismo, debe realizarse una priorización y selección de alternativas, las cuales constituyen los proyectos de inversión que resulten eficientes para su incorporación en el PIDE.",
+   "lineas": "639-643",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.4",
+   "clave": "pide.norma.11.4",
+   "cita_literal": "11.4 Conforme con lo indicado en el artículo 9 de la presente Norma, el PIDE comprende proyectos de ampliación y reforzamiento; mejoramiento y remodelación de las instalaciones eléctricas, a efectos de satisfacer la demanda proyectada, cumpliendo con las normas técnicas de calidad y seguridad. Asimismo, comprende proyectos de innovación tecnológica y/o eficiencia energética, y/o proyectos de seguridad eléctrica y seguridad de suministro. Se debe, en primera instancia, considerar aquellos proyectos que correspondan a ampliaciones con sus reforzamientos asociados, de las instalaciones eléctricas para atender el crecimiento de la demanda.",
+   "lineas": "644-651",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.5",
+   "clave": "pide.norma.11.5",
+   "cita_literal": "11.5 El PIDE alcanza a los sistemas de distribución eléctrica existentes bajo el ámbito de la LCE y LGER, dentro de la zona de concesión y ZRT de la empresa.",
+   "lineas": "652-654",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.6",
+   "clave": "pide.norma.11.6",
+   "cita_literal": "11.6 El PIDE comprende las siguientes etapas:",
+   "lineas": "655-656",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "numeral",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.6"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.6.a",
+   "clave": "pide.norma.11.6.a",
+   "cita_literal": "a) Formulación de alternativas de inversión, referida a la formulación de alternativas técnicas de forma detallada para los años 04, 05, 06 y 07 del horizonte de planificación, considerando que las alternativas se deben de ejecutar de forma completa a lo largo del año que corresponda.",
+   "lineas": "657-666",
+   "pagina": "12",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.6.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.6.b",
+   "clave": "pide.norma.11.6.b",
+   "cita_literal": "b) Evaluación técnica, referida a la evaluación técnica de las alternativas a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas, descartándose aquellas que no son factibles técnicamente. Asimismo, debe efectuarse una evaluación económica inicial, a fin de descartar alternativas inviables por sus elevados costos.",
+   "lineas": "667-672",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.6.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.6.c",
+   "clave": "pide.norma.11.6.c",
+   "cita_literal": "c) Evaluación económica, referida a la evaluación económica de las alternativas con factibilidad técnica, evaluándose sus costos de inversión, costos de operación y mantenimiento, y costos de pérdidas. Asimismo, comprende la evaluación de la rentabilidad a través de los indicadores Valor Actual Neto (VAN), Costo Anual y Tasa Interna de Retorno (TIR).",
+   "lineas": "673-677",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.6.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.6.d",
+   "clave": "pide.norma.11.6.d",
+   "cita_literal": "d) Priorización y selección, referida a la priorización y selección de las alternativas de inversión factibles técnica y económicamente a través de criterios para la justificación de dichas alternativas, tomando en cuenta los resultados de la evaluación técnica y económica.",
+   "lineas": "678-681",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.6.d"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 11.6.e",
+   "clave": "pide.norma.11.6.e",
+   "cita_literal": "e) Propuesta del PIDE, referida a la elaboración del PIDE según los resultados de los puntos anteriores para los 4 años del periodo de fijación tarifaria del VAD que corresponda, incluyéndose las correspondientes fichas técnica y económica, diagramas y cronogramas de ejecución de los proyectos, a efectos de la revisión, evaluación y aprobación del Osinergmin.",
+   "lineas": "682-686",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "11",
+    "tipo": "literal",
+    "titulo_seccion": "Alcances y etapas",
+    "numeral": "11.6.e"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12",
+   "clave": "pide.norma.art_12",
+   "cita_literal": "Artículo 12.- Formulación de Alternativas de Inversión",
+   "lineas": "687-688",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "articulo",
+    "titulo_seccion": "Formulación de Alternativas de Inversión"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.1",
+   "clave": "pide.norma.12.1",
+   "cita_literal": "12.1 Tomando en cuenta la formulación efectuada en el Estudio de Planeamiento Eléctrico de Largo Plazo para los años 04 y 08 del horizonte de planificación, se debe formular, de forma detallada, las alternativas de inversión para los años 04, 05, 06 y 07 del horizonte de planificación, los cuales pertenecen al periodo de 4 años de la fijación tarifaria del VAD donde corresponde la incorporación del PIDE.",
+   "lineas": "689-694",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "numeral",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.2",
+   "clave": "pide.norma.12.2",
+   "cita_literal": "12.2 Se formulan alternativas de inversión viables para dotar a los sistemas de condiciones óptimas que sean coherentes con las instalaciones optimizadas derivadas del esquema regulatorio de la empresa modelo eficiente, a fin de atender las demandas proyectadas en los años indicados, considerando que las alternativas se ejecutan de forma completa a lo largo del año que corresponda.",
+   "lineas": "695-699",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "numeral",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.3",
+   "clave": "pide.norma.12.3",
+   "cita_literal": "12.3 Las alternativas deben tener presente, para las zonas urbanas, los resultados de la distribución geográfica de la carga, es decir, los mapas de densidad de carga, los cuales son detallados para los años en evaluación (04, 05, 06 y 07), a efectos de definir las características de dichas alternativas en cuanto a tipo de sistema, topología, nivel de tensión, tipo de redes (aéreas o subterráneas), tecnología de equipamiento de protección, etc.",
+   "lineas": "700-705",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "numeral",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.4",
+   "clave": "pide.norma.12.4",
+   "cita_literal": "12.4 De acuerdo con la formulación que se proponga, las alternativas de inversión deben clasificarse en los siguientes rubros:",
+   "lineas": "706-708",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "numeral",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.4.a",
+   "clave": "pide.norma.12.4.a",
+   "cita_literal": "a) Ampliación y reforzamiento: Alternativas de inversión para el desarrollo de nuevas instalaciones de distribución eléctrica, con el fin de atender habilitaciones urbanas existentes o nuevas, con usuarios no atendidos o atendidos a través de ventas en bloque, dentro de la zona de concesión o ZRT. Comprende el reforzamiento de las instalaciones existentes de ser el caso.",
+   "lineas": "709-719",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.4.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.4.b",
+   "clave": "pide.norma.12.4.b",
+   "cita_literal": "b) Mejoramiento: Alternativas de inversión para el cumplimiento de la norma técnica de calidad de servicio eléctrico, normas de seguridad y demás normas técnicas aplicables. Para la calidad de suministro, de acuerdo con los requerimientos técnicos y, según corresponda, se pueden tomar en cuenta reconectadores y/o seccionalizadores trifásicos y/o monofásicos, seccionadores- fusible reconectadores de tres etapas, seccionadores-fusible cut-out, seccionadores cut-out y/o seccionadores bajo carga trifásicos. Asimismo, para la calidad de producto se pueden tomar en cuenta bancos de reguladores de tensión monofásicos y bancos de condensadores fijos o conmutables para compensación reactiva. En todos los casos se deben justificar los beneficios para los usuarios a través de la mejora de los indicadores de calidad de servicio eléctrico y costos incurridos por una inadecuada calidad de servicio eléctrico. También comprende alternativas de reducción de pérdidas.",
+   "lineas": "720-731",
+   "pagina": "14",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.4.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.4.c",
+   "clave": "pide.norma.12.4.c",
+   "cita_literal": "c) Remodelación: Alternativas de inversión para mejoras tecnológicas que hagan eficiente la expansión, operación y mantenimiento de los sistemas de distribución eléctrica y otorguen beneficios a los usuarios. Siempre y cuando se justifique técnica y económicamente, de forma preliminar, se pueden considerar, en primer lugar, instalaciones de tecnología convencional o, en casos específicos, redes de media tensión con cables compactos y/o con cables semiaislados (ecológicos), postes de fibra de vidrio, etc.",
+   "lineas": "732-738",
+   "pagina": "14",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.4.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.4.d",
+   "clave": "pide.norma.12.4.d",
+   "cita_literal": "d) Innovación tecnológica y/o eficiencia energética: Alternativas de inversión para proyectos de innovación tecnológica y/o eficiencia energética, que beneficien a los usuarios, tales como la automatización de las redes de distribución eléctrica.",
+   "lineas": "739-742",
+   "pagina": "14",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.4.d"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 12.4.e",
+   "clave": "pide.norma.12.4.e",
+   "cita_literal": "e) Seguridad eléctrica y seguridad de suministro: Alternativas de inversión para proyectos de mejora de la seguridad eléctrica y seguridad de suministro, que beneficien a los usuarios. Asimismo, las alternativas, dentro de la clasificación, se deben agrupar según se traten de alternativas de carácter general o específico, a efectos de un mejor ordenamiento de dichas alternativas para su evaluación. Las alternativas de carácter general pueden agrupar proyectos pequeños o repetitivos como remodelaciones puntuales, subsanación de deficiencias de las instalaciones, entre otros. En el caso de alternativas de carácter específico pueden ser proyectos de electrificación de gran envergadura, proyectos de mejoramiento de calidad de servicio eléctrico, reforzamiento de alimentadores, y similares. En todos los rubros se debe tomar como referencia las características técnicas (tipo de sistema, topología, nivel de tensión, tipo de redes, tecnologías, etc.) consideradas en los estudios de costos del VAD de la última fijación de tarifas de distribución eléctrica. Asimismo, las alternativas deben justificarse en función de los beneficios para los usuarios. El resumen de los resultados de la formulación de alternativas de inversión se debe de consignar en el Formato N° 08.",
+   "lineas": "743-761",
+   "pagina": "14",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "12",
+    "tipo": "literal",
+    "titulo_seccion": "Formulación de Alternativas de Inversión",
+    "numeral": "12.4.e"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 13",
+   "clave": "pide.norma.art_13",
+   "cita_literal": "Artículo 13.- Evaluación Técnica",
+   "lineas": "762-763",
+   "pagina": "14",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "13",
+    "tipo": "articulo",
+    "titulo_seccion": "Evaluación Técnica"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 13.1",
+   "clave": "pide.norma.13.1",
+   "cita_literal": "13.1 La evaluación técnica de las alternativas se efectúa a través de simulaciones o flujos de carga que estimen la caída de tensión, confiabilidad del suministro y cargabilidad de las instalaciones eléctricas, descartándose aquellas que no son factibles técnicamente.",
+   "lineas": "764-773",
+   "pagina": "14",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "13",
+    "tipo": "numeral",
+    "titulo_seccion": "Evaluación Técnica",
+    "numeral": "13.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 13.2",
+   "clave": "pide.norma.13.2",
+   "cita_literal": "13.2 Estas alternativas deben asegurar que el desarrollo de los sistemas sea óptimo y flexible, permitiendo atender el crecimiento de la demanda, con una calidad de servicio eléctrico adecuada y cumpliendo con las normas técnicas y de seguridad.",
+   "lineas": "774-777",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "13",
+    "tipo": "numeral",
+    "titulo_seccion": "Evaluación Técnica",
+    "numeral": "13.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14",
+   "clave": "pide.norma.art_14",
+   "cita_literal": "Artículo 14.- Evaluación Económica",
+   "lineas": "778-779",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "articulo",
+    "titulo_seccion": "Evaluación Económica"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.1",
+   "clave": "pide.norma.14.1",
+   "cita_literal": "14.1 Comprende la evaluación de los costos de inversión, costos de operación y mantenimiento, y costos de pérdidas de las alternativas factibles técnicamente, buscando optimizar el uso de los recursos económicos a través de la identificación de las alternativas más económicas. Los costos se estiman bajo la premisa de costos eficientes, los cuales toman en cuenta lo siguiente:",
+   "lineas": "780-784",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "numeral",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.1.a",
+   "clave": "pide.norma.14.1.a",
+   "cita_literal": "a) Costos de inversión (CI): Considera un análisis de costos basados en costos directos e indirectos, costos por armados y costos totales, siguiendo los mismos criterios utilizados en la fijación del Valor Nuevo de Reemplazo (VNR) de las instalaciones eléctricas. Debe considerar las normas técnicas de construcción de instalaciones, costos unitarios de adquisiciones de materiales y equipos de los últimos dos años y rendimientos de montaje óptimos.",
+   "lineas": "785-790",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.1.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.1.b",
+   "clave": "pide.norma.14.1.b",
+   "cita_literal": "b) Costos de operación y mantenimiento (COyM): Considera un análisis de costos basados en costos directos e indirectos, costos por actividades de operación y mantenimiento, y costos totales, siguiendo los mismos criterios considerados en la fijación tarifaria del VAD. Debe considerar las normas técnicas respectivas, costos unitarios de adquisiciones de materiales y equipos de los últimos dos años y rendimientos óptimos de ejecución de actividades.",
+   "lineas": "791-796",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.1.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.1.c",
+   "clave": "pide.norma.14.1.c",
+   "cita_literal": "c) Costos de pérdidas de energía y potencia (CP): Considera la evaluación de los costos de pérdidas técnicas de energía y potencia, considerando los criterios y metodologías considerados en la fijación tarifaria del VAD.",
+   "lineas": "797-800",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.1.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2",
+   "clave": "pide.norma.14.2",
+   "cita_literal": "14.2 Como resultado de esta evaluación se debe tener identificado por cada alternativa los siguientes costos:",
+   "lineas": "801-803",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "numeral",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.a",
+   "clave": "pide.norma.14.2.a",
+   "cita_literal": "a) Costos de Línea Primaria (LP) (de requerirse).",
+   "lineas": "804-804",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.b",
+   "clave": "pide.norma.14.2.b",
+   "cita_literal": "b) Costos de Red Primaria (RP).",
+   "lineas": "805-805",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.c",
+   "clave": "pide.norma.14.2.c",
+   "cita_literal": "c) Costos de Reforzamiento de LP y/o RP (de requerirse).",
+   "lineas": "806-806",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.d",
+   "clave": "pide.norma.14.2.d",
+   "cita_literal": "d) Costos de Equipamiento de Protección y Seccionamiento (EPyS).",
+   "lineas": "807-807",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.d"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.e",
+   "clave": "pide.norma.14.2.e",
+   "cita_literal": "e) Costos de Subestaciones de Distribución Eléctrica (SEDs).",
+   "lineas": "808-808",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.e"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.f",
+   "clave": "pide.norma.14.2.f",
+   "cita_literal": "f) Costos de Red Secundaria Servicio Particular (SP).",
+   "lineas": "809-809",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.f"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.g",
+   "clave": "pide.norma.14.2.g",
+   "cita_literal": "g) Costos de Red Secundaria Alumbrado Público (AP).",
+   "lineas": "810-810",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.g"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.h",
+   "clave": "pide.norma.14.2.h",
+   "cita_literal": "h) Costos de Equipos de Alumbrado Público (iluminación y control).",
+   "lineas": "811-811",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.h"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.i",
+   "clave": "pide.norma.14.2.i",
+   "cita_literal": "i) Costos de Conexiones Eléctricas (solo en los SER).",
+   "lineas": "812-812",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.i"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.2.j",
+   "clave": "pide.norma.14.2.j",
+   "cita_literal": "j) Costos de las Instalaciones de Distribución Eléctrica (totales).",
+   "lineas": "813-814",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "literal",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.2.j"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.3",
+   "clave": "pide.norma.14.3",
+   "cita_literal": "14.3 Adicionalmente, a efectos de evaluación se determinan los indicadores costo/kW, costo/kW.h, costo/usuario y costo/km, comparando dichos indicadores con indicadores de proyectos ejecutados y en operación, a fin de descartar alternativas inviables por sus elevados costos o efectuar una nueva revisión de los costos considerados.",
+   "lineas": "815-819",
+   "pagina": "15",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "numeral",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.4",
+   "clave": "pide.norma.14.4",
+   "cita_literal": "14.4 Posteriormente, se efectúa la evaluación de la rentabilidad a través de los indicadores Valor Actual Neto (VAN), Costo Anual (anualidad CI + COyM + CP) y Tasa Interna de Retorno (TIR), a efectos de complementar el análisis económico de costos. Para dicha evaluación se considera un periodo de vida útil de 30 años y la tasa de actualización establecida por el artículo 79 de la LCE.",
+   "lineas": "820-830",
+   "pagina": "15-16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "numeral",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 14.5",
+   "clave": "pide.norma.14.5",
+   "cita_literal": "14.5 El resumen de los resultados de la evaluación económica debe de consignarse en el Formato N° 09.",
+   "lineas": "831-833",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "14",
+    "tipo": "numeral",
+    "titulo_seccion": "Evaluación Económica",
+    "numeral": "14.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 15",
+   "clave": "pide.norma.art_15",
+   "cita_literal": "Artículo 15.- Priorización y Selección",
+   "lineas": "834-835",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "15",
+    "tipo": "articulo",
+    "titulo_seccion": "Priorización y Selección"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 15.1",
+   "clave": "pide.norma.15.1",
+   "cita_literal": "15.1 Con los resultados de la evaluación técnica y económica de las alternativas, se debe proceder a la priorización y selección de las alternativas viables de ejecutar según los recursos económicos disponibles, así como los requerimientos de las instalaciones de distribución eléctrica.",
+   "lineas": "836-839",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "15",
+    "tipo": "numeral",
+    "titulo_seccion": "Priorización y Selección",
+    "numeral": "15.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 15.2",
+   "clave": "pide.norma.15.2",
+   "cita_literal": "15.2 Para la priorización y selección se debe considerar las alternativas con menores costos unitarios en base a los indicadores costo/kW, costo/kW.h, costo/usuario y costo/km, cuyos indicadores de rentabilidad sean aceptables.",
+   "lineas": "840-843",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "15",
+    "tipo": "numeral",
+    "titulo_seccion": "Priorización y Selección",
+    "numeral": "15.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 15.3",
+   "clave": "pide.norma.15.3",
+   "cita_literal": "15.3 Se pueden considerar otros criterios de acuerdo con los requerimientos de las instalaciones de distribución eléctrica tales como el nivel de incremento de las ventas de energía, el nivel de crecimiento de la demanda, la subsanación de deficiencia por calidad de producto y/o suministro, la renovación de instalaciones debido a cumplimiento de vida útil y la remodelación de instalaciones debido a su estado de conservación. Estos criterios deben de ser ponderados o valorados adecuadamente a efectos de la priorización y selección de alternativas viables.",
+   "lineas": "844-850",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "15",
+    "tipo": "numeral",
+    "titulo_seccion": "Priorización y Selección",
+    "numeral": "15.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 16",
+   "clave": "pide.norma.art_16",
+   "cita_literal": "Artículo 16.- Propuesta del PIDE",
+   "lineas": "851-852",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "16",
+    "tipo": "articulo",
+    "titulo_seccion": "Propuesta del PIDE"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 16.1",
+   "clave": "pide.norma.16.1",
+   "cita_literal": "16.1 Según los resultados de los puntos anteriores para los 4 años del periodo de fijación tarifaria del VAD que corresponda, se elabora la propuesta del PIDE, incluyendo las correspondientes fichas técnicas y de presupuestos, diagramas y cronogramas de ejecución de los proyectos, a efectos de la revisión, evaluación y aprobación del Osinergmin.",
+   "lineas": "853-857",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "16",
+    "tipo": "numeral",
+    "titulo_seccion": "Propuesta del PIDE",
+    "numeral": "16.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 16.2",
+   "clave": "pide.norma.16.2",
+   "cita_literal": "16.2 El resumen de la propuesta del PIDE se presenta en el Formato N° 10, el cual debe incorporar la propuesta a nivel empresa, por rubros y por año de ejecución. En el Formato N° 11 se debe presentar la propuesta para cada sistema eléctrico, por rubro y año. En el Formato N° 12 se debe presentar la propuesta para cada sistema eléctrico, por rubro, por año y por proyecto. En el Formato N° 13 se debe presentar la propuesta con el detalle de los costos para cada sistema eléctrico, por rubro, por año y por proyecto. Además, se debe presentar para cada proyecto los siguientes documentos:",
+   "lineas": "858-865",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "16",
+    "tipo": "numeral",
+    "titulo_seccion": "Propuesta del PIDE",
+    "numeral": "16.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 16.2.a",
+   "clave": "pide.norma.16.2.a",
+   "cita_literal": "a) Ficha Técnica: Comprende el código, nombre, ubicación, objetivo, alcance, especificaciones técnicas y metrados de cada proyecto según el Formato N° 14.",
+   "lineas": "866-867",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "16",
+    "tipo": "literal",
+    "titulo_seccion": "Propuesta del PIDE",
+    "numeral": "16.2.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 16.2.b",
+   "clave": "pide.norma.16.2.b",
+   "cita_literal": "b) Ficha Económica: Comprende el detalle de los costos, indicadores de costos y de rentabilidad de cada proyecto según el Formato N° 15.",
+   "lineas": "868-869",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "16",
+    "tipo": "literal",
+    "titulo_seccion": "Propuesta del PIDE",
+    "numeral": "16.2.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 16.2.c",
+   "clave": "pide.norma.16.2.c",
+   "cita_literal": "c) Plano de ubicación con los diagramas unifilares georeferenciados de cada proyecto en formato A3, utilizando las escalas indicadas en el numeral 7.13 de la presente Norma.",
+   "lineas": "870-871",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "16",
+    "tipo": "literal",
+    "titulo_seccion": "Propuesta del PIDE",
+    "numeral": "16.2.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 16.2.d",
+   "clave": "pide.norma.16.2.d",
+   "cita_literal": "d) Cronograma de ejecución de cada proyecto en diagrama GANTT.",
+   "lineas": "872-880",
+   "pagina": "16",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "16",
+    "tipo": "literal",
+    "titulo_seccion": "Propuesta del PIDE",
+    "numeral": "16.2.d"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17",
+   "clave": "pide.norma.art_17",
+   "cita_literal": "Artículo 17.- Resultados del PIDE Comprende la elaboración del resumen ejecutivo e informe del Estudio de Planeamiento Eléctrico de Largo Plazo, así como la preparación de la información de sustento del estudio, los cuales deben ser presentados al Osinergmin, según lo siguiente:",
+   "lineas": "881-886",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "articulo",
+    "titulo_seccion": "Resultados del PIDE"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.a",
+   "clave": "pide.norma.17.a",
+   "cita_literal": "a) Resumen Ejecutivo (en medio impreso y electrónico).",
+   "lineas": "887-888",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "literal",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.a"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b",
+   "clave": "pide.norma.17.b",
+   "cita_literal": "b) Informe (en medio impreso y electrónico) con la siguiente estructura:",
+   "lineas": "889-890",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "literal",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.01",
+   "clave": "pide.norma.17.b.01",
+   "cita_literal": "Objetivo.",
+   "lineas": "891-891",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.01"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.02",
+   "clave": "pide.norma.17.b.02",
+   "cita_literal": "Antecedentes.",
+   "lineas": "892-892",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.02"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.03",
+   "clave": "pide.norma.17.b.03",
+   "cita_literal": "Criterios y metodologías.",
+   "lineas": "893-893",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.03"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.04",
+   "clave": "pide.norma.17.b.04",
+   "cita_literal": "Formulación de alternativas de inversión.",
+   "lineas": "894-894",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.04"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.05",
+   "clave": "pide.norma.17.b.05",
+   "cita_literal": "Formulación años 04, 05, 06 y 07.",
+   "lineas": "895-895",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.05"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.06",
+   "clave": "pide.norma.17.b.06",
+   "cita_literal": "Evaluación técnica.",
+   "lineas": "896-896",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.06"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.07",
+   "clave": "pide.norma.17.b.07",
+   "cita_literal": "Análisis de caída de tensión, confiabilidad de suministro y cargabilidad de las instalaciones eléctricas.",
+   "lineas": "897-898",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.07"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.08",
+   "clave": "pide.norma.17.b.08",
+   "cita_literal": "Evaluación económica.",
+   "lineas": "899-899",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.08"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.09",
+   "clave": "pide.norma.17.b.09",
+   "cita_literal": "Evaluación de costos de inversión, costos de operación y mantenimiento, y costos de pérdidas.",
+   "lineas": "900-901",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.09"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.10",
+   "clave": "pide.norma.17.b.10",
+   "cita_literal": "Evaluación de rentabilidad.",
+   "lineas": "902-902",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.10"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.11",
+   "clave": "pide.norma.17.b.11",
+   "cita_literal": "Priorización y selección.",
+   "lineas": "903-903",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.11"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.12",
+   "clave": "pide.norma.17.b.12",
+   "cita_literal": "Criterios de justificación.",
+   "lineas": "904-904",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.12"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.13",
+   "clave": "pide.norma.17.b.13",
+   "cita_literal": "Priorización y selección.",
+   "lineas": "905-905",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.13"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.14",
+   "clave": "pide.norma.17.b.14",
+   "cita_literal": "Propuesta del PIDE.",
+   "lineas": "906-906",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.14"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.15",
+   "clave": "pide.norma.17.b.15",
+   "cita_literal": "Descripción de la propuesta.",
+   "lineas": "907-907",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.15"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.16",
+   "clave": "pide.norma.17.b.16",
+   "cita_literal": "Propuesta por empresa, año y rubro de proyectos.",
+   "lineas": "908-908",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.16"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.b.17",
+   "clave": "pide.norma.17.b.17",
+   "cita_literal": "Formato N° 10.",
+   "lineas": "909-910",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.b.17"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c",
+   "clave": "pide.norma.17.c",
+   "cita_literal": "c) Información de sustento (en medio electrónico)",
+   "lineas": "911-912",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "literal",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c.01",
+   "clave": "pide.norma.17.c.01",
+   "cita_literal": "Formatos N° 08 al N° 15 (por empresa y cada sistema eléctrico según corresponda).",
+   "lineas": "913-913",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c.01"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c.02",
+   "clave": "pide.norma.17.c.02",
+   "cita_literal": "Información detallada de la formulación de las alternativas de inversión por año.",
+   "lineas": "914-914",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c.02"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c.03",
+   "clave": "pide.norma.17.c.03",
+   "cita_literal": "Información y/o estudios sobre las simulaciones y/o análisis técnicos de las alternativas.",
+   "lineas": "915-915",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c.03"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c.04",
+   "clave": "pide.norma.17.c.04",
+   "cita_literal": "Información detallada de los costos de inversión (análisis de costos por armados).",
+   "lineas": "916-916",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c.04"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c.05",
+   "clave": "pide.norma.17.c.05",
+   "cita_literal": "Información detallada de los costos de operación y mantenimiento (análisis de costos por actividades).",
+   "lineas": "917-918",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c.05"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c.06",
+   "clave": "pide.norma.17.c.06",
+   "cita_literal": "Plano de ubicación con los diagramas unifilares georeferenciados de cada proyecto en formato A3, utilizando las escalas indicadas en el numeral 7.13 de la presente Norma.",
+   "lineas": "919-920",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c.06"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 17.c.07",
+   "clave": "pide.norma.17.c.07",
+   "cita_literal": "Cronograma de ejecución de cada proyecto en diagrama GANTT.",
+   "lineas": "921-932",
+   "pagina": "17",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Tercero ELABORACIÓN DEL PLAN DE INVERSIÓN EN DISTRIBUCIÓN ELÉCTRICA (PIDE)",
+    "seccion": "17",
+    "tipo": "vineta",
+    "titulo_seccion": "Resultados del PIDE",
+    "numeral": "17.c.07"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 18",
+   "clave": "pide.norma.art_18",
+   "cita_literal": "Artículo 18.- Formatos Los formatos a utilizar son los siguientes:  Formato N° 01: Proyección de la Energía y Demanda Máxima.  Formato N° 02: Información de Metrados de las Instalaciones de Distribución Eléctrica.  Formato N° 03: Resultados del Análisis de los Niveles de Tensión en Media Tensión.  Formato N° 04: Resultados del Análisis de los Niveles de Tensión en Baja Tensión.  Formato N° 05: Niveles de Pérdidas de Energía y Potencia.  Formato N° 06: Indicadores de Calidad de Suministro.  Formato N° 07: Formulación de Alternativas de Inversión – Estudio de Planeamiento Eléctrico de Largo Plazo.  Formato N° 08: Formulación de Alternativas de Inversión – PIDE.  Formato N° 09: Resultados de la Evaluación Económica.  Formato N° 10: Propuesta del PIDE - Empresa, Año y Rubro.  Formato N° 11: Propuesta del PIDE - Sistema Eléctrico, Año y Rubro.  Formato N° 12: Propuesta del PIDE - Sistema Eléctrico, Año, Rubro y Proyecto.  Formato N° 13: Propuesta del PIDE - Detalle de Costos - Sistema Eléctrico, Año, Rubro y Proyecto.  Formato N° 14: Ficha Técnica del Proyecto.  Formato N° 15: Ficha Económica del Proyecto. Los formatos señalados se incluyen como Anexo de la presente Norma.",
+   "lineas": "936-972",
+   "pagina": "18",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "18",
+    "tipo": "articulo",
+    "titulo_seccion": "Formatos"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 19",
+   "clave": "pide.norma.art_19",
+   "cita_literal": "Artículo 19.- Medios",
+   "lineas": "973-974",
+   "pagina": "18",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "19",
+    "tipo": "articulo",
+    "titulo_seccion": "Medios"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 19.1",
+   "clave": "pide.norma.19.1",
+   "cita_literal": "19.1 Las empresas presentan al Osinergmin el Estudio de Planeamiento Eléctrico de Largo Plazo y el Plan de Inversión en Distribución Eléctrica de acuerdo con lo señalado en los Artículos 10 y 17 de la presente Norma.",
+   "lineas": "975-984",
+   "pagina": "18",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "19",
+    "tipo": "numeral",
+    "titulo_seccion": "Medios",
+    "numeral": "19.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 19.2",
+   "clave": "pide.norma.19.2",
+   "cita_literal": "19.2 Los informes de los documentos indicados, incluyendo sus resultados, deben ser presentados en medio impreso. Los informes deben estar debidamente foliados, con el sello y firma del responsable o responsables de su elaboración.",
+   "lineas": "985-988",
+   "pagina": "19",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "19",
+    "tipo": "numeral",
+    "titulo_seccion": "Medios",
+    "numeral": "19.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 19.3",
+   "clave": "pide.norma.19.3",
+   "cita_literal": "19.3 Los anexos de los informes, formatos y sustentos (información, mapas, diagramas, estudios, análisis, etc.) deben ser presentados en medio electrónico, haciendo uso de archivos de base de datos u hojas de cálculo para la información, así como archivos en formato doc o pdf para los documentos.",
+   "lineas": "989-993",
+   "pagina": "19",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "19",
+    "tipo": "numeral",
+    "titulo_seccion": "Medios",
+    "numeral": "19.3"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 19.4",
+   "clave": "pide.norma.19.4",
+   "cita_literal": "19.4 Además, se debe presentar en medio electrónico, haciendo uso de archivo en formato pdf, los informes con sus anexos integrados, de tal manera que muestre el contenido completo.",
+   "lineas": "994-996",
+   "pagina": "19",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "19",
+    "tipo": "numeral",
+    "titulo_seccion": "Medios",
+    "numeral": "19.4"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 19.5",
+   "clave": "pide.norma.19.5",
+   "cita_literal": "19.5 De no presentarse como se indica, se debe considerar los informes como no presentados.",
+   "lineas": "997-998",
+   "pagina": "19",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "19",
+    "tipo": "numeral",
+    "titulo_seccion": "Medios",
+    "numeral": "19.5"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 20",
+   "clave": "pide.norma.art_20",
+   "cita_literal": "Artículo 20.- Plazo",
+   "lineas": "999-1000",
+   "pagina": "19",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "20",
+    "tipo": "articulo",
+    "titulo_seccion": "Plazo"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 20.1",
+   "clave": "pide.norma.20.1",
+   "cita_literal": "20.1 El plazo de entrega se establece según el cronograma que elabore el Osinergmin, de conformidad con el procedimiento aprobado por el referido Organismo.",
+   "lineas": "1001-1003",
+   "pagina": "19",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "20",
+    "tipo": "numeral",
+    "titulo_seccion": "Plazo",
+    "numeral": "20.1"
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 20.2",
+   "clave": "pide.norma.20.2",
+   "cita_literal": "20.2 Osinergmin debe comunicar a las empresas oportunamente el indicado cronograma y lo publica en su página web en cada año que corresponda iniciar el procedimiento citado en el numeral anterior.",
+   "lineas": "1004-1015",
+   "pagina": "19",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Capítulo Cuarto FORMATOS, MEDIOS Y PLAZO DE ENTREGA",
+    "seccion": "20",
+    "tipo": "numeral",
+    "titulo_seccion": "Plazo",
+    "numeral": "20.2"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 01",
+   "clave": "pide.norma.formato.F01",
+   "cita_literal": "Formato N° 01: Proyección de la Energía y Demanda Máxima Cuadro: Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año MW.h Tasa (%) MW Tasa (%) MW.h Tasa (%) MW Tasa (%) | Nota: La tasa corresponde a la tasa de crecimiento.",
+   "lineas": "1059-1135",
+   "pagina": "20",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F01"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 02",
+   "clave": "pide.norma.formato.F02",
+   "cita_literal": "Formato N° 02: Información de Metrados de las Instalaciones de Distribución Eléctrica Cuadro: Histórico | Proyección | Energía Factor de | Carga (fc) | Demanda Máxima Energía Demanda Máxima Factor de | Carga (fc) | Ingreso a Media Tensión Ingreso a Baja Tensión | Empresa | Nombre: | Código | Nombre Sistema 1 Sistema 2 … | Sector | Redes Aéreas km | Redes Subterráneas km | Total km | En Redes Aéreas cantidad | En Redes Subterráneas cantidad | Total cantidad | Concreto cantidad | Madera cantidad | Otros cantidad | Total cantidad | cantidad | kVA | cantidad | kVA | cantidad | kVA | cantidad | kVA | cantidad | kVA | cantidad | kVA | cantidad | kVA | cantidad | kVA | cantidad | kVA | Redes Aéreas km | Redes Subterráneas km | Total km | Concreto cantidad | Madera cantidad | Otros cantidad | Total cantidad | Redes Aéreas km | Redes Subterráneas km | Total km | Concreto cantidad | Madera cantidad | Otros cantidad | Total cantidad | Vapor de Sodio cantidad | Vapor de Mercurio cantidad | Otros cantidad | Total cantidad | Baja Tensión | Redes Servicio | Particular (SP) | Postes SP | Redes Alumbrado | Público (AP) | Postes AP | Equipos AP",
+   "lineas": "1136-1200",
+   "pagina": "21",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F02"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 03",
+   "clave": "pide.norma.formato.F03",
+   "cita_literal": "Formato N° 03: Resultados del Análisis de los Niveles de Tensión en Media Tensión Cuadro: Media Tensión | Redes | Equipos de Protección | y Seccionamiento | Postes | Sistema Eléctrico | Empresa | Subestaciones de | Distribución | Eléctrica | Aéreas | Empresa | Terceros | Total | Subterráneas | Empresa | Terceros | Total | Total | Empresa | Terceros | Total | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Centro de | Transformación | Código de | Alimentador | Nivel de | Tensión | kV | Demanda | Máxima | MW | Factor de | Potencia (fp) | Factor de | Carga (fc) | Longitud | km | Caída de | Tensión | Máxima (%) | AL 1 | AL 2 | … | Nota: Los datos corresponden al escenario de máxima demanda. | CT 1 | CT 2 | …",
+   "lineas": "1201-1256",
+   "pagina": "22",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F03"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 04",
+   "clave": "pide.norma.formato.F04",
+   "cita_literal": "Formato N° 04: Resultados del Análisis de los Niveles de Tensión en Baja Tensión Cuadro: Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Centro de | Transformación | Código de | Alimentador | Código de | Subestación de | Distribución | Eléctrica (SED) | Nivel de | Tensión en | Baja Tensión | kV | Demanda | Máxima SED | MW | Factor de | Potencia SED | (fp) | Factor de | Carga SED | (fc) | Longitud | km | Caída de | Tensión | Máxima (%) | SED 1 | SED 2 | … | SED 1 | SED 2 | … | SED 1 | SED 2 | … | Nota: Los datos corresponden al escenario de máxima demanda. Para la longitud se consignará la longitud total de todos los circuitos. | AL 1 | AL 2 | …",
+   "lineas": "1257-1294",
+   "pagina": "23",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F04"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 05",
+   "clave": "pide.norma.formato.F05",
+   "cita_literal": "Formato N° 05: Niveles de Pérdidas de Energía y Potencia Cuadro: CT 1 | CT 2 | … | AL 1 | AL 2 | … | AL 1 | AL 2 | … | Empresa | Nombre: | Código | Nombre Sistema 1 Sistema 2 … | Sector | Energía | Potencia | Técnicas SED | Redes SP | Redes AP | No Técnicas | Total | Técnicas SED | Redes SP | Redes AP | No Técnicas | Total | Nota: Los porcentajes serán referidos al ingreso en cada nivel de tensión.",
+   "lineas": "1295-1322",
+   "pagina": "24",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F05"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 06",
+   "clave": "pide.norma.formato.F06",
+   "cita_literal": "Formato N° 06: Indicadores de Calidad de Suministro Cuadro: Media Tensión | Baja Tensión | Energía | Potencia | Sistema Eléctrico | Empresa (%) | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | SAIFI SAIDI N D | interrupciones/año horas/año interrupciones/año horas/año | AL 1 | AL 2 | …",
+   "lineas": "1323-1367",
+   "pagina": "25",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F06"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 07",
+   "clave": "pide.norma.formato.F07",
+   "cita_literal": "Formato N° 07: Formulación de Alternativas de Inversión - Estudio de Planeamiento Eléctrico de Largo Plazo Cuadro: CT 1 | CT 2 | … | Centro de | Transformación | Código de | Alimentador | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año del Horizonte de Planificación | Año: 04, 08, 12, 16 o 20. | Costo Total | US$ US$/kW US$/kW.h US$/Usuario US$/km | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | Nota: Los costos no incluyen IGV. | Seguridad Eléctrica y Seguridad de Suministro",
+   "lineas": "1368-1420",
+   "pagina": "26",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F07"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 08",
+   "clave": "pide.norma.formato.F08",
+   "cita_literal": "Formato N° 08: Formulación de Alternativas de Inversión - PIDE Cuadro: Indicadores | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Cantidad de | Usuarios | Demanda | kW | km Redes | MT | kVA | SEDs | km Redes | BT | Código de | Alternativa Nombre de Alternativa EnergíakW.h | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año del Horizonte de Planificación | Año: 04, 05, 06 o 07. | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | Energía | kW.h",
+   "lineas": "1421-1464",
+   "pagina": "27",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F08"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 09",
+   "clave": "pide.norma.formato.F09",
+   "cita_literal": "Formato N° 09: Resultados de la Evaluación Económica Cuadro: Código de | Alternativa Nombre de Alternativa Cantidad de Usuarios DemandakW km Redes MT kVASEDs km Redes BT | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año del Horizonte de Planificación | Año: 04, 05, 06 o 07. | Costo Total | US$ US$/kW US$/kW.h US$/Usuario US$/km | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | AL01 Alternativa 01 | AL02 Alternativa 02 | … … | Nota: Los costos no incluyen IGV.",
+   "lineas": "1465-1510",
+   "pagina": "28",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F09"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 10",
+   "clave": "pide.norma.formato.F10",
+   "cita_literal": "Formato N° 10: Propuesta del PIDE - Empresa, Año y Rubro Cuadro: Código de | Alternativa Nombre de Alternativa Indicadores VANUS$ Costo AnualUS$ TIR | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Empresa | Nombre: | Rubro Cantidad de Usuarios DemandakW EnergíakW.h km Redes MT kVASEDs km Redes BT Costo de InversiónUS$ Anualidad de InversiónUS$ Costo de OyMUS$ Costo AnualUS$ | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Nota: Los costos no incluyen IGV.",
+   "lineas": "1511-1557",
+   "pagina": "29",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F10"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 11",
+   "clave": "pide.norma.formato.F11",
+   "cita_literal": "Formato N° 11: Propuesta del PIDE - Sistema Eléctrico, Año y Rubro Cuadro: Año 01 | Año 02 | Año 03 | Año 04 | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Rubro Cantidad de Usuarios DemandakW EnergíakW.h km Redes MT kVASEDs km Redes BT Costo de InversiónUS$ Anualidad de InversiónUS$ Costo de OyMUS$ Costo AnualUS$ | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Nota: Los costos no incluyen IGV.",
+   "lineas": "1558-1607",
+   "pagina": "30",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F11"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 12",
+   "clave": "pide.norma.formato.F12",
+   "cita_literal": "Formato N° 12: Propuesta del PIDE - Sistema Eléctrico, Año, Rubro y Proyecto Cuadro: Año 01 | Año 02 | Año 03 | Año 04 | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año del Horizonte de Planificación | Año: 04, 05, 06 o 07. | Código de | Proyecto Nombre de Proyecto Cantidad de Usuarios DemandakW EnergíakW.h km Redes MT kVASEDs km Redes BT Costo de InversiónUS$ Anualidad de InversiónUS$ Costo de OyMUS$ Costo AnualUS$ | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | Nota: Los costos no incluyen IGV. | Total | Total | Total | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética | Seguridad Eléctrica y Seguridad de Suministro | Total | Total",
+   "lineas": "1608-1690",
+   "pagina": "31",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F12"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 13",
+   "clave": "pide.norma.formato.F13",
+   "cita_literal": "Formato N° 13: Propuesta del PIDE - Detalle de Costos - Sistema Eléctrico, Año, Rubro y Proyecto Cuadro: Ampliación y Reforzamiento | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año del Horizonte de Planificación | Año: 04, 05, 06 o 07. | Código de | Proyecto Nombre de Proyecto | Costos | Línea | Primaria | US$ | Costos Red | Primaria | US$ | Costos | Reforzamiento | LP y/o RP | US$ | Costos | EPyS | US$ | Costos | SEDs | US$ | Costos Red | Secundaria | SP | US$ | Costos Red | Secundaria | AP | US$ | Costos | Equipos AP | US$ | Costos | Conexiones | Eléctricas | US$ | Costo de | Inversión | US$ | US$/kW US$/kW.h US$/Usuario US$/km | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | PR01 Proyecto 01 | PR02 Proyecto 02 | … … | Nota: Los costos no incluyen IGV. | Seguridad Eléctrica y Seguridad de Suministro | Total | Total | Total | Indicadores | Ampliación y Reforzamiento | Mejoramiento | Remodelación | Innovación Tecnológica y/o Eficiencia Energética",
+   "lineas": "1691-1729",
+   "pagina": "32",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F13"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 14",
+   "clave": "pide.norma.formato.F14",
+   "cita_literal": "Formato N° 14: Ficha Técnica del Proyecto Cuadro: Total | Total | Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año del Horizonte de Planificación | Año: 04, 05, 06 o 07. | Rubro | Nombre: Ampliación y Reforzamiento, Mejoramiento, Remodelación, Innovación Tecnológica y/o Eficiencia Energética, o Seguridad Eléctrica y Seguridad de Suministro | Proyecto | Código: | Nombre: | Ubicación: Indicar departamento, provincia y distrito. | Objetivo: | Alcance: | Especificaciones Técnicas: Indicar tipo de sistema, topología, tipo de red, tensión, tipo de conductor o cable, tipo de poste, características de los equipos de PyS, tipo de SEDs, etc. Para media y baja tensión. | Cantidad de Usuarios: | Demanda (kW): | Energía (kW.h): | km Redes MT | kVA SEDs Indicar cantidad de SEDs, cantidad de transformadores y kVA. | km Redes BT SP | km Redes BT AP | Equipos de AP Indicar cantidad, tecnología y potencia de equipos de iluminación. | Equipos de Control AP Indicar cantidad y tecnología de equipos de control.",
+   "lineas": "1730-1799",
+   "pagina": "33",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F14"
+   }
+  },
+  {
+   "articulo_o_anexo": "Anexo, Formato N° 15",
+   "clave": "pide.norma.formato.F15",
+   "cita_literal": "Formato N° 15: Ficha Económica del Proyecto Cuadro: Empresa | Nombre: | Sistema Eléctrico | Código: | Nombre: | Sector: | Año del Horizonte de Planificación | Año: 04, 05, 06 o 07. | Rubro | Nombre: Ampliación y Reforzamiento, Mejoramiento, Remodelación, Innovación Tecnológica y/o Eficiencia Energética, o Seguridad Eléctrica y Seguridad de Suministro | Proyecto | Código: | Nombre: | Ítem Nombre de Ítem | Costos | Línea | Primaria | US$ | Costos Red | Primaria | US$ | Costos | Reforzamiento | LP y/o RP | US$ | Costos | EPyS | US$ | Costos | SEDs | US$ | Costos Red | Secundaria | SP | US$ | Costos Red | Secundaria | AP | US$ | Costos | Equipos AP | US$ | Costos | Conexiones | Eléctricas | US$ | Costo de | Inversión | US$ | A Materiales | B Stock | C Mano de Obra | D Transporte y Equipos | E Costo Directo | F Ingeniería del Proyecto | G Gastos Generales | H Interés Intercalario | I Costo Indirecto | Nota: Los costos no incluyen IGV. | Total",
+   "lineas": "1800-1800",
+   "pagina": "34",
+   "unidad": "",
+   "valor": {
+    "capitulo": "Anexos",
+    "seccion": "anexo",
+    "tipo": "formato",
+    "titulo_seccion": "Anexo",
+    "numeral": "F15"
+   }
+  }
+ ]
+}

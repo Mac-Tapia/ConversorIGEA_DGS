@@ -1,5 +1,5 @@
 {
-  "huella": "84dc777e4f3024291bb0847c7b2f0cd7c5855576b39da83da04519be71fc6867",
+  "huella": "ed6152ec95cea3a764bc18a52840a0c08017f97698a001a36f3905ab3280ba96",
   "vistas": {
     "context": {
       "png": "c4_vista_context.png",
@@ -8,27 +8,27 @@
     },
     "containers": {
       "png": "c4_vista_containers.png",
-      "sha256": "b09b9d81119960d9fa874271008047a21cf3ead20e1ea446f94e03524e6d555b",
+      "sha256": "23fc611aedeb61214d7d3c50771a9b2dbfd3a7e0ee554e3b53bf79597e9f73cd",
       "fallos": []
     },
     "components": {
       "png": "c4_vista_components.png",
-      "sha256": "4b5eca875ea74bfa6d47aba93685b72ae53483ab53352b0b80f9a6cf31f473a8",
+      "sha256": "d79ed5f0dff16dd6efb4b9d19af84ae0c06096ac408a5022c99302d7041391c4",
       "fallos": []
     },
     "conversion": {
       "png": "c4_vista_conversion.png",
-      "sha256": "f1d3474521b2fe9e71e615afafa643e9daee1a7726d72f209755f9f3263b7201",
+      "sha256": "092d4d60ac7f099ea0a94c815997dd4ad3ca2b8b66900647e4eb806c197c3d59",
       "fallos": []
     },
     "powerfactory": {
       "png": "c4_vista_powerfactory.png",
-      "sha256": "2d61bf53a8e93879dbdd4a74ed03a7be0689e2d046e8cb7d328f14e1f94acc2e",
+      "sha256": "94dd4ea333d7504d5900b5409fe4aa1d22fdfe41854e335ed3e55ca1e25baea3",
       "fallos": []
     },
     "intelligence": {
       "png": "c4_vista_intelligence.png",
-      "sha256": "8232d705bb104ce1bbf67fdad0002e04d4a58c01f5bf00854c952a9b416d92a4",
+      "sha256": "b40421be24ef2ee7985849420c613a88d88766ff8896214de81b12de000c7bdb",
       "fallos": []
     },
     "learning": {
@@ -38,17 +38,17 @@
     },
     "lanes": {
       "png": "c4_vista_lanes.png",
-      "sha256": "6fb3716163308985c30fac05c888da23105758990a14213ed102bad312cb38dc",
+      "sha256": "48001d543ec5b4b52c103051757aa3858391d3d918f8e765774bdf76c5f3a0b8",
       "fallos": []
     },
     "engines": {
       "png": "c4_vista_engines.png",
-      "sha256": "54f12226ebf5d09f900161e85c691ae11b619f6407afb0aa971a5d3d55ae4a6c",
+      "sha256": "dfe0c90367209fa454626e6b60a2866b76400cbec3f07f43ff12bf09b9309868",
       "fallos": []
     },
     "regulatory": {
       "png": "c4_vista_regulatory.png",
-      "sha256": "3822e6b5866162cca93e636f1eb6f52faf5937fe0eab62084a8c3c72e1ac6639",
+      "sha256": "13692d4a0ed7fced19bfb622a95b6b46000618769810a423affe7f458a23fa00",
       "fallos": []
     },
     "flujo": {
@@ -64,7 +64,7 @@
   },
   "pdf": {
     "archivo": "plano_flujo_arquitectura_converter_smart_grid.pdf",
-    "sha256": "30f9f606aa73f4d9e20792c8e6a8d503c28c0cda98ad9a30dfe261ec7ef5255a",
+    "sha256": "a8249e9f1557ef0ed6b4951d4dd016020a5a1d6dc95caa33f8e3ecabacb7e5e0",
     "paginas": 31
   }
 }

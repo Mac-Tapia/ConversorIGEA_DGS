@@ -9,6 +9,8 @@ import { useApp } from '../../shared/context';
 import { ElegirFuente } from '../../shared/ElegirFuente';
 import { fuentes, type Fuente, type RedDelEspacio } from '../../api/fuentes';
 import { FileDrop, GuardarSalida } from '../../shared/ui';
+import { DatosF100 } from './DatosF100';
+import { PfdPit } from './PfdPit';
 
 interface ResultadoDiagnostico {
   salida_relativa?: string | null; completo?: boolean; avisos?: string[]; motor?: string; motivo?: string;
@@ -233,7 +235,8 @@ export function EstudioPit() {
               {a}
             </label>
           ))}
-          <input value={aniosTexto} placeholder="Otros años necesarios (5.9.4)" disabled={ocupado}
+          <input value={aniosTexto} placeholder="Otros años necesarios (5.9.4)" aria-label="Otros años necesarios"
+            disabled={ocupado}
             aria-invalid={extra === null} onChange={(e) => setAniosTexto(e.target.value)} />
         </fieldset>
         <label className="field">
@@ -252,6 +255,12 @@ export function EstudioPit() {
           </label>
         )}
         <ElegirFuente clase="red_area" etiqueta="Libro de la red" accept={LIBROS_RED} disabled={ocupado} onElegir={setLibro} />
+        <button className="btn" disabled={ocupado || !area || !conMotorPf}
+          title={conMotorPf ? 'Exporta la red del proyecto en una copia que se borra y la guarda como libro de la red'
+            : 'Elija el motor DIgSILENT: la red sale de su proyecto de transmisión'}
+          onClick={() => startJob(() => pit.redDePf({ workspace_id: ws.id, area, ...pf }))}>
+          Tomar la red de DIgSILENT
+        </button>
         <ElegirFuente clase="pit" etiqueta="Libro de demanda F-100" accept={LIBROS_RED} disabled={ocupado}
           onElegir={setF100} />
         <details className="field">
@@ -274,6 +283,8 @@ export function EstudioPit() {
           {otraEmpresa ? ` — no es la empresa del perfil (${empresa}).` : ''}
         </p>)}
       <PasosDeLaNorma proc={proc} />
+      <DatosF100 />
+      <PfdPit area={area} />
       <div className="row">
         <button className="btn" onClick={diagnosticar} disabled={ocupado || !listo}>Diagnosticar</button>
         <button className="btn btn-primary" onClick={armar} disabled={ocupado || !listoExpediente}>Armar el expediente</button>

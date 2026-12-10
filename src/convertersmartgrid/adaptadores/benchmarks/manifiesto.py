@@ -69,7 +69,8 @@ def revision_git() -> str | None:
 def construir(*, huella_origen: str, huella_089: str | None, semilla_publica: str, columnas_omitidas: Mapping,
               secciones_omitidas: Mapping, tipos_completados: int, tolerancia, perfil_neutro,
               metricas: Mapping[str, Any], carpeta: Path, con_series: bool,
-              geometria: Mapping[str, Any] | None = None) -> dict[str, Any]:
+              geometria: Mapping[str, Any] | None = None,
+              evaluacion: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """El manifiesto, ya normalizado como lo leerá cualquiera: lo que se devuelve es lo que se escribe."""
     from ... import __version__
 
@@ -92,6 +93,9 @@ def construir(*, huella_origen: str, huella_089: str | None, semilla_publica: st
     }
     if geometria is not None:
         manifiesto['geometria'] = dict(geometria)
+    if evaluacion is not None:
+        # 112:RF-7: la huella de la prueba sellada va al manifiesto; abrirla después la recalcula y la compara.
+        manifiesto['evaluacion'] = dict(evaluacion)
     return json.loads(canonico(manifiesto))
 
 

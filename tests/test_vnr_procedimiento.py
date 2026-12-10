@@ -165,6 +165,14 @@ def test_108_rf64_identificadores_repetidos_y_utm_fuera_de_zona_son_incidencias(
     assert 'no declara' in _p().validar_inventario(_modelo(crs=''), REG)['detalle'][0]['motivo']
 
 
+@pytest.mark.parametrize('crs, incidencias', [('EPSG:24877', 0), ('EPSG:24818', 0), ('EPSG:24879', 0),
+                                              ('EPSG:24875', 1), ('EPSG:32718', 0)])
+def test_108_rf64_utm_en_psad56_de_una_zona_registrada_es_valido(crs, incidencias):
+    """108:RF-64 — art. 5.3 de la Guía: el inventario va en UTM con datum PSAD56 o WGS84. La revisión del 2026-12-08
+    halló que la validación solo aceptaba WGS84 (EPSG 326xx/327xx) y marcaba como incidencia un PSAD56 válido."""
+    assert _p().validar_inventario(_modelo(crs=crs), REG)['incidencias'] == incidencias
+
+
 # ------------------------------------------------------------------ RF-65: altas y bajas por instalación
 @pytest.mark.parametrize('x0, y0', [(300_000.0, 8_600_000.0), (700_000.0, 9_400_000.0)])
 def test_108_rf65_altas_y_bajas_por_instalacion_con_la_misma_tabla(x0, y0):

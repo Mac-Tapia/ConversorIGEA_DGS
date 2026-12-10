@@ -62,6 +62,12 @@ SALIDAS: dict[str, Salida] = {
     'clima_publico': Salida('CSG_SALIDA_CLIMA_PUBLICO', 'el archivo histórico de Open-Meteo (archive-api.open-meteo.com)',
                             'traer la temperatura horaria del punto del perfil para el pronóstico de demanda (089:RF-126)',
                             ('tools/clima_publico.py',)),
+    # 116:RF-18: el corpus regulatorio público lo baja ``tools/corpus_regulatorio.py`` solo cuando el usuario lo corre,
+    # recorriendo el sitio del regulador con ``catalogo_regulador``, que es quien abre la red; solo se envía la URL.
+    'corpus_regulatorio': Salida('CSG_SALIDA_CORPUS_REGULATORIO',
+                                 'las publicaciones del regulador que lista el catálogo del usuario',
+                                 'bajar el corpus regulatorio público (PIT, VAD, VNR y sanciones) para el dataset',
+                                 ('src/convertersmartgrid/adaptadores/entrada/catalogo_regulador.py',)),
     'vnr_oficial': Salida('CSG_SALIDA_VNR_OFICIAL', 'el portal de Osinergmin',
                           'buscar y descargar los paquetes VNR-GIS',
                           ('src/convertersmartgrid/adaptadores/entrada/vnr/discovery/official.py', 'src/convertersmartgrid/adaptadores/entrada/vnr/discovery/download.py')),

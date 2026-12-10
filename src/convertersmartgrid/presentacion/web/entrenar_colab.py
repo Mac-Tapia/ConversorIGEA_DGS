@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import shutil
 import sys
 from collections.abc import Sequence
@@ -31,8 +32,10 @@ TITULOS = {
     'interprete_ordenes': 'Intérprete de órdenes',
     'interprete_ordenes_cruzada': 'Intérprete de órdenes con validación cruzada',
     'pronostico_demanda': 'Pronóstico de demanda',
-    'madrl_obras': 'Política de obras (MADRL)',
-    'masac_obras': 'Agente MASAC de obras',
+    # Usuario, 2026-12-08: «MADRL es general»: es la familia de los dos agentes, no el nombre de uno. Desde el 03-12 las
+    # obras las propone MAPPO-GAT y MASAC hace las transferencias entre 2 o 3 alimentadores (114 T23 a T26).
+    'madrl_obras': 'MADRL · MAPPO-GAT de obras',
+    'masac_obras': 'MADRL · MASAC de transferencias',
     'pinn_gemelo': 'Oráculo PINN del gemelo',
     'asistente_redaccion': 'Asistente de redacción',
     'asistente_conocimiento': 'Asistente que conoce normas y estudios',
@@ -64,6 +67,25 @@ INTERPRETE = ('interprete_ordenes', 'interprete_ordenes_cruzada')
 RED_DEL_GEMELO = ('madrl_obras', 'masac_obras')
 #: Las que necesitan saber qué proyectos tienen red en el gemelo; la PINN, para decir si el búfer tiene alguna (RF-62).
 CON_GEMELO = (*RED_DEL_GEMELO, 'pinn_gemelo')
+
+# 113:RF-140 a RF-150 (usuario, 2026-12-08: «sí, crea las familias que falten en Colab»): el alumno generativo de órdenes
+# (047 T7), el clasificador de informes (043 T13) y la PINN por fases (082 T12) solo entrenaban en este equipo; ahora
+# tienen su fila, su paquete y su puerta local como las demás.
+TITULOS.update({
+    'asistente_ordenes_llm': 'Alumno generativo de órdenes',
+    'clasificador_informes': 'Clasificador de informes',
+    'pinn_fases': 'Oráculo PINN por fases',
+})
+SALE.update({
+    'asistente_ordenes_llm': ('Entrenamiento y selección del corpus de órdenes sellado, con seudónimos y sin rutas',
+                              'Prueba, calibración, órdenes humanas reservadas y las fuentes de cada fila'),
+    'clasificador_informes': ('Informes de entrenamiento con los nombres ocultos, y las plantillas',
+                              'Los informes de prueba, los nombres reales y la sal de los seudónimos'),
+    'pinn_fases': ('Episodios desequilibrados del gemelo con la tensión de cada fase, con seudónimos',
+                   'La prueba, los proyectos y la sal de los seudónimos'),
+})
+#: Las familias de este bloque: su fila y su dataset se resuelven en ``_fila_nueva`` y ``_dataset_nuevo``.
+FAMILIAS_NUEVAS = ('asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases')
 
 
 def _er():
@@ -142,6 +164,33 @@ def corpus_redaccion() -> Path | None:
     return next((p for p in candidatos if p.is_dir() and tipo_corpus(p) == TIPO_CORPUS), None)
 
 
+#: El nombre con que el conversor importa la red unida de un sistema: ``<sello>_CSG_<fuente>_SISTEMA_<zonal>``
+#: (``nombre_de_importacion`` y la unión por sistema de ``services``).
+_RED_DE_SISTEMA = re.compile(r'^(\d{8}-\d{6})_CSG_([A-Za-z]+)_(SISTEMA_.+)$')
+
+
+def redes_de_sistema(proyectos: Sequence[str]) -> list[str]:
+    """113:RF-130: lo que «Entrenar todo» sube a MADRL y MASAC: la importación más reciente de cada sistema eléctrico.
+
+    Usuario, 2026-12-08: «un solo botón… con los dataset completo»; el 07-12: «los MADRL deben entrenar con 4 sistemas
+    eléctricos». El búfer del gemelo tenía ~100 proyectos con red el 08-12: pruebas, alimentadores sueltos y la misma red
+    reimportada desde TXT, Access y VNR-GIS; subirlos todos repetía sistemas y mezclaba fuentes en un paquete (una fuente
+    por vez, RF-15). Se queda la red unida de cada sistema, la última de cada uno, de la fuente de la importación más
+    reciente; la más reciente va primero (es la principal del paquete)."""
+    ultimos: dict[tuple[str, str], tuple[str, str]] = {}
+    for p in proyectos:
+        m = _RED_DE_SISTEMA.match(p or '')
+        if m is None:
+            continue
+        clave = (m.group(2).upper(), m.group(3).upper())
+        if clave not in ultimos or m.group(1) > ultimos[clave][0]:
+            ultimos[clave] = (m.group(1), p)
+    if not ultimos:
+        return []
+    fuente = max(ultimos.items(), key=lambda kv: kv[1][0])[0][0]
+    return [p for _s, p in sorted((v for k, v in ultimos.items() if k[0] == fuente), reverse=True)]
+
+
 def _fila(ws: Any, familia: str, proyectos: list[str] | None) -> dict[str, Any]:
     """Una fila del panel: su dataset resuelto o lo que le falta (113:RF-24 a RF-28)."""
     fila: dict[str, Any] = {'familia': familia, 'titulo': TITULOS.get(familia, familia), 'listo': False,
@@ -156,7 +205,9 @@ def _fila(ws: Any, familia: str, proyectos: list[str] | None) -> dict[str, Any]:
         fila['falta'] = None if hay else 'Falta cargar la medición de cabecera y los medidores en este espacio.'
     elif familia in RED_DEL_GEMELO:
         fila['proyectos'] = list(proyectos or [])
-        fila['dataset'] = 'Red del gemelo del proyecto elegido' if proyectos else ''
+        fila['sistemas'] = redes_de_sistema(fila['proyectos'])
+        fila['dataset'] = (f"Red del gemelo del proyecto elegido{_texto_pide(fila['proyectos'])}{_texto_regulatorio()}"
+                           if proyectos else '')
         fila['falta'] = None if proyectos else 'Ningún proyecto calibrado tiene aún su red en el gemelo.'
     elif familia == 'pinn_gemelo':
         fila['dataset'] = 'Episodios del gemelo de este equipo' if proyectos else ''
@@ -175,13 +226,15 @@ def _fila(ws: Any, familia: str, proyectos: list[str] | None) -> dict[str, Any]:
                      | fuentes_de_antecedentes(os.environ.get('CSG_ANTECEDENTES', '').strip() or None)
                      | {r['fuente'] for r in estudios_de_la_biblioteca(cargar_biblioteca())})
         faltan = [f for f in FUENTES_ESTUDIO if f not in presentes]
-        fila['dataset'] = '' if faltan else 'Biblioteca normativa y estudios elaborados en la web'
+        fila['dataset'] = '' if faltan else f'Biblioteca normativa y estudios elaborados en la web{_texto_regulatorio()}'
         fila['falta'] = (f"Faltan estudios elaborados de: {', '.join(faltan)}." if faltan else None)
     elif familia == 'asistente_redaccion':
         hay = corpus_redaccion() is not None
         fila['dataset'] = 'Corpus de redacción sellado' if hay else ''
         fila['falta'] = None if hay else 'Falta el corpus de redacción revisado y sellado.'
-    else:                                          # una familia nueva sin resolver todavía: se ve, pero no se prepara
+    elif familia in FAMILIAS_NUEVAS:               # 113:RF-140 a RF-150
+        _fila_nueva(familia, fila)
+    else:                                        # una familia nueva sin resolver todavía: se ve, pero no se prepara
         fila['falta'] = 'Esta familia aún no se prepara desde la web.'
     fila['listo'] = fila['falta'] is None
     return fila
@@ -203,6 +256,22 @@ def _cuaderno() -> dict[str, Any]:
         return {'url': None, 'motivo': str(exc)}
 
 
+#: 113:RF-173: el criterio de reentreno (``criterios_reentreno.CRITERIOS``) que decide cada familia del panel; la
+#: validación cruzada entrena con las mismas órdenes que el intérprete y comparte su decisión.
+CRITERIO_DE = {'interprete_ordenes_cruzada': 'interprete_ordenes'}
+def _recomendar_filas(filas: list[dict[str, Any]], decisiones: Sequence[dict[str, Any]]) -> None:
+    """113:RF-173, RF-175: si «Abrir en Colab» sube cada fila y, si no, por qué: sube la que el criterio de reentreno
+    recomienda (dataset más amplio y necesidad, RF-95, RF-155); las demás no se suben.
+
+    Usuario, 2026-12-09: el botón principal subía todas las familias listas aunque no tuvieran datos nuevos que
+    enseñar, y «debo entrenar todo de una vez, nada por partes»: un clic sube todas las recomendadas juntas."""
+    por_familia = {str(d.get('familia')): d for d in decisiones}
+    for fila in filas:
+        decision = por_familia.get(CRITERIO_DE.get(fila['familia'], fila['familia']))
+        fila['recomendada'] = bool(decision and decision.get('recomendar'))
+        fila['por_que'] = (f"{str(decision.get('motivo') or '').rstrip('.')}." if decision is not None
+                           else 'Sin criterio de reentreno: no se sube con «Abrir en Colab».')
+
 def estado(ws: Any) -> dict[str, Any]:
     """113:RF-24, RF-32: el panel del espacio: dónde se entrena, una fila por familia y el enlace del cuaderno."""
     er = _er()
@@ -211,7 +280,9 @@ def estado(ws: Any) -> dict[str, Any]:
     drive = er.carpeta_drive()
     proyectos = _proyectos_con_red() if set(CON_GEMELO) & set(er.FAMILIAS) else []
     orden = [f for f in TITULOS if f in er.FAMILIAS] + sorted(set(er.FAMILIAS) - set(TITULOS))
-    return {**general, 'filas': [_fila(ws, f, proyectos) for f in orden],
+    filas = [_fila(ws, f, proyectos) for f in orden]
+    _recomendar_filas(filas, general.get('recomendaciones') or [])           # 113:RF-173, RF-175
+    return {**general, 'filas': filas,
             'cuaderno': _cuaderno() if drive is not None else {'url': None, 'motivo': 'Sin carpeta de Google Drive.'}}
 
 
@@ -238,11 +309,11 @@ def _exigir(ws: Any, familia: str, proyecto: str | None, otros: Sequence[str] = 
     return fila
 
 
-def previa(ws: Any, familia: str, proyecto: str | None = None) -> dict[str, Any]:
+def previa(ws: Any, familia: str, proyecto: str | None = None, otros: Sequence[str] = ()) -> dict[str, Any]:
     """113:RF-31: qué sale y qué no, desde qué revisión y si Colab la verá; no prepara ni sube nada."""
     er = _er()
     from . import services
-    fila = _exigir(ws, familia, proyecto)
+    fila = _exigir(ws, familia, proyecto, otros)
     revision = services.git_web('rev-parse', 'HEAD').strip()
     sale, no_sale = SALE.get(familia, ('', ''))
     return {'familia': familia, 'titulo': fila['titulo'], 'sale': sale, 'no_sale': no_sale,
@@ -432,6 +503,7 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
     detalle = _red_en(ctx, datos, proyecto, grafo, con_parametros=con_parametros, ws=ws, con_episodios=con_episodios,
                       nombre=proyecto if not otros else 'el proyecto elegido')
     sal = _er().sal_colab() if otros or con_coordinador else b''
+    reservado: dict[str, Any] | None = None
     if otros:
         from ...dominio.util import write_json_atomic
         comprobar = _factibilidad()
@@ -458,16 +530,148 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
                         f"({cuenta(sin_accion, 'violación', 'violaciones')} sin ninguna que la corrija).")
                 continue
             sistemas.append({'seudonimo': seudo, 'carpeta': f'sistemas/{seudo}', 'principal': False,
-                             'huella': _huella_de_red(red, sal), **hecho})
-        write_json_atomic(datos / 'sistemas.json', {'schema': ESQUEMA_SISTEMAS, 'sistemas': sistemas,
-                                                    'fuera': fuera})
+                             'huella': _huella_de_red(red, sal), 'proyecto': otro, **hecho})
+        if len(sistemas) >= MINIMO_PARA_RESERVAR:
+            # 113:RF-123 (114:RF-122): con los cuatro sistemas, el último de los otros se queda en el equipo como
+            # sistema no visto: la puerta local mide en él la generalización, y no sale a Colab, como lo sellado. Qué
+            # proyecto es queda solo aquí, fuera del paquete.
+            reservado = sistemas.pop()
+            from ...adaptadores.madrl_puerta import NO_VISTOS, sellar_no_visto
+            # 074:RF-34: su red se queda en el equipo, fuera de ``red/`` (lo que sale), sellada con su huella antes de
+            # entrenar: la puerta automática de MAPPO-GAT mide en ella sin que nadie la busque. Hasta el 2026-12-09 se
+            # borraba aquí y la puerta solo la podía lanzar el operador a mano.
+            no_visto = sellar_no_visto(datos / reservado['carpeta'], carpeta / NO_VISTOS / reservado['seudonimo'],
+                                       proyecto=reservado['proyecto'])
+            write_json_atomic(carpeta / 'reservado.json', {**{k: reservado[k] for k in ('proyecto', 'seudonimo', 'huella')},
+                                                           'sello_local': no_visto})
+            ctx.log(f"Colab: el sistema {reservado['seudonimo']} se queda en el equipo, sin ver, para la puerta local.")
+        for s in sistemas:
+            s.pop('proyecto', None)
+        write_json_atomic(datos / 'sistemas.json', {
+            'schema': ESQUEMA_SISTEMAS, 'sistemas': sistemas, 'fuera': fuera,
+            **({'reservado': {k: reservado[k] for k in ('seudonimo', 'huella')}} if reservado else {})})
         ctx.log(f"Colab: {cuenta(len(sistemas), 'sistema', 'sistemas')} en el paquete"
                 + (f"; {cuenta(len(fuera), 'sistema', 'sistemas')} fuera por no llegar a norma." if fuera else '.'))
         detalle['sistemas'] = [{k: s[k] for k in ('seudonimo', 'huella', 'barras')} for s in sistemas]
         detalle['sistemas_fuera'] = fuera
+        if reservado:
+            detalle['sistema_reservado'] = reservado['seudonimo']                       # 113:RF-123
     if con_coordinador:
         detalle['coordinador'] = _demostraciones_del_coordinador(ctx, datos, sal)
+        # 113:RF-125 a RF-128; lo del PIDE del sistema reservado tampoco sale (RF-123).
+        salen = [p for p in (proyecto, *otros) if not reservado or p != reservado['proyecto']]
+        detalle['pide'] = _pide_para_los_agentes(ctx, datos, sal, salen)
+    detalle['regulatorio'] = _regulatorio_en(ctx, datos / 'regulatorio')        # 113:RF-133
     return datos, detalle
+
+
+def _regulatorio_en(ctx: Any, destino: Path) -> dict[str, Any]:
+    """113:RF-133, RF-135: el dataset regulatorio vigente (116:RF-18), entrenamiento y validación, en ``destino``.
+
+    Usuario, 2026-12-08: «¿dónde están los datasets que se hicieron de las descargas de Osinergmin de todas las
+    empresas?»: estaban en el equipo y ningún paquete los llevaba. Sin dataset, o con uno que no está íntegro, el paquete
+    sale igual, sin él, y se dice por qué; la política se entrena como antes.
+
+    113:RF-163: sin dataset vigente, o con uno rechazado, y con los informes de la supervisión del PIT en el equipo, se
+    construye aquí, antes de armar el paquete, con el mismo trabajo que lanza su botón."""
+    from ...aplicacion import dataset_regulatorio as dr
+    motivo = dataset_regulatorio_pendiente()
+    if motivo and informes_de_supervision() is not None:
+        ctx.log(f'Colab: {motivo}; se construye el dataset regulatorio antes del paquete.')
+        try:
+            construir_dataset_regulatorio(ctx)
+        except UserError as exc:
+            ctx.log(f'Colab: {exc}')
+    carpeta = dr.vigente()
+    if carpeta is None:
+        # 113:RF-164: el aviso dice la acción de la web que lo construye, no una orden de la consola.
+        ctx.log('Colab: no hay dataset regulatorio en este equipo; el paquete sale sin él. Constrúyalo con '
+                f'«{BOTON_DATASET_REGULATORIO}» en «Entrenar en Colab Pro».')
+        return {'incluido': False, 'motivo': 'no hay dataset regulatorio en este equipo'}
+    try:
+        m = dr.copiar_para_colab(carpeta, destino)
+    except dr.DatasetRegulatorioError as exc:
+        shutil.rmtree(destino, ignore_errors=True)
+        ctx.log(f'Colab: el dataset regulatorio no sale ({exc}); el paquete sale sin él. Constrúyalo de nuevo con '
+                f'«{BOTON_DATASET_REGULATORIO}» en «Entrenar en Colab Pro».')
+        return {'incluido': False, 'motivo': str(exc)}
+    r = m['resumen']
+    ctx.log(f"Colab: dataset regulatorio con {cuenta(r['empresas']['entrenamiento'], 'empresa', 'empresas')} de "
+            f"entrenamiento y {cuenta(r['empresas']['validacion'], 'empresa', 'empresas')} de validación; las de prueba "
+            'se quedan en el equipo.')
+    return {'incluido': True, 'origen': m['origen_sha256'][:12], **r}
+
+
+#: 113:RF-163: el trabajo de la web que construye el dataset regulatorio, y el botón que lo lanza.
+TIPO_DATASET_REGULATORIO = 'dataset_regulatorio'
+BOTON_DATASET_REGULATORIO = 'Construir el dataset regulatorio'
+#: 113:RF-163: la carpeta del corpus regulatorio con los PDF de la supervisión del PIT (``corpus_regulatorio``).
+CLASE_SUPERVISION = 'pit_supervision'
+
+
+def dataset_regulatorio_pendiente() -> str | None:
+    """113:RF-163: ``None`` si el dataset regulatorio vigente puede ir a Colab; si no, por qué hay que construirlo."""
+    from ...aplicacion import dataset_regulatorio as dr
+    carpeta = dr.vigente()
+    if carpeta is None:
+        return 'no hay dataset regulatorio en este equipo'
+    try:
+        return dr.frenaje_admitido(dr.verificar(carpeta))
+    except dr.DatasetRegulatorioError as exc:
+        return str(exc)
+
+
+def informes_de_supervision(environ: Any = None) -> Path | None:
+    """113:RF-163: la carpeta ``pit_supervision`` del corpus regulatorio, en la carpeta de fuentes normativas o un nivel
+    por debajo (donde la deja la descarga del corpus). ``None`` si no está o no tiene ningún PDF."""
+    import os
+    from ...aplicacion import dataset_regulatorio as dr
+    env = os.environ if environ is None else environ
+    texto = (env.get(dr.VARIABLE_FUENTES) or '').strip()
+    if not texto or not Path(texto).is_dir():
+        return None
+    raiz = Path(texto)
+    candidatas = [raiz / CLASE_SUPERVISION, *sorted(p / CLASE_SUPERVISION for p in raiz.iterdir() if p.is_dir())]
+    return next((c for c in candidatas if c.is_dir() and any(c.rglob('*.pdf'))), None)
+
+
+def construir_dataset_regulatorio(ctx: Any, environ: Any = None) -> dict[str, Any]:
+    """113:RF-163: construye el dataset regulatorio con ``tools/dataset_regulatorio.py`` desde los informes de la
+    supervisión del PIT, en una carpeta nueva junto a los anteriores (nunca pisa uno): el más reciente íntegro es el
+    vigente. El informe local, con el texto original de lo que no se leyó, se queda fuera del dataset."""
+    import os
+    from ...adaptadores.powerfactory_env import project_root, tools_dir
+    from ...aplicacion import dataset_regulatorio as dr
+    env = os.environ if environ is None else environ
+    informes = informes_de_supervision(env)
+    if informes is None:
+        raise UserError('No hay informes de la supervisión del PIT en la carpeta de fuentes normativas: descargue el '
+                        'corpus regulatorio y vuelva a intentarlo.')
+    propia = (env.get(dr.VARIABLE) or '').strip()
+    raiz = (Path(propia) if propia and Path(propia).is_dir() and not (Path(propia) / dr.MANIFIESTO).is_file()
+            else Path(env[dr.VARIABLE_FUENTES].strip()))
+    destino = raiz / f'{dr.PREFIJO}{datetime.now():%Y%m%d_%H%M%S}'
+    informe = raiz / f'{destino.name}_informe.json'
+    ctx.log(f'Dataset regulatorio: leyendo los informes de la supervisión del PIT ({informes.name}).')
+    codigo = ctx.run_process([sys.executable, str(tools_dir() / 'dataset_regulatorio.py'), '--informes', str(informes),
+                              '--destino', str(destino), '--output-json', str(informe)], cwd=str(project_root()))
+    if codigo != 0:
+        raise UserError(f'El dataset regulatorio no se construyó (código {codigo}): el Registro dice por qué.')
+    ctx.log(f'Dataset regulatorio listo en {destino.name}: el paquete de Colab lo lleva.')
+    return {'destino': destino.name, 'codigo': codigo}
+
+
+def _texto_pide(proyectos: Sequence[str]) -> str:
+    """113:RF-127: lo que dice la fila de una familia de agentes de obras de lo que lleva del PIDE."""
+    corrida = next((c for c in map(_ultima_corrida_pide, proyectos) if c is not None), None)
+    return ', con el diagnóstico y las candidatas del PIDE' if corrida is not None \
+        else ' (el diagnóstico del PIDE entra cuando se corra el PIDE en la web)'
+
+
+def _texto_regulatorio() -> str:
+    """113:RF-135: lo que dice la fila de una familia que lleva el dataset regulatorio."""
+    from ...aplicacion import dataset_regulatorio as dr
+    return ' y el dataset regulatorio' if dr.vigente() is not None else ' (sin el dataset regulatorio)'
 
 
 def _demostraciones_del_coordinador(ctx: Any, datos: Path, sal: bytes) -> dict[str, int]:
@@ -506,6 +710,121 @@ def _demostraciones_del_coordinador(ctx: Any, datos: Path, sal: bytes) -> dict[s
     return contadas
 
 
+#: 113:RF-123: desde cuántos sistemas en el paquete uno se reserva como no visto (los cuatro de la empresa de prueba:
+#: entrenan tres y la puerta local mide en el cuarto). Con menos, todos entrenan: reservar dejaría una sola red.
+MINIMO_PARA_RESERVAR = 4
+
+#: 113:RF-125, RF-126: dónde van, en el paquete de MADRL, los ejemplos de diagnóstico y las candidatas del PIDE.
+DIAGNOSTICOS_PIDE = Path('pide') / 'diagnosticos.jsonl'
+CANDIDATAS_PIDE = Path('pide') / 'candidatas.json'
+
+
+def _ultima_corrida_pide(proyecto: str) -> Path | None:
+    """113:RF-125: la corrida del PIDE más reciente del proyecto que dejó algo para los agentes
+    (``services.pide_ejecutar``, en ``pide/<proyecto>/<fecha>``)."""
+    from ...dominio.util import nombre_seguro
+    from .agente_sombra import raiz_agente
+    raiz = raiz_agente() / 'pide' / nombre_seguro(proyecto)
+    corridas = sorted((p for p in raiz.iterdir() if p.is_dir() and any(p.iterdir())), reverse=True) \
+        if raiz.is_dir() else []
+    return corridas[0] if corridas else None
+
+
+def _leer_json(ruta: Path) -> dict[str, Any]:
+    try:
+        datos = json.loads(ruta.read_text(encoding='utf-8')) if ruta.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    return datos if isinstance(datos, dict) else {}
+
+
+def _ejemplos_de_la_corrida(corrida: Path, limites: Any, sal: bytes, fuera: dict[str, int]) -> list[dict[str, Any]]:
+    """113:RF-125, RF-128: los ejemplos de diagnóstico de las lecturas de una corrida; lo que no entra, contado."""
+    from ...adaptadores.madrl_pide import CASOS_DIAGNOSTICO, ejemplo_de_diagnostico
+    filas: list[dict[str, Any]] = []
+    lecturas = corrida / 'lecturas.jsonl'
+    if not lecturas.is_file():
+        return filas
+    for linea in lecturas.read_text(encoding='utf-8').splitlines():
+        if not linea.strip():
+            continue
+        try:
+            fila = json.loads(linea)
+            lectura = fila['lectura']
+            flujo = lectura['flujo']
+            rutas = [*flujo['tensiones']['valores'], *(v for g in flujo['cargabilidad']['valores'].values() for v in g)]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            fuera['lecturas_ilegibles'] += 1
+            continue
+        if fila.get('caso') not in CASOS_DIAGNOSTICO:
+            fuera['caso_desconocido'] += 1
+            continue
+        if not limites:
+            fuera['sin_limites'] += 1
+            continue
+        # La etiqueta se calcula sobre la lectura con seudónimos (el elemento del diagnóstico es el final de la ruta:
+        # con la ruta original sería el nombre de la barra) y cada elemento vuelve a su ruta; el paquete pone después a
+        # todo el seudónimo de su red, una sola vez (113:RF-23), como al grafo.
+        de_vuelta = {_er().grafo_sin_nombres(r, sal): r for r in rutas}
+        ejemplo = ejemplo_de_diagnostico(fila['caso'], _er().grafo_sin_nombres(lectura, sal), limites)
+        ejemplo['causas'] = {c: sorted(de_vuelta.get(e, e) for e in elementos)
+                             for c, elementos in ejemplo['causas'].items()}
+        filas.append({'anio': fila.get('anio'), 'lectura': lectura, **ejemplo})
+    return filas
+
+
+def _pide_para_los_agentes(ctx: Any, datos: Path, sal: bytes, proyectos: Sequence[str]) -> dict[str, Any]:
+    """113:RF-125 a RF-128 (usuario, 2026-12-07: «los MADRL también deberán aprender a diagnosticar los casos sin
+    proyecto, casos con carga, y en el caso con proyecto deberán proponer nuevas obras según la fórmula de los criterios
+    de selección de alternativas del PIDE»): de la última corrida del PIDE de la web de cada proyecto cuya red lleva el
+    paquete, los ejemplos de diagnóstico de los tres casos y las candidatas con su evaluación del art. 14.
+
+    Cada lectura sale con el seudónimo de su red: el paquete le pone el de ``grafo_sin_nombres`` con la sal del grafo, y
+    los elementos de su etiqueta son las mismas rutas, no el nombre de la barra. El alimentador de cada candidata, con
+    el seudónimo de los del coordinador, y su código, con el del sistema (dos corridas numeran AL01 cada una). Lo que
+    falta sale sin esa parte y se dice; lo que no entra se cuenta con su motivo."""
+    from ...dominio.perfil_empresa import datos_perfil
+    resumen: dict[str, Any] = {'diagnosticos': 0, 'candidatas': 0, 'falta': [],
+                               'fuera': {'lecturas_ilegibles': 0, 'caso_desconocido': 0, 'sin_limites': 0}}
+    empresa = str((datos_perfil() or {}).get('empresa') or '')
+    filas: list[dict[str, Any]] = []
+    salen: list[dict[str, Any]] = []
+    pesos: dict[str, Any] = {}
+    for proyecto in proyectos:
+        corrida = _ultima_corrida_pide(proyecto)
+        if corrida is None:
+            continue
+        candidatas = _leer_json(corrida / 'candidatas.json')
+        filas += _ejemplos_de_la_corrida(corrida, candidatas.get('limites'), sal, resumen['fuera'])
+        pesos = pesos or dict(candidatas.get('pesos') or {})
+        sistema = _seudonimo(sal, 'S', proyecto)
+        for c in candidatas.get('candidatas') or []:
+            alimentador, _, causa = str(c.get('problema') or '').rpartition(':')
+            seudo = _seudonimo(sal, 'A', f'alimentador:{empresa}:{alimentador}') if alimentador else ''
+            salen.append({**c, 'codigo': f"{sistema}-{c.get('codigo')}", 'problema': f'{seudo}:{causa}'})
+    if filas:
+        ruta = datos / DIAGNOSTICOS_PIDE
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        publicar_duradero(ruta, ''.join(json.dumps(f, ensure_ascii=False, sort_keys=True) + '\n' for f in filas))
+    else:
+        resumen['falta'].append('ejemplos de diagnóstico')
+    if salen:
+        ruta = datos / CANDIDATAS_PIDE
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        publicar_duradero(ruta, json.dumps({'pesos': pesos, 'candidatas': salen}, ensure_ascii=False, sort_keys=True))
+    else:
+        resumen['falta'].append('candidatas del PIDE')
+    resumen.update(diagnosticos=len(filas), candidatas=len(salen))
+    fuera = [f"{v} {k.replace('_', ' ')}" for k, v in resumen['fuera'].items() if v]
+    if resumen['falta']:
+        ctx.log('Colab: sin ' + ' ni '.join(resumen['falta']) + ' del PIDE (corra el PIDE en la web para tenerlos); '
+                'los agentes entrenan sin esa parte.')
+    if filas or salen:
+        ctx.log(f"Colab: {cuenta(len(filas), 'ejemplo', 'ejemplos')} de diagnóstico y "
+                f"{cuenta(len(salen), 'candidata', 'candidatas')} del PIDE"
+                + (f"; no entran: {', '.join(fuera)}." if fuera else '.'))
+    return resumen
+
 def _episodios_de_la_escalera(ctx: Any, datos: Path, proyecto: str, grafo: dict[str, Any], *,
                               nombre: str | None = None) -> dict[str, int]:
     """113:RF-89, 114:RF-56: los episodios de la escalera del proyecto, para que MAPPO-GAT los imite en Colab.
@@ -532,13 +851,15 @@ def _episodios_de_la_escalera(ctx: Any, datos: Path, proyecto: str, grafo: dict[
     return cuenta
 
 
-def _dataset_pinn(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
-    """113:RF-62: los episodios del gemelo por la orden de ``tools/``, sin GPU; la prueba y el reparto se quedan aquí."""
+def _dataset_pinn(ctx: Any, carpeta: Path, arquitectura: str | None = None) -> tuple[Path, dict[str, Any]]:
+    """113:RF-62: los episodios del gemelo por la orden de ``tools/``, sin GPU; la prueba y el reparto se quedan aquí.
+
+    113:RF-149: con ``arquitectura`` (``csg3f``, la PINN por fases), los episodios que enseñan a esa arquitectura."""
     from ...adaptadores.powerfactory_env import project_root
     from . import services
     informe, para_colab = carpeta / 'preparar.json', carpeta / 'para_colab'
     orden = [sys.executable, str(services.tools_dir() / 'digital_twin_entrenar.py'), '--preparar-colab',
-             str(para_colab), '--output-json', str(informe)]
+             str(para_colab), '--output-json', str(informe), *(['--arquitectura', arquitectura] if arquitectura else [])]
     ctx.log('Colab: preparando los episodios del gemelo para la PINN…')
     rc = ctx.run_process(orden, cwd=str(project_root()))
     try:
@@ -597,7 +918,102 @@ def _dataset_conocimiento(ctx: Any) -> tuple[Path, dict[str, Any]]:
                         + (f"faltan {', '.join(faltan)}." if faltan else f"{hecho.get('motivo') or hecho.get('error')}."))
     ctx.log(f"Colab: corpus de conocimiento con {hecho.get('por_particion')} ejemplos por partición; "
             f"por fuente {hecho.get('por_fuente')}.")
-    return destino / 'colab', {k: hecho.get(k) for k in ('por_particion', 'por_fuente', 'normas_por_entregable')}
+    regulatorio = hecho.get('regulatorio') or {'incluido': False, 'motivo': 'el corpus no dice si lo leyó'}
+    if not regulatorio.get('incluido'):                                          # 113:RF-135
+        ctx.log(f"Colab: el corpus de conocimiento sale sin el dataset regulatorio ({regulatorio.get('motivo')}).")
+    return destino / 'colab', {**{k: hecho.get(k) for k in ('por_particion', 'por_fuente', 'normas_por_entregable')},
+                               'regulatorio': regulatorio}
+
+
+# ------------------------------------------------------------------ 113:RF-140 a RF-150: las familias que faltaban
+
+def corpus_ordenes_v7() -> Path | None:
+    """113:RF-145: el corpus v7 de órdenes sellado más reciente, en ``<almacén del asistente>/ordenes_llm``.
+
+    ``llm_destilar.py sellar --destino`` lo deja ahí; vale el que es v7 y está sellado (su manifiesto trae la huella)."""
+    from ...aplicacion.asistente import almacen
+    from ...aplicacion.asistente.corpus_contrato_llm import es_v7
+    raiz = almacen.ruta('ordenes_llm')
+    if not raiz.is_dir():
+        return None
+    for p in sorted((p for p in raiz.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            sellado = bool(json.loads((p / 'dataset_manifest.json').read_text(encoding='utf-8')).get('dataset_hash'))
+        except (OSError, ValueError, AttributeError):
+            continue
+        if sellado and es_v7(p):
+            return p
+    return None
+
+# 002:RF-3 (09-12): vive en el gemelo, que la web consulta sin importarse a sí misma en ciclo; se reexporta aquí
+# para quien la llamaba por este módulo.
+from ...adaptadores.digital_twin.pinn_fases import hay_episodios_por_fases  # noqa: E402,F401
+
+
+def _fila_nueva(familia: str, fila: dict[str, Any]) -> None:
+    """113:RF-140 a RF-150: el dataset de las familias nuevas o lo que les falta, sin rutas (113:RF-24)."""
+    if familia == 'asistente_ordenes_llm':
+        hay = corpus_ordenes_v7() is not None
+        fila['dataset'] = 'Corpus v7 de órdenes sellado, del maestro Claude' if hay else ''
+        fila['falta'] = None if hay else 'Falta el corpus v7 de órdenes sellado.'
+    elif familia == 'clasificador_informes':
+        from ...aplicacion.asistente.clasificador import origenes_de_informes
+        try:
+            partes = {k: sum(v.values()) for k, v in origenes_de_informes().items()}
+        except (OSError, ValueError):
+            partes = {'entrenamiento': 0, 'prueba': 0}
+        hay = partes['entrenamiento'] > 0 and partes['prueba'] > 0
+        fila['dataset'] = (f"{cuenta(partes['entrenamiento'], 'informe', 'informes')} de entrenamiento; "
+                           f"{partes['prueba']} de prueba se quedan aquí") if hay else ''
+        fila['falta'] = None if hay else 'Faltan informes del operador para entrenar y para la prueba.'
+    elif familia == 'pinn_fases':
+        hay = hay_episodios_por_fases()
+        fila['dataset'] = 'Episodios desequilibrados del gemelo, con la tensión de cada fase' if hay else ''
+        fila['falta'] = None if hay else ('El gemelo aún no tiene episodios desequilibrados con la tensión de cada '
+                                          'fase: calibra con fases un proyecto antes.')
+
+
+def _dataset_ordenes_llm(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
+    """113:RF-145: la exportación para Colab del corpus v7 sellado: entrenamiento y selección, sin rutas."""
+    from ...aplicacion.asistente.corpus_contrato_llm import exportar_para_colab_v7
+    corpus = corpus_ordenes_v7()
+    if corpus is None:
+        raise UserError('Falta el corpus v7 de órdenes sellado.')
+    try:
+        m = exportar_para_colab_v7(corpus, carpeta / 'para_colab')
+    except (ValueError, OSError) as exc:
+        raise UserError(f'No se preparó el corpus de órdenes para Colab: {exc}') from exc
+    ctx.log(f"Colab: corpus de órdenes con {cuenta(m['por_particion']['entrenamiento'], 'ejemplo', 'ejemplos')} de "
+            'entrenamiento; prueba, calibración y las órdenes humanas reservadas se quedan en el equipo.')
+    return carpeta / 'para_colab', {'por_particion': m['por_particion'], 'sellado': m['sellado']['dataset_hash'][:12]}
+
+
+def _dataset_informes(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
+    """113:RF-140: los informes de entrenamiento sin nombres y las plantillas, por la orden de ``tools/``."""
+    from ...adaptadores.powerfactory_env import project_root
+    from . import services
+    informe, para_colab = carpeta / 'preparar.json', carpeta / 'para_colab'
+    orden = [sys.executable, str(services.tools_dir() / 'asistente_entrenar.py'), '--solo', 'informes',
+             '--arquitectura', 'vectores', '--preparar-colab', str(para_colab), '--output-json', str(informe)]
+    ctx.log('Colab: preparando los informes del operador para el clasificador…')
+    rc = ctx.run_process(orden, cwd=str(project_root()))
+    try:
+        hecho = json.loads(informe.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        hecho = {}
+    if rc != 0 or not hecho.get('preparado'):
+        raise UserError(f"No se prepararon los informes (código {rc}): {hecho.get('error') or 'sin informe'}.")
+    ctx.log(f"Colab: {hecho.get('prueba_en_el_equipo', 0)} informes de prueba se quedan en el equipo para la puerta.")
+    return para_colab, {'filas': hecho.get('filas') or {}}
+
+
+def _dataset_nuevo(ws: Any, ctx: Any, familia: str, carpeta: Path) -> tuple[Path, dict[str, Any]]:
+    """113:RF-140 a RF-150: el dataset de cada familia nueva."""
+    if familia == 'asistente_ordenes_llm':
+        return _dataset_ordenes_llm(ctx, carpeta)
+    if familia == 'clasificador_informes':
+        return _dataset_informes(ctx, carpeta)
+    return _dataset_pinn(ctx, carpeta, 'csg3f')                                   # pinn_fases
 
 
 def _factibilidad():
@@ -605,6 +1021,19 @@ def _factibilidad():
     from ...adaptadores.masac_entorno import factibilidad_de_carpeta
 
     return factibilidad_de_carpeta
+
+
+def _cuaderno_de(revision: str) -> bytes:
+    """113:RF-132: el cuaderno tal como está en ``revision``, en bytes: ``git_web`` decodifica con la página de códigos
+    de Windows y estropearía las tildes del cuaderno; vacío si git no lo da."""
+    import subprocess
+    from . import services
+    try:
+        r = subprocess.run(['git', '-C', str(services.raiz_del_programa()), 'show', f'{revision}:{_er().CUADERNO}'],
+                           capture_output=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return b''
+    return r.stdout if r.returncode == 0 else b''
 
 
 def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None,
@@ -650,9 +1079,10 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None,
         elif familia in RED_DEL_GEMELO:
             datos, detalle = _dataset_madrl(ctx, carpeta, proyecto or '',
                                             con_parametros=True, ws=ws,     # 074:RF-15: también MADRL
-                                            con_episodios=familia == 'madrl_obras',        # 113:RF-89
-                                            otros=otros, familia=familia,                  # 114:RF-123
-                                            con_coordinador=familia == 'madrl_obras')      # 114:RF-124
+                                            # 113:RF-89; auditoría del 2026-12-08: también MASAC, que los lleva a
+                                            # su memoria (114:RF-56) y aprende del coordinador (114:RF-124).
+                                            con_episodios=True, otros=otros, familia=familia,      # 114:RF-123
+                                            con_coordinador=True)
         else:
             raise UserError(f'Esta familia aún no se prepara desde la web: {familia}.')
     except BaseException:
@@ -662,13 +1092,27 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None,
     ctx.progress(1, 2, 'Subiendo el paquete a Drive')
     try:
         m = er.preparar_paquete(datos, familia=familia, revision=revision, destino=drive / 'paquetes',
+                                # 113:RF-127, RF-128: lo que falta y lo que no entró, también en el manifiesto.
+                                opcionales={k: detalle[k] for k in ('regulatorio', 'coordinador', 'pide')
+                                            if k in detalle} or None,
                                 repositorio=repositorio, factibilidad=_factibilidad(),
                                 anterior=er.leer_preparados(services.registro_colab()).get(familia))   # 113:RF-97
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     er.registrar_preparado(services.registro_colab(), familia=familia, origen=datos, ejemplos=er.ejemplos_de(datos),
-                           huella=m['huella'], revision=m['revision'])
-    nombre = f'{familia}_{m["revision"][:8]}_{m["huella"][:8]}'
+                           huella=m['huella'], revision=m['revision'],
+                           disposicion=er.disposicion_de(m))                                    # 114:RF-137
+    if familia == 'asistente_conocimiento':
+        services.anotar_fuentes_conocimiento()      # 113:RF-150: el corte de sus fuentes, con el paquete ya en Drive
+    nombre =f'{familia}_{m["revision"][:8]}_{m["huella"][:8]}'
+    # 113:RF-132 (usuario, 2026-12-08: «el cuaderno del local debe estar actualizado»): la copia del cuaderno en Drive
+    # era del 05-12 mientras el paquete era de hoy; abierta desde Drive, entrenaba con celdas viejas. Cada paquete deja
+    # a su lado el cuaderno de su misma revisión.
+    cuaderno = _cuaderno_de(m['revision'])
+    if cuaderno:
+        publicar_duradero(drive / Path(er.CUADERNO).name, cuaderno)
+    else:
+        avisos.append('No se actualizó el cuaderno de Drive: ábrelo con el enlace de Colab.')
     ctx.progress(2, 2, 'Paquete en Drive')
     ctx.log(f"Colab: paquete {nombre} en Drive, {cuenta(len(m['ficheros']), 'fichero', 'ficheros')}; "
             f"{m['anonimizacion']['detalle']}.")

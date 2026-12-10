@@ -161,6 +161,8 @@ ul { margin: 6px 0; padding-left: 20px; }
   text-decoration: none;
 }
 .link:hover { text-decoration: underline; }
+/* Dentro de una frase, el enlace no se distingue solo por el color (axe link-in-text-block, e2e F11, F12 y F14 del 09-12). */
+.link-en-texto { text-decoration: underline; }
 .link:disabled { color: var(--muted); cursor: not-allowed; }
 .icon-btn {
   background: none; border: 0; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 4px;
@@ -421,6 +423,8 @@ details summary { cursor: pointer; color: var(--primary); margin-top: 8px; }
 .job-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
 .lane { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: .03em; }
 .lane-conversion, .lane-demanda { background: var(--primary-soft); color: var(--primary); }
+/* El motor abierto no usa DIgSILENT (117:RF-5): su carril no lleva el color de DIgSILENT. */
+.lane-abierto { background: var(--ok-soft); color: var(--ok); }
 .lane-digsilent, .lane-calibracion, .lane-recalibracion, .lane-cargas, .lane-obras { background: var(--pf-soft); color: var(--pf); }
 .lane-planeamiento, .lane-gemelo, .lane-agentes, .lane-asistente, .lane-aprendizaje, .lane-control, .lane-correo, .lane-red,
 .lane-datos { background: var(--surface-2); color: var(--text); }
@@ -641,7 +645,12 @@ button.link { background: none; border: 0; padding: 0; color: var(--primary); fo
    resultado (RF-10); el texto de cada elemento lo repite (RF-13). */
 .unifilar-flujo-contenedor { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 360px; }
 .unifilar-flujo-herramientas { display: flex; gap: 6px; }
-.unifilar-flujo-herramientas button[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+/* Con «.btn»: el botón nativo era gris (#6b6b6b) en oscuro y el azul del pulsado daba 1,66:1 (axe, 111 T37). */
+/* Y también con el puntero encima: «.btn:hover» pintaba el fondo claro bajo el texto blanco del pulsado (1,04:1). */
+.unifilar-flujo-herramientas .btn[aria-pressed="true"],
+.unifilar-flujo-herramientas .btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--primary); border-color: var(--primary); color: var(--primary-ink);
+}
 .unifilar-flujo { flex: 1; min-height: 320px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .unifilar-flujo-leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 0.85em; color: var(--muted); }
 .unifilar-flujo-leyenda li { display: inline-flex; align-items: center; gap: 6px; }
@@ -659,6 +668,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--primary); fo
 .unifilar-flujo .react-flow__edge.unifilar-alerta .react-flow__edge-path { stroke: var(--error); }
 .unifilar-flujo .react-flow__edge.unifilar-elegido .react-flow__edge-path { stroke: var(--primary); stroke-width: 5; }
 .unifilar-flujo .react-flow__node { cursor: pointer; }
+/* El crédito de React Flow (MIT) se queda, pero con los tokens: su gris #999 sobre blanco daba 2,84:1 y axe lo marcó
+   en el navegador real (111 T37, color-contrast). */
+.unifilar-flujo .react-flow__attribution { background: var(--surface); }
+.unifilar-flujo .react-flow__attribution a { color: var(--muted); }
 .unifilar-flujo .react-flow__handle { opacity: 0; width: 4px; height: 4px; min-width: 0; min-height: 0; border: 0; }
 .unifilar-flujo .unifilar-flujo-barra { position: relative; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
 .unifilar-flujo .unifilar-flujo-barra.unifilar-fuente { background: var(--pf); width: 16px; height: 16px; }

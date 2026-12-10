@@ -49,7 +49,7 @@ def test_tras_una_suspension_el_trabajo_que_falla_se_repite_una_vez(reloj):
     fn, llamadas = _fallar_tras_dormir(reloj, 1)
     job = _esperar(m, m.submit('w', 'recalibrar', 'Recalibrar', fn).id)
     assert job.status == J.DONE and job.result == {'ok': 2} and len(llamadas) == 2
-    assert any('suspendido 10.0 min' in (t or '') and '096:RF-2' in t for t in registro)
+    assert any('suspendido 10.0 min' in (t or '') and 'se repite una vez' in t for t in registro)
     con = suspension.ES_CONTINUOUS | suspension.ES_SYSTEM_REQUIRED
     assert reloj['pedidos'][:2] == [con, suspension.ES_CONTINUOUS]
 
@@ -192,7 +192,7 @@ def test_al_arrancar_se_relanza_una_vez_el_ultimo_interrumpido(tmp_path, monkeyp
             time.sleep(0.05)
         assert pedidos == [('20261103_CSG_SISTEMA_VALLE', '2026', ['VA101'], 'viejo2')]
         textos = [e['data'].get('text') or '' for e in c.app.state.store.get(wid).events.since(0) if e['type'] == 'log']
-        assert any('viejo2' in x and 'RF-7' in x for x in textos), textos
+        assert any('viejo2' in x and 'interrumpido al caer la web' in x for x in textos), textos
         assert c.app.state.relanzar_interrumpidos() == []
     assert json.loads((diario / 'viejo2.json').read_text(encoding='utf-8'))['relanzado'] is True
     with TestClient(create_app(raiz)) as c:

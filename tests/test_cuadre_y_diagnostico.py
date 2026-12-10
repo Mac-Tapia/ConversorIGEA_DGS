@@ -72,6 +72,28 @@ def test_091_rf43_con_una_central_en_el_tramo_cuadra_por_zonas():
     assert cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 1858.2)], sin, ['N1'])[0]['estado'] == 'no cuadra'
 
 
+def test_091_rf48_el_alimentador_dedicado_dice_la_diferencia_de_medidores_y_no_se_recalibra():
+    """091:RF-48 — Ica (08-12): SM220 tiene un solo cliente fijo de 4 580,9 kW con 4 487,5 kW en su cabecera; con 245,3 kW
+    de pérdidas, la calibración deja 4 826,2 kW y lo anota como diferencia de medidores. Si el flujo da esa cabecera, el
+    cuadre dice «diferencia de medidores» (la orden siguiente no lo recalibra); si da otra, no cuadra."""
+    dedicado = {'diferencia_medidores': True, 'texto': 'SM220: revise el medidor del cliente o el de la cabecera.'}
+    objetivos = {'D1': {'kw': 4487.5, 'tolerancia': 0.01, 'dedicado': dedicado, 'cabecera_calibrada_kw': 4826.2}}
+    fila = cuadre_de_la_maxima([_fila('Sin proyecto', 'D1', 4826.23)], objetivos, ['D1'])[0]
+    assert fila['estado'] == 'diferencia de medidores' and fila['criterio'] == 'alimentador dedicado'
+    assert fila['medidores_pct'] == pytest.approx(7.548, abs=1e-3) and fila['aviso'] == dedicado['texto']
+    otra = cuadre_de_la_maxima([_fila('Sin proyecto', 'D1', 5100.0)], objetivos, ['D1'])[0]
+    assert otra['estado'] == 'no cuadra'
+    # Sin la marca de la calibración, la misma cifra se compara con la máxima del libro, como antes.
+    sin = {'D1': {'kw': 4487.5, 'tolerancia': 0.01, 'cabecera_calibrada_kw': 4826.2}}
+    assert cuadre_de_la_maxima([_fila('Sin proyecto', 'D1', 4826.23)], sin, ['D1'])[0]['estado'] == 'no cuadra'
+
+    sistema_web = cargar_herramienta('sistema_web.py', 'sistema_web_cuadre')
+    cadena = sistema_web.Cadena()
+    cadena.datos['pasos']['estudios'] = {'cuadre': [fila, otra | {'alimentador': 'D2'}]}
+    a_recalibrar, por_revisar = sistema_web.sin_cuadrar_de_la_cadena(cadena)
+    assert a_recalibrar == ['D2'] and not por_revisar                    # el dedicado no se manda a recalibrar
+
+
 def test_091_rf42_la_maxima_de_cada_alimentador_es_la_de_su_ultima_calibracion(tmp_path):
     """091:RF-42 — Nasca (07-12): doce alimentadores calibrados a las 06:57 con un token y NA205 recalibrado a las 18:34
     con otro; el cuadre toma de cada uno su último informe, en cualquier ejecución del espacio y solo del proyecto."""
@@ -251,6 +273,10 @@ class _WebCuadre:
     def esperar(self, trabajo, limite_s=0):
         return {'id': 'j1', 'status': 'done', 'result': self.resultado}
 
+    def trabajo(self, ident):
+        assert ident == 'j1'
+        return {'id': 'j1', 'status': 'done', 'result': self.resultado}
+
 
 @pytest.fixture()
 def sistema(monkeypatch, tmp_path):
@@ -273,6 +299,32 @@ def test_091_rf39_rf40_la_cadena_dice_el_cuadre_y_el_diagnostico_y_falla_si_no_c
     web.posts.clear()
     assert sistema.estudios_e_informe(web, 'P', ['F1', 'F2'], ['flujo']) == 1
     assert web.posts == [] and 'No cuadran con su máxima: F2' in capsys.readouterr().out
+
+
+def test_091_rf49_retomada_rehace_el_diagnostico_con_el_criterio_vigente_sin_volver_a_digsilent(sistema, capsys):
+    """091:RF-49 — Nasca (10-12): los estudios hechos con el criterio anterior daban fuera de norma por una barra de baja
+    de una SED. Retomada la orden con la misma huella, el diagnóstico se rehace sobre las medidas guardadas del trabajo
+    con el criterio vigente (solo barras de media, 042:RF-155), sin lanzar estudios en DIgSILENT."""
+    def medida(caso, barras):
+        return {'caso': caso, 'alimentador': 'F1', 'estudio': 'flujo', 'converge': True, 'cabecera_kw': 1004.0,
+                'barras': barras, 'barras_mt': ['MT1'], 'elementos': [['L1 ElmLne 40.0']]}
+
+    vieja = {'caso': 'Con proyecto', 'alimentador': 'F1', 'estudio': 'flujo', 'tipo': 'tension_baja',
+             'elemento': 'BT1', 'valor': 0.90, 'limite': 0.95, 'nueva': 'sí'}
+    resultado = {'resultados': [_fila('Sin proyecto', 'F1', 1004.0), _fila('Con proyecto', 'F1', 1500.0)],
+                 'violaciones': [vieja],
+                 'medidas': [medida('Sin proyecto', ['MT1 0.99', 'BT1 0.97']),
+                             medida('Con proyecto', [['MT1', 0.98], 'BT 1 0.90'])],
+                 'limites': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100.0,
+                             'origen': 'perfil'}}
+    web = _WebCuadre(resultado)
+    sistema.estudios_e_informe(web, 'P', ['F1'], ['flujo'])
+    assert 'F1: fuera de norma: tension_baja en BT1' in capsys.readouterr().out    # el criterio con que se hizo
+    web.posts.clear()
+    assert sistema.estudios_e_informe(web, 'P', ['F1'], ['flujo']) == 0
+    salida = capsys.readouterr().out
+    assert web.posts == [] and 'F1: en norma' in salida and 'BT1' not in salida
+    assert [d['estado'] for d in sistema.CADENA.paso('estudios')['diagnostico']] == ['en norma']
 
 
 class _WebPorAlimentador(_WebCuadre):

@@ -171,14 +171,17 @@ MODULOS: tuple[Modulo, ...] = (
          Salida('planes/oraculo_datos_*.json', '.json', False, 'datos para el oráculo antes de calibrar (083)'),
          Salida(SALIDA + 'oraculo_datos_*.json', '.json', False, 'informe del oráculo'),
          Salida('demandas_en_bloque/', 'carpeta', False, 'demandas del bloque por proyecto'),
-         Salida('datos_empresa/', 'carpeta', False, 'datos de la empresa por proyecto (máximas, fijas, transformadores)')),
+         Salida('datos_empresa/', 'carpeta', False, 'datos de la empresa por proyecto (máximas, fijas, transformadores)'),
+         Salida('workspace.json', '.json', False, 'las calibraciones aplicadas por proyecto (campo del espacio)')),
         ('digsilent',)),
     Modulo(
         'proyeccion', 'Proyección de la demanda (031)',
         ('gemelo_pronostico', 'proyeccion_anual'),
         (_f('medicion', 'medición de cabecera'),
          _f('proyeccion', 'proyección cargada por el operador', obligatoria=False),
-         Entrada('planes/exogenas/', 'operador', None, False, 'variables exógenas de la proyección')),
+         Entrada('planes/exogenas/', 'operador', None, False, 'variables exógenas de la proyección'),
+         # 009:RF-20: la proyección parte del proyecto calibrado (su año de medición es el año 0).
+         _m('workspace.json', 'calibracion', 'la calibración aplicada y su año de medición', obligatoria=False)),
         (Salida('planes/exogenas/', 'carpeta', False, 'variables exógenas guardadas'),
          Salida('planes/proyeccion_anual/*/', 'carpeta', False, 'evaluacion.json, proyeccion.json y vigente.json por proyecto'),
          Salida('planes/gemelo_*.json', '.json', False, 'plan de la lectura del gemelo'),
@@ -229,12 +232,14 @@ MODULOS: tuple[Modulo, ...] = (
          Salida(SALIDA + 'trafo_set_*.json', '.json', False, 'informe de los transformadores de SET'),
          Salida(SALIDA + 'alternativas_escalera.json', '.json', False, 'alternativas de la escalera'),
          Salida(SALIDA + 'valle_de_obras.json', '.json', False, 'comprobación de las obras en valle'),
-         Salida(SALIDA + 'corto_plazo.json', '.json', False, 'obras de corto plazo')),
+         Salida(SALIDA + 'corto_plazo.json', '.json', False, 'obras de corto plazo'),
+         Salida('workspace.json', '.json', False, 'las obras aplicadas por proyecto (campo del espacio)')),
         ('digsilent',)),
     Modulo(
         'estudios', 'Estudios eléctricos',
         ('estudios', 'estudio', 'protecciones_ajustes', 'protecciones_capacidades', 'protecciones_fallas',
-         'datos_confiabilidad', 'entradas_estudios'),
+         'datos_confiabilidad', 'entradas_estudios', 'estudio_abierto',   # 117: los estudios en el motor abierto
+         'calibracion_abierta'),                       # 117:RF-12: y, sin DIgSILENT, su calibración a la máxima
         (_m('planes/obras_*.json', 'obras', 'las obras aplicadas'),
          _f('interrupciones', 'histórico de interrupciones para la confiabilidad', obligatoria=False)),
         (Salida('planes/estudios_*.json', '.json', False, 'plan de los estudios'),
@@ -246,7 +251,10 @@ MODULOS: tuple[Modulo, ...] = (
          Salida(SALIDA + 'protecciones_*.json', '.json', False, 'informe de las protecciones'),
          Salida(SALIDA + 'protecciones/', 'carpeta', False, 'ajustes de las protecciones'),
          Salida('planes/datos_confiabilidad_*.json', '.json', False, 'plan de la confiabilidad'),
-         Salida(SALIDA + 'datos_confiabilidad_*.json', '.json', False, 'datos de la confiabilidad (012)')),
+         Salida(SALIDA + 'datos_confiabilidad_*.json', '.json', False, 'datos de la confiabilidad (012)'),
+         Salida('estudios/', 'carpeta', False, 'estudios del motor abierto y su comparación con DIgSILENT (117)'),
+         Salida('calibraciones_abiertas/', 'carpeta', False,
+                'calibraciones con el motor abierto, sin DIgSILENT: informes y redes de sus casos (117:RF-12)')),
         ('digsilent',)),
     Modulo(
         'informes', 'Informes de estudio',
@@ -256,7 +264,8 @@ MODULOS: tuple[Modulo, ...] = (
         (Salida(SALIDA + 'informe_estudio_*', '.docx/.pdf/.xlsx/.json', True, 'informe de estudio con su libro Excel'),
          Salida(SALIDA + 'informe_trafo*', '.docx/.json', True, 'informe de transformadores'),
          Salida(SALIDA + 'imagenes_informe/', 'carpeta', False, 'imágenes de los informes'),
-         Salida('informes/', 'carpeta', True, 'informes archivados del espacio')),
+         Salida('informes/', 'carpeta', True, 'informes archivados del espacio'),
+         Salida(SALIDA + 'reproduccion_*/', 'carpeta', False, 'informe reproducido con lo que guardó su corrida (017:RF-160)')),
         ('digsilent',)),
     Modulo(
         'corto_plazo', 'Factibilidad de suministro de una carga nueva',
@@ -274,7 +283,10 @@ MODULOS: tuple[Modulo, ...] = (
         (_f('demanda', 'análisis del mercado'), _f('proyeccion', 'proyección de la demanda (F01)'),
          _f('interrupciones', 'F06'), _f('catalogo', 'costos de las obras'),
          _f('pide', 'PIDE vigente de la empresa', obligatoria=False),
-         _m('planes/proyeccion_anual/*/', 'proyeccion', 'la proyección evaluada')),
+         _m('planes/proyeccion_anual/*/', 'proyeccion', 'la proyección evaluada'),
+         # 009:RF-20: el PIDE parte de la obra de corto plazo y del plan de largo plazo (vinculos.json).
+         _m(SALIDA + 'corto_plazo.json', 'obras', 'la obra de corto plazo y el año en que vuelve a fallar', obligatoria=False),
+         _m(SALIDA + 'pide*_*', 'largo_plazo', 'el plan de largo plazo (F01 a F07)', obligatoria=False)),
         (Salida('planes/pide_fuentes/', 'carpeta', False, 'fuentes del PIDE de una corrida'),
          Salida('planes/pide*_*.json', '.json', False, 'plan del PIDE y del PIDE anual'),
          Salida(SALIDA + 'pide*_*', '.json/.xlsx', True, 'F01 a F15 del PIDE'),
@@ -284,18 +296,26 @@ MODULOS: tuple[Modulo, ...] = (
         'largo_plazo', 'Plan de largo plazo',
         (),
         (_f('demanda', 'análisis del mercado'), _f('proyeccion', 'proyección de la demanda'),
-         _f('interrupciones', 'calidad del suministro'), _f('catalogo', 'costos de las obras')),
+         _f('interrupciones', 'calidad del suministro'), _f('catalogo', 'costos de las obras'),
+         _m('planes/pide*_*.json', 'pide', 'el plan del PIDE con el horizonte del largo plazo (4 a 20 años)')),
         (Salida(SALIDA + 'pide*_*', '.xlsx', True, 'F01 a F07 del plan de largo plazo'),),
         ('digsilent',), ('pide',)),
     Modulo(
         'pit', 'PIT (plan de inversiones en transmisión, 107)',
-        ('pit_diagnostico', 'pit_expediente'),
+        ('pit_diagnostico', 'pit_expediente', 'pit_pfd', 'pit_f100'),
         (_f('perfil', 'área de demanda'), _f('proyeccion', 'demanda a 30 años del área'),
          _f('demanda', 'potencia desde la energía (F-103)'), _f('cargas_nuevas', 'usuarios libres (F-113 a F-118)'),
          _f('sicodi', 'costos estándar'), _f('red_area', 'red del área'),
          _f('alternativas', 'alternativas del PIT', obligatoria=False), _f('pit', 'PIT vigente', obligatoria=False),
+         # El F-100 del periodo nuevo se construye sobre el vigente, con las exógenas y las ventas de sus hojas.
+         _f('f100', 'F-100 vigente, plantilla del periodo nuevo', obligatoria=False),
+         _f('exogenas', 'variables exógenas (F-104)', obligatoria=False),
+         _f('ventas', 'ventas por año (F-105)', obligatoria=False),
+         # 107:RF-229: los libros mensuales de clientes importantes del año base llenan el F-113.
+         _f('clientes', 'clientes importantes del año base (F-113)', obligatoria=False),
          Entrada('entradas_pit/', 'operador', None, False, 'libro de la red y proyección subidos para el PIT')),
         (Salida('entradas_pit/', 'carpeta', False, 'entradas del PIT subidas desde la web'),
+         Salida('derivados/pit_f100/', 'carpeta', False, 'F-100 del periodo nuevo, su estado por hoja y lo calculado'),
          Salida('expedientes_pit/', 'carpeta', True, 'F-001 a F-201, diagnóstico, alternativas y programa por área y '
                 'periodo, con su estudio en DIgSILENT')),
         ('digsilent',)),
@@ -305,7 +325,10 @@ MODULOS: tuple[Modulo, ...] = (
         (_f('perfil', 'sector típico'), _f('sicodi', 'costos estándar'), _f('medicion', 'máxima demanda'),
          _f('interrupciones', 'calidad (6.11)'), _f('vad_caso', 'caso del VAD'), _f('tdr', 'términos de referencia'),
          _f('vad', 'VAD vigente', obligatoria=False),
-         _m(SALIDA + 'vnr/', 'vnr', 'la anualidad del VNR', obligatoria=False)),
+         _m(SALIDA + 'vnr/', 'vnr', 'la anualidad del VNR', obligatoria=False),
+         # 108:RF-148: sin el PIDE en el estudio, las obras por año de la última corrida del PIDE.
+         _m('planes/pide*_*.json', 'pide', 'las obras por año de la última corrida del PIDE (pide_vad_v2)',
+            obligatoria=False)),
         (Salida('vad/', 'carpeta', True, 'estudio.json, Anexo 2 .xlsx e informe .docx por estudio'),)),
     Modulo(
         'vnr', 'VNR (Guía 232-2017) y publicaciones oficiales',
@@ -322,7 +345,10 @@ MODULOS: tuple[Modulo, ...] = (
     Modulo(
         'gemelo', 'Gemelo digital y oráculo (024, 045)',
         ('gemelo_aprender', 'gemelo_temporal', 'gemelo_entrenar', 'gemelo_evaluar', 'gemelo_deriva'),
-        (Entrada(COMUN + '_digital_twin/', 'comun', None, False, 'modelos y datasets del gemelo'),),
+        (Entrada(COMUN + '_digital_twin/', 'comun', None, False, 'modelos y datasets del gemelo'),
+         # 009:RF-20: simula sobre el proyecto calibrado y toma las obras de la escalera como familia de escenarios.
+         _m('workspace.json', 'calibracion', 'el proyecto calibrado', obligatoria=False),
+         _m('workspace.json', 'obras', 'las obras de la escalera de los alimentadores', obligatoria=False)),
         (Salida(COMUN + '_digital_twin/', 'carpeta', False, 'modelos, datasets y evaluaciones'),
          Salida(SALIDA + 'gemelo_entrenamiento_*.json', '.json', False, 'informe del entrenamiento')),
         ('digsilent', 'gpu')),
@@ -344,8 +370,10 @@ MODULOS: tuple[Modulo, ...] = (
         ('gpu',)),
     Modulo(
         'aprendizaje', 'Aprendizaje continuo y Colab (050, 113)',
-        ('asistente_entrenar', 'asistente_mejora', 'colab_preparar'),
+        ('asistente_entrenar', 'asistente_mejora', 'colab_preparar', 'dataset_regulatorio', 'pide_dataset'),
         (_m(COMUN + '_asistente/', 'asistente', 'órdenes y datasets'),
+         # 027:RF-83: el expediente del PIDE que registra la empresa es el origen del dataset del PIDE.
+         _f('pide', 'PIDE vigente de la empresa (origen del dataset del PIDE)', obligatoria=False),
          _m(COMUN + '_agente_masac/', 'agentes', 'episodios', obligatoria=False)),
         (Salida(COMUN + '_asistente/', 'carpeta', False, 'aprendizaje/, candidatos y evaluacion.json'),
          Salida(SALIDA + 'benchmarks/', 'carpeta', False, 'benchmarks reproducibles (112)')),

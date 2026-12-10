@@ -140,6 +140,9 @@ def _ampliar_entrenamiento(filas: list[dict], vocab: dict, etiquetas: Sequence[d
         e = Ejemplo(f['texto'], f['tarea'], [tuple(d) for d in f.get('spans') or ()])
         grupo = huella({'texto_real': clave_texto(e.texto)})
         extra = {'maestro': str(f.get('maestro') or 'claude')}
+        if f.get('origen'):
+            # 027:RF-82: las votadas del maestro dicen de dónde salen; las de 068, sin él, no cambian su huella.
+            extra['origen_etiqueta'] = str(f['origen'])
         resultado = agregar(e, grupo, CALIDAD, 'texto_real', **extra)
         por_tarea[e.tarea] += resultado == 'nueva'
         if resultado != 'fuga':

@@ -2227,7 +2227,8 @@ def instante_coincidente(cabeceras: Mapping[str, Curva], centrales: Mapping[str,
 
 def demanda_con_central(cabecera: Curva, generacion: Curva, llegada: Curva,
                         salida: Curva, periodo: str | None = None,
-                        instante: datetime | None = None) -> MaximaConCentral:
+                        instante: datetime | None = None, *,
+                        de_cabecera: datetime | None = None) -> MaximaConCentral:
     """Máxima de demanda de un alimentador con una central en su troncal (021:RF-28 a RF-34).
 
     Las cuatro son curvas ``(fecha, kW, kVAR)``: la cabecera del alimentador, la
@@ -2239,6 +2240,12 @@ def demanda_con_central(cabecera: Curva, generacion: Curva, llegada: Curva,
     CTNA_BH2 (llegada) es negativo cuando la central está parada y la SET la alimenta.
     Los signos son la combinación que deja la menor mediana de desbalance (RF-29); si ni
     esa queda bajo el 5 % de la generación máxima, la central no se usa (RF-30).
+
+    RF-90: sin ``instante``, el objetivo es el registro de la máxima de la cabecera del alimentador, con la central como
+    medía entonces: ``de_cabecera`` (el que da su búsqueda, la hora seguida) o, sin él, su mayor registro común a los
+    cuatro medidores en el periodo. El registro de mayor demanda (RF-33) se retiró: NA205 se calibraba el 23-10 a las
+    09:00 con la central generando 9,6 MW, cuando su máxima de cabecera es el 14-10 a las 05:00 con la central parada
+    (usuario, 2026-12-10: «de dónde va a sacar más»).
     """
     res = MaximaConCentral(coincidente=instante is not None, periodo=periodo)
     cab, gen, lle, sal = (_por_fecha(c) for c in (cabecera, generacion, llegada, salida))
@@ -2279,24 +2286,25 @@ def demanda_con_central(cabecera: Curva, generacion: Curva, llegada: Curva,
         res.avisos.append(f'{cuenta(res.descartados, "registro", "registros")} con la zona aguas arriba a más de '
                           f'{RANGOS_IQR:g} rangos intercuartílicos de su mediana '
                           '(maniobras o transferencias de carga): no cuentan para la máxima')
-    if instante is not None:
-        # 021:RF-51: el registro coincidente con los demás alimentadores, aunque sea raro.
-        if instante not in cab or instante not in comunes:
-            res.error = f'sin registro de los cuatro medidores el {_iso(instante)}'
+    en_cabecera = instante is None                                               # RF-90
+    if en_cabecera and de_cabecera is None:
+        # 013:RF-11: la máxima del mes elegido; el balance y el rango normal, de todo el registro. RF-32: una
+        # transferencia no es la máxima de la cabecera.
+        del_periodo = [t for t in validos if en_periodo(t, periodo)]
+        if not del_periodo:
+            res.error = ('ningún registro con la zona aguas arriba dentro de lo normal'
+                         + (f' en {periodo}' if periodo else ''))
             return res
-        if instante not in validos:
-            res.avisos.append(f'el registro del {_iso(instante)} tiene la zona aguas arriba fuera '
-                              'de lo normal (posible transferencia); se usa por ser el coincidente')
-        validos = [instante]
-    elif periodo:
-        # 013:RF-11: la máxima del mes elegido; el balance y el rango normal, de todo el registro.
-        validos = [t for t in validos if en_periodo(t, periodo)]
-    if not validos:
-        res.error = ('ningún registro con la zona aguas arriba dentro de lo normal'
-                     + (f' en {periodo}' if periodo else ''))
+        de_cabecera = max(del_periodo, key=lambda x: (cab[x][0], -x.timestamp()))   # a igual kW, el primero
+    t = de_cabecera if en_cabecera else instante
+    # 021:RF-51: el registro coincidente con los demás alimentadores, aunque sea raro; RF-90: el de la máxima de cabecera.
+    if t not in cab or t not in comunes:
+        res.error = f'sin registro de los cuatro medidores el {_iso(t)}'
         return res
-    # RF-33: el registro de mayor demanda; a igual demanda, el primero.
-    t = max(validos, key=lambda x: (arriba[x] + ss * sal[x][0], -x.timestamp()))
+    if t not in set(validos):
+        res.avisos.append(f'el registro del {_iso(t)} tiene la zona aguas arriba fuera '
+                          'de lo normal (posible transferencia); se usa por ser '
+                          + ('el de la máxima de su cabecera' if en_cabecera else 'el coincidente'))
     res.fecha = _iso(t)
     res.arriba_kw, res.abajo_kw = arriba[t], ss * sal[t][0]
     res.demanda_kw = res.arriba_kw + res.abajo_kw
@@ -2308,18 +2316,28 @@ def demanda_con_central(cabecera: Curva, generacion: Curva, llegada: Curva,
 
 
 def curva_de_demanda(cabecera: Curva, generacion: Curva, llegada: Curva, salida: Curva,
-                     periodo: str | None = None, instante: datetime | None = None) -> tuple[list[tuple[datetime, float, float | None]], MaximaConCentral]:
+                     periodo: str | None = None, instante: datetime | None = None, *,
+                     sin_descartados: bool = False,
+                     de_cabecera: datetime | None = None) -> tuple[list[tuple[datetime, float, float | None]], MaximaConCentral]:
     """La demanda del alimentador registro a registro (aguas arriba + aguas abajo), con
     los signos del balance (021:RF-47). Se calcula aquí, con todos los registros: las
-    curvas que ve la web van reducidas y sus puntos no caen en las mismas fechas."""
-    res = demanda_con_central(cabecera, generacion, llegada, salida, periodo, instante)
+    curvas que ve la web van reducidas y sus puntos no caen en las mismas fechas.
+
+    Con ``sin_descartados``, solo los registros con la zona aguas arriba dentro de lo normal, los mismos con que se
+    busca la máxima de la calibración (021:RF-32): los sorteos de la escalera (042:RF-160) no toman una transferencia
+    por demanda. En NA205 (Nasca, 2026) son 651 de 28 704 y llegan a 16,6 MW con una máxima calibrada de 11,3 MW.
+    """
+    res = demanda_con_central(cabecera, generacion, llegada, salida, periodo, instante, de_cabecera=de_cabecera)
     if res.error and res.desbalance_mediana_kw is None:
         return [], res
     cab, lle, sal = (_por_fecha(c) for c in (cabecera, llegada, salida))
     gen = _por_fecha(generacion)
     sl, ss = res.signo_llegada, res.signo_salida
+    comunes = sorted(set(cab) & set(gen) & set(lle) & set(sal))
+    if sin_descartados:
+        comunes = _zona_arriba_valida(cab, lle, sl, comunes)[1]
     puntos = []
-    for t in sorted(set(cab) & set(gen) & set(lle) & set(sal)):
+    for t in comunes:
         q = _suma(cab[t][1], None if lle[t][1] is None else sl * lle[t][1],
                   None if sal[t][1] is None else ss * sal[t][1])
         puntos.append((t, cab[t][0] + sl * lle[t][0] + ss * sal[t][0], q))

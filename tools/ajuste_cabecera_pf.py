@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from cargas_pf import (
+    u_minima_de_fases,
     adaptar_banco,
     cifras_de_banco,
     es_trifasica,
@@ -321,7 +322,7 @@ def diagnostico(alims: Alimentadores, feeder: str, cargas: dict, kva: dict,
     barras = alims.objetos(feeder, 'ElmTerm')
     sin_tension, tensiones = [], []
     for b in barras:
-        u = _num(b, 'm:u') if b.HasResults() else None
+        u = u_minima_de_fases(b) if b.HasResults() else None                  # 082:RF-29: la peor fase
         if u is None or u < TENSION_CAIDA:
             sin_tension.append(b.loc_name)
         else:
@@ -641,6 +642,17 @@ def _decir_marcas(informe: dict, r: dict, feeder: str = '') -> None:
     informe['avisos'].append(texto)
 
 
+def aviso_sin_central(central: dict) -> str:
+    """El caso con proyecto sin el generador de la central: qué hacer, según de quién sea.
+
+    La central que puso el operador no tiene variación propia (``variacion`` vacía): NA205, 10-12, decía
+    «active su variación None».
+    """
+    if central.get('variacion'):
+        return f"«Con proyecto» no tiene la central: active su variación {central['variacion']}."
+    return (f"«Con proyecto» no tiene el generador {central.get('generador')} que puso el operador: la central "
+            'queda como esté en ese caso; póngalo en servicio allí para que lleve la P y Q medidas.')
+
 
 @contextmanager
 def _centrales_apagadas(app):
@@ -737,7 +749,7 @@ def bancos_instalados(alims: Alimentadores, feeder: str) -> list[dict]:
             'kv': getattr(barra, 'uknom', None),
             'q_nominal_kvar': None if escalon is None else escalon * pasos * 1000.0,
             'q_flujo_kvar': None if q_flujo is None else -q_flujo * 1000.0,
-            'u_pu': _num(barra, 'm:u') if barra is not None else None,
+            'u_pu': u_minima_de_fases(barra) if barra is not None else None,       # 082:RF-29
             'en_servicio': not int(getattr(o, 'outserv', 0) or 0),
             'escalones': f"{int(pasos)} de {int(_num(o, 'ncapx') or pasos)}",
         })
@@ -805,7 +817,7 @@ def lectura_probabilistica(alims: Alimentadores, feeder: str, cargas: dict, rep,
     fuera = None
     if banda:
         us = [u for b in alims.objetos(feeder, 'ElmTerm')
-              if b.HasResults() and (u := _num(b, 'm:u')) is not None and u > TENSION_CAIDA]
+              if b.HasResults() and (u := u_minima_de_fases(b)) is not None and u > TENSION_CAIDA]  # 082:RF-29
         fuera = any(u < banda[0] or u > banda[1] for u in us) if us else None
     return {'carga': carga, 'fuera_de_banda': fuera}
 
@@ -1635,7 +1647,7 @@ def ajustes_del_flujo(app) -> dict:
 
 def _tension_de_la_barra(obj) -> float | None:
     try:
-        return _num(obj.bus1.cterm, 'm:u')
+        return u_minima_de_fases(obj.bus1.cterm)                               # 082:RF-29
     except Exception:  # noqa: BLE001 - dobles o carga sin conectar
         return None
 
@@ -2913,8 +2925,7 @@ def _ejecutar_con_central(app, plan: dict, informe: dict, *, alims, elm, feeder:
                         gen.pgini = objetivo.generacion_kw / 1000.0
                         gen.qgini = objetivo.generacion_kvar / 1000.0
                     else:
-                        informe['avisos'].append('«Con proyecto» no tiene la central: active su '
-                                                 f"variación {informe['central']['variacion']}.")
+                        informe['avisos'].append(aviso_sin_central(informe['central']))
                     esc_con.Save()
                     informe['escenarios'].append({'escenario': esc_con.loc_name,
                                                   'cargas': len(cargas) - len(con_manual),
@@ -3540,6 +3551,7 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
                               'cuadra': 'P_Y_Q' if con_q else 'P'}
     informe['criterio_fijas'] = plan.get('criterio_fijas')                      # 039:RF-6
     informe['fijas_a_su_maxima'] = plan.get('fijas_a_su_maxima') or []          # 039:RF-18
+    informe['a_su_maxima_marcados'] = plan.get('a_su_maxima_marcados') or []    # 028:RF-47, su huella
     # Idempotencia nativa: antes de escribir una carga se demuestra si el estado efectivo
     # ya contiene el mismo reparto y cuadre.
     medida_previa = medir_cabecera(app, elm)
@@ -4816,7 +4828,8 @@ def perfil_de_tension(app, alims, feeder: str, informe: dict, banda=None) -> Non
             if r.get('id') in largos:
                 r['largo_km'] = largos[r['id']]
         barras = alims.objetos(feeder, 'ElmTerm')
-        u = {b.loc_name: v for b in barras if b.HasResults() and (v := _num(b, 'm:u')) is not None and v > 0}
+        # 082:RF-29 (T12): el perfil con la peor fase de cada barra, la que juzga la norma.
+        u = {b.loc_name: v for b in barras if b.HasResults() and (v := u_minima_de_fases(b)) is not None and v > 0}
         puntos = perfil(g, u, list(u))
         todos = ejes(g, puntos, ramal_largo_km=RAMAL_LARGO_KM)                  # RF-16
         camino = todos[0] if todos else []
@@ -4878,9 +4891,10 @@ def _arranque_del_oraculo(app, alims, preps: dict, repartos: dict, objetivos: di
         pinn = None
         try:
             from convertersmartgrid.adaptadores.digital_twin.buffer import BuferEpisodios
-            from convertersmartgrid.adaptadores.digital_twin.oraculo import cargar
+            from convertersmartgrid.adaptadores.digital_twin.oraculo import cargar_para
 
-            pinn = cargar(BuferEpisodios())             # 083:RF-3, 071:RF-2: fuera de su dominio decide el físico
+            # 083:RF-3, 071:RF-2: fuera de su dominio decide el físico; 082:RF-108: la PINN de la ranura de esta red.
+            pinn = cargar_para(BuferEpisodios(), g)
         except Exception as exc:  # noqa: BLE001 - sin PINN decide el flujo físico
             print(f'  oráculo: sin PINN ({exc}); decide el flujo físico.', flush=True)
         trafos = {sed: [_id(e, raiz) for e in _elm_tr2(obj)] for p in preps.values() for sed, obj in p['cargas'].items()}
@@ -5074,16 +5088,19 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
     # 035:RF-22, RF-24: al recalibrar, cada alimentador cuadra también su Q, con bancos o sin.
     con_q = []
     for f, p in preps.items():
+        recal = int(p['plan'].get('recalibracion') or 0)
         if not p['central']:
             informes[f]['bancos_en_servicio'] = bancos_en_servicio(alims, f)
-            recal = int(p['plan'].get('recalibracion') or 0)
             if recal and not p['reparto'].todo_escala:
                 con_q.append(f)
-            informes[f]['tipo_ajuste'] = {
-                'tipo': 'RECALIBRACION' if recal else 'CALIBRACION', 'numero': recal,
-                'cuadra': 'P_Y_Q' if f in con_q else 'P'}
+        # 091:RF-20: el de central también dice su tipo (cuadra solo la P, por zonas). Sin él, NA205
+        # recalibrado el 10-12 salía en los estudios como «ajuste anterior a la spec 091».
+        informes[f]['tipo_ajuste'] = {
+            'tipo': 'RECALIBRACION' if recal else 'CALIBRACION', 'numero': recal,
+            'cuadra': 'P_Y_Q' if f in con_q else 'P'}
         informes[f]['criterio_fijas'] = p['plan'].get('criterio_fijas')         # 039:RF-6
         informes[f]['fijas_a_su_maxima'] = p['plan'].get('fijas_a_su_maxima') or []   # 039:RF-18
+        informes[f]['a_su_maxima_marcados'] = p['plan'].get('a_su_maxima_marcados') or []   # 028:RF-47
     # Un factor por alimentador, o por zona si tiene central (RF-55).
     repartos, objetivos, quietas = {}, {}, set()
     for f, p in preps.items():
@@ -5318,9 +5335,7 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
                                     gen.pgini = o.generacion_kw / 1000.0
                                     gen.qgini = o.generacion_kvar / 1000.0
                                 else:
-                                    informes[f]['avisos'].append(
-                                        '«Con proyecto» no tiene la central: active su variación '
-                                        f"{informes[f]['central'].get('variacion')}.")
+                                    informes[f]['avisos'].append(aviso_sin_central(informes[f]['central']))
                             else:
                                 with _centrales_apagadas(app):              # 015:RF-37
                                     fallos_con[f] = escribir_reparto(p['cargas'], reps[f],

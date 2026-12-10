@@ -10,7 +10,6 @@ de prueba (074:RF-10). El piloto que no pasa se archiva con su medida, sin integ
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -20,14 +19,23 @@ from typing import Any
 from ..aplicacion.escalera_optima import BIBLIOTECA_TIPOS
 from ..dominio.util import write_json_atomic
 from ..dominio.util import sha256_file
-from .madrl_obras import (
+# 2026-12-09: el manifiesto del modelo y la huella de las redes viven en madrl_obras. Aquí los importaba
+# madrl_politica (guardar_mappo) y este módulo importaba madrl_politica (obras_de_la_politica): un ciclo entre los dos
+# que la guarda de capas (002:RF-4) no admite. Los nombres siguen aquí para quien los llama desde la puerta.
+from .madrl_obras import (  # noqa: F401 - alimentadores_de, sed_de, red_declarada y manifiesto_modelo, por la puerta
+    ESQUEMA_MODELO,
     Accion,
     ParametrosObras,
+    alimentadores_de,
+    huella_contenido,
+    huella_grafo,
+    manifiesto_modelo,
     puerta_del_aprendizaje,
+    red_declarada,
+    sed_de,
     zonas_por_alimentador,
 )
 
-ESQUEMA_MODELO = 'convertersmartgrid-madrl-modelo-v1'
 ESQUEMA_SEPARACION = 'convertersmartgrid-madrl-separacion-v1'
 ESQUEMA_ORDEN = 'convertersmartgrid-madrl-confirmacion-v1'
 #: Solo un proyecto cuyo nombre empieza así recibe las obras aprendidas: los proyectos trabajados no se tocan en una
@@ -42,54 +50,78 @@ class PuertaError(ValueError):
     """Una separación, un modelo o una orden con los que la puerta no se puede aplicar."""
 
 
-def _huella(datos: Any) -> str:
-    crudo = json.dumps(datos, ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=float).encode('utf-8')
-    return hashlib.sha256(crudo).hexdigest()
-
-
-def huella_grafo(grafo: Mapping[str, Any]) -> str:
-    """La del contenido, no la del fichero: la misma red copiada con otro nombre sigue siendo vista."""
-    return _huella(grafo)
+_huella = huella_contenido
 
 
 # Auditoría D.2 (2026-11-24): la huella de un fichero es una sola, la de dominio/util; este nombre queda por quien lo llama.
 huella_fichero = sha256_file
 
 
-def alimentadores_de(grafo: Mapping[str, Any]) -> list[str]:
-    """Los agentes de una red (074:RF-11): sus cabeceras, que dicen si un alimentador ya se vio en otra captura."""
-    return sorted(zonas_por_alimentador(grafo))
+#: 074:RF-34: la carpeta, junto al dataset preparado (fuera de lo que sale a Colab), con las redes no vistas selladas.
+NO_VISTOS = 'no_vistos'
+#: 074:RF-34: el sello de cada red no vista: su huella, tomada al preparar el paquete, antes de entrenar.
+SELLO_NO_VISTO = 'sello.json'
 
 
-def sed_de(grafo: Mapping[str, Any]) -> list[str]:
-    """074:RF-20: los transformadores de una red por su nombre corto (el último tramo de su ruta): el mismo en cualquier
-    proyecto que tenga esa SED, a diferencia de su ruta, que lleva el nombre de la red."""
-    return sorted({re.split(r'[\\/]', str(r.get('id')))[-1] for r in grafo.get('ramas') or []
-                   if r.get('clase') in ('ElmTr2', 'ElmTr3')})
+def sellar_no_visto(origen: Path | str, destino: Path | str, *, proyecto: str) -> str:
+    """074:RF-34: aparta la red de ``origen`` (su ``grafo.json`` y sus parámetros) en ``destino`` y la sella con la huella
+    de su grafo antes de entrenar; devuelve esa huella. Lo que haya en ``destino`` se reemplaza."""
+    import shutil
+
+    origen, destino = Path(origen), Path(destino)
+    grafo = json.loads((origen / 'grafo.json').read_text(encoding='utf-8'))
+    shutil.rmtree(destino, ignore_errors=True)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(origen), str(destino))
+    h = huella_grafo(grafo)
+    write_json_atomic(destino / SELLO_NO_VISTO, {'huella': h, 'proyecto': str(proyecto)})
+    return h
 
 
-def red_declarada(nombre: str, grafo: Mapping[str, Any]) -> dict[str, Any]:
-    return {'nombre': nombre, 'huella': huella_grafo(grafo), 'alimentadores': alimentadores_de(grafo),
-            'sed': sed_de(grafo)}
+def redes_no_vistas(carpeta: Path | str) -> tuple[list[Path], str | None]:
+    """074:RF-34: los ``grafo.json`` de las redes no vistas selladas de ``carpeta``, o por qué no se puede medir.
+
+    Una red cuyo grafo ya no da la huella de su sello no se usa: elegir o cambiar los no vistos después de entrenar
+    sería medir a favor (074:RF-13)."""
+    base = Path(carpeta) / NO_VISTOS
+    sellos = sorted(base.glob(f'*/{SELLO_NO_VISTO}')) if base.is_dir() else []
+    if not sellos:
+        return [], ('el paquete no dejó redes no vistas selladas en este equipo (hacen falta al menos cuatro sistemas '
+                    'para apartar uno); la puerta se reintenta sola cuando estén')
+    grafos = []
+    for sello in sellos:
+        ruta = sello.parent / 'grafo.json'
+        try:
+            esperada = json.loads(sello.read_text(encoding='utf-8'))['huella']
+            grafo = json.loads(ruta.read_text(encoding='utf-8'))
+        except (OSError, ValueError, KeyError) as exc:
+            return [], f'la red no vista {sello.parent.name} no se lee ({exc})'
+        if huella_grafo(grafo) != esperada:
+            return [], f'la red no vista {sello.parent.name} cambió después de sellarla: no se mide con ella'
+        grafos.append(ruta)
+    return grafos, None
+
+
+def obras_de_la_politica(grafo: Mapping[str, Any], parametros: ParametrosObras,
+                         politica: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Lo que elige la política MAPPO-GAT en ``grafo``, sin azar: su medida en el entorno y cada obra como la guarda la
+    web (``obra_de``).
+
+    La usan la puerta (``tools/madrl_puerta.py``) y la escalera de la web cuando la política está promovida (114:RF-138):
+    las dos leen las mismas obras de la misma manera."""
+    from .madrl_obras import EntornoObras, EntornoPlano
+    from .madrl_politica import evaluar_politica
+
+    plano = EntornoPlano(EntornoObras(grafo, zonas_por_alimentador(grafo), parametros))
+    aprendido = evaluar_politica(plano, politica)
+    obras = [{'agente': a, 'tipo': x.tipo, 'elemento': x.elemento, 'costo': x.costo, 'km': float(x.km or 0.0),
+              'obra': obra_de(x, parametros)}
+             for a, hechas in sorted(plano.e.hechas.items()) for x in (plano.e.acciones[a][i] for i in sorted(hechas))]
+    return aprendido, obras
 
 
 #: 113:RF-23: un seudónimo del paquete de Colab, ``Clase:`` y 16 cifras hexadecimales.
 SEUDONIMO = re.compile(r'^[A-Za-z0-9]+:[0-9a-f]{16}$')
-
-
-def manifiesto_modelo(*, politica: str, ocultas: int, cabezas: int, parametros: ParametrosObras,
-                      entrenamiento: Sequence[Mapping[str, Any]], huella_pesos: str, **extra: Any) -> dict[str, Any]:
-    """Lo que el entrenamiento deja junto a los pesos: con qué redes se entrenó y con qué límites y costos.
-
-    114:RF-113: también la huella del registro de reglas del código que entrenó (``reglas``); al volver de Colab, una
-    política con otra huella no se usa (``madrl_obras.exigir_reglas``)."""
-    from dataclasses import asdict
-
-    from ..dominio import reglas_conversor
-
-    return {'esquema': ESQUEMA_MODELO, 'politica': politica, 'ocultas': ocultas, 'cabezas': cabezas,
-            'parametros': asdict(parametros), 'entrenamiento': [dict(r) for r in entrenamiento],
-            'huella_pesos': huella_pesos, 'reglas': reglas_conversor.huella(), **extra}
 
 
 def parametros_de(manifiesto: Mapping[str, Any]) -> ParametrosObras:

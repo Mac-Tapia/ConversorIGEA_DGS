@@ -125,7 +125,7 @@ def test_098_rf51_no_confirma_el_escalon_que_no_puede_costar_menos(monkeypatch):
     r = services.escalera_por_alimentador(object(), ctx, 'P', ['F1'])
     assert medidas == ['b0'], medidas
     assert r['por_alimentador']['F1']['cumple']
-    assert any('098:RF-51' in t and 'seccion' in t for t in ctx.textos), ctx.textos
+    assert any('no puede ganar y DIgSILENT no la mide' in t and 'seccion' in t for t in ctx.textos), ctx.textos
     # La sección del oráculo casi al mismo costo que los bancos sí se confirma: el oráculo estima las pérdidas.
     medidas = preparar(1050.0)
     services.escalera_por_alimentador(object(), _Ctx(), 'P', ['F1'])
@@ -459,7 +459,7 @@ def test_087_rf61_la_obra_que_falta_se_reaplica_y_la_aprobada_nunca_se_retira(mo
     reaplicadas = [k for k in vistas if k.get('aplicar') and k.get('solo') == {'F1': 'v0'}]
     assert len(reaplicadas) == 2, vistas                       # la de la escalera y la que se vuelve a aplicar
     assert not any(k.get('apartar_obras') or k.get('sustituir') for k in vistas)
-    assert any('se vuelve a aplicar «v0»' in t and 'RF-61' in t for t in ctx.textos), ctx.textos
+    assert any('se vuelve a aplicar «v0»' in t and 'no estaba activa' in t for t in ctx.textos), ctx.textos
     assert r['conjunto'] == {'cumple': True}
 
 
@@ -472,7 +472,7 @@ def test_087_rf61_una_ronda_con_la_misma_respuesta_no_se_repite(monkeypatch):
     ctx = _Ctx()
     services.escalera_por_alimentador(object(), ctx, 'P', ['F1'])
     assert len(contadas) == 2, contadas                        # la primera y la de la ronda 1; la 2 no se hace
-    assert any('no se repite' in t and 'RF-61' in t for t in ctx.textos), ctx.textos
+    assert any('la ronda dio lo mismo que la anterior; no se repite' in t for t in ctx.textos), ctx.textos
 
 
 def test_087_rf61_lo_que_falta_en_con_proyecto_segun_la_lectura():
@@ -520,7 +520,7 @@ def test_sin_oraculo_mide_digsilent_como_siempre(monkeypatch):
     monkeypatch.setattr(services, 'obras_escalera', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('sin grafo')))
     ctx = _Ctx()
     assert services._seleccion_por_oraculo(object(), ctx, 'P', ['F1'], _aplicadas(), {}, {}) == {}
-    assert any('087:RF-4' in t and 'sin grafo' in t for t in ctx.textos)
+    assert any('El oráculo no puede' in t and 'sin grafo' in t for t in ctx.textos)
     llamadas = _con_seleccion(monkeypatch, {}, 'x')
     services.escalera_por_alimentador(object(), _Ctx(), 'P', ['F1'])
     assert llamadas[0]['variantes'] == []
@@ -644,9 +644,12 @@ def test_lo_medido_se_guarda_sin_nombres(monkeypatch, tmp_path):
     services.escalera_por_alimentador(object(), _Ctx(), 'P', ['F1'])
     filas = mo.leer(tmp_path / 'variantes_medidas.jsonl')
     assert len(filas) == 3 and sum(f['cumple'] for f in filas) == 1
-    # 087:RF-62, RF-64: la etiqueta, si fue la elegida y los motivos en clases; ningún nombre.
-    assert all(set(f) == {'sistema', 'grupo', 'rasgos', 'cumple', 'etiqueta', 'elegida', 'motivo_oraculo', 'motivo_digsilent'}
-               and set(f['rasgos']) == set(mo.RASGOS) for f in filas)
+    # 087:RF-62, RF-64: la etiqueta, si fue la elegida y los motivos en clases; ningún nombre. 082:RF-112: y lo que midió
+    # DIgSILENT (solo números), la versión del oráculo y la fecha.
+    assert all(set(f) == {'sistema', 'grupo', 'rasgos', 'cumple', 'etiqueta', 'elegida', 'motivo_oraculo', 'motivo_digsilent',
+                          'digsilent', 'version_oraculo', 'fecha'}
+               and set(f['rasgos']) == set(mo.RASGOS) and set(f['digsilent']) <= set(mo.MEDIDO_DE_DIGSILENT)
+               for f in filas)
     assert 'v1' not in (tmp_path / 'variantes_medidas.jsonl').read_text(encoding='utf-8')
 
 
@@ -742,3 +745,43 @@ def test_042_rf124_al_aplicar_se_usa_la_variante_medida_y_no_otra():
     assert services.solo_la_elegida(otras + [_v('regulador')], 'F1', 'regulador', None)[0].nombre == 'regulador'
     with pytest.raises(services.UserError, match='no se aplica otra'):
         services.solo_la_elegida(otras, 'F1', 'regulador', {})
+
+
+def test_087_rf95_la_escalera_deja_la_terna_si_solo_falla_por_sobretension(monkeypatch):
+    """087:RF-95 — Nasca (2026-12-09), NA205: doce tandas de terna y sección, todas en el 10-20 % de los sorteos por las
+    cargas nuevas a 1,05-1,12 p.u. con factor negativo. Tras la primera tanda así, ninguna más de conductor."""
+    from convertersmartgrid.dominio import reglas_conversor as rc
+    assert rc.regla('escalon_que_no_corrige_la_causa').cita == '087:RF-95'
+
+    def var(n):
+        return Variante(n, ('terna',), [{'clase': 'terna'}], {'terna': 1.0})
+
+    orden = [var(f't{i}') for i in range(7)]
+    tabla = [{'nombre': v.nombre, 'cumple': True, 'costo_anual': 1000.0 + i, 'v_min': 0.97} for i, v in enumerate(orden)]
+    sel = {'alimentadores': {'F1': {'orden': orden, 'tabla': tabla, 'bayesiana': {}, 'pareto': {'frente': []},
+                                    'perdidas_energia': {}, 'ya_cumple': False}}, 'tanda': 3}
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas', lambda ws, project: _aplicadas())
+    monkeypatch.setattr(services, '_reponer_cargas_nuevas', lambda *a, **k: None)
+    monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *a, **k: sel)
+    medidas, escalones = [], []
+
+    def escalera(ws, ctx, project, feeders, *, aplicar=False, variantes_de=None, escalones=None, **k):
+        if aplicar:
+            return {'alimentadores': []}
+        nombres = [v.nombre for v in (variantes_de or {}).get(feeders[0], [])]
+        medidas.append(nombres)
+        escalones_llamados.append(escalones)
+        filas = [{'nombre': n, 'maxima': True, 'fraccion': 0.2, 'factible': False, 'escalones': ('terna',),
+                  'sorteos_fallidos': [{'instante': 't', 'factores': {'F1': -0.11},
+                                        'motivos': ['la carga nueva en NODE_T queda a 1.0857 p.u.']}]} for n in nombres]
+        return {'alimentadores': [{'alimentador': feeders[0], 'elegida': None, 'tabla': filas}]}
+
+    escalones_llamados = escalones
+    monkeypatch.setattr(services, 'obras_escalera', escalera)
+    ctx = _Ctx()
+    services.escalera_por_alimentador(object(), ctx, 'P', ['F1'])
+    assert [m for m in medidas if m] == [['t0', 't1', 't2']], medidas
+    assert any('sobretensión' in t and 'no se miden más tandas de conductor' in t for t in ctx.textos), ctx.textos
+    # La transferencia, el nivel y el regulador se evalúan después.
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+    assert any(e and e[0] >= eo.ESCALON_TRANSFERENCIA for e in escalones_llamados), escalones_llamados

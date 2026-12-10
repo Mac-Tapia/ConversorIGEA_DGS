@@ -59,6 +59,10 @@
   (058:RF-6). El acceso nuevo se llama «ConverterSmartGrid (desarrollo)» y no `ConverterSmartGrid.lnk`: el producto
   instalado ya tiene en el menú de inicio un «ConverterSmartGrid», y con el mismo nombre se confundirían. Falta la mudanza
   real, con todo parado (también Antigravity, que no se cierra sin la orden del usuario), en la ventana que el usuario elija.
+  Avance (09-12, con la evidencia existente; no se vuelve a correr): la mudanza no se ha hecho: la carpeta sigue con su
+  nombre anterior. Falta, con todo parado y en la ventana del usuario.
+  Comprobado (09-12, cierre con la evidencia existente, sin correr nada): la carpeta principal no se ha renombrado. No
+  se cierra.
 
 ## F3 Veracidad, seguridad y producto
 
@@ -100,6 +104,10 @@
   en tests/test_seguridad_web.py (086:RF-21).
 - [ ] T36 [DIgSILENT] El flujo completo con la red del equipo cortada de verdad: importar, calibrar e informe. (RF-22)
   Hecho cuando: sin red, el flujo termina y cada salida apagada lo dice.
+  Avance (09-12, con la evidencia existente; no se vuelve a correr): solo existen los guiones para cortar y restaurar la
+  red del programa (22-11, fuera de git); no hay registro de una corrida con la red cortada. Falta.
+  Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro de una corrida con la red del
+  equipo cortada. No se cierra.
 - [x] T15 Tareas por efecto, guiones con confirmación, reintentos e independencia de GPU. (RF-23, RF-24, RF-25, RF-26, RF-27) (`v1/producto`)
   Hecho cuando: una prueba exige que cada tarea declare su efecto; sin CUDA, el trabajo sigue con aviso.
   Evidencia: `tests/test_edicion_producto.py`; el diálogo del guion, en el navegador, con el proyecto simulado. En DIgSILENT, en las corridas de la F6.
@@ -745,7 +753,7 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
 - [x] T123. Las opciones de la consola en «Más opciones» de la recalibración (D5). (RF-156, RF-157, RF-158)
       Hecho cuando: la prueba RF-156 a RF-158 del frontend en verde. Depende de la cadena
       (`feat/l6-cadena-sistema-web`), que recibe los campos en `RecalibrarIn`: se integra antes que esta rama.
-- [x] T124. «Recalibrar por año» en la calibración, contra el contrato de la 030. (RF-159, RF-160, RF-161, RF-162, RF-163)
+- [ ] T124. «Recalibrar por año» en la calibración, contra el contrato de la 030. (RF-159, RF-160, RF-161, RF-162, RF-163)
       Hecho cuando: las pruebas RF-159 a RF-163 de `frontend/test/operadorWeb.test.mjs` y
       `frontend/test/e2e/f11_recalibrar_por_anio.e2e.mjs` en verde (rutas de la 030 confirmadas el 05-12 y puestas en
       `RUTAS_POR_ANIO`), y con la 030 integrada (`feat/030-casos-por-anio-corto-plazo`) una corrida real por la web.
@@ -756,7 +764,13 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       pedirlo) y verde con ellas, con `test_pide_corto_plazo.py`, `test_pide_pf.py`, `test_proyeccion_desde_calibracion.py`
       y `test_carriles_por_modulo.py` (59 passed); `npm test` 378 passed, `tsc` limpio, la e2e F11 en verde. La corrida
       en la web real queda para el coordinador: la del puerto 8765 tenía un trabajo de DIgSILENT en marcha.
-- [x] T125. La tasa manual opcional por alimentador y por cliente fijo, con el modelo por defecto. (RF-164, RF-165, RF-166)
+      Reabierta (09-12, relectura sin correr nada): el «Hecho cuando» pide también la corrida real por la web, y no la
+      hay: en los 34 registros de la web real (del 06 al 09-12) no consta ninguna petición a
+      `/api/demanda/recalibrar-anios` ni a `/api/demanda/proyeccion/generar`, solo lecturas de la proyección; las únicas
+      están en las e2e con servidor de prueba.
+      Falta (09-12): «Recalibrar por año» lanzado desde la web real sobre un sistema calibrado (Pisco o Nasca), con su
+      trabajo «done» y los casos por año en el proyecto.
+- [ ] T125. La tasa manual opcional por alimentador y por cliente fijo, con el modelo por defecto. (RF-164, RF-165, RF-166)
       Hecho cuando: las pruebas RF-164 a RF-166 de `frontend/test/operadorWeb.test.mjs` y el paso 3 de
       `frontend/test/e2e/f11_recalibrar_por_anio.e2e.mjs` en verde, y con las rutas de la 031 integradas
       (`feat/031-proyeccion-desde-la-calibracion`) una tasa guardada y borrada desde la web real.
@@ -765,6 +779,10 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       todos; lo lee ahora `tasasDeLaRespuesta`. Rojo: la prueba RF-164 (`tasasDeLaRespuesta is not a function`) y la
       e2e F11 con la respuesta de forma real (sin «tasa del perfil» en ninguna fila); verde las dos. La tasa guardada y
       borrada en la web real queda para el coordinador, con T124.
+      Reabierta (09-12, relectura sin correr nada): en los registros de la web real solo hay lecturas
+      (`GET /api/demanda/tasas`, 09-12, sistema Nasca), ningún `PUT` ni borrado de una tasa, y ningún espacio de datos
+      tiene `tasas_manuales.json`.
+      Falta (09-12): una tasa guardada y borrada desde la web real, con su efecto en la proyección.
 - [x] T126 REPRODUCIR-INFORME (recorrido B del Plan Maestro, lote L8 del 2026-12-05). Cada informe de estudio, «Con
       proyecto», factibilidad y resumen guarda su sobre de reproducción y su libro el suyo; `tools/reproducir_informe.py`
       lo regenera sin DIgSILENT y dice si coincide, qué difiere y por qué, o qué falta. (RF-167, RF-168, RF-169, RF-170,
@@ -782,7 +800,7 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       Hecho cuando: `pytest -q tests/test_perfil_referencia.py` en verde con su rojo por aserción en la base, las pruebas
       afectadas en verde con el perfil de referencia dando los mismos resultados, y `frontend/test/perfilCriterios.test.mjs`,
       `npm test` y `tsc` en verde. Hecho el 2026-12-05: rojo «24 failed, 2 passed»; verde 26 passed.
-- [ ] T128. Los estudios sin calibración conservan el rol de «Sin proyecto» y «Con proyecto» (`services.py`,
+- [x] T128. Los estudios sin calibración conservan el rol de «Sin proyecto» y «Con proyecto» (`services.py`,
       `_correr_estudios`: `rol_de_nombre` vacío si no hay `base`, ~l. 13165), y `estudios_pf.py` recibe `--cancel-file`
       (hoy `cancelable=False`, ~l. 13225). (RF-183)
       Hecho cuando: `frontend/test/e2e/f15_estudios.e2e.mjs` genera el informe de 4.4 tras estudiar sin calibrar y
@@ -792,7 +810,11 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       cae en su comprobación final por dos defectos del lote 2 ajenos a esta tarea: `/api/demanda/tasas` da 500
       (`eo.TASA_CRECIMIENTO_DE_REFERENCIA` retirada por la T127) y `/api/demanda/proyeccion` da 404 (ruta de la 030 aún
       sin integrar), más axe en `#paso-planificacion`. Se cierra con la f15 en verde tras corregirlos.
-- [ ] T129. Cancelación por fichero en el «Caso base» (`services.py` ~l. 6635), deshacer cargas (~l. 2825) y la
+      Cerrada (09-12, sobre `58ebc37e` + `base_0812h`): la f15 en verde con la f13, la f14 y la f16 (11 aprobadas en
+      dos tandas, 0 fallidas, 0 omitidas). Los defectos que la tumbaban (RF-185): las tablas con desplazamiento sin
+      acceso por teclado (37, con su nombre) y la lectura de tasas y proyección en 400/422 con un perfil sin tasa de
+      crecimiento; `tests/test_proyeccion_desde_calibracion.py` lo reproduce. pytest enfocado: 215 aprobadas.
+- [x] T129. Cancelación por fichero en el «Caso base» (`services.py` ~l. 6635), deshacer cargas (~l. 2825) y la
       sustitución de obras (~l. 12498); `check_cancel` en `agente_sombra.proponer` (~l. 298); los trabajos PIT fallidos
       con su motivo en `EstudioPit.tsx` (hoy `ultimo` solo toma los terminados, l. 23 y 31). (RF-184)
       Hecho cuando: las e2e f13, f14 y f16 cancelan esos trabajos por el fichero y f16 enseña el diagnóstico fallido.
@@ -801,3 +823,26 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       y caen solo en la comprobación final por los defectos del lote 2 anotados en la T128. El «Caso base» y la
       sustitución de obras se prueban con pytest y no tienen recorrido e2e: el doble no tiene DGS convertido ni
       sustitución. Se cierra con f13 y f14 en verde.
+      Cerrada (09-12): f13 y f14 en verde (cancelan por el fichero y terminan limpias) y la f16 en verde con el área
+      oficial del catálogo en el simulador y los años del periodo por casillas (3 aprobadas, 45 s); el «Caso base»
+      y la sustitución de obras, por `tests/test_cancelacion_por_fichero_086.py`. La cita interna que la f16 vio en la
+      pestaña PIT está en `adaptadores/pit/procedimiento.py` y la corrige quien lleva `pit/`.
+- [x] T130. Cada paquete de terceros que importa `src/`, declarado y en el instalador. (RF-186)
+      Hecho cuando: `tests/test_dependencias_declaradas.py` pasa y falló antes nombrando matplotlib y scikit-learn; el lock
+      del núcleo trae matplotlib, scikit-learn y los motores de flujo con su huella.
+      Hecho el 2026-12-09: `requirements.txt` y los extras `web` y `all` los declaran; `constraints-python312-win.txt`
+      regenerado con `tools/fijar_entorno.py`; `requirements-nucleo.lock` con `tools/construir_candidato.py lock` (76 ruedas,
+      sin ruff ni jsonschema, que pasan a `fuera_del_nucleo`); las pruebas del lock y de la instalación, en verde.
+- [x] T131. Tesseract con el español en el instalador. (RF-187)
+      Hecho cuando: el candidato lo trae con sus huellas, el instalador lo copia a la versión y el OCR lo encuentra.
+      Hecho el 2026-12-09: `empaquetar_tesseract` (`--tesseract`, `--tesseract-idiomas`), `_instalar_tesseract` y
+      `documentos_solicitud.tesseract_del_programa`; cuatro pruebas `rf187` en `tests/test_instalacion_programa.py`. Con la
+      compilación real (5.4.0.20240606) y el `spa` de tessdata_fast 4.1.0: 56 ficheros, 176 MB, sin rechazos de la entrega.
+- [x] T132. Los manuales del operador según el conversor de hoy, y su comprobación permanente. (RF-188)
+      Hecho cuando: `MANUAL_OPERADOR.md` sigue el orden del trabajo con cada pestaña, tarjeta y paso de la web; `MANUAL_ORDENES.md`
+      trae cada tarea del asistente; y `tests/test_manuales_al_dia.py` falla si falta una.
+      Hecho el 2026-12-09: los tres manuales reescritos o corregidos (el de instalación, sin firma de código en la 1.0 y con
+      Drive para entrenar en Colab); `tests/test_manuales_al_dia.py` saca las pestañas, tarjetas y pasos de `frontend/src` y
+      las tareas de `aplicacion/asistente/tareas.py`.
+- [x] T133. La copia vencida, lanzada por el mantenimiento diario. (RF-189)
+      Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 086` en verde.

@@ -429,3 +429,19 @@ def test_avnr_del_ser_por_regimen(registro, carpeta):
         avnr_ser(dim, fp=0.0, registro=registro, tasa_pasiva=tasa)
     with pytest.raises(VadError, match='fecha'):
         TasaPasiva(0.0197, '', 'reporte SBS sintético')
+
+
+def test_108_rf81_la_cifra_mensual_del_avnr_con_el_factor_del_tdr(registro, carpeta):
+    """108:RF-81 — TdR, numeral 5: «la cifra relevante para fines tarifarios es la mensual»; con el 12 % el factor es
+    0,079073. La revisión de los TdR (2026-12-08) halló que ``vad.factor_mensual_avnr`` estaba registrada y nada la
+    leía: el aVNR salía solo anual. El factor sale de la tasa activa, ((1 + i)^(1/12) − 1) / i, contrastado con el
+    registrado; con otra tasa, se calcula y el contraste no aplica."""
+    from convertersmartgrid.adaptadores.vad.costos import factor_mensual_avnr
+    f, citas = factor_mensual_avnr(registro)
+    assert round(f, 6) == 0.079073 and 'vad.factor_mensual_avnr' in citas
+    _, dim, entradas, ruta = _caso(registro, carpeta, SEMILLAS[2], EMPRESAS[1])
+    costo = _costear(dim, entradas, _leer(ruta), registro)
+    tasa = TasaPasiva(0.0197, '2025-12-31', 'reporte SBS sintético')
+    a = avnr_ser(costo, fp=0.37, registro=registro, tasa_pasiva=tasa)
+    assert a.total_mensual == pytest.approx(a.total * f, rel=1e-12)
+    assert avnr_ser(costo, fp=0.37, registro=registro, tasa_pasiva=None).total_mensual is None

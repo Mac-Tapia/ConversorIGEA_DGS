@@ -112,6 +112,17 @@ van después de T7. T11 reordena `frontend/src` y pide probar la web en el naveg
       Hecho cuando: en la web reiniciada con este cambio, con `tools/sistema_web.py` recalibrando un sistema en un espacio
       de prueba, una conversión pedida desde la web empieza y termina sin esperar, y un segundo trabajo de DIgSILENT dice en
       su registro a quién espera; las dos corridas quedan con su registro como evidencia.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente lo prueba entero. Lo
+      único es un segundo trabajo que dice a quién espera
+      (`datos/registros/puertas/puertas_0612/sistema_chincha_0712.log`: «Esperando «Proyección anual · …»»); no hay
+      ninguna conversión de la web lanzada mientras recalibraba un sistema. Falta esa corrida con las dos a la vez.
+      Falta (09-12, revisado de nuevo): las dos conversiones de la web del 07-12
+      (`datos/registros/puertas/puertas_0612/web_integra_0612c_c.log`, `POST …/convert/sistema` en las líneas 26 y 533)
+      son pasos de la cadena de `tools/sistema_web.py`, uno tras otro: la de la línea 533 empieza cuando el trabajo
+      anterior (4383090083e4) ya terminó. Ningún registro tiene una conversión empezada y terminada mientras otro trabajo
+      tenía DIgSILENT. Lo daría, con la web reiniciada: `tools/sistema_web.py` recalibrando un sistema en un espacio de
+      prueba y, a la vez, «Convertir» desde la web en otro espacio, más un segundo trabajo de DIgSILENT que diga a quién
+      espera.
 - [x] T17. El flujo de punta a punta por módulos, documentado y probado. (RF-46)
       Hecho cuando: `tests/test_carriles_por_modulo.py -k rf46` en verde, rojo por aserción sobre 8f33a7ab: cada paso que
       encola `tools/sistema_web.py` es un tipo con carril y ninguno va en el carril de la recalibración que lo manda; la
@@ -137,6 +148,22 @@ van después de T7. T11 reordena `frontend/src` y pide probar la web en el naveg
       Hecho cuando: en la web reiniciada con este cambio y un espacio de prueba, la recalibración de un sistema con
       `estudios` e `informe` se cancela durante los estudios, el trabajo queda «cancelado» con el registro de la cadena, y
       la misma orden relanzada salta la calibración y los estudios terminados y llega al resumen ejecutivo.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): las cancelaciones existentes son de «Con
+      proyecto» o de la calibración (Pisco, 07-12, `datos/registros/puertas/puertas_0612/sistema_pisco_0712_cargas*.log`
+      y `…_al209_pa217_c.log`; Chincha, 06-12), ninguna durante los estudios con informe. Lo que sí demuestran: la orden
+      repetida de Nasca del 08-12 salta los estudios hechos
+      (`datos/registros/puertas/puertas_0612/sistema_nasca_0812_cargas_c.log`: «ya hechos con la misma calibración y
+      obras (corrida 7371b1457496); no se repiten»). Falta: cancelar durante los estudios y relanzar hasta el resumen
+      ejecutivo.
+      Falta (09-12, revisado de nuevo): las cuatro cadenas canceladas que hay (`cadena_al209_pa217_c.json` y
+      `cadena_cargas_0712*.json` de `datos/registros/puertas/puertas_0612`) se cancelaron en la calibración o en «Con
+      proyecto»; ningún registro tiene «Estudios» cancelado ni un resumen ejecutivo tras la orden relanzada. Lo daría, en
+      un espacio de prueba: `tools/sistema_web.py` con `estudios` e `informe`, cancelado por su fichero mientras corren
+      los estudios, y la misma orden relanzada hasta el resumen ejecutivo.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro posterior a la revisión
+      anterior (el último de las cadenas es el «Con proyecto» de Ica cortado a las 09:35 del 09-12,
+      `sistema_ica_0912b_cargas.log`); sigue sin haber estudios cancelados ni un resumen ejecutivo tras relanzar. No se
+      cierra.
 - [x] T21. El contrato de cada módulo en un registro, con su documento generado y su comprobación. (RF-53, RF-54, RF-55,
       RF-56, RF-57, RF-58, RF-59, RF-60, RF-61, RF-62, RF-63, RF-64)
       Hecho cuando: `tests/test_contratos_modulos.py` en verde (sobre e7f2ca65 no existe `dominio/contratos_modulos.py` y
@@ -156,3 +183,5 @@ van después de T7. T11 reordena `frontend/src` y pide probar la web en el naveg
       Cerrada el 2026-12-05 al montar el segundo lote sobre el primero: la prueba nombró lo que faltaba y se declaró
       (`pf_borrar_copias` y sus planes e informes, `proyeccion_anual` en la proyección y `asistente_trazas/` del
       asistente); `--espacio output/web --comun` lista los mismos 9 ficheros de arriba. Evidencia: D:/csg/PM_IMPL/LOTE2_0512/.
+- [x] T23. Contratos y vínculos de acuerdo con lo que el código lee; `docs/CONTRATOS_MODULOS.md` regenerado. (RF-65)
+      Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py tests/test_contratos_modulos.py` en verde.

@@ -314,6 +314,12 @@ RF-9 mientras haya menos de 200 humanas; las del maestro nunca son humanas ni se
   resolvió y terminaron aprobados se contaban sin respuesta por la primera ronda, y un defecto que el código ya había
   hallado quedó sin respuesta porque el rol de coste bloqueó sin decir por qué.
 
+- RF-104: DONDE haya un alumno generativo de órdenes en uso (113:RF-159), EL SISTEMA lo consultará como respaldo del
+  intérprete en el lugar del modelo de Ollama del asistente, con el perfil de prompt con que se selló su corpus; SI no
+  lo hay o no está en Ollama con su huella, ENTONCES consultará el de siempre.
+- RF-105: CUANDO el alumno de órdenes interprete una orden, EL SISTEMA dejará su plan a la espera de la confirmación del
+  operador y dirá en el razonamiento qué modelo y qué huella la interpretaron.
+
 ## Requisitos no funcionales
 
 Python 3.12; datos locales; entrenamiento CUDA exclusivo sin fallback silencioso a

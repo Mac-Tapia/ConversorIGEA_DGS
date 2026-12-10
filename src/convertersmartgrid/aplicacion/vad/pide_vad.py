@@ -44,16 +44,19 @@ La anualidad del VNR adicional del año n (aΔVNR(n) de la fórmula del numeral 
 año: cada obra suma su costo × FRC desde su año de entrada y durante su vida útil, nunca antes
 (:func:`anualidad_por_anio`). La tasa y la vida útil son las del registro, las mismas del ``v1``. Lo que el VAD ya
 reconoce no se suma otra vez: las obras que el estudio declara reconocidas en la empresa modelo para la demanda actual,
-y las que entran hasta el año del corte del VNR, que ya están en el aVNR (vínculo «pide consume de vad» de
+y las que entran hasta el año del corte del VNR, que ya están en el aVNR (vínculo «vad consume de pide» de
 ``config/modulos/vinculos.json``: «evitar duplicación de inversiones»). Las que entran después del corte no están en el
 VNR, que no cambia: el informe las nombra (:func:`lineas_fuera_del_vnr`).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Mapping
 
 # La remisión «mismas_que» la resuelve el registro, en un solo sitio (UNA-TASA v2); se reexporta para quien la
@@ -203,6 +206,90 @@ def pide_v2_desde_motor(filas: Iterable[Mapping[str, Any]], *, cabecera: Mapping
         raise VadError('las obras del motor por año no traen lo que el VAD necesita (el costo y el nivel de tensión '
                        'de cada obra): ' + '; '.join(faltan))
     return pide_desde_dict({**dict(cabecera), 'contrato': CONTRATO_V2, 'obras': filas})
+
+
+def filas_del_plan_por_anios(plan: Mapping[str, Any], alternativas_de: Mapping[str, Iterable[Mapping[str, Any]]], *,
+                             nivel_de: str | Mapping[str, str], sistema: str = '') -> list[dict[str, Any]]:
+    """108:RF-29, RF-30 (108 T38): las filas del motor por año de la 030 (``pide_corto_plazo.plan_por_anios``) con lo que
+    el VAD necesita (RF-44). El costo de cada obra es la ``inversion`` de su alternativa en la escalera del alimentador
+    (``alternativas_de``, las mismas que recibió el motor), nunca uno supuesto: la que no lo trae queda sin costo y
+    :func:`pide_v2_desde_motor` la rechaza nombrándola. ``nivel_de`` es el nivel de tensión del VAD de las obras de cada
+    alimentador (o uno para todos), como lo declare el estudio. Entran las obras con variación y las que entraron sin
+    ella (``sin_variacion``: la obra existe igual); las de después del periodo son del largo plazo y no entran."""
+    filas = []
+    for o in [*(plan.get('obras') or ()), *(plan.get('sin_variacion') or ())]:
+        alimentador = str(o['alimentador'])
+        alt = next((a for a in alternativas_de.get(alimentador) or () if a.get('nombre') == o.get('nombre')), {})
+        nivel = nivel_de if isinstance(nivel_de, str) else (nivel_de or {}).get(alimentador)
+        filas.append({'obra': str(o['nombre']), 'anio': int(o['anio']), 'alimentador': alimentador,
+                      'sistema': sistema, 'variacion': o.get('variacion'), 'costo': alt.get('inversion'),
+                      'nivel': nivel})
+    return filas
+
+
+#: 108:RF-148: lo que deja cada corrida del motor por año de la 030 para el VAD, en la carpeta de planes del espacio
+#: (``planes/pide_motor_por_anio_<proyecto>.json``): sus filas con costo y sistema, el año 0 y cuándo se hizo.
+MOTOR_POR_ANIO = 'pide_motor_por_anio_'
+#: 108:RF-148: lo que la cabecera del PIDE tiene que declarar para tomar las obras de la última corrida: el VAD base por
+#: nivel, la OyM y la demanda de cada nivel, la moneda y el nivel de tensión de las obras de cada alimentador.
+CABECERA_DEL_MOTOR = ('base', 'niveles', 'moneda', 'nivel_de')
+
+
+def contenido_motor_por_anio(proyecto: str, plan: Mapping[str, Any],
+                             alternativas_de: Mapping[str, Iterable[Mapping[str, Any]]], *,
+                             sistema_de: Mapping[str, str], anio_base: int | None, fecha: str) -> dict[str, Any]:
+    """108:RF-148: lo que guarda una corrida del corto plazo por años para el VAD: las filas de
+    :func:`filas_del_plan_por_anios` sin nivel (lo declara el estudio del VAD) y con el sistema de cada alimentador."""
+    filas = filas_del_plan_por_anios(plan, alternativas_de, nivel_de={})
+    for f in filas:
+        f['sistema'] = str(sistema_de.get(f['alimentador']) or '')
+    return {'proyecto': proyecto, 'fecha': fecha, 'anio_base': anio_base, 'filas': filas}
+
+
+def ultima_corrida_del_motor(planes: Path | str) -> Path | None:
+    """108:RF-148: la corrida del motor por año más reciente de la carpeta de planes (por su fecha), o ``None``."""
+    carpeta = Path(planes)
+    corridas = []
+    for ruta in carpeta.glob(f'{MOTOR_POR_ANIO}*.json') if carpeta.is_dir() else ():
+        try:
+            corridas.append((str(json.loads(ruta.read_text(encoding='utf-8')).get('fecha') or ''), ruta.name, ruta))
+        except (OSError, ValueError, AttributeError):
+            continue
+    return max(corridas)[2] if corridas else None
+
+
+def pide_desde_la_ultima_corrida(planes: Path | str, cabecera: Mapping[str, Any] | None, *,
+                                 periodo: str) -> tuple[dict[str, Any] | None, PideAprobado | None, str]:
+    """108:RF-148: sin el PIDE en el caso, el ``pide_vad_v2`` desde la última corrida del motor por año del espacio y
+    la cabecera que declara el estudio (``estudio.pide_cabecera``). Devuelve la cabecera completada, el PIDE y un
+    motivo vacío; si no se puede, ``(None, None, motivo)``: lo que falta se nombra y nada se inventa.
+
+    La aprobación no se deduce: sin ``estado`` y ``acto_aprobacion`` en la cabecera el PIDE entra como propuesto y la
+    incorporación dice que no está aprobado. La huella es la del fichero de la corrida y el año 0, el de la corrida."""
+    ruta = ultima_corrida_del_motor(planes)
+    if ruta is None:
+        return None, None, ('el caso no trae el PIDE aprobado («estudio.pide») y el espacio no tiene ninguna corrida '
+                            'del PIDE por años de donde tomar sus obras')
+    cabecera = dict(cabecera or {})
+    faltan = [c for c in CABECERA_DEL_MOTOR if cabecera.get(c) in (None, '', {}, [])]
+    if faltan:
+        return None, None, (f'la última corrida del PIDE ({ruta.name}) trae sus obras, y el caso no declara en '
+                            '«estudio.pide_cabecera» ' + ', '.join(f'«{c}»' for c in faltan))
+    corrida = json.loads(ruta.read_text(encoding='utf-8'))
+    nivel_de = cabecera['nivel_de']
+    filas = []
+    for f in corrida.get('filas') or []:
+        nivel = nivel_de if isinstance(nivel_de, str) else (nivel_de or {}).get(str(f.get('alimentador')))
+        filas.append({**f, 'nivel': f.get('nivel') or nivel})
+    anio_base = cabecera.get('anio_base', corrida.get('anio_base'))
+    cab_pide = {'id': str(cabecera.get('id') or f"motor-{corrida.get('proyecto') or ''}"),
+                'estado': str(cabecera.get('estado') or 'propuesto'),
+                'acto_aprobacion': str(cabecera.get('acto_aprobacion') or 'sin acto de aprobación'),
+                'periodo': str(cabecera.get('periodo') or periodo), 'moneda': str(cabecera['moneda']),
+                'huella': hashlib.sha256(ruta.read_bytes()).hexdigest(), 'anio_base': anio_base,
+                'niveles': cabecera['niveles']}
+    pide = pide_v2_desde_motor(filas, cabecera=cab_pide)
+    return {**cabecera, 'pide': {**cab_pide, 'contrato': CONTRATO_V2, 'obras': filas}, 'corrida': ruta.name}, pide, ''
 
 
 def anio_de_corte(valor: Any) -> int:

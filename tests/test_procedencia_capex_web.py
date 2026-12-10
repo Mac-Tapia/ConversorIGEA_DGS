@@ -42,7 +42,7 @@ def test_pide_guarda_plan_y_resultado_con_recibo_de_su_lectura(tmp_path, monkeyp
         reporte.write_text(json.dumps(informe), encoding='utf-8')
         return 0, deepcopy(informe), reporte
     monkeypatch.setattr(services, '_guion_pf', guion)
-    ws = SimpleNamespace(out_dir=tmp_path, plans_dir=tmp_path / 'planes')
+    ws = SimpleNamespace(root=tmp_path, out_dir=tmp_path, plans_dir=tmp_path / 'planes')
     ctx = SimpleNamespace(log=lambda *a: None)
     r = services.pide_ejecutar(ws, ctx, 'Propio', ['F1'], capex=str(ruta), implementar=False)
     recibo = r['procedencia_capex']
@@ -87,7 +87,7 @@ def test_pide_sin_escala_del_libro_en_el_perfil_lo_dice_y_no_supone_1(tmp_path, 
     monkeypatch.setattr(services, 'carpeta_de', lambda *a: 'Propia')
     monkeypatch.setattr(services, '_ingreso_de_las_cargas', lambda *a: [])
     monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: pytest.fail('no debe llegar a DIgSILENT'))
-    ws = SimpleNamespace(out_dir=tmp_path, plans_dir=tmp_path / 'planes')
+    ws = SimpleNamespace(root=tmp_path, out_dir=tmp_path, plans_dir=tmp_path / 'planes')
     ctx = SimpleNamespace(log=lambda *a: None)
     with pytest.raises(services.UserError, match='escala_capex'):
         services.pide_ejecutar(ws, ctx, 'Propio', ['F1'], capex=str(_capex(tmp_path)), implementar=False)
@@ -116,11 +116,42 @@ def test_pide_con_tarifas_en_soles_y_sin_tipo_de_cambio_lo_dice_en_el_resultado(
     reporte = tmp_path / 'diagnostico.json'
     reporte.write_text(json.dumps(informe), encoding='utf-8')
     monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, deepcopy(informe), reporte))
-    ws = SimpleNamespace(out_dir=tmp_path, plans_dir=tmp_path / 'planes')
+    ws = SimpleNamespace(root=tmp_path, out_dir=tmp_path, plans_dir=tmp_path / 'planes')
     ctx = SimpleNamespace(log=lambda *a: None)
     r = services.pide_ejecutar(ws, ctx, 'Propio', ['F1'], capex=str(_capex(tmp_path)), implementar=False)
     assert any('tipo de cambio' in a and 'PEN' in a and 'USD' in a for a in r['avisos'])
     assert r['obras'] and all(o['privada'] is None for o in r['obras'])
+
+
+def test_072_rf119_la_web_recibe_los_proyectos_de_la_empresa_desde_su_perfil(tmp_path, monkeypatch):
+    """072:RF-119 — los proyectos de ahorro, innovación y eficiencia que la empresa declara en
+    ``planificacion.propuestas_empresa`` de su perfil llegan a la propuesta del PIDE de la web, en su rubro y con su
+    evaluación; antes la web nunca los pasaba y el rubro salía siempre vacío."""
+    from convertersmartgrid.adaptadores.asistente import ejemplos_pide
+    from convertersmartgrid.dominio import perfil_empresa as pe
+    p = perfil()
+    p['planificacion']['propuestas_empresa'] = [
+        {'codigo': 'EE-01', 'nombre': 'Telemedición de SED', 'tipo': 'innovacion_tecnologica', 'ci': 50_000.0,
+         'beneficio_anual': 12_000.0, 'coym_anual': 1_000.0}]
+    p['estudios'] = {'tension_min_pu': .95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}
+    monkeypatch.setattr(pe, 'datos_perfil', lambda: p)
+    monkeypatch.setattr(pe, 'estructura_empresa', lambda: None)
+    monkeypatch.setattr(ejemplos_pide, 'ultimo_ejemplos', lambda *a: None)
+    monkeypatch.setattr(services, 'native_action_context', lambda ws, project, feeders, action: {'feeders': feeders})
+    monkeypatch.setattr(services, 'carpeta_de', lambda *a: 'Propia')
+    monkeypatch.setattr(services, '_ingreso_de_las_cargas', lambda *a: [])
+    monkeypatch.setattr(services, '_pide_optimizar', lambda *a: [])
+    monkeypatch.setattr(services, '_formatos_del_pide', lambda *a: {'filas': {}, 'huecos': []})
+    informe = {'anios': [{'anio': 0, 'cabeceras_kw': {'F1': 100}, 'vm_min': .99, 'problemas': []}], 'avisos': []}
+    reporte = tmp_path / 'diagnostico.json'
+    reporte.write_text(json.dumps(informe), encoding='utf-8')
+    monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, deepcopy(informe), reporte))
+    ws = SimpleNamespace(root=tmp_path, out_dir=tmp_path, plans_dir=tmp_path / 'planes')
+    ctx = SimpleNamespace(log=lambda *a: None)
+    r = services.pide_ejecutar(ws, ctx, 'Propio', ['F1'], capex=str(_capex(tmp_path)), implementar=False)
+    propias = [o for o in r['obras'] if o.get('denominacion') == 'Telemedición de SED']
+    assert len(propias) == 1 and propias[0]['rubro'] == 'innovacion_eficiencia'
+    assert propias[0]['regulada']['van_beneficio'] > 0
 
 
 def test_expresso_preserva_costo_y_enlaza_recibo_real(tmp_path):

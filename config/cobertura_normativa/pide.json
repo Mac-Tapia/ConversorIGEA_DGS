@@ -1,0 +1,3786 @@
+{
+ "acto": "Norma Criterios y Metodología del PIDE (prepublicada)",
+ "registro": [
+  "normativa/pide_norma_criterios_2017_articulos.json"
+ ],
+ "sha256_texto": "ebc1a8719fe4ba3be7eb79dc963ffa9f789618a65435bbbf8bfd122886947377",
+ "revisada": "2026-12-08",
+ "nota": "Matriz de cobertura (072:RF-121, 107:RF-66, 108:RF-81): una fila por unidad del registro de la norma. Revisada unidad por unidad contra el código y las pruebas el 2026-12-08. Se comprueba con tools/cobertura_normativa.py; al cerrar una tarea, sus filas se revisan.",
+ "unidades": {
+  "pide.norma.10.a": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-154",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Resumen ejecutivo del largo plazo: demanda proyectada, condiciones inadecuadas, inversión por año y rubro y proyectos priorizados, foliado y firmado."
+  },
+  "pide.norma.10.b": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "072:RF-21",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_diagnostico",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_alternativas",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_los_modulos_en_el_orden_del_usuario_y_con_los_formatos_de_la_metodologia",
+    "tests/test_informes_planeamiento.py::test_cada_modulo_sigue_su_articulo_paso_a_paso",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Informe con los quince epígrafes del art. 10 b) en su orden; el que no tiene dato dice su motivo."
+  },
+  "pide.norma.10.b.01": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Epígrafe «Objetivo» con el horizonte, los sistemas y la empresa."
+  },
+  "pide.norma.10.b.02": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-17",
+    "116:RF-1",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_generalidades",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_lo_propio_de_la_empresa_viene_de_fuera",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Epígrafe «Antecedentes» con el año base y las obras del PIDE aprobado vigente (spec 116)."
+  },
+  "pide.norma.10.b.03": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-21",
+    "072:RF-106",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_metodologia",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_cada_modulo_sigue_su_articulo_paso_a_paso",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Epígrafe con los criterios numéricos: límites, tasas, vida útil, factor de carga, precios y método."
+  },
+  "pide.norma.10.b.04": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-10",
+    "072:RF-13",
+    "024:RF-60",
+    "072:RF-154",
+    "072:RF-165",
+    "072:RF-170"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_diagnostico",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_proyeccion",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/aplicacion/pide_datos_empresa.py:mercado_de_la_red",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_mercado",
+    "src/convertersmartgrid/presentacion/web/services.py:_datos_de_la_red_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_diagnostico_lleva_sus_formatos_y_es_ligero",
+    "tests/test_formatos_pide.py::test_f01_proyecta_hasta_el_ultimo_anio_del_estudio",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf165_el_mercado_sale_de_la_red_cargada_con_lo_deducido_dicho",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf169_el_informe_dice_el_mercado_el_estado_la_contingencia_y_la_proteccion",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf170_los_datos_de_la_red_y_el_costeo_salen_del_espacio"
+   ],
+   "nota": "Sector, opción tarifaria, ingreso a BT, grandes consumidores, factor de carga y pérdidas desde la red cargada; lo deducido con su regla."
+  },
+  "pide.norma.10.b.05": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-10",
+    "072:RF-13",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_f01_en_anios_del_estudio",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_f01_proyecta_hasta_el_ultimo_anio_del_estudio",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Epígrafe «Evolución» con la serie histórica del Formato N° 01 y sus tasas."
+  },
+  "pide.norma.10.b.06": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-10",
+    "072:RF-11",
+    "072:RF-13"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_proyeccion",
+    "src/convertersmartgrid/presentacion/web/services.py:_formatos_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_f01_proyecta_hasta_el_ultimo_anio_del_estudio",
+    "tests/test_proyeccion_mercado.py::test_el_ganador_sale_de_la_medida"
+   ],
+   "nota": "La proyección y el método ganador sí están. El alcance de F01 queda limitado (ver formato.F01)."
+  },
+  "pide.norma.10.b.07": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-60",
+    "072:RF-151",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:cuadriculas",
+    "src/convertersmartgrid/aplicacion/pide.py:zona_de_densidad",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:densidad_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:caracteristicas_por_densidad",
+    "src/convertersmartgrid/presentacion/web/services.py:_densidad_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_densidad_por_cuadriculas_de_la_tabla_2",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_web_calcula_la_densidad_con_los_suministros_ubicados",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_densidad_por_anio_define_las_caracteristicas"
+   ],
+   "nota": "Cuadrículas de densidad de los años 04 a 07 con los suministros ubicados y la tasa de las cabeceras, resumidas por zona en el informe."
+  },
+  "pide.norma.10.b.08": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "024:RF-49",
+    "024:RF-61",
+    "072:RF-154",
+    "072:RF-159",
+    "072:RF-162",
+    "072:RF-169",
+    "072:RF-170"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_diagnostico",
+    "src/convertersmartgrid/aplicacion/pide.py:diagnosticar",
+    "tools/pide_pf.py:_por_anios",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:interrupciones_por_causa",
+    "tools/pide_pf.py",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:estudios_del_diagnostico",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_proteccion",
+    "src/convertersmartgrid/presentacion/web/services.py:_plan_de_protecciones"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_diagnostico_lleva_sus_formatos_y_es_ligero",
+    "tests/test_pide.py::test_diagnostico_con_su_causa",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf159_las_interrupciones_por_causa_salen_con_su_mejora",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf162_las_fallas_de_la_049_se_corren_y_el_cortocircuito_vuelve_a_su_estado",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf169_el_informe_dice_el_mercado_el_estado_la_contingencia_y_la_proteccion",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf170_protecciones_deja_su_plan_para_el_pide"
+   ],
+   "nota": "Las fallas de la 049 en cada año del estudio, en el informe con los dispositivos que disparan y los que no arrancan; sin plan de fallas, el motivo."
+  },
+  "pide.norma.10.b.09": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-15",
+    "072:RF-154",
+    "072:RF-166",
+    "072:RF-170"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_metrados",
+    "src/convertersmartgrid/aplicacion/metrados.py:metrados_de_lineas",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/aplicacion/pide_datos_empresa.py:instalaciones_de_la_red",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_estado",
+    "src/convertersmartgrid/presentacion/web/services.py:_datos_de_la_red_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_f02_suma_por_sistema_y_nombra_lo_que_no_tiene_codigo",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf166_el_estado_y_la_antiguedad_salen_de_la_fuente_o_se_deducen_marcados",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf169_el_informe_dice_el_mercado_el_estado_la_contingencia_y_la_proteccion"
+   ],
+   "nota": "Año de instalación y estado de cada SED y alimentador: de la fuente o deducidos y marcados."
+  },
+  "pide.norma.10.b.10": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "072:RF-13",
+    "072:RF-154",
+    "072:RF-160",
+    "072:RF-169"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_diagnostico",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "tools/pide_pf.py",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:estudios_del_diagnostico",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_contingencia"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_f03_y_f04_con_lo_medido_en_cada_barra",
+    "tests/test_pide_pf.py::test_la_red_se_resume_por_alimentador_y_por_sed",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf160_rf161_cada_anio_del_estudio_lleva_su_contingencia_y_su_confiabilidad",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf160_la_contingencia_dice_la_carga_sin_atender_o_por_que_no",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf169_el_informe_dice_el_mercado_el_estado_la_contingencia_y_la_proteccion"
+   ],
+   "nota": "El N-1 de cada año del estudio en DIgSILENT con la carga sin atender, en el informe."
+  },
+  "pide.norma.10.b.11": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-49",
+    "024:RF-50",
+    "024:RF-51",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:diagnosticar",
+    "src/convertersmartgrid/aplicacion/pide.py:problemas_futuros",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_diagnostico_con_su_causa",
+    "tests/test_pide.py::test_problemas_futuros_con_su_anio",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Tabla de condiciones inadecuadas con elemento, valor, límite, causa y primer año."
+  },
+  "pide.norma.10.b.12": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "072:RF-21",
+    "024:RF-62"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_alternativas",
+    "src/convertersmartgrid/aplicacion/pide.py:plan_por_etapas"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_las_alternativas_con_su_formato_y_plan",
+    "tests/test_pide.py::test_plan_por_etapas_sin_adelantar_obras"
+   ]
+  },
+  "pide.norma.10.b.13": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "024:RF-52"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_alternativas"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_las_alternativas_con_su_formato_y_plan"
+   ],
+   "nota": "Sí hay F07 y el plan de obras de largo plazo. Las alternativas solo cubren dos rubros (ver 12.4)."
+  },
+  "pide.norma.10.b.14": {
+   "estado": "cubierto",
+   "rf": [
+    "042:RF-58",
+    "072:RF-13",
+    "072:RF-149",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_alternativas_por_alimentador",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_plan_y_el_pide_traen_las_alternativas_por_alimentador",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Evaluación técnica en los años 04, 08, 12, 16 y 20 con tensión, cargabilidad y confiabilidad sin y con la obra."
+  },
+  "pide.norma.10.b.15": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "024:RF-59",
+    "072:RF-142",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_cada_fila_tiene_las_columnas_de_su_formato",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Indicadores por kW, kW.h, usuario y km con el metrado de cada alternativa."
+  },
+  "pide.norma.10.c": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "072:RF-16",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_estudio_entero_cabe_en_el_libro_y_sus_huecos_quedan_escritos",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Índice de sustento por literal con la huella de cada fichero; el literal sin fichero queda en falta."
+  },
+  "pide.norma.10.c.01": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "024:RF-63",
+    "072:RF-153",
+    "072:RF-171"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:FORMATOS",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:formatos_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:formato_01_del_estudio",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_formatos_01_a_15",
+    "tests/test_formatos_pide.py::test_cada_fila_tiene_las_columnas_de_su_formato",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf171_el_formato_01_va_con_la_forma_del_anexo_en_el_libro_que_se_entrega",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf171_el_libro_de_formatos_y_el_de_la_tabla_3_no_se_pisan"
+   ],
+   "nota": "Formatos N° 01 a 07 con la forma del Anexo: el 01 con sus columnas de MT y BT, el 02 a 04 en el libro de la Tabla N° 3 que va al mismo anexo, el 05 y 06 por sistema con su cabecera, el 07 por rubro."
+  },
+  "pide.norma.10.c.02": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-10",
+    "072:RF-156",
+    "072:RF-165"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/proyeccion_mercado.py:leer_formato_01",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_proyeccion",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma",
+    "src/convertersmartgrid/aplicacion/pide_datos_empresa.py:mercado_de_la_red",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_anexos_calculados"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_f01_proyecta_hasta_el_ultimo_anio_del_estudio",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf165_el_mercado_sale_de_la_red_cargada_con_lo_deducido_dicho",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf164_rf168_el_sustento_lleva_los_resultados_por_barra_el_mercado_y_el_costeo"
+   ],
+   "nota": "Usuarios por año, ventas por sector y opción tarifaria e ingreso a BT de la red cargada, en el anexo de información comercial."
+  },
+  "pide.norma.10.c.03": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-151",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:densidad_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:caracteristicas_por_densidad",
+    "src/convertersmartgrid/presentacion/web/services.py:_densidad_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_web_calcula_la_densidad_con_los_suministros_ubicados",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_densidad_por_anio_define_las_caracteristicas",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Cuadrículas de densidad de cada año en GeoJSON en el CRS de la red, en el sustento."
+  },
+  "pide.norma.10.c.04": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "024:RF-53",
+    "030:RF-7",
+    "072:RF-156",
+    "072:RF-160",
+    "072:RF-162",
+    "072:RF-169"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:ejecutar",
+    "src/convertersmartgrid/presentacion/web/services.py:_formatos_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma",
+    "tools/pide_pf.py",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:estudios_del_diagnostico",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_anexos_calculados"
+   ],
+   "pruebas": [
+    "tests/test_pide_pf.py::test_anios_en_carpetas_con_sus_casos_y_escenarios",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf169_los_estudios_de_cada_anio_van_al_informe_y_a_la_seguridad_de_suministro",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf164_rf168_el_sustento_lleva_los_resultados_por_barra_el_mercado_y_el_costeo"
+   ],
+   "nota": "El anexo de diagnóstico lleva la contingencia, la protección y la confiabilidad de cada año."
+  },
+  "pide.norma.10.c.05": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "024:RF-54",
+    "072:RF-142",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_web.py::test_propuesta_del_pide_desde_el_diagnostico",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Anexo de alternativas con metrado, usuarios, indicadores, ámbito y densidad."
+  },
+  "pide.norma.11.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-4",
+    "072:RF-14",
+    "024:RF-52"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_del_periodo"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_todos_salen_del_mismo_estudio",
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo"
+   ]
+  },
+  "pide.norma.11.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-2",
+    "072:RF-4",
+    "072:RF-105",
+    "024:RF-52",
+    "072:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:plan_por_etapas",
+    "src/convertersmartgrid/dominio/estudio_planeamiento.py:estudio_de",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador"
+   ],
+   "pruebas": [
+    "tests/test_estudio_y_costos.py::test_el_caso_de_2027_es_el_del_usuario",
+    "tests/test_pide_procedimiento_norma.py::test_105_los_anios_del_estudio_salen_de_la_norma",
+    "tests/test_pide.py::test_plan_por_etapas_sin_adelantar_obras",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores"
+   ],
+   "nota": "Cada alternativa con usuarios, km MT, kVA de SED y km BT (lo que no consta, con su motivo)."
+  },
+  "pide.norma.11.3": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "024:RF-57",
+    "024:RF-58b",
+    "072:RF-140",
+    "072:RF-149"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "Evaluación técnica con confiabilidad y económica con el costo de pérdidas."
+  },
+  "pide.norma.11.4": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-114",
+    "072:RF-115",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:resumen_por_rubro",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_072_rf114_el_resumen_dice_los_cinco_rubros_y_por_que_esta_vacio_cada_uno",
+    "tests/test_pide_economia.py::test_072_rf115_la_nueva_demanda_va_primero_y_en_su_problema_gana_la_mas_barata",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Los cinco rubros con su descripción en el informe y en la respuesta de la web (por_rubro)."
+  },
+  "pide.norma.11.5": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-17",
+    "055:RF-1",
+    "072:RF-152"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/dominio/perfil_empresa.py:estructura_empresa",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:ambito_del_sistema"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf152_el_ambito_del_sistema_decide_si_entra_y_si_es_ser"
+   ],
+   "nota": "Ámbito LCE/LGER y concesión/ZRT por sistema desde el perfil; fuera del ámbito, fuera del PIDE."
+  },
+  "pide.norma.11.6": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-104",
+    "072:RF-109",
+    "072:RF-21"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:etapas_de_la_norma",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:MODULOS"
+   ],
+   "pruebas": [
+    "tests/test_pide_procedimiento_norma.py::test_104_los_pasos_del_procedimiento_salen_de_la_biblioteca",
+    "tests/test_informes_planeamiento.py::test_los_modulos_en_el_orden_del_usuario_y_con_los_formatos_de_la_metodologia"
+   ],
+   "nota": "Las cinco etapas tienen paso y módulo; su contenido se valora en 11.6.a a 11.6.e."
+  },
+  "pide.norma.11.6.a": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-2",
+    "072:RF-14",
+    "072:RF-21",
+    "072:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_formulacion_pide",
+    "src/convertersmartgrid/aplicacion/pide.py:plan_por_etapas",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores"
+   ],
+   "nota": "Detalle técnico de cada alternativa: metrado, usuarios y kVA."
+  },
+  "pide.norma.11.6.b": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "072:RF-25",
+    "072:RF-26",
+    "024:RF-53",
+    "072:RF-146",
+    "072:RF-149"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:_con_obras_del_anio",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:comparar_con_ejecutados",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra"
+   ],
+   "pruebas": [
+    "tests/test_pide_anual.py::test_el_anio_prueba_las_candidatas_en_orden_y_se_queda_con_la_primera_que_cumple",
+    "tests/test_informes_planeamiento.py::test_evaluacion_tecnica_compara_con_y_sin_obras",
+    "tests/test_pide_norma_entregables.py::test_072_rf146_costos_elevados_frente_a_proyectos_ejecutados_la_descartan",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad"
+   ],
+   "nota": "Confiabilidad por alternativa y descarte por costos elevados frente a ejecutados."
+  },
+  "pide.norma.11.6.c": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "024:RF-58",
+    "072:RF-16",
+    "072:RF-22",
+    "072:RF-140",
+    "072:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:costo_anual",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_anualidad_y_costo_anual_del_art_14",
+    "tests/test_pide_economia.py::test_van_tir_y_retorno",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf141_la_van_es_a_la_tasa_del_articulo_79",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "Costo de pérdidas por alternativa y VAN a la tasa del art. 79."
+  },
+  "pide.norma.11.6.d": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-33",
+    "024:RF-58b",
+    "072:RF-47",
+    "072:RF-115"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:traza_normativa_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_pide_registro_normativo.py::test_la_traza_no_cambia_el_ranking"
+   ],
+   "nota": "Los criterios del art. 15.3 están incompletos (ver 15.3)."
+  },
+  "pide.norma.11.6.e": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-22",
+    "072:RF-153",
+    "072:RF-155"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_propuesta",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plano_a3",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_gantt"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf155_plano_a3_a_escala_y_cronograma_gantt"
+   ],
+   "nota": "F14 y F15 con la forma del Anexo, plano A3 y Gantt por proyecto."
+  },
+  "pide.norma.12.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-2",
+    "072:RF-4",
+    "024:RF-52",
+    "072:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:plan_por_etapas",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_plan_por_etapas_sin_adelantar_obras",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores"
+   ],
+   "nota": "Formulación detallada de los años 04 a 07 con su metrado."
+  },
+  "pide.norma.12.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-32",
+    "072:RF-115",
+    "072:RF-150"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coherencia_con_empresa_modelo"
+   ],
+   "pruebas": [
+    "tests/test_vad_pide.py",
+    "tests/test_pide_norma_entregables.py::test_072_rf150_la_alternativa_se_compara_con_la_empresa_modelo"
+   ],
+   "nota": "Cada alternativa frente a la tensión, el tipo de red y el conductor de la empresa modelo."
+  },
+  "pide.norma.12.3": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-151"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:densidad_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:caracteristicas_por_densidad",
+    "src/convertersmartgrid/presentacion/web/services.py:_densidad_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_web_calcula_la_densidad_con_los_suministros_ubicados",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_densidad_por_anio_define_las_caracteristicas"
+   ],
+   "nota": "Densidad por año 04 a 07, zona de cada obra y características del perfil por zona."
+  },
+  "pide.norma.12.4": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "072:RF-114",
+    "072:RF-153",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:RUBROS",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:resumen_por_rubro",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_072_rf114_el_resumen_dice_los_cinco_rubros_y_por_que_esta_vacio_cada_uno",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Los cinco rubros en F10 a F13 (también vacíos) y en el informe."
+  },
+  "pide.norma.12.4.a": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "072:RF-115",
+    "030:RF-9",
+    "072:RF-142",
+    "072:RF-167",
+    "072:RF-170"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:ALTERNATIVAS_POR_CAUSA",
+    "src/convertersmartgrid/presentacion/web/services.py:_ingreso_de_las_cargas",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/aplicacion/pide_datos_empresa.py:habilitaciones_urbanas",
+    "src/convertersmartgrid/presentacion/web/services.py:_datos_de_la_red_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_web.py::test_propuesta_del_pide_desde_el_diagnostico",
+    "tests/test_pide_economia.py::test_072_rf115_la_nueva_demanda_va_primero_y_en_su_problema_gana_la_mas_barata",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf167_las_habilitaciones_urbanas_entran_al_rubro_de_ampliacion_deducidas",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf170_los_datos_de_la_red_y_el_costeo_salen_del_espacio"
+   ],
+   "nota": "Las habilitaciones urbanas de los años del PIDE desde el crecimiento de las altas, deducidas."
+  },
+  "pide.norma.12.4.b": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "072:RF-116",
+    "072:RF-118",
+    "072:RF-158"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:RUBRO_DE_ALTERNATIVA",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_suministro",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:_otros_rubros",
+    "src/convertersmartgrid/presentacion/web/services.py:_suministro_para_el_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_para_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:contingencias_para_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_plan_por_etapas_sin_adelantar_obras",
+    "tests/test_pide.py::test_072_rf116_fuera_de_tolerancia_propone_reconectadores_con_la_ens_que_evitan",
+    "tests/test_pide.py::test_072_rf116_la_propuesta_las_evalua_con_la_ens_evitada_y_las_cuenta_en_su_rubro",
+    "tests/test_pide_norma_entregables.py::test_072_rf158_la_web_lleva_la_confiabilidad_y_las_contingencias_a_la_propuesta"
+   ],
+   "nota": "La web pasa la confiabilidad de la 012 con su optimización de reconectadores a la propuesta. La corrida real en DIgSILENT la hace el integrador."
+  },
+  "pide.norma.12.4.c": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-183",
+    "072:RF-184",
+    "072:RF-118"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_remodelacion",
+    "src/convertersmartgrid/presentacion/web/services.py:_instalaciones_del_pide",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:_otros_rubros"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf183_antiguedad_acotada_por_la_fijacion_del_vnr_y_estandarizacion_por_el_codigo",
+    "tests/test_pide_diagnostico_existente.py::test_072_rf184_fallas_frecuentes_por_alimentador_y_clase_del_historico_a_la_remodelacion",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Remodelación por vida útil (edad mínima del VNR), estado y fallas frecuentes, con su motivo y su año, desde las fuentes del espacio (072:RF-183, RF-184)."
+  },
+  "pide.norma.12.4.d": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-119"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:propuestas_de_la_empresa",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:_otros_rubros",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_072_rf119_la_empresa_propone_y_el_pide_los_evalua_y_los_lleva_a_los_formatos",
+    "tests/test_procedencia_capex_web.py::test_072_rf119_la_web_recibe_los_proyectos_de_la_empresa_desde_su_perfil"
+   ],
+   "nota": "Los proyectos se reciben de planificacion.propuestas_empresa del perfil; la web no tiene aún un formulario para escribirlos."
+  },
+  "pide.norma.12.4.e": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-62",
+    "072:RF-116",
+    "072:RF-118",
+    "072:RF-158"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:CARACTER_DE_ALTERNATIVA",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_suministro",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_remodelacion",
+    "src/convertersmartgrid/presentacion/web/services.py:_suministro_para_el_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_para_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:contingencias_para_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_web.py::test_propuesta_del_pide_desde_el_diagnostico",
+    "tests/test_pide.py::test_072_rf116_carga_sin_atender_en_contingencia_da_un_enlace_en_su_punto_de_maniobra",
+    "tests/test_pide.py::test_072_rf118_remodelacion_por_vida_util_y_estado_y_seguridad_por_distancias",
+    "tests/test_pide_norma_entregables.py::test_072_rf158_la_web_lleva_la_confiabilidad_y_las_contingencias_a_la_propuesta"
+   ],
+   "nota": "La web pasa las contingencias con carga sin atender a la propuesta (enlaces). La corrida real en DIgSILENT la hace el integrador."
+  },
+  "pide.norma.13.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "072:RF-25",
+    "024:RF-53",
+    "073:RF-40",
+    "072:RF-149"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:_con_obras_del_anio",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra"
+   ],
+   "pruebas": [
+    "tests/test_pide_anual.py::test_ninguna_sola_basta_ni_juntas_bloquea_y_conserva_el_origen",
+    "tests/test_pide_pf.py::test_las_obras_entran_en_su_anio_y_se_quedan",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad"
+   ],
+   "nota": "Tensión, cargabilidad y confiabilidad por alternativa; la que cambia la topología queda sin medir con su motivo hasta su corrida en DIgSILENT."
+  },
+  "pide.norma.13.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-25",
+    "072:RF-26",
+    "072:RF-158",
+    "072:RF-159",
+    "072:RF-161",
+    "072:RF-163",
+    "072:RF-164",
+    "072:RF-170"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:anio_que_vuelve_a_fallar",
+    "src/convertersmartgrid/presentacion/web/services.py:_suministro_para_el_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_para_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:contingencias_para_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:interrupciones_por_causa",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "tools/pide_pf.py",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra",
+    "src/convertersmartgrid/presentacion/web/services.py:_estudios_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_anual.py::test_el_anio_en_que_vuelve_a_fallar_es_el_punto_de_partida",
+    "tests/test_pide_norma_entregables.py::test_072_rf158_la_web_lleva_la_confiabilidad_y_las_contingencias_a_la_propuesta",
+    "tests/test_pide_norma_entregables.py::test_072_rf159_las_interrupciones_por_causa_salen_con_su_mejora",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf160_rf161_cada_anio_del_estudio_lleva_su_contingencia_y_su_confiabilidad",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf161_la_confiabilidad_activa_sus_datos_solo_durante_el_estudio",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf164_la_evaluacion_tecnica_usa_la_alternativa_medida_con_su_obra",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf170_la_web_pide_los_estudios_y_mide_cada_alternativa_sin_repetir"
+   ],
+   "nota": "La confiabilidad de la 012 en cada año del estudio y con la obra de cada alternativa (RF-161, RF-163, RF-164)."
+  },
+  "pide.norma.14.1": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-16",
+    "072:RF-140",
+    "072:RF-144",
+    "072:RF-145"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:items_del_costo",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coym_por_actividades"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_el_costo_anual_incompleto_no_se_suma_a_medias",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf144_items_a_a_i_con_la_estructura_del_vnr",
+    "tests/test_pide_norma_entregables.py::test_072_rf145_el_coym_se_reparte_por_actividades",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "CI con sus ítems, COyM por actividades y CP por alternativa."
+  },
+  "pide.norma.14.1.a": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-54",
+    "072:RF-5",
+    "072:RF-6",
+    "072:RF-7",
+    "072:RF-15",
+    "072:RF-143",
+    "072:RF-144",
+    "072:RF-168",
+    "072:RF-170"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:costos_por_alternativa",
+    "src/convertersmartgrid/aplicacion/costos_fuentes.py:valorar_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:items_del_costo",
+    "src/convertersmartgrid/adaptadores/pide_costeo.py:costeo_por_armados",
+    "src/convertersmartgrid/adaptadores/pide_costeo.py:metrado_por_armados",
+    "src/convertersmartgrid/presentacion/web/services.py:_costeo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_capex_por_nombres_del_perfil_sin_datos_personales",
+    "tests/test_estudio_y_costos.py::test_valorar_es_metrado_por_costo_y_no_oculta_huecos",
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes",
+    "tests/test_pide_norma_entregables.py::test_072_rf144_items_a_a_i_con_la_estructura_del_vnr",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf168_cada_alternativa_se_costea_por_armados_con_el_sicodi",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf170_los_datos_de_la_red_y_el_costeo_salen_del_espacio"
+   ],
+   "nota": "Cada alternativa costeada por armados con el Anexo 2 de la Guía del VNR y el SICODI del espacio; el CI de la evaluación sigue siendo el del CAPEX y el costeo va a su lado."
+  },
+  "pide.norma.14.1.b": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-22",
+    "072:RF-145"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coym_por_actividades"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_coym_del_perfil_llega_a_f10_f11_y_f12",
+    "tests/test_pide_norma_entregables.py::test_072_rf145_el_coym_se_reparte_por_actividades"
+   ],
+   "nota": "COyM repartido por actividades con el reparto del VAD del perfil."
+  },
+  "pide.norma.14.1.c": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58",
+    "072:RF-14",
+    "072:RF-140"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:valor_kw_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar_con_y_sin",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_con_y_sin_proyecto_mide_el_ahorro_de_perdidas",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "Costo de pérdidas de energía y potencia de cada alternativa."
+  },
+  "pide.norma.14.2": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:FORMATOS",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_cada_formato_y_cada_campo_tiene_su_motivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Desglose del CI en los nueve componentes; el total es su suma."
+  },
+  "pide.norma.14.2.a": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente LP."
+  },
+  "pide.norma.14.2.b": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente RP."
+  },
+  "pide.norma.14.2.c": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente Reforzamiento (cambio de sección, nueva terna)."
+  },
+  "pide.norma.14.2.d": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente EPyS (reconectadores, seccionalizadores)."
+  },
+  "pide.norma.14.2.e": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente SED (SED nueva)."
+  },
+  "pide.norma.14.2.f": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente Red SP: con el desglose que declare la obra (las de BT las propone la empresa)."
+  },
+  "pide.norma.14.2.g": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente Red AP: con el desglose que declare la obra."
+  },
+  "pide.norma.14.2.h": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "Componente Equipos AP: con el desglose que declare la obra."
+  },
+  "pide.norma.14.2.i": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-143",
+    "072:RF-152"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:ambito_del_sistema"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes",
+    "tests/test_pide_norma_entregables.py::test_072_rf152_el_ambito_del_sistema_decide_si_entra_y_si_es_ser"
+   ],
+   "nota": "Conexiones solo en sistemas SER (ámbito del perfil); en otro, el total queda vacío."
+  },
+  "pide.norma.14.2.j": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-16",
+    "072:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_una_obra_sin_costo_no_vale_cero",
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes"
+   ],
+   "nota": "El total es la suma de los componentes."
+  },
+  "pide.norma.14.3": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58b",
+    "024:RF-59",
+    "072:RF-142",
+    "072:RF-146"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:comparar_con_ejecutados",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf146_costos_elevados_frente_a_proyectos_ejecutados_la_descartan"
+   ],
+   "nota": "Costo por usuario y por km, y comparación con proyectos ejecutados."
+  },
+  "pide.norma.14.4": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58",
+    "072:RF-16",
+    "072:RF-140",
+    "072:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:costo_anual",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:van",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:tir",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_anualidad_y_costo_anual_del_art_14",
+    "tests/test_pide_economia.py::test_van_tir_y_retorno",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf141_la_van_es_a_la_tasa_del_articulo_79",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "Costo anual completo con CP y VAN a la tasa del art. 79."
+  },
+  "pide.norma.14.5": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "072:RF-14",
+    "072:RF-16",
+    "072:RF-140",
+    "072:RF-142",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_costo_anual_sin_completo_no_se_escribe",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "F09 con costo anual, US$/usuario y US$/km."
+  },
+  "pide.norma.15.1": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-33",
+    "024:RF-34",
+    "072:RF-147"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_priorizacion",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:con_recursos"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_informes_planeamiento.py::test_priorizacion_conserva_lo_descartado",
+    "tests/test_pide_norma_entregables.py::test_072_rf147_los_recursos_de_cada_anio_cortan_la_seleccion"
+   ],
+   "nota": "Tope de recursos por año que corta la selección y dice qué queda fuera."
+  },
+  "pide.norma.15.2": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58b",
+    "072:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores"
+   ],
+   "nota": "Los cuatro indicadores entran en la fórmula con usuarios y km reales."
+  },
+  "pide.norma.15.3": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58b",
+    "072:RF-47",
+    "072:RF-148"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:CRITERIOS_DEL_RANKING",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:criterios_con_su_norma",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:criterios_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar"
+   ],
+   "pruebas": [
+    "tests/test_pide_registro_normativo.py::test_prepublicada_nunca_sale_como_vigente",
+    "tests/test_pide_norma_entregables.py::test_072_rf148_la_priorizacion_usa_los_seis_criterios_del_15_3"
+   ],
+   "nota": "Seis criterios del art. 15.3 con los pesos del perfil."
+  },
+  "pide.norma.16.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-153",
+    "072:RF-155"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_propuesta",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plano_a3",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_gantt"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf155_plano_a3_a_escala_y_cronograma_gantt"
+   ],
+   "nota": "Propuesta de los cuatro años con F10 a F15, planos y cronogramas."
+  },
+  "pide.norma.16.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-22",
+    "072:RF-16",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:_por_grupo",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_coym_del_perfil_llega_a_f10_f11_y_f12",
+    "tests/test_formatos_pide.py::test_las_sumas_de_un_grupo_no_se_hacen_a_medias",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "F10 a F13 con sus columnas, totales y los cinco rubros."
+  },
+  "pide.norma.16.2.a": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "024:RF-63",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_la_cartera_deja_fuera_lo_descartado_pero_el_estudio_lo_conserva",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "F14 como ficha por proyecto con ubicación, usuarios y metrados."
+  },
+  "pide.norma.16.2.b": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-144",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:items_del_costo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_la_cartera_deja_fuera_lo_descartado_pero_el_estudio_lo_conserva",
+    "tests/test_pide_norma_entregables.py::test_072_rf144_items_a_a_i_con_la_estructura_del_vnr",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "F15 con los ítems A a I por componente."
+  },
+  "pide.norma.16.2.c": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-155"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plano_a3",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_gantt"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf155_plano_a3_a_escala_y_cronograma_gantt"
+   ],
+   "nota": "Plano A3 con unifilar georreferenciado a la escala del art. 7.13."
+  },
+  "pide.norma.16.2.d": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-155"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plano_a3",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_gantt"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf155_plano_a3_a_escala_y_cronograma_gantt"
+   ],
+   "nota": "Cronograma Gantt por proyecto dentro de su año."
+  },
+  "pide.norma.17.a": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-154",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Resumen ejecutivo del PIDE con inversión por año y rubro y proyectos priorizados."
+  },
+  "pide.norma.17.b": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-21",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:escribir_modulos",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_los_modulos_en_el_orden_del_usuario_y_con_los_formatos_de_la_metodologia",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Informe con los diecisiete epígrafes del art. 17 b)."
+  },
+  "pide.norma.17.b.01": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Epígrafe «Objetivo»."
+  },
+  "pide.norma.17.b.02": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-17",
+    "072:RF-81",
+    "116:RF-1",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_generalidades",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_lo_propio_de_la_empresa_viene_de_fuera",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Epígrafe «Antecedentes» con las obras vinculantes del PIDE aprobado."
+  },
+  "pide.norma.17.b.03": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-21",
+    "072:RF-47",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_metodologia",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_cada_modulo_sigue_su_articulo_paso_a_paso",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Criterios numéricos: límites, tasa del art. 79, vida útil, FC y precios de las pérdidas."
+  },
+  "pide.norma.17.b.04": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-21"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_formulacion_pide"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo"
+   ]
+  },
+  "pide.norma.17.b.05": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-2",
+    "072:RF-14"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_formulacion_pide",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_del_periodo"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo"
+   ],
+   "nota": "Los años 04 a 07 están; el contenido de F08 está incompleto (ver formato.F08)."
+  },
+  "pide.norma.17.b.06": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "072:RF-14"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_evaluacion_tecnica"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_evaluacion_tecnica_compara_con_y_sin_obras"
+   ],
+   "nota": "La sección existe; su contenido está incompleto (ver 17.b.07)."
+  },
+  "pide.norma.17.b.07": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "072:RF-149",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_evaluacion_tecnica_compara_con_y_sin_obras",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Tensión mínima, cargabilidad y confiabilidad por alternativa y año."
+  },
+  "pide.norma.17.b.08": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_evaluacion_economica"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_evaluacion_economica_con_y_sin_datos"
+   ],
+   "nota": "La sección existe; su contenido está incompleto (ver 17.b.09 y 17.b.10)."
+  },
+  "pide.norma.17.b.09": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "072:RF-22",
+    "072:RF-140",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_evaluacion_economica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_evaluacion_economica_con_y_sin_datos",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "CI, COyM y CP de cada alternativa por separado."
+  },
+  "pide.norma.17.b.10": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58",
+    "072:RF-14",
+    "072:RF-141",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:con_y_sin_de_las_aplicadas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_con_y_sin_proyecto_mide_el_ahorro_de_perdidas",
+    "tests/test_pide_norma_entregables.py::test_072_rf141_la_van_es_a_la_tasa_del_articulo_79",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "VAN a la tasa del art. 79, TIR y costo anual por alternativa."
+  },
+  "pide.norma.17.b.11": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-47"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_priorizacion"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_priorizacion_conserva_lo_descartado"
+   ]
+  },
+  "pide.norma.17.b.12": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-47"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_priorizacion",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:criterios_con_su_norma"
+   ],
+   "pruebas": [
+    "tests/test_pide_registro_normativo.py::test_el_modulo_de_priorizacion_dice_el_estado"
+   ],
+   "nota": "Los criterios que se citan son solo los que existen (ver 15.3)."
+  },
+  "pide.norma.17.b.13": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "024:RF-34"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_priorizacion"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_priorizacion_conserva_lo_descartado"
+   ]
+  },
+  "pide.norma.17.b.14": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_propuesta",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Propuesta con texto y resumen por rubro."
+  },
+  "pide.norma.17.b.15": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-114",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Descripción con los proyectos, la inversión por rubro y los rubros vacíos con su motivo."
+  },
+  "pide.norma.17.b.16": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-22",
+    "072:RF-153",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:_por_grupo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_coym_del_perfil_llega_a_f10_f11_y_f12",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Por año y rubro (los cinco) con totales."
+  },
+  "pide.norma.17.b.17": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-153",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_propuesta",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Formato N° 10 con sus columnas y totales."
+  },
+  "pide.norma.17.c": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-16",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_estudio_entero_cabe_en_el_libro_y_sus_huecos_quedan_escritos",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Expediente de sustento con su índice y sus anexos."
+  },
+  "pide.norma.17.c.01": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "024:RF-63",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:escribir_formatos",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_formatos_01_a_15",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "F08 a F15 por sistema con la cabecera del Anexo."
+  },
+  "pide.norma.17.c.02": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-142",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_web.py::test_propuesta_del_pide_desde_el_diagnostico",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Anexo de alternativas por año con su detalle técnico."
+  },
+  "pide.norma.17.c.03": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "030:RF-7",
+    "024:RF-53",
+    "072:RF-149",
+    "072:RF-156",
+    "072:RF-163",
+    "072:RF-164"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:ejecutar",
+    "tools/pide_pf.py:_con_obras_del_anio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma",
+    "tools/pide_pf.py",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:resultados_por_alternativa",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_anexos_calculados"
+   ],
+   "pruebas": [
+    "tests/test_pide_pf.py::test_anios_en_carpetas_con_sus_casos_y_escenarios",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf163_cada_alternativa_se_mide_con_su_obra_sola_y_la_obra_no_se_queda",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf164_rf168_el_sustento_lleva_los_resultados_por_barra_el_mercado_y_el_costeo"
+   ],
+   "nota": "Los resultados por barra y por elemento de cada alternativa con su obra sola, en su anexo."
+  },
+  "pide.norma.17.c.04": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-143",
+    "072:RF-144",
+    "072:RF-168"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:items_del_costo",
+    "src/convertersmartgrid/adaptadores/pide_costeo.py:costeo_por_armados",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_anexos_calculados",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:_costeo"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes",
+    "tests/test_pide_norma_entregables.py::test_072_rf144_items_a_a_i_con_la_estructura_del_vnr",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf168_cada_alternativa_se_costea_por_armados_con_el_sicodi",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf164_rf168_el_sustento_lleva_los_resultados_por_barra_el_mercado_y_el_costeo"
+   ],
+   "nota": "El anexo de costos de inversión por armados, con alguna obra metrada; si no, falta en el índice."
+  },
+  "pide.norma.17.c.05": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-145",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coym_por_actividades",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf145_el_coym_se_reparte_por_actividades",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Anexo del COyM por actividades."
+  },
+  "pide.norma.17.c.06": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-155",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plano_a3",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_gantt",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf155_plano_a3_a_escala_y_cronograma_gantt",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Planos A3 en DXF y en el PDF integrado."
+  },
+  "pide.norma.17.c.07": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-155"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plano_a3",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_gantt"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf155_plano_a3_a_escala_y_cronograma_gantt"
+   ],
+   "nota": "Gantt por proyecto."
+  },
+  "pide.norma.19.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-4",
+    "072:RF-21",
+    "072:RF-154",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/presentacion/web/services.py:_informes_del_estudio",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_tipos_de_analisis.py::test_pide_escribe_los_dos_entregables",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Los dos entregables con resumen, informe, sustento, planos y Gantt."
+  },
+  "pide.norma.19.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Informes foliados con el bloque de sello y firma de los responsables del perfil."
+  },
+  "pide.norma.19.3": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "072:RF-14",
+    "072:RF-21",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:escribir_modulo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_estudio_entero_cabe_en_el_libro_y_sus_huecos_quedan_escritos",
+    "tests/test_informes_planeamiento.py::test_todos_salen_del_mismo_estudio",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Formatos en .xlsx y anexos electrónicos (JSON, GeoJSON, DXF) en el expediente."
+  },
+  "pide.norma.19.4": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "PDF con el resumen, el informe y los planos integrados (Word convierte los .docx)."
+  },
+  "pide.norma.19.5": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-157"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:comprobar_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plazo_de_entrega"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf157_la_lista_de_chequeo_y_el_plazo_dicen_lo_que_falta"
+   ],
+   "nota": "Lista de chequeo de los arts. 10, 17, 19 y 20 antes de entregar."
+  },
+  "pide.norma.2.1": {
+   "estado": "informativo",
+   "rf": [
+    "031:RF-13",
+    "072:RF-17"
+   ],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Ámbito subjetivo (empresas FONAFE): el conversor es universal por P13 y no restringe por FONAFE; no le impone nada."
+  },
+  "pide.norma.2.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-4",
+    "072:RF-13",
+    "072:RF-14"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py",
+    "src/convertersmartgrid/presentacion/web/services.py:_formatos_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_todos_salen_del_mismo_estudio",
+    "tests/test_tipos_de_analisis.py (072:RF-4)",
+    "tests/test_aceptacion_publicada.py (072:RF-4)"
+   ]
+  },
+  "pide.norma.20.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-157"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:comprobar_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plazo_de_entrega"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf157_la_lista_de_chequeo_y_el_plazo_dicen_lo_que_falta"
+   ],
+   "nota": "Plazo del cronograma con su fuente, días que quedan y aviso si venció."
+  },
+  "pide.norma.20.2": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Es un deber de Osinergmin (comunicar y publicar el cronograma). Al conversor solo le afecta como fuente del dato de 20.1."
+  },
+  "pide.norma.4.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-4",
+    "072:RF-104",
+    "072:RF-109"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:procedimiento",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_todos_salen_del_mismo_estudio",
+    "tests/test_pide_procedimiento_norma.py::test_104_los_pasos_del_procedimiento_salen_de_la_biblioteca",
+    "tests/test_pide_procedimiento_norma.py::test_109_la_ruta_del_procedimiento"
+   ]
+  },
+  "pide.norma.4.2": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58",
+    "072:RF-22"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:costo_anual",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_anualidad_y_costo_anual_del_art_14",
+    "tests/test_formatos_pide.py::test_el_coym_del_perfil_llega_a_f10_f11_y_f12"
+   ],
+   "nota": "Es deber de Osinergmin; el conversor reproduce la anualidad (30 años, tasa art. 79 LCE del perfil) y el COyM. La «demanda que le corresponda» solo sale en F10 con la demanda de cada obra."
+  },
+  "pide.norma.5.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-2",
+    "072:RF-4",
+    "072:RF-105",
+    "024:RF-60",
+    "024:RF-61",
+    "072:RF-150",
+    "072:RF-152"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:anios_del_estudio",
+    "src/convertersmartgrid/dominio/estudio_planeamiento.py:Estudio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coherencia_con_empresa_modelo",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:ambito_del_sistema"
+   ],
+   "pruebas": [
+    "tests/test_estudio_y_costos.py::test_los_anios_salen_de_la_presentacion_sin_fijos",
+    "tests/test_pide_procedimiento_norma.py::test_105_los_anios_del_estudio_salen_de_la_norma",
+    "tests/test_pide_norma_entregables.py::test_072_rf150_la_alternativa_se_compara_con_la_empresa_modelo",
+    "tests/test_pide_norma_entregables.py::test_072_rf152_el_ambito_del_sistema_decide_si_entra_y_si_es_ser"
+   ],
+   "nota": "Ámbito concesión/ZRT y coherencia con la empresa modelo."
+  },
+  "pide.norma.5.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-130",
+    "031:RF-39"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:clasificar_sistema",
+    "src/convertersmartgrid/adaptadores/proyeccion_anual.py:tabla_n1"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf130_cada_sistema_en_sector_tipico_o_ser_con_su_ley"
+   ]
+  },
+  "pide.norma.5.3": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-21"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_evaluacion_tecnica_compara_con_y_sin_obras",
+    "tests/test_informes_planeamiento.py::test_evaluacion_economica_con_y_sin_datos"
+   ]
+  },
+  "pide.norma.5.3.1": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-53",
+    "072:RF-14",
+    "072:RF-25",
+    "072:RF-149",
+    "072:RF-158",
+    "072:RF-161",
+    "072:RF-163",
+    "072:RF-164",
+    "072:RF-170"
+   ],
+   "codigo": [
+    "tools/pide_pf.py",
+    "src/convertersmartgrid/aplicacion/pide.py:diagnosticar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra",
+    "src/convertersmartgrid/presentacion/web/services.py:_suministro_para_el_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_para_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:contingencias_para_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:_fila_medida",
+    "src/convertersmartgrid/presentacion/web/services.py:_plan_con_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_pf.py::test_cada_anio_con_la_demanda_escalada",
+    "tests/test_informes_planeamiento.py::test_evaluacion_tecnica_compara_con_y_sin_obras",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad",
+    "tests/test_pide_norma_entregables.py::test_072_rf158_la_web_lleva_la_confiabilidad_y_las_contingencias_a_la_propuesta",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf163_cada_alternativa_se_mide_con_su_obra_sola_y_la_obra_no_se_queda",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf164_la_evaluacion_tecnica_usa_la_alternativa_medida_con_su_obra",
+    "tests/test_pide_estudios_por_anio.py::test_072_rf170_la_web_pide_los_estudios_y_mide_cada_alternativa_sin_repetir"
+   ],
+   "nota": "La confiabilidad con la obra de cada alternativa, también de las que cambian la topología, se mide en DIgSILENT con su obra sola (RF-163) y entra en la evaluación técnica (RF-164)."
+  },
+  "pide.norma.5.3.2": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58",
+    "024:RF-58d",
+    "072:RF-117",
+    "072:RF-140"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:costo_anual",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:costo_calidad",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_anualidad_y_costo_anual_del_art_14",
+    "tests/test_pide_economia.py::test_van_tir_y_retorno",
+    "tests/test_pide_economia.py::test_072_rf117_el_costo_de_la_calidad_entra_en_el_costo_anual_y_se_dice_su_parte",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "Costo de pérdidas de cada alternativa en el costo anual."
+  },
+  "pide.norma.5.3.3": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-58b",
+    "072:RF-14",
+    "072:RF-115"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo"
+   ]
+  },
+  "pide.norma.5.4": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-114",
+    "072:RF-115",
+    "072:RF-116",
+    "072:RF-117",
+    "072:RF-118",
+    "072:RF-119",
+    "108:RF-35",
+    "072:RF-153",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:resumen_por_rubro",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_072_rf114_el_resumen_dice_los_cinco_rubros_y_por_que_esta_vacio_cada_uno",
+    "tests/test_pide_economia.py::test_072_rf115_la_nueva_demanda_va_primero_y_en_su_problema_gana_la_mas_barata",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Los cinco rubros en los formatos y en la descripción; la no duplicación con el VAD es de la 108 (108:RF-32)."
+  },
+  "pide.norma.6.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-4",
+    "072:RF-104",
+    "072:RF-112"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:pasos_de_la_norma",
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:etapas_de_la_norma"
+   ],
+   "pruebas": [
+    "tests/test_pide_procedimiento_norma.py::test_104_los_pasos_del_procedimiento_salen_de_la_biblioteca",
+    "tests/test_pide_procedimiento_norma.py::test_112_la_metodologia_del_pide_para_el_corpus_del_asistente"
+   ],
+   "nota": "El Gráfico N.° 1 está representado como etapas y pasos; no se dibuja como figura en el informe (no lo exige el texto)."
+  },
+  "pide.norma.6.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-104",
+    "072:RF-109",
+    "072:RF-113"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:etapas_de_la_norma"
+   ],
+   "pruebas": [
+    "tests/test_pide_procedimiento_norma.py::test_104_los_pasos_del_procedimiento_salen_de_la_biblioteca",
+    "tests/test_pide_procedimiento_norma.py::test_109_la_ruta_del_procedimiento"
+   ]
+  },
+  "pide.norma.6.2.a": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-123",
+    "072:RF-124",
+    "072:RF-126",
+    "072:RF-128",
+    "072:RF-129",
+    "031:RF-39"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:evolucion_por_segmento",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:perdidas_y_factor_de_carga",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:formato_01",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:zonificacion",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:mapas_de_densidad",
+    "src/convertersmartgrid/adaptadores/proyeccion_anual.py:proyeccion_por_sistema"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf123_segmentos_por_sector_mercado_y_tension_con_los_grandes_consumidores_aparte",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf124_perdidas_y_factor_de_carga_con_su_evolucion_y_su_proyeccion",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf126_formato_01_con_media_y_baja_tension_historico_y_proyectado",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf128_zonificacion_de_un_sistema_urbano_escalada_a_su_maxima_en_wgs84",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf129_mapas_a3_a_escala_con_sus_rotulos_y_los_requerimientos"
+   ]
+  },
+  "pide.norma.6.2.b": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-180"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:contingencias_del_diagnostico",
+    "tools/pide_pf.py:_anexo_del_anio_00",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:diagnostico_en_contingencia",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:caracteristicas_por_sistema",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:estado_por_sistema"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf180_el_n1_del_anio_00_con_el_modulo_de_contingencias_y_la_carga_sin_atender",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Características, estado y operación normal y en contingencia: el N-1 del año 00 en DIgSILENT (ComSimoutage) juzgado frente a los límites de emergencia del perfil, en el libro del diagnóstico del PIDE (072:RF-180)."
+  },
+  "pide.norma.6.2.c": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-52",
+    "024:RF-62",
+    "072:RF-2",
+    "072:RF-150"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:plan_por_etapas",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coherencia_con_empresa_modelo"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_plan_por_etapas_sin_adelantar_obras",
+    "tests/test_informes_planeamiento.py::test_las_alternativas_con_su_formato_y_plan",
+    "tests/test_pide_norma_entregables.py::test_072_rf150_la_alternativa_se_compara_con_la_empresa_modelo"
+   ],
+   "nota": "Coherencia de cada alternativa con la empresa modelo."
+  },
+  "pide.norma.7.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-123",
+    "072:RF-124",
+    "072:RF-126",
+    "072:RF-128",
+    "072:RF-129",
+    "031:RF-39"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:evolucion_por_segmento",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:perdidas_y_factor_de_carga",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:formato_01",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:zonificacion",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:mapas_de_densidad",
+    "src/convertersmartgrid/adaptadores/proyeccion_anual.py:proyeccion_por_sistema"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf123_segmentos_por_sector_mercado_y_tension_con_los_grandes_consumidores_aparte",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf124_perdidas_y_factor_de_carga_con_su_evolucion_y_su_proyeccion",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf126_formato_01_con_media_y_baja_tension_historico_y_proyectado",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf128_zonificacion_de_un_sistema_urbano_escalada_a_su_maxima_en_wgs84",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf129_mapas_a3_a_escala_con_sus_rotulos_y_los_requerimientos"
+   ]
+  },
+  "pide.norma.7.10": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-128"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:zonificacion"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf128_zonificacion_de_un_sistema_urbano_escalada_a_su_maxima_en_wgs84"
+   ]
+  },
+  "pide.norma.7.11": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-128",
+    "072:RF-129"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:zonificacion",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:es_utm_wgs84",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:rotulos_de_cuadricula",
+    "src/convertersmartgrid/aplicacion/pide.py:RANGOS_DENSIDAD"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf128_zonificacion_de_un_sistema_urbano_escalada_a_su_maxima_en_wgs84",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf129_mapas_a3_a_escala_con_sus_rotulos_y_los_requerimientos"
+   ]
+  },
+  "pide.norma.7.12": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:demanda_ap_por_sed",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:zonificacion"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf127_alumbrado_publico_por_sed_con_fc_05_y_coincidencia_1",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf128_zonificacion_de_un_sistema_urbano_escalada_a_su_maxima_en_wgs84"
+   ]
+  },
+  "pide.norma.7.13": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-129"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:mapas_de_densidad",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:hojas_a3"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf129_mapas_a3_a_escala_con_sus_rotulos_y_los_requerimientos"
+   ]
+  },
+  "pide.norma.7.14": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-129",
+    "072:RF-125",
+    "031:RF-39"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:requerimientos",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:sumar_proyectos"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf129_mapas_a3_a_escala_con_sus_rotulos_y_los_requerimientos",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf125_proyectos_de_electrificacion_y_grandes_consumidores_desde_su_anio"
+   ]
+  },
+  "pide.norma.7.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-122",
+    "072:RF-105"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:informacion_comercial",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:leer_registros_comerciales",
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:anios_del_estudio"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf122_informacion_comercial_por_nivel_en_los_diez_anios_con_sus_huecos",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf122_el_libro_comercial_se_lee_por_sus_titulos_y_su_unidad"
+   ]
+  },
+  "pide.norma.7.3": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-123",
+    "072:RF-124",
+    "072:RF-10"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:evolucion_por_segmento",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:perdidas_y_factor_de_carga",
+    "src/convertersmartgrid/aplicacion/pide.py:tasa_de_crecimiento"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf123_segmentos_por_sector_mercado_y_tension_con_los_grandes_consumidores_aparte",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf124_perdidas_y_factor_de_carga_con_su_evolucion_y_su_proyeccion"
+   ]
+  },
+  "pide.norma.7.4": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-124",
+    "072:RF-126",
+    "031:RF-39"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:perdidas_y_factor_de_carga",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:proyectar_por_nivel",
+    "src/convertersmartgrid/adaptadores/proyeccion_anual.py:proyeccion_por_sistema"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf124_perdidas_y_factor_de_carga_con_su_evolucion_y_su_proyeccion",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf126_formato_01_con_media_y_baja_tension_historico_y_proyectado"
+   ]
+  },
+  "pide.norma.7.5": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-125",
+    "072:RF-108"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:sumar_proyectos"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf125_proyectos_de_electrificacion_y_grandes_consumidores_desde_su_anio"
+   ]
+  },
+  "pide.norma.7.6": {
+   "estado": "cubierto",
+   "rf": [
+    "031:RF-2",
+    "031:RF-4",
+    "031:RF-19",
+    "031:RF-21",
+    "031:RF-23"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/proyeccion_anual.py"
+   ],
+   "pruebas": [
+    "tests/test_proyeccion_anual_exogenas.py::test_exogenas_la_elasticidad_gana_cuando_la_demanda_sigue_al_pbi",
+    "tests/test_proyeccion_anual_exogenas.py::test_exogenas_registro_con_fuente_periodo_y_huella"
+   ]
+  },
+  "pide.norma.7.7": {
+   "estado": "cubierto",
+   "rf": [
+    "031:RF-39"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/proyeccion_anual.py:proyeccion_por_sistema"
+   ],
+   "pruebas": [
+    "tests/test_proyeccion_desde_calibracion.py::test_energia_demanda_y_factor_de_carga_por_sistema_y_tabla_n1"
+   ],
+   "nota": "Es facultativo («se puede»): se usan los factores de carga y coincidencia medidos; no hay contribución a la punta ni factor de pérdidas propio del PIDE."
+  },
+  "pide.norma.7.8": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-126",
+    "031:RF-39"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:formato_01",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:proyectar_por_nivel",
+    "src/convertersmartgrid/adaptadores/proyeccion_anual.py:tabla_n1"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf126_formato_01_con_media_y_baja_tension_historico_y_proyectado"
+   ]
+  },
+  "pide.norma.7.9": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-128",
+    "072:RF-130"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:zonificacion",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:clasificar_sistema",
+    "src/convertersmartgrid/aplicacion/pide.py:cuadriculas"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf128_zonificacion_de_un_sistema_urbano_escalada_a_su_maxima_en_wgs84",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf130_cada_sistema_en_sector_tipico_o_ser_con_su_ley"
+   ]
+  },
+  "pide.norma.8.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-180"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:contingencias_del_diagnostico",
+    "tools/pide_pf.py:_anexo_del_anio_00",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:diagnostico_en_contingencia",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf180_el_n1_del_anio_00_con_el_modulo_de_contingencias_y_la_carga_sin_atender",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Operación normal del año 00 y de los proyectados, y en contingencia: el N-1 de los tramos troncales del año 00 con ComSimoutage, con la carga sin atender (072:RF-180)."
+  },
+  "pide.norma.8.2": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-182",
+    "072:RF-131"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:elementos_del_expediente",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:neutro_por_sistema",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:metrados_tabla_3",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:caracteristicas_por_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf182_tabla_3_desde_el_expediente_vnr_con_postes_red_de_baja_alumbrado_y_sed_de_terceros",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Descripción de cada sistema, Tabla N° 3 y Formato N° 02 con postes, redes SP y AP, lámparas y SED de terceros desde el expediente VNR-GIS del espacio; el neutro deducido de la red MT (072:RF-182). Con una fuente TXT o MDB sin expediente, lo que esa fuente no trae sale con su motivo."
+  },
+  "pide.norma.8.3": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-183",
+    "072:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:instalaciones_del_expediente",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:estado_por_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_instalaciones_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf183_antiguedad_acotada_por_la_fijacion_del_vnr_y_estandarizacion_por_el_codigo",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Antigüedad acotada por el estado VNR y la fijación (LCE, art. 77), estandarización por el código de la norma y estado por sistema, desde el expediente VNR-GIS (072:RF-183); deducido y anotado."
+  },
+  "pide.norma.8.4": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-180"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:contingencias_del_diagnostico",
+    "tools/pide_pf.py:_anexo_del_anio_00",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:diagnostico_en_contingencia",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:perdidas_de_energia"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf180_el_n1_del_anio_00_con_el_modulo_de_contingencias_y_la_carga_sin_atender",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Normal en máxima y en contingencia (N-1 con ComSimoutage frente a los límites de emergencia), pérdidas de potencia y de energía y cargabilidad (072:RF-180)."
+  },
+  "pide.norma.8.4.a": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-181",
+    "072:RF-185",
+    "072:RF-139"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:red_del_anio",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:formatos_03_04",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:caida_y_perdidas_bt",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf181_p_y_q_de_cada_tramo_con_su_distancia_y_de_cada_sed_y_las_perdidas_de_los_transformadores",
+    "tests/test_pide_diagnostico_existente.py::test_072_rf185_red_de_baja_caida_al_extremo_y_perdidas_tecnicas_sp_ap_y_sed",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "F03 y F04 por sistema con la demanda y el fp de cada SED del flujo de DIgSILENT, la longitud de su red de baja y la caída al extremo deducida con la carga repartida (072:RF-181, RF-185)."
+  },
+  "pide.norma.8.4.b": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-181",
+    "072:RF-134"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:red_del_anio",
+    "tools/pide_pf.py:distancias_desde_cabecera",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:perfiles_pq",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf181_p_y_q_de_cada_tramo_con_su_distancia_y_de_cada_sed_y_las_perdidas_de_los_transformadores",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "El perfil de P y Q de cada alimentador con la P y la Q de cada tramo y su distancia a la cabecera exportadas de DIgSILENT, la cargabilidad y la compensación que falta (072:RF-181)."
+  },
+  "pide.norma.8.4.c": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-185",
+    "072:RF-135"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:caida_y_perdidas_bt",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:tecnicas_bt_por_sistema",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:balance_de_perdidas",
+    "tools/pide_pf.py:red_del_anio",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf185_red_de_baja_caida_al_extremo_y_perdidas_tecnicas_sp_ap_y_sed",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Pérdidas técnicas del nivel BT: transformadores de distribución de DIgSILENT y redes SP y AP deducidas con la carga repartida; no técnicas con el total de la empresa del perfil; Tabla N° 4 (072:RF-185)."
+  },
+  "pide.norma.8.4.d": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:enlaces_y_reconfiguracion"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf136_enlaces_en_la_misma_set_o_en_otra_y_reconfiguracion_que_equilibra"
+   ]
+  },
+  "pide.norma.8.4.e": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:enlaces_y_reconfiguracion"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf136_enlaces_en_la_misma_set_o_en_otra_y_reconfiguracion_que_equilibra"
+   ]
+  },
+  "pide.norma.8.4.f": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-137",
+    "049:RF-5"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:maniobra_y_coordinacion",
+    "src/convertersmartgrid/aplicacion/protecciones.py:evaluar_coordinacion"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf137_opciones_de_maniobra_y_coordinacion_de_la_049"
+   ]
+  },
+  "pide.norma.8.4.g": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-184",
+    "072:RF-183",
+    "072:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:fallas_del_historico",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:fallas_por_elemento",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:remodelacion_por_fallas",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_remodelacion",
+    "src/convertersmartgrid/presentacion/web/services.py:_instalaciones_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf184_fallas_frecuentes_por_alimentador_y_clase_del_historico_a_la_remodelacion",
+    "tests/test_pide_diagnostico_existente.py::test_072_rf183_antiguedad_acotada_por_la_fijacion_del_vnr_y_estandarizacion_por_el_codigo",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Obsolescencia por la edad mínima del VNR, y fallas frecuentes por alimentador y clase de elemento del histórico de la spec 012 frente al umbral del perfil, a la remodelación de la propuesta (072:RF-183, RF-184)."
+  },
+  "pide.norma.8.4.h": {
+   "estado": "cubierto",
+   "rf": [
+    "012:RF-6",
+    "012:RF-8",
+    "012:RF-9",
+    "072:RF-116",
+    "072:RF-159"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:interrupciones_por_causa",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf159_las_interrupciones_por_causa_salen_con_su_mejora"
+   ],
+   "nota": "Interrupciones por causa del histórico de la 012 con la mejora de cada clase, en el diagnóstico."
+  },
+  "pide.norma.8.4.i": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-138",
+    "012:RF-2"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:indicadores_de_continuidad",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:interrupciones_del_historico",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:tabla_5"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf138_saifi_saidi_n_y_d_anuales_tabla_5_formato_06_y_escenario_base",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf138_las_interrupciones_se_leen_del_historico_como_en_la_confiabilidad"
+   ]
+  },
+  "pide.norma.8.5": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-138",
+    "024:RF-49",
+    "024:RF-50"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:confiabilidad_inadecuada",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:escenario_base",
+    "src/convertersmartgrid/aplicacion/pide.py:diagnosticar"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf138_saifi_saidi_n_y_d_anuales_tabla_5_formato_06_y_escenario_base",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf138_las_interrupciones_se_leen_del_historico_como_en_la_confiabilidad",
+    "tests/test_pide.py::test_diagnostico_con_su_causa"
+   ]
+  },
+  "pide.norma.9.1": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-2",
+    "072:RF-105",
+    "024:RF-52",
+    "072:RF-12",
+    "072:RF-150",
+    "072:RF-152"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:plan_por_etapas",
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:anios_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coherencia_con_empresa_modelo",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:ambito_del_sistema"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_plan_por_etapas_sin_adelantar_obras",
+    "tests/test_pide_procedimiento_norma.py::test_105_los_anios_del_estudio_salen_de_la_norma",
+    "tests/test_pide_pf.py (072:RF-12)",
+    "tests/test_pide_norma_entregables.py::test_072_rf150_la_alternativa_se_compara_con_la_empresa_modelo",
+    "tests/test_pide_norma_entregables.py::test_072_rf152_el_ambito_del_sistema_decide_si_entra_y_si_es_ser"
+   ],
+   "nota": "Agrupadas por sistema (ámbito) y comparadas con la empresa modelo."
+  },
+  "pide.norma.9.2": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-53",
+    "024:RF-58b",
+    "024:RF-59",
+    "072:RF-146",
+    "072:RF-149"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:comparar_con_ejecutados",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra"
+   ],
+   "pruebas": [
+    "tests/test_pide_pf.py::test_cada_anio_con_la_demanda_escalada",
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_pide_norma_entregables.py::test_072_rf146_costos_elevados_frente_a_proyectos_ejecutados_la_descartan",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad"
+   ],
+   "nota": "Confiabilidad por alternativa y comparación con proyectos ejecutados."
+  },
+  "pide.norma.9.3": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "024:RF-62",
+    "072:RF-114",
+    "072:RF-151"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:RUBROS",
+    "src/convertersmartgrid/aplicacion/pide.py:RUBRO_DE_ALTERNATIVA",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:densidad_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:caracteristicas_por_densidad",
+    "src/convertersmartgrid/presentacion/web/services.py:_densidad_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_072_rf114_el_resumen_dice_los_cinco_rubros_y_por_que_esta_vacio_cada_uno",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_web_calcula_la_densidad_con_los_suministros_ubicados",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_densidad_por_anio_define_las_caracteristicas"
+   ],
+   "nota": "Densidad por año para el tipo de sistema, topología, tensión y red de cada alternativa."
+  },
+  "pide.norma.9.3.a": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "072:RF-114",
+    "072:RF-115"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:RUBRO_DE_ALTERNATIVA",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_072_rf115_la_nueva_demanda_va_primero_y_en_su_problema_gana_la_mas_barata",
+    "tests/test_pide.py::test_plan_por_etapas_sin_adelantar_obras"
+   ],
+   "nota": "La demanda a atender va en F08 (kw_nuevos); no se separa concesión de ZRT."
+  },
+  "pide.norma.9.3.b": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "072:RF-114",
+    "072:RF-116",
+    "072:RF-158"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:RUBRO_DE_ALTERNATIVA",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_suministro",
+    "src/convertersmartgrid/presentacion/web/services.py:_suministro_para_el_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_para_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:contingencias_para_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_072_rf114_el_resumen_dice_los_cinco_rubros_y_por_que_esta_vacio_cada_uno",
+    "tests/test_pide.py::test_072_rf116_fuera_de_tolerancia_propone_reconectadores_con_la_ens_que_evitan",
+    "tests/test_pide.py::test_072_rf116_la_propuesta_las_evalua_con_la_ens_evitada_y_las_cuenta_en_su_rubro",
+    "tests/test_pide_norma_entregables.py::test_072_rf158_la_web_lleva_la_confiabilidad_y_las_contingencias_a_la_propuesta"
+   ],
+   "nota": "Alimentadas desde la corrida de la web con la confiabilidad de la 012. La corrida real en DIgSILENT la hace el integrador."
+  },
+  "pide.norma.9.3.c": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-183",
+    "072:RF-184",
+    "072:RF-118"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_remodelacion",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:instalaciones_del_expediente",
+    "src/convertersmartgrid/presentacion/web/services.py:_instalaciones_del_pide",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:_otros_rubros"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf183_antiguedad_acotada_por_la_fijacion_del_vnr_y_estandarizacion_por_el_codigo",
+    "tests/test_pide_diagnostico_existente.py::test_072_rf184_fallas_frecuentes_por_alimentador_y_clase_del_historico_a_la_remodelacion",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "El rubro remodelación con las instalaciones del expediente VNR-GIS (edad mínima, estandarización) y las fallas frecuentes del histórico, pasadas a la propuesta desde la web (072:RF-183, RF-184)."
+  },
+  "pide.norma.9.3.d": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-119"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:MOTIVO_RUBRO_VACIO",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:propuestas_de_la_empresa",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:_otros_rubros",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_072_rf119_la_empresa_propone_y_el_pide_los_evalua_y_los_lleva_a_los_formatos",
+    "tests/test_procedencia_capex_web.py::test_072_rf119_la_web_recibe_los_proyectos_de_la_empresa_desde_su_perfil"
+   ],
+   "nota": "Los proyectos se reciben de planificacion.propuestas_empresa del perfil; la web no tiene aún un formulario para escribirlos."
+  },
+  "pide.norma.9.3.e": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-116",
+    "072:RF-118",
+    "072:RF-13",
+    "072:RF-150",
+    "072:RF-154"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:MOTIVO_RUBRO_VACIO",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_suministro",
+    "src/convertersmartgrid/aplicacion/pide_rubros.py:alternativas_de_remodelacion",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coherencia_con_empresa_modelo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_las_alternativas_con_su_formato_y_plan",
+    "tests/test_pide.py::test_072_rf116_la_propuesta_las_evalua_con_la_ens_evitada_y_las_cuenta_en_su_rubro",
+    "tests/test_pide.py::test_072_rf118_remodelacion_por_vida_util_y_estado_y_seguridad_por_distancias",
+    "tests/test_pide_norma_entregables.py::test_072_rf150_la_alternativa_se_compara_con_la_empresa_modelo",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo"
+   ],
+   "nota": "Referencia a la empresa modelo del VAD y criterios de justificación en el informe."
+  },
+  "pide.norma.art_1": {
+   "estado": "informativo",
+   "rf": [
+    "072:RF-104"
+   ],
+   "codigo": [
+    "config/normativa/pide_norma_criterios_2017.json"
+   ],
+   "pruebas": [
+    "tests/test_pide_procedimiento_norma.py::test_104_la_biblioteca_registra_la_norma_del_pide_articulo_por_articulo"
+   ],
+   "motivo": "Objeto de la norma: no impone nada al conversor; la norma está registrada como acto propio (072:RF-104)."
+  },
+  "pide.norma.art_10": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-4",
+    "072:RF-13",
+    "072:RF-21",
+    "072:RF-154",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:MODULOS",
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:escribir_modulos",
+    "src/convertersmartgrid/presentacion/web/services.py:_informes_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_diagnostico_lleva_sus_formatos_y_es_ligero",
+    "tests/test_informes_planeamiento.py::test_las_alternativas_con_su_formato_y_plan",
+    "tests/test_tipos_de_analisis.py::test_largo_plazo_escribe_solo_sus_modulos",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Resumen, informe y sustento del largo plazo."
+  },
+  "pide.norma.art_11": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-2",
+    "072:RF-4",
+    "072:RF-14",
+    "072:RF-104",
+    "072:RF-142",
+    "072:RF-146",
+    "072:RF-149"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/procedimiento_pide.py:pasos_de_la_norma",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:comparar_con_ejecutados",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra"
+   ],
+   "pruebas": [
+    "tests/test_pide_procedimiento_norma.py::test_104_los_pasos_del_procedimiento_salen_de_la_biblioteca",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf146_costos_elevados_frente_a_proyectos_ejecutados_la_descartan",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad"
+   ],
+   "nota": "Etapas con formulación detallada y evaluación técnica y económica."
+  },
+  "pide.norma.art_12": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-62",
+    "072:RF-114",
+    "072:RF-150",
+    "072:RF-151",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:plan_por_etapas",
+    "src/convertersmartgrid/aplicacion/pide.py:RUBRO_DE_ALTERNATIVA",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:coherencia_con_empresa_modelo",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:densidad_del_estudio",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:caracteristicas_por_densidad",
+    "src/convertersmartgrid/presentacion/web/services.py:_densidad_del_pide",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_web.py::test_propuesta_del_pide_desde_el_diagnostico",
+    "tests/test_pide_norma_entregables.py::test_072_rf150_la_alternativa_se_compara_con_la_empresa_modelo",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_web_calcula_la_densidad_con_los_suministros_ubicados",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf151_la_densidad_por_anio_define_las_caracteristicas"
+   ],
+   "nota": "Rubros, empresa modelo y densidad."
+  },
+  "pide.norma.art_13": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-12",
+    "072:RF-25",
+    "024:RF-53",
+    "072:RF-149"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:_por_anios",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:evaluacion_tecnica",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:confiabilidad_con_la_obra"
+   ],
+   "pruebas": [
+    "tests/test_pide_pf.py::test_las_obras_entran_en_su_anio_y_se_quedan",
+    "tests/test_pide_norma_entregables.py::test_072_rf149_la_evaluacion_tecnica_lleva_tension_cargabilidad_y_confiabilidad"
+   ],
+   "nota": "Evaluación técnica con confiabilidad."
+  },
+  "pide.norma.art_14": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-57",
+    "024:RF-58",
+    "072:RF-140",
+    "072:RF-143",
+    "072:RF-146"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:comparar_con_ejecutados",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_anualidad_y_costo_anual_del_art_14",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes",
+    "tests/test_pide_norma_entregables.py::test_072_rf146_costos_elevados_frente_a_proyectos_ejecutados_la_descartan",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "CP, desglose y comparación con ejecutados."
+  },
+  "pide.norma.art_15": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-33",
+    "024:RF-34",
+    "024:RF-58b",
+    "072:RF-47",
+    "072:RF-147",
+    "072:RF-148"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_economia.py:priorizar",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:con_recursos",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:criterios_de"
+   ],
+   "pruebas": [
+    "tests/test_pide_economia.py::test_priorizacion_del_art_15",
+    "tests/test_pide_norma_entregables.py::test_072_rf147_los_recursos_de_cada_anio_cortan_la_seleccion",
+    "tests/test_pide_norma_entregables.py::test_072_rf148_la_priorizacion_usa_los_seis_criterios_del_15_3"
+   ],
+   "nota": "Recursos por año y seis criterios."
+  },
+  "pide.norma.art_16": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-22",
+    "072:RF-153",
+    "072:RF-155"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:_propuesta",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plano_a3",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_gantt"
+   ],
+   "pruebas": [
+    "tests/test_informes_planeamiento.py::test_el_pide_se_queda_con_su_periodo",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf155_plano_a3_a_escala_y_cronograma_gantt"
+   ],
+   "nota": "Formatos, planos y cronogramas de la propuesta."
+  },
+  "pide.norma.art_17": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-21",
+    "072:RF-154",
+    "072:RF-156"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:MODULOS",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:resumen_ejecutivo",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:contenido_informe",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:escribir_documento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma"
+   ],
+   "pruebas": [
+    "tests/test_tipos_de_analisis.py::test_pide_escribe_los_dos_entregables",
+    "tests/test_pide_norma_entregables.py::test_072_rf154_los_informes_tienen_todos_los_epigrafes_y_su_resumen_ejecutivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Resumen, informe y sustento del PIDE."
+  },
+  "pide.norma.art_18": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "072:RF-14",
+    "024:RF-63",
+    "072:RF-104",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide.py:FORMATOS",
+    "src/convertersmartgrid/aplicacion/pide.py:escribir_formatos",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide.py::test_formatos_01_a_15",
+    "tests/test_formatos_pide.py::test_cada_fila_tiene_las_columnas_de_su_formato",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Formatos N° 07 a 15 con la forma del Anexo (los N° 01 a 06 los llevan sus filas)."
+  },
+  "pide.norma.art_19": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-21",
+    "072:RF-156",
+    "072:RF-157"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/informes_planeamiento.py:escribir_modulos",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:emitir_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:indice_de_sustento",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:pdf_integrado",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:foliar",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:bloque_de_firma",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:comprobar_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plazo_de_entrega"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf156_el_sustento_lleva_los_anexos_calculados_y_los_planos_en_el_pdf",
+    "tests/test_pide_norma_entregables.py::test_072_rf157_la_lista_de_chequeo_y_el_plazo_dicen_lo_que_falta",
+    "tests/test_pide_norma_entregables.py::test_072_rf156_expediente_foliado_firmado_con_sustento_y_pdf_integrado"
+   ],
+   "nota": "Expediente foliado, firmado, en PDF y con su lista de chequeo."
+  },
+  "pide.norma.art_2": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Título del artículo («Alcance»); su contenido está en 2.1 y 2.2."
+  },
+  "pide.norma.art_20": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-157"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:comprobar_expediente",
+    "src/convertersmartgrid/adaptadores/expediente_pide.py:plazo_de_entrega"
+   ],
+   "pruebas": [
+    "tests/test_pide_norma_entregables.py::test_072_rf157_la_lista_de_chequeo_y_el_plazo_dicen_lo_que_falta"
+   ],
+   "nota": "Plazo de entrega."
+  },
+  "pide.norma.art_3": {
+   "estado": "informativo",
+   "rf": [
+    "072:RF-104",
+    "072:RF-47"
+   ],
+   "codigo": [
+    "config/normativa/pide_norma_criterios_2017.json"
+   ],
+   "pruebas": [],
+   "motivo": "Base legal (DL 1208, DS 023-2016-EM, LCE, RLCE, LGER, RLGER): no impone cálculo; solo la tasa del art. 79 LCE se usa (ver 4.2). No se comprobó que la biblioteca registre estos seis actos con su vigencia."
+  },
+  "pide.norma.art_4": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Título del artículo; su contenido está en 4.1 y 4.2."
+  },
+  "pide.norma.art_5": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Título del artículo; su contenido está en 5.1 a 5.4."
+  },
+  "pide.norma.art_6": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Título del artículo; su contenido está en 6.1 y 6.2."
+  },
+  "pide.norma.art_7": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Título del artículo; su contenido está en 7.1 a 7.14."
+  },
+  "pide.norma.art_8": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Título del artículo; su contenido está en 8.1 a 8.5."
+  },
+  "pide.norma.art_9": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Título del artículo; su contenido está en 9.1 a 9.3.e."
+  },
+  "pide.norma.formato.F01": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-126"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:formato_01",
+    "src/convertersmartgrid/aplicacion/pide_mercado.py:proyectar_por_nivel"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf126_formato_01_con_media_y_baja_tension_historico_y_proyectado"
+   ]
+  },
+  "pide.norma.formato.F02": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-182",
+    "072:RF-131"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:elementos_del_expediente",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:metrados_tabla_3",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:formato_02",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf182_tabla_3_desde_el_expediente_vnr_con_postes_red_de_baja_alumbrado_y_sed_de_terceros",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Las 46 columnas del Anexo por sistema desde el expediente VNR-GIS: postes por material, redes SP y AP, equipos AP por tipo y SED de la empresa y de terceros (072:RF-182)."
+  },
+  "pide.norma.formato.F03": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-139",
+    "072:RF-13"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:formatos_03_04",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf139_formatos_03_y_04_por_sistema_con_su_cabecera_su_nota_y_la_demanda_de_cada_sed",
+    "tests/test_pide_web.py::test_072_rf139_el_pide_deja_el_anexo_con_los_formatos_03_y_04_por_sistema_y_la_tabla_3"
+   ]
+  },
+  "pide.norma.formato.F04": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-181",
+    "072:RF-185",
+    "072:RF-139"
+   ],
+   "codigo": [
+    "tools/pide_pf.py:red_del_anio",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:formatos_03_04",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:red_bt_por_sed",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:caida_y_perdidas_bt",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf181_p_y_q_de_cada_tramo_con_su_distancia_y_de_cada_sed_y_las_perdidas_de_los_transformadores",
+    "tests/test_pide_diagnostico_existente.py::test_072_rf185_red_de_baja_caida_al_extremo_y_perdidas_tecnicas_sp_ap_y_sed",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Cabecera, nota, demanda y fp de cada SED (DIgSILENT), longitud de todos sus circuitos y caída máxima en la red de baja (072:RF-181, RF-185)."
+  },
+  "pide.norma.formato.F05": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-185",
+    "072:RF-135"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:tecnicas_bt_por_sistema",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:balance_de_perdidas",
+    "src/convertersmartgrid/presentacion/web/services.py:_anexo_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_pide_diagnostico_existente.py::test_072_rf185_red_de_baja_caida_al_extremo_y_perdidas_tecnicas_sp_ap_y_sed",
+    "tests/test_pide_web.py::test_072_rf180_el_pide_de_la_web_pide_el_n1_y_deja_el_diagnostico_de_lo_existente"
+   ],
+   "nota": "Técnicas por componente (SED, redes SP y AP) y no técnicas por nivel y sistema, en el libro del diagnóstico del PIDE (072:RF-185)."
+  },
+  "pide.norma.formato.F06": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-138",
+    "072:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:tabla_5",
+    "src/convertersmartgrid/aplicacion/pide_diagnostico.py:indicadores_de_continuidad"
+   ],
+   "pruebas": [
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf138_saifi_saidi_n_y_d_anuales_tabla_5_formato_06_y_escenario_base",
+    "tests/test_pide_mercado_diagnostico.py::test_072_rf138_las_interrupciones_se_leen_del_historico_como_en_la_confiabilidad"
+   ]
+  },
+  "pide.norma.formato.F07": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-13",
+    "024:RF-59",
+    "072:RF-142",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_cada_fila_tiene_las_columnas_de_su_formato",
+    "tests/test_informes_planeamiento.py::test_las_alternativas_con_su_formato_y_plan",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Columnas del Anexo con US$/usuario y US$/km, por rubro y con cabecera."
+  },
+  "pide.norma.formato.F08": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-142",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:metrado_de",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/presentacion/web/services.py:_usuarios_por_alimentador",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_cada_fila_tiene_las_columnas_de_su_formato",
+    "tests/test_pide_norma_entregables.py::test_072_rf142_cada_alternativa_lleva_su_metrado_y_sus_indicadores",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Usuarios, km MT, kVA SED y km BT de cada obra."
+  },
+  "pide.norma.formato.F09": {
+   "estado": "cubierto",
+   "rf": [
+    "024:RF-59",
+    "072:RF-14",
+    "072:RF-16",
+    "072:RF-140",
+    "072:RF-141",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:_costo_anual",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:perdidas_con_la_obra",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:costo_de_perdidas",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:propuesta_pide",
+    "src/convertersmartgrid/aplicacion/pide_economia.py:evaluar",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_costo_anual_sin_completo_no_se_escribe",
+    "tests/test_formatos_pide.py::test_sin_tipo_de_cambio_f09_y_f10_lo_dicen",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_el_costo_de_perdidas_de_cada_alternativa_entra_en_el_costo_anual",
+    "tests/test_pide_norma_entregables.py::test_072_rf141_la_van_es_a_la_tasa_del_articulo_79",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales",
+    "tests/test_pide_norma_entregables.py::test_072_rf140_una_alternativa_que_no_cambia_el_flujo_pierde_lo_del_alimentador"
+   ],
+   "nota": "Costo anual con CP y VAN a la tasa del art. 79."
+  },
+  "pide.norma.formato.F10": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-22",
+    "072:RF-16",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:_por_grupo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_coym_del_perfil_llega_a_f10_f11_y_f12",
+    "tests/test_formatos_pide.py::test_las_sumas_de_un_grupo_no_se_hacen_a_medias",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Cinco rubros por año con Total y años 01 a 04."
+  },
+  "pide.norma.formato.F11": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-22",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_coym_del_perfil_llega_a_f10_f11_y_f12",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Por sistema con sus columnas, rubros y cabecera."
+  },
+  "pide.norma.formato.F12": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-22",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_el_alimentador_no_se_escribe_como_sistema",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Por proyecto con código PR y totales."
+  },
+  "pide.norma.formato.F13": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "024:RF-57",
+    "072:RF-143",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:desglose_por_componente",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:completar_obras",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_cada_formato_y_cada_campo_tiene_su_motivo",
+    "tests/test_pide_norma_entregables.py::test_072_rf143_el_costo_se_desglosa_en_los_nueve_componentes",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Nueve componentes, indicadores y totales."
+  },
+  "pide.norma.formato.F14": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_la_cartera_deja_fuera_lo_descartado_pero_el_estudio_lo_conserva",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Ficha por proyecto con Empresa/Sistema/Sector, año, rubro, ubicación y metrados."
+  },
+  "pide.norma.formato.F15": {
+   "estado": "cubierto",
+   "rf": [
+    "072:RF-14",
+    "072:RF-144",
+    "072:RF-153"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/formatos_pide.py:filas_de_obras",
+    "src/convertersmartgrid/aplicacion/pide_alternativas.py:items_del_costo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:escribir_formatos_del_anexo",
+    "src/convertersmartgrid/aplicacion/pide_anexo.py:filas_del_sistema",
+    "src/convertersmartgrid/presentacion/web/services.py:_expedientes_del_pide"
+   ],
+   "pruebas": [
+    "tests/test_formatos_pide.py::test_la_cartera_deja_fuera_lo_descartado_pero_el_estudio_lo_conserva",
+    "tests/test_pide_norma_entregables.py::test_072_rf144_items_a_a_i_con_la_estructura_del_vnr",
+    "tests/test_pide_norma_entregables.py::test_072_rf153_los_formatos_del_anexo_van_por_sistema_con_cabecera_rubros_y_totales"
+   ],
+   "nota": "Ítems A a I por componente."
+  }
+ }
+}

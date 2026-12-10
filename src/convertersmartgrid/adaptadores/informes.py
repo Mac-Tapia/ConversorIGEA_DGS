@@ -266,6 +266,10 @@ class Caso:
     #: El transformador más cargado: en CA191 (2026-10-15) era TR_SE20701 al 518 % y el
     #: informe lo llamaba «tramo» y «conductor». Va aparte de los tramos.
     trafo_max: Extremo | None = None
+    #: 117:RF-7, RF-24: el motor que calculó el caso y su versión; sin DIgSILENT, el abierto, y el informe lo dice en
+    #: cada tabla.
+    motor: str = 'digsilent'
+    version: str = ''
 
     def __post_init__(self) -> None:
         if self.converge and self.fuente is None:
@@ -299,7 +303,8 @@ class Caso:
                        tension_max=extremo(datos.get('tension_max')),
                        nodos_fuera=int(datos.get('nodos_fuera') or 0),
                        cargabilidad_max=extremo(datos.get('cargabilidad_max')),
-                       tramos_sobre=int(datos.get('tramos_sobre') or 0))
+                       tramos_sobre=int(datos.get('tramos_sobre') or 0),
+                       motor=str(datos.get('motor') or 'digsilent'), version=str(datos.get('version') or ''))
         except (KeyError, TypeError, ValueError) as exc:
             raise InformeError(f'Caso mal formado en el JSON del guion: {exc!r}') from exc
 
@@ -312,8 +317,9 @@ class Caso:
         2026-10-15). Nodos fuera de banda y tramos sobre el umbral se cuentan aquí con los
         límites del informe.
         """
+        motor = {'motor': str(medida.get('motor') or 'digsilent'), 'version': str(medida.get('version') or '')}
         if not medida.get('converge'):
-            return cls(nombre, False)
+            return cls(nombre, False, **motor)
         fuente = (Potencia(float(medida['cabecera_kw']), float(medida['cabecera_kvar']))
                   if medida.get('cabecera_kw') is not None and medida.get('cabecera_kvar') is not None
                   else None)
@@ -346,7 +352,7 @@ class Caso:
                             if u is not None and not limites.tension_min_pu <= u <= limites.tension_max_pu),
             cargabilidad_max=carga_max,
             tramos_sobre=sum(1 for _, _, c in lineas if c > limites.cargabilidad_max_pct),
-            trafo_max=Extremo(float(peor_trafo[2]), str(peor_trafo[0])) if peor_trafo else None)
+            trafo_max=Extremo(float(peor_trafo[2]), str(peor_trafo[0])) if peor_trafo else None, **motor)
 
     def cumple_tension(self, limites: Limites) -> bool:
         if not self.converge or self.nodos_fuera:
@@ -974,6 +980,20 @@ def fecha_larga(fecha: date) -> str:
     return f'{fecha.day} de {meses[fecha.month - 1]} de {fecha.year}'
 
 
+#: El nombre de cada motor abierto para quien lee el informe.
+NOMBRE_MOTOR = {'pgm': 'power-grid-model', 'opendss': 'OpenDSS', 'pandapower': 'pandapower',
+                'oraculo': 'el flujo propio del conversor', 'propio': 'el cálculo propio del conversor'}
+
+
+def motor_de_tabla(caso: Caso) -> str | None:
+    """117:RF-7, RF-24: la nota de una tabla calculada sin DIgSILENT: qué motor abierto la calculó y su versión. Las de
+    DIgSILENT, la referencia del informe, no la llevan."""
+    if caso.motor in ('', 'digsilent'):
+        return None
+    nombre = NOMBRE_MOTOR.get(caso.motor, caso.motor)
+    return f'Calculado con el motor abierto ({nombre}{" " + caso.version if caso.version else ""}), sin DIgSILENT.'
+
+
 @dataclass(frozen=True)
 class Encabezado:
     """Campos del encabezado que escribe el operador (RF-22, RF-79)."""
@@ -1141,6 +1161,11 @@ def obra_para_informe(obra: Mapping[str, Any]) -> dict[str, Any]:
         return {'tipo': 'migracion', 'kv': float(obra.get('kv_destino') or 0),
                 'transformadores': obra.get('transformadores', 0), 'hasta': obra.get('hasta', ''),
                 'ramales': obra.get('ramales', 0), 'sin_alimentar': obra.get('sin_alimentar')}
+    if clase == 'transformador':                                           # 087:RF-86
+        unidades = int(obra.get('unidades') or 1)
+        return {'descripcion': f"Cambiar el transformador {obra.get('transformador', '')} de la SED {obra.get('sed', '')} "
+                               f"por {f'{unidades} × ' if unidades > 1 else ''}"
+                               f"{numero(float(obra.get('kva') or 0), 0)} kVA ({obra.get('tipo_nuevo', '')})."}
     return {'descripcion': f'Obra de {clase} en {nodo or obra.get("alimentador", "")}.'}
 
 

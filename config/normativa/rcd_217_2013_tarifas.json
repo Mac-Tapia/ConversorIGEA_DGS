@@ -1,0 +1,263 @@
+{
+ "esquema": "registro_normativo_v1",
+ "amplia": "RCD 217-2013-OS/CD",
+ "nota": "107:RF-90 a RF-109 (tarjeta cob2-pit-B, 2026-12-08): las reglas de la Norma Tarifas que usa el estudio de Tarifas y Compensaciones y la asignación de pago, con su cita literal, su página y sus líneas de la copia de texto de la norma (sha256_texto de la 217-2013), tomadas del registro de artículos (rcd_217_2013_articulos.json).",
+ "reglas": [
+  {
+   "clave": "pit.tarifas.tipos_sistema",
+   "valor": {
+    "SSTD": {
+     "grupo": "SST",
+     "pago": "demanda"
+    },
+    "SSTG": {
+     "grupo": "SST",
+     "pago": "generacion"
+    },
+    "SSTGD": {
+     "grupo": "SST",
+     "pago": "compartido"
+    },
+    "SSTL": {
+     "grupo": "SST",
+     "pago": "demanda",
+     "forma_parte_de": "SSTD"
+    },
+    "SCTPT": {
+     "grupo": "SCT",
+     "pago": "asignado"
+    },
+    "SCTPI": {
+     "grupo": "SCT",
+     "pago": "asignado"
+    },
+    "SCTLN": {
+     "grupo": "SCT",
+     "pago": "libre_negociacion"
+    },
+    "ST059": {
+     "grupo": "ST059",
+     "pago": "contrato"
+    }
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 4 (4.1.1 a 4.3)",
+   "pagina": "12",
+   "lineas": "490-492, 494-494, 495-495, 496-496, 497-498, 500-502, 503-504, 505-508, 509-513",
+   "cita_literal": "Para los alcances de la presente Norma los sistemas de transmisión a remunerar se clasifican en los siguientes tipos: 4.1.1. SSTD: SST cuyo pago se asigna 100% a los Usuarios. 4.1.2. SSTG: SST cuyo pago se asigna 100% a los Generadores. 4.1.3. SSTGD: SST cuyo pago es compartido entre Usuarios y Generadores. 4.1.4. SSTL: Instalaciones a que se refiere el numeral VIII) del literal e) del Artículo 139º del Reglamento. Forman parte de los SSTD. 4.2.1. SCTPT: SCT asignado a la demanda, a la generación o a ambos, que es parte del Plan de Transmisión y cuya construcción es el resultado de la iniciativa propia de uno o varios agentes. 4.2.2. SCTPI: SCT asignado a la demanda, a la generación o a ambos, que es parte de un Plan de Inversiones aprobado por OSINERGMIN. 4.2.3. SCTLN: SCT que permite transferir electricidad a Usuarios Libres o que permite a los Generadores entregar energía producida al SEIN , cuya construcción y remuneración resulte de una libre negociación entre dichos agentes y los titulares de las instalaciones de dicho SCT. 4.3. ST059: Sistemas de transmisión comprendidos en las concesiones otorgadas al amparo del Texto Único Ordenado de las normas con rango de Ley que regulan la entrega en concesión al sector privado de las obras p úblicas de infraestructura y de servicios públicos, aprobado mediante Decreto Supremo Nº 059-96-PCM.",
+   "interpretacion": "Los tipos de sistema a remunerar. «pago» resume a quién se asigna: demanda (100 % a los Usuarios), generación (100 % a los Generadores), compartido (SSTGD), asignado (SCTPT y SCTPI: a la demanda, a la generación o a ambos, según el estudio), libre negociación (SCTLN) o contrato (ST059). El SSTL forma parte de los SSTD."
+  },
+  {
+   "clave": "pit.tarifas.ser_por_tipo",
+   "valor": {
+    "SSTD": {
+     "conforma": "existentes_al",
+     "fecha": "2006-07-23",
+     "menos_bajas": true,
+     "criterios_10_12": false
+    },
+    "SSTG": {
+     "conforma": "SEA",
+     "criterios_10_12": true
+    },
+    "SSTGD": {
+     "conforma": "SEA",
+     "criterios_10_12": true
+    },
+    "SCTLN": {
+     "conforma": "SEA",
+     "criterios_10_12": true
+    },
+    "SCTPT": {
+     "conforma": "plan_transmision",
+     "criterios_10_12": false
+    },
+    "SCTPI": {
+     "conforma": "plan_inversiones",
+     "criterios_10_12": true
+    },
+    "ST059": {
+     "conforma": "contrato",
+     "criterios_10_12": true
+    }
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 13.1 a 13.3",
+   "pagina": "30",
+   "lineas": "1376-1390, 1391-1392, 1393-1395",
+   "cita_literal": "13.1. Para cada tipo de sistema, el S ER se conforma de acuerdo a lo siguiente: - Para sistemas tipo SSTD , el SER está constituido por las instalaciones del SST existentes al 23 de julio de 2006, menos las instalaciones que se den de baja. - Para sistemas tipo SSTG, SSTGD y SCTLN, el SER está conformado por el SEA. - Para sistemas tipo SCTPT, el SER corresponde al definido en el Plan de Transmisión. - Para sistemas tipo SCTPI, el SER corresponde al Plan de Inversiones, elaborado conforme a la presente Norma y aprobado por el OSINERGMIN. - Para sistemas tipo ST059 el SER estará a lo definido en cada contrato de concesión. En caso el contrato lo permita, el SER se define según los casos anteriores. 13.2. Para los sistemas tipo SSTD y SCTPT, no se aplicarán los Artículos 10°, 11º y 12º para determinar el SER correspondiente. 13.3. El SER de un Área de Demanda , puede estar conformado por uno o más SER de los casos señalados en el numeral 1 3.1 de la presente Norma.",
+   "interpretacion": "Cómo se conforma el SER de cada tipo y si se le aplican los arts. 10 a 12. El SER del Área de Demanda reúne los SER de cada tipo (13.3), cada elemento con su origen. Un ST059 cuyo contrato permite otro caso lo declara en el elemento («ser_segun»)."
+  },
+  {
+   "clave": "pit.tarifas.set_tension_min_kv",
+   "valor": 30,
+   "unidad": "kV",
+   "articulo_o_anexo": "art. 3.27 y 3.28",
+   "pagina": "11",
+   "lineas": "471-472, 473-474",
+   "cita_literal": "3.27. SET: Subestación de Transmisión cuya mayor tensión es igual o superior a 30 kV. 3.28. SED: Subestación de Di stribución cuya mayor tensión es menor a 30 kV.",
+   "interpretacion": "Una subestación es SET si su mayor tensión es igual o superior a este valor y SED si es menor; una SED no forma parte del SER."
+  },
+  {
+   "clave": "pit.tarifas.exclusion_area",
+   "valor": {
+    "uso_o_pago_exclusivo": [
+     "titular",
+     "usuario_libre"
+    ]
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 3.2",
+   "pagina": "9",
+   "lineas": "374-379",
+   "cita_literal": "3.2. Área de Demanda: Área determinada por el OSINERGMIN en la que se aplica a todos los Usuarios el mismo peaje por las instalaciones de transmisión secundaria y complementaria, que atienden dicha área. No se incluyen en el cálculo de dicho peaje las instalaciones de transmisión que, estando en la misma Área de Demanda, son usadas y/o pagadas por su propio Titular y/o por Usuarios Libres.",
+   "interpretacion": "Una instalación del Área de Demanda usada o pagada por su propio Titular o por Usuarios Libres no entra en el cálculo del peaje del área."
+  },
+  {
+   "clave": "pit.tarifas.asignacion_pago",
+   "valor": {
+    "SCTPI_exclusivo_demanda": {
+     "demanda": 100
+    },
+    "SCTPI_exclusivo_generacion": {
+     "generacion": 100
+    },
+    "acoplamiento_SCTPI": {
+     "demanda": 100
+    },
+    "acoplamiento_generacion": {
+     "generacion": 100
+    },
+    "acoplamiento_otros": "proporcion_de_las_demas_celdas_de_la_SET"
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 14.1, 14.3.1, 14.3.2, 14.5.1, 14.5.2, 14.5.4",
+   "pagina": "30, 31, 32",
+   "lineas": "1397-1399, 1432-1433, 1434-1435, 1451-1453, 1454-1456, 1468-1473",
+   "cita_literal": "14.1. En el ESTUDIO se deberá determinar los porcentajes de asignación de pago para cada una de las líneas de transmisión, transformadores, celdas y equipos de compensación reactiva, a implementarse. 14.3.1. Al Área de Demanda que es atendida de manera exclusiva por instalaciones del SCTPI se le asignará el 100% del pago. 14.3.2. A los titulares de generación que utilicen de manera exclusiva instalaciones del SCTPI se les asignará el 100% de su pago. 14.5.1. Si dicha nueva celda de acoplamiento forma parte del Plan de Inversiones (SCTPI), la responsabilidad de pago será 100% asignada a la demanda correspondiente. 14.5.2. Si la nueva celda de acoplamiento es implementada por requerimiento de la generación, la responsabilidad de su pago será 100% asignada a la generación (SCTG). 14.5.4. Para los demás casos (co mo por ejemplo: ST059 o SCTPT), la asignación de responsabilidad de pago se realizará manteniendo la proporcionalidad de pago entre Usuarios y Generadores y los criterios para determinar la distribución del pago al interior del conjunto de usuarios o del c onjunto de generadores , determinados para las demás celdas de la SET.",
+   "interpretacion": "Porcentajes de asignación de pago por elemento a implementarse. Los casos que la norma no resuelve con un porcentaje fijo (SSTGD, SCT asignado a ambos) llevan el porcentaje que declara el estudio; sin él, hueco."
+  },
+  {
+   "clave": "pit.tarifas.factor_doble_terna",
+   "valor": {
+    "TA220P": 0.78195859,
+    "AC060P": 0.82642738,
+    "TA138P": 0.78922574,
+    "AC033P": 0.89582628,
+    "TA060P": 0.83364274,
+    "PC060P": 0.77890484,
+    "PA220P": 0.83621391,
+    "PC033P": 0.74073877,
+    "PA138P": 0.80265055
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 16.5",
+   "pagina": "33",
+   "lineas": "1537-1551",
+   "cita_literal": "16.5. Para la valorización de las líneas de transmisión aéreas preparadas para doble terna, equipadas en una primera etapa con un solo circuito, se aplicarán los costos de los correspondientes Módulos Estándares para doble terna, afectados por los siguientes factores que representan la proporción de la inversión con el tendido del primer circuito respecto del costo total de la doble terna: Factores de proporción de LT´s de doble terna con un solo circuito implementado TA220P 0,78195859 AC060P 0,82642738 TA138P 0,78922574 AC033P 0,89582628 TA060P 0,83364274 PC060P 0,77890484 PA220P 0,83621391 PC033P 0,74073877 PA138P 0,80265055 A partir de la puesta en servicio del segundo circuito será considerado el costo total de la línea.",
+   "interpretacion": "Factor de la línea aérea preparada para doble terna con un solo circuito, por la familia del Módulo Estándar (el código del módulo empieza por la clave). Con el segundo circuito en servicio, factor 1."
+  },
+  {
+   "clave": "pit.tarifas.coym_procedencia",
+   "valor": {
+    "sin_coym": [
+     "SSTD"
+    ],
+    "procedencia": "MN"
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 17.1 y 17.4",
+   "pagina": "34",
+   "lineas": "1566-1568, 1578-1578",
+   "cita_literal": "17.1. No se requiere calcular el COyM para el sistema tipo SSTD , dado que, este costo forma parte de su CMA equivalente que se determina por única vez según lo establecido en el Artículo 24 de la presente Norma. 17.4. El total de COyM se considera como costo de procedencia nacional.",
+   "interpretacion": "El SSTD no lleva COyM propio (forma parte de su CMA equivalente) y todo el COyM es de procedencia nacional."
+  },
+  {
+   "clave": "pit.tarifas.agrupacion_transformacion",
+   "valor": {
+    "MAT/AT": [
+     [
+      "MAT",
+      "MAT"
+     ],
+     [
+      "MAT",
+      "AT"
+     ],
+     [
+      "MAT",
+      "AT",
+      "MT"
+     ]
+    ],
+    "AT/MT": [
+     [
+      "AT",
+      "MT"
+     ],
+     [
+      "MAT",
+      "MT"
+     ]
+    ]
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 19.6",
+   "pagina": "36",
+   "lineas": "1664-1670",
+   "cita_literal": "19.6. Para el cálculo de los FPMd correspondientes a la transformación del sistema eléctrico equivalente , se suman las pérdidas de los transformadores según la siguiente agrupación: MAT/AT: Incluye transformadores de SET’s con relación de transformación MAT/MAT, MAT/AT o MAT/AT/MT. AT/MT: Incluye transformadores de SET’s con relación de transformación AT/MT o MAT/MT.",
+   "interpretacion": "La parte del sistema equivalente de cada transformador según los niveles de sus devanados."
+  },
+  {
+   "clave": "pit.tarifas.exclusion_fpmd",
+   "valor": {
+    "tipos": [
+     "SSTG",
+     "SCTG"
+    ],
+    "entre_barras_con_precio": true
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 19.8",
+   "pagina": "36",
+   "lineas": "1674-1677",
+   "cita_literal": "19.8. En el cálculo de los FPMd, no se incluyen los Elementos de SST y SCT que se encuentren directamente conectados a dos Barras , para las cuales OSINERGMIN haya fijado Precios en Barra. Asimismo, se excluyen de este cálculo las instalaciones tipo SSTG, y SCTG",
+   "interpretacion": "SCTG: SCT asignado a la generación (14.5.2). Excluidos del cálculo de los FPMd."
+  },
+  {
+   "clave": "pit.tarifas.peaje_horizonte_anios",
+   "valor": 4,
+   "unidad": "años",
+   "articulo_o_anexo": "art. 25.1 y 25.2",
+   "pagina": "42, 42-43",
+   "lineas": "1920-1939, 1940-1954",
+   "cita_literal": "25.1. Para cada Área de Demanda el CMA se recupera mediante el PU determinado para cada nivel de tensión , como el cociente del valor presente del flujo de “CMA-IT” anuales y demandas mensuales, para un horizonte de 4 años. Se calcula mediante la siguiente expresión: Donde: PU : Peaje Unitario expresado en ctms S/./kWh CMA : Costo Medio Anual o parte del CMA asignado a los Usuarios, actualizado al último día hábil del mes de marzo, en miles S/.  : Tasa de Actualización anual, según el Art. 79° de la LCE o el que la sustituya  : Tasa de actualización mensual calculad a con la tasa de actualización anual, obtenida mediante la siguiente expresión: = (1 +  ) 1/12 - 1 n : Horizonte para cálculo de peaje, equivalente a 4 años Dj : Demanda mensual, expresada a fin de mes en GWh i : Índice de variación del año j : Índice de variación del mes 25.2. El cálculo anterior se efectúa para cada parte del sistema eléctrico equivalente: - Red de Muy Alta Tensión (MAT) - Transformación MAT/AT - Red de Alta Tensión (AT) - Transformación AT/MT Para tal fin se emplearán las demandas DMAT A, DMAT B, DAT A, DAT B y DMT definidas en el numeral 19.5 anterior.",
+   "interpretacion": "PU = VP(CMA − IT anuales, a fin de año con la tasa anual) / VP(demandas mensuales a fin de mes con la tasa mensual (1 + tasa)^(1/12) − 1), en n = 4 años; CMA en miles de S/. y demanda en GWh dan el PU en ctm S/./kWh (× 0,1). Por parte del sistema equivalente, la energía de cada parte es la que pasa por ella según las demandas del 19.5: MAT = DMAT B + DAT A + DAT B + DMT; MAT/AT = DAT A + DAT B + DMT; AT = DAT B + DMT; AT/MT = DMT. La ecuación es una imagen en la copia de texto: se transcribe desde las definiciones literales."
+  },
+  {
+   "clave": "pit.tarifas.compensacion_meses",
+   "valor": 12,
+   "unidad": "meses",
+   "articulo_o_anexo": "art. 27.1 a 27.3",
+   "pagina": "43",
+   "lineas": "1976-1977, 1978-1980, 1981-1995",
+   "cita_literal": "27.1. Por cada grupo de instalaciones asignadas a un mismo grupo de Generadores se determina un único monto de compensación. 27.2. La compensación se asigna a cada generador de acuerdo con el Procedimiento de Asignación de Responsabilidad de Pago aprobado por OSINERGMIN. 27.3. La CM resulta de aplicar al CMA la fórmula de pagos uniformes para un periodo de 12 meses, según la siguiente expresión: Donde: CMA, es la parte del CMA asignado a los Generadores      CMACM",
+   "interpretacion": "CM = CMA × tm / (1 − (1 + tm)^−12): pagos uniformes de 12 meses cuyo valor presente es la parte del CMA asignada a los generadores, con la tasa mensual del 25.1. La ecuación es una imagen en la copia de texto."
+  },
+  {
+   "clave": "pit.tarifas.formula_actualizacion",
+   "valor": {
+    "a": "TC",
+    "b": "IPM",
+    "c": "Pc",
+    "d": "Pal"
+   },
+   "unidad": "",
+   "articulo_o_anexo": "art. 28.1 a 28.4",
+   "pagina": "44, 44-45, 45",
+   "lineas": "1997-2000, 2001-2004, 2005-2075, 2076-2077",
+   "cita_literal": "28.1. Para cada Área de Demanda se definirá una fórmula de actualización para los SSTD y una para cada Elemento que conforma el SCT . Asimismo, se define una fórmula de actualización para las instalaciones tipo SSTG pertenecientes a cada generador. 28.2. Las fórmulas de actualización se determinan sobre la base de los porcentajes de participación en el CMA de los recursos provenientes del extranjero (moneda extranjera) , los recursos de procedencia local (moneda nacional), los costos del Aluminio y los costos del Cobre. 28.3. A partir de las fórmulas de actualización se determina el Factor de Actualización (FA), los cuales se aplican a los valores fijados en cada Resolución de acuerdo con las condiciones de aplicación señaladas en la misma. La fórmula para determinar el FA es la siguiente: Donde: FA : Factor de Actualización TC : Tipo de cambio para el Dólar de los Estados Unidos de Norteamérica, calculado por la Superintendencia de Banca, Seguros y AFP del Perú , tipo de cambio valor venta correspondiente al último día hábil del mes anterior al de su aplicación. TCo : Tipo de cambio inicial, calculado por la Superintendencia de Banca, Seguros y AFP del Perú, tipo d e cambio correspondiente al valor de venta del último día hábil de marzo de l año de entrada en vigencia de los peajes y compensaciones. IPM : Índice General al Por Mayor, publicado por el Instituto Nacional de Estadística e Informática. Se tomará el valor del mes anterior al de su aplicación , publicado en el Diario Oficial El Peruano. IPMo : Índice General al P or Mayor inicial, el cual corresponde al mes de marzo del año de entrada en vigencia de los peajes y compensaciones , publicado en el Diario Oficial El Peruano. Pc = Índice del Precio del Cobre, calculado como el promedio del precio medio mensual de los últimos 12 meses de la libra de cobre en la Bolsa de Metales de Londres. Para estos efectos se considerarán los doce meses que terminan con el segundo mes anterior a aquel en que los CMA resultantes serán aplicados. Para la obtención de este indicador se tomará en cuenta la cotización de la libra de cobre Londres       oo Pal PaldPcPccIPMIPMbTcTcaFA oo en ctv. US$/lb, publicado en la Nota Semanal del Banco Central de Reserva del Perú “Cotizaci ones CIF de Productos (Datos promedio del periodo)”. Pc0 = Índice inicial del Precio del Cobre, se calcula de manera similar al Pc pero con los últimos 12 meses anteriores a l mes de abril del año de entrada en vigencia de los peajes y compensaciones. Pal = Índice del precio del Aluminio calculado como el promedio del precio semanal de la tonelada de aluminio de las últimas cincuenta y dos (52) semanas en la Bolsa de Metales de Londres. Para estos efectos se considerará las últimas 52 semanas que terminan con la cuarta semana del segundo mes anterior a aquel en que los CMA serán aplicados. Para la obtención de este indicador se tomará en cuenta el valor promedio semanal (week avg.) de la tonelada de aluminio del London Metal Exchange (LME HG Cash) publicado por la revista Platt’s Metals Week. Pal0 = Índice inicial del precio del Aluminio, se calcula de manera similar al Pal pero con los datos de las últimas cincuenta y dos (52) semanas anteriores al mes de abril del año de entrada en vigencia de los peajes y compensaciones. a : Porcentaje de participación del costo de procedencia extranjera (sin incluir el componente Cobre y Aluminio). b : Porcentaje de participación del costo de procedencia nacional (sin incluir el componente Cobre y Aluminio). c : Porcentaje de participación de costos del Cobre. d : Porcentaje de participación de costos del Aluminio. 28.4. Los coeficientes a, b, c y d, de la fórmula de actualización resultan del cociente del valor de cada componente entre el valor total.",
+   "interpretacion": "FA = a·TC/TCo + b·IPM/IPMo + c·Pc/Pco + d·Pal/Palo, con a (extranjera sin Cu ni Al), b (nacional sin Cu ni Al), c (cobre) y d (aluminio) como cociente de cada componente entre el total (28.4)."
+  }
+ ]
+}

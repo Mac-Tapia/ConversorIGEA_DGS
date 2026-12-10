@@ -294,7 +294,12 @@ _CABECERA = re.compile(r'^\s*(“Año del Buen Servicio al Ciudadano”|Página 
 
 def test_111_las_citas_son_literales_del_texto_oficial(registro):
     """072:RF-111 — con la copia oficial (CSG_FUENTES_NORMATIVAS), la huella del texto es la registrada y cada cita es
-    el texto de sus líneas, sin las cabeceras de página."""
+    el texto de sus líneas, sin las cabeceras de página.
+
+    Las reglas del registro completo (072:RF-120, ``tools/registro_norma_completa.py``) tienen su propia comprobación:
+    se regeneran iguales desde la copia oficial (``tests/test_cobertura_normativa.py``), con sus viñetas sin el
+    símbolo, sus cuadros como «Cuadro: … | …» y cada nombre de empresa como «[empresa]»; aquí van las reglas que
+    aplica el conversor."""
     carpeta = os.environ.get('CSG_FUENTES_NORMATIVAS', '').strip()
     if not carpeta:
         pytest.skip('sin CSG_FUENTES_NORMATIVAS: la copia oficial de la norma está fuera de git')
@@ -302,7 +307,11 @@ def test_111_las_citas_son_literales_del_texto_oficial(registro):
     ruta = Path(carpeta) / n.fichero_local
     assert hashlib.sha256(ruta.read_bytes()).hexdigest() == n.sha256_texto
     lineas = ruta.read_text(encoding='utf-8').split('\n')
-    for r in n.reglas:
+    completo = Path(__file__).resolve().parents[1] / 'config' / 'normativa' / 'pide_norma_criterios_2017_articulos.json'
+    del_registro_completo = {r['clave'] for r in json.loads(completo.read_text(encoding='utf-8'))['reglas']}
+    aplicadas = [r for r in n.reglas if r.clave not in del_registro_completo]
+    assert len(aplicadas) >= 40, 'las reglas que aplica el conversor siguen en el registro'
+    for r in aplicadas:
         trozos = []
         for rango in r.lineas.split(','):
             a, _, b = rango.strip().partition('-')

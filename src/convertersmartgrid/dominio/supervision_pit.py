@@ -29,11 +29,11 @@ _NUMERO = re.compile(r'^\d+$')
 #: Con la errata de algún informe (``4.,2%``, marzo de 2021): la cifra del porcentaje no se usa, solo se salta.
 _PORCENTAJE = re.compile(r'^\d+[.,]*\d*%$')
 _NOMBRE = re.compile(r'^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ.&]*$')
-#: En el cuadro del total, los informes de 2024 (una imagen, leída por OCR) escriben «Electro Dunas», no «ELECTRO DUNAS».
+#: En el cuadro del total, los informes de 2024 (una imagen, leída por OCR) escriben «Electro Ejemplo», no «ELECTRO EJEMPLO».
 _NOMBRE_FILA = re.compile(r'^[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ.&]*$')
 #: El pie de cada página: el cuadro de 2024 no tiene fila del total y acaba en él.
 _PIE = re.compile(r'Informe\s+T[eé]cnico', re.I)
-#: Los conectores en minúscula dentro de un nombre ya empezado («Luz del Sur»).
+#: Los conectores en minúscula dentro de un nombre ya empezado («Luz del Valle»).
 _CONECTOR = re.compile(r'^(?:de|del|la|las|los|y)$')
 _FRENAJE = re.compile(r'factores?\s+de\s+frenaje\s+(?:reportados|indicados?)\s+por', re.I)
 

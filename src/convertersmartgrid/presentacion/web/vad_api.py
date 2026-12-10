@@ -10,7 +10,7 @@ asistente usan las mismas rutas (P5); el armado es largo y va como trabajo del m
   estudio y encola el armado de la empresa modelo sistema por sistema. Lo que se puede comprobar antes (el estudio, el
   caso y cada fichero que nombra) da 422 antes de encolar.
 - ``GET …/vad/{estudio}``: el estudio con su último armado, sus observaciones, lo que pueden afectar y sus salidas, con
-  rutas del espacio para descargarlas (108 T29).
+  rutas del espacio para descargarlas (108 T29), y el índice de sus entregables (Formatos A y B, mapas y manifiesto).
 - ``POST …/vad/{estudio}/observaciones`` y ``POST …/vad/{estudio}/observaciones/{numero}/respuesta``: registrar y
   responder las observaciones del regulador (108:RF-26 sobre ``vad/observaciones``).
 - ``POST …/vad/{estudio}/informe-definitivo``: arma el Informe Definitivo como trabajo, con las respuestas registradas.
@@ -214,6 +214,17 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
                 caso_del_espacio(raiz, caso, _vinculos())
             except VadError as exc:
                 raise HTTPException(422, str(exc)) from None
+            # 108:RF-152: con los libros de entrada del VAD vigente (116:RF-22), los «resultados» de cada sistema: la
+            # anualidad del VNR del espacio y el COyM, el mercado y el cargo fijo del vigente. Sin vigente, sin ellos.
+            from ...aplicacion import antecedentes as ant
+            vigente, _aviso = ant.referencia(raiz, 'vad')
+            if vigente is not None and vigente.insumos:
+                from ...adaptadores.vad.linea import resultados_del_vigente
+                try:
+                    resultados_del_vigente(caso, {str(i['clase']): str(i['ruta']) for i in vigente.insumos},
+                                           _registro())
+                except (VadError, OSError, ValueError) as exc:
+                    raise HTTPException(422, f'las variables del VAD vigente: {exc}') from None
         elif zips or not files:
             # 109:RF-25: el caso como un solo paquete de la empresa; el subido queda registrado para los demás estudios.
             if guardar_subida is None:
@@ -263,8 +274,9 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
             comprobado = comprobar_estudio(raiz, estudio, registro)
             m = armar_empresa_modelo(ctx, raiz, estudio, entradas,
                                      pasos_del_caso(cargar_formatos(formatos), comprobado.periodo))
-            # 108 T30: la línea del VAD tras la empresa modelo: resultados, PIDE, calidad, explotación, tablas e informes.
-            linea = armar_linea(ctx, raiz, estudio, entradas, del_estudio, registro)
+            # 108 T30: la línea del VAD tras la empresa modelo: resultados, PIDE, calidad, explotación, COyM, balance,
+            # tablas, informes y entregables. El anexo 2 transcrito da el A-VI del balance y los Formatos A y B.
+            linea = armar_linea(ctx, raiz, estudio, entradas, del_estudio, registro, formatos=formatos)
             return {'estudio': estudio, 'estado_estudio': comprobado.estado, 'motivos': list(comprobado.motivos),
                     'sistemas': {s: r.get('estado') for s, r in m['sistemas'].items()},
                     'linea': {p: r.get('estado') for p, r in linea['pasos'].items()},
@@ -301,7 +313,7 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
 
         108:RF-41, RF-43 (T41, T42): y las etapas del TdR con su estado y lo que falta, y la fuente de cada formato."""
         from ...aplicacion.vad import VadError
-        from ...aplicacion.vad.procedimiento import fuentes_del_caso, procedimiento
+        from ...aplicacion.vad.procedimiento import fuentes_del_caso, plazos_de_entrega, procedimiento
         from ...aplicacion.vad.anexo2 import cargar_formatos
         from ...aplicacion.vad.estudio import carpeta_estudio
         from ...adaptadores.vad.observaciones import cargar_observaciones, destinos_validos
@@ -327,6 +339,13 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
             fuentes = fuentes_del_caso(raiz, fmts, _vinculos())
         except (VadError, OSError, ValueError, KeyError) as exc:  # se dice como hueco; no tumba el detalle
             proc, fuentes = {'hueco': f'no se pudo leer el procedimiento del TdR: {exc}', 'etapas': []}, None
+        # 108:RF-82: los plazos del numeral 10; el del definitivo cuenta desde la primera recepción de observaciones.
+        recibidas = sorted(o['fecha'] for o in observaciones if o.get('fecha'))
+        try:
+            plazos = plazos_de_entrega(_registro(), int(e.grupo), recepcion_observaciones=recibidas[0] if recibidas
+                                       else None)
+        except (VadError, OSError, ValueError, TypeError) as exc:
+            plazos = {'hueco': f'no se pudieron leer los plazos del TdR: {exc}'}
         salidas = sorted(_relativa(raiz, p) for p in carpeta.rglob('*')
                          if p.is_file() and 'caso' not in p.relative_to(carpeta).parts[:1])
         return {'estudio': {'id': e.id, 'empresa': e.empresa, 'grupo': e.grupo, 'periodo': e.periodo,
@@ -335,7 +354,10 @@ def registrar_rutas_vad(app, *, ws_or_404: Callable, submit: Callable, raiz_conf
                 'pendientes': [o['numero'] for o in observaciones if o['estado'] == 'pendiente'],
                 'destinos': destinos, 'aviso_destinos': aviso_destinos,
                 'informe_definitivo': _leer(carpeta / 'informe_definitivo' / 'informe.json'),
-                'linea': linea, 'procedimiento': proc, 'fuentes': fuentes,
+                'linea': linea, 'procedimiento': proc, 'fuentes': fuentes, 'plazos': plazos,
+                # 108:RF-11: el índice de los entregables (Formatos A y B, mapas y manifiesto); sus ficheros están en
+                # «salidas» y se descargan por la misma ruta de ficheros del espacio que los informes.
+                'entregables': _leer(carpeta / 'entregables' / 'entregables.json'),
                 'salidas': [s for s in salidas if s]}
 
     @app.post('/api/workspaces/{wid}/vad/{estudio}/observaciones')

@@ -221,6 +221,15 @@ try {{
     $s = $w.Worksheets.Item($h)
     foreach ($f in @($s.Shapes)) {{ if ($f.Type -eq 13) {{ $f.Delete() | Out-Null }} }}
   }}
+  # 107:RF-126: las copias de hoja de un formato por sistema o por año, limpias y antes de todo lo demás, cada una
+  # detrás de la anterior del mismo formato. Sin la clave no da ninguna vuelta.
+  $ultima = @{{}}
+  foreach ($e in $p.copiar_hojas) {{
+    $despues = if ($ultima.ContainsKey($e.de)) {{ $w.Worksheets.Item($ultima[$e.de]) }} else {{ $w.Worksheets.Item($e.de) }}
+    $w.Worksheets.Item($e.de).Copy([Type]::Missing, $despues) | Out-Null
+    $w.Worksheets.Item($despues.Index + 1).Name = $e.a
+    $ultima[$e.de] = $e.a
+  }}
   # Antes de vaciar y escribir, porque sus celdas ya cuentan con estas filas (107-P10b). Sin la clave no da ninguna
   # vuelta: el plan de siempre se aplica igual.
   foreach ($e in $p.insertar_filas) {{
@@ -242,6 +251,8 @@ try {{
   }}
   $x.CalculateFull()
   $w.SaveAs($p.destino, 51)
+  # La versión impresa del libro (art. 29.3 de la Norma Tarifas, 107:RF-110): solo si el plan la pide.
+  if ($p.pdf) {{ $w.ExportAsFixedFormat(0, $p.pdf) | Out-Null }}
   $w.Close($false)
 }} finally {{ $x.Quit() }}
 """

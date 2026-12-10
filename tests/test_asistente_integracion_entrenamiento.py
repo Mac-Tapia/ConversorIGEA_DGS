@@ -9,6 +9,7 @@ def test_web_lanza_integral_y_no_recalibra_candidato_bloqueado(tmp_path, monkeyp
     from convertersmartgrid.presentacion.web import services
     from convertersmartgrid.presentacion.web.workspace import Workspace
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    monkeypatch.setenv('CSG_ENTRENAR_EN_EQUIPO', '1')     # 113:RF-156: solo con la orden expresa entrena aquí
     ws = Workspace(id='ensayo', root=tmp_path / 'web')
     comandos = []
     class Contexto:
@@ -34,6 +35,7 @@ def test_web_no_declara_hecho_un_entrenamiento_fallido(tmp_path, monkeypatch):
     from convertersmartgrid.presentacion.web import services
     from convertersmartgrid.presentacion.web.workspace import Workspace
     monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    monkeypatch.setenv('CSG_ENTRENAR_EN_EQUIPO', '1')     # 113:RF-156: solo con la orden expresa entrena aquí
     ws = Workspace(id='ensayo', root=tmp_path / 'web')
     class Contexto:
         def run_process(self, cmd, **kwargs):

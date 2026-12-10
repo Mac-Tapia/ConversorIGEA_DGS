@@ -24,7 +24,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from ...aplicacion.pide import RANGOS_DENSIDAD, cuadriculas
+from ...aplicacion.pide import COLORES, RANGOS_DENSIDAD, cuadriculas
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo
 from ...dominio.pit import PitError
 
@@ -32,9 +32,7 @@ __all__ = ['DEDUCIDA', 'anios_del_formato', 'factores_por_sistema', 'mapas_f123'
 
 DEDUCIDA = ('demanda de cada SED crecida con el factor regulatorio de su sistema (F-110 del año / F-110 del año 0): '
             'deducida, el estudio no proyecta SED por SED')
-#: Color de la Tabla N.º 2 → color del dibujo (RGB) y color AutoCAD (índice ACI).
-COLORES = {'Rojo': ('#d62728', 1), 'Anaranjado': ('#ff7f0e', 30), 'Azul': ('#1f77b4', 5), 'Verde': ('#2ca02c', 3),
-           'Amarillo': ('#ffdd57', 2)}
+#: 002:RF-3 (09-12): los colores viven en aplicacion.pide, junto a RANGOS_DENSIDAD.
 
 
 def anios_del_formato(registro: RegistroNormativo, fecha: str | None = None) -> list[int]:
@@ -102,10 +100,17 @@ def _dxf(celdas: Mapping[tuple[int, int], Mapping[str, Any]], lado: int, dxf: Pa
 
 def mapas_f123(registro: RegistroNormativo, seds: Sequence[Mapping[str, Any]],
                factores: Mapping[str, Sequence[float | None]], carpeta: Path | str, *,
-               usuarios: Sequence[Mapping[str, Any]] = (), lado_m: int = 1000, area: str = '',
-               fecha: str | None = None) -> dict[str, Any]:
+               usuarios: Sequence[Mapping[str, Any]] = (), lado_m: int | None = None, area: str = '',
+               fecha: str | None = None, f120_mw: Mapping[int, float] | None = None) -> dict[str, Any]:
     """Los mapas de los años del formato. ``seds``: cada una con ``este``, ``norte``, ``kw`` (año 0) y ``sistema``;
-    ``usuarios``: ``este``, ``norte`` y ``potencia_mw`` (serie por año, F-116)."""
+    ``usuarios``: ``este``, ``norte`` y ``potencia_mw`` (serie por año, F-116).
+
+    107:RF-87: el lado sale de la regla ``pit.densidad.cuadricula`` (1 km², num. 8.1.4), no de quien llama; y con
+    ``f120_mw`` (año → MW del F-120) la suma de las cuadrículas de cada año se iguala a esa potencia, como pide la
+    nota del F-123. Sin ella, cada año lo dice en un aviso."""
+    from .demanda_norma import lado_de_cuadricula_m
+
+    lado_m = lado_de_cuadricula_m(registro, fecha) if lado_m is None else lado_m
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
     salida: dict[str, Any] = {'anios': {}, 'avisos': [], 'lado_m': lado_m, 'calculo': DEDUCIDA}
@@ -130,6 +135,13 @@ def mapas_f123(registro: RegistroNormativo, seds: Sequence[Mapping[str, Any]],
                 puntos.append((float(u['este']), float(u['norte']), mw * 1000, True))
         if sin_factor:
             salida['avisos'].append(f'año {anio}: sin factor regulatorio del sistema {", ".join(sorted(sin_factor))}')
+        objetivo = (f120_mw or {}).get(anio)
+        suma = sum(p[2] for p in puntos) / 1000
+        if objetivo is not None and suma > 0:
+            puntos = [(x, y, kw * float(objetivo) / suma, c) for x, y, kw, c in puntos]
+        else:
+            salida['avisos'].append(f'año {anio}: sin la potencia del F-120, la suma de las cuadrículas no se iguala a '
+                                    'ella (nota del F-123)')
         celdas = cuadriculas(puntos, lado_m)
         base = carpeta / f'F-123_anio_{anio:02d}'
         _dibujar(celdas, lado_m, f'Mapa de densidad de carga · {area} · año {anio}', base.with_suffix('.png'))
@@ -142,12 +154,16 @@ def mapas_f123(registro: RegistroNormativo, seds: Sequence[Mapping[str, Any]],
                             round(c['densidad_mw_km2'], 6), c['zona']])
         salida['anios'][anio] = {'png': str(base.with_suffix('.png')), 'dxf': str(base.with_suffix('.dxf')),
                                  'csv': str(base.with_suffix('.csv')), 'cuadriculas': len(celdas),
-                                 'zonas': dict(Counter(c['zona'] for c in celdas.values()))}
+                                 'zonas': dict(Counter(c['zona'] for c in celdas.values())),
+                                 'suma_mw': sum(c['mw'] for c in celdas.values()), 'f120_mw': objetivo}
     return salida
 
 
-def resultado_f123(mapas: Mapping[str, Any], area: str | None) -> dict[str, Any]:
-    """Las celdas y las imágenes del F-123: una hoja por año (la primera «F-123», las demás sus copias)."""
+def resultado_f123(mapas: Mapping[str, Any], area: str | None, celdas: Mapping[str, str] | None = None
+                   ) -> dict[str, Any]:
+    """Las celdas y las imágenes del F-123: una hoja por año (la primera «F-123», las demás sus copias). ``celdas``
+    (campo → celda, de ``plantillas.cabecera_del_mapeo``, 107:RF-202) dice dónde van el área, el año y el mapa."""
+    pos = {'area': 'B4', 'anio': 'H4', 'imagen': 'A6', **(celdas or {})}
     celdas, imagenes, copiar = [], [], []
     for k, (anio, m) in enumerate(sorted(mapas['anios'].items()), start=1):
         hoja = 'F-123' if k == 1 else f'F-123 ({k})'
@@ -155,10 +171,10 @@ def resultado_f123(mapas: Mapping[str, Any], area: str | None) -> dict[str, Any]
             copiar.append({'de': 'F-123', 'a': hoja, 'anio': anio})
         traza = {'calculo': mapas['calculo'], 'lado_m': mapas['lado_m'], 'dxf': m['dxf'], 'csv': m['csv']}
         celdas += [{'id': f'{hoja}!area', 'cuadro': 'F-123', 'bloque': 'cabecera', 'fila': 0, 'campo': 'area',
-                    'columna': 'AREA DE DEMANDA:', 'celda': f'{hoja}!B4', 'valor': area, 'traza': traza},
+                    'columna': 'AREA DE DEMANDA:', 'celda': f'{hoja}!{pos["area"]}', 'valor': area, 'traza': traza},
                    {'id': f'{hoja}!anio', 'cuadro': 'F-123', 'bloque': 'cabecera', 'fila': 0, 'campo': 'anio',
-                    'columna': 'AÑO (2) :', 'celda': f'{hoja}!H4', 'valor': anio, 'traza': traza}]
-        imagenes.append({'celda': f'{hoja}!A6', 'ruta': m['png']})
+                    'columna': 'AÑO (2) :', 'celda': f'{hoja}!{pos["anio"]}', 'valor': anio, 'traza': traza}]
+        imagenes.append({'celda': f'{hoja}!{pos["imagen"]}', 'ruta': m['png']})
     resultado: dict[str, Any] = {'codigo': 'F-123', 'celdas': celdas, 'imagenes': imagenes, 'huecos': [],
                                  'filas_a_insertar': {}, 'insertar_en': [], 'grupos_a_insertar': {},
                                  'avisos': list(mapas['avisos'])}

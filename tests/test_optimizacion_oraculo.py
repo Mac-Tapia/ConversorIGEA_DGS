@@ -80,7 +80,7 @@ def test_regulador_lleva_aguas_abajo_a_su_consigna_y_lo_dice():
     ora = oo.Oraculo(_grafo(), [NUEVA])
     m = ora.medir([{'clase': 'regulador', 'tramo': 'T2', 'consigna_pu': 1.0, 'rango_pct': 10.0}], 1)
     assert m.aproximada
-    assert m.u['B'] == pytest.approx(1.0, abs=1e-9)
+    assert 0.99 - 1e-9 <= m.u['B'] <= 1.01 + 1e-9                 # 082:RF-121: en la banda de la consigna, por tomas
     assert m.u['A'] == pytest.approx(ora.medir([], 1).u['A'], abs=1e-12)
 
 
@@ -468,7 +468,7 @@ def test_la_alternativa_aplicada_se_acepta_con_su_medicion_nativa_completa(monke
     assert aceptacion['evaluacion']['clase'] == 'accepted' and aceptacion['validacion']['valida']
     assert [p['case'] for p in planes] == ['con_proyecto', 'sin_proyecto']
     assert planes[0]['variaciones_esperadas'] == ['Obra_F1'] and planes[0]['native_action_context']
-    assert any('044:RF-7' in t and 'Aceptada' in t for t in vistos)
+    assert any('evaluación nativa completa' in t and 'Aceptada' in t for t in vistos)
     guardado = json.loads(next(tmp_path.glob('oraculo_con_proyecto_*.json')).read_text(encoding='utf-8'))
     assert guardado['aceptacion_nativa']['aceptada'] is True
 
@@ -516,7 +516,7 @@ def test_sin_grafo_se_busca_en_digsilent(monkeypatch):
     monkeypatch.setattr(services, 'obras_escalera', lambda *a, **k: {'alimentadores': [{'elegida': 'x'}]})
     ctx = SimpleNamespace(log=vistos.append, check_cancel=lambda: None)
     r = services.optimizar_con_proyecto(SimpleNamespace(), ctx, 'P', ['F1'])
-    assert r['caben'] == 1 and any('052:RF-8' in t for t in vistos)
+    assert r['caben'] == 1 and any('El oráculo no puede' in t and 'se busca en DIgSILENT' in t for t in vistos)
 
 
 def test_pinn_como_segundo_oraculo_dentro_de_su_dominio():
@@ -606,7 +606,7 @@ def test_la_busqueda_del_oraculo_ve_todo_el_alimentador_y_lo_dice(monkeypatch):
     monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, datos, None))
     monkeypatch.setattr(services, 'native_action_context', lambda *a, **k: {})
     monkeypatch.setattr(services, 'carpeta_de', lambda ws, project: 'X')
-    monkeypatch.setattr(services, '_pinn_promovido', lambda: None)
+    monkeypatch.setattr(services, '_pinn_promovido', lambda *_a: None)
     curva = [(t, 900.0 if t % 2 else 1000.0) for t in range(12)]
     comun = {'p': _p(), 'perfil': {}, 'anio_casos': None, 'objetivos': {'F1': {'kw': 1000.0}},
              'curvas': {'F1': curva}, 'sorteos': [], 'perdidas': {'F1': None}, 'costos': {},
@@ -617,7 +617,7 @@ def test_la_busqueda_del_oraculo_ve_todo_el_alimentador_y_lo_dice(monkeypatch):
     r = services._preparar_oraculo(SimpleNamespace(), ctx, 'P', ['F1'], [nueva], comun)
     (a,) = r['alims']
     assert a.espacio.barras == ['B', 'A', 'C', 'D']
-    assert any('bancos candidatos en 4 de 4 barras de media' in x and '087:RF-55' in x for x in registro)
+    assert any('bancos candidatos en 4 de 4 barras de media' in x for x in registro)
 
 
 def test_094_rf19_los_bancos_solo_salen_del_escalon_de_la_escalera(monkeypatch):
@@ -641,7 +641,7 @@ def test_094_rf19_los_bancos_solo_salen_del_escalon_de_la_escalera(monkeypatch):
     monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, datos, None))
     monkeypatch.setattr(services, 'native_action_context', lambda *a, **k: {})
     monkeypatch.setattr(services, 'carpeta_de', lambda ws, project: 'X')
-    monkeypatch.setattr(services, '_pinn_promovido', lambda: None)
+    monkeypatch.setattr(services, '_pinn_promovido', lambda *_a: None)
     curva = [(t, 900.0 if t % 2 else 1000.0) for t in range(12)]
     comun = {'p': _p(), 'perfil': {}, 'anio_casos': None, 'objetivos': {'F1': {'kw': 1000.0}},
              'curvas': {'F1': curva}, 'sorteos': [], 'perdidas': {'F1': None}, 'costos': {},

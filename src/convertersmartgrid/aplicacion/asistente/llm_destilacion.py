@@ -996,7 +996,12 @@ def exportar_fusionado(destino: Path, adaptador: Path | None = None, *, log=prin
     destino.mkdir(parents=True)
     modelo, tokenizer, ficha = _base_local(base)
     import torch
-    import bitsandbytes as bnb
+    try:
+        import bitsandbytes as bnb
+    except ImportError:
+        # Se entrena solo en Colab (113): en este equipo no está bitsandbytes, y sin él ningún modelo cargado puede
+        # tener capas de 4 bits que descuantizar; los pesos se exportan tal como están (puerta del 10-12).
+        bnb = None
     from peft import PeftModel
     from peft.tuners.lora.layer import LoraLayer
     from safetensors.torch import save_file
@@ -1034,13 +1039,16 @@ def exportar_fusionado(destino: Path, adaptador: Path | None = None, *, log=prin
         if bytes_lote >= 256 * 1024**2:
             guardar()
 
+    def de_4bits(m) -> bool:
+        return bnb is not None and isinstance(m, bnb.nn.Linear4bit)
+
     for nombre, modulo in puro.named_modules():
         if not nombre or any(nombre.startswith(p + '.') for p in manejados):
             continue
         if isinstance(modulo, LoraLayer):
             base = modulo.get_base_layer()
             peso = (bnb.functional.dequantize_4bit(base.weight.data, base.weight.quant_state)
-                    if isinstance(base, bnb.nn.Linear4bit) else base.weight.detach())
+                    if de_4bits(base) else base.weight.detach())
             fusion = peso.float()
             for adapter in modulo.active_adapters:
                 fusion = fusion + modulo.get_delta_weight(adapter).float()
@@ -1049,7 +1057,7 @@ def exportar_fusionado(destino: Path, adaptador: Path | None = None, *, log=prin
                 agregar(nombre + '.bias', base.bias)
             manejados.append(nombre)
             del peso, fusion
-        elif isinstance(modulo, bnb.nn.Linear4bit):
+        elif de_4bits(modulo):
             peso = bnb.functional.dequantize_4bit(modulo.weight.data, modulo.weight.quant_state)
             agregar(nombre + '.weight', peso)
             if modulo.bias is not None:

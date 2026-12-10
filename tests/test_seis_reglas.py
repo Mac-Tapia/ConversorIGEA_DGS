@@ -316,9 +316,11 @@ def test_el_oraculo_usa_la_capacidad_de_la_configuracion():
               {'nombre': 'T2', 'tipo': 'AEREO', 'cable': False, 'largo_m': 100.0}]
     obra = {'clase': 'terna', 'tramos': ['T1', 'T2'], **it.capacidad_de_tramos(tramos, TABLA)}
     assert obra['capacidad_terna_a'] == {'T1': 410.0}
-    stub = SimpleNamespace(_ramas=[{'r_ohm': 1.0, 'x_ohm': 1.0, 'inom_ka': 0.5}, {'r_ohm': 1.0, 'x_ohm': 1.0, 'inom_ka': 0.5}],
-                           rama_de={'T1': 0, 'T2': 1}, tipos={})
-    t1, t2 = oo.Oraculo._ramas_con(stub, [obra], [])
+    # Un oráculo sin grafo, con solo sus ramas: ``_ramas_con`` usa también sus métodos y las mitades de RF-110/RF-114.
+    stub = oo.Oraculo.__new__(oo.Oraculo)
+    stub.__dict__.update(_ramas=[{'r_ohm': 1.0, 'x_ohm': 1.0, 'inom_ka': 0.5}, {'r_ohm': 1.0, 'x_ohm': 1.0, 'inom_ka': 0.5}],
+                         rama_de={'T1': 0, 'T2': 1}, tipos={}, mitades={}, _mitades_de={})
+    t1, t2 = stub._ramas_con([obra], [])
     assert t1['inom_ka'] == pytest.approx(0.82) and t1['r_ohm'] == pytest.approx(0.5)
     assert t2['inom_ka'] == pytest.approx(1.0)
     troncal = [{'nombre': 'T1', 'tipo': 'CABLE240', 'cable': True, 'largo_m': 100.0, 'km': 0.1}]
@@ -510,6 +512,9 @@ BORRADOS = {
         'tools/ajuste_cabecera_pf.py::_limpiar_etapa_de_la_central', 'tools/casos_pf.py::_escenario_renovado',
         'tools/confiabilidad_pf.py::escribir_modelos', 'tools/confiabilidad_pf.py::aplicar_datos',
         'tools/pide_pf.py::casos_del_anio', 'tools/obras_pf.py::_proyecto_biblioteca',
+        # 107:RF-47, RF-50 (T64): el caso y el escenario de cada año en su carpeta «PIT/Año NN», por su nombre, para
+        # copiarlos otra vez de su origen sin duplicar (como los del PIDE, 030:RF-5).
+        'tools/pit_pf.py::casos_por_anios',
         'tools/obras_pf.py::retirar_obras',
         # 098:RF-36: las variaciones de obra por su nombre exacto: la vieja tras comprobar la nueva, o la nueva al deshacer.
         'tools/obras_pf.py::_borrar_variaciones',
@@ -526,6 +531,15 @@ BORRADOS = {
     # 086:RF-147 a RF-150: las copias de prueba que pide la web, solo de un espacio de aceptación y por su ruta exacta.
     'con_guarda': {'src/convertersmartgrid/adaptadores/pf_arnes.py::borrar_en_su_proyecto', 'tools/restitucion_pf.py::borrar',
                    'tools/borrar_copias_prueba_pf.py::ejecutar'},
+    # 107:RF-165 a RF-187 (el .pfd del PIT vigente): solo en una copia de trabajo (MARCA_COPIA) o en un .pfd que importó
+    # el conversor (su marca), con la guarda de `obras_y_casos`, `quitar_variaciones` y `borrar_copia`; los modelos del
+    # PIT de la carpeta del usuario no llevan ninguna y nunca se tocan. `exportar_pfd` borra el comando que creó, y
+    # `_variacion_con_fecha` la variación recién creada que no quedó grabando. 107:RF-61 (T73): `cortocircuito` borra la
+    # orden ComShc que creó, solo en una copia de trabajo.
+    'pit_pfd_en_copia': {'tools/pit_pf.py::_variacion_con_fecha', 'tools/pit_pf.py::exportar_pfd',
+                         'tools/pit_pf.py::cortocircuito',
+                         'tools/pit_pf.py::quitar_variaciones', 'tools/pit_pf.py::construir_obras',
+                         'tools/pit_pf.py::reproducir_estructura', 'tools/pit_pf.py::borrar_copia'},
 }
 
 

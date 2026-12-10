@@ -1166,15 +1166,22 @@ def escala_estacional(t: np.ndarray, y: np.ndarray, dias: int = 7) -> float | No
 def medir(y: np.ndarray, p: np.ndarray, escala: float | None = None) -> dict[str, float]:
     """WAPE, RMSE relativo al desvío real, sesgo y MASE, sobre lo observado (089:RF-40, RF-85)."""
     y, p = np.asarray(y, dtype=float), np.asarray(p, dtype=float)
-    ok = np.isfinite(y)
+    # 089:RF-123, 050:RF-61: el ingenuo estacional deja vacío el instante sin su pareja de hace una semana. Medido solo
+    # sobre lo observado, ese hueco volvía NaN el WAPE; el registro lo leía como «falta la referencia ingenua» y los 28
+    # pronósticos de cabecera de los 12 espacios quedaron rechazados el 06-12, y el reentreno se pedía sin cesar. Se mide
+    # donde hay lo observado y lo pronosticado, y ``cobertura`` dice qué parte de lo observado se pudo medir.
+    observado = np.isfinite(y)
+    ok = observado & np.isfinite(p)
     if not ok.any():
-        return {'wape': float('inf'), 'rmse_relativo': float('inf'), 'sesgo': float('nan'), 'n': 0, 'mase': None, 'escala_mase': escala}
+        return {'wape': float('inf'), 'rmse_relativo': float('inf'), 'sesgo': float('nan'), 'n': 0, 'mase': None,
+                'escala_mase': escala, 'cobertura': 0.0}
     e = p[ok] - y[ok]
     suma, desvio = float(np.abs(y[ok]).sum()), float(y[ok].std())
     rmse = float(np.sqrt(np.mean(e ** 2)))
     return {'wape': float(np.abs(e).sum()) / suma if suma else float('inf'),
             'rmse_relativo': rmse / desvio if desvio else float('inf'), 'sesgo': float(e.mean()), 'n': int(ok.sum()),
-            'error_abs': float(np.abs(e).sum()), 'energia': suma, 'mase': float(np.abs(e).mean()) / escala if escala else None, 'escala_mase': escala}
+            'error_abs': float(np.abs(e).sum()), 'energia': suma, 'mase': float(np.abs(e).mean()) / escala if escala else None, 'escala_mase': escala,
+            'cobertura': float(ok.sum()) / float(observado.sum())}
 
 
 def arreglos(o: Objetivo) -> tuple[np.ndarray, np.ndarray]:

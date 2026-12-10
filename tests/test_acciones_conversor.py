@@ -270,3 +270,53 @@ def test_114_rf117_los_requisitos_inyectados_completan_los_extras_o_paran():
     assert obs['action_mask'][_indice(acc, 'consultar_datos')] == 0
     acc.ejecutar(_indice(acc, 'buscar_maxima'))
     assert ejecutor.llamadas[-1][2]['maxima']['medidores'][0] == {'alimentador': 'AL01', 'medidor': 'M-AL01'}
+
+def test_114_rf117_t51_el_agente_carga_y_lee_por_la_web_real(tmp_path, monkeypatch):
+    """114:RF-117 (T51): con el ejecutor real (``ejecutor_web``: los pasos del asistente por la API de la web y sus
+    consultas por ``services.consulta_del_agente``), el agente asigna las tres casillas de unos TXT sintéticos, carga
+    la fuente y lee el estado y los alimentadores del espacio; una base Access encima no entra y no llega a la web."""
+    from fastapi.testclient import TestClient
+
+    from convertersmartgrid.aplicacion.asistente.ejecutor import ClienteWeb
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.app import create_app
+    from synthetic_export import CRS_SINTETICO, ExportSpec, write_export
+
+    for nombre, valor in (('CSG_ASISTENTE_DATA', tmp_path / 'asistente'), ('CSG_TWIN_DATA', tmp_path / 'gemelo'),
+                          ('CSG_WEB_FRONTEND', tmp_path / 'sin_front'), ('CSG_ML_GPU_LOCK', tmp_path / 'gpu.lock')):
+        monkeypatch.setenv(nombre, str(valor))
+    red, carga, equipo = write_export(ExportSpec(feeders=3, seed=11), tmp_path / 'export')
+    base = tmp_path / 'otra.mdb'
+    base.write_bytes(b'\x00\x01\x00\x00Standard Jet DB\x00' + b'\x00' * 64)
+    app = create_app(tmp_path / 'web')
+    with TestClient(app) as cliente:
+        app.state.asistente_http = cliente
+        wid = cliente.post('/api/workspaces').json()['id']
+        cliente.put(f'/api/workspaces/{wid}/options', json={'include_geography': False, 'source_crs': CRS_SINTETICO})
+        llamadas = []
+
+        def consulta(tarea, datos, texto):
+            llamadas.append(tarea)
+            return services.consulta_del_agente(app.state.store.get(wid))(tarea, datos, texto)
+
+        web = ac.ejecutor_web(ClienteWeb(cliente, 'http://testserver', wid, intervalo_s=0.05), consulta)
+        espacio = ac.EspacioDePrueba(ficheros={'red': str(red), 'loads': str(carga), 'equipment': str(equipo),
+                                               'mdb': str(base)})
+        acc = ac.AccionesConversor(espacio, web, autorizados=('escribe',))
+        for casilla in ac.CASILLAS_OBLIGATORIAS['txt']:
+            info = acc.ejecutar(_indice(acc, 'asignar_entrada', casilla))[1]
+            assert info['resultado'] == 'ejecutada', info
+        info = acc.ejecutar(_indice(acc, 'cargar_fuente'))[1]
+        assert info['resultado'] == 'ejecutada', info
+        filas = services.feeder_rows(app.state.store.get(wid))
+        assert len(filas) == 3
+        info = acc.ejecutar(_indice(acc, 'estado'))[1]
+        assert info['resultado'] == 'ejecutada' and info['salida']['texto'].startswith('Fuente cargada'), info
+        lectura = next(i for i, a in enumerate(acc.acciones) if a.tarea == 'consultar_datos'
+                       and a.texto == dict(ac.LECTURAS)['alimentadores'])
+        info = acc.ejecutar(lectura)[1]
+        assert info['resultado'] == 'ejecutada' and info['salida']['encontrado'], info
+        assert len(info['salida']['filas']) == len(filas) and llamadas == ['estado', 'consultar_datos']
+        info = acc.ejecutar(_indice(acc, 'asignar_entrada', 'mdb'))[1]
+        assert info['resultado'] == 'regla_del_conversor', info
+        assert cliente.get(f'/api/workspaces/{wid}').json()['inputs'].get('mdb') in (None, {}), 'la base llegó a la web'

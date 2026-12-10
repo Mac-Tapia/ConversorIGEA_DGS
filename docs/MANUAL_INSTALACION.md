@@ -9,15 +9,15 @@ El programa instalado trae este manual en su carpeta `documentos`, y el menú de
 | --- | --- | --- |
 | Windows 11 de 64 bits: es el probado. Windows 10 de 64 bits, sin probar | Todo | No se instala |
 | Memoria: 8 GB de RAM como mínimo, 16 GB con DIgSILENT abierto y un sistema entero (recomendación, no medida en cada caso) | Todo | Las corridas grandes van lentas o se quedan sin memoria |
-| Disco: unos 520 MB para el programa y al menos 2 GB libres en el disco de los datos | Conversiones grandes, resultados e informes | El diagnóstico avisa |
+| Disco: unos 700 MB para el programa y al menos 2 GB libres en el disco de los datos | Conversiones grandes, resultados e informes | El diagnóstico avisa |
 | Microsoft Excel o WPS Office, que responden a `Excel.Application` por COM | Rellenar el libro Excel de cada informe | El informe Word sale igual; el diagnóstico avisa |
 | DIgSILENT PowerFactory con su licencia: la **2024**, probada en una instalación real; la 2021, 2022, 2023 y 2025, probadas con simulación (sin una instalación real) | Importar en DIgSILENT, calibrar, estudios, obras e informes | Convertir a DGS sigue funcionando |
 | Microsoft Access Database Engine de 64 bits | Cargar una base `.mdb` de CYMDIST | Las otras fuentes siguen funcionando |
 | «ODBC Driver 18 for SQL Server» de Microsoft, y SQL Server Express si la copia es local | Cargar una copia `.bak` de VNR-GIS | Las otras fuentes siguen funcionando |
-| Tesseract OCR con el idioma español (`spa`) | Leer un PDF escaneado del solicitante | Un PDF con texto se lee sin él |
-| Para el complemento de IA: GPU NVIDIA con CUDA 12.6, controlador NVIDIA 560 o posterior y 8 GB de VRAM recomendados; unos 2,7 GB de disco para el complemento, más sus modelos (unos 5 GB el del asistente y 1 GB el de búsqueda) | Entrenar, gemelo digital, pronóstico por modelos, revisión por roles y asistente | Esas funciones dicen que falta la GPU o el complemento; lo demás funciona |
+| Para el complemento de IA: GPU NVIDIA con CUDA 12.6, controlador NVIDIA 560 o posterior y 8 GB de VRAM recomendados; unos 2,7 GB de disco para el complemento, más sus modelos (unos 5 GB el del asistente y 1 GB el de búsqueda) | Gemelo digital, pronóstico por modelos, revisión por roles y asistente | Esas funciones dicen que falta la GPU o el complemento; lo demás funciona |
+| Google Drive para escritorio, con la cuenta de la organización | Entrenar los modelos en Google Colab | No se entrena; lo demás funciona |
 
-DIgSILENT, los drivers, SQL Server Express y Tesseract pueden pedir permisos de administrador al instalarlos. ConverterSmartGrid no
+DIgSILENT, los drivers y SQL Server Express pueden pedir permisos de administrador al instalarlos. ConverterSmartGrid no
 los pide: se instala para su usuario de Windows.
 
 **DIgSILENT de cualquier versión desde la 2021.** No hace falta configurar nada: el programa busca las PowerFactory instaladas en
@@ -25,10 +25,9 @@ los pide: se instala para su usuario de Windows.
 las versiones 2021 a 2023 (3.9, 3.10 y 3.11), además del suyo (3.12). Si tiene varias, puede elegir otra desde la web (vea
 [Elegir la versión de DIgSILENT](#elegir-la-versión-de-digsilent)).
 
-**Tesseract en español.** Instálelo de forma que la orden `tesseract` se encuentre: en el `PATH`, en su carpeta de instalación
-habitual, o indicando el ejecutable con la variable de usuario `CSG_TESSERACT`. Si no puede escribir en la carpeta de Tesseract
-para añadir el idioma `spa`, ponga `spa.traineddata`, con una copia de `eng.traineddata` al lado, en
-`%USERPROFILE%\.convertersmartgrid\tessdata`, o en la carpeta que diga la variable `CSG_TESSDATA`.
+**Tesseract viene con el programa.** El instalador deja Tesseract 5.4 con el español, el inglés y la orientación de página en la carpeta
+de la versión, sin pedir permisos, y el programa lo usa para leer los PDF escaneados del solicitante. Si prefiere otro, indique
+su ejecutable con la variable de usuario `CSG_TESSERACT` (y sus idiomas con `CSG_TESSDATA`).
 
 **Licencias.** El programa se distribuye bajo la licencia MIT (`LICENSE.txt`, en `documentos`). El instalador la muestra y no
 sigue sin aceptarla. El acuerdo comercial de soporte y garantía (`LICENCIA_COMERCIAL.txt`) es opcional: solo lo necesita quien
@@ -38,8 +37,9 @@ cada usuario necesita las suyas, la de DIgSILENT y el permiso de la distribuidor
 ## Instalar
 
 1. Compruebe el instalador antes de ejecutarlo: su huella SHA-256 tiene que ser la de `SHA256SUMS`, que llega por otro canal
-   (vea [Entrega y actualizaciones](#entrega-y-actualizaciones)), y en sus propiedades, «Firmas digitales» tiene que nombrar al
-   editor del programa. Ejecute `ConverterSmartGrid-<versión>-setup.exe`.
+   (vea [Entrega y actualizaciones](#entrega-y-actualizaciones)). La 1.0 se entrega sin firma de código: Windows SmartScreen
+   avisa de un «editor desconocido»; con la huella comprobada, pulse «Más información» y «Ejecutar de todas formas». Ejecute
+   `ConverterSmartGrid-<versión>-setup.exe`.
 2. El instalador está en español. Lea la licencia y marque «Acepto el acuerdo» para seguir. Acepte la carpeta propuesta, `%LOCALAPPDATA%\Programs\ConverterSmartGrid`, y marque «Crear un
    acceso directo en el escritorio» si lo quiere. Use una ruta corta: Windows no carga librerías por encima de 259 caracteres.
 3. Espere. Verá «Comprobando las huellas e instalando...»: comprueba cada fichero, instala sin salir a internet y prueba el
@@ -244,7 +244,7 @@ importar desde la web. Los datos de una distribuidora son suyos: no los copie a 
 | --- | --- |
 | El instalador dice «No se pudo terminar la instalacion» | Lea el motivo del aviso; si es el programa abierto, ciérrelo y repita |
 | El instalador rechaza la carpeta | Use una ruta más corta: Windows no carga librerías por encima de 259 caracteres |
-| Windows avisa de un editor desconocido | El instalador de la entrega va firmado: no ejecute uno sin firma ni con otra huella que la de `SHA256SUMS`, y pida otro a quien se lo dio |
+| Windows avisa de un editor desconocido | Es lo esperado en la 1.0, que va sin firma de código. Compruebe antes la huella con `SHA256SUMS`: si no coincide, no lo ejecute y pida otro a quien se lo dio |
 | La ventana negra dice «No se pudo abrir el programa» | Ejecute `csg.cmd doctor` y siga lo que diga |
 | El diagnóstico no encuentra DIgSILENT | Instale PowerFactory 2021 o posterior, o defina `PF_PYTHON` con la carpeta de su API |
 | «Esta pestaña no tiene sesión con el Conversor» | Abra el acceso directo: cada arranque usa una sesión nueva, y los enlaces guardados dejan de valer |

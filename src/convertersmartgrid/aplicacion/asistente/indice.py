@@ -817,7 +817,8 @@ def _procedimiento_normativo(pregunta: str, repo: Path | None) -> dict[str, Any]
 
 def responder(indice: Indice, pregunta: str, ollama: Any = None, k: int = 6, *, repo: Path | None = None,
               reordenador: Callable[[str, Sequence[dict]], list[dict]] | None = None,
-              usar_vectores: bool = True, abstencion: Abstencion | None = None, lector: Any = None) -> dict[str, Any]:
+              usar_vectores: bool = True, abstencion: Abstencion | None = None, lector: Any = None,
+              redactor: Any = None) -> dict[str, Any]:
     """La respuesta con sus citas y sus métodos; si ningún trozo responde, «No lo sé» (RF-18).
 
     Con ``repo``, cada cita se comprueba contra su fichero (047:RF-3, RF-29). Solo pide el vector
@@ -867,7 +868,10 @@ def responder(indice: Indice, pregunta: str, ollama: Any = None, k: int = 6, *, 
     citas = [{'n': i + 1, **c} for i, c in enumerate(citas)]
     if all(c.get('vigencia') == 'historico' for c in citas):
         base['recuperacion'] += ' Solo hay documentos históricos: no es lo vigente.'     # 077:RF-8
-    redactada = ollama.responder(pregunta, [_con_marca(c, c['texto']) for c in citas]) if ollama is not None else None
+    # 072:RF-186: el modelo de conocimiento en uso redacta las preguntas de metodología y normativa; el índice, sus
+    # vectores y la comprobación de citas son los mismos. Sin él, redacta el de Ollama de siempre.
+    redactor = redactor if redactor is not None else ollama
+    redactada = redactor.responder(pregunta, [_con_marca(c, c['texto']) for c in citas]) if redactor is not None else None
     # Con cita y con texto: llama3.1:8b respondió solo «[5]» a «¿cómo se calibra una barra sin
     # medidor?» (2026-10-24); sin 40 letras de explicación vale más dar los trozos citados.
     explicacion = re.sub(r'\[\d+\]', '', redactada or '')
@@ -878,7 +882,7 @@ def responder(indice: Indice, pregunta: str, ollama: Any = None, k: int = 6, *, 
             marcas = list(dict.fromkeys(c['marca'] for c in citas if c.get('marca')))
             aviso_marcas = f" Citas con reservas: {'; '.join(marcas)}." if marcas else ''   # 077:RF-8, RF-10
             return {'respuesta': redactada + aviso_marcas + nota, 'citas': citas, 'sabe': True,
-                    'redactada_por': ollama.modelo, **base}
+                    'redactada_por': redactor.modelo, **base}
     else:
         problemas = []
     resumen = ' '.join(f'[{c["n"]}] {_con_marca(c, c["texto"][:300])}' for c in citas[:3]) + nota

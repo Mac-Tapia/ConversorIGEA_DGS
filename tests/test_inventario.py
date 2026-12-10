@@ -238,6 +238,10 @@ def test_documentacion_del_readme():
 #: distribuidora y viven fuera de config/normativa/. Cada uno va con su nombre exacto y su razón, nunca
 #: con un comodín: un fichero al lado, o el mismo con el nombre de una empresa, sigue rechazado.
 GENERICOS_CON_RAZON = {
+    # 107:RF-175: lo que el conversor emite de cada hoja del expediente del PIT, por su clave de la norma.
+    'config/pit_entregables.json':
+        '107:RF-175: las hojas de los formatos F-100 a F-300 de la Norma Tarifas de Osinergmin, cada una con lo que '
+        'hace el conversor (si, parcial o no) y su causa; igual para toda empresa, sin cifras ni nombres de ninguna.',
     # 108 T10 (S78-T9T10-v3): la estructura del Anexo 9, por su nombre.
     'config/vad/anexo9_estructura.json':
         '108 (S78-T9T10): Anexo N° 9 de los TdR del VAD de Osinergmin (texto de la RCD 033-2026-OS/CD): las '
@@ -287,6 +291,35 @@ GENERICOS_CON_RAZON = {
     'config/vnr/anexo6_equivalencias.json':
         '108 (VNR-232, RF-20): Anexo 6 «Tablas de Equivalencia» de la Guía del VNR de Osinergmin (RCD 232-2017-OS/CD), del PDF '
         'oficial por su generador (la Tabla 14 por OCR); norma pública, ninguna regla de una empresa.',
+    # cob2-vad (108 T75 a T77): las reglas citadas que faltaban para cubrir los TdR al 100 %.
+    'config/vad/tdr_vad_2026_complementos.json':
+        '108 (T75 a T77, RF-122 a RF-145): modalidad, Cuadros N° 10 y 11, etapas del SEA, acreditación de pilotos, '
+        'expansión de pérdidas, Pfc y Pvc, incidencias del reajuste y plan SMI de los mismos TdR del VAD de Osinergmin '
+        '(amplía tdr-vad-2026-anexo-r033), con su cita literal; ninguna regla de una empresa.',
+    # 2026-12-08 (072:RF-116, 107:RF-5, 108:RF-81): el registro completo de los TdR del VAD y sus cargos adicionales,
+    # y las matrices de cobertura de las cuatro normas: unidad por unidad de la norma, sin datos de una empresa.
+    'config/vad/tdr_vad_2026_articulos.json':
+        '108 (RF-81): todos los numerales, literales y anexos de los TdR del VAD de Osinergmin, generados por '
+        'tools/registro_norma_completa.py desde la copia oficial con su huella; los nombres propios salen como [empresa].',
+    'config/vad/tdr_vad_2026_cargos_adicionales.json':
+        '108 (RF-88 a RF-95): las reglas citadas de la etapa III de los TdR del VAD de Osinergmin (factor de reajuste '
+        'por calidad, plan SMI e innovación), con su cita literal; iguales para toda distribuidora.',
+    'config/cobertura_normativa/pide.json':
+        '072 (RF-116): matriz de cobertura de cada artículo, numeral y acápite de la Norma Criterios y Metodología del '
+        'PIDE de Osinergmin, con su RF, su prueba y su código; ningún dato de una empresa.',
+    'config/cobertura_normativa/pit.json':
+        '107 (RF-5): matriz de cobertura de cada numeral y formato de la Norma Tarifas del PIT de Osinergmin (RCD '
+        '217-2013-OS/CD), con su RF, su prueba y su código; ningún dato de una empresa.',
+    'config/cobertura_normativa/vnr.json':
+        '108 (RF-83): matriz de cobertura de cada artículo y anexo de la Guía del VNR de Osinergmin (RCD '
+        '232-2017-OS/CD), con su RF, su prueba y su código; ningún dato de una empresa.',
+    'config/cobertura_normativa/vad.json':
+        '108 (RF-81): matriz de cobertura de cada numeral y anexo de los TdR del VAD de Osinergmin, con su RF, su '
+        'prueba y su código; ningún dato de una empresa.',
+    'config/vnr/guia_tablas.json':
+        '108 (RF-96 a RF-108): Anexos 1, 3 (Tablas N° 7 a 31) y 4, art. 19.1 y arts. 45 a 49 de la Guía del VNR de '
+        'Osinergmin (RCD 232-2017-OS/CD), sacados del texto oficial por tools/normativa/generar_vnr_anexo3_ine.py con su '
+        'línea y su página; norma pública, igual para toda distribuidora (la Tabla N° 6 del Anexo 3, de empresas, no se copia).',
     'config/modulos/vinculos.json':
         '109 (RF-25, RF-26): la matriz de cómo se vinculan los módulos según la norma (qué comparten, qué es propio, qué '
         'entregan y qué consumen), con la cita de cada vínculo a las normas de Osinergmin, del MINEM y la LCE; universal, '
@@ -315,7 +348,9 @@ def test_config_sin_datos_de_una_empresa():
     genericos = {'config/vnr_dgs_profile.json', 'config/pide_universal_2017.json', 'config/entrega.json',
                  'config/terminos_huellas.json', 'config/vulnerabilidades_justificadas.json',
                  'config/pit_mapeo_formatos.json', 'config/casos_de_prueba/sitios.json',
-                 'config/vnr/codigos_empresa_vnr.json', 'config/aceptacion/matriz.json'}
+                 'config/vnr/codigos_empresa_vnr.json', 'config/aceptacion/matriz.json',
+                 # 107:RF-227: qué clase de fuente alimenta cada hoja del F-100, por patrones de los formatos de la norma.
+                 'config/pit_f100_fuentes.json'}
     malos = [f for f in salida if '.example.' not in f and f not in genericos
              and not (f.startswith('config/perfiles/') and f.endswith('.json'))
              # 020:RF-63: las fichas NTP 370.400 son del conversor (norma técnica nacional), no de una empresa.

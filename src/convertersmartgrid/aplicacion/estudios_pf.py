@@ -252,8 +252,13 @@ def violaciones(medida: Mapping[str, Any], limites: Limites) -> list[dict[str, A
     if not medida.get('converge'):
         return []
     out = []
+    # 063:RF-44, 042:RF-155: la tensión se juzga solo en las barras de media (``barras_mt`` de la medida); las de baja de
+    # las SED quedan en ``barras`` como dato, no como violación. Usuario (2026-12-10): «solo en media tensión, no metas
+    # para nada barra de baja tensión»; Nasca daba fuera de norma a LL202, LL203 y NA101 por sus barras de baja.
+    media = medida.get('barras_mt')
+    media = set(media) if media is not None else None
     for nombre, u in medida.get('barras') or ():
-        if u is None:
+        if u is None or (media is not None and nombre not in media):
             continue
         if u < limites.tension_min_pu:
             out.append({'tipo': 'tension_baja', 'elemento': nombre, 'valor': u,
@@ -325,5 +330,33 @@ def filas_violaciones(resultados: Iterable[Mapping[str, Any]], limites: Limites)
             filas.append({'caso': r['caso'], 'alimentador': r['alimentador'], 'estudio': r['estudio'],
                           **v, 'nueva': 'sí' if nueva else ''})
     return _ordenadas(filas, 'tipo', 'elemento')
+
+
+def _pares(valores: Iterable[Any], partes: int) -> list[tuple]:
+    """Las barras («nombre u») o los elementos («nombre clase carga») de una medida tal como vuelven de la web: el JSON
+    del trabajo los da como listas o como texto; el nombre puede llevar espacios, el número va al final."""
+    pares = []
+    for x in valores or ():
+        t = tuple(x.rsplit(' ', partes)) if isinstance(x, str) else tuple(x)
+        if len(t) != partes + 1:
+            continue
+        pares.append((*t[:-1], None if t[-1] in (None, '', 'None') else float(t[-1])))
+    return pares
+
+
+def violaciones_vigentes(resultado: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+    """091:RF-49: las violaciones de un resultado de estudios ya hecho, juzgadas otra vez con el criterio vigente sobre
+    sus medidas guardadas, sin volver a DIgSILENT; None si el resultado no trae sus medidas o sus límites.
+
+    Nasca (usuario, 2026-12-10): la corrida de estudios hecha antes de que las barras de baja de las SED dejaran de
+    juzgarse (042:RF-155) retomaba su diagnóstico viejo, y LL202, LL203 y NA101 salían fuera de norma por la baja."""
+    medidas, lim = resultado.get('medidas'), resultado.get('limites')
+    if not medidas or not lim:
+        return None
+    limites = Limites(**{k: lim[k] for k in ('tension_min_pu', 'tension_max_pu', 'cargabilidad_max_pct', 'origen')
+                         if k in lim})
+    normales = [{**m, 'barras': _pares(m.get('barras'), 1), 'elementos': _pares(m.get('elementos'), 2)}
+                for m in medidas]
+    return filas_violaciones(normales, limites)
 
 

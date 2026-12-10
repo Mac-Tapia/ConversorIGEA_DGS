@@ -31,7 +31,9 @@ REV = 'c' * 40
 #: Las tareas de entrenamiento abiertas el 2026-12-05 que se cierran en Colab (orden del usuario: «deja lo final, si
 #: existe, para GPU; todo debe estar listo para el entrenamiento y lo lanzaré yo»).
 TAREAS_ABIERTAS = {'089 T18', '114 T7', '114 T21', '114 T27', '070 T28', '113 T7', '113 T26', '113 T28', '113 T29',
-                   '113 T30', '050 T4b', '072 T9b', '072 T37', '082 T18'}
+                   '113 T30', '050 T4b', '072 T9b', '072 T37', '082 T18',
+                   # 113:RF-140 a RF-150: las familias que faltaban en Colab (alumno de órdenes, informes, PINN por fases)
+                   '047 T7', '043 T13', '082 T12'}
 #: Lo que el cuaderno importa fuera del proyecto y de la biblioteca estándar: lo trae Colab.
 DE_COLAB = {'google', 'IPython', 'torch'}
 
@@ -303,17 +305,17 @@ def test_113_rf89_el_paquete_de_mappo_lleva_los_episodios_con_los_seudonimos_de_
     assert demos == [[('banco', next(iter(red['nodos']))), ('terna', red['ramas'][0]['id'])]], \
         'la obra no nombra el mismo seudónimo que su red'
     orden = er.orden_de_entrenamiento('madrl_obras', datos='D', salida='S', semilla=11)
-    assert orden.endswith('--episodios D/episodios')
+    assert ' --episodios D/episodios ' in orden
 
 
 def test_113_rf90_sin_episodios_mappo_entrena_solo_con_ppo():
     """113:RF-90 — la orden lleva siempre la carpeta de episodios del paquete; sin ella, o sin ningún episodio con obra
     medida, la política entrena solo con PPO y lo dice, como antes, en vez de fallar."""
     fuente = (RAIZ / 'tools' / 'madrl_entrenar.py').read_text(encoding='utf-8')
-    assert 'args.episodios is not None and not args.episodios.is_dir()' in fuente
-    assert 'if demos:' in fuente and 'solo PPO' in fuente
+    # 114:RF-132: la carpeta de episodios de cada red del paquete; una sin ella, o ninguna con obra medida, no falla.
+    assert 'if not carpeta.is_dir():' in fuente and 'if not demos:' in fuente and 'solo PPO' in fuente
     web = (RAIZ / 'src/convertersmartgrid/presentacion/web/entrenar_colab.py').read_text(encoding='utf-8')
-    assert "con_episodios=familia == 'madrl_obras'" in web and "'episodios' / 'colab' / 'obras.jsonl'" in web
+    assert 'con_episodios=True' in web and "'episodios' / 'colab' / 'obras.jsonl'" in web
 
 def test_114_rf110_los_episodios_que_el_conversor_no_da_por_buenos_no_van_a_colab():
     """114:RF-110, 050:RF-68 — 'episodio_que_cuadra' y 'episodio_con_diagnostico': un episodio cuya cabecera no cuadra,

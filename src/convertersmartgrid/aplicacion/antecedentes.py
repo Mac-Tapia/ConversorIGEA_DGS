@@ -66,6 +66,9 @@ class Antecedente:
     total_control: float | None = None
     #: 116:RF-7: celdas de resultado declaradas: ``clave``, ``hoja`` y ``celda`` (A1).
     celdas: tuple[Mapping[str, str], ...] = ()
+    #: 116:RF-22: los libros de entrada del cálculo vigente (``clase``, ``ruta`` y ``sha256``), como los «Inputs VAD»
+    #: de OPEX, demanda y capex del VAD: se registran con su huella, sin copiarlos, y se verifican con el antecedente.
+    insumos: tuple[Mapping[str, str], ...] = ()
 
     @property
     def origen(self) -> str:
@@ -87,6 +90,7 @@ def _leer(raiz: Path | str) -> list[dict]:
 def _de_fila(f: Mapping[str, Any]) -> Antecedente:
     datos = dict(f)
     datos['celdas'] = tuple(dict(c) for c in datos.get('celdas') or ())
+    datos['insumos'] = tuple(dict(c) for c in datos.get('insumos') or ())
     return Antecedente(**datos)
 
 
@@ -104,7 +108,8 @@ def _marcar_vigentes(filas: list[dict]) -> None:
 
 def registrar(raiz: Path | str, entregable: str, ruta: Path | str, *, periodo: str, empresa: str, rol: str,
               nota: str = '', hoja: str = '', alternativa: str = '', total_control: float | None = None,
-              celdas: Iterable[Mapping[str, str]] = (), sha256: str | None = None) -> Antecedente:
+              celdas: Iterable[Mapping[str, str]] = (), sha256: str | None = None,
+              insumos: Mapping[str, str | Path] | None = None) -> Antecedente:
     """116:RF-1, RF-2, RF-4: registra ``ruta`` como antecedente, con la huella de sus bytes y sin copiarlo.
 
     Si ``sha256`` se declara (de la configuración o del manifiesto del dataset PIDE), tiene que ser la del fichero.
@@ -125,15 +130,24 @@ def registrar(raiz: Path | str, entregable: str, ruta: Path | str, *, periodo: s
         raise AntecedenteError(f'{origen.name}: el sha256 declarado {sha256[:16]}… no es el del fichero '
                                f'{huella[:16]}…')
     for c in celdas:
-        if not all(str(c.get(k) or '').strip() for k in ('clave', 'hoja', 'celda')):
-            raise AntecedenteError(f'celda de resultado incompleta (clave, hoja y celda): {dict(c)!r}')
+        # 116:RF-20: «suma» (varias celdas de la hoja) en vez de «celda», y un «factor» opcional.
+        if not all(str(c.get(k) or '').strip() for k in ('clave', 'hoja')) or not (
+                str(c.get('celda') or '').strip() or (isinstance(c.get('suma'), (list, tuple)) and c.get('suma'))):
+            raise AntecedenteError(f'celda de resultado incompleta (clave, hoja y celda o suma): {dict(c)!r}')
+        if c.get('factor') is not None and not isinstance(c.get('factor'), (int, float)):
+            raise AntecedenteError(f'el factor de una celda de resultado es un número: {dict(c)!r}')
+    libros = []
+    for clase, r in (insumos or {}).items():           # 116:RF-22: cada libro de entrada con su huella
+        if not str(clase or '').strip() or not Path(r).is_file():
+            raise AntecedenteError(f'insumo {clase!r} del antecedente: no está el fichero {r}')
+        libros.append({'clase': str(clase), 'ruta': str(Path(r).resolve()), 'sha256': sha256_file(Path(r))})
     filas = _leer(raiz)
     fila = {'id': huella[:16], 'entregable': entregable, 'periodo': str(periodo).strip(),
             'empresa': str(empresa).strip(), 'rol': rol, 'ruta': str(origen.resolve()), 'sha256': huella,
             'registrado': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'vigente': False,
             'nota': nota, 'hoja': hoja, 'alternativa': alternativa,
             'total_control': None if total_control is None else float(total_control),
-            'celdas': [dict(c) for c in celdas]}
+            'celdas': [dict(c) for c in celdas], 'insumos': libros}
     existente = next((f for f in filas if f['sha256'] == huella and f['entregable'] == entregable
                       and f['periodo'] == fila['periodo']), None)
     if existente is not None:
@@ -165,6 +179,11 @@ def verificar(a: Antecedente) -> str:
     if huella != a.sha256:
         return (f'el antecedente {a.entregable} {a.periodo} cambió: su huella registrada era {a.sha256[:16]}… y la de '
                 f'{a.ruta} es {huella[:16]}…')
+    for i in a.insumos:                                  # 116:RF-22
+        r = Path(str(i.get('ruta') or ''))
+        if not r.is_file() or sha256_file(r) != i.get('sha256'):
+            return (f'el insumo {i.get("clase")} del antecedente {a.entregable} {a.periodo} ya no está en {r} o '
+                    'cambió su huella')
     return ''
 
 
@@ -190,7 +209,8 @@ def leer_configuracion(ruta: Path | str) -> list[dict]:
 def registrar_configuracion(raiz: Path | str, ruta: Path | str) -> tuple[list[Antecedente], list[str]]:
     """116:RF-6: registra cada antecedente de la configuración local; el que no se puede, se dice y sigue."""
     hechos, avisos = [], []
-    campos = ('periodo', 'empresa', 'rol', 'nota', 'hoja', 'alternativa', 'total_control', 'celdas', 'sha256')
+    campos = ('periodo', 'empresa', 'rol', 'nota', 'hoja', 'alternativa', 'total_control', 'celdas', 'sha256',
+              'insumos')
     for i, d in enumerate(leer_configuracion(ruta), 1):
         try:
             hechos.append(registrar(raiz, str(d.get('entregable') or ''), Path(str(d.get('ruta') or '')),
@@ -227,10 +247,21 @@ def leer_celdas(a: Antecedente) -> tuple[dict[str, float | None], dict[str, str]
         if hoja not in libro.sheet_names:
             raise AntecedenteError(f'{Path(a.ruta).name}: no tiene la hoja {hoja!r}; tiene {", ".join(libro.sheet_names)}')
         filas = por_hoja.setdefault(hoja, filas_de_hoja(libro, hoja))
-        f, col = _indices_de_celda(str(c['celda']))
-        v = filas[f][col] if f < len(filas) and col < len(filas[f]) else None
-        valores[str(c['clave'])] = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-        citas[str(c['clave'])] = f"{Path(a.ruta).name} › {hoja} › {str(c['celda']).upper()}"
+        # 116:RF-20: el vigente de la empresa de prueba da el VNR de un sistema en tres celdas (MT, BT y SED) y algún
+        # total en USD, no en miles: se suman las de «suma» y se aplica el «factor», y la cita las nombra todas.
+        nombres = [str(x) for x in c['suma']] if c.get('suma') else [str(c['celda'])]
+        suma: float | None = 0.0
+        for nombre in nombres:
+            f, col = _indices_de_celda(nombre)
+            v = filas[f][col] if f < len(filas) and col < len(filas[f]) else None
+            if not isinstance(v, (int, float)) or isinstance(v, bool):
+                suma = None
+                break
+            suma += float(v)
+        factor = c.get('factor')
+        valores[str(c['clave'])] = None if suma is None else (suma * float(factor) if factor is not None else suma)
+        cita = '+'.join(n.upper() for n in nombres) + (f' × {factor}' if factor is not None else '')
+        citas[str(c['clave'])] = f"{Path(a.ruta).name} › {hoja} › {cita}"
     return valores, citas
 
 
@@ -247,24 +278,124 @@ def comparar_con_vigente(raiz: Path | str, entregable: str, nuevo: Mapping[str, 
     return comparacion
 
 
-def cifras_de_vad(resultado: Any) -> dict[str, float | None]:
-    """116:RF-12: el resultado del VAD (``resultados_vad.ResultadoVad``) por «sistema|concepto» y «empresa|concepto»."""
+def cifras_del_resultado(datos: Mapping[str, Any]) -> dict[str, float | None]:
+    """116:RF-21: las cifras del cálculo nuevo desde lo que deja el conversor: el resultado del estudio VNR de la web
+    (``resultado_vnr.json``: cada formato con su total en miles, «formato|total» como ``cifras_de_vnr``) o, si no es
+    eso, el JSON ``{clave: valor}`` de siempre."""
+    formatos = datos.get('formatos')
+    if isinstance(formatos, Mapping) and all(isinstance(f, Mapping) for f in formatos.values()):
+        return {f'{hoja}|total': (None if f.get('total_miles') is None else float(f['total_miles']))
+                for hoja, f in formatos.items()}
+    if isinstance(datos.get('sistemas'), Mapping) and isinstance(datos.get('empresa'), list):
+        return cifras_de_vad(datos)                       # 116:RF-23: el resultados_vad.json de la línea del VAD
+    return dict(datos)
+
+
+def cifras_del_libro_vnr(ruta: Path | str) -> dict[str, float | None]:
+    """116:RF-21: las cifras del libro de formatos del VNR que deja el conversor (``vnr/formatos_vnr.xlsx``): de cada
+    hoja, cada fila con su cantidad («hoja|grupo ítem|cantidad») y su subtotal en miles («hoja|grupo ítem|miles»), y su
+    total («hoja|total»). El grupo va en la clave porque el ítem se repite (A1 es la red aérea MT y la SED monoposte).
+    Caso real (2026-12-09): con partidas sin costo el subtotal no existe, pero la cantidad sí, y es lo que se compara."""
+    from .demanda_medida import abrir_libro, filas_de_hoja
+
+    libro = abrir_libro(Path(ruta))
     cifras: dict[str, float | None] = {}
-    for s in resultado.sistemas:
-        for v in s.valores:
-            cifras[f'{s.sistema}|{v.concepto}'] = v.valor
-    for v in resultado.empresa:
-        cifras[f'empresa|{v.concepto}'] = v.valor
+    for hoja in libro.sheet_names:
+        filas = filas_de_hoja(libro, hoja)
+        cab = next((i for i, f in enumerate(filas) if len(f) > 1 and _rotulo(f[0]) == 'GRUPO'
+                    and _rotulo(f[1]) == 'ITEM'), None)
+        if cab is None:
+            continue
+        nombres = [_rotulo(x) for x in filas[cab]]
+        col_cant = next((j for j, n in enumerate(nombres) if n.startswith('CANTIDAD')), None)
+        col_sub = next((j for j, n in enumerate(nombres) if n.startswith('SUBTOTAL')), None)
+        for f in filas[cab + 1:]:
+            if len(f) > 2 and _rotulo(f[2]) == 'TOTAL':
+                cifras[f'{hoja}|total'] = _num(f[col_sub]) if col_sub is not None and col_sub < len(f) else None
+                break
+            if not f or not str(f[0] or '').strip() or len(f) < 2:
+                continue
+            clave = f'{hoja}|{str(f[0]).strip()} {str(f[1]).strip()}'
+            for col, sufijo in ((col_cant, 'cantidad'), (col_sub, 'miles')):
+                if col is not None:
+                    cifras[f'{clave}|{sufijo}'] = _num(f[col]) if col < len(f) else None
+    if not cifras:
+        raise AntecedenteError(f'{Path(ruta).name}: ninguna hoja con la cabecera «Grupo | Ítem» de los formatos del VNR')
     return cifras
 
 
+def cifras_de_vad(resultado: Any) -> dict[str, float | None]:
+    """116:RF-12, RF-23: el resultado del VAD (``resultados_vad.ResultadoVad``, o el ``resultados_vad.json`` que deja la
+    línea) por «sistema|concepto» y «empresa|concepto», y su valor mensual en «…|mensual»: el de los VAD (TdR 8.2 a
+    8.4, la anualidad con el factor mensual y el OyM entre 12) y el cargo fijo entre 12 (TdR 8.1: no lleva anualidad).
+
+    Caso real (2026-12-09): el VAD vigente de la empresa de prueba publica USD/kW-mes y USD/cliente-mes; el anual por
+    kW y año no se podía comparar con él."""
+    def campo(v: Any, k: str) -> Any:
+        return v.get(k) if isinstance(v, Mapping) else getattr(v, k, None)
+
+    def poner(prefijo: str, v: Any) -> None:
+        concepto, valor = campo(v, 'concepto'), campo(v, 'valor')
+        mensual = campo(v, 'mensual')
+        if valor is None and campo(v, 'parcial') is not None:     # 116:RF-24, 108:RF-155: con su causa declarada
+            valor, mensual = campo(v, 'parcial'), campo(v, 'parcial_mensual')
+        cifras[f'{prefijo}|{concepto}'] = valor
+        if str(concepto).startswith('VAD'):
+            cifras[f'{prefijo}|{concepto}|mensual'] = mensual
+        elif str(concepto).startswith('CF'):
+            cifras[f'{prefijo}|{concepto}|mensual'] = None if valor is None else float(valor) / 12
+
+    cifras: dict[str, float | None] = {}
+    sistemas = resultado.get('sistemas') if isinstance(resultado, Mapping) else None
+    if isinstance(sistemas, Mapping):
+        for s, valores in sistemas.items():
+            for v in valores:
+                poner(str(s), v)
+        for v in resultado.get('empresa') or ():
+            poner('empresa', v)
+        return cifras
+    for s in resultado.sistemas:
+        for v in s.valores:
+            poner(s.sistema, v)
+    for v in resultado.empresa:
+        poner('empresa', v)
+    return cifras
+
+
+def causas_de_vad(resultado: Any) -> dict[str, str]:
+    """116:RF-24: la causa de cada cifra de la empresa que el VAD no da entera, con el motivo que dejó el cálculo: el
+    del parcial ponderado (108:RF-155: qué sistemas entran y cuáles faltan) o el del hueco. Va a la comparación como
+    causa declarada, junto a las de ``--causas``."""
+    def campo(v: Any, k: str) -> Any:
+        return v.get(k) if isinstance(v, Mapping) else getattr(v, k, None)
+
+    empresa = resultado.get('empresa') if isinstance(resultado, Mapping) else getattr(resultado, 'empresa', ())
+    causas: dict[str, str] = {}
+    for v in empresa or ():
+        if campo(v, 'valor') is not None:
+            continue
+        parcial = campo(v, 'parcial') is not None
+        motivo = str(campo(v, 'motivo_parcial' if parcial else 'motivo') or '')
+        if motivo:
+            concepto = campo(v, 'concepto')
+            causas[f'empresa|{concepto}'] = causas[f'empresa|{concepto}|mensual'] = motivo
+    return causas
+
+
 def cifras_de_vnr(formatos: Iterable[Any]) -> dict[str, float | None]:
-    """116:RF-12: los formatos del VNR (``vnr_guia.Formato``) por «formato|ítem» y «formato|total», en miles."""
+    """116:RF-12, RF-21: los formatos del VNR (``vnr_guia.Formato``) por «formato|grupo ítem|cantidad», «formato|grupo
+    ítem|miles» y «formato|total», en miles. Con un B1
+    por sector y un C1 por sistema (108:RF-85) el formato va con su clave («B1 2|total»): uno no pisa al otro."""
     cifras: dict[str, float | None] = {}
     for f in formatos:
+        hoja = getattr(f, 'hoja', f.codigo)
         for fila in f.filas:
-            cifras[f'{f.codigo}|{fila.item}'] = fila.subtotal_miles
-        cifras[f'{f.codigo}|total'] = f.total_miles
+            # 116:RF-21: las claves del libro (``cifras_del_libro_vnr``), con el grupo: con «A1|A1» la red aérea MT y
+            # la SED monoposte se pisaban, y la comparación de la web no casaba con las celdas del vigente.
+            clave = f'{hoja}|{fila.grupo} {fila.item}'
+            cifras[f'{clave}|cantidad'] = getattr(fila, 'cantidad', None)
+            cifras[f'{clave}|miles'] = fila.subtotal_miles
+        cifras[f'{hoja}|total'] = f.total_miles
     return cifras
 
 

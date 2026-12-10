@@ -273,8 +273,11 @@ CRITERIOS = {
          'postes de madera']),
     ('urbano_alta', 'proteccion'): ({'aerea': _PROT_AEREA, 'subterranea': _PROT_SUBT, 'se_mantienen': [
         'Pararrayos', 'Fusible Limitador', 'Fusible expulsión', 'Conectores aislados separables',
-        'Banco de Condensadores', 'Banco de Regulación de Tensión']},
-        ['Reconectador SF6', 'Seccionalizador electrónico', 'Interruptor SF6', 'se mantiene el equipo reportado']),
+        # 108:RF-119: el art. 24.5 enumera también la derivación trifásica y la celda exterior (revisión del 2026-12-08).
+        'Banco de Condensadores', 'Banco de Regulación de Tensión', 'Derivación trifásica tipo bóveda, pedestal',
+        'Celda exterior de protección y seccionamiento']},
+        ['Reconectador SF6', 'Seccionalizador electrónico', 'Interruptor SF6', 'se mantiene el equipo reportado',
+         'Celda exterior de protección y seccionamiento']),
     ('urbano_media_baja', 'proteccion'): ({'aerea': _PROT_AEREA, 'subterranea': _PROT_SUBT, 'se_mantienen': [
         'Banco de Condensadores', 'Banco de Regulación de Tensión'], 'pararrayos': 'sierra_selva_isoceraunico'},
         ['Reconectador SF6', 'Interruptor SF6', 'altos niveles isoceraúnicos']),
@@ -414,7 +417,13 @@ def anexo6(t: Texto) -> dict:
         if actual.get('tipo') == 'alumbrado':
             partes = s.split()
             if len(partes) >= 2 and partes[-1] in ('Sodio', 'LED'):
-                actual['filas'].append({'origen': ' '.join(partes[:-1]), 'valores': [partes[-1]]})
+                actual['filas'].append({'origen': ' '.join(partes[:-1]), 'valores': [partes[-1]], 'potencias': []})
+                continue
+            # 108:RF-117: cada fila «100 W 70 W» de la tecnología de arriba, la potencia existente y la adaptada (Anexo
+            # 6, num. 3, «criterio de flujo luminoso», arts. 27.4, 32.4, 37.4 y 42.4). Antes solo se leía la tecnología.
+            m = re.fullmatch(r'(\d+) W (\d+) W', s)
+            if m and actual['filas']:
+                actual['filas'][-1]['potencias'].append({'existente_w': int(m.group(1)), 'adaptado_w': int(m.group(2))})
                 continue
         m = _FILA.match(s)
         if m and actual['columnas']:
@@ -630,6 +639,23 @@ def anexo3(t: Texto) -> dict:
     if salida['tensiones'].get('D') != '10 kV' or salida['tensiones'].get('G') != '22,9 kV' \
             or salida['estructuras'].get('C') != 'CONCRETO' or salida['estructuras'].get('A') != 'MADERA':
         raise GuiaError(f'{ACTO}: tablas 9 y 11 del Anexo 3 leídas con forma inesperada: {salida}')
+    # 108:RF-112, RF-118, RF-119, RF-121: los tipos de pastoral (Tabla N° 12), los usos de la SED (27), las regiones
+    # (29) y las zonas de adaptación (30), con los que la adaptación decide y escribe las tablas del Anexo 4, num. 4.
+    for n, clave in ((12, 'pastorales'), (27, 'usos_sed'), (29, 'regiones'), (30, 'zonas_adaptacion')):
+        m = re.compile(rf'Tabla N° {n}[ \t]*\n').search(t.texto, ini)
+        if m is None:
+            raise GuiaError(f'{ACTO}: no está la tabla {n} del Anexo 3')
+        i = m.start()
+        j = t.texto.find('Tabla N° ', i + 10)
+        filas = {}
+        for linea in t.texto[i:j if j > 0 else None].split('\n')[2:]:
+            m = re.match(r'^([A-Z0-9]{1,2}) (\S.*?)\s*$', linea.replace('\f', '').strip())
+            if m and not linea.strip().startswith(('CÓDIGO', 'División')):
+                filas[m.group(1)] = re.sub(r'\s+', ' ', m.group(2)).strip()
+        salida[clave] = filas
+    if salida['pastorales'].get('Q') != 'NINGUNO' or salida['usos_sed'].get('IN') != 'INDUSTRIAL' \
+            or salida['regiones'].get('SI') != 'SIERRA' or 'MA' not in salida['zonas_adaptacion']:
+        raise GuiaError(f'{ACTO}: tablas 12, 27, 29 y 30 del Anexo 3 leídas con forma inesperada')
     return salida
 
 

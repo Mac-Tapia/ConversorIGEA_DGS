@@ -134,7 +134,7 @@ def test_114_rf121_tasa_de_planes_validos_sobre_un_lote():
     medida = da.medir_planes(da.Director(llm), [ESTADO, ESTADO, ESTADO])
     assert medida == {'total': 3, 'validos_a_la_primera': 1, 'validos_tras_corregir': 1, 'por_la_secuencia': 1,
                       'obras_rechazadas': 2, 'tareas_validas': 3, 'tasa_valida': 2 / 3, 'tasa_a_la_primera': 1 / 3,
-                      'tasa_tareas_validas': 1.0}
+                      'tasa_tareas_validas': 1.0, 'llm_sin_respuesta': 0}
 
 
 def test_114_rf121_llm_ollama_sin_azar():
@@ -251,9 +251,8 @@ def test_114_rf121_lote_amplio_tareas_validas_al_99():
     import random
 
     etapas = da.secuencia_del_flujo()
-    estados = [{'proyecto': 'PRY_SINT', 'alimentadores': ['AL01', 'AL02'], 'modo': modo,
-                'hechas': [e for e, _ in etapas[:n]], 'datos': {'ruta': 'cargas_sinteticas.xlsx'}}
-               for n in range(len(etapas)) for modo in da.reglas_conversor.MODOS]
+    # El mismo lote con que tools/medir_director.py mide al Ollama real.
+    estados = da.estados_de_medida()
     azar = random.Random(0)
 
     def llm(texto):
@@ -273,3 +272,240 @@ def test_114_rf121_lote_amplio_tareas_validas_al_99():
     assert medida['tasa_valida'] < 1 and medida['obras_rechazadas'] > 0
     azar.seed(0)
     assert da.medir_planes(da.Director(llm), estados) == medida
+
+def test_114_rf121_rag_del_asistente_solo_cuando_sabe():
+    """114:RF-121: el RAG del director es el índice del asistente; sin respaldo (su abstención) no da trozos, y los que da
+    van recortados con su fuente."""
+    largo = 'x' * 5000
+    r = da.rag_de(lambda consulta: {'sabe': True, 'hallados': [{'fuente': 'norma#1', 'texto': largo},
+                                                               {'fuente': 'norma#2', 'texto': ''}]})
+    trozos = r('flujo')
+    assert trozos == [f'norma#1: {"x" * da.LARGO_TROZO}']
+    assert da.rag_de(lambda c: {'sabe': False, 'hallados': [{'fuente': 'f', 'texto': 't'}]})('flujo') == []
+    muchos = [{'fuente': f'f{i}', 'texto': 't'} for i in range(10)]
+    assert len(da.rag_de(lambda c: {'sabe': True, 'hallados': muchos})('flujo')) == da.TROZOS_RAG
+
+
+def test_114_rf121_lote_de_medida_recorre_cada_punto_del_flujo_y_modo():
+    """114:RF-121: el lote de la medida tiene cada punto del flujo (ninguna etapa hecha … todas menos una) en cada modo."""
+    estados = da.estados_de_medida()
+    etapas = da.secuencia_del_flujo()
+    assert len(estados) == len(etapas) * len(da.reglas_conversor.MODOS)
+    assert {len(e['hechas']) for e in estados} == set(range(len(etapas)))
+
+
+class _ClienteFalso:
+    modelo = 'falso'
+
+    def __init__(self, respuesta):
+        self.respuesta = respuesta
+        self.pedidos = []
+
+    def modelos(self):
+        return ['falso']
+
+    def redactar(self, sistema, texto, **_kw):
+        self.pedidos.append(texto)
+        return json.dumps(self.respuesta, ensure_ascii=False)
+
+
+def test_114_rf121_la_web_llama_al_director_con_ollama_y_el_rag(tmp_path, monkeypatch):
+    """114:RF-121 (T55): la ruta del director corre en la cola con el Ollama del asistente y su RAG; lo propuesto queda
+    como plan del asistente que espera al operador, y un alimentador ajeno al espacio se rechaza."""
+    import time
+
+    import pytest
+
+    pytest.importorskip('fastapi')
+    from fastapi.testclient import TestClient
+
+    from convertersmartgrid.aplicacion.asistente import indice
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.app import create_app
+
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'gemelo'))
+    monkeypatch.setenv('CSG_WEB_FRONTEND', str(tmp_path / 'sin_front'))
+    monkeypatch.setenv('CSG_ML_GPU_LOCK', str(tmp_path / 'gpu.lock'))
+    monkeypatch.setattr(services, 'asistente_vocabulario',
+                        lambda ws: {'proyecto': ['PRY_SINT'], 'alimentadores': ['AL01', 'AL02']})
+    cliente_llm = _ClienteFalso({'tarea': 'calibrar', 'datos': {'proyecto': 'PRY_SINT'},
+                                 'explicacion': 'Convertido: falta calibrar.'})
+    monkeypatch.setattr('convertersmartgrid.aplicacion.asistente.ollama.cliente_configurado',
+                        lambda *a, **k: cliente_llm)
+    monkeypatch.setattr(indice, 'cargar_o_construir', lambda *a, **k: object())
+    monkeypatch.setattr(indice, 'recuperar', lambda *a, **k: {
+        'sabe': True, 'hallados': [{'fuente': 'norma#calibracion', 'texto': 'la demanda se calibra con la máxima'}]})
+    services._ASISTENTE_PLANES.clear()
+    app = create_app(tmp_path / 'web')
+    with TestClient(app) as http:
+        wid = http.post('/api/workspaces', json={'name': 'director'}).json()['id']
+
+        def correr(cuerpo):
+            r = http.post(f'/api/workspaces/{wid}/asistente/director', json=cuerpo)
+            assert r.status_code == 202, r.text
+            limite = time.monotonic() + 60
+            while time.monotonic() < limite:
+                j = http.get(f"/api/jobs/{r.json()['id']}").json()
+                if j['status'] in ('done', 'failed', 'cancelled'):
+                    return j
+                time.sleep(0.05)
+            pytest.fail('la cola no terminó')
+
+        fin = correr({'proyecto': 'PRY_SINT', 'alimentadores': ['al01'], 'hechas': ['convertir'], 'modo': 'desde_cero'})
+        assert fin['status'] == 'done', fin['error']
+        d, plan = fin['result']['decision'], fin['result']['plan']
+        assert d['tarea'] == 'calibrar' and d['origen'] == 'llm' and d['explicacion'] == 'Convertido: falta calibrar.'
+        assert plan['tarea'] == 'calibrar' and plan['espera_confirmacion']
+        assert plan['id'] in services._ASISTENTE_PLANES.get(wid, {})
+        # El RAG del asistente llegó al LLM como datos, y el alimentador va con el nombre del espacio.
+        assert 'norma#calibracion' in cliente_llm.pedidos[0] and '"AL01"' in cliente_llm.pedidos[0]
+        # 114:RF-117: la tarea, vista con las acciones de un agente en este espacio: es una de ellas y, como escribe en
+        # el proyecto, no pasaría sin la confirmación del operador. No se ejecutó nada.
+        agente = fin['result']['agente']
+        assert agente['en_sus_acciones'] is True and agente['pasaria'] is False
+        assert len(agente['huella_acciones']) == 16 and agente['acciones'] > 0
+        ajeno = correr({'proyecto': 'PRY_SINT', 'alimentadores': ['AL99']})
+        assert ajeno['status'] == 'failed' and 'AL99' in ajeno['error']
+    services._ASISTENTE_PLANES.clear()
+
+
+def test_114_rf121_sin_ollama_la_web_sigue_la_secuencia_y_lo_dice(monkeypatch):
+    """114:RF-121: con Ollama caído, la web no se para: el paso siguiente sale de la secuencia del conversor y lo dice."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+
+    class _Mudo:
+        modelo = 'nada'
+
+        def modelos(self):
+            return None
+
+    monkeypatch.setattr(services, 'asistente_vocabulario', lambda ws: {'proyecto': ['PRY_SINT'], 'alimentadores': []})
+    monkeypatch.setattr('convertersmartgrid.aplicacion.asistente.ollama.cliente_configurado', lambda *a, **k: _Mudo())
+    monkeypatch.setattr(services, '_asistente_requisitos', lambda *a, **k: None)
+    monkeypatch.setattr(services, '_asistente_guardar_plan', lambda *a, **k: None)
+    monkeypatch.setattr('convertersmartgrid.aplicacion.asistente.equipo.GobiernoEquipo.desde_plan',
+                        lambda *a, **k: SimpleNamespace(publico=lambda: {}))
+    r = services.asistente_director(SimpleNamespace(id='e', root=None), 'PRY_SINT', [], ['convertir'], None,
+                                    rag=lambda consulta: [])
+    assert r['decision']['origen'] == 'secuencia' and r['decision']['tarea'] == 'calibrar'
+    assert any('Ollama no responde' in a for a in r['avisos'])
+    assert r['agente']['en_sus_acciones'] is True, '114:RF-117: calibrar es una acción del agente con proyecto'
+
+
+def test_114_rf121_la_medida_deja_el_detalle_de_cada_estado():
+    """114:RF-121 (T55): la medida con el Ollama real se diagnostica estado a estado: qué etapas había hechas, en qué
+    modo, qué tarea salió, de dónde (LLM, autocorrección o secuencia) y con qué errores. Sin ese detalle, una tasa baja
+    no dice si el modelo se equivoca de formato, repite etapas o propone obras."""
+    estados = da.estados_de_medida()[:3]
+    respuestas = iter(['no es un JSON', json.dumps({'tarea': 'convertir', 'datos': {}, 'explicacion': 'empezar'})] * 10)
+    detalle: list = []
+    medida = da.medir_planes(da.Director(lambda texto: next(respuestas)), estados, detalle=detalle)
+    assert len(detalle) == medida['total'] == 3
+    primero = detalle[0]
+    assert set(primero) >= {'hechas', 'modo', 'tarea', 'origen', 'errores', 'rechazos', 'faltan', 'explicacion'}
+    assert primero['origen'] == 'autocorreccion' and primero['errores'] == ['la respuesta no es un JSON']
+    assert primero['hechas'] == [] and primero['modo'] == estados[0]['modo']
+    # Sin la lista, la medida es la de siempre.
+    respuestas = iter(['no es un JSON', json.dumps({'tarea': 'convertir', 'datos': {}, 'explicacion': 'empezar'})] * 10)
+    assert da.medir_planes(da.Director(lambda texto: next(respuestas)), estados) == medida
+
+
+def test_114_rf121_la_herramienta_deja_su_informe_con_el_detalle(tmp_path, monkeypatch):
+    """114:RF-121 (T55): ``tools/medir_director.py`` deja su informe (la medida, el detalle por estado, el modelo y la
+    huella de las reglas) escrito de forma duradera, también cuando la medida no vale."""
+    import importlib.util
+    from pathlib import Path
+
+    import convertersmartgrid.aplicacion.asistente.ollama as ollama
+
+    ruta = Path(__file__).resolve().parents[1] / 'tools' / 'medir_director.py'
+    spec = importlib.util.spec_from_file_location('medir_director_informe', ruta)
+    herramienta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(herramienta)
+    siguiente = {n: t for n, t in da.secuencia_del_flujo()}
+
+    class _Bueno:
+        modelo = 'falso'
+
+        def modelos(self):
+            return ['falso']
+
+        def redactar(self, _sistema, texto, **_kw):
+            estado = json.loads(texto.split('Estado: ', 1)[1].split('\n', 1)[0])
+            etapa = da.secuencia_del_flujo()[len(estado['hechas'])][0]
+            return json.dumps({'tarea': siguiente[etapa], 'datos': {}, 'explicacion': f'toca {etapa}'})
+
+    monkeypatch.setattr(ollama, 'cliente_configurado', lambda *a, **k: _Bueno())
+    informe = tmp_path / 'medida' / 'director.json'
+    assert herramienta.main(['--sin-rag', '--output-json', str(informe)]) == 0
+    medida = json.loads(informe.read_text(encoding='utf-8'))
+    assert medida['tasa_tareas_validas'] == 1.0 and medida['validos_a_la_primera'] == medida['total']
+    assert len(medida['detalle']) == medida['total'] and medida['modelo'] == 'falso' and medida['huella_reglas']
+
+
+def test_114_rf121_la_web_avisa_si_el_modelo_no_respondio(monkeypatch):
+    """114:RF-121: Ollama responde a la lista de modelos pero el modelo no carga (sin memoria, caso real del 09-12): la
+    propuesta sale de la secuencia y la web lo dice, en vez de presentarla como si la hubiera elegido el LLM."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+
+    class _SinMemoria:
+        modelo = 'falso'
+
+        def modelos(self):
+            return ['falso']
+
+        def redactar(self, *a, **k):
+            return None
+
+    monkeypatch.setattr(services, 'asistente_vocabulario', lambda ws: {'proyecto': ['PRY_SINT'], 'alimentadores': []})
+    monkeypatch.setattr('convertersmartgrid.aplicacion.asistente.ollama.cliente_configurado',
+                        lambda *a, **k: _SinMemoria())
+    monkeypatch.setattr(services, '_asistente_requisitos', lambda *a, **k: None)
+    monkeypatch.setattr(services, '_asistente_guardar_plan', lambda *a, **k: None)
+    monkeypatch.setattr('convertersmartgrid.aplicacion.asistente.equipo.GobiernoEquipo.desde_plan',
+                        lambda *a, **k: SimpleNamespace(publico=lambda: {}))
+    r = services.asistente_director(SimpleNamespace(id='e', root=None), 'PRY_SINT', [], ['convertir'], None,
+                                    rag=lambda consulta: [])
+    assert r['decision']['origen'] == 'secuencia' and r['decision']['tarea'] == 'calibrar'
+    assert any('no respondió' in a and 'secuencia' in a for a in r['avisos']), r['avisos']
+
+
+def test_114_rf121_la_medida_no_vale_si_el_llm_no_respondio(capsys, tmp_path):
+    """114:RF-121 (T55): un LLM que no responde a ningún estado deja la tasa al 100 % por la secuencia; la medida lo
+    cuenta (``llm_sin_respuesta``) y ``tools/medir_director.py`` no la da por buena. Caso real del 2026-12-09: Ollama
+    sin memoria para cargar el modelo mientras corrían la puerta y las pruebas."""
+    import importlib.util
+    from pathlib import Path
+
+    estados = da.estados_de_medida()
+    medida = da.medir_planes(da.Director(lambda texto: None), estados)
+    assert medida['tasa_tareas_validas'] == 1.0 and medida['llm_sin_respuesta'] == medida['total'] == len(estados)
+    # Un LLM que sí responde, aunque mal, no cuenta como sin respuesta.
+    assert da.medir_planes(da.Director(lambda texto: 'no es un JSON'), estados)['llm_sin_respuesta'] == 0
+    ruta = Path(__file__).resolve().parents[1] / 'tools' / 'medir_director.py'
+    spec = importlib.util.spec_from_file_location('medir_director', ruta)
+    herramienta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(herramienta)
+
+    class _SinMemoria:
+        modelo = 'falso'
+
+        def modelos(self):
+            return ['falso']
+
+        def redactar(self, *a, **k):
+            return None
+
+    import convertersmartgrid.aplicacion.asistente.ollama as ollama
+    original = ollama.cliente_configurado
+    ollama.cliente_configurado = lambda *a, **k: _SinMemoria()
+    try:
+        assert herramienta.main(['--sin-rag', '--output-json', str(tmp_path / 'sin_respuesta.json')]) == 1
+    finally:
+        ollama.cliente_configurado = original
+    assert 'la medida no vale' in capsys.readouterr().out

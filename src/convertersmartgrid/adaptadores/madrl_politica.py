@@ -32,7 +32,9 @@ from .madrl_obras import (
     cargas_de_rama,
     con_reguladores,
     flujo_por_fases,
+    manifiesto_modelo,
     motivo_de_reglas,
+    red_declarada,
     resultado,
     tension_de_fases_presentes,
 )
@@ -302,11 +304,36 @@ class Entrenamiento:
     coef_entropia: float = 0.01
 
 
-def _episodio(plano: EntornoPlano, politica, *, muestrear: bool, escala: float = 1.0):
+class PlanosPorEpisodio:
+    """114:RF-123: varias redes con la interfaz de :class:`EntornoPlano`; cada ``reiniciar`` elige la red del episodio
+    con la semilla (``sistemas_paquete.EleccionDeRed``) y lo demás va a la red de ese episodio. La política GATv2 no
+    depende del tamaño de la red (074:RF-13): con las redes de todos los sistemas aprende de todas."""
+
+    def __init__(self, planos: Sequence[EntornoPlano], semilla: int) -> None:
+        from .sistemas_paquete import EleccionDeRed
+
+        self.planos = list(planos)
+        self.eleccion = EleccionDeRed(len(self.planos), semilla)
+        self.actual = self.planos[0]
+
+    def reiniciar(self):
+        self.actual = self.planos[self.eleccion.siguiente()]
+        return self.actual.reiniciar()
+
+    def __getattr__(self, nombre: str):
+        if nombre in ('planos', 'eleccion', 'actual'):
+            raise AttributeError(nombre)
+        return getattr(self.actual, nombre)
+
+
+def _episodio(plano: EntornoPlano, politica, *, muestrear: bool, escala: float | None = 1.0):
     import torch
 
     pasos, fin = [], False
     plano.reiniciar()
+    if escala is None:
+        # 074:RF-30 con varias redes (114:RF-123): el presupuesto de obras de la red de este episodio, no el de la primera.
+        escala = float(plano.e.presupuesto)
     while not fin:
         o = observacion_grafo(plano, fases=getattr(politica, 'fases', False))     # 114:RF-114
         with torch.no_grad():
@@ -355,8 +382,9 @@ def entrenar_ppo(plano: EntornoPlano, cfg: Entrenamiento | None = None, politica
     torch.manual_seed(cfg.semilla)
     politica = (politica or crear_politica(fases=bool(getattr(plano.e, 'por_fases', False)))).to(dispositivo)
     opt = torch.optim.Adam(politica.parameters(), lr=cfg.tasa)
-    # 074:RF-30: el presupuesto de obras de la red; la penalidad por quedar fuera de norma es un múltiplo de él.
-    escala = float(plano.e.presupuesto) if cfg.escalar_recompensa else 1.0
+    # 074:RF-30: el presupuesto de obras de la red; la penalidad por quedar fuera de norma es un múltiplo de él. Con
+    # varias redes (114:RF-123), el de la red de cada episodio (``_episodio`` con ``escala=None``).
+    escala = None if cfg.escalar_recompensa else 1.0
     generador = torch.Generator().manual_seed(cfg.semilla)
     registro = RegistroMetricas(metricas, COLUMNAS_METRICAS)
     curva: list[float] = []
@@ -426,7 +454,7 @@ def entrenar_ppo(plano: EntornoPlano, cfg: Entrenamiento | None = None, politica
         # 074:RF-17: un techo de iteraciones no es un objetivo: se evalúa cada tanto, se guarda la mejor y se para cuando
         # deja de mejorar (usuario, 2026-11-29: «si ya convergió no es necesario poner muchos episodios»).
         if cfg.evaluar_cada and ((it + 1) % cfg.evaluar_cada == 0 or it + 1 == cfg.iteraciones):
-            r = evaluar_politica(plano, politica)
+            r = evaluar_en_todas(plano, politica)
             clave = (bool(r['en_norma']), -float(r['costo']))
             if mejor is None or clave > mejor[0]:
                 mejor = (clave, it + 1, {k: v.detach().cpu().clone() for k, v in politica.state_dict().items()}, r)
@@ -451,6 +479,17 @@ def evaluar_politica(plano: EntornoPlano, politica) -> dict[str, Any]:
 def evaluar_en(planos: Sequence[EntornoPlano], politica) -> list[dict[str, Any]]:
     """La misma política en alimentadores que no vio: así se pide a la puerta."""
     return [evaluar_politica(p, politica) for p in planos]
+
+
+def evaluar_en_todas(plano, politica) -> dict[str, Any]:
+    """074:RF-17 con varias redes (114:RF-123): la mejor política es la que deja en norma todas las redes, con el menor
+    costo sumado. Elegirla por la red que tocara al azar en la evaluación premiaba la suerte del sorteo."""
+    planos = getattr(plano, 'planos', None)
+    if not planos:
+        return evaluar_politica(plano, politica)
+    rs = evaluar_en(planos, politica)
+    return {'en_norma': all(bool(r['en_norma']) for r in rs), 'costo': float(sum(float(r['costo']) for r in rs)),
+            'redes': rs}
 
 
 # ------------------------------------------------------------------ imitación de la escalera (114:RF-56)
@@ -552,6 +591,56 @@ def preentrenar_por_imitacion(plano: EntornoPlano, demostraciones: Sequence[Sequ
                       'perdida_final': perdidas[-1] if perdidas else None}
 
 
+def preentrenar_coordinador(planos: Sequence[EntornoPlano], reparto: Mapping[str, float], politica=None, *,
+                            epocas: int = 30, tasa: float = 1e-3, semilla: int = 1,
+                            dispositivo: str = 'cpu') -> tuple[Any, dict[str, Any]]:
+    """114:RF-124: el coordinador aprende de las carteras de PIDE qué clase de obra elegir, no cuál.
+
+    ``reparto`` es la fracción de cada tipo de acción en las carteras (``madrl_pide.prior_de_tipos``). En el estado
+    inicial de cada red, la probabilidad que la política da a cada tipo (la suma de sus obras permitidas) se acerca al
+    reparto de las carteras, restringido a los tipos que esa red ofrece. Los alimentadores de las carteras son de otras
+    empresas: imitar sus obras una a una no tiene sentido (RF-56 imita las de la escalera de cada red). Va antes de esa
+    imitación y de PPO, que deciden el elemento."""
+    import torch
+
+    torch.manual_seed(semilla)
+    politica = (politica or crear_politica(fases=bool(getattr(planos[0].e, 'por_fases', False)))).to(dispositivo)
+    casos = []
+    for plano in planos:
+        plano.reiniciar()
+        o = observacion_grafo(plano, fases=getattr(politica, 'fases', False))
+        mascara = np.asarray(o['mascara'], dtype=bool)
+        tipos = [None] + [plano.e.acciones[a][i - 1].tipo for a, i in plano.todas]
+        indices: dict[str, list[int]] = {}
+        for k, t in enumerate(tipos):
+            if t in reparto and k < len(mascara) and mascara[k]:
+                indices.setdefault(t, []).append(k)
+        total = sum(reparto[t] for t in indices)
+        if total > 0:
+            casos.append((o, mascara, {t: (ks, reparto[t] / total) for t, ks in indices.items()}))
+    perdidas: list[float] = []
+    if casos:
+        opt = torch.optim.Adam(politica.parameters(), lr=tasa)
+        for _ in range(epocas):
+            perdida = torch.zeros((), device=dispositivo)
+            for o, mascara, objetivo in casos:
+                logits, _valor = politica(o)
+                logits = logits.masked_fill(~torch.as_tensor(mascara, device=logits.device), -1e9)
+                logp = torch.log_softmax(logits, 0)
+                for ks, peso in objetivo.values():
+                    perdida = perdida - peso * torch.logsumexp(logp[ks], 0)
+            perdida = perdida / len(casos)
+            opt.zero_grad()
+            perdida.backward()
+            opt.step()
+            perdidas.append(perdida.item())
+    for plano in planos:
+        plano.reiniciar()
+    return politica, {'reparto': dict(reparto), 'redes': len(casos), 'redes_sin_tipo': len(planos) - len(casos),
+                      'perdida_inicial': perdidas[0] if perdidas else None,
+                      'perdida_final': perdidas[-1] if perdidas else None}
+
+
 # ------------------------------------------------------------------ guardar y abrir (074:RF-13, 114:RF-57)
 def guardar_mappo(carpeta: Path, politica, parametros, redes: Sequence[tuple[str, Mapping[str, Any]]],
                   **extra) -> dict[str, Any]:
@@ -559,8 +648,8 @@ def guardar_mappo(carpeta: Path, politica, parametros, redes: Sequence[tuple[str
     los pesos, lo que la puerta necesita (074:RF-13, RF-31)."""
     import torch
 
+    from ..dominio.util import sha256_file as huella_fichero
     from ..dominio.util import write_json_atomic
-    from .madrl_puerta import huella_fichero, manifiesto_modelo, red_declarada
 
     carpeta = Path(carpeta)
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -581,7 +670,7 @@ def cargar_mappo(carpeta: Path, manifiesto: Mapping[str, Any] | None = None, dis
     Las comprobaciones van antes de cargar la biblioteca: un modelo ajeno se rechaza sin ella. La inferencia de la web
     va en la CPU.
     """
-    from .madrl_puerta import huella_fichero
+    from ..dominio.util import sha256_file as huella_fichero
 
     carpeta = Path(carpeta)
     if manifiesto is None:

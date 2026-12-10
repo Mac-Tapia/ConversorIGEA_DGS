@@ -4389,36 +4389,152 @@
      "origen": "Incandescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 100,
+       "adaptado_w": 70
+      }
      ]
     },
     {
      "origen": "Fluorescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 70
+      }
      ]
     },
     {
      "origen": "Luz mixta",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 100,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 160,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 500,
+       "adaptado_w": 150
+      }
      ]
     },
     {
      "origen": "Mercurio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 125,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 250
+      }
      ]
     },
     {
      "origen": "Sodio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 50,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 70,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 250
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 400
+      }
      ]
     },
     {
      "origen": "LED",
      "valores": [
       "LED"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 60,
+       "adaptado_w": 60
+      },
+      {
+       "existente_w": 65,
+       "adaptado_w": 65
+      },
+      {
+       "existente_w": 90,
+       "adaptado_w": 90
+      },
+      {
+       "existente_w": 105,
+       "adaptado_w": 105
+      },
+      {
+       "existente_w": 130,
+       "adaptado_w": 130
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 180,
+       "adaptado_w": 180
+      },
+      {
+       "existente_w": 240,
+       "adaptado_w": 240
+      }
      ]
     }
    ],
@@ -4437,36 +4553,152 @@
      "origen": "Incandescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 100,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Fluorescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Luz mixta",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 100,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 160,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 500,
+       "adaptado_w": 150
+      }
      ]
     },
     {
      "origen": "Mercurio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 125,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 250
+      }
      ]
     },
     {
      "origen": "Sodio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 50,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 70,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 250
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 250
+      }
      ]
     },
     {
      "origen": "LED",
      "valores": [
       "LED"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 60,
+       "adaptado_w": 60
+      },
+      {
+       "existente_w": 65,
+       "adaptado_w": 65
+      },
+      {
+       "existente_w": 90,
+       "adaptado_w": 90
+      },
+      {
+       "existente_w": 105,
+       "adaptado_w": 105
+      },
+      {
+       "existente_w": 130,
+       "adaptado_w": 130
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 150
+      },
+      {
+       "existente_w": 180,
+       "adaptado_w": 180
+      },
+      {
+       "existente_w": 240,
+       "adaptado_w": 240
+      }
      ]
     }
    ],
@@ -4485,36 +4717,152 @@
      "origen": "Incandescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 100,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Fluorescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Luz mixta",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 100,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 160,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 500,
+       "adaptado_w": 70
+      }
      ]
     },
     {
      "origen": "Mercurio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 125,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 70
+      }
      ]
     },
     {
      "origen": "Sodio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 50,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 70,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 70
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 70
+      }
      ]
     },
     {
      "origen": "LED",
      "valores": [
       "LED"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 60,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 65,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 90,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 105,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 130,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 180,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 240,
+       "adaptado_w": 40
+      }
      ]
     }
    ],
@@ -4533,36 +4881,152 @@
      "origen": "Incandescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 100,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Fluorescente",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Luz mixta",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 100,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 160,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 500,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Mercurio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 80,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 125,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "Sodio",
      "valores": [
       "Sodio"
+     ],
+     "potencias": [
+      {
+       "existente_w": 50,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 70,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 250,
+       "adaptado_w": 50
+      },
+      {
+       "existente_w": 400,
+       "adaptado_w": 50
+      }
      ]
     },
     {
      "origen": "LED",
      "valores": [
       "LED"
+     ],
+     "potencias": [
+      {
+       "existente_w": 40,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 60,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 65,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 90,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 105,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 130,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 150,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 180,
+       "adaptado_w": 40
+      },
+      {
+       "existente_w": 240,
+       "adaptado_w": 40
+      }
      ]
     }
    ],

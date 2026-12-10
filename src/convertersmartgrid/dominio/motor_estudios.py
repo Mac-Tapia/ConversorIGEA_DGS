@@ -47,12 +47,21 @@ CAPACIDADES: Mapping[str, CapacidadMotor] = {
          'Su cortocircuito da hoy la Ik″ máxima trifásica (107:RF-61); las fallas a tierra esperan la impedancia '
          'homopolar del modelo.')),
     'pgm': CapacidadMotor(
-        # Su cortocircuito IEC 60909 entra cuando tenga adaptador y prueba (117 T5); hasta entonces no se declara.
-        'pgm', True, frozenset({'flujo', 'flujo_desequilibrado', 'cuasi_dinamica', 'obras', 'calibracion'}),
-        ('Sin controles de toma ni de bancos dentro del flujo.',)),
+        # 117 T5 (2026-12-09): su cortocircuito IEC 60909 con las cuatro fallas, máximo y mínimo, en unidades reales
+        # (``motores_estudio.cortocircuito``); la 3F coincide con el cálculo a mano y con pandapower.
+        'pgm', True, frozenset({'flujo', 'flujo_desequilibrado', 'cortocircuito', 'balance_fases', 'cuasi_dinamica',
+                                'obras', 'calibracion'}),
+        ('Sin controles de toma ni de bancos dentro del flujo.',), falla_a_tierra=True),
     'opendss': CapacidadMotor(
-        'opendss', True, frozenset({'flujo', 'flujo_desequilibrado', 'cuasi_dinamica', 'alojamiento'})),
-    'propio': CapacidadMotor('propio', False, frozenset({'fiabilidad', 'reconectadores'})),
+        'opendss', True, frozenset({'flujo', 'flujo_desequilibrado', 'balance_fases', 'cuasi_dinamica',
+                                    'alojamiento'})),
+    # 117 T4 a T10: el Z-bus y Newton del oráculo (083) sobre el grafo del gemelo, el mismo de la escalera de obras y de
+    # los agentes; solo secuencia positiva, así que nunca pasa la compuerta de un flujo por fases (117:RF-4).
+    'oraculo': CapacidadMotor(
+        'oraculo', False,
+        frozenset({'flujo', 'contingencias', 'punto_apertura', 'condensadores', 'perfil_tension', 'curvas_pv',
+                   'cuasi_dinamica', 'alojamiento', 'calibracion'})),
+    'propio': CapacidadMotor('propio', False, frozenset({'fiabilidad', 'reconectadores', 'troncal'})),
 }
 
 
@@ -72,37 +81,34 @@ class EstadoAbierto:
             raise ValueError('un estudio disponible lleva al menos un motor')
 
 
-def _pendiente(tarea: str) -> EstadoAbierto:
-    # `tarea`: la de la 117 que lo cierra; el motivo es para el operador y no cita specs (100:RF-11).
-    return EstadoAbierto('no_disponible', motivo='Todavía no se calcula con el motor abierto.')
-
-
 #: 117:RF-2, RF-21: el estado de cada estudio de la matriz en el motor abierto. Una tarea que cierra su estudio lo pasa
 #: a «implementado» aquí y cita la 117 en la matriz; la prueba de gobierno exige una entrada por estudio.
 ESTADO_ABIERTO: Mapping[str, EstadoAbierto] = {
-    'flujo': EstadoAbierto('implementado', ('pgm', 'pandapower', 'opendss')),
-    'flujo_desequilibrado': EstadoAbierto('implementado', ('pgm', 'pandapower', 'opendss')),
-    # 107:RF-61 (2026-12-06): la Ik″ máxima trifásica IEC 60909 con pandapower, a 0,5 % del cálculo a mano; piloto hasta
-    # las fallas a tierra y el mínimo (117 T5).
-    'cortocircuito': EstadoAbierto('piloto', ('pandapower',)),
-    'contingencias': _pendiente('T6'),
-    'fiabilidad': _pendiente('T9'),
-    'reconectadores': _pendiente('T9'),
-    'alojamiento': _pendiente('T8'),
-    'curvas_pv': _pendiente('T8'),
-    'cuasi_dinamica': _pendiente('T8'),
-    'troncal': _pendiente('T6'),
-    'punto_apertura': _pendiente('T6'),
-    'condensadores': _pendiente('T7'),
-    'balance_fases': _pendiente('T7'),
-    'perfil_tension': _pendiente('T7'),
+    'flujo': EstadoAbierto('implementado', ('pgm', 'pandapower', 'opendss', 'oraculo')),
+    # El flujo por fases del motor abierto es el de ``flujo_fases.resolver_red`` (082:RF-21): power-grid-model u
+    # OpenDSS. El ``runpp_3ph`` de pandapower pide datos de secuencia cero que el grafo no siempre trae, y no se ofrece.
+    'flujo_desequilibrado': EstadoAbierto('implementado', ('pgm', 'opendss')),
+    # 117 T5 (2026-12-09): IEC 60909 con 3F, 2F, 2FT y 1FT, máximo y mínimo, con power-grid-model; pandapower como
+    # segundo motor para la trifásica. 107:RF-61 dio antes la 3F máxima con pandapower.
+    'cortocircuito': EstadoAbierto('implementado', ('pgm', 'pandapower')),
+    'contingencias': EstadoAbierto('implementado', ('oraculo',)),
+    'fiabilidad': EstadoAbierto('implementado', ('propio',)),
+    'reconectadores': EstadoAbierto('implementado', ('propio',)),
+    'alojamiento': EstadoAbierto('implementado', ('oraculo', 'opendss')),
+    'curvas_pv': EstadoAbierto('implementado', ('oraculo', 'pandapower')),
+    'cuasi_dinamica': EstadoAbierto('implementado', ('oraculo', 'pgm', 'opendss')),
+    'troncal': EstadoAbierto('implementado', ('propio',)),
+    'punto_apertura': EstadoAbierto('implementado', ('oraculo', 'pandapower')),
+    'condensadores': EstadoAbierto('implementado', ('oraculo', 'pandapower')),
+    'balance_fases': EstadoAbierto('implementado', ('pgm', 'opendss')),
+    'perfil_tension': EstadoAbierto('implementado', ('oraculo', 'pandapower')),
     'flujo_optimo': EstadoAbierto('no_disponible', motivo='Fuera de esta versión.'),
     'economico': EstadoAbierto('no_disponible', motivo='Lo calcula el conversor, sin motor eléctrico.'),
     'comparacion': EstadoAbierto('no_disponible', motivo='Lo calcula el conversor, sin motor eléctrico.'),
     'protecciones': EstadoAbierto('no_disponible', motivo='Pide el cortocircuito con el motor abierto y las curvas de los equipos.'),
     'armonicos': EstadoAbierto('no_disponible',
                                motivo='Sin fuentes armónicas ni parámetros de frecuencia en el modelo'),
-    'calibracion': EstadoAbierto('implementado', ('pandapower', 'pgm')),
+    'calibracion': EstadoAbierto('implementado', ('pandapower', 'pgm', 'oraculo')),
     'obras': EstadoAbierto('implementado', ('pgm',)),
     'gemelo': EstadoAbierto('no_disponible', motivo='Es el oráculo PINN, no un motor eléctrico.'),
     'pide': EstadoAbierto('no_disponible', motivo='Sus casos por año corren en DIgSILENT.'),
@@ -288,6 +294,12 @@ def comparar(a: ResultadoEstudio, b: ResultadoEstudio, tolerancia: Tolerancia = 
         raise ValueError(f'estudios distintos: {a.estudio} y {b.estudio}')
     dv, n_v, tot_v = _diferencias(_por_clave(a.barras, 'v_pu'), _por_clave(b.barras, 'v_pu'))
     ia, ib = _por_clave(a.ramas, 'i_ka'), _por_clave(b.ramas, 'i_ka')
+    # 117:RF-14: el cortocircuito da la Ik″ por barra, falla y caso (``fase`` = «3F|max»), no tensiones: su diferencia
+    # cuenta como la de corriente y sus barras como las comunes.
+    ka, kb = _por_clave(a.barras, 'ik_ka'), _por_clave(b.barras, 'ik_ka')
+    ia, ib = {**ia, **{('ik', *k): x for k, x in ka.items()}}, {**ib, **{('ik', *k): x for k, x in kb.items()}}
+    if not n_v and (ka or kb):
+        n_v, tot_v = len(set(ka) & set(kb)), len(set(ka) | set(kb))
     di = [abs(ia[k] - ib[k]) / max(abs(ib[k]), 1e-9) for k in sorted(set(ia) & set(ib)) if abs(ib[k]) > 1e-6]
     resumen = {}
     for clave in sorted(set(a.resumen) & set(b.resumen)):

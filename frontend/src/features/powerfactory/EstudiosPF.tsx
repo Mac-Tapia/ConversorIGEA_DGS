@@ -252,7 +252,7 @@ function ResultadoEstudios({ r, cancelado }: { r: EstudiosResultado; cancelado: 
           <ul>{diagnostico.no_convergen.map((c) => <li key={c.variacion}>{c.texto || c.variacion}</li>)}</ul>
         </div>}
       </div>}
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Estudios por caso" tabIndex={0}>
         <table className="table">
           <thead><tr><th>Caso</th><th>Estudio</th><th>Obras activas</th><th>Estado</th></tr></thead>
           <tbody>{r.estudios.map((e) => (
@@ -341,7 +341,7 @@ function TablaRed({ r }: { r: EstudiosResultado }) {
       {c && c.ens_total_diferencia_kwh != null && <p className="small">ENS total de los marcados: {fmt(c.ens_total_kwh['Sin proyecto'])} →{' '}
         {fmt(c.ens_total_kwh['Con proyecto'])} kWh/a ({c.ens_total_diferencia_kwh >= 0 ? '+' : ''}{fmt(c.ens_total_diferencia_kwh)} kWh/a
         {c.ens_total_diferencia_pct != null && `, ${c.ens_total_diferencia_pct >= 0 ? '+' : ''}${fmt(c.ens_total_diferencia_pct)} %`}).</p>}
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Resultados de la red por caso" tabIndex={0}>
         <table className="table">
           <thead><tr><th>Caso</th><th>Alimentador</th><th>Estudio</th>{usadas.map(([, t]) => <th key={t}>{t}</th>)}<th>Nota</th></tr></thead>
           <tbody>{r.red!.map((f) => (
@@ -370,7 +370,7 @@ function Propuestas({ propuestas }: { propuestas: PropuestaRed[] }) {
     }
   };
   return (
-    <div className="table-wrap table-short">
+    <div className="table-wrap table-short" role="region" aria-label="Obras propuestas" tabIndex={0}>
       <table className="table">
         <thead><tr><th>Propuesta</th><th>Caso</th><th>Alimentador</th><th>Dónde</th><th>Detalle</th><th /></tr></thead>
         <tbody>{propuestas.map((p, i) => (
@@ -581,7 +581,7 @@ function DiagnosticoDeCargas({ project, feeders }: { project: string; feeders: s
             <tbody>{d.trechos.map((t) => <tr key={`${t.desde}-${t.hasta}`}><td>{t.desde}</td><td>{t.hasta}</td>
               <td>{t.km.toFixed(3).replace('.', ',')}</td><td>{pct(t.carga_max)}</td><td><EstadoDiag e={t.estado} /></td></tr>)}</tbody>
           </table></div>}
-          {d.tension.provocadas.length > 0 && <div className="table-wrap table-short"><table className="table">
+          {d.tension.provocadas.length > 0 && <div className="table-wrap table-short" role="region" aria-label="Barras bajo el límite de tensión" tabIndex={0}><table className="table">
             <thead><tr><th>Barra bajo el límite</th><th>Sin proyecto</th><th>Con las cargas</th><th>Con proyecto</th><th>Estado</th></tr></thead>
             <tbody>{d.tension.provocadas.map((b) => <tr key={b.barra}><td>{b.barra}</td><td>{pu(b.sin)}</td><td>{pu(b.cargas)}</td>
               <td>{pu(b.con)}</td><td><EstadoDiag e={b.estado} /></td></tr>)}</tbody>

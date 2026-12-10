@@ -72,6 +72,16 @@ se lee su salida, con una excepción acotada, la de la T5 (aclaración de RF-11)
       Evidencia (2026-11-15, R7): humo sin pytest `D:/csg/PM_IMPL/112/R7/humo_verde.log`
       (`test_benchmarks_evaluacion.py` entero: 5 passed) y rojo `rojo_humo.log` (5 F por aserción, rojo=VALIDO); el
       verde con pytest de `lista.txt` de R7 lo corre el carril.
+      Enganche (2026-12-09, wt_hilos_bench): el flujo real lo usa. `generar_benchmark(..., evaluacion=CARPETA)` sella la
+      prueba de las cohortes de las series (`plan_de_series`, por semana de cada objetivo y con los nombres del
+      benchmark) antes de cualquier estudio, su huella va al manifiesto (`evaluacion.prueba_sellada`), la relee con
+      `abrir_prueba` antes de medir y publica `informe` con todos los métodos del 089 de cada cohorte
+      (`resultados_de_series`, la base incluida) y el aviso de una sola empresa; `tools/benchmark_anonimo.py` la pasa
+      con `--dataset-089` (por defecto `<destino>_evaluacion`), y sin series suficientes avisa y emite igual. Pruebas:
+      `tests/test_benchmark_anonimo.py::test_con_series_sella_la_prueba_antes_de_elegir_y_publica_el_informe` y
+      `::test_con_series_que_no_dan_para_una_prueba_avisa_y_emite`. Al engancharlo apareció un fallo del control de
+      secuencias (T6): su huella lineal era de unos 30 bits y daba secuencias «del origen» falsas con cinco series
+      sintéticas; ahora es FNV-1a de 64 bits (`reidentificacion._hashes`).
 - [x] T10. Herramienta `tools/benchmark_anonimo.py` con `--help` sin DIgSILENT, alta en `CODIGO_FUENTE.md` con la spec
       112. (RF-1)
       Hecho cuando: `.venv/Scripts/python.exe tools/benchmark_anonimo.py --help` sale con 0 y las pruebas del inventario
@@ -104,6 +114,9 @@ se lee su salida, con una excepción acotada, la de la T5 (aclaración de RF-11)
       aserción, rojo=VALIDO); el verde con pytest de `lista.txt` de R5 lo corre el carril. Los tramos de código de
       puente se perturban solo si ni con −a cruzan su umbral, y el publicable genera los tamaños sin sorteo (redondeo
       hacia arriba) para no quedarse por debajo del agregado.
+      Enganche (2026-12-09, wt_hilos_bench): `tools/benchmark_anonimo.py --publicable [--agrupar RED CARGA EQUIPO ...]`
+      llama a `generar_publicable` con las redes de la entrega; si no juntan los mínimos sale con 2 y no deja nada.
+      Prueba: `tests/test_benchmark_anonimo.py::test_publicable_solo_con_los_agregados_de_la_entrega`.
 - [x] T14. Cuadre contra la geometría pública: el control de RF-14 también compara el benchmark con la red publicada de
       la misma empresa en el VNR-GIS de Osinergmin (ICP sobre los vértices y la huella de longitudes) y declara cuántos
       alimentadores se identifican. La descarga es bajo demanda y por empresa (`tools/vnr_publico_empresa.py`, de lo

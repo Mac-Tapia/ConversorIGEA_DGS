@@ -59,7 +59,7 @@ from pathlib import Path
 from typing import Any
 
 from cargas_pf import (
-    clave_pf,
+    clave_pf, KV_MINIMO_MT,
     Alimentadores, _num, activar_proyecto, crear_variacion, error_inesperado, flujo_de_carga,
     leer_cabecera, potencia, u_minima_de_fases,
 )
@@ -335,6 +335,9 @@ def _medir(elm_recibe, transferido: tuple) -> dict[str, Any]:
         u = u_minima_de_fases(b) if b.HasResults() else None                    # 082:RF-29
         if u is not None and b.loc_name not in nombres:
             m['barras'].append((b.loc_name, u))
+            # 042:RF-155: la tensión se juzga solo en las de media; la transferida de media cuenta como las del que recibe.
+            if float(getattr(b, 'uknom', 0) or 0) >= KV_MINIMO_MT:
+                m.setdefault('barras_mt', []).append(b.loc_name)
     vistos = {n for n, _c, _v in m['elementos']}
     for e in transferido[1]:
         carga = _num(e, 'c:loading')

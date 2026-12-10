@@ -89,11 +89,17 @@ Este cierre solo acredita los trabajadores/contratos de T7, no T3, 047 T7 ni 050
   `python -m convertersmartgrid.presentacion.evaluacion_harness.cli trazas --entrada <web> --salida informe.json
   --episodios episodios.jsonl` publica el informe con su huella. (RF-25, RF-26)
       Hecho cuando: `tests/test_asistente_trazas.py -k "tasa or episodios or harness"` en verde.
-- [ ] T13. El ciclo de la 050 cuenta los episodios de las órdenes (`episodios.jsonl` de T12) como datos nuevos de la
+- [x] T13. El ciclo de la 050 cuenta los episodios de las órdenes (`episodios.jsonl` de T12) como datos nuevos de la
+      Avance (2026-12-08): su familia de Colab (clasificador_informes) y su celda del cuaderno (113:RF-140 a RF-151); falta la corrida de Colab.
   familia del asistente y los usa al reentrenarlo. (RF-26)
       Hecho cuando: una prueba de `aprendizaje_continuo` con episodios de órdenes nuevos dispara el ciclo del asistente y
       uno sin episodios nuevos no lo dispara. Fuera del lote L4: `aprendizaje_continuo.py` y `vigilancia.py` son de
       otros dueños (feat/113), y aquí solo se deja el productor.
+      Hecho el 2026-12-09: `aprendizaje_continuo.trazas_cerradas` cuenta las órdenes cerradas de cada espacio como datos
+      nuevos (`nuevos_vinculados`, clave `ordenes`); con 20, la vigilancia pide el reentreno del asistente, y su corte avanza
+      al reentrenarlo; `dataset_entrenamiento.importar_episodios_ordenes` las lleva al corpus (la exitosa, plata
+      determinista; la fallida o sellada, cuarentena). `pytest -q tests/test_asistente_trazas.py -k 043_rf26`: 2 passed;
+      con las pruebas del ciclo y la vigilancia, «123 passed in 47.16s».
 
 T5: siete pruebas con Git y subprocesos reales pasaron; se verificaron las nueve
 copias públicas. Catálogo y reproducción en reutilización GitHub (retirado el 2026-11-24, en git: `git show 2fd22a65:docs/REUSO_GITHUB_IA_2026-10-31.md`).

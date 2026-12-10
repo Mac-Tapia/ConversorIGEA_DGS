@@ -11,6 +11,18 @@
 - [ ] T5. [DIgSILENT] La SED de cada fija se busca en su alimentador, su SET y el sistema; aviso sin bloquear (RF-9).
   Hecho cuando: `pytest -q tests/test_pertenencia_sed.py -k rf9` en verde y la calibración de Pisco por la web dice en
   sus avisos las fijas que cambiaron de alimentador y las que no están en la red.
+  Avance (09-12, con la evidencia existente; no se vuelve a correr): la calibración de Pisco del 07-12
+  (`datos/registros/puertas/puertas_0612/sistema_pisco_0712_pampa.log`) dice en sus avisos las fijas que cambiaron de
+  alimentador («… el libro indica AL108; se usa PO101 … según la fuente de red cargada»), sin bloquear (19 válidos). No
+  trae ninguna fija que no esté en la red: falta ver ese aviso.
+  Falta (09-12, revisado de nuevo en los planes): los 361 planes de calibración desde el 03-12 de todos los espacios
+  llevan `fijas_fuera_de_la_red` vacío y ninguna fija con `ubicacion_sed: no_en_red`; 27 tienen fijas en otro
+  alimentador de su SET o del sistema. Con los libros de hoy ningún sistema tiene una fija cuya SED falte en la red, así
+  que la parte «las que no están en la red» no tiene evidencia en DIgSILENT. Lo daría: una calibración por la web con
+  un libro de clientes que traiga una fija de una SED que no esté en la red cargada (por ejemplo, la de un alimentador
+  que no se convirtió) y su aviso sin bloquear.
+  Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro ni plan dice una fija cuya
+  SED no esté en la red; esa parte sigue sin evidencia en DIgSILENT. No se cierra.
 - [x] T6. La pertenencia de las SED es la de los DGS del proyecto, también con varios sistemas en el espacio. (RF-10)
   Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k 038_rf10` en verde, con su rojo en la base.
   Hecho el 2026-12-05 (rama `fix/defectos-campana-0512`, sobre el lote 2 de c4f80768): `propietarios_de_sed(ws,

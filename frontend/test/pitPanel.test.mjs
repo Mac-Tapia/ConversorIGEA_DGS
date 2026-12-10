@@ -26,6 +26,20 @@ const MATRIZ = {
     prueba: 'test_fuera_del_espacio_y_observaciones' },
   '/api/pit/procedimiento': { llamada: 'procedimiento', pantalla: 'Procedimiento de la norma',
     prueba: 'test_107_rf58_el_procedimiento_de_la_norma_por_su_ruta' },
+  // 107:RF-19: la red del área desde su proyecto de DIgSILENT, como libro de la red de la empresa.
+  '/api/pit/red/digsilent': { llamada: 'redDePf', pantalla: 'Tomar la red de DIgSILENT',
+    prueba: 'test_107_rf19_rf25_la_red_del_area_desde_digsilent_queda_como_libro_de_la_empresa' },
+  // 107:RF-161 a RF-189: el .pfd del PIT (sus pruebas del servidor, en tests/test_pit_pfd_web.py).
+  '/api/pit/pfd': { llamada: 'pfdCargar', pantalla: 'Registrar el .pfd',
+    prueba: 'test_107_rf161_la_web_sube_el_pfd_y_guarda_su_huella' },
+  '/api/pit/pfd/releer': { llamada: 'pfdReleer', pantalla: 'Releer la carpeta',
+    prueba: 'test_107_rf173_rf174_los_ya_cargados_se_eligen_sin_reimportar' },
+  '/api/pit/pfd/elegir': { llamada: 'pfdElegir', pantalla: 'El .pfd del PIT',
+    prueba: 'test_107_rf173_rf174_los_ya_cargados_se_eligen_sin_reimportar' },
+  '/api/pit/pfd/analizar': { llamada: 'pfdAnalizar', pantalla: 'Analizar con el F-100',
+    prueba: 'test_107_rf183_analizar_y_construir_en_cola_con_sus_descargas' },
+  '/api/pit/pfd/construir': { llamada: 'pfdConstruir', pantalla: 'Construir y comparar',
+    prueba: 'test_107_rf183_analizar_y_construir_en_cola_con_sus_descargas' },
 };
 
 let modulo;
@@ -73,14 +87,15 @@ const expediente = {
 
 test('107 T13 la matriz de cobertura: cada ruta del PIT del contrato tiene su llamada, su control y su prueba', async () => {
   const esquema = readFileSync(join(SRC, 'api', 'esquema.ts'), 'utf-8');
-  const rutas = [...esquema.matchAll(/^ {2}"(\/api\/pit\/[^"]+)": \{/gm)].map((m) => m[1]).sort();
+  // Las del F-100 del periodo nuevo tienen su propia matriz en pitF100.test.mjs (su llamada vive en api/pitF100.ts).
+  const rutas = [...esquema.matchAll(/^ {2}"(\/api\/pit\/(?!f100\/)[^"]+)": \{/gm)].map((m) => m[1]).sort();
   assert.deepEqual(rutas, Object.keys(MATRIZ).sort(), 'una ruta del PIT sin fila en la matriz, o una fila que sobra');
   const { pit, pintar } = await cargar();
   const api = readFileSync(API, 'utf-8');
   const html = pintar({ j2: expediente });
   // 065:RF-9: test_frontend_rutas prueba una copia del frontend sola; allí no están las pruebas del servidor.
-  const pruebas = join(RAIZ, '..', 'tests', 'test_pit_web.py');
-  const servidor = existsSync(pruebas) ? readFileSync(pruebas, 'utf-8') : null;
+  const pruebas = ['test_pit_web.py', 'test_pit_pfd_web.py'].map((f) => join(RAIZ, '..', 'tests', f));
+  const servidor = pruebas.every((f) => existsSync(f)) ? pruebas.map((f) => readFileSync(f, 'utf-8')).join('\n') : null;
   for (const [ruta, fila] of Object.entries(MATRIZ)) {
     assert.equal(typeof pit[fila.llamada], 'function', `${ruta}: falta pit.${fila.llamada}`);
     assert.ok(api.includes(`'${ruta}'`), `${ruta}: api/pit.ts no la llama`);

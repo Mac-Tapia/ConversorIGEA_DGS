@@ -63,7 +63,7 @@ export function ResultsTab() {
       {files.length === 0 ? (
         <p className="empty">Todavía no hay salida{selected.length ? ' para la selección' : ''}. Convierta algún alimentador.</p>
       ) : (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Ficheros de salida" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Fichero</th><th className="num">Tamaño</th><th>Modificado</th><th /></tr></thead>
             <tbody>
@@ -160,7 +160,7 @@ export function CatalogTab() {
         <>
           <p className="status-line">{lastBuild.result.summary}</p>
           {findings.length > 0 && (
-            <div className="table-wrap table-short">
+            <div className="table-wrap table-short" role="region" aria-label="Hallazgos de la revisión" tabIndex={0}>
               <table className="table">
                 <thead><tr><th>Sev.</th><th>Elemento</th><th>Código</th><th>Atributo</th><th className="num">Modelo</th><th className="num">Ref.</th><th className="num">Desv.</th><th className="num">km</th></tr></thead>
                 <tbody>{findings.map((h, i) => (

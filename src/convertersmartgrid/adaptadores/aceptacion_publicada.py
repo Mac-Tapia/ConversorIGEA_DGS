@@ -19,6 +19,8 @@ limitación o exigencia para cierre». Dos cosas que esperaban a un tercero se c
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 import unicodedata
@@ -26,12 +28,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from ..aplicacion.costos_fuentes import CostosError, TablaCostos, valorar_obra
+from ..aplicacion.costos_fuentes import CostosError, TablaCostos, leer_modulos_transmision, valorar_obra
 from ..aplicacion.demanda_medida import abrir_libro, filas_de_hoja
 from ..dominio.util import cuenta, plural
 
 __all__ = ['ORIGEN_ACTA', 'acta_de_estructura', 'base_vigente', 'comparar_valoracion',
-           'obra_desde_formatos_inversion', 'titulos_de_docx']
+           'obra_desde_formatos_inversion', 'titulos_de_docx', 'valoracion_publicada']
 
 #: Origen declarado de las actas que redacta el maestro en lugar del usuario (memoria «maestro hace de humano»).
 ORIGEN_ACTA = 'maestro/revisor independiente'
@@ -194,6 +196,70 @@ def comparar_valoracion(obra: Mapping[str, Any], tabla: TablaCostos,
             'total_por_moneda': valoracion['total_por_moneda'], 'completa': valoracion['completa'],
             'sin_costo': valoracion['sin_costo'], 'huecos_del_formato': obra['huecos'], 'elementos': filas,
             'total_publicado': sum(f['publicado'] or 0.0 for f in filas)}
+
+
+# --------------------------------------------------------------------------- lo publicado en la configuración local
+#: Lo que se dice cuando el equipo no tiene documentos publicados: no es un error ni bloquea el expediente.
+SIN_DOCUMENTOS = ('sin documentos publicados en la configuración de antecedentes (base de módulos de transmisión y '
+                  'formatos de inversión): la valoración no se compara con lo publicado')
+#: Lo que de cada versión de la base se enseña: nunca la ruta del equipo.
+_CAMPOS_VERSION = ('resolucion', 'sha256', 'vigencia_desde', 'fecha_descarga', 'url')
+
+
+def _version_sin_ruta(v: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: v.get(k) for k in _CAMPOS_VERSION if v.get(k) is not None}
+
+
+def valoracion_publicada(configuracion: Path | str | None) -> dict[str, Any]:
+    """Las obras publicadas de la configuración local de antecedentes valoradas con la base de transmisión vigente.
+
+    La configuración es la de la spec 116 (``CSG_ANTECEDENTES``), con dos listas más: ``base_transmision`` (cada versión
+    descargada con su ``fuente.json``: ruta, sha256, vigencia, resolución, año, moneda, URL, fecha de descarga y las
+    columnas que pide ``leer_modulos_transmision``) y ``formatos_inversion`` (libros F-301/F-302 publicados, con su
+    alternativa). La vigente sale de ``base_vigente`` por su huella, y el fichero se comprueba por ella antes de leerlo:
+    una base que cambió en disco no valora nada. Sin configuración o sin esas listas, un aviso y nada más: lo que
+    publique o no el regulador nunca bloquea el expediente (orden del usuario del 2026-11-19).
+    """
+    ruta = Path(configuracion) if configuracion else None
+    if ruta is None or not ruta.is_file():
+        return {'estado': 'sin_documentos', 'obras': [], 'avisos': [SIN_DOCUMENTOS]}
+    try:
+        datos = json.loads(ruta.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        return {'estado': 'sin_documentos', 'obras': [], 'avisos': [f'configuración de antecedentes sin leer ({exc})']}
+    datos = datos if isinstance(datos, Mapping) else {}
+    versiones = [v for v in datos.get('base_transmision') or () if isinstance(v, Mapping)]
+    formatos = [f for f in datos.get('formatos_inversion') or () if isinstance(f, Mapping)]
+    if not versiones or not formatos:
+        return {'estado': 'sin_documentos', 'obras': [], 'avisos': [SIN_DOCUMENTOS]}
+    try:
+        base = base_vigente(versiones)
+        v = base['vigente']
+        libro = Path(str(v.get('ruta') or ''))
+        if not libro.is_file():
+            raise CostosError(f'la base vigente {v.get("resolucion")} no está en disco')
+        if hashlib.sha256(libro.read_bytes()).hexdigest() != str(v['sha256']).lower():
+            raise CostosError(f'{libro.name} no tiene la huella declarada de {v.get("resolucion")}: no se lee')
+        tabla = leer_modulos_transmision(libro, columnas=v.get('columnas') or {}, resolucion=str(v.get('resolucion')),
+                                         anio=int(v.get('anio') or str(v['vigencia_desde'])[:4]),
+                                         moneda=str(v.get('moneda') or ''), url=str(v.get('url') or ''),
+                                         fecha_descarga=str(v.get('fecha_descarga') or ''), hoja=v.get('hoja'),
+                                         unidad=v.get('unidad'))
+    except (CostosError, OSError, TypeError, ValueError) as exc:
+        return {'estado': 'sin_base', 'obras': [], 'avisos': [f'base de módulos de transmisión sin leer: {exc}']}
+    obras, avisos = [], [base['aviso']]
+    for f in formatos:
+        try:
+            obra = obra_desde_formatos_inversion(str(f.get('ruta') or ''), f.get('alternativa'))
+            comparacion = comparar_valoracion(obra, tabla, obra['hojas_de_modulos'])
+        except (CostosError, OSError, ValueError) as exc:
+            # Un libro que no se lee se nombra y los demás siguen.
+            avisos.append(f'{Path(str(f.get("ruta") or "")).name}: {exc}')
+            continue
+        obras.append({'libro': obra['libro'], 'alternativa': obra['alternativa'], **comparacion})
+    return {'estado': 'comparada', 'base': {'vigente': _version_sin_ruta(base['vigente']),
+                                            'anteriores': [_version_sin_ruta(a) for a in base['anteriores']]},
+            'obras': obras, 'avisos': avisos}
 
 
 # --------------------------------------------------------------------------- estructura de los entregables

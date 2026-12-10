@@ -27,7 +27,7 @@ Ampliación del 2026-12-03 (el gemelo por fases). Registros rojo y verde de cada
 - [x] T10. Motor por fases del gemelo (power-grid-model, `symmetric=False`) con la mínima por fase y la fase más cargada;
       caída analítica de un tramo monofásico y paridad con OpenDSS. (RF-21, RF-22, RF-23)
       Hecho cuando: `pytest tests/test_oraculo_fases_gemelo.py -k "rf21 or rf22 or rf23"` pasa.
-- [ ] T11. Un alimentador, una subred con la fuente equivalente de su SET, evaluada por lotes, en menos de 60 s con
+- [x] T11. Un alimentador, una subred con la fuente equivalente de su SET, evaluada por lotes, en menos de 60 s con
       `CSG_RED_SISTEMA`, igual con cualquier número de hilos, y la corrección de 098:RF-30 con el mismo flujo. (RF-24 a RF-27)
       Hecho cuando: `pytest tests/test_oraculo_fases_gemelo.py -k "rf24 or rf25 or rf26 or rf27"` pasa.
       Avance del 2026-12-03: `Oraculo.medir` resuelve por fases (`resolver_red`) y los sorteos van en un lote de
@@ -43,8 +43,20 @@ Ampliación del 2026-12-03 (el gemelo por fases). Registros rojo y verde de cada
       alimentador de Pisco: es el número de flujos de la bayesiana, el frente, Markov y el valle (RF-16). Falta que
       `seleccion_por_alimentador` mida cada alimentador en su subred con la tensión de su SET en cada demanda, con las
       cargas nuevas de los demás (RF-24), y medir una selección real por debajo de 60 s (RF-25).
-- [ ] T12. PIT, VAD, PIDE y estudios: el gemelo por el mismo punto de flujo, y las lecturas de DIgSILENT con la suma de las
+      Avance del 2026-12-09: `OraculoDeAlimentador` (`optimizacion_oraculo.py`) resuelve el alimentador en su subred con
+      la fuente equivalente en la barra de su SET, a la tensión que da el sistema entero con la misma demanda y las cargas
+      nuevas de todos (un flujo del sistema por demanda, compartido por todas sus variantes); lo que no cabe en la subred
+      (una maniobra con otro alimentador) se mide con el sistema entero, y la corrección de 098:RF-30 se calcula en la
+      subred con su propio flujo. `seleccion_por_alimentador` lo usa por defecto (`por_subred`) y dice `subred` en cada
+      elección. Pruebas `test_082_rf24_*` (sintéticas) y `test_082_rf25_*` (con `CSG_RED_SISTEMA`).
+      Hecho el 2026-12-09: `tests/test_oraculo_fases_gemelo.py` entero, con `CSG_RED_SISTEMA` (Pisco) y `-rs`, en la
+      tanda «274 passed in 144.68s», sin omitidas (registro `lote3.log` de la entrega de varios_0912). Límite conocido:
+      la tensión de la SET es la del sistema con la demanda y las cargas nuevas, no la que deja la obra del propio
+      alimentador (en la prueba sintética, menos del 30 % del efecto del banco en la barra de la SET).
+- [x] T12. PIT, VAD, PIDE y estudios: el gemelo por el mismo punto de flujo, y las lecturas de DIgSILENT con la suma de las
       fases y la tensión mínima por fase. (RF-28, RF-29)
+      Avance (2026-12-08): su familia de Colab (pinn_fases) y su celda del cuaderno (113:RF-140 a RF-151); la corrida de
+      Colab del candidato `csg3f` es la T24.
       Hecho cuando: `pytest tests/test_oraculo_fases_gemelo.py -k "rf28 or rf29"` pasa.
       Avance del 2026-12-03: el gemelo entero por `resolver_red` (oráculo de obras, bancos, maniobras y consigna de
       `evolutivo`); el PIT (`red_pandapower`, transmisión equilibrada) no usa el gemelo y el VAD ya va por fases con el
@@ -57,13 +69,43 @@ Ampliación del 2026-12-03 (el gemelo por fases). Registros rojo y verde de cada
       Avance del 2026-12-06 (T21): la instantánea del gemelo (`digital_twin_snapshot_pf.resultados`) guarda la tensión de
       cada fase (`m:u:A/B/C`, 082:RF-76) y la PINN `csg3f` aprende y se examina con la mínima de sus fases. Lo demás de
       arriba sigue en DIgSILENT.
+      Hecho el 2026-12-09 (subagente g_fases, sin commit): la tensión de una barra se lee en un solo sitio,
+      `dominio/lectura_fases_pf` (`u_minima_de_fases`: la mínima de `m:u:A/B/C`, `m:u` sin fases;
+      `u_minima_de_registro` para lo ya guardado), que `cargas_pf` reexporta; lo usan ahora `ajuste_cabecera_pf`
+      (diagnóstico, bancos, banda, perfil y tensión de la carga), `confiabilidad_pf`, `set_nueva_operacion_pf`,
+      `escanear_alimentador_pf` y los de diagnóstico (`build_system_grid`, `prueba_representacion`, `run_one_study`,
+      `informe_casos_guardados`, `convertir_grupos_mdb`, `powerfactory_acceptance`). Solo quedan `'m:u'` el respaldo del
+      sitio común, el atributo que se pide junto a sus fases (`set_nueva_operacion_pf`), el catálogo de variables de la
+      web, la instantánea del gemelo, que guarda la de siempre junto a cada fase (RF-76, RF-77), y el PIT (`pit_pf`,
+      `pit_modelo_area_pf`): transmisión en flujo equilibrado emparejada con el motor abierto en secuencia positiva
+      (107:RF-25; la consigna con estatismo y los filtros, 107:RF-34, RF-40, RF-42, son de secuencia positiva), según la
+      revisión del integrador del 09-12. Pruebas nuevas
+      `test_082_rf29_toda_tension_de_barra_leida_de_digsilent_es_la_de_su_peor_fase` y
+      `test_082_rf29_el_sitio_comun_da_la_peor_fase_tambien_de_lo_ya_leido`: rojo por aserción («2 failed, 3 passed»:
+      13 ficheros leían `m:u` y `cargas_pf` tenía su propia función) y verde
+      `pytest tests/test_oraculo_fases_gemelo.py -k "rf28 or rf29"` «5 passed». La calibración con la peor fase se ve
+      en la próxima corrida de DIgSILENT por la web (no es parte de este «Hecho cuando»).
 - [ ] T13. [DIgSILENT] Selección de obras de un sistema con ramas de una y dos fases por la web, con la concordancia y los
       segundos por alimentador medidos. (RF-30)
       Hecho cuando: la concordancia de RF-18 se cumple con las variantes medidas y cada alimentador tarda menos de 60 s en
       el oráculo, con su evidencia.
+      Avance del 2026-12-09 (subagente de los hilos de los agentes, sin commit): tras cada tanda que la escalera mide en
+      DIgSILENT y añade a `variantes_medidas.jsonl`, `services.concordancia_del_oraculo` congela la concordancia en
+      `concordancia_congelada.json` junto a la cola, y la puerta de control de los agentes la lee al instalar una
+      política (114:RF-122); verde con `pytest -q tests/test_agente_sombra_web.py -k rf122`. Falta lo de DIgSILENT.
       Avance del 2026-12-06: 19 variantes medidas desde el arreglo del oráculo (087:RF-74, Pisco), todas de
       acuerdo, Wilson 0,83; las anteriores eran de un oráculo sin ese arreglo. Medición de Nasca, Ica y Chincha por la
       web en curso; hasta que la concordancia pase, su prueba real tiene la excepción de la 102:RF-57.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): en el espacio de los sistemas (f6b40a93…) la
+      web sigue midiendo variantes (`medidas_por_variante.jsonl`, 09-12), pero no hay `concordancia_congelada.json` ni
+      medida de los segundos por alimentador. Falta.
+      Relectura (09-12, sin correr nada): los segundos sí están medidos, fuera de DIgSILENT, en Pisco (21 alimentadores,
+      `segundos_por_alimentador.log` del 06-12 en los registros de la puerta de la subred: máximo 0,90 s por alimentador
+      con la red entera y 0,11 s con la subred, todos por debajo de 60 s). La concordancia no: en
+      `variantes_medidas.jsonl` (466 filas) las filas nuevas de Pisco dan 88,4 % (153 de 173, ninguna factible para los
+      dos), las de Nasca 19,0 % (24 de 126, 102 falsos factibles) y el conjunto 63,1 % (294 de 466).
+      Falta (09-12): la concordancia de RF-18 en las filas nuevas de un sistema con ramas de una y dos fases, tras el
+      arreglo de bancos con sección o terna; lo daría un «Con proyecto» de Nasca o Pisco por la web.
 
 - [x] T14. La puerta de corriente imposible sin acopladores. (RF-31)
       Hecho cuando: `pytest -q tests/test_adversarial_081.py -k 082_rf31` en verde, con su rojo por aserción, y
@@ -103,6 +145,9 @@ Ampliación del 2026-12-06 (el control Volt/VAR en el gemelo, P6 de la investiga
       flujo (se confirman los nombres `c:nntap`, `c:nntap1` y `c:ncapa`, o se corrigen en `tools/digital_twin_snapshot_pf.py`
       con la sonda), el episodio enseña y la física del gemelo da la tensión aguas abajo del regulador con un error medio
       no mayor que el de la versión 3 en las barras sin regulador, con su evidencia.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente: ninguna captura del
+      gemelo trae `posicion_efectiva` ni `escalon_efectivo` (`output/web/_digital_twin` vacío; el grafo del sistema real
+      es del 01-12). Falta.
 
 Ampliación del 2026-12-06 (la PINN por alimentador, P8 de la investigación del 06-12). Registros rojo y verde en
 `<repositorio>/datos/registros/puertas/puertas_0512/pinn_subred/`.
@@ -135,6 +180,8 @@ Ampliación del 2026-12-06 (más familias reales para la PINN, P2). Registros ro
       Hecho cuando: el búfer tiene más de 150 familias de al menos 5 redes, con 18 o más en validación (g ≥ 9 de
       calibración), cada episodio con el resultado de DIgSILENT, y la puerta conforme publica su cobertura sin cambiar el
       umbral; si no se llega, el recuento por red y por clase queda en esta tarea.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente de «Gemelo: aprender»
+      sobre 5 redes. Falta.
 
 Ampliación del 2026-12-06 (cómo se examina la PINN, P10 y P5 de la investigación del 06-12). Registros rojo y verde en
 `<repositorio>/datos/registros/puertas/puertas_0512/pinn_examen/`.
@@ -207,3 +254,91 @@ están operativos y se supone que ellos también calculan»). Registros en
       «factible» de las variantes con los de DIgSILENT (087:RF-17). (RF-104, RF-105)
       Hecho cuando: el informe queda fuera de git y dice, por motor, cuántas variantes coinciden con DIgSILENT; si
       OpenDSS acierta más, RF-105 se revisa.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente con `motor_oraculo:
+      dss` sobre una copia. Falta.
+
+Ampliación del 2026-12-09: la PINN equilibrada y la por fases, cada una en su ranura.
+
+- [x] T31. Ranuras «pinn» y «pinn_fases» en `oraculo.py` (`ranura_de`, `cargar(..., ranura=)`, `cargar_para`,
+      `promover`, `retirar_a_fisica` y `volver_al_anterior` por ranura, `promovido_fases.json` con su historial, la
+      decisión en el registro de su ranura y la lectura del puntero común de antes con su escritura en la primera
+      promoción o retirada); el oráculo de «Con proyecto», el agente en sombra y el arranque de la calibración piden la
+      de su red; la web cuenta cada una en los criterios de reentreno. (RF-106 a RF-109)
+      Hecho cuando: `pytest tests/test_pinn_ranuras.py` en verde, con las vecinas del gemelo, el registro, los criterios
+      y el aprendizaje continuo.
+
+Ampliación del 2026-12-09 (b): concordancia con DIgSILENT (RF-18) por debajo de 0,95.
+
+- [x] T32. La mitad de un tramo partido por la conexión de una carga nueva se juzga con la ficha de su tramo y no se
+      refuerza (`Oraculo._mitades_partidas`, `MITAD_PARTIDA` de `obras_pf`); lo que el oráculo no puede aplicar (rama o
+      tramo fuera del grafo, sección sin datos, aviso del transformador) no cumple y lo dice (`no_modelado`, clase
+      «no_modelada»); cada medida de la web guarda lo que midió DIgSILENT (máxima, carga, tensiones, fracción), la
+      versión del oráculo (`VERSION_ORACULO`) y la fecha, `obras_pf.py` mide también la tensión máxima de media, la
+      concordancia se da por versión, y las filas sin sorteo de una corrida cancelada no se guardan. (RF-110 a RF-113)
+      Hecho cuando: `pytest tests/test_oraculo_concordancia_082.py` en verde tras verlo en rojo con el código de antes
+      (4 fallidas por RF-110 a RF-112 y 1 por RF-113), con las vecinas del oráculo y de la escalera.
+      Evidencia (09-12): la reevaluación fuera de git de las variantes que DIgSILENT midió en NA203, con el grafo de su
+      corrida, pasa de 34/136 coincidencias a 136/136: las 102 «factibles» del oráculo que DIgSILENT rechazó eran la
+      mitad `(1)` del tramo partido, que pasaba al 190 % sin refuerzo. Las 466 filas guardadas siguen en 0,604: no se
+      cambian ni se quitan (151 son de la etiqueta de antes, «elegida»; 3 de una corrida cancelada).
+- [ ] T33. [DIgSILENT] Volver a medir la escalera con la versión vigente del oráculo (`2026-12-09.5` desde T38) y leer
+      la concordancia de esa versión (`por_version`). (RF-18, RF-112, RF-118)
+      Hecho cuando: con `CSG_CONCORDANCIA_OBRAS`, la versión nueva tiene al menos 200 filas y su cota inferior de Wilson
+      llega a 0,95; si no, cada desacuerdo queda clasificado con lo que guardó DIgSILENT.
+- [ ] T34. [DIgSILENT] `obras_pf.py` aplica la obra en la red con las cargas apartadas y lleva `X(1)` a `X`: la mitad
+      partida nunca recibe la obra, y en NA203 ninguna de las 147 variantes llegó a la máxima. Decidir si la obra del
+      tramo se aplica también a su mitad (y el oráculo la refuerza con ella) o si la escalera la propone aparte. (RF-110)
+      Hecho cuando: una variante de NA203 con la mitad reforzada llega a la máxima en DIgSILENT y el oráculo dice lo
+      mismo.
+      Decisión (09-12, del integrador): la obra se aplica también a la mitad, que es el mismo tramo físico partido por la
+      carga (RF-114); el código va en T36 y aquí queda la comprobación en DIgSILENT.
+- [ ] T35. Clasificar los desacuerdos que quedan en la reevaluación (PA217, AL209, LL202, CHI201, IN111 a IN113,
+      IC107, CA101, CHN102, NA205): DIgSILENT da «?» en la tensión de la carga nueva o deja barras aisladas (AL209, PA217)
+      y el oráculo no; el oráculo da «sale de los límites» en barras de otro alimentador del sistema. La reevaluación
+      fuera de git no reproduce aún las correcciones físicas ni las cargas que no caben (087:RF-76, RF-89, RF-90), así
+      que estos desacuerdos se confirman con las filas de T33. (RF-18, RF-111)
+      Hecho cuando: cada modo tiene su causa con evidencia y, si es del oráculo, su prueba en rojo y en verde.
+      Avance (09-12, fuera de git, con el grafo, el plan y lo que guardó DIgSILENT en cada corrida, solo las filas que la
+      web cuenta: sin las no aplicadas, las cumplidoras sin sortear, las que el oráculo no modela ni las tandas sin
+      oráculo): 935 filas de 9 corridas, 861 iguales con el oráculo `2026-12-09.1` (Wilson 0,902) y 864 con el de T36 sin
+      RF-114 (Wilson 0,905; RF-114 cambia también DIgSILENT y solo T33 lo mide). Del oráculo y corregidas en T36: el
+      regulador de NA205 escalado en el lado de la fuente (RF-115; NA205 pasa de 24/27 a 27/27), barras de otro
+      alimentador en la red unida (RF-116) y barras que crea la carga nueva juzgadas contra «Sin proyecto» (RF-117).
+      Del lector del grafo, ya corregido en RF-82 (lector v4 del 06-12): PA217 y AL209 del 04-12 con la isla sin
+      ElmVoltreg («queda a ? p.u.», 7 filas). De DIgSILENT o de su corrida: las 377 barras aisladas del 03-12 (las mismas
+      en AL209, CHI201, PA217 y SI213 con obras que no las tocan, 19 filas), 16 aisladas al construir un regulador en
+      PA217 (04-12, 2), y filas sin motivo ni medida de la herramienta de noviembre (5). Quedan del oráculo, sin corregir:
+      diferencias de magnitud junto al límite (LL202 0,93-0,95 p.u., CHI201 7923 a 0,948 frente a 0,965, IC107 al 104 %
+      frente al 92 %, el regulador de CHI201 en 8172, PA217 de 03-12 con 0,935 frente a 0,975; unas 38 filas): el flujo
+      por fases y la aproximación del regulador (082:RF-12, T12). Falta.
+
+Ampliación del 2026-12-09 (c): las causas del oráculo que deja T35 y la decisión de T34.
+
+- [x] T36. La obra de un tramo partido va también a su mitad: `obras_pf.py` la graba en «X(n)» con la variación de la
+      carga que la creó y el oráculo refuerza las dos mitades; el regulador del oráculo regula el lado sin fuente; el
+      oráculo juzga solo lo que mide DIgSILENT si tiene las barras de cada alimentador (`barras_alimentador`), que la web
+      le pasa; las barras y los tramos que crea una carga nueva no se juzgan contra «Sin proyecto»; `VERSION_ORACULO` sube
+      a `2026-12-09.2`. (RF-114 a RF-117)
+      Hecho cuando: `pytest tests/test_oraculo_concordancia_082.py` en verde tras verlo en rojo con el código de antes,
+      con las vecinas del oráculo, de la escalera y de `obras_pf.py`.
+      Evidencia (09-12): rojo con el código de antes (6 fallidas por RF-114 a RF-116, y las de RF-117); verde con las
+      vecinas, 950 pasadas; la única fallida es la de RF-18 con las filas guardadas, que decide T33.
+- [x] T37. La comprobación de RF-18 decide con la versión vigente del oráculo (`concordancia_oraculo.juicio_vigente`):
+      200 filas como mínimo y Wilson de 0,95 o más; las versiones anteriores se informan sin decidir y, con menos filas,
+      falla y dice cuántas faltan. (RF-118)
+      Hecho cuando: `pytest tests/test_concordancia_oraculo.py` con la prueba nueva en rojo y luego en verde, y la de
+      RF-18 diciendo cuántas filas le faltan a la versión vigente.
+      Evidencia (09-12): rojo, 2 fallidas (sin `juicio_vigente`); verde, 3 pasadas, y la de RF-18 falla con «la versión
+      2026-12-09.2 del oráculo tiene 0 filas medidas en DIgSILENT: faltan 200 filas para las 200» (las 396 guardadas son
+      «sin versión», 0,604, Wilson 0,555). La cierra T33.
+- [x] T38. Las causas de los falsos factibles de NA203 medidos con el oráculo `2026-12-09.2` (3 de 59 iguales): ternas
+      apiladas sobre el mismo tramo, la barra propia de la carga nueva, el regulador sin tomas, la susceptancia y el
+      conductor de las ternas sin `cambia_tipo`; `VERSION_ORACULO` pasa a `2026-12-09.3`, `.4` y `.5`. (RF-119 a RF-123)
+      Hecho cuando: cada causa con su prueba en rojo y en verde en `tests/test_oraculo_concordancia_082.py`, con las
+      vecinas del oráculo y de la escalera.
+      Evidencia (09-12): rojo y verde de RF-119, RF-120, RF-121 y RF-122/123; 255 pasadas con las vecinas (oráculo,
+      ubicación, selección, concordancia, fases y escalera). Reevaluación de las 71 variantes de NA203 que midió
+      DIgSILENT el 09-12: 21 iguales con `.3`, 48 con `.4` y `.5` (23 falsos factibles, 0 infactibles). Lo que queda: con
+      R y X iguales a las del ElmLne releído en los 51 tramos de la obra aplicada, el oráculo da 0,0006 a 0,0023 p.u. más
+      en todo el alimentador y unos 20 kW menos de pérdidas; los 23 quedan entre 0,9500 y 0,9517 frente a 0,944 a
+      0,9493. La causa sigue abierta en T33.

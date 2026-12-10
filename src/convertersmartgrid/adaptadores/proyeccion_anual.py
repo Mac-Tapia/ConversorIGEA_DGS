@@ -1877,6 +1877,8 @@ def proyeccion_emitida(carpeta: Path | str | None, proyecto: str) -> dict | None
 #: error de tecleo (3,5 en lugar de 0,035), no una decisión de planeamiento.
 TASA_MANUAL_MINIMA, TASA_MANUAL_MAXIMA = -0.20, 0.50
 ARCHIVO_TASAS_MANUALES = 'tasas_manuales.json'
+#: 031:RF-39, RF-45: la Tabla N.° 1 por sistema que deja la proyección; la leen los formatos y el informe del PIDE.
+ARCHIVO_TABLA_N1 = 'tabla_n1.json'
 
 
 def validar_tasa_manual(valor: Any, quien: str) -> float:
@@ -2303,7 +2305,7 @@ def pronosticar_estudio(fuentes: Fuentes, *, carpeta: Path | str, proyecto: str,
         anclas = formato_01_de_cabecera(dataset.objetivos, sistema_de=sistema_de, sistemas=sistemas, empresa=empresa or '')
         por_sistema = proyeccion_por_sistema(proyeccion, anclas, sistema_de=sistema_de, anio_00=anio_base,
                                              anio_medido=int(evaluacion['anio_ultimo_dato']), anio_fin=anio_fin)
-        _escribir_json(carpeta / 'tabla_n1.json', {'por_sistema': por_sistema, 'tabla_n1': tabla_n1(por_sistema),
+        _escribir_json(carpeta / ARCHIVO_TABLA_N1, {'por_sistema': por_sistema, 'tabla_n1': tabla_n1(por_sistema),
                                                     'proyeccion': referencia})
     return {'referencia': referencia, 'reutilizada': False, 'evaluacion': resumen_de_la_evaluacion(evaluacion, carpeta)}
 

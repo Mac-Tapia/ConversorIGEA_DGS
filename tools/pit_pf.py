@@ -24,6 +24,16 @@ transmisión: nunca sobre el del operador.
   los que pida el plan en ``estudios``. Antes y después se lee el estado del caso (demanda de las cargas, variaciones,
   hora de estudio y etapa que graba) y ``estudios_red_pf.cambios_de_estado`` comprueba que no quedó nada cambiado.
 
+* Con ``por_anios`` en el plan (107 T64, ``por_anio.plan_digsilent_por_anios``): cada año del estudio en «PIT/Año NN»,
+  en casos y en escenarios, con «Sin proyecto», «Cargas nuevas» y «Con proyecto»; este último con las variaciones de
+  las obras heredadas hasta ese año, como ``tools/pide_pf.py`` con ``corto_plazo``.
+
+* El PIT sobre el ``.pfd`` de un periodo (107:RF-161 a RF-176, ``pit/obras_pfd.plan_del_guion``): con
+  ``listar_carpeta``, los modelos ya importados de la carpeta del PIT con su huella; con ``copiar_de``, una copia de
+  trabajo del modelo (nunca el modelo); con ``obras_pfd``, cada obra como variación y etapa con su fecha de activación
+  y sus altas y bajas grabadas, después cada año en «PIT/Año NN» con su hora, sus obras y la demanda del F-121 en su
+  escenario, y con ``exportar_pfd``, el ``.pfd`` resultante (``ComPfdexport``).
+
     python tools/pit_pf.py --plan plan.json --output-json informe.json [--exportar-red]
 
 El plan lleva ``project``, ``folder``, ``area`` y ``titular`` (los que asigna el perfil al proyecto exportado), y,
@@ -557,7 +567,17 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
     vistos: dict[str, int] = {}
     for e in out:
         vistos[e['id']] = vistos.get(e['id'], 0) + 1
-    repetidos = sorted(i for i, n in vistos.items() if n > 1)
+    # 107 T73: el .pfd de la modificación del área (09-12) trae dos «Series Capacitor» en una red y dos acopladores con
+    # el mismo nombre en otra: DIgSILENT los admite. Una rama repetida no une nada (sus extremos son barras con su id),
+    # así que la segunda y siguientes llevan «#n» en el orden de la exportación; una barra repetida sí uniría nudos.
+    ramas = {i for i, n in vistos.items() if n > 1} - {e['id'] for e in out if e['tipo'] == 'barra'}
+    vuelta: dict[str, int] = {}
+    for e in out:
+        if e['id'] in ramas:
+            vuelta[e['id']] = vuelta.get(e['id'], 0) + 1
+            if vuelta[e['id']] > 1:
+                e['id'] = f"{e['id']}#{vuelta[e['id']]}"
+    repetidos = sorted(i for i, n in vistos.items() if n > 1 and i not in ramas)
     if repetidos:
         # Dos elementos con el mismo id unirían en el motor abierto lo que en DIgSILENT está separado (107:RF-25).
         raise ValueError(f'la red exportada repite el id de {len(repetidos)} elementos ({", ".join(repetidos[:10])}): '
@@ -628,6 +648,676 @@ def estudiar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[str, Any
     return informe, 2 if informe.get('cancelado') else 0
 
 
+def _carpeta(padre, nombre: str):
+    """La subcarpeta ``nombre`` de ``padre``, creada si falta (la misma regla que ``tools/pide_pf.py``)."""
+    return next((x for x in padre.GetContents('*.IntFolder') if x.loc_name == nombre), None) \
+        or padre.CreateObject('IntFolder', nombre)
+
+
+def _ruta_de_carpetas(raiz, ruta: str):
+    for parte in [p for p in str(ruta).split('/') if p]:
+        raiz = _carpeta(raiz, parte)
+    return raiz
+
+
+def _variaciones_del_caso(app, todas: dict, quiere: set[str]) -> tuple[list[str], list[str]]:
+    """Deja activas en el caso activo justo las variaciones de ``quiere`` entre las del plan; lo que no está en el
+    proyecto se nombra (el operador pudo borrarla: aviso, no bloqueo)."""
+    del_plan = set(todas)
+    activas = {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+    for nombre in sorted((activas & del_plan) - quiere):
+        todas[nombre].Deactivate()
+    for nombre in sorted(quiere - activas):
+        if nombre in todas:
+            todas[nombre].Activate()
+    activas = {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+    return sorted(quiere & activas), sorted(quiere - activas)
+
+
+def _demanda_en_el_escenario(app, cargas: list[dict]) -> dict[str, Any]:
+    """107:RF-169: la P y la Q del F-121 de un año en las cargas del modelo, con el escenario del caso activo (la
+    potencia de una carga es dato de operación: va al escenario, no a la red). Cada carga por su nombre; la que no está
+    se nombra."""
+    por_nombre = {str(c.loc_name): c for c in _objetos(app, '*.ElmLod')}
+    escritas, sin_carga = 0, []
+    for x in cargas:
+        c = por_nombre.get(str(x['carga']))
+        if c is None:
+            sin_carga.append(str(x['carga']))
+            continue
+        c.plini, c.qlini = float(x['p_mw']), float(x['q_mvar'])
+        escritas += 1
+    return {'cargas': escritas, 'sin_carga': sin_carga}
+
+
+def casos_por_anios(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[str, Any], int]:
+    """107:RF-47, RF-50 (107 T64): cada año del estudio en «PIT/Año NN», en casos y en escenarios, con «Sin proyecto»,
+    «Cargas nuevas» y «Con proyecto», como ``tools/pide_pf.py`` con ``corto_plazo``.
+
+    ``plan['por_anios']`` es ``por_anio.plan_digsilent_por_anios``: cada año copia el caso de su demanda; «Cargas
+    nuevas» y «Con proyecto» llevan las variaciones de las cargas nuevas que entraron hasta él, y «Con proyecto» además
+    las de las obras heredadas (la regla de la 030 con la retirada del PIT, ``variaciones_del_anio``); «Sin proyecto»,
+    ninguna. Un año que ya estaba se renueva sin duplicar. Los estudios del plan corren en los tres casos; al terminar,
+    el caso que estaba activo vuelve a estarlo y nada de la demanda queda cambiado."""
+    from convertersmartgrid.adaptadores.pit.por_anio import variaciones_del_anio
+    from convertersmartgrid.aplicacion.estudios_red_pf import cambios_de_estado
+    from convertersmartgrid.aplicacion.pide_corto_plazo import obras_hasta
+
+    por = plan['por_anios']
+    pedidos = list(plan.get('estudios') or ())
+    desconocidos = [e for e in pedidos if e not in ESTUDIOS]
+    if desconocidos:
+        return {'error': f'estudios desconocidos {desconocidos}; los del PIT son {list(ESTUDIOS)}'}, 2
+    estudios = app.GetProjectFolder('study')
+    escenarios = app.GetProjectFolder('scen', 1)
+    origenes = {c.loc_name: c for c in (estudios.GetContents('*.IntCase', 1) if estudios else [])}
+    esquema = app.GetProjectFolder('scheme')
+    proyecto_v = {v.loc_name: v for v in (esquema.GetContents('*.IntScheme', 1) if esquema else [])}
+    obras, nuevas = list(por.get('obras') or ()), list(por.get('cargas_nuevas') or ())
+    # 107:RF-169: las obras del .pfd y las aprobadas son red de los tres casos de cada año; su etapa entra por su fecha
+    # (la hora del caso), no por estar en la lista.
+    vinculantes = {str(v) for v in por.get('vinculantes') or ()}
+    del_plan = {n: proyecto_v[n] for n in {o['variacion'] for o in obras} | {c['variacion'] for c in nuevas}
+                | vinculantes if n in proyecto_v}
+    informe: dict[str, Any] = {'motor': 'digsilent', 'por_anios': [], 'avisos': list(por.get('avisos') or ()),
+                               'cambios': []}
+    previo = app.GetActiveStudyCase()
+    antes = estado(app)
+    try:
+        for fila in por.get('anios') or ():
+            if cancelado():                                                                   # 086:RF-184
+                informe['cancelado'] = True
+                informe['error'] = f'cancelado antes del año {fila["anio"]}: el estudio no está completo'
+                break
+            origen = origenes.get(fila['origen'])
+            if origen is None:
+                informe['por_anios'].append({'anio': fila['anio'], 'error': f'el proyecto no tiene el caso '
+                                                                            f'{fila["origen"]!r}'})
+                continue
+            en_casos = _ruta_de_carpetas(estudios, fila['carpeta'])
+            en_esc = _ruta_de_carpetas(escenarios, fila['carpeta']) if escenarios is not None else None
+            de_cargas = set(obras_hasta(nuevas, fila['anio']))
+            vinc = vinculantes & set(del_plan)
+            quiere = {'sin': set(vinc), 'cargas': de_cargas | vinc,
+                      'con': de_cargas | vinc | set(variaciones_del_anio(obras, fila['anio']))}
+            casos = {}
+            for rol, nombre in por['casos'].items():
+                for x in en_casos.GetContents('*.IntCase'):
+                    if x.loc_name == nombre:
+                        x.Delete()                                  # se renueva, sin duplicar (030:RF-5)
+                origen.Activate()
+                esc_origen = app.GetActiveScenario()
+                caso = en_casos.AddCopy(origen, nombre)
+                caso.Activate()
+                if fila.get('instante') is not None:
+                    # 107:RF-169: la hora del caso es el 1 de enero de su año: ve las etapas que entran hasta ese año
+                    # (las del .pfd y las del plan, por su fecha) y ninguna posterior.
+                    caso.iStudyTime = int(fila['instante'])
+                aplicadas, sin_aplicar = _variaciones_del_caso(app, del_plan, quiere[rol])
+                ruta = f'{fila["carpeta"]}/{nombre}'
+                d = {'caso': ruta, 'escenario': None, 'variaciones': aplicadas, 'sin_aplicar': sin_aplicar,
+                     'obras': sorted(o['obra'] for o in obras if o['variacion'] in aplicadas)}
+                if en_esc is not None:
+                    for x in en_esc.GetContents('*.IntScenario'):
+                        if x.loc_name == nombre:
+                            x.Delete()
+                    actual = app.GetActiveScenario()
+                    if actual is not None:
+                        actual.Deactivate()
+                    esc = en_esc.AddCopy(esc_origen, nombre) if esc_origen is not None \
+                        else en_esc.CreateObject('IntScenario', nombre)
+                    esc.Activate()
+                    if fila.get('cargas'):
+                        d['demanda'] = _demanda_en_el_escenario(app, fila['cargas'])        # 107:RF-169
+                    esc.Save()
+                    d['escenario'] = ruta
+                elif fila.get('cargas'):
+                    # Sin escenario, la P y la Q irían a los datos de red y cambiarían la demanda de todos los casos.
+                    d['demanda'] = {'error': 'el proyecto no tiene escenarios: la demanda del F-121 no se escribe'}
+                if pedidos:
+                    d['estudios'] = [_ejecutar(app, e) for e in pedidos]
+                casos[rol] = d
+            informe['por_anios'].append({'anio': fila['anio'], 'relativo': fila['relativo'],
+                                         'carpeta': fila['carpeta'], 'origen': fila['origen'], 'casos': casos})
+    finally:
+        if previo is not None:
+            previo.Activate()
+        informe['cambios'] = cambios_de_estado(antes, estado(app))
+    if informe['cambios']:
+        informe['error'] = 'el estudio dejó cambiado: ' + ', '.join(informe['cambios'])
+        return informe, 2
+    return informe, 2 if informe.get('cancelado') else 0
+
+
+# --------------------------------------------------------------------------- 107:RF-161 a RF-176: el PIT sobre un .pfd
+#: La marca que deja la copia de trabajo en ``desc``: no es un ``.pfd`` importado (``pfd_diagnostico.MARCA``) y así la
+#: reutilización por huella de 004:RF-82 nunca la toma por el modelo original.
+MARCA_COPIA = 'CSG_PIT_COPIA:'
+
+
+def _modulo_pfd():
+    """``tools/pfd_diagnostico.py``, el guion que importa y marca los ``.pfd`` (004:RF-81): sus marcas y su carpeta."""
+    import importlib
+    import sys
+
+    # Corrido por el servidor, la carpeta del guion ya está en ``sys.path``; cargado como módulo (pruebas), no.
+    carpeta = str(Path(__file__).resolve().parent)
+    if carpeta not in sys.path:
+        sys.path.append(carpeta)
+    return importlib.import_module('pfd_diagnostico')
+
+
+def listar_carpeta(app, plan: dict) -> tuple[dict[str, Any], int]:
+    """107:RF-174: los modelos ya importados en la carpeta del PIT (``plan['folder']``), con su huella y su fichero
+    (la marca de ``pfd_diagnostico``), y las copias de trabajo aparte. No activa ni cambia nada."""
+    from convertersmartgrid.adaptadores.carpeta_pf import asegurar_carpeta, proyectos_de
+
+    pfd = _modulo_pfd()
+    destino = asegurar_carpeta(app.GetCurrentUser(), str(plan['folder']))
+    modelos, copias = [], []
+    for ruta, prj in proyectos_de(destino):
+        marca = pfd.marca_de(prj)
+        desc = getattr(prj, 'desc', None)
+        lineas = desc if isinstance(desc, (list, tuple)) else [desc] if desc else []
+        copia = next((x for x in lineas if isinstance(x, str) and x.startswith(MARCA_COPIA)), None)
+        if copia is not None:
+            copias.append({'proyecto': str(prj.loc_name), 'ruta': ruta, **json.loads(copia[len(MARCA_COPIA):])})
+        elif marca:
+            modelos.append({'proyecto': str(prj.loc_name), 'ruta': ruta, 'sha256': marca.get('sha256'),
+                            'fichero': marca.get('fichero'), 'importado': marca.get('importado'),
+                            'anterior': bool(marca.get('anterior'))})
+        else:
+            modelos.append({'proyecto': str(prj.loc_name), 'ruta': ruta, 'sha256': None, 'fichero': None})
+    return {'carpeta': str(plan['folder']), 'modelos': modelos, 'copias': copias}, 0
+
+
+def copiar_proyecto(app, plan: dict) -> dict[str, Any]:
+    """107:RF-165, RF-174: la copia de trabajo del modelo ``plan['copiar_de']`` en su misma carpeta, con el nombre
+    libre de ``plan['project']``. El modelo no se activa ni se toca; la copia lleva la marca de copia y no la del
+    ``.pfd``. Devuelve el nombre de la copia."""
+    from convertersmartgrid.adaptadores.carpeta_pf import asegurar_carpeta, nombre_libre, proyectos_de
+
+    destino = asegurar_carpeta(app.GetCurrentUser(), str(plan['folder']))
+    origen = next((p for _r, p in proyectos_de(destino) if str(p.loc_name) == str(plan['copiar_de'])), None)
+    if origen is None:
+        raise ValueError(f'la carpeta {plan["folder"]!r} no tiene el modelo {plan["copiar_de"]!r}')
+    activo = app.GetActiveProject()
+    if activo is not None and activo.GetFullName() == origen.GetFullName():
+        origen.Deactivate()                                   # un proyecto activo no se copia entero
+    nombre = nombre_libre(destino, str(plan['project']))
+    copia = destino.AddCopy(origen, nombre)
+    if copia is None:
+        raise ValueError(f'DIgSILENT no dejó copiar {plan["copiar_de"]!r}')
+    if str(copia.loc_name) != nombre:
+        copia.loc_name = nombre
+    pfd = _modulo_pfd()
+    desc = getattr(copia, 'desc', None)
+    lineas = [x for x in (desc if isinstance(desc, (list, tuple)) else [desc] if desc else [])
+              if not (isinstance(x, str) and x.startswith((pfd.MARCA, MARCA_COPIA)))]
+    copia.desc = lineas + [MARCA_COPIA + json.dumps({'de': str(plan['copiar_de']), 'periodo': plan.get('periodo')},
+                                                    sort_keys=True, ensure_ascii=False)]
+    return {'copia': nombre, 'de': str(plan['copiar_de'])}
+
+
+def borrar_copia(app, plan: dict, nombre: str) -> dict[str, Any]:
+    """107:RF-165: borra la copia de trabajo ``nombre`` de la carpeta del PIT al terminar una lectura. Solo un proyecto
+    con la marca de copia: un modelo importado o del operador nunca se borra desde aquí."""
+    from convertersmartgrid.adaptadores.carpeta_pf import asegurar_carpeta, proyectos_de
+
+    destino = asegurar_carpeta(app.GetCurrentUser(), str(plan['folder']))
+    prj = next((p for _r, p in proyectos_de(destino) if str(p.loc_name) == nombre), None)
+    if prj is None:
+        return {'borrada': False, 'motivo': 'no está'}
+    desc = getattr(prj, 'desc', None)
+    lineas = desc if isinstance(desc, (list, tuple)) else [desc] if desc else []
+    if not any(isinstance(x, str) and x.startswith(MARCA_COPIA) for x in lineas):
+        return {'borrada': False, 'motivo': 'no lleva la marca de copia: no se borra'}
+    activo = app.GetActiveProject()
+    if activo is not None and activo.GetFullName() == prj.GetFullName():
+        prj.Deactivate()
+    prj.Delete()
+    return {'borrada': True}
+
+
+def _red_de(obj):
+    """El ``ElmNet`` del que cuelga ``obj``: ahí se crea lo nuevo que se conecta a él."""
+    while obj is not None and obj.GetClassName() != 'ElmNet':
+        obj = obj.GetParent()
+    return obj
+
+
+def _por_id(app) -> dict[str, Any]:
+    """Los elementos del proyecto activo por su id de ``exportar_red`` (107:RF-25): las altas y bajas de una obra los
+    nombran así."""
+    out = {}
+    for patron in ('*.ElmTerm', '*.ElmLne', '*.ElmTr2', '*.ElmTr3', '*.ElmShnt', '*.ElmCoup', '*.ElmScap', '*.ElmSind'):
+        for o in _objetos(app, patron):
+            out.setdefault(_id(o), o)
+    return out
+
+
+def _faltan(e: dict, campos: tuple[str, ...]) -> list[str]:
+    return [c for c in campos if e.get(c) in (None, '')]
+
+
+def _cubiculo(barra, nombre: str):
+    return barra.CreateObject('StaCubic', nombre[:40])
+
+
+def _conectar(elemento, lado: str, cub) -> None:
+    setattr(elemento, lado, cub)
+    try:
+        cub.obj_id = elemento                # en DIgSILENT lo deriva la conexión; el doble lo necesita
+    except (AttributeError, TypeError, RuntimeError):
+        pass                                 # en DIgSILENT ``obj_id`` del cubículo es de solo lectura
+
+
+def _crear_alta(app, e: dict, por_id: dict, tipos) -> tuple[Any, str | None]:
+    """107:RF-168: un elemento de una obra nueva con los parámetros del contrato ``RedArea`` (el mismo que exporta
+    ``exportar_red``): barra, línea, transformador de dos devanados o compensación. Lo que falta no se supone: el
+    elemento no se crea y el motivo lo dice."""
+    tipo = str(e.get('tipo'))
+    nombre = str(e.get('nombre') or str(e.get('id')).split('/')[-1].split('.')[0])[:40]
+    if tipo == 'barra':
+        faltan = _faltan(e, ('kv',))
+        vecina = por_id.get(str(e.get('junto_a') or ''))
+        red = _red_de(vecina) if vecina is not None else next(iter(_objetos(app, '*.ElmNet')), None)
+        if faltan or red is None:
+            return None, f'faltan {faltan or ["la red donde va"]}'
+        b = red.CreateObject('ElmTerm', nombre)
+        b.uknom = float(e['kv'])
+        return b, None
+    if tipo == 'linea':
+        faltan = _faltan(e, ('desde', 'hasta', 'longitud_km', 'r_ohm_per_km', 'x_ohm_per_km'))
+        extremos = [por_id.get(str(e.get(k))) for k in ('desde', 'hasta')]
+        if faltan or None in extremos:
+            return None, f'faltan {faltan or ["un extremo en el proyecto"]}'
+        t = tipos.CreateObject('TypLne', f'PIT_{nombre}'[:40])
+        for attr, campo in (('uline', 'kv'), ('rline', 'r_ohm_per_km'), ('xline', 'x_ohm_per_km'),
+                            ('sline', 'max_i_ka'), ('frnom', 'f_hz')):
+            if e.get(campo) not in (None, ''):
+                setattr(t, attr, float(e[campo]))
+        if e.get('c_nf_per_km') not in (None, ''):
+            t.cline = float(e['c_nf_per_km']) / 1000.0        # µF/km, la unidad por defecto de ``cline``
+        ln = _red_de(extremos[0]).CreateObject('ElmLne', nombre)
+        ln.typ_id, ln.dline, ln.nlnum = t, float(e['longitud_km']), int(e.get('paralelo') or 1)
+        for lado, barra in (('bus1', extremos[0]), ('bus2', extremos[1])):
+            _conectar(ln, lado, _cubiculo(barra, f'{lado}_{nombre}'))
+        return ln, None
+    if tipo == 'trafo2':
+        faltan = _faltan(e, ('hv', 'lv', 'sn_mva', 'vn_hv_kv', 'vn_lv_kv', 'vk_percent'))
+        extremos = [por_id.get(str(e.get(k))) for k in ('hv', 'lv')]
+        if faltan or None in extremos:
+            return None, f'faltan {faltan or ["un lado en el proyecto"]}'
+        t = tipos.CreateObject('TypTr2', f'PIT_{nombre}'[:40])
+        t.strn, t.utrn_h, t.utrn_l, t.uktr = (float(e[k]) for k in ('sn_mva', 'vn_hv_kv', 'vn_lv_kv', 'vk_percent'))
+        if e.get('vkr_percent') not in (None, ''):
+            t.pcutr = float(e['vkr_percent']) * float(e['sn_mva']) * 10.0     # kW: vkr % de Sn (_pct_cobre al revés)
+        for attr, campo in (('pfe', 'pfe_kw'), ('curmg', 'i0_percent')):
+            if e.get(campo) not in (None, ''):
+                setattr(t, attr, float(e[campo]))
+        tr = _red_de(extremos[0]).CreateObject('ElmTr2', nombre)
+        tr.typ_id, tr.ntnum = t, int(e.get('paralelo') or 1)
+        for lado, barra in (('bushv', extremos[0]), ('buslv', extremos[1])):
+            _conectar(tr, lado, _cubiculo(barra, f'{lado}_{nombre}'))
+        return tr, None
+    if tipo == 'compensacion':
+        faltan = _faltan(e, ('barra', 'q_mvar'))
+        barra = por_id.get(str(e.get('barra')))
+        if faltan or barra is None:
+            return None, f'faltan {faltan or ["su barra en el proyecto"]}'
+        q = float(e['q_mvar'])
+        sh = _red_de(barra).CreateObject('ElmShnt', nombre)
+        sh.ushnm = float(e.get('kv') or _num(barra, 'uknom') or 0.0)
+        # 107:RF-27: shtype 1 es la reactancia (R-L), 2 el condensador (C), como los lee ``exportar_red``.
+        if q >= 0:
+            sh.shtype, sh.qcapn = 2, q
+        else:
+            sh.shtype, sh.qrean = 1, -q
+        _conectar(sh, 'bus1', _cubiculo(barra, f'bus1_{nombre}'))
+        return sh, None
+    return None, f'el conversor no construye todavía la clase «{tipo}»'
+
+
+def _variacion_con_fecha(app, carpeta, nombre: str, etapa: str, instante: int):
+    """107:RF-166: la variación ``nombre`` con su etapa ``etapa`` activada en ``instante``, grabando. Como
+    ``cargas_pf.crear_variacion`` pero con la fecha del año de la obra: ``NewStage(…, 1)`` activa la variación y lleva
+    la hora del caso a la etapa; con otras etapas de la misma fecha activas DIgSILENT puede no dejarla grabando (manual
+    de PF 2024, 16.5), así que se apartan las demás mientras graba."""
+    variacion = carpeta.CreateObject('IntScheme', nombre)
+    if variacion is None:
+        raise RuntimeError(f'no se pudo crear la variación {nombre}')
+    variacion.NewStage(etapa, int(instante), 1)
+    st = next((s for s in variacion.GetContents('*.IntSstage') if s.loc_name == etapa), None)
+    if st is None:
+        raise RuntimeError(f'DIgSILENT no creó la etapa {etapa} de {nombre}')
+    if int(getattr(st, 'tAcTime', 0) or 0) != int(instante):
+        st.tAcTime = int(instante)
+    grabando = app.GetRecordingStage()
+    if grabando is None or grabando.GetFullName() != st.GetFullName():
+        st.Activate(1)
+    grabando = app.GetRecordingStage()
+    if grabando is None or grabando.GetFullName() != st.GetFullName():
+        variacion.Deactivate()
+        variacion.Delete()
+        raise RuntimeError(f'la etapa {etapa} de {nombre} no quedó grabando: no se escribe nada')
+    return variacion, st
+
+
+def _relectura(app, nombres: set[str]) -> dict[str, list[dict[str, Any]]]:
+    """107:RF-170: las etapas de cada variación de ``nombres`` con su fecha, releídas del proyecto."""
+    carpeta = app.GetProjectFolder('scheme')
+    out = {}
+    for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else []):
+        if v.loc_name in nombres:
+            out[v.loc_name] = sorted(({'etapa': s.loc_name, 'instante': int(getattr(s, 'tAcTime', 0) or 0)}
+                                      for s in v.GetContents('*.IntSstage')), key=lambda x: (x['instante'], x['etapa']))
+    return out
+
+
+def construir_obras(app, plan: dict, *, cancelado=lambda: False) -> dict[str, Any]:
+    """107:RF-166 a RF-168: cada obra de ``plan['obras_pfd']`` como una variación con una etapa en su fecha, con sus
+    altas y sus bajas grabadas en ella. Una obra que ya está (variación con su nombre y etapa con su fecha) no se repite.
+    La hora del caso y las variaciones activas vuelven a como estaban; cada variación nueva queda inactiva hasta que un
+    caso por año la active."""
+    carpeta = app.GetProjectFolder('scheme', 1)
+    if carpeta is None:
+        raise RuntimeError('el proyecto no tiene carpeta de variaciones')
+    caso = app.GetActiveStudyCase()
+    hora = getattr(caso, 'iStudyTime', None)
+    activas = list(app.GetActiveNetworkVariations() or [])
+    tipos = app.GetProjectFolder('equip', 1)
+    filas = []
+    try:
+        for v in reversed(activas):                       # graba la obra sola, sin empates de fecha (16.5)
+            v.Deactivate()
+        for o in sorted(plan.get('obras_pfd') or (), key=lambda x: (int(x['instante']), str(x['variacion']))):
+            if cancelado():                                                               # 086:RF-184
+                filas.append({'obra': o['obra'], 'variacion': o['variacion'], 'estado': 'cancelada'})
+                continue
+            # 107:RF-181: la obra va en la carpeta de su plan (como en el .pfd de referencia, «… PI 2021-2025»). Si ya
+            # está, es en esa carpeta: la fijación real repite nombres de variación entre «Alternativa 1» y
+            # «Alternativa 2», y buscarla en todo el proyecto daba por hecha la de la otra alternativa.
+            destino = _ruta_de_carpetas(carpeta, str(o.get('carpeta') or '').replace('\\', '/'))
+            previa = next((v for v in destino.GetContents('*.IntScheme') if v.loc_name == o['variacion']), None)
+            if previa is not None:
+                etapas = {s.loc_name: int(getattr(s, 'tAcTime', 0) or 0) for s in previa.GetContents('*.IntSstage')}
+                estado = 'existente' if etapas.get(o['etapa']) == int(o['instante']) else 'otra_fecha'
+                filas.append({'obra': o['obra'], 'variacion': o['variacion'], 'estado': estado,
+                              'etapas': etapas, 'sin_construir': []})
+                continue
+            variacion, etapa = _variacion_con_fecha(app, destino, o['variacion'], o['etapa'], int(o['instante']))
+            for extra in o.get('etapas_extra') or ():
+                # 107:RF-181: las demás etapas de la variación de referencia, con su fecha (la reprogramación).
+                variacion.NewStage(str(extra['etapa']), int(extra['instante']), 0)
+                otra = next((s for s in variacion.GetContents('*.IntSstage') if s.loc_name == extra['etapa']), None)
+                if otra is not None and int(getattr(otra, 'tAcTime', 0) or 0) != int(extra['instante']):
+                    otra.tAcTime = int(extra['instante'])
+            if o.get('costo') not in (None, ''):
+                etapa.InvCosts = float(o['costo'])         # «Investment costs» de la etapa (IntSstage)
+            if o.get('descripcion'):
+                etapa.desc = [str(o['descripcion'])]
+            por_id = _por_id(app)
+            hechos, sin = [], []
+            for c in o.get('cambios') or ():
+                e = c.get('elemento')
+                if c.get('accion') == 'baja':
+                    obj = por_id.get(str(e.get('id') if isinstance(e, dict) else e))
+                    if obj is None:
+                        sin.append({'id': str(e), 'motivo': 'no está en el proyecto'})
+                    else:
+                        obj.Delete()                       # grabado como «Delete Object» (IntSdel) de la etapa
+                        hechos.append(str(e))
+                elif c.get('accion') == 'alta' and isinstance(e, dict):
+                    obj, motivo = _crear_alta(app, e, por_id, tipos)
+                    if obj is None:
+                        sin.append({'id': str(e.get('id')), 'motivo': motivo})
+                    else:
+                        por_id[str(e.get('id'))] = obj     # una línea de la misma obra puede ir a esta barra
+                        hechos.append(str(e.get('id')))
+                else:
+                    sin.append({'id': str(e), 'motivo': f'acción {c.get("accion")!r}: las obras dan altas y bajas'})
+            variacion.Deactivate()
+            filas.append({'obra': o['obra'], 'variacion': o['variacion'], 'etapa': o['etapa'],
+                          'instante': int(o['instante']), 'estado': 'creada', 'construidos': hechos,
+                          'sin_construir': sin})
+    finally:
+        for v in activas:
+            v.Activate()
+        if caso is not None and hora is not None and getattr(caso, 'iStudyTime', None) != hora:
+            caso.iStudyTime = hora                         # NewStage lleva la hora del caso a la etapa
+    nombres = {str(o['variacion']) for o in plan.get('obras_pfd') or ()}
+    return {'obras': filas, 'relectura': _relectura(app, nombres | set((plan.get('por_anios') or {}).get('vinculantes')
+                                                                        or ()))}
+
+
+def _de_nombre(carpeta, clase: str, nombre: str):
+    return next((x for x in carpeta.GetContents(f'*.{clase}') if x.loc_name == nombre), None)
+
+
+def reproducir_estructura(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[str, Any], int]:
+    """107:RF-181: la organización del ``.pfd`` de referencia sobre la copia de trabajo (``estructura_pfd.
+    plan_de_reproduccion``): cada caso en su carpeta con su fecha de estudio y un escenario de su nombre en la carpeta
+    de escenarios que le toca, copiados del caso activo (la red y la demanda del ``.pfd`` cargado), y en las carpetas que
+    llevan el F-121, la P (y la Q si se da) de cada carga en el escenario. Un caso que ya estaba se renueva sin duplicar.
+    Las variaciones de las obras ya están creadas por :func:`construir_obras`: cada caso las ve por su fecha. Al final,
+    107:RF-182, la estructura se relee con el diagnóstico de ``tools/pfd_diagnostico.py`` para compararla con la de
+    referencia."""
+    est = plan['estructura']
+    estudios = app.GetProjectFolder('study')
+    escenarios = app.GetProjectFolder('scen', 1)
+    previo = app.GetActiveStudyCase()
+    if previo is None:
+        return {'error': 'el proyecto no tiene un caso activo del que copiar la red'}, 2
+    esc_previo = app.GetActiveScenario()
+    informe: dict[str, Any] = {'casos': [], 'sin_carga': {}}
+    try:
+        for fila in est.get('casos') or ():
+            if cancelado():                                                                   # 086:RF-184
+                informe['cancelado'] = True
+                informe['error'] = f'cancelado antes del caso {fila["carpeta"]}\\{fila["caso"]}'
+                break
+            en_casos = _ruta_de_carpetas(estudios, str(fila['carpeta']).replace('\\', '/'))
+            viejo = _de_nombre(en_casos, 'IntCase', fila['caso'])
+            if viejo is not None and viejo.GetFullName() != previo.GetFullName():
+                viejo.Delete()                                                  # se renueva, sin duplicar
+            previo.Activate()
+            caso = en_casos.AddCopy(previo, fila['caso'])
+            caso.Activate()
+            caso.iStudyTime = int(fila['instante'])
+            d = {'carpeta': fila['carpeta'], 'caso': fila['caso'], 'anio': fila['anio'], 'escenario': None}
+            if escenarios is not None:
+                en_esc = _ruta_de_carpetas(escenarios, str(fila.get('carpeta_escenario') or '').replace('\\', '/'))
+                viejo = _de_nombre(en_esc, 'IntScenario', fila['escenario'])
+                if viejo is not None:
+                    viejo.Delete()
+                actual = app.GetActiveScenario()
+                if actual is not None:
+                    actual.Deactivate()
+                esc = en_esc.AddCopy(esc_previo, fila['escenario']) if esc_previo is not None \
+                    else en_esc.CreateObject('IntScenario', fila['escenario'])
+                esc.Activate()
+                if fila.get('cargas'):
+                    cargas = [{**x, 'q_mvar': x.get('q_mvar')} for x in fila['cargas']]
+                    d['demanda'] = _demanda_en_el_escenario_p(app, cargas)
+                    for nombre in d['demanda']['sin_carga']:
+                        informe['sin_carga'].setdefault(nombre, []).append(fila['caso'])
+                esc.Save()
+                d['escenario'] = fila['escenario']
+            elif fila.get('cargas'):
+                d['demanda'] = {'error': 'el proyecto no tiene escenarios: la demanda del F-121 no se escribe'}
+            informe['casos'].append(d)
+    finally:
+        previo.Activate()
+    if plan.get('releer', True):
+        prj = app.GetActiveProject()
+        informe['diagnostico'] = {'esquema': 'csg-pfd-diagnostico-v1',
+                                  'proyectos': [_modulo_pfd().diagnosticar(app, prj)]}
+    return informe, 2 if informe.get('cancelado') else 0
+
+
+def _demanda_en_el_escenario_p(app, cargas: list[dict]) -> dict[str, Any]:
+    """Como :func:`_demanda_en_el_escenario`, pero la Q solo si viene: sin factor de potencia, la del modelo se queda."""
+    por_nombre = {str(c.loc_name): c for c in _objetos(app, '*.ElmLod')}
+    escritas, sin_carga = 0, []
+    for x in cargas:
+        c = por_nombre.get(str(x['carga']))
+        if c is None:
+            sin_carga.append(str(x['carga']))
+            continue
+        c.plini = float(x['p_mw'])
+        if x.get('q_mvar') is not None:
+            c.qlini = float(x['q_mvar'])
+        escritas += 1
+    return {'cargas': escritas, 'sin_carga': sin_carga}
+
+
+def exportar_pfd(app, plan: dict) -> dict[str, Any]:
+    """107:RF-171: el proyecto activo a un ``.pfd`` (``ComPfdexport``: ``g_objects`` «Objects» y ``g_file`` «PFD file»
+    en la ayuda de PowerFactory 2024, ``localisation/<idioma>/data.db``). DIgSILENT no exporta un proyecto activo
+    («Exporting an active project is not possible»): se desactiva, se exporta y se vuelve a activar."""
+    prj = app.GetActiveProject()
+    destino = Path(str(plan['exportar_pfd']))
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    out: dict[str, Any] = {'fichero': str(destino)}
+    com = app.GetCurrentUser().CreateObject('ComPfdexport', 'CSG_pit_pfd')
+    if com is None:
+        return {**out, 'error': 'DIgSILENT no dejó crear el comando ComPfdexport'}
+    try:
+        prj.Deactivate()
+        com.g_objects = [prj]
+        com.g_file = str(destino)
+        rc = com.Execute()
+    finally:
+        try:
+            com.Delete()
+        except Exception as exc:  # noqa: BLE001 - un comando que queda en el usuario no estorba; se dice
+            out['aviso'] = f'no se pudo borrar el comando de exportación: {exc}'
+        prj.Activate()
+    out['return_code'] = rc
+    if rc not in (None, 0) or not destino.is_file():
+        out['error'] = f'ComPfdexport.Execute() devolvió {rc} y {"no " if not destino.is_file() else ""}dejó el fichero'
+    else:
+        import hashlib
+        out['sha256'] = hashlib.sha256(destino.read_bytes()).hexdigest()
+    return out
+
+
+def quitar_variaciones(app, plan: dict) -> dict[str, Any]:
+    """107:RF-187: borra de la copia activa las variaciones del plan que se va a construir (``plan['quitar_variaciones']``:
+    ``{carpeta, variacion}`` con la carpeta bajo la de variaciones, como en ``estructura_pfd``), para que el conversor
+    las cree desde el F-100 y se compare lo creado con el original. Solo en un proyecto con la marca de copia: el
+    original de la carpeta del PIT es del usuario y no se toca."""
+    prj = app.GetActiveProject()
+    desc = getattr(prj, 'desc', None) if prj is not None else None
+    lineas = desc if isinstance(desc, (list, tuple)) else [desc] if desc else []
+    if not any(isinstance(x, str) and x.startswith(MARCA_COPIA) for x in lineas):
+        return {'error': 'el proyecto activo no es una copia de trabajo del conversor: no se quita ninguna variación'}
+    pfd = _modulo_pfd()
+    pedidas = {(str(q.get('carpeta') or '').replace('/', '\\'), str(q['variacion']))
+               for q in plan['quitar_variaciones']}
+    quitadas, vistas = [], set()
+    for v in pfd.variaciones_del_proyecto(prj):
+        ruta = [p.rsplit('.', 1)[0] for p in str(v.GetFullName()).split('\\') if p]
+        carpeta = ruta[:-1]
+        # La carpeta como la lee estructura_pfd: lo que cuelga de la carpeta «Variations» (o del principio).
+        for i, p in enumerate(carpeta):
+            if p == 'Variations':
+                carpeta = carpeta[i + 1:]
+                break
+        clave = ('\\'.join(carpeta), str(v.loc_name))
+        if clave in pedidas:
+            v.Delete()
+            quitadas.append({'carpeta': clave[0], 'variacion': clave[1]})
+            vistas.add(clave)
+    return {'quitadas': quitadas,
+            'no_encontradas': [{'carpeta': c, 'variacion': n} for c, n in sorted(pedidas - vistas)]}
+
+
+#: 107:RF-61, T73: el ``ComShc`` propio del PIT, creado en el caso activo de la copia y borrado al terminar; con IEC 60909
+#: (``iopt_mde`` 1), corriente máxima (``iopt_cur`` 0), trifásico (``iopt_shc`` «3psc») y en todas las barras.
+NOMBRE_SHC = 'CSG_cortocircuito_pit'
+OPCIONES_SHC = {'iopt_mde': 1, 'iopt_cur': 0, 'iopt_shc': '3psc', 'iopt_allbus': 1}
+
+
+def cortocircuito(app, plan: dict) -> tuple[dict[str, Any], int]:
+    """107:RF-61, T73: la red del área (``exportar_red``) y la Ik″ y S″k de cada barra con ``ComShc``, con los mismos
+    ids, para compararlas con el motor abierto. Solo en una copia de trabajo: la orden se crea en su caso activo."""
+    informe: dict[str, Any] = {'motor': 'digsilent', 'proyecto': plan.get('project')}
+    prj = app.GetActiveProject()
+    desc = getattr(prj, 'desc', None) if prj is not None else None
+    lineas = desc if isinstance(desc, (list, tuple)) else [desc] if desc else []
+    if not any(isinstance(x, str) and x.startswith(MARCA_COPIA) for x in lineas):
+        informe['error'] = 'el proyecto activo no es una copia de trabajo del conversor: no se crea ninguna orden'
+        return informe, 2
+    informe['elementos'] = exportar_red(app, plan)
+    orden = app.GetActiveStudyCase().CreateObject('ComShc', NOMBRE_SHC)
+    if orden is None:
+        informe['error'] = 'no se pudo crear la orden ComShc en el caso activo'
+        return informe, 2
+    try:
+        for atributo, valor in OPCIONES_SHC.items():
+            if orden.HasAttribute(atributo):
+                setattr(orden, atributo, valor)
+        informe['opciones_shc'] = {a: getattr(orden, a, None) for a in OPCIONES_SHC}
+        rc = informe['codigo_orden'] = orden.Execute()
+        if rc:
+            informe['error'] = f'ComShc terminó con el código {rc}'
+            return informe, 2
+        barras = _objetos(app, '*.ElmTerm')
+        informe['cortocircuito'] = {'ikss_ka': {_id(b): _num(b, 'm:Ikss') for b in barras},
+                                    'skss_mva': {_id(b): _num(b, 'm:Skss') for b in barras}}
+    finally:
+        orden.Delete()
+    try:
+        from convertersmartgrid.adaptadores.pit import red_pandapower as rp
+
+        informe['comparacion'] = rp.comparar_con_digsilent(informe, str(plan['area']), str(plan['titular']))
+    except Exception as exc:  # noqa: BLE001 - la Ik″ de DIgSILENT ya está en el informe; el motivo queda con ella
+        informe['comparacion'] = {'error': f'{type(exc).__name__}: {exc}'}
+    return informe, 0
+
+
+def obras_y_casos(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[str, Any], int]:
+    """107:RF-166 a RF-171: construir las obras, dejar cada año en «PIT/Año NN» con su demanda y exportar el ``.pfd``.
+    Un paso que falla no oculta lo hecho: el informe lo lleva todo y el código es 2."""
+    informe: dict[str, Any] = {'motor': 'digsilent', 'proyecto': plan.get('project')}
+    # 084:RF-27: las bajas de las obras, los casos y escenarios renovados y las variaciones quitadas borran en el proyecto
+    # activo; solo en una copia de trabajo (MARCA_COPIA) o en un .pfd que importó el conversor (su marca). Los modelos
+    # del PIT de la carpeta del usuario (09-12: «son del usuario, nunca se borran») no llevan ninguna de las dos.
+    prj = app.GetActiveProject()
+    desc = getattr(prj, 'desc', None) if prj is not None else None
+    lineas = desc if isinstance(desc, (list, tuple)) else [desc] if desc else []
+    if not any(isinstance(x, str) and x.startswith((MARCA_COPIA, _modulo_pfd().MARCA)) for x in lineas):
+        informe['error'] = ('el proyecto activo no es una copia de trabajo ni un .pfd importado por el conversor: '
+                            'no se construye ni se borra nada')
+        return informe, 2
+    if plan.get('quitar_variaciones'):
+        informe['quitadas'] = quitar_variaciones(app, plan)                                       # 107:RF-187
+        if informe['quitadas'].get('error'):
+            informe['error'] = informe['quitadas']['error']
+            return informe, 2
+    informe.update(construir_obras(app, plan, cancelado=cancelado))
+    codigo = 0
+    if plan.get('estructura'):
+        informe['estructura'], codigo = reproducir_estructura(app, plan, cancelado=cancelado)      # 107:RF-181
+    if plan.get('por_anios') and codigo == 0:
+        casos, codigo = casos_por_anios(app, plan, cancelado=cancelado)
+        informe['casos_por_anios'] = casos
+    if plan.get('exportar_pfd') and codigo == 0:
+        informe['pfd'] = exportar_pfd(app, plan)
+        if informe['pfd'].get('error'):
+            codigo = 2
+    errores = [f.get('obra') for f in informe['obras'] if f.get('estado') == 'otra_fecha']
+    if errores:
+        informe['avisos'] = [f'{o}: su variación ya estaba con otra fecha; no se cambia' for o in errores]
+    if codigo:
+        informe['error'] = ((informe.get('estructura') or {}).get('error')
+                            or (informe.get('casos_por_anios') or {}).get('error')
+                            or (informe.get('pfd') or {}).get('error'))
+    return informe, codigo
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description='Red de transmisión del área y sus estudios por año en DIgSILENT (spec 107)')
     p.add_argument('--plan', required=True, help='JSON con project, folder, area, titular, anios y estudios')
@@ -643,18 +1333,50 @@ def main(argv=None) -> int:
     except PFNoDisponible as exc:
         print(f'ERROR: {exc}')
         return 3
+    copia = None
     try:
         from cargas_pf import activar_proyecto
 
-        if activar_proyecto(app, plan['project'], plan.get('folder')) is None:
+        if plan.get('listar_carpeta'):                                                       # 107:RF-174
+            informe, codigo = listar_carpeta(app, plan)
+        elif plan.get('copiar_de'):
+            # 107:RF-165, RF-174: se trabaja sobre una copia del modelo, nunca sobre él.
+            copia = copiar_proyecto(app, plan)
+            plan = {**plan, 'project': copia['copia']}
+        if plan.get('listar_carpeta'):
+            pass
+        elif activar_proyecto(app, plan['project'], plan.get('folder')) is None:
             informe, codigo = {'error': f'No se encontró el proyecto {plan["project"]!r}.'}, 2
-        elif args.exportar_red:
+        elif plan.get('leer_modelo'):
+            # 107:RF-165, RF-177: la estructura y las obras del modelo (de su copia), con el diagnóstico de solo
+            # lectura de tools/pfd_diagnostico.py; el PIT la analiza con estructura_pfd y obras_pfd.
+            informe, codigo = {'diagnostico': {'esquema': 'csg-pfd-diagnostico-v1', 'proyectos': [
+                _modulo_pfd().diagnosticar(app, app.GetActiveProject())]}}, 0
+        elif plan.get('obras_pfd') is not None:
+            informe, codigo = obras_y_casos(app, plan, cancelado=cancelado_por(args.cancel_file))  # 107:RF-166
+        elif plan.get('cortocircuito'):
+            informe, codigo = cortocircuito(app, plan)                                        # 107:RF-61, T73
+        elif args.exportar_red or plan.get('exportar_red'):
+            # 107:RF-19: desde la web, la red del área del proyecto (en su copia) para el libro de la red del espacio.
             informe, codigo = {'elementos': exportar_red(app, plan)}, 0
+        elif plan.get('por_anios'):
+            informe, codigo = casos_por_anios(app, plan, cancelado=cancelado_por(args.cancel_file))   # 107 T64
         else:
             informe, codigo = estudiar(app, plan, cancelado=cancelado_por(args.cancel_file))
     except Exception as exc:  # noqa: BLE001 - el informe dice el error en vez de perderse
         traceback.print_exc()
         informe, codigo = {'error': f'Error inesperado: {exc}'}, 1
+    if plan.get('borrar_copia') and not plan.get('listar_carpeta'):
+        # 107:RF-165: la copia de una lectura no se queda en la carpeta del PIT, tampoco tras un error (T73, 09-12: la
+        # exportación cayó y la copia del área quedó en la carpeta). Sin copiar_de, la del plan, si es una copia.
+        try:
+            informe['copia'] = {**(copia or {'copia': plan.get('project')}),
+                                **borrar_copia(app, plan, (copia or {}).get('copia') or str(plan.get('project')))}
+        except Exception as exc:  # noqa: BLE001 - lo hecho no se pierde por no poder borrar la copia
+            traceback.print_exc()
+            informe['copia'] = {**(copia or {}), 'borrada': False, 'motivo': f'{type(exc).__name__}: {exc}'}
+    elif copia is not None:
+        informe['copia'] = copia
     Path(args.output_json).write_text(json.dumps(informe, indent=2, ensure_ascii=False, default=str) + '\n',
                                       encoding='utf-8')
     print(f'Informe: {args.output_json}')

@@ -148,7 +148,7 @@ def test_114_rf122_filas_sin_veredicto_medido_no_cuentan():
     c = _veredicto(filas=medidas + sin_dig + texto)['puertas']['concordancia']
     assert (c['aciertos'], c['n'], c['sin_medir']) == (70, 70, 31)
     assert c['wilson_inferior'] < CONCORDANCIA_MINIMA and not c['pasa']
-    assert '31 fila(s) sin los dos veredictos' in c['motivo']
+    assert '31 filas sin los dos veredictos' in c['motivo']
 
 
 def test_114_rf122_filas_repetidas_cuentan_una_vez():

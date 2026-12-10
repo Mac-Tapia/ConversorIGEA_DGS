@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unicodedata
 from dataclasses import asdict, dataclass, field
@@ -60,11 +61,21 @@ class Documento:
 # ------------------------------------------------------------------------------ texto
 
 
+def tesseract_del_programa() -> Path:
+    """086:RF-187: el Tesseract que el instalador deja junto al Python de la versión (``versiones/<v>/tesseract``)."""
+    return Path(sys.executable).resolve().parent.parent / 'tesseract' / 'tesseract.exe'
+
+
 def tesseract() -> str | None:
-    """El ejecutable de Tesseract, o ``None``: variable, PATH o la carpeta de Windows."""
+    """El ejecutable de Tesseract, o ``None``: variable, el del programa instalado, PATH o la carpeta de Windows.
+
+    El del programa va antes que el del PATH: trae el español, y uno instalado aparte solía traer solo el inglés.
+    """
     propio = os.environ.get('CSG_TESSERACT', '').strip()
     if propio and Path(propio).is_file():
         return propio
+    if tesseract_del_programa().is_file():
+        return str(tesseract_del_programa())
     en_path = shutil.which('tesseract')
     if en_path:
         return en_path

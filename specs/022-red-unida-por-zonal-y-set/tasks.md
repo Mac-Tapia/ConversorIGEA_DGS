@@ -245,10 +245,23 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       verde y, por la web, Pisco del 03-12 deja los cinco fuera de servicio con su causa (`pisco_pa217b.log`, línea 67).
       Después, como dicen sus reglas: PA110 y PA218, con medición válida el 04-12, se calibraron válidos (039:RF-42);
       SI114, sin ninguna carga, queda en servicio con su línea (RF-114); AL107 y PI101 siguen fuera con su causa.
-- [ ] T33. [DIgSILENT] Sin potencia propia, con la de su barra; el que estaba fuera de servicio vuelve. (RF-113)
+- [x] T33. [DIgSILENT] Sin potencia propia, con la de su barra; el que estaba fuera de servicio vuelve. (RF-113)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf113` en verde y, por la web, Nasca calibra PU202 y PU203
       con B-PU2T1 repartida por kVA, con su cabecera cerrada otra vez, y los dos pasan a «Con proyecto».
       Para su evidencia, el informe de la calibración lleva el aviso de su barra (RF-120, T43).
+      Cerrada (09-12): la nota de avance anterior no había leído los registros de la cadena de Nasca del 07-12
+      (`datos/registros/puertas/puertas_0612/sistema_nasca_0712.log`, `_0712b.log` y `_0712c.log`, líneas 46 a 49):
+      «PU202: sin potencia propia (… PU2: sin columna de kW); se calibra con su barra SET 53 22.9 kV (B-PU2T1:
+      1,036.8 kW, -426.1 kvar el 2026-08-12 19:15:00), 38.7% de ella (022:RF-113)» y PU203 con el 61,3 %. La
+      calibración es la del 04-12 por la web (`ajuste_cabecera_aplicacion_9ca1b9e41c47_*` de PU202 y PU203 en
+      `runs/20261201T184605-831781befd8e/salida` del espacio f6b40a93…): 400,7 y 636,0 kW, VÁLIDO los dos, con 401,1 y
+      637,5 kW leídos en su interruptor de cabecera de DIgSILENT, es decir, con la cabecera que una calibración anterior
+      había dejado abierta cerrada otra vez. En la corrida del 07-12 (`sistema_nasca_0712c.log`) el cuadre del flujo de
+      «Sin proyecto» da 401,2 y 638,0 kW en DIgSILENT (+0,13 % y +0,31 %), ninguno queda entre los fuera de servicio, y
+      el diagnóstico del flujo de «Con proyecto» frente a la norma da los dos «en norma»: pasan a «Con proyecto». El
+      aviso de su barra queda en el Registro del trabajo de la web; el informe de la calibración del 04-12 es anterior a
+      RF-120 (T43, cerrada el 05-12 con sus pruebas) y no lo lleva. `pytest -q tests/test_sistema_web.py -k "rf113 or
+      rf120"`: 5 pasadas sobre el árbol de integración del 09-12.
 - [x] T34. El alimentador sin ninguna carga en la red queda en servicio con su línea y no es un fallo. (RF-114)
       Hecho cuando: `pytest -q tests/test_sistema_web.py tests/test_comprobacion_flujo.py -k rf114` en verde.
 - [x] T35. Otro proyecto del mismo sistema que el vinculado no se actualiza ni se recalibra. (RF-115)
@@ -317,6 +330,15 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho cuando: los informes de `actualizar_red_pf.py` dicen los 4 renombres de ida y los 4 de vuelta con su diagrama, una sonda de
       solo lectura no halla ningún «PAMPA DE OCAS» sin «SET 35» ni dos fuentes en la barra de PO101, y la calibración
       del sistema da cada alimentador con su máxima de 2026.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): la recalibración de Pisco del 07-12
+      (`datos/registros/puertas/puertas_0612/sistema_pisco_0712_pampa.log`) da 19 de sus 22 alimentadores válidos con la
+      máxima de 2026 (PI101 sin medidor, AL107 sin medición válida, SI114 solo red), pero su registro aún nombra la SET
+      de PO101 sin «SET 35» y no hay informe de `actualizar_red_pf.py` con los renombres de ida y vuelta ni la sonda del
+      diagrama y de las fuentes. Falta el renombre y su sonda.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): el único informe de
+      `actualizar_red_pf.py` posterior al cambio (`sistema_pisco_0712_completa.log`, 12:13 del 07-12) da «renombrados:
+      {}» y «resumen: sin diferencias», y ningún registro dice «SET 35». Faltan el renombre de ida y vuelta y su sonda.
+      No se cierra.
 - [x] T48. `tools/sistema_web.py` carga el paquete de su propio árbol. (RF-124)
       Hecho cuando: `pytest -q tests/test_sistema_web_paquete_propio.py` en verde, con su rojo en la base.
       Hecho el 2026-12-07: rojo en el worktree (cargaba el `src` del árbol principal), verde con `_SRC_PROPIO`.

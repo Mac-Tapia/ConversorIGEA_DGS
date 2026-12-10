@@ -345,6 +345,52 @@ def test_082_rf29_ninguna_lectura_de_digsilent_toma_una_sola_fase():
     assert not malas, f'lecturas de una fase: {malas}'
 
 
+#: Lo que lee la tensión de una barra sin mirar sus fases: ``'m:u'`` (082:RF-29).
+LECTURA_DE_TENSION = re.compile(r"""['"]m:u['"]""")
+#: Donde ``'m:u'`` es el respaldo del flujo equilibrado (el sitio común), un atributo que se pide junto con sus fases, el
+#: catálogo de variables de la web o el lector del gemelo, que guarda la de siempre junto a cada fase (082:RF-76, RF-77:
+#: los episodios de antes se calculan igual) y toma la peor fase en ``u_medida``; y cuántas líneas.
+RESPALDOS_DE_TENSION = {'src/convertersmartgrid/dominio/lectura_fases_pf.py': 3,
+                        'src/convertersmartgrid/dominio/variables_resultado.py': 1,
+                        'tools/digital_twin_snapshot_pf.py': 2,
+                        'tools/set_nueva_operacion_pf.py': 1,
+                        # El PIT es transmisión en flujo equilibrado y empareja sus tensiones con el motor abierto, que
+                        # resuelve en secuencia positiva (107:RF-25). Una consigna con estatismo y la admitancia de un
+                        # filtro (107:RF-34, RF-40, RF-42) son de secuencia positiva, no de la peor fase. En la revisión
+                        # del 09-12, la peor fase en ``pit_modelo_area_pf`` además daba NameError en ``aplicar_plan``.
+                        'tools/pit_pf.py': 6,
+                        'tools/pit_modelo_area_pf.py': 1}
+
+
+def test_082_rf29_toda_tension_de_barra_leida_de_digsilent_es_la_de_su_peor_fase():
+    """082:RF-29 (T12) — en tools/ y src/ la tensión de una barra se lee por el sitio común (``u_minima_de_fases``, la
+    mínima de ``m:u:A/B/C`` y ``m:u`` sin ellas). Hasta el 2026-12-09 la calibración (``ajuste_cabecera_pf``), la
+    confiabilidad, la SET nueva, el PIT y los guiones de diagnóstico leían ``m:u``, que en el flujo desequilibrado no es
+    la de la peor fase."""
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[1]
+    vistas = {}
+    for f in [*raiz.glob('tools/*.py'), *raiz.glob('src/**/*.py')]:
+        n = sum(1 for linea in f.read_text(encoding='utf-8').splitlines() if LECTURA_DE_TENSION.search(linea))
+        if n:
+            vistas[f.relative_to(raiz).as_posix()] = n
+    assert vistas == RESPALDOS_DE_TENSION
+
+
+def test_082_rf29_el_sitio_comun_da_la_peor_fase_tambien_de_lo_ya_leido():
+    """082:RF-29 (T12) — ``cargas_pf`` usa el mismo sitio común que los demás guiones, y un informe que guardó los
+    atributos de una barra (``set_nueva_operacion_pf``, ``informe_casos_guardados``) toma también la peor fase."""
+    from apoyo import cargar_herramienta
+    from convertersmartgrid.dominio import lectura_fases_pf as lf
+
+    cargas = cargar_herramienta('cargas_pf.py', 'cargas_pf_082_comun', tools_en_path=True)
+    assert cargas.u_minima_de_fases is lf.u_minima_de_fases
+    assert lf.u_minima_de_registro({'m:u': 0.98, 'm:u:A': 0.99, 'm:u:B': 0.94, 'm:u:C': None}) == pytest.approx(0.94)
+    assert lf.u_minima_de_registro({'m:u': 0.98}) == pytest.approx(0.98)
+    assert lf.u_minima_de_registro({}) is None
+
+
 class _Barra:
     def __init__(self, **medidas):
         self.medidas = medidas
@@ -368,3 +414,132 @@ def test_082_rf29_la_tension_de_digsilent_es_la_de_la_peor_fase():
     assert cargas.tensiones_de_fases(trifasica) == pytest.approx([0.99, 0.95, 1.01])
     assert cargas.u_minima_de_fases(_Barra(**{'m:u': 0.98})) == pytest.approx(0.98)
     assert cargas.u_minima_de_fases(_Barra()) is None
+
+
+# --------------------------------------------------------------------------- RF-24, RF-25: un alimentador, su subred
+def _sistema_de_dos(carga_a: float = 0.3, carga_b: float = 0.6) -> tuple[dict, list[dict]]:
+    """Una SET de 60/10 kV con dos alimentadores tras sus acopladores, y una carga nueva en el extremo de cada uno; el grafo
+    se lee con las nuevas activas (087:RF-1)."""
+    from apoyo import contrato_fisico
+    from convertersmartgrid.adaptadores.digital_twin import oraculo as orc
+
+    nodos = {'G': {'kv': 60.0, 'p_mw': 0.0, 'q_mvar': 0.0, 'fuente': True, 'v_pu': 1.02},
+             'SET': {'kv': 10.0, 'p_mw': 0.0, 'q_mvar': 0.0, 'fuente': False}}
+    ramas = [{'id': 'T', 'clase': 'ElmTr2', 'desde': 'G', 'hasta': 'SET', 'cerrada': True, 'r_ohm': 0.9, 'x_ohm': 14.0,
+              'inom_ka': 0.2, 'u_desde_kv': 60.0, 'u_hasta_kv': 10.0}]
+    for alim in 'AB':
+        ramas.append({'id': f'CAB_{alim}', 'clase': 'ElmCoup', 'desde': 'SET', 'hasta': f'{alim}0', 'cerrada': True,
+                      'r_ohm': 0.0, 'x_ohm': 0.0, 'inom_ka': 0.0})
+        for i in range(4):
+            nodos[f'{alim}{i}'] = {'kv': 10.0, 'p_mw': 0.0 if i == 0 else 0.2, 'q_mvar': 0.0 if i == 0 else 0.05,
+                                   'fuente': False}
+            if i:
+                ramas.append({'id': f'L{alim}{i}', 'clase': 'ElmLne', 'desde': f'{alim}{i - 1}', 'hasta': f'{alim}{i}',
+                              'cerrada': True, 'r_ohm': 0.6, 'x_ohm': 0.4, 'inom_ka': 0.2, 'largo_km': 1.0})
+    ramas.append({'id': 'ENLACE', 'clase': 'ElmCoup', 'desde': 'A3', 'hasta': 'B3', 'cerrada': False,
+                  'r_ohm': 0.0, 'x_ohm': 0.0, 'inom_ka': 0.0})
+    nuevas = [{'variacion': 'Carga_B', 'nodo': 'B3', 'p_mw': carga_b, 'q_mvar': 0.1, 'alimentador': 'B', 'barra': 'B3'},
+              {'variacion': 'Carga_A', 'nodo': 'A3', 'p_mw': carga_a, 'q_mvar': 0.05, 'alimentador': 'A',
+               'barra': 'A3'}]
+    for c in nuevas:
+        nodos[c['nodo']]['p_mw'] += c['p_mw']
+        nodos[c['nodo']]['q_mvar'] += c['q_mvar']
+    return {'version': orc.VERSION_GRAFO, **contrato_fisico(), 'nodos': nodos, 'ramas': ramas}, nuevas
+
+
+def test_082_rf24_cada_alimentador_se_mide_en_su_subred_con_las_cargas_de_los_demas():
+    """082:RF-24, 082:RF-27 — el oráculo de A resuelve solo sus barras y la de su SET, con la tensión que el sistema da
+    allí con la misma demanda: sin obras da lo mismo que el sistema entero; con la carga nueva de B (la primera) su SET y
+    sus barras bajan; una maniobra con otro alimentador no cabe y se mide con el sistema entero."""
+    from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
+
+    grafo, nuevas = _sistema_de_dos()
+    sistema = oo.Oraculo(grafo, nuevas)
+    suyo = oo.oraculo_de_alimentador(sistema, 'A')
+    assert isinstance(suyo, oo.OraculoDeAlimentador), 'sin el oráculo de la subred (082:RF-24)'
+    assert suyo.corte.clave == 'CAB_A' and suyo.corte.barra == 'SET'
+    assert set(suyo.grafo['nodos']) == {'SET', 'A0', 'A1', 'A2', 'A3'}
+    for k in (0, 1, 2):
+        entero, sub = sistema.medir([], k, 1.0, 'A'), suyo.medir([], k, 1.0, 'A')
+        for b in ('A1', 'A2', 'A3'):
+            assert sub.u[b] == pytest.approx(entero.u[b], abs=1e-6)
+    # Las cargas de los demás: con la de B, la SET de A baja y sus barras también.
+    assert suyo.tension_de_su_set(1) < suyo.tension_de_su_set(0)
+    assert suyo.medir([], 1).u['A3'] < suyo.medir([], 0).u['A3']
+    # Con una obra suya, lo mismo que el sistema salvo lo que la obra mueve la SET: la fuente equivalente no la sigue
+    # (aquí, con una SET de un solo transformador y 300 kvar en 1 MW, una cuarta parte de su efecto; DIgSILENT confirma).
+    banco = [{'clase': 'condensador', 'barra': 'A3', 'q_kvar': 300.0}]
+    entero, sub, sin = sistema.medir(banco, 2, 1.0, 'A'), suyo.medir(banco, 2, 1.0, 'A'), sistema.medir([], 2, 1.0, 'A')
+    assert sub.u['A3'] > sin.u['A3']
+    assert abs(sub.u['A3'] - entero.u['A3']) < 0.3 * abs(entero.u['A3'] - sin.u['A3'])
+    # Lo de fuera de la subred no cabe: se mide con el sistema entero, igual que antes.
+    maniobra = [{'clase': 'maniobra', 'tramo': 'LA3', 'enlace': 'ENLACE'}]
+    assert not suyo.cabe(maniobra) and not suyo.cabe([{'clase': 'terna', 'tramos': ['LB2']}])
+    assert suyo.medir(maniobra, 2).u == pytest.approx(sistema.medir(maniobra, 2).u, abs=1e-12)
+    # Los flujos se cuentan en el mismo contador (082:RF-16), y un alimentador sin cargas nuevas usa el del sistema.
+    assert suyo._flujos is sistema._flujos
+    assert oo.oraculo_de_alimentador(sistema, 'X') is sistema
+
+
+def test_082_rf24_la_seleccion_usa_la_subred_y_da_el_mismo_veredicto():
+    """082:RF-24, 082:RF-26 — ``seleccion_por_alimentador`` mide cada alimentador en su subred (lo dice en ``subred``) y
+    elige lo mismo que con el sistema entero."""
+    from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
+    from convertersmartgrid.aplicacion.escalera_optima import Parametros, Variante
+
+    grafo, nuevas = _sistema_de_dos(carga_a=1.5)
+    banco = Variante('banco', ('bancos',), [{'clase': 'condensador', 'barra': 'A3', 'q_kvar': 300.0}], {'bancos': 1.0})
+    p = Parametros(cumplimiento=0.95, sorteos=2, semilla=7, tolerancia_pu=0.001, tolerancia_carga_pct=1.0,
+                   max_variantes=10, tasa=0.12, vida=20, tension_min_pu=0.95, tension_max_pu=1.05,
+                   cargabilidad_max_pct=100.0)
+    elegir = {}
+    for subred in (True, False):
+        a = oo.Alimentador('A', [banco], lambda v, _perd: 1.0, None)
+        elegir[subred] = oo.seleccion_por_alimentador(oo.Oraculo(grafo, nuevas), [a], p, (0.9, 1.1),
+                                                      evaluaciones_bayes=0, por_subred=subred)['A']
+    assert elegir[True]['subred'] is True and elegir[False]['subred'] is False
+    assert elegir[True]['ya_cumple'] == elegir[False]['ya_cumple']
+    assert [v.nombre for v in elegir[True]['orden']] == [v.nombre for v in elegir[False]['orden']]
+
+
+def test_082_rf25_las_variantes_de_un_alimentador_real_en_menos_de_60_s():
+    """082:RF-25 — en el sistema real de ``CSG_RED_SISTEMA``, el alimentador con más barras se mide en su subred con una
+    carga nueva en su barra más lejana y 30 bancos en sus barras de media, con tres sorteos, en menos de 60 s; y su
+    subred da sin obras lo mismo que el sistema entero (082:RF-64)."""
+    import json
+    import os
+    import time
+    from pathlib import Path
+
+    from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
+    from convertersmartgrid.adaptadores.digital_twin.subred import cortes
+    from convertersmartgrid.aplicacion.escalera_optima import Parametros
+
+    carpeta = os.environ.get('CSG_RED_SISTEMA')
+    if not carpeta:
+        pytest.skip('CSG_RED_SISTEMA: la carpeta con grafo.json de un sistema real')
+    grafo = json.loads((Path(carpeta) / 'grafo.json').read_text(encoding='utf-8'))
+    corte = max(cortes(grafo), key=lambda c: len(c.nodos))
+    media = [n for n in corte.nodos if float(grafo['nodos'][n].get('kv') or 0.0) >= oo.KV_MEDIA_MIN]
+    assert len(media) >= 30, 'el alimentador más grande del sistema tiene menos de 30 barras de media'
+    lejana = media[-1]
+    nueva = {'variacion': 'Carga_prueba', 'nodo': lejana, 'p_mw': 0.2, 'q_mvar': 0.05, 'alimentador': corte.clave,
+             'barra': oo.nombre_corto(lejana)}
+    grafo['nodos'][lejana] = {**grafo['nodos'][lejana],
+                              'p_mw': float(grafo['nodos'][lejana].get('p_mw') or 0.0) + nueva['p_mw'],
+                              'q_mvar': float(grafo['nodos'][lejana].get('q_mvar') or 0.0) + nueva['q_mvar']}
+    sistema = oo.Oraculo(grafo, [nueva])
+    suyo = oo.oraculo_de_alimentador(sistema, corte.clave)
+    assert isinstance(suyo, oo.OraculoDeAlimentador)
+    entero, sub = sistema.medir([], 1, 1.0, corte.clave), suyo.medir([], 1, 1.0, corte.clave)
+    comunes = [b for b in sub.u if b in entero.u]
+    assert comunes and max(abs(sub.u[b] - entero.u[b]) for b in comunes) < 1e-6
+    p = Parametros(cumplimiento=0.95, sorteos=3, semilla=7, tolerancia_pu=0.001, tolerancia_carga_pct=1.0,
+                   max_variantes=10, tasa=0.12, vida=20, tension_min_pu=0.95, tension_max_pu=1.05,
+                   cargabilidad_max_pct=100.0)
+    inicio = time.monotonic()
+    for b in media[:30]:
+        suyo.evaluar([{'clase': 'condensador', 'barra': oo.nombre_corto(b), 'q_kvar': 300.0}], 1, p, (0.9, 1.0, 1.1),
+                     corte.clave)
+    segundos = time.monotonic() - inicio
+    assert segundos < 60.0, f'{segundos:.1f} s para 30 variantes del alimentador {corte.clave}'

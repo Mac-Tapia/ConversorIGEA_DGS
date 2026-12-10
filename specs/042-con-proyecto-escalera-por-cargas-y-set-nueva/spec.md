@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: aprobada (2026-12-08: RF-157 a RF-159, la escalera con alternativas cortas y definitivas, por implementar en T110 a T112) · implementada (2026-12-07: RF-154, con obras y fuera de norma tras el bloque la escalera sigue desde ellas, T106; falta T107 en DIgSILENT con Nasca; RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: aprobada (2026-12-08: RF-157 a RF-159, la escalera con alternativas cortas y definitivas; el código de T110 a T112, el 2026-12-09; falta T110b a T112b) · implementada (2026-12-07: RF-154, con obras y fuera de norma tras el bloque la escalera sigue desde ellas, T106; falta T107 en DIgSILENT con Nasca; RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -477,7 +477,8 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   una sobrecarga del 248 %. Regla deducida: tras el bloque nuevo decide cumplir la norma; converger no basta.
 - RF-155: CUANDO, tras aplicar el bloque, «Con proyecto» converja y un alimentador marcado sin obras quede dentro de los
   límites de la norma del perfil, EL SISTEMA solo lo verificará y no subirá su escalera; la verificación del bloque mide
-  la norma de todos los marcados en todas sus barras, de media y de baja, como el diagnóstico (091:RF-40). Nasca (2026-12-08): la retoma relanzaba «desde cero» LL202, LL204, NA102 y NA101,
+  la norma de todos los marcados en sus barras de media, como la escalera y el diagnóstico (091:RF-40); las de baja de
+  las SED no se juzgan (usuario, 2026-12-10). Nasca (2026-12-08): la retoma relanzaba «desde cero» LL202, LL204, NA102 y NA101,
   medidos la noche anterior, y repetía horas de DIgSILENT.
 - RF-156: CUANDO la escalera de un alimentador falle (el guion de DIgSILENT termina sin informe o lanza un error), EL
   SISTEMA lo dejará en `fallidos` con su motivo y seguirá con los demás, salvo que el operador cancele, el trabajo ceda
@@ -507,7 +508,19 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   compartida) y su potencia instalada de VNR-GIS (`CentroTransformacion`), las contrastará, y CUANDO la demanda de una
   SET con las cargas nuevas pase de su capacidad firme (con su reserva), la escalera planteará como definitivas un
   transformador nuevo, la ampliación de la SET o una SET nueva; las inversiones ya aprobadas del PIT (F-300/400) entran
-  como vinculantes con su año. Los libros oficiales se leen solo en copia.
+  como vinculantes con su año. Los libros oficiales se leen solo en copia. La SET de la red casa con la del F-202 aunque
+  no se escriban igual (sin lo que va entre paréntesis, o por su escritura cercana si es una sola), y cada carga nueva
+  suma en la media tensión de la SET más cercana a la de su alimentador; si no casa, se dice. Nasca (2026-12-10):
+  «Nasca» y «Llipata» frente a «SET AT/MT NAZCA» y «SET AT/MT LLIPATA(Palpa)», con 10 y 23 kV, dejaban fuera sus
+  27,4 MVA de cargas nuevas.
+- RF-160: (usuario, 2026-12-10: «esto debe aplicarse para cualquier alimentador con una central en intermedio de un
+  alimentador») CUANDO un alimentador esté calibrado con una central en su troncal, EL SISTEMA sorteará la escalera
+  (RF-51) con su demanda registro a registro, cabecera más central con los signos del balance (021:RF-47) y sin los
+  registros de transferencia que no cuentan para su máxima (021:RF-32), y no con su cabecera sola, que es el flujo neto y
+  sale negativa cuando la central exporta; SI faltan los medidores de su central o su demanda no se forma, se evaluará a
+  su demanda calibrada y se dirá. Caso real: NA205 (Nasca, 2026), 131 de 200 sorteos con factor negativo volvían
+  generadoras sus cargas y ninguna obra cumplía; con su demanda, 0 negativos. La base del factor es la demanda del
+  registro con que se calibró (021:RF-90).
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

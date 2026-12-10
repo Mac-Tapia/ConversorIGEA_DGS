@@ -513,7 +513,29 @@ def demanda_regulatoria(registro: RegistroNormativo, area: AreaPit, red: RedArea
         'f101': datos_f101(devanados, topologia, sein, registro, convencion=convencion, tolerancia=tolerancia,
                            intervalo_min=intervalo_min),
         'f103': datos_f103(devanados, topologia, registro, intervalo_min),
+        # 107:RF-190: los registros de cada devanado que sustentan F-101 a F-103, para la hoja «Registros».
+        'registros': tabla_de_registros(devanados, topologia),
     }
+
+
+def tabla_de_registros(devanados: Mapping[str, CurvaSumada], topologia: Topologia) -> dict[str, Any]:
+    """107:RF-190: la medida del Año Representativo que usan F-101 a F-103, instante a instante: una columna de P (kW) y
+    otra de Q (kVAR) por devanado, en el orden sistema → SET → devanado, con los instantes en que todos tienen registro.
+
+    Por qué: el PIT vigente de un área trae la hoja «Registros» del titular con estas series y el conversor solo las
+    leía; un devanado sin curva completa no entra en la tabla y su causa queda en ``huecos``."""
+    columnas, huecos = [], []
+    for sis, sets in topologia.sistemas.items():
+        for s in sets:
+            for d in topologia.sets.get(s, ()):
+                c = devanados.get(d)
+                if c is None or c.hueco or not c.puntos:
+                    huecos.append(f'{d}: {c.hueco if c is not None and c.hueco else "sin curva medida"}')
+                    continue
+                columnas.append({'sistema': sis, 'set': s, 'devanado': d})
+    instantes = sorted(set.intersection(*(set(devanados[c['devanado']].puntos) for c in columnas))) if columnas else []
+    filas = [[t, *(v for c in columnas for v in devanados[c['devanado']].puntos[t])] for t in instantes]
+    return {'columnas': columnas, 'filas': filas, 'huecos': huecos}
 
 
 _MOMENTOS = ('sistema_electrico', 'set_maxima', 'sein', 'no_coincidente')

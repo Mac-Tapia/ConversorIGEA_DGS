@@ -156,6 +156,14 @@ export function EstudioVad() {
             <section aria-label="Procedimiento del TdR">
               <h3>Procedimiento del TdR</h3>
               {d.procedimiento.hueco && <p className="muted">{d.procedimiento.hueco}</p>}
+              {d.plazos && (d.plazos.hueco
+                ? <p className="muted">{d.plazos.hueco}</p>
+                : (
+                  <p className="small" title={`${d.plazos.cita ?? ''} · ${d.plazos.nota ?? ''}`}>
+                    {`Informe: ${d.plazos.informe ?? d.plazos.informe_motivo} · Definitivo: `
+                      + `${d.plazos.definitivo ?? d.plazos.definitivo_motivo}`}
+                  </p>
+                ))}
               <ul className="small">
                 {d.procedimiento.etapas.map((e) => (
                   <li key={e.numero} title={e.cita}>

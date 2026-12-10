@@ -409,13 +409,16 @@ Enmienda del 2026-12-05: el planeamiento año a año (RF-29 a RF-34).
       RF-34)
       Hecho cuando: `tests/test_vad_pide_por_anio.py::test_la_linea_deja_las_obras_fuera_del_vnr_en_el_informe` en verde
       con un estudio sintético y el registro real. Hecho en la rama `feat/108-vad-obras-por-anio`: en verde.
-- [ ] T38. La salida real del motor por año de la 030: cuando la rama `feat/030-casos-por-anio-corto-plazo` tenga su
+- [x] T38. La salida real del motor por año de la 030: cuando la rama `feat/030-casos-por-anio-corto-plazo` tenga su
       commit, fusionarla y armar el PIDE `v2` del VAD con las obras de `obras_por_anio` (con `obras_desde_filas`) y su
       costo. Hoy las filas del motor traen `nombre`, `anio`, `alimentador` y `variacion`, sin `costo` ni `sistema`: el
       costo de cada obra hay que pedirlo al motor o sacarlo de la escalera, sin inventarlo. (RF-29, RF-30)
       Hecho cuando: una prueba arma el PIDE `v2` desde la salida de `plan_por_anios` de la 030 y la anualidad cuadra con
       el cálculo a mano.
       Avance (2026-12-06): el contrato que esa salida tiene que cumplir queda en la T43 (RF-44); falta fusionar la 030.
+      Hecho (2026-12-09): la 030 ya está en la base; `pide_vad.filas_del_plan_por_anios` convierte las `obras` de
+      `plan_por_anios` (y las que no tienen variación) en filas del contrato, con el costo de la alternativa de la
+      escalera de su alimentador (`inversion`), su sistema y su nivel; sin costo se rechaza nombrando la obra. EVIDENCIA_T38
 
 Enmienda del 2026-12-06: el procedimiento del TdR desde el espacio (RF-35 a RF-47). Evidencia de T39 a T45: el rojo
 por aserción sobre ee217769 y el verde, en `datos/registros/puertas/puertas_0612/norma/vad/` (`rojo_pytest.log`,
@@ -475,10 +478,10 @@ por aserción sobre ee217769 y el verde, en `datos/registros/puertas/puertas_061
       Hecho cuando: `tests/test_vnr_expediente.py::test_108_rf75_*` en verde y en rojo con ee217769.
 - [x] T65. La franja costera desde el perfil (`vnr.franja_costera`). (RF-77)
       Hecho cuando: `tests/test_vnr_expediente.py::test_108_rf77_*` en verde y en rojo con ee217769.
-- [ ] T66. La corrida real del expediente de la empresa de prueba (`CSG_VNR_BAK` y `CSG_VNR_PARAM_BAK`): la lectura
+- [x] T66. La corrida real del expediente de la empresa de prueba (`CSG_VNR_BAK` y `CSG_VNR_PARAM_BAK`): la lectura
       entera, su copia abierta y el cotejo con `vnrMetradoPreIE`; y el estudio VNR por la web del espacio de prueba con
       el expediente. No se hizo el 2026-12-06: el equipo no tenía memoria libre con la puerta corriendo; el comando está
-      en la entrega de la tarjeta. (RF-71, RF-73, RF-75)
+      en la entrega de la tarjeta. (RF-71, RF-73, RF-75, RF-150)
       Hecho cuando: `tests/test_vnr_expediente.py::test_108_rf71_rf73_rf75_expediente_real_entero` pasa con las dos
       variables y el estudio del espacio dice «expediente VNR-GIS» con su red BT, sus SED y sus estructuras.
       Avance (2026-12-07, en la instancia de SQL Server): la lectura entera pasa (15 304 tramos MT, 137 292 BT, 7 024
@@ -489,9 +492,35 @@ por aserción sobre ee217769 y el verde, en `datos/registros/puertas/puertas_061
       27 220. Lo que lo explica es la propiedad: sin lo de terceros (T69, RF-79) da lo mismo, y
       `test_108_rf71_rf73_rf75_expediente_real_entero` pasa con las dos variables. Falta el estudio VNR por la web del
       espacio de prueba con el expediente.
-- [ ] T67. La pestaña «Estudio VNR» con la secuencia, el año de remisión, los selectores prellenados, los cuatro
+      Revisión (2026-12-09): sin cambio. Falta solo el estudio VNR por la web del espacio de prueba con el expediente
+      (la card de esta revisión no podía abrir la web).
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): el estudio VNR por la web, con la API de la aplicación y la sesión del
+      lanzador en un puerto propio (nunca la del operador), en un espacio de prueba nuevo: «Carga de datos» VNR-GIS con el
+      `.bak` de `CSG_VNR_BAK` (119 s; vía instancia, 790 099 elementos, 92 alimentadores) y «Estudio VNR» con el SICODI de
+      `CSG_SICODI` (704 s). El resultado dice `fuente_inventario.origen` «expediente VNR-GIS» (vía instancia), con
+      19 141 tramos MT, 126 604 tramos BT, 2 767 SED, 20 sistemas en los sectores ST2, ST3 y ST4, las estructuras en los
+      formatos y VNR IE 104 702 122,49 USD e INE 21 484 355,26 USD; sin total (`completo` falso) por 1 518 partidas sin
+      costo en ese SICODI, cada una nombrada en el libro `vnr/formatos_vnr.xlsx`. La copia abierta copiaba la tabla de
+      metrado vacía (`Consolida_vnrMetradoAdaIE`) en vez de `vnrMetradoPreIE`: corregida con
+      `test_108_rf75_la_copia_abierta_lee_la_tabla_con_filas_como_el_motor` (RF-75). Del libro salió también la fila
+      de las estructuras BT (1 D1 en vez de 3 A6.1, A6.2 y B6), corregida con RF-150 y la relectura del estudio por la
+      web; `test_108_rf71_rf73_rf75_expediente_real_entero` pasa con las variables. Registros fuera de git, en la
+      entrega de la tarjeta.
+- [x] T67. La pestaña «Estudio VNR» con la secuencia, el año de remisión, los selectores prellenados, los cuatro
       formatos, la validación, las altas y bajas, la comparación y la fuente del inventario. (RF-61 a RF-67, RF-74)
       Hecho cuando: `npm test`, `tsc`, `lint` y `build` en verde y la pestaña probada en el navegador.
+      Revisión (2026-12-09): `EstudioVnr.tsx` existe; falta la prueba en el navegador con la web en marcha (la card de
+      esta revisión no podía abrir la web).
+      Cerrada el 2026-12-09 con `frontend/test/e2e/f17_estudio_vnr.e2e.mjs` en navegador real (paquete VNR-GIS y SICODI
+      sintéticos). Rojo: un SICODI subido desde la pestaña no podía calcular nunca: la pestaña no tenía la resolución y el
+      servidor la exige (400 «Indique la resolución de los costos del SICODI que sube»); `EstudioVnr.tsx` la pide al
+      subir un libro. Verde: la secuencia de la Guía igual a la del servidor, corte y plazo de 2026 y 2027, la red del
+      espacio sin pedirla, el sector del SICODI pedido nombrando el del inventario y los del libro (RF-63), el VNR
+      completo de los cuatro tramos con los formatos A1, B1, C1 y D1, la validación previa, la comparación con el VNR
+      vigente («sin referencia»), la fuente del inventario, la moneda y el SICODI de la empresa puestos al volver, y las
+      altas y bajas del año siguiente frente al corte 2025-12-31, con sus libros descargados; axe sin graves. Capturas en
+      `output/e2e/58ebc37e1fc931271c6a076c8b78ac12e9a58693-sucio/F17_estudio_vnr/`. `npm test` 400 de 400, `typecheck`,
+      `lint` y `build` correctos; `npm run e2e:todo`: 38 y 24 en verde, sin omitidas.
 - [x] T68. El inventario del expediente en el contrato del VAD, escrito por el estudio VNR. (RF-78)
       Hecho cuando: `pytest -q tests/test_vnr_expediente.py -k rf78` en verde con su rojo por aserción.
       Cerrada el 2026-12-07: rojo por aserción con el VNR entregado y verde con el adaptador (registros fuera de git,
@@ -503,6 +532,226 @@ por aserción sobre ee217769 y el verde, en `datos/registros/puertas/puertas_061
       con el expediente real, 1101, 1201, 1301 a 1304, 1401, 2101 a 2501 y la red BT dan lo mismo que
       `vnrMetradoPreIE`. Quedan por cotejar el alumbrado (3104, +4,7 %), sus controles (3105, +2,4 %), las estructuras BT
       (3106, +8,3 %) y los subcomponentes que el conversor aún no metra (1501, 3107, 3204 a 3206): T70.
-- [ ] T70. El cuadre del resto del metrado con `vnrMetradoPreIE`: alumbrado (3104), sus controles (3105), estructuras
-      BT (3106) y los subcomponentes 1501, 3107 y 3204 a 3206, que el conversor no metra. (RF-73)
+- [x] T70. El cuadre del resto del metrado con `vnrMetradoPreIE`: alumbrado (3104), sus controles (3105), estructuras
+      BT (3106) y los subcomponentes 1501, 3107 y 3204 a 3206, que el conversor no metra. (RF-73, RF-150)
       Hecho cuando: con el expediente real, cada subcomponente del metrado dentro del 1 % o con su motivo escrito.
+      Revisión (2026-12-09): sin avance. El cuadre pide leer el expediente real entero en la instancia de SQL Server
+      (`CSG_VNR_BAK` y `CSG_VNR_PARAM_BAK`), y no había memoria libre mientras corría la puerta de otra sesión.
+      Falta: ese turno, el metrado de 1501, 3107 y 3204 a 3206, y el motivo de 3104 a 3106.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr, turno propio de la instancia): el expediente real entero (vía
+      «instancia», 790 099 elementos; 30 126 filas de terceros fuera) da 3104 y 3204 ya iguales (89 455 y 4 164). Las
+      estructuras BT y los controles del AP iban todos a 3106 y 3105: con RF-150 (la red del tramo: subterránea → 3206,
+      aérea solo de AP → 3107, el resto → 3106; el control por su `CodTipoRed`) quedan 3105 2 163, 3106 100 004, 3107
+      4 421, 3205 51 y 3206 3 842, los cinco iguales a `vnrMetradoPreIE` (0,0 %). Todos los demás, también al 0,0 %.
+      Con su motivo: 1501 «seccionamientos y enlaces» (VNR-GIS 2 235, el conversor 0) es un subcomponente propio de
+      VNR-GIS (`cfgSubComponente`, clasificador E1 del componente 105, sin costo) que no está en el Anexo 3 de la Guía
+      (las MT son A1, A2, B1, C1 a C4 y D1), con códigos SP0101 a SP0113 que no están en el Anexo 2 y que ninguna tabla
+      del expediente trae: lo deduce el propio VNR-GIS y no entra en el VNR; 2601 (S.E. elevadora/reductora, 3 del
+      conversor) no está en `vnrMetradoPreIE` y la Guía la mide sin costo (2 B1, RF-107). Pruebas:
+      `test_108_rf150_estructuras_y_controles_bt_por_su_red_como_vnrgis` en rojo por aserción (todas a 3106) y en verde;
+      la real `test_108_rf71_rf73_rf75_expediente_real_entero` exige desde hoy el 1 % en todo salvo 1501.
+
+## La Guía del VNR y los TdR del VAD completos, unidad por unidad (2026-12-08)
+
+- [x] T71. Los registros completos (`tools/registro_norma_completa.py --norma vnr` y `--norma vad`), las matrices
+      `config/cobertura_normativa/vnr.json` y `vad.json` y su comprobación. (RF-80, RF-81)
+      Hecho cuando: `pytest -q tests/test_cobertura_normativa.py` en verde.
+      Cerrada el 2026-12-08: rojo mientras faltaban las dos matrices (`test_las_cuatro_normas_tienen_su_matriz`) y 23
+      en verde después. VNR: 420 unidades, 124 cubiertas, 159 parciales, 64 que faltan (T72 a T74) y 73 informativas.
+      VAD: 219 unidades, 69 cubiertas, 84 parciales, 60 que faltan (T75 a T77) y 6 informativas.
+- [x] T72. VNR, el inventario y su validación (arts. 1 a 21, Anexos 1, 3 y 4 num. 1 y 3, Formato N° 1): el INE y el
+      formato D1 con él; las tablas catastrales (predios, vías, parques, manzanas, zonas monumentales, concesión); la
+      generación distribuida; las conexiones y las estructuras que `formato_resumen` deja fuera (defecto); PSAD56 que
+      `validar_inventario` rechaza (defecto); las validaciones 9.2, 9.3, 9.5 y 9.6; la doble inclusión, la tolerancia de
+      10 cm, los vértices completos y el punto UTM de cada elemento; las altas y bajas desde el estado y las fechas, sin
+      reemplazos por equipo similar ni transferencias; el tipo y el ancho de los campos del Anexo 4. (RF-81)
+      Hecho cuando: cada fila de `vnr.json` con esta tarea pasa a «cubierto» con su RF y su prueba en rojo y verde.
+      Avance (2026-12-08, RF-96 a RF-102, RF-107 y RF-108, `tests/test_vnr_expediente_completo.py`, rojo por aserción
+      sobre la base y verde): el expediente se lee entero (empresa, centros de transformación, unidades de gestión y
+      orgánicas, personal, INE, catastro, acometidas y puntos de conexión, no convencionales y generación distribuida
+      leída y fuera del VNR); la validación del art. 9 y de los Anexos 1, 3 y 4 en `adaptadores/vad/vnr_validacion.py`
+      (decimales, identificadores con el ancho de su tabla, fechas, zona UTM, códigos de las Tablas N° 7 a 31, vértices
+      desde cero, polígonos cerrados, distancias con la tolerancia de 10 cm, doble inclusión y reparto MT/SP/AP de las
+      estructuras); las altas, bajas, reemplazos y transferencias por estado y fechas (`vnr_altas_bajas.py`); el VNR del
+      metrado existente; la cabecera del Anexo 5 y las conexiones y estructuras en el A1; las subestaciones 2 B1 y 2 B2
+      medidas sin costo propio; el calendario del art. 19.1. Todas sus filas de `vnr.json` en «cubierto». Integrada con
+      T73: las zonas monumentales, las vías, el año de fijación y los no convencionales se leen una sola vez (los de
+      RF-111, RF-120 y RF-121), y los tramos en zona histórica o calle angosta los marca la adaptación de RF-120.
+      Cerrada (2026-12-08, integración de cob3/cob4): todas sus filas de la matriz en «cubierto» con su RF y su prueba.
+- [x] T73. VNR, la adaptación (arts. 22 a 44, Anexos 2, 5 num. 1 a 3 y 6, Formatos N° 2 y 3): el sector típico de cada
+      sistema eléctrico (no uno para todo el inventario); la demanda del alumbrado en su SED; las SED de terceros en el
+      mapa; el uso industrial en el mapa de BT; el mapa de la zonificación; la máxima de la SED con el diagrama de 24 h a
+      15 min; el tipo existente y las fases reales de cada SED; el tipo adaptado de la SED en su tramo BT (71/29); la red
+      a 220 V; el alumbrado de túneles; el tope del 14 % y del 2 % por sistema; el material de los postes; la luminaria,
+      el pastoral y el control adaptados en el flujo; los equipos por función, SAIFI/SAIDI, nivel isoceráunico y su SED;
+      las zonas históricas y las calles angostas leídas; B1 y C1 por sector y por sistema. (RF-81)
+      Hecho cuando: cada fila de `vnr.json` con esta tarea pasa a «cubierto» con su RF y su prueba en rojo y verde.
+      Avance (2026-12-08, RF-83 a RF-87, `tests/test_vnr_sistemas.py`, rojo por aserción y verde): cada sistema del
+      expediente se adapta y valoriza con su sector típico (el capítulo de la Guía, por la norma de sectores vigente al
+      corte), sin pedir uno al operador; el tope del 14 % y del 2 % por sistema; un B1 por sector y un C1 por sistema;
+      las SED de terceros en la zonificación; altas y bajas por sistema. Cubiertas 16.1, 22.8 num. 1, 28.7, 31.3 y los
+      Formatos N° 2 y 3; los encabezados de los arts. 22 a 42 y 22.4 y 22.8 dicen solo lo que les queda. Queda lo demás
+      de la lista (la red del simulador, sin expediente, sigue con un sector elegido).
+      Avance (2026-12-08, RF-110 a RF-121, `aplicacion/vad/vnr_adaptacion.py` y `tests/test_vnr_adaptacion_t73.py`,
+      rojo por aserción, 12, y verde; la prueba real con el expediente VNR-GIS por la instancia, verde): la demanda del
+      SP y del AP de cada SED, el diagrama de carga del año previo a la fijación, el uso industrial fuera del mapa de BT,
+      el mapa de densidad en GeoJSON y la lista de sistemas en la web, el tipo y las fases de la SED, la BT tras su SED y
+      a la tensión de la regla, los postes por sector, la luminaria, el pastoral, el control y los postes de AP, los
+      equipos por función, calidad, SED y región, las zonas monumentales y las vías angostas del expediente y las tablas
+      44 a 52 del Anexo 4. Quedaban en «parcial» 23.1 y 44.1.
+      Cierre (2026-12-08, RF-146 y RF-147, las mismas pruebas, rojo por aserción, 2, y verde): 23.1, la MT de una
+      tensión que el sector no admite pasa a la admitida más próxima, 13,2 kV a 10 kV con la sección a potencia
+      constante (el método de las tablas 1 a 3 del Anexo 6, que reproduce 183 de sus 192 filas), anotada como
+      deducida; 44.1, la calle angosta solo cuenta si no cumple la distancia horizontal de seguridad de MT del
+      CNE-Suministro 2011 (Tabla 234-1, 2,5 m), registrado con su texto y su huella en
+      `config/normativa/cne_suministro_2011.json` por `tools/normativa/generar_cne_suministro_2011.py` (sale del
+      catálogo técnico de referencia). Todas las filas de `vnr.json` de la T73 quedan en «cubierto».
+- [x] T74. VNR, las instalaciones no eléctricas (arts. 45 a 49, Anexo 4 num. 2 y 5, Anexo 5 num. 4, Formato N° 4): el
+      dimensionamiento por unidad de gestión y el formato D1 con sus filas calculadas, no en blanco. (RF-81)
+      Hecho cuando: cada fila de `vnr.json` con esta tarea pasa a «cubierto» con su RF y su prueba en rojo y verde.
+      Avance (2026-12-08, RF-103 a RF-106, `tests/test_vnr_expediente_completo.py`, rojo por aserción sobre la base y
+      verde): `aplicacion/vad/vnr_ine.py` toma las INE reportadas por unidad de gestión, las dimensiona con las tablas
+      de los arts. 46 a 49 (`config/vnr/guia_tablas.json`, de `tools/normativa/generar_vnr_anexo3_ine.py`) topadas en
+      lo reportado (art. 45), arma un D1 por unidad de gestión con sus filas calculadas (lo que no tiene costo queda
+      vacío con su motivo), suma su VNR al de la empresa y reparte lo adaptado en las Tablas N° 53 y 54. Todas sus filas
+      de `vnr.json` en «cubierto».
+      Cerrada (2026-12-08, integración de cob3/cob4): todas sus filas de la matriz en «cubierto» con su RF y su prueba.
+- [x] T75. VAD, innovación, SMI y calidad (TdR 4.1.1 y 4.1.3, 5.14, 7, 8.8, 9.2 y Anexos 3.8, 3.12, 7.6 y 8): la
+      memoria técnica de innovación con su tope y su cargo; el plan SMI con zonas, costos, beneficios y B/C a 30 años;
+      los pilotos acreditados; el factor de reajuste del VADMT por calidad de suministro. (RF-81, RF-88 a RF-95)
+      Hecho cuando: cada fila de `vad.json` con esta tarea pasa a «cubierto» con su RF y su prueba en rojo y verde.
+      Avance del 2026-12-08 (sigue abierta): `aplicacion/vad/cargos_adicionales.py` con sus reglas citadas
+      (`config/vad/tdr_vad_2026_cargos_adicionales.json`), el paso «cargos_adicionales» de la línea y la etapa III del
+      procedimiento sin los huecos fijos (RF-88 a RF-95); `tests/test_vad_cargos_adicionales.py` en rojo (11, el módulo
+      no existía) y en verde. Falta: la acreditación de los pilotos SMI y de innovación (7.4 y sus seis documentos), la
+      evaluación de nuevas tecnologías en el COyM de la empresa modelo (Anexo 7.6), el seguimiento y la devolución del
+      factor de reajuste desde el tercer año, la caracterización de las zonas (Cuadro N° 3) como requisito y no como
+      dato opcional, y la tabla del Anexo 3.12 con el VAD ajustado del FONAFE por año.
+      Avance del 2026-12-08, tarjeta cob2-vad (RF-134 a RF-138, RF-145): `aplicacion/vad/pilotos.py` (acreditación,
+      seguimiento y devolución, contenido del plan SMI con los Cuadros N° 2 y 3, Anexos 3.12 y 3.8, nuevas tecnologías),
+      los costos remanentes en `cargos_adicionales.py` y el paso «complementos_tdr» de la línea con los capítulos 5 a 8
+      del Informe del Estudio; reglas en `config/vad/tdr_vad_2026_complementos.json`. Todas sus filas de `vad.json` en
+      «cubierto»; `tests/test_vad_tdr_completo.py` y la RF-145 de `tests/test_vad_linea.py` en rojo (por aserción: los
+      módulos no existían) y en verde. Pendiente de integrar por la sesión principal.
+      Cerrada (2026-12-08, integración de cob3/cob4): todas sus filas de la matriz en «cubierto» con su RF y su prueba.
+- [x] T76. VAD, la información de la empresa y los costos (TdR 4.1.1, 5, 6.7, 6.16, 9.2 y Anexo 7): organigrama,
+      contratos, compras con su sustento y en formato SICODI, hora-hombre desde los contratos y el reporte salarial,
+      costos comerciales, procedimientos de regulación y fiscalización, normalización de armados y análisis de costos
+      por componente, el Cuadro N° 28, los procesos, actividades, rendimientos y economías de escala del Anexo 7.
+      (RF-81)
+      Hecho cuando: cada fila de `vad.json` con esta tarea pasa a «cubierto» con su RF y su prueba en rojo y verde.
+      Avance del 2026-12-08, tarjeta cob2-vad (RF-123 a RF-128): `aplicacion/vad/informacion_empresa.py` (numeral 5,
+      compras, hora-hombre externa) y `aplicacion/vad/costos_actividades.py` (costos unitarios desde los armados, COyM
+      por actividades del Anexo 7, Cuadros N° 28 y 29). Todas sus filas de `vad.json` en «cubierto», con sus pruebas en
+      rojo y en verde (`tests/test_vad_tdr_completo.py`). Pendiente de integrar por la sesión principal.
+      Cerrada (2026-12-08, integración de cob3/cob4): todas sus filas de la matriz en «cubierto» con su RF y su prueba.
+- [x] T77. VAD, la red adaptada y el VAD (TdR 3, 4, 6, 8, 9, 10 y Anexos 3, 4, 5 y 6): la modalidad y la fecha del
+      estudio; la zonificación con el Cuadro N° 10 y el Cuadro N° 11; la optimización urbana y rural a 30 años con sus
+      alternativas y el costo total de cada una (Anexo 5); la confiabilidad de la red adaptada; los cuadros 18 y 24 a 27;
+      los factores de expansión de pérdidas; la simulación de Pfc y Pvc; la fórmula de reajuste con sus incidencias;
+      el tamaño de muestra del Anexo 4; los plazos de entrega contados con el calendario de feriados (el 1 de mayo lo
+      es). El valor mensual del aVNR ya está (RF-81, 08-12) y los plazos del numeral 10 se registran y se avisan sin
+      feriados (RF-82, 08-12). (RF-81, RF-82)
+      Hecho cuando: cada fila de `vad.json` con esta tarea pasa a «cubierto» con su RF y su prueba en rojo y verde.
+      Avance del 2026-12-08, tarjeta cob2-vad (RF-122, RF-129 a RF-133, RF-139 a RF-144): los feriados de la Ley 31822
+      (`config/normativa/ley_31822_feriados.json`) en los plazos del numeral 10; la organización (Cuadros N° 24 a 27);
+      `aplicacion/vad/factores_vad.py` (expansión de pérdidas, Pfc y Pvc, incidencias del reajuste, Anexo 4) y
+      `adaptadores/vad/red_adaptada.py` (modalidad y etapas del SEA, zonificación, alternativas a 30 años, confiabilidad,
+      Anexo 6, Cuadro N° 18). Todas sus filas de `vad.json` en «cubierto», con sus pruebas en rojo y en verde. Pendiente
+      de integrar por la sesión principal.
+      Cerrada (2026-12-08, integración de cob3/cob4): todas sus filas de la matriz en «cubierto» con su RF y su prueba.
+- [x] T78. Los módulos del VAD que solo usaban sus pruebas, en la línea que lanza la web (orden del usuario del
+      2026-12-09: ningún módulo huérfano): `adaptadores/vad/linea.py` gana los pasos «caracterizacion» (los factores
+      básicos del Anexo 4 con `caracterizacion.caracterizar` desde la medición de 15 min de `estudio.caracterizacion`,
+      antes de las partes de los TdR), «coym» (`coym.coym_tecnico` con `estudio.coym`, cantidades del caso o de la red
+      dimensionada con `cantidades_de_dimensionamiento`, y la vigencia con `para_el_vad`), «balance»
+      (`balance.balance_real` y `balance_adaptado` con `estudio.balance` y el A-VI del anexo 2 transcrito) y
+      «entregables» (los Formatos A y B de `entregables.escribir_formatos` desde «anexo2» y «anexo2_modelo» de cada
+      sistema, comprobados con `comprobar_formatos`; los mapas del Anexo 9 y el manifiesto de fuentes desde
+      `estudio.entregables`), cada uno «SIN_ENTRADA» con su motivo si el caso no trae su dato; el detalle del estudio
+      trae el índice `entregables/entregables.json` y sus ficheros se descargan por la ruta de ficheros del espacio.
+      (RF-4, RF-8, RF-9, RF-11, RF-13)
+      Hecho cuando: un caso sintético recorre por la web cada paso nuevo y sus pruebas están en verde.
+      Cerrada (2026-12-09): `tests/test_vad_linea.py` (`test_108_rf11_la_linea_escribe_los_formatos_a_y_b_los_mapas_y_el_manifiesto`,
+      `test_108_rf4_la_linea_caracteriza_la_carga_desde_la_medicion_de_15_min`,
+      `test_108_rf8_la_linea_calcula_el_coym_tecnico_del_anexo7_y_lo_lleva_al_informe`,
+      `test_108_rf8_la_linea_cierra_el_balance_real_y_el_adaptado_del_a_vi`): con `test_vad_pide_por_anio.py` y
+      `test_vad_linea_b.py`, 26 passed.
+- [x] T79. El VAD toma solo el PIDE de la última corrida de la web cuando su caso no lo trae. (RF-148)
+      Hecho cuando: `pytest -q tests/test_vad_procedimiento.py tests/test_piezas_enganchadas.py -k 108` en verde.
+- [x] T80. El estudio VNR de la web con avance por etapas y cancelación entre ellas. (RF-149)
+      Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 108` en verde.
+- [x] T81. La letra de tensión del SICODI dentro de su nivel: la BT del expediente (X, Y o Z) toma la única letra BT
+      que el SICODI da a su código, y la MT la única MT; nunca la de otro nivel. (RF-151)
+      Hecho cuando: `pytest -q tests/test_vnr_expediente.py -k rf151` en rojo antes y en verde después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo por aserción (1 failed) y verde (2 passed). Con el expediente de
+      la empresa de prueba, las partidas sin costo bajan de 1 518 a 325, cada una con su motivo (detalle en 116 T5).
+- [x] T82. Las variables por sistema del VAD (anualidad del VNR por nivel, COyM y mercado) desde el espacio y los
+      «Inputs VAD» del vigente, y el caso del VAD con los sistemas del expediente cuando la red no los trae. (RF-152)
+      Hecho cuando: `pytest -q tests/test_vnr_expediente.py tests/test_vad_linea.py tests/test_vad_procedimiento.py
+      -k rf152` en rojo antes y en verde después, y el VAD del espacio de prueba se arma por la web.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (3 failed sobre el índice) y verde (3 passed); por la web de
+      prueba, estudio «conforme» y «resultados» incompleto con cada hueco nombrado por sistema y variable.
+- [x] T83. El VNR total de la empresa de prueba, sin partidas sin costo salvo las conexiones (razón normativa: Guía
+      232-2017 art. 16.4.4 y TdR 6.3), y su `inventario_vnr.json` para el VAD. (RF-78, RF-151, RF-153, RF-154,
+      RF-156 a RF-160)
+      Hecho cuando: el estudio VNR del espacio de prueba da el total y escribe `derivados/vnr/inventario_vnr.json`.
+      Cerrada por funcionalidad (2026-12-09, tarjeta 0912-g-vnr), por orden del coordinador: la norma revisada (Guía
+      arts. 9.4, 12.1, 16.2, 16.3, 17.2 y 31.4; Anexos 2, 3 y 6; TdR del VAD 2026) no da regla para valorizar con el
+      costo de otro sector, de otro pastoral o del elemento más parecido; sí la da para tomar de la fijación el código
+      que el Anexo 2 no trae (RF-156, arts. 9.4 y 12.1) y para varios códigos con un mismo costo (RF-157). Por la web de
+      prueba: las 13 partidas sin código quedan resueltas (ninguna queda); lo demás (LU04006/LU06006 con pastoral C, RE,
+      PA, SE, BC, IN, SF y N2: 41 claves) se declara «sin costo en el SICODI vigente» y se lista en la hoja «Sin costo
+      SICODI» (RF-158), con la ruta de la web para que el operador cargue su costo con sustento (RF-159). VNR total
+      declarado 174 553 335 USD (VNR IE 153 068 980), `vnr_total_declarado` verdadero, y `inventario_vnr.json` escrito
+      con la lista; los 9 147 tramos BT que el expediente trae sin código no pasan al VAD y se cuentan (RF-160). El VAD
+      del espacio se arma con él («conforme», 20 sistemas OK; 116 T5).
+      Avance (2026-12-09, tarjeta 0912-g-vnr): con RF-153 (las 91 conexiones excluidas por norma) y RF-154 (los 96
+      tramos AA de la red BT adaptados como BT), el estudio por la web de prueba queda en 138 partidas sin costo, cada
+      una con su motivo, y el VNR IE valorado sube de 150,8 (tras RF-151) a 152,4 millones USD; solo 1 de los 20 sistemas (SE0056)
+      queda completo. Lo que queda, revisado contra el Anexo 2, el Anexo 6 y el SICODI del espacio, sin regla con
+      fundamento citado:
+      - 48 luminarias: LU06006 en ST2 con pastoral C (3,2 m, Tabla «Tipos de pastoral» del Anexo 2; el secundario de la
+        luminaria es el pastoral, no la estructura), y el SICODI da LU06006 solo con los pastorales A y B; LU04006 en
+        ST3 y ST4, donde el SICODI no la trae (solo en ST2). Cada pastoral tiene su costo: no se toma otro.
+      - 39 RE, 12 PA, 10 SE, 9 BC, 3 IN, 3 SF y 1 N2: códigos de equipos que el SICODI no trae en su sector (RE005041011
+        y SF010001013 solo en el SER; SE040002311 en otros sectores; los PA, BC, IN, N2, RE063082313 y SE040001011 en
+        ninguno). Un costo de otro sector no vale para este.
+      - 13 sin código: NA2XSY 3x25 y 3x35 mm2 y NA2XY 3x50 mm2 (secciones que el Anexo 2 no codifica en B1 y B1.1) y
+        NA2XY 1x10 y 1x16 mm2 (dos códigos posibles en el Anexo 2, ND01012/ND01013 y ND01612/ND01613).
+      Falta: un SICODI que traiga esos códigos en su sector (o la equivalencia que la fijación publique). Responsable:
+      el integrador de la card.
+- [x] T84. Las conexiones fuera del VNR del VAD, medidas y con su motivo, salvo en el SER. (RF-153)
+      Hecho cuando: `pytest -q tests/test_vnr_expediente.py -k rf153` en rojo antes y en verde después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (1 failed) y verde (1 passed); en el estudio de la web de prueba
+      las 91 conexiones (de 16 sistemas, ninguno SER) salen de los huecos y del total.
+- [x] T85. El tramo de la red BT con conductor desnudo del código MT se adapta como BT por su red y su letra. (RF-154)
+      Hecho cuando: `pytest -q tests/test_vnr_expediente.py -k rf154` en rojo antes y en verde después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (1 failed) y verde (2 passed con la RF-153); en el estudio de la
+      web de prueba los 96 AA con letra de BT dejan de ser huecos.
+- [x] T86. El parcial ponderado de la empresa sobre los sistemas con dato, con su motivo, sin dejar de ser hueco.
+      (RF-155)
+      Hecho cuando: `pytest -q tests/test_vad_resultados.py -k rf155` en rojo antes y en verde después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (1 failed) y verde (19 passed el fichero); por la web de prueba, el
+      CF de la empresa sale con su parcial: 0,931162 USD/cliente-mes con 16 de 22 sistemas.
+- [x] T87. El código que el Anexo 2 no trae y la fijación sí, tomado de su familia por la sección. (RF-156)
+      Hecho cuando: `pytest -q tests/test_vnr_guia_calculo.py -k rf156` en rojo antes y en verde después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (1 failed) y verde (1 passed); la partida queda anotada con el
+      código hermano, el art. 9.4 y el art. 12.1 de la Guía.
+- [x] T88. Varios códigos del Anexo 2 con el mismo costo en el sector se valorizan con ese costo. (RF-157)
+      Hecho cuando: `pytest -q tests/test_vnr_guia_calculo.py -k rf157` en rojo antes y en verde después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (1 failed) y verde (1 passed).
+- [x] T89. Lo que no tiene costo en el SICODI vigente se declara y el VNR sale con esas partidas declaradas, listadas
+      en la hoja «Sin costo SICODI» del libro. (RF-158)
+      Hecho cuando: `pytest -q tests/test_vnr_guia_calculo.py tests/test_vnr_api.py -k rf158` en rojo antes y en verde
+      después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (2 failed) y verde (2 passed).
+- [x] T90. El operador carga desde la web el costo de la empresa con su sustento (art. 16.3) y la partida se valoriza
+      anotada. (RF-159)
+      Hecho cuando: `pytest -q tests/test_vnr_guia_calculo.py tests/test_vnr_api.py -k rf159` en rojo antes y en verde
+      después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (2 failed) y verde (2 passed); sin sustento, la web responde 400.
+- [x] T91. El elemento sin código VNR no pasa al inventario del VAD y se cuenta en sus huecos. (RF-160)
+      Hecho cuando: `pytest -q tests/test_vnr_expediente.py -k rf160` en rojo antes y en verde después.
+      Cerrada (2026-12-09, tarjeta 0912-g-vnr): rojo (1 failed: «SE01 · tramo_mt: falta «codigo_vnr»») y verde
+      (3 passed con RF-78 y RF-152).

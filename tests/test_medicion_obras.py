@@ -130,4 +130,4 @@ def test_la_web_registra_la_corrida_y_medir_no_la_hace_fallar(monkeypatch, tmp_p
     assert fila['metodo'] == 'oraculo' and fila['flujos_oraculo'] == 9 and fila['sistema'] == 'P'
     ctx = Ctx()
     services._registrar_corrida(ctx, 'P', {'escalera_por_cargas': 'roto'}, 0.0, '2099-01-01T00:00:00')
-    assert any('087:RF-21' in t for t in ctx.textos)
+    assert any('No se pudo registrar la medición' in t for t in ctx.textos)

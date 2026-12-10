@@ -237,7 +237,7 @@ Cada fichero nuevo entra en `CODIGO_FUENTE.md` y en `docs/architecture/subsistem
       <repositorio>/datos/registros/puertas/puertas_0612/unifilar_0712/rojo_python.log; verde en verde_python.log de esa
       carpeta: `oraculo.resultados_por_elemento` da `u_pu_fases` y `carga_pct_fases` con el flujo por fases y
       `resultados_plano.capas` el `por_fase` de cada elemento con su banda.
-- [ ] T37. El unifilar con React Flow y ELK, con sus fases y la vista simple de respaldo. (RF-35, RF-36, RF-38, RF-39)
+- [x] T37. El unifilar con React Flow y ELK, con sus fases y la vista simple de respaldo. (RF-35, RF-36, RF-38, RF-39)
       Hecho cuando: rojo por aserción sobre la base y verde con `frontend/test/unifilarFlujo.test.mjs` (la disposición de
       ELK desde la cabecera, una maniobra sobre su tramo, los trazos por fases, el respaldo por tamaño) y
       `frontend/test/unifilar.test.mjs`; `npm run typecheck`, `npm run lint` y `npm run build` correctos; y en un
@@ -245,9 +245,29 @@ Cada fichero nuevo entra en `CODIGO_FUENTE.md` y en `docs/architecture/subsistem
       Código y pruebas hechos el 2026-12-07 (rojo 6 de 6 por aserción sobre 2041b61e en rojo_frontend.log; verde 394 de
       394 en verde_frontend.log; build publicado con el validador de 065:RF-3 que ya no toma por recurso el texto de un
       mensaje). Falta verlo en un navegador real.
-- [ ] T38. El unifilar por fases con el flujo desequilibrado de una red real, en la web. (RF-37)
+      Cerrada el 2026-12-09 en navegador real (sobre 58ebc37e con los cambios de la entrega 0912-g): rojo con
+      `frontend/e2e/unifilar.spec.ts` (111 T23 buscaba el SVG de la vista simple; el esquema de React Flow es ya la vista
+      por omisión) y axe en el esquema: el crédito de React Flow a 2,84:1 y, en oscuro, el botón pulsado de la barra
+      del unifilar a 1,66:1 (1,04:1 con el puntero encima); corregidos en `shared/styles.css` y `UnifilarFlujo.tsx`
+      (`.btn`). Verde con `frontend/e2e/unifilar_fases.spec.ts` (111 T37: el esquema con cada barra y su cabecera, una
+      barra elegida con un clic, resaltada y en el inspector, la vista simple con la misma selección y vuelta al
+      esquema) en claro y en oscuro; capturas en
+      `output/e2e/58ebc37e1fc931271c6a076c8b78ac12e9a58693-sucio/111_unifilar/{claro,oscuro}/T37_*.png`. `npm run
+      typecheck`, `lint`, `test` (400 de 400) y `build` correctos; `npm run e2e:todo`: 38 y 24 en verde, sin omitidas.
+- [x] T38. El unifilar por fases con el flujo desequilibrado de una red real, en la web. (RF-37)
       Hecho cuando: en la web, el unifilar de un alimentador con tramos monofásicos muestra la tensión de cada fase tras
       su estudio con el motor abierto, con la evidencia de la captura y del resultado.
+      Cerrada el 2026-12-09. Prueba permanente: `frontend/e2e/unifilar_fases.spec.ts` (111 T38) sobre un segundo espacio
+      de `web_de_prueba.py` con un alimentador ABC, AB y A (en el sorteado, el tramo «A» intermedio sube a tres fases y
+      con la semilla podía no quedar ninguno monofásico: rojo «algún alimentador … trae un tramo monofásico»): estudio
+      con el motor abierto, `flujo` «desequilibrado», leyenda «Por fase», la barra de arriba con A, B y C y la del final
+      del tramo monofásico con su fase, valor y banda en el inspector y en la etiqueta del nodo; el tramo, solo su fase.
+      Capturas y resultado en `output/e2e/58ebc37e1fc931271c6a076c8b78ac12e9a58693-sucio/111_unifilar/{claro,oscuro}/`
+      (`T38_*.png`, `T38_resultado.json`). Red real: los TXT de la suite (`CSG_RED`) en una web aislada (puerto 8811,
+      carpeta temporal), un alimentador de 212 elementos con 39 tramos monofásicos: motor abierto, «desequilibrado»,
+      barra monofásica «A 0,999 p.u. normal» y barra trifásica A, B y C a 0,999 p.u.; en
+      `output/e2e/58ebc37e1fc931271c6a076c8b78ac12e9a58693-sucio/111_unifilar/red_real/` (fuera de git, datos de la
+      distribuidora).
 - [x] T39. La revisión del 2026-12-07 del unifilar: el inspector con los valores de cada fase y su banda; el valor, la
       banda y el incumplimiento del elemento, los de su fase peor; las capas dicen su `flujo` y la leyenda solo dice
       «equilibrado» si el motor lo corrió (DIgSILENT no da fases); dos SED con el mismo código no repiten id en ELK ni

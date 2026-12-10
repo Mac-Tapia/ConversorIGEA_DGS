@@ -24,7 +24,7 @@ import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -56,14 +56,15 @@ PASOS_DE_ETAPA: dict[str, tuple[str, ...]] = {
     'III': ('pide',),
     'IV': ('resultados', 'tablas', 'informes'),
 }
-#: Los rubros de la etapa III que el conversor no calcula (108, «Fuera de alcance»): huecos con su nombre, no ceros.
-RUBROS_SIN_CALCULO: dict[str, str] = {
-    'innovacion': 'proyectos de innovación tecnológica y/o eficiencia energética: fuera del alcance del conversor '
-                  '(los propone la empresa)',
-    'smi': 'plan de despliegue a SMI: fuera del alcance del conversor (Anexo N° 8 del TdR)',
-    'reajuste_calidad': 'factor de reajuste para el mejoramiento de la calidad de suministro: el conversor no lo calcula '
-                        '(lo propone la empresa con sus valores objetivo de SAIFI y SAIDI)',
+#: Los cargos adicionales de la etapa III que calcula el paso «cargos_adicionales» de la línea (108:RF-95). Hasta el
+#: 2026-12-08 eran huecos fijos; ahora solo se nombra el que la línea no calculó, con el hueco que dejó.
+RUBROS_ETAPA_III: dict[str, str] = {
+    'innovacion': 'proyectos de innovación tecnológica y/o eficiencia energética',
+    'smi': 'plan de despliegue a SMI (Anexo N° 8 del TdR)',
+    'reajuste_calidad': 'factor de reajuste para el mejoramiento de la calidad de suministro (valores objetivo de '
+                        'SAIFI y SAIDI de la empresa)',
 }
+PASO_CARGOS = 'cargos_adicionales'
 ETIQUETA_PASO = {'pide': 'PIDE'}
 #: El vínculo de ``vinculos.json`` que cubre cada fuente que no es una clase propia de la matriz: el expediente
 #: VNR-GIS es el origen de «la red del VNR-GIS convertida» (clase ``red_convertida``), así que su vínculo es el mismo.
@@ -181,6 +182,106 @@ def periodo_del_grupo(registro: RegistroNormativo, grupo: int, version_tdr: str,
                        'biblioteca normativa') from None
 
 
+CLAVE_PLAZOS = 'vad.plazos.entrega'
+NOTA_DIAS_UTILES = 'sin calendario de feriados registrado: día útil es de lunes a viernes'
+#: 108:RF-122: los feriados del país, de la norma que los fija (art. 6 del DL 713 en su texto vigente).
+CLAVE_FERIADOS = 'feriados.nacionales'
+_MOVIBLES = {'jueves_santo': -3, 'viernes_santo': -2}
+
+
+def domingo_de_pascua(anio: int) -> date:
+    """El Domingo de Pascua del calendario gregoriano (algoritmo anónimo de Meeus/Jones/Butcher)."""
+    a, b, c = anio % 19, anio // 100, anio % 100
+    d, e = divmod(b, 4)
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l_ = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 19 * l_) // 433
+    mes = (h + l_ - 7 * m + 90) // 25
+    return date(anio, mes, (h + l_ - 7 * m + 33 * mes + 19) % 32)
+
+
+def feriados_del_anio(registro: RegistroNormativo, anio: int, fecha: str | None = None) -> tuple[set[date], str]:
+    """108:RF-122: los feriados de ``anio`` según la regla ``feriados.nacionales`` (los fijos por su día y Jueves y
+    Viernes Santo por la Pascua del año), con la cita de la norma; sin la regla, ninguno y vacío. Antes los plazos del
+    numeral 10 contaban de lunes a viernes: el 1 de mayo de 2026 es feriado y el primer día útil de mayo es el lunes 4."""
+    try:
+        rv = registro.regla(CLAVE_FERIADOS, fecha)
+    except RegistroError:
+        return set(), ''
+    dias: set[date] = set()
+    pascua = domingo_de_pascua(anio)
+    for f in rv.regla.valor or ():
+        if f.get('movible') in _MOVIBLES:
+            dias.add(pascua + timedelta(days=_MOVIBLES[f['movible']]))
+        elif f.get('dia'):
+            mes, dia = (int(x) for x in str(f['dia']).split('-'))
+            dias.add(date(anio, mes, dia))
+        else:
+            raise VadError(f'{CLAVE_FERIADOS}: cada feriado trae su «dia» (MM-DD) o es movible conocido, no {f!r}')
+    return dias, f'{rv.norma.acto}, {rv.regla.articulo_o_anexo}'
+
+
+def _dia_util(desde: date, n: int, feriados: set[date] | None = None) -> date:
+    """El n-ésimo día útil (lunes a viernes que no es feriado) contando desde ``desde`` incluido (n ≥ 1)."""
+    dia, cuenta = desde, 0
+    feriados = feriados or set()
+    while True:
+        if dia.weekday() < 5 and dia not in feriados:
+            cuenta += 1
+            if cuenta == n:
+                return dia
+        dia += timedelta(days=1)
+
+
+def plazos_de_entrega(registro: RegistroNormativo, grupo: int, *, recepcion_observaciones: str | None = None,
+                      fecha: str | None = None) -> dict[str, Any]:
+    """108:RF-82: las fechas límite del numeral 10 de los TdR (``vad.plazos.entrega``): el Informe del Estudio, el
+    primer día útil de mayo del año del grupo; el Informe Definitivo, el décimo día útil desde la recepción de las
+    observaciones (contado desde el día siguiente). Sin la regla o sin el año del grupo, un hueco con su nombre; sin la
+    recepción, el definitivo queda sin fecha y se dice por qué. La revisión de los TdR (2026-12-08) halló que ningún
+    plazo estaba registrado ni se avisaba."""
+    try:
+        rv = registro.regla(CLAVE_PLAZOS, fecha)
+    except RegistroError as exc:
+        return {'hueco': f'falta la regla {CLAVE_PLAZOS} en la biblioteca normativa: {exc}'}
+    valor = rv.regla.valor if isinstance(rv.regla.valor, Mapping) else {}
+    cita = f'{rv.norma.acto}, numeral {rv.regla.articulo_o_anexo}'
+    inf, dfn = valor.get('informe') or {}, valor.get('definitivo') or {}
+    anio = (inf.get('anio_por_grupo') or {}).get(str(int(grupo)))
+    def feriados(*anios: int) -> tuple[set[date], str]:
+        dias_f, de = set(), ''
+        for a in anios:
+            d, de = feriados_del_anio(registro, a, fecha)
+            dias_f |= d
+        return dias_f, de
+    try:
+        f_inf, cita_feriados = feriados(int(anio)) if anio is not None else (set(), '')
+        informe = (_dia_util(date(int(anio), int(inf['mes']), 1), int(inf['dia_util']), f_inf).isoformat()
+                   if anio is not None else None)
+        dias = int(dfn['dias_utiles'])
+    except (KeyError, TypeError, ValueError) as exc:
+        return {'hueco': f'{CLAVE_PLAZOS} no trae el mes, el día útil y los días del definitivo que se esperan: {exc}'}
+    if not cita_feriados:
+        cita_feriados = feriados(date.today().year)[1]
+    nota = (f'día útil es de lunes a viernes sin los feriados de {cita_feriados}' if cita_feriados
+            else NOTA_DIAS_UTILES)
+    salida: dict[str, Any] = {'hueco': '', 'cita': cita, 'nota': nota, 'informe': informe,
+                              'informe_motivo': '' if informe else f'los TdR no registran el año del grupo {int(grupo)}',
+                              'definitivo': None, 'definitivo_motivo': 'falta la recepción de las observaciones'}
+    if recepcion_observaciones:
+        try:
+            recibido = date.fromisoformat(str(recepcion_observaciones)[:10])
+        except ValueError:
+            salida['definitivo_motivo'] = f'la recepción de las observaciones no es una fecha: {recepcion_observaciones!r}'
+        else:
+            f_def, _ = feriados(recibido.year, recibido.year + 1)
+            salida['definitivo'] = _dia_util(recibido + timedelta(days=1), dias, f_def).isoformat()
+            salida['definitivo_motivo'] = ''
+    return salida
+
+
 def etapas_registradas(registro: RegistroNormativo, fecha: str | None = None) -> tuple[tuple[Etapa, ...], str]:
     """108:RF-39: las etapas de la regla ``vad.etapas`` en su orden, o ningunas y el hueco que nombra la regla."""
     try:
@@ -283,6 +384,21 @@ def _sistemas_de_la_red(espacio: Path) -> tuple[dict | None, list[str]]:
     return red, sorted(s for s in sistemas if s)
 
 
+def _sistemas_del_expediente(espacio: Path, red: Mapping[str, Any]) -> list[str]:
+    """108:RF-152: los sistemas eléctricos del expediente VNR-GIS que la red del espacio cita (``expediente.ruta``),
+    los que tienen sector típico. Espacio de prueba (2026-12-09): la red de VNR-GIS no trae sistemas en su canonical,
+    el expediente sí (20), y el VAD desde el espacio respondía 422 sin mirarlo."""
+    rel = str((red.get('expediente') or {}).get('ruta') or '')
+    ruta = (espacio / rel).resolve() if rel else None
+    if ruta is None or not ruta.is_relative_to(espacio.resolve()) or not ruta.is_file():
+        return []
+    try:
+        sistemas = json.loads(ruta.read_text(encoding='utf-8')).get('sistemas') or {}
+    except (OSError, ValueError):
+        return []
+    return sorted(str(s) for s, d in sistemas.items() if isinstance(d, Mapping) and str(d.get('sector') or ''))
+
+
 def _presente(espacio: Path, clase: str) -> tuple[bool, dict[str, Any]]:
     if clase == 'expediente_vnr':
         try:
@@ -319,10 +435,12 @@ def caso_del_espacio(espacio: Path | str, carpeta_caso: Path | str,
     red, sistemas = _sistemas_de_la_red(espacio)
     if red is None:
         raise VadError('el espacio no tiene la red convertida: cárguela antes de armar el estudio desde el espacio')
-    if not sistemas:
+    inventario = leer_inventario_vnr(espacio)  # 108:RF-47: uno que no cumple el contrato se rechaza, no se ignora
+    if not sistemas and inventario is None:
+        sistemas = _sistemas_del_expediente(espacio, red)                                      # 108:RF-152
+    if not sistemas and inventario is None:
         raise VadError(f'la red convertida del espacio (fuente {red.get("fuente") or "sin nombre"}) no trae sistemas '
                        'eléctricos: el VAD se arma por sistema; cargue una red que los traiga o suba el caso')
-    inventario = leer_inventario_vnr(espacio)  # 108:RF-47: uno que no cumple el contrato se rechaza, no se ignora
     clases = sorted((_vinculadas(vinculos) or {'red_convertida', 'sicodi', 'medicion', 'interrupciones'})
                     - {'perfil'} | {'red_convertida', 'expediente_vnr'})
     fuentes = []
@@ -333,10 +451,12 @@ def caso_del_espacio(espacio: Path | str, carpeta_caso: Path | str,
     if inventario is not None:
         # Los sistemas típicos del expediente mandan: el inventario del Anexo 2 y la traza del Anexo 6 salen de él.
         por_sistema = (inventario.get('vnr') or {}).get('por_sistema') or {}
+        por_nivel = (inventario.get('vnr') or {}).get('por_nivel') or {}                     # 108:RF-152
         for s in inventario['sistemas']:
             partes[s['sistema']] = {'sistema': s['sistema'], 'sector_tipico': s['sector_tipico'],
                                     'elementos': s['elementos'], 'expediente': inventario['expediente'],
-                                    'vnr': por_sistema.get(s['sistema'])}
+                                    'vnr': por_sistema.get(s['sistema']),
+                                    'vnr_por_nivel': por_nivel.get(s['sistema'])}
         sistemas = sorted(partes)
     carpeta.mkdir(parents=True, exist_ok=True)
     for s, parte in partes.items():
@@ -396,6 +516,21 @@ def _falta_de_pasos(nombres: tuple[str, ...], linea: Mapping[str, Any] | None) -
     return falta
 
 
+def _falta_de_etapa_iii(linea: Mapping[str, Any] | None) -> list[str]:
+    """108:RF-95: el PIDE como paso de la línea, y cada cargo adicional que el paso «cargos_adicionales» no calculó, con
+    su hueco; uno calculado ya no se nombra."""
+    falta = _falta_de_pasos(PASOS_DE_ETAPA['III'], linea)
+    paso = ((linea or {}).get('pasos') or {}).get(PASO_CARGOS) or {}
+    rubros = paso.get('rubros') or {}
+    for clave, nombre in RUBROS_ETAPA_III.items():
+        r = rubros.get(clave) or {}
+        if r.get('calculado') is True:
+            continue
+        motivo = r.get('hueco') or paso.get('motivo') or paso.get('error') or 'sin calcular'
+        falta.append(f'{nombre}: {motivo}')
+    return falta
+
+
 def _anexo2_completo(armado: Mapping[str, Any] | None) -> bool:
     sistemas = (armado or {}).get('sistemas') or {}
     return bool(sistemas) and all(((r.get('pasos') or {}).get('anexo2') or {}).get('completo') is True
@@ -417,10 +552,10 @@ def procedimiento(registro: RegistroNormativo, espacio: Path | str, formatos, vi
         if e.numero == 'I':
             falta = [] if _anexo2_completo(armado) else [
                 f"{f['id']}: {f['motivo']}" for f in fuentes['formatos'] if f['estado'] != 'fuente_en_el_espacio']
+        elif e.numero == 'III':
+            falta = _falta_de_etapa_iii(linea)
         else:
             falta = _falta_de_pasos(PASOS_DE_ETAPA.get(e.numero, ()), linea)
-            if e.numero == 'III':
-                falta += list(RUBROS_SIN_CALCULO.values())
         if not empezado:
             estado = 'sin_empezar'
             falta = ['la empresa modelo no se ha armado'] + falta

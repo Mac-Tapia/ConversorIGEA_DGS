@@ -60,10 +60,10 @@
     "tools/comparar_suite_repartida.py",
     "tools/comprobar_entrega.py",
     "tools/construir_candidato.py",
-    "tools/construir_dataset_*",
     "tools/digital_twin_auditar.py",
     "tools/digital_twin_buffer.py",
     "tools/estado_specs.py",
+    "tools/cobertura_normativa.py",
     "tools/estadistica_ordenes.py",
     "tools/evaluar_evolutivos.py",
     "tools/fidelidad_seleccion.py",
@@ -95,12 +95,23 @@
     "rueda_propia": "programa/convertersmartgrid-*.whl",
     "_comentario_seguridad": "Mínimos de seguridad por pip-audit del 2026-11-04. El lock y constraints ya incluyen las correcciones de Pillow, pypdf y certifi. fijar_entorno impide volver a congelar versiones inferiores; la auditoría actual sigue siendo una puerta independiente de cada candidato.",
     "versiones_de_seguridad": {"pillow": "13.0.0", "pypdf": "6.21.4", "certifi": "2026.10.18"},
-    "fuera_del_nucleo": ["torch", "torchvision", "torchaudio", "transformers", "sentence-transformers", "tokenizers", "accelerate", "peft", "bitsandbytes", "safetensors", "huggingface-hub", "torch-geometric", "neuralforecast", "optuna", "pytest", "httpx2", "httpcore2", "pluggy", "iniconfig"],
+    "fuera_del_nucleo": ["torch", "torchvision", "torchaudio", "transformers", "sentence-transformers", "tokenizers", "accelerate", "peft", "bitsandbytes", "safetensors", "huggingface-hub", "torch-geometric", "neuralforecast", "optuna", "pytest", "httpx2", "httpcore2", "pluggy", "iniconfig", "ruff", "jsonschema", "jsonschema-specifications", "referencing", "rpds-py", "attrs"],
     "_comentario_python_pf": "Los Python de las PowerFactory que no cargan su API con el 3.12 del programa (2021 con 3.9, 2022 con 3.10, 2023 con 3.11), embebidos de python.org con la firma de sus binarios de Windows verificada, y su numpy de PyPI.",
     "python_pf": {
       "3.9": {"zip": "python-3.9.13-embed-amd64.zip", "sha256": "938a1f3b80d580320836260612084d74ce094a261e36f9ff3ac7b9463df5f5e4", "numpy": "numpy-2.0.2-cp39-cp39-win_amd64.whl", "numpy_sha256": "a3f4ab0caa7f053f6797fcd4e1e25caee367db3112ef2b6ef82d749530768c73"},
       "3.10": {"zip": "python-3.10.11-embed-amd64.zip", "sha256": "608619f8619075629c9c69f361352a0da6ed7e62f83a0e19c63e0ea32eb7629d", "numpy": "numpy-2.2.6-cp310-cp310-win_amd64.whl", "numpy_sha256": "f0fd6321b839904e15c46e0d257fdd101dd7f530fe03fd6359c1ea63738703f3"},
       "3.11": {"zip": "python-3.11.9-embed-amd64.zip", "sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b", "numpy": "numpy-2.2.6-cp311-cp311-win_amd64.whl", "numpy_sha256": "e8213002e427c69c45a52bbd94163084025f533a55a59d6f9c5b820774ef3303"}
+    },
+    "_comentario_tesseract": "El OCR de los PDF escaneados del solicitante: la compilación de Windows de UB Mannheim (Apache-2.0, con leptonica y sus librerías) sin las herramientas de entrenamiento, y los idiomas de tessdata_fast 4.1.0 (Apache-2.0), con el español, que la compilación no trae. Cada fichero con su huella.",
+    "tesseract": {
+      "version": "5.4.0.20240606",
+      "programa_sha256": "babb405f4366b480d02cd8ff2bac8d497170f6c1711ce6f3d5d8bf0fb7fa6ed9",
+      "origen": "https://github.com/UB-Mannheim/tesseract/wiki",
+      "idiomas": {
+        "eng": {"sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2", "url": "en la compilación"},
+        "osd": {"sha256": "9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff", "url": "en la compilación"},
+        "spa": {"sha256": "6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464", "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/spa.traineddata"}
+      }
     }
   },
   "_comentario_documentos": "L6 (2026-11-14) y LIC-MIT (usuario, 2026-11-15, «MIT + comercial opcional»): la licencia del programa que se entrega es la MIT del repositorio (LICENSE, que va como LICENSE.txt); el acuerdo comercial de soporte y garantía es opcional: se copia si está y no es condición de la entrega. Lo que no va al cliente aunque esté en docs/: el manual de comandos de desarrollo, la guía de la aceptación interna (T41) y el libro de uso, que no cubre la 1.0 instalada (U8). Los apartados de quien construye se quitan del manual al copiarlo.",

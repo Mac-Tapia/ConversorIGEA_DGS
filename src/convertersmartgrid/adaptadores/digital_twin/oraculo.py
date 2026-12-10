@@ -980,6 +980,124 @@ def _raiz_modelos(bufer: BuferEpisodios) -> Path:
     return ruta_vecina(bufer.raiz, ('_digital_twin',), ('_digital_twin', 'modelos'))
 
 
+# ------------------------------------------------------------------ ranuras del modelo en uso (082:RF-106 a RF-109)
+#: 082:RF-106: cada familia de la PINN tiene su ranura: su nombre en el registro común, su puntero y su historial. Hasta el
+#: 09-12 la equilibrada (``csg``, ``csg2``, ``powerflownet``) y la por fases (``csg3f``) se anotaban las dos como «pinn» y
+#: compartían ``promovido.json``: la última que se promovía sustituía a la otra, y la web buscaba un registro
+#: «pinn_fases» que nadie escribía.
+RANURA_EQUILIBRADA = 'pinn'
+RANURA_FASES = 'pinn_fases'
+RANURAS = (RANURA_EQUILIBRADA, RANURA_FASES)
+_PUNTERO_DE_RANURA = {RANURA_EQUILIBRADA: 'promovido.json', RANURA_FASES: 'promovido_fases.json'}
+_HISTORIAL_DE_RANURA = {RANURA_EQUILIBRADA: 'historial.jsonl', RANURA_FASES: 'historial_fases.jsonl'}
+
+
+def puntero_de_ranura(ranura: str) -> str:
+    """082:RF-109: el fichero del puntero de la ``ranura``. La web fecha con él la PINN en uso; antes leía el diccionario
+    privado del oráculo y la guarda de capas (002:RF-5) lo marcaba como acceso privado entre módulos."""
+    return _PUNTERO_DE_RANURA[ranura]
+
+
+def ranura_de(arquitectura: str | None) -> str:
+    """082:RF-106: la ranura de una arquitectura: ``csg3f`` la suya; las demás (y la de antes, sin dato), la equilibrada."""
+    return RANURA_FASES if arquitectura == ARQUITECTURA_FASES else RANURA_EQUILIBRADA
+
+
+def _exigir_ranura(ranura: str) -> None:
+    if ranura not in RANURAS:
+        raise ValueError(f'ranura de la PINN desconocida: {ranura} (se admiten {", ".join(RANURAS)})')
+
+
+def _leer_fila(ruta: Path) -> dict | None:
+    if not ruta.is_file():
+        return None
+    fila = json.loads(ruta.read_text(encoding='utf-8'))
+    return fila if isinstance(fila, dict) and fila.get('version') else None
+
+
+def _arquitectura_de_version(raiz: Path, version: str) -> str | None:
+    """La arquitectura con que se guardó una versión; ``None`` si su carpeta no está (se toma por equilibrada)."""
+    try:
+        meta = json.loads((raiz / version / 'modelo.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return (meta.get('cfg') or {}).get('arquitectura')
+
+
+def _filas_en_uso(raiz: Path) -> dict[str, dict | None]:
+    """082:RF-107: el puntero en uso de cada ranura, sin escribir nada.
+
+    Lo promovido antes del 09-12 está en ``promovido.json`` sea cual sea su arquitectura. Si ahí hay una PINN por fases,
+    es la de la ranura por fases mientras esta no tenga puntero propio, y la equilibrada es la última equilibrada de la
+    cadena de anteriores del historial (la que la por fases había pisado); sin ninguna, la equilibrada no tiene modelo.
+    """
+    filas = {r: _leer_fila(raiz / _PUNTERO_DE_RANURA[r]) for r in RANURAS}
+    comun = filas[RANURA_EQUILIBRADA]
+    if comun is None or ranura_de(_arquitectura_de_version(raiz, comun['version'])) == RANURA_EQUILIBRADA:
+        return filas
+    if filas[RANURA_FASES] is None:
+        filas[RANURA_FASES] = comun
+    previas: dict[str, dict] = {}
+    historial = raiz / _HISTORIAL_DE_RANURA[RANURA_EQUILIBRADA]
+    if historial.is_file():
+        for linea in historial.read_text(encoding='utf-8').splitlines():
+            try:
+                f = json.loads(linea)
+            except ValueError:
+                continue
+            if isinstance(f, dict) and f.get('version'):
+                previas[f['version']] = f
+    filas[RANURA_EQUILIBRADA] = None
+    vistas, fila = {comun['version']}, comun
+    while fila.get('anterior') and fila['anterior'] not in vistas:
+        version = fila['anterior']
+        vistas.add(version)
+        fila = previas.get(version) or {'version': version, 'motivo': 'anterior en el historial'}
+        if ranura_de(_arquitectura_de_version(raiz, version)) == RANURA_EQUILIBRADA:
+            filas[RANURA_EQUILIBRADA] = fila
+            break
+    return filas
+
+
+def fila_en_uso(raiz: Path | str, ranura: str = RANURA_EQUILIBRADA) -> dict | None:
+    """082:RF-107: la fila del puntero de la ranura (versión, motivo, fecha), o ``None``; para la web, que solo lee."""
+    _exigir_ranura(ranura)
+    return _filas_en_uso(Path(raiz))[ranura]
+
+
+def _anotar_historial(raiz: Path, ranura: str, fila: Mapping[str, Any]) -> None:
+    with open(raiz / _HISTORIAL_DE_RANURA[ranura], 'a', encoding='utf-8') as f:
+        f.write(json.dumps(dict(fila), ensure_ascii=False) + '\n')
+
+
+def _materializar_ranuras(raiz: Path) -> None:
+    """082:RF-107: antes de escribir un puntero, lo deducido por ``_filas_en_uso`` queda escrito en cada ranura.
+
+    Así una promoción o una retirada de una ranura no arrastra el modelo de la otra que seguía en el puntero común."""
+    comun = _leer_fila(raiz / _PUNTERO_DE_RANURA[RANURA_EQUILIBRADA])
+    if comun is None or ranura_de(_arquitectura_de_version(raiz, comun['version'])) == RANURA_EQUILIBRADA:
+        return
+    filas = _filas_en_uso(raiz)
+    fecha = time.strftime('%Y-%m-%dT%H:%M:%S')
+    if _leer_fila(raiz / _PUNTERO_DE_RANURA[RANURA_FASES]) is None:
+        fases = {**comun, 'motivo': f"{comun.get('motivo') or ''}; separada del puntero común".lstrip('; ')}
+        publicar_duradero(raiz / _PUNTERO_DE_RANURA[RANURA_FASES], json.dumps(fases, ensure_ascii=False))
+        _anotar_historial(raiz, RANURA_FASES, fases)
+    equilibrada = filas[RANURA_EQUILIBRADA]
+    if equilibrada is None:
+        (raiz / _PUNTERO_DE_RANURA[RANURA_EQUILIBRADA]).unlink()
+        _anotar_historial(raiz, RANURA_EQUILIBRADA, {'version': None, 'anterior': comun['version'], 'fecha': fecha,
+                                                     'motivo': 'la PINN por fases pasa a su propio puntero'})
+        return
+    publicar_duradero(raiz / _PUNTERO_DE_RANURA[RANURA_EQUILIBRADA], json.dumps(equilibrada, ensure_ascii=False))
+    _anotar_historial(raiz, RANURA_EQUILIBRADA, {**equilibrada, 'fecha': fecha,
+                                                 'motivo': 'vuelve la equilibrada: la PINN por fases pasa a su puntero'})
+
+
+def _arquitectura_de_miembro(miembro: Mapping[str, Any]) -> str | None:
+    return ((((miembro.get('detalle') or {}).get('model_manifest') or {}).get('cfg')) or {}).get('arquitectura')
+
+
 def mae(modelo: Modelo, muestras: Iterable[Muestra]) -> float | None:
     """Error medio absoluto de tensión frente a DIgSILENT en las muestras."""
     errores = []
@@ -1017,12 +1135,22 @@ def guardar(oraculo: OraculoPINN, bufer: BuferEpisodios, meta: dict) -> Path:
     return carpeta
 
 
-def cargar(bufer: BuferEpisodios, version: str | None = None) -> OraculoPINN | None:
-    """El modelo promovido (o la versión pedida), o ``None`` si no hay."""
+def cargar(bufer: BuferEpisodios, version: str | None = None, *, ranura: str = RANURA_EQUILIBRADA) -> OraculoPINN | None:
+    """El modelo promovido de la ``ranura`` (o la versión pedida), o ``None`` si no hay.
+
+    082:RF-106: el conjunto de la 050 publica la familia «pinn»; su miembro solo vale en la ranura de su arquitectura.
+    Con un conjunto activo, la ranura equilibrada es la suya (los punteros sueltos se ignoran, 050:RF-7); la por fases,
+    que el conjunto no publica, sigue en su puntero salvo que el miembro del conjunto sea por fases.
+    """
     raiz = _raiz_modelos(bufer)
     if version is None:
+        _exigir_ranura(ranura)
         from ...aplicacion.conjuntos_aprendizaje import miembro_en_uso
         miembro = miembro_en_uso('pinn')
+        if miembro is not None and ranura_de(_arquitectura_de_miembro(miembro)) != ranura:
+            if ranura == RANURA_EQUILIBRADA:
+                return None
+            miembro = None
         if miembro is not None:
             from ...aplicacion.model_registry import materializar_artefactos
             carpeta = raiz / miembro['candidate_id']
@@ -1033,11 +1161,32 @@ def cargar(bufer: BuferEpisodios, version: str | None = None) -> OraculoPINN | N
             modelo.candidate_id = miembro['candidate_id']
             modelo.conjunto_id = miembro['conjunto_id']
             return modelo
-        puntero = raiz / 'promovido.json'
-        if not puntero.is_file():
+        fila = _filas_en_uso(raiz)[ranura]
+        if fila is None:
             return None
-        version = json.loads(puntero.read_text(encoding='utf-8'))['version']
+        version = fila['version']
     return _abrir_carpeta(raiz / version)
+
+
+def cargar_para(bufer: BuferEpisodios, grafo: Mapping[str, Any] | None) -> OraculoPINN | None:
+    """082:RF-108: el modelo en uso que corresponde a la red: el por fases si es desequilibrada (barras o cargas de una
+    o dos fases), el equilibrado si no; si la ranura que toca está vacía, la otra (la por fases aprende también los
+    episodios equilibrados, 082:RF-73; la equilibrada era la única que había antes del 09-12)."""
+    from .flujo_fases import tiene_letras
+
+    desequilibrada = bool(grafo) and tiene_letras(grafo)
+    orden = (RANURA_FASES, RANURA_EQUILIBRADA) if desequilibrada else (RANURA_EQUILIBRADA, RANURA_FASES)
+    for ranura in orden:
+        modelo = _cargar_ranura(bufer, ranura)
+        if modelo is not None:
+            return modelo
+    return None
+
+
+def _cargar_ranura(bufer: BuferEpisodios, ranura: str) -> OraculoPINN | None:
+    """``cargar`` de la ranura; la equilibrada con la llamada de siempre, ``cargar(bufer)``, que es la que sustituyen los
+    dobles de las pruebas y los consumidores de antes del 09-12."""
+    return cargar(bufer) if ranura == RANURA_EQUILIBRADA else cargar(bufer, ranura=ranura)
 
 
 def _metadatos_en_uso(bufer: BuferEpisodios, modelo: OraculoPINN) -> dict:
@@ -1105,12 +1254,13 @@ def _decidir_promocion(bufer: BuferEpisodios, carpeta: Path, meta: Mapping[str, 
             fallos.append('falló la reapertura en un proceso nuevo: '
                           f"{smoke.get('error') or smoke.get('motivo') or hijo.get('error') or hijo.get('motivo') or smoke.get('stderr') or smoke.get('returncode')}")
     candidate_id = None
+    ranura = ranura_de((meta.get('cfg') or {}).get('arquitectura'))      # 082:RF-106: el registro de su familia
     if registro is not None:
         estado = EstadoModelo.RECHAZADO if fallos else EstadoModelo.PROMOVIDO
         artefactos = sorted(p for p in carpeta.iterdir() if p.is_file())
         try:
             candidate_id = registro.registrar_candidato(
-                'pinn', model_manifest={'algorithm': 'pinn_gnn', 'version': carpeta.name, 'cfg': meta.get('cfg'),
+                ranura, model_manifest={'algorithm': 'pinn_gnn', 'version': carpeta.name, 'cfg': meta.get('cfg'),
                                         'manifiesto': meta.get('manifiesto')},
                 dataset_manifest={'particiones': meta.get('particiones'), 'particiones_ids': meta.get('particiones_ids'),
                                   'politica_hash': (meta.get('evaluacion') or {}).get('politica_hash')},
@@ -1141,19 +1291,27 @@ def guardar_y_reabrir(oraculo: OraculoPINN, bufer: BuferEpisodios, meta: dict, s
     return {**(reabrir or _reabrir_en_otro_proceso)(carpeta), 'version': carpeta.name}
 
 
-def promover(bufer: BuferEpisodios, version: str, motivo: str) -> None:
-    """Pasa a ser el modelo en uso; el historial guarda cada cambio (RF-42)."""
-    from ...aplicacion.conjuntos_aprendizaje import exigir_sin_conjunto
-    exigir_sin_conjunto()
+def promover(bufer: BuferEpisodios, version: str, motivo: str, *, ranura: str | None = None) -> None:
+    """Pasa a ser el modelo en uso de su ranura; el historial de la ranura guarda cada cambio (RF-42).
+
+    082:RF-106: la ranura sale de la arquitectura de la versión: una PINN por fases ya no sustituye a la equilibrada.
+    Solo la equilibrada la publica el conjunto de la 050; la por fases se promueve aunque haya uno activo.
+    """
     raiz = _raiz_modelos(bufer)
-    anterior = None
-    if (raiz / 'promovido.json').is_file():
-        anterior = json.loads((raiz / 'promovido.json').read_text(encoding='utf-8'))['version']
-    fila = {'version': version, 'anterior': anterior, 'motivo': motivo,
+    propia = ranura_de(_arquitectura_de_version(raiz, version))
+    ranura = ranura or propia
+    _exigir_ranura(ranura)
+    if ranura != propia:
+        raise ValueError(f'la versión {version} es de la ranura {propia}, no de {ranura}')
+    if ranura == RANURA_EQUILIBRADA:
+        from ...aplicacion.conjuntos_aprendizaje import exigir_sin_conjunto
+        exigir_sin_conjunto()
+    _materializar_ranuras(raiz)
+    actual = _filas_en_uso(raiz)[ranura]
+    fila = {'version': version, 'anterior': actual['version'] if actual else None, 'motivo': motivo,
             'fecha': time.strftime('%Y-%m-%dT%H:%M:%S')}
-    publicar_duradero(raiz / 'promovido.json', json.dumps(fila, ensure_ascii=False))   # 001:RF-5
-    with open(raiz / 'historial.jsonl', 'a', encoding='utf-8') as f:
-        f.write(json.dumps(fila, ensure_ascii=False) + '\n')
+    publicar_duradero(raiz / _PUNTERO_DE_RANURA[ranura], json.dumps(fila, ensure_ascii=False))   # 001:RF-5
+    _anotar_historial(raiz, ranura, fila)
 
 
 def en_uso_peor_que_fisica(error_en_uso: float | None, error_fisica: float | None, residuo_en_uso: float | None,
@@ -1188,7 +1346,8 @@ def retirar_si_peor_que_fisica(bufer: BuferEpisodios, actual: OraculoPINN, prueb
         return None
     motivo = '; '.join(motivos)
     try:
-        retirar_a_fisica(bufer, motivo)
+        # 082:RF-106: la ranura del modelo retirado; uno sin configuración (los de antes) es el equilibrado.
+        retirar_a_fisica(bufer, motivo, ranura=ranura_de(getattr(getattr(actual, 'cfg', None), 'arquitectura', None)))
     except CicloBloqueado as exc:
         log(f'Gemelo: {motivo}; no se retira aquí: {exc}')
         return {'retirado': False, 'motivos': motivos, 'pendiente': str(exc)}
@@ -1196,34 +1355,41 @@ def retirar_si_peor_que_fisica(bufer: BuferEpisodios, actual: OraculoPINN, prueb
     return {'retirado': True, 'version': actual.version, 'motivos': motivos}
 
 
-def retirar_a_fisica(bufer: BuferEpisodios, motivo: str) -> str | None:
-    """Quita el puntero del modelo en uso: sin modelo, el oráculo es el flujo físico (045:RF-17, RF-42).
+def retirar_a_fisica(bufer: BuferEpisodios, motivo: str, *, ranura: str = RANURA_EQUILIBRADA) -> str | None:
+    """Quita el puntero del modelo en uso de la ``ranura``: sin modelo, el oráculo es el flujo físico (045:RF-17, RF-42).
 
-    El historial guarda la retirada con el anterior, para volver a él con ``promover`` si se quiere.
+    El historial guarda la retirada con el anterior, para volver a él con ``promover`` si se quiere. 082:RF-106: la otra
+    ranura sigue con su modelo.
     """
-    from ...aplicacion.conjuntos_aprendizaje import exigir_sin_conjunto
-    exigir_sin_conjunto()
+    _exigir_ranura(ranura)
+    if ranura == RANURA_EQUILIBRADA:
+        from ...aplicacion.conjuntos_aprendizaje import exigir_sin_conjunto
+        exigir_sin_conjunto()
     raiz = _raiz_modelos(bufer)
-    puntero = raiz / 'promovido.json'
-    if not puntero.is_file():
+    _materializar_ranuras(raiz)
+    puntero = raiz / _PUNTERO_DE_RANURA[ranura]
+    actual = _leer_fila(puntero)
+    if actual is None:
         return None
-    anterior = json.loads(puntero.read_text(encoding='utf-8'))['version']
-    fila = {'version': None, 'anterior': anterior, 'motivo': f'retirado: {motivo}',
+    fila = {'version': None, 'anterior': actual['version'], 'motivo': f'retirado: {motivo}',
             'fecha': time.strftime('%Y-%m-%dT%H:%M:%S')}
-    with open(raiz / 'historial.jsonl', 'a', encoding='utf-8') as f:
-        f.write(json.dumps(fila, ensure_ascii=False) + '\n')
+    _anotar_historial(raiz, ranura, fila)
     puntero.unlink()
-    return anterior
+    return actual['version']
 
 
-def volver_al_anterior(bufer: BuferEpisodios) -> str | None:
-    """Vuelve al modelo promovido antes del actual (RF-42)."""
+def volver_al_anterior(bufer: BuferEpisodios, *, ranura: str = RANURA_EQUILIBRADA) -> str | None:
+    """Vuelve al modelo promovido antes del actual en la ``ranura`` (RF-42; 082:RF-106)."""
+    _exigir_ranura(ranura)
     raiz = _raiz_modelos(bufer)
-    if not (raiz / 'promovido.json').is_file():
+    actual = _filas_en_uso(raiz)[ranura]
+    if actual is None:
         return None
-    anterior = json.loads((raiz / 'promovido.json').read_text(encoding='utf-8')).get('anterior')
-    if anterior:
-        promover(bufer, anterior, 'vuelta al anterior')
+    anterior = actual.get('anterior')
+    # Lo separado del puntero común puede tener por anterior un modelo de la otra ranura: ese no vuelve aquí.
+    if not anterior or ranura_de(_arquitectura_de_version(raiz, anterior)) != ranura:
+        return None
+    promover(bufer, anterior, 'vuelta al anterior', ranura=ranura)
     return anterior
 
 
@@ -1904,7 +2070,8 @@ def _configurar(bufer: BuferEpisodios, cfg: Entrenamiento | None, puertas: Puert
     no cambia de física ni de modelo de carga al examinarlo.
     """
     grupos = prep['grupos']
-    actual = cargar(bufer)
+    # 082:RF-106: el modelo en uso con que se compara y del que hereda es el de la ranura del candidato.
+    actual = _cargar_ranura(bufer, ranura_de(cfg.arquitectura if cfg else None))
     if elegir:
         # Sin configuración, la del modelo en uso; sus pesos solo valen con la misma arquitectura.
         cfg = cfg or (actual.cfg if actual else Entrenamiento())
@@ -2086,7 +2253,7 @@ def examinar_candidato(bufer: BuferEpisodios, candidato: OraculoPINN, prep: Mapp
         retiro = retirar_si_peor_que_fisica(bufer, actual, evaluacion, ModeloMallado(exponente=actual.cfg.exponente_carga),
                                             puertas, log=log)
     return {'entrenado': True, 'version': candidato.version, 'carpeta': str(carpeta), **decidido, 'retiro_en_uso': retiro,
-            'modelo_registro': 'pinn', 'fallos': fallos, 'mae_fisica': error_fisica, 'mae_en_uso': error_actual,
+            'modelo_registro': ranura_de(cfg.arquitectura), 'fallos': fallos, 'mae_fisica': error_fisica, 'mae_en_uso': error_actual,
             'evaluacion': meta['evaluacion'], 'conforme': meta['conforme'],
             **{k: meta[k] for k in ('mae_v', 'residuo_medio', 'particiones')}}
 
@@ -2397,8 +2564,9 @@ def entrenar_si_toca(bufer: BuferEpisodios, *, minimo: int = 10,
     _muestras_todas, ids = _muestras(bufer, Consulta())
     vistos: set[str] = set()
     raiz = _raiz_modelos(bufer)
-    if (raiz / 'promovido.json').is_file():
-        version = json.loads((raiz / 'promovido.json').read_text(encoding='utf-8'))['version']
+    en_uso = _filas_en_uso(raiz)[RANURA_EQUILIBRADA]                    # 082:RF-106: el ciclo local es el equilibrado
+    if en_uso is not None:
+        version = en_uso['version']
         vistos = set(json.loads((raiz / version / 'modelo.json').read_text(encoding='utf-8'))['episodios'])
     nuevos = [i for i in ids if i not in vistos]
     if not nuevos:

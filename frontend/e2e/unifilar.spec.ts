@@ -11,7 +11,7 @@ import { expect, test, type Locator, type Page } from './sin_red';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-type Vista = { alimentador: string; fuente: string; tramos: { codigo: string; desde: string; hasta: string; vertices: number[][] }[];
+type Vista = { alimentador: string; fuente: string; barras: { codigo: string }[]; tramos: { codigo: string; desde: string; hasta: string; vertices: number[][] }[];
   unifilar: { fuente: string | null; barras: { codigo: string; nivel: number }[]; sin_alcanzar: string[] } };
 
 async function api<T>(page: Page, ruta: string): Promise<T> {
@@ -90,13 +90,17 @@ test('111 T23 — el unifilar con los códigos del plano, la misma selección y 
     await tabularHasta(page, enfocado(unifilar), 80, unifilar);
     await page.keyboard.press('Enter');
     await expect(unifilar).toHaveAttribute('aria-pressed', 'true');
-    const dibujo = seccion.getByRole('img', { name: `Unifilar del alimentador ${alimentador}` });
-    await expect(dibujo).toBeVisible();
+    // 111:RF-35 (T37): el unifilar es el esquema de React Flow con la disposición de ELK, no el SVG de la vista simple;
+    // con el SVG (`img` con sus `circle`), esta prueba fallaba en cuanto el esquema pasó a ser la vista por omisión.
+    const dibujo = seccion.getByRole('region', { name: `Unifilar del alimentador ${alimentador}` });
+    await expect(dibujo.locator('.unifilar-flujo-barra[data-codigo]').first()).toBeVisible({ timeout: 60_000 });
     await expect(seccion.locator('iframe.map-frame')).toHaveCount(0);
 
     // Cada barra del plano, con su mismo código, en el unifilar (111:RF-2).
-    const codigos = await dibujo.locator('circle[data-codigo]').evaluateAll((els) => els.map((e) => e.getAttribute('data-codigo')));
-    expect(new Set(codigos)).toEqual(new Set(vista.unifilar.barras.map((b) => b.codigo)));
+    const codigos = await dibujo.locator('.unifilar-flujo-barra[data-codigo]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-codigo')));
+    expect(new Set(codigos)).toEqual(new Set(vista.barras.map((b) => b.codigo)));
+    for (const b of vista.unifilar.barras) expect(codigos, `la barra ${b.codigo} del unifilar`).toContain(b.codigo);
     await sinInfraccionesGraves(page, 'unifilar');
 
     // La misma selección (111:RF-20): elegir un tramo con el buscador lo resalta en el unifilar.
@@ -110,7 +114,8 @@ test('111 T23 — el unifilar con los códigos del plano, la misma selección y 
     await tabularHasta(page, enfocado(hallado), 80, hallado);
     await page.keyboard.press('Enter');
     await expect(seccion.getByRole('status').first()).toHaveText(`${tramo} seleccionado.`);
-    await expect(dibujo.locator(`[data-codigo="${tramo}"]`).first()).toHaveClass(/unifilar-elegido/);
+    // En React Flow el tramo es una arista (`g.react-flow__edge`, id `t:<código>:<trozo>`), no un elemento con su código.
+    await expect(dibujo.locator(`.react-flow__edge[data-id^="t:${tramo}:"]`).first()).toHaveClass(/unifilar-elegido/);
 
     // Volver a «Plano» deja el plano, y la red del operador no cambió.
     const planoBoton = seccion.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Plano', exact: true });

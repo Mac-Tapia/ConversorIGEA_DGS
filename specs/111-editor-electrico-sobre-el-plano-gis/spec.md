@@ -1,6 +1,6 @@
 # Spec 111 — Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo
 
-Estado: aprobada (2026-12-07: RF-35 a RF-39, el unifilar con React Flow y ELK y sus fases; T36 a T38) · antes cumplida (2026-12-05: RF-33 y RF-34, T34 y T35) · antes cumplida (2026-11-22: T18 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-32, BP-10 y BP-11, y orden del usuario del
+Estado: cumplida (2026-12-09: T37 y T38 en el navegador, con el unifilar por fases de una red real) · antes aprobada (2026-12-07: RF-35 a RF-39, el unifilar con React Flow y ELK y sus fases; T36 a T38) · antes cumplida (2026-12-05: RF-33 y RF-34, T34 y T35) · antes cumplida (2026-11-22: T18 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-32, BP-10 y BP-11, y orden del usuario del
 2026-11-14: «haz nuevos spec». G0: `D:/csg/G0_PLAN_MAESTRO/G0_UX_RUTAS_Y_WIREFRAMES.md` y `B/B_FILAS_BP.md`.
 
 ## Contexto y objetivo

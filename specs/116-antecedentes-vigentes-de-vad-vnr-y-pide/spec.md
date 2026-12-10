@@ -1,6 +1,6 @@
 # Spec 116 — Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado
 
-Estado: aprobada (2026-12-03: falta T5 y T6, la comparación con los archivos reales del VAD y del VNR vigentes) · Fecha: 2026-12-03 · Origen: orden del usuario del 2026-12-03
+Estado: aprobada (2026-12-09: T5 y T6 cerradas, las comparaciones con el VAD y el VNR vigentes: CF, VADMT, VADBT y VADSED emparejados con su causa; falta T7b y T8, el corpus y el dataset de lo publicado) · Fecha: 2026-12-03 · Origen: orden del usuario del 2026-12-03
 
 ## Contexto y objetivo
 
@@ -87,13 +87,51 @@ que leen los antecedentes con su cita; el revisor que coteja un estudio nuevo co
   sin enviar nada del usuario. De él armará un dataset tabular por empresa, área de demanda, periodo y elemento (obra,
   módulo, año previsto, año real, retraso, estado, sanción) que alimenta a todos los componentes de IA (agentes, oráculo,
   pronóstico, asistente), anonimizado para Colab (113:RF-6).
+- Aclaración de RF-18 (usuario, 2026-12-09, permiso de descarga de la web pública del regulador; T7b): el catálogo de lo
+  publicado se arma recorriendo el sitio del regulador desde sus páginas índice (procesos del VAD y del PIT, liquidaciones
+  y altas y bajas, ciclos del VNR, supervisión mensual del PIT), más las semillas que ninguna página enlaza ya y que el
+  sitio confirma; solo a los hosts oficiales del descubrimiento del VNR (080), por https, con la salida `vnr_oficial`
+  encendida y cada redirección mirada antes de seguirla. La empresa sale de lo publicado (carpeta o rótulo numerado,
+  recurso, nombre del fichero), nunca del código; lo común de un proceso va con la empresa `general`. Con un tope de
+  bytes, entra primero el fichero más pequeño de cada clase, empresa y periodo, y lo que no cabe queda contado. Lo que
+  otro descargador ya dejó en su ruta no se baja otra vez: se adopta con su huella.
 - RF-19: Ningún componente de IA se entrena ni se valida con una sola empresa: el dataset de RF-18 se parte por empresa
   (las de prueba fuera del entrenamiento) para medir que la política vale para cualquier distribuidora.
+- RF-20: (2026-12-09, la comparación real del VNR de la empresa de prueba) CUANDO una celda de resultado declarada del
+  vigente traiga «suma» (una lista de celdas de su hoja) en vez de «celda», o un «factor», EL SISTEMA tomará como valor
+  del vigente la suma de esas celdas multiplicada por el factor, y su cita nombrará todas las celdas y el factor. Caso
+  real: el VNR vigente da el de cada sistema eléctrico en tres celdas (MT, BT y SED) y en USD, y el conversor da el
+  total del formato C1 en miles.
+- RF-21: CUANDO `tools/antecedentes.py --comparar` reciba el libro de formatos del VNR del conversor
+  (`vnr/formatos_vnr.xlsx`) o su resultado (`vnr/resultado_vnr.json`), EL SISTEMA sacará de él las cifras del cálculo
+  nuevo sin pasarlas a mano: del libro, cada fila con su cantidad («hoja|grupo ítem|cantidad») y su subtotal en miles
+  («hoja|grupo ítem|miles»), y el total de cada formato («hoja|total»); del resultado, el total de cada formato. El
+  grupo va en la clave porque el ítem se repite entre grupos (A1 es la red aérea MT y la SED monoposte).
+- RF-22: (2026-12-09, el VAD vigente de la empresa de prueba) CUANDO un antecedente se registre con sus libros de
+  entrada («insumos»: clase y ruta, como los «Inputs VAD» de capex, demanda y OPEX), EL SISTEMA registrará cada uno con
+  la huella de sus bytes y sin copiarlo, rechazará el que no esté en disco, y la verificación del antecedente (RF-3)
+  dirá cuál cambió o falta, de modo que no sirva de referencia con un insumo distinto del registrado.
+- RF-23: CUANDO `tools/antecedentes.py --comparar` reciba el `resultados_vad.json` de la línea del VAD, EL SISTEMA sacará
+  de él cada concepto por «sistema|concepto» y «empresa|concepto», y su valor mensual en «…|mensual» (el VAD con la
+  anualidad por el factor mensual y el OyM entre 12; el cargo fijo entre 12), porque el vigente publica USD/kW-mes y
+  USD/cliente-mes; un concepto sin valor sigue sin valor, nunca cero.
+- RF-24: (2026-12-09) CUANDO el concepto de la empresa del `resultados_vad.json` sea un hueco con su parcial ponderado
+  (108:RF-155), EL SISTEMA comparará el parcial con la celda del vigente y pondrá su motivo (qué sistemas entran y cuáles
+  faltan) como causa declarada de la diferencia; un concepto sin parcial seguirá sin valor y su motivo irá como causa de
+  la cifra «solo en el vigente». Las causas de `--causas` se suman y mandan sobre estas.
+
+### Expediente publicado del PIDE vigente
+
+- RF-25: CUANDO se dé el expediente publicado de un PIDE (sus carpetas o sus ZIP), EL SISTEMA leerá en solo lectura sus
+  formatos F01 a F15 por el nombre de su fichero, su cartera de obras y sus modelos de DIgSILENT por su huella sin
+  abrirlos, y dará la huella del material leído.
+- RF-26: SI el expediente no trae un formato, o su libro no se puede abrir o no tiene datos, ENTONCES EL SISTEMA lo dará
+  como hueco con su motivo, nunca supuesto ni como cero.
 
 ## Requisitos no funcionales
 
 Universal: cualquier distribuidora, cualquier periodo; las pruebas usan empresas y cifras inventadas, y las de datos
-reales leen la configuración local por `CSG_ANTECEDENTES`. Ningún fichero de una distribuidora entra en git.
+reales leen la configuración local por `CSG_ANTECEDENTES` (y los expedientes PIDE, por `CSG_EXPEDIENTES_PIDE`). Ningún fichero de una distribuidora entra en git.
 
 ## Casos límite
 

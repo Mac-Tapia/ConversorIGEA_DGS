@@ -19,7 +19,11 @@
       "rol": "aprobado",
       "ruta": "<ruta del libro de cálculo del VAD vigente>",
       "celdas": [
-        {"clave": "<sistema>|<concepto>", "hoja": "<hoja>", "celda": "<A1>"}
+        {
+          "clave": "<sistema>|<concepto>",
+          "hoja": "<hoja>",
+          "celda": "<A1>"
+        }
       ]
     },
     {
@@ -29,8 +33,42 @@
       "rol": "aprobado",
       "ruta": "<ruta del libro de formatos del VNR vigente>",
       "celdas": [
-        {"clave": "A1|<ítem>", "hoja": "<hoja>", "celda": "<A1>"}
+        {
+          "clave": "A1|<ítem>",
+          "hoja": "<hoja>",
+          "celda": "<A1>"
+        }
       ]
+    }
+  ],
+  "_comentario_publicado": "Documentos publicados con que el procedimiento del PIDE compara su valoración (opcionales: sin ellos, un aviso y sigue). base_transmision: cada versión descargada de la base de módulos estándar de transmisión, con su fuente (resolución, sha256, vigencia_desde, fecha de descarga, URL) y las columnas, hojas y unidades del libro; la vigente se elige por vigencia y huella. formatos_inversion: libros F-301/F-302 publicados de un PIT, con la alternativa.",
+  "base_transmision": [
+    {
+      "resolucion": "<resolución que publica la base>",
+      "sha256": "<huella sha256 del libro>",
+      "vigencia_desde": "<AAAA-MM-DD>",
+      "fecha_descarga": "<AAAA-MM-DD>",
+      "anio": null,
+      "moneda": "<USD>",
+      "url": "<URL de la publicación>",
+      "ruta": "<ruta del libro de módulos>",
+      "hoja": [
+        "<hoja>"
+      ],
+      "unidad": {
+        "<hoja>": "<km o u>"
+      },
+      "columnas": {
+        "codigo": "<columna del código>",
+        "nombre": "<columna de la descripción>",
+        "total": "<columna del total>"
+      }
+    }
+  ],
+  "formatos_inversion": [
+    {
+      "ruta": "<ruta del libro con las hojas F-301 y F-302>",
+      "alternativa": "<Alt1>"
     }
   ]
 }

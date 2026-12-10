@@ -14,12 +14,15 @@ import { pythonServidor } from './entorno.mjs';
 
 const FLUJO = 'F06_vad_linea';
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const TDR = 'rcd-174-2025-os-cd';
-// Los pasos de la línea (vad/linea.py): la empresa modelo desde la red y el caso, y lo que se encadena tras ella.
-const PASOS = ['modelo_rural', 'dimensionamiento', 'costo_estandar', 'resultados', 'pide', 'calidad', 'explotacion',
-  'tablas', 'informes'];
-// El caso trae resultados de S1 y S2, la explotación de S1 y nada del PIDE, la calidad, la red ni el sustento.
-const CON_ENTRADA = { resultados: /^(OK|INCOMPLETO)$/, explotacion: /^OK$/, tablas: /^OK$/, informes: /^OK$/ };
+// Los pasos de la línea (vad/linea.py): la empresa modelo desde la red y el caso, y lo que se encadena tras ella; los
+// mismos que comprueba tests/test_vad_linea.py por la API (con las partes de los TdR de la 108:RF-145).
+const PASOS = ['modelo_rural', 'dimensionamiento', 'costo_estandar', 'resultados', 'pide', 'cargos_adicionales',
+  'caracterizacion', 'complementos_tdr', 'calidad', 'explotacion', 'coym', 'balance', 'tablas', 'informes',
+  'entregables'];
+// El caso trae resultados de S1 y S2, la explotación de S1 y nada del PIDE, la calidad, la red ni el sustento; los
+// entregables dependen de lo anterior y la prueba por la API tampoco fija su estado.
+const CON_ENTRADA = { resultados: /^(OK|INCOMPLETO)$/, explotacion: /^OK$/, tablas: /^OK$/, informes: /^OK$/,
+  entregables: /^(OK|INCOMPLETO|SIN_ENTRADA)$/ };
 
 // El perfil sintético que carga el recorrido: se quita al terminar, pase o falle, para no dejarlo a los demás.
 let rutaPerfil = null;
@@ -65,14 +68,22 @@ test('F06 VAD: un caso de dos sistemas recorre la línea por la pestaña hasta e
     await expect(page.getByText('Aún no hay un estudio del VAD en este espacio.')).toBeVisible();
     await revisarAxe(page, FLUJO, '0_sin_estudio', testInfo);
 
-    // 2. Crear el estudio: grupo, periodo y versión del TdR, como el operador.
-    await page.getByLabel('Grupo').fill('1');
-    await page.getByLabel('Periodo').fill('2041-2045');
-    await page.getByLabel('Versión del TdR').fill(TDR);
+    // 2. Crear el estudio como el operador: el TdR y el grupo se eligen de la biblioteca normativa y el periodo sale
+    // de la regla del grupo (108 T42, RF-35 y RF-37), no se escribe.
+    const wid = await page.locator('.ws-id span[title]').getAttribute('title');
+    const opciones = await (await page.request.get(`/api/workspaces/${wid}/vad/opciones`)).json();
+    // El TdR que ofrece el grupo 1 en la biblioteca: la resolución que aprueba el TdR remite a su anexo, que es el que
+    // registra los grupos (procedimiento.opciones_tdr), así que la lista no la ofrece a ella.
+    const tdr = opciones.tdr.find((t) => t.grupos.some((g) => g.grupo === 1));
+    expect(tdr, 'un TdR de la biblioteca con el grupo 1').toBeTruthy();
+    const grupo1 = tdr.grupos.find((g) => g.grupo === 1);
+    await page.getByLabel('Términos de referencia').selectOption(tdr.acto);
+    await page.getByLabel('Grupo').selectOption('1');
+    await expect(page.getByText(`Periodo del grupo: ${grupo1.periodo}`)).toBeVisible();
     await page.getByRole('button', { name: 'Crear estudio' }).click();
     const empresa = page.getByRole('region', { name: 'Empresa modelo' });
     await expect(empresa).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Estudio' })).toContainText('G1 2041-2045');
+    await expect(page.getByRole('combobox', { name: 'Estudio' })).toContainText(`G1 ${grupo1.periodo}`);
 
     // 3. El caso de dos sistemas a su casilla y armar: es un trabajo del motor.
     await empresa.locator('input[type="file"]').setInputFiles(caso);
@@ -112,8 +123,7 @@ test('F06 VAD: un caso de dos sistemas recorre la línea por la pestaña hasta e
     await cerrarResumen(page);
 
     // 6. Cada documento escrito (se descarga) o su hueco nombrado, tal como lo dejó el servidor.
-    const wid = await page.locator('.ws-id span[title]').getAttribute('title');
-    const lista = await (await page.request.get(`/api/workspaces/${wid}/vad/estudios`)).json();
+    const lista =await (await page.request.get(`/api/workspaces/${wid}/vad/estudios`)).json();
     const eid = lista.estudios[0].id;
     const detalle = await (await page.request.get(`/api/workspaces/${wid}/vad/${eid}`)).json();
     const docs = detalle.informe_definitivo.documentos;

@@ -3,10 +3,15 @@
 
     python tools/dataset_regulatorio.py --informes CARPETA --destino CARPETA_NUEVA [--prueba EMPRESA ...]
                                         [--alias NOMBRE=CANONICO ...] [--output-json INFORME.json]
+                                        [--elementos ELEMENTOS.json] [--sanciones SANCIONES.json]
 
 ``--informes``: carpeta con los PDF mensuales de la supervisión del PIT (fuera de git). ``--prueba``: las empresas que
 solo examinan (116:RF-19). ``--destino`` se entrega a Colab: lleva seudónimos, nunca nombres. El informe local
 (``--output-json``) dice lo que se leyó y, con su texto original, las líneas que no se pudieron leer.
+
+``--elementos`` y ``--sanciones`` (116:RF-18): listas JSON, fuera de git, con un registro por elemento (empresa, área,
+periodo, elemento, módulo, año previsto, año real, estado, corte) y por sanción (empresa, periodo, elemento si lo nombra,
+multa en UIT, año); salen por elemento con seudónimos en la empresa, el área y el código.
 
 Códigos de salida: 0 hecho; 1 error; 2 sin ninguna fila leída.
 """
@@ -28,6 +33,8 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument('--destino', type=Path, required=True, help='carpeta nueva del dataset (con seudónimos)')
     ap.add_argument('--prueba', nargs='*', default=[], help='empresas que solo examinan, fuera del entrenamiento')
     ap.add_argument('--alias', nargs='*', default=[], help='NOMBRE=CANONICO: dos escrituras de una misma empresa')
+    ap.add_argument('--elementos', type=Path, help='lista JSON de registros por elemento del PIT')
+    ap.add_argument('--sanciones', type=Path, help='lista JSON de las sanciones con su multa en UIT')
     ap.add_argument('--output-json', type=Path, help='informe local con lo leído y lo descartado')
     return ap.parse_args(argv)
 
@@ -61,7 +68,9 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 - un PDF dañado se anota y se sigue con los demás
             print(f'  no se leyó {ruta.name}: {exc}', file=sys.stderr)
     try:
-        dataset = dr.construir(informes, sal=sal_colab(), prueba=a.prueba, alias=alias)
+        registros = {campo: json.loads(ruta.read_text(encoding='utf-8')) if ruta else []
+                     for campo, ruta in (('elementos', a.elementos), ('sanciones', a.sanciones))}
+        dataset = dr.construir(informes, sal=sal_colab(), prueba=a.prueba, alias=alias, **registros)
         manifiesto = dr.escribir(dataset, a.destino)
     except (OSError, ValueError) as exc:
         print(f'No se construyó el dataset: {exc}', file=sys.stderr)
@@ -69,11 +78,12 @@ def main(argv: list[str] | None = None) -> int:
     informe = {'destino': str(a.destino), 'pdfs': len(pdfs), **manifiesto,
                'por_informe': [{'informe': i.nombre, 'periodo': i.periodo, 'corte': i.corte, 'filas': len(i.filas),
                                 'frenaje': len(i.frenaje), 'descartadas': len(i.descartadas)} for i in informes],
-               'descartadas': dataset['descartadas']}
+               'descartadas': dataset['descartadas'], 'descartados_elementos': dataset['descartados_elementos']}
     if a.output_json:
-        a.output_json.write_text(json.dumps(informe, ensure_ascii=False, indent=2), encoding='utf-8')
+        from convertersmartgrid.dominio.util import publicar_duradero
+        publicar_duradero(a.output_json, json.dumps(informe, ensure_ascii=False, indent=2, default=str))
     print(json.dumps(manifiesto['resumen'], ensure_ascii=False, indent=2))
-    return 0 if dataset['cumplimiento'] else 2
+    return 0 if dataset['cumplimiento'] or dataset['elementos'] else 2
 
 
 if __name__ == '__main__':

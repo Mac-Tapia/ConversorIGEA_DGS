@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -94,23 +95,35 @@ for ruta_plan, ruta_salida in zip(a.plan, a.output_json):
         escribir(ruta_salida, {'error': f'DIgSILENT: {feeders[0] if feeders else "A1"} no tiene ElmFeeder con cabecera '
                                         f'en el proyecto {proyecto}.'})
         continue
-    if proyecto in ('LENTO', 'OBRAS_DESPACIO', 'CARGAS_DESPACIO') and afectado and herramienta != 'verificar_pf.py':
-        if herramienta == 'escanear_alimentador_pf.py':
-            time.sleep(120)            # sin --cancel-file: la web lo cancela matando el proceso
+    # 028:RF-56: el escaneo del operador se cancela por su fichero; el que precede a la calibración (sin fichero, 021:RF-58)
+    # no espera. 028:RF-57: la calibración que retoma su factor guardado termina: el recorrido ve la retoma y sus entradas.
+    espera = (bool(a.cancel_file) if herramienta == 'escanear_alimentador_pf.py'
+              else not plan.get('retoma') if herramienta == 'ajuste_cabecera_pf.py' else True)
+    if (proyecto in ('LENTO', 'OBRAS_DESPACIO', 'CARGAS_DESPACIO') and afectado and herramienta != 'verificar_pf.py'
+            and espera):
         cancelado = esperar_cancelacion()
     else:
         cancelado = False
     if herramienta == 'escanear_alimentador_pf.py':
         informe = {'project': proyecto, 'caso': 'Sin proyecto', 'avisos': [], 'variaciones': [],
-                   'alimentadores': {f: {'generadores': [], 'bancos': [{'banco': f'BC_{f}', 'q_nominal_kvar': 300.0,
-                                                                         'barra': f'{f}_B2', 'en_servicio': True,
-                                                                         'origen': 'operador'}],
-                                         'cargas_cambiadas': []} for f in feeders}}
+                   'alimentadores': {} if cancelado else {
+                       f: {'generadores': [], 'bancos': [{'banco': f'BC_{f}', 'q_nominal_kvar': 300.0,
+                                                          'barra': f'{f}_B2', 'en_servicio': True, 'origen': 'operador'}],
+                           'cargas_cambiadas': []} for f in feeders}}
+        if cancelado:
+            # Como el de verdad (028:RF-54): para entre dos alimentadores y dice los que quedan.
+            informe.update(cancelado=True, pendientes=list(feeders))
     elif herramienta == 'ajuste_cabecera_pf.py':
-        informe = {'modo': 'simular' if a.simular else 'aplicar', 'cuadrado': not a.simular, 'cancelado': cancelado,
-                   'avisos': [], 'project': proyecto, 'feeder': plan.get('feeder'),
-                   'recibido': {'feeder': plan.get('feeder')}}
-        if not a.simular:
+        informe = {'modo': 'simular' if a.simular else 'aplicar', 'cuadrado': not a.simular and not cancelado,
+                   'cancelado': cancelado, 'avisos': [], 'project': proyecto, 'feeder': plan.get('feeder'),
+                   'recibido': {'feeder': plan.get('feeder')}, 'objetivo': plan.get('objetivo'),
+                   'criterio_fijas': plan.get('criterio_fijas')}
+        if cancelado:
+            # Como el de verdad (028:RF-51): el factor del último flujo bueno, con el que se retoma.
+            informe['factor_escala'] = 1.25
+        elif plan.get('retoma'):
+            informe['retomada_desde'] = plan['retoma'].get('factor_escala')
+        if not a.simular and not cancelado:
             informe.update(sed=[{'sed': 'S1', 'origen': 'escala', 'kva': 50.0, 'antes': {'kw': 30.0, 'kvar': 6.0, 'fp': 0.98},
                                  'despues': {'kw': 40.0, 'kvar': 9.0, 'fp': 0.98}}], escenario='Sin proyecto',
                            escenarios=[{'escenario': 'Sin proyecto'}])
@@ -215,6 +228,11 @@ def _perfil(tipo: str, carpeta: Path) -> dict:
     from datos_pit import perfil_b
 
     caso = perfil_b(15)
+    # El área de los datos sintéticos (AD-10 a AD-99) no está en el catálogo oficial de Áreas de Demanda de la
+    # biblioteca, y desde que la web solo ofrece las del catálogo el selector del recorrido quedaba vacío: se le da el
+    # código de un área oficial en todo el caso (elementos, perfil y proyección), la otra área sigue fuera.
+    oficial = 'AD-8'
+    caso = json.loads(re.sub(rf'{re.escape(caso["area"])}(?!\d)', oficial, json.dumps(caso)))
     claves = sorted({k for e in caso['elementos'] for k in e})
     libro = openpyxl.Workbook()
     hoja = libro.active
@@ -262,14 +280,10 @@ def _agente(project: str, feeder: str) -> dict:
     p['topologia'] = {'frontera': ['SEC_1'], 'grafo': red}
     BuferEpisodios().guardar(ep.leer_episodio(p))
     instalar_politica_de_la_escalera(agente_sombra.carpeta_politica_obras(), red)
-    # La red de juguete es de 10 kV y la empresa ficticia solo da bancos de 13,2 y 33 kV: sin el de 10 kV el agente
-    # pide el tamaño del banco y la web no tiene dónde escribirlo (hueco anotado en la 114, T44). El perfil del
-    # recorrido es el de la ficticia con su banco de 10 kV, como lo completaría el operador.
-    ficticia = json.loads((RAIZ / 'config' / 'perfiles' / 'ficticia.json').read_text(encoding='utf-8'))
-    calibracion = {**ficticia['calibracion'],
-                   'bancos_kvar_por_tension': {**ficticia['calibracion']['bancos_kvar_por_tension'], '10': 300}}
-    Path(os.environ['CSG_PERFIL_EMPRESA']).write_text(
-        json.dumps({'perfil': 'ficticia', 'calibracion': calibracion}), encoding='utf-8')
+    # La red de juguete es de 10 kV y la empresa ficticia solo da bancos de 13,2 y 33 kV: sin el de 10 kV la tarjeta
+    # pide el tamaño del banco y el operador lo escribe en ella (114:RF-97, T44). El perfil es el de la ficticia, sin
+    # completar.
+    Path(os.environ['CSG_PERFIL_EMPRESA']).write_text(json.dumps({'perfil': 'ficticia'}), encoding='utf-8')
     return {'project': project, 'feeders': [feeder]}
 
 

@@ -71,6 +71,7 @@ from .conjuntos_aprendizaje import (
 from .experimentos import ContextoExperimento, clave_contexto
 from .model_registry import EstadoModelo, RegistroModelo
 from ..dominio.runtime_paths import staging_publicacion
+from ..dominio.util import MemoPorFichero
 from .training_coordinator import ORDEN_MODELOS, TrainingCoordinator, TrainingStage, abrir_guardia_exclusiva, pid_vivo
 from ..puertos.puertos_muestras import ProductoresMuestras
 
@@ -1303,6 +1304,8 @@ ESQUEMA_PUERTA_TRAIDO = 'convertersmartgrid-colab-local-gate-v1'
 #: 050:RF-62: junto a la carpeta del candidato traído (no dentro: sus artefactos van verificados por su huella), la
 #: decisión de su puerta local; sin ella, el candidato sigue pendiente.
 SUFIJO_PUERTA = '.puerta_local.json'
+#: 074:RF-35: junto al candidato, por qué su puerta aún no pudo examinarlo; no lo aparta: se reexamina en cada ciclo.
+SUFIJO_PENDIENTE = '.puerta_pendiente.json'
 #: 050:RF-56: lo que es un libro de la medición de cabecera; el resto de una carpeta (notas, temporales) no cuenta.
 EXTENSIONES_CABECERA = ('.xlsx', '.xlsm', '.xls', '.xlsb', '.csv')
 #: 050:RF-63: la medida con que la puerta conjunta compara con el miembro activo de la familia (RF-7: «alta» si
@@ -1311,15 +1314,15 @@ METRICAS_CONJUNTAS = {'masac_obras': {'costo': 'baja'}, 'madrl_obras': {'costo':
                       'pronostico_demanda': {'wape_prueba': 'baja'}}
 #: 050:RF-64: las familias cuya puerta local no corre sola, con lo que le falta para medir aquí. 050:RF-67: la del
 #: intérprete con validación cruzada ya corre sola (``tools/aprendizaje_continuo.py``, ``_examinar_interprete``).
-SIN_PUERTA_AUTOMATICA = {
-    'madrl_obras': 'su puerta mide en redes no vistas selladas antes de aplicar (074:RF-13): la lanza el operador con '
-                   '«madrl_puerta.py aplicar»',
-    'asistente_redaccion': 'su puerta pide el corpus sellado entero de este equipo: la lanza el operador con '
-                           '«asistente_qlora.py evaluar»',
-    # 072:RF-97: el examen de la metodología y la prueba no salen del equipo.
-    'asistente_conocimiento': 'su puerta pide el examen de la metodología y la prueba de este equipo: la lanza el '
-                              'operador con «corpus_conocimiento.py examinar»',
-}
+#: 074:RF-34: MAPPO-GAT (``madrl_obras``) ya corre sola, en las redes no vistas que su paquete selló en este equipo
+#: (``tools/aprendizaje_continuo.py``, ``_examinar_mappo``); hasta el 2026-12-09 la lanzaba el operador a mano.
+# 074:RF-34 y 113:RF-157 (09-12): ninguna familia espera ya al operador; MAPPO-GAT, la redacción, el conocimiento y el
+# alumno de órdenes pasan su puerta en la etapa vinculada, y lo que falta para medir los deja pendientes (113:RF-158).
+SIN_PUERTA_AUTOMATICA: dict[str, str] = {}
+# La puerta conjunta compara con el miembro activo por la medida de su examen.
+METRICAS_CONJUNTAS.update({'asistente_redaccion': {'perdida_prueba': 'baja'},
+                           'asistente_conocimiento': {'acierto_cita': 'alta'},
+                           'asistente_ordenes_llm': {'acierto_tarea': 'alta', 'f1_datos': 'alta'}})
 
 
 def lineas_de_episodios(carpeta: Path | str) -> dict[str, int]:
@@ -1365,16 +1368,29 @@ def cabeceras_de_espacios(raiz_web: Path | str, excluir: Iterable[str] = ()) -> 
         ws = carpeta / 'workspace.json'
         if not carpeta.is_dir() or carpeta.name.startswith('_') or carpeta.name in excluir or not ws.is_file():
             continue
-        try:
-            demanda = (json.loads(ws.read_text(encoding='utf-8')) or {}).get('demanda') or {}
-        except (OSError, ValueError, AttributeError):
-            continue
-        cabecera = (demanda.get('cabecera') or {}).get('path') if isinstance(demanda, dict) else None
+        # 113:RF-172: cada ``workspace.json`` se lee una vez mientras no cambie (el 09-12, 285 MB en 60 espacios, en
+        # cada vista del panel de Colab); que sus ficheros existan se mira siempre.
+        cabecera, medidores = _DEMANDA_DE_ESPACIO(ws, _rutas_de_demanda)
         if cabecera and Path(cabecera).exists():
-            medidores = (demanda.get('medidores') or {}).get('path')
             salida[carpeta.name] = {'cabecera': str(cabecera),
                                     'medidores': str(medidores) if medidores and Path(medidores).exists() else None}
+    _DEMANDA_DE_ESPACIO.guardar()
     return salida
+
+
+#: 113:RF-172: la cabecera y los medidores que declara cada ``workspace.json``, por su ruta, tamaño y fecha.
+_DEMANDA_DE_ESPACIO = MemoPorFichero('demanda_de_espacios')
+
+
+def _rutas_de_demanda(ws: Path) -> list[str | None]:
+    """Las rutas de la cabecera y de los medidores de un ``workspace.json``; ``[None, None]`` si no se lee."""
+    try:
+        demanda = (json.loads(ws.read_text(encoding='utf-8')) or {}).get('demanda') or {}
+        if not isinstance(demanda, dict):
+            return [None, None]
+        return [(demanda.get('cabecera') or {}).get('path'), (demanda.get('medidores') or {}).get('path')]
+    except (OSError, ValueError, AttributeError):
+        return [None, None]
 
 
 def candidatos_sin_puerta(traidos: Path | str) -> list[Path]:
@@ -1385,24 +1401,58 @@ def candidatos_sin_puerta(traidos: Path | str) -> list[Path]:
             and not c.with_name(c.name + SUFIJO_PUERTA).is_file()]
 
 
+def trazas_cerradas(raiz_web: Path | str, excluir: Iterable[str] = ()) -> dict[str, list[str]]:
+    """043:RF-26 (043 T13): las órdenes del asistente ya cerradas de cada espacio, por el id de su llamada.
+
+    Cada orden cerrada es un episodio de la familia del asistente (``evaluacion_harness.trazas.episodio_de_traza``).
+    Las «en_curso» aún no enseñan. Como en la cabecera (050:RF-49), ni la aceptación ni las carpetas internas."""
+    from .asistente.trazas import CARPETA, RegistroTrazas
+
+    raiz_web, excluir = Path(raiz_web), set(excluir)
+    salida: dict[str, list[str]] = {}
+    for carpeta in sorted(raiz_web.iterdir()) if raiz_web.is_dir() else ():
+        if not carpeta.is_dir() or carpeta.name.startswith('_') or carpeta.name in excluir:
+            continue
+        ids = sorted(str(t['id_llamada']) for t in RegistroTrazas(carpeta / CARPETA).leer()
+                     if t.get('id_llamada') and t.get('estado') != 'en_curso')
+        if ids:
+            salida[carpeta.name] = ids
+    return salida
+
+
 def datos_vinculados(*, episodios: Path | str, cabeceras: Mapping[str, Mapping[str, Any]],
-                     traidos: Path | str) -> dict[str, Any]:
-    """050:RF-56: lo que hay ahora de las familias vinculadas, para compararlo con el corte de lo ya usado."""
+                     traidos: Path | str, ordenes: Mapping[str, Sequence[str]] | None = None) -> dict[str, Any]:
+    """050:RF-56: lo que hay ahora de las familias vinculadas, para compararlo con el corte de lo ya usado.
+
+    043 T13: también las órdenes cerradas del asistente de cada espacio (``trazas_cerradas``)."""
     return {'agentes': lineas_de_episodios(episodios),
             'cabecera': {ws: libros_de_cabecera(r.get('cabecera')) for ws, r in sorted(cabeceras.items())},
-            'colab': [c.relative_to(Path(traidos)).as_posix() for c in candidatos_sin_puerta(traidos)]}
+            'colab': [c.relative_to(Path(traidos)).as_posix() for c in candidatos_sin_puerta(traidos)],
+            'ordenes': {ws: sorted(ids) for ws, ids in sorted((ordenes or {}).items())}}
 
 
 def nuevos_vinculados(actual: Mapping[str, Any], corte: Mapping[str, Any]) -> dict[str, int]:
     """050:RF-56: las líneas nuevas de episodios, los libros nuevos o cambiados y los candidatos sin puerta.
 
-    Sin corte, todo es nuevo: los episodios ya guardados nunca entraron en un ciclo."""
+    Sin corte, todo es nuevo: los episodios ya guardados nunca entraron en un ciclo. 043 T13: las órdenes cerradas
+    del asistente que no estaban en el corte; la que retiró la revisión diaria (043:RF-24) no resta."""
     agentes_antes = corte.get('agentes') or {}
     agentes = sum(max(0, n - int(agentes_antes.get(k, 0))) for k, n in (actual.get('agentes') or {}).items())
     cab_antes = corte.get('cabecera') or {}
     cabecera = sum(1 for ws, libros in (actual.get('cabecera') or {}).items()
                    for nombre, huella_libro in libros.items() if (cab_antes.get(ws) or {}).get(nombre) != huella_libro)
-    return {'agentes': agentes, 'cabecera': cabecera, 'colab': len(actual.get('colab') or [])}
+    ord_antes = corte.get('ordenes') or {}
+    ordenes = sum(len(set(ids) - set(ord_antes.get(ws) or ())) for ws, ids in (actual.get('ordenes') or {}).items())
+    return {'agentes': agentes, 'cabecera': cabecera, 'colab': len(actual.get('colab') or []), 'ordenes': ordenes}
+
+
+#: 043 T13: lo que usa la etapa de las familias vinculadas; las órdenes las usa el reentreno del asistente.
+DE_LA_ETAPA_VINCULADOS = ('agentes', 'cabecera', 'colab')
+
+
+def corte_tras_asistente(actual: Mapping[str, Any], corte: Mapping[str, Any]) -> dict[str, Any]:
+    """043 T13: tras reentrenar al asistente, sus órdenes cerradas de hoy quedan usadas; lo demás, como estaba."""
+    return {**dict(corte), 'ordenes': {ws: list(ids) for ws, ids in (actual.get('ordenes') or {}).items()}}
 
 
 def espacios_con_cabecera_nueva(actual: Mapping[str, Any], corte: Mapping[str, Any]) -> list[str]:
@@ -1415,7 +1465,9 @@ def corte_tras_vinculados(actual: Mapping[str, Any], corte: Mapping[str, Any],
                           informe: Mapping[str, Any]) -> dict[str, Any]:
     """050:RF-58: el corte avanza con lo que la etapa usó bien: los episodios si los anotó y la cabecera de cada
     espacio cuyo pronóstico registró; lo demás sigue pendiente."""
-    nuevo = {'agentes': dict(corte.get('agentes') or {}), 'cabecera': dict(corte.get('cabecera') or {})}
+    # 043 T13: las órdenes no las usa esta etapa: su corte sigue como estaba hasta que se reentrena el asistente.
+    nuevo = {'agentes': dict(corte.get('agentes') or {}), 'cabecera': dict(corte.get('cabecera') or {}),
+             'ordenes': dict(corte.get('ordenes') or {})}
     if (informe.get('agentes') or {}).get('estado') in ('anotado', 'sin_episodios'):
         nuevo['agentes'] = dict(actual.get('agentes') or {})
     for fila in informe.get('pronostico') or []:
@@ -1598,9 +1650,13 @@ def puerta_local_de_traido(carpeta: Path | str, *, registro: RegistroModelo, pre
         if r.get('reintentar'):
             # 113:RF-107: la puerta no llegó a examinar (la GPU de otro, un fallo sin decisión): sin registro ni marca,
             # el candidato sigue sin puerta y el ciclo siguiente lo vuelve a examinar.
-            return {'schema': ESQUEMA_PUERTA_TRAIDO, 'candidato': carpeta.name, 'familia': familia,
-                    'registro': nombre, 'examinado': _ahora(), 'status': 'PENDIENTE', 'activado': False,
-                    'motivos': [str(r['reintentar'])], 'registrado_por_su_puerta': False}
+            pendiente = {'schema': ESQUEMA_PUERTA_TRAIDO, 'candidato': carpeta.name, 'familia': familia,
+                         'registro': nombre, 'examinado': _ahora(), 'status': 'PENDIENTE', 'activado': False,
+                         'motivos': [str(r['reintentar'])], 'registrado_por_su_puerta': False}
+            # 074:RF-35: el motivo queda anotado junto al candidato (las redes no vistas que aún no hay, la GPU de
+            # otro); esta nota no es la marca de su puerta, así que el ciclo siguiente lo vuelve a examinar solo.
+            _escribir(carpeta.with_name(carpeta.name + SUFIJO_PENDIENTE), pendiente)
+            return pendiente
         if r.get('falta'):
             motivos = [str(r['falta'])]
     fila: dict[str, Any] = {'schema': ESQUEMA_PUERTA_TRAIDO, 'candidato': carpeta.name, 'familia': familia,
@@ -1644,6 +1700,15 @@ def puerta_local_de_traido(carpeta: Path | str, *, registro: RegistroModelo, pre
         smoke_reload=smoke, artifacts=[ruta_candidato, *(r.get('artefactos') or ())])
     if aprobado:
         registro.promover(nombre, c['candidate_id'])
+        if callable(r.get('al_promover')):
+            # 050:RF-59 (auditoría del 2026-12-08): lo que la familia hace con un candidato promovido (MASAC lo deja en
+            # la sombra de la web). Solo tras la puerta conjunta: instalarlo en el examen dejaba en uso uno rechazado.
+            # 114:RF-139: recibe el candidato de 043 para dejar trazada la versión de lo que queda en uso.
+            try:
+                fila['instalado'] = str(r['al_promover'](c['candidate_id']))
+            except (OSError, ValueError) as exc:
+                fila['instalado'] = None
+                motivos.append(f'promovido, pero no quedó en uso: {exc}')
     fila.update(status=c['status'], candidate_id=c['candidate_id'], activado=aprobado, motivos=motivos)
     _escribir(carpeta.with_name(carpeta.name + SUFIJO_PUERTA), fila)
     return fila
@@ -1682,3 +1747,43 @@ def ejecutar_vinculados(*, registro: RegistroModelo, episodios: Path | str | Non
             informe['colab'].append({'candidato': carpeta.name, 'estado': 'error', 'motivo': str(exc)})
         log(f"Colab {carpeta.parent.name}/{carpeta.name}: {informe['colab'][-1].get('status', 'error')}.")
     return informe
+
+
+# --- 050:RF-70: el dataset v2 del asistente al día con sus fuentes ------------------------------------------------------
+# Auditoría del 08-12: el dataset v2 de ``datos/datasets/asistente`` era del 25-10 y nadie lo regeneraba; las órdenes y
+# los informes del operador crecían en el almacén y ``reentrenar_modelos.py`` seguía leyendo el viejo por defecto. Cada
+# dataset construido guarda la huella de sus fuentes; la vigilancia lo reconstruye cuando cambian.
+
+#: Las fuentes del almacén del asistente de las que sale el dataset v2.
+FUENTES_DATASET_V2 = ('ejemplos.jsonl', 'informes.jsonl')
+#: El fichero, dentro de cada dataset construido, con la huella de las fuentes con que se construyó.
+ARCHIVO_FUENTES_DATASET = 'fuentes_dataset.json'
+
+
+def huella_fuentes_dataset(raiz_asistente: Path | str) -> str:
+    """050:RF-70: la huella de las órdenes y los informes del almacén del asistente; una fila nueva la cambia."""
+    h = hashlib.sha256()
+    for nombre in FUENTES_DATASET_V2:
+        ruta = Path(raiz_asistente) / nombre
+        h.update(nombre.encode('utf-8') + b'\0')
+        h.update(hashlib.sha256(ruta.read_bytes()).digest() if ruta.is_file() else b'ausente')
+    return h.hexdigest()
+
+
+def dataset_v2_vigente(base: Path | str) -> Path:
+    """050:RF-70: el dataset v2 más reciente: ``base`` (``datasets/asistente``) o un ``dataset_<fecha>`` junto a ella,
+    el último que tenga su ``manifest.json``; sin ninguno, ``base``."""
+    base = Path(base)
+    hechos = [p for p in base.parent.glob('dataset_*') if (p / 'manifest.json').is_file()] if base.parent.is_dir() else []
+    if (base / 'manifest.json').is_file():
+        hechos.append(base)
+    return max(hechos, key=lambda p: (p / 'manifest.json').stat().st_mtime_ns, default=base)
+
+
+def dataset_v2_desfasado(base: Path | str, raiz_asistente: Path | str) -> bool:
+    """050:RF-70: si el dataset v2 vigente no se construyó con las fuentes de hoy (o no dice con cuáles)."""
+    try:
+        anotada = json.loads((dataset_v2_vigente(base) / ARCHIVO_FUENTES_DATASET).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return True
+    return not isinstance(anotada, dict) or anotada.get('huella') != huella_fuentes_dataset(raiz_asistente)

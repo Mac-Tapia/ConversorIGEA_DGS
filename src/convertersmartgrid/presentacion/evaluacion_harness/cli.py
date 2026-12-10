@@ -19,6 +19,42 @@ def _dato(ruta):
         'esquema') == 'csg-harness-publicacion-v1' else dato
 
 
+def _replay_registrado(cfg: dict, proveedor, declaracion: Path, destino: Path) -> int:
+    """El replay como etapa del coordinador (``crear_etapa``): ejecuta, publica el informe y lo registra.
+
+    La etapa comprueba el vínculo sellado (familia, etapa, registro y activo íntegro) antes de llamar al proveedor y
+    otra vez antes de registrar; así un informe medido contra una referencia que ya no es el activo no entra en el
+    registro. Desde la consola no se activa nada (``activar=False``): sin revalidación de identidad, el candidato queda
+    como diagnóstico con sus bloqueos, que es lo que la consola puede afirmar.
+    """
+    from ...adaptadores.evaluacion_harness.integracion import crear_etapa
+    from ...aplicacion.model_registry import RegistroModelo
+
+    vinculo = cfg.get('integracion')
+    if not isinstance(vinculo, dict) or not isinstance(vinculo.get('registro_raiz'), str):
+        raise ValueError('la configuración no declara su vínculo con el registro (integracion.registro_raiz)')
+    dato = _dato(declaracion)
+    if not isinstance(dato, dict):
+        raise ValueError('la declaración del candidato tiene que ser un objeto JSON')
+    campos = ('modelo', 'model_manifest', 'dataset_manifest', 'decision_dominio', 'smoke_reload', 'artifacts')
+    faltan = [c for c in campos if c not in dato]
+    if faltan:
+        raise ValueError('a la declaración del candidato le falta ' + ', '.join(faltan))
+    # Los artefactos se citan junto a la declaración: una ruta relativa no depende de dónde se lance la consola.
+    manifiesto = {c: dato[c] for c in campos}
+    manifiesto['artifacts'] = [declaracion.resolve().parent / str(p) for p in dato['artifacts']]
+    etapa = crear_etapa(nombre=str(vinculo.get('etapa')), config=cfg, proveedor=proveedor, evaluadores=None,
+                        registro=RegistroModelo(vinculo['registro_raiz']), declaracion=manifiesto,
+                        informe_path=destino, uses_gpu=vinculo.get('uses_gpu'), modo='replay', activar=False)
+    # El replay solo relee salidas guardadas: no toca la GPU, así que no pide su turno al coordinador.
+    resultado = etapa.run()
+    informe = leer_informe(destino)
+    print(json.dumps({'salida': str(destino), 'modo': 'replay', 'estado': informe.get('estado'),
+                      'registro': resultado.get('candidate_id'), 'harness_bloqueos': resultado.get('harness_bloqueos'),
+                      'promocion_ejecutada': False}, ensure_ascii=False))
+    return 0 if informe.get('estado') == 'COMPLETA' else 2
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='Harness integral local: diagnóstico y evidencia; no promueve modelos')
     sub = parser.add_subparsers(dest='orden', required=True)
@@ -29,6 +65,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('--config', required=True)
     p.add_argument('--predicciones', required=True)
     p.add_argument('--salida', required=True)
+    # La comparación de un candidato solo cuenta si queda en el registro de modelos con la referencia que se midió:
+    # sin este paso el replay dejaba un informe suelto que nadie enlazaba con el activo (regresión del 2026-11-08,
+    # «harness: referencia distinta del activo»). Se registra como diagnóstico; desde la consola nunca se activa.
+    p.add_argument('--registrar', metavar='DECLARACION',
+                   help='JSON con modelo, manifiestos, decisión de dominio, recarga y artefactos del candidato: '
+                        'la campaña corre como etapa del coordinador y su resultado queda en el registro, sin activarlo')
     p = sub.add_parser('ordenes')
     p.add_argument('--entrada', required=True)
     p.add_argument('--salida', required=True)
@@ -68,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
                               'verificacion_es_aceptacion': False}))
             return 0
         destino = Path(args.salida).resolve()
-        entradas = [getattr(args, k, None) for k in ('config', 'predicciones', 'entrada', 'lock')]
+        entradas = [getattr(args, k, None) for k in ('config', 'predicciones', 'entrada', 'lock', 'registrar')]
         if any(destino == Path(p).resolve() for p in entradas if p):
             raise ValueError('la salida no puede sobrescribir una entrada')
         code = 0
@@ -119,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
                 salida['clase_evidencia'] = 'replay'
                 return salida
 
+            if args.registrar:
+                return _replay_registrado(cfg, proveedor, Path(args.registrar), destino)
             r = ejecutar(cfg, proveedor, modo='replay')
             code = 0 if r['estado'] == 'COMPLETA' else 2
         digest = publicar(destino, r)

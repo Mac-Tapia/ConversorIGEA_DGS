@@ -148,6 +148,46 @@ def test_114_rf110_las_demostraciones_de_una_corrida_en_orden_fijo():
     assert a[-1]['ejemplo'] == 'negativo'
 
 
+def test_114_rf110_la_calibracion_de_la_web_guarda_sus_correcciones_como_demostraciones(tmp_path, monkeypatch):
+    """114:RF-110, 114:RF-45 — al terminar la calibración (``services.AL_TERMINAR_CALIBRACION``, que apunta la API del
+    agente), los transformadores cambiados y los intentos del flujo quedan en el almacén de episodios con la fuente del
+    proyecto, una sola vez; sin el contexto firmado se dice y la calibración sigue."""
+    import inspect
+    from types import SimpleNamespace
+
+    from apoyo import contexto_nativo
+
+    from convertersmartgrid.presentacion.web import agente_sombra, services
+    from convertersmartgrid.presentacion.web.agente_sombra_api import registrar_rutas_agente
+
+    monkeypatch.setenv('CSG_AGENTE_DATA', str(tmp_path / 'agente'))
+    registrar_rutas_agente(SimpleNamespace(post=lambda *a, **k: (lambda f: f), get=lambda *a, **k: (lambda f: f)),
+                           ws_or_404=None, submit=None)
+    assert agente_sombra.guardar_demostraciones in services.AL_TERMINAR_CALIBRACION
+    assert 'for avisar in AL_TERMINAR_CALIBRACION' in inspect.getsource(services.ajuste_ejecutar)
+    fila = {'sed': 'SED1', 'antes_kva': 50, 'antes_unidades': 1, 'kva': 160, 'unidades': 1}
+    resultado = {'informes': [{'feeder': 'F1', 'status': 'VALIDO', 'cuadrado': True, 'load_flow': {
+        'ajuste_de_cargas': {'intentos': [{'factor': 1.0, 'converge': False}, {'factor': 0.9, 'converge': True}]}}}],
+        'transformadores_automaticos': [{'ronda': 1, 'cambios': {'F1': [fila]}}]}
+    monkeypatch.setattr(services, 'native_action_context',
+                        lambda _ws, p, f, a: {**contexto_nativo(p, f, a),
+                                              'source': {'source_mode': 'txt', 'source_fingerprint': 'f' * 64}})
+    log: list[str] = []
+    ctx = SimpleNamespace(log=log.append)
+    r = agente_sombra.guardar_demostraciones(None, ctx, 'P', resultado)
+    # Una corrección que convergió (ejemplo bueno) y otra que no (ejemplo malo): las dos enseñan.
+    assert r == {'guardadas': 2, 'demostraciones': 2, 'buenas': 1}, log
+    eps = ca.AlmacenEpisodios(agente_sombra.raiz_agente() / 'episodios').episodios(tipo='demostracion_convergencia')
+    assert {e['origen'] for e in eps} == {'transformadores', 'digsilent'}
+    assert all(e['schema'] == ca.ESQUEMA_EPISODIO and e['proyecto'] == 'P' and e['procedencia'] for e in eps)
+    assert agente_sombra.guardar_demostraciones(None, ctx, 'P', resultado)['guardadas'] == 0, 'la misma, una vez'
+    monkeypatch.setattr(services, 'native_action_context', lambda *_: {})
+    assert agente_sombra.guardar_demostraciones(None, ctx, 'P', resultado) is None
+    assert 'la calibración sigue' in log[-1]
+    with pytest.raises(ca.CoordinacionError):
+        ca.episodio_de_demostracion({'tipo': 'obras'}, proyecto='P', separacion={})
+
+
 def test_114_rf110_la_penalidad_de_no_convergencia_se_activa_y_apagada_no_cambia_nada():
     """114:RF-110 — 'flujo_que_converge' en la recompensa: apagada, el entorno da lo mismo que el de siempre; activada,
     cada paso cuyo flujo no converge cuesta su factor en presupuestos, y el episodio no se admite como bueno."""

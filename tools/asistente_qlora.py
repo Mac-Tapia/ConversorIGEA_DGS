@@ -39,8 +39,9 @@ def main(argv=None):
                    help='baja antes la base NF4 fijada si no está en la caché (Colab, 113:RF-85); luego entrena sin red')
     a.add_argument('--reanudar',type=Path,help='punto de control (progreso_NNNNNN) desde el que se retoma su época; '
                    'entrenar_epoca verifica que sean los mismos datos, base y configuración (047:RF-84)')
-    a=sub.add_parser('preparar-colab',help='la exportación para Colab de un corpus de redacción sellado (113:RF-53)')
-    a.add_argument('--dataset',type=Path,required=True,help='corpus de redacción sellado')
+    a=sub.add_parser('preparar-colab',help='la exportación para Colab de un corpus de redacción sellado (113:RF-53) '
+                     'o del corpus v7 de órdenes sellado (113:RF-145)')
+    a.add_argument('--dataset',type=Path,required=True,help='corpus de redacción o v7 de órdenes, sellado')
     a.add_argument('--destino',type=Path,required=True,help='carpeta nueva que sale a Colab')
     a=sub.add_parser('preflight')
     a.add_argument('--dataset',type=Path,required=True)
@@ -78,6 +79,11 @@ def main(argv=None):
         # 072:RF-101: el corpus de conocimiento (normas y estudios), con su lector, que comprueba sus huellas.
         if tipo_corpus(args.dataset)==corpus_conocimiento.TIPO_CORPUS:
             lectores={corpus_conocimiento.TIPO_CORPUS:corpus_conocimiento.leer_particion}
+        # 113:RF-146: la exportación para Colab del corpus v7 de órdenes, con su lector; el ajuste de órdenes sigue
+        # pidiendo la decisión «necesaria» o el experimento autorizado (047:RF-59).
+        from convertersmartgrid.aplicacion.asistente import corpus_contrato_llm as v7
+        if tipo_corpus(args.dataset)==v7.TIPO_EXPORTACION_V7:
+            lectores={v7.TIPO_EXPORTACION_V7:v7.leer_particion_exportada_v7}
         epocas_max=3 if tipo_corpus(args.dataset)==corpus_conocimiento.TIPO_CORPUS else 2
         if not args.dataset.is_dir():raise ValueError('no existe el corpus generativo sellado')
         if args.accion=='evaluar':
@@ -99,6 +105,8 @@ def main(argv=None):
         elif tipo_corpus(args.dataset)==TIPO_EXPORTACION_COLAB:
             # 113:RF-55: en Colab, sus huellas y su anonimato; la custodia se queda en el equipo (RF-56).
             auditoria=auditar_exportacion_colab(args.dataset)
+        elif tipo_corpus(args.dataset)==v7.TIPO_EXPORTACION_V7:
+            auditoria=v7.auditar_exportacion_v7(args.dataset)                       # 113:RF-146
         else:
             # 047:RF-69: el corpus v7 de órdenes se audita con su validador.
             from convertersmartgrid.aplicacion.asistente.corpus_contrato_llm import auditar_v7,es_v7
@@ -212,10 +220,12 @@ def _evaluar(args,auditoria,turno_gpu):
 
 
 def _preparar_colab(args):
-    """113:RF-53: la exportación para Colab; 0 si queda, 2 con el error."""
+    """113:RF-53: la exportación para Colab; 0 si queda, 2 con el error. 113:RF-145: también la del corpus v7 de
+    órdenes, que se reconoce por su esquema."""
     from convertersmartgrid.aplicacion.asistente.corpus_redaccion import exportar_para_colab
+    from convertersmartgrid.aplicacion.asistente.corpus_contrato_llm import es_v7,exportar_para_colab_v7
     try:
-        m=exportar_para_colab(args.dataset,args.destino)
+        m=(exportar_para_colab_v7 if es_v7(args.dataset) else exportar_para_colab)(args.dataset,args.destino)
     except (OSError,ValueError) as exc:
         print(json.dumps({'error':str(exc)},ensure_ascii=False));return 2
     print(json.dumps({'para_colab':args.destino.name,'dataset_hash':m['dataset_hash'],

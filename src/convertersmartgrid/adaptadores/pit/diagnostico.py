@@ -651,12 +651,17 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
                  cancel: threading.Event | None = None,
                  on_progress: Callable[[int, int, int], None] | None = None,
                  tension: Mapping[str, Any] | None = None, registro: Any = None,
-                 anios_resueltos: bool = False) -> Diagnostico:
+                 anios_resueltos: bool = False,
+                 demanda: Mapping[int, Mapping[str, tuple[float, float]]] | None = None) -> Diagnostico:
     """El diagnóstico del horizonte ``anios`` (los da el estudio, nunca el código). ``tension``: los límites por barra
     de ``limites_de_tension``; sin ellos, los de tensión del perfil para todas las barras (como antes de PIT-TEN).
 
     ``anios_resueltos``: los años ya salen de la norma (el estudio por años, 107:RF-51, diagnostica uno cada vez); sin
-    él, un año suelto se tomaría por el año 1 y se avisaría de los que faltan."""
+    él, un año suelto se tomaría por el año 1 y se avisaría de los que faltan.
+
+    ``demanda``: la demanda ya armada por año y barra (P MW, Q Mvar), la de ``demanda_f100.CargasF100.por_anio``
+    (114:RF-83, T42). El .pfd de un área trae varias barras de carga por SET (una por tensión) y sumar por SET con
+    ``agregar_demanda`` las juntaba en una; con ella, ``filas`` no se usa y cada barra debe existir en la red."""
     faltan = [k for k in OBLIGADOS if k not in limites]
     if tension is None:
         faltan += [k for k in ('tension_min_pu', 'tension_max_pu') if k not in limites]
@@ -666,7 +671,15 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
     # 107:RF-20: con el registro, los años de la programación, el factor de potencia de las barras de MT y el N-1 salen
     # de la norma; sin él, como antes.
     fp = norma.factor_potencia(registro)
-    demanda = agregar_demanda(area, red, filas, factor_potencia=fp)
+    if demanda is None:
+        demanda = agregar_demanda(area, red, filas, factor_potencia=fp)
+    else:
+        ids = {b['id'] for b in red.de_tipo('barra')}
+        ajenas = sorted({str(b) for cargas in demanda.values() for b in cargas if b not in ids})
+        if ajenas:
+            raise PitError(f'la demanda trae barras que no están en la red del área: {ajenas}')
+        demanda = {int(a): {str(b): (float(p), float(q)) for b, (p, q) in cargas.items()}
+                   for a, cargas in demanda.items()}
     if anios_resueltos:
         anios, avisos_anios = sorted({int(a) for a in anios}), []
     else:
@@ -712,3 +725,7 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
     if tension is not None:
         _resumen_referencias(diag, tension, tensiones)
     return diag
+
+
+# 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
+caso = _caso

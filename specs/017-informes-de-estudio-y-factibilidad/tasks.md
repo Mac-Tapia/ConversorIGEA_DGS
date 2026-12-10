@@ -192,3 +192,5 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T28 RESUMEN-CLARO-DE-OBRAS (30-11, LL202). Qué es cada obra, dónde va y si está costeada. (RF-158)
       Hecho cuando: `tests/test_resumen_casos.py -k rf158` en verde. Hecho el 2026-11-30 (evidencia en el commit que
       lo integra).
+- [x] T29. «Repetir informe» y «Reproducir» desde la web. (RF-159, RF-160)
+      Hecho cuando: `pytest -q tests/test_informe_web_cli.py tests/test_piezas_enganchadas.py` en verde.

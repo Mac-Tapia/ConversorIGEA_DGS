@@ -444,6 +444,21 @@ def entrenar_gobernado(registro, destino: Path, *, cfg: Configuracion | None = N
         datos, quitados = _sin_textos_de_prueba(generar(subtipos, semilla=cfg.semilla) + ent * 5, prueba)
         candidato = entrenar(datos, subtipos, cfg, log)
         manifiesto = {'algorithm': algoritmo, 'cfg': asdict(cfg)}
+    return _puerta_y_registro(registro, candidato, destino, subtipos=subtipos, prueba=prueba, prueba_real=prueba_real,
+                              entrenamiento=len(ent), manifiesto=manifiesto, quitados=quitados, eleccion=eleccion,
+                              minimo_subtipo=minimo_subtipo, log=log, reabrir=reabrir, arquitectura=arquitectura)
+
+
+def _puerta_y_registro(registro, candidato: Any, destino: Path, *, subtipos: list[str], prueba: list, prueba_real: list,
+                       entrenamiento: int, manifiesto: dict, quitados: int, eleccion: dict | None, minimo_subtipo: float,
+                       log: Callable[[str], None], reabrir, arquitectura: str,
+                       extra_dataset: dict | None = None) -> dict[str, Any]:
+    """026:RF-16, RF-35, 067:RF-26: las puertas, la reapertura y el registro de un candidato del clasificador.
+
+    113:RF-141: la misma para lo entrenado aquí y para lo que vuelve de Colab; antes vivía dentro de
+    ``entrenar_gobernado`` y un candidato de Colab habría necesitado otra copia de las puertas."""
+    from .modelos_en_uso import aplicar_decision
+
     m = evaluar(candidato, prueba)
     actual = cargar()
     del_actual = evaluar(actual, prueba) if actual is not None and actual.subtipos == subtipos else None
@@ -465,10 +480,10 @@ def entrenar_gobernado(registro, destino: Path, *, cfg: Configuracion | None = N
     aprobado = not fallos
     c = registro.registrar_candidato(
         'clasificador', model_manifest={**manifiesto, 'subtipos': subtipos, 'training_completed': True},
-        dataset_manifest={'informes_reales': len(ent) + len(prueba_real), 'prueba_real': len(prueba_real),
+        dataset_manifest={'informes_reales': entrenamiento + len(prueba_real), 'prueba_real': len(prueba_real),
                           'origenes': origenes_de_informes(),                                                     # 085:RF-25
                           'calidades': {'plantillas': 'silver_deterministic', 'informes': 'gold_generado_o_corregido'},   # 070:RF-66
-                          'textos_de_prueba_quitados': quitados},
+                          'textos_de_prueba_quitados': quitados, **(extra_dataset or {})},
         metrics={'candidato': m, 'en_uso': del_actual, 'reales': m_reales,
                  **({'eleccion_grupo_fuera': eleccion} if eleccion is not None else {})},          # 026:RF-40
         decision={'status': 'PROMOVIDO' if aprobado else 'RECHAZADO', 'gates': {'approved': aprobado}, 'fallos': fallos},
@@ -479,6 +494,172 @@ def entrenar_gobernado(registro, destino: Path, *, cfg: Configuracion | None = N
     log(f"Clasificador: {'en uso ' + str(uso['version']) if uso['promovido'] else 'no pasa: ' + uso['motivo']}")
     return {'entrenado': True, 'status': c['status'], 'candidato': c, 'fallos': fallos, 'arquitectura': arquitectura,
             'reales': m_reales, **({'eleccion_grupo_fuera': eleccion} if eleccion is not None else {}), **m, **uso}
+
+
+# --- 113:RF-140 a RF-144: el clasificador de informes en Colab -----------------------------------------------------------
+# Usuario, 2026-12-08: «sí, crea las familias que falten en Colab». El clasificador solo entrenaba aquí, con la GPU del
+# equipo, y la vigilancia no podía recomendarlo para la H100. Sale lo que entrena (los informes de entrenamiento y las
+# plantillas, con los nombres ocultos y el grupo con seudónimo); la prueba, que es la de siempre, se queda aquí.
+
+#: 113:RF-140: el esquema de la carpeta que sale a Colab.
+ESQUEMA_COLAB = 'csg-informes-colab-v1'
+#: Lo que sale: informes de entrenamiento, plantillas y el manifiesto con sus huellas.
+ARCHIVOS_COLAB = ('informes.jsonl', 'plantillas.jsonl')
+MANIFIESTO_COLAB = 'manifiesto_informes.json'
+#: 113:RF-142: lo que vuelve de Colab, junto al modelo: con qué datos entrenó y lo que eligió.
+ARCHIVO_COLAB_CANDIDATO = 'colab_informes.json'
+
+
+def _clave_texto(texto: str) -> str:
+    return ' '.join(str(texto).lower().split())
+
+
+def _huella_archivo(ruta: Path) -> str:
+    return hashlib.sha256(Path(ruta).read_bytes()).hexdigest()
+
+
+def _local_de(datos: Path) -> Path:
+    """La carpeta de este equipo junto a la exportación: los grupos reales que entrenaron, que no salen."""
+    datos = Path(datos)
+    return datos.with_name(datos.name + '.local.json')
+
+
+def exportar_para_colab(destino: Path | str, *, sal: bytes, nombres: Sequence[str] = ()) -> dict[str, Any]:
+    """113:RF-140: deja en ``destino`` (nueva) lo que entrena el clasificador en Colab; devuelve su manifiesto.
+
+    Salen los informes de entrenamiento (los mismos de ``reales_de_entrenamiento_con_grupo``, sin los textos que
+    coinciden con la prueba, 070:RF-65) y las plantillas de la arquitectura de vectores; cada texto pasa por
+    ``sin_nombres`` con los nombres del espacio (072:RF-49) y cada grupo sale con un seudónimo de la sal del equipo.
+    La prueba no sale (113:RF-6); los grupos reales que entrenaron quedan junto a la carpeta, en este equipo, para que la
+    puerta no examine con un grupo que ya vio (RF-142).
+    """
+    import hmac
+
+    from . import clasificador_vectores as cv
+    from .corpus_redaccion import sin_nombres
+    from ...dominio.util import publicar_duradero, write_json_atomic
+    destino = Path(destino)
+    if destino.exists():
+        raise ValueError(f'{destino}: la carpeta para Colab debe ser nueva')
+    ent, prueba_real = reales()
+    if not prueba_real:
+        raise ValueError(f'sin informes reales en la prueba ({len(ent)} para entrenar): la puerta local no tendría con '
+                         'qué examinar lo que vuelva de Colab')
+    subtipos = subtipos_del_perfil()
+    subtipos += sorted({s for _t, _tp, s in ent + prueba_real} - set(subtipos))
+    prueba = generar(subtipos, por_subtipo=25, semilla=SEMILLA_PRUEBA) + prueba_real
+    plantillas, quitados = _sin_textos_de_prueba(
+        generar(subtipos, por_subtipo=cv.PLANTILLAS_POR_SUBTIPO, semilla=cv.SEMILLA_PLANTILLAS), prueba)
+    vistos = {_clave_texto(t) for t, _tp, _s in prueba}
+    todos = reales_de_entrenamiento_con_grupo()
+    con_grupo = [f for f in todos if _clave_texto(f[0]) not in vistos]
+    quitados += len(todos) - len(con_grupo)
+    nombres = [str(n) for n in nombres if str(n or '').strip()]
+
+    def seudo(grupo: str) -> str:
+        return 'G' + hmac.new(sal, f'informe:{grupo}'.encode('utf-8'), 'sha256').hexdigest()[:16]
+
+    filas = {'informes.jsonl': [{'texto': sin_nombres(t, nombres), 'tipo': tp, 'subtipo': s, 'grupo': seudo(g)}
+                                for t, tp, s, g in con_grupo],
+             'plantillas.jsonl': [{'texto': sin_nombres(t, nombres), 'tipo': tp, 'subtipo': s}
+                                  for t, tp, s in plantillas]}
+    destino.mkdir(parents=True)
+    huellas = {}
+    for nombre in ARCHIVOS_COLAB:
+        publicar_duradero(destino / nombre,
+                          ''.join(json.dumps(f, ensure_ascii=False, sort_keys=True) + '\n' for f in filas[nombre]))
+        huellas[nombre] = _huella_archivo(destino / nombre)
+    manifiesto = {'schema': ESQUEMA_COLAB, 'arquitectura': cv.ARQUITECTURA, 'subtipos': subtipos,
+                  'filas': {'informes': len(filas['informes.jsonl']), 'plantillas': len(filas['plantillas.jsonl'])},
+                  'huellas': huellas, 'huella': hashlib.sha256(json.dumps(huellas, sort_keys=True).encode()).hexdigest(),
+                  'textos_de_prueba_quitados': quitados, 'prueba_en_el_equipo': len(prueba_real),
+                  'codificador': dict(zip(('nombre', 'revision'), cv.codificador_por_defecto(), strict=True))}
+    write_json_atomic(destino / MANIFIESTO_COLAB, manifiesto)
+    # No sale: el paquete se arma con la carpeta, y esto vive a su lado.
+    write_json_atomic(_local_de(destino), {'huella': manifiesto['huella'],
+                                           'grupos': sorted({g for *_r, g in con_grupo})})
+    return manifiesto
+
+
+def leer_para_colab(datos: Path | str) -> tuple[dict, list[tuple[str, str, str, str]], list[tuple[str, str, str]]]:
+    """113:RF-141: el manifiesto, los informes ``(texto, tipo, subtipo, grupo)`` y las plantillas de una exportación,
+    comprobadas por sus huellas: lo que se entrena en Colab es lo que salió de aquí, sin un byte de más."""
+    datos = Path(datos)
+    meta = json.loads((datos / MANIFIESTO_COLAB).read_text(encoding='utf-8'))
+    if meta.get('schema') != ESQUEMA_COLAB:
+        raise ValueError(f'{datos}: no es una exportación del clasificador de informes para Colab')
+    for nombre in ARCHIVOS_COLAB:
+        if _huella_archivo(datos / nombre) != (meta.get('huellas') or {}).get(nombre):
+            raise ValueError(f'{nombre}: no coincide con la huella de su manifiesto')
+    leer = lambda n: [json.loads(x) for x in (datos / n).read_text(encoding='utf-8').splitlines() if x.strip()]  # noqa: E731
+    informes = [(f['texto'], f['tipo'], f['subtipo'], f['grupo']) for f in leer('informes.jsonl')]
+    plantillas = [(f['texto'], f['tipo'], f['subtipo']) for f in leer('plantillas.jsonl')]
+    return meta, informes, plantillas
+
+
+def entrenar_para_colab(datos: Path | str, salida: Path | str, *, log: Callable[[str], None] = lambda _m: None,
+                        vectorizador=None) -> dict[str, Any]:
+    """113:RF-141: en Colab, entrena el clasificador de vectores con la exportación y lo deja en ``salida``.
+
+    No examina ni registra: no tiene la prueba. Deja el modelo en ``salida/clasificador`` y, junto a él, con qué datos
+    entrenó y lo que eligió con un grupo fuera (026:RF-40)."""
+    from . import clasificador_vectores as cv
+    from ...dominio.util import write_json_atomic
+    meta, informes, plantillas = leer_para_colab(datos)
+    if meta.get('arquitectura') != cv.ARQUITECTURA:
+        raise ValueError(f"la exportación es de {meta.get('arquitectura')}, no de {cv.ARQUITECTURA}")
+    salida = Path(salida)
+    salida.mkdir(parents=True, exist_ok=True)
+    candidato, eleccion = cv.entrenar(informes, plantillas, list(meta['subtipos']), vectorizador=vectorizador, log=log)
+    cv.guardar(candidato, salida / 'clasificador')
+    resumen = {'schema': ESQUEMA_COLAB, 'huella_datos': meta['huella'], 'arquitectura': cv.ARQUITECTURA,
+               'subtipos': list(meta['subtipos']), 'eleccion_grupo_fuera': eleccion, 'hiper': candidato.hiper,
+               'codificador': candidato.codificador, 'filas': meta['filas']}
+    write_json_atomic(salida / ARCHIVO_COLAB_CANDIDATO, resumen)
+    log(f"Clasificador en Colab: {meta['filas']['informes']} informes y {meta['filas']['plantillas']} plantillas.")
+    return {'entrenado': True, **resumen}
+
+
+def examinar_de_colab(candidato: Path | str, datos: Path | str, registro, destino: Path | str, *,
+                      minimo_subtipo: float = 0.9, log: Callable[[str], None] = lambda _m: None,
+                      reabrir=None) -> dict[str, Any]:
+    """113:RF-142: la puerta local de un clasificador traído de Colab: las mismas puertas, reapertura y registro que
+    uno entrenado aquí (``_puerta_y_registro``), con la prueba de este equipo.
+
+    ``datos`` es la exportación que salió (se queda aquí al preparar el paquete): el candidato vale solo si entrenó con
+    ella. De la prueba se apartan los informes de un grupo que entrenó en Colab: el reparto de 026:RF-33 sale del orden
+    de las huellas y un informe nuevo puede mover un grupo de un lado al otro."""
+    from . import clasificador_vectores as cv
+    candidato, datos = Path(candidato), Path(datos)
+    carpeta = candidato / 'clasificador' if (candidato / 'clasificador' / 'modelo.json').is_file() else candidato
+    resumen = json.loads((carpeta.parent / ARCHIVO_COLAB_CANDIDATO).read_text(encoding='utf-8'))
+    meta = json.loads((datos / MANIFIESTO_COLAB).read_text(encoding='utf-8'))
+    if resumen.get('huella_datos') != meta.get('huella'):
+        raise ValueError('el candidato no se entrenó con la exportación que salió de este equipo')
+    local = json.loads(_local_de(datos).read_text(encoding='utf-8'))
+    if local.get('huella') != meta.get('huella'):
+        raise ValueError('los grupos de este equipo no son los de la exportación')
+    entrenados = set(local.get('grupos') or ())
+    filas = _validos()
+    de_prueba = _grupos_de_prueba(filas)
+    prueba_real = [(f['texto'], f['tipo'], f['subtipo']) for f in filas
+                   if _grupo(f) in de_prueba and _grupo(f) not in entrenados]
+    fugados = sum(1 for f in filas if _grupo(f) in de_prueba and _grupo(f) in entrenados)
+    subtipos = list(meta['subtipos'])
+    prueba = generar(subtipos, por_subtipo=25, semilla=SEMILLA_PRUEBA) + prueba_real
+    if not prueba_real:
+        raise ValueError('sin informes reales en la prueba de este equipo: el candidato de Colab no se examina')
+    modelo = cv.abrir(carpeta, carpeta.parent.name)
+    log(f'Clasificador de Colab: se examina con {len(prueba_real)} informes reales de prueba'
+        + (f'; {fugados} apartados porque su grupo entrenó allí.' if fugados else '.'))
+    manifiesto = {'algorithm': ARQUITECTURAS['vectores'], 'arquitectura': cv.ARQUITECTURA,
+                  'codificador': modelo.codificador, 'rasgos': cv.RASGOS, 'hiper': modelo.hiper, 'entrenado_en': 'colab'}
+    return _puerta_y_registro(registro, modelo, Path(destino), subtipos=subtipos, prueba=prueba,
+                              prueba_real=prueba_real, entrenamiento=int(meta['filas']['informes']),
+                              manifiesto=manifiesto, quitados=int(meta.get('textos_de_prueba_quitados') or 0),
+                              eleccion=resumen.get('eleccion_grupo_fuera'), minimo_subtipo=minimo_subtipo, log=log,
+                              reabrir=reabrir, arquitectura='vectores',
+                              extra_dataset={'huella_colab': meta['huella'], 'prueba_apartada_por_grupo': fugados})
 
 
 def texto_de_docx(ruta: Path) -> str:

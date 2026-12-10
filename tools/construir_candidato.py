@@ -5,6 +5,7 @@ Uso:
   python tools/construir_candidato.py lock [--salida requirements-nucleo.lock]
   python tools/construir_candidato.py candidato --salida DIR --python-embebido python-3.12.x-embed-amd64.zip
                                                 [--ruedas-cache DIR] [--version 1.0.0rc2]
+                                                [--tesseract DIR --tesseract-idiomas DIR]
   python tools/construir_candidato.py complemento-ia --salida DIR --ruedas-cache DIR (--modelos DIR | --sin-modelos)
       [--version VERSION]
       [--capacidades integrales --versiones-capturadas FREEZE --procedencias JSON --licencias-suplementarias JSON]
@@ -827,6 +828,51 @@ def empaquetar_python_pf(origen: Path, terceros: Path, fijados: dict[str, dict[s
     return componentes
 
 
+#: Lo que se queda de la compilación de Tesseract: el lector, sus librerías y su licencia. Las herramientas de entrenar
+#: (lstmtraining, text2image…) son la mitad de su peso y el conversor solo lee.
+_TESSERACT_PROGRAMA = 'tesseract.exe'
+
+
+def empaquetar_tesseract(origen: Path, terceros: Path, fijado: dict[str, Any], *,
+                         idiomas: Path | None = None) -> tuple[list[dict[str, Any]], dict[str, list[tuple[str, str]]]]:
+    """086:RF-187: Tesseract en ``terceros/tesseract``, listo para copiarse junto al Python de la versión.
+
+    ``origen`` es la carpeta de una compilación de Windows ya instalada o extraída (``tesseract.exe`` y sus DLL); los
+    idiomas se buscan en su ``tessdata`` o en ``idiomas`` (el español no viene en la compilación). Cada idioma y el
+    ejecutable se comprueban con la huella de ``config/entrega.json``: otro fichero con el mismo nombre no entra.
+    """
+    programa = origen / _TESSERACT_PROGRAMA
+    if not programa.is_file():
+        raise CE.EntregaError(f'En {origen} no está {_TESSERACT_PROGRAMA}.')
+    if _sha256(programa) != fijado['programa_sha256']:
+        raise CE.EntregaError(f'{programa} no es el Tesseract {fijado["version"]} fijado en config/entrega.json.')
+    destino = terceros / 'tesseract'
+    (destino / 'tessdata').mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(programa, destino / _TESSERACT_PROGRAMA)
+    for dll in sorted(origen.glob('*.dll')):
+        shutil.copyfile(dll, destino / dll.name)
+    huellas = {_TESSERACT_PROGRAMA: fijado['programa_sha256']}
+    for idioma, f in sorted(fijado['idiomas'].items()):
+        nombre = f'{idioma}.traineddata'
+        candidatos = [c for c in (origen / 'tessdata' / nombre, *([idiomas / nombre] if idiomas else [])) if c.is_file()]
+        bueno = next((c for c in candidatos if _sha256(c) == f['sha256']), None)
+        if bueno is None:
+            raise CE.EntregaError(f'Falta {nombre} con la huella fijada (en {origen / "tessdata"} o --tesseract-idiomas).')
+        shutil.copyfile(bueno, destino / 'tessdata' / nombre)
+        huellas[f'tessdata/{nombre}'] = f['sha256']
+    (destino / 'huellas.json').write_text(json.dumps(huellas, ensure_ascii=False, indent=1), encoding='utf-8')
+    textos: dict[str, list[tuple[str, str]]] = {}
+    licencia = origen / 'doc' / 'LICENSE'
+    if licencia.is_file():
+        textos[f'Tesseract {fijado["version"]}'] = [('LICENSE', licencia.read_text(encoding='utf-8', errors='replace'))]
+    componentes = [{'name': 'Tesseract OCR', 'version': fijado['version'], 'license': 'Apache-2.0', 'origen': 'embebido',
+                    'sha256': fijado['programa_sha256'], 'sin_purl': True,
+                    'uso': 'OCR de los PDF escaneados del solicitante; con leptonica y sus librerías de imagen'},
+                   *({'name': f'tessdata {i}', 'version': '4.1.0', 'license': 'Apache-2.0', 'origen': 'embebido',
+                      'sha256': f['sha256'], 'sin_purl': True} for i, f in sorted(fijado['idiomas'].items()))]
+    return componentes, textos
+
+
 # --------------------------------------------------------------------------- lanzamiento: final, Python oficial, firma, auditoría y sumas
 class Avisos(list):
     """Lo que en un candidato de prueba solo se avisa y en el final es un error (086:RF-33, RF-39; U2, U3, L1, L5)."""
@@ -980,7 +1026,8 @@ def escribir_sumas(carpeta: Path) -> Path:
 
 def construir_candidato(raiz: Path, salida: Path, zip_python: Path, *, cache: Path | None = None, version: str | None = None,
                         lista_local: Path | None = None, python_pf: Path | None = None,
-                        final: bool = False) -> tuple[dict[str, Any], CE.Informe]:
+                        final: bool = False, tesseract: Path | None = None,
+                        tesseract_idiomas: Path | None = None) -> tuple[dict[str, Any], CE.Informe]:
     """``final``: la entrega del cliente. Sin lista local, sin el Python oficial firmado o sin pip-audit no se arma;
     en un candidato de prueba esas faltas quedan en ``avisos`` del manifiesto (L1, L5, U3)."""
     if salida.exists() and any(salida.iterdir()):
@@ -1016,6 +1063,14 @@ def construir_candidato(raiz: Path, salida: Path, zip_python: Path, *, cache: Pa
     if fijados and python_pf is None:
         raise CE.EntregaError('Faltan los Python de PowerFactory: indique su carpeta con --python-pf.')
     componentes_pf = empaquetar_python_pf(python_pf, salida / 'terceros', fijados) if fijados else []
+    # 086:RF-187: el OCR de los PDF escaneados va con el programa; sin él, el operador tenía que instalarlo y añadir el
+    # español a mano. En un candidato de prueba su falta se avisa; en el final es un error.
+    componentes_ocr, textos_ocr = [], {}
+    ocr = manifiesto['candidato'].get('tesseract')
+    if ocr and tesseract is not None:
+        componentes_ocr, textos_ocr = empaquetar_tesseract(tesseract, salida / 'terceros', ocr, idiomas=tesseract_idiomas)
+    elif ocr:
+        avisos.append('Sin Tesseract (--tesseract): el instalado no leerá los PDF escaneados hasta instalarlo aparte.')
     # El lock más la rueda propia: pip la instala por su huella como a las demás.
     (salida / 'terceros' / 'instalacion.lock').write_text(
         (raiz / LOCK.name).read_text(encoding='utf-8')
@@ -1037,6 +1092,8 @@ def construir_candidato(raiz: Path, salida: Path, zip_python: Path, *, cache: Pa
         textos[f'{meta["name"]} {meta["version"]}'] = licencias
     componentes.append({'name': 'CPython', 'version': version_python, 'license': 'PSF-2.0', 'origen': 'embebido', 'sha256': _sha256(zip_python), 'sin_purl': True})
     componentes += componentes_pf                                                     # 103:RF-6
+    componentes += componentes_ocr                                                    # 086:RF-187
+    textos.update(textos_ocr)
     licencia_python = salida / 'terceros' / 'python' / 'LICENSE.txt'
     if licencia_python.is_file():
         textos[f'CPython {version_python}'] = [('LICENSE.txt', licencia_python.read_text(encoding='utf-8', errors='replace'))]
@@ -1607,6 +1664,9 @@ def main(argv: list[str] | None = None) -> int:
     p_cand.add_argument('--ruedas-cache', type=Path, help='Carpeta con las ruedas ya descargadas; sin ella, del índice.')
     p_cand.add_argument('--version', help='Solo para ensayar una actualización; la de entrega es la de __version__ (086:RF-92).')
     p_cand.add_argument('--lista-local', type=Path, help='Lista de términos fuera de git; si no, CSG_TERMINOS_PROHIBIDOS.')
+    p_cand.add_argument('--tesseract', type=Path,
+                        help='Carpeta de la compilación de Tesseract fijada en config/entrega.json (tesseract.exe y sus DLL).')
+    p_cand.add_argument('--tesseract-idiomas', type=Path, help='Carpeta con los .traineddata que no trae la compilación (spa).')
     p_cand.add_argument('--final', action='store_true',
                         help='La entrega del cliente: sin lista local, sin el Python oficial firmado o sin pip-audit es un error.')
     p_firma = orden.add_parser('firmar', help='Firma con signtool el setup.exe y los ejecutables propios (U2); certificado por variable.')
@@ -1666,7 +1726,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({'lock': str(args.salida), 'ruedas': len(filas)}, ensure_ascii=False, indent=2))
             return 0
         resultado, informe = construir_candidato(RAIZ, args.salida, args.python_embebido, cache=args.ruedas_cache, version=args.version, lista_local=args.lista_local,
-                                                 python_pf=args.python_pf, final=args.final)
+                                                 python_pf=args.python_pf, final=args.final, tesseract=args.tesseract,
+                                                 tesseract_idiomas=args.tesseract_idiomas)
         print(json.dumps({k: resultado[k] for k in ('version', 'revision', 'python', 'final', 'avisos', 'neutralizados', 'bytes_total')} | {'ficheros': len(resultado['ficheros'])},
                          ensure_ascii=False, indent=2))
         print(json.dumps(informe.resumen(), ensure_ascii=False, indent=2))

@@ -129,3 +129,25 @@ def test_un_trabajo_fallido_es_un_error_con_su_motivo(tmp_path, herramienta):
 
     with pytest.raises(RuntimeError, match='Sin proyecto'):
         herramienta.generar(WebFallida(), 'estudio', FORMULARIO, tmp_path / 'cli')
+
+
+def test_017_rf159_rf160_repetir_y_reproducir_desde_la_web(client, tmp_path):
+    """017:RF-159, 017:RF-160 — «Repetir informe» lanza el mismo trabajo con el plan guardado y da otro Word con el mismo
+    texto; «Reproducir» corre la reproducción del informe en un trabajo de la web y deja lo regenerado junto a él. Un
+    plan que no existe se rechaza diciendo por qué."""
+    wid, salida = _espacio(client, tmp_path)
+    fin = esperar_trabajo(client, client.post(f'/api/workspaces/{wid}/informes/estudio', json=FORMULARIO).json())
+    assert fin['status'] == 'done', fin
+    r = client.post(f'/api/workspaces/{wid}/informes/repetir', json={'plan': 'no_esta.plan.json'})
+    assert r.status_code == 404 and 'formulario' in r.json()['detail']
+    otro = esperar_trabajo(client, client.post(f'/api/workspaces/{wid}/informes/repetir',
+                                               json={'plan': fin['result']['plan']}).json())
+    assert otro['status'] == 'done', otro
+    assert otro['result']['informe'] != fin['result']['informe']
+    texto = '\n'.join(p.text for p in docx.Document(salida / otro['result']['informe']).paragraphs)
+    assert 'CAÍDA DE TENSIÓN DEL CLIENTE X' in texto
+    rep = esperar_trabajo(client, client.post(f'/api/workspaces/{wid}/informes/reproducir',
+                                              json={'plan': fin['result']['informe']}).json())
+    assert rep['status'] == 'done', rep
+    assert rep['result']['estado'] in ('coincide', 'difiere', 'falta')
+    assert (salida / rep['result']['carpeta'] / 'resultado.json').is_file()

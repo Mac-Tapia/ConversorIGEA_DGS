@@ -26,6 +26,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from ..dominio.util import MemoPorFichero
+
 #: Las fuentes de estudios del corpus de conocimiento (072:RF-91); «normas» sale de la biblioteca, no de un espacio.
 FUENTES_ESTUDIO = ('capex', 'sicodi', 'pit', 'pide', 'obras', 'modulos_pit')
 #: Claves de los datos de un estudio cuyos valores son nombres de la distribuidora, y la clase de su seudónimo.
@@ -368,10 +370,27 @@ def estudios_de(raiz_espacios: Path | str) -> list[dict[str, Any]]:
     return [r for p in sorted(raiz.iterdir()) if (p / 'workspace.json').is_file() for r in estudios_del_espacio(p)]
 
 
+#: 113:RF-172: si un JSON de resultados (o el ``workspace.json``) trae la procedencia del CAPEX, por su ruta, tamaño y
+#: fecha. El 2026-12-09 mirarlo leía unos 2500 JSON y 285 MB de ``workspace.json`` en cada vista del panel de Colab.
+_CON_CAPEX = MemoPorFichero('fuentes_con_capex')
+
+
+def _trae_capex(ruta: Path) -> bool:
+    return _CON_CAPEX(ruta, lambda p: 'procedencia_capex' in p.read_text(encoding='utf-8', errors='replace'))
+
+
 def fuentes_presentes(raiz_espacios: Path | str) -> set[str]:
     """Qué fuentes de estudios tienen al menos un fichero en algún espacio, sin abrir los Word: lo mira el panel de
-    Colab de la web, que no puede tardar lo que tarda leer todos los informes (072:RF-93)."""
-    raiz = Path(raiz_espacios)
+    Colab de la web, que no puede tardar lo que tarda leer todos los informes (072:RF-93).
+
+    113:RF-172: el CAPEX se busca hasta encontrarlo una vez, y cada JSON se lee una sola vez mientras no cambie."""
+    try:
+        return _fuentes_presentes(Path(raiz_espacios))
+    finally:
+        _CON_CAPEX.guardar()
+
+
+def _fuentes_presentes(raiz: Path) -> set[str]:
     hay: set[str] = set()
     if not raiz.is_dir():
         return hay
@@ -389,9 +408,9 @@ def fuentes_presentes(raiz_espacios: Path | str) -> set[str]:
                 hay.add('obras')
             if (c / 'vnr' / 'resultado_vnr.json').is_file():
                 hay.add('sicodi')
-            if any('procedencia_capex' in p.read_text(encoding='utf-8', errors='replace') for p in c.glob('*.json')):
+            if 'capex' not in hay and any(_trae_capex(p) for p in c.glob('*.json')):
                 hay.add('capex')
-        if 'procedencia_capex' in (e / 'workspace.json').read_text(encoding='utf-8', errors='replace'):
+        if 'capex' not in hay and _trae_capex(e / 'workspace.json'):
             hay.add('capex')
     return hay
 

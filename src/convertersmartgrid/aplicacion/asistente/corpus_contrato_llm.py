@@ -564,3 +564,155 @@ def preparar_v7(base: Path, destino: Path, *, nombres: Callable[[str], list] | N
         shutil.rmtree(destino, ignore_errors=True)
         raise
     return meta
+
+
+# --- 113:RF-145 a RF-148: el corpus v7 de órdenes que sale a Colab ------------------------------------------------------
+# Usuario, 2026-12-08: «sí, crea las familias que falten en Colab, además cómo se vincula con la destilación de local».
+# El alumno generativo de órdenes (047 T7) solo entrenaba aquí con ``llm_destilar.py entrenar-epoca`` y su corpus sellado
+# no puede salir: lleva la prueba, la calibración, las órdenes humanas reservadas y, en cada fila, la ruta de sus fuentes
+# con las carpetas del equipo (113:RF-6). Sale lo que entrena, con las mismas cuentas que la exportación de redacción.
+
+#: 113:RF-145: el tipo de la carpeta que sale; ``asistente_qlora.py entrenar`` la lee con ``leer_particion_exportada_v7``.
+TIPO_EXPORTACION_V7 = 'ordenes_llm_colab'
+#: Lo único que sale; calibración, prueba y las humanas reservadas se quedan en el equipo.
+PARTES_COLAB_V7 = ('entrenamiento', 'seleccion')
+#: 113:RF-146: lo que lleva cada fila exportada: ni sus fuentes (rutas del equipo) ni su contexto.
+CAMPOS_EXPORTADOS_V7 = ('texto', 'respuesta', 'tarea', 'group_id', 'record_id_sellado', 'origen_declarado', 'particion')
+
+
+def _filas_colab_v7(dataset: Path) -> tuple[dict, dict[str, list[dict]]]:
+    """El manifiesto sellado y las filas de entrenamiento y selección que salen, leídas con su custodia aquí."""
+    from .llm_destilacion import leer_particion_real
+    partes, meta = {}, None
+    for parte in PARTES_COLAB_V7:
+        registros, meta = leer_particion_real(Path(dataset), parte)
+        partes[parte] = [{'texto': r['texto'], 'respuesta': r['respuesta'], 'tarea': r.get('tarea'),
+                          'group_id': r['group_id'], 'record_id_sellado': r['record_id'],
+                          'origen_declarado': r['origen_declarado'], 'particion': parte} for r in registros]
+    return meta, partes
+
+
+def huella_exportacion_v7(dataset: Path | str) -> str:
+    """113:RF-147: la huella de la exportación que sale de este sellado, sin escribirla: un candidato traído de Colab
+    que entrenó con ella se entrenó con lo que salió de aquí, y no con otro corpus."""
+    return huella(_filas_colab_v7(Path(dataset))[1])
+
+
+def exportar_para_colab_v7(dataset: Path | str, destino: Path | str) -> dict:
+    """113:RF-145, RF-146: la carpeta que sale a Colab desde el corpus v7 sellado; devuelve su manifiesto.
+
+    El sellado se lee aquí entero con su custodia (fuentes, humanas reservadas, particiones fijadas antes de sellar) y
+    salen solo entrenamiento y selección, sin rutas, con el prompt v2 del contrato y su perfil (3.072 tokens). Nada a
+    medias: se escribe junto al destino y se publica con un solo ``rename``."""
+    import os
+    from .llm_destilacion import prompt_de_perfil
+    from ...dominio.util import publicar_duradero, write_json_atomic
+    dataset, destino = Path(dataset), Path(destino)
+    if destino.exists():
+        raise ValueError('destino existente conservado')
+    if not es_v7(dataset):
+        raise ValueError('no es un corpus v7 sellado de órdenes')
+    meta, partes = _filas_colab_v7(dataset)
+    if not partes['entrenamiento']:
+        raise ValueError('el corpus v7 sellado no trae ejemplos de entrenamiento')
+    sistema = prompt_de_perfil(meta)
+    temporal = destino.with_name(f'.{destino.name}.preparando')
+    shutil.rmtree(temporal, ignore_errors=True)
+    temporal.mkdir(parents=True)
+    try:
+        archivos, huellas = {}, {}
+        for parte, registros in partes.items():
+            ruta = temporal / (parte + '.jsonl')
+            publicar_duradero(ruta, ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in registros))
+            archivos[parte] = {'ruta': ruta.name, 'sha256': hashlib.sha256(ruta.read_bytes()).hexdigest(),
+                               'bytes': ruta.stat().st_size, 'registros': len(registros)}
+            huellas[parte] = huella(registros)
+        manifiesto = {'schema_version': 1, 'tipo_corpus': TIPO_EXPORTACION_V7, 'dataset_hash': huella(partes),
+                      'prompt_hash': huella(sistema), 'sistema': sistema, 'perfil_prompt': meta.get('perfil_prompt'),
+                      'por_particion': {p: len(r) for p, r in partes.items()}, 'archivos_particion': archivos,
+                      'huellas_particion': huellas,
+                      'sellado': {'schema_version': SCHEMA, 'dataset_hash': meta['dataset_hash'],
+                                  'prompt_hash': meta['prompt_hash']},
+                      'en_el_equipo': [p for p in PARTICIONES if p not in PARTES_COLAB_V7] + ['humanas_reservadas'],
+                      'verdad_electrica': False}
+        write_json_atomic(temporal / 'dataset_manifest.json', manifiesto)      # 001:RF-5
+        _exportacion_v7(temporal)
+        os.replace(temporal, destino)
+    finally:
+        shutil.rmtree(temporal, ignore_errors=True)
+    return manifiesto
+
+
+def _exportacion_v7(dataset: Path) -> tuple[dict, dict[str, list[dict]]]:
+    """El manifiesto y las filas de una exportación v7, comprobados por sus huellas, su prompt y sin fugas (113:RF-146).
+
+    No pide la custodia: no sale del equipo; la comprueba aquí la puerta local con el sellado (RF-147)."""
+    from .llm_destilacion import prompt_de_perfil
+    meta = json.loads((Path(dataset) / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    if (meta.get('tipo_corpus') != TIPO_EXPORTACION_V7 or meta.get('schema_version') != 1
+            or meta.get('verdad_electrica') is not False or meta.get('perfil_prompt') != PERFIL):
+        raise ValueError('no es una exportación del corpus v7 de órdenes para Colab')
+    if meta.get('sistema') != prompt_de_perfil(meta) or meta.get('prompt_hash') != huella(meta['sistema']):
+        raise ValueError('prompt distinto del protocolo sellado')
+    if set(meta.get('archivos_particion') or {}) != set(PARTES_COLAB_V7):
+        raise ValueError('la exportación para Colab lleva solo entrenamiento y selección')
+    partes: dict[str, list[dict]] = {}
+    for parte in PARTES_COLAB_V7:
+        archivo = meta['archivos_particion'][parte]
+        ruta = Path(dataset) / (parte + '.jsonl')
+        if archivo.get('ruta') != ruta.name or not ruta.is_file():
+            raise ValueError('partición ausente: ' + parte)
+        contenido = ruta.read_bytes()
+        if (hashlib.sha256(contenido).hexdigest(), len(contenido)) != (archivo.get('sha256'), archivo.get('bytes')):
+            raise ValueError('huella de la partición modificada: ' + parte)
+        registros = [json.loads(x) for x in contenido.decode('utf-8').splitlines() if x.strip()]
+        if len(registros) != archivo.get('registros') or huella(registros) != (meta.get('huellas_particion') or {}).get(parte):
+            raise ValueError('partición distinta de la exportada: ' + parte)
+        for r in registros:
+            if not isinstance(r, dict) or set(r) != set(CAMPOS_EXPORTADOS_V7) or r['particion'] != parte:
+                raise ValueError('fila exportada con otros campos o de otra partición')
+            if r['origen_declarado'] not in ORIGENES_EN_PARTICION:
+                raise ValueError('fila sin origen declarado en el corpus v7')
+        partes[parte] = registros
+    vistos: dict[str, str] = {}
+    for parte, registros in partes.items():
+        for r in registros:
+            for clave in (f"g:{r['group_id']}", f"t:{texto_canonico(r['texto'])}"):
+                if vistos.setdefault(clave, parte) != parte:
+                    raise ValueError('fuga entre particiones')
+    if huella(partes) != meta.get('dataset_hash') or not partes['entrenamiento']:
+        raise ValueError('integridad de la exportación para Colab inválida')
+    return meta, partes
+
+
+def leer_particion_exportada_v7(dataset: Path | str, parte: str) -> tuple[list[dict], dict]:
+    """113:RF-146: las filas de una partición de la exportación v7 y su manifiesto: lo que entrena en Colab."""
+    if parte not in PARTES_COLAB_V7:
+        raise ValueError(f'la partición {parte} se queda en el equipo: se examina con el sellado')
+    meta, partes = _exportacion_v7(Path(dataset))
+    return partes[parte], meta
+
+
+def auditar_exportacion_v7(dataset: Path | str) -> dict:
+    """113:RF-146: el preflight de la exportación v7 en Colab: huellas, prompt y el sellado del que sale."""
+    meta, partes = _exportacion_v7(Path(dataset))
+    return {'ok': True, 'tipo_corpus': TIPO_EXPORTACION_V7, 'dataset_hash': meta['dataset_hash'],
+            'sellado': meta['sellado'], 'por_particion': meta['por_particion'],
+            'ejemplos': sum(len(r) for r in partes.values()),
+            'custodia': 'se comprueba en el equipo con el sellado (113:RF-147)', 'verdad_electrica': False,
+            'resultados_electricos': 0, 'escrituras_nativas': 0}
+
+
+def comprobar_origen_colab_v7(dataset: Path | str, checkpoint: Path | str) -> dict:
+    """113:RF-147: si un punto de control traído de Colab se entrenó con este sellado o con la exportación que sale de
+    él, con el mismo prompt; si no, no se examina con su prueba."""
+    from .llm_checkpoint import verificar_checkpoint
+    meta = json.loads((Path(dataset) / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    estado = verificar_checkpoint(Path(checkpoint))
+    config = estado.get('configuracion') or {}
+    exportacion = huella_exportacion_v7(dataset)
+    admitidas = {meta['dataset_hash']: 'sellado', exportacion: 'exportacion_colab'}
+    if config.get('dataset_hash') not in admitidas or config.get('prompt_hash') != meta.get('prompt_hash'):
+        raise ValueError('el punto de control no se entrenó con este corpus v7 sellado ni con su exportación para Colab')
+    return {'ok': True, 'entrenado_con': admitidas[config['dataset_hash']], 'exportacion_colab': exportacion,
+            'sellado': meta['dataset_hash'], 'epoca': estado.get('epoca')}

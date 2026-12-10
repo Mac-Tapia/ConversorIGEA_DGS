@@ -108,6 +108,41 @@ class CliTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual((base/'pred.json').read_bytes(), original)
 
+    def test_cli_replay_registrado_deja_el_candidato_en_el_registro_sin_activarlo(self):
+        """043:RF-7, RF-13 — ``replay --registrar`` corre la etapa del coordinador (``crear_etapa``) y su resultado
+        entra en el registro con ``registrar_resultado``, enlazado al informe; desde la consola nunca se activa."""
+        from test_harness_integracion import declaracion, vincular
+
+        from convertersmartgrid.aplicacion.model_registry import RegistroModelo
+
+        tool = Path(__file__).resolve().parents[1]/'tools/evaluar_harness.py'
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            peso = base/'peso.bin'
+            peso.write_bytes(b'candidato sintetico de la consola')
+            cfg = vincular(preparar(), peso)
+            r = ejecutar(cfg, proveedor, modo='contract', evaluadores=evaluadores(cfg))
+            (base/'config.json').write_text(json.dumps(cfg), encoding='utf-8')
+            (base/'pred.json').write_text(json.dumps(r['casos']), encoding='utf-8')
+            decl = declaracion(cfg, peso)
+            decl['artifacts'] = [peso.name]          # relativa a la declaración
+            (base/'declaracion.json').write_text(json.dumps(decl), encoding='utf-8')
+            result = subprocess.run([sys.executable, '-I', '-B', str(tool), 'replay',
+                                     '--config', str(base/'config.json'), '--predicciones', str(base/'pred.json'),
+                                     '--salida', str(base/'salida.json'), '--registrar', str(base/'declaracion.json')],
+                                    capture_output=True, text=True, timeout=60, check=False)
+            self.assertNotIn('Traceback', result.stderr)
+            salida = json.loads(result.stdout.strip().splitlines()[-1])
+            self.assertFalse(salida['promocion_ejecutada'])
+            registro = RegistroModelo(base/'registro')
+            ultimo = registro.ultimo('llm')
+            self.assertIsNotNone(ultimo, result.stderr)
+            self.assertEqual(ultimo['candidate_id'], salida['registro'])
+            detalle = registro.detalle('llm', salida['registro'])
+            self.assertEqual(detalle['decision']['status'], 'RECHAZADO')
+            self.assertEqual(detalle['metrics']['harness'], leer_informe(base/'salida.json'))
+            self.assertIsNone(registro.activo('llm'))
+
 
 if __name__ == '__main__':
     unittest.main()

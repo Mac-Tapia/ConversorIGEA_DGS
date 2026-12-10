@@ -200,6 +200,34 @@ def test_107_rf56_la_demanda_sale_del_f100_con_la_traza_a_su_celda(tmp_path):
     assert r.status_code == 422 and 'Área de Demanda 9' in r.json()['detail']
 
 
+def test_114_rf83_t42_la_web_diagnostica_con_la_demanda_del_f100_por_barra(tmp_path, monkeypatch):
+    """114:RF-83 (T42) — con el F-100, la ruta del diagnóstico pasa a ``diagnosticar`` la demanda ya armada por barra
+    (``CargasF100.por_anio``): cada barra de carga con su P y su Q, sin sumarlas por SET; la respuesta no la lleva."""
+    from convertersmartgrid.presentacion.web import rutas_pit
+
+    caso = perfil_a(SEED)
+    red = _red(caso)
+    cliente, cola = _cliente(tmp_path, caso)
+    (tmp_path / 'ws1' / 'proyeccion.json').unlink()
+    libro = _libro_f100(tmp_path / 'subidas' / 'F-100.xlsx', red, caso['anios'])
+    fuentes_empresa.registrar(tmp_path / 'ws1', 'pit', libro, periodo='2025-2029')
+    original, vistas = rutas_pit.diagnosticar, []
+
+    def espia(*a, **kw):
+        vistas.append(kw.get('demanda'))
+        return original(*a, **kw)
+
+    monkeypatch.setattr(rutas_pit, 'diagnosticar', espia)
+    r = cliente.post('/api/pit/diagnostico', json={'workspace_id': 'ws1', 'area': caso['area'], 'anios': caso['anios'],
+                                                   'libro_red': 'red.xlsx'})
+    assert r.status_code == 200, r.text
+    assert len(vistas) == 1 and vistas[0], 'la ruta no pasó la demanda por barra'
+    barras_carga = {b['id'] for b in red.de_tipo('barra') if b.get('rol') == 'carga'}
+    assert {b for cargas in vistas[0].values() for b in cargas} == barras_carga
+    assert all(len(pq) == 2 for cargas in vistas[0].values() for pq in cargas.values())
+    assert '_por_anio' not in cola.trabajos[-1]['resultado']['demanda']
+
+
 # ------------------------------------------------------------------ RF-57, RF-58 (red y pasos)
 def test_107_rf57_rf58_los_pasos_en_el_orden_de_la_norma_con_su_estado(tmp_path):
     """107:RF-57, 107:RF-58 — los pasos del 5.9 en su orden y con su numeral; la red dice lo que falta hasta que hay un

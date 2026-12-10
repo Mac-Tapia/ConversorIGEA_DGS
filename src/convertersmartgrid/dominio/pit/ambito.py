@@ -30,6 +30,12 @@ class AreaPit:
     #: Ubicación geográfica del área para el COyM (``costa``, ``sierra`` o ``selva``); vacía si el perfil no la declara,
     #: y entonces el COyM por cuadro es un hueco nombrado (aclaración de 107:RF-5). Sin valor por defecto.
     ubicacion: str = ''
+    #: Precios en la Barra de Referencia de Generación del área (``barra``, ``resolucion``, ``moneda``,
+    #: ``potencia_kw_mes``, ``energia_kwh``), de la fijación de Precios en Barra vigente: valoran las pérdidas de las
+    #: alternativas (art. 11.3, 107:RF-70). No son de la norma ni tienen valor por defecto; sin ellos, un hueco nombrado.
+    precios_barra_referencia: Mapping[str, Any] = field(default_factory=dict)
+    #: Factor de carga declarado (uno, o uno por año) para cuando la proyección no trae la energía (107:RF-71).
+    factor_carga: float | Mapping[int, float] | None = None
 
 
 @dataclass
@@ -58,13 +64,25 @@ def _area(datos: Mapping[str, Any], i: int) -> AreaPit:
         raise PitError(f'{origen}.tension_min_kv: tiene que ser mayor que 0, no {tension!r}')
     # La ubicación se comprueba contra el cuadro del registro al usarla: la lista de ubicaciones es de la norma.
     ubicacion = str(datos.get('ubicacion') or '').strip().lower()
+    precios = datos.get('precios_barra_referencia') or {}
+    if not isinstance(precios, Mapping):
+        raise PitError(f'{origen}.precios_barra_referencia: tiene que ser un objeto (moneda, potencia_kw_mes, '
+                       'energia_kwh, barra y resolucion)')
+    fc = datos.get('factor_carga')
+    try:
+        if isinstance(fc, Mapping):
+            fc = {int(a): float(v) for a, v in fc.items()}
+        elif fc is not None:
+            fc = float(fc)
+    except (TypeError, ValueError):
+        raise PitError(f'{origen}.factor_carga: tiene que ser un número o un número por año, no {fc!r}') from None
     return AreaPit(codigo=str(datos['codigo']), titulares=tuple(map(str, datos['titulares'])),
                    set=tuple(map(str, datos['set'])),
                    set_alimentadores={str(s): tuple(map(str, a))
                                       for s, a in (datos.get('set_alimentadores') or {}).items()},
                    tension_min_kv=tension,
                    compartidos={str(k): str(v) for k, v in (datos.get('compartidos') or {}).items()},
-                   ubicacion=ubicacion)
+                   ubicacion=ubicacion, precios_barra_referencia=dict(precios), factor_carga=fc)
 
 
 def areas_del_perfil(perfil: Mapping[str, Any], codigo: str | None = None) -> list[AreaPit]:

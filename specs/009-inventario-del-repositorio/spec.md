@@ -103,6 +103,20 @@ Código
 - RF-18: SI la raíz de `docs/` tiene un JSON versionado que ningún fichero sellado de `docs/evaluaciones/` cita por su
   ruta, ENTONCES la suite fallará nombrándolo. Un sellado no se reescribe, así que lo que cita por su ruta se queda donde
   lo cita (`docs/CONJUNTO_MAESTRO_CALIBRACION_077.json`, que nombra la calibración sellada del 077).
+- RF-19: SI un módulo de `src/` no se alcanza por importación desde ningún punto de entrada (la web, la CLI, un
+  entry-point de `pyproject.toml`, una herramienta de `tools/`, el cuaderno de Colab o una herramienta que lo lee como
+  fichero), ENTONCES la suite fallará nombrándolo. Un módulo que solo importan las pruebas es un flujo suelto: se engancha
+  al flujo que lo pide su spec o se retira. El 2026-12-09 había 31 así, con sus pruebas en verde (orden del usuario: «nada
+  debe quedar sin flujo, suelto, huérfano; todo operativo, hilado»).
+- RF-20: CUANDO un módulo lea lo que deja otro según el registro de vínculos (`config/modulos/vinculos.json`), EL
+  SISTEMA lo declarará también como entrada de su contrato (`dominio/contratos_modulos.py`), y SI un vínculo no tiene
+  su entrada, ENTONCES la suite fallará nombrándolo.
+- RF-21: SI un módulo de `src/` solo se alcanza desde una herramienta de `tools/` que la web no lanza, ENTONCES la
+  suite fallará nombrándolo; las herramientas que la web no lanza se declaran una a una como de desarrollo, con su
+  motivo, y la lista no tendrá ninguna que la web sí lance.
+- RF-22: SI un fichero JSON que escribe `src/` no lo lee ningún otro fichero (de `src/`, `tools/`, el frontend, Colab o
+  los cuadernos), ENTONCES la suite fallará nombrándolo, salvo que esté declarado con su motivo (una salida para el
+  operador o para otra máquina).
 
 ## Casos límite
 

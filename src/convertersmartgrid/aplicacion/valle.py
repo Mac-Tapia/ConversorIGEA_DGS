@@ -132,7 +132,7 @@ MEDIDORES_CENTRAL = ('generacion', 'llegada', 'salida')
 
 
 def curva_con_central(curvas: Mapping[str, Sequence], cabecera: str,
-                      central: Mapping[str, str]) -> tuple[list, str | None]:
+                      central: Mapping[str, str], *, sin_descartados: bool = False) -> tuple[list, str | None]:
     """La demanda de un alimentador con central, registro a registro, para buscarle el valle (073:RF-12, T9).
 
     Su cabecera no es su demanda: con la central generando, la cabecera baja y daría un valle que el
@@ -150,7 +150,7 @@ def curva_con_central(curvas: Mapping[str, Sequence], cabecera: str,
     if faltan:
         return [], f"sin curva de {', '.join(faltan)} para la demanda con la central"
     cab, gen, lle, sal = (list(c or ()) for c in leidas)
-    puntos, res = curva_de_demanda(cab, gen, lle, sal)
+    puntos, res = curva_de_demanda(cab, gen, lle, sal, sin_descartados=sin_descartados)       # 042:RF-160
     if not puntos:
         return [], f'sin demanda con la central ({res.error or "sin registros comunes"})'
     return puntos, None

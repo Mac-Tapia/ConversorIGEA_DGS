@@ -6,6 +6,7 @@ import { alimentadoresDeSet, motivoNoEntra, setDeLaCentral, setsPorAnalisis } fr
 import { useApp } from '../../shared/context';
 import type { BarraDeSet, CentralDeBarra, CentralTermica, SetDeCentral, ComparacionFijas, CriterioFijas, Escaneo, SistemaDelProyecto, ClientesCruce, ClienteImportante, CorreccionCabecera, MaximaCabecera, ReglaCorreccion, MedidoresExternos, ValorFija, WorkspaceState } from '../../api/types';
 import { AjusteCabecera } from './AjusteCabecera';
+import { CalibracionAbiertaPanel } from './MotorAbierto';
 import { AvisosAntesDeLanzar, OpcionesRecalibrar, TrasladoOperador } from './BotonesOperador';
 import { RecalibrarPorAnio } from './RecalibrarPorAnio';
 import { CampoTasa, useTasas } from './TasaManual';
@@ -242,7 +243,7 @@ function LibrosPorAnio({ meta, tipo, indexando, bloqueado, actualizar }: {
         {meta.anios?.length ? `, de ${meta.anios.join(', ')}` : ''}</small>}
     </div>
     <AvisosPlegables avisos={meta.avisos ?? []} />
-    {filas.length > 0 && <div className="table-wrap table-short"><table className="table">
+    {filas.length > 0 && <div className="table-wrap table-short" role="region" aria-label="Libros de demanda indexados" tabIndex={0}><table className="table">
       <thead><tr><th>Año</th><th>Libro</th><th>Meses</th><th>Qué trae</th><th>Estado</th></tr></thead>
       <tbody>{anios.flatMap((anio) => filas.filter((f) => f.anio === anio).map((f, i) => (
         <tr key={f.libro}>
@@ -280,7 +281,11 @@ const centralCompleta = (c?: CentralTermica) => Boolean(c && c.generacion && c.l
  * cada alimentador marcado y clientes importantes con su SED. Se muestra y se descarga;
  * el ajuste de las demandas a la máxima (spec 006) va aparte, en ``AjusteCabecera``.
  */
-export function DemandaMedida({ project, feeders }: { project: string; feeders: string[] }) {
+export function DemandaMedida({ project, feeders, abierto = false }: {
+  project: string; feeders: string[];
+  /** 117:RF-7, RF-12 (T13): sin DIgSILENT, sin proyecto: la máxima de 2.2 se calibra con el motor abierto en 2.4. */
+  abierto?: boolean;
+}) {
   const { ws, run, startJob, active, jobs, refresh } = useApp();
   // Medidores del libro por alimentador marcado; ``null``: no está en el libro (RF-9).
   const [porAlim, setPorAlim] = useState<Record<string, string[] | null>>({});
@@ -367,7 +372,8 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
 
   // 091:RF-16: la de este proyecto y este año: en uno recién importado se ofrecía la última del espacio.
   const ultimo = faltaAnio ? undefined : Object.values(jobs).filter((j) => j.kind === 'demanda_cabecera' && j.result
-    && (j.result as { project?: string }).project === project
+    // 117 T13: sin proyecto (motor abierto) la máxima se busca sin él y su resultado lo trae en ``null``.
+    && ((j.result as { project?: string | null }).project ?? '') === project
     && (!anio || String(j.result.periodo ?? '').startsWith(anio))).pop();
   const cabecera = (ultimo?.result?.resultados ?? []) as MaximaCabecera[];
   // Mes de la máxima de cada alimentador: el ajuste (2.4) cruza con el libro de ese mes.
@@ -505,7 +511,9 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
   const conMaximaPeriodo = cabecera.some((r) => r.maxima_periodo);
   const columnasDeDatos = 11 + (propiaDeReferencia ? 2 : 0) + (conMaximaPeriodo ? 1 : 0);
   // Spec 028: el último escaneo de este proyecto en DIgSILENT (solo lectura).
-  const trabajosDePf = Object.values(jobs).filter((j) => j.status === 'done' && (j.kind === 'pf_escaneo'
+  // 028:RF-56: el escaneo cancelado también deja guardado lo leído y su informe.
+  const trabajosDePf = Object.values(jobs).filter((j) => (j.status === 'done' || (j.status === 'cancelled'
+    && j.kind === 'pf_escaneo')) && (j.kind === 'pf_escaneo'
     || j.kind.startsWith('ajuste_') || j.kind.includes('recalibr'))).length;
   useEffect(() => {
     // 028:RF-30: al terminar una calibración o recalibración, su escaneo automático ya está guardado.
@@ -650,19 +658,19 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
         <button className="btn" disabled={!feeders.length || !ws.demanda?.medidores || buscando} onClick={buscar}>
           Buscar medidores de {cuales}
         </button>
-        <button className="btn btn-ghost" disabled={!project || !feeders.length || Boolean(active.digsilent)}
+        {!abierto && <button className="btn btn-ghost" disabled={!project || !feeders.length || Boolean(active.digsilent)}
           onClick={escanear}
           title="Lee en DIgSILENT, sin cambiar nada, los generadores (centrales), bancos, variaciones y cargas cambiadas a mano de cada alimentador">
-          Escanear en DIgSILENT</button>
+          Escanear en DIgSILENT</button>}
         {!ws.demanda?.medidores && <small className="muted">Falta el libro de medidores por alimentador.</small>}
       </div>
       {escaneo && <DetectadoEnElEscaneo escaneo={escaneo} centrales={centrales} />}
-      {escaneo && <EscaneoTabla escaneo={escaneo} />}
+      {escaneo && <EscaneoTabla escaneo={escaneo} wsId={ws.id} />}
       {/* 086:RF-145 (D6): el traslado del operador tenía ruta y ningún botón. */}
-      <TrasladoOperador project={project} />
+      {!abierto && <TrasladoOperador project={project} />}
       <datalist id="demanda-alimentadores">{lista.map((a) => <option key={a} value={a} />)}</datalist>
       {buscados && (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Medidores por alimentador" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Alimentador</th><th>Medidores (se buscan los marcados)</th><th>A mano</th>
               <th title="Central térmica en un tramo del alimentador">Central térmica</th></tr></thead>
@@ -824,7 +832,7 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
         );
       })()}
       {cabecera.length > 0 && (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Máxima de cabecera por alimentador" tabIndex={0}>
           {/* 028:RF-43: la tabla de otro ámbito no se lee como la del elegido. */}
           {modo?.deOtroAmbito && (
             <small className="alert alert-warn">Esta tabla es de otro ámbito: pulse «Buscar la máxima».</small>
@@ -964,7 +972,9 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
       </div>
 
       {/* Spec 006: la máxima de arriba, repartida entre las SED del proyecto de DIgSILENT. */}
-      <h4>2.4 · Escalar las demás cargas y ajustar</h4>
+      <h4>2.4 · Escalar las demás cargas y ajustar{abierto ? ' con el motor abierto' : ''}</h4>
+      {/* 117:RF-12 (T13): sin DIgSILENT, la misma máxima se calibra con el motor abierto; con él, en DIgSILENT. */}
+      {abierto ? <CalibracionAbiertaPanel feeders={feeders} maxima={ultimo} /> : <>
       <AjusteCabecera project={project} maxima={ultimo} feeders={feeders} desconectados={desconectados}
         centrales={Object.fromEntries(Object.entries(centrales).filter(([, c]) => centralCompleta(c)))}
         criterioFijas={criterioFijas} criterioPorAlimentador={porAlimentador(maximoMes, feeders)} aSuMaxima={aSuMaxima}
@@ -977,6 +987,7 @@ export function DemandaMedida({ project, feeders }: { project: string; feeders: 
         periodoTabla={periodo} maximoMesTabla={maximoMes} aSuMaxima={aSuMaxima} />
       {/* 086:RF-159 a RF-163: con la máxima y las fijas pronosticadas de cada año (usuario, 05-12). */}
       <RecalibrarPorAnio project={project} />
+      </>}
     </div>
   );
 }
@@ -1088,7 +1099,7 @@ function Cruce({ cruce, visibles: todas, filtro, setFiltro, desconectados, conmu
       de la tabla ya la siguen y el ajuste (2.4) la usa; cruce de nuevo para releer los avisos de sus hojas.</small>}
     {(cruce.avisos_a_su_maxima ?? []).length > 0 && <ul className="alert alert-warn small">
       {cruce.avisos_a_su_maxima!.map((a) => <li key={a}>{a}</li>)}</ul>}
-    <div className="table-wrap table-short">
+    <div className="table-wrap table-short" role="region" aria-label="Cruce de clientes con las SED" tabIndex={0}>
       <table className="table table-ajustada">
         <thead><tr><th>Conectado</th><th>Nis / Suministro</th><th>Cliente</th><th>Cruzado por</th><th>SED</th><th>Radial</th>
           <th className="num">EA</th><th className="num">ERI</th><th className="num">Pot del mes</th>
@@ -1336,13 +1347,21 @@ function cambiosTexto(cambios: Record<string, [unknown, unknown]>): string {
 }
 
 /** Spec 028, RF-10: lo que encontró el escaneo, por alimentador. */
-function EscaneoTabla({ escaneo }: { escaneo: Escaneo }) {
+function EscaneoTabla({ escaneo, wsId }: { escaneo: Escaneo; wsId: string }) {
   const deQuien = (o: string) => (o === 'operador' ? 'a mano' : 'del conversor');
   const ajenas = escaneo.variaciones.filter((v) => v.origen === 'operador');
   return (
-    <div className="table-wrap table-short">
+    <div className="table-wrap table-short" role="region" aria-label="Escaneo del alimentador" tabIndex={0}>
       <p className="muted">Escaneo de {escaneo.project}{escaneo.caso ? ` en «${escaneo.caso}»` : ''}
-        {escaneo.comparado_con ? ` frente al «${escaneo.comparado_con}»` : ''}: solo lectura.</p>
+        {escaneo.comparado_con ? ` frente al «${escaneo.comparado_con}»` : ''}: solo lectura.
+        {/* 028:RF-56: su informe, desde la pestaña; antes solo estaba entre las salidas del espacio. */}
+        {escaneo.informe_json && <> <a className="link link-en-texto" href={api.fileUrl(wsId, escaneo.informe_json, true)}
+          download={escaneo.informe_json}>Descargar el informe del escaneo</a></>}</p>
+      {escaneo.cancelado && (
+        <p className="alert alert-warn small">Escaneo cancelado: {(escaneo.pendientes ?? []).length
+          ? `faltan ${(escaneo.pendientes ?? []).join(', ')}; el próximo escaneo sigue desde ellos.`
+          : 'el próximo escaneo sigue desde donde quedó.'}</p>
+      )}
       <table className="table">
         <thead><tr><th>Alimentador</th><th>Generadores (centrales)</th><th>Bancos</th><th>Tramos nuevos</th><th>Tramos cambiados a mano</th><th>Cargas cambiadas</th><th>SED nuevas</th><th>Maniobras</th></tr></thead>
         <tbody>{Object.entries(escaneo.alimentadores).map(([f, d]) => (

@@ -97,7 +97,8 @@ def test_el_operador_confirma_o_deshace_y_queda_en_el_registro(client):
     primera = decisiones[0]['id']
     r = client.post(f'/api/workspaces/{wid}/agente/sombra/decisiones/{primera}', json={'accion': 'confirmar'})
     assert r.status_code == 200, r.text
-    assert r.json() == {'id': primera, 'estado': 'confirmada', 'confirmo': 'operador', 'aplicada': False}
+    assert r.json() == {'id': primera, 'estado': 'confirmada', 'confirmo': 'operador', 'aplicada': False,
+                        'modo': 'sombra'}
     # Ya decidida, no se decide otra vez.
     assert client.post(f'/api/workspaces/{wid}/agente/sombra/decisiones/{primera}',
                        json={'accion': 'deshacer'}).status_code == 400
@@ -176,3 +177,101 @@ def test_sin_politica_mappo_se_dice_y_no_se_entrena_ni_se_usa_masac(sin_politica
                                                                        encoding='utf-8')
     r = client.post(f'/api/workspaces/{wid}/agente/sombra', json={'project': 'PRUEBA114', 'banco_kvar': 300})
     assert r.status_code == 400 and 'otra observación' in r.json()['detail']
+
+
+def test_114_rf97_sin_banco_del_perfil_para_su_tension_la_tarjeta_lo_pide_y_con_el_no(client, tmp_path, monkeypatch):
+    """114:RF-97 (T44) — la red de juguete es de 10 kV: con un perfil sin banco para esa tensión, la lectura de la
+    tarjeta dice que lo pide; con el banco de 10 kV en el perfil, no. Sin red guardada no lo pide: la propuesta dirá lo
+    que falta."""
+    perfil = tmp_path / 'perfil.json'
+    monkeypatch.setenv('CSG_PERFIL_EMPRESA', str(perfil))
+    perfil.write_text(json.dumps({'perfil': 'ficticia', 'calibracion': {'bancos_kvar_por_tension': {'33': 600}}}),
+                      encoding='utf-8')
+    wid = _espacio(client)
+    leer = lambda p='PRUEBA114': client.get(f'/api/workspaces/{wid}/agente/sombra', params={'project': p}).json()
+    assert leer()['pide_banco'] is True
+    perfil.write_text(json.dumps({'perfil': 'ficticia', 'calibracion': {'bancos_kvar_por_tension': {'10': 300}}}),
+                      encoding='utf-8')
+    assert leer()['pide_banco'] is False
+    assert agente_sombra.banco_de_tension({10.0: 300.0, 33.0: 600.0}, 31.5) == 600.0
+    assert agente_sombra.banco_de_tension({13.2: 300.0, 33.0: 600.0}, 10.0) is None    # 13,2 kV no es de 10 kV
+    assert agente_sombra.banco_de_tension({}, 10.0) is None and agente_sombra.banco_de_tension({10.0: 300.0}, None) is None
+
+
+def test_114_rf122_la_instalacion_registra_su_puerta_de_control_y_la_web_lee_el_modo(client):
+    """114:RF-122, 114:RF-7, 082:RF-18 — al instalar una política se registra su puerta de control: sin evaluación por
+    sistema ni concordancia medida se queda en sombra y lo dice; con la concordancia que congela la escalera
+    (``services.concordancia_del_oraculo``, tras cada tanda medida en DIgSILENT) y la evaluación que trae la política,
+    pasa a control y la tarjeta lo lee. Ni en control se aplica nada desde la web."""
+    import inspect
+
+    from convertersmartgrid.adaptadores import pf_arnes
+    from convertersmartgrid.dominio import concordancia_oraculo as co
+    from convertersmartgrid.presentacion.web import services
+
+    wid = _espacio(client)
+    carpeta = agente_sombra.carpeta_politica_obras()
+    leer = lambda: client.get(f'/api/workspaces/{wid}/agente/sombra', params={'project': 'PRUEBA114'}).json()
+    assert leer()['modo'] == 'sombra' and 'sin veredicto' in leer()['motivo_modo']
+    log: list[str] = []
+    r = agente_sombra.registrar_control(carpeta, log.append)
+    assert r['modo'] == 'sombra' and r['motivos']
+    assert any('evaluación por sistema' in m for m in log) and any('variantes medidas' in m for m in log)
+    assert leer()['modo'] == 'sombra' and leer()['motivo_modo'] == 'la puerta de control la dejó en sombra'
+    # La escalera congela lo que mide DIgSILENT, en la carpeta de la cola de esta máquina.
+    fuente = inspect.getsource(services)
+    anadir = "mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), nuevas)"
+    assert fuente.index('concordancia_del_oraculo(ctx.log)') > fuente.index(anadir)
+    medidas = pf_arnes.ruta_cola().parent / 'variantes_medidas.jsonl'
+    medidas.parent.mkdir(parents=True, exist_ok=True)
+    medidas.write_text(''.join(json.dumps({'sistema': 'S1', 'grupo': f'A{i:03d}', 'cumple': i % 3 != 0,
+                                           'rasgos': {'oraculo_cumple': float(i % 3 != 0)}}) + '\n'
+                               for i in range(100)), encoding='utf-8')
+    log.clear()
+    assert services.concordancia_del_oraculo(log.append)['n'] == 100
+    assert (medidas.parent / co.FICHERO_CONGELADO).is_file() and 'igual en 100 de 100' in log[0]
+    (carpeta / agente_sombra.EVIDENCIA_CONTROL).write_text(json.dumps({'sistemas': [
+        {'sistema': 'S1', 'visto': True, 'vp_politica': 900.0, 'vp_escalera': 1000.0, 'violaciones_tras_escudo': 0},
+        {'sistema': 'S2', 'visto': False, 'vp_politica': 480.0, 'vp_escalera': 500.0, 'violaciones_tras_escudo': 0}]}),
+        encoding='utf-8')
+    assert agente_sombra.registrar_control(carpeta)['modo'] == 'control'
+    assert leer()['modo'] == 'control' and leer()['motivo_modo'].startswith('en control con la evidencia')
+
+
+def test_114_rf96_la_sombra_dice_las_transferencias_sin_declarar_de_cada_set(monkeypatch):
+    """114:RF-95, RF-96 — antes de proponer, la sombra busca en las curvas de cabecera de cada SET el alimentador que
+    baja y el que sube lo mismo a la vez, con los umbrales del perfil, y lo dice; sin los umbrales no se buscan ni se
+    suponen, y un alimentador de varios medidores queda fuera con su motivo."""
+    from datetime import datetime, timedelta
+
+    from convertersmartgrid.adaptadores.masac_entorno import jerarquia
+    from convertersmartgrid.aplicacion import valle as vl
+    from convertersmartgrid.dominio import perfil_empresa
+    from convertersmartgrid.presentacion.web import services
+
+    grafo = red_sintetica(3, sistemas=1, sets=1, alimentadores=2, barras=4)
+    a, b = sorted(ag.codigo for ag in jerarquia(grafo).values() if ag.nivel == 'alimentador')
+    t0 = datetime(2026, 1, 1)
+    horas = [t0 + timedelta(hours=h) for h in range(12)]
+    curvas = {'MA': [(t, 100.0 if i < 6 else 40.0, 0.0) for i, t in enumerate(horas)],
+              'MB': [(t, 50.0 if i < 6 else 110.0, 0.0) for i, t in enumerate(horas)]}
+    medidores = {a: ['MA'], b: ['MB']}
+    monkeypatch.setattr(services, 'demanda_medidores', lambda _ws, f: {'medidores': medidores[f]})
+    monkeypatch.setattr(services, 'libros_de_cabecera', lambda _ws, _anio: ['libro.xlsx'])
+    monkeypatch.setattr(services, 'demanda_alias', lambda: {})
+    monkeypatch.setattr(vl, 'curvas_medidas', lambda _l, pares, alias: ({m: curvas[m] for _f, m in pares}, []))
+    monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {})
+    log: list[str] = []
+    assert agente_sombra.transferencias_sin_declarar(None, grafo, [a, b], log.append) is None
+    assert 'no trae sus umbrales' in log[0]
+    monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {'agentes': {'cambios_perfil': {
+        'umbral': 0.3, 'tolerancia': 0.1, 'ventana': 3}}})
+    log.clear()
+    hallados = agente_sombra.transferencias_sin_declarar(None, grafo, [a, b], log.append)
+    evento = next(e for eventos in hallados.values() for e in eventos)
+    assert (evento['cede'], evento['recibe'], evento['kw']) == (a, b, 60.0)
+    assert any(f'{a} cede 60 kW a {b}' in m for m in log), log
+    medidores[b] = ['MB', 'MB2']
+    log.clear()
+    assert agente_sombra.transferencias_sin_declarar(None, grafo, [a, b], log.append) is None
+    assert any(f'{b} sin un único medidor' in m for m in log) and any('sin dos alimentadores' in m for m in log)

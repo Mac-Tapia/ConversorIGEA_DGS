@@ -101,9 +101,38 @@ def test_108_rf25_efecto_sin_total_si_una_alta_no_tiene_costo():
     assert ab.altas == ('X',) and ab.efecto is None
 
 
+def test_108_rf24_partida_sin_fila_en_el_formato_se_nombra_y_no_se_pierde():
+    """108:RF-24 — las estructuras (Anexo 2, 1 D1 y 3 A6.x) y las conexiones (grupo 4 del Anexo 2) tienen código pero no
+    fila en el Formato N° 1; la revisión de la Guía (2026-12-08) halló que se acumulaban sin salir en ninguna parte y el
+    total de los formatos no cuadraba con el VNR sin decir por qué. Desde 108:RF-102 tienen su fila (la estructura medida
+    sin costo propio, la conexión con el suyo en el grupo «C»); lo que sigue sin fila es un código fuera del Anexo 2, y
+    se nombra."""
+    tabla = _Tabla({('AA05003', 'D', 'C', 'ST2'): 20_000.0, ('PX0701', 'D', 'C', 'ST2'): 900.0,
+                    ('BT00031', 'X', 'X', 'ST2'): 150.0, ('ZZ00001', 'D', 'C', 'ST2'): 70.0})
+    r = calcular_vnr([ItemMetrado('AA05003', 1.0, 'D', 'C'), ItemMetrado('PX0701', 10, 'D', 'C'),
+                      ItemMetrado('BT00031', 40, 'X', 'X'), ItemMetrado('ZZ00001', 1, 'D', 'C')],
+                     tabla, 'ST2', REG)
+    f = formato_resumen(r, A2, A5)
+    assert f.sin_fila == ('ZZ00001',)
+    estructura = next(x for x in f.filas if x.cantidad == 10)
+    assert estructura.subtotal_miles is None and estructura.costo_unitario is None
+    conexion = next(x for x in f.filas if (x.grupo, x.item) == ('C', 'A1'))
+    assert conexion.cantidad == 40 and conexion.subtotal_miles == pytest.approx(6.0)
+    assert f.total_miles == pytest.approx(26.0)
+
+
 def test_108_rf24_partida_sobre_estructura_sp_va_a_la_fila_a1_3_por_su_subfamilia():
     tabla = _Tabla({('AS07012', 'X', 'C', 'ST2'): 4_000.0})
     r = calcular_vnr([ItemMetrado('AS07012', 1.0, 'X', 'C', subfamilia='RED AÉREA SERVICIO PARTICULAR - SOBRE '
                                                                      'ESTRUCTURA SP')], tabla, 'ST2', REG)
     fila = {(x.grupo, x.item): x for x in formato_resumen(r, A2, A5).filas}
     assert fila[('3', 'A1.3')].subtotal_miles == pytest.approx(4.0) and fila[('3', 'A1.1')].cantidad == 0
+
+
+def test_108_rf102_sin_ninguna_partida_el_vnr_no_sale_completo_con_cero():
+    """09-12 (e2e F17): un inventario del que no se pudo leer ningún tramo daba «completo» con VNR 0. Sin partidas no
+    hay VNR: queda un hueco nombrado y ningún total."""
+    assert calcular_vnr([], TABLA, 'ST2', REG).completo  # las altas y bajas valoran un vacío
+    r = calcular_vnr([], TABLA, 'ST2', REG, exigir_partidas=True)
+    assert not r.completo and r.total is None
+    assert 'no puede ser 0' in r.huecos[0].motivo

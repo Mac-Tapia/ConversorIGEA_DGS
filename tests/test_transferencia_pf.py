@@ -385,3 +385,25 @@ def test_libro_con_pasos_sed_y_cobertura(tmp_path):
     # Con otra extensión, el CSV de siempre (011:RF-121).
     csv = tp.escribir_fichero(resultados, tmp_path / 't.csv').read_text(encoding='utf-8-sig')
     assert csv.startswith('caso;cede')
+
+
+def test_042_rf155_la_barra_transferida_de_media_se_juzga_y_la_de_baja_no(monkeypatch):
+    """042:RF-155 — la parte transferida entra en la medida del que recibe: su barra de media cuenta como las suyas
+    (``barras_mt``) y su barra de baja no es violación (usuario, 2026-12-10: solo media tensión)."""
+    from apoyo import cargar_herramienta
+
+    guion = cargar_herramienta('transferencia_pf.py', 'transferencia_pf_guion_mt', tools_en_path=True)
+
+    class Barra:
+        def __init__(self, nombre, kv, u):
+            self.loc_name, self.uknom, self.u = nombre, kv, u
+
+        def HasResults(self):
+            return True
+
+    monkeypatch.setattr(guion, 'medida', lambda elm: {'converge': True, 'barras': [('R1', 0.99)],
+                                                        'barras_mt': ['R1'], 'elementos': []})
+    monkeypatch.setattr(guion, 'u_minima_de_fases', lambda b: b.u)
+    m = guion._medir(None, ([Barra('T1', 22.9, 0.93), Barra('T1_BT', 0.38, 0.90)], []))
+    assert m['barras_mt'] == ['R1', 'T1']
+    assert [(v['tipo'], v['elemento']) for v in tp.violaciones(m, LIMITES)] == [('tension_baja', 'T1')]

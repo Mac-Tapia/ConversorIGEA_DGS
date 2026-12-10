@@ -124,7 +124,7 @@ def test_087_rf65_el_registro_dice_por_que_no_se_usa(monkeypatch, tmp_path):
             textos.append(t)
 
     assert services._modelo_de_obras(_Ctx()) is None
-    assert any('087:RF-65' in t and 'etiqueta antigua' in t for t in textos), textos
+    assert any('Modelo de obras sin usar' in t and 'etiqueta antigua' in t for t in textos), textos
 
 
 def test_087_rf65_con_la_etiqueta_nueva_el_modelo_sigue_su_puerta():

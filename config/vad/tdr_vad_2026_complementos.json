@@ -1,0 +1,318 @@
+{
+  "esquema": "registro_normativo_v1",
+  "amplia": "tdr-vad-2026-anexo-r033",
+  "nota": "Spec 108 T75 a T77 (2026-12-08): lo que quedaba de los TdR del VAD sin regla propia (modalidad del estudio, Cuadros N° 10 y 11 y las cuadrículas de la zonificación, las etapas del SEA y las características de la empresa modelo, la acreditación de los pilotos, los factores de expansión de pérdidas, las proporciones del FEE y las incidencias de la fórmula de reajuste). Las citas son fragmentos literales de las unidades de tdr_vad_2026_articulos.json, con su página y sus líneas. Ninguna regla de una empresa (P13).",
+  "reglas": [
+    {
+      "clave": "vad.estudio.modalidad",
+      "valor": {
+        "umbral_suministros": 50000,
+        "mayor_que_umbral": "por_empresa",
+        "resto": "por_sector_tipico",
+        "modelo": {
+          "por_empresa": "empresa modelo eficiente",
+          "por_sector_tipico": "sistema eléctrico modelo eficiente"
+        }
+      },
+      "unidad": "suministros",
+      "articulo_o_anexo": "Numeral 3 (Cuadro N° 2)",
+      "pagina": "7-11",
+      "lineas": "296-503",
+      "cita_literal": "corresponde elaborar un estudio por cada empresa con más de 50 000 suministros y un estudio por cada sector típico para el resto de empresas [...] empresa modelo eficiente (empresas con estudio propio) o sistema eléctrico mod elo eficiente (empresas con estudios para el conjunto)",
+      "caracter": "obligatoria",
+      "interpretacion": "Más de 50 000 suministros: estudio propio con su empresa modelo; el resto, un estudio por sector típico para el conjunto, con el sistema eléctrico modelo (las columnas «Sistema Eléctrico Modelo»). El número de suministros lo declara la empresa."
+    },
+    {
+      "clave": "vad.zonas.densidad",
+      "valor": [
+        {
+          "zona": "Muy Alta",
+          "desde": 4.0,
+          "hasta": null,
+          "color": "Rojo"
+        },
+        {
+          "zona": "Alta",
+          "desde": 2.5,
+          "hasta": 4.0,
+          "color": "Anaranjado"
+        },
+        {
+          "zona": "Media",
+          "desde": 1.5,
+          "hasta": 2.5,
+          "color": "Azul"
+        },
+        {
+          "zona": "Baja",
+          "desde": 0.25,
+          "hasta": 1.5,
+          "color": "Verde"
+        },
+        {
+          "zona": "Muy Baja",
+          "desde": null,
+          "hasta": 0.25,
+          "color": "Amarillo"
+        }
+      ],
+      "unidad": "MW/km2",
+      "articulo_o_anexo": "Numeral 6.5.1 (Cuadro N° 10)",
+      "pagina": "30-32",
+      "lineas": "1490-1557",
+      "cita_literal": "Para las áreas urbanas, los rangos de densidad de MT, incluyendo BT, que deben adoptarse para la definición del tipo de red, son los siguientes: Cuadro N° 10. Rangos de Densidad Zona Rango de densidad de carga (MW/km2) Color Muy Alta d ≥ 4,0 Ro jo Alta 4,0 > d ≥ 2,5 Anaran jado Media 2,5 > d ≥ 1,5 Azul Baja 1,5 > d ≥ 0,25 Verde Muy Baja d < 0,25 Amarillo",
+      "caracter": "obligatoria",
+      "interpretacion": "Rango cerrado por abajo y abierto por arriba (d ≥ desde y d < hasta), sobre la densidad MT con BT incluida, con la demanda máxima simultánea real (nunca la potencia contratada)."
+    },
+    {
+      "clave": "vad.zonas.cuadriculas",
+      "valor": {
+        "mt": {
+          "consolidada_m": 200,
+          "borde_m": 100
+        },
+        "bt": {
+          "consolidada_m": 100,
+          "borde_m": 50
+        },
+        "alineacion_utm_m": 200,
+        "sin_demanda": "se eliminan"
+      },
+      "unidad": "m",
+      "articulo_o_anexo": "Numeral 6.5.1",
+      "pagina": "30-32",
+      "lineas": "1490-1557",
+      "cita_literal": "La dimensión de las cuadrículas para el cálculo de la densidad de carga será:  Densidad MT (MT+BT): cuadrículas de 200 metros de lado en zona consolidada y 100 metros de lado en zonas en donde las cuadriculas no estén completamente rodeadas por otras cuadriculas.  Densidad BT: cuadrículas de 100 metros de lado en zona consolid ada y 50 metros de lado en zonas en donde las cuadric ulas no estén completamente r odeadas por otras cuadriculas. Las cuadrículas iniciales, que cubren la ubicación de los clien t e s , d e b e n e s t a r a l i n e a d a s a coordenadas UTM múltiplos de 200, y tomando el sistema de coordenadas en el cual la empresa ha reportado su información. [...] Para ambos mapas, se deben eliminar todas las cuadrículas con demanda cero.",
+      "caracter": "obligatoria",
+      "interpretacion": "Una cuadrícula de borde es la que no tiene sus ocho vecinas del mismo tamaño con demanda; se parte en cuatro de la mitad de lado."
+    },
+    {
+      "clave": "vad.zonas.tipo_red",
+      "valor": {
+        "por_zona": {
+          "Muy Alta": {
+            "mt": "Subterránea",
+            "bt": "Subterránea"
+          },
+          "Alta": {
+            "mt": "Subterránea",
+            "bt": "Aérea"
+          },
+          "Media": {
+            "mt": "Aérea",
+            "bt": "Aérea"
+          },
+          "Baja": {
+            "mt": "Aérea",
+            "bt": "Aérea"
+          },
+          "Muy Baja": {
+            "mt": "Aérea",
+            "bt": "Aérea"
+          }
+        },
+        "excepcion": "áreas predominantemente industriales: evaluar red aérea independientemente de la densidad"
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 6.5.2 (Cuadro N° 11)",
+      "pagina": "32",
+      "lineas": "1558-1581",
+      "cita_literal": "Cuadro N° 11. Criterios Tipo de Red Rango de densidad Red MT Red BT Muy Alta Subterránea Subterránea Alta Subterránea Aérea Media, Baja, Muy Baja Aérea Aérea [...] En áreas predominantemente industriales (incluyendo cargas puntuales), no será de aplicación directa este criterio. Se deberá evaluar la posibilidad de empl ear redes aéreas de MT y/o BT, independientemente de la densidad de carga existente, y de acuerdo con las posibilidades reales.",
+      "caracter": "obligatoria",
+      "interpretacion": "Definición preliminar del tipo de red por zona de densidad; en zona industrial no se aplica directamente."
+    },
+    {
+      "clave": "vad.empresa_modelo.etapas_sea",
+      "valor": [
+        "1 Caracterización del mercado eléctrico y diseño preliminar del tipo de red",
+        "2 Determinación de los sistemas y tecnologías adaptadas",
+        "3 Determinación de los costos unitarios de las instalaciones (inversión y operación y mantenimiento)",
+        "4 Proceso de optimización técnica económica conjunta de las redes e instalaciones y VNR no eléctrico",
+        "7 Verificación de cumplimiento de calidad de servicio",
+        "8 Determinación de los costos estándar de operación y mantenimiento técnico (MT y BT)",
+        "9 Determinación de los costos estándar de operación comercial y reducción de pérdidas no técnicas",
+        "10 Optimización de costos Indirectos y costos de gestión comercial",
+        "11 Optimización de otros costos adicionales de explotación",
+        "12 Resultados de costos totales de OyM"
+      ],
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 6.4",
+      "pagina": "29-30",
+      "lineas": "1458-1479",
+      "cita_literal": "se debe cont emplar el desarrollo de lo siguiente: 1 Caracterización del mercado eléctrico y diseño preliminar del tipo de red; 2 Determinación de los sistemas y tecnologías adaptadas 3 Determinación de los costos unit arios de las instalaciones (inv ersión y operación y mantenimiento); 4 Proceso de optimización técnica económica conjunta de las redes e instalaciones y VNR no eléctrico; 7 Verificación de cumplimiento de calidad de servicio; 8 Determinación de los costos estándar de operación y mantenimiento técnico (MT y BT) 9 Determinación de los costos está ndar de operación comercial y r educción de pérdidas no técnicas; 10 Optimización de costos Indirectos y costos de gestión comercial; 11 Optimización de otros costos adicionales de explotación 12 Resultados de costos totales de OyM. Además, se deberá incluir la presentación de resultados comparativos",
+      "caracter": "obligatoria",
+      "interpretacion": "La numeración salta del 4 al 7 en el propio TdR: se conserva tal cual."
+    },
+    {
+      "clave": "vad.empresa_modelo.caracteristicas",
+      "valor": [
+        "tecnologia_costo_beneficio",
+        "instalaciones_adaptadas_con_holguras_justificadas",
+        "organizacion_eficiente",
+        "minimo_costo_total_presente",
+        "economias_de_escala",
+        "instrumentacion_minima"
+      ],
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 6.1",
+      "pagina": "27-28",
+      "lineas": "1367-1381",
+      "cita_literal": "La empresa modelo eficiente se define por las siguientes características:  Uso de tecnología moderna, selecc ionada bajo criterios de costo -beneficio para inversión, operación, mantenimiento, reemplazo y administración.  Instalaciones adaptadas económi camente a la demanda, con holgur as justificadas conforme a normas de seguridad y calidad.  Estructura organizacional dimensionada con criterios de eficiencia.  Optimización de costos operativos mediante una gestión orientad a al mínimo costo total presente.  Aprovechamiento de economías de escala en los procesos operativos.  Organización e instrumentación mínima necesaria para garantizar el cumplimiento de la normativa vigente.",
+      "caracter": "obligatoria",
+      "interpretacion": "Seis características; cada una se verifica con su evidencia del estudio."
+    },
+    {
+      "clave": "vad.pilotos.acreditacion",
+      "valor": {
+        "innovacion": [
+          "informe_tecnico",
+          "acta_puesta_en_servicio",
+          "ingresos_recaudados"
+        ],
+        "smi": [
+          "memoria_descriptiva",
+          "inventario_con_costos",
+          "funcionalidades",
+          "acreditacion_medidores",
+          "registro_medidores",
+          "ingresos_mensuales"
+        ],
+        "smi_periodos": 2,
+        "plazo": "el de la presentación del estudio (capítulo 3)"
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 7.4, enumeraciones 1 a 6",
+      "pagina": "62",
+      "lineas": "2910-2922",
+      "cita_literal": "3. Información de ingresos recaudados por concepto del cargo unita rio aprobado por Osinergmin en la oportunidad de aprobación del proyecto. Para el caso de los proyectos piloto de SMI se requiere la pres entación de informes de acreditación de los proyectos aprobados en los 2 periodos regulatorios con el contenido mínimo siguiente:",
+      "caracter": "obligatoria",
+      "interpretacion": "Los proyectos de innovación aprobados en el proceso anterior acreditan los documentos 1 a 3; los pilotos SMI de los 2 periodos anteriores, el contenido mínimo (memoria, inventario con costos, funcionalidades) y los documentos 4 a 6."
+    },
+    {
+      "clave": "vad.perdidas.expansion",
+      "valor": {
+        "etapas": [
+          "redes_mt",
+          "sed_mt_bt",
+          "redes_bt",
+          "acometidas",
+          "medidores"
+        ],
+        "ponderacion": "máxima demanda por sistema eléctrico",
+        "ambito": "empresa"
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 8.5",
+      "pagina": "69-70",
+      "lineas": "3202-3231",
+      "cita_literal": "Las pérdidas estándar de distribución estarán desagregadas en:  Pérdidas en las redes de MT;  Pérdidas en las Subestaciones de Distribución MT/BT y otras;  Pérdidas en las redes de BT; [...] Los factores de expansión de pérdidas serán aplicables a nivel empresa, para lo cual se determinarán factores ponderados a través de la máxima demanda por sistema eléctrico.",
+      "caracter": "obligatoria",
+      "interpretacion": "El factor de expansión de cada etapa es el cociente entre lo que entra a la etapa y lo que sale de ella (1/(1−p)), igual que los factores del registro (comprobación de los FE); el de la empresa pondera los de cada sistema por su máxima demanda."
+    },
+    {
+      "clave": "vad.fee.proporciones",
+      "valor": {
+        "vad_fija": "red MT y BT en zonas de crecimiento vertical",
+        "vad_variable": [
+          "crecimiento horizontal de las redes",
+          "incremento de potencia y acometidas a SET y SED"
+        ],
+        "oym_variable": "solo costos directos",
+        "cargo_fijo_variable": "solo costos directos"
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 8.6",
+      "pagina": "70-71",
+      "lineas": "3232-3276",
+      "cita_literal": "Para este fin debe realizarse una simulación que permita efectuar los análisis de sensibilidad de los costos fijos y variables. [...] Para el VAD se considerará como proporción fija de las redes, e l costo de inversión correspondiente al desarrollo de la red de MT y BT en zonas con crecimiento de demanda vertical, mientras que la proporción variable corresponde al crecimiento horizontal de las redes y al incremento de potencia y acometidas a SET y SED en zonas d e crecimiento vertical. Respecto de los costos de OyM solo se considerarán variables los costos directos. Para los costos fijos comerciales por cliente solo se considera rán como variables los costos directos.",
+      "caracter": "obligatoria",
+      "interpretacion": "Pfc y Pvc de cada concepto salen de clasificar su costo con estas reglas; la sensibilidad se hace con varias tasas de crecimiento."
+    },
+    {
+      "clave": "vad.reajuste.incidencias",
+      "valor": {
+        "parametros": [
+          "mano_de_obra",
+          "productos_nacionales",
+          "productos_importados",
+          "cobre_y_aluminio"
+        ],
+        "por": [
+          "parametro",
+          "sector_tipico"
+        ],
+        "valor_base": "31 de diciembre del año anterior",
+        "indices": "publicaciones de organismos oficiales y revistas especializadas"
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 8.7, literales a) a d)",
+      "pagina": "71",
+      "lineas": "3298-3305",
+      "cita_literal": "Para cada una de estas variables deben proponerse los factores de incidencia por parámetro y sector típico. Además, se propondrá índices de re ajuste aplicables basados en publicaciones de organismos oficiales y revistas especializadas, proporcionando los valores base, al 31 de diciembre del año anterior.",
+      "caracter": "obligatoria",
+      "interpretacion": "La incidencia de cada parámetro es su fracción del costo del concepto en la estructura de costos de la empresa modelo, por sector típico."
+    },
+    {
+      "clave": "vad.pilotos.resultados",
+      "valor": {
+        "campos": [
+          "descripcion",
+          "costos_unitarios",
+          "costos_instalacion",
+          "inversion_total",
+          "gastos_explotacion",
+          "beneficio_costo",
+          "conclusiones",
+          "facturacion_mensual"
+        ],
+        "cuadro_9": [
+          "codigo_suministro",
+          "codigo_sed",
+          "sistema",
+          "codigo_sistema",
+          "tension_v",
+          "x",
+          "y",
+          "fecha_inicio_smi",
+          "opcion_antes",
+          "opcion_despues",
+          "solicitud_cambio",
+          "opcion_vigente",
+          "potencia_contratada_kw",
+          "averia_o_reclamo",
+          "averias",
+          "reclamos"
+        ],
+        "registros_minutos": 15,
+        "registros_periodo": "enero a diciembre del último año previo"
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 5.14 (Cuadro N° 9)",
+      "pagina": "25-26",
+      "lineas": "1246-1314",
+      "cita_literal": "Los resultados de cada proyecto deben incluir:  La descripción del proyecto.  Detalle de costos unitarios de equipos y materiales relevantes.  Costos de instalación, según componentes del proyecto.  Costos totales de inversión del proyecto.  Gastos de explotación incurridos.  Evaluación técnico-económica (costo-beneficio) de la conveniencia de los mismos.  Resultados y conclusiones del proyecto.  Montos de facturación a los usu arios producto de los cargos adi cionales al VAD durante el periodo regulatorio (información mensual y consolidada por año). [...] Cuadro N° 9. Reporte Proyectos Piloto SMI Código de suministro (1) Código SED (1) Sistema Eléctrico (2) Código de Sistema Eléctrico (2) Tensión (V) Coordenada X (2) Coordenada Y (2) Fecha de Inicio de SMI Opción Tarifaria antes de SMI Opción Tarifaria posterior a SMI Solicitud de cambio de opción tarifaria (SI/NO) Opción tarifaria vigente Potencia Contratada (kW) Reportes de avería o reclamo (SI/NO) Número de averías Número de reclamos [...] Finalmente, se debe presentar el reporte de registros de medici ón de cada 15 minutos de enero a diciembre del último año previo a la fecha de inicio del proceso regulatorio del VAD, de todos los clientes de proyectos piloto de SMI ejecutados por cada concesionario de distribución.",
+      "caracter": "obligatoria",
+      "interpretacion": "Los ocho contenidos de cada proyecto aprobado en las fijaciones anteriores, las columnas del Cuadro N° 9 por suministro de los pilotos SMI y sus registros de 15 minutos de todo el año previo."
+    },
+    {
+      "clave": "vad.smi.plan_contenido",
+      "valor": [
+        "mercado_objetivo",
+        "esquema",
+        "memoria_equipos",
+        "tecnologias",
+        "acciones_comunicacion",
+        "resultados_pilotos",
+        "opciones_tarifarias",
+        "cronograma"
+      ],
+      "unidad": "",
+      "articulo_o_anexo": "Anexo N° 8, num. 2",
+      "pagina": "78",
+      "lineas": "7782-7859",
+      "cita_literal": "El plan de despliegue debe detallar los costos, el mercado obje tivo, el esquema del sistema de medición inteligente, su justificación y sustento, las características de los medidores, concentradores y sistemas de comunicación y el cronograma de ejecución. [...] Para la elaboración de plan de despliegue se debe considerar lo s resultados de los Proyectos piloto incluyendo los aspectos tecnológicos, a sí como los beneficios a los usuarios. [...] Las empresas concesionarias deberán presentar una memoria indic ando las características y especificaciones técnicas de los equipamientos de medición y comunicación propuestos a instalar en cada una de las opciones tarifarias.",
+      "caracter": "obligatoria",
+      "interpretacion": "El contenido mínimo del plan; las tecnologías por opción tarifaria y las acciones de comunicación se describen en la memoria, y los resultados de los pilotos acreditados (7.4) sustentan el plan."
+    }
+  ]
+}

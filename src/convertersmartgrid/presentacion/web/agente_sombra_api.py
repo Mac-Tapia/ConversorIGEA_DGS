@@ -21,6 +21,14 @@ def registrar_rutas_agente(app: FastAPI, *, ws_or_404, submit) -> None:
 
     if agente_sombra.guardar_episodios_de_obras not in services.AL_TERMINAR_ESCALERA:
         services.AL_TERMINAR_ESCALERA.append(agente_sombra.guardar_episodios_de_obras)
+    if agente_sombra.guardar_demostraciones not in services.AL_TERMINAR_CALIBRACION:          # 114:RF-110
+        services.AL_TERMINAR_CALIBRACION.append(agente_sombra.guardar_demostraciones)
+    if agente_sombra.cartera_del_agente_en_el_pide not in services.PROPUESTA_DEL_AGENTE_EN_EL_PIDE:  # 114:RF-120
+        services.PROPUESTA_DEL_AGENTE_EN_EL_PIDE.append(agente_sombra.cartera_del_agente_en_el_pide)
+    if agente_sombra.obras_del_agente_para_la_escalera not in services.OBRAS_DEL_AGENTE_EN_LA_ESCALERA:  # 114:RF-138
+        services.OBRAS_DEL_AGENTE_EN_LA_ESCALERA.append(agente_sombra.obras_del_agente_para_la_escalera)
+    if agente_sombra.guardar_propuesta_descartada not in services.AL_DESCARTAR_PROPUESTA_DEL_AGENTE:  # 114:RF-140
+        services.AL_DESCARTAR_PROPUESTA_DEL_AGENTE.append(agente_sombra.guardar_propuesta_descartada)
     ruta = '/api/workspaces/{wid}/agente/sombra'
 
     @app.post(ruta, status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)

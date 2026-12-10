@@ -1,6 +1,6 @@
 # Spec 082 — El oráculo calcula todo lo del modelo, y por fases
 
-Estado: aprobada · Fecha: 2026-11-03 · Ampliada: 2026-12-03
+Estado: aprobada · Fecha: 2026-11-03 · Ampliada: 2026-12-09
 
 ## Contexto y objetivo
 
@@ -236,6 +236,96 @@ cálculo: se compara con otro armado aparte, con la fórmula de la caída por fa
   motor con ella.
 - RF-105: MIENTRAS la medición de RF-104 en una red real no muestre a OpenDSS igual o más cerca de DIgSILENT que
   power-grid-model, EL SISTEMA mantendrá power-grid-model como motor por fases por defecto.
+
+### Ampliación del 2026-12-09: la PINN equilibrada y la por fases, cada una en su ranura
+
+Auditoría del 09-12: la PINN equilibrada (`csg`, `csg2`) y la por fases (`csg3f`) se anotaban las dos como «pinn» en el
+registro común y compartían el puntero `promovido.json` del gemelo: la última promovida sustituía a la otra. La web
+buscaba además un registro «pinn_fases» que nadie escribía, y el panel de reentreno no encontraba el modelo por fases en
+uso.
+
+- RF-106: EL SISTEMA guardará la PINN equilibrada y la por fases en ranuras distintas, cada una con su nombre en el
+  registro común («pinn» y «pinn_fases»), su puntero de modelo en uso y su historial, de modo que promover, retirar o
+  volver al anterior en una no cambie el modelo en uso de la otra.
+- RF-107: SI el puntero común de antes del 2026-12-09 tiene una PINN por fases, ENTONCES EL SISTEMA la tomará como el
+  modelo en uso de la ranura por fases y tomará como equilibrada la última equilibrada de su cadena de anteriores, y lo
+  dejará escrito así en la primera promoción o retirada.
+- RF-108: CUANDO el gemelo, el oráculo de obras, el agente en sombra o el arranque de la calibración pidan la PINN para
+  una red, EL SISTEMA dará la por fases si la red tiene barras o cargas de una o dos fases, la equilibrada si no, y la
+  otra ranura si la que toca está vacía.
+- RF-109: EL SISTEMA contará en los criterios de reentreno el modelo en uso de cada familia de la PINN con la ranura de
+  RF-106 y la deducción de RF-107, sin que una familia cuente el modelo de la otra.
+
+Ampliación del 2026-12-09: la concordancia de RF-18 medida con las 466 variantes de las corridas reales daba 0,604
+(Wilson 0,555). De los 140 falsos factibles, 102 eran de NA203 (Nasca): terna o sección sobre la mitad «X(1)» de un tramo
+que partió una carga nueva. DIgSILENT graba la obra con las cargas apartadas y la lleva al tramo entero
+(`obras_pf._Plan.tramo`); la mitad, que crea la variación de la carga, se quedaba con su circuito (SEC_1091_1046727(1) al
+190 % en las 147 medidas). El oráculo reforzaba las dos mitades.
+
+- RF-110: CUANDO una terna o una sección pida la mitad «X(n)» de un tramo que una carga nueva partió al conectarse (comparte
+  con «X» la barra que creó la carga, `NODE_T_` o la de una carga nueva), EL SISTEMA la aplicará en el oráculo como
+  DIgSILENT: en «X» una vez, y la mitad seguirá con su conductor y su circuito, y lo dirá. Otra «X(n)» de la red se
+  cambia como cualquier tramo.
+- RF-111: SI el oráculo no puede aplicar una obra de la variante como DIgSILENT (un tramo, una rama o un transformador que
+  no está en su grafo, un conductor o una potencia sin datos), ENTONCES EL SISTEMA no la dará por buena y dirá en su
+  motivo qué no pudo modelar; la falta de un dato nunca será un «cumple».
+- RF-112: CUANDO la web guarde una variante medida (087:RF-17), EL SISTEMA guardará además lo medido en DIgSILENT (si cumplió
+  con la máxima, la carga máxima, la tensión mínima y máxima de media y la fracción de los sorteos), la versión del
+  oráculo que la juzgó y la fecha, y la concordancia de RF-17 se dará también por versión del oráculo; las filas de antes
+  quedan como estaban, en «sin versión».
+- RF-113: SI una variante cumplió con la máxima en DIgSILENT y sus sorteos no se midieron, ENTONCES EL SISTEMA no la guardará
+  como medida: no es un «no cumple» de DIgSILENT.
+
+Ampliación del 2026-12-09 (c): la reevaluación fuera de DIgSILENT de las variantes medidas (T35) deja tres causas del
+oráculo y una decisión del integrador. (1) En NA203 ninguna variante con la mitad partida llegaba a la máxima: la mitad es
+el mismo tramo físico que partió la carga y la obra debe llegar a las dos mitades (T34). (2) En NA205 el regulador de
+SEC_1091_305835 tiene su «desde» aguas abajo: el oráculo escalaba el lado de la fuente y subía barras de 1,041 a 1,065 p.u.
+(«sale de los límites»), con DIgSILENT en 0,97 de mínima. (3) En la red unida de Pisco, el oráculo juzgaba barras de otro
+alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972→0,895») que DIgSILENT no mide
+(`obras_pf.medida_para_criterio` mide el alimentador, sus vecinos de maniobra y las barras de las cargas nuevas).
+
+- RF-114: CUANDO una terna o una sección pida un tramo «X» que una carga nueva partió al conectarse, o su mitad «X(n)», EL
+  SISTEMA aplicará la obra a las dos mitades, en DIgSILENT (`obras_pf.py` la graba en «X» y en «X(n)» con la variación de
+  la carga que creó la mitad activa) y en el oráculo (refuerza «X» y «X(n)» igual), y lo dirá. Aclaración de RF-110: la
+  mitad deja de seguir «con su conductor y su circuito»; el resto de RF-110 (una vez por tramo, otra «X(n)» de la red se
+  cambia como cualquier tramo) sigue.
+- RF-115: CUANDO el oráculo aplique un regulador nuevo o la consigna de uno existente sobre una rama, EL SISTEMA regulará el
+  lado de la rama que no lleva a la fuente (aguas abajo), con la tensión de la barra de ese lado, sea su «desde» o su
+  «hasta».
+- RF-116: SI el oráculo tiene las barras de media de cada alimentador, ENTONCES EL SISTEMA juzgará la variante solo con lo
+  que DIgSILENT mide: las barras del alimentador, de sus vecinos de maniobra y de los alimentadores de sus obras, las de las
+  cargas nuevas y los tramos con un extremo en ellas; sin ese mapa juzga como antes, la red entera de su grafo. Una
+  barra que no está en el mapa se juzga siempre: solo quedan fuera las de los otros alimentadores.
+- RF-117: CUANDO el oráculo juzgue una variante, EL SISTEMA no dará por «sale de los límites», «baja más» ni «se carga
+  más» una barra o un tramo que crea la variación de una carga nueva al conectarse (su ramal y su SED, del nodo de la
+  carga hasta su barra de media): en DIgSILENT no existen en «Sin proyecto». La barra de media de la carga se juzga como
+  siempre. LL202 (2026-11-27), AL105 (2026-12-03), CA101 y CHN102 (2026-11-05): «NODE_SEN0001 sale de los límites:
+  0,993 → 0,940» en el oráculo, aceptada en DIgSILENT.
+- RF-118: CUANDO se compruebe la concordancia de RF-18, EL SISTEMA la juzgará con las filas de la versión vigente del
+  oráculo (`por_version` de RF-112), con al menos 200 filas y la cota inferior de Wilson de 0,95 o más; las filas de las
+  versiones anteriores y las «sin versión» se informarán sin decidir. SI la versión vigente tiene menos de 200 filas,
+  ENTONCES la comprobación fallará y dirá cuántas faltan; nunca se omite por ello. La puerta de integración del
+  2026-12-09 caía con 0,604 (Wilson 0,555) en 396 filas, todas de oráculos anteriores a las correcciones de RF-110 a
+  RF-117.
+- RF-119: CUANDO una obra de terna caiga en un tramo, EL SISTEMA (oráculo) le sumará un circuito, como `obras_pf._terna`
+  (`nlnum` n → n + 1), con los circuitos que el tramo ya tenga en la red leída y los que sumen otras ternas de la misma
+  variante; el conductor de todos cambia solo si el de la obra lleva más corriente que el que el tramo tiene ya
+  (042:RF-99). La sección cambia el conductor de todos sus circuitos. NA203 (2026-12-09): con dos o tres ternas sobre la
+  misma troncal el oráculo partía la impedancia por dos con cada una (1/8 con tres, frente a 1/4 en DIgSILENT).
+- RF-120: CUANDO el oráculo juzgue las barras de las cargas nuevas, EL SISTEMA juzgará también las barras de media de
+  la SED de cada una (`nombre_pf(sed)` y `nombre_pf('NODE_' + sed)`) si existen en el grafo con más de 1 kV, como
+  `obras_pf.barras_propias_de_cargas` (042:RF-123). NA203: DIgSILENT rechazaba por NODE_PREDIO_… y el oráculo solo
+  miraba la barra de enganche.
+- RF-121: CUANDO una variante lleve un regulador, EL SISTEMA (oráculo) llevará la barra regulada a la banda de la
+  consigna (± `BANDA_TENSION_PU`) por tomas de `rango_pct / pasos`, la primera que entre, y no más allá del rango, como el
+  ElmVoltreg que construye `obras_pf.py`. NA203: el oráculo dejaba la barra en 1,000 p.u. y DIgSILENT en la primera toma
+  sobre 0,99; 49 falsos factibles de 70, todos con regulador.
+- RF-122: CUANDO una terna o una sección cambien un tramo, EL SISTEMA (oráculo) cambiará también su susceptancia en
+  derivación: la del tipo nuevo (`bline`, mitad en cada extremo) por el número de circuitos, como el ElmLne releído.
+- RF-123: CUANDO una terna no traiga `cambia_tipo` para un tramo y sí `tipo` o `tipo_cable`, EL SISTEMA (oráculo)
+  elegirá el conductor como `obras_pf._conductor_de_terna`: el de cable en un tramo de cable y el aéreo en los demás,
+  solo si lleva más corriente. El tramo es de cable si la red leída lo dice y, si no, si la susceptancia de su tipo está
+  más cerca (en escala logarítmica) de la del cable de la obra que de la del aéreo.
 
 ## Fuera de alcance
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 
@@ -79,22 +80,53 @@ def registrar_rutas_copia(app: FastAPI, *, ws_or_404, submit, en_curso: Callable
             carpeta = copia.recordar_carpeta(body.carpeta)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        raices = raices_del_servidor(raiz_datos)
-
-        def trabajo(ctx) -> dict:
-            manifiesto = copia.crear_copia(
-                carpeta, raices=raices, sin_modelos=body.sin_modelos,
-                avisar=lambda plan: ctx.log(copia.texto_plan(plan)),
-                progreso=ctx.progress, comprobar_cancelacion=ctx.check_cancel)
-            ctx.log(f"Copia hecha en {manifiesto['ruta']}: {len(manifiesto['ficheros'])} ficheros físicos, "
-                    f"{manifiesto['nombres']} nombres.")
-            if manifiesto['errores']:
-                for error in manifiesto['errores'][:20]:
-                    ctx.log(f"No se copió {error['ruta']}: {error['motivo']}")
-                # Una copia con errores no calla el aviso: el operador cree tener lo que no tiene.
-                raise ValueError(f"La copia de {manifiesto['ruta']} tiene {len(manifiesto['errores'])} errores y no "
-                                 'cuenta como buena.')
-            return {'ruta': manifiesto['ruta'], 'bytes': manifiesto['bytes_total'],
-                    'ficheros': len(manifiesto['ficheros']), 'nombres': manifiesto['nombres']}
-
+        trabajo = trabajo_de_copia(carpeta, raices_del_servidor(raiz_datos), sin_modelos=body.sin_modelos)
         return submit(ws, 'copia_datos', 'Copia de los datos', trabajo)
+
+
+def trabajo_de_copia(carpeta: Path, raices: dict[str, Path], *, sin_modelos: bool = False) -> Callable[[Any], dict]:
+    """086:RF-85, RF-86: el trabajo que copia los datos en ``carpeta``, el mismo desde el botón y desde el
+    mantenimiento diario (RF-189)."""
+    from . import copia_datos as copia
+
+    def trabajo(ctx) -> dict:
+        manifiesto = copia.crear_copia(
+            carpeta, raices=raices, sin_modelos=sin_modelos,
+            avisar=lambda plan: ctx.log(copia.texto_plan(plan)),
+            progreso=ctx.progress, comprobar_cancelacion=ctx.check_cancel)
+        ctx.log(f"Copia hecha en {manifiesto['ruta']}: {len(manifiesto['ficheros'])} ficheros físicos, "
+                f"{manifiesto['nombres']} nombres.")
+        if manifiesto['errores']:
+            for error in manifiesto['errores'][:20]:
+                ctx.log(f"No se copió {error['ruta']}: {error['motivo']}")
+            # Una copia con errores no calla el aviso: el operador cree tener lo que no tiene.
+            raise ValueError(f"La copia de {manifiesto['ruta']} tiene {len(manifiesto['errores'])} errores y no "
+                             'cuenta como buena.')
+        return {'ruta': manifiesto['ruta'], 'bytes': manifiesto['bytes_total'],
+                'ficheros': len(manifiesto['ficheros']), 'nombres': manifiesto['nombres']}
+
+    return trabajo
+
+
+def copia_si_vence(*, store, submit, en_curso: Callable[[], int], raiz_datos: Path) -> dict | None:
+    """086:RF-189: el mantenimiento diario lanza la copia cuando la última está vencida (o no consta) y el equipo
+    recuerda su carpeta: la que el operador eligió y confirmó la primera vez. Sin carpeta recordada, con trabajos en
+    curso o sin espacios, no lanza nada y el aviso de la web sigue. Devuelve el trabajo encolado o ``None``."""
+    from fastapi import HTTPException
+
+    from . import copia_datos as copia
+
+    carpeta = copia.carpeta_recordada()
+    if carpeta is None or not carpeta.is_dir():
+        return None
+    if not copia.estado_copia(Path(raiz_datos), destino=carpeta)['vencida'] or en_curso():
+        return None
+    espacios = store.list()
+    ws = store.get(espacios[0]['id']) if espacios else None
+    if ws is None:
+        return None
+    try:
+        return submit(ws, KIND, 'Copia de los datos (mantenimiento diario)',
+                      trabajo_de_copia(carpeta, raices_del_servidor(raiz_datos)))
+    except HTTPException:
+        return None

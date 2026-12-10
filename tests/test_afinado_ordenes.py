@@ -1061,12 +1061,14 @@ def test_cache_reabierto_en_proceso_nuevo_predice_igual(tmp_path):
 
 
 def test_cache_sin_la_revision_nombra_la_orden(tmp_path):
-    """079:RF-58 / 079:RF-59 — con otro `HF_HOME` vacío no usa la red: dice qué falta y cómo se prepara."""
+    """079:RF-58 / 079:RF-59 / 069:RF-42 — con otro `HF_HOME` vacío no usa la red: dice qué falta y cómo se prepara,
+    con la acción de la web y sin una orden de la consola."""
     r = _proceso(GUION_REABRE.replace("m = co.modelo_desde", "m = co.CodificadorPreentrenado(co.NOMBRE_CODIFICADOR, co.REVISION_CODIFICADOR, torch.device('cpu'))\nm = co.modelo_desde"),
                  tmp_path / 'hf_vacia', str(tmp_path))
     assert r.returncode != 0
-    for texto in (co.NOMBRE_CODIFICADOR, co.REVISION_CODIFICADOR, 'preparar_modelos_ia.py', '--id'):
+    for texto in (co.NOMBRE_CODIFICADOR, co.REVISION_CODIFICADOR, 'complemento de IA', 'Diagnóstico de la instalación'):
         assert texto in r.stderr, texto
+    assert 'tools/' not in r.stderr and '--descargar' not in r.stderr
 
 
 def test_cache_se_pide_sin_red_y_sin_carpeta_propia(monkeypatch):
@@ -1078,6 +1080,6 @@ def test_cache_se_pide_sin_red_y_sin_carpeta_propia(monkeypatch):
         raise OSError('no está')
     falsa = types.SimpleNamespace(AutoModel=types.SimpleNamespace(from_pretrained=fallar), AutoTokenizer=types.SimpleNamespace(from_pretrained=fallar))
     monkeypatch.setitem(sys.modules, 'transformers', falsa)
-    with pytest.raises(RuntimeError, match='preparar_modelos_ia'):
+    with pytest.raises(RuntimeError, match='complemento de IA'):
         co.CodificadorPreentrenado(co.NOMBRE_CODIFICADOR, co.REVISION_CODIFICADOR, CPU)
     assert pedidos == [{'revision': co.REVISION_CODIFICADOR, 'local_files_only': True}]

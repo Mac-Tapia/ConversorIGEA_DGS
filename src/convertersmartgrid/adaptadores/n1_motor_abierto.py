@@ -26,12 +26,13 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
 
 from ..dominio import reglas_conversor
+from ..dominio.metodologia_entregables import CriteriosN1
 from .digital_twin.native_snapshot import componentes
 from .digital_twin.oraculo import muestra
 from .madrl_obras import (
@@ -219,6 +220,8 @@ class EstudioN1:
     base: Evaluacion
     vara: Vara
     contingencias: list[ResultadoContingencia] = field(default_factory=list)
+    #: 114 T43: los criterios con que se juzgó (``CriteriosN1.como_dict`` con ``limites`` y ``exigible``), o ``None``.
+    criterios: dict[str, Any] | None = None
 
     def medida(self) -> MedidaN1:
         return medida_de(self.contingencias)
@@ -227,7 +230,8 @@ class EstudioN1:
         m = self.medida()
         return {'contingencias': [c.como_dict() for c in self.contingencias],
                 'medida': {k: getattr(m, k) for k in (*ORDEN_LAGRANGE, 'sin_servir_mw', 'n1', 'contingencias')}
-                | {'no_cubiertas': list(m.no_cubiertas), 'cumple': m.cumple}}
+                | {'no_cubiertas': list(m.no_cubiertas), 'cumple': m.cumple},
+                'criterios': self.criterios}
 
 
 def medida_de(resultados: Iterable[ResultadoContingencia]) -> MedidaN1:
@@ -281,14 +285,23 @@ class EstudioN1Abierto:
     por tramo (lo que ya estaba fuera solo cuenta si la contingencia lo empeora más que la tolerancia). Con la vara del
     entorno (``EntornoAgente.vara['maxima']``) se mide como el paso, y el caso intacto se resta. ``zonas`` da la medida
     por agente (sus barras). Los transformadores se miden aparte (``cargas_de_transformadores``) contra
-    ``cargabilidad_max_pct``, también sobre el caso intacto."""
+    ``cargabilidad_max_pct``, también sobre el caso intacto.
+
+    ``criterios`` (114 T43, ``metodologia_entregables.criterios_n1``) da los límites de emergencia del N-1 desde la
+    biblioteca: completos, reemplazan a los del caso normal de ``p`` (una contingencia se juzga con la emergencia, no
+    con la operación normal); incompletos, no se rellena nada (114:RF-69): se mide con ``p`` y los huecos quedan en el
+    registro del estudio, con su origen y sus fuentes."""
 
     def __init__(self, grafo: Mapping[str, Any], p: ParametrosObras, *, evaluador: Any = None,
                  vara: Vara | None = None, zonas: Mapping[str, Iterable[str]] | None = None,
-                 protegidos: Iterable[str] = ()) -> None:
+                 protegidos: Iterable[str] = (), criterios: CriteriosN1 | None = None) -> None:
         if not any(d.get('fuente') for d in (grafo.get('nodos') or {}).values()):
             raise N1Error('La red no tiene ninguna fuente: no hay N-1 que plantear.')
         self.grafo = copy.deepcopy(dict(grafo))
+        self.criterios = criterios
+        if criterios is not None and criterios.completos:
+            p = replace(p, tension_min_pu=criterios.tension_min_pu, tension_max_pu=criterios.tension_max_pu,
+                        cargabilidad_max_pct=criterios.cargabilidad_max_pct)
         self.p = p
         self.evaluador = evaluador if evaluador is not None else MotorAbierto()
         self.zonas = {z: set(n) for z, n in (zonas or {}).items()}
@@ -369,14 +382,29 @@ class EstudioN1Abierto:
     def correr(self, elementos: Iterable[str] | None = None) -> EstudioN1:
         """Todas las contingencias (o las dadas), en orden de su nombre: la misma red da el mismo estudio."""
         lista = sorted(set(elementos)) if elementos is not None else contingencias_de(self.grafo)
-        return EstudioN1(self.base, self.vara, [self.contingencia(r) for r in lista])
+        return EstudioN1(self.base, self.vara, [self.contingencia(r) for r in lista], self._registro_criterios())
+
+    def _registro_criterios(self) -> dict[str, Any] | None:
+        """114 T43: los criterios del estudio, con qué límites se midió y si la redundancia es exigible en esta red
+        (su demanda frente a ``pit.n1_demanda_min_mw``; ``None`` si la biblioteca no trae ese umbral)."""
+        c = self.criterios
+        if c is None:
+            return None
+        total = sum(self._demanda.get(n, 0.0) for n in self._vivas_base)
+        return c.como_dict() | {
+            'limites': ('los del N-1 de la biblioteca' if c.completos
+                        else 'los del caso normal declarados (ParametrosObras)'),
+            'demanda_mw': total,
+            'exigible': None if c.demanda_min_mw is None else bool(total >= c.demanda_min_mw)}
 
 
 def estudio_n1(grafo: Mapping[str, Any], p: ParametrosObras, *, evaluador: Any = None, vara: Vara | None = None,
                zonas: Mapping[str, Iterable[str]] | None = None, ramas: Iterable[str] | None = None,
-               protegidos: Iterable[str] = ()) -> EstudioN1:
-    """Atajo: el N-1 de ``grafo`` con el evaluador del entorno (114:RF-119). ``ramas`` admite también fuentes."""
-    return EstudioN1Abierto(grafo, p, evaluador=evaluador, vara=vara, zonas=zonas, protegidos=protegidos).correr(ramas)
+               protegidos: Iterable[str] = (), criterios: CriteriosN1 | None = None) -> EstudioN1:
+    """Atajo: el N-1 de ``grafo`` con el evaluador del entorno (114:RF-119). ``ramas`` admite también fuentes;
+    ``criterios``, los límites del N-1 de la biblioteca (114 T43)."""
+    return EstudioN1Abierto(grafo, p, evaluador=evaluador, vara=vara, zonas=zonas, protegidos=protegidos,
+                            criterios=criterios).correr(ramas)
 
 
 # ------------------------------------------------------------------ escudo

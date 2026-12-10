@@ -401,3 +401,21 @@ def test_las_tasas_manuales_por_la_web(espacio):
     borrado = cliente.put('/api/demanda/tasas', json={'space': ws.id, 'project': 'P', 'alimentadores': {'F0': None}})
     assert borrado.json()['tasas']['alimentadores'] == {} and borrado.json()['alimentadores']['F0']['origen'] == 'perfil'
     assert not ws.cargas_planes, 'guardar tasas no prepara ni lanza ninguna calibración'
+
+
+def test_sin_tasa_en_el_perfil_la_web_muestra_las_tasas_y_la_proyeccion_vacia(espacio, monkeypatch):
+    """086:RF-185 — con un perfil sin «planificacion.crecimiento_demanda_anual», leer las tasas no da 400: es donde se
+    escribe la tasa a mano, y cada alimentador sin pronóstico lo dice; la proyección de un proyecto sin calibrar dice
+    que falta calibrar (200), y la de uno calibrado sigue exigiendo la tasa con la clave que falta."""
+    services, ws, _ctx, _llamadas, _registro, _libro, cliente = espacio
+    sin_tasa = {'planificacion': {'anios_horizonte': [4, 8]}, 'empresa': 'E'}
+    monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil', lambda *a, **k: sin_tasa)
+    ws.calibraciones['P'] = {'F0': {'cuadrado': True}}
+    tasas = cliente.get('/api/demanda/tasas', params={'space': ws.id, 'project': 'P'})
+    assert tasas.status_code == 200, tasas.text
+    assert tasas.json()['tasa_perfil'] is None
+    f0 = tasas.json()['alimentadores']['F0']
+    assert f0['historico_solido'] is False and 'escriba su tasa a mano' in f0['aviso'] and '0.00 %' not in f0['aviso']
+    sin_calibrar = cliente.get('/api/demanda/proyeccion', params={'space': ws.id, 'project': 'NADA'})
+    assert sin_calibrar.status_code == 200, sin_calibrar.text
+    assert sin_calibrar.json()['alimentadores'] == {} and 'calíbrelo' in sin_calibrar.json()['aviso']

@@ -10,6 +10,7 @@ export const NOMBRE_CARRIL: Record<string, string> = {
   recalibracion: 'Recalibración',
   cargas: 'Cargas nuevas',
   obras: 'Obras y estudios',
+  abierto: 'Motor abierto',
   planeamiento: 'Planeamiento',
   gemelo: 'Gemelo',
   agentes: 'Agentes',

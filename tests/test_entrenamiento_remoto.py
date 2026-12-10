@@ -224,6 +224,10 @@ _FAMILIAS_T8 = {
     'masac_obras': 'grafo',              # 113:RF-58, RF-63 (114:RF-24): la red del gemelo con seudónimos
     'pinn_gemelo': 'en_origen',          # 113:RF-58, RF-59: los episodios ya salen con seudónimos
     'asistente_conocimiento': 'en_origen',  # 072:RF-101: con los seudónimos ya puestos al construir el corpus
+    # 113:RF-140 a RF-149: sin nombres al exportar (los informes), seudonimizado al sellar (el v7) o desde el búfer (PINN).
+    'asistente_ordenes_llm': 'en_origen',
+    'clasificador_informes': 'en_origen',
+    'pinn_fases': 'en_origen',
 }
 _RAIZ = Path(__file__).resolve().parents[1]
 
@@ -258,13 +262,17 @@ def test_la_orden_de_cada_familia_lleva_sus_datos_su_salida_y_su_semilla(familia
 def test_las_ordenes_son_las_ensayadas():
     """113:RF-16: la orden que ejecuta Colab es la misma que se ensayó en el equipo, opción por opción (113 T8)."""
     assert er.orden_de_entrenamiento('pronostico_demanda', datos='D', salida='S', semilla=11, epocas=1) == (
-        'tools/pronostico_demanda.py --dataset D --exogenas D/exogenas --modelos nhits,patchtst,tft,gru,lightgbm '
+        'tools/pronostico_demanda.py --dataset D --exogenas D/exogenas '
+        '--modelos nhits,nbeatsx,patchtst,tft,timesnet,tide,bitcn,gru,lightgbm '               # 089:RF-138
         '--semilla 11 --output-json S/competicion.json')
     assert er.orden_de_entrenamiento('madrl_obras', datos='D', salida='S', semilla=12, epocas=1) == (
         'tools/madrl_entrenar.py --grafo D/grafo.json --parametros D/parametros.json '
         '--politica gatv2 --iteraciones 40 --semilla 12 --dispositivo cuda '
         '--salida S/resultado.json --modelo-salida S/modelo --metricas S/metricas.csv '        # 074:RF-33
-        '--episodios D/episodios')                                                    # 113:RF-89
+        '--episodios D/episodios '                                                    # 113:RF-89
+        '--sistemas D/sistemas.json --demostraciones D/coordinador '                   # 114:RF-123, RF-124
+        '--regulatorio D/regulatorio '                                                # 114:RF-131
+        '--pide D/pide')                                                              # 113:RF-125, RF-126
     assert er.FAMILIAS['pronostico_demanda']['puerta'] == 'tools/pronostico_demanda.py --dataset'
     assert er.FAMILIAS['madrl_obras']['puerta'] == 'tools/madrl_puerta.py aplicar'
     # 113:RF-18 a RF-20: el intérprete entrena en Colab con la parte del corpus que sale, y su puerta es la local.
@@ -281,7 +289,11 @@ def test_las_ordenes_son_las_ensayadas():
     assert er.orden_de_entrenamiento('masac_obras', datos='D', salida='S', semilla=11) == (
         'tools/masac_agente.py entrenar --grafo D/grafo.json --parametros D/parametros.json --episodios 200 '
         '--semilla 11 --dispositivo cuda --salida S/resultado.json --modelo-salida S/modelo '
-        '--metricas S/metricas.csv')                                                         # 114:RF-66
+        '--metricas S/metricas.csv '                                                         # 114:RF-66
+        '--sistemas D/sistemas.json --demostraciones D/coordinador '                         # 114:RF-123, RF-124
+        '--transiciones D/episodios '                                                        # 114:RF-56
+        '--regulatorio D/regulatorio '                                                       # 114:RF-131
+        '--pide D/pide')                                                                     # 113:RF-125, RF-126
     assert er.FAMILIAS['masac_obras']['puerta'] == 'tools/masac_agente.py examinar'
     # 113:RF-59 a RF-61: la PINN ajusta en Colab con su carpeta de modelos aparte; la puerta es la del equipo.
     assert er.orden_de_entrenamiento('pinn_gemelo', datos='D', salida='S', semilla=12) == (
@@ -295,7 +307,9 @@ def test_un_solo_entrenamiento_completo_cubre_todas_las_familias():
     familia nueva entra sola en la misma ejecución."""
     assert set(er.FAMILIAS) == {'asistente_redaccion', 'asistente_conocimiento', 'interprete_ordenes',
                                 'interprete_ordenes_cruzada',
-                                'pronostico_demanda', 'madrl_obras', 'masac_obras', 'pinn_gemelo'}
+                                'pronostico_demanda', 'madrl_obras', 'masac_obras', 'pinn_gemelo',
+                                # 113:RF-140 a RF-149 (08-12): las que faltaban
+                                'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases'}
     fuente = (_RAIZ / 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py').read_text(encoding='utf-8')
     assert 'digital_twin_temporal_entrenar.py' in fuente and 'libros' in fuente, 'la GRU temporal, fuera con su motivo'
     cuaderno = json.loads((_RAIZ / er.CUADERNO).read_text(encoding='utf-8'))
@@ -603,7 +617,14 @@ def test_el_bufer_da_los_proyectos_con_red(tmp_path, monkeypatch):
 @pytest.fixture
 def web_colab(tmp_path, monkeypatch):
     """La web con Drive, almacén y gemelo en temporales; nada sale a la red."""
+    from convertersmartgrid.aplicacion import dataset_regulatorio as dr
+
     monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'gemelo'))
+    # 113:RF-133: el paquete de obras lleva el dataset regulatorio vigente del equipo, que se busca en
+    # CSG_DATASET_REGULATORIO o en CSG_FUENTES_NORMATIVAS. Con la suite completa (puerta del 09-12) el de este equipo
+    # entraba y el paquete pasaba de 2 a 7 ficheros; aquí se prueba sin él, y con él en test_dataset_regulatorio_colab.
+    monkeypatch.delenv(dr.VARIABLE, raising=False)
+    monkeypatch.delenv(dr.VARIABLE_FUENTES, raising=False)
     with _web(tmp_path, monkeypatch) as c:
         monkeypatch.setenv(er.VARIABLE_DRIVE, str(tmp_path / 'drive'))
         wid = c.post('/api/workspaces', json={'name': 'colab'}).json()['id']
@@ -681,6 +702,106 @@ def test_el_boton_prepara_y_sube_madrl_con_su_confirmacion(web_colab, tmp_path, 
     assert 'CLIENTEFALSO' not in grafo and 'PRUEBA_COLAB' not in grafo
     otra = c.post(ruta + '/preparar', json={**cuerpo, 'confirmacion': p['confirmacion']})
     assert otra.status_code == 409, 'la confirmación vale una sola vez'
+
+
+def test_113_rf173_rf175_el_panel_marca_lo_que_sube_abrir_en_colab(web_colab, monkeypatch):
+    """113:RF-173, RF-175 — cada fila dice si «Abrir en Colab» la sube: solo la que el criterio de reentreno recomienda
+    (la cruzada, con la decisión del intérprete); de las demás, el motivo del criterio, sin rutas."""
+    from convertersmartgrid.aplicacion.asistente import almacen
+    from convertersmartgrid.presentacion.web import services
+
+    decisiones = [{'familia': 'interprete_ordenes', 'recomendar': False,
+                   'motivo': '1 órdenes confirmadas o corregidas nuevos: faltan para el mínimo de 50'},
+                  {'familia': 'pinn_gemelo', 'recomendar': True, 'motivo': '12 episodios del gemelo nuevos y no hay '
+                   'modelo en uso: conviene reentrenarla en Colab (H100)'}]
+    monkeypatch.setattr(services, 'recomendaciones_de_reentreno', lambda ahora=None: decisiones)
+    c, wid = web_colab
+    almacen.anotar('ejemplos', {'texto': 'convierte AL001', 'tarea': 'convertir', 'datos': []})
+    ruta = f'/api/workspaces/{wid}/entrenamiento/colab'
+
+    def filas():
+        r = c.get(ruta)
+        assert r.status_code == 200, r.text
+        return {f['familia']: f for f in r.json()['filas']}
+
+    f = filas()
+    assert f['interprete_ordenes']['listo'] and not f['interprete_ordenes']['recomendada']
+    assert f['interprete_ordenes']['por_que'].startswith('1 órdenes') and '/' not in f['interprete_ordenes']['por_que']
+    assert f['interprete_ordenes_cruzada']['recomendada'] is False, 'la cruzada sigue la decisión del intérprete'
+    assert f['pinn_gemelo']['recomendada'] is True
+    assert f['pronostico_demanda']['recomendada'] is False, 'sin decisión del criterio no se sube'
+    assert 'no se sube' in f['pronostico_demanda']['por_que']
+    decisiones[0]['recomendar'] = True
+    f = filas()
+    assert f['interprete_ordenes']['recomendada'] and f['interprete_ordenes_cruzada']['recomendada']
+
+
+def test_113_rf174_el_manual_deja_el_entrenamiento_en_un_solo_paso():
+    """113:RF-174 — usuario, 2026-12-09: «debo entrenar todo de una vez, nada por partes». El manual del operador da un
+    único paso: «Abrir en Colab» sube todas las recomendadas, un solo «Ejecutar todo» y «Traer los candidatos» de todas."""
+    texto = (Path(__file__).resolve().parents[1] / 'docs' / 'MANUAL_OPERADOR.md').read_text(encoding='utf-8')
+    seccion = texto.split('### Entrenar los modelos', 1)[1].split('\n## ', 1)[0]
+    assert 'un solo paso' in seccion and 'Ejecutar todo' in seccion and 'Traer los candidatos' in seccion
+    assert 'por separado' not in seccion, 'nada por partes'
+
+
+def test_rf130_entrenar_todo_sube_la_ultima_red_de_cada_sistema_de_una_sola_fuente():
+    """113:RF-130 — el búfer del 08-12 tenía ~100 proyectos con red (pruebas, alimentadores sueltos, la misma red desde
+    TXT, Access y VNR-GIS): «Entrenar todo» sube la red unida de cada sistema, la última, de la fuente de la importación
+    más reciente, y la más reciente primero."""
+    from convertersmartgrid.presentacion.web.entrenar_colab import redes_de_sistema
+
+    proyectos = ['20261101-000000_CSG_TXT_SISTEMA_A', '20261102-000000_CSG_TXT_SISTEMA_A',
+                 '20261103-000000_CSG_MDB_SISTEMA_A', '20261104-000000_CSG_TXT_SISTEMA_B',
+                 '20261105-000000_CSG_TXT_AL001', 'PRUEBA_SUELTA', '20261028-000000_OTRO_SISTEMA_C',
+                 '20261101-000000_CSG_VNR_SISTEMA_C']
+    assert redes_de_sistema(proyectos) == ['20261104-000000_CSG_TXT_SISTEMA_B', '20261102-000000_CSG_TXT_SISTEMA_A']
+    assert redes_de_sistema(['20261105-000000_CSG_TXT_AL001', 'PRUEBA_SUELTA']) == []
+
+
+def test_rf129_rf130_rf131_rf132_un_solo_boton_sube_madrl_con_la_red_de_todos_los_proyectos(web_colab, tmp_path, monkeypatch):
+    """113:RF-129, RF-130, RF-131, RF-132 — usuario, 2026-12-08: «un solo botón entrenar en Colab… con los dataset completo».
+    La previa y el paquete de una familia de obras admiten los demás proyectos calibrados, cuya red va en el mismo
+    paquete; uno sin red, o una familia que no entrena con varias, se rechaza sin subir nada; y la confirmación de una
+    lista de proyectos no vale para otra."""
+    import json
+
+    from apoyo import esperar_trabajo
+
+    from convertersmartgrid.dominio import perfil_empresa
+
+    monkeypatch.setattr(perfil_empresa, 'bancos_kvar_por_tension', lambda _d: {10.0: 300.0})
+    c, wid = web_colab
+    _guardar_red('PRUEBA_COLAB', _grafo_con_nombres())
+    _guardar_red('PRUEBA_DOS', _grafo_con_nombres())
+    ruta = f'/api/workspaces/{wid}/entrenamiento/colab'
+    cuerpo = {'familia': 'madrl_obras', 'proyecto': 'PRUEBA_COLAB', 'otros': ['PRUEBA_DOS']}
+    sin_red = c.post(ruta + '/previa', json={**cuerpo, 'otros': ['NINGUNO']})
+    assert sin_red.status_code == 409 and 'NINGUNO' in sin_red.json()['detail'], sin_red.text
+    assert c.post(ruta + '/previa', json={'familia': 'pinn_gemelo', 'otros': ['PRUEBA_DOS']}).status_code == 409
+    previa = c.post(ruta + '/previa', json=cuerpo)
+    assert previa.status_code == 200, previa.text
+    confirmacion = previa.json()['confirmacion']
+    assert not (tmp_path / 'drive' / 'paquetes').exists(), 'la previa no sube nada'
+    solo = c.post(ruta + '/preparar', json={**cuerpo, 'otros': [], 'confirmacion': confirmacion})
+    assert solo.status_code == 409, 'la confirmación es de esa lista de proyectos'
+    # El intento con otra lista la gasta, como cualquier confirmación de un solo uso: el operador revisa de nuevo.
+    assert c.post(ruta + '/preparar', json={**cuerpo, 'confirmacion': confirmacion}).status_code == 409
+    confirmacion = c.post(ruta + '/previa', json=cuerpo).json()['confirmacion']
+    r = c.post(ruta + '/preparar', json={**cuerpo, 'confirmacion': confirmacion})
+    assert r.status_code == 202, r.text
+    job = esperar_trabajo(c, r.json())
+    assert job['status'] == 'done', job
+    paquete = tmp_path / 'drive' / 'paquetes' / job['result']['paquete']
+    sistemas = json.loads(next(paquete.rglob('sistemas.json')).read_text(encoding='utf-8'))
+    assert len(sistemas['sistemas']) + len(sistemas['fuera']) == 2, sistemas
+    texto = ''.join(f.read_text(encoding='utf-8', errors='ignore') for f in paquete.rglob('*.json'))
+    assert 'PRUEBA_DOS' not in texto and 'PRUEBA_COLAB' not in texto, 'los proyectos salen con seudónimo'
+    assert 'colab' in job['result'], 'el clic termina en el cuaderno de Colab, o dice por qué no'
+    # RF-132: junto al paquete, el cuaderno de su misma revisión, entero y con sus tildes.
+    cuaderno = tmp_path / 'drive' / 'ConverterSmartGrid.ipynb'
+    if not any('cuaderno de Drive' in a for a in job['result']['avisos']):
+        assert json.loads(cuaderno.read_text(encoding='utf-8'))['cells'], 'el cuaderno de Drive es el del paquete'
 
 
 def test_masac_y_la_pinn_tienen_su_fila_con_su_dataset(web_colab):
@@ -1145,7 +1266,8 @@ def test_113_rf75_el_entrenamiento_oficial_llega_a_converger_y_respeta_los_topes
     # test_masac_ajustes.
     assert aj['gpu_grande']['madrl_obras'].startswith('--iteraciones 400 ') and '--paciencia' in aj['gpu_grande']['madrl_obras']
     assert aj['gpu_grande']['masac_obras'].startswith('--episodios 1000 ') and '--paciencia' in aj['gpu_grande']['masac_obras']
-    assert aj['epocas_maximas'] == {'asistente_redaccion': 2, 'asistente_conocimiento': 3}, (
+    assert aj['epocas_maximas'] == {'asistente_redaccion': 2, 'asistente_conocimiento': 3,
+                                    'asistente_ordenes_llm': 2}, (            # 113:RF-148: el experimento 047-T7
         'la redacción recibiría tres épocas y se negaría; la de conocimiento admite tres (072:RF-101)')
     assert set(aj['gpu_grande']) | set(aj['epocas_maximas']) <= set(er.FAMILIAS)
     ruta = er.escribir_ajustes(tmp_path)
@@ -1211,7 +1333,10 @@ def test_113_rf80_una_celda_por_grupo_de_familias_y_una_para_lo_demas():
     assert {c.strip().splitlines()[-1] for c in por_grupo} == esperadas
     assert por_grupo[-1].strip().endswith('entrenar_grupo()'), 'la celda de lo demás no va la última'
     i = celdas.index(cola)
-    assert celdas[i + 1:i + 1 + len(por_grupo)] == por_grupo, 'las celdas de los grupos no siguen a la de la cola'
+    # 113:RF-170: entre la cola y los grupos va la celda que entrena todo en el orden de dependencias; los grupos quedan
+    # como anexo, detrás.
+    assert celdas[i + 1].strip().splitlines()[-1] == 'entrenar_en_orden()'
+    assert celdas[i + 2:i + 2 + len(por_grupo)] == por_grupo, 'las celdas de los grupos no siguen a la del orden'
 
 
 def test_113_rf81_las_unidades_a_la_vez_se_reparten_los_nucleos_de_la_cpu(tmp_path):
@@ -1409,6 +1534,37 @@ def test_114_rf34_el_paquete_de_obras_sale_con_su_factibilidad_medida(tmp_path, 
     assert all('ya estaba al empezar' in a['aviso'] for a in f['avisos'])
 
 
+def test_113_rf23_la_factibilidad_del_manifiesto_sale_con_los_seudonimos_de_su_red(tmp_path, monkeypatch):
+    """113:RF-23 (113 T8, ensayo corto del 2026-12-09) — el grafo salía con seudónimos, pero la factibilidad que se mide
+    en el equipo (114:RF-34) iba al manifiesto del paquete con las rutas de DIgSILENT de la red: las obras de la escalera
+    («alimentador:…:banco:ElmTerm:…»), las claves de sus módulos y los agentes sin acciones. En el ensayo de MASAC
+    salieron a Drive el alimentador, el cliente de la barra y la estructura del proyecto. Ahora cada ruta, también dentro
+    de un identificador compuesto, lleva el mismo seudónimo que en el grafo del paquete."""
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    barra = 'ElmTerm:Red\\ALIMFALSO.ElmNet\\N5_CLIENTEFALSO.ElmTerm'
+    origen = tmp_path / 'red'
+    origen.mkdir()
+    (origen / 'grafo.json').write_text(json.dumps({'nodos': {barra: {'kv': 10.0}}, 'ramas': []}), encoding='utf-8')
+    (origen / 'parametros.json').write_text('{}', encoding='utf-8')
+
+    def factible(_carpeta, _familia):
+        return {'factible': True, 'acciones': 'escalera-v1', 'avisos': [{'barra': barra, 'aviso': 'ya estaba'}],
+                'escalera': {'en_norma': True, 'obras': [f'alimentador:F0:banco:{barra}'], 'modulos': {barra: 1}},
+                'sin_acciones': [f'sistema:{barra}'], 'agentes': 2, 'nsga2': None}
+
+    m = er.preparar_paquete(origen, familia='masac_obras', revision=REV, destino=tmp_path / 'drive', repositorio=REPO,
+                            factibilidad=factible)
+    carpeta = tmp_path / 'drive' / f'masac_obras_{REV[:8]}_{m["huella"][:8]}'
+    texto = (carpeta / 'manifiesto.json').read_text(encoding='utf-8')
+    for nombre in ('ALIMFALSO', 'CLIENTEFALSO', 'ElmNet'):
+        assert nombre not in texto, f'{nombre} salió en el manifiesto'
+    seudo, = json.loads((carpeta / 'datos' / 'grafo.json').read_text(encoding='utf-8'))['nodos']
+    f = m['factibilidad']
+    assert f['escalera']['obras'] == [f'alimentador:F0:banco:{seudo}'], 'la obra nombra la barra del grafo del paquete'
+    assert list(f['escalera']['modulos']) == [seudo] and f['sin_acciones'] == [f'sistema:{seudo}']
+    assert f['avisos'] == [{'barra': seudo, 'aviso': 'ya estaba'}] and f['factible'] is True
+
+
 def test_113_rf117_la_cache_del_entrenamiento_no_se_trae_ni_se_exige(tmp_path):
     """113:RF-117 — 2026-12-06: los candidatos del intérprete traídos de Colab ocupaban 15 GiB en el equipo, 13,7 de ellos
     la caché del prefijo (``cache_prefijo/tanda_*.f16``) que el afinado deja en su corrida y que nunca debía conservarse
@@ -1449,3 +1605,180 @@ def test_113_rf25_la_fila_del_interprete_cuenta_el_corpus_integral_que_sale():
     texto = entrenar_colab.texto_corpus({'confirmadas': 45, 'maestro': 899, 'plata': 91, 'ninguna': 529})
     assert texto == '1564 órdenes del asistente (45 confirmadas, 899 del maestro, 91 de plata, 529 «ninguna»)', texto
     assert entrenar_colab.texto_corpus({'confirmadas': 0, 'maestro': 0, 'plata': 0, 'ninguna': 0}) == ''
+
+
+# ---------------------------------------------------------------- 113:RF-140 a RF-151: las familias que faltaban
+
+def test_113_rf144_rf148_rf149_las_ordenes_de_las_familias_nuevas_y_su_puerta_local():
+    """113:RF-144, RF-148, RF-149 — usuario, 2026-12-08: «sí, crea las familias que falten en Colab». Cada una entrena con
+    la misma orden de ``tools/`` que en el equipo y vuelve por su puerta local; el grupo de su celda y sus ajustes."""
+    assert er.orden_de_entrenamiento('asistente_ordenes_llm', datos='D', salida='S', semilla=11, epocas=2) == (
+        'tools/asistente_qlora.py entrenar --dataset D --salida S --epocas 2 --semilla 11 --descargar-base '
+        '--experimento-autorizado 047-T7')
+    assert er.FAMILIAS['asistente_ordenes_llm']['puerta'] == 'tools/llm_destilar.py evaluar'
+    assert er.orden_de_entrenamiento('clasificador_informes', datos='D', salida='S', semilla=13) == (
+        'tools/asistente_entrenar.py --solo informes --arquitectura vectores --solo-entrenar D --semillas 13 '
+        '--descargar-codificador --output-json S/resumen.json')
+    assert er.FAMILIAS['clasificador_informes']['puerta'] == (
+        'tools/asistente_entrenar.py --solo informes --arquitectura vectores --examinar-colab')
+    assert er.orden_de_entrenamiento('pinn_fases', datos='D', salida='S', semilla=12) == (
+        'tools/digital_twin_entrenar.py --solo-entrenar D --salida S/modelo --semilla 12 --arquitectura csg3f '
+        '--output-json S/resumen.json')
+    assert er.FAMILIAS['pinn_fases']['puerta'] == 'tools/digital_twin_entrenar.py --examinar-colab'
+    aj = er.ajustes_colab()
+    assert aj['grupos']['asistente_ordenes_llm'] == aj['grupos']['clasificador_informes'] == 'lenguaje'
+    assert aj['grupos']['pinn_fases'] == 'gemelo' and '--arquitectura csg3f' in aj['gpu_grande']['pinn_fases']
+    assert {'047 T7', '043 T13', '082 T12'} <= set(er.TAREAS_COLAB)
+    from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
+    # 113:RF-157: ya no espera la puerta a mano; su examinador comprueba el origen de Colab antes de publicar.
+    import inspect
+    from convertersmartgrid.aplicacion.asistente import puerta_lenguaje as pl
+    assert 'asistente_ordenes_llm' not in ac.SIN_PUERTA_AUTOMATICA and 'asistente_ordenes_llm' in pl.FAMILIAS
+    assert 'comprobar_origen_colab_v7' in inspect.getsource(pl._examinar_ordenes)
+    from convertersmartgrid.presentacion.web import entrenar_colab as ec
+    assert set(ec.FAMILIAS_NUEVAS) <= set(ec.TITULOS) & set(ec.SALE)
+    assert not any(re.search(r'RF-\d', t) for t in (*ec.TITULOS.values(), *(x for par in ec.SALE.values() for x in par)))
+
+
+def test_113_rf149_la_pinn_por_fases_prepara_con_csg3f_y_sin_episodios_dice_que_falta(tmp_path, monkeypatch):
+    """113:RF-149 — el paquete de la PINN por fases se prepara con ``--arquitectura csg3f``; sin episodios
+    desequilibrados con la tensión de cada fase, la fila no está lista y dice qué falta."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import entrenar_colab as ec
+
+    monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'gemelo'))
+    fila = {'dataset': '', 'falta': None}
+    ec._fila_nueva('pinn_fases', fila)
+    assert fila['falta'] and 'fase' in fila['falta'] and ec.hay_episodios_por_fases() is False
+    ordenes = []
+
+    def run_process(orden, **_k):
+        ordenes.append(orden)
+        informe = Path(orden[orden.index('--output-json') + 1])
+        informe.write_text(json.dumps({'preparado': True, 'filas': {'entrenamiento': 3}}), encoding='utf-8')
+        return 0
+
+    ctx = SimpleNamespace(run_process=run_process, log=lambda _m: None)
+    datos, detalle = ec._dataset_nuevo(None, ctx, 'pinn_fases', tmp_path)
+    assert datos == tmp_path / 'para_colab' and detalle == {'filas': {'entrenamiento': 3}}
+    assert ordenes[0][-2:] == ['--arquitectura', 'csg3f'] and '--preparar-colab' in ordenes[0]
+    ec._dataset_pinn(ctx, tmp_path)
+    assert '--arquitectura' not in ordenes[1], 'la PINN del gemelo sigue con su arquitectura de siempre'
+
+
+def test_113_rf143_rf150_criterios_de_las_familias_nuevas():
+    """113:RF-143, RF-150 — cada familia de Colab tiene su criterio de reentreno: el clasificador por los informes
+    corregidos, los corpus sellados por uno nuevo y el conocimiento por sus fuentes cambiadas."""
+    from convertersmartgrid.aplicacion import criterios_reentreno as cr
+
+    # La validación cruzada es el mismo intérprete: se recomienda con su criterio.
+    assert set(er.FAMILIAS) - {'interprete_ordenes_cruzada'} <= set(cr.CRITERIOS)
+    nuevos = [{'origen': 'corregido'}] * 3 + [{'origen': 'generado'}] * 17
+    d = cr.decidir('clasificador_informes', nuevos=20, al_entrenar=40, hay_modelo_en_uso=True,
+                   medida=cr.fraccion_corregidas(nuevos), en_uso_desde='2026-12-01T00:00:00')
+    assert d['recomendar'] and 'corrigió' in d['motivo']
+    assert not cr.decidir('clasificador_informes', nuevos=19, hay_modelo_en_uso=False)['recomendar']
+    for familia in ('asistente_ordenes_llm', 'asistente_redaccion', 'asistente_conocimiento'):
+        assert cr.decidir(familia, nuevos=1, hay_modelo_en_uso=False)['recomendar'], familia
+        assert not cr.decidir(familia, nuevos=0, hay_modelo_en_uso=False)['recomendar'], familia
+
+
+def test_050_rf71_cada_familia_del_ciclo_dice_su_familia_de_colab_o_por_que_no():
+    """050:RF-71, 113:RF-151 — ninguna familia del ciclo queda sin su fila: sus familias de Colab existen, o su motivo."""
+    from convertersmartgrid.dominio.contratos_aprendizaje import FAMILIA_COLAB, ORDEN_MODELOS
+
+    assert set(FAMILIA_COLAB) == set(ORDEN_MODELOS)
+    for familia, fila in FAMILIA_COLAB.items():
+        assert bool(fila.get('colab')) != bool(fila.get('motivo')), familia
+        assert set(fila.get('colab') or ()) <= set(er.FAMILIAS), familia
+    cubiertas = {f for fila in FAMILIA_COLAB.values() for f in fila.get('colab') or ()}
+    otras = {'pronostico_demanda', 'madrl_obras', 'masac_obras'}            # fuera del ciclo común: las vinculadas
+    assert set(er.FAMILIAS) - cubiertas == otras
+
+
+def test_050_rf70_el_dataset_v2_se_rehace_cuando_cambian_sus_fuentes(tmp_path):
+    """050:RF-70 — el 08-12 el dataset v2 era del 25-10: cada dataset dice con qué fuentes se construyó, el vigente es
+    el más reciente y queda desfasado en cuanto cambia una orden o un informe del asistente."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
+
+    asistente, base = tmp_path / 'asistente', tmp_path / 'datasets' / 'asistente'
+    asistente.mkdir()
+    (asistente / 'ejemplos.jsonl').write_text('{"texto": "a"}\n', encoding='utf-8')
+    assert ac.dataset_v2_vigente(base) == base and ac.dataset_v2_desfasado(base, asistente)
+    nuevo = base.with_name('dataset_20261208_100000')
+    nuevo.mkdir(parents=True)
+    (nuevo / 'manifest.json').write_text('{}', encoding='utf-8')
+    (nuevo / ac.ARCHIVO_FUENTES_DATASET).write_text(json.dumps({'huella': ac.huella_fuentes_dataset(asistente)}),
+                                                    encoding='utf-8')
+    assert ac.dataset_v2_vigente(base) == nuevo and not ac.dataset_v2_desfasado(base, asistente)
+    (asistente / 'informes.jsonl').write_text('{"texto": "b"}\n', encoding='utf-8')
+    assert ac.dataset_v2_desfasado(base, asistente)
+    fuente = (_RAIZ / 'tools' / 'construir_dataset_entrenamiento.py').read_text(encoding='utf-8')
+    assert 'ARCHIVO_FUENTES_DATASET' in fuente and 'dataset_v2_vigente' in (
+        _RAIZ / 'tools' / 'reentrenar_modelos.py').read_text(encoding='utf-8')
+    # La vigilancia lo reconstruye por la orden de tools/, en una carpeta nueva.
+    from convertersmartgrid.presentacion.web import services
+    import os
+    anterior = os.environ.get('CSG_ASISTENTE_DATA')
+    os.environ['CSG_ASISTENTE_DATA'] = str(asistente)
+    try:
+        ordenes = []
+        ctx = SimpleNamespace(log=lambda _m: None, run_process=lambda o, **_k: ordenes.append(o) or 0)
+        hecho = services.regenerar_dataset_v2(ctx)
+        assert hecho and hecho['codigo'] == 0 and ordenes[0][1].endswith('construir_dataset_entrenamiento.py')
+        assert Path(ordenes[0][ordenes[0].index('--destino') + 1]).name.startswith('dataset_')
+    finally:
+        if anterior is None:
+            os.environ.pop('CSG_ASISTENTE_DATA', None)
+        else:
+            os.environ['CSG_ASISTENTE_DATA'] = anterior
+
+
+# ---------------------------------------------------------------- 113:RF-118 y RF-119: las reglas en el paquete
+
+def _paquete_de_obras(tmp_path, monkeypatch):
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    origen = tmp_path / 'red'
+    origen.mkdir()
+    (origen / 'grafo.json').write_text(json.dumps(_grafo_con_nombres()), encoding='utf-8')
+    m = er.preparar_paquete(origen, familia='madrl_obras', revision=REV, destino=tmp_path / 'drive',
+                            repositorio=REPO, factibilidad=_factible)
+    return m
+
+
+def test_113_rf118_el_paquete_de_obras_lleva_la_huella_y_la_lista_de_las_reglas(tmp_path, monkeypatch):
+    """113:RF-118 — además de la huella (114:RF-113), cada regla con su id, la cita que la pide y su propia huella; una
+    familia que no es de obras no la lleva."""
+    from convertersmartgrid.dominio import reglas_conversor as rc
+
+    m = _paquete_de_obras(tmp_path, monkeypatch)
+    assert m['reglas'] == rc.huella()
+    assert [r['id'] for r in m['reglas_lista']] == [r.id for r in rc.REGLAS]
+    assert all(r['cita'] == rc.regla(r['id']).cita and len(r['huella']) == 12 for r in m['reglas_lista'])
+    (tmp_path / 'otro').mkdir()
+    otro, _ = _paquete(tmp_path / 'otro')
+    assert 'reglas_lista' not in otro and 'reglas' not in otro
+
+
+def test_113_rf119_el_candidato_con_otras_reglas_dice_cuales_cambiaron(tmp_path, monkeypatch):
+    """113:RF-119 — el candidato de un paquete con otra huella se rechaza (la política no se usaría, 114:RF-113) y el
+    motivo nombra las reglas nuevas, retiradas y cambiadas desde que aprendió; un paquete sin lista las da todas."""
+    from convertersmartgrid.dominio import reglas_conversor as rc
+
+    m = _paquete_de_obras(tmp_path, monkeypatch)
+    c = _candidato(tmp_path, m)
+    assert er.verificar_candidato(c, revision=REV, paquetes={m['huella']: m})['familia'] == 'madrl_obras'
+    primera, segunda = m['reglas_lista'][0], m['reglas_lista'][1]
+    lista = [{**primera, 'huella': 'x' * 12}] + [r for r in m['reglas_lista'][2:]] + [
+        {'id': 'regla_retirada', 'cita': '000:RF-0', 'huella': 'y' * 12}]
+    viejo = {**m, 'reglas': '0' * 16, 'reglas_lista': lista}
+    with pytest.raises(er.CandidatoRechazado) as e:
+        er.verificar_candidato(c, revision=REV, paquetes={m['huella']: viejo})
+    motivo = str(e.value)
+    assert f"nuevas: {segunda['id']}" in motivo and 'retiradas: regla_retirada' in motivo
+    assert f"cambiadas: {primera['id']}" in motivo and rc.huella() in motivo
+    assert rc.cambios_desde(None)['cambiadas'] == sorted(r.id for r in rc.REGLAS)
+    assert rc.cambios_desde(rc.lista()) == {'nuevas': [], 'retiradas': [], 'cambiadas': []}

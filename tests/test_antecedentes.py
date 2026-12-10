@@ -198,6 +198,61 @@ def test_comparacion_lee_celdas_declaradas_del_vigente(tmp_path):
         ap.comparar_con_vigente(sin_celdas, 'vad', {'S1|VAD MT': 1.0})
 
 
+def test_comparacion_celdas_sumadas_y_con_factor(tmp_path):
+    """116:RF-20 — el vigente de la empresa de prueba (VNR 2022) da el VNR de cada sistema en tres celdas (MT, BT y
+    SED) y el total de la empresa en USD, no en miles como los formatos del conversor: una celda de resultado puede
+    sumar varias de su hoja y llevar un factor, y su cita las nombra todas."""
+    libro = _libro(tmp_path / 'resumen.xlsx', {'VNR': [['Sistema', 'MT', 'BT', 'SED', 'Total USD'],
+                                                        ['S1', 10.0, 20.0, 5.0, 35000.0]]})
+    raiz = tmp_path / 'e'
+    ap.registrar(raiz, 'vnr', libro, periodo='2022', empresa='Empresa X', rol='aprobado',
+                 celdas=[{'clave': 'C1 S1|total', 'hoja': 'VNR', 'suma': ['B2', 'C2', 'D2']},
+                         {'clave': 'A1|total', 'hoja': 'VNR', 'celda': 'E2', 'factor': 0.001}])
+    c = ap.comparar_con_vigente(raiz, 'vnr', {'C1 S1|total': 35.0, 'A1|total': 36.0},
+                                causas={'A1|total': 'inventario real frente a la empresa modelo'})
+    por = {f['clave']: f for f in c['filas']}
+    assert por['C1 S1|total']['vigente'] == pytest.approx(35.0) and por['C1 S1|total']['estado'] == 'igual'
+    assert por['C1 S1|total']['cita'] == 'resumen.xlsx › VNR › B2+C2+D2'
+    assert por['A1|total']['vigente'] == pytest.approx(35.0) and por['A1|total']['estado'] == 'con_causa'
+    assert por['A1|total']['cita'] == 'resumen.xlsx › VNR › E2 × 0.001'
+    with pytest.raises(do.AntecedenteError, match='celda'):
+        ap.registrar(raiz, 'vnr', libro, periodo='2022', empresa='Empresa X', rol='aprobado',
+                     celdas=[{'clave': 'x', 'hoja': 'VNR'}])
+
+
+def test_comparacion_desde_el_resultado_del_estudio_vnr(tmp_path):
+    """116:RF-21 — ``--comparar`` toma el resultado del estudio VNR tal como lo deja la web (``resultado_vnr.json``,
+    con sus formatos y el total en miles de cada uno) sin pasar las cifras a mano."""
+    resultado = {'vnr_ie': 1.0, 'formatos': {'A1': {'titulo': 'Empresa', 'total_miles': 36.0, 'huecos': 0},
+                                             'C1 S1': {'titulo': 'Sistema', 'total_miles': None, 'huecos': 2}}}
+    assert ap.cifras_del_resultado(resultado) == {'A1|total': 36.0, 'C1 S1|total': None}
+    assert ap.cifras_del_resultado({'A1|total': 3.0}) == {'A1|total': 3.0}      # las cifras sueltas, como antes
+    libro = _libro(tmp_path / 'resumen.xlsx', {'VNR': [['Total'], [35.0]]})
+    raiz = tmp_path / 'e'
+    ap.registrar(raiz, 'vnr', libro, periodo='2022', empresa='Empresa X', rol='aprobado',
+                 celdas=[{'clave': 'A1|total', 'hoja': 'VNR', 'celda': 'A2'}])
+    entrada = tmp_path / 'resultado_vnr.json'
+    entrada.write_text(json.dumps(resultado), encoding='utf-8')
+    causas = tmp_path / 'causas.json'
+    causas.write_text(json.dumps({'A1|total': 'inventario real'}), encoding='utf-8')
+    r = subprocess.run([sys.executable, str(RAIZ / 'tools' / 'antecedentes.py'), '--espacio', str(raiz), '--comparar',
+                        str(entrada), '--entregable', 'vnr', '--causas', str(causas), '--salida',
+                        str(tmp_path / 'comparacion.xlsx')],
+                       capture_output=True, text=True, encoding='utf-8', check=False)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert '"con_causa": 1' in r.stdout and (tmp_path / 'comparacion.xlsx').is_file()
+    # El libro de formatos del VNR: cada fila con su cantidad y su subtotal, con el grupo en la clave (el ítem A1 es la
+    # red aérea MT y la SED monoposte), y el total; con partidas sin costo, la cantidad sí está.
+    formatos = _libro(tmp_path / 'formatos_vnr.xlsx', {'A1': [
+        ['Formato A1', 'Resumen'], ['Ámbito', 'empresa'],
+        ['Grupo', 'Ítem', 'Descripción', 'Unidad', 'Cantidad (1)', 'Costo (2)', 'Subtotal (miles)', 'Partidas sin costo'],
+        ['1', 'A1', 'Red Aérea', 'km', 12.5, None, None, 'AA05003: sin costo'],
+        ['2', 'A1', 'SED Aérea Monoposte', 'unidad', 3, 5000.0, 15.0],
+        [None, None, 'Total', None, None, None, None, 'sin total: hay partidas sin costo']]})
+    assert ap.cifras_del_libro_vnr(formatos) == {'A1|1 A1|cantidad': 12.5, 'A1|1 A1|miles': None,
+                                                 'A1|2 A1|cantidad': 3.0, 'A1|2 A1|miles': 15.0, 'A1|total': None}
+
+
 def test_comparacion_cifras_del_vad_y_del_vnr():
     """116:RF-12 — el resultado del VAD por sistema y concepto y los formatos del VNR por formato e ítem."""
     from convertersmartgrid.aplicacion.vad.resultados_vad import ResultadoSistema, ResultadoVad, ValorVad
@@ -205,7 +260,9 @@ def test_comparacion_cifras_del_vad_y_del_vnr():
 
     vad = ResultadoVad(sistemas=(ResultadoSistema('S1', 'MT', (ValorVad('VAD MT', 3.0), ValorVad('VAD BT', None))),),
                        empresa=(ValorVad('VAD MT', 2.5),), estado='completo')
-    assert ap.cifras_de_vad(vad) == {'S1|VAD MT': 3.0, 'S1|VAD BT': None, 'empresa|VAD MT': 2.5}
+    # 116:RF-23: cada VAD lleva también su valor mensual («…|mensual»), sin valor si el resultado no lo trae.
+    assert ap.cifras_de_vad(vad) == {'S1|VAD MT': 3.0, 'S1|VAD MT|mensual': None, 'S1|VAD BT': None,
+                                     'S1|VAD BT|mensual': None, 'empresa|VAD MT': 2.5, 'empresa|VAD MT|mensual': None}
     import dataclasses
 
     campos = {f.name for f in dataclasses.fields(FilaFormato)}
@@ -216,7 +273,60 @@ def test_comparacion_cifras_del_vad_y_del_vnr():
     formato = Formato(**{k: v for k, v in {'codigo': 'A1', 'titulo': 'Resumen', 'ambito': '', 'moneda': 'US$',
                                            'filas': (fila,), 'total_miles': 0.02, 'sin_fila': ()}.items()
                          if k in campos_f})
-    assert ap.cifras_de_vnr([formato]) == {'A1|1.1': 0.02, 'A1|total': 0.02}
+    # 116:RF-21: las mismas claves que el libro (con el grupo, la cantidad y los miles), para que la comparación de la
+    # web (108:RF-67) y la de la herramienta casen con las mismas celdas del vigente. Estudio real (2026-12-09): con
+    # «A1|A1» la red aérea MT y la SED monoposte se pisaban, y ninguna clave casaba con las del vigente.
+    assert ap.cifras_de_vnr([formato]) == {'A1|1 1.1|cantidad': 2.0, 'A1|1 1.1|miles': 0.02, 'A1|total': 0.02}
+
+
+def test_antecedente_con_sus_libros_de_entrada_y_su_huella(tmp_path):
+    """116:RF-22 — los libros de entrada del cálculo vigente (los «Inputs VAD») se registran con su huella, sin copiarlos,
+    y el antecedente deja de servir si uno cambia o falta; un insumo que no existe no entra."""
+    origen = _libro(tmp_path / 'vad.xlsx', {'Resumen VAD': [['VADMT', 5.0]]})
+    opex = _libro(tmp_path / 'opex.xlsx', {'Opex': [['SISTEMA ELECTRICO', 'MT'], ['SE0001 Villa', 1.0]]})
+    raiz = tmp_path / 'e'
+    with pytest.raises(do.AntecedenteError, match='insumo'):
+        _registrar(raiz, origen, entregable='vad', insumos={'opex': tmp_path / 'no_esta.xlsx'})
+    a = _registrar(raiz, origen, entregable='vad', insumos={'opex': opex})
+    assert [(i['clase'], i['sha256']) for i in a.insumos] == [('opex', hashlib.sha256(opex.read_bytes()).hexdigest())]
+    assert ap.verificar(a) == ''
+    assert not any(p.name == 'opex.xlsx' for p in raiz.rglob('*')), 'el insumo no se copia al espacio'
+    opex.write_bytes(opex.read_bytes() + b'x')
+    assert 'opex' in ap.verificar(a) and 'huella' in ap.verificar(a)
+
+
+def test_cifras_del_resultado_del_vad_de_la_linea_en_mensual():
+    """116:RF-23 — ``--comparar`` toma el ``resultados_vad.json`` de la línea del VAD tal como lo deja: cada concepto
+    por sistema y empresa, el VAD con su mensual y el cargo fijo entre 12, para casar con el vigente en USD/kW-mes y
+    USD/cliente-mes."""
+    datos = {'estado': 'completo', 'motivos': [],
+             'sistemas': {'SE0001': [{'concepto': 'VADMT', 'valor': 60.0, 'mensual': 5.0},
+                                     {'concepto': 'CF', 'valor': 12.0, 'mensual': None}]},
+             'empresa': [{'concepto': 'VADMT', 'valor': None, 'mensual': None}]}
+    assert ap.cifras_del_resultado(datos) == {
+        'SE0001|VADMT': 60.0, 'SE0001|VADMT|mensual': 5.0, 'SE0001|CF': 12.0, 'SE0001|CF|mensual': 1.0,
+        'empresa|VADMT': None, 'empresa|VADMT|mensual': None}
+
+
+def test_la_empresa_parcial_se_compara_con_su_causa_declarada():
+    """116:RF-24 (108:RF-155) — caso real del 2026-12-09: el CF de la empresa de prueba es un hueco por 6 sistemas sin
+    dato, y su celda del vigente (0,931 USD/cliente-mes) quedaba «solo en el vigente». El parcial ponderado entra en la
+    cifra de la empresa y su motivo es la causa declarada de la diferencia; un concepto sin parcial sigue sin valor, con
+    su motivo como causa: nunca «sin causa» ni un hueco escondido."""
+    datos = {'estado': 'incompleto', 'motivos': [], 'sistemas': {},
+             'empresa': [{'concepto': 'CF', 'valor': None, 'mensual': None, 'parcial': 11.16,
+                          'motivo_parcial': 'ponderado por NCL con 16 de 22 sistemas; sin dato: SE0049'},
+                         {'concepto': 'VADMT', 'valor': None, 'mensual': None, 'parcial': None, 'motivo_parcial': '',
+                          'motivo': 'VADMT es un hueco en: SE0043'}]}
+    cifras = ap.cifras_del_resultado(datos)
+    assert cifras['empresa|CF'] == pytest.approx(11.16) and cifras['empresa|CF|mensual'] == pytest.approx(0.93)
+    assert cifras['empresa|VADMT'] is None and cifras['empresa|VADMT|mensual'] is None
+    causas = ap.causas_de_vad(datos)
+    assert 'SE0049' in causas['empresa|CF|mensual'] and 'SE0043' in causas['empresa|VADMT|mensual']
+    c = ap.comparar_cifras(cifras, {'empresa|CF|mensual': 0.931, 'empresa|VADMT|mensual': 5.0}, causas=causas)
+    estado = {f['clave']: f['estado'] for f in c['filas']}
+    assert estado['empresa|CF|mensual'] == 'con_causa' and estado['empresa|VADMT|mensual'] == 'solo_vigente'
+    assert 'empresa|VADMT|mensual' not in c['pendientes']
 
 
 # ------------------------------------------------------------------ costos y libro (116 T3)

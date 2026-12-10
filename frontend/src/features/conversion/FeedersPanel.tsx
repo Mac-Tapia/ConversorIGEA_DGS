@@ -40,7 +40,7 @@ function GroupsList() {
   const grupos = ws.groups ?? [];
   if (!grupos.length) return null;
   return (
-    <div className="table-wrap table-short" style={{ marginBottom: 10 }}>
+    <div className="table-wrap table-short" role="region" aria-label="DGS unidos" tabIndex={0} style={{ marginBottom: 10 }}>
       <table className="table">
         <thead><tr><th>DGS unido</th><th>Tipo</th><th>Alimentadores</th><th>Estado</th><th>Hoja</th><th /></tr></thead>
         <tbody>

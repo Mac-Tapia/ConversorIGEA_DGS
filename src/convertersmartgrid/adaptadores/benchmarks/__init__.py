@@ -33,7 +33,8 @@ def generar_benchmark(red: Path | str, carga: Path | str, equipo: Path | str, de
                       perfil: PerfilEmpresa | None = None, ruta_perfil: Path | str | None = None,
                       tolerancia: Mapping[str, Any] | None = None, textos: Iterable[str] = (),
                       raiz: Path | None = None,
-                      geometria_publica: Iterable[Path | str] | None = None) -> dict[str, Any]:
+                      geometria_publica: Iterable[Path | str] | None = None,
+                      evaluacion: Path | str | None = None) -> dict[str, Any]:
     """Genera en ``destino`` el benchmark del trío (y de las series del 089, si se da su carpeta). Devuelve el manifiesto.
 
     ``semilla`` es la secreta de los seudónimos (sin ella se sortea una); ``ruta_perfil`` da los términos de la empresa
@@ -43,10 +44,16 @@ def generar_benchmark(red: Path | str, carga: Path | str, equipo: Path | str, de
     se recorta a la mitad (hasta :data:`geometria.INTENTOS_RECORTE` veces) y, si aun así no, no se emite (RF-14).
     Con ``geometria_publica`` (el trío de la red que la empresa publica en el VNR-GIS, ver
     :mod:`geometria_publica`), el manifiesto declara cuántos alimentadores cuadran con ella por ICP (T14).
+
+    Con series y ``evaluacion`` (una carpeta nueva junto al benchmark, de uso local), la prueba de las cohortes se sella
+    antes de que el backtest del 089 elija ningún método, su huella va al manifiesto y, al final, el informe publica
+    todos los métodos de cada cohorte, también los que pierden contra la base (RF-7 a RF-9). Si las series no dan para
+    separar una prueba, el manifiesto lo dice y el benchmark se emite igual.
     """
     from ...dominio.benchmarks import geometria as G
     from . import manifiesto as M
     from ...dominio.benchmarks import redes as R
+    from . import evaluacion as E
     from . import reidentificacion, reproduccion
     from . import series as S
     from ...dominio.benchmarks.semilla import guardar_secreta, nueva_semilla, semilla_publica, validar_secreta
@@ -55,6 +62,9 @@ def generar_benchmark(red: Path | str, carga: Path | str, equipo: Path | str, de
     destino = Path(destino)
     if destino.exists():
         raise FileExistsError(f'{destino.name} ya existe: un benchmark emitido no se sobrescribe')
+    carpeta_eval = Path(evaluacion) if evaluacion is not None and dataset_089 is not None else None
+    if carpeta_eval is not None and carpeta_eval.exists():
+        raise FileExistsError(f'{carpeta_eval.name} ya existe: una prueba sellada no se sobrescribe')
     semilla = validar_secreta(semilla) if semilla is not None else nueva_semilla()
     trio = (Path(red), Path(carga), Path(equipo))
     huella = M.huella_ficheros(trio)
@@ -73,7 +83,22 @@ def generar_benchmark(red: Path | str, carga: Path | str, equipo: Path | str, de
     temporal = destino.parent / f'.csg-stage-benchmark-{destino.name}'
     if temporal.exists():
         shutil.rmtree(temporal)
+    temporal_eval = carpeta_eval.parent / f'.csg-stage-evaluacion-{carpeta_eval.name}' if carpeta_eval else None
+    if temporal_eval is not None and temporal_eval.exists():
+        shutil.rmtree(temporal_eval)
+    publicada_eval = False
     try:
+        # RF-7: la prueba se sella antes de cualquier estudio, y en particular antes de que el backtest de las series
+        # elija método: así nadie puede quitar de la prueba lo difícil después de ver los resultados.
+        plan, sellada, datos_eval = None, None, None
+        if temporal_eval is not None:
+            try:
+                plan = E.plan_de_series(ds089, mapa, empresa=huella)
+            except ValueError as exc:
+                datos_eval = {'prueba_sellada': None, 'motivo': f'sin prueba sellada: {exc}'}
+            else:
+                sellada = E.sellar_prueba(plan.cohortes, temporal_eval)
+                datos_eval = {'prueba_sellada': sellada, 'informe': E.NOMBRE_INFORME, 'avisos': list(plan.avisos)}
         neutro = R.perfil_neutro(perfil)
         amplitud = G.AMPLITUD_POR_DEFECTO
         for _intento in range(G.INTENTOS_RECORTE):
@@ -109,19 +134,32 @@ def generar_benchmark(red: Path | str, carga: Path | str, equipo: Path | str, de
             S.escribir(ds089, temporal, mapa, semilla=semilla)
             rs = reproduccion.exigir(reproduccion.reproducir_series(ds089, temporal, mapa=mapa, tolerancia=tolerancia))
             metricas['series'] = {'original': rs.metricas_original, 'benchmark': rs.metricas_benchmark}
+            if plan is not None:
+                # La prueba se relee por su huella antes de medir: si alguien la tocó tras sellarla, no hay informe.
+                prueba = E.abrir_prueba(temporal_eval, sellada)
+                E.informe(E.resultados_de_series(prueba, rs.metricas_benchmark), temporal_eval / E.NOMBRE_INFORME,
+                          plan=plan, metrica='wape')
         manifiesto = M.construir(huella_origen=huella, huella_089=huella_089, semilla_publica=semilla_publica(semilla),
                                  columnas_omitidas=omitidas, secciones_omitidas=fuera,
                                  tipos_completados=len(completados), tolerancia=rep.tolerancia, perfil_neutro=neutro,
                                  metricas=metricas, carpeta=temporal, con_series=ds089 is not None,
-                                 geometria=geometria)
+                                 geometria=geometria, evaluacion=datos_eval)
         M.escribir(temporal, manifiesto)
         origen = reidentificacion.Origen.desde(red=ficheros, series=ds089, perfil=ruta_perfil, textos=textos,
                                                semilla=semilla)
         reidentificacion.exigir_limpio(reidentificacion.revisar(temporal, origen))
         guardar_secreta(huella, semilla, raiz=raiz)
+        if temporal_eval is not None and temporal_eval.exists():
+            os.replace(temporal_eval, carpeta_eval)
+            publicada_eval = True
         os.replace(temporal, destino)
     except BaseException:
         shutil.rmtree(temporal, ignore_errors=True)
+        if temporal_eval is not None:
+            shutil.rmtree(temporal_eval, ignore_errors=True)
+            # Una evaluación sin su benchmark no sirve: se retira con él para poder repetir la emisión.
+            if publicada_eval:
+                shutil.rmtree(carpeta_eval, ignore_errors=True)
         raise
     return manifiesto
 

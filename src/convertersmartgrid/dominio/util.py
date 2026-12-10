@@ -430,6 +430,90 @@ def raiz_union(padre, i: int) -> int:
     return i
 
 
+class MemoPorFichero:
+    """113:RF-172: lo que una función saca de un fichero, recordado por su ruta, su tamaño y su fecha de modificación.
+
+    El 2026-12-09 el panel «Entrenar en Colab Pro» de un espacio real tardó más de 60 s: en cada vista releía los 285 MB
+    de ``workspace.json`` de 60 espacios, unos 2500 JSON de resultados y los 140 episodios del gemelo, que no habían
+    cambiado. Un fichero con la misma ruta, tamaño y fecha no se vuelve a leer: se da lo que dio la vez anterior.
+
+    Con ``nombre`` y la variable ``CSG_CACHE_HOME`` (la caché del programa, ``runtime_paths.configurar_entorno``), lo
+    recordado se guarda en ``<caché>/memo/<nombre>.json`` con :meth:`guardar` y sobrevive al reinicio de la web; sin ella
+    (una orden suelta) vive solo en memoria. Es una caché: si no se puede leer o escribir, se recalcula. El resultado de
+    la función debe ser JSON. Seguro entre hilos (FastAPI sirve en varios).
+    """
+
+    VERSION = 1
+    #: Lo modificado hace menos de esto no se recuerda (ver :meth:`__call__`).
+    RECIENTE_NS = 2_000_000_000
+
+    def __init__(self, nombre: str | None = None, *, version: int = 1) -> None:
+        import threading
+        self.nombre = nombre
+        self.version = version
+        self._datos: dict[str, list] = {}
+        self._cargado = False
+        self._sucio = False
+        self._cerrojo = threading.Lock()
+
+    def _fichero(self) -> Path | None:
+        raiz = os.environ.get('CSG_CACHE_HOME', '').strip()
+        return Path(raiz) / 'memo' / f'{self.nombre}.json' if raiz and self.nombre else None
+
+    def _cargar(self) -> None:
+        if self._cargado:
+            return
+        self._cargado = True
+        fichero = self._fichero()
+        if fichero is None or not fichero.is_file():
+            return
+        try:
+            datos = json.loads(fichero.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return
+        if isinstance(datos, dict) and datos.get('version') == [self.VERSION, self.version]:
+            self._datos = {k: v for k, v in (datos.get('ficheros') or {}).items() if isinstance(v, list) and len(v) == 3}
+
+    def __call__(self, ruta: Path | str, calcular: Callable[[Path], Any]) -> Any:
+        import time
+        ruta = Path(ruta)
+        try:
+            st = ruta.stat()
+        except OSError:
+            return calcular(ruta)                  # que el fallo lo diga quien calcula, como sin memo
+        if time.time_ns() - st.st_mtime_ns < self.RECIENTE_NS:
+            # Como el índice de git con un fichero «racy»: Windows anota la fecha con la resolución de su reloj (hasta
+            # 16 ms), y dos escrituras del mismo tamaño en ese intervalo tendrían la misma firma. Lo recién escrito se
+            # lee siempre y no se recuerda.
+            return calcular(ruta)
+        clave, firma = str(ruta), [st.st_size, st.st_mtime_ns]
+        with self._cerrojo:
+            self._cargar()
+            visto = self._datos.get(clave)
+        if visto is not None and visto[:2] == firma:
+            return visto[2]
+        valor = calcular(ruta)
+        with self._cerrojo:
+            self._datos[clave] = [*firma, valor]
+            self._sucio = True
+        return valor
+
+    def guardar(self) -> None:
+        """Deja lo recordado en la caché del programa, si la hay y cambió; un fallo al escribir no cambia nada."""
+        fichero = self._fichero()
+        with self._cerrojo:
+            if fichero is None or not self._sucio:
+                return
+            contenido = json.dumps({'version': [self.VERSION, self.version], 'ficheros': self._datos},
+                                   ensure_ascii=False, separators=(',', ':'))
+            self._sucio = False
+        try:
+            publicar_duradero(fichero, contenido)
+        except OSError:
+            with self._cerrojo:
+                self._sucio = True
+
+
 def avisar(mensaje: str) -> None:
     """El avance a quien escuche; si la web que lo lanzó ya no está, se sigue igual.
 

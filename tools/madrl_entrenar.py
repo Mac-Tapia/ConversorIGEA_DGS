@@ -70,19 +70,70 @@ def demostraciones(carpeta: Path) -> tuple[list, list[str]]:
     return demostraciones_de(AlmacenEpisodios(carpeta).episodios(tipo='obras'))
 
 
-def _factor_valle(args) -> float | None:
+def _decir_retraso(r: dict) -> None:
+    """114:RF-131: una línea con lo aprendido del dataset regulatorio, o por qué no se usó."""
+    if not r.get('usado'):
+        print(f"Retraso de las obras aprobadas: sin el dataset regulatorio ({r.get('motivo')})")
+        return
+    d, v = r['distribucion'], r['validacion']
+    medida = (f"validación: KS {v['ks']:.3f}, error del retraso medio {v['error_media_anios']:.2f} años"
+              if v.get('medida') else f"sin validación ({v.get('motivo')})")
+    print(f"Retraso de las obras aprobadas: medio {d['media_anios']:.2f} años con {d['empresas']} empresas; {medida}")
+
+
+def _planos_por_anio(args, grafo, zonas, parametros, factor_valle, retraso) -> tuple:
+    """114:RF-143: los episodios de MAPPO-GAT por años de ``--anios-pide``, con las obras aprobadas y su retraso; si no
+    se puede, se dice y se entrena en la red de un año, como antes."""
+    from convertersmartgrid.adaptadores.rollouts_por_anios import (
+        PlanosPorAnio,
+        RolloutsError,
+        distribucion_de,
+        leer_anios_pide,
+    )
+
+    if args.politica != 'gatv2' or args.anios_pide is None:
+        motivo = 'solo con gatv2' if args.politica != 'gatv2' else 'sin --anios-pide'
+        print(f'Por años: {motivo}; se entrena en la red de un año')
+        return None, {'usado': False, 'motivo': motivo}
+    try:
+        datos = leer_anios_pide(args.anios_pide)
+        dist = distribucion_de(retraso)
+        planos = PlanosPorAnio(grafo, parametros, datos, dist, semilla=args.semilla, zonas=zonas,
+                               factor_valle=factor_valle)
+    except RolloutsError as exc:
+        print(f'Por años: no se entrena por años ({exc}); se entrena en la red de un año')
+        return None, {'usado': False, 'motivo': str(exc)}
+    for aviso in datos.avisos:
+        print(f'Por años: {aviso}')
+    print(f'Por años: cada episodio juega un año de {datos.anios[0]}–{datos.anios[-1]} con '
+          f'{cuenta(len(datos.vinculantes), "obra aprobada", "obras aprobadas")}'
+          + ('; su retraso se sortea en cada episodio' if dist is not None else '; cada una entra en su año'))
+    return planos, {'usado': True}
+
+
+def _ruta_parametros(args, red) -> Path | None:
+    """114:RF-123: los parámetros de cada sistema son los de su carpeta en el paquete (su valle y sus costos); la red
+    principal, los de ``--parametros``. Un sistema sin los suyos usa los de la principal."""
+    if red is not None and not red.principal and red.parametros.is_file():
+        return red.parametros
+    return args.parametros
+
+
+def _factor_valle(args, red=None) -> float | None:
     """114:RF-100: el factor de valle del fichero de parámetros (el del modo sombra), para medir también el valle."""
-    if args.parametros is None:
+    ruta = _ruta_parametros(args, red)
+    if ruta is None:
         return None
-    valor = json.loads(args.parametros.read_text(encoding='utf-8')).get('factor_valle')
+    valor = json.loads(ruta.read_text(encoding='utf-8')).get('factor_valle')
     return None if valor is None else float(valor)
 
 
-def _parametros_obras(args):
+def _parametros_obras(args, red=None):
     """074:RF-15: los límites del perfil del fichero de parámetros o, sin él, los de la orden, todos declarados."""
     from convertersmartgrid.adaptadores.madrl_obras import ParametrosObras
-    if args.parametros is not None:
-        obras = dict(json.loads(args.parametros.read_text(encoding='utf-8'))['obras'])
+    ruta = _ruta_parametros(args, red)
+    if ruta is not None:
+        obras = dict(json.loads(ruta.read_text(encoding='utf-8'))['obras'])
         return ParametrosObras(**obras)
     faltan = [n for n in ('tension_min', 'tension_max', 'carga_max', 'banco_mvar', 'costo_banco') if getattr(args, n) is None]
     if faltan:
@@ -124,6 +175,26 @@ def main(argv=None) -> int:
                    help='114:RF-56: carpeta de episodios de la escalera (los de la web); con gatv2, la política los '
                         'imita antes de PPO')
     p.add_argument('--epocas-imitacion', type=int, default=50, help='114:RF-56: épocas de la imitación')
+    p.add_argument('--regulatorio', type=Path,
+                   help='114:RF-131: carpeta del dataset regulatorio del paquete; aprende el retraso de entrada de las '
+                        'obras aprobadas de todas las distribuidoras, lo mide con las de validación y lo guarda con '
+                        'el modelo')
+    p.add_argument('--sistemas', type=Path,
+                   help='114:RF-123: sistemas.json del paquete; con gatv2, cada episodio juega la red de un sistema '
+                        'elegida con la semilla, con sus parámetros y sus episodios. Sin él, solo --grafo')
+    p.add_argument('--demostraciones', type=Path,
+                   help='114:RF-124: carpeta con las demostraciones del coordinador (carteras de PIDE); con gatv2, la '
+                        'política aprende qué clase de obra eligen antes de imitar la escalera')
+    p.add_argument('--epocas-coordinador', type=int, default=30, help='114:RF-124: épocas del coordinador')
+    p.add_argument('--pide', type=Path,
+                   help='113:RF-125, RF-126: carpeta pide/ del paquete; aprende los límites del diagnóstico de los tres '
+                        'casos, mide su exactitud y deja la elegida por los criterios del PIDE de cada problema')
+    p.add_argument('--anios-pide', type=Path,
+                   help='114:RF-143: JSON {anios, anio_base, factores, vinculantes}: los años y las obras aprobadas '
+                        'con que juegan los episodios con --rollouts-por-anios')
+    p.add_argument('--rollouts-por-anios', action='store_true',
+                   help='114:RF-143: con gatv2, cada episodio juega un año de --anios-pide con las obras aprobadas que, '
+                        'con el retraso de --regulatorio sorteado, ya entraron')
     args = p.parse_args(argv)
     if args.modelo_salida and args.politica != 'gatv2':
         # 074:RF-13: MaskablePPO aprende un espacio de acciones fijo, el de su red: en otra no vale.
@@ -145,7 +216,18 @@ def main(argv=None) -> int:
         except ImportError as exc:
             print(f'ERROR: faltan las dependencias del piloto en {args.deps} ({exc.name}); vea requirements-madrl.txt')
             return 2
-    grafo = json.loads(args.grafo.read_text(encoding='utf-8'))
+    from convertersmartgrid.adaptadores.sistemas_paquete import SistemasError, redes_del_paquete, resumen_de_redes
+    try:
+        redes, avisos = redes_del_paquete(args.grafo, args.sistemas if args.politica == 'gatv2' else None)
+    except SistemasError as exc:
+        print(f'ERROR: {exc}')
+        return 2
+    if args.sistemas is not None and args.politica != 'gatv2':
+        # 074:RF-13: MaskablePPO aprende el espacio de acciones de una red; con varias no se puede.
+        avisos.append('con maskable_ppo solo la red del proyecto elegido')
+    for aviso in avisos:
+        print(f'Sistemas: {aviso}')
+    grafo = redes[0].grafo
     zonas = zonas_por_alimentador(grafo)                            # 074:RF-11: un agente por alimentador
     if not zonas:
         print('ERROR: el grafo no tiene ninguna fuente')
@@ -153,9 +235,39 @@ def main(argv=None) -> int:
     parametros = _parametros_obras(args)
     factor_valle = _factor_valle(args)
     plano = EntornoPlano(EntornoObras(grafo, zonas, parametros, factor_valle=factor_valle))
-
+    usadas, planos = [redes[0]], [plano]
+    for red in redes[1:]:
+        z = zonas_por_alimentador(red.grafo)
+        if not z:
+            print(f'Sistemas: {red.seudonimo} sin ninguna fuente; no entra')
+            continue
+        usadas.append(red)
+        planos.append(EntornoPlano(EntornoObras(red.grafo, z, _parametros_obras(args, red),
+                                                factor_valle=_factor_valle(args, red))))
     curva: list[float] = []
     extra: dict = {}
+    if args.regulatorio is not None:
+        # 114:RF-131: la orden de Colab pasa siempre la carpeta; un paquete sin el dataset entrena como antes.
+        from convertersmartgrid.aplicacion.dataset_regulatorio import retraso_del_paquete
+        extra['retraso_obras'] = retraso_del_paquete(args.regulatorio)
+        _decir_retraso(extra['retraso_obras'])
+    por_anios = None
+    if args.rollouts_por_anios:
+        por_anios, extra['rollouts_por_anios'] = _planos_por_anio(args, grafo, zonas, parametros, factor_valle,
+                                                                  extra.get('retraso_obras'))
+    de_los_planos = [por_anios or plano, *planos[1:]]
+    if len(planos) > 1:
+        from convertersmartgrid.adaptadores.madrl_politica import PlanosPorEpisodio
+        de_entrenamiento = PlanosPorEpisodio(de_los_planos, args.semilla)
+        print(f'Sistemas: {len(planos)} redes; cada episodio juega una elegida con la semilla')
+    else:
+        de_entrenamiento = de_los_planos[0]
+    if args.pide is not None:
+        # 113:RF-125 a RF-127: la orden pasa siempre la carpeta; sin ella, el guion lo dice y entrena como antes.
+        from convertersmartgrid.adaptadores.madrl_pide import lineas_del_pide, lo_del_pide_del_paquete
+        extra['pide'] = lo_del_pide_del_paquete(args.pide)
+        for linea in lineas_del_pide(extra['pide']):
+            print(linea)
 
     def entrenar():
         if args.politica == 'gatv2':
@@ -163,31 +275,63 @@ def main(argv=None) -> int:
                 Entrenamiento,
                 crear_politica,
                 entrenar_ppo,
+                preentrenar_coordinador,
                 preentrenar_por_imitacion,
             )
 
             ajustes = {k: getattr(args, k) for k in HIPERPARAMETROS if getattr(args, k, None) is not None}
             politica = crear_politica(args.ocultas, args.cabezas)
-            demos: list = []
-            if args.episodios is not None and not args.episodios.is_dir():
-                # 113:RF-90: la orden de Colab pasa siempre la carpeta del paquete; un paquete sin episodios entrena
-                # solo con PPO, como antes, en vez de fallar.
-                print(f'Imitación: sin episodios en {args.episodios}; solo PPO')
-            elif args.episodios is not None:
-                # 114:RF-56: primero imita lo que eligió la escalera y midió DIgSILENT; luego PPO lo afina.
-                demos, avisos = demostraciones(args.episodios)
-                for aviso in avisos:
+            if args.demostraciones is not None:
+                # 114:RF-124: primero qué clase de obra eligen las carteras de PIDE (el coordinador); luego, qué obra
+                # eligió la escalera de cada red (RF-56); luego PPO.
+                from convertersmartgrid.adaptadores.madrl_pide import leer_demostraciones_coordinador, prior_de_tipos
+                filas, avisos_c = leer_demostraciones_coordinador(args.demostraciones)
+                for aviso in avisos_c:
+                    print(f'Coordinador: {aviso}')
+                reparto, cuenta_c = prior_de_tipos(filas)
+                if reparto:
+                    politica, coordinador = preentrenar_coordinador(planos, reparto, politica,
+                                                                    epocas=args.epocas_coordinador,
+                                                                    semilla=args.semilla, dispositivo=args.dispositivo)
+                    extra['coordinador'] = {**cuenta_c, **coordinador}
+                    print(f"Coordinador: {cuenta(cuenta_c['demostraciones'], 'demostración', 'demostraciones')} de "
+                          f"carteras de PIDE en {cuenta(coordinador['redes'], 'red', 'redes')}; reparto "
+                          + ', '.join(f'{t} {v:.0%}' for t, v in reparto.items()))
+                elif filas:
+                    print('Coordinador: ninguna familia de las carteras tiene escalón en el entorno; no enseña')
+            # 114:RF-56: primero imita lo que eligió la escalera y midió DIgSILENT en cada red; luego PPO lo afina.
+            imitacion = {'demostraciones': 0, 'pasos': 0, 'fuera': 0, 'redes': []}
+            for red, plano_red in zip(usadas, planos, strict=True):
+                carpeta = None if args.episodios is None else (
+                    args.episodios if red.principal else red.episodios(args.episodios.name))
+                if carpeta is None:
+                    continue
+                nombre = 'el proyecto elegido' if red.principal else f'el sistema {red.seudonimo}'
+                if not carpeta.is_dir():
+                    # 113:RF-90: la orden de Colab pasa siempre la carpeta del paquete; un paquete sin episodios entrena
+                    # solo con PPO, como antes, en vez de fallar.
+                    print(f'Imitación: sin episodios de {nombre}')
+                    continue
+                demos, avisos_i = demostraciones(carpeta)
+                for aviso in avisos_i:
                     print(f'Imitación: {aviso}')
                 if not demos:
-                    print('Imitación: ningún episodio con obra medida por DIgSILENT; solo PPO')
-            if demos:
-                politica, imitacion = preentrenar_por_imitacion(plano, demos, politica, epocas=args.epocas_imitacion,
-                                                                semilla=args.semilla, dispositivo=args.dispositivo)
+                    print(f'Imitación: ningún episodio de {nombre} con obra medida por DIgSILENT')
+                    continue
+                politica, hecha = preentrenar_por_imitacion(plano_red, demos, politica, epocas=args.epocas_imitacion,
+                                                            semilla=args.semilla, dispositivo=args.dispositivo)
+                for clave in ('demostraciones', 'pasos', 'fuera'):
+                    imitacion[clave] += hecha[clave]
+                imitacion['redes'].append({'seudonimo': red.seudonimo, **hecha})
+            if imitacion['redes']:
                 extra['imitacion'] = imitacion
-                print(f"Imitación: {imitacion['pasos']} pasos de {imitacion['demostraciones']} episodios; "
-                      f"{imitacion['fuera']} obras fuera del entorno")
-            politica, retornos = entrenar_ppo(plano, Entrenamiento(iteraciones=args.iteraciones, semilla=args.semilla,
-                                                                   **ajustes), politica=politica,
+                print(f"Imitación: {imitacion['pasos']} pasos de {imitacion['demostraciones']} episodios en "
+                      f"{cuenta(len(imitacion['redes']), 'red', 'redes')}; {imitacion['fuera']} obras fuera del entorno")
+            elif args.episodios is not None:
+                print('Imitación: ninguna red con episodios de la escalera; solo PPO')
+            politica, retornos = entrenar_ppo(de_entrenamiento,
+                                              Entrenamiento(iteraciones=args.iteraciones, semilla=args.semilla,
+                                                            **ajustes), politica=politica,
                                               dispositivo=args.dispositivo, metricas=args.metricas)
             curva.extend(retornos)          # 113:RF-50: la curva de aprendizaje queda para el estudio de Colab
             return politica
@@ -208,6 +352,11 @@ def main(argv=None) -> int:
         from convertersmartgrid.adaptadores.madrl_politica import evaluar_politica
 
         aprendido = {**evaluar_politica(plano, modelo), 'mejor': getattr(modelo, 'mejor', None)}
+        if len(planos) > 1:
+            # 114:RF-123: la política en cada red con que se entrenó, no solo en la del proyecto elegido.
+            veces = de_entrenamiento.eleccion.veces
+            aprendido['sistemas'] = [{**r, **{k: evaluar_politica(pl, modelo)[k] for k in ('en_norma', 'costo')}}
+                                     for r, pl in zip(resumen_de_redes(usadas, veces), planos, strict=True)]
     else:
         obs, fin = plano.reiniciar(), False
         while not fin:
@@ -216,13 +365,24 @@ def main(argv=None) -> int:
         aprendido = resultado(plano.e, 'maskable_ppo', args.pasos)
     if curva:
         aprendido = {**aprendido, 'curva': [round(float(x), 4) for x in curva]}
+    if por_anios is not None:
+        # 114:RF-143: lo sorteado en el entrenamiento: años jugados, episodios con alguna aprobada tarde, redes formadas.
+        extra['rollouts_por_anios'] = {'usado': True, **por_anios.resumen()}
+        r_anios = extra['rollouts_por_anios']
+        print(f"Por años: {r_anios['episodios']} episodios en {r_anios['redes_formadas']} redes de año; "
+              f"{r_anios['con_retraso']} con alguna aprobada tarde ({r_anios['obras_tarde']} obras)")
+        aprendido = {**aprendido, 'rollouts_por_anios': r_anios}
     salida = {**comparar_controles(grafo, zonas, parametros, factor_valle=factor_valle), args.politica: aprendido,
-              'multiplicadores': plano.e.lagrange.multiplicadores, 'dispositivo': args.dispositivo}
+              'multiplicadores': plano.e.lagrange.multiplicadores, 'dispositivo': args.dispositivo,
+              **({'retraso_obras': extra['retraso_obras']} if 'retraso_obras' in extra else {}),
+              **({'pide': extra['pide']} if 'pide' in extra else {})}
     for clave in ('escalera', 'nsga2', args.politica):
         c = salida[clave]
         print(f"{clave}: en norma {c['en_norma']}, costo {c['costo']:.1f}, mínima {c['vm_min']:.4f} p.u., {cuenta(len(c['obras']), 'obra', 'obras')}")
     if args.modelo_salida:
-        guardar_modelo(args.modelo_salida, modelo, parametros, [(args.grafo.name, grafo)], semilla=args.semilla,
+        # 114:RF-122, RF-123: todas las redes con que aprendió; la puerta no da por «no vista» ninguna de ellas.
+        vistas = [(args.grafo.name if r.principal else f'{r.seudonimo}/grafo.json', r.grafo) for r in usadas]
+        guardar_modelo(args.modelo_salida, modelo, parametros, vistas, semilla=args.semilla,
                        iteraciones=args.iteraciones, dispositivo=args.dispositivo, **extra)
         print(f'Modelo para la puerta: {args.modelo_salida}')
     if args.salida:

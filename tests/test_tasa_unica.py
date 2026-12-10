@@ -282,7 +282,7 @@ def test_el_vad_entero_sigue_la_tasa_de_la_lce(tmp_path):
     assert cct_10.reglas['vad.tasa_actualizacion'] != cct_12.reglas['vad.tasa_actualizacion']
 
     assert round(costos.ffr(0.0197, registro=con_12), 6) == 0.199494
-    _vida, _frc, citas = costos._factores(con_12, None)
+    _vida, _frc, citas = costos.factores_anualidad(con_12, None)
     assert 'pit.tasa_actualizacion' in citas and 'DL 25844' in citas['pit.tasa_actualizacion']['cita'], (
         f'el aVNR del SER no cita la tasa de la LCE a la que remite el TdR: {sorted(citas)}')
     with pytest.raises(VadError, match=r'\(0\.1\)'):

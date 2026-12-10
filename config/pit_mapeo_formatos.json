@@ -2915,6 +2915,21 @@
     }
    ]
   },
+  "F-123": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [4, "A", "AREA DE DEMANDA:"],
+     "campo": "area"
+    },
+    {
+     "celda": "H4",
+     "rotulo": [4, "G", "AÑO :"],
+     "campo": "anio"
+    }
+   ],
+   "imagen": "A6"
+  },
   "F-124": {
    "cabecera": [
     {
@@ -3495,6 +3510,3004 @@
      }
     }
    ]
+  },
+  "F-205": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "SISTEMA ELÉCTRICO"
+     ],
+     "campo": "sistema"
+    }
+   ],
+   "bloques": [
+    {
+     "bloque": "alternativas",
+     "fila_marca": 10,
+     "marca": "Alternativa 1",
+     "filas_ejemplo": 5,
+     "columnas": [
+      {
+       "letra": "A",
+       "rotulo": [
+        8,
+        "A",
+        "Nombre"
+       ],
+       "campo": "nombre"
+      },
+      {
+       "letra": "B",
+       "rotulo": [
+        9,
+        "B",
+        "Alternativa"
+       ],
+       "campo": "descripcion"
+      },
+      {
+       "letra": "C",
+       "rotulo": [
+        9,
+        "C",
+        "MAT"
+       ],
+       "campo": "inv_mat"
+      },
+      {
+       "letra": "D",
+       "rotulo": [
+        9,
+        "D",
+        "AT"
+       ],
+       "campo": "inv_at"
+      },
+      {
+       "letra": "E",
+       "rotulo": [
+        9,
+        "E",
+        "MAT/AT"
+       ],
+       "campo": "inv_mat_at"
+      },
+      {
+       "letra": "F",
+       "rotulo": [
+        9,
+        "F",
+        "AT/MT"
+       ],
+       "campo": "inv_at_mt"
+      },
+      {
+       "letra": "G",
+       "rotulo": [
+        9,
+        "G",
+        "Inversión"
+       ],
+       "campo": "inversion"
+      },
+      {
+       "letra": "H",
+       "rotulo": [
+        8,
+        "H",
+        "OYM"
+       ],
+       "campo": "coym"
+      },
+      {
+       "letra": "I",
+       "rotulo": [
+        8,
+        "I",
+        "PÉRDIDAS"
+       ],
+       "campo": "perdidas"
+      },
+      {
+       "letra": "J",
+       "rotulo": [
+        8,
+        "J",
+        "Costo Total"
+       ],
+       "campo": "costo_total"
+      }
+     ]
+    }
+   ],
+   "seleccionada": {
+    "celda": "B15",
+    "rotulo": [
+     15,
+     "A",
+     "Alternativa Seleccionada :"
+    ],
+    "campo": "seleccionada"
+   }
+  },
+  "F-301": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "lineas",
+     "desde": 10,
+     "hasta": 26,
+     "letras": "A:T",
+     "comprobar": [
+      [
+       7,
+       "C",
+       "NOMBRE DE LÍNEA"
+      ],
+      [
+       7,
+       "G",
+       "TENSIÓN"
+      ],
+      [
+       7,
+       "H",
+       "Nro."
+      ],
+      [
+       7,
+       "I",
+       "LONGITUD"
+      ],
+      [
+       7,
+       "K",
+       "COSTO UNITARIO MÓDULO"
+      ],
+      [
+       7,
+       "O",
+       "VALORIZACIÓN"
+      ],
+      [
+       7,
+       "S",
+       "FACTOR"
+      ],
+      [
+       7,
+       "T",
+       "TOTAL"
+      ],
+      [
+       8,
+       "A",
+       "AÑO"
+      ],
+      [
+       8,
+       "B",
+       "CÓDIGO"
+      ],
+      [
+       8,
+       "E",
+       "TRAMO"
+      ],
+      [
+       8,
+       "F",
+       "TITULAR"
+      ],
+      [
+       8,
+       "G",
+       "NOMINAL"
+      ],
+      [
+       8,
+       "H",
+       "DE TERNAS"
+      ],
+      [
+       8,
+       "I",
+       "(km)"
+      ],
+      [
+       8,
+       "J",
+       "MÓDULO"
+      ],
+      [
+       8,
+       "S",
+       "COSTO"
+      ],
+      [
+       8,
+       "T",
+       "TRAMO"
+      ],
+      [
+       9,
+       "C",
+       "S.E. Inicio"
+      ],
+      [
+       9,
+       "D",
+       "S.E. Llegada"
+      ],
+      [
+       9,
+       "G",
+       "(kV)"
+      ],
+      [
+       9,
+       "K",
+       "M.N."
+      ],
+      [
+       9,
+       "L",
+       "M.E."
+      ],
+      [
+       9,
+       "M",
+       "ALUMINIO"
+      ],
+      [
+       9,
+       "N",
+       "COBRE"
+      ],
+      [
+       9,
+       "O",
+       "M.N."
+      ],
+      [
+       9,
+       "P",
+       "M.E."
+      ],
+      [
+       9,
+       "Q",
+       "ALUMINIO"
+      ],
+      [
+       9,
+       "R",
+       "COBRE"
+      ],
+      [
+       9,
+       "T",
+       "US$"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-302": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B6",
+     "rotulo": [
+      6,
+      "A",
+      "TITULAR :"
+     ],
+     "campo": "titular"
+    },
+    {
+     "celda": "J6",
+     "rotulo": [
+      6,
+      "I",
+      "AÑO:"
+     ],
+     "campo": "anio"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sets",
+     "desde": 11,
+     "hasta": 108,
+     "letras": "A:Y",
+     "comprobar": [
+      [
+       8,
+       "D",
+       "BÁSICO"
+      ],
+      [
+       8,
+       "H",
+       "SERVICIOS AUXILIARES"
+      ],
+      [
+       8,
+       "L",
+       "COSTOS COMUNES"
+      ],
+      [
+       8,
+       "P",
+       "COSTOS INDIRECTOS"
+      ],
+      [
+       8,
+       "T",
+       "TOTAL ELEMENTOS"
+      ],
+      [
+       9,
+       "A",
+       "DESCRIPCIÓN"
+      ],
+      [
+       9,
+       "B",
+       "TENSIÓN"
+      ],
+      [
+       9,
+       "C",
+       "MÓDULO"
+      ],
+      [
+       9,
+       "D",
+       "Moneda"
+      ],
+      [
+       9,
+       "E",
+       "Moneda"
+      ],
+      [
+       9,
+       "F",
+       "Costo"
+      ],
+      [
+       9,
+       "G",
+       "Costo"
+      ],
+      [
+       9,
+       "H",
+       "Moneda"
+      ],
+      [
+       9,
+       "I",
+       "Moneda"
+      ],
+      [
+       9,
+       "J",
+       "Costo"
+      ],
+      [
+       9,
+       "K",
+       "Costo"
+      ],
+      [
+       9,
+       "L",
+       "Moneda"
+      ],
+      [
+       9,
+       "M",
+       "Moneda"
+      ],
+      [
+       9,
+       "N",
+       "Costo"
+      ],
+      [
+       9,
+       "O",
+       "Costo"
+      ],
+      [
+       9,
+       "P",
+       "Moneda"
+      ],
+      [
+       9,
+       "Q",
+       "Moneda"
+      ],
+      [
+       9,
+       "R",
+       "Costo"
+      ],
+      [
+       9,
+       "S",
+       "Costo"
+      ],
+      [
+       9,
+       "T",
+       "Moneda"
+      ],
+      [
+       9,
+       "U",
+       "Moneda"
+      ],
+      [
+       9,
+       "V",
+       "Costo"
+      ],
+      [
+       9,
+       "W",
+       "Costo"
+      ],
+      [
+       9,
+       "X",
+       "Total"
+      ],
+      [
+       9,
+       "Y",
+       "TITULAR"
+      ],
+      [
+       10,
+       "D",
+       "Extranjera"
+      ],
+      [
+       10,
+       "E",
+       "Nacional"
+      ],
+      [
+       10,
+       "F",
+       "Aluminio"
+      ],
+      [
+       10,
+       "G",
+       "Cobre"
+      ],
+      [
+       10,
+       "H",
+       "Extranjera"
+      ],
+      [
+       10,
+       "I",
+       "Nacional"
+      ],
+      [
+       10,
+       "J",
+       "Aluminio"
+      ],
+      [
+       10,
+       "K",
+       "Cobre"
+      ],
+      [
+       10,
+       "L",
+       "Extranjera"
+      ],
+      [
+       10,
+       "M",
+       "Nacional"
+      ],
+      [
+       10,
+       "N",
+       "Aluminio"
+      ],
+      [
+       10,
+       "O",
+       "Cobre"
+      ],
+      [
+       10,
+       "P",
+       "Extranjera"
+      ],
+      [
+       10,
+       "Q",
+       "Nacional"
+      ],
+      [
+       10,
+       "R",
+       "Aluminio"
+      ],
+      [
+       10,
+       "S",
+       "Cobre"
+      ],
+      [
+       10,
+       "T",
+       "Extranjera"
+      ],
+      [
+       10,
+       "U",
+       "Nacional"
+      ],
+      [
+       10,
+       "V",
+       "Aluminio"
+      ],
+      [
+       10,
+       "W",
+       "Cobre"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-303": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "TITULAR :"
+     ],
+     "campo": "titular"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "elementos",
+     "desde": 9,
+     "hasta": 18,
+     "letras": "A:I",
+     "comprobar": [
+      [
+       7,
+       "A",
+       "CÓDIGO MÓDULO"
+      ],
+      [
+       7,
+       "B",
+       "NOMBRE DE"
+      ],
+      [
+       7,
+       "C",
+       "COSTO MÓDULO INCREMENTAL"
+      ],
+      [
+       7,
+       "G",
+       "COSTO ELEMENTO"
+      ],
+      [
+       7,
+       "H",
+       "ALÍCUOTAS INCREMENTALES (US$)"
+      ],
+      [
+       8,
+       "A",
+       "INCREMENTAL"
+      ],
+      [
+       8,
+       "B",
+       "MÓDULO INCREMENTAL"
+      ],
+      [
+       8,
+       "C",
+       "M.N."
+      ],
+      [
+       8,
+       "D",
+       "M.E."
+      ],
+      [
+       8,
+       "E",
+       "SUBESTACIÓN"
+      ],
+      [
+       8,
+       "F",
+       "CÓDIGO ELEMENTO"
+      ],
+      [
+       8,
+       "G",
+       "(US$)"
+      ],
+      [
+       8,
+       "H",
+       "M.N."
+      ],
+      [
+       8,
+       "I",
+       "M.E."
+      ]
+     ]
+    }
+   ]
+  },
+  "F-304": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "TITULAR :"
+     ],
+     "campo": "titular"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "elementos",
+     "desde": 9,
+     "hasta": 18,
+     "letras": "A:I",
+     "comprobar": [
+      [
+       7,
+       "A",
+       "CÓDIGO MÓDULO"
+      ],
+      [
+       7,
+       "B",
+       "NOMBRE DE"
+      ],
+      [
+       7,
+       "C",
+       "COSTO MÓDULO INCREMENTAL"
+      ],
+      [
+       7,
+       "G",
+       "COSTO ELEMENTO"
+      ],
+      [
+       7,
+       "H",
+       "ALÍCUOTAS INCREMENTALES (US$)"
+      ],
+      [
+       8,
+       "A",
+       "INCREMENTAL"
+      ],
+      [
+       8,
+       "B",
+       "MÓDULO INCREMENTAL"
+      ],
+      [
+       8,
+       "C",
+       "M.N."
+      ],
+      [
+       8,
+       "D",
+       "M.E."
+      ],
+      [
+       8,
+       "E",
+       "SUBESTACIÓN"
+      ],
+      [
+       8,
+       "F",
+       "CÓDIGO ELEMENTO"
+      ],
+      [
+       8,
+       "G",
+       "(US$)"
+      ],
+      [
+       8,
+       "H",
+       "M.N."
+      ],
+      [
+       8,
+       "I",
+       "M.E."
+      ]
+     ]
+    }
+   ]
+  },
+  "F-305": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "V4",
+     "rotulo": [
+      4,
+      "U",
+      "FECHA :"
+     ],
+     "campo": "fecha"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "elementos",
+     "desde": 10,
+     "hasta": 17,
+     "letras": "A:AE",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "Año"
+      ],
+      [
+       8,
+       "B",
+       "Titular"
+      ],
+      [
+       8,
+       "C",
+       "Código"
+      ],
+      [
+       8,
+       "D",
+       "Nombre"
+      ],
+      [
+       8,
+       "E",
+       "Instalación"
+      ],
+      [
+       8,
+       "F",
+       "Elemento"
+      ],
+      [
+       8,
+       "G",
+       "Módulo"
+      ],
+      [
+       8,
+       "H",
+       "kV"
+      ],
+      [
+       8,
+       "I",
+       "Nivel"
+      ],
+      [
+       8,
+       "J",
+       "Parte del"
+      ],
+      [
+       8,
+       "K",
+       "Región"
+      ],
+      [
+       8,
+       "L",
+       "Longitud"
+      ],
+      [
+       8,
+       "Q",
+       "de Centro de Control (US$)"
+      ],
+      [
+       8,
+       "S",
+       "de Telecomunicaciones (US$)"
+      ],
+      [
+       8,
+       "Z",
+       "Código"
+      ],
+      [
+       8,
+       "AA",
+       "COyM"
+      ],
+      [
+       8,
+       "AB",
+       "ANUAL"
+      ],
+      [
+       8,
+       "AC",
+       "Area"
+      ],
+      [
+       8,
+       "AD",
+       "Asignado"
+      ],
+      [
+       8,
+       "AE",
+       "Asignado a los"
+      ],
+      [
+       9,
+       "C",
+       "Elemento"
+      ],
+      [
+       9,
+       "D",
+       "Elemento"
+      ],
+      [
+       9,
+       "G",
+       "Estándar"
+      ],
+      [
+       9,
+       "I",
+       "Tensión"
+      ],
+      [
+       9,
+       "J",
+       "Sistema"
+      ],
+      [
+       9,
+       "L",
+       "(km)"
+      ],
+      [
+       9,
+       "M",
+       "MN"
+      ],
+      [
+       9,
+       "N",
+       "ME"
+      ],
+      [
+       9,
+       "O",
+       "Aluminio"
+      ],
+      [
+       9,
+       "P",
+       "Cobre"
+      ],
+      [
+       9,
+       "Q",
+       "MN"
+      ],
+      [
+       9,
+       "R",
+       "ME"
+      ],
+      [
+       9,
+       "S",
+       "MN"
+      ],
+      [
+       9,
+       "T",
+       "ME"
+      ],
+      [
+       9,
+       "U",
+       "MN"
+      ],
+      [
+       9,
+       "V",
+       "ME"
+      ],
+      [
+       9,
+       "W",
+       "Aluminio"
+      ],
+      [
+       9,
+       "X",
+       "Cobre"
+      ],
+      [
+       9,
+       "Y",
+       "(US$)"
+      ],
+      [
+       9,
+       "Z",
+       "COyM"
+      ],
+      [
+       9,
+       "AA",
+       "(US$)"
+      ],
+      [
+       9,
+       "AB",
+       "(US$)"
+      ],
+      [
+       9,
+       "AC",
+       "de Demanda"
+      ],
+      [
+       9,
+       "AD",
+       "a la Demanda"
+      ],
+      [
+       9,
+       "AE",
+       "Generadores"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-306": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "titulares",
+     "desde": 6,
+     "hasta": 64,
+     "letras": "A:K",
+     "comprobar": []
+    }
+   ]
+  },
+  "F-401": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA :"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "titulares",
+     "desde": 6,
+     "hasta": 64,
+     "letras": "A:K",
+     "comprobar": []
+    }
+   ]
+  },
+  "F-501": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 8,
+     "hasta": 24,
+     "letras": "A:M",
+     "comprobar": [
+      [
+       7,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       7,
+       "B",
+       "Ene"
+      ],
+      [
+       7,
+       "C",
+       "Feb"
+      ],
+      [
+       7,
+       "D",
+       "Mar"
+      ],
+      [
+       7,
+       "E",
+       "Abr"
+      ],
+      [
+       7,
+       "F",
+       "May"
+      ],
+      [
+       7,
+       "G",
+       "Jun"
+      ],
+      [
+       7,
+       "H",
+       "Jul"
+      ],
+      [
+       7,
+       "I",
+       "Ago"
+      ],
+      [
+       7,
+       "J",
+       "Sep"
+      ],
+      [
+       7,
+       "K",
+       "Oct"
+      ],
+      [
+       7,
+       "L",
+       "Nov"
+      ],
+      [
+       7,
+       "M",
+       "Dic"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-502": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 8,
+     "hasta": 24,
+     "letras": "A:M",
+     "comprobar": [
+      [
+       7,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       7,
+       "B",
+       "Ene"
+      ],
+      [
+       7,
+       "C",
+       "Feb"
+      ],
+      [
+       7,
+       "D",
+       "Mar"
+      ],
+      [
+       7,
+       "E",
+       "Abr"
+      ],
+      [
+       7,
+       "F",
+       "May"
+      ],
+      [
+       7,
+       "G",
+       "Jun"
+      ],
+      [
+       7,
+       "H",
+       "Jul"
+      ],
+      [
+       7,
+       "I",
+       "Ago"
+      ],
+      [
+       7,
+       "J",
+       "Sep"
+      ],
+      [
+       7,
+       "K",
+       "Oct"
+      ],
+      [
+       7,
+       "L",
+       "Nov"
+      ],
+      [
+       7,
+       "M",
+       "Dic"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-503": {
+   "cabecera": [
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B3",
+     "rotulo": [
+      3,
+      "A",
+      "AÑO: ( )"
+     ],
+     "campo": "anio"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 9,
+     "hasta": 33,
+     "letras": "A:N",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       8,
+       "B",
+       "Ene"
+      ],
+      [
+       8,
+       "C",
+       "Feb"
+      ],
+      [
+       8,
+       "D",
+       "Mar"
+      ],
+      [
+       8,
+       "E",
+       "Abr"
+      ],
+      [
+       8,
+       "F",
+       "May"
+      ],
+      [
+       8,
+       "G",
+       "Jun"
+      ],
+      [
+       8,
+       "H",
+       "Jul"
+      ],
+      [
+       8,
+       "I",
+       "Ago"
+      ],
+      [
+       8,
+       "J",
+       "Sep"
+      ],
+      [
+       8,
+       "K",
+       "Oct"
+      ],
+      [
+       8,
+       "L",
+       "Nov"
+      ],
+      [
+       8,
+       "M",
+       "Dic"
+      ],
+      [
+       8,
+       "N",
+       "TOTAL ANUAL"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-504": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 11,
+     "hasta": 41,
+     "letras": "A:J",
+     "comprobar": [
+      [
+       6,
+       "C",
+       "AÑO 1"
+      ],
+      [
+       6,
+       "E",
+       "AÑO 2"
+      ],
+      [
+       6,
+       "G",
+       "AÑO 3"
+      ],
+      [
+       6,
+       "I",
+       "AÑO 4"
+      ],
+      [
+       8,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       8,
+       "B",
+       "Tipo pérdidas"
+      ],
+      [
+       8,
+       "C",
+       "POT. MAX"
+      ],
+      [
+       8,
+       "D",
+       "CON MAX."
+      ],
+      [
+       8,
+       "E",
+       "POT. MAX"
+      ],
+      [
+       8,
+       "F",
+       "CON MAX."
+      ],
+      [
+       8,
+       "G",
+       "POT. MAX"
+      ],
+      [
+       8,
+       "H",
+       "CON MAX."
+      ],
+      [
+       8,
+       "I",
+       "POT. MAX"
+      ],
+      [
+       8,
+       "J",
+       "CON MAX."
+      ]
+     ]
+    }
+   ]
+  },
+  "F-505": {
+   "cabecera": [
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B3",
+     "rotulo": [
+      3,
+      "A",
+      "AÑO: ( )"
+     ],
+     "campo": "anio"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 9,
+     "hasta": 39,
+     "letras": "A:O",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       8,
+       "B",
+       "Tipo pérdidas"
+      ],
+      [
+       8,
+       "C",
+       "May"
+      ],
+      [
+       8,
+       "D",
+       "Jun"
+      ],
+      [
+       8,
+       "E",
+       "Jul"
+      ],
+      [
+       8,
+       "F",
+       "Ago"
+      ],
+      [
+       8,
+       "G",
+       "Sep"
+      ],
+      [
+       8,
+       "H",
+       "Oct"
+      ],
+      [
+       8,
+       "I",
+       "Nov"
+      ],
+      [
+       8,
+       "J",
+       "Dic"
+      ],
+      [
+       8,
+       "K",
+       "Ene"
+      ],
+      [
+       8,
+       "L",
+       "Feb"
+      ],
+      [
+       8,
+       "M",
+       "Mar"
+      ],
+      [
+       8,
+       "N",
+       "Abr"
+      ],
+      [
+       8,
+       "O",
+       "TOTAL ANUAL"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-506": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 8,
+     "hasta": 29,
+     "letras": "A:E",
+     "comprobar": []
+    }
+   ]
+  },
+  "F-507": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 7,
+     "hasta": 24,
+     "letras": "A:E",
+     "comprobar": [
+      [
+       6,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       6,
+       "B",
+       "AÑO 1"
+      ],
+      [
+       6,
+       "C",
+       "AÑO 2"
+      ],
+      [
+       6,
+       "D",
+       "AÑO 3"
+      ],
+      [
+       6,
+       "E",
+       "AÑO 4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-508": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 7,
+     "hasta": 28,
+     "letras": "A:E",
+     "comprobar": [
+      [
+       6,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       6,
+       "B",
+       "AÑO 1"
+      ],
+      [
+       6,
+       "C",
+       "AÑO 2"
+      ],
+      [
+       6,
+       "D",
+       "AÑO 3"
+      ],
+      [
+       6,
+       "E",
+       "AÑO 4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-509": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sistemas",
+     "desde": 7,
+     "hasta": 24,
+     "letras": "A:E",
+     "comprobar": [
+      [
+       6,
+       "A",
+       "SISTEMA ELÉCTRICO"
+      ],
+      [
+       6,
+       "B",
+       "1"
+      ],
+      [
+       6,
+       "C",
+       "2"
+      ],
+      [
+       6,
+       "D",
+       "3"
+      ],
+      [
+       6,
+       "E",
+       "4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-510": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "partes",
+     "desde": 7,
+     "hasta": 18,
+     "letras": "A:C",
+     "comprobar": []
+    }
+   ]
+  },
+  "F-511": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B3",
+     "rotulo": [
+      3,
+      "A",
+      "AÑO: ( )"
+     ],
+     "campo": "anio"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "elementos",
+     "desde": 8,
+     "hasta": 23,
+     "letras": "A:Q",
+     "comprobar": [
+      [
+       7,
+       "A",
+       "ELEMENTOS"
+      ],
+      [
+       7,
+       "B",
+       "Titular"
+      ],
+      [
+       7,
+       "C",
+       "Nivel de Tension"
+      ],
+      [
+       7,
+       "D",
+       "Rubro"
+      ],
+      [
+       7,
+       "E",
+       "Ene"
+      ],
+      [
+       7,
+       "F",
+       "Feb"
+      ],
+      [
+       7,
+       "G",
+       "Mar"
+      ],
+      [
+       7,
+       "H",
+       "Abr"
+      ],
+      [
+       7,
+       "I",
+       "May"
+      ],
+      [
+       7,
+       "J",
+       "Jun"
+      ],
+      [
+       7,
+       "K",
+       "Jul"
+      ],
+      [
+       7,
+       "L",
+       "Ago"
+      ],
+      [
+       7,
+       "M",
+       "Sep"
+      ],
+      [
+       7,
+       "N",
+       "Oct"
+      ],
+      [
+       7,
+       "O",
+       "Nov"
+      ],
+      [
+       7,
+       "P",
+       "Dic"
+      ],
+      [
+       7,
+       "Q",
+       "TOTAL ANUALIZADO"
+      ]
+     ]
+    },
+    {
+     "zona": "totales",
+     "desde": 25,
+     "hasta": 40,
+     "letras": "A:Q",
+     "comprobar": []
+    }
+   ]
+  },
+  "F-512": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "B3",
+     "rotulo": [
+      3,
+      "A",
+      "AÑO: ( )"
+     ],
+     "campo": "anio"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "elementos",
+     "desde": 8,
+     "hasta": 23,
+     "letras": "A:Q",
+     "comprobar": [
+      [
+       7,
+       "A",
+       "ELEMENTOS"
+      ],
+      [
+       7,
+       "B",
+       "Titular"
+      ],
+      [
+       7,
+       "C",
+       "Nivel de Tension"
+      ],
+      [
+       7,
+       "D",
+       "Rubro"
+      ],
+      [
+       7,
+       "E",
+       "Ene"
+      ],
+      [
+       7,
+       "F",
+       "Feb"
+      ],
+      [
+       7,
+       "G",
+       "Mar"
+      ],
+      [
+       7,
+       "H",
+       "Abr"
+      ],
+      [
+       7,
+       "I",
+       "May"
+      ],
+      [
+       7,
+       "J",
+       "Jun"
+      ],
+      [
+       7,
+       "K",
+       "Jul"
+      ],
+      [
+       7,
+       "L",
+       "Ago"
+      ],
+      [
+       7,
+       "M",
+       "Sep"
+      ],
+      [
+       7,
+       "N",
+       "Oct"
+      ],
+      [
+       7,
+       "O",
+       "Nov"
+      ],
+      [
+       7,
+       "P",
+       "Dic"
+      ],
+      [
+       7,
+       "Q",
+       "TOTAL ANUALIZADO"
+      ]
+     ]
+    },
+    {
+     "zona": "totales",
+     "desde": 25,
+     "hasta": 40,
+     "letras": "A:Q",
+     "comprobar": []
+    }
+   ]
+  },
+  "F-513": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "titulares",
+     "desde": 9,
+     "hasta": 58,
+     "letras": "A:H",
+     "comprobar": [
+      [
+       7,
+       "D",
+       "VP"
+      ],
+      [
+       7,
+       "E",
+       "1"
+      ],
+      [
+       7,
+       "F",
+       "2"
+      ],
+      [
+       7,
+       "G",
+       "3"
+      ],
+      [
+       7,
+       "H",
+       "4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-514": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "titulares",
+     "desde": 8,
+     "hasta": 85,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       7,
+       "B",
+       "VP"
+      ],
+      [
+       7,
+       "C",
+       "1"
+      ],
+      [
+       7,
+       "D",
+       "2"
+      ],
+      [
+       7,
+       "E",
+       "3"
+      ],
+      [
+       7,
+       "F",
+       "4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-515": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "H4",
+     "rotulo": [
+      4,
+      "G",
+      "Tipo de Cambio: S/. / US$"
+     ],
+     "campo": "tipo_cambio"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "titulares",
+     "desde": 6,
+     "hasta": 32,
+     "letras": "A:I",
+     "comprobar": []
+    }
+   ]
+  },
+  "F-516": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    },
+    {
+     "celda": "G4",
+     "rotulo": [
+      4,
+      "F",
+      "Tipo de Cambio: S/. / US$"
+     ],
+     "campo": "tipo_cambio"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "instalaciones",
+     "desde": 8,
+     "hasta": 11,
+     "letras": "A:H",
+     "comprobar": [
+      [
+       6,
+       "A",
+       "TITULAR"
+      ],
+      [
+       6,
+       "B",
+       "INSTALACIÓN"
+      ],
+      [
+       6,
+       "C",
+       "CI"
+      ],
+      [
+       6,
+       "D",
+       "aCI"
+      ],
+      [
+       6,
+       "E",
+       "COyM"
+      ],
+      [
+       6,
+       "F",
+       "CMA"
+      ],
+      [
+       6,
+       "G",
+       "CM"
+      ],
+      [
+       6,
+       "H",
+       "CM"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-517": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "instalaciones",
+     "desde": 8,
+     "hasta": 11,
+     "letras": "A:E",
+     "comprobar": [
+      [
+       6,
+       "A",
+       "TITULAR"
+      ],
+      [
+       6,
+       "B",
+       "INSTALACIÓN"
+      ],
+      [
+       6,
+       "C",
+       "RESPONSABLES DE"
+      ],
+      [
+       6,
+       "D",
+       "Porcentaje de"
+      ],
+      [
+       6,
+       "E",
+       "Compensación"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-518": {
+   "cabecera": [
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sstd",
+     "desde": 9,
+     "hasta": 12,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "SSTD"
+      ],
+      [
+       8,
+       "B",
+       "VP"
+      ],
+      [
+       8,
+       "C",
+       "1"
+      ],
+      [
+       8,
+       "D",
+       "2"
+      ],
+      [
+       8,
+       "E",
+       "3"
+      ],
+      [
+       8,
+       "F",
+       "4"
+      ]
+     ]
+    },
+    {
+     "zona": "otros",
+     "desde": 16,
+     "hasta": 31,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       15,
+       "A",
+       "Otros tipos de Sistemas"
+      ],
+      [
+       15,
+       "B",
+       "VP"
+      ],
+      [
+       15,
+       "C",
+       "1"
+      ],
+      [
+       15,
+       "D",
+       "2"
+      ],
+      [
+       15,
+       "E",
+       "3"
+      ],
+      [
+       15,
+       "F",
+       "4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-519": {
+   "cabecera": [
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sstd",
+     "desde": 9,
+     "hasta": 12,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "SSTD"
+      ],
+      [
+       8,
+       "B",
+       "VP"
+      ],
+      [
+       8,
+       "C",
+       "1"
+      ],
+      [
+       8,
+       "D",
+       "2"
+      ],
+      [
+       8,
+       "E",
+       "3"
+      ],
+      [
+       8,
+       "F",
+       "4"
+      ]
+     ]
+    },
+    {
+     "zona": "otros",
+     "desde": 16,
+     "hasta": 19,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       15,
+       "A",
+       "Otros tipos de Sistemas"
+      ],
+      [
+       15,
+       "B",
+       "VP"
+      ],
+      [
+       15,
+       "C",
+       "1"
+      ],
+      [
+       15,
+       "D",
+       "2"
+      ],
+      [
+       15,
+       "E",
+       "3"
+      ],
+      [
+       15,
+       "F",
+       "4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-520": {
+   "cabecera": [
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sstd",
+     "desde": 9,
+     "hasta": 12,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "SSTD"
+      ],
+      [
+       8,
+       "B",
+       "VP"
+      ],
+      [
+       8,
+       "C",
+       "1"
+      ],
+      [
+       8,
+       "D",
+       "2"
+      ],
+      [
+       8,
+       "E",
+       "3"
+      ],
+      [
+       8,
+       "F",
+       "4"
+      ]
+     ]
+    },
+    {
+     "zona": "otros",
+     "desde": 16,
+     "hasta": 19,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       15,
+       "A",
+       "Otros tipos de Sistemas"
+      ],
+      [
+       15,
+       "B",
+       "VP"
+      ],
+      [
+       15,
+       "C",
+       "1"
+      ],
+      [
+       15,
+       "D",
+       "2"
+      ],
+      [
+       15,
+       "E",
+       "3"
+      ],
+      [
+       15,
+       "F",
+       "4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-521": {
+   "cabecera": [
+    {
+     "celda": "B5",
+     "rotulo": [
+      5,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sstd",
+     "desde": 9,
+     "hasta": 12,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "SSTD"
+      ],
+      [
+       8,
+       "B",
+       "VP"
+      ],
+      [
+       8,
+       "C",
+       "1"
+      ],
+      [
+       8,
+       "D",
+       "2"
+      ],
+      [
+       8,
+       "E",
+       "3"
+      ],
+      [
+       8,
+       "F",
+       "4"
+      ]
+     ]
+    },
+    {
+     "zona": "otros",
+     "desde": 16,
+     "hasta": 19,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       15,
+       "A",
+       "Otros tipos de Sistemas"
+      ],
+      [
+       15,
+       "B",
+       "VP"
+      ],
+      [
+       15,
+       "C",
+       "1"
+      ],
+      [
+       15,
+       "D",
+       "2"
+      ],
+      [
+       15,
+       "E",
+       "3"
+      ],
+      [
+       15,
+       "F",
+       "4"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-522": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "sstd_vp",
+     "desde": 11,
+     "hasta": 15,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       8,
+       "A",
+       "Partes"
+      ],
+      [
+       8,
+       "B",
+       "Procedencia"
+      ],
+      [
+       8,
+       "C",
+       "Procedencia"
+      ],
+      [
+       8,
+       "D",
+       "Cobre"
+      ],
+      [
+       8,
+       "E",
+       "Aluminio"
+      ],
+      [
+       9,
+       "B",
+       "Extranjera"
+      ],
+      [
+       9,
+       "C",
+       "Nacional"
+      ],
+      [
+       9,
+       "F",
+       "Total"
+      ],
+      [
+       10,
+       "B",
+       "Mil S/."
+      ],
+      [
+       10,
+       "C",
+       "Mil S/."
+      ],
+      [
+       10,
+       "D",
+       "Mil S/."
+      ],
+      [
+       10,
+       "E",
+       "Mil S/."
+      ],
+      [
+       10,
+       "F",
+       "Mil S/."
+      ]
+     ]
+    },
+    {
+     "zona": "sstd_coef",
+     "desde": 20,
+     "hasta": 24,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       19,
+       "B",
+       "a"
+      ],
+      [
+       19,
+       "C",
+       "b"
+      ],
+      [
+       19,
+       "D",
+       "c"
+      ],
+      [
+       19,
+       "E",
+       "d"
+      ]
+     ]
+    },
+    {
+     "zona": "otros_vp",
+     "desde": 31,
+     "hasta": 35,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       28,
+       "A",
+       "Partes"
+      ],
+      [
+       28,
+       "B",
+       "Procedencia"
+      ],
+      [
+       28,
+       "C",
+       "Procedencia"
+      ],
+      [
+       28,
+       "D",
+       "Cobre"
+      ],
+      [
+       28,
+       "E",
+       "Aluminio"
+      ],
+      [
+       29,
+       "B",
+       "Extranjera"
+      ],
+      [
+       29,
+       "C",
+       "Nacional"
+      ],
+      [
+       29,
+       "F",
+       "Total"
+      ],
+      [
+       30,
+       "B",
+       "Mil S/."
+      ],
+      [
+       30,
+       "C",
+       "Mil S/."
+      ],
+      [
+       30,
+       "D",
+       "Mil S/."
+      ],
+      [
+       30,
+       "E",
+       "Mil S/."
+      ],
+      [
+       30,
+       "F",
+       "Mil S/."
+      ]
+     ]
+    },
+    {
+     "zona": "otros_coef",
+     "desde": 40,
+     "hasta": 44,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       39,
+       "B",
+       "a"
+      ],
+      [
+       39,
+       "C",
+       "b"
+      ],
+      [
+       39,
+       "D",
+       "c"
+      ],
+      [
+       39,
+       "E",
+       "d"
+      ]
+     ]
+    }
+   ]
+  },
+  "F-523": {
+   "cabecera": [
+    {
+     "celda": "B4",
+     "rotulo": [
+      4,
+      "A",
+      "ÁREA DE DEMANDA:"
+     ],
+     "campo": "area"
+    }
+   ],
+   "zonas": [
+    {
+     "zona": "vp",
+     "desde": 10,
+     "hasta": 14,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       7,
+       "A",
+       "INSTALACIÓN"
+      ],
+      [
+       7,
+       "B",
+       "Procedencia"
+      ],
+      [
+       7,
+       "C",
+       "Procedencia"
+      ],
+      [
+       7,
+       "D",
+       "Cobre"
+      ],
+      [
+       7,
+       "E",
+       "Aluminio"
+      ],
+      [
+       8,
+       "B",
+       "Extranjera"
+      ],
+      [
+       8,
+       "C",
+       "Nacional"
+      ],
+      [
+       8,
+       "F",
+       "TOTAL"
+      ],
+      [
+       9,
+       "B",
+       "Mil S/."
+      ],
+      [
+       9,
+       "C",
+       "Mil S/."
+      ],
+      [
+       9,
+       "D",
+       "Mil S/."
+      ],
+      [
+       9,
+       "E",
+       "Mil S/."
+      ],
+      [
+       9,
+       "F",
+       "Mil S/."
+      ]
+     ]
+    },
+    {
+     "zona": "coef",
+     "desde": 20,
+     "hasta": 24,
+     "letras": "A:F",
+     "comprobar": [
+      [
+       17,
+       "A",
+       "INSTALACIÓN"
+      ],
+      [
+       17,
+       "B",
+       "Procedencia"
+      ],
+      [
+       17,
+       "C",
+       "Procedencia"
+      ],
+      [
+       17,
+       "D",
+       "Cobre"
+      ],
+      [
+       17,
+       "E",
+       "Aluminio"
+      ],
+      [
+       18,
+       "B",
+       "Extranjera"
+      ],
+      [
+       18,
+       "C",
+       "Nacional"
+      ],
+      [
+       18,
+       "F",
+       "TOTAL"
+      ],
+      [
+       19,
+       "B",
+       "a"
+      ],
+      [
+       19,
+       "C",
+       "b"
+      ],
+      [
+       19,
+       "D",
+       "c"
+      ],
+      [
+       19,
+       "E",
+       "d"
+      ]
+     ]
+    }
+   ]
   }
  },
  "alias": {
@@ -3543,5 +6556,6 @@
     "nota": "ruta relativa a la carpeta de fuentes, que llega como parámetro. Se comprueba el sha antes de usarlo y solo se copia: el original nunca se abre con Excel ni con WPS, que lo reescriben al abrirlo"
    }
   }
- }
+ },
+ "nota_zonas": "F-301 a F-306, F-401 y F-501 a F-523 (107:RF-108): rejillas por secciones; cada zona dice las filas de la plantilla que ocupa, sus columnas y los rótulos que deben seguir en la plantilla (formatos_tarifas.celdas_de_rejilla)."
 }

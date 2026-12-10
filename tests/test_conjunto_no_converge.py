@@ -138,7 +138,7 @@ def test_rf71_la_ronda_va_solo_al_alimentador_de_la_carga_que_lo_rompe(monkeypat
     r = services.escalera_por_alimentador(_ws(tmp_path), ctx, 'P', FEEDERS)
     rondas = [h for h in hechos if h[0] == 'aplica' and h[2]]
     assert rondas == [('aplica', 'F2', True)], hechos
-    assert any('087:RF-70' in t and 'Carga_SF2_F2_x' in t for t in ctx.textos), ctx.textos
+    assert any('el flujo no converge; lo rompen' in t and 'Carga_SF2_F2_x' in t for t in ctx.textos), ctx.textos
     assert any('no converge' in t and 'DIgSILENT' in t for t in ctx.textos)
     assert r['conjunto']['cumple']
 
@@ -168,7 +168,7 @@ def test_rf71_la_carga_fuera_de_su_alimentador_se_corrige_sin_ronda(monkeypatch,
     assert not [h for h in hechos if h[0] == 'aplica' and h[2]], hechos
     corregir = r['por_alimentador']['F1'].get('corregir_carga') or {}
     assert corregir.get('sed') == 'SF1' and 'km de F1' in corregir.get('motivo', '')
-    assert any('087:RF-71' in t and 'SF1' in t and 'corr' in t for t in ctx.textos), ctx.textos
+    assert any('rompe la conjunta' in t and 'SF1' in t and 'corr' in t for t in ctx.textos), ctx.textos
 
 
 def test_rf71_la_ampliacion_lejos_de_su_cliente_se_corrige_sin_ronda(monkeypatch, tmp_path):
@@ -213,7 +213,7 @@ def test_rf72_la_carga_que_sola_no_converge_va_primero_y_no_se_da_por_cumplido(m
     assert de_f2[0] == 'SF2B', vistas
     assert r['por_alimentador']['F2']['primera_carga'] == 'SF2B'
     assert r['por_alimentador']['F2']['cumple'] is False and not r['conjunto']['cumple']
-    assert any('087:RF-72' in t for t in ctx.textos), ctx.textos
+    assert any('no cumple mientras la confirmación conjunta no converja' in t for t in ctx.textos), ctx.textos
     assert hechos
 
 

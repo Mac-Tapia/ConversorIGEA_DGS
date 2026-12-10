@@ -248,8 +248,9 @@ def test_el_libro_capex_pasa_a_la_moneda_de_trabajo_con_su_escala():
         eo.costos_de_alternativas(libro, sin)
     # 042:RF-54; 087:RF-37: y el km de alimentador nuevo, deducido del cambio de tensión, por confirmar.
     # 098:RF-35: y la sección y la terna, del km del cambio de nivel, por confirmar.
+    # 087:RF-85: y el cambio de transformador de SED, del MVA del elevador, por confirmar.
     assert set(eo.costos_de_alternativas({}, sin)) == set(eo.COSTOS_NIVEL_DE_REFERENCIA) | {'nuevo_alimentador', 'cambio_seccion',
-                                                                                           'nueva_terna'}
+                                                                                           'nueva_terna', 'cambio_transformador'}
 
 
 def test_sin_regulador_salvo_que_el_perfil_lo_pida():
@@ -896,12 +897,13 @@ def test_los_sorteos_siguen_solo_si_la_etapa_queda_cerca_del_criterio(fraccion, 
 
 
 def test_la_definitiva_se_presenta_aunque_no_sea_de_las_tres_mas_baratas():
-    """042:RF-91, 042:RF-93 — a la vida útil del perfil; sustituye a la tercera, y la elegida no se toca."""
+    """042:RF-91, 042:RF-93 — a la vida útil del perfil; sustituye a la tercera, y la elegida no se toca. 042:RF-157: la
+    tercera era la única integral (``nivel``), así que vuelve en el lugar de la segunda: siguen siendo tres."""
     assert P.horizonte_anios == 30
     defi = {'definitiva': True, 'aguanta_anios': 30, 'motivos': []}
     d = eo.elegir([_opcion('a', ('seccion',), 100.0, 1.0), _opcion('b', ('terna',), 200.0), _opcion('c', ('nivel',), 300.0),
                    {**_opcion('d', ('seccion', 'terna'), 900.0), 'horizonte': defi}], P)
-    assert [a['nombre'] for a in d['alternativas']] == ['a', 'b', 'd'] and d['elegida'] == 'a'
+    assert [a['nombre'] for a in d['alternativas']] == ['a', 'c', 'd'] and d['elegida'] == 'a'
 
 
 def test_el_refuerzo_de_un_tramo_aereo_es_primero_la_seccion():
@@ -1402,3 +1404,68 @@ def test_042_rf140_la_variante_que_no_se_pudo_aplicar_dice_por_que_no_cumple():
     assert r['elegida'] is None
     motivo = r['tabla'][0]['motivo']
     assert motivo.startswith('no cumple con la máxima: ') and 'el flujo no converge' in motivo, motivo
+
+
+def _con_horizonte(op, aguanta, definitiva):
+    return {**op, 'horizonte': {'definitiva': definitiva, 'aguanta_anios': aguanta, 'motivos': [] if definitiva else ['x']}}
+
+
+def _alimentador_que_el_refuerzo_no_resuelve():
+    """Los bancos no bastan con la máxima; la sección y la terna cumplen hoy y el crecimiento las deja cortas; las dos
+    ternas, la migración a 22,9 kV y la SET nueva aguantan el horizonte."""
+    return [_opcion('bancos', ('bancos',), 50.0, maxima=False),
+            _con_horizonte(_opcion('sección', ('seccion',), 100.0, 1.0), 3, False),
+            _con_horizonte(_opcion('terna', ('terna',), 200.0, 1.0), 6, False),
+            _con_horizonte(_opcion('dos ternas', ('terna',), 400.0, 1.0), 30, True),
+            _con_horizonte(_opcion('22,9 kV', ('nivel',), 600.0, 1.0), 30, True),
+            _con_horizonte(_opcion('SET nueva', ('set_nueva',), 1500.0, 1.0), 30, True)]
+
+
+def test_042_rf157_tres_alternativas_con_una_definitiva_integral_por_la_priorizacion_del_perfil():
+    """042:RF-157 — un alimentador que el refuerzo no resuelve: al menos tres alternativas, de corto plazo y una
+    definitiva integral (la migración, la más barata de las integrales, aunque las tres más baratas ya traigan una
+    definitiva: entra en el lugar de la terna, que no es la elegida ni definitiva, y siguen siendo las tres del
+    perfil), y con ``escalera.priorizacion`` ordenadas por su puntaje multiobjetivo, no solo por costo."""
+    d = eo.elegir(_alimentador_que_el_refuerzo_no_resuelve(), P)
+    alts = d['alternativas']
+    assert d['elegida'] == 'dos ternas'
+    assert [a['nombre'] for a in alts] == ['sección', 'dos ternas', '22,9 kV']
+    assert [a['tipo'] for a in alts] == ['corto plazo', 'corto plazo', 'definitiva integral']
+    assert all(a['puntaje'] is None for a in alts)
+    for a in alts:      # cada una con su costo, pérdidas, calidad y el año hasta el que aguanta
+        assert {'costo_anual', 'perdidas_kw', 'u_min_mt', 'aguanta_anios'} <= set(a)
+    p = eo.parametros({**PERFIL, 'escalera': {**PERFIL['escalera'], 'priorizacion': {'costo': 1, 'horizonte': 2}}})
+    alts = eo.elegir(_alimentador_que_el_refuerzo_no_resuelve(), p)['alternativas']
+    # A mano: costo 100/c y horizonte (aguanta o 30 si es definitiva)/30 × 2: sección 1 + 0,2; dos ternas 0,25 + 2;
+    # 22,9 kV 0,1667 + 2.
+    assert [(a['numero'], a['nombre']) for a in alts] == [(1, 'dos ternas'), (2, '22,9 kV'), (3, 'sección')]
+    assert [a['puntaje'] for a in alts] == pytest.approx([2.25, 2.0 + 100 / 600, 1.2])
+
+
+@pytest.mark.parametrize('valor, error', [({'plazo': 1}, 'el criterio'), ({'costo': -1}, 'peso de 0 o más'),
+                                          ({'costo': 0}, 'mayor que 0'), ([1], 'un objeto')])
+def test_042_rf157_la_priorizacion_del_perfil_se_valida(valor, error):
+    """042:RF-157 — un criterio desconocido, un peso negativo, todos en cero o algo que no es un objeto se nombran."""
+    with pytest.raises(eo.EscaleraError, match=error):
+        eo.parametros({**PERFIL, 'escalera': {**PERFIL['escalera'], 'priorizacion': valor}})
+
+
+def _medida_rf95(nombre, motivos, escalones=('terna',), fraccion=0.2):
+    return {'nombre': nombre, 'maxima': True, 'fraccion': fraccion, 'factible': False, 'escalones': escalones,
+            'sorteos_fallidos': [{'instante': 't', 'factores': {'A': -0.11}, 'motivos': list(motivos)}]}
+
+
+def test_087_rf95_la_tanda_de_conductor_que_solo_falla_por_sobretension_detiene_el_escalon():
+    """087:RF-95: NA205 (Nasca, 2026-12-09) medía tandas de terna y sección sin fin, todas por sobretensión en valle."""
+    sobre = ['la carga nueva en NODE_A queda a 1.1134 p.u.', 'B sale de los límites: 1.040 → 1.061 p.u.']
+    porque = eo.solo_sobretension([_medida_rf95('terna 1', sobre), _medida_rf95('sección 2', sobre[:1])], P)
+    assert porque and '1.113' in porque and 'regulador' in porque
+    # Una que falla por tensión baja, o una que cumple: el escalón sigue.
+    baja = ['la carga nueva en NODE_A queda a 0.93 p.u.']
+    assert eo.solo_sobretension([_medida_rf95('terna 1', sobre), _medida_rf95('terna 2', baja)], P) is None
+    assert eo.solo_sobretension([{**_medida_rf95('terna 1', sobre), 'factible': True}], P) is None
+    # Todas con bancos: quitarlos podría bajar la tensión; el escalón sigue.
+    assert eo.solo_sobretension([_medida_rf95('bancos+terna', sobre, ('bancos', 'terna'))], P) is None
+    # Sin sorteos medidos o sin cumplir con la máxima, no se juzga.
+    assert eo.solo_sobretension([{**_medida_rf95('terna 1', sobre), 'maxima': False}], P) is None
+    assert eo.solo_sobretension([], P) is None

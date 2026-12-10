@@ -273,25 +273,86 @@ def cargas_que_no_convergen_juntas(app, caso, converge) -> dict | None:
             'solas_que_no_convergen': sorted(solas_no), 'basta_quitar_una_de': sorted(basta_quitar)}
 
 
-def por_que_no_converge(app, caso, flujo, feeders: list[str]) -> dict | None:
+def por_que_no_converge(app, caso, flujo, feeders: list[str], orden: list[str] | None = None) -> dict | None:
     """087:RF-70: si el caso no converge, lo que dice DIgSILENT y qué cargas nuevas lo rompen, con sus alimentadores.
 
     Nasca (2026-12-03): cada alimentador cumplía por separado, la confirmación conjunta no convergía en ninguno y la web
     empezó a rehacer la escalera de los 17, 150 variantes cada uno; una sola carga, a 55 km de su alimentador, lo
     rompía. ``flujo(app) -> (converge, mensajes)`` corre el flujo del caso activo (``cargas_pf.flujo_con_mensajes``).
     Las culpables son las que solas tampoco convergen; si no hay, las que basta quitar; si tampoco, todas (025:RF-43).
-    ``None`` si converge."""
+    Con ``orden`` (las cargas nuevas de mayor a menor potencia, 087:RF-77) no se culpa a todas: si sin ninguna carga nueva
+    tampoco converge, ``sin_cargas_converge`` es falso y no hay culpables (la red de partida falla); si converge, son las
+    mayores que hay que quitar hasta que converja (``grupo``). ``None`` si converge."""
     caso.Activate()
     converge, mensajes = flujo(app)
     if converge:
         return None
+    extra: dict = {}
+    if orden is not None:
+        # 087:RF-77: primero, sin ninguna carga nueva. Si tampoco converge, cada carga «sola» tampoco convergería y se
+        # culparía a todas de un fallo que es de la red de partida.
+        extra['sin_cargas_converge'] = _converge_sin_cargas(app, caso, lambda a: bool(flujo(a)[0]))
+        if not extra['sin_cargas_converge']:
+            cargas = sorted(v.loc_name for v in (app.GetActiveNetworkVariations() or []) if es_de_carga_nueva(v))
+            return {'caso': caso.loc_name, 'cargas': cargas, 'solas_que_no_convergen': [], 'basta_quitar_una_de': [],
+                    **extra, 'grupo': None, 'mensajes': list(mensajes), 'culpables': [], 'de_alimentador': {},
+                    'alimentadores': []}
     juntas = cargas_que_no_convergen_juntas(app, caso, lambda a: bool(flujo(a)[0])) or {
         'caso': caso.loc_name, 'cargas': [], 'solas_que_no_convergen': [], 'basta_quitar_una_de': []}
-    culpables = juntas['solas_que_no_convergen'] or juntas['basta_quitar_una_de'] or juntas['cargas']
+    culpables = juntas['solas_que_no_convergen'] or juntas['basta_quitar_una_de'] or []
+    if not culpables and orden is not None:
+        # 087:RF-77: ninguna sola ni quitar una basta: sin ninguna carga nueva, ¿converge la red? Si no, el fallo es de la
+        # red de partida, no de una carga; si sí, las mayores (``orden``, de mayor a menor) hasta que converja.
+        extra['grupo'] = _grupo_que_no_cabe(app, caso, lambda a: bool(flujo(a)[0]), list(orden))
+        extra['sin_cargas_converge'] = extra['grupo'] is not None
+        culpables = list(extra['grupo'] or [])
+    culpables = culpables or ([] if orden is not None else juntas['cargas'])
     de = {v: _de_alimentador(v, 'Carga_', list(feeders)) for v in culpables}
-    return {**juntas, 'mensajes': list(mensajes), 'culpables': list(culpables),
+    return {**juntas, **extra, 'mensajes': list(mensajes), 'culpables': list(culpables),
             'de_alimentador': {v: f for v, f in de.items() if f},
             'alimentadores': sorted({f for f in de.values() if f})}
+
+
+def _converge_sin_cargas(app, caso, converge) -> bool:
+    """087:RF-77: si el caso converge con todas sus cargas nuevas desactivadas. Todo queda activo como estaba."""
+    caso.Activate()
+    cargas = [v for v in (app.GetActiveNetworkVariations() or []) if es_de_carga_nueva(v)]
+    try:
+        for v in cargas:
+            v.Deactivate()
+        return bool(converge(app))
+    finally:
+        activas = {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+        for v in cargas:
+            if v.loc_name not in activas:
+                v.Activate()
+
+
+def _grupo_que_no_cabe(app, caso, converge, orden: list[str]) -> list[str] | None:
+    """087:RF-77: las cargas nuevas, de mayor a menor (``orden``), que hay que quitar hasta que el caso converja; ``None``
+    si ni sin ninguna converge. Todo queda activo como estaba."""
+    caso.Activate()
+    cargas = {v.loc_name: v for v in (app.GetActiveNetworkVariations() or []) if es_de_carga_nueva(v)}
+    secuencia = [n for n in orden if n in cargas] + sorted(n for n in cargas if n not in orden)
+    quitadas: list[str] = []
+    try:
+        for v in cargas.values():
+            v.Deactivate()
+        if not converge(app):
+            return None
+        for v in cargas.values():
+            v.Activate()
+        for n in secuencia:
+            cargas[n].Deactivate()
+            quitadas.append(n)
+            if converge(app):
+                return quitadas
+        return quitadas
+    finally:
+        activas = {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+        for n, v in cargas.items():
+            if n not in activas:
+                v.Activate()
 
 
 def operador_a_con_proyecto(app, casos: dict, variaciones=None) -> list[str]:

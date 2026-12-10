@@ -127,23 +127,65 @@ cuando el usuario ponga a mano la central de NA295.
       Hecho cuando: `pytest -q tests/test_escaneo.py -k rf50` en verde (hecho el 2026-12-03: `revisar_operacion`) y, en
       DIgSILENT, el escaneo lee el estado de cada banco, regulador y tramo del operador y la variación `Operacion_<sello>`
       corrige lo que no opera en «Sin proyecto» de Pisco antes de su calibración.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): el escaneo de las corridas de Pisco e Ica lee
+      los bancos de cada alimentador (`datos/registros/puertas/puertas_0612/sistema_pisco_0712_pampa.log`,
+      `datos/registros/puertas/puertas_0612/sistema_ica_0812.log`: «escaneo …: N bancos, … tramos cambiados a mano por
+      el operador»), pero ningún registro existente muestra la variación `Operacion_<sello>` en «Sin proyecto» ni el
+      estado de reguladores y tramos. Falta esa parte en Pisco.
+      Falta (09-12, revisado de nuevo en los informes del escaneo): la lectura sí está. La recalibración de Pisco del
+      07-12 pidió la operación (`planes/escaneo_24878e402f37.json` del espacio 18fad584…, `poner_en_operacion: true`) y
+      su informe (`runs/20261207T113247-6c90ad5780a8/salida/escaneo_24878e402f37.json`) revisa 15 equipos del operador
+      con 0 por corregir y sin variación (`operacion.variacion: null`), igual que las otras 15 lecturas de Pisco del 07-12
+      y las de Nasca (17 revisados, 0 por corregir). La única con algo que corregir es Ica del 08-12
+      (`runs/20261208T140928-f8edd5440aec/salida/escaneo_1e88492b0ef5.json` del espacio f6b40a93…): 80 revisados y 2 por
+      corregir (dos bancos de IN112 e IN114 con su tensión nominal fase-neutro en una barra de 10 kV), pero sin pedir la
+      operación, así que no se creó `Operacion_<sello>`. Ningún proyecto tiene esa variación: Pisco no tiene nada que no
+      opere. Lo daría: recalibrar Ica por la web con «poner en operación» y ver `Operacion_<sello>` en su «Sin proyecto»
+      con esos dos bancos corregidos antes de calibrar (el criterio debería nombrar Ica en vez de Pisco).
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro ni informe del escaneo
+      nombra una variación `Operacion_…`; la lectura de Ica del 08-12, con 2 equipos por corregir y sin pedir la
+      operación, sigue siendo la única con algo que corregir. No se cierra.
 - [ ] T25. La calibración interrumpida se retoma desde su último flujo bueno. (RF-51)
       Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 028` en verde (hecho el 2026-12-04) y, en DIgSILENT,
       Ica, cancelada el 04-12 para que Nasca fuera primero, vuelve sin repetir lo calibrado ni empezar de nuevo lo demás.
+      Código y pruebas hechos (también por la web: 028:RF-57, T28); falta solo la corrida de Ica en DIgSILENT.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): Ica vuelve sin repetir lo calibrado: el 08-12
+      SM119, SM220 y TA124 «ya está calibrado con la misma medida, criterio y correcciones … no se repite»
+      (`datos/registros/puertas/puertas_0612/sistema_ica_0812.log`) y el 09-12 «Todos los alimentadores con medidor
+      tienen una calibración válida … no se recalibra» (`sistema_ica_0912.log`). No consta la retoma de un alimentador
+      desde su último flujo bueno (RF-51): las calibraciones que faltaban se completaron el 04-12 sin registro de esa
+      retoma. Falta ver la retoma de una calibración cortada a mitad.
+      Falta (09-12, revisado de nuevo): ningún registro de las cadenas, de los trabajos ni de la cola de DIgSILENT dice
+      «se retoma la calibración interrumpida desde su factor …» (lo que escribe `_desde_la_retoma` de
+      `tools/ajuste_cabecera_pf.py`), y las `retomas` guardadas de los espacios están vacías. Lo daría: una calibración
+      de Ica por la web cancelada a mitad, después de algún flujo bueno, y relanzada con la misma medida, cuyo Registro
+      diga la retoma de ese alimentador y no repita los ya calibrados.
 - [x] T26. La lectura de la operación en el escaneo, su variación pedida al aplicar, y el escaneo cancelable y retomable.
       (RF-52, RF-53, RF-54, RF-55)
       Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k "operacion or escaneo"` en verde: un banco fuera de
       servicio, sin escalones y con la celda abierta se corrige en su variación solo si se pide; un tramo abierto se dice;
       el escaneo cancelado deja sus pendientes y el siguiente del mismo plan no relee lo leído; la web pide la operación y
       pasa `--retomar`. Hecho el 2026-12-05 (lote L6); la corrida en DIgSILENT es T24.
-- [ ] T27. El escaneo con `--cancel-file` (`services.py`, `escanear_alimentador`: hoy `cancelable=False`) y el nombre de
+- [x] T27. El escaneo con `--cancel-file` (`services.py`, `escanear_alimentador`: hoy `cancelable=False`) y el nombre de
+  Cerrada (09-12) con la e2e completa sobre la integración de la 1.0: `npx playwright test -c test/e2e/playwright.config.mjs` 37 pasadas, 0 fallidas, 0 omitidas (`sin_omitidas.mjs` sale con 0); `f12_escaneo.e2e.mjs` cancela el escaneo por su fichero y descarga su informe desde la pestaña.
       su informe en el resultado, con su enlace en `DemandaMedida.tsx`. (RF-56)
       Hecho cuando: `frontend/test/e2e/f12_escaneo.e2e.mjs` cancela por el fichero (el guion simulado lo atiende) y
       descarga el informe desde la pestaña.
-- [ ] T28. La retoma desde el factor guardado se ve en 2.4, y las entradas de la calibración y su informe se descargan
+      Avance del 2026-12-09: el escaneo ya era cancelable por su fichero (`escanear_alimentadores`, `cancelable=True`
+      salvo el que precede a la calibración); la pestaña enlaza su informe (`EscaneoTabla`, también el del cancelado,
+      con los alimentadores que faltan), el guion simulado de `tests/e2e_web_pf_simulado.py` atiende el fichero y para
+      con sus pendientes, y `f12` cancela con el guion conectado (`canceladoPorFichero`) y descarga los dos informes
+      desde la pestaña. Falta correr `f12` en el navegador (Playwright).
+- [x] T28. La retoma desde el factor guardado se ve en 2.4, y las entradas de la calibración y su informe se descargan
+  Cerrada (09-12) con la e2e completa sobre la integración de la 1.0: `npx playwright test -c test/e2e/playwright.config.mjs` 37 pasadas, 0 fallidas, 0 omitidas (`sin_omitidas.mjs` sale con 0); `f11_calibracion.e2e.mjs` cancela un ajuste, lo relanza, ve la retoma desde su factor en 2.4 y descarga sus entradas (antes fallaba por el formato del número y por los PUT de opciones fuera de orden, corregidos en `guardadoOrdenado.ts`).
       desde el resultado del ajuste (`AjusteCabecera.tsx`). (RF-57)
       Hecho cuando: `frontend/test/e2e/f11_calibracion.e2e.mjs` cancela un ajuste, lo vuelve a lanzar, ve la retoma y
       descarga sus entradas.
+      Avance del 2026-12-09: el plan lleva la retoma de cada alimentador (`ajustes[].retoma`) y 2.4 la dice junto a él;
+      el resultado del ajuste nombra el libro de entradas (`entradas`, `nombre_libro_de_entradas`) y la caja ofrece
+      descargarlo con los informes. `pytest -q tests/test_ajuste_cabecera_web.py -k 028_rf57` (cancelar, retomar con el
+      factor guardado y descargar las entradas) y `f11` reescrito (cancela por el fichero, relanza, ve «Sigue desde el
+      factor de escala 1,25» y descarga entradas e informe). Falta correr `f11` en el navegador (Playwright).
 - [x] T29. El banco del operador en fase-neutro, a su tensión de línea en la variación de operación. (RF-58)
       Hecho cuando: `pytest -q tests/test_escaneo.py -k rf58` en verde con 10; 13,8; 22,9 y 33 kV. Hecho el 2026-12-07:
       rojo con HEAD (sin corrección) y verde; en DIgSILENT entra con la recalibración de PA111 (T24).
@@ -153,3 +195,6 @@ cuando el usuario ponga a mano la central de NA295.
 - [x] T31. Un intento de calibración que tocó DIgSILENT y no quedó quita la huella de la guardada. (RF-60)
       Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf60` en verde. Hecho el 2026-12-07: verde; sin el
       arreglo la huella se quedaba y AL209 y PA217 se saltaban («ya está calibrado… no se repite»).
+- [x] T32. La orden de un solo alimentador de un sistema tampoco recalibra lo que tiene la misma huella. (RF-47)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf47` en verde. Hecho el 2026-12-10:
+      `_varios_en_el_proyecto` en `services.py`; antes miraba cuántos pedía la orden y Nasca recalibró NA205.

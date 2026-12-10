@@ -327,7 +327,9 @@ def main(argv=None) -> int:
     run.add_argument('--run-dir', type=Path)
     run.add_argument('--report', type=Path)
     run.add_argument('--resume', action='store_true')
-    run.add_argument('--dataset', type=Path, default=almacen.ruta('dataset'))
+    # 050:RF-70: el dataset v2 más reciente, no el de ``datasets/asistente``, que el 08-12 seguía siendo el del 25-10.
+    from convertersmartgrid.aplicacion.aprendizaje_continuo import dataset_v2_vigente
+    run.add_argument('--dataset', type=Path, default=dataset_v2_vigente(almacen.ruta('dataset')))
     run.add_argument('--vocabulario', type=Path, default=almacen.raiz() / 'vocabulario.json')
     run.add_argument('--twin', type=Path, default=raiz_buffer())
     run.add_argument('--cabeceras', type=Path)

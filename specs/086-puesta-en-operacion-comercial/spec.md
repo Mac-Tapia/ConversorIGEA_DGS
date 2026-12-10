@@ -781,7 +781,30 @@ que otra distribuidora recibía sin saberlo (P13).
   detendrá por el fichero de cancelación de su guion (el «Caso base», deshacer un lote de cargas, la sustitución de
   obras), y el agente en sombra comprobará la cancelación entre propuestas; la pestaña «Estudio PIT» enseñará el
   diagnóstico o el expediente fallido con su motivo.
-## Fuera de alcance
+- RF-185: (L7, 2026-12-08, recorridos e2e f13 a f16) MIENTRAS el perfil de la empresa no declare la tasa de crecimiento
+  de la demanda, CUANDO la web lea las tasas de un proyecto o la proyección por año de uno sin calibrar, EL SISTEMA
+  responderá con la tabla y el aviso de que falta la tasa (o la calibración), sin error, para que el operador la escriba
+  a mano; el cálculo de la proyección de un proyecto calibrado seguirá exigiéndola. Toda tabla con desplazamiento propio
+  se podrá recorrer con el teclado y tendrá nombre, y el recorrido del PIT usará un Área de Demanda del catálogo oficial.
+- RF-186: (usuario, 2026-12-09: «todo lo que se tiene que instalar tiene que estar en los requerimientos, y su instalador
+  lo instala») EL SISTEMA declarará cada paquete de terceros que importe `src/` en `requirements.txt` (y por ello en el
+  lock del núcleo que instala el instalador) o en un grupo opcional (`pyproject.toml` o un `requirements-*.txt`) que
+  el complemento integral instale; y la suite fallará nombrando el que falte. Ese día faltaban matplotlib (mapas de
+  densidad del PIT y del PIDE), scikit-learn (modelo de obras y clasificador del asistente) y los motores de flujo del
+  motor abierto, que solo estaban en una carpeta de desarrollo: en un equipo instalado no existían.
+- RF-187: (usuario, 2026-12-09: «incluye Tesseract en el instalador») EL SISTEMA llevará en el candidato la compilación de
+  Tesseract fijada en `config/entrega.json` (el lector y sus librerías, sin las herramientas de entrenamiento) con los
+  idiomas español, inglés y orientación, cada fichero con su huella; el instalador la dejará en la carpeta de la versión,
+  sin pedir permisos, y el OCR de los PDF del solicitante la usará antes que la del `PATH`. Un ejecutable o un idioma con
+  otra huella no entra. Sin ella, un candidato de prueba lo avisa y el final no se arma.
+- RF-188: (usuario, 2026-12-09: «el manual se actualiza antes de todo, según el conversor, para hacer el trabajo según el
+  manual») CUANDO la web gane o renombre una pestaña, una tarjeta o un paso numerado («N · título» o «N.N · título»), o el
+  asistente gane una tarea en su catálogo, EL SISTEMA no pasará sus pruebas hasta que `docs/MANUAL_OPERADOR.md` nombre esa
+  pestaña, tarjeta o paso con el mismo texto, y `docs/MANUAL_ORDENES.md`, la tarea por su nombre. Los dos se sacan del código
+  (`frontend/src` y el catálogo de tareas del asistente), no de una lista escrita a mano.
+- RF-189: CUANDO la copia de los datos esté vencida y el equipo recuerde su carpeta, EL SISTEMA la lanzará desde el
+  mantenimiento diario si no hay trabajos en curso; los avisos dirán «Hacer una copia ahora», sin una orden de la
+  consola.## Fuera de alcance
 
 Multiusuario en servidor, instalación por equipo (U7, después de la 1.0), otros países, cortocircuito y protecciones (049, que no existen y hay que
 declararlo al cliente), mover los módulos a sus capas (002 T7 y T9), MADRL (074), aprendizaje continuo con datos reales (050), QLoRA (047 T7),

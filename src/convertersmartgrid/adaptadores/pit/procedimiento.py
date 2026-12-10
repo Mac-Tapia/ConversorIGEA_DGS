@@ -45,6 +45,8 @@ __all__ = [
     'demanda_del_f100',
     'libro_f100',
     'perfil_con_area',
+    'periodo_del_f100',
+    'periodo_que_se_elabora',
     'periodos',
     'procedimiento',
     'registro_pit',
@@ -169,6 +171,37 @@ def _area_del_libro(ruta: Path) -> str:
                     if re.fullmatch(r'\s*\d+(\.0)?\s*', str(siguiente)):
                         return str(int(float(siguiente)))
     return ''
+
+
+_PERIODO_LIBRO = re.compile(r'((?:19|20)\d\d)\s*[-–]\s*((?:19|20)\d\d)')
+_PERIODO_NOMBRE = re.compile(r'(?<!\d)(\d\d)\s*[-–]\s*(\d\d)(?!\d)')
+
+
+def periodo_del_f100(ruta: Path | str) -> dict[str, str]:
+    """107:RF-176: el periodo tarifario del libro F-100, de su propio contenido: la cabecera de sus formatos («PERIODO
+    2025 - 2029») o, si no lo dice, su nombre («… PI 25-29 …»). ``{'periodo', 'origen'}``; ``periodo`` vacío si el libro
+    no lo dice por ningún lado: entonces se pide, no se supone."""
+    from ...aplicacion.demanda_medida import abrir_libro, filas_de_hoja
+
+    ruta = Path(ruta)
+    try:
+        libro = abrir_libro(ruta)
+        hojas = [h for h in libro.sheet_names if re.match(r'^F-1\d\d$', h.strip())][:4]
+        for hoja in hojas:
+            for fila in filas_de_hoja(libro, hoja)[:12]:
+                for c in fila:
+                    m = _PERIODO_LIBRO.search(str(c or ''))
+                    if m and 0 < int(m.group(2)) - int(m.group(1)) <= 10:
+                        return {'periodo': f'{m.group(1)}-{m.group(2)}', 'origen': f'cabecera de la hoja {hoja}'}
+    except (OSError, ValueError, PitError):
+        pass
+    m = _PERIODO_LIBRO.search(ruta.stem) or None
+    if m:
+        return {'periodo': f'{m.group(1)}-{m.group(2)}', 'origen': 'nombre del libro'}
+    m = _PERIODO_NOMBRE.search(ruta.stem)
+    if m and 0 < int(m.group(2)) - int(m.group(1)) <= 10:
+        return {'periodo': f'20{m.group(1)}-20{m.group(2)}', 'origen': 'nombre del libro'}
+    return {'periodo': '', 'origen': 'el libro no dice su periodo'}
 
 
 def libro_f100(raiz: Path | str, fuente: str | None = None) -> dict[str, Any] | None:
@@ -298,6 +331,10 @@ def anios_del_periodo(registro: RegistroNormativo | None, periodo: str, hoy: str
     lista = periodos(registro, hoy)
     elegido = next((p for p in lista['periodos'] if p['codigo'] == str(periodo)), None)
     if elegido is None:
+        # 107:RF-163: el .pfd puede ser de cualquier periodo (usuario, 09-12), así que el que se elabora a partir de él
+        # tampoco es siempre el vigente o el siguiente: un código «AAAA-BBBB» con la duración de la norma vale igual.
+        elegido = _periodo_por_codigo(registro, str(periodo), hoy)
+    if elegido is None:
         out['huecos'].append(f'el periodo {periodo!r} no es uno de los de la norma '
                              f'({", ".join(p["codigo"] for p in lista["periodos"]) or "; ".join(lista["huecos"])})')
         return out
@@ -320,6 +357,43 @@ def anios_del_periodo(registro: RegistroNormativo | None, periodo: str, hoy: str
         else:
             out[campo] = [anio_1, anio_1 - 1 + int(rv.regla.valor)]
     return out
+
+
+_CODIGO_PERIODO = re.compile(r'^\s*(\d{4})\s*-\s*(\d{4})\s*$')
+
+
+def _periodo_por_codigo(registro: RegistroNormativo | None, codigo: str, hoy: str | None = None) -> dict[str, Any] | None:
+    """Un periodo «AAAA-BBBB» que no es el aprobado ni el siguiente, si su largo es la duración de la norma (5.7.6).
+
+    El código de los periodos de la biblioteca es el año en que empieza y el año en que termina (``periodos``: el
+    2025-2029 empieza el 1 de mayo de 2025 y acaba el 30 de abril de 2029), así que su diferencia es la duración. Sin la
+    duración en la biblioteca o con otro largo, ``None``: no se supone un periodo."""
+    m = _CODIGO_PERIODO.match(codigo)
+    dur, _hueco = _regla(registro, DURACION, hoy)
+    if m is None or dur is None or int(m.group(2)) - int(m.group(1)) != int(dur.regla.valor):
+        return None
+    return {'codigo': f'{m.group(1)}-{m.group(2)}', 'desde': f'{m.group(1)}-01-01', 'hasta': f'{m.group(2)}-12-31',
+            'estado': 'declarado', 'cita': _cita(dur)}
+
+
+def periodo_que_se_elabora(registro: RegistroNormativo | None, periodo_pfd: str, pedido: str | None = None,
+                           hoy: str | None = None) -> dict[str, Any]:
+    """107:RF-163: el periodo del PIT que se elabora sobre un .pfd del periodo que declaró el operador.
+
+    Con ``pedido``, ese (el operador manda). Sin él, el que sigue al del .pfd con la duración de la norma (5.7.6): el
+    siguiente empieza el año en que termina el declarado, como en los periodos de la biblioteca (2021-2025 → 2025-2029).
+    SI el periodo declarado no es «AAAA-BBBB» o la biblioteca no trae la duración, ENTONCES el error lo nombra."""
+    if pedido and str(pedido).strip():
+        return {'codigo': str(pedido).strip(), 'origen': 'pedido'}
+    m = _CODIGO_PERIODO.match(str(periodo_pfd or ''))
+    if m is None:
+        raise PitError(f'periodo del .pfd {periodo_pfd!r}: se declara como «AAAA-BBBB» (el año inicial y el final, con sus cuatro cifras)')
+    dur, hueco = _regla(registro, DURACION, hoy)
+    if dur is None:
+        raise PitError(f'periodo que se elabora: {hueco}; sin la duración del periodo no se deduce, pídalo')
+    fin = int(m.group(2))
+    return {'codigo': f'{fin}-{fin + int(dur.regla.valor)}', 'origen': f'siguiente al del .pfd ({periodo_pfd})',
+            'cita': _cita(dur)}
 
 
 def periodo_y_anios(registro: RegistroNormativo | None, periodo: str | None, anios: list[int] | None, *,
@@ -359,7 +433,10 @@ def demanda_del_f100(f100: Mapping[str, Any], area: AreaPit, red: Any,
                'formato': cargas.codigo, 'anios': sorted(cargas.por_anio), 'barras': len(cargas.traza),
                'fuera': cargas.fuera, 'sin_fila': cargas.sin_fila, 'avisos': cargas.avisos,
                'traza': {b: {str(a): t for a, t in por.items()} for b, por in cargas.traza.items()},
-               'ejemplo': {'barra': ejemplo[0], 'anio': ejemplo[1], **ejemplo[2]} if ejemplo else None}
+               'ejemplo': {'barra': ejemplo[0], 'anio': ejemplo[1], **ejemplo[2]} if ejemplo else None,
+               # 114:RF-83 (T42): la demanda ya armada por barra para ``diagnosticar(demanda=)``; quien publica el
+               # resumen la quita antes (no es JSON: sus claves son años y sus valores, pares P y Q).
+               '_por_anio': cargas.por_anio}
     return nueva, filas, resumen
 
 
@@ -477,7 +554,7 @@ def procedimiento(raiz: Path | str, perfil: Mapping[str, Any], registro: Registr
     estado['alternativas'] = ({'estado': 'hecho', 'detalle': f'alternativas {alternativas.nombre}',
                                'fuente': alternativas.id} if alternativas else
                               {'estado': 'falta', 'falta': 'las alternativas del área (JSON de la empresa, clase '
-                                                           '«alternativas», aclaración de RF-5)'})
+                                                           '«alternativas»)'})
     resumen = carpeta / re.sub(r'[^\w.-]+', '_', periodo or '_') / 'resumen.json'
     tipo = ''
     if resumen.is_file():

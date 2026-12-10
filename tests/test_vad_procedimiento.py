@@ -93,6 +93,28 @@ def test_108_rf35_con_la_biblioteca_real_el_periodo_es_el_del_cuadro_1(tmp_path)
         assert periodo_del_grupo(reg, grupo, 'rcd-174-2025-os-cd') == registrado
 
 
+def test_108_rf82_plazos_de_entrega_del_numeral_10_con_la_biblioteca_real(tmp_path):
+    """108:RF-82 y 108:RF-122 — numeral 10 de los TdR: el Informe del Estudio, el primer día útil de mayo del año del
+    grupo (el 1 de mayo es feriado: en 2026, el lunes 4; 2027-05-01 es sábado: el lunes 3); el Definitivo, el décimo
+    día útil desde la recepción de las observaciones (recibidas el viernes 2026-08-07, se cuenta desde el lunes 10: el
+    viernes 21). Sin recepción, sin fecha y con su motivo."""
+    plazos = _fn('plazos_de_entrega')
+    reg = _biblioteca(tmp_path)
+    p1 = plazos(reg, 1)
+    assert p1['informe'] == '2026-05-04' and p1['definitivo'] is None and 'recepción' in p1['definitivo_motivo']
+    assert ACTO_ANEXO in p1['cita'] and 'feriados' in p1['nota']
+    p2 = plazos(reg, 2, recepcion_observaciones='2026-08-07')
+    assert p2['informe'] == '2027-05-03' and p2['definitivo'] == '2026-08-21' and not p2['definitivo_motivo']
+    assert plazos(reg, 3)['informe'] is None and 'grupo 3' in plazos(reg, 3)['informe_motivo']
+
+
+def test_108_rf82_sin_la_regla_de_los_plazos_es_un_hueco_con_su_nombre(tmp_path):
+    """108:RF-82 — sin ``vad.plazos.entrega`` en la biblioteca no se supone ninguna fecha."""
+    plazos = _fn('plazos_de_entrega')
+    reg = _registro_sintetico(tmp_path, [_regla_grupo(1, '2041-2045')])
+    assert 'vad.plazos.entrega' in plazos(reg, 1)['hueco']
+
+
 def test_108_rf37_las_opciones_son_las_normas_que_registran_grupos(tmp_path):
     """108:RF-37 — las opciones del TdR son solo las normas de la biblioteca con grupos de fijación del VAD, cada una
     con su versión, su estado, si obliga y el periodo de cada grupo con su cita."""
@@ -256,6 +278,30 @@ def test_108_rf40_el_caso_sale_de_los_sistemas_de_la_red_del_espacio(tmp_path):
         assert red['presente'] and red['huella'] == fe.red_del_espacio(espacio)['huella']
 
 
+def test_108_rf152_sin_sistemas_en_la_red_el_caso_toma_los_del_expediente_y_su_vnr_por_nivel(tmp_path):
+    """108:RF-152 — caso real del 2026-12-09: la red de VNR-GIS del espacio de prueba no trae sistemas en su canonical y
+    el expediente sí (20, con su sector típico); el VAD desde el espacio respondía 422 sin mirarlo. Sin inventario para
+    el VAD, el caso lleva los sistemas del expediente; con él, cada parte lleva además su VNR por nivel."""
+    caso_del_espacio = _fn('caso_del_espacio')
+    espacio = tmp_path / 'esp'
+    fe.guardar_red(espacio, fuente='vnr', alimentadores=['A1'])
+    red = json.loads((espacio / 'derivados' / 'red.json').read_text(encoding='utf-8'))
+    (espacio / 'derivados' / 'vnr').mkdir(parents=True, exist_ok=True)
+    (espacio / 'derivados' / 'vnr' / 'expediente.json').write_text(json.dumps(
+        {'sistemas': {'SA': {'nombre': 'a', 'sector': '2'}, 'SB': {'nombre': 'b', 'sector': '4'},
+                      'SX': {'nombre': 'sin sector'}}}), encoding='utf-8')
+    red['expediente'] = {'ruta': 'derivados/vnr/expediente.json'}
+    (espacio / 'derivados' / 'red.json').write_text(json.dumps(red), encoding='utf-8')
+    caso = caso_del_espacio(espacio, espacio / 'caso')
+    assert sorted(caso['sistemas']) == ['SA', 'SB'] and caso['sistemas']['SA'] == {}
+    datos = _inventario_minimo()
+    datos['vnr']['por_nivel'] = {'SA': {'MT': 12.0, 'SED': 3.0, 'BT': 5.0}}
+    _inventario(espacio, datos)
+    caso_del_espacio(espacio, espacio / 'caso2')
+    parte = json.loads((espacio / 'caso2' / 'inventario_SA.json').read_text(encoding='utf-8'))
+    assert parte['vnr'] == 20.0 and parte['vnr_por_nivel'] == {'MT': 12.0, 'SED': 3.0, 'BT': 5.0}
+
+
 def test_108_rf42_sin_red_o_sin_sistemas_no_hay_caso_del_espacio(tmp_path):
     """108:RF-42 — sin la red convertida, o con una red sin sistemas eléctricos (la de un TXT), el caso desde el espacio
     se rechaza nombrando lo que falta; no se inventa ningún sistema."""
@@ -400,6 +446,39 @@ def test_108_rf44_con_costo_y_nivel_el_pide_v2_da_la_anualidad_a_mano(tmp_path):
     assert r.anualidad == pytest.approx((0, 80 * f, 80 * f, 100 * f, 100 * f))
 
 
+def test_108_t38_el_pide_v2_desde_la_salida_de_plan_por_anios_de_la_030(tmp_path):
+    """108:RF-29 / 108:RF-30 / 108:RF-44 (T38) — la salida real de ``pide_corto_plazo.plan_por_anios`` (una fila por
+    variación, sin costo ni nivel) con el costo de su alternativa de la escalera (``inversion``) y el nivel del VAD da el
+    PIDE ``v2``; su anualidad, desde el año de entrada de cada obra, cuadra con el cálculo a mano. Una obra cuya
+    alternativa no trae inversión se rechaza nombrándola."""
+    from convertersmartgrid.aplicacion import pide_corto_plazo as pcp
+
+    def alt(numero, nombre, inversion, **extra):
+        return {'numero': numero, 'nombre': nombre, 'inversion': inversion, **extra}
+
+    alternativas = {
+        'S1-A1': [alt(1, 'bancos', 60.0, elegida=True, plazo='corto plazo', aguanta_anios=1, definitiva=False,
+                      aplicada=['Obra_bancos_A1', 'Obra_bancos_A1b']),
+                  alt(2, 'terna', 140.0, plazo='largo plazo', definitiva=True, aplicada=['Obra_terna_A1'])],
+        'S1-A2': [alt(1, 'regulador', 30.0, elegida=True, plazo='corto y largo plazo', definitiva=True,
+                      aplicada=['Obra_regulador_A2'])]}
+    factores = {f: pcp.factores_del_alimentador(f, 4, tasa_perfil=0.02) for f in alternativas}
+    plan = pcp.plan_por_anios(list(alternativas), 4, factores, [], alternativas)
+    assert {(o['nombre'], o['anio']) for o in plan['obras']} == {('bancos', 0), ('terna', 2), ('regulador', 0)}
+    filas = pide_vad.filas_del_plan_por_anios(plan, alternativas, nivel_de='N1', sistema='S1')
+    pide = pide_vad.pide_v2_desde_motor(filas, cabecera=_cabecera())
+    assert pide.contrato == pide_vad.CONTRATO_V2 and len(pide.obras) == 3
+    r = pide_vad.anualidad_por_anio(_registro_anualidad(tmp_path), pide.obras, anios=4)
+    f = util.frc(0.25, 10)
+    assert r.anualidad == pytest.approx((90 * f, 90 * f, 230 * f, 230 * f, 230 * f))
+    assert r.inversion == pytest.approx((90.0, 0.0, 140.0, 0.0, 0.0))
+    sin_costo = {k: [dict(a, inversion=None) if a['nombre'] == 'terna' else a for a in v]
+                 for k, v in alternativas.items()}
+    with pytest.raises(VadError, match='terna: sin «costo»'):
+        pide_vad.pide_v2_desde_motor(pide_vad.filas_del_plan_por_anios(plan, sin_costo, nivel_de='N1'),
+                                     cabecera=_cabecera())
+
+
 # --- RF-45: la metodología del VAD por las etapas de la biblioteca ------------------------------------------------
 
 
@@ -465,3 +544,49 @@ def test_108_rf46_la_norma_de_sectores_tipicos_esta_registrada_articulo_por_arti
     n1 = claves['vad.sectores_tipicos.nivel_1'].valor
     assert (n1['st2']['i1_menor_a'], n1['st2']['i2_mayor_a'], n1['st3']['i1_menor_a'], n1['st3']['i3_menor_a']) == (
         0.54, 2.53, 1.85, 3395)
+
+
+def test_108_rf148_sin_pide_en_el_caso_el_vad_toma_la_ultima_corrida_del_pide(tmp_path):
+    """108:RF-148 — sin «estudio.pide», el VAD arma el PIDE v2 con la corrida más reciente del PIDE por años que dejó el
+    espacio y la cabecera del estudio; sin corrida o sin la cabecera completa, dice qué falta y no inventa nada."""
+    from convertersmartgrid.aplicacion import pide_corto_plazo as pcp
+
+    planes = tmp_path / 'planes'
+    sin, _, motivo = pide_vad.pide_desde_la_ultima_corrida(planes, _cabecera(), periodo='2041-2045')
+    assert sin is None and 'ninguna corrida' in motivo
+    alternativas = {'S1-A1': [{'numero': 1, 'nombre': 'bancos', 'inversion': 60.0, 'elegida': True,
+                               'plazo': 'corto plazo', 'aguanta_anios': 1, 'definitiva': False,
+                               'aplicada': ['Obra_bancos_A1']},
+                              {'numero': 2, 'nombre': 'terna', 'inversion': 140.0, 'plazo': 'largo plazo',
+                               'definitiva': True, 'aplicada': ['Obra_terna_A1']}]}
+    factores = {f: pcp.factores_del_alimentador(f, 4, tasa_perfil=0.02) for f in alternativas}
+    plan = pcp.plan_por_anios(list(alternativas), 4, factores, [], alternativas)
+    planes.mkdir()
+    vieja = pide_vad.contenido_motor_por_anio('P', plan, alternativas, sistema_de={'S1-A1': 'S1'},
+                                              anio_base=2041, fecha='2041-01-01T00:00:00')
+    nueva = pide_vad.contenido_motor_por_anio('P', plan, alternativas, sistema_de={'S1-A1': 'S1'}, anio_base=2041,
+                                              fecha='2041-02-01T00:00:00')
+    (planes / f'{pide_vad.MOTOR_POR_ANIO}a.json').write_text(json.dumps(nueva), encoding='utf-8')
+    (planes / f'{pide_vad.MOTOR_POR_ANIO}b.json').write_text(json.dumps(vieja), encoding='utf-8')
+    assert pide_vad.ultima_corrida_del_motor(planes).name == f'{pide_vad.MOTOR_POR_ANIO}a.json'
+    cabecera = {**{k: v for k, v in _cabecera().items() if k not in ('huella',)},
+                'base': {'N1': {'anualidad': 100.0, 'oym': 10.0, 'demanda': 1.0}}}
+    falta, _, motivo = pide_vad.pide_desde_la_ultima_corrida(planes, {**cabecera, 'nivel_de': None},
+                                                             periodo='2041-2045')
+    assert falta is None and '«nivel_de»' in motivo
+    d, pide, motivo = pide_vad.pide_desde_la_ultima_corrida(planes, {**cabecera, 'nivel_de': 'N1'},
+                                                            periodo='2041-2045')
+    assert motivo == '' and d['corrida'] == f'{pide_vad.MOTOR_POR_ANIO}a.json'
+    assert pide.contrato == pide_vad.CONTRATO_V2 and {o.obra for o in pide.obras} >= {'bancos', 'terna'}
+    assert d['pide']['huella'] == __import__('hashlib').sha256((planes / d['corrida']).read_bytes()).hexdigest()
+    r = pide_vad.anualidad_por_anio(_registro_anualidad(tmp_path), pide.obras, anios=4)
+    f = util.frc(0.25, 10)
+    assert r.inversion == pytest.approx((60.0, 0.0, 140.0, 0.0, 0.0))
+    assert r.anualidad[-1] == pytest.approx(200 * f)
+
+
+def test_108_rf148_el_contrato_del_vad_declara_su_entrada_del_pide():
+    """108:RF-148, 002:RF-65 — la entrada del VAD que sale de la corrida del PIDE está en su contrato."""
+    from convertersmartgrid.dominio.contratos_modulos import modulo
+
+    assert any(e.origen == 'modulo:pide' and not e.obligatoria for e in modulo('vad').entradas)

@@ -38,28 +38,42 @@ function escenario(crearGuardado) {
 
 const del = (lista) => ({ id: 'E1', options: { pf_alimentadores_elegidos: lista } });
 
+// Un envío sale cuando termina el anterior: el servidor atiende cada PUT en su propio hilo, así que dos en vuelo podían
+// aplicarse al revés. La e2e F11 y F14 del 09-12, con la máquina cargada: «Ninguno» y después A1, el servidor guardó A1 y
+// luego la lista vacía; la pantalla se quedó en «0 de 1 marcados» y «Buscar medidores de A1» no apareció nunca.
+const tic = () => new Promise((r) => setTimeout(r, 0));
+
+test('072:RF-45 un envío no sale hasta que termina el anterior: el servidor los aplica en su orden', async () => {
+  const { crearGuardado } = await cargar();
+  const { estado, envios, guardar } = escenario(crearGuardado);
+  const a = guardar({ pf_alimentadores_elegidos: [] });
+  const b = guardar({ pf_alimentadores_elegidos: ['A1'] });
+  await tic();
+  assert.equal(envios.length, 1, 'el segundo PUT salió con el primero en vuelo');
+  assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A1'], 'la pantalla, al momento');
+  envios[0].resolver(del([]));
+  await a;
+  await tic();
+  assert.equal(envios.length, 2);
+  assert.deepEqual(envios[1].cambio, { pf_alimentadores_elegidos: ['A1'] });
+  assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A1'], 'la respuesta del primero no deshace el segundo');
+  envios[1].resolver(del(['A1']));
+  await b;
+  assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A1']);
+});
+
 test('072:RF-45 la respuesta de un envío viejo no deshace uno más nuevo (A, B, llega A)', async () => {
   const { crearGuardado } = await cargar();
   const { estado, envios, guardar } = escenario(crearGuardado);
   const a = guardar({ pf_alimentadores_elegidos: ['A'] });
   const b = guardar({ pf_alimentadores_elegidos: ['A', 'B'] });
+  await tic();
   envios[0].resolver(del(['A']));
   await a;
   assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A', 'B'], 'la respuesta de A borró B');
+  await tic();
   envios[1].resolver(del(['A', 'B']));
   await b;
-  assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A', 'B']);
-});
-
-test('072:RF-45 en orden inverso (llega B y después A) manda B', async () => {
-  const { crearGuardado } = await cargar();
-  const { estado, envios, guardar } = escenario(crearGuardado);
-  const a = guardar({ pf_alimentadores_elegidos: ['A'] });
-  const b = guardar({ pf_alimentadores_elegidos: ['A', 'B'] });
-  envios[1].resolver(del(['A', 'B']));
-  await b;
-  envios[0].resolver(del(['A']));
-  await a;
   assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A', 'B']);
 });
 
@@ -68,9 +82,11 @@ test('072:RF-45 solo el fallo del último envío restaura, y lo restaura a lo de
   const { estado, envios, guardar } = escenario(crearGuardado);
   const a = guardar({ pf_alimentadores_elegidos: ['A'] });
   const b = guardar({ pf_alimentadores_elegidos: ['A', 'B'] });
+  await tic();
   envios[0].rechazar(new Error('red'));
   await a;
   assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A', 'B'], 'el fallo de A deshizo B');
+  await tic();
   envios[1].rechazar(new Error('red'));
   await b;
   assert.deepEqual(estado.ws.options.pf_alimentadores_elegidos, ['A']);
@@ -81,6 +97,7 @@ test('072:RF-45 una respuesta que llega con otro espacio abierto no lo pinta', a
   const { estado, envios, guardar } = escenario(crearGuardado);
   const a = guardar({ pf_alimentadores_elegidos: ['A'] });
   estado.ws = { id: 'E2', options: {} };
+  await tic();
   envios[0].resolver(del(['A']));
   await a;
   assert.equal(estado.ws.id, 'E2');

@@ -99,7 +99,7 @@ def _preparar_colab(bufer, destino: Path, salida: Path, arquitectura: str | None
     sal = er.sal_colab()
     cfg = None
     if arquitectura:
-        actual = oraculo.cargar(bufer)
+        actual = oraculo.cargar(bufer, ranura=oraculo.ranura_de(arquitectura))      # 082:RF-106: la de su ranura
         base = actual.cfg if actual else oraculo.Entrenamiento()
         cfg = oraculo.Entrenamiento(**{**base.__dict__, 'arquitectura': arquitectura})
     try:

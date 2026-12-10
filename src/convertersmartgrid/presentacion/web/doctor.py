@@ -300,7 +300,8 @@ def _tesseract(buscar: Callable[[str], str | None],
     hay = buscar('tesseract') or os.environ.get('CSG_TESSERACT') or hallar()
     return Comprobacion('tesseract', 'Tesseract OCR', bool(hay), False, 'Encontrado.' if hay else 'No se encuentra.',
                         'Leer un PDF escaneado del solicitante; un PDF con texto se lee sin él.',
-                        '' if hay else 'Es opcional: instale Tesseract con el idioma español, en el PATH o con la variable CSG_TESSERACT.')
+                        '' if hay else 'Viene con el instalador del programa; en un entorno de desarrollo, instale Tesseract '
+                                       'con el idioma español, en el PATH o con la variable CSG_TESSERACT.')
 
 
 def _clase_com_registrada(progid: str) -> bool:

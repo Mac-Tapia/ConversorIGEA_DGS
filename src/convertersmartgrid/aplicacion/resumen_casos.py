@@ -459,6 +459,8 @@ def cuadre_de_la_maxima(resultados: Iterable[Mapping[str, Any]], objetivos: Mapp
             fila['estado'] = 'el flujo no converge'
         elif _por_zonas(obj):
             _cuadre_por_zonas(fila, obj, medido, tol)
+        elif _dedicado_con_medidores_distintos(obj):
+            _cuadre_dedicado(fila, obj, maxima, medido, tol)
         else:
             fila['diferencia_kw'] = medido - maxima
             fila['diferencia_pct'] = 100.0 * (medido - maxima) / maxima if maxima else None
@@ -503,6 +505,34 @@ def _cuadre_por_zonas(fila: dict[str, Any], obj: Mapping[str, Any], medido: floa
     en_zonas = all(abs(desvios[z]) <= 100.0 * tol for z in deciden)
     en_cabecera = abs(medido - referencia) <= tol * max(abs(referencia), 1.0)
     fila['estado'] = 'cuadra' if en_zonas and en_cabecera else 'no cuadra'
+
+
+#: 091:RF-48: el estado del cuadre de un alimentador dedicado cuyo cliente mide más de lo que cabe en su cabecera.
+DIFERENCIA_DE_MEDIDORES = 'diferencia de medidores'
+
+
+def _dedicado_con_medidores_distintos(obj: Mapping[str, Any]) -> bool:
+    dedicado = obj.get('dedicado') or {}
+    return bool(dedicado.get('diferencia_medidores')) and numero_o_none(obj.get('cabecera_calibrada_kw')) is not None
+
+
+def _cuadre_dedicado(fila: dict[str, Any], obj: Mapping[str, Any], maxima: float, medido: float, tol: float) -> None:
+    """091:RF-48: un alimentador sin escaladas (sus clientes son fijos) cuyas fijas a escala 1 más sus pérdidas pasan su
+    máxima más allá de la tolerancia de medida: la calibración no cambia las fijas y lo deja dicho (``dedicado``). Su
+    cabecera no puede ser la máxima del libro; la referencia es la que dejó la calibración, y el cuadre dice la diferencia
+    de medidores en vez de pedir otra recalibración, que daría lo mismo.
+
+    Ica (2026-12-08): SM220, un solo cliente de 4 580,9 kW frente a 4 487,5 kW de cabecera, salía «no cuadra» al +7,55 %
+    (con 245,3 kW de pérdidas), igual TA124 (+3,09 %) y SM119 (+1,47 %); la orden siguiente los mandaba recalibrar y la
+    huella de la 028 lo saltaba con la misma medida: el aviso volvía en cada orden."""
+    referencia = float(obj['cabecera_calibrada_kw'])
+    fila.update({'criterio': 'alimentador dedicado', 'cabecera_calibrada_kw': referencia,
+                 'medidores_pct': 100.0 * (referencia - maxima) / maxima if maxima else None,
+                 'aviso': (obj.get('dedicado') or {}).get('texto'), 'diferencia_kw': medido - referencia,
+                 'diferencia_pct': 100.0 * (medido - referencia) / referencia if referencia else None})
+    # Si el flujo del sistema no da la cabecera de la calibración, algo cambió la demanda: eso sí no cuadra.
+    fila['estado'] = (DIFERENCIA_DE_MEDIDORES if abs(medido - referencia) <= tol * max(abs(referencia), 1.0)
+                      else 'no cuadra')
 
 
 def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violaciones: Iterable[Mapping[str, Any]],

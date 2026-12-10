@@ -69,6 +69,9 @@ adaptador VNR (integrador f9).
       claro, en la lista local (`CSG_NORMATIVA_ELEMENTOS`, fuera de git). `pit/elementos_modificacion.py` casa por
       huella con la red del usuario; `tests/test_pit_elementos_anonimos.py` es la comprobación permanente.
       Hecho en 016498fc (LOTE-1); pruebas: tests/test_pit_elementos_anonimos.py tests/test_registro_normativo.py -k modificatoria.
+      En el flujo (2026-12-09): el expediente de la web deja `elementos_modificacion.json` con
+      `elementos_de_las_modificaciones` casado por huella con las SET y los titulares del área; sin lista local, un
+      aviso que nombra `CSG_NORMATIVA_ELEMENTOS`. Prueba: `tests/test_pit_web.py -k rf85`.
 - [x] T4. Perfil `pit.areas` en el esquema del perfil de empresa (área, titulares, SET, correspondencia SET →
       alimentadores, tensión mínima del ámbito y asignación de los elementos compartidos) y `pit/ambito.py`, que reúne
       los elementos de un área sin mezclarla con otra. Dos perfiles sintéticos A y B en `tests/datos_pit.py`.
@@ -331,6 +334,10 @@ adaptador VNR (integrador f9).
        la reserva se elige con la regla del registro y sin regla sale el aviso que la nombra; y la 094-2022 transcrita
        en `config/normativa/`.
       Hecho en 8985d25f (F v11: suite 11 035, 0 F, 0 omitidas); pruebas: tests/test_pit_reserva.py.
+      En el flujo (2026-12-09): `armado.armar_expediente` evalúa la reserva con la ENS evitada que el área declara
+      (`pit.areas[].reserva`) sobre la huella de su red y deja `reserva.json` y `tablas_reserva.xlsx` (Tablas 1 a 3 con
+      las columnas del registro y la evaluación) en la relación de sustento; sin la declaración, un pendiente. Prueba:
+      `tests/test_pit_armado.py -k rf16`.
 - [x] T25. Modificación del plan vigente: modo `modificacion` del expediente, que compara el programa vigente con el
        nuevo y lista lo que se elimina, cambia o agrega, con su razón, con la demanda y las alternativas rehechas con los
        mismos criterios. (RF-17)
@@ -621,7 +628,7 @@ adaptador VNR (integrador f9).
       «Sin proyecto» ni en «Cargas nuevas»; la demanda de cada año es la del estudio PIT, con la regulatoria aparte; la
       corta que deja de aguantar da paso a la definitiva; y `por_anio.py` no lleva valores de un área
       (`tools/comprobar_entrega.valores_fijos`). Más `tests/test_inventario.py` y `tests/test_trazabilidad_specs.py`.
-- [ ] T64. Conectar el estudio por años con el motor de la 030 y con la salida: cuando la rama
+- [x] T64. Conectar el estudio por años con el motor de la 030 y con la salida: cuando la rama
       `feat/030-casos-por-anio-corto-plazo` publique su commit, `por_anio.py` usa su regla de herencia
       (`pide_corto_plazo.obras_hasta`) y su nombre de casos (`NOMBRE_DEL_CASO`) en lugar de los suyos; `armado` escribe
       `estudio_por_anios.json` y la tabla de obras en el expediente; `tools/pit_pf.py` recibe en su plan los casos y
@@ -629,12 +636,26 @@ adaptador VNR (integrador f9).
       con `corto_plazo`; y la ruta `/api/pit/expediente` acepta `por_anios`. (RF-44, RF-49, RF-50)
       Hecho cuando: `tests/test_pit_por_anio.py`, `tests/test_pit_armado.py`, `tests/test_pit_pf_guion.py` (con el
       doble `tests/fake_pf.py`: una carpeta por año con sus tres casos y escenarios) y `tests/test_pit_web.py` en verde.
+      Hecho (2026-12-09): `por_anio.py` usa `obras_hasta` y `NOMBRE_DEL_CASO` de la 030 (`variaciones_del_anio`) y da el
+      plan de DIgSILENT (`plan_digsilent_por_anios`); `armado` escribe `estudio_por_anios.json` y `obras_por_anio.xlsx`
+      (obras por año y casos por año); `tools/pit_pf.py` arma con `casos_por_anios` «PIT/Año NN» con los tres casos y
+      escenarios de cada año y las variaciones heredadas, y deja el caso activo como estaba; `/api/pit/expediente`
+      acepta `por_anios` y `cargas_nuevas`. Evidencia (09-12, rama `tarea/0912-pit_cierre`): `tests/test_pit_por_anio.py`,
+      `test_pit_armado.py`, `test_pit_pf_guion.py`, `test_pit_web.py`, `test_pit_pfd.py` y `test_pit_pfd_web.py`:
+      147 passed in 97.81s, sin omitidas.
 - [ ] T65. [DIgSILENT] Corrida real del PIT por años sobre una **copia** del proyecto de transmisión del área del
       primer caso, desde la web: los años del registro, la demanda del estudio PIT de cada año, la escalera año a año
       y una carpeta por año con sus tres casos y escenarios. (RF-44 a RF-51)
       Hecho cuando: la evidencia (informe y registro) queda fuera de git con su huella; en DIgSILENT cada año tiene sus
       tres casos, el «Con proyecto» de cada año lleva solo las obras con año de entrada hasta él, y la tabla obra → año
       → caso y escenario del informe coincide con lo creado en el proyecto.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente del PIT por años
+      sobre una copia. Falta.
+      Relectura (09-12): en los registros de la web real del 06 al 09-12 no hay ninguna petición del PIT; el único rastro
+      del PIT por años es el parche de código del 05-12 (`wt_pit_por_anio`). Falta (09-12): la corrida del PIT por años
+      desde la web sobre una copia del proyecto de transmisión, tras T64.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún informe del PIT por años en los
+      registros ni en los antecedentes. No se cierra.
 
 ## El procedimiento de la Norma Tarifas desde la biblioteca normativa (2026-12-06, RF-52 a RF-60)
 
@@ -685,3 +706,314 @@ operativos y se supone que ellos también calculan»). Registros en
       proyecto de transmisión del área del primer caso. (RF-61)
       Hecho cuando: la diferencia por barra queda en el informe, fuera de git, y no pasa del 5 % en las barras con red
       externa de S″k conocida; si pasa, su causa (K_T, R/X o la máquina de referencia sin S″k) queda aquí.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente de `ComShc` frente a
+      pandapower. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún informe de `ComShc` frente a
+      pandapower. No se cierra.
+
+## Toda la Norma Tarifas, unidad por unidad (2026-12-08)
+
+- [x] T74. La matriz `config/cobertura_normativa/pit.json` sobre el registro de RF-59 y su comprobación. (RF-66)
+      Hecho cuando: `pytest -q tests/test_cobertura_normativa.py` en verde.
+      Cerrada el 2026-12-08: 23 pruebas en verde. 380 unidades (con los numerales de las modificatorias): 32
+      cubiertas, 132 parciales, 149 que faltan (T75 a T79) y 67 informativas.
+- [x] T75. La demanda en el expediente (arts. 6 a 9, F-101 a F-124): `armar_expediente` llama a los cálculos de la
+      demanda que hoy solo usan las pruebas; proyección de ventas a 30 años con modelos tendenciales y econométricos
+      (ecuación, r², t, F, autocorrelación, normalidad, heterocedasticidad); validación de las demandas incorporadas con
+      su sustento; capacidad declarada de los generadores; cuadrícula de 1 km² cada año con la ubicación de las SET; el
+      libro F-100. (RF-66)
+      Hecho cuando: las filas de esos artículos y formatos pasan a «cubierto».
+      Avance (2026-12-08, cob2-pit-A): el Año Representativo del art. 3.1 con su cita (RF-77); la proyección de las
+      ventas con los modelos tendenciales y econométricos, sus pruebas t, F, Durbin-Watson, Jarque-Bera y
+      Breusch-Pagan, los atípicos solo con su causa y las ventas por sistema y nivel de los años 0 a 30 (RF-78 a RF-81,
+      `demanda_proyeccion.py`, `tests/test_pit_proyeccion_ventas.py`); `armar_expediente` encadena la demanda que
+      declara el área (`pit.areas[].demanda`) y llena F-101 a F-122 con su sustento (RF-82, `demanda_expediente.py`,
+      `tests/test_pit_expediente_demanda.py`). Queda: la etapa 4 del art. 8 (ubicación de las SET), el FE frente al
+      1+%p (8.1.2.d y 8.1.3), los totales de F-119 a F-122 (8.1.2.f), el Código Barra de Osinergmin (F-102), el pie
+      del F-108, el sustento de encuestas y solicitudes (F-113, F-114, F-116), F-123 y F-124, la generación (7.x,
+      9.1.x), el Área 15 (8.1.5), 6.2.7, 6.2.8, 8.1.2.c y el libro F-100 (de T79).
+      Avance (2026-12-08, cob3-pit-A): todas sus filas cubiertas (la casilla la marca el integrador con el README). Los precios de la Barra de Referencia y las demandas nuevas reconocidas
+      de la resolución de Precios en Barra que carga el operador, con su página y la huella del PDF, y la validación
+      de las demandas nuevas del estudio (RF-83, `precios_barra.py`); el factor literal (1 + %p) del 8.1.3 en la cadena
+      y en el F-115 (RF-84); el código de barra del F-102, el ajuste final del F-108, el sustento de F-113, F-114 y
+      F-116 y las demandas incorporadas del 6.2.8 (RF-85); los totales por nivel de F-120 a F-122 y el Área 15 (RF-86);
+      la densidad de 1 km² de cada año igual al F-120 con los radios de las SET (RF-87); la generación declarada con su
+      sustento, la capacidad requerida y la asignación compartida, y el F-124 desde ella (RF-88); la concesión del
+      6.2.7 en el armado (RF-89). Código en `demanda_norma.py` y las reglas citadas en
+      `config/normativa/rcd_217_2013_planeamiento.json`; pruebas en `tests/test_pit_demanda_norma.py` y
+      `tests/test_pit_precios_barra.py`. Las 21 filas de T75 de `config/cobertura_normativa/pit.json`, «cubierto».
+- [x] T76. Alternativas y su evaluación (arts. 3.17, 3.18, 3.26, 5.7.4, 5.9, 10 a 12; F-201 a F-212): el valor presente
+      descontado por el año real (hoy por la posición en la lista); las pérdidas valorizadas en el costo total, con su
+      precio y sus horas en el registro; el SEA; la red de MT en la evaluación; sección óptima a 30 años; configuración
+      de barras; rotación de transformadores; un Módulo Estándar como mínimo; las obras del Plan de Transmisión; F-201 a
+      F-212 mapeados y el F-212 en el flujo. (RF-66, RF-67 a RF-72)
+      Hecho cuando: las filas de esos numerales y formatos pasan a «cubierto».
+      Avance (2026-12-08, cob-pit-T76): hecho el VP por el año real; el flujo de todos los años del horizonte con
+      demanda, los intermedios sin ella interpolados y los que faltan nombrados (RF-67 a RF-69); las pérdidas como
+      diferencia con el año 1 sin instalación, en potencia y energía, con el factor de pérdidas del art. 21.2 del
+      registro, el factor de carga de la proyección (21.3) o del área, y los precios de la Barra de Referencia que
+      declara el área, no constantes del registro (RF-70, RF-71); el F-205 mapeado y llenado desde el expediente
+      (RF-72), en `tests/test_pit_horizonte_perdidas.py`. Queda: el SEA, la red de MT, la sección óptima (F-207), la
+      configuración de barras, la rotación, el Módulo Estándar mínimo, el Plan de Transmisión, las pérdidas con la
+      demanda coincidente con el SEIN (3.18), F-201 a F-204, F-206 y F-209 a F-211, y el F-212 en el expediente.
+      Avance (2026-12-08, cob2-pit-A): el cumplimiento de cada alternativa en cada año del horizonte, en el caso base y
+      en el N-1, fuera de la comparación la que incumple (RF-73, art. 5.9.3); las pérdidas con la demanda coincidente
+      con el SEIN del F-122 (RF-74, 3.18); el F-212 (RF-75) y el F-208 (RF-76) en el expediente. Queda lo demás de la
+      lista anterior: el SEA, la red de MT, la sección óptima (F-207), la configuración de barras, la rotación, el
+      Módulo Estándar mínimo, el Plan de Transmisión, los precios en barra de la resolución de Precios en Barra (no
+      está en la biblioteca normativa) y F-201 a F-204, F-206, F-209 a F-211.
+      Avance (2026-12-08, cob3-pit-A): todas sus filas cubiertas (la casilla la marca el integrador con el README). El planeamiento de los arts. 10 a 12 con su regla citada
+      (`planeamiento.py`, RF-150 a RF-157): años y programa desde el objetivo del año 30, el SEA, el periodo y las obras
+      del Plan de Transmisión, las bajas, los tramos con un Módulo Estándar, el módulo mínimo, las SET fijas, la
+      configuración de barras, el orden de las normas, la convergencia, la sección óptima, la cargabilidad no
+      coincidente, la capacidad óptima, los alimentadores de MT, las transferencias, la rotación, la compensación, las
+      interrupciones, el Área 15, la redundancia, los sistemas críticos y la seguridad pública; y F-201 a F-204, F-206,
+      F-207 y F-209 a F-211 celda a celda en su plantilla, desde el programa de la elegida y lo que declara el área
+      (`formatos_obras.py`, RF-158). Pruebas en `tests/test_pit_planeamiento.py` y `tests/test_pit_formatos_obras.py`.
+      Las 41 filas de T76 de `config/cobertura_normativa/pit.json`, «cubierto».
+      En el flujo (2026-12-09): `por_anio.estudiar_por_anios` aplica las bajas declaradas del área desde su año
+      (`aplicar_bajas`), fija el horizonte objetivo con `anios_del_estudio` y descarta la alternativa sin Módulo
+      Estándar (`validar_modulo_minimo`); `armado` valida el módulo mínimo de la elegida y calcula el F-201
+      (`capacidad_optima_set`) y el F-207 (`seccion_optima`) con el `dimensionamiento` que el área declara. Pruebas:
+      `tests/test_pit_por_anio.py -k "rf150 or rf151 or rf152"` y `tests/test_pit_armado.py -k "rf154 or rf151"`.
+- [x] T77. Tipo de sistema, asignación de pago y costos (arts. 3, 4, 13 a 18; F-301 a F-306, F-401): el tipo de sistema
+      de cada elemento; la conformación del SER; los porcentajes de asignación de pago; prorrateo de obras comunes,
+      centro de control y telecomunicaciones; desagregación nacional, extranjera, aluminio y cobre; inversión
+      incremental; COyM por elemento, titular, nivel y año, marcado MN. (RF-66)
+      Hecho cuando: las filas de esos artículos y formatos pasan a «cubierto».
+      Avance (2026-12-08, cob2-pit-B): hecho en `dominio/pit/tarifas.py` y `adaptadores/pit/estudio_tarifas.py`, con
+      las reglas de `config/normativa/rcd_217_2013_tarifas.json` citadas de la copia oficial: el tipo de sistema del
+      art. 4 (RF-90), el SER por tipo y del Área (RF-91), lo exclusivo y las SED fuera (RF-92), la asignación de pago
+      (RF-93), el Módulo Estándar a nuevo e incremental (RF-94), el FAXC de las reasignadas (RF-95), el prorrateo, la
+      desagregación MN/ME/Al/Cu, la doble terna y la subterránea (RF-96), el COyM sin SSTD, nacional y sumado (RF-97),
+      y F-301 a F-306 y F-401 escritos celda a celda en su plantilla oficial (`adaptadores/pit/formatos_tarifas.py`,
+      con sus zonas en `config/pit_mapeo_formatos.json`, registrados en `llenado.MAPEADORES` y llamados desde
+      `armar_expediente`; RF-108), en `tests/test_pit_tarifas.py`; el nivel de tensión es el del 29.2 (69 kV es AT).
+      La condición de Usuario Libre del 3.31 (2026-12-08, cob3-pit-B): el rango de máxima demanda del art. 3 del DS
+      022-2009-EM en `config/normativa/ds_022_2009_em.json` (`tools/normativa/generar_usuarios_libres.py`, desde la
+      copia oficial de Osinergmin actualizada al 28-09-2015, con su huella), aplicado en
+      `usuarios_libres.usuarios_del_perfil` (RF-160), en `tests/test_pit_usuarios_libres.py`.
+- [x] T78. El estudio de Tarifas y Compensaciones (arts. 3.4, 3.5, 3.13, 3.15, 5.10, 5.11, 19 a 28, 41 a 45; F-501 a
+      F-523): FPMd, FPMdP y FPMdE; ingreso tarifario; energía mensual y su valor presente; CMA por elemento y su
+      actualización, bajas y tipo de cambio; peaje unitario y acumulado; compensación mensual; fórmulas de
+      actualización. (RF-66)
+      Hecho cuando: las filas de esos artículos y formatos pasan a «cubierto».
+      Avance (2026-12-08, cob2-pit-B): hecho en `dominio/pit/tarifas.py` y `adaptadores/pit/estudio_tarifas.py`: el
+      sistema equivalente, sus exclusiones y la ponderación de los FPMd (RF-98), FPMdP y FPMdE (RF-99), el ingreso
+      tarifario (RF-100), la energía mensual y su VP (RF-101), el CMA por elemento en US$ y soles (RF-102), su
+      actualización, bajas y CMA del Área (RF-103), el peaje unitario y acumulado (RF-104), la compensación mensual
+      (RF-105), las fórmulas de actualización (RF-106), el estudio en el orden del Gráfico 2 (RF-107), el contenido de
+      F-501 a F-523 y su escritura celda a celda en su plantilla oficial (RF-108) y las pérdidas de cada elemento en el motor
+      abierto (RF-109), en `tests/test_pit_tarifas.py`. Los flujos por año que alimentan el estudio los conecta T64;
+      sin ellos, cada formato sale con sus huecos nombrados.
+- [x] T79. Presentación y modificación del Plan (arts. 5.4 a 5.8, 29 a 40; F-000 a F-003): memoria completa en Word;
+      KML/KMZ; salida paginada; todos los libros sobre la plantilla oficial con sus vínculos entre grupos; resumen
+      ejecutivo de la modificación; la demanda revisada frente a la vigente; el plazo de puesta en operación; las razones
+      del cambio contra el num. VII del art. 139 del RLCE. (RF-66)
+      Hecho cuando: las filas de esos artículos y formatos pasan a «cubierto».
+      Avance (2026-12-08, cob2-pit-C): RF-110 a RF-125 con su código y `tests/test_pit_presentacion.py`: los seis
+      libros oficiales sobre su plantilla con su PDF y `libros.json` (`adaptadores/pit/libros.py`), el enlace del
+      Gráfico 2 comprobado y escrito como fórmula, los decimales y los niveles por rango del 29.2, la versión impresa por
+      volúmenes foliada (`imprimible.py`), memoria por sección, Word y KMZ (`entrega_estudio.py`), UTM único y planilla
+      conforme a obra (art. 31), obras del plan aprobado, SCTPT, POC y CMA de la propuesta (`dominio/pit/presentacion.py`)
+      y la modificación con causales, obras en curso, demanda revisada, resumen y aspectos del 5.8.3
+      (`modificacion_plan.py`); reglas en `rcd_217_2013_presentacion.json` y `rcd_018_2018_obras_en_curso.json`. 19
+      filas pasan a «cubierto». Queda, en «parcial»: el contenido de los formatos de demanda, SER, inversión, COyM y
+      tarifas (30.1.2 a 30.1.6, 5.7.5, 5.8.3.d y e, arts. 30 y 32 a 40), que llenan T75 a T78, y los vínculos reales
+      entre ellos (30.2), que declaran esos mapeadores.
+      Avance (2026-12-08, cob3-pit-C): RF-126 a RF-129 con su código y `tests/test_pit_vinculos.py`: la hoja oficial se
+      copia para cada sistema, año o titular (`cuadros.plan_de_formatos` y el guion de `libro_informe`), los formatos del
+      Estudio de Tarifas van a sus libros (`armado._con_tarifas`), las celdas derivadas del Gráfico 2 se declaran en los
+      mapeadores (`formatos_tarifas`, y en el mapeo con `plantillas._origen_de_columna`) y el armado las vincula
+      (`vinculos_formatos.vinculos_del_expediente`), y el CMA de la propuesta es el de `tarifas.cma`. 13 filas pasan a
+      «cubierto». Siguen en «parcial», porque su contenido es el de formatos que llena T75 o T76: 30.1.3, art. 37 y
+      5.8.3.d (el SER: F-201 a F-207 y F-209 a F-211), 5.7 (su 5.7.4), art. 30 (su 30.1.3), art. 35 (el sustento de
+      F-113, F-114 y F-116) y art. 36 (la comprobación del F-123 contra el F-120 y la capacidad del F-124). Los vínculos
+      del SER (Información General y Demanda → SER, SER → Inversión y COyM) los declara su mapeador al llenarlo.
+      Avance (2026-12-08, cob4-pit-C): RF-130 y RF-131 con su código y `tests/test_pit_vinculos_ser.py`, sobre el SER
+      en el armado (RF-158) y el sustento y la densidad de T75 (RF-85, RF-87, RF-88): la demanda del F-204 es la suma
+      redondeada de sus barras en el F-120 (`formatos_obras._f204`, fórmula `ROUND(SUM(...),0)` en `libros`), la
+      longitud de las líneas del F-301 y del F-305 sale del F-206 (`formatos_tarifas`), con origen opcional, y el
+      5.8.3.d pide las pérdidas valoradas de cada alternativa en el F-205 (`modificacion_plan.completar_modificacion`).
+      Las 7 filas parciales pasan a «cubierto»; IG → SER y SER → COyM no copian celdas (RF-130).
+      Cerrada (2026-12-08, integración de cob3/cob4): todas sus filas de la matriz en «cubierto» con su RF y su prueba.
+
+## El PIT sobre el .pfd de un periodo cargado desde la web (2026-12-09, RF-161 a RF-189)
+
+- [x] T80. El `.pfd` registrado con su huella y el periodo declarado, reemplazable; lo que no es un `.pfd` rechazado;
+      el periodo que se elabora y la carpeta del PIT del perfil (`adaptadores/pit/pfd_pit.py`,
+      `procedimiento.periodo_que_se_elabora`, `obras_pfd.carpeta_pit_digsilent`). (RF-161 a RF-164)
+      Hecho cuando: `tests/test_pit_pfd.py -k "rf161 or rf162 or rf163 or rf164"` en verde, con dos periodos
+      declarados para el mismo `.pfd` sintético.
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd.py` (RF-161 a RF-164) en verde.
+- [x] T81. En `tools/pit_pf.py`: la copia de trabajo marcada y su borrado, la lectura del modelo, las obras como
+      variaciones con su etapa en su fecha y en su carpeta de plan, sin duplicar, sus altas y bajas, los casos por año con
+      su hora y su demanda en el escenario, la relectura y la exportación del `.pfd`; la tabla obra → año → variación →
+      etapa (`obras_pfd.py`). (RF-165 a RF-171)
+      Hecho cuando: `tests/test_pit_pfd.py -k "rf165 or rf166 or rf167 or rf168 or rf169 or rf170 or rf171"` en verde
+      con el doble de DIgSILENT (`tests/fake_pf.py`).
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd.py` (RF-165 a RF-171) en verde con `tests/fake_pf.py`.
+- [x] T82. La web: `GET/POST /api/pit/pfd`, `/pfd/releer`, `/pfd/elegir`, `/pfd/analizar` y `/pfd/construir` en
+      `rutas_pit.py`, con la cola de trabajos y el turno de DIgSILENT; los `.pfd` ya cargados, el F-100 ya cargado con
+      su periodo y el aviso, y los pasos con su numeral y estado; el contrato de la API regenerado. (RF-172 a RF-174,
+      RF-176, RF-183)
+      Hecho cuando: `tests/test_pit_pfd_web.py` y `tests/test_contrato_api.py` en verde.
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd_web.py` (7) y `tests/test_contrato_api.py` en verde.
+- [x] T83. La matriz del expediente vigente frente a lo que emite el conversor (`config/pit_entregables.json`,
+      `adaptadores/pit/entregables_vigente.py`). (RF-175)
+      Hecho cuando: `tests/test_pit_pfd.py -k rf175` en verde, la real con `CSG_PIT_F100` sin hojas fuera del catálogo
+      ni piezas incoherentes.
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd.py -k rf175` en verde, la real con `CSG_PIT_F100`: 167 hojas, 42 sí, 11 parcial, 6 no, ninguna fuera del catálogo ni incoherente.
+- [x] T84. El análisis del `.pfd` de referencia: estructura, F-121 por caso y regla de construcción
+      (`adaptadores/pit/estructura_pfd.py`), con su informe en JSON y Excel; la prueba real con `CSG_PFD_DIAGNOSTICO`,
+      registrada en `tools/puerta_calidad.py` y `config/suite_completa.example.json`. (RF-177 a RF-180, RF-184)
+      Hecho cuando: `tests/test_pit_pfd.py -k "rf177 or rf178 or rf179 or rf180 or rf184"` en verde, la real sin
+      omitir.
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd.py` (RF-177 a RF-180, RF-184) en verde, la real con `CSG_PFD_DIAGNOSTICO` sin omitir.
+- [x] T85. La reproducción sobre el `.pfd` base y su comparación con el de referencia (`estructura_pfd.
+      plan_de_reproduccion`, `obras_de_la_referencia`, `comparar_estructuras`; `pit_pf.reproducir_estructura`).
+      (RF-181, RF-182)
+      Hecho cuando: `tests/test_pit_pfd.py -k "rf181 or rf182"` en verde: con el doble de DIgSILENT, la copia
+      construida queda con la misma estructura que la referencia sintética y el F-121 en sus cargas por la regla.
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd.py` (RF-181, RF-182) en verde con el doble de DIgSILENT.
+- [x] T86. El panel del `.pfd` en el módulo PIT (`frontend/src/features/pit/`): cargar o elegir el `.pfd` con su
+      periodo, el F-100 ya cargado, los pasos con su numeral y estado, el resumen del análisis y su descarga, y la
+      construcción con su comparación y el `.pfd`. (RF-172, RF-183)
+      Hecho cuando: `frontend/test/pitPfd.test.mjs` y `pitPanel.test.mjs` en verde y `npm run build` sin errores.
+      Pendiente (2026-12-09): las pruebas en verde (13) y `tsc` sin errores en lo del PIT; `npm run build` cae
+      porque el `node_modules` compartido no tiene `@xyflow/react` ni `elkjs` (ajeno a esta tarea).
+      Hecho (2026-12-09, rama `tarea/0912-pit_cierre`): con el `node_modules` al día, `npm run build` termina
+      («Frontend completo publicado»), `npx tsc --noEmit -p .` sin errores y `node --test test/pitPfd.test.mjs
+      test/pitPanel.test.mjs`: 13 pass, 0 fail; el panel muestra además el paso «Espera» y su motivo (RF-204, T92).
+- [ ] T87. [DIgSILENT] Por la web propia (otro puerto que el de la web del operador) en un espacio de prueba: cargar el
+      `.pfd` de la fijación vigente desde el módulo PIT (o tomarlo como ya cargado), analizarlo con su F-100, y
+      construir sobre una copia del propio vigente sin sus obras del periodo («Construir sobre el vigente», RF-187);
+      comparar con el original. Después, por orden del usuario, sobre una copia del `.pfd` del periodo anterior.
+      (RF-161 a RF-189)
+      Hecho cuando: la comparación dice «misma estructura» o cada diferencia queda aquí con su causa; la tabla de obras
+      coincide con lo releído; las copias de prueba borradas de la carpeta del PIT.
+- [x] T88. Los huecos de la matriz de entregables (piezas «parcial» y «no» de `config/pit_entregables.json`): F-123
+      sin mapeo, las variantes por SET de F-110, F-116 y F-120, el detalle de alternativas del libro del F-205, COyM,
+      indirectos, la evaluación de mínimo costo, la plantilla de la reserva y las hojas de trabajo del titular. (RF-175)
+      Hecho cuando: cada pieza pasa a «sí» con su generador o queda «no» con su causa aceptada por el usuario.
+      Hecho (2026-12-09, rama `tarea/0912-pit_cierre`, con T91): las 17 piezas pasan a «sí» con su generador en
+      `adaptadores/pit/hojas_vigente.py` (y el F-123 con su mapeo); la matriz queda en 60 «sí», 0 «parcial», 0 «no».
+      `tests/test_pit_hojas_vigente.py` en verde, la real con `CSG_PIT_F100` incluida (RF-203).
+- [x] T91. Las hojas del expediente vigente (`adaptadores/pit/hojas_vigente.py`): Registros (con
+      `demanda_regulatoria.tabla_de_registros`), Tasas, variantes por SET y la del SER, factibilidades por titular, AltN
+      del F-205, Eval. de Mínimo Costo, COYM de la regla, RESUMEN MODULOS, las hojas copiadas del libro de módulos con su
+      huella y TRANSFORMADORES de la plantilla de la reserva; un libro por grupo en `hojas_vigente/`, que `armado` deja
+      en el expediente; el F-123 con su mapeo en `config/pit_mapeo_formatos.json` (`plantillas.cabecera_del_mapeo`).
+      (RF-190 a RF-203)
+      Hecho cuando: `tests/test_pit_hojas_vigente.py` en verde, sin omitidas.
+      Hecho (2026-12-09): `tests/test_pit_hojas_vigente.py`, 14 passed (antes de RF-205).
+- [x] T92. El diagnóstico espera al F-121: `pfd_pit.f121_del_f100` (guardado por la huella del F-100), el paso
+      «espera» con su motivo en `estado_del_flujo`, `f121` en `GET /api/pit/pfd`, 422 en `/pfd/analizar` y
+      `/pfd/construir` antes de encolar, y el aviso y el paso en el panel. (RF-204)
+      Hecho cuando: `tests/test_pit_pfd_web.py -k rf204` en verde y el frontend sin errores de `tsc`.
+- [x] T93. El flujo del PIT de punta a punta en `docs/MANUAL_OPERADOR.md` (sección 11). (RF-205)
+      Hecho cuando: `tests/test_pit_hojas_vigente.py -k rf205` en verde.
+- [x] T89. Las variaciones del esquema antiguo en el diagnóstico (`tools/pfd_diagnostico.py`,
+      `variaciones_del_proyecto`) y las obras del plan nuevo por periodo y año como en la base
+      (`estructura_pfd.carpeta_de_obra`, `pfd_pit.plan_de_construccion`). (RF-185, RF-186)
+      Hecho cuando: `tests/test_pit_pfd.py -k "rf185 or rf186"` en verde con el doble de DIgSILENT y los dos esquemas.
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd.py -k "rf185 or rf186"` en verde con los dos esquemas.
+- [x] T90. Construir sobre una copia del vigente sin sus obras del periodo y compararlo con el original
+      (`pfd_pit.plan_de_construccion(sobre_referencia=True)`, `estructura_pfd.variaciones_del_plan`,
+      `comparar_detalle`, `pit_pf.quitar_variaciones`), cada barra con su motivo y el informe de diferencias en la web.
+      (RF-187 a RF-189)
+      Hecho cuando: `tests/test_pit_pfd.py -k "rf187 or rf188 or rf189"` en verde, la real con `CSG_PFD_DIAGNOSTICO` y
+      `CSG_PIT_F100` sin ninguna carga del área distinta del original.
+      Hecho (2026-12-09, rama `tarea/0912-pit-pfd`): `tests/test_pit_pfd.py -k "rf187 or rf188 or rf189"` en verde; la real: 55 variaciones del PIT 25-29 quitadas y vueltas a crear, 80 casos rehechos, 3 684 de 3 684 cargas del área iguales al original.
+- [x] T100. Clasificador del F-100 vigente: entradas, fórmulas, parámetros, orígenes, año base, años de cabecera y orden
+      de cálculo, sin nombres de hoja fijos. (RF-210 a RF-212)
+      Hecho cuando: las pruebas sintéticas y la real sobre el vigente (`CSG_PIT_F100`) pasan, y la clasificación del
+      vigente coincide con el análisis de sus hojas (año base 2022; de entrada: Registros, F-102 D, F-103 N/O/Q/R, F-104
+      a F-108, Tasas, F-113 E–I/M–N/AZ y J–L/O, F-120 D, Factib.*; de cálculo: F-101, F-109 a F-112, F-114 a F-124).
+      Evidencia (09-12): `tests/test_pit_f100_periodo.py::test_107_rf210_rf211_rf212_*` y `::test_107_rf210_rf212_clasificacion_del_f100_vigente`.
+- [x] T101. Construcción sobre la plantilla: copia, años corridos, celdas de entrada desde sus fuentes, huecos con motivo,
+      fórmulas idénticas, plantilla intacta y `fullCalcOnLoad`. (RF-213 a RF-215)
+      Hecho cuando: un F-100 sintético y el vigente sin fuentes se construyen sin ningún valor del periodo anterior en
+      las celdas de entrada, con las fórmulas de cada hoja idénticas y la plantilla con su sha256 intacto.
+      Evidencia (09-12): `::test_107_rf213_rf214_*`, `::test_107_rf215_*` y `::test_107_rf213_rf214_rf216_el_vigente_como_plantilla_sin_fuentes`.
+- [x] T102. Recálculo en Python de F-121 y F-122. (RF-216)
+      Hecho cuando: sobre el vigente, el cálculo da los mismos valores que guardó Excel en F-121 y F-122.
+      Evidencia (09-12): `::test_107_rf216_recalculo_en_python` y `::test_107_rf216_el_recalculo_reproduce_el_f121_y_el_f122_del_vigente`.
+- [x] T103. F-106 desde el F-105 con las seis tendencias del conversor. (RF-218)
+      Hecho cuando: sobre el F-105 de la modificación publicada (`CSG_PIT_F100_MOD`), los coeficientes y el r² coinciden
+      con su F-106.
+      Evidencia (09-12): `::test_107_rf218_las_tendencias_reproducen_el_f106_de_la_modificacion`.
+- [x] T104. Construcción en el espacio, por huella, con el estado de cada hoja y las fuentes de otros módulos. (RF-222 a
+      RF-224, RF-227)
+      Hecho cuando: la misma huella no reconstruye; cambiar una fuente marca sus hojas «actualizada» y deja las demás
+      «sin cambios»; la medición registrada como «demanda» sirve al F-100 con su origen.
+      Evidencia (09-12): `::test_107_rf222_rf223_rf224_*` y `::test_107_rf227_*`.
+- [x] T105. Relanzar al subir y panel «Datos de entrada del F-100». (RF-225, RF-226)
+      Hecho cuando: subir una fuente por la ruta común de fuentes deja el libro construido sin llamar a «construir»; la
+      misma subida otra vez no relanza; el panel muestra cada fuente con su estado y origen, el libro y las hojas.
+      Evidencia (09-12): `::test_107_rf225_subir_una_fuente_reconstruye_sin_pulsar` y `frontend/test/pitF100.test.mjs`.
+- [x] T106. «Registros» desde los medidores de cabecera. (RF-228, RF-231 a RF-233)
+      Hecho cuando: con `CSG_DEMANDA_DIR`, las barras TMB1T2, B-PN1T1, B-AL2T1 y L-TA225 reproducen al 100 % los Registros
+      de la modificación 2025; la evidencia queda en
+      `D:\converter\evidencia_pit_edl_20261209\F100_registros_vs_medidores_2025.txt`.
+      Evidencia (09-12): `tests/test_pit_f100_registros.py` (6 pruebas, la real
+      `::test_107_rf231_rf232_rf233_la_modificacion_2025_desde_su_medicion`): AV (TMB1T2) 35 037/35 037, AO (B-PN1T1)
+      35 036/35 036, BB (B-AL2T1) 35 005/35 005 y Z (TA225) 35 036/35 036 intervalos con registro iguales (100 %); los
+      intervalos sin registro, que la entrega pone a 0, quedan vacíos con su causa, y las demás barras son huecos con su
+      motivo (SET fuera de la estructura, medidor sin libro, dos columnas sin declarar).
+- [x] T107. F-113 y «Factib.» desde las fijas y el bloque, casados por código. (RF-229)
+      Hecho cuando: con `CSG_DEMANDA_DIR`, las filas de libres e incorporadas y las ampliaciones (en la fila del cliente
+      existente) cuadran con la modificación; la evidencia queda en `F113_vs_clientes_y_bloque.txt`.
+      Evidencia (09-12): `tests/test_pit_f100_usuarios.py` (3 pruebas; la real
+      `::test_107_rf229_los_usuarios_de_2025_contra_la_modificacion` con los doce libros mensuales de 2025) y
+      `D:\converter\evidencia_pit_edl_20261209\F113_vs_clientes_y_bloque.txt`: 271 usuarios en las 271 filas, casados
+      por código con la renumeración de cada mes; en MT, 238 de 258 filas con la misma máxima (0,5 %); las 10 de AT
+      (60 y 220 kV) no están en los libros de MT y entran desde el perfil (`pit.usuarios_libres`), con su motivo; los 61
+      que no caben se dicen (49 sin demanda en el año). Lo que no cuadra, con su causa comprobada: la energía coincide
+      en 92 filas porque la entrega no la tomó de la medición del año (nuestra energía es la EA del resumen mensual, que
+      es la integral de la curva de 15 min: 82 de 83 clientes a 1,000 en febrero de 2025; la de la entrega sale entre
+      1,06 y 1,16 veces mayor sin un factor constante); las incorporadas salen del bloque de cargas nuevas del espacio,
+      que es de 2026 y no el de la modificación de 2025. «Factib.» no existe en el F-100 de la modificación: la regla
+      `^Factib` → «cargas_nuevas» de `config/pit_f100_fuentes.json` la llena en las plantillas que la traen. La prueba
+      encontró que los libros de enero a abril (hojas «día, hora») no daban curvas sin su mes: `usuarios` pasa `mes`
+      a `curvas_de_clientes` (089:RF-14) para los coincidentes de esos meses.
+- [x] T108. F-107 econométrico, Tasas, F-104 y F-105 desde las fuentes de la 031 y comerciales. (RF-219, RF-220)
+      Hecho cuando: los modelos de la cabecera del F-107 de la modificación se reproducen, y Tasas respeta la tasa
+      manual de la 031.
+      Evidencia (09-12): `tests/test_pit_f100_econometrico.py` (RF-236, 4 pruebas; la real
+      `::test_107_rf236_los_seis_modelos_de_la_modificacion_2025` reproduce los seis modelos de su cabecera: MCO con su
+      R², F y t, y AR(1) por máxima verosimilitud exacta con covarianza OPG, t del modelo 1 a menos de 0,01 de lo
+      entregado) y `tests/test_pit_f100_tasas.py` (RF-237, 3 pruebas: la tasa de cada sistema sale de la energía de la
+      proyección de la 031, que ya lleva la tasa manual; la real sobre la hoja «Tasas» de la modificación 2025). F-104 y
+      F-105 entran por las fuentes «exogenas» y «ventas» (RF-219, RF-220; `::test_107_rf222_*` de T104).
+- [x] T109. Tensiones del F-102 y del F-120 desde la red del área. (RF-230, RF-235)
+      Hecho cuando: las celdas de tensión del F-102 D y del F-120 D salen de la red del área con su barra, y la prueba
+      real las compara con la modificación 2025.
+      Cerrada el 2026-12-09: los códigos del F-102 y del F-120 no nombran barras del modelo; casan con sus cargas por el
+      F-121 y la tensión es la de la barra de esas cargas (RF-235 enmendado). El diagnóstico del .pfd lleva la barra y la
+      tensión de cada carga (857 de 859; las dos sin barra no están conectadas), repetido en DIgSILENT sobre la copia
+      del modelo AD08 de PIT-EDL, que se borra al terminar. `tests/test_pit_f100_tensiones.py` con `CSG_PIT_PFD_DIAG` y
+      `CSG_PIT_F100_MOD`: 4 de 4; 53 de las 81 tensiones salen del modelo y ninguna difiere de la entregada (±0,05 kV),
+      y las 28 restantes quedan vacías con su motivo, sin deducirse del código. Con el diagnóstico anterior, la prueba
+      real caía: «el diagnóstico es anterior a la barra de cada carga».
+- [x] T110. Cierre del F-100 y reproducción de la modificación 2025 hoja a hoja. (RF-221, RF-234)
+      Hecho cuando: reconstruida la modificación (año base 2025) desde las fuentes, el informe da la coincidencia por
+      hoja y ninguna celda de entrada queda sin fuente salvo los huecos declarados.
+      Evidencia (09-12): `tests/test_pit_f100_cierre.py::test_107_rf234_la_modificacion_2025_hoja_a_hoja`, con los
+      productores de Registros, F-106, F-107, Tasas, F-113, F-102 y F-120, y su informe en
+      `D:\converter\evidencia_pit_edl_20261209\F100_cierre_modificacion_2025.txt`: 1 987 829 celdas comparadas, 189 493
+      iguales y 0 diferencias sin causa; cada diferencia es un hueco con la fuente que falta en el espacio (ventas,
+      exógenas, proyección, clientes, red del área) o con su causa en Registros (SET fuera de la estructura, medidor sin
+      libro, intervalo sin registro), o el arrastre de las hojas de las que toma. Las hojas con fuente se reproducen cada
+      una en su prueba real: Registros (T106), F-106 (T103), F-107 y Tasas (T108), F-113 (T107), F-102 y F-120 (T109).
+- [x] T111. Recorrido real en el navegador: subir las fuentes del F-100 en un espacio propio, en un puerto distinto del
+      8765. (RF-225, RF-226)
+      Hecho cuando: las capturas en `D:\converter\evidencia_0912_f100` muestran el libro reconstruido tras cada subida.
+      Evidencia (09-12): web del árbol de integración en el puerto 8791, Chrome sin cabeza, espacio nuevo
+      `440736def30c43d5`; `D:\converter\evidencia_0912_f100\recorrido_panel\` con `recorrido.txt`, `estado_final.json` y
+      las capturas del panel: la plantilla sola deja el aviso «falta el año base del periodo nuevo» (1); declarado 2025, el
+      libro `F-100_AD08_periodo_2025.xlsx` se construye solo (2, huella 53fc0f20); subida la medición de 2025, se
+      reconstruye sin pulsar (3, huella d563a0f7), con cada hoja sin fuente diciendo cuál falta; la página sin errores.
+      El recorrido encontró que las fechas del panel salían en UTC (02:24 del 10-12 para una subida de las 21:24 del
+      09-12): `fecha` de `DatosF100.tsx` las da en la hora del equipo, con su prueba en `frontend/test/pitF100.test.mjs`
+      (captura 4).

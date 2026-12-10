@@ -5,16 +5,17 @@ Spec 113 (RF-91). Lo que dice cada tarea lo da el código (`entrenamiento_remoto
 ## Antes de abrir Colab
 
 1. Integra y sube a GitHub la revisión con la que vas a preparar: Colab clona esa revisión exacta (RF-2).
-2. En la web: Asistente → «Entrenar en Colab Pro» → «Preparar y subir a Drive» en cada familia que vayas a entrenar.
-   Para la 089 T18, el pronóstico; para la 114 T7 y T27, MADRL de Pisco; para la 114 T21, MADRL y MASAC de cada
-   sistema; y así según la tabla.
+2. En la web: Asistente → «Entrenar en Colab Pro» → «Abrir en Colab» sube todas las familias listas y abre el cuaderno
+   (RF-165, RF-166). Una sola: «Detalle por familia» → «Entrenar en Colab» en su fila. Para la 089 T18, el pronóstico;
+   para la 114 T7 y T27, MADRL de Pisco; para la 114 T21, MADRL y MASAC de cada sistema; y así según la tabla.
 3. Espera a que Drive para escritorio sincronice `ConverterSmartGrid/colab/paquetes`.
 4. No cambies la revisión de la web hasta traer los candidatos: «traer» rechaza los de otra revisión (RF-10).
 
 ## En Colab
 
-- Todo: «Entorno de ejecución → Ejecutar todo». Las celdas 4.1 a 4.5 entrenan lo pendiente; las de la sección 6 dicen
-  después que no queda nada.
+- Todo: «Entorno de ejecución → Ejecutar todo». La celda 4.0 entrena lo pendiente en el orden de dependencias que da el
+  código (`entrenamiento_remoto.ORDEN_COLAB`, RF-169, RF-170) y la introducción del cuaderno lo escribe con su porqué;
+  las celdas 4.1 a 4.5 y las de la sección 6 son anexo y dicen después que no queda nada.
 - Una tarea sola: ejecuta las celdas 1 a 4 y después la celda de la tarea, en la sección 6.
 - Si la sesión se corta, vuelve a ejecutar: se retoma desde Drive.
 

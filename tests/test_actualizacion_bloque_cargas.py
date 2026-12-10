@@ -189,11 +189,11 @@ def test_042_rf154_el_guion_mide_la_norma_de_los_que_tienen_obras(guion, monkeyp
                 'ElmTr2': [_Res('T1', **{'c:loading': 60.0})]})
     alims = type('A', (), {'elm': {'NA205': elm}})()
     hecho = guion.verificar_con_proyecto(app, con, ['NA205', 'NA102'], alims)
-    # 042:RF-155: también las barras de baja, como el diagnóstico (091:RF-40); antes la BT a 0,80 p.u. no contaba.
-    assert hecho['estados']['NA205'] == {'tension_minima': [0.8, 'BT'], 'tension_maxima': [0.98, 'B1'],
+    # 042:RF-155: solo las barras de media, como la escalera y el diagnóstico (091:RF-40): la de baja a 0,80 p.u. no se juzga.
+    assert hecho['estados']['NA205'] == {'tension_minima': [0.98, 'B1'], 'tension_maxima': [0.98, 'B1'],
                                          'cargabilidad_maxima': [248.0, 'L1']}
     assert list(hecho['fuera_de_norma']) == ['NA205'] and 'L1 al 248 %' in hecho['fuera_de_norma']['NA205']
-    assert 'tensión 0.800 p.u. en BT' in hecho['fuera_de_norma']['NA205']
+    assert 'en BT' not in hecho['fuera_de_norma']['NA205']
     assert app.activo is sin
     assert 'fuera_de_norma' not in guion.verificar_con_proyecto(app, con, ['NA205'])
 

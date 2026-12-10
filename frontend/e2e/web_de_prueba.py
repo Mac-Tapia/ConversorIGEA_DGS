@@ -107,19 +107,34 @@ def main() -> None:
             time.sleep(0.25)
         raise TimeoutError(job)
 
+    def preparar_espacio(spec, carpeta):
+        wid = pedir("POST", "/api/workspaces")["id"]
+        red, cargas, equipo = write_export(spec, carpeta)
+        for slot, ruta in (("red", red), ("loads", cargas), ("equipment", equipo)):
+            subir(wid, slot, ruta)
+        pedir("PUT", f"/api/workspaces/{wid}/options",
+              datos={"include_geography": True, "source_crs": CRS_SINTETICO, "write_preview": True})
+        carga = esperar(pedir("POST", f"/api/workspaces/{wid}/load"))
+        assert carga["status"] == "done", carga
+        alimentadores = [f["feeder"] for f in pedir("GET", f"/api/workspaces/{wid}/feeders")["feeders"]]
+        conv = esperar(pedir("POST", f"/api/workspaces/{wid}/convert", datos={"feeders": alimentadores}))
+        assert conv["status"] in ("done", "parcial"), conv
+        return wid, alimentadores, conv["status"]
+
     spec, disposicion = spec_de_la_red(n_alim, semilla)
-    wid = pedir("POST", "/api/workspaces")["id"]
-    red, cargas, equipo = write_export(spec, tmp / "export")
-    for slot, ruta in (("red", red), ("loads", cargas), ("equipment", equipo)):
-        subir(wid, slot, ruta)
-    pedir("PUT", f"/api/workspaces/{wid}/options", datos={"include_geography": True, "source_crs": CRS_SINTETICO, "write_preview": True})
-    carga = esperar(pedir("POST", f"/api/workspaces/{wid}/load"))
-    assert carga["status"] == "done", carga
-    alimentadores = [f["feeder"] for f in pedir("GET", f"/api/workspaces/{wid}/feeders")["feeders"]]
-    conv = esperar(pedir("POST", f"/api/workspaces/{wid}/convert", datos={"feeders": alimentadores}))
-    assert conv["status"] in ("done", "parcial"), conv
+    wid, alimentadores, conversion = preparar_espacio(spec, tmp / "export")
+    # 111 T38 (RF-37): un segundo espacio con un alimentador que acaba en un tramo monofásico. En el sorteado, el tramo
+    # «A» de la fuente sintética (ABC, AB, A, ABC…) solo queda monofásico si es el último de su alimentador: aguas arriba
+    # de un tramo trifásico el modelo lo sube a tres fases, y con 2 a 8 alimentadores de tamaño sorteado podía no haber
+    # ninguno. Sin semilla, tres tramos: ABC, AB y A, en la disposición del sorteo.
+    from synthetic_export import ExportSpec
+
+    wid_fases, _alim_fases, _conv_fases = preparar_espacio(
+        ExportSpec(feeders=1, sections_per_feeder=3, layout=disposicion), tmp / "export_fases")
     print("LISTA " + json.dumps({"base": base, "entrada": sesion_web.url_de_entrada(f"{base}/?espacio={wid}"), "espacio": wid,
-                                 "alimentadores": alimentadores, "disposicion": disposicion, "conversion": conv["status"]},
+                                 "alimentadores": alimentadores, "disposicion": disposicion, "conversion": conversion,
+                                 "entrada_fases": sesion_web.url_de_entrada(f"{base}/?espacio={wid_fases}"),
+                                 "espacio_fases": wid_fases},
                                 ensure_ascii=False), flush=True)
     while True:
         time.sleep(3600)

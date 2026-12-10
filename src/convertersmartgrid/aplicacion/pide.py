@@ -26,6 +26,10 @@ from typing import Any
 RANGOS_DENSIDAD = (('Muy Alta', 4.00, 'Rojo'), ('Alta 1', 2.50, 'Anaranjado'),
                    ('Alta 2', 1.50, 'Azul'), ('Media', 0.25, 'Verde'), ('Baja', 0.0, 'Amarillo'))
 
+#: Color de la Tabla N.º 2 → color del dibujo (RGB) y color AutoCAD (índice ACI).
+COLORES = {'Rojo': ('#d62728', 1), 'Anaranjado': ('#ff7f0e', 30), 'Azul': ('#1f77b4', 5), 'Verde': ('#2ca02c', 3),
+           'Amarillo': ('#ffdd57', 2)}
+
 #: Lados de cuadrícula del art. 7.11, en metros.
 LADOS_CUADRICULA = (1000, 500, 250)
 
@@ -41,14 +45,28 @@ RUBRO_DE_ALTERNATIVA = {'bancos': 'mejoramiento', 'reguladores': 'mejoramiento',
                         'refuerzo_red': 'ampliacion_reforzamiento',
                         'nueva_sed': 'ampliacion_reforzamiento',
                         'nuevo_alimentador': 'ampliacion_reforzamiento',
-                        'nueva_set': 'ampliacion_reforzamiento'}
+                        'nueva_set': 'ampliacion_reforzamiento',
+                        # 072:RF-116 a RF-119: los rubros b) a e) del art. 12.4 de la Norma Criterios y Metodología …
+                        # del PIDE (prepublicada), Anexo, que el diagnóstico de flujo no genera (pide_rubros).
+                        'reconectador': 'mejoramiento', 'seccionalizador': 'mejoramiento',
+                        'seccionador_bajo_carga': 'mejoramiento',
+                        'enlace_alimentadores': 'seguridad', 'seguridad_electrica': 'seguridad',
+                        'remodelacion': 'remodelacion',
+                        'ahorro_energetico': 'innovacion_eficiencia', 'innovacion_tecnologica': 'innovacion_eficiencia',
+                        'eficiencia': 'innovacion_eficiencia'}
 
 #: Carácter de cada alternativa (art. 12): general, lo pequeño o repetitivo; específico, lo
 #: de gran envergadura como el reforzamiento de alimentadores.
 CARACTER_DE_ALTERNATIVA = {'bancos': 'general', 'reguladores': 'general', 'nueva_sed': 'general',
                            'cambio_seccion': 'especifico', 'nueva_terna': 'especifico',
                            'refuerzo_red': 'especifico', 'nuevo_alimentador': 'especifico',
-                           'nueva_set': 'especifico'}
+                           'nueva_set': 'especifico',
+                           # Los equipos de protección y maniobra se repiten por alimentador; un enlace, una remodelación
+                           # o un proyecto de la empresa se formula uno a uno.
+                           'reconectador': 'general', 'seccionalizador': 'general', 'seccionador_bajo_carga': 'general',
+                           'seguridad_electrica': 'general', 'enlace_alimentadores': 'especifico',
+                           'remodelacion': 'especifico', 'ahorro_energetico': 'especifico',
+                           'innovacion_tecnologica': 'especifico', 'eficiencia': 'especifico'}
 
 #: Causa del diagnóstico → alternativas que la resuelven, de menor a mayor intervención.
 ALTERNATIVAS_POR_CAUSA = {
@@ -221,12 +239,13 @@ def diagnosticar(lectura: Mapping[str, Any], *, tension_min_pu: float, tension_m
     problemas: list[Problema] = []
     for ident, v in sorted(tensiones.items()):
         kv = (barras.get(ident) or {}).get('kv')
+        if kv is not None and kv < 1.0:
+            # 042:RF-155: la tensión se juzga solo en las barras de media; la de baja de una SED no es problema ni pide
+            # obra (usuario, 2026-12-10). Su transformador sobrecargado ya sale aparte, por su cargabilidad.
+            continue
         nombre = _nombre(ident, barras)
         if v < tension_min_pu:
-            if kv is not None and kv < 1.0 and trafos_sobre:
-                causa = 'transformador_sobrecargado'
-                evidencia = f'barra de baja; transformadores sobre el umbral: {len(trafos_sobre)}'
-            elif fp_bajo:
+            if fp_bajo:
                 causa, evidencia = 'factor_de_potencia', f'FP de cabecera bajo: {fp_cab}'
             else:
                 causa, evidencia = 'caida_de_tension', 'caída a lo largo del alimentador'
@@ -258,6 +277,49 @@ def diagnosticar(lectura: Mapping[str, Any], *, tension_min_pu: float, tension_m
                                       'perdidas_sobre_reconocidas',
                                       'pérdidas técnicas sobre las reconocidas en el VAD'))
     return problemas
+
+
+def ampacidad_a_temperatura(inom_a: float, *, t_conductor_max_c: float, t_ambiente_ref_c: float,
+                            t_ambiente_c: float) -> float:
+    """042:RF-158: la corriente admisible de un conductor a otra temperatura ambiente. La ficha da ``inom_a`` con
+    ``t_ambiente_ref_c`` y el conductor llega a ``t_conductor_max_c``; con el calor que se disipa proporcional a la
+    diferencia de temperaturas (I²R = h·ΔT), I(Ta) = I_ref · √((Tmax − Ta) / (Tmax − Ta_ref))."""
+    if not t_conductor_max_c > t_ambiente_ref_c:
+        raise PideError(f'la temperatura máxima del conductor ({t_conductor_max_c} °C) tiene que pasar la ambiente de '
+                        f'referencia ({t_ambiente_ref_c} °C)')
+    if t_ambiente_c >= t_conductor_max_c:
+        return 0.0
+    return float(inom_a) * math.sqrt((t_conductor_max_c - t_ambiente_c) / (t_conductor_max_c - t_ambiente_ref_c))
+
+
+#: 042:RF-158: el sentido de cada indicador: en la tensión baja, cuanto más alto mejor; en lo demás, más bajo.
+_MAYOR_ES_MEJOR = {'tension'}
+
+
+def mejora_por_alternativa(sin: Iterable[Problema], con: Iterable[Problema]) -> dict[str, Any]:
+    """042:RF-158: qué problemas resuelve una alternativa (los que estaban sin ella y ya no con ella), cuáles quedan,
+    cuáles aparecen, y por tipo el peor valor antes y después con la mejora en su sentido (positiva, mejor)."""
+    def clave(p):
+        return (p.tipo, p.elemento, p.causa)
+
+    antes, despues = {clave(p): p for p in sin}, {clave(p): p for p in con}
+    indicadores = {}
+    for tipo in sorted({p.tipo for p in [*antes.values(), *despues.values()]}):
+        a = [p.valor for p in antes.values() if p.tipo == tipo and p.valor is not None]
+        d = [p.valor for p in despues.values() if p.tipo == tipo and p.valor is not None]
+        peor = max if tipo not in _MAYOR_ES_MEJOR else min
+        va, vd = (peor(a) if a else None), (peor(d) if d else None)
+        mejora = None
+        if va is not None:
+            # Resuelto del todo: la mejora es hasta el límite del peor de antes.
+            ref = vd if vd is not None else next(p.limite for p in antes.values() if p.tipo == tipo and p.valor == va)
+            if ref is not None:
+                mejora = round((ref - va) if tipo in _MAYOR_ES_MEJOR else (va - ref), 6)
+        indicadores[tipo] = {'antes': va, 'despues': vd, 'mejora': mejora}
+    fmt = lambda k: f'{k[0]} en {k[1]}'  # noqa: E731
+    return {'resuelve': [fmt(k) for k in sorted(set(antes) - set(despues))],
+            'quedan': [fmt(k) for k in sorted(set(antes) & set(despues))],
+            'nuevos': [fmt(k) for k in sorted(set(despues) - set(antes))], 'indicadores': indicadores}
 
 
 def anio_de_incumplimiento(valor: float, limite: float, tipo: str, tasa: float,

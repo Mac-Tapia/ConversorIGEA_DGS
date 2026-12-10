@@ -18,10 +18,13 @@ from ...dominio.pit import PitError
 from .cuadros import codigos_de_grupos, formatos_aplicables
 from ...dominio.pit.f208 import CODIGO as F208
 from ...dominio.pit.f208 import celdas_f208
+from .f205 import CODIGO as F205
+from .f205 import celdas_f205
 from .formatos_red import datos_f001, datos_f002, datos_f003
+from . import formatos_obras, formatos_tarifas
 from .plantillas import celdas_de_formato
 
-__all__ = ['CAUSAS_DE_PENDIENTE', 'MAPEADORES', 'formatos_exigidos', 'llenar_formatos']
+__all__ = ['CAUSAS_DE_PENDIENTE', 'MAPEADORES', 'formatos_exigidos', 'llenar_formatos', 'llenar_formatos_de_tarifas']
 
 Mapeador = Callable[[RegistroNormativo, Mapping[str, Any], 'str | None'], dict[str, Any]]
 
@@ -39,11 +42,17 @@ def _f001(registro: RegistroNormativo, entrada: Mapping[str, Any], fecha: str | 
 
 def _f002(registro: RegistroNormativo, entrada: Mapping[str, Any], fecha: str | None) -> dict[str, Any]:
     datos = datos_f002(entrada['red'], entrada['fuente'], entrada.get('frecuencia_hz'))
-    return celdas_de_formato(registro, 'F-002', datos, fecha=fecha)
+    resultado = celdas_de_formato(registro, 'F-002', datos, fecha=fecha)
+    resultado['huecos'] += datos['_huecos']  # 107:RF-117: el tramo sin su planilla conforme a obra
+    resultado['documentos_de_sustento'] = datos['_planillas']
+    return resultado
 
 
 def _f003(registro: RegistroNormativo, entrada: Mapping[str, Any], fecha: str | None) -> dict[str, Any]:
-    return celdas_de_formato(registro, 'F-003', datos_f003(entrada['red'], entrada['fuente']), fecha=fecha)
+    datos = datos_f003(entrada['red'], entrada['fuente'])
+    resultado = celdas_de_formato(registro, 'F-003', datos, fecha=fecha)
+    resultado['huecos'] += datos['_huecos']  # 107:RF-116: la SET con más de un UTM
+    return resultado
 
 
 def _por_sistema(codigo: str, por_sistema: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
@@ -140,18 +149,29 @@ def _f123(registro: RegistroNormativo, entrada: Mapping[str, Any], fecha: str | 
     """F-123, los mapas de densidad (``densidad``: ``{'fuente', 'mapas', 'area'}``; los mapas, de
     ``densidad.mapas_f123``)."""
     from .densidad import resultado_f123
-    return resultado_f123(entrada['mapas'], entrada.get('area'))
+    from .plantillas import cabecera_del_mapeo
+    # 107:RF-202: las celdas del área, del año y del mapa salen del mapeo, comprobado contra la plantilla.
+    return resultado_f123(entrada['mapas'], entrada.get('area'), celdas=cabecera_del_mapeo(registro, 'F-123', fecha))
 
 
 def _f124(registro: RegistroNormativo, entrada: Mapping[str, Any], fecha: str | None) -> dict[str, Any]:
     """F-124 deducido de la medición de las centrales (``generacion``: ``{'fuente', 'centrales', 'curvas', 'area',
-    'titular', 'tipo_sistema', 'huecos'}``; las curvas, de ``generacion.generacion_medida``)."""
-    from .generacion import datos_f124
-    datos = datos_f124(entrada.get('centrales') or {}, entrada.get('curvas') or {}, entrada['fuente'],
-                       area=entrada.get('area'), titular=entrada.get('titular'),
-                       tipo_sistema=entrada.get('tipo_sistema'), huecos=entrada.get('huecos') or ())
+    'titular', 'tipo_sistema', 'huecos'}``; las curvas, de ``generacion.generacion_medida``). Con ``declaradas`` (las
+    capacidades efectivas con sustento del num. 9.1.1, ``demanda_norma.capacidades_declaradas``) van ellas, con la
+    sección de sustento que pide la nota del formato (107:RF-88)."""
+    if entrada.get('declaradas'):
+        from .demanda_norma import datos_f124_declarados
+        datos = datos_f124_declarados(entrada['declaradas'], entrada['fuente'], area=entrada.get('area'),
+                                      tipo_sistema=entrada.get('tipo_sistema'))
+    else:
+        from .generacion import datos_f124
+        datos = datos_f124(entrada.get('centrales') or {}, entrada.get('curvas') or {}, entrada['fuente'],
+                           area=entrada.get('area'), titular=entrada.get('titular'),
+                           tipo_sistema=entrada.get('tipo_sistema'), huecos=entrada.get('huecos') or ())
     resultado = celdas_de_formato(registro, 'F-124', datos, fecha=fecha)
     resultado['avisos'] = list(resultado.get('avisos') or []) + datos['avisos']
+    if datos.get('seccion_sustento'):
+        resultado['seccion_sustento'] = datos['seccion_sustento']
     return resultado
 
 
@@ -163,6 +183,8 @@ def _f124(registro: RegistroNormativo, entrada: Mapping[str, Any], fecha: str | 
 #: 'area', 'modelos'}``) a F-107; y ``resumen`` (``{'fuente', 'cadena', 'libres', 'area'}``) a F-119 a F-122.
 MAPEADORES: dict[str, tuple[str, Mapeador]] = {
     'F-001': ('red', _f001), 'F-002': ('red', _f002), 'F-003': ('red', _f003), F208: (F208, _f208),
+    # 107:RF-72: la comparación de alternativas (``{'fuente', 'comparacion', 'area', 'alternativas'}``) al F-205.
+    F205: ('comparacion', celdas_f205),
     **{c: ('demanda_3b', _demanda_3b(c)) for c in ('F-101', 'F-102', 'F-103')},
     **{c: ('historia', _historia(c)) for c in ('F-104', 'F-105')},
     'F-106': ('tendencias', _f106), 'F-107': ('econometrico', _f107),
@@ -170,7 +192,12 @@ MAPEADORES: dict[str, tuple[str, Mapeador]] = {
     **{c: ('resumen', _resumen(c)) for c in ('F-119', 'F-120', 'F-121', 'F-122')},
     'F-124': ('generacion', _f124),
     'F-123': ('densidad', _f123),
-    **{c: ('usuarios', _usuarios(c)) for c in ('F-113', 'F-114', 'F-115', 'F-116', 'F-117', 'F-118')}}
+    **{c: ('usuarios', _usuarios(c)) for c in ('F-113', 'F-114', 'F-115', 'F-116', 'F-117', 'F-118')},
+    # 107:RF-158: el Sistema Eléctrico a Remunerar (`{'fuente', 'area', 'formatos': {código: datos}}`) a F-201 a F-211.
+    **{c: (formatos_obras.FUENTE, formatos_obras.mapeador(c)) for c in formatos_obras.CONSTRUCTORES},
+    # 107:RF-108: los formatos del Estudio de Tarifas y Compensaciones (`{'fuente', 'estudio', 'entrada'}`, de
+    # `estudio_tarifas.estudiar_tarifas`), celda a celda en su plantilla.
+    **{c: (formatos_tarifas.FUENTE, formatos_tarifas.mapeador(c)) for c in formatos_tarifas.CONSTRUCTORES}}
 
 #: Formatos que aún no tienen fuente en el conversor, con su causa nombrada (107 T30): siguen en ``pendientes_de_mapeo``
 #: y su plantilla dice esta causa, no la genérica. Desde PIT-F113-118, PIT-F123 y PIT-F124, ningún formato de demanda.
@@ -224,3 +251,20 @@ def llenar_formatos(registro: RegistroNormativo, fuentes: Mapping[str, Mapping[s
             resultados[codigo] = resultado
         salida.append(fila)
     return {'formatos': salida, 'celdas': celdas, 'pendientes_de_mapeo': pendientes, 'resultados': resultados}
+
+def llenar_formatos_de_tarifas(registro: RegistroNormativo, fuente: Mapping[str, Any], fecha: str | None = None
+                               ) -> dict[str, Any]:
+    """F-301 a F-306, F-401 y F-501 a F-523 llenados celda a celda desde el Estudio de Tarifas (107:RF-108).
+
+    Van aparte de ``llenar_formatos`` porque ``pit.plan.formatos_exigidos`` los deja fuera del estudio del plan: son
+    del Estudio de Tarifas y Compensaciones (5.10), que se arma cuando llega su entrada. ``fuente``: ``{'fuente',
+    'estudio', 'entrada'}``. Devuelve lo mismo que ``llenar_formatos``."""
+    salida, celdas, resultados = [], [], {}
+    for codigo in formatos_tarifas.CONSTRUCTORES:
+        clave, funcion = MAPEADORES[codigo]
+        resultado = funcion(registro, fuente, fecha)
+        salida.append({'codigo': codigo, 'titulo': codigo, 'estado': 'llenado', 'causa': '',
+                       'huecos': resultado.get('huecos', []), 'avisos': resultado.get('avisos', [])})
+        celdas += resultado['celdas']
+        resultados[codigo] = resultado
+    return {'formatos': salida, 'celdas': celdas, 'pendientes_de_mapeo': [], 'resultados': resultados}

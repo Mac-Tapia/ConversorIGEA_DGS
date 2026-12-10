@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -127,6 +128,75 @@ def test_la_obra_se_valora_con_la_base_vigente_y_cada_diferencia_dice_su_causa(t
     assert all(any('RESUMEN MODULOS X' in c for c in e['causas']) for e in r['elementos'] if e['conversor'])
     assert r['completa'] is False and [s['elemento'] for s in r['sin_costo']] == ['E-2']
     assert r['total_por_moneda'] == {'USD': pytest.approx(10_450.0)} and r['base']['resolucion'] == 'R-2'
+
+
+def _configuracion(tmp_path: Path, *, huella: str | None = None) -> Path:
+    """La configuración local de antecedentes con la base vigente, una anterior y los formatos publicados."""
+    import hashlib
+    import json
+    _base(tmp_path)
+    base = tmp_path / 'base.xlsx'
+    datos = {'antecedentes': [],
+             'base_transmision': [
+                 {'resolucion': 'R-1', 'sha256': SHA_A, 'vigencia_desde': '2030-07-26', 'ruta': str(tmp_path / 'no')},
+                 {'resolucion': 'R-2', 'sha256': huella or hashlib.sha256(base.read_bytes()).hexdigest(),
+                  'vigencia_desde': '2030-10-01', 'fecha_descarga': '2030-10-02', 'anio': 2030, 'moneda': 'USD',
+                  'url': 'https://ejemplo.invalid/base', 'ruta': str(base), 'hoja': ['LIN', 'EQ'],
+                  'unidad': {'LIN': 'km', 'EQ': 'u'},
+                  'columnas': {'codigo': 'CODIGO', 'nombre': 'Descripción', 'total': 'TOTAL GENERAL (USD)'}}],
+             'formatos_inversion': [{'ruta': str(_formatos(tmp_path)), 'alternativa': 'Alt1'},
+                                    {'ruta': str(tmp_path / 'falta.xlsx'), 'alternativa': 'Alt1'}]}
+    ruta = tmp_path / 'antecedentes.json'
+    ruta.write_text(json.dumps(datos), encoding='utf-8')
+    return ruta
+
+
+def test_la_valoracion_publicada_sale_de_la_configuracion_de_antecedentes(tmp_path):
+    """072:RF-6, RF-9 (T13) — con la base y los formatos en la configuración local, la vigente sale por su huella, la obra
+    se valora con ella y un libro que no se lee se nombra; sin la ruta del equipo en lo que se enseña."""
+    ap = _ap()
+    r = ap.valoracion_publicada(_configuracion(tmp_path))
+    assert r['estado'] == 'comparada' and r['base']['vigente']['resolucion'] == 'R-2'
+    assert [a['resolucion'] for a in r['base']['anteriores']] == ['R-1']
+    assert str(tmp_path) not in str(r['base'])
+    [obra] = r['obras']
+    por = {e['elemento']: e for e in obra['elementos']}
+    assert por['L-1']['conversor'] == pytest.approx(10_000.0) and obra['base']['resolucion'] == 'R-2'
+    assert any('falta.xlsx' in a for a in r['avisos'])
+
+
+def test_sin_documentos_publicados_un_aviso_y_sigue(tmp_path):
+    """072:RF-9 (T13) — sin configuración, o sin la base y los formatos, es un aviso; una base cuya huella no cuadra no
+    valora nada."""
+    ap = _ap()
+    for configuracion in (None, tmp_path / 'no_existe.json'):
+        r = ap.valoracion_publicada(configuracion)
+        assert r['estado'] == 'sin_documentos' and r['obras'] == [] and r['avisos'] == [ap.SIN_DOCUMENTOS]
+    vacia = tmp_path / 'vacia.json'
+    vacia.write_text('{"antecedentes": []}', encoding='utf-8')
+    assert ap.valoracion_publicada(vacia)['estado'] == 'sin_documentos'
+    r = ap.valoracion_publicada(_configuracion(tmp_path, huella='c' * 64))
+    assert r['estado'] == 'sin_base' and 'huella' in r['avisos'][0] and r['obras'] == []
+
+
+def test_el_procedimiento_del_pide_compara_con_lo_publicado(tmp_path, monkeypatch):
+    """072:RF-9 (T11, T13) — el procedimiento del PIDE de la web lleva la valoración publicada de los documentos de
+    ``CSG_ANTECEDENTES``; sin ellos, el aviso, y el procedimiento sale igual."""
+    from test_pide_procedimiento_norma import _espacio
+
+    from convertersmartgrid.aplicacion.biblioteca_normativa import VARIABLE_CAPA
+    from convertersmartgrid.presentacion.web import services
+    monkeypatch.setenv(VARIABLE_CAPA, str(tmp_path / 'capa_vacia'))
+    monkeypatch.setattr(services, 'anio_presentacion_del_perfil', lambda perfil=None: None)
+    ws = _espacio(tmp_path)
+    monkeypatch.delenv('CSG_ANTECEDENTES', raising=False)
+    sin = services.pide_procedimiento(ws, '', 2031)
+    assert sin['pasos'] and sin['valoracion_publicada']['estado'] == 'sin_documentos'
+    assert not re.search(r'\bRF-\d', ' '.join(sin['valoracion_publicada']['avisos']))
+    monkeypatch.setenv('CSG_ANTECEDENTES', str(_configuracion(tmp_path)))
+    con = services.pide_procedimiento(ws, '', 2031)
+    assert con['valoracion_publicada']['estado'] == 'comparada' and len(con['valoracion_publicada']['obras']) == 1
+    assert con['pasos'] == sin['pasos']
 
 
 def _docx(ruta: Path, titulos, estilo=True) -> Path:

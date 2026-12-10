@@ -1,0 +1,37 @@
+{
+ "esquema": "registro_normativo_v1",
+ "nota": "El CNE-Suministro 2011 con su texto leído y con huella; sale del catálogo técnico de referencia porque ya da una regla citada.",
+ "normas": [
+  {
+   "acto": "RM 214-2011-MEM/DM",
+   "titulo": "Código Nacional de Electricidad (Suministro 2011)",
+   "estado_juridico": "vigente_comprobada",
+   "fecha_emision": "2011-04-29",
+   "fecha_publicacion": "2011-05-05",
+   "vigencia_desde": "2011-05-06",
+   "fecha_consulta": "2026-12-08",
+   "url": "https://cdn.www.gob.pe/uploads/document/file/95751/RM_214_2011_DM.pdf",
+   "fichero_local": "CNE_SUMINISTRO_2011/RM_214_2011_DM.pdf",
+   "sha256": "930e88a3b09d7317b605ce857ee18152783496d864f8c28712854a424a71ca2c",
+   "sha256_texto": "4020bd59cc7748d3e9c7d9228ab3ee5e09bfe8d3737308d7fc4ad0066635b0aa",
+   "version": "Código Nacional de Electricidad (Suministro 2011), edición del MINEM; texto extraído con pypdf 6.21.4",
+   "modifica": [
+    "RM 366-2001-EM/VME"
+   ],
+   "nota": "Resolución aprobatoria leída de la copia de Osinergmin (https://www.osinergmin.gob.pe/seccion/centro_documental/PlantillaMarcoLegalBusqueda/RM-214-2011-MEM-DM.pdf, sha256 4e19fe9f90c4f46fae25cd95e19664c3d83b8d3c1f1a3e2a2cbafe5b0c529558): firmada en Lima el 2011-04-29, publicada el 2011-05-05; su art. 2 la hace regir «al día siguiente de su publicación en el Diario Oficial El Peruano» y su art. 3 deja sin efecto la edición de 2001 (RM 366-2001-EM/VME). Su art. 4 pide actualizarlo en un plazo no mayor de cuatro años; al 2026-12-08 no se halló ninguna edición posterior aprobada, y las normas del sector lo siguen citando como «CNE-Suministro 2011». La usan: distancias de seguridad y obras de redes (Obras, Largo plazo, PIDE) y el art. 44.1 de la Guía del VNR; hasta el 2026-12-08 estaba en config/normativa/catalogo_tecnico.json como solo de referencia, sin su texto. Generado por tools/normativa/generar_cne_suministro_2011.py.",
+   "reglas": [
+    {
+     "clave": "cne.distancias_seguridad.edificaciones.horizontal_mt_m",
+     "valor": 2.5,
+     "unidad": "m",
+     "articulo_o_anexo": "Regla 234.C.1.a y Tabla 234-1, fila 1.a(1)",
+     "pagina": "159",
+     "lineas": "7975-8087",
+     "cita_literal": "Tabla 234-1 Distancia de seguridad de los alambres, conductores, cables y partes rígidas con tensión no protegidas adyacentes pero no fijadas a edificaciones, letreros, chimeneas, antenas de radio y televisión, tanques, puentes peatonales y otras instalaciones a excepción de puentes (vehiculares) (Las tensiones son fase a fase, para circuitos no conectados a tierra - aislados, para circuitos puestos a tierra de manera efectiva y aquellos otros circuitos donde todas las fallas a tierra son suprimidas mediante una desactivación inmediata de la sección de falla, tant o inicialmente como luego de las subsiguientes operaciones del interruptor. Véase la sección de definiciones para las tensiones de otros sistemas. Las distancias de seguridad están establecidas sin desplazamiento de viento salvo se indique en las notas a pie de página más adelante. Véase las Reglas: 230.A.2, 232.B.1, 234.C.1.a, 234.C.2 y 234.H.4). Conductores y cables de comunicación aislados; cables mensajeros; cables de guarda; retenidas puestas a tierra; retenidas no puestas a tierra expuestas de hasta 300 V 13; conductores neutros que cumplen con la Regla 230.E.1; cables de suministro que cumplen con la Regla 230.C.1 ( m) Cables autoportantes de suministro hasta 750 V que cumplen con las Reglas 230.C.2 o 230.C.3 5 (m) Partes rígidas con tensión no protegidas, hasta 750 V; conductores de comunicación no aislados, cajas de equipos no puestos a tierra, hasta 750 V y retenidas no puestas a tierra expuestas a conductores de suministro expuestos de más de 300 V a 750 V 5 (m) Cables de suministro de más de 750 V que cumplen con las Reglas 230.C.2 o 230.C.3; conductores de suministro expuestos, hasta 750 V 15 (m) Partes rígidas, bajo tensión no protegidas de más de 750 V a 23 kV, cajas de equipos no puestos a tierra, 750 V a 23 kV, retenidas no puestas a tierra expuestas a más de 750 V a 23 kV 5 (m) Conductores de suministro expuestos, de más de 750 V hasta 23 kV (m) Cables para retenidas, mensajeros, guarda o neutros Conductor protegido de BT Conductor protegido de MT Distancia de Seguridad de Conductor o cable aislado de BT Conductor o cable aislado de MT Conductor desnudo de MT 1. Edificaciones a. Horizontal (1) A paredes, cercos, proyecciones, balcones, ventanas y otras áreas fácilmente accesibles 3, 16 1,0 1,0 1,5 2,5 2,5 10,11, 17",
+     "caracter": "obligatoria",
+     "interpretacion": "Distancia horizontal de seguridad a paredes, cercos, proyecciones, balcones, ventanas y otras áreas fácilmente accesibles de las edificaciones: las dos columnas de MT de la tabla (partes rígidas bajo tensión no protegidas y conductores de suministro expuestos de más de 750 V hasta 23 kV) dan la misma cifra. La Regla 234.C.1.a (líneas 7838-7853) dice que las distancias no serán menores que las de la Tabla 234-1. La usa el art. 44.1 de la Guía del VNR para decidir si una instalación en una calle de 12 m o menos cumple la distancia mínima."
+    }
+   ]
+  }
+ ]
+}

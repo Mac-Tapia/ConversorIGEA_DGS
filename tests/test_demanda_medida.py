@@ -1141,25 +1141,35 @@ def test_central_sin_balance_no_calibra():
     assert r.desbalance_mediana_kw > 0.05 * r.generacion_max_kw
 
 
-def test_central_zonas_y_maxima_de_demanda():
-    """021:RF-31, 021:RF-33, 021:RF-34 — aguas arriba = cabecera + llegada, aguas abajo = salida;
-    el objetivo es el registro de mayor demanda, con cada zona, la generación, la
-    cabecera y la máxima de cabecera de antes."""
+def test_021_rf90_con_central_el_objetivo_es_el_registro_de_la_maxima_de_su_cabecera():
+    """021:RF-90 — con la fecha de la máxima de la cabecera, el objetivo es ese registro, con la central como medía
+    entonces, y no el de mayor demanda (RF-33): NA205 se calibraba con la central generando 9,6 MW en otro instante.
+    Sin esa fecha, el de mayor demanda; con un instante pedido, manda el pedido."""
     rng = random.Random(SEMILLA)
     cab, gen, lle, sal, esp = _central(rng, signo_llegada=-1)
-    r = dm.demanda_con_central(cab, gen, lle, sal)
+    i = next(k for k, p in enumerate(cab) if p[0] == esp['fecha'])
+    # Como en NA205, la central genera fuerte en el registro de mayor demanda: su cabecera baja y la máxima de la
+    # cabecera es otro registro. Con algunas semillas la central generaba poco allí y los dos coincidían (puerta del
+    # 10-12, CSG_SCALE_SEED al azar). Se sube su generación conservando el balance de la barra.
+    t, g, qg = gen[i]
+    g2 = g + 6000.0
+    gen[i] = (t, g2, qg)
+    lle[i] = (lle[i][0], lle[i][1] - 6000.0, lle[i][2])          # la llegada se exporta con signo -1
+    cab[i] = (t, cab[i][1] - 6000.0, cab[i][2])
+    pico = max(cab, key=lambda p: (p[1], -p[0].timestamp()))
+    assert pico[0] != esp['fecha']                         # la mayor demanda es otro registro
+    r = dm.demanda_con_central(cab, gen, lle, sal, de_cabecera=pico[0])
     assert r.error is None, r
-    assert r.fecha == esp['fecha'].isoformat(sep=' ')
-    assert r.demanda_kw == pytest.approx(esp['demanda'])
-    assert (r.arriba_kw, r.abajo_kw) == (pytest.approx(esp['arriba']), pytest.approx(esp['abajo']))
-    assert r.generacion_kw == pytest.approx(esp['generacion'])
-    fila = next(p for p in cab if p[0] == esp['fecha'])
-    assert r.cabecera_kw == pytest.approx(fila[1])
-    pico = max(cab, key=lambda p: p[1])
-    assert r.maxima_cabecera == {'fecha': pico[0].isoformat(sep=' '), 'kw': pico[1]}
-    assert r.arriba_kvar is not None and r.abajo_kvar is not None and r.generacion_kvar is not None
-    d = r.to_dict()
-    assert d['demanda_kw'] == r.demanda_kw and d['signo_llegada'] == -1
+    assert r.fecha == pico[0].isoformat(sep=' ') and not r.coincidente
+    assert r.cabecera_kw == pytest.approx(pico[1])
+    assert r.generacion_kw == pytest.approx(next(g for t, g, _q in gen if t == pico[0]))
+    # Sin la fecha de la búsqueda, su mayor registro de cabecera; ninguno lo es por ser de mayor demanda.
+    sin_fecha = dm.demanda_con_central(cab, gen, lle, sal)
+    assert sin_fecha.fecha == pico[0].isoformat(sep=' ') and sin_fecha.fecha != esp['fecha'].isoformat(sep=' ')
+    otro = cab[3][0]
+    assert dm.demanda_con_central(cab, gen, lle, sal, None, otro, de_cabecera=pico[0]).fecha == otro.isoformat(sep=' ')
+    puntos, info = dm.curva_de_demanda(cab, gen, lle, sal, de_cabecera=pico[0])
+    assert puntos and info.fecha == pico[0].isoformat(sep=' ')
 
 
 def test_central_descarta_los_registros_raros_de_aguas_arriba():
@@ -1169,21 +1179,9 @@ def test_central_descarta_los_registros_raros_de_aguas_arriba():
     cab, gen, lle, sal, esp = _central(rng, raros=5)
     r = dm.demanda_con_central(cab, gen, lle, sal)
     assert r.descartados == 5
-    assert r.fecha == esp['fecha'].isoformat(sep=' ')
-
-
-def test_central_parada_en_la_maxima():
-    """021 (casos límite) — con la central parada en el registro objetivo se usa lo medido
-    (sus auxiliares), sin dejar de calibrar por zonas."""
-    rng = random.Random(SEMILLA)
-    cab, gen, lle, sal, _ = _central(rng, n=50)
-    # El registro de mayor demanda, con la central parada.
-    i = max(range(50), key=lambda k: (cab[k][1] + (lle[k][1])) + sal[k][1])
-    rng = random.Random(SEMILLA)
-    cab, gen, lle, sal, esp = _central(rng, n=50, parada_en=i)
-    r = dm.demanda_con_central(cab, gen, lle, sal)
-    assert r.error is None and r.fecha == esp['fecha'].isoformat(sep=' ')
-    assert r.generacion_kw == -110.0
+    # 021:RF-90: la máxima de la cabecera entre los registros que valen; la transferencia no lo es.
+    raros = {cab[i][0] for i in range(len(cab)) if cab[i][1] == max(x[1] for x in cab)}
+    assert r.fecha not in {x.isoformat(sep=' ') for x in raros}
 
 
 def test_central_solo_con_los_registros_comunes():
@@ -1197,9 +1195,10 @@ def test_central_solo_con_los_registros_comunes():
 
 @real
 def test_real_na295_con_su_central():
-    """021:RF-28, 021:RF-29, 021:RF-30, 021:RF-31, 021:RF-32, 021:RF-33, 021:RF-34 — NA295 con la central de Nasca: CT_BH4 NA (generación), CTNA_BH2
-    (llegada desde la SET) y CTNA_BH1 (salida a la carga). La máxima de demanda es la del
-    2026-08-20 16:45, con la central generando, no la de cabecera con ella parada.
+    """021:RF-28, 021:RF-29, 021:RF-30, 021:RF-31, 021:RF-32, 021:RF-34, 021:RF-90 — NA295 con la central de Nasca: CT_BH4 NA
+    (generación), CTNA_BH2 (llegada desde la SET) y CTNA_BH1 (salida a la carga). El objetivo es el registro de la
+    máxima de su cabecera, con la central como medía entonces; ya no el de mayor demanda (el 2026-08-20 16:45, con la
+    central generando, RF-33 retirado).
 
     Con el mes de la medición (2026-08), como la web (013:RF-11): sin él, la máxima salía de
     todos los libros y cambió el 2026-10-27, cuando entraron los de octubre de 2026."""
@@ -1210,21 +1209,25 @@ def test_real_na295_con_su_central():
                                curvas['CTNA_BH1'], periodo='2026-08')
     assert r.error is None, r
     assert (r.signo_llegada, r.signo_salida) == (1, 1)
-    assert r.fecha == '2026-08-20 16:45:00'
-    assert r.generacion_kw > 9000 and r.descartados > 0
-    assert r.maxima_cabecera['fecha'].startswith('2026-08-21')
+    assert r.fecha != '2026-08-20 16:45:00' and r.fecha.startswith('2026-08')
+    cabecera = {f.isoformat(sep=' '): kw for f, kw, *_ in curvas[alimentador]}
+    generacion = {f.isoformat(sep=' '): kw for f, kw, *_ in curvas['CT_BH4 NA']}
+    assert r.cabecera_kw == cabecera[r.fecha] > cabecera['2026-08-20 16:45:00']
+    assert r.generacion_kw == generacion[r.fecha]
+    assert r.descartados > 0 and r.demanda_kw == pytest.approx(r.arriba_kw + r.abajo_kw)
 
 
 def test_curva_de_demanda_registro_a_registro():
     """021:RF-47 — la demanda de cada registro común, aguas arriba + aguas abajo, con los
-    signos del balance; su máxima es la del objetivo."""
+    signos del balance; la del registro del objetivo es la del objetivo."""
     rng = random.Random(SEMILLA)
     cab, gen, lle, sal, esp = _central(rng, n=60, signo_llegada=-1)
     puntos, res = dm.curva_de_demanda(cab, gen, lle, sal)
     assert len(puntos) == 60 and res.error is None
     fila = next(p for p in puntos if p[0] == esp['fecha'])
     assert fila[1] == pytest.approx(esp['demanda'])
-    assert max(p[1] for p in puntos) == pytest.approx(res.demanda_kw)
+    objetivo = next(p for p in puntos if p[0].isoformat(sep=' ') == res.fecha)
+    assert objetivo[1] == pytest.approx(res.demanda_kw)
 
 
 def test_la_maxima_del_mes_elegido(tmp_path):

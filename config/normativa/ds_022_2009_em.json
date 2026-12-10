@@ -1,0 +1,43 @@
+{
+ "esquema": "registro_normativo_v1",
+ "nota": "Generado por tools/normativa/generar_usuarios_libres.py desde la versión de Osinergmin actualizada al 28-09-2015 (Gerencia Legal, fuente SPIJ), descargada con permiso del usuario el 2026-12-08. VIGENCIA: «Artículo 4.- Refrendo y vigencia El presente Decreto Supremo será refrendado por el Ministro de Energía y Minas, y entrará en vigencia a partir del día siguiente de su publicación en el Diario Oficial El Peruano.» (pdf 3); publicado el 16-04-2009 (pdf 1, «Publicación: 16/04/2009»), rige desde el 17-04-2009.",
+ "normas": [
+  {
+   "acto": "DS 022-2009-EM",
+   "titulo": "Reglamento de Usuarios Libres de Electricidad (art. 3: rango de máxima demanda)",
+   "estado_juridico": "vigente_comprobada",
+   "url": "https://www.osinergmin.gob.pe/seccion/centro_documental/PlantillaMarcoLegalBusqueda/Decreto%20Supremo%20N%C2%B0%20022-2009-EM%20-%20Reglamento%20de%20Usuarios%20Libres%20de%20Electricidad.pdf",
+   "fecha_consulta": "2026-12-08",
+   "sha256": "c5d5c95371a4af1ce9089e188343d5f1bd002b7c0b001204c0ed9aabd9dcf30c",
+   "fichero_local": "DS_022_2009_EM/DS_022_2009_EM_actualizado_20150928.pdf",
+   "version": "texto actualizado al 28-09-2015 (Osinergmin)",
+   "fecha_publicacion": "2009-04-16",
+   "vigencia_desde": "2009-04-17",
+   "nota": "Generado por tools/normativa/generar_usuarios_libres.py desde la versión de Osinergmin actualizada al 28-09-2015 (Gerencia Legal, fuente SPIJ), descargada con permiso del usuario el 2026-12-08. VIGENCIA: «Artículo 4.- Refrendo y vigencia El presente Decreto Supremo será refrendado por el Ministro de Energía y Minas, y entrará en vigencia a partir del día siguiente de su publicación en el Diario Oficial El Peruano.» (pdf 3); publicado el 16-04-2009 (pdf 1, «Publicación: 16/04/2009»), rige desde el 17-04-2009.",
+   "reglas": [
+    {
+     "clave": "pit.usuarios_libres.rango_kw",
+     "valor": {
+      "regulado_hasta_kw": 200,
+      "eleccion_mayor_que_kw": 200,
+      "eleccion_hasta_kw": 2500,
+      "libre_mayor_que_kw": 2500
+     },
+     "unidad": "kW de máxima demanda anual",
+     "articulo_o_anexo": "art. 3 (Rango de Máxima Demanda)",
+     "pagina": "pdf 6",
+     "cita_literal": "Artículo 3.- Rango de Máxima Demanda 3.1 En concordancia con el artículo 2 del RLCE, los Usuarios cuya máxima demanda anual sea igual o menor a 200 kW, tienen la condición de Usuario Regulado. 3.2 Los Usuarios cuya máxima demanda anual sea mayor de 200 kW, hasta 2500 kW, tienen derecho a elegir entre la condición de Usuario Regulado o de Usuario Libre, cumpliendo los requisitos y condiciones establecidos en el Reglamento. 3.3 Los Usuarios cuya máxima demanda anual sea mayor a 2 500 kW, tienen la condición de Usuarios Libres.",
+     "interpretacion": "La 3.31 de la Norma Tarifas define al Usuario Libre por este Reglamento: hasta 200 kW es Usuario Regulado (3.1) y no puede declararse libre; de más de 200 a 2 500 kW elige su condición (3.2); de más de 2 500 kW es Usuario Libre (3.3).",
+     "pendientes": [
+      {
+       "id": "ds_022_2009_posteriores",
+       "responsable": "cob3-pit-b",
+       "fecha": "2026-12-08",
+       "descripcion": "Comprobar en el SPIJ que ninguna norma posterior al 28-09-2015 cambió el art. 3 del Reglamento de Usuarios Libres."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

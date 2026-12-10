@@ -125,7 +125,7 @@ def test_tras_la_escalera_transferir_y_trasladar_antes_que_el_nivel(monkeypatch,
     r = services.escalera_por_alimentador(object(), ctx, 'P', ['F1'])
     assert llamadas == [('mide', 'oraculo')] * 3 + [('mide', 'traspaso'), ('mide', 'nivel'), ('aplica', 'traspaso')]   # 098:RF-45, RF-46
     assert r['por_alimentador']['F1']['cumple'] and not r['a_set_nueva']
-    assert any('087:RF-31' in t for t in ctx.textos)
+    assert any('cumple transfiriendo o trasladando carga a un vecino' in t for t in ctx.textos)
 
 
 def test_los_vecinos_se_leen_de_una_pasada_con_su_margen(monkeypatch):
@@ -364,7 +364,7 @@ def test_la_confirmacion_conjunta_mide_todo_el_sistema_sin_apartar_nada(monkeypa
     assert c['cumple'] and plan['solo_confirmar'] and plan['feeders'] == ['F1', 'F2', 'F3']
     assert plan['apartar_cargas_de'] == [] and plan['apartar_variaciones'] == [] and plan['barras_cargas'] == ['M1', 'M2']
     assert len(plan['sorteos']) == 3 and plan['native_action_context']['feeders'] == ['F1', 'F2', 'F3']
-    assert any('087:RF-45' in t for t in ctx.textos)
+    assert any('Confirmación conjunta' in t for t in ctx.textos)
 
 
 def test_el_conjunto_que_no_cumple_sin_motivos_dice_lo_que_fallo(monkeypatch):
@@ -443,7 +443,7 @@ def test_el_deficit_previo_pasa_por_el_oraculo(monkeypatch):
     ctx = _Ctx()
     elegidas = services._previas_con_oraculo(object(), ctx, {}, 'F1', vs, ['BAJA'], [], P)
     assert [v.nombre for v in elegidas] == ['bancos', 'regulador', 'seccion', 'terna', 'bancos2', 'paso a 22.9 kV']
-    assert any('087:RF-48' in t and 'mide 6 de 8' in t for t in ctx.textos)
+    assert any('déficit previo' in t and 'mide 6 de 8' in t for t in ctx.textos)
 
 
 def test_la_transferencia_sale_de_la_barra_mas_cercana_a_cada_vecino():

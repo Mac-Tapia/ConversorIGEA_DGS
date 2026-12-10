@@ -38,9 +38,26 @@
       Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k "estudios or main"` en verde: tras calibrar van los
       estudios y el resumen; con la misma calibración y obras no se repiten y con otras obras sí; un estudio fallido deja
       su paso «con_fallos» y conserva lo anterior. Hecho el 2026-12-05 (lote L6).
-- [ ] T11. [DIgSILENT] Un sistema por la web de la calibración al resumen ejecutivo sin pasos a mano. (RF-36, RF-37)
+- [x] T11. [DIgSILENT] Un sistema por la web de la calibración al resumen ejecutivo sin pasos a mano. (RF-36, RF-37)
       Hecho cuando: `tools/sistema_web.py --estudios flujo --informe` sobre un sistema ya calibrado en un espacio de prueba
       deja el resumen ejecutivo, y la misma orden repetida no vuelve a ejecutar los estudios.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): la mitad está: la orden repetida no vuelve a
+      ejecutar los estudios (Nasca, 08-12: «Estudios: done» en `sistema_nasca_0812_cargas_b.log` y «ya hechos … no se
+      repiten» en `…_c.log`). No hay resumen ejecutivo de esas corridas (los únicos son del 25 y 27-11, anteriores a la
+      091). Falta `--informe` hasta el resumen ejecutivo.
+      Relectura (09-12): en los registros de la web real del 06 al 09-12 no consta ningún `POST …/pf/estudios/<id>/resumen`
+      (solo `plan` y `ejecutar`, dos de ellos el 09-12), y ningún espacio de datos tiene un resumen ejecutivo posterior
+      al 05-12. Falta (09-12): `tools/sistema_web.py --estudios flujo --informe` sobre Nasca o Pisco ya calibrados, hasta
+      el resumen ejecutivo.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún resumen ejecutivo en los espacios
+      desde el 05-12. No se cierra.
+      Hecho (09-12, 19:23, por la web de la integración en el espacio de prueba de los sistemas, sin recalibrar):
+      `tools/sistema_web.py --zonal Nasca --proyecto <el del sistema> --estudios flujo --informe` dice «Todos los
+      alimentadores con medidor tienen una calibración válida y la red no cambió: no se recalibra» y deja
+      `resumen_ejecutivo_estudios_2428acf090e7.docx` (corrida 20261209T192303-d0f65cedb6b0). La orden repetida no
+      vuelve a ejecutar los estudios: «Estudios de … SISTEMA_NASCA: ya hechos con la misma calibración y obras (corrida
+      7371b1457496); no se repiten» (`datos/registros/puertas/puertas_0612/sistema_nasca_0812_cargas_c.log`).
+      Registro: `D:\converter\evidencia_0912_dig_lote2\sistema_nasca_informe.log`.
 - [x] T12. El cuadre de la máxima y el diagnóstico de «Con proyecto» al final de toda orden. (RF-39, RF-40, RF-41)
       Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py` en verde con su rojo.
       Hecho el 2026-12-07: rojo sobre 36f7f003 (sin `cuadre_de_la_maxima` ni `diagnostico_con_proyecto`) y verde
@@ -49,6 +66,13 @@
       (RF-39, RF-40, RF-41)
       Hecho cuando: el registro de `tools/sistema_web.py` de Pisco lista la máxima, la cabecera de DIgSILENT y la
       diferencia de cada alimentador, coincide con la sonda de cabeceras, y dice el estado de norma de «Con proyecto».
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): el cuadre por alimentador (máxima, DIgSILENT y
+      diferencia) y el diagnóstico de «Con proyecto» salen en Ica
+      (`datos/registros/puertas/puertas_0612/sistema_ica_0812.log`, `sistema_ica_0912.log`) y en Nasca
+      (`sistema_nasca_0812_cargas_c.log`), pero no en Pisco: su última calibración (07-12,
+      `sistema_pisco_0712_pampa.log`) es anterior al cuadre. Falta Pisco con la sonda de cabeceras.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ninguna corrida de Pisco después del
+      07-12; su último registro de calibración (`sistema_pisco_0712_pampa.log`) no trae el cuadre. No se cierra.
 - [x] T14. El cuadre con la última calibración de cada alimentador y por las zonas de su central. (RF-42, RF-43)
       Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py` en verde con su rojo.
       Hecho el 2026-12-07: rojo sobre 2041b61e (dos fallidas: sin `ultimo_informe_por_alimentador` y sin el cuadre por
@@ -78,3 +102,11 @@
       Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k rf47` en verde con su rojo.
       Hecho el 2026-12-08: `sin_cuadrar_de_la_cadena` en `tools/sistema_web.py`; los recalibrados quedan en el paso de
       la calibración (`recalibrados_por_cuadre`) para no repetirlos.
+- [x] T19. El alimentador dedicado con diferencia de medidores se juzga con la cabecera de su calibración. (RF-48)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py -k rf48` en verde con su rojo.
+      Hecho el 2026-12-08: `_cuadre_dedicado` en `aplicacion/resumen_casos.py`; la web da `dedicado` y `cabecera` en el
+      último informe de cada alimentador y la cadena los pasa al cuadre.
+- [x] T20. Los estudios retomados rehacen su diagnóstico con el criterio vigente, sin DIgSILENT. (RF-49)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py -k rf49` en verde con su rojo.
+      Hecho el 2026-12-10: `violaciones_vigentes` en `aplicacion/estudios_pf.py` y `Web.trabajo` en
+      `tools/sistema_web.py`; la rama retomada de `estudios_e_informe` las usa y anota el diagnóstico nuevo.

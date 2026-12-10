@@ -551,3 +551,29 @@ def predecir(oraculo, grafo: Mapping[str, Any], respaldo_fisico: bool = True) ->
             'v_fases': v3, 'theta_fases': np.where(m.alimentado[:, None], th3 + DESFASE, 0.0),
             'fases_presentes': datos_de(m).presentes, 'corrientes_fase': corrientes_fase(m, v3, th3),
             'corrientes_fase_base': corrientes_fase(m, vb, tb)}
+
+
+_POR_FASES: dict[str, Any] = {}
+
+
+def hay_episodios_por_fases() -> bool:
+    """113:RF-149: si el búfer del gemelo tiene un episodio desequilibrado con la tensión de cada fase, que enseña a la
+    PINN por fases; se recuerda mientras el índice del búfer no cambie, para no releer el búfer en cada vista.
+    Vive en el gemelo (002:RF-3, 09-12) para que la web lo consulte sin un ciclo entre sus módulos.
+
+    113:RF-172: lo que dio cada episodio, que no cambia nunca, se recuerda también entre reinicios de la web."""
+    from ...dominio.util import MemoPorFichero
+    from .buffer import BuferEpisodios
+    try:
+        bufer = BuferEpisodios()
+        marca = f'{bufer.indice}:{bufer.indice.stat().st_mtime_ns if bufer.indice.exists() else 0}'
+        if _POR_FASES.get('marca') != marca:
+            memo = _POR_FASES.setdefault('memo', MemoPorFichero('episodios_por_fases'))
+            _POR_FASES.update(marca=marca, hay=bufer.alguno(
+                lambda e: por_que_no_ensena(e) is None
+                and tiene_letras((e.topologia or {}).get('grafo') or {}), memo=memo))
+        return bool(_POR_FASES['hay'])
+    except (OSError, ValueError) as exc:          # un búfer ilegible no tumba el panel: la fila dice qué falta
+        import logging
+        logging.getLogger(__name__).warning('búfer del gemelo ilegible: %s', exc)
+        return False

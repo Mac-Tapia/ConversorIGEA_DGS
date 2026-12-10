@@ -118,6 +118,15 @@ def test_violaciones_de_tension_y_carga():
     assert ep.violaciones({'converge': False}, lim) == []
 
 
+def test_042_rf155_la_tension_se_juzga_solo_en_las_barras_de_media():
+    """042:RF-155, 091:RF-40 — Nasca (2026-12-10): el diagnóstico daba fuera de norma a LL202, LL203 y NA101 por barras
+    de baja de sus SED (0,94 p.u.) con la media en límites. Con ``barras_mt``, la de baja no es violación."""
+    lim = ep.Limites(0.95, 1.05, 100.0)
+    medida = _medida(random.Random(0), barras=[('SE1', 0.96), ('SE1_BT', 0.94), ('SE2', 0.93)], elementos=[('L1', 'ElmLne', 50.0)])
+    v = ep.violaciones({**medida, 'barras_mt': ['SE1', 'SE2']}, lim)
+    assert [(x['tipo'], x['elemento']) for x in v] == [('tension_baja', 'SE2')]
+
+
 @pytest.mark.parametrize('semilla', SEMILLAS)
 def test_diferencia_con_menos_sin(semilla):
     """011:RF-32 — por alimentador, con proyecto menos sin proyecto, valor a valor."""

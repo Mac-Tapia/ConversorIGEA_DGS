@@ -3,14 +3,6 @@
  "nota": "Catálogo de normas técnicas nacionales e internacionales que usan los módulos (orden del usuario del 17-11-2026: «todas las normativas nacionales e internacionales que intervienen»). Entran como solo de referencia y sin verificar: la biblioteca dice que existen y quién las usa, y no obligan. Una versión leída, con su huella y sus reglas citadas, se añade como cualquier otra norma (capa del usuario o el registro).",
  "normas": [
   {
-   "acto": "RM 214-2011-MEM/DM",
-   "titulo": "Código Nacional de Electricidad – Suministro 2011",
-   "estado_juridico": "no_verificada",
-   "fecha_consulta": "2026-11-17",
-   "solo_referencia": "norma nacional aún sin su texto leído y con huella en el registro",
-   "nota": "La usan: distancias de seguridad y obras de redes (Obras, Largo plazo, PIDE). Sin texto leído en el registro: no obliga ni da reglas; su versión se comprueba antes de citar un valor de ella."
-  },
-  {
    "acto": "RM 037-2006-MEM/DM",
    "titulo": "Código Nacional de Electricidad – Utilización",
    "estado_juridico": "no_verificada",

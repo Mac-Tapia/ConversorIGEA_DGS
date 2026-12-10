@@ -1,0 +1,221 @@
+{
+ "amplia": "RCD 217-2013-OS/CD",
+ "esquema": "registro_normativo_v1",
+ "nota": "107 T75 y T76, tarjeta cob3-pit-A (2026-12-08): las reglas con valor que el planeamiento y la demanda del PIT aplican (107:RF-83 a RF-89 y RF-150 a RF-158). Cada cita copia la de la regla de su numeral (pit.norma_tarifas.<num>) o el texto de la copia rcd_217-2013.txt (sha256 169ec5832f7cbeb5e4f088f9a4071c6688e82caa623c148f63ff19f095626d3f) en las líneas que se dan.",
+ "reglas": [
+  {
+   "clave": "pit.horizonte_generacion_anios",
+   "valor": 4,
+   "unidad": "años",
+   "caracter": "obligatoria",
+   "articulo_o_anexo": "num. 3.14 y num. 7.1.1",
+   "pagina": "10, 20",
+   "lineas": "422-426, 924-925",
+   "cita_literal": "3.14. Horizonte de Estudio: 30 años para efectos de proyección de la demanda y dimensionamiento de la transmisión asignada a la demanda, 4 años de la asignada a la generación y; 10 años para efectos de la evaluación comparativa de alternativas de expansión de la red de transmisión. 7.1.1. El periodo de proyección es de 4 años a partir del año de vigencia de la fijación de tarifas.",
+   "interpretacion": "el horizonte de la transmisión asignada a la generación: 4 años desde el año de vigencia de la fijación; la asignada a la demanda se dimensiona a 30 (pit.horizonte_demanda_anios)"
+  },
+  {
+   "clave": "pit.demanda.perdidas_literal",
+   "caracter": "obligatoria",
+   "valor": {
+    "formula": "Potencia = (Ventas de Energía * (1+%p) / (t*FC)) * FCP",
+    "p_por_nivel": {
+     "mt": [
+      "PEMT"
+     ],
+     "bt": [
+      "PEMT",
+      "PESED",
+      "PEBT"
+     ],
+     "at": [],
+     "mat": []
+    },
+    "p_total": "1 - prod(1 - p_i / 100)",
+    "porcentajes": "vad.perdidas.factores_expansion"
+   },
+   "articulo_o_anexo": "num. 8.1.2.d y num. 8.1.3",
+   "pagina": "23-24, 24",
+   "lineas": "1076-1087, 1100-1107",
+   "cita_literal": "8.1.2.d Integración de pérdidas.- A la proyección global de ventas de energía al nivel de BT del Área de Demanda se añade un valor equivalente al porcentaje de pérdidas de energía estándares totales en MT y BT vigentes. Para los usuarios a nivel de MT se añadirá a la proyección de ventas de energía un valor equivalente al porcentaje de pérdidas de energía estándares totales en MT. - La transformación de la proyección de la Energía a proyección en Potencia Coincidente a nivel de barras en MT , AT o MAT, según corresponda, en una SET, se realizará a través de los FC y FCP: Potencia = (Ventas de Energía * (1+%p) / (t*FC)) * FCP Donde: %p: Porcentaje de pérdidas estándares en media tensión y baja tensión. Para clientes con Punto de Suministro en MAT y AT, el %p es igual a cero.",
+   "interpretacion": "la energía de cada nivel se multiplica por (1+%p): en MT, %p es el porcentaje de pérdidas estándar de energía en MT (PEMT); en BT, el de pérdidas totales en MT y BT, que es la parte perdida de la cadena MT, SED y BT con los porcentajes de la fijación del VAD vigente (1 − Π(1 − p_i)); en MAT y AT, %p = 0. La fórmula se aplica literal, no con el FE = 1/(1−p)"
+  },
+  {
+   "clave": "pit.densidad.cuadricula",
+   "unidad": "km2",
+   "caracter": "obligatoria",
+   "valor": {
+    "lado_km2": 1,
+    "anios": "cada_anio_del_horizonte",
+    "suma_igual_a": "F-120",
+    "ubicar": [
+     "set_nuevas",
+     "set_existentes",
+     "radios_de_influencia"
+    ]
+   },
+   "articulo_o_anexo": "num. 8.1.4 y Formato F-123",
+   "pagina": "24, 57",
+   "lineas": "1114-1120, 2599-2602",
+   "cita_literal": "8.1.4. Etapa 4: Caracterización espacial de la carga en el Área de Demanda: Como resultado de las etapas anteriores, s e determinan las densidades de carga , de cada año del Horizonte de Estudio, en cuadrículas de 1 km2 y se identifican las ubicaciones de las SET’s nuevas y existentes señalando los nuevos radios de influencia de cada una de ellas , incluyendo los nuevos Usuarios Libres y las demandas incorporadas, por cada localidad, utilizando el formato F-123. Las densidades de carga (MW/km2) deben corresponder a cuadrículas de 1 km 2 diferenciadas por colores adecuados. La sumatoria de la demanda de todas las cuadriculas debe ser igual a la demanda de potencia proyectada, consignada en el Formato F-120.",
+   "interpretacion": "la densidad de cada año del horizonte en cuadrículas de 1 km²; la suma de las cuadrículas de cada año es la potencia del F-120 de ese año; cada cuadrícula se asigna a la SET más cercana y el radio de influencia es la distancia a la cuadrícula más lejana que atiende"
+  },
+  {
+   "clave": "pit.barras.configuracion",
+   "caracter": "obligatoria",
+   "valor": {
+    "MAT": "simple",
+    "AT": "simple",
+    "MT": "simple",
+    "otra": "sustentada"
+   },
+   "articulo_o_anexo": "num. 12.1.8.g",
+   "pagina": "29",
+   "lineas": "1332-1334",
+   "cita_literal": "12.1.8.g Se considera un sistema de barras simple tanto en MAT, AT como en MT. La propuesta de una configuración distinta a la indicada, deberá ser debidamente sustentada.",
+   "interpretacion": "una SET nueva o ampliada va con barra simple; otra configuración necesita su sustento declarado y se valora por sus módulos frente a la simple (num. 12.1.4)"
+  },
+  {
+   "clave": "pit.normas.orden_preferencia",
+   "caracter": "obligatoria",
+   "valor": [
+    "CNE",
+    "NTP",
+    "IEC",
+    "IEEE",
+    "ANSI",
+    "VDE",
+    "INTERNACIONAL",
+    "GOBIERNO"
+   ],
+   "articulo_o_anexo": "num. 12.1.7",
+   "pagina": "28",
+   "lineas": "1284-1293",
+   "cita_literal": "12.1.7. La definición del Plan de Inversiones debe tener en cuenta el Código Nacional de Electricidad y, complementariamente, otras normas en el orden de pre ferencia siguiente: normativas técnicas peruanas vigentes, normas de la Comisión Electrotécnica Internacional, Reco mendaciones de la IEEE, Normas de la ANSI, Normas VDE y normas técnicas de organismos internacionales que sean de aplicación a nuestras condiciones geográficas, sociales y económicas ; y complementariamente, las disposiciones emitidas por el gobierno central, regional o local en tanto no contra venga el Código Nacional de Electricidad y, normativas técnicas peruanas de mayor jerarquía.",
+   "interpretacion": "cuando dos normas dan criterios distintos, manda la que va antes en la lista; las disposiciones del gobierno central, regional o local, al final y sin contravenir al CNE ni a las NTP"
+  },
+  {
+   "clave": "pit.barras.codigo_f102",
+   "caracter": "obligatoria",
+   "valor": {
+    "estructura": "la_del_modelo_de_flujo_de_osinergmin",
+    "fuente": "modelo oficial de Osinergmin que carga el operador"
+   },
+   "articulo_o_anexo": "Formato F-102, campo «Código Barra»",
+   "pagina": "50",
+   "lineas": "2285-2286",
+   "cita_literal": "Código Barra: Según estructura de código utilizada por OSINERGMIN en las simulaciones de flujo de potencia.",
+   "interpretacion": "el código de cada barra del F-102 es el de la misma barra en el modelo de flujo de potencia de Osinergmin que carga el operador; la estructura (prefijo, separador y largo) se deduce de los códigos de ese modelo. Sin el modelo, el código queda como hueco"
+  },
+  {
+   "clave": "pit.plan.anios_operacion_comercial",
+   "valor": 4,
+   "unidad": "años",
+   "caracter": "obligatoria",
+   "articulo_o_anexo": "num. 10.2",
+   "pagina": "25",
+   "lineas": "1166-1176",
+   "cita_literal": "10.2. El Plan de Inversiones estará conformado por las instalaciones de transmisión que resulten de un estudio de planeamiento, de acuerdo con los criterios establecidos en la presente Norma, y que se requiere entren en operación comercial dentro de los siguientes 4 años a partir de la fecha de entrada en vigencia de los Peajes y Compensaciones.",
+   "interpretacion": "el Plan reúne las obras que entran en operación comercial en los 4 años siguientes a la entrada en vigencia de los Peajes; las posteriores se informan aparte"
+  },
+  {
+   "clave": "pit.calidad.interrupciones",
+   "caracter": "obligatoria",
+   "valor": {
+    "nivel": "MAT_AT",
+    "numero": "vad.calidad.limite.interrupciones",
+    "duracion": "vad.calidad.limite.duracion",
+    "origen": [
+     "linea",
+     "set"
+    ],
+    "periodo": "semestre"
+   },
+   "articulo_o_anexo": "num. 12.2.1.b",
+   "pagina": "29",
+   "lineas": "1347-1350",
+   "cita_literal": "12.2.1.b Calidad del Suministro : Las interrupciones del suministro , tanto en número como en duración, originadas por contingencias ocurridas en las líneas de transmisión y SET ’s, deben estar dentro de las tolerancias que establece la NTCSE.",
+   "interpretacion": "por punto de entrega, el número y la duración de las interrupciones por semestre que originan las fallas de las líneas y SET de las que depende, frente a las tolerancias N' y D' de la NTCSE para MAT y AT"
+  },
+  {
+   "clave": "pit.seccion_optima",
+   "caracter": "obligatoria",
+   "valor": {
+    "horizonte_anios": 30,
+    "objetivo": [
+     "inversion",
+     "oym",
+     "perdidas"
+    ],
+    "secciones": "las de los Módulos Estándares"
+   },
+   "articulo_o_anexo": "num. formato.F-207 y num. 12.1.8.b",
+   "pagina": "61, 28",
+   "lineas": "2784-2791, 1299-1305",
+   "cita_literal": "Formato F-207 Selección de la Sección Óptima de conductor. En este formato se consigna el resultado de la evaluación de costos para cada una de las secciones de conductor analizadas, considerando como función objetivo el valor mínimo de los costos de inversión, operación, mantenimiento y pérdidas en un horizonte de 30 años. Módulo Estándar : Módulo Estándar de la línea de transmisión cuya sección es evaluada. 12.1.8.b Para el dimensionamiento de líneas de transmisión se debe determinar la sección óptima del conductor. Las secciones a tomarse en cuenta en este análisis deben corresponder a las características y secciones de conductor consideradas en los Módulos Estándares establecidos por OSINERGMIN. En el ESTUDIO deben explicarse l os criterios , procedimiento y metodologí a, considerados al respecto y presentar asimismo los archivos de cálculo correspondientes.",
+   "interpretacion": "cada sección de los módulos estándar de la línea se valora a valor presente de 30 años (inversión, OyM y pérdidas) con la tasa del art. 79 de la LCE; la óptima es la de menor costo"
+  },
+  {
+   "clave": "pit.sea.criterios",
+   "caracter": "obligatoria",
+   "valor": {
+    "restriccion_tension_real": false,
+    "configuracion_conectados": "SER",
+    "plan": {
+     "restriccion_tension_real": true,
+     "configuracion_conectados": "real"
+    }
+   },
+   "articulo_o_anexo": "num. 11.4",
+   "pagina": "26-27",
+   "lineas": "1217-1238",
+   "cita_literal": "11.4. Las diferencias en los criterios para la definición del SEA y el Plan de Inversiones son: - Para la determinación del SEA no se toma en cuenta la restricción del nivel de tensión real de los puntos de conexión o del mismo sistema; mientras que para la definición del Plan de Inversiones se toma en cuenta la restricción de la tensión en el punto de conexión al SEIN de la nueva instalación. - Para la determinación del SEA el titular de un sistema de transmisión debe tomar en cuenta la configuración del SE R de los sistemas existentes que inyectan o retiran energía del sistema de transmisión de dicho titular; mientras que para la definición del Plan de Inversiones se parte de la configuración real de los sistemas existentes. Es decir, el SEA no necesariamente corresponde a la configuración y características de las instalaciones existentes.",
+   "interpretacion": "el SEA elige el nivel de tensión de menor costo sin la restricción de la tensión real y con el SER de los sistemas conectados; el Plan mantiene la tensión real del punto de conexión"
+  },
+  {
+   "clave": "pit.area15.agregacion",
+   "caracter": "obligatoria",
+   "valor": {
+    "area": "15",
+    "por": "nivel_de_tension",
+    "incluye": "demandas MAT que pagan peaje SST y SCT en su area"
+   },
+   "articulo_o_anexo": "num. 8.1.5",
+   "pagina": "24",
+   "lineas": "1121-1131",
+   "cita_literal": "8.1.5. Para el Área de Demanda 15, se considera de manera agregada por nivel de tensión las demandas previamente proyectadas para cada Área de Demanda, incluyendo las demandas MAT que participan en el pago del Peaje por SST y SCT de las Áreas de Demanda donde se encuentran ubicadas.",
+   "interpretacion": "el Área 15 suma por nivel las demandas ya proyectadas de cada área, con las MAT que pagan el peaje en el área donde están"
+  },
+  {
+   "clave": "pit.generacion.sustento",
+   "caracter": "obligatoria",
+   "valor": {
+    "tipos": [
+     "precios_en_barra",
+     "conexion_coes",
+     "plan_expansion",
+     "proyecto_estado"
+    ]
+   },
+   "articulo_o_anexo": "num. 9.1.1",
+   "pagina": "25",
+   "lineas": "1134-1144",
+   "cita_literal": "9.1.1. Etapa 1. Recopilación de información requerida: Se dispondrá de la siguiente información requerida por cada SST o SCT: - Capacidades efectivas de los grupos de generación existentes , previstas en el Período Tarifario (horizonte de 4 años), identificando los titulares de cada uno. - El sustento de las capacidades de los grup os de generación debe tener presente : 1) los Estudio s de Fijación de Precios en Barra vigentes, 2) los estudios de conexión al SEIN supervisados o conducidos por el COES, 3) los planes de expansión de las empresas Generadoras, o 4) los proyectos de inversión conducidos por el Estado Peruano u otras entidades.",
+   "interpretacion": "cada capacidad efectiva declarada trae su titular, su periodo dentro del horizonte de 4 años y uno de estos cuatro sustentos, con su documento y huella"
+  },
+  {
+   "clave": "pit.f108.ajuste_final",
+   "caracter": "obligatoria",
+   "valor": {
+    "criterio_1": "econometrico hasta el ultimo anio del periodo tarifario",
+    "criterio_2": "interpolacion lineal hasta el tendencial del ultimo anio; su tasa desde el ultimo valor del criterio 1",
+    "periodo": "pit.periodo_tarifario_anios"
+   },
+   "articulo_o_anexo": "Formato F-108",
+   "pagina": "52-53",
+   "lineas": "2395-2407",
+   "cita_literal": "Formato F-108 Proyección de Ventas de Energía (MWh) de los Usuarios Regulados - Ajuste Final En este formato se incluirá la proyección final de las ventas globales de energía de Usuarios Regulados de toda el Área de Demanda, luego de efectuar el ajuste final de los resultados obtenidos mediante los métodos de tendencias y econométrico; de acuerdo a los criterios señalados en el pie del cuadro del presente formato.",
+   "interpretacion": "los criterios del pie del cuadro del F-108 (plantilla, fila 49): 1. las tasas del econométrico hasta el último año del periodo tarifario; 2. el último año del horizonte toma el valor del tendencial, se interpola linealmente entre él y el del año siguiente al del criterio 1, y la tasa de esa interpolación se aplica desde el último valor del criterio 1"
+  }
+ ]
+}

@@ -36,7 +36,14 @@ TOPE_INCIDENCIAS = 200
 TABLAS = (('nodes', 'node_id', 'nodo'), ('sections', 'section_id', 'tramo MT'),
           ('sections_bt', 'section_id', 'tramo BT'), ('transformers', 'transformer_id', 'SED'),
           ('switches', 'switch_id', 'equipo de maniobra'), ('loads', 'load_id', 'carga'))
-_UTM = re.compile(r'^(?:EPSG:)?32([67])(\d{2})$', re.I)
+# UTM con datum WGS84 (326zz norte, 327zz sur) o PSAD56 (248zz norte; 248(zz+60) sur: 24877 es la zona 17 sur), como
+# admite el art. 5.3 de la Guía; la revisión del 2026-12-08 halló que un PSAD56 válido salía como incidencia.
+_UTM = re.compile(r'^(?:EPSG:)?(32[67]|248)(\d{2})$', re.I)
+
+
+def _zona_utm(m: re.Match) -> int:
+    n = int(m.group(2))
+    return n - 60 if m.group(1) == '248' and n > 60 else n
 
 
 class ProcedimientoError(ValueError):
@@ -105,6 +112,30 @@ def calendario(anio_remision: int, registro: RegistroNormativo, fecha: str | Non
                       'sin calendario de feriados registrado: el último día hábil es el último de lunes a viernes')
 
 
+def calendario_de_fijacion(anio_fijacion: int, guia: Mapping | None = None,
+                           anio_declarado: str | int | None = None) -> dict[str, Any]:
+    """108:RF-108, art. 19.1: la información para actualizar el VNR es la del 31 de diciembre del año anterior a la
+    fijación, y se presenta hasta el último día hábil de febrero del año de la fijación. Con el año de fijación que
+    declara el expediente (``AnhoFijacion``, Tabla N° 1 del Anexo 4), dice si coincide; sin él, lo dice como hueco."""
+    from .vnr_guia import cargar_guia_tablas
+
+    g = (guia if guia is not None else cargar_guia_tablas())['art_19_1']
+    anio = int(anio_fijacion)
+    salida: dict[str, Any] = {
+        'anio_fijacion': anio, 'corte': date(anio - 1, 12, 31).isoformat(),
+        'limite': _ultimo_habil(anio, 2).isoformat(),
+        'cita': f'RCD 232-2017-OS/CD, art. 19.1 (líneas {g["lineas"]}, pág. {g["pagina"]})',
+        'nota': 'sin calendario de feriados registrado: el último día hábil es el último de lunes a viernes',
+        'incidencias': [], 'huecos': []}
+    declarado = str(anio_declarado or '').strip()
+    if not declarado:
+        salida['huecos'].append('el expediente no declara su año de fijación (AnhoFijacion de la tabla de la empresa)')
+    elif declarado != str(anio):
+        salida['incidencias'].append(f'el expediente declara el año de fijación {declarado} y el estudio se hace para '
+                                     f'{anio}: su corte sería el 31-12-{int(declarado) - 1 if declarado.isdigit() else "?"}')
+    return salida
+
+
 def validar_inventario(modelo: Any, registro: RegistroNormativo, fecha: str | None = None) -> dict[str, Any]:
     """108:RF-64: la validación previa del inventario (art. 11.2): identificadores únicos en su tabla (art. 9.3) y
     coordenadas UTM de una sola zona de las registradas (art. 9.6). Devuelve el total, las primeras incidencias con su
@@ -133,7 +164,7 @@ def validar_inventario(modelo: Any, registro: RegistroNormativo, fecha: str | No
         if not crs:
             incidencias.append({'regla': R_UTM, 'cita': _cita(v), 'elemento': 'inventario',
                                 'motivo': 'no declara su sistema de coordenadas'})
-        elif not m or int(m.group(2)) not in zonas:
+        elif not m or _zona_utm(m) not in zonas:
             incidencias.append({'regla': R_UTM, 'cita': _cita(v), 'elemento': 'inventario',
                                 'motivo': f'{crs} no es UTM de una de las zonas {", ".join(map(str, zonas))}'})
     except ProcedimientoError as exc:
@@ -257,6 +288,7 @@ def _cita_de(c) -> str:
 
 
 def resumen_de_formatos(formatos: Iterable[Formato]) -> dict[str, dict[str, Any]]:
-    """Por formato, su título, su total en miles (``None`` con huecos) y cuántas filas tienen huecos."""
-    return {f.codigo: {'titulo': f.titulo, 'ambito': f.ambito, 'total_miles': f.total_miles,
+    """Por formato, su título, su total en miles (``None`` con huecos) y cuántas filas tienen huecos. Con un B1 por
+    sector y un C1 por sistema (108:RF-85), cada uno va por su hoja: «B1 2», «C1 SE01»."""
+    return {getattr(f, 'hoja', f.codigo): {'titulo': f.titulo, 'ambito': f.ambito, 'total_miles': f.total_miles,
                        'huecos': sum(1 for x in f.filas if x.huecos)} for f in formatos}

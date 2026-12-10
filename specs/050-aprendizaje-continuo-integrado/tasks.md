@@ -152,3 +152,8 @@ ni DIgSILENT. No hay entrenamiento real: las tareas «b» siguen abiertas y dice
       Hecho cuando: `pytest -q tests/test_cuaderno_colab_coherencia.py -k 114_rf110` en verde, con su rojo por aserción.
       Hecho el 2026-12-07: rojo en <repositorio>/datos/registros/puertas/puertas_0612/ia_0712/rojo.log y verde en
       <repositorio>/datos/registros/puertas/puertas_0612/ia_0712/verde.log (114 T47).
+- [x] T21. El MASAC promovido por el aprendizaje continuo queda en la sombra de la web; el que no pasa la puerta
+      conjunta no desplaza al instalado. (RF-69)
+      Hecho cuando: `pytest -q tests/test_agentes_varios_sistemas.py -k 050_rf69` en verde.
+- [x] T22. El dataset v2 al día con sus fuentes y cada familia del ciclo con su familia de Colab. (RF-70, RF-71)
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "050_rf70 or 050_rf71"` en verde.

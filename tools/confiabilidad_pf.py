@@ -47,6 +47,7 @@ import traceback
 from pathlib import Path
 
 from cargas_pf import Alimentadores, _misma, _num, activar_proyecto, crear_variacion, error_inesperado, nombre_libre
+from cargas_pf import u_minima_de_fases
 from casos_pf import NOMBRES, casos_del_proyecto
 
 from convertersmartgrid.aplicacion import datos_empresa as de
@@ -465,7 +466,7 @@ def con_datos(app) -> bool:
 
 def sin_tension(elm) -> bool:
     """Un alimentador sin tensión antes de la falla da índices cero (RF-71): se mira en el flujo."""
-    return not any((_num(b, 'm:u') or 0) > 0 for b in elm.GetObjs('ElmTerm'))
+    return not any((u_minima_de_fases(b) or 0) > 0 for b in elm.GetObjs('ElmTerm'))  # 082:RF-29
 
 
 def _tasas_cero(elm) -> bool:

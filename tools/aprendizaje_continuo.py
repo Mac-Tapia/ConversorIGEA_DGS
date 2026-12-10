@@ -96,9 +96,31 @@ def _informe_de(orden: list[str], salida: Path) -> tuple[int, dict | None]:
         return r.returncode, None
 
 
+def _instalar_promovida(modelo: Path, familia: str, version: str) -> Path:
+    """114:RF-27, RF-138: la política promovida queda en la carpeta de su familia (MASAC en ``modelo``, MAPPO-GAT en
+    ``modelo_mappo``), con la anterior guardada para volver atrás, el veredicto de su puerta de control (114:RF-122) y
+    su ``promocion.json`` con la familia y la versión, que la deja entrar en la escalera de obras."""
+    from convertersmartgrid.presentacion.web.agente_sombra import instalar_promovida
+
+    return instalar_promovida(modelo, familia=familia, version=version, origen='aprendizaje_continuo.py', log=print)
+
+
+def _version(m: dict, candidate_id: str | None) -> str:
+    """114:RF-139: la versión con que se traza lo que propone: su candidato de 043 o, sin él, su paquete."""
+    return str(candidate_id or m.get('candidato') or str(m.get('paquete') or 'sin-version')[:12])
+
+
+def _instalar_masac(modelo: Path, m: dict | None = None, candidate_id: str | None = None) -> Path:
+    """114:RF-27: la MASAC promovida queda como la del modo sombra de la web (la misma de ``masac_agente.py examinar
+    --instalar``)."""
+    return _instalar_promovida(modelo, 'masac_obras', _version(m or {}, candidate_id))
+
+
 def _examinar_masac(carpeta: Path, _m: dict, preparado: dict) -> dict:
     """050:RF-63, 114:RF-26: la política de Colab en la red real con que se preparó su paquete (``masac_agente.py
-    examinar``), frente a la escalera y a NSGA-II; sin instalarla: eso lo decide el registro."""
+    examinar``), frente a la escalera y a NSGA-II. No se instala al examinar: lo decide el registro con la puerta
+    conjunta, y si la promueve, ``al_promover`` la deja en la sombra (auditoría del 2026-12-08: un MASAC promovido no
+    llegaba a la sombra, porque esta puerta no pasaba ``--instalar`` como ``masac_agente.py examinar``)."""
     origen = Path(str(preparado.get('origen') or ''))
     grafo, parametros = origen / 'grafo.json', origen / 'parametros.json'
     if not grafo.is_file() or not parametros.is_file():
@@ -106,14 +128,54 @@ def _examinar_masac(carpeta: Path, _m: dict, preparado: dict) -> dict:
     salida = carpeta.with_name(carpeta.name + '.examen.json')
     codigo, r = _informe_de([sys.executable, str(REPO / 'tools' / 'masac_agente.py'), 'examinar', '--modelo',
                              str(carpeta / 'modelo'), '--grafo', str(grafo), '--parametros', str(parametros),
-                             '--salida', str(salida)], salida)
+                             '--salida', str(salida)]
+                            + (['--revision', str(_m['revision'])] if _m.get('revision') else []), salida)  # 114:RF-136
     if r is None:
         return {'pasa': False, 'motivos': [f'la puerta de MASAC terminó con el código {codigo} sin informe'],
                 'metricas': {}, 'reapertura': {'ok': False, 'returncode': codigo}}
     agente = r.get('agente') or {}
     return {'pasa': r.get('pasa') is True, 'motivos': list(r.get('motivos') or []),
             'metricas': {k: v for k, v in agente.items() if isinstance(v, (int, float)) and not isinstance(v, bool)},
-            'reapertura': {'ok': codigo in (0, 4), 'returncode': codigo}}
+            'reapertura': {'ok': codigo in (0, 4), 'returncode': codigo},
+            'al_promover': lambda candidate_id=None: _instalar_masac(carpeta / 'modelo', _m, candidate_id)}
+
+
+def _examinar_mappo(carpeta: Path, m: dict, preparado: dict) -> dict:
+    """074:RF-34, RF-35: la puerta de MAPPO-GAT sin el operador: mide la política traída en las redes no vistas que su
+    paquete selló en este equipo antes de entrenar (``madrl_puerta.py aplicar``, que pide el turno de GPU) y, si el
+    registro la promueve, ``al_promover`` la instala en ``modelo_mappo``. Sin redes selladas, o si la puerta no llega a
+    decidir (la GPU de otro), el motivo queda anotado y el ciclo siguiente la reintenta sola."""
+    from convertersmartgrid.adaptadores.madrl_puerta import redes_no_vistas
+
+    origen = Path(str(preparado.get('origen') or ''))
+    no_vistas, motivo = redes_no_vistas(origen.parent)
+    if motivo:
+        return {'reintentar': motivo}
+    entrenada = origen / 'grafo.json'
+    if not entrenada.is_file():
+        return {'falta': 'falta la red local (grafo.json) con que se preparó el paquete de MAPPO-GAT'}
+    puerta = carpeta.with_name(carpeta.name + '.puerta_madrl')
+    salida = puerta / 'informe.json'
+    # 074:RF-20: todas las redes del entrenamiento (la principal y las de los otros sistemas del paquete, 114:RF-123),
+    # para comprobar que ninguna no vista comparte SED con ellas.
+    entrenadas = [entrenada, *sorted((origen / 'sistemas').glob('*/grafo.json'))]
+    orden = [sys.executable, str(REPO / 'tools' / 'madrl_puerta.py'), 'aplicar', '--modelo', str(carpeta / 'modelo'),
+             '--no-vistos', *[str(g) for g in no_vistas], '--entrenada', *[str(g) for g in entrenadas],
+             '--dispositivo', 'cuda', '--salida', str(puerta)]
+    codigo, r = _informe_de(orden, salida)
+    if r is None or r.get('decision') not in ('pasa', 'archivar'):
+        return {'reintentar': f'la puerta de MAPPO-GAT terminó con el código {codigo} sin decisión'}
+    medidas = list(r.get('medidas') or [])
+    costos = [float((x.get('aprendido') or {}).get('costo')) for x in medidas
+              if isinstance((x.get('aprendido') or {}).get('costo'), (int, float))]
+    motivo = str((r.get('puerta') or {}).get('motivo') or '')
+    return {'pasa': r['decision'] == 'pasa',
+            'motivos': [] if r['decision'] == 'pasa' else [f"archivar: {motivo or 'no mejora la referencia'}"],
+            'metricas': {'costo': sum(costos), 'redes_no_vistas': len(medidas)} if costos else {},
+            'reapertura': {'ok': codigo in (0, 3), 'returncode': codigo},
+            'artefactos': [salida],
+            'al_promover': lambda candidate_id=None: _instalar_promovida(carpeta / 'modelo', 'madrl_obras',
+                                                                         _version(m, candidate_id))}
 
 
 def _examinar_pinn(carpeta: Path, _m: dict, _preparado: dict) -> dict:
@@ -129,7 +191,9 @@ def _examinar_pinn(carpeta: Path, _m: dict, _preparado: dict) -> dict:
         return {'reintentar': f'la puerta de la PINN terminó con el código {codigo} sin informe'}
     if not r.get('status') and not r.get('promovido') and (r.get('sin_gpu') or r.get('error') or codigo != 0):
         return {'reintentar': str(r.get('motivo') or r.get('error') or f'la puerta terminó con el código {codigo}')}
-    return {'registrado': {'status': r.get('status') or ('PROMOVIDO' if r.get('promovido') else 'RECHAZADO'),
+    # 082:RF-106: la puerta anota en el registro de su ranura («pinn» o «pinn_fases»), no siempre en «pinn».
+    return {'registro': r.get('modelo_registro') or 'pinn',
+            'registrado': {'status': r.get('status') or ('PROMOVIDO' if r.get('promovido') else 'RECHAZADO'),
                            'promovido': bool(r.get('promovido')), 'candidate_id': r.get('candidate_id'),
                            'motivo': r.get('motivo'), 'fallos': r.get('fallos')}}
 
@@ -173,6 +237,44 @@ def _decision_del_interprete(codigo: int, r: dict | None) -> dict:
                            'motivo': o.get('motivo') or o.get('error'), 'fallos': list(decision.get('fallos') or [])}}
 
 
+def _examinar_informes(carpeta: Path, _m: dict, preparado: dict) -> dict:
+    """113:RF-142: la puerta del clasificador de informes traído de Colab, con la exportación que salió de aquí y la
+    prueba de este equipo (``asistente_entrenar.py --solo informes --examinar-colab``)."""
+    origen = Path(str(preparado.get('origen') or ''))
+    if not (origen / 'manifiesto_informes.json').is_file():
+        return {'falta': 'falta la exportación de este equipo con que se preparó el paquete del clasificador'}
+    salida = carpeta.with_name(carpeta.name + '.examen.json')
+    previo = salida.parent / (salida.stem + '_puerta')
+    if previo.exists():                                # 113:RF-107: el examen anterior se conserva con su fecha
+        previo.rename(previo.with_name(f'{previo.name}_{datetime.now():%Y%m%d%H%M%S}'))
+    codigo, r = _informe_de([sys.executable, str(REPO / 'tools' / 'asistente_entrenar.py'), '--solo', 'informes',
+                             '--arquitectura', 'vectores', '--output-json', str(salida), '--examinar-colab', str(carpeta),
+                             '--corpus', str(origen)], salida)
+    return _decision_de_informes(codigo, r)
+
+
+def _decision_de_informes(codigo: int, r: dict | None) -> dict:
+    """113:RF-142: la decisión de la puerta del clasificador, que la deja dentro de ``informes``."""
+    if r is None:
+        return {'reintentar': f'la puerta del clasificador terminó con el código {codigo} sin informe'}
+    o = r.get('informes') if isinstance(r.get('informes'), dict) else None
+    if o is None:
+        return {'reintentar': str(r.get('error') or f'la puerta terminó con el código {codigo}')}
+    return {'registrado': {'status': o.get('status') or ('PROMOVIDO' if o.get('promovido') else 'RECHAZADO'),
+                           'promovido': bool(o.get('promovido')),
+                           'candidate_id': (o.get('candidato') or {}).get('candidate_id'),
+                           'motivo': o.get('motivo'), 'fallos': list(o.get('fallos') or [])}}
+
+
+def _examinadores_lenguaje() -> dict:
+    """113:RF-157: la redacción, el conocimiento y el alumno de órdenes traídos de Colab, con la misma puerta que hasta
+    el 09-12 lanzaba el operador (publicar en Ollama y examinar con lo sellado del equipo); si aprueban y el registro los
+    promueve, ``al_promover`` los pone en uso con su puntero."""
+    from convertersmartgrid.aplicacion.asistente import puerta_lenguaje
+
+    return {f: (lambda c, m, p, _f=f: puerta_lenguaje.examinar(_f, c, m, p)) for f in puerta_lenguaje.FAMILIAS}
+
+
 def _competir_pronostico(carpeta: Path):
     """050:RF-60: los métodos de perfil del pronóstico 089 de un espacio, medidos en la CPU, por clase y magnitud."""
     def competir(espacio: str, rutas: dict):
@@ -204,13 +306,18 @@ def _vinculados(args) -> int:
     cabeceras = _pares(args.cabecera, '--cabecera')
     medidores = _pares(args.medidores, '--medidores')
     examinadores = {
-        'masac_obras': _examinar_masac, 'pinn_gemelo': _examinar_pinn, 'interprete_ordenes': _examinar_interprete,
+        'masac_obras': _examinar_masac, 'madrl_obras': _examinar_mappo,                  # 074:RF-34
+        'pinn_gemelo': _examinar_pinn, 'interprete_ordenes': _examinar_interprete,
         # 050:RF-67: la validación cruzada es el mismo intérprete con su corpus en su ``preparar.json``; sin examinador,
         # sus tres candidatos del 06-12 quedaron «bloqueados por datos».
         'interprete_ordenes_cruzada': _examinar_interprete,
         # 089: la mejora fijada de su puerta, la misma con que compitió en Colab.
         'pronostico_demanda': lambda c, m, p: ac.examinar_pronostico_traido(c, m, p,
                                                                             mejora_wape=PUERTA['mejora_wape'])}
+    # 113:RF-142, RF-149: el clasificador de informes y la PINN por fases traídos de Colab, con su puerta de siempre
+    # (la PINN por fases decide su arquitectura por el modelo.json del candidato).
+    examinadores.update({'clasificador_informes': _examinar_informes, 'pinn_fases': _examinar_pinn})
+    examinadores.update(_examinadores_lenguaje())
     informe = ac.ejecutar_vinculados(
         registro=RegistroModelo(args.registro), episodios=args.episodios, traidos=args.traidos,
         preparados=leer_preparados(args.preparados) if args.preparados else {}, examinadores=examinadores,

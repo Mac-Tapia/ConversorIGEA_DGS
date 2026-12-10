@@ -40,6 +40,13 @@ agentes aprenden lo mismo.
 - No converger es un error del conversor, nunca un resultado: leer primero el `historial` de DIgSILENT en el informe,
   aislar con sus mensajes y corregir el conversor (oráculo antes de importar, 057; transformadores que impiden
   converger, 101). Los agentes aprenden esas correcciones (tarjeta c10 de la 114).
+- «Con proyecto» que no converge antes de ninguna obra (Ica, 08-12) hace fallar todas las variantes de la escalera: la
+  corrección es física y con su costo (transformador de SED, sección o terna, regulador, bancos, transferencia en un
+  punto de maniobra, alimentador o SET nueva), primero en los alimentadores cuyas cargas no caben (087:RF-76 a RF-82).
+  Ajustar el solucionador o apartar cargas no cuenta como corrección; sin partida convergida, el resultado es
+  `sin_validar`, nunca «cumple».
+- Un cambio en `services.py` o en la web no llega a una corrida en marcha: la web cargó el código viejo. Reiniciarla
+  (avisando al operador) antes de relanzar.
 
 ## Integrar sin tirar la máquina (07-12)
 
@@ -53,6 +60,22 @@ agentes aprenden lo mismo.
   pruebas de las imágenes del C4 redibujan en la primera corrida y pasan en la segunda.
 - Ningún nombre real de distribuidora en src, tests ni specs; ningún `@import` en `styles.css` (086:RF-21).
 - Revisar cada entrega de subagente (diff, pruebas, corrección) antes de integrarla; nada aparcado.
+- Las pruebas de todas las sesiones y agentes pasan por `turno_pytest.ps1`, en cola por orden de llegada (08-12: una
+  corrida esperó 30 min porque otras tomaban el cerrojo antes); mirar la memoria libre antes de lanzar más agentes.
+- Fusionar entregas con tres vías por fichero, con los finales de línea normalizados; dos agentes que escriben el mismo
+  lector se unifican antes de integrar (VNR, 08-12: 13 choques por lectores duplicados).
+- Nada se descarga sin permiso expreso del usuario, ni por un agente: una norma que falta se pide, y la descargada se
+  guarda con su huella y su origen.
+- Escribir JSON siempre con `publicar_duradero` (001:RF-5): dos entregas del 08-12 escribían con `write_text`.
+- Copiar un worktree para un subagente: el `.git` de un worktree es un fichero, y `robocopy /XD .git` no lo excluye
+  (09-12: el `git init` y el commit de las copias fueron al worktree de integración; se deshizo con `update-ref` y
+  `read-tree`). Borrar ese fichero en la copia y comprobar `git rev-parse --absolute-git-dir` antes de escribir.
+- En PowerShell, `[IO.File]` resuelve una ruta relativa contra el directorio del proceso, no contra `Set-Location`
+  (09-12: escribió el `config/entrega.json` del checkout principal). Rutas absolutas siempre.
+- Una prueba en verde no prueba que el flujo use el módulo: 31 módulos solo los importaban las pruebas (009:RF-19). Y un
+  paquete que el entorno de desarrollo trae por otra vía no está en el instalador (086:RF-186).
+- Trabajar sobre lo vigente (09-12): antes de repartir trabajo, comparar la base con el árbol de integración y con lo
+  que otra sesión dejó en el checkout principal; unir lo nuevo de cada lado, sin pisar ninguno.
 
 ## Medidores de cabecera (08-12)
 
@@ -76,6 +99,33 @@ agentes aprenden lo mismo.
   cierra entre órdenes al pasar de 2 500 MB (019:RF-29).
 - Un solo criterio de norma: la verificación tras el bloque juzgaba solo media tensión y el diagnóstico también la BT;
   LL202, LL203 y NA101 pasaban como «en norma» sin estarlo (042:RF-155). Decidir y diagnosticar con la misma medida.
+- Antes de «recalibrar lo que no cuadra», leer por qué no cuadra: en Ica (08-12) SM220, TA124 y SM119 tienen un solo
+  cliente fijo que mide tanto como su cabecera; con sus pérdidas, la cabecera nunca da la máxima. Recalibrar con la
+  misma medida da lo mismo (la huella de la 028 lo saltaba). Es diferencia de medidores y se dice así (091:RF-48).
+
+## Oráculo frente a DIgSILENT (09-12)
+
+- Un falso factible se busca en lo que DIgSILENT hizo, no en el flujo: NA203 (Nasca) tenía 102 de los 140 de la
+  concordancia, todos con la mitad «X(1)» de un tramo partido por una carga nueva al 190 %. DIgSILENT graba la obra con las
+  cargas apartadas y la lleva al tramo entero; el oráculo reforzaba las dos mitades (082:RF-110). Reevaluar con el grafo
+  de la corrida (`oraculo_datos_*.json`) y el plan de cada tanda (`planes/escalera_evaluar_*.json`) reproduce el veredicto
+  del oráculo sin DIgSILENT: así se ve la causa antes de tocar código.
+- Lo que el oráculo no puede aplicar no cumple (082:RF-111), y una variante sin sortear no es un «no cumple» (RF-113).
+
+## Expediente VNR-GIS (09-12)
+
+- Toda vía de lectura del `.bak` elige sus tablas igual: la copia abierta en SQLite elegía sin contar filas y copiaba
+  `Consolida_vnrMetradoAdaIE`, vacía, en vez de `vnrMetradoPreIE` (108:RF-75). Si una vía cambia una regla, las otras
+  también.
+- Cuadrar contra `vnrMetradoPreIE` subcomponente a subcomponente antes de dar por leído el expediente: las estructuras BT
+  y los controles del AP se reparten por la red de su tramo (3106, 3107, 3206; 3105, 3205; 108:RF-150). 1501 es propio
+  de VNR-GIS, fuera del Anexo 3 de la Guía: no se metra.
+- Un código del Anexo 2 puede estar en varias filas (PX0801 en 1 D1, 3 A6.1, 3 A6.2 y 3 B6): la fila del formato sale
+  del subcomponente del elemento, no de la primera del código; si no, el cotejo cuadra y el libro no (108:RF-150).
+- Antes de comparar un VNR con otro, mirar las letras de tensión y los códigos del SICODI que se usa: el de los
+  archivos de cálculo del VAD pone toda la BT con la letra X y no trae los códigos BT del expediente (AS01611…), así que
+  el VNR queda sin total aunque el metrado esté entero. La comparación con el vigente se hace entonces por cantidades
+  (116:RF-21) y lo que falta se dice.
 
 ## Llevar la lección a los agentes
 

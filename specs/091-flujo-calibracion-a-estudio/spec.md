@@ -112,7 +112,9 @@ Lo que se informa
 - RF-40: CUANDO termine una orden, EL SISTEMA dirá, por alimentador, si «Con proyecto» converge y si queda en norma o
   fuera de ella, con cada violación de tensión o cargabilidad del estudio de flujo frente a los límites de la norma, sin
   cambiar nada. Usuario (2026-12-07): «al final se debe hacer un diagnóstico para ver si con proyecto no existen
-  problemas o están fuera de los límites de la normativa».
+  problemas o están fuera de los límites de la normativa». La tensión se juzga solo en las barras de media, como la
+  escalera; las de baja de las SED no son violación (usuario, 2026-12-10: «solo en media tensión, no metas para nada
+  barra de baja tensión»).
 - RF-41: EL SISTEMA terminará toda orden con el estudio de flujo para RF-39 y RF-40, también si se piden otros estudios,
   salvo con `--sin-diagnostico`; el cuadre y el diagnóstico quedan en el paso de los estudios y una orden retomada con
   la misma huella (RF-37) los dice otra vez sin volver a DIgSILENT.
@@ -147,6 +149,18 @@ Lo que se informa
   cuadran; y SI ya se recalibró por ese motivo y su cuadre sigue sin cuadrar, no lo recalibrará otra vez: lo dirá como
   calibración por revisar. Ica (2026-12-08): SM220 (+7,55 %), TA124 (+3,09 %) y SM119 (+1,47 %) no cuadraban y la
   orden siguiente dijo «todos con una calibración válida: no se recalibra».
+- RF-48: CUANDO un alimentador sin escaladas que calibrar (sus clientes son fijos) llegue al cuadre con una calibración que
+  anotó diferencia de medidores (sus fijas a escala 1 más sus pérdidas pasan su máxima más allá de la tolerancia de
+  medida), EL SISTEMA lo juzgará con la cabecera que dejó esa calibración y dirá «diferencia de medidores» con el aviso
+  de revisar el medidor del cliente o el de la cabecera, sin mandarlo a recalibrar (RF-47); SI el flujo no da esa
+  cabecera, dirá «no cuadra». Ica (2026-12-08): SM220, TA124 y SM119 tienen un solo cliente fijo; la recalibración de
+  RF-47 la saltaba la huella de la 028 con la misma medida y el «no cuadra» volvía en cada orden.
+- RF-49: CUANDO una orden retome unos estudios ya hechos con la misma huella (RF-37), EL SISTEMA rehará las violaciones,
+  el cuadre y el diagnóstico con el criterio vigente sobre las medidas guardadas de ese trabajo, sin repetir ningún flujo
+  en DIgSILENT, y los anotará en su paso; SI el trabajo o sus medidas ya no están, dirá lo guardado (RF-41). Nasca
+  (usuario, 2026-12-10): los estudios hechos antes de que la baja de las SED dejara de juzgarse (042:RF-155) retomaban
+  su diagnóstico viejo, y hubo que quitar el paso a mano; «el conversor debe ser adaptable, acomodarse en algo ya hecho…
+  que cumple sobre la normativa y debe continuar».
 
 ## Fuera de alcance
 

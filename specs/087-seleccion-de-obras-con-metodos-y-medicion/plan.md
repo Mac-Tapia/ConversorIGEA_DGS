@@ -41,3 +41,19 @@ La evaluación con sorteos es `evaluar` en `tools/obras_pf.py`. La estadística 
 ## Riesgos
 - El oráculo puede dar por buena una variante que DIgSILENT rechaza: lo cubren las tandas (RF-3) y el registro de discrepancias (RF-6).
 - El oráculo puede rechazar una variante que sí cumple: tras agotar sus cumplidoras se miden las demás (RF-3), lo que cuesta tiempo pero no pierde solución.
+
+## Revisión física y cargas sin dueño (RF-89 a RF-91, 2026-12-09)
+| Parte | Ficheros | RF |
+| --- | --- | --- |
+| Revisión elemento por elemento del grafo del oráculo, con su corrección | `adaptadores/revision_fisica.py` (nuevo) | RF-89 |
+| Antes de culpar cargas: revisar, comprobar con el oráculo y seguir sobre la red corregida | `adaptadores/optimizacion_oraculo.py` (`revision_fisica`, `con_correcciones`, `cargas_que_no_caben`) | RF-89, RF-90 |
+| Aplicar las correcciones en «Con proyecto» con su variación antes de la escalera | `presentacion/web/services.py` (`_preparar_oraculo`, `_aplicar_correcciones_fisicas`, `obras_ejecutar` con `ORIGEN_CORRECCION`) | RF-90 |
+| El alimentador de la carga sin dueño reabre su escalera | `presentacion/web/services.py` (`escalera_por_alimentador`), aviso en `tools/sistema_web.py` | RF-91 |
+
+- La carga del transformador que juzga la revisión es la existente (sin las cargas nuevas del trabajo). Descartado:
+  juzgarlo con ellas, porque entonces la revisión cambiaría el transformador que la escalera hace competir por costo
+  (RF-84, RF-85) y ninguna carga llegaría a la escalera.
+- Las correcciones se aplican solo si explican la falta de convergencia en el oráculo. Descartado: aplicar todo hallazgo,
+  que pondría obras que nada pide y que nadie costea.
+- La isla y el tramo entre tensiones distintas se dicen con lo que hay que hacer, sin obra automática: no hay obra de
+  «cerrar una maniobra» suelta y unir dos tensiones pide decidir dónde va el transformador.

@@ -43,8 +43,11 @@ def es_valioso(path: Path) -> bool:
 class RetencionDiaria:
     """Política elegida por el operador: siete días, revisión cada24 horas."""
 
-    def __init__(self, store, jobs, *, ahora: Callable[[], float] = time.time, registro_modelos: Path | None = None):
+    def __init__(self, store, jobs, *, ahora: Callable[[], float] = time.time, registro_modelos: Path | None = None,
+                 despues: Callable[[], object] | None = None):
         self.store, self.jobs, self.ahora = store, jobs, ahora
+        #: 086:RF-189: lo que el mantenimiento diario hace tras su revisión (la copia de los datos que vence).
+        self.despues = despues
         self.root = store.root.resolve()
         from ...dominio.runtime_paths import junto_a_espacios
 
@@ -102,7 +105,15 @@ class RetencionDiaria:
             if estado['proxima_revision'] and self.ahora() < estado['proxima_revision']:
                 return None
             resultado = self.jobs.mantenimiento_si_libre(self._revisar)
-            return resultado if resultado is not None else {'estado': 'aplazada', 'motivo': 'Hay trabajos en cola o en curso.'}
+            if resultado is None:
+                return {'estado': 'aplazada', 'motivo': 'Hay trabajos en cola o en curso.'}
+        if self.despues is not None:
+            # 086:RF-189: fuera del cerrojo de admisión, porque lanza un trabajo; un fallo no tumba la revisión.
+            try:
+                resultado['copia_datos'] = self.despues()
+            except Exception as exc:  # noqa: BLE001 - la copia se reintenta en la revisión siguiente
+                logging.getLogger(__name__).error('El mantenimiento diario no pudo lanzar la copia: %s', exc)
+        return resultado
 
     def _sin_redireccion(self, path: Path, raiz: Path | None = None) -> bool:
         """Comprueba todos los componentes antes de resolver o recorrer la ruta, dentro de ``raiz`` (los espacios)."""
@@ -385,8 +396,15 @@ class RetencionDiaria:
             self._retirar_pesos_rechazados(ahora, report)                                         # 062:RF-12
         except (OSError, ValueError, TypeError) as exc:
             report['errores'].append(f'Registro de modelos: {exc}')
+        from ...dominio.runtime_paths import llevar_resultados_a_drive, revisar_temporales_runtime
+
+        # 113:RF-176: lo traído de Colab que aún esté en el disco pasa a Drive, con su huella comprobada.
+        try:
+            report['resultados_a_drive'] = drive = llevar_resultados_a_drive()
+            report['errores'].extend(f'Resultados a Drive: {e}' for e in drive['errores'])
+        except OSError as exc:
+            report['errores'].append(f'Resultados a Drive: {exc}')
         report['terminada'] = self.ahora()
-        from ...dominio.runtime_paths import revisar_temporales_runtime
 
         report['temporales_externos'] = revisar_temporales_runtime(ahora=self.ahora())
         for result in report['temporales_externos']:

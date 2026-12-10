@@ -136,6 +136,23 @@ def test_expediente_en_cola_de_punta_a_punta(tmp_path):
     assert (tmp_path / 'ws1' / 'expedientes_pit' / caso['area'] / '2025-2029' / 'resumen.json').is_file()
 
 
+def test_107_t64_el_expediente_acepta_por_anios(tmp_path):
+    """107:RF-44 / 107:RF-50 (107 T64) — ``POST /api/pit/expediente`` con ``por_anios`` deja el estudio año a año en el
+    expediente, con sus rutas en el espacio; unas cargas nuevas sin ``por_anios`` dan 422 antes de encolar."""
+    from test_pit_formatos import NORMATIVA
+    caso = perfil_a(27)
+    cliente, cola = _cliente(tmp_path, caso, normativa=NORMATIVA)
+    (tmp_path / 'ws1' / 'nuevas.json').write_text('[]', encoding='utf-8')
+    r = cliente.post('/api/pit/expediente', json=_pedido(caso, cargas_nuevas='nuevas.json'))
+    assert r.status_code == 422 and 'por_anios' in r.json()['detail'] and cola.trabajos == []
+    r = cliente.post('/api/pit/expediente', json=_pedido(caso, por_anios=True, cargas_nuevas='nuevas.json'))
+    assert r.status_code == 200, r.text
+    res = cola.trabajos[0]['resultado']
+    assert [f['anio'] for f in res['por_anios']['anios']] == list(caso['anios'][:2])
+    assert res['salidas_relativas']['estudio_por_anios'].endswith('/estudio_por_anios.json')
+    assert res['salidas_relativas']['obras_por_anio'].endswith('/obras_por_anio.xlsx')
+
+
 def test_expediente_rechaza_antes_de_encolar(tmp_path):
     """Aclaración de 107:RF-5 (P10c) — lo que se puede comprobar antes no se encola: un JSON de alternativas mal
     formado da 422 con el campo, una alternativa elegida que no está da 422, un fichero que falta da 422 y una ruta
@@ -287,3 +304,117 @@ def test_107_rf58_el_procedimiento_de_la_norma_por_su_ruta(tmp_path):
     assert [p['id'] for p in datos['pasos']][:3] == ['demanda', 'red', 'diagnostico']
     assert all(p['estado'] in ('hecho', 'listo', 'falta') and p['numeral'] for p in datos['pasos'])
     assert datos['periodos'] and any(f['codigo'] == 'F-121' for f in datos['formatos'])
+
+
+def test_114_rf85_rf80_107_t3_el_expediente_lee_el_pit_aprobado_lista_las_modificaciones_y_confirma_la_escalera(
+        tmp_path, monkeypatch):
+    """114:RF-80, RF-85, RF-86 y 107 T3 — ``POST /api/pit/expediente`` con ``por_anios`` lee el F-305 del PIT aprobado
+    y se lo da al armado; deja los elementos de las modificaciones vigentes casados con el área (con su aviso si no hay
+    lista local de nombres); y, con DIgSILENT, el plan de ``tools/pit_pf.py`` lleva lo que verifica de cada obra que
+    propuso la escalera. Un F-305 que no se lee queda entre los pendientes y el expediente sale igual."""
+    from test_pit_escalera_f100 import _libro_plan
+    from test_pit_formatos import NORMATIVA
+    from convertersmartgrid.presentacion.web import rutas_pit
+    caso = perfil_a(27)
+    vacia = tmp_path / 'sin_lista'
+    vacia.mkdir()
+    monkeypatch.setenv('CSG_NORMATIVA_ELEMENTOS', str(vacia))
+    recibido, planes = {}, []
+    escalera = {'eleccion': {'elegida': 'transformador'}, 'vinculantes': [], 'violaciones': {}, 'avisos': [],
+                'citas': (), 'candidatas': [{'nombre': 'transformador', 'escalones': ['transformador'], 'cambios': [
+                    {'accion': 'alta', 'elemento': {'id': 'T1-PIT', 'tipo': 'trafo2'},
+                     'costo': {'codigo': 'TP-SINT', 'cantidad': 1.0}}]}]}
+
+    def armar(raiz, perfil, registro, **k):
+        recibido.update(k)
+        carpeta = tmp_path / 'ws1' / 'expedientes_pit' / str(k['area']) / str(k['periodo'])
+        carpeta.mkdir(parents=True, exist_ok=True)
+        return {'carpeta': str(carpeta), 'salidas': {}, 'pendientes_del_armado': ['del armado'], 'avisos': [],
+                'por_anios': {'anios': [], 'obras': [], 'escaleras': [{'anio': k['anios'][0], 'resultado': escalera}]}}
+
+    monkeypatch.setattr(rutas_pit, 'armar_expediente', armar)
+    cola = _Cola()
+    _cliente(tmp_path, caso, normativa=NORMATIVA)        # deja el espacio con su red y su proyección
+    perfil = {**caso['perfil']}
+    claves = sorted({k for e in caso['elementos'] for k in e})
+    perfil['pit'] = {**perfil['pit'], 'libro_red': {'hoja': 'Red', 'columnas': {k: k for k in claves}}}
+    app = FastAPI()
+    app.include_router(crear_router(cola, lambda ws: tmp_path / ws, lambda: perfil, NORMATIVA, licencia=lambda: True,
+                                    digsilent=lambda ws, ctx, plan, nombre: planes.append(plan) or (0, {})))
+    cliente = TestClient(app)
+    _libro_plan(tmp_path / 'ws1', caso['pistas']['sets'][0])
+    anios = caso['anios'][:2]
+    pedido = _pedido(caso, por_anios=True, obras_aprobadas='F-300_400.xlsx', alternativa_aprobada='Alt1',
+                     motor='digsilent', proyecto_pf='AD99_copia_prueba', casos_pf={str(a): f'C{a}' for a in anios})
+    r = cliente.post('/api/pit/expediente', json=pedido)
+    assert r.status_code == 200, r.text
+    assert [o['modulo'] for o in recibido['plan_aprobado']['obras']] == ['TP-SINT', 'LT-SINT']
+    res = cola.trabajos[-1]['resultado']
+    elementos = json.loads((tmp_path / 'ws1' / res['salidas_relativas']['elementos_modificacion']).read_text(
+        encoding='utf-8'))
+    assert elementos['con_nombre'] is False and isinstance(elementos['elementos'], list)
+    if elementos['elementos']:
+        assert any('CSG_NORMATIVA_ELEMENTOS' in a for a in res['avisos'])
+    confirmacion = planes[-1]['confirmacion']
+    assert confirmacion[0]['proyecto'] == 'AD99_copia_prueba' and confirmacion[0]['elegida'] == 'transformador'
+    assert confirmacion[0]['altas'][0]['modulo'] == 'TP-SINT'
+    r = cliente.post('/api/pit/expediente', json={**pedido, 'alternativa_aprobada': 'Alt9'})
+    assert r.status_code == 200, r.text
+    res = cola.trabajos[-1]['resultado']
+    assert recibido['plan_aprobado'] is None and res['pendientes_del_armado'][-1] == 'del armado'
+    assert any(p.startswith('obras del PIT aprobado:') for p in res['pendientes_del_armado'])
+
+
+def test_107_rf19_rf25_la_red_del_area_desde_digsilent_queda_como_libro_de_la_empresa(tmp_path):
+    """107:RF-19, RF-25 (T65) — ``POST /api/pit/red/digsilent`` exporta la red del proyecto de transmisión del área en
+    una copia que se borra (``copiar_de``, ``exportar_red``, ``borrar_copia``), la escribe como libro de la red con las
+    columnas del perfil y la registra como fuente «red_area»: el libro se lee de vuelta con los mismos elementos, y los
+    lados abiertos de una rama (``abierto_en``) no se pierden."""
+    from test_pit_formatos import NORMATIVA
+    from convertersmartgrid.aplicacion import fuentes_empresa as fe
+    from convertersmartgrid.aplicacion.pit.red_area import escribir_libro_red, leer_libro_red
+    caso = perfil_a(27)
+    elementos = [dict(e) for e in caso['elementos']]
+    linea = next(e for e in elementos if e['tipo'] == 'linea')
+    linea['abierto_en'] = ['hasta']
+    _cliente(tmp_path, caso, normativa=NORMATIVA)
+    perfil = {**caso['perfil']}
+    perfil['pit'] = {**perfil['pit'], 'libro_red': {'fila_cabecera': 1}}
+    planes = []
+
+    def digsilent(ws, ctx, plan, nombre):
+        planes.append((plan, nombre))
+        return 0, {'elementos': elementos, 'copia': {'copia': plan['project'], 'borrada': True}}
+
+    cola = _Cola()
+    app = FastAPI()
+    app.include_router(crear_router(cola, lambda ws: tmp_path / ws, lambda: perfil, NORMATIVA, licencia=lambda: True,
+                                    digsilent=digsilent))
+    cliente = TestClient(app)
+    area = caso['perfil']['pit']['areas'][0]['codigo']
+    r = cliente.post('/api/pit/red/digsilent', json={'workspace_id': 'ws1', 'area': area,
+                                                     'proyecto_pf': 'AD99_transmision'})
+    assert r.status_code == 200, r.text
+    plan, nombre = planes[-1]
+    assert plan['copiar_de'] == 'AD99_transmision' and plan['exportar_red'] and plan['borrar_copia']
+    assert plan['project'] != 'AD99_transmision' and nombre == 'pit_red_digsilent'
+    res = cola.trabajos[-1]['resultado']
+    assert cola.trabajos[-1]['digsilent'] and res['elementos'] == len(elementos)
+    vigente = fe.vigente(tmp_path / 'ws1', 'red_area')
+    assert vigente is not None and vigente.id == res['fuente']
+    leidos = {e['id']: e for e in leer_libro_red(fe.ruta(tmp_path / 'ws1', vigente.id), {'fila_cabecera': 1})}
+    assert set(leidos) == {e['id'] for e in elementos}
+    assert leidos[linea['id']]['abierto_en'] == 'hasta'
+    for e in elementos:
+        for k, v in e.items():
+            if k in ('fuente', 'abierto_en') or v in (None, ''):
+                continue
+            esperado = [str(x) for x in v] if isinstance(v, list) else v
+            assert leidos[e['id']].get(k) == esperado or (
+                isinstance(v, (int, float)) and abs(float(leidos[e['id']][k]) - float(v)) < 1e-9), (e['id'], k)
+    # Con las columnas que declara el perfil, se escriben esas y se dice cuáles del contrato quedan fuera.
+    otro = escribir_libro_red(elementos, tmp_path / 'r.xlsx', {'columnas': {'id': 'ID', 'tipo': 'TIPO', 'kv': 'KV'}})
+    assert otro['columnas'] == ['id', 'tipo', 'kv'] and 'desde' in otro['sin_columna']
+    # Sin proyecto ni en el pedido ni en el perfil, el error lo dice antes de encolar.
+    r = cliente.post('/api/pit/red/digsilent', json={'workspace_id': 'ws1', 'area': area})
+    assert r.status_code == 422 and 'proyecto' in r.text

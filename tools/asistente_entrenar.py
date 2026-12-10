@@ -40,6 +40,13 @@ mide y registra aquí lo que volvió, con las puertas de la vía integral.
     python tools/asistente_entrenar.py --output-json S/resumen.json --solo-entrenar DATOS --afinar --semillas 11
     python tools/asistente_entrenar.py --output-json puerta.json --examinar-colab TRAIDO --corpus preparar_integral/corpus
 
+El clasificador de informes, igual, con ``--solo informes --arquitectura vectores`` (113:RF-140 a RF-142): la prueba se
+queda aquí y ``--corpus`` es la exportación que salió.
+
+    python tools/asistente_entrenar.py --output-json preparar.json --solo informes --arquitectura vectores --preparar-colab D:/x
+    python tools/asistente_entrenar.py --output-json S/resumen.json --solo informes --arquitectura vectores --solo-entrenar DATOS
+    python tools/asistente_entrenar.py --output-json puerta.json --solo informes --arquitectura vectores --examinar-colab TRAIDO --corpus D:/x
+
 Códigos de salida: 0 hecho, 2 sin PyTorch o sin GPU, 1 error.
 """
 from __future__ import annotations
@@ -69,12 +76,14 @@ def _corpus_integral(args, carpeta: Path) -> dict:
     """
     from convertersmartgrid.aplicacion.asistente import almacen, ordenes_maestro
     from convertersmartgrid.aplicacion.asistente.destilacion_integral import guardar_corpus, preparar_corpus
-    from convertersmartgrid.aplicacion.asistente.maestro_real import leer_etiquetas, leer_ninguna
+    from convertersmartgrid.aplicacion.asistente.maestro_real import etiquetas_de_votos, leer_etiquetas, leer_ninguna
     vocab = (json.loads(args.vocabulario.read_text(encoding='utf-8')) if args.vocabulario
              else almacen.leer_json('vocabulario') or {})
     ninguna, reservados = leer_ninguna(almacen.raiz())                             # 069:RF-28
+    # 027:RF-82: también las etiquetas por votos del maestro (027:RF-64), con su origen y su acuerdo como peso.
+    votadas = etiquetas_de_votos(almacen.leer('etiquetas_maestro'))[0]
     filas, meta = preparar_corpus(vocab, almacen.leer('ejemplos'),                 # 068:RF-33
-                                  etiquetas_reales=leer_etiquetas(almacen.raiz())[0],
+                                  etiquetas_reales=leer_etiquetas(almacen.raiz())[0] + votadas,
                                   ninguna=ninguna, ninguna_reservada=reservados,
                                   ordenes_maestro=ordenes_maestro.leer(almacen.raiz())[0])   # 085:RF-1
     guardar_corpus(carpeta, filas, meta, reservados)
@@ -153,6 +162,47 @@ def _modo_colab(args, salida: Path) -> int:
     return codigo
 
 
+def _modo_colab_informes(args, salida: Path) -> int:
+    """113:RF-140 a RF-142: el clasificador de informes en Colab: preparar su exportación, entrenarla allí o examinar
+    aquí lo que volvió, con las mismas puertas que la vía de este equipo."""
+    from convertersmartgrid.aplicacion.asistente import clasificador
+    from convertersmartgrid.aplicacion.trabajadores_ml import escribir_informe, fallo, turno_gpu
+    try:
+        if args.preparar_colab:
+            from convertersmartgrid.aplicacion.asistente import almacen
+            from convertersmartgrid.aplicacion.asistente.destilacion_integral import nombres_para_colab
+            from convertersmartgrid.dominio.perfil_empresa import cargar_perfil
+            vocab = (json.loads(args.vocabulario.read_text(encoding='utf-8')) if args.vocabulario
+                     else almacen.leer_json('vocabulario') or {})
+            # 072:RF-49, 113:RF-64: los mismos nombres que se ocultan en el corpus del intérprete.
+            nombres = nombres_para_colab(vocab, empresa=[cargar_perfil().nombre or ''])
+            m = clasificador.exportar_para_colab(args.preparar_colab, sal=_sal_colab(), nombres=nombres)
+            informe = {'preparado': True, 'para_colab': str(Path(args.preparar_colab).resolve()), 'filas': m['filas'],
+                       'prueba_en_el_equipo': m['prueba_en_el_equipo'], 'huella': m['huella']}
+        elif args.solo_entrenar:
+            if args.descargar_codificador:
+                from convertersmartgrid.aplicacion.asistente import codificador_ordenes as co
+                from convertersmartgrid.aplicacion.asistente.clasificador_vectores import codificador_por_defecto
+                co.descargar(*codificador_por_defecto())
+            with turno_gpu('asistente-informes-colab'):
+                informe = clasificador.entrenar_para_colab(args.solo_entrenar, salida.parent, log=_log)
+        else:
+            if not args.corpus:
+                raise ValueError('--examinar-colab pide --corpus: la exportación de este equipo de la que salió el paquete')
+            from convertersmartgrid.aplicacion.asistente import almacen
+            from convertersmartgrid.aplicacion.model_registry import RegistroModelo
+            with turno_gpu('asistente-informes-colab-puerta'):
+                informe = {'informes': clasificador.examinar_de_colab(
+                    args.examinar_colab, args.corpus, RegistroModelo(almacen.ruta('model_registry')),
+                    salida.parent / (salida.stem + '_puerta'), log=_log),
+                    'training_completed': True, 'entrenado_en': 'colab'}
+        codigo = 0
+    except Exception as exc:  # noqa: BLE001 - el informe queda siempre escrito
+        informe, codigo = fallo(exc), 2
+    escribir_informe(salida, informe)
+    return codigo
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description='Entrena el Transformer de órdenes y el clasificador de informes '
                                             'del asistente (spec 026)')
@@ -203,6 +253,13 @@ def main(argv=None) -> int:
             p.error('--validacion-cruzada se da al preparar y al entrenar; la puerta la lee del candidato')
         if args.afinar and not args.solo_entrenar:
             p.error('--afinar se da al entrenar: con --solo-entrenar')
+        if args.solo == 'informes':                                                   # 113:RF-140 a RF-142
+            if args.arquitectura != 'vectores' or args.validacion_cruzada or args.afinar:
+                p.error('el clasificador de informes va a Colab con --arquitectura vectores, sin validación cruzada '
+                        'ni afinado')
+            return _modo_colab_informes(args, salida)
+        if args.solo == 'ordenes' or args.arquitectura != 'transformer':
+            p.error('--solo y --arquitectura en Colab son del clasificador de informes: --solo informes')
         return _modo_colab(args, salida)
     # 070:RF-62: una llamada sin opciones de la vía antigua (la de la vigilancia) ya no promueve sin registro.
     if not (args.dataset_v2 or args.evaluar or args.destilar or args.solo or args.maestro or args.modelo_codex):

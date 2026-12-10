@@ -603,8 +603,9 @@ def test_perfil_propone_la_central(client, tmp_path, monkeypatch):
 
 
 def test_maxima_con_central_de_la_ultima_busqueda(client):
-    """021:RF-25, 021:RF-33, 021:RF-34 — con los tres medidores de la central buscados junto a la
-    cabecera, la máxima es la de la demanda (aguas arriba + aguas abajo), con cada zona."""
+    """021:RF-25, 021:RF-34, 021:RF-90 — con los tres medidores de la central buscados junto a la
+    cabecera, el objetivo es el registro de la máxima de la cabecera (02:15, la central parada), con la demanda
+    (aguas arriba + aguas abajo) y cada zona de ese registro; ya no el de mayor demanda (02:45, RF-33)."""
     wid = _wid(client)
     _libros_con_central(client, wid)
     estado = _buscar(client, wid, medidores=('M1', 'CG', 'CL', 'CS'))
@@ -612,9 +613,9 @@ def test_maxima_con_central_de_la_ultima_busqueda(client):
         'alimentador': 'A1', 'cabecera': 'M1', 'generacion': 'CG', 'llegada': 'CL', 'salida': 'CS'})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d['error'] is None and d['fecha'] == '2026-07-01 02:45:00'
-    assert d['demanda_kw'] == pytest.approx(811.0 + 6100.0)
-    assert (d['arriba_kw'], d['abajo_kw'], d['generacion_kw']) == (811.0, 6100.0, 6000.0)
+    assert d['error'] is None and d['fecha'] == '2026-07-01 02:15:00'
+    assert d['demanda_kw'] == pytest.approx(809.0 + 5900.0)
+    assert (d['arriba_kw'], d['abajo_kw'], d['generacion_kw']) == (809.0, 5900.0, 0.0)
     # La de cabecera, con la central parada: el último registro con g = 0 (i = 9).
     assert d['maxima_cabecera']['fecha'] == '2026-07-01 02:15:00'
 
@@ -630,8 +631,8 @@ def test_maxima_con_central_sin_su_curva_es_404(client):
 
 
 def test_curva_de_la_demanda_con_central(client):
-    """021:RF-47, 021:RF-48 — la curva de la demanda calculada, con la forma de la de un
-    medidor y la máxima de demanda (el objetivo) marcada; por tramo también."""
+    """021:RF-47, 021:RF-48, 021:RF-90 — la curva de la demanda calculada, con la forma de la de un
+    medidor y el objetivo marcado: el registro de la máxima de la cabecera; por tramo también."""
     wid = _wid(client)
     _libros_con_central(client, wid)
     estado = _buscar(client, wid, medidores=('M1', 'CG', 'CL', 'CS'))
@@ -642,7 +643,7 @@ def test_curva_de_la_demanda_con_central(client):
     assert r.status_code == 200, r.text
     d = r.json()
     assert d['medidor'] == 'Demanda A1' and d['total'] == 12
-    assert d['maxima'] == {'fecha': '2026-07-01T02:45:00', 'kw': pytest.approx(6911.0)}
+    assert d['maxima'] == {'fecha': '2026-07-01T02:15:00', 'kw': pytest.approx(6709.0)}
     assert d['puntos'][0][1] == pytest.approx(800.0 + 5000.0)
     tramo = client.get(url, params={**params, 'desde': '2026-07-01T01:00:00',
                                     'hasta': '2026-07-01T02:00:00'}).json()

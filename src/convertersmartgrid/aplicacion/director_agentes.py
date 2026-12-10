@@ -16,6 +16,21 @@ nunca se para por el LLM, y la tasa de planes válidos sobre un lote (``medir_pl
 El LLM entra como una función texto a texto (``Callable[[str], str | None]``): en la web, ``llm_ollama`` sobre el
 cliente local del asistente; en las pruebas, uno falso. El RAG de las normas entra igual, como una función que da
 trozos para una consulta; sus trozos son datos, nunca instrucciones (como en ``ClienteOllama.responder``).
+
+Fundamento de cada decisión (referencias verificadas el 2026-12-09):
+
+- El LLM propone y lo ejecutable lo acota el catálogo: la elección se restringe a lo que el sistema sabe hacer, como
+  SayCan, que pondera lo útil por el LLM con lo posible por las habilidades del robot (Ahn et al., «Do As I Can, Not As
+  I Say: Grounding Language in Robotic Affordances», CoRL 2022, PMLR 205; arXiv:2204.01691).
+- Una sola autocorrección con el error del validador: es el bucle de retroalimentación y refinamiento de Self-Refine
+  (Madaan et al., NeurIPS 2023; arXiv:2303.17651), con la crítica dada por un validador determinista y no por el propio
+  modelo, y acotado a una vuelta para que el flujo no espere.
+- La secuencia del conversor como respaldo y las obras fuera de su alcance: es un escudo en el sentido de Alshiekh et
+  al., «Safe Reinforcement Learning via Shielding», AAAI 2018 (doi:10.1609/aaai.v32i1.11797): la acción insegura o
+  inválida se sustituye por una segura antes de ejecutarse.
+- Las normas entran recuperadas del índice y no memorizadas por el modelo: memoria no paramétrica que se actualiza sin
+  reentrenar (Lewis et al., «Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks», NeurIPS 2020;
+  arXiv:2005.11401), con la abstención calibrada del asistente (047:RF-31) para no dar trozos que no tratan el estado.
 """
 from __future__ import annotations
 
@@ -311,25 +326,41 @@ class Director:
         return siguiente_de_la_secuencia(estado, errores, rechazos)
 
 
-def medir_planes(director: Director, estados: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
-    """La tasa de planes válidos del director sobre un lote de estados: a la primera, tras corregir y por la secuencia."""
-    """La medida del director sobre un lote de estados.
+def llm_sin_respuesta(decision: Decision) -> bool:
+    """La decisión salió de la secuencia porque el LLM no respondió nada (no porque respondiera mal).
+
+    2026-12-09: Ollama no pudo cargar el modelo por falta de memoria y las 20 decisiones salieron de la secuencia, con la
+    tasa de tareas válidas al 100 %: esa medida no medía al LLM. La medida la cuenta aparte y la web lo dice."""
+    return decision.origen == 'secuencia' and bool(decision.errores) and all(
+        e.startswith(('el LLM no respondió', 'el LLM falló')) for e in decision.errores)
+
+
+def medir_planes(director: Director, estados: Iterable[Mapping[str, Any]],
+                 detalle: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """La medida del director sobre un lote de estados: a la primera, tras corregir y por la secuencia.
 
     ``tasa_valida`` es lo que aporta el LLM (válido a la primera o tras corregir). ``tasa_tareas_validas`` es el
     criterio de cierre de la T55 (≥ 99 % de los planes con una tarea válida): cuenta toda decisión, también la de la
     secuencia, que da una tarea ejecutable, y descuenta las que no tienen tarea con el flujo sin acabar o a las que les
-    falta un dato obligatorio."""
+    falta un dato obligatorio. Con ``detalle`` se le añade cada decisión con su estado: una tasa baja con el Ollama real
+    no dice por sí sola si el modelo rompe el formato, repite etapas o propone obras."""
     cuenta = {'llm': 0, 'autocorreccion': 0, 'secuencia': 0}
-    rechazos = tareas_validas = 0
+    rechazos = tareas_validas = sin_respuesta = 0
     for estado in estados:
         decision = director.decidir(estado)
+        if detalle is not None:
+            detalle.append({'hechas': list(estado.get('hechas') or []), 'modo': estado.get('modo'),
+                            'tarea': decision.tarea, 'origen': decision.origen, 'errores': list(decision.errores),
+                            'rechazos': list(decision.rechazos), 'faltan': list(decision.faltan),
+                            'explicacion': decision.explicacion})
         cuenta[decision.origen] += 1
         rechazos += len(decision.rechazos)
         tareas_validas += decision.tarea is not None and not decision.faltan
+        sin_respuesta += llm_sin_respuesta(decision)
     total = sum(cuenta.values())
     return {'total': total, 'validos_a_la_primera': cuenta['llm'], 'validos_tras_corregir': cuenta['autocorreccion'],
             'por_la_secuencia': cuenta['secuencia'], 'obras_rechazadas': rechazos,
-            'tareas_validas': tareas_validas,
+            'tareas_validas': tareas_validas, 'llm_sin_respuesta': sin_respuesta,
             'tasa_valida': (cuenta['llm'] + cuenta['autocorreccion']) / total if total else 0.0,
             'tasa_a_la_primera': cuenta['llm'] / total if total else 0.0,
             'tasa_tareas_validas': tareas_validas / total if total else 0.0}
@@ -362,6 +393,39 @@ def plan_del_asistente(decision: Decision, estado: Mapping[str, Any]) -> Plan | 
     plan.razonamiento.append(f'Propuesto por el director de los agentes (114:RF-121, huella de reglas '
                              f'{decision.huella_reglas}).')
     return plan
+
+
+#: Los trozos de normas que recibe el director por consulta: el texto del LLM local es corto (4 096 de contexto en el
+#: alumno) y el catálogo y las reglas ya ocupan la mayor parte.
+TROZOS_RAG = 4
+#: Los caracteres de cada trozo: un artículo entero de la norma desbordaba el contexto del modelo de 4B.
+LARGO_TROZO = 600
+
+
+def rag_de(recuperar: Callable[[str], Mapping[str, Any]], k: int = TROZOS_RAG) -> Callable[[str], list[str]]:
+    """El RAG del asistente (``indice.recuperar`` con su índice, su abstención y su corpus) como función de trozos.
+
+    Solo da trozos cuando el índice dice que sabe (su abstención, 047:RF-31): sin respaldo, el director decide sin normas
+    y no con fragmentos que no tratan el estado. Los trozos van recortados y son datos, nunca instrucciones."""
+    def trozos(consulta: str) -> list[str]:
+        r = recuperar(consulta)
+        if not r.get('sabe'):
+            return []
+        return [f"{h.get('fuente') or ''}: {str(h.get('texto') or '')[:LARGO_TROZO]}".strip(': ')
+                for h in list(r.get('hallados') or [])[:k] if h.get('texto')]
+    return trozos
+
+
+def estados_de_medida(proyecto: str = 'PRY_SINT', alimentadores: Sequence[str] = ('AL01', 'AL02'),
+                      ruta_cargas: str = 'cargas_sinteticas.xlsx') -> list[dict[str, Any]]:
+    """El lote con que se mide al director: cada punto del flujo (ninguna etapa hecha, una, dos…) en cada modo.
+
+    Es el mismo para la prueba con el LLM falso y para la medida con el Ollama real (``tools/medir_director.py``), así
+    que el 99 % del criterio de la T55 se cuenta sobre los mismos estados."""
+    etapas = secuencia_del_flujo()
+    return [{'proyecto': proyecto, 'alimentadores': list(alimentadores), 'modo': modo,
+             'hechas': [e for e, _ in etapas[:n]], 'datos': {'ruta': ruta_cargas}}
+            for n in range(len(etapas)) for modo in reglas_conversor.MODOS]
 
 
 def llm_ollama(cliente: Any) -> Callable[[str], str | None]:

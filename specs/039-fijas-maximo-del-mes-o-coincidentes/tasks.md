@@ -103,9 +103,22 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       base, y en la T20 los alimentadores dedicados de Ica válidos con sus fijas a escala 1.
       Hecho el 2026-12-01: rojo por aserción en la base (3 019,2 kW, el registro, frente a 3 386,6 kW, la media de la
       hora) en D:/csg/PM_IMPL/039_rf37_38_rojo.log; verde las 1 243 del cuadre, el reparto, el guion y la demanda.
-- [ ] T22. Las correcciones de los medidores en un registro común de la empresa, leídas por toda calibración. (RF-39)
+- [x] T22. Las correcciones de los medidores en un registro común de la empresa, leídas por toda calibración. (RF-39)
       Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k rf39` en verde con su rojo por aserción en la base, y la
       calibración del sistema Nasca por la web con L-LL122 y L-LL123 corregidos.
+      Código y prueba hechos (`dominio/correcciones_empresa.py`, con la regla del perfil y el factor 1 por defecto de
+      RF-56 y RF-57, T34 y T35); falta solo la calibración de Nasca en DIgSILENT.
+      Cerrada (09-12): la nota de avance anterior miraba solo las correcciones del espacio; las de L-LL122 y L-LL123
+      (×0,1 en valor absoluto, desde 2026-01) están en el registro común de la empresa
+      (`datos/bases_de_datos/empresa/<clave>_correcciones.json`, `correcciones_cabecera`, del 26-11 y 01-12), no en el
+      espacio de los sistemas, que solo tiene las de L-LL124 y B-LL1T1. La recalibración de Nasca por la web del 04-12
+      (n.º 1, 06:58, plan `ajuste_cabecera_9ca1b9e41c47_3` y `_4` del espacio f6b40a93…) las leyó: LL202 con L-LL122 a
+      929,6 kW (el registro en bruto del libro, 9 341 kW, el 09-01 a las 20:30) y LL203 con L-LL123 a 3 255,5 kW (en
+      bruto 32 763 kW, el 26-01 a las 15:30), los dos VÁLIDO en DIgSILENT con su cabecera en 930,2 y 3 269,3 kW
+      (`runs/20261201T184605-831781befd8e/salida/ajuste_cabecera_aplicacion_9ca1b9e41c47_3.json` y `_4`); el cuadre del
+      07-12 en DIgSILENT los da en 930,1 y 3 255,4 kW
+      (`datos/registros/puertas/puertas_0612/sistema_nasca_0712c.log`). `pytest -q tests/test_fijas_imposibles.py -k
+      rf39`: 1 pasada sobre el árbol de integración del 09-12.
 - [x] T23. El alimentador de solo fijas vale con la diferencia de medidores dicha, y el dedicado con escaladas al
       mínimo no se invalida por ellas. (RF-40)
       Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k rf40` en verde con su rojo por aserción en la base.
@@ -161,3 +174,10 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho el 2026-12-08: `correcciones_por_alimentador` en el perfil de la empresa de referencia (prefijo LL, factor 0,1 y valor absoluto); el código no nombra empresas ni alimentadores.
 - [ ] T36. [DIgSILENT] Recalibrar un sistema con la regla del perfil y ver en el informe la corrección de cada medidor de los alimentadores con regla. (RF-56, RF-57)
       Hecho cuando: el `objetivo` de cada informe de calibración trae `correccion` y su kW es el corregido.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguno de los 29 informes de calibración del
+      07 al 09-12 (`ajuste_cabecera_aplicacion_*.json` de las corridas 20261207T113247, 20261208T015139 y
+      20261209T065149) ni de los 1140 planes recientes trae `correccion` en su `objetivo`. Falta recalibrar un sistema
+      con la regla del perfil.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún `ajuste_cabecera_aplicacion*.json`
+      de los espacios de Pisco y de los sistemas trae `correccion` en su `objetivo`; las recalibraciones de Ica del 08
+      y 09-12 saltaron lo ya calibrado por la huella. No se cierra.

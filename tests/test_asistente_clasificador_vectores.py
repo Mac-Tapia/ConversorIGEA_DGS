@@ -228,3 +228,68 @@ def test_026_rf39_herramienta_lleva_la_arquitectura(tmp_path, monkeypatch):
     assert herramienta.main(['--output-json', str(salida), '--solo', 'informes', '--arquitectura', 'vectores']) == 0
     assert herramienta.main(['--output-json', str(salida), '--solo', 'informes']) == 0
     assert llamadas == ['vectores', 'transformer']
+
+
+# ---------------------------------------------------------------- 113:RF-140 a RF-142: el clasificador en Colab
+
+def test_113_rf140_rf141_rf142_el_clasificador_sale_a_colab_sin_la_prueba_y_vuelve_por_su_puerta(
+        falso, almacen_temporal, monkeypatch):
+    """113:RF-140, RF-141, RF-142 — usuario, 2026-12-08: «sí, crea las familias que falten en Colab». Sale lo que
+    entrena (los informes de entrenamiento sin nombres y con el grupo con seudónimo, y las plantillas sin textos de la
+    prueba); la prueba y los grupos reales se quedan aquí. Lo que vuelve pasa por las mismas puertas y el mismo registro
+    que lo entrenado aquí, y solo si entrenó con la exportación que salió de este equipo."""
+    from convertersmartgrid.aplicacion.model_registry import RegistroModelo
+
+    cl.registrar('Estudio de refuerzo de red del alimentador EMPRESAX01 con su tramo troncal', 'estudio',
+                 cl.subtipos_del_perfil()[0], 'generado', grupo='gx')
+    datos = almacen_temporal / 'para_colab'
+    m = cl.exportar_para_colab(datos, sal=b'k' * 32, nombres=['EMPRESAX01'])
+    assert {p.name for p in datos.iterdir()} == {*cl.ARCHIVOS_COLAB, cl.MANIFIESTO_COLAB}
+    assert m['prueba_en_el_equipo'] > 0 and m['filas']['informes'] > 0
+    texto = ''.join((datos / n).read_text(encoding='utf-8') for n in cl.ARCHIVOS_COLAB)
+    assert 'EMPRESAX01' not in texto, 'los nombres del espacio no salen'
+    _ent, prueba = cl.reales()
+    assert not {cl._clave_texto(t) for t, *_ in prueba} & {cl._clave_texto(json.loads(x)['texto'])
+                                                         for x in texto.splitlines() if x.strip()}
+    grupos = {json.loads(x)['grupo'] for x in (datos / 'informes.jsonl').read_text(encoding='utf-8').splitlines()}
+    assert all(g.startswith('G') and len(g) == 17 for g in grupos), 'el grupo sale con seudónimo'
+    local = json.loads(cl._local_de(datos).read_text(encoding='utf-8'))
+    assert local['huella'] == m['huella'] and not set(local['grupos']) & grupos, 'los grupos reales se quedan aquí'
+
+    salida = almacen_temporal / 'colab' / 'candidato_s11'
+    hecho = cl.entrenar_para_colab(datos, salida, vectorizador=falso)
+    assert hecho['entrenado'] and hecho['huella_datos'] == m['huella']
+    assert (salida / 'clasificador' / 'modelo.json').is_file() and (salida / cl.ARCHIVO_COLAB_CANDIDATO).is_file()
+
+    registro = RegistroModelo(almacen.raiz() / 'model_registry')
+    r = cl.examinar_de_colab(salida, datos, registro, almacen_temporal / 'puerta', minimo_subtipo=0.0,
+                             reabrir=cl.verificar_reapertura)
+    assert r['arquitectura'] == 'vectores' and r['status'] == 'PROMOVIDO', r
+    detalle = registro.detalle('clasificador', r['candidato']['candidate_id'])
+    assert detalle['model_manifest']['entrenado_en'] == 'colab'
+    assert detalle['dataset_manifest']['huella_colab'] == m['huella']
+
+    # Un byte de más en la exportación, o un candidato de otra exportación, no se entrena ni se examina.
+    (datos / 'plantillas.jsonl').write_text('{}\n', encoding='utf-8')
+    with pytest.raises(ValueError, match='huella'):
+        cl.entrenar_para_colab(datos, almacen_temporal / 'otro', vectorizador=falso)
+    resumen = json.loads((salida / cl.ARCHIVO_COLAB_CANDIDATO).read_text(encoding='utf-8'))
+    (salida / cl.ARCHIVO_COLAB_CANDIDATO).write_text(json.dumps({**resumen, 'huella_datos': 'f' * 64}),
+                                                     encoding='utf-8')
+    with pytest.raises(ValueError, match='exportación'):
+        cl.examinar_de_colab(salida, datos, registro, almacen_temporal / 'puerta2', reabrir=cl.verificar_reapertura)
+
+
+def test_113_rf142_la_puerta_del_ciclo_lee_la_decision_del_clasificador():
+    """113:RF-142 — la etapa de las familias vinculadas lee la decisión que la herramienta deja en ``informes``; sin ella,
+    el candidato queda pendiente para el ciclo siguiente."""
+    especificacion = importlib.util.spec_from_file_location('aprendizaje_continuo_113', RAIZ / 'tools/aprendizaje_continuo.py')
+    herramienta = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(herramienta)
+    hecho = herramienta._decision_de_informes(0, {'informes': {'status': 'PROMOVIDO', 'promovido': True,
+                                                               'candidato': {'candidate_id': 'c1'}, 'fallos': []}})
+    assert hecho == {'registrado': {'status': 'PROMOVIDO', 'promovido': True, 'candidate_id': 'c1', 'motivo': None,
+                                    'fallos': []}}
+    assert 'reintentar' in herramienta._decision_de_informes(2, {'error': 'GPU ocupada'})
+    assert 'reintentar' in herramienta._decision_de_informes(1, None)
+    assert 'falta' in herramienta._examinar_informes(Path('no_existe'), {}, {'origen': 'tampoco'})

@@ -13,6 +13,7 @@ de los agentes. No abre DIgSILENT ni copia ningún expediente.
     python tools/antecedentes.py --espacio <carpeta> --reproducir <propuesta.json> [--salida <json>]
     python tools/antecedentes.py --espacio <carpeta> --comparar <cifras.json> --entregable vad|vnr \
         [--causas <causas.json>] --salida <libro.xlsx>
+    (``--comparar`` también toma el ``formatos_vnr.xlsx`` o el ``resultado_vnr.json`` del estudio VNR, 116:RF-21)
     python tools/antecedentes.py --espacio <carpeta> --episodios <carpeta del almacén>
 """
 from __future__ import annotations
@@ -51,10 +52,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('--total-control', type=float, default=None)
     p.add_argument('--reproducir', type=Path, metavar='PROPUESTA', help='JSON con las obras del conversor '
                    '(«obras»: codigo, alimentador, anio de calendario, alternativa)')
-    p.add_argument('--comparar', type=Path, metavar='CIFRAS', help='JSON {clave: valor} del cálculo nuevo')
+    p.add_argument('--comparar', type=Path, metavar='CIFRAS', help='JSON {clave: valor} del cálculo nuevo, o el formatos_vnr.xlsx o el '
+                   'resultado_vnr.json del estudio VNR')
     p.add_argument('--entregable', choices=('pide', 'vad', 'vnr'))
     p.add_argument('--causas', type=Path, default=None, help='JSON {clave: causa} de las diferencias justificadas')
     p.add_argument('--episodios', type=Path, metavar='ALMACEN', help='carpeta del almacén de episodios de los agentes')
+    p.add_argument('--expediente-pide', type=Path, nargs='+', metavar='RUTA', help='lee el expediente publicado de un '
+                   'PIDE (carpetas, ZIP o ficheros): sus formatos F01 a F15, los modelos y la cartera, con su huella')
+    p.add_argument('--periodo', default=None, help='periodo del expediente de --expediente-pide')
     p.add_argument('--salida', type=Path, default=None)
     a = p.parse_args(argv)
 
@@ -62,6 +67,23 @@ def main(argv: list[str] | None = None) -> int:
     from convertersmartgrid.dominio.antecedentes import AntecedenteError, reproducir_cartera
 
     try:
+        if a.expediente_pide:
+            # 116:RF-25, RF-26: qué trae el expediente publicado del PIDE vigente y qué falta, sin suponer nada.
+            from convertersmartgrid.adaptadores.expediente_pide_publicado import ExpedienteError, leer_expediente
+
+            try:
+                r = leer_expediente(a.expediente_pide, periodo=a.periodo)
+            except ExpedienteError as exc:
+                _imprimir(f'error: {exc}')
+                return 1
+            leidos = sorted(k for k, f in r['formatos'].items() if f.get('estado') == 'leido')
+            _imprimir(f"expediente{' ' + a.periodo if a.periodo else ''}: {r['miembros']} ficheros; formatos leídos: "
+                      f"{', '.join(leidos) or 'ninguno'}; {len(r['modelos'])} modelos; huella {r['huella'][:16]}")
+            for h in r['huecos']:
+                _imprimir(f"hueco {h.get('formato') or ''}: {h.get('motivo') or h}")
+            if a.salida:
+                a.salida.write_text(json.dumps(r, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+            return 0
         if a.cartera:
             r = ap.leer_cartera(a.cartera, hoja=a.hoja, total_control=a.total_control)
             familias: dict[str, int] = {}
@@ -104,8 +126,16 @@ def main(argv: list[str] | None = None) -> int:
         if a.comparar:
             if not a.entregable:
                 p.error('--comparar pide --entregable')
-            nuevo = json.loads(a.comparar.read_text(encoding='utf-8'))
-            causas = json.loads(a.causas.read_text(encoding='utf-8')) if a.causas else {}
+            # 116:RF-21: el libro de formatos del VNR del conversor, su resultado JSON o las cifras {clave: valor}.
+            causas = {}
+            if a.comparar.suffix.lower() in ('.xlsx', '.xlsm'):
+                nuevo = ap.cifras_del_libro_vnr(a.comparar)
+            else:
+                datos = json.loads(a.comparar.read_text(encoding='utf-8'))
+                nuevo = ap.cifras_del_resultado(datos)
+                if a.entregable == 'vad':      # 116:RF-24: la causa de lo que la empresa no da entero, del propio cálculo
+                    causas = ap.causas_de_vad(datos)
+            causas |= json.loads(a.causas.read_text(encoding='utf-8')) if a.causas else {}
             c = ap.comparar_con_vigente(a.espacio, a.entregable, nuevo, causas=causas)
             if a.salida:
                 from convertersmartgrid.adaptadores.antecedentes import escribir_comparacion

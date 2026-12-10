@@ -1,0 +1,35 @@
+{
+  "esquema": "pit_f100_fuentes_v1",
+  "nota": "Spec 107 (RF-210 a RF-230). Qué fuente del espacio alimenta cada hoja de entrada del F-100 del periodo nuevo. El clasificador (adaptadores/pit/formatos_plantilla.py) no conoce ningún nombre de hoja: estas reglas son datos, se recorren en orden y gana la primera cuyo patrón de hoja (y de rótulo de columna, si lo da) coincide. «parametro» marca lo que es de la metodología y se conserva. Una columna sin regla, o con su fuente ausente, queda vacía como hueco con su motivo: nunca con el valor del periodo anterior.",
+  "fuentes": [
+    {"clase": "f100", "rotulo": "F-100 vigente (plantilla)", "plantilla": true},
+    {"clase": "medicion", "rotulo": "Medición de cabecera (15 min)", "tambien": ["demanda"]},
+    {"clase": "exogenas", "rotulo": "Exógenas (PBI, clientes, población)", "tambien": ["proyeccion"]},
+    {"clase": "ventas", "rotulo": "Ventas o SICOM"},
+    {"clase": "proyeccion", "rotulo": "Proyección elegida"},
+    {"clase": "cargas_nuevas", "rotulo": "Factibilidades y cargas nuevas"},
+    {"clase": "clientes", "rotulo": "Clientes importantes del año base (libros mensuales)"},
+    {"clase": "red_area", "rotulo": "Red y tensiones"}
+  ],
+  "reglas": [
+    {"hojas": "^Registros$", "clase": "medicion"},
+    {"hojas": "^F-104", "clase": "exogenas"},
+    {"hojas": "^F-10[358]", "clase": "ventas"},
+    {"hojas": "^(F-10[67]|Tasas)", "clase": "proyeccion"},
+    {"hojas": "^Factib", "clase": "cargas_nuevas"},
+    {"hojas": "^F-1(02|20)", "clase": "red_area"},
+    {"hojas": "^F-113", "columnas": "tension", "clase": "red_area"},
+    {"hojas": "^F-113", "columnas": "maxima|coincidente|energia", "clase": "clientes"},
+    {"hojas": "^F-113", "clase": "cargas_nuevas"},
+    {"hojas": "^(Plan|Fc)$", "clase": "proyeccion"}
+  ],
+  "productores": [
+    {"hojas": "^Registros$", "productor": "registros"},
+    {"hojas": "^F-1(02|20)$", "productor": "tensiones"},
+    {"hojas": "^F-106$", "productor": "tendencias", "historia": "^F-105$"},
+    {"hojas": "^F-107$", "productor": "econometrico", "historia": "^F-104$"},
+    {"hojas": "^Tasas$", "productor": "tasas"},
+    {"hojas": "^F-113$", "productor": "usuarios"}
+  ],
+  "calcular": ["^F-121$", "^F-122$"]
+}

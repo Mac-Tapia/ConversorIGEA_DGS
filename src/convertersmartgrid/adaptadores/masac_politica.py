@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 
 from .madrl_obras import ORDEN_LAGRANGE
-from .masac_entorno import NIVELES, EntornoAgente, jugar
+from .masac_entorno import NADA, NIVELES, EntornoAgente, jugar
 
 #: 090:RF-27: el nombre del agente y de su método, como los de ``madrl_politica`` para MAPPO-GAT: el catálogo generado
 #: y el C4 nombran cada agente MADRL por estas dos constantes, no por una lista escrita a mano.
@@ -267,31 +267,57 @@ COLUMNAS_METRICAS = ('episodio', 'retorno', 'retorno_escalado', 'en_norma', 'tra
                      *(f'lagrange_{k}' for k in ORDEN_LAGRANGE))
 
 
+def comprobar_compatibles(entornos: Sequence[EntornoAgente]) -> None:
+    """114:RF-123: un mismo MASAC solo entrena en redes con la misma observación y acciones por nivel y el mismo estado
+    global (los fija ``ParametrosAgente``, no el tamaño de la red, RF-13); si no, error con la red que no encaja."""
+    base = (entornos[0].dimensiones(), entornos[0].tam_estado)
+    for i, e in enumerate(entornos[1:], 1):
+        if (e.dimensiones(), e.tam_estado) != base:
+            raise ValueError(f'la red {i + 1} tiene otras dimensiones que la primera ({e.dimensiones()} frente a '
+                             f'{base[0]}): sus parámetros no son compatibles')
+
+
 def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
                    al_episodio: Callable[[int, int], None] | None = None,
-                   dispositivo: str = 'cpu', metricas: Path | None = None) -> tuple[MASAC, list[float]]:
+                   dispositivo: str = 'cpu', metricas: Path | None = None, *,
+                   entornos: Sequence[EntornoAgente] = (),
+                   previas: Sequence[tuple[str, Mapping[str, Any]]] = (),
+                   agente: MASAC | None = None) -> tuple[MASAC, list[float]]:
     """Entrena sobre el entorno; devuelve la política y el retorno de cada episodio, sin escalar.
 
     ``al_episodio(hechos, total)`` tras cada episodio: la web avanza su barra y cancela entre episodios. Las redes van
     en ``dispositivo``: la CPU en el equipo y en la web, CUDA en Colab (114:RF-25); el entorno, siempre en la CPU.
     ``metricas``: el CSV de 114:RF-66, que en las corridas de Colab del 2026-12-03 faltaba para saber por qué no aprendía.
+
+    114:RF-123: con ``entornos`` (las redes de los demás sistemas del paquete), cada episodio juega una red elegida con la
+    semilla y la mejor política es la que deja todas en norma. 114:RF-56 (auditoría del 2026-12-08): ``previas`` son
+    transiciones que entran en la memoria antes del primer episodio (las de la escalera,
+    :func:`transiciones_de_demostraciones`). ``agente``, uno ya preentrenado (:func:`preentrenar_coordinador_masac`).
     """
     from .madrl_politica import RegistroMetricas
+    from .sistemas_paquete import EleccionDeRed
 
     torch = _torch()
     cfg = cfg or ConfigMASAC()
     random.seed(cfg.semilla)
     np.random.seed(cfg.semilla)
     torch.manual_seed(cfg.semilla)
-    agente = MASAC.para(entorno, cfg, dispositivo)
+    todos = [entorno, *[e for e in entornos if e is not entorno]]
+    comprobar_compatibles(todos)
+    eleccion = EleccionDeRed(len(todos), cfg.semilla)
+    agente = agente or MASAC.para(entorno, cfg, dispositivo)
     rng = np.random.default_rng(cfg.semilla)
     memoria = {n: deque(maxlen=cfg.memoria) for n in NIVELES}
+    for nivel, t in previas:
+        memoria[nivel].append(t)
     registro = RegistroMetricas(metricas, COLUMNAS_METRICAS)
     curva: list[float] = []
     mejor: tuple | None = None
     sin_mejora = 0
     for ep_i in range(cfg.episodios):
-        ep = jugar(entorno, lambda a, o, m: agente.actuar(entorno.estructura[a].nivel, o, m, deterministico=False, rng=rng),
+        entorno = todos[eleccion.siguiente()]
+        ep = jugar(entorno, lambda a, o, m, e=entorno: agente.actuar(e.estructura[a].nivel, o, m, deterministico=False,
+                                                                     rng=rng),
                    semilla=cfg.semilla + ep_i)
         curva.append(float(sum(p['recompensa'] for p in ep.pasos)))
         if al_episodio is not None:
@@ -317,7 +343,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
         # 114:RF-30: la política del último episodio no es la mejor: con 1000 episodios en Colab puede oscilar. Se
         # evalúa sin azar cada tanto y se queda la que deja la red en norma con menos obras y más retorno.
         if cfg.evaluar_cada and ((ep_i + 1) % cfg.evaluar_cada == 0 or ep_i + 1 == cfg.episodios):
-            r = evaluar_masac(entorno, agente)
+            r = evaluar_en_todos(todos, agente)
             if mejor is None or mejora_sobre(r, mejor[3], minima=cfg.mejora_minima):     # 114:RF-37
                 mejor = (clave_politica(r), ep_i + 1, agente.estado(), r)
                 sin_mejora = 0
@@ -331,7 +357,98 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
             red.load_state_dict(mejor[2][n])
         agente.mejor = {'episodio': mejor[1], 'episodios_hechos': len(curva),
                         **{k: mejor[3][k] for k in ('en_norma', 'costo', 'retorno') if k in mejor[3]}}
+    agente.episodios_por_red = list(eleccion.veces)
     return agente, curva
+
+
+def evaluar_en_todos(entornos: Sequence[EntornoAgente], agente: MASAC) -> dict[str, Any]:
+    """114:RF-30 con varias redes (RF-123): en norma si deja todas en norma; retorno, costo y violación sumados."""
+    if len(entornos) == 1:
+        return evaluar_masac(entornos[0], agente)
+    rs = [evaluar_masac(e, agente) for e in entornos]
+    return {'en_norma': all(bool(r.get('en_norma')) for r in rs),
+            **{k: float(sum(float(r.get(k) or 0.0) for r in rs)) for k in ('retorno', 'costo', 'violacion')},
+            'redes': rs}
+
+
+def transiciones_de_demostraciones(entorno: EntornoAgente, demostraciones: Sequence[Sequence[tuple[str, str]]], *,
+                                   escalar: bool = True) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, int]]:
+    """114:RF-56 en MASAC (auditoría del 2026-12-08): las obras que eligió la escalera y midió DIgSILENT
+    (``madrl_politica.demostraciones_de``), jugadas en el entorno como acciones de sus alimentadores, dan transiciones
+    para la memoria de SAC antes de explorar. Hasta hoy MASAC empezaba con la memoria vacía y el paquete no le llevaba
+    los episodios. Una obra que el entorno no ofrece en ningún momento (no está en los huecos o la máscara no la deja) no
+    se juega y se cuenta en ``fuera``."""
+    salida: list[tuple[str, dict[str, Any]]] = []
+    cuenta = {'demostraciones': 0, 'jugadas': 0, 'fuera': 0, 'transiciones': 0}
+    # Jugar las demostraciones no debe mover los multiplicadores con que luego explora (como la imitación de MAPPO).
+    multiplicadores = dict(entorno.lagrange.multiplicadores)
+    for demo in demostraciones:
+        cuenta['demostraciones'] += 1
+        pendientes = [tuple(o) for o in demo]
+        hechas = [0]
+
+        def elegir(a: str, _o, m, pendientes=pendientes, hechas=hechas) -> int:
+            if entorno.estructura[a].nivel != 'alimentador':
+                return NADA
+            for j, (tipo, elemento) in enumerate(pendientes):
+                for i, x in enumerate(entorno.huecos[a]):
+                    if x is not None and x.tipo == tipo and x.elemento == elemento and m[i]:
+                        pendientes.pop(j)
+                        hechas[0] += 1
+                        return i
+            return NADA
+
+        ep = jugar(entorno, elegir, semilla=1)
+        cuenta['fuera'] += len(pendientes)
+        if hechas[0]:
+            cuenta['jugadas'] += 1
+            nuevas = transiciones(ep, entorno, float(entorno.presupuesto) if escalar else 1.0)
+            salida += nuevas
+            cuenta['transiciones'] += len(nuevas)
+    entorno.lagrange.multiplicadores = multiplicadores
+    return salida, cuenta
+
+
+def preentrenar_coordinador_masac(agente: MASAC, entornos: Sequence[EntornoAgente], reparto: Mapping[str, float], *,
+                                  epocas: int = 30, semilla: int = 1) -> dict[str, Any]:
+    """114:RF-124 en MASAC: el actor de los alimentadores acerca, en el estado inicial de cada red, la probabilidad que da
+    a cada tipo de obra (banco, sección, terna, regulador) al reparto de las carteras de PIDE, entre los tipos que su
+    máscara deja. Es la clase de obra, no el elemento: los alimentadores de las carteras son de otras empresas."""
+    torch = _torch()
+    import torch.nn.functional as F
+
+    red, d = agente.niveles['alimentador'], agente.dispositivo
+    casos = []
+    for e in entornos:
+        obs, _info = e.reset(seed=semilla)
+        for a in e.agents:
+            if e.estructura[a].nivel != 'alimentador':
+                continue
+            m = np.asarray(obs[a]['action_mask'], dtype=bool)
+            indices: dict[str, list[int]] = {}
+            for i, x in enumerate(e.huecos[a]):
+                if x is not None and x.tipo in reparto and m[i]:
+                    indices.setdefault(x.tipo, []).append(i)
+            total = sum(reparto[t] for t in indices)
+            if total > 0:
+                casos.append((obs[a]['observation'], m, [(ks, reparto[t] / total) for t, ks in indices.items()]))
+    perdidas: list[float] = []
+    if casos:
+        o = torch.as_tensor(np.stack([c[0] for c in casos]), dtype=torch.float32, device=d)
+        m = torch.as_tensor(np.stack([c[1] for c in casos]), device=d)
+        for _ in range(epocas):
+            logp = F.log_softmax(red.logits(o, m), 1)
+            perdida = torch.zeros((), device=d)
+            for j, (_o, _m, objetivo) in enumerate(casos):
+                for ks, peso in objetivo:
+                    perdida = perdida - peso * torch.logsumexp(logp[j, ks], 0)
+            perdida = perdida / len(casos)
+            agente.opt_actor['alimentador'].zero_grad()
+            perdida.backward()
+            agente.opt_actor['alimentador'].step()
+            perdidas.append(perdida.item())
+    return {'reparto': dict(reparto), 'agentes': len(casos),
+            'perdida_inicial': perdidas[0] if perdidas else None, 'perdida_final': perdidas[-1] if perdidas else None}
 
 
 def evaluar_masac(entorno: EntornoAgente, agente: MASAC) -> dict[str, Any]:

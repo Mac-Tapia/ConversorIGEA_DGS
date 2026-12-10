@@ -39,6 +39,7 @@ from estudios_pf import geografia, resumen_proyecto
 from obras_pf import construir_salida_set_existente, validar_salida_set_existente
 
 from convertersmartgrid.dominio.native_action import native_action_block_report
+from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_registro
 
 CLASES_RED = ('ElmTerm', 'ElmLne', 'ElmTr2', 'ElmTr3', 'ElmLod', 'ElmXnet',
               'ElmSym', 'ElmGenstat', 'ElmShnt', 'ElmCoup', 'StaSwitch', 'ElmFeeder')
@@ -355,7 +356,7 @@ def validar_resultados(flujo, resumen, objetos, limites):
             if o.get('resultados_disponibles') is False:
                 razones.append(f'{ruta}: el motor indica que no tiene resultados')
             if clase == 'ElmTerm':
-                u = o.get('m:u')
+                u = u_minima_de_registro(o)                 # 082:RF-29: la peor fase, o m:u sin fases
                 if u is None or not vmin <= u <= vmax:
                     razones.append(f'{ruta}: tensión ausente o fuera de banda')
                 fases = [o.get(f'm:u:{f}') for f in 'ABC']

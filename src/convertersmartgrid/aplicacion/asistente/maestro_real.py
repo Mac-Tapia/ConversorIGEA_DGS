@@ -146,6 +146,44 @@ def leer_etiquetas(raiz: Path | str | None = None, *, minimo: float = CONFIANZA_
     return filas, cuenta
 
 
+#: 027:RF-82: el origen de las etiquetas por votos del maestro (``etiquetas_maestro``, 027:RF-64) en el corpus integral.
+ORIGEN_VOTOS = 'etiquetas_maestro'
+
+
+def etiquetas_de_votos(filas: Sequence[Mapping[str, Any]]) -> tuple[list[dict[str, Any]], Counter]:
+    """027:RF-82: las etiquetas por votos del maestro (027:RF-64) como plata del corpus integral, con su origen y su
+    peso: la tarea más votada, y la fracción de votos que la eligió como confianza. Con menos de ``CONFIANZA_MINIMA``
+    de acuerdo el corpus las aparta, como las de ``leer_etiquetas`` (027:RF-57).
+
+    Hasta el 08-12 solo las leía ``--destilar``, la vía antigua, que no pone modelos en uso (070:RF-63): no entraban en
+    el corpus que va a Colab y lo que el maestro dejó votado no enseñaba a ningún modelo en uso. Las de Ollama no se
+    guardan (se piden en cada entrenamiento de esa vía) y no entran."""
+    salida, cuenta = [], Counter()
+    for f in filas:
+        texto = str(f.get('texto') or '')
+        votos = [str(v) for v in (f.get('votos') or ()) if v]
+        if not texto.strip() or not votos:
+            cuenta['sin_votos'] += 1
+            continue
+        tarea, n = Counter(votos).most_common(1)[0]
+        if tarea not in TAREAS:
+            cuenta['ajenas'] += 1
+            continue
+        datos = {str(tipo): [str(v) for v in (vs if isinstance(vs, list) else [vs])]
+                 for tipo, vs in dict(f.get('datos') or {}).items()}
+        try:
+            if not set(datos) <= {d.tipo for d in TAREAS[tarea].datos}:
+                raise ValueError('tipo ajeno a la tarea')
+            spans = datos_a_spans(texto, datos)
+        except (ValueError, TypeError, AttributeError):
+            cuenta['rechazadas_datos'] += 1
+            continue
+        salida.append({'texto': texto, 'tarea': tarea, 'confianza': n / len(votos), 'datos': datos, 'spans': spans,
+                       'maestro': str(f.get('maestro') or 'claude'), 'origen': ORIGEN_VOTOS, 'quality': CALIDAD})
+        cuenta['validas'] += n / len(votos) >= CONFIANZA_MINIMA
+    return salida, cuenta
+
+
 def leer_ninguna(raiz: Path | str | None = None) -> tuple[list[str], list[str]]:
     """Los mensajes que el maestro leyó y no son una orden: los de entrenar y los reservados (069:RF-10, RF-11).
 

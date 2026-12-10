@@ -408,6 +408,151 @@ def limites_por_nivel(registro: RegistroNormativo, kv: float, *, ser: bool = Fal
     return LimitesNorma(float(kv), nivel, vmin, vmax, carga, carga_n1, tuple(citas), tuple(huecos))
 
 
+# ------------------------------------------------------------------ criterios del N-1 (114 T43, RF-69, RF-70)
+#: La redundancia N-1 se exige por encima de esta demanda (num. 12.3.1 de la Norma Tarifas, texto de la RCD 018-2018).
+R_N1_DEMANDA = 'pit.n1_demanda_min_mw'
+#: Los criterios N-1 que declara el estudio del PIT de un área (Vol. IV del AD8), registrados solo como referencia.
+R_N1_REFERENCIA = 'pit.n1.criterios_desempeno_referencia'
+#: Las lecciones de los pronunciamientos de Osinergmin (IT 595 a 601-2026-GRT), una clave por lección.
+PREFIJO_LECCIONES = 'pit.leccion_osinergmin.'
+#: Origen de los límites del N-1: la norma que obliga, una referencia rotulada o ninguno (hueco).
+ORIGENES_N1 = ('norma', 'referencia', 'hueco')
+
+
+@dataclass(frozen=True)
+class CriteriosN1:
+    """Los límites con que se juzga una contingencia N-1 en una red de ``kv``, con su origen y su rótulo.
+
+    ``origen`` es ``norma`` si los da una regla que obliga (el Área 15, RM 129-2009), ``referencia`` si los da una
+    regla que no obliga (la propuesta del AD8, o la RM 129 sin vigencia comprobada) y ``hueco`` si ninguna; en ese caso
+    los límites son ``None`` y ``huecos`` lo nombra (114:RF-69). Nunca hay un valor del código."""
+
+    kv: float
+    origen: str
+    tension_min_pu: float | None
+    tension_max_pu: float | None
+    cargabilidad_max_pct: float | None
+    #: El rótulo con que se muestran los límites que no obligan: el acto y su motivo de ``solo_referencia``.
+    rotulo: str = ''
+    #: La demanda desde la que se exige la redundancia N-1 (MW), con su cita; ``None`` si la biblioteca no la trae.
+    demanda_min_mw: float | None = None
+    citas: tuple[Cita, ...] = ()
+    huecos: tuple[str, ...] = ()
+    #: Las lecciones de Osinergmin vigentes en la fecha: clave, acto, lección, a qué se aplica y su fuente.
+    lecciones: tuple[Mapping[str, Any], ...] = ()
+
+    @property
+    def completos(self) -> bool:
+        """Con tensión y carga: se puede armar la vara del N-1 sin suponer nada."""
+        return None not in (self.tension_min_pu, self.tension_max_pu, self.cargabilidad_max_pct)
+
+    def fuentes(self) -> tuple[str, ...]:
+        return tuple(sorted({c.fuente for c in self.citas}))
+
+    def como_dict(self) -> dict[str, Any]:
+        return {'kv': self.kv, 'origen': self.origen, 'tension_min_pu': self.tension_min_pu,
+                'tension_max_pu': self.tension_max_pu, 'cargabilidad_max_pct': self.cargabilidad_max_pct,
+                'rotulo': self.rotulo, 'demanda_min_mw': self.demanda_min_mw, 'fuentes': list(self.fuentes()),
+                'huecos': list(self.huecos), 'lecciones': [dict(x) for x in self.lecciones]}
+
+
+def _emergencia_area15(valor: Mapping[str, Any], kv: float) -> tuple[float, float] | None:
+    """El rango de emergencia de la RM 129-2009 (art. 10) para ``kv``: el tramo con ``desde_kv``/``hasta_kv`` que lo
+    contiene; entre 138 y 220 kV no hay ninguno (decisión del registro) y queda hueco."""
+    for tramo in valor.get('emergencia_pu') or ():
+        if isinstance(tramo, Mapping) and _en_rango(float(kv), tramo) and len(tramo.get('rango') or ()) == 2:
+            lo, hi = tramo['rango']
+            return float(lo), float(hi)
+    return None
+
+
+def lecciones_osinergmin(registro: RegistroNormativo, fecha: str | None = None,
+                         aplica_a: str | None = None) -> tuple[dict[str, Any], ...]:
+    """Las lecciones de los pronunciamientos de Osinergmin vigentes en ``fecha`` (``pit.leccion_osinergmin.*``), en
+    orden de su clave; con ``aplica_a``, solo las que dicen aplicarse ahí (``n1``, ``escalera``, ``agentes_obras``…).
+    Cada una con su acto y su fuente para citarla; ninguna obliga (114 T43)."""
+    out = []
+    for norma in registro.normas.values():
+        if not norma.vigente_en(fecha):
+            continue
+        for r in norma.reglas:
+            if not r.clave.startswith(PREFIJO_LECCIONES) or not isinstance(r.valor, Mapping):
+                continue
+            ambitos = tuple(r.valor.get('aplica_a') or ())
+            if aplica_a is not None and aplica_a not in ambitos:
+                continue
+            out.append({'clave': r.clave, 'acto': norma.acto, 'leccion': r.valor.get('leccion', ''),
+                        'aplica_a': list(ambitos), 'comprobacion': r.valor.get('comprobacion', ''),
+                        'pagina': r.pagina, 'lineas': r.lineas, 'fuente': f'{PREFIJO_CITA}{norma.acto}#{r.clave}'})
+    return tuple(sorted(out, key=lambda x: x['clave']))
+
+
+def criterios_n1(registro: RegistroNormativo, kv: float, *, area15: bool = False,
+                 fecha: str | None = None) -> CriteriosN1:
+    """Los criterios del N-1 para una red de ``kv`` según la biblioteca (114 T43; RF-69, RF-70).
+
+    - En el Área de Demanda 15 (``area15``), los de la RM 129-2009-MEM/DM (art. 10, por la remisión del num. 12.3.2 de
+      la Norma Tarifas): la tensión de emergencia de su tramo de kV y las sobrecargas «no permitidas» (100 %).
+    - Fuera de ella, la Norma Tarifas no da rangos ni sobrecarga: se usan, rotulados como referencia, los que el registro
+      trae como tal (``pit.n1.criterios_desempeno_referencia``: ±10 % de la tensión operativa y hasta 120 %, de la
+      propuesta del PIT del AD8), y si no los trae, hueco.
+    - Siempre, la demanda desde la que se exige la redundancia (``pit.n1_demanda_min_mw``) y las lecciones de Osinergmin
+      que se aplican al N-1."""
+    citas: list[Cita] = []
+    huecos: list[str] = []
+    vmin = vmax = carga = None
+    origen, rotulo = 'hueco', ''
+    if area15:
+        c = _cita(registro, 'criterios_n1', R_AREA15, fecha)
+        rango = _emergencia_area15(c.valor or {}, kv) if c is not None else None
+        sobre = ((c.valor or {}).get('sobrecargas') or {}) if c is not None else {}
+        if c is None:
+            huecos.append(f'N-1 en el Área 15: la biblioteca no trae {R_AREA15}')
+        else:
+            if rango is None:
+                huecos.append(f'tensión en N-1: {c.acto} no da rango de emergencia para {kv:g} kV')
+            else:
+                vmin, vmax = rango
+            if str(sobre.get('emergencia') or '').casefold().startswith('no permitida'):
+                carga = 100.0
+            else:
+                huecos.append(f'cargabilidad en N-1: {c.acto} no da las sobrecargas de emergencia')
+            citas.append(c)
+            origen = 'norma' if c.obligatoria else 'referencia'
+            if not c.obligatoria:
+                rotulo = f'referencia: {c.acto} ({c.estado}), no obliga en la fecha'
+    else:
+        c = _cita(registro, 'criterios_n1', R_N1_REFERENCIA, fecha)
+        if c is None:
+            huecos.append(f'N-1 fuera del Área 15: la Norma Tarifas no da rangos ni sobrecarga y la biblioteca no trae '
+                          f'{R_N1_REFERENCIA}')
+        else:
+            v = c.valor or {}
+            if v.get('tension_desviacion_pu') is not None:
+                d = float(v['tension_desviacion_pu'])
+                vmin, vmax = 1.0 - d, 1.0 + d
+            else:
+                huecos.append(f'tensión en N-1: {c.acto} no da la desviación admitida')
+            if v.get('sobrecarga_max_pct') is not None:
+                carga = float(v['sobrecarga_max_pct'])
+            else:
+                huecos.append(f'cargabilidad en N-1: {c.acto} no da la sobrecarga admitida')
+            citas.append(c)
+            # Una propuesta de otra empresa nunca obliga (su norma es solo de referencia): se rotula siempre.
+            origen = 'norma' if c.obligatoria else 'referencia'
+            motivo = registro.norma(c.acto).solo_referencia
+            rotulo = '' if c.obligatoria else f'referencia: {c.acto}' + (f' ({motivo})' if motivo else '')
+    demanda = None
+    c = _cita(registro, 'redundancia_n1', R_N1_DEMANDA, fecha)
+    if c is None:
+        huecos.append(f'redundancia N-1: la biblioteca no trae {R_N1_DEMANDA}')
+    else:
+        demanda = float(c.valor)
+        citas.append(c)
+    return CriteriosN1(float(kv), origen, vmin, vmax, carga, rotulo, demanda, tuple(citas), tuple(huecos),
+                       lecciones_osinergmin(registro, fecha, aplica_a='n1'))
+
+
 # ------------------------------------------------------------------ valor presente de la metodología (114:RF-73)
 def factor_valor_presente(tasa: float, horizonte_anios: int, coym_pct: float | None = None) -> float:
     """Lo que vale en valor presente, al horizonte y a la tasa del entregable, una unidad de inversión con su COyM anual

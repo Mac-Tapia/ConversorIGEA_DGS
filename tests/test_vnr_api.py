@@ -133,6 +133,45 @@ def _espacio_listo(ws, tmp_path, canonical: bytes | None = None, periodo='RR VAD
     fe.registrar(ws.root, 'sicodi', libro, periodo=periodo)
 
 
+def test_108_rf158_rf159_la_web_lista_lo_sin_costo_en_el_sicodi_y_el_operador_carga_su_costo(cliente, tmp_path,
+                                                                                              monkeypatch):
+    """108:RF-158 — la partida sin costo en el SICODI vigente no detiene el estudio: el VNR total sale con ella declarada,
+    listada en el resultado y en el libro. 108:RF-159 — el operador carga su costo con su sustento (Guía art. 16.3) desde
+    la web; el estudio siguiente lo usa y lo anota, y el total ya no lleva partidas declaradas."""
+    from openpyxl import load_workbook
+    from convertersmartgrid.aplicacion import costos_fuentes
+
+    class _SinSed(_Tabla):
+        def resolver(self, codigo, tension, estructura, sector, subfamilia='', tipo=''):
+            return (None, '') if codigo.startswith('SP') else super().resolver(codigo, tension, estructura, sector)
+
+    monkeypatch.setattr(costos_fuentes, 'leer_sicodi', lambda *a, **k: _SinSed())
+    c, ws = cliente
+    _espacio_listo(ws, tmp_path)
+    base = f'/api/workspaces/{ws.id}/vnr/estudio'
+    assert c.post(base, data=DATOS).status_code == 202
+    res = c.get(base).json()
+    (sin,) = res['sin_costo_sicodi']
+    assert sin['codigo'].startswith('SP') and sin['sector'] == 'ST2' and 'art. 16.3' in sin['motivo']
+    assert res['completo'] is False and res['vnr_total'] == pytest.approx(res['vnr_ie'])
+    assert res['vnr_total_declarado'] is True
+    libro = load_workbook(ws.out_dir / res['libro'])
+    hoja = libro['Sin costo SICODI']
+    assert any(sin['codigo'] == x.value for x in hoja['A'])
+    costos = f'/api/workspaces/{ws.id}/vnr/costos_empresa'
+    malo = c.post(costos, json={'costos': [{**{k: sin[k] for k in ('codigo', 'tension', 'secundario', 'sector')},
+                                            'costo': 7_000.0, 'fuente': ''}]})
+    assert malo.status_code == 400 and 'sustento' in malo.json()['detail']
+    r = c.post(costos, json={'costos': [{**{k: sin[k] for k in ('codigo', 'tension', 'secundario', 'sector')},
+                                         'costo': 7_000.0, 'fuente': 'factura F001-9'}]})
+    assert r.status_code == 200 and c.get(costos).json()['costos'][0]['fuente'] == 'factura F001-9'
+    assert c.post(base, data=DATOS).status_code == 202
+    nuevo = c.get(base).json()
+    assert nuevo.get('sin_costo_sicodi', []) == [] and nuevo['completo'] is True
+    assert nuevo['vnr_total'] == pytest.approx(res['vnr_total'] + 7_000.0 * sin['cantidad'])
+    assert not nuevo.get('vnr_total_declarado')
+
+
 def test_108_rf62_rf63_sin_anio_resolucion_ni_sector_a_mano(cliente, tmp_path):
     """108:RF-62, RF-63 — el año sale del año de remisión (corte al 31-12 anterior), la resolución de la fuente SICODI
     registrada, el sector del SICODI del inventario y, en el segundo estudio, la moneda del primero."""

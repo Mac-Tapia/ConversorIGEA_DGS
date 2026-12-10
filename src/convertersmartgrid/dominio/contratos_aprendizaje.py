@@ -56,6 +56,22 @@ FUENTES_POR_FAMILIA = {'transformer': ('dataset', 'procedencia'), 'clasificador'
                        'pinn': ('twin', 'procedencia'), 'evolutivos': ('twin', 'evolutivos_casos', 'procedencia'),
                        'qlora': ('llm_dataset', 'procedencia')}
 
+#: 050:RF-71, 113:RF-151: dónde entrena en Colab cada familia del ciclo (``'colab'``: sus familias de
+#: ``entrenamiento_remoto.FAMILIAS``) o por qué no entrena allí (``'motivo'``). Usuario, 2026-12-08: «debe revisar la
+#: arquitectura de IA, todos sus componentes deben entrenar y tener su dataset»; hasta ese día nadie decía qué familia del
+#: ciclo tenía su paquete de Colab y el clasificador de informes, el alumno de órdenes y la PINN por fases no tenían.
+FAMILIA_COLAB: dict[str, dict[str, Any]] = {
+    'transformer': {'colab': ('interprete_ordenes', 'interprete_ordenes_cruzada')},
+    'clasificador': {'colab': ('clasificador_informes',)},
+    # Specs 046 y 089.
+    'gru': {'motivo': 'el pronóstico causal multihorizonte se entrena a petición y no tiene registro de modelos; '
+                      'el pronóstico de demanda de Colab es su propia familia'},
+    'pinn': {'colab': ('pinn_gemelo', 'pinn_fases')},
+    'evolutivos': {'motivo': 'ajuste de configuración en la CPU, sin pesos que entrenar: exento de la GPU de Colab'},
+    'embeddings': {'motivo': 'vectores preentrenados: no se reentrenan'},       # 097 T5
+    'qlora': {'colab': ('asistente_ordenes_llm', 'asistente_redaccion', 'asistente_conocimiento')},
+}
+
 #: 050:RF-34: las puertas de RF-6/RF-7 que toda familia del plan pasa; las físicas, además, la de RF-3.
 PUERTAS_COMUNES = ('preflight', 'retencion_por_contexto', 'reapertura', 'evaluacion_conjunta')
 PUERTA_FISICA = 'etiqueta_nativa'

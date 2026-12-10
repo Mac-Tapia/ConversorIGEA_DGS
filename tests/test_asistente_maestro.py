@@ -1669,3 +1669,32 @@ def test_curriculo_la_historica_sin_humanas_se_puede_comparar():
     _, con = preparar_corpus({}, [_humana('una orden confirmada cualquiera', 'estado')], por_familia=1)
     assert sin['prueba_historica']['huella'] != con['prueba_historica']['huella']
     assert sin['prueba_historica']['huella_sinteticas'] == con['prueba_historica']['huella_sinteticas']
+
+
+# ---------------------------------------------------------------- 027:RF-82: las etiquetas por votos del maestro
+
+def test_027_rf82_las_etiquetas_por_votos_entran_al_corpus_integral_con_su_origen_y_su_peso():
+    """027:RF-82 — hasta el 08-12 las etiquetas por votos del maestro (027:RF-64) solo las leía ``--destilar``, la vía
+    antigua: no entraban en el corpus que va a Colab. Ahora son plata del corpus integral, con la tarea más votada, la
+    fracción de votos como confianza y su origen; las de una tarea ajena o con datos de otra tarea se apartan."""
+    from collections import Counter
+
+    from convertersmartgrid.aplicacion.asistente import maestro_real as mr
+    from convertersmartgrid.aplicacion.asistente.tareas import TAREAS
+
+    assert 'gemelo_entrenar' in TAREAS
+    filas = [{'texto': 'reentrena la pinn del gemelo', 'votos': ['gemelo_entrenar', 'gemelo_entrenar', 'ninguna'],
+              'maestro': 'claude'},
+             {'texto': 'sin votos', 'votos': []},
+             {'texto': 'una tarea que no existe', 'votos': ['tarea_inventada']},
+             {'texto': 'reentrena la pinn con X', 'votos': ['gemelo_entrenar'], 'datos': {'tipo_inventado': ['X']}}]
+    etiquetas, cuenta = mr.etiquetas_de_votos(filas)
+    assert [e['texto'] for e in etiquetas] == ['reentrena la pinn del gemelo']
+    e = etiquetas[0]
+    assert e['tarea'] == 'gemelo_entrenar' and abs(e['confianza'] - 2 / 3) < 1e-12
+    assert e['origen'] == mr.ORIGEN_VOTOS and e['quality'] == mr.CALIDAD and e['maestro'] == 'claude'
+    assert cuenta == Counter({'sin_votos': 1, 'ajenas': 1, 'rechazadas_datos': 1, 'validas': 0})
+    # Con dos de tres votos no llega al acuerdo mínimo: el corpus la aparta como a las de ``leer_etiquetas``.
+    assert e['confianza'] < mr.CONFIANZA_MINIMA
+    fuente = (Path(__file__).resolve().parents[1] / 'tools' / 'asistente_entrenar.py').read_text(encoding='utf-8')
+    assert "etiquetas_de_votos(almacen.leer('etiquetas_maestro'))" in fuente, 'el corpus integral las lee'

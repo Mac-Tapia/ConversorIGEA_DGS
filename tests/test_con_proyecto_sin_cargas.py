@@ -62,7 +62,7 @@ def test_sin_cargas_nuevas_solo_el_que_viola_limites_lleva_obra(monkeypatch, tmp
     assert r['por_alimentador']['NJA292']['barras_bajas'] == ['N_7', 'N_5']
     assert 'NJA293' not in r['por_alimentador']
     assert tocadas == {'reponer': 0, 'oraculo': 0}
-    assert any('086:RF-76' in t for t in ctx.textos)
+    assert any('Sin cargas nuevas aplicadas' in t for t in ctx.textos)
 
 
 def test_cargas_pedidas_que_no_estan_aplicadas_se_rechazan_diciendo_cuales(monkeypatch, tmp_path):
@@ -99,7 +99,7 @@ def test_optimizar_sin_cargas_va_a_la_escalera_por_alimentador(monkeypatch, tmp_
     r = services.con_proyecto_optimizar(object(), ctx, 'P', ['NJA292'])
     assert vistas == [['NJA292']]
     assert r['escalera_por_cargas']['orden'] == [] and r['set_nueva'] == {'zonas': [], 'avisos': []}
-    assert any('086:RF-76' in t for t in ctx.textos)
+    assert any('Ninguna carga nueva aplicada' in t for t in ctx.textos)
 
 
 class _Llego(Exception):
@@ -165,6 +165,24 @@ def test_098_rf54_sin_ninguna_lectura_el_trabajo_para_con_la_causa(monkeypatch):
     assert services._bajas_sin_cargas(object(), _Ctx(), 'P', ['F1', 'F2'], {}) == {'F2': ['B']}
 
 
+def test_098_rf58_una_sola_lectura_para_todos_los_sin_cargas(monkeypatch):
+    """098:RF-58 — Ica (2026-12-09): 13 corridas de DIgSILENT seguidas, una por alimentador sin cargas nuevas, mientras
+    el oráculo ya había elegido los demás. Una sola lectura da los de todos; por alimentador, solo el que no devolvió."""
+    services = _bajas(monkeypatch, {})
+    lee = {'F1': {'bajas': [{'barra': 'B1'}]}, 'F2': {'bajas': []}, 'F3': {'bajas': [{'barra': 'B3'}]}}
+    corridas = []
+
+    def guion(ws, ctx, guion_, plan, **k):
+        fs = list(plan['feeders'])
+        corridas.append(fs)
+        return 0, {'alimentadores': {f: lee[f] for f in fs if f != 'F3' or len(fs) == 1}}, None
+
+    monkeypatch.setattr(services, '_guion_pf', guion)
+    assert services._bajas_sin_cargas(object(), _Ctx(), 'P', ['F1', 'F2', 'F3'], {}) == {
+        'F1': ['B1'], 'F2': [], 'F3': ['B3']}
+    assert corridas == [['F1', 'F2', 'F3'], ['F3']]
+
+
 def test_098_rf55_la_preparacion_comun_no_pide_cargas_nuevas(monkeypatch):
     """098:RF-55 — Nasca (2026-12-01): «Con proyecto» sin cargas nuevas acabó «fallido» con «no hay escalera que hacer»
     al preparar la confirmación del sistema entero. La preparación común sigue; la escalera de un alimentador sin
@@ -204,3 +222,14 @@ def test_042_rf138_el_avance_dice_el_alimentador_y_cuantos_van(monkeypatch, tmp_
     assert avances and all(n == 3 for _i, n, _e in avances)
     assert avances[0][0] == 0 and 'NJA292' in avances[0][2] and 'NJA293' in avances[0][2]
     assert avances[-1] == (2, 3, 'Confirmación conjunta del sistema')
+
+
+def test_042_rf159_la_escalera_por_alimentador_mira_la_capacidad_de_las_set(monkeypatch, tmp_path):
+    """042:RF-159 — el «Con proyecto» por alimentador consulta la capacidad firme de las SET (F-202 con las cargas
+    nuevas) antes de dar su resultado, y la devuelve con él; antes las cargas iban a la SET nueva sin mirarla."""
+    services, _llamadas, _ = _sin_cargas(monkeypatch, tmp_path, {'NJA292': ['N_7'], 'NJA293': []})
+    vistos = []
+    monkeypatch.setattr(services, '_capacidad_de_las_set',
+                        lambda ws, ctx, project, anio: vistos.append((project, anio)) or {'pasan': [], 'avisos': []})
+    r = services.escalera_por_alimentador(object(), _Ctx(), 'P', ['NJA292', 'NJA293'], anio_casos=2027)
+    assert vistos == [('P', 2027)] and r['capacidad_set'] == {'pasan': [], 'avisos': []}

@@ -1,0 +1,3748 @@
+{
+ "acto": "tdr-vad-2026-anexo-r033",
+ "registro": [
+  "vad/tdr_vad_2026_articulos.json"
+ ],
+ "sha256_texto": "48ea8cf4fcb0917eaacccd59fa59ff6177db4413374e08bfddedc1d1e28558d9",
+ "revisada": "2026-12-08",
+ "nota": "Matriz de cobertura (072:RF-121, 107:RF-66, 108:RF-81): una fila por unidad del registro de la norma. Revisada unidad por unidad contra el código y las pruebas el 2026-12-08. Se comprueba con tools/cobertura_normativa.py; al cerrar una tarea, sus filas se revisan.",
+ "unidades": {
+  "vad.tdr.1": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Objeto de los TdR y periodos; los periodos ya se aplican vía vad.grupo.N.periodo (108:RF-35)."
+  },
+  "vad.tdr.10": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-82",
+    "108:RF-122"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:plazos_de_entrega",
+    "src/convertersmartgrid/presentacion/web/vad_api.py:vad_detalle"
+   ],
+   "pruebas": [
+    "tests/test_vad_procedimiento.py::test_108_rf82_plazos_de_entrega_del_numeral_10_con_la_biblioteca_real",
+    "tests/test_vad_procedimiento.py::test_108_rf82_sin_la_regla_de_los_plazos_es_un_hueco_con_su_nombre",
+    "tests/test_vad_web.py::test_108_rf40_rf41_rf42_rf43_la_empresa_modelo_se_arma_desde_el_espacio",
+    "tests/test_vad_tdr_completo.py::test_108_rf122_los_plazos_del_numeral_10_saltan_los_feriados_de_la_norma",
+    "tests/test_vad_tdr_completo.py::test_108_rf122_sin_la_regla_de_feriados_cuenta_de_lunes_a_viernes_y_lo_dice"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.10.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-82",
+    "108:RF-122"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:plazos_de_entrega",
+    "src/convertersmartgrid/presentacion/web/vad_api.py:vad_detalle"
+   ],
+   "pruebas": [
+    "tests/test_vad_procedimiento.py::test_108_rf82_plazos_de_entrega_del_numeral_10_con_la_biblioteca_real",
+    "tests/test_vad_procedimiento.py::test_108_rf82_sin_la_regla_de_los_plazos_es_un_hueco_con_su_nombre",
+    "tests/test_vad_web.py::test_108_rf40_rf41_rf42_rf43_la_empresa_modelo_se_arma_desde_el_espacio",
+    "tests/test_vad_tdr_completo.py::test_108_rf122_los_plazos_del_numeral_10_saltan_los_feriados_de_la_norma",
+    "tests/test_vad_tdr_completo.py::test_108_rf122_sin_la_regla_de_feriados_cuenta_de_lunes_a_viernes_y_lo_dice"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.10.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-82",
+    "108:RF-122"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:plazos_de_entrega",
+    "src/convertersmartgrid/presentacion/web/vad_api.py:vad_detalle"
+   ],
+   "pruebas": [
+    "tests/test_vad_procedimiento.py::test_108_rf82_plazos_de_entrega_del_numeral_10_con_la_biblioteca_real",
+    "tests/test_vad_procedimiento.py::test_108_rf82_sin_la_regla_de_los_plazos_es_un_hueco_con_su_nombre",
+    "tests/test_vad_web.py::test_108_rf40_rf41_rf42_rf43_la_empresa_modelo_se_arma_desde_el_espacio",
+    "tests/test_vad_tdr_completo.py::test_108_rf122_los_plazos_del_numeral_10_saltan_los_feriados_de_la_norma",
+    "tests/test_vad_tdr_completo.py::test_108_rf122_sin_la_regla_de_feriados_cuenta_de_lunes_a_viernes_y_lo_dice"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.2": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Antecedentes legales (LCE, LGER, DL 1221); no impone una tarea al estudio que arma el conversor."
+  },
+  "vad.tdr.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-1",
+    "108:RF-35",
+    "108:RF-36",
+    "108:RF-139"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/estudio.py:crear_estudio",
+    "src/convertersmartgrid/aplicacion/vad/estudio.py:exigir_vigente",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:periodo_del_grupo",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:modalidad_y_etapas"
+   ],
+   "pruebas": [
+    "tests/test_vad_estudio.py::test_crear_y_cargar_el_estudio",
+    "tests/test_vad_procedimiento.py::test_108_rf35_rf36_el_periodo_sale_de_la_regla_del_grupo",
+    "tests/test_vad_tdr_completo.py::test_108_rf139_modalidad_etapas_del_sea_y_caracteristicas"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-17",
+    "108:RF-130"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:expansion_perdidas"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_tdr_completo.py::test_108_rf130_factores_de_expansion_de_perdidas_por_etapa"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.4.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-39",
+    "108:RF-43"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:etapas_registradas",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:procedimiento"
+   ],
+   "pruebas": [
+    "tests/test_vad_procedimiento.py::test_108_rf39_las_cuatro_etapas_estan_registradas_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf43_las_etapas_en_su_orden_con_su_estado_y_lo_que_falta"
+   ]
+  },
+  "vad.tdr.4.1.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-3",
+    "108:RF-41",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:fuentes_del_caso",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:caso_del_espacio",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf41_cada_formato_y_cada_paso_con_su_fuente_o_su_hueco",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-3"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_anexo2.py::test_tabla_obligatoria_que_falta"
+   ]
+  },
+  "vad.tdr.4.1.1.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-19",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i04": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-47",
+    "108:RF-71"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:calcular_vnr",
+    "src/convertersmartgrid/adaptadores/vad/vnr_expediente.py:inventario_para_vad"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf47_con_expediente_el_caso_toma_sus_sistemas_y_su_inventario",
+    "tests/test_vnr_expediente.py::test_108_rf71_rf73_lee_todas_las_tablas_del_expediente_y_dice_las_que_no"
+   ]
+  },
+  "vad.tdr.4.1.1.i05": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i06": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4",
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_real",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:formato_vi",
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_balance_real_cierra_en_cada_sistema_y_tension",
+    "tests/test_vad_coym_balance.py::test_el_cuadro_20_se_coteja_con_el_formato_a_vi",
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion"
+   ]
+  },
+  "vad.tdr.4.1.1.i07": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_los_costos_excluidos_y_los_sin_contrato"
+   ]
+  },
+  "vad.tdr.4.1.1.i08": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-8",
+    "108:RF-125"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:tope_salarial",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:hora_hombre"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_el_tope_salarial_toma_el_real_si_la_encuesta_lo_excede",
+    "tests/test_vad_tdr_completo.py::test_108_rf125_hora_hombre_externa_del_contrato_y_del_reporte_salarial"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i09": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-19",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i10": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i11": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i12": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:capital_de_trabajo"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_cct_con_tasa_diaria_efectiva_su_contraste_y_la_errata"
+   ]
+  },
+  "vad.tdr.4.1.1.i13": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar"
+   ],
+   "pruebas": [
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion"
+   ]
+  },
+  "vad.tdr.4.1.1.i14": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-18"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:verificar_calidad",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:cuadro_21",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:saifi_saidi_anual_mt"
+   ],
+   "pruebas": [
+    "tests/test_vad_calidad.py::test_cuadro_21_por_semestre_con_mt_y_bt",
+    "tests/test_vad_calidad.py::test_saifi_saidi_anual_mt_del_ejemplo_z9c_con_los_excluidos_por_filtro"
+   ]
+  },
+  "vad.tdr.4.1.1.i15": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.4.1.1.i16": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial"
+   ]
+  },
+  "vad.tdr.4.1.1.i17": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:avnr_ser",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:ffr",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.1.i18": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.4.1.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-5",
+    "108:RF-6",
+    "108:RF-7",
+    "108:RF-8",
+    "108:RF-18",
+    "108:RF-19",
+    "108:RF-139"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:armar_modelo_rural",
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:comprobar_trazas",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:modalidad_y_etapas"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_rural.py::test_la_huella_de_cada_tramo_es_la_del_vnr",
+    "tests/test_vad_modelo_rural.py::test_troncal_y_derivaciones_por_alimentador",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_tdr_completo.py::test_108_rf139_modalidad_etapas_del_sea_y_caracteristicas"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.4.1.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-17",
+    "108:RF-95",
+    "108:RF-135",
+    "108:RF-136",
+    "108:RF-145"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr",
+    "src/convertersmartgrid/adaptadores/vad/complementos_tdr.py:evaluar_complementos",
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:evaluar_cargos",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:seguimiento_calidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_linea.py::test_108_rf95_la_linea_calcula_los_cargos_adicionales_y_los_lleva_al_informe",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf95_evaluar_los_tres_rubros_y_el_procedimiento_deja_de_nombrarlos",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_seguimiento_de_la_calidad_y_devolucion_con_la_tasa",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_los_costos_remanentes_de_innovacion_se_suman",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados",
+    "tests/test_vad_tdr_completo.py::test_108_rf145_las_partes_se_evaluan_juntas_y_cada_una_con_su_hueco",
+    "tests/test_vad_linea.py::test_108_rf145_la_linea_arma_las_partes_de_los_tdr_y_llena_los_capitulos_5_a_8"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.4.1.3.a": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-94"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra"
+   ]
+  },
+  "vad.tdr.4.1.3.b": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93",
+    "108:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.4.1.3.c": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-89",
+    "108:RF-90",
+    "108:RF-91"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:factor_reajuste_calidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf89_el_factor_de_reajuste_es_uno_mas_el_costo_anual_entre_el_vadmt",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf90_objetivos_mal_formados_o_un_costo_sobre_el_tope_no_dan_factor",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf91_la_ens_evitada_se_valora_y_el_pide_de_fonafe_se_retira"
+   ]
+  },
+  "vad.tdr.4.1.3.d": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-17",
+    "108:RF-29",
+    "108:RF-30",
+    "108:RF-31",
+    "108:RF-32",
+    "108:RF-33",
+    "108:RF-34"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr"
+   ],
+   "pruebas": [
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_pide_por_anio.py::test_obra_del_anio_3_suma_desde_el_3",
+    "tests/test_vad_pide_por_anio.py::test_lo_que_el_vad_ya_reconoce_no_se_duplica"
+   ]
+  },
+  "vad.tdr.4.1.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.4.1.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11",
+    "108:RF-12"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:manifiesto_fuentes",
+    "src/convertersmartgrid/adaptadores/vad/informes.py:armar_informe_definitivo",
+    "src/convertersmartgrid/adaptadores/vad/observaciones.py:responder"
+   ],
+   "pruebas": [
+    "tests/test_vad_entregables.py::test_108_rf11_manifiesto_de_fuentes_con_huellas_recalculadas_e_iguales",
+    "tests/test_vad_observaciones.py::test_108_rf12_la_observacion_se_guarda_con_su_respuesta_y_lo_que_afecta",
+    "tests/test_vad_informe_definitivo.py::test_108_t22_el_definitivo_arma_los_documentos_del_registro_con_las_respuestas"
+   ]
+  },
+  "vad.tdr.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-3",
+    "108:RF-41",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:fuentes_del_caso",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:caso_del_espacio",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf41_cada_formato_y_cada_paso_con_su_fuente_o_su_hueco",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-3"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_anexo2.py::test_tabla_obligatoria_que_falta"
+   ]
+  },
+  "vad.tdr.5.10": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.11": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:capital_de_trabajo"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_cct_con_tasa_diaria_efectiva_su_contraste_y_la_errata"
+   ]
+  },
+  "vad.tdr.5.12": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar"
+   ],
+   "pruebas": [
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion"
+   ]
+  },
+  "vad.tdr.5.13": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-18"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:verificar_calidad",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:cuadro_21",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:saifi_saidi_anual_mt"
+   ],
+   "pruebas": [
+    "tests/test_vad_calidad.py::test_cuadro_21_por_semestre_con_mt_y_bt",
+    "tests/test_vad_calidad.py::test_saifi_saidi_anual_mt_del_ejemplo_z9c_con_los_excluidos_por_filtro"
+   ]
+  },
+  "vad.tdr.5.14": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.5.15": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-9",
+    "108:RF-10",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/estudio.py:crear_estudio",
+    "src/convertersmartgrid/aplicacion/vad/estudio.py:exigir_vigente",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_normativa.py::test_igv_sin_leer_deja_no_conforme",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-8",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:tope_salarial",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_el_tope_salarial_toma_el_real_si_la_encuesta_lo_excede",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-47",
+    "108:RF-71",
+    "108:RF-19"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:calcular_vnr",
+    "src/convertersmartgrid/adaptadores/vad/vnr_expediente.py:inventario_para_vad",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf47_con_expediente_el_caso_toma_sus_sistemas_y_su_inventario",
+    "tests/test_vnr_expediente.py::test_108_rf71_rf73_lee_todas_las_tablas_del_expediente_y_dice_las_que_no",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita"
+   ]
+  },
+  "vad.tdr.5.4.a": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-124"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:compras"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf124_las_compras_en_formato_sicodi_completas_y_con_sustento"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.4.b": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-23",
+    "108:RF-124"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:calcular_vnr",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:compras"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vnr_guia_calculo.py::test_108_rf23_vnr_es_metrado_por_costo_estandar_mas_ine_con_su_formula_citada",
+    "tests/test_vad_tdr_completo.py::test_108_rf124_las_compras_en_formato_sicodi_completas_y_con_sustento"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.4.c": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-124"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:compras"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf124_las_compras_en_formato_sicodi_completas_y_con_sustento"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.4.d": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-124"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:compras"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf124_las_compras_en_formato_sicodi_completas_y_con_sustento"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4",
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_real",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:formato_vi",
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_balance_real_cierra_en_cada_sistema_y_tension",
+    "tests/test_vad_coym_balance.py::test_el_cuadro_20_se_coteja_con_el_formato_a_vi",
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion"
+   ]
+  },
+  "vad.tdr.5.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_los_costos_excluidos_y_los_sin_contrato"
+   ]
+  },
+  "vad.tdr.5.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-8",
+    "108:RF-125"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:tope_salarial",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:hora_hombre"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_el_tope_salarial_toma_el_real_si_la_encuesta_lo_excede",
+    "tests/test_vad_tdr_completo.py::test_108_rf125_hora_hombre_externa_del_contrato_y_del_reporte_salarial"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.7.a": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-125"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:hora_hombre"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf125_hora_hombre_externa_del_contrato_y_del_reporte_salarial"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.7.b": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-125"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:hora_hombre"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf125_hora_hombre_externa_del_contrato_y_del_reporte_salarial"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.8": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-19",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.5.9": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-71",
+    "108:RF-123"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/vnr_expediente.py:inventario",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:informacion_empresa"
+   ],
+   "pruebas": [
+    "tests/test_vnr_expediente.py::test_108_rf71_rf73_lee_todas_las_tablas_del_expediente_y_dice_las_que_no",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_la_informacion_del_numeral_5_se_valida_rubro_a_rubro",
+    "tests/test_vad_tdr_completo.py::test_108_rf123_lo_que_no_cuadra_o_no_llega_se_nombra"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-39",
+    "108:RF-139"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:etapas_registradas",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:procedimiento",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:modalidad_y_etapas"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_procedimiento.py::test_108_rf39_las_cuatro_etapas_estan_registradas_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf139_modalidad_etapas_del_sea_y_caracteristicas"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-19",
+    "108:RF-139"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:modalidad_y_etapas"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf139_modalidad_etapas_del_sea_y_caracteristicas"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.10": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_real",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:formato_vi"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_balance_real_cierra_en_cada_sistema_y_tension",
+    "tests/test_vad_coym_balance.py::test_el_cuadro_20_se_coteja_con_el_formato_a_vi"
+   ]
+  },
+  "vad.tdr.6.11": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-18",
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:verificar_calidad",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:cuadro_21",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:saifi_saidi_anual_mt",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:cuadro_costos",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_calidad.py::test_cuadro_21_por_semestre_con_mt_y_bt",
+    "tests/test_vad_calidad.py::test_saifi_saidi_anual_mt_del_ejemplo_z9c_con_los_excluidos_por_filtro",
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.11.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-18",
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:verificar_calidad",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:cuadro_21",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:saifi_saidi_anual_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_calidad.py::test_cuadro_21_por_semestre_con_mt_y_bt",
+    "tests/test_vad_calidad.py::test_saifi_saidi_anual_mt_del_ejemplo_z9c_con_los_excluidos_por_filtro",
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.11.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.11.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.11.i04": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.11.i05": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.12": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa"
+   ]
+  },
+  "vad.tdr.6.13": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-19",
+    "108:RF-129"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:organizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf129_cuadros_24_a_27_de_la_organizacion"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.14": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-19",
+    "108:RF-8",
+    "108:RF-129"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:tope_salarial",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:organizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_el_tope_salarial_toma_el_real_si_la_encuesta_lo_excede",
+    "tests/test_vad_tdr_completo.py::test_108_rf129_cuadros_24_a_27_de_la_organizacion"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.15": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-19",
+    "108:RF-8",
+    "108:RF-129"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:capital_de_trabajo",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:organizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_el_cct_con_tasa_diaria_efectiva_su_contraste_y_la_errata",
+    "tests/test_vad_tdr_completo.py::test_108_rf129_cuadros_24_a_27_de_la_organizacion"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.16": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-128"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:cuadros_28_29"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf128_cuadros_28_y_29_desde_el_coym"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.6.17": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:comprobar_formatos"
+   ],
+   "pruebas": [
+    "tests/test_vad_entregables.py::test_108_rf11_formatos_a_y_b_con_formulas_vivas_y_sin_errores"
+   ]
+  },
+  "vad.tdr.6.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-5",
+    "108:RF-7",
+    "108:RF-139"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:armar_modelo_rural",
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:comprobar_trazas",
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:modalidad_y_etapas"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_rural.py::test_la_huella_de_cada_tramo_es_la_del_vnr",
+    "tests/test_vad_modelo_rural.py::test_troncal_y_derivaciones_por_alimentador",
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_tdr_completo.py::test_108_rf139_modalidad_etapas_del_sea_y_caracteristicas"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-19"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_los_costos_excluidos_y_los_sin_contrato",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita"
+   ]
+  },
+  "vad.tdr.6.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-39",
+    "108:RF-43",
+    "108:RF-139"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:etapas_registradas",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:procedimiento",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:modalidad_y_etapas"
+   ],
+   "pruebas": [
+    "tests/test_vad_procedimiento.py::test_108_rf39_las_cuatro_etapas_estan_registradas_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf43_las_etapas_en_su_orden_con_su_estado_y_lo_que_falta",
+    "tests/test_vad_tdr_completo.py::test_108_rf139_modalidad_etapas_del_sea_y_caracteristicas"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-21",
+    "108:RF-140"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:zonificar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:zonificacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vnr_guia_zonas.py::test_108_rf21_limites_de_la_tabla_1",
+    "tests/test_vad_tdr_completo.py::test_108_rf140_zonificacion_con_los_cuadros_10_y_11"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.5.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-21",
+    "108:RF-140"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:zonificar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:zonificacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vnr_guia_zonas.py::test_108_rf21_limites_de_la_tabla_1",
+    "tests/test_vad_tdr_completo.py::test_108_rf140_zonificacion_con_los_cuadros_10_y_11"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.5.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-140"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:zonificacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf140_zonificacion_con_los_cuadros_10_y_11"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-5",
+    "108:RF-7",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.6.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.6.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-22",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:equivalencia",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-23",
+    "108:RF-126"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:costos_unitarios"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vnr_guia_calculo.py::test_108_rf23_vnr_es_metrado_por_costo_estandar_mas_ine_con_su_formula_citada",
+    "tests/test_vad_tdr_completo.py::test_108_rf126_costo_unitario_elaborado_desde_los_armados"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.6.7.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-126"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:costos_unitarios"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf126_costo_unitario_elaborado_desde_los_armados"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.6.7.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-126"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:costos_unitarios"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf126_costo_unitario_elaborado_desde_los_armados"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.6.7.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-23",
+    "108:RF-126"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:costos_unitarios"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vnr_guia_calculo.py::test_108_rf23_vnr_es_metrado_por_costo_estandar_mas_ine_con_su_formula_citada",
+    "tests/test_vad_tdr_completo.py::test_108_rf126_costo_unitario_elaborado_desde_los_armados"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.6.8": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-7",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.8.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.8.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-5",
+    "108:RF-7",
+    "108:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:armar_modelo_rural",
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:comprobar_trazas",
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:anexo6"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_rural.py::test_la_huella_de_cada_tramo_es_la_del_vnr",
+    "tests/test_vad_modelo_rural.py::test_troncal_y_derivaciones_por_alimentador",
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_tdr_completo.py::test_108_rf143_equipos_mt_caracterizacion_y_entregables_del_anexo_6"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.8.2.a": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-5",
+    "108:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:armar_modelo_rural",
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:comprobar_trazas",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:anexo6"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_rural.py::test_la_huella_de_cada_tramo_es_la_del_vnr",
+    "tests/test_vad_modelo_rural.py::test_troncal_y_derivaciones_por_alimentador",
+    "tests/test_vad_tdr_completo.py::test_108_rf143_equipos_mt_caracterizacion_y_entregables_del_anexo_6"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.8.2.b": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:anexo6"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf143_equipos_mt_caracterizacion_y_entregables_del_anexo_6"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.8.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-19",
+    "108:RF-144"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:cuadro_18"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf144_cuadro_18_y_conexiones_rurales"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.6.8.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11",
+    "108:RF-7"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:comprobar_formatos",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo"
+   ],
+   "pruebas": [
+    "tests/test_vad_entregables.py::test_108_rf11_formatos_a_y_b_con_formulas_vivas_y_sin_errores",
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima"
+   ]
+  },
+  "vad.tdr.6.9": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:factores_incremento",
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_adaptado_solo_cambia_las_perdidas",
+    "tests/test_vad_coym_balance.py::test_los_factores_de_incremento_con_sus_topes_y_su_combinacion"
+   ]
+  },
+  "vad.tdr.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-17",
+    "108:RF-89",
+    "108:RF-90",
+    "108:RF-91",
+    "108:RF-92",
+    "108:RF-94",
+    "108:RF-95",
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion",
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:factor_reajuste_calidad",
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:evaluar_cargos",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf95_evaluar_los_tres_rubros_y_el_procedimiento_deja_de_nombrarlos",
+    "tests/test_vad_linea.py::test_108_rf95_la_linea_calcula_los_cargos_adicionales_y_los_lleva_al_informe",
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-94",
+    "108:RF-135"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_seguimiento_de_la_calidad_y_devolucion_con_la_tasa",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_los_costos_remanentes_de_innovacion_se_suman"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.1.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-94"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra"
+   ]
+  },
+  "vad.tdr.7.1.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-94"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra"
+   ]
+  },
+  "vad.tdr.7.1.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-94"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra"
+   ]
+  },
+  "vad.tdr.7.1.i04": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-94"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra"
+   ]
+  },
+  "vad.tdr.7.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93",
+    "108:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-89",
+    "108:RF-90",
+    "108:RF-91",
+    "108:RF-135"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:factor_reajuste_calidad",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:seguimiento_calidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf89_el_factor_de_reajuste_es_uno_mas_el_costo_anual_entre_el_vadmt",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf90_objetivos_mal_formados_o_un_costo_sobre_el_tope_no_dan_factor",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf91_la_ens_evitada_se_valora_y_el_pide_de_fonafe_se_retira",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_seguimiento_de_la_calidad_y_devolucion_con_la_tasa",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_los_costos_remanentes_de_innovacion_se_suman"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.4.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.4.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.4.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.4.i04": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.4.i05": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.4.i06": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-134"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:acreditacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf134_acreditacion_de_los_pilotos_aprobados_antes"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.7.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-17",
+    "108:RF-29",
+    "108:RF-30",
+    "108:RF-31",
+    "108:RF-32",
+    "108:RF-33",
+    "108:RF-34"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr"
+   ],
+   "pruebas": [
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_pide_por_anio.py::test_obra_del_anio_3_suma_desde_el_3",
+    "tests/test_vad_pide_por_anio.py::test_lo_que_el_vad_ya_reconoce_no_se_duplica"
+   ]
+  },
+  "vad.tdr.8": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-81"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factor_mensual"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_108_rf81_vad_en_su_valor_mensual_con_avnr_por_el_factor_y_oym_entre_12",
+    "tests/test_vad_resultados.py::test_108_rf81_vad_mensual_con_el_registro_real",
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ],
+   "nota": "anual y mensual (aVNR × factor mensual de la tasa activa, contrastado con 0,079073 al 12 %; OyM ÷ 12), por sistema y ponderado a nivel empresa (2026-12-08)"
+  },
+  "vad.tdr.8.2.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.2.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:avnr_ser",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:ffr"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-81"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factor_mensual"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_108_rf81_vad_en_su_valor_mensual_con_avnr_por_el_factor_y_oym_entre_12",
+    "tests/test_vad_resultados.py::test_108_rf81_vad_mensual_con_el_registro_real",
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ],
+   "nota": "anual y mensual (aVNR × factor mensual de la tasa activa, contrastado con 0,079073 al 12 %; OyM ÷ 12), por sistema y ponderado a nivel empresa (2026-12-08)"
+  },
+  "vad.tdr.8.3.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.3.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:avnr_ser",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:ffr"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-81"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factor_mensual"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_108_rf81_vad_en_su_valor_mensual_con_avnr_por_el_factor_y_oym_entre_12",
+    "tests/test_vad_resultados.py::test_108_rf81_vad_mensual_con_el_registro_real",
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ],
+   "nota": "anual y mensual (aVNR × factor mensual de la tasa activa, contrastado con 0,079073 al 12 %; OyM ÷ 12), por sistema y ponderado a nivel empresa (2026-12-08)"
+  },
+  "vad.tdr.8.4.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.4.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:avnr_ser",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:ffr"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.8.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-130"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:factores_incremento",
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:expansion_perdidas"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_adaptado_solo_cambia_las_perdidas",
+    "tests/test_vad_coym_balance.py::test_los_factores_de_incremento_con_sus_topes_y_su_combinacion",
+    "tests/test_vad_tdr_completo.py::test_108_rf130_factores_de_expansion_de_perdidas_por_etapa"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-131"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_fee",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:proporciones_fee"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf131_pfc_y_pvc_de_la_simulacion_del_fee"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:incidencias_reajuste"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf132_incidencias_de_la_formula_de_reajuste"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.7.a": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:incidencias_reajuste"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf132_incidencias_de_la_formula_de_reajuste"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.7.b": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:incidencias_reajuste"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf132_incidencias_de_la_formula_de_reajuste"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.7.c": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:incidencias_reajuste"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf132_incidencias_de_la_formula_de_reajuste"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.7.d": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:incidencias_reajuste"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf132_incidencias_de_la_formula_de_reajuste"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.8": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-17",
+    "108:RF-95",
+    "108:RF-137"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr",
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:evaluar_cargos",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:tablas_adicionales"
+   ],
+   "pruebas": [
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_linea.py::test_108_rf95_la_linea_calcula_los_cargos_adicionales_y_los_lleva_al_informe",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf95_evaluar_los_tres_rubros_y_el_procedimiento_deja_de_nombrarlos",
+    "tests/test_vad_tdr_completo.py::test_108_rf137_anexo_3_12_con_el_ajuste_del_fonafe_y_anexo_3_8"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.8.8.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-94"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra"
+   ]
+  },
+  "vad.tdr.8.8.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-89",
+    "108:RF-90",
+    "108:RF-91"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:factor_reajuste_calidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf89_el_factor_de_reajuste_es_uno_mas_el_costo_anual_entre_el_vadmt",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf90_objetivos_mal_formados_o_un_costo_sobre_el_tope_no_dan_factor",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf91_la_ens_evitada_se_valora_y_el_pide_de_fonafe_se_retira"
+   ]
+  },
+  "vad.tdr.8.8.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-17",
+    "108:RF-29",
+    "108:RF-30",
+    "108:RF-31",
+    "108:RF-32",
+    "108:RF-33",
+    "108:RF-34"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr"
+   ],
+   "pruebas": [
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_pide_por_anio.py::test_obra_del_anio_3_suma_desde_el_3",
+    "tests/test_vad_pide_por_anio.py::test_lo_que_el_vad_ya_reconoce_no_se_duplica"
+   ]
+  },
+  "vad.tdr.8.8.i04": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial"
+   ]
+  },
+  "vad.tdr.9": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-15",
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_informe_estudio",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:manifiesto_fuentes"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_informe_del_estudio_con_su_indice_y_pdf",
+    "tests/test_vad_entregables.py::test_108_rf11_manifiesto_de_fuentes_con_huellas_recalculadas_e_iguales"
+   ]
+  },
+  "vad.tdr.9.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-15"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_informe_estudio"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_informe_del_estudio_con_su_indice_y_pdf"
+   ]
+  },
+  "vad.tdr.9.1.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro"
+   ]
+  },
+  "vad.tdr.9.1.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-15"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_informe_estudio"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_informe_del_estudio_con_su_indice_y_pdf"
+   ]
+  },
+  "vad.tdr.9.1.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/tablas_resultados.py:escribir_tablas"
+   ],
+   "pruebas": [
+    "tests/test_vad_tablas_resultados.py::test_una_hoja_por_tabla_del_registro"
+   ]
+  },
+  "vad.tdr.9.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-12"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:armar_informe_definitivo",
+    "src/convertersmartgrid/adaptadores/vad/observaciones.py:responder"
+   ],
+   "pruebas": [
+    "tests/test_vad_observaciones.py::test_108_rf12_la_observacion_se_guarda_con_su_respuesta_y_lo_que_afecta",
+    "tests/test_vad_informe_definitivo.py::test_108_t22_el_definitivo_arma_los_documentos_del_registro_con_las_respuestas"
+   ]
+  },
+  "vad.tdr.9.2.a": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-41"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:fuentes_del_caso",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:caso_del_espacio"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf41_cada_formato_y_cada_paso_con_su_fuente_o_su_hueco"
+   ]
+  },
+  "vad.tdr.9.2.b": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:comprobar_formatos"
+   ],
+   "pruebas": [
+    "tests/test_vad_entregables.py::test_108_rf11_formatos_a_y_b_con_formulas_vivas_y_sin_errores"
+   ]
+  },
+  "vad.tdr.9.2.c": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-19",
+    "108:RF-126",
+    "108:RF-144"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:cuadro_18",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:costos_unitarios"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf126_costo_unitario_elaborado_desde_los_armados",
+    "tests/test_vad_tdr_completo.py::test_108_rf144_cuadro_18_y_conexiones_rurales"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.d": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-7",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.e": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-19",
+    "108:RF-144"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:cuadro_18"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf144_cuadro_18_y_conexiones_rurales"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.f": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-7",
+    "108:RF-11",
+    "108:RF-23"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:calcular_vnr",
+    "src/convertersmartgrid/adaptadores/vad/vnr_expediente.py:inventario_para_vad"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vnr_guia_calculo.py::test_108_rf23_vnr_es_metrado_por_costo_estandar_mas_ine_con_su_formula_citada"
+   ]
+  },
+  "vad.tdr.9.2.g": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_real",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:formato_vi"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_balance_real_cierra_en_cada_sistema_y_tension",
+    "tests/test_vad_coym_balance.py::test_el_cuadro_20_se_coteja_con_el_formato_a_vi"
+   ]
+  },
+  "vad.tdr.9.2.h": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa"
+   ]
+  },
+  "vad.tdr.9.2.i": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-19",
+    "108:RF-8",
+    "108:RF-129"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:organizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa",
+    "tests/test_vad_tdr_completo.py::test_108_rf129_cuadros_24_a_27_de_la_organizacion"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-12",
+    "108:RF-15"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:armar_informe_definitivo",
+    "src/convertersmartgrid/adaptadores/vad/observaciones.py:responder"
+   ],
+   "pruebas": [
+    "tests/test_vad_observaciones.py::test_108_rf12_la_observacion_se_guarda_con_su_respuesta_y_lo_que_afecta",
+    "tests/test_vad_informe_definitivo.py::test_108_t22_el_definitivo_arma_los_documentos_del_registro_con_las_respuestas",
+    "tests/test_vad_informes.py::test_informe_del_estudio_con_su_indice_y_pdf"
+   ]
+  },
+  "vad.tdr.9.2.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-12",
+    "108:RF-15",
+    "116:RF-11",
+    "116:RF-12"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:armar_informe_definitivo",
+    "src/convertersmartgrid/adaptadores/vad/observaciones.py:responder",
+    "src/convertersmartgrid/dominio/antecedentes.py:costos_con_referencia",
+    "src/convertersmartgrid/aplicacion/antecedentes.py:comparar_con_vigente"
+   ],
+   "pruebas": [
+    "tests/test_vad_observaciones.py::test_108_rf12_la_observacion_se_guarda_con_su_respuesta_y_lo_que_afecta",
+    "tests/test_vad_informe_definitivo.py::test_108_t22_el_definitivo_arma_los_documentos_del_registro_con_las_respuestas",
+    "tests/test_antecedentes.py::test_costos_del_vad_nuevo_parten_del_vigente",
+    "tests/test_antecedentes.py::test_comparacion_cifras_del_vad_y_del_vnr"
+   ]
+  },
+  "vad.tdr.9.2.i03": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-41"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:fuentes_del_caso",
+    "src/convertersmartgrid/aplicacion/vad/procedimiento.py:caso_del_espacio"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_procedimiento.py::test_108_rf41_cada_formato_y_cada_paso_con_su_fuente_o_su_hueco"
+   ]
+  },
+  "vad.tdr.9.2.i04": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-21",
+    "108:RF-140"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/aplicacion/vad/vnr_guia.py:zonificar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:zonificacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vnr_guia_zonas.py::test_108_rf21_limites_de_la_tabla_1",
+    "tests/test_vad_tdr_completo.py::test_108_rf140_zonificacion_con_los_cuadros_10_y_11"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.i05": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-95",
+    "108:RF-135",
+    "108:RF-145"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/linea.py:armar_linea",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:seguimiento_calidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_linea.py::test_108_rf95_la_linea_calcula_los_cargos_adicionales_y_los_lleva_al_informe",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_seguimiento_de_la_calidad_y_devolucion_con_la_tasa",
+    "tests/test_vad_tdr_completo.py::test_108_rf135_los_costos_remanentes_de_innovacion_se_suman",
+    "tests/test_vad_tdr_completo.py::test_108_rf145_las_partes_se_evaluan_juntas_y_cada_una_con_su_hueco",
+    "tests/test_vad_linea.py::test_108_rf145_la_linea_arma_las_partes_de_los_tdr_y_llena_los_capitulos_5_a_8"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.9.2.i06": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-95",
+    "108:RF-137",
+    "108:RF-145"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/linea.py:armar_linea",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:tablas_adicionales"
+   ],
+   "pruebas": [
+    "tests/test_vad_linea.py::test_108_rf95_la_linea_calcula_los_cargos_adicionales_y_los_lleva_al_informe",
+    "tests/test_vad_tdr_completo.py::test_108_rf137_anexo_3_12_con_el_ajuste_del_fonafe_y_anexo_3_8",
+    "tests/test_vad_tdr_completo.py::test_108_rf145_las_partes_se_evaluan_juntas_y_cada_una_con_su_hueco",
+    "tests/test_vad_linea.py::test_108_rf145_la_linea_arma_las_partes_de_los_tdr_y_llena_los_capitulos_5_a_8"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.9.2.i07": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-95",
+    "108:RF-136",
+    "108:RF-145"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/linea.py:armar_linea",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_linea.py::test_108_rf95_la_linea_calcula_los_cargos_adicionales_y_los_lleva_al_informe",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados",
+    "tests/test_vad_tdr_completo.py::test_108_rf145_las_partes_se_evaluan_juntas_y_cada_una_con_su_hueco",
+    "tests/test_vad_linea.py::test_108_rf145_la_linea_arma_las_partes_de_los_tdr_y_llena_los_capitulos_5_a_8"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.9.2.i08": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-17",
+    "108:RF-29",
+    "108:RF-30",
+    "108:RF-31",
+    "108:RF-32",
+    "108:RF-33",
+    "108:RF-34"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr"
+   ],
+   "pruebas": [
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_pide_por_anio.py::test_obra_del_anio_3_suma_desde_el_3",
+    "tests/test_vad_pide_por_anio.py::test_lo_que_el_vad_ya_reconoce_no_se_duplica"
+   ]
+  },
+  "vad.tdr.9.2.i09": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.9.2.i10": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11",
+    "108:RF-19",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/tablas_resultados.py:escribir_tablas",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_tablas_resultados.py::test_una_hoja_por_tabla_del_registro",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.9.2.i11": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11",
+    "108:RF-144"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/tablas_resultados.py:escribir_tablas",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:cuadro_18"
+   ],
+   "pruebas": [
+    "tests/test_vad_tablas_resultados.py::test_una_hoja_por_tabla_del_registro",
+    "tests/test_vad_tdr_completo.py::test_108_rf144_cuadro_18_y_conexiones_rurales"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.i12": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-4",
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_real",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:formato_vi",
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar",
+    "src/convertersmartgrid/adaptadores/vad/tablas_resultados.py:escribir_tablas"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_balance_real_cierra_en_cada_sistema_y_tension",
+    "tests/test_vad_coym_balance.py::test_el_cuadro_20_se_coteja_con_el_formato_a_vi",
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion",
+    "tests/test_vad_tablas_resultados.py::test_una_hoja_por_tabla_del_registro"
+   ]
+  },
+  "vad.tdr.9.2.i13": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/adaptadores/vad/tablas_resultados.py:escribir_tablas"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tablas_resultados.py::test_una_hoja_por_tabla_del_registro"
+   ]
+  },
+  "vad.tdr.9.2.i14": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-19",
+    "108:RF-128"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema",
+    "src/convertersmartgrid/aplicacion/vad/costos_explotacion.py:costear",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:cuadros_28_29"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_costos_explotacion.py::test_estandar_solo_con_partidas_dimensionadas_y_real_rotulado",
+    "tests/test_vad_requisitos.py::test_el_cuadro_18_vigente_y_la_lectura_remota_segun_el_smi_estan_con_su_cita",
+    "tests/test_vad_tdr_completo.py::test_108_rf128_cuadros_28_y_29_desde_el_coym"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.9.2.i15": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-131"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_fee",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:proporciones_fee"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf131_pfc_y_pvc_de_la_simulacion_del_fee"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.i16": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:incidencias_reajuste"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf132_incidencias_de_la_formula_de_reajuste"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.j": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-18",
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:verificar_calidad",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:cuadro_21",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:saifi_saidi_anual_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_calidad.py::test_cuadro_21_por_semestre_con_mt_y_bt",
+    "tests/test_vad_calidad.py::test_saifi_saidi_anual_mt_del_ejemplo_z9c_con_los_excluidos_por_filtro",
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.9.2.k": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:comprobar_formatos"
+   ],
+   "pruebas": [
+    "tests/test_vad_entregables.py::test_108_rf11_formatos_a_y_b_con_formulas_vivas_y_sin_errores"
+   ]
+  },
+  "vad.tdr.9.i01": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-15"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_informe_estudio"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_informe_del_estudio_con_su_indice_y_pdf"
+   ]
+  },
+  "vad.tdr.9.i02": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-12"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:armar_informe_definitivo",
+    "src/convertersmartgrid/adaptadores/vad/observaciones.py:responder"
+   ],
+   "pruebas": [
+    "tests/test_vad_observaciones.py::test_108_rf12_la_observacion_se_guarda_con_su_respuesta_y_lo_que_afecta",
+    "tests/test_vad_informe_definitivo.py::test_108_t22_el_definitivo_arma_los_documentos_del_registro_con_las_respuestas"
+   ]
+  },
+  "vad.tdr.anexo.1": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Relación de empresas por grupo; la declara el perfil de cada empresa y no impone un cálculo (registrada como vad.empresas_por_grupo)."
+  },
+  "vad.tdr.anexo.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-2",
+    "108:RF-3",
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:comprobar_formatos"
+   ],
+   "pruebas": [
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita",
+    "tests/test_vad_anexo2.py::test_tabla_obligatoria_que_falta",
+    "tests/test_vad_entregables.py::test_108_rf11_formatos_a_y_b_con_formulas_vivas_y_sin_errores"
+   ]
+  },
+  "vad.tdr.anexo.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro"
+   ]
+  },
+  "vad.tdr.anexo.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4",
+    "108:RF-133"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:caracterizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion",
+    "tests/test_vad_tdr_completo.py::test_108_rf133_muestra_validacion_bt5b_alumbrado_y_horas_de_uso"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-5",
+    "108:RF-7",
+    "108:RF-143"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:armar_modelo_rural",
+    "src/convertersmartgrid/adaptadores/vad/modelo_rural.py:comprobar_trazas",
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:anexo6"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_rural.py::test_la_huella_de_cada_tramo_es_la_del_vnr",
+    "tests/test_vad_modelo_rural.py::test_troncal_y_derivaciones_por_alimentador",
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima",
+    "tests/test_vad_tdr_completo.py::test_108_rf143_equipos_mt_caracterizacion_y_entregables_del_anexo_6"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:capital_de_trabajo",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:costos_compartidos",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa",
+    "tests/test_vad_coym_balance.py::test_el_cct_con_tasa_diaria_efectiva_su_contraste_y_la_errata",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo.8": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93",
+    "108:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.anexo.9": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-11"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:escribir_mapas",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:estructura_anexo9"
+   ],
+   "pruebas": [
+    "tests/test_vad_entregables.py::test_108_rf11_mapas_con_los_campos_del_anexo9_en_orden_y_reproyectados_sobre_una_copia",
+    "tests/test_vad_entregables.py::test_108_rf11_el_anexo9_esta_transcrito_con_su_cita_y_sus_campos_en_orden"
+   ]
+  },
+  "vad.tdr.anexo3.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro"
+   ]
+  },
+  "vad.tdr.anexo3.10": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-16",
+    "108:RF-131"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_fee",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:proporciones_fee"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf131_pfc_y_pvc_de_la_simulacion_del_fee"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo3.11": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-16",
+    "108:RF-132"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:incidencias_reajuste"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf132_incidencias_de_la_formula_de_reajuste"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo3.12": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-17",
+    "108:RF-95",
+    "108:RF-137"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr",
+    "src/convertersmartgrid/adaptadores/vad/linea.py:armar_linea",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:tablas_adicionales"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_linea.py::test_108_rf95_la_linea_calcula_los_cargos_adicionales_y_los_lleva_al_informe",
+    "tests/test_vad_tdr_completo.py::test_108_rf137_anexo_3_12_con_el_ajuste_del_fonafe_y_anexo_3_8"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.anexo3.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-2"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:validar_tablas",
+    "src/convertersmartgrid/aplicacion/vad/anexo2.py:costo_reconocible"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_anexo2.py::test_los_formatos_estan_transcritos_con_su_cita"
+   ]
+  },
+  "vad.tdr.anexo3.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_real",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:formato_vi"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_coym_balance.py::test_el_balance_real_cierra_en_cada_sistema_y_tension",
+    "tests/test_vad_coym_balance.py::test_el_cuadro_20_se_coteja_con_el_formato_a_vi"
+   ]
+  },
+  "vad.tdr.anexo3.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-7",
+    "108:RF-23"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:costo_estandar",
+    "src/convertersmartgrid/adaptadores/vad/costos.py:leer_sicodi_del_periodo"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_costos.py::test_sin_dimensionar_no_hay_costo_estandar",
+    "tests/test_vad_dimensionamiento.py::test_conductor_por_corriente_economica_y_seccion_minima"
+   ]
+  },
+  "vad.tdr.anexo3.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa"
+   ]
+  },
+  "vad.tdr.anexo3.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:balance_adaptado",
+    "src/convertersmartgrid/aplicacion/vad/balance.py:factores_incremento",
+    "src/convertersmartgrid/adaptadores/vad/dimensionamiento.py:dimensionar"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_coym_balance.py::test_el_adaptado_solo_cambia_las_perdidas",
+    "tests/test_vad_coym_balance.py::test_los_factores_de_incremento_con_sus_topes_y_su_combinacion"
+   ]
+  },
+  "vad.tdr.anexo3.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-18",
+    "108:RF-142"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:verificar_calidad",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:cuadro_21",
+    "src/convertersmartgrid/aplicacion/vad/calidad.py:saifi_saidi_anual_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:confiabilidad"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_calidad.py::test_cuadro_21_por_semestre_con_mt_y_bt",
+    "tests/test_vad_calidad.py::test_saifi_saidi_anual_mt_del_ejemplo_z9c_con_los_excluidos_por_filtro",
+    "tests/test_vad_tdr_completo.py::test_108_rf142_confiabilidad_de_la_red_adaptada_con_tasas_objetivo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo3.8": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-17",
+    "108:RF-94",
+    "108:RF-137"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:incorporar_pide",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:anualidad_por_anio",
+    "src/convertersmartgrid/aplicacion/vad/pide_vad.py:lineas_fuera_del_vnr",
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:cargo_innovacion",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:tablas_adicionales"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_pide.py::test_caso_calculado_a_mano",
+    "tests/test_vad_pide_por_anio.py::test_vad_ajustado_con_las_obras_por_anio",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_vpra_tope_y_cargo_de_innovacion_por_nivel",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf94_sobre_el_tope_o_duplicado_en_el_pide_el_proyecto_no_entra",
+    "tests/test_vad_tdr_completo.py::test_108_rf137_anexo_3_12_con_el_ajuste_del_fonafe_y_anexo_3_8"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.anexo3.9": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-14",
+    "108:RF-16"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/informes.py:escribir_resultados_relevantes",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_vad",
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:calcular_sistema"
+   ],
+   "pruebas": [
+    "tests/test_vad_informes.py::test_resultados_relevantes_con_los_apartados_del_registro",
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo"
+   ]
+  },
+  "vad.tdr.anexo4.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar"
+   ],
+   "pruebas": [
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion"
+   ]
+  },
+  "vad.tdr.anexo4.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4",
+    "108:RF-133"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:caracterizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion",
+    "tests/test_vad_tdr_completo.py::test_108_rf133_muestra_validacion_bt5b_alumbrado_y_horas_de_uso"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo4.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4",
+    "108:RF-133"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:caracterizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion",
+    "tests/test_vad_tdr_completo.py::test_108_rf133_muestra_validacion_bt5b_alumbrado_y_horas_de_uso"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo4.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-4",
+    "108:RF-133"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/caracterizacion.py:caracterizar",
+    "src/convertersmartgrid/aplicacion/vad/factores_vad.py:caracterizacion"
+   ],
+   "pruebas": [
+    "tests/test_vad_caracterizacion.py::test_factores_conocidos_de_antemano",
+    "tests/test_vad_caracterizacion_anexo4.py::test_por_opcion_tarifaria_y_por_agrupacion",
+    "tests/test_vad_tdr_completo.py::test_108_rf133_muestra_validacion_bt5b_alumbrado_y_horas_de_uso"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo5.1": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo5.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-6",
+    "108:RF-141"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:resolver_tri_area",
+    "src/convertersmartgrid/adaptadores/vad/modelo_urbano.py:perdidas_mt",
+    "src/convertersmartgrid/adaptadores/vad/red_adaptada.py:alternativas"
+   ],
+   "pruebas": [
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_la_mad",
+    "tests/test_vad_modelo_urbano.py::test_tri_area_en_forma_cerrada_en_el_resto",
+    "tests/test_vad_tdr_completo.py::test_108_rf141_alternativas_a_30_anios_y_la_de_minimo_costo"
+   ],
+   "tarea": "108:T77"
+  },
+  "vad.tdr.anexo7.1": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Objetivos de la metodología; los requisitos están en sus numerales 4 a 18."
+  },
+  "vad.tdr.anexo7.10": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:tope_salarial",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_tope_salarial_toma_el_real_si_la_encuesta_lo_excede",
+    "tests/test_vad_coym_balance.py::test_los_costos_excluidos_y_los_sin_contrato"
+   ]
+  },
+  "vad.tdr.anexo7.11": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:capital_de_trabajo"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_cct_con_tasa_diaria_efectiva_su_contraste_y_la_errata"
+   ]
+  },
+  "vad.tdr.anexo7.12": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.13": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-9"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:costos_compartidos"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_los_costos_compartidos_manda_el_tdr_con_aviso_y_el_hueco_a7_4"
+   ]
+  },
+  "vad.tdr.anexo7.14": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-16",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/resultados_vad.py:factores_reajuste",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_resultados.py::test_caso_calculado_a_mano_por_sistema_y_ponderado",
+    "tests/test_vad_resultados.py::test_las_variantes_salen_del_registro_no_del_codigo",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.15": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-9",
+    "108:RF-11",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:manifiesto_fuentes",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:escribir_formatos",
+    "src/convertersmartgrid/adaptadores/vad/entregables.py:comprobar_formatos",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_entregables.py::test_108_rf11_manifiesto_de_fuentes_con_huellas_recalculadas_e_iguales",
+    "tests/test_vad_entregables.py::test_108_rf11_formatos_a_y_b_con_formulas_vivas_y_sin_errores",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.16": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_los_costos_excluidos_y_los_sin_contrato",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.17": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-125"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento",
+    "src/convertersmartgrid/aplicacion/vad/informacion_empresa.py:hora_hombre"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa",
+    "tests/test_vad_tdr_completo.py::test_108_rf125_hora_hombre_externa_del_contrato_y_del_reporte_salarial"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.18": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.2": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Alcance de la metodología; los procesos que impone se detallan en los numerales 7 a 9."
+  },
+  "vad.tdr.anexo7.3": {
+   "estado": "informativo",
+   "rf": [],
+   "codigo": [],
+   "pruebas": [],
+   "motivo": "Definiciones de empresa modelo y conceptos; no impone un cálculo propio."
+  },
+  "vad.tdr.anexo7.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa",
+    "tests/test_vad_coym_balance.py::test_los_costos_excluidos_y_los_sin_contrato",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-138"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:nuevas_tecnologias"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf138_nuevas_tecnologias_por_su_van"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.anexo7.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.8": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:coym_tecnico",
+    "src/convertersmartgrid/aplicacion/vad/coym.py:cantidades_de_dimensionamiento",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_el_coym_tecnico_es_cantidad_por_costo_unitario_por_sistema_y_etapa",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo7.9": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-8",
+    "108:RF-127"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/coym.py:depurar_partidas",
+    "src/convertersmartgrid/aplicacion/vad/costos_actividades.py:coym_actividades"
+   ],
+   "pruebas": [
+    "tests/test_vad_coym_balance.py::test_los_costos_excluidos_y_los_sin_contrato",
+    "tests/test_vad_tdr_completo.py::test_108_rf127_coym_por_procesos_y_actividades_del_anexo_7"
+   ],
+   "tarea": "108:T76"
+  },
+  "vad.tdr.anexo8.1": {
+   "estado": "informativo",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial"
+   ],
+   "motivo": "Alcance del Anexo 8: el plan es el de la concesión del estudio y el conversor lo evalúa igual para toda empresa (108:RF-92)."
+  },
+  "vad.tdr.anexo8.2": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93",
+    "108:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.anexo8.3": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93",
+    "108:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.anexo8.4": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93",
+    "108:RF-136"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi",
+    "src/convertersmartgrid/aplicacion/vad/pilotos.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial",
+    "tests/test_vad_tdr_completo.py::test_108_rf136_contenido_del_plan_smi_y_pilotos_acreditados"
+   ],
+   "tarea": "108:T75"
+  },
+  "vad.tdr.anexo8.5": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial"
+   ]
+  },
+  "vad.tdr.anexo8.6": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial"
+   ]
+  },
+  "vad.tdr.anexo8.7": {
+   "estado": "cubierto",
+   "rf": [
+    "108:RF-88",
+    "108:RF-92",
+    "108:RF-93"
+   ],
+   "codigo": [
+    "src/convertersmartgrid/aplicacion/vad/cargos_adicionales.py:plan_smi"
+   ],
+   "pruebas": [
+    "tests/test_vad_cargos_adicionales.py::test_108_rf88_las_reglas_de_los_cargos_estan_citadas_y_cumplen_el_esquema",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_el_bc_a_30_anios_por_zona_y_de_la_concesion_con_la_reposicion",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf92_una_zona_sin_sed_o_con_un_cronograma_de_mas_de_ocho_anios_se_rechaza",
+    "tests/test_vad_cargos_adicionales.py::test_108_rf93_lo_reconocido_solo_por_los_medidores_en_operacion_comercial"
+   ]
+  }
+ }
+}

@@ -1606,7 +1606,7 @@ def cuadrar(
 # =========================================================================== dos zonas
 @dataclass(frozen=True)
 class ObjetivoZonas:
-    """El objetivo de un alimentador con una central en su troncal (spec 021, RF-33).
+    """El objetivo de un alimentador con una central en su troncal (spec 021, RF-90).
 
     En NA295 la cabecera solo ve lo que entra desde la SET: con la central generando, 1 123
     kW de una demanda de 10 753 kW. Se calibra por zonas: aguas arriba de la central

@@ -267,26 +267,31 @@ def informe_de_calidad(ejemplos: Sequence[Mapping[str, Any]], particiones: Mappi
                        destino: Path | str, *, fuentes_obligatorias: Sequence[str],
                        normas_obligatorias: Sequence[str] = NORMAS,
                        numerales: Mapping[str, set[str]] | None = None,
-                       umbral: float = UMBRAL_CASI_DUPLICADO) -> dict[str, Any]:
+                       umbral: float = UMBRAL_CASI_DUPLICADO,
+                       fuentes_opcionales: Sequence[str] = ()) -> dict[str, Any]:
     """El informe de calidad del dataset y su veredicto, con sus ficheros en ``destino``.
 
     No pasa si falta una fuente o una norma obligatoria, si un casi duplicado cruza particiones o si queda a la vista
     un nombre real que debía ir con seudónimo. Escribe ``calidad.json``, ``calidad.md`` y las matrices de correlación
-    de rasgos y de similitud entre fuentes y entre particiones, en CSV y PNG."""
+    de rasgos y de similitud entre fuentes y entre particiones, en CSV y PNG.
+
+    113:RF-134: ``fuentes_opcionales`` están declaradas (no son ajenas) y no son obligatorias; las que tienen ejemplos
+    entran en los rasgos y en las matrices como las demás."""
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
-    fuentes = list(fuentes_obligatorias)
+    obligatorias = list(fuentes_obligatorias)
     motivos: list[str] = []
 
     por_fuente = Counter(str(e.get('fuente')) for e in ejemplos)
+    fuentes = obligatorias + [f for f in fuentes_opcionales if por_fuente.get(f) and f not in obligatorias]
     por_norma = Counter(str(e['norma']) for e in ejemplos if e.get('norma'))
-    for f in fuentes:
+    for f in obligatorias:
         if not por_fuente.get(f):
             motivos.append(f'falta la fuente obligatoria {f}')
     for n in normas_obligatorias:
         if not por_norma.get(n):
             motivos.append(f'falta la norma obligatoria {n} en la biblioteca del dataset')
-    ajenas = sorted(set(por_fuente) - set(fuentes))
+    ajenas = sorted(set(por_fuente) - set(obligatorias) - set(fuentes_opcionales))
     if ajenas:
         motivos.append(f'fuentes no declaradas: {", ".join(ajenas)}')
 

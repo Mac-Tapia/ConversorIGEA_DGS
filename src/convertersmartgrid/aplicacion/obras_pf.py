@@ -52,10 +52,11 @@ BANDA_TENSION_PU = 0.01
 #: Casos en que se puede activar una obra; el «Caso base» nunca (RF-58).
 CASOS = (SIN_PROYECTO, CON_PROYECTO)
 CLASES = ('condensador', 'reconectador', 'regulador', 'seccion', 'terna', 'tension', 'enlace',
-          'migracion', 'consigna', 'set_nueva', 'expreso', 'maniobra')
+          'migracion', 'consigna', 'set_nueva', 'expreso', 'maniobra', 'transformador')
 #: Obras que construyen algo nuevo o cambian la tensión de una parte: solo en «Con
-#: proyecto» (016:RF-14, RF-25, RF-53). La consigna de cabecera también (019:RF-12).
-SOLO_CON_PROYECTO = ('enlace', 'migracion', 'consigna', 'set_nueva', 'expreso', 'maniobra')
+#: proyecto» (016:RF-14, RF-25, RF-53). La consigna de cabecera también (019:RF-12). El cambio del
+#: transformador de una SED por las cargas nuevas, también (087:RF-86): en «Sin proyecto» lo hace la calibración (101).
+SOLO_CON_PROYECTO = ('enlace', 'migracion', 'consigna', 'set_nueva', 'expreso', 'maniobra', 'transformador')
 #: Clase de tipo que pide cada obra (RF-89). El banco no tiene tipo; la migración copia los que
 #: ya usa el alimentador. La terna lo tiene opcional: el conductor de sus dos circuitos (042:RF-98).
 CLASE_DE_TIPO = {'reconectador': 'TypRecl', 'regulador': 'TypVoltreg', 'seccion': 'TypLne', 'terna': 'TypLne',
@@ -233,6 +234,16 @@ class Obra:
     enlace_ruta: str = ''
     enlace_cerrado: bool = False
     """SET nueva: transformadores iguales en paralelo; sin dato, uno (042:RF-14)."""
+    #: 087:RF-86: el cambio del transformador de una SED: la SED, su ``ElmTr2``, los kVA de la ficha (``unidades`` en
+    #: paralelo), sus pérdidas, corriente de vacío y tensión de cortocircuito, y el nombre del ``TypTr2`` nuevo (020:RF-21).
+    sed: str = ''
+    transformador: str = ''
+    kva: float | None = None
+    po_w: float | None = None
+    pc_w: float | None = None
+    io_pct: float | None = None
+    uk_pct: float | None = None
+    tipo_nuevo: str = ''
 
     def a_dict(self) -> dict[str, Any]:
         """Lo que se guarda en el espacio de trabajo; ``validar_obra`` lo reconstruye."""
@@ -439,7 +450,21 @@ def _validar_maniobra(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra
                 enlace_cerrado=bool(datos.get('enlace_cerrado')))
 
 
+def _validar_transformador(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra:
+    """087:RF-86: el transformador de una SED por el de su ficha (101; 020:RF-6 a RF-12), con todos sus datos."""
+    return Obra(**comunes, sed=_texto(datos, 'sed', 'la SED del transformador'),
+                transformador=_texto(datos, 'transformador', 'el transformador (ElmTr2) que se cambia'),
+                kva=_numero(datos, 'kva', 'la potencia del transformador nuevo (kVA)'),
+                unidades=_numero(datos, 'unidades', 'los transformadores en paralelo', entero=True, requerido=False) or 1,
+                po_w=_numero(datos, 'po_w', 'las pérdidas en vacío de la ficha (W)'),
+                pc_w=_numero(datos, 'pc_w', 'las pérdidas en el cobre de la ficha (W)'),
+                io_pct=_numero(datos, 'io_pct', 'la corriente de vacío de la ficha (%)'),
+                uk_pct=_numero(datos, 'uk_pct', 'la tensión de cortocircuito de la ficha (%)'),
+                tipo_nuevo=_texto(datos, 'tipo_nuevo', 'el nombre del tipo nuevo (TypTr2)'))
+
+
 VALIDADORES: dict[str, Callable[[dict[str, Any], Mapping[str, Any]], Obra]] = {
+    'transformador': _validar_transformador,
     'maniobra': _validar_maniobra,
     'consigna': _validar_consigna,
     'set_nueva': _validar_set_nueva,
@@ -554,6 +579,8 @@ def base_variacion(obra: Obra) -> str:
         base += f'_{feeder_short_name(obra.cede)}'
     if obra.clase == 'maniobra':
         base += f'_{feeder_short_name(obra.vecino)}'
+    if obra.clase == 'transformador':                  # 087:RF-86: una variación por SED, con su nombre
+        base += f'_{obra.sed}'
     return nombre_pf(base)
 
 
@@ -1254,7 +1281,29 @@ def _maniobra(p: _Plan) -> None:
     p.extra['transferencia_existente'] = {'vecino': o.vecino, 'maniobra': o.maniobra, 'enlace': o.enlace}
 
 
-_PLANES = {'maniobra': _maniobra, 'condensador': _condensador, 'reconectador': _reconectador, 'regulador': _regulador,
+#: 087:RF-86: los datos del ``TypTr2`` que fija la ficha (los de ``ajuste_cabecera_pf.FICHA_EN_TIPO``): MVA, kW y %.
+FICHA_EN_TYPTR2 = {'strn': ('kva', 1e-3), 'pfe': ('po_w', 1e-3), 'pcutr': ('pc_w', 1e-3), 'curmg': ('io_pct', 1.0),
+                   'uktr': ('uk_pct', 1.0), 'uk0tr': ('uk_pct', 1.0)}
+
+
+def _transformador(p: _Plan) -> None:
+    """087:RF-86: el transformador de la SED pasa a una copia de su tipo con la ficha (020:RF-21: misma tensión y grupo,
+    otra potencia, pérdidas, corriente de vacío y cortocircuito) y ``ntnum`` a las unidades en paralelo."""
+    o = p.obra
+    actual = p.estado.trafos.get(o.transformador)
+    if actual is None:
+        raise ObrasError(f'El transformador {o.transformador!r} no es del alimentador {o.alimentador}.')
+    base = _tipo_del_proyecto(p, 'TypTr2', actual, f'la SED {o.sed}')
+    datos = {**base.datos, **{a: float(getattr(o, campo)) * k for a, (campo, k) in FICHA_EN_TYPTR2.items()}}
+    tipo = p.con_datos(base, datos, nombre_pf(o.tipo_nuevo))
+    p.extra['tipo'] = tipo
+    p.extra['transformador_sed'] = {'sed': o.sed, 'transformador': o.transformador, 'antes': actual, 'tipo': tipo,
+                                    'kva': o.kva, 'unidades': o.unidades or 1}
+    p.elemento(o.transformador, 'ElmTr2', f'typ_id {actual} → {tipo}, {o.unidades or 1} × {o.kva:g} kVA', tipo)
+    p.estado.trafos[o.transformador] = tipo
+
+
+_PLANES = {'transformador': _transformador, 'maniobra': _maniobra, 'condensador': _condensador, 'reconectador': _reconectador, 'regulador': _regulador,
            'seccion': _seccion, 'terna': _terna, 'tension': _tension, 'enlace': _enlace,
            'migracion': _migracion, 'consigna': _consigna, 'set_nueva': _set_nueva, 'expreso': _expreso}
 

@@ -150,12 +150,14 @@ def filas_de_obras(obras: Sequence[Mapping[str, Any]], anios: Sequence[Mapping[s
                                       o['indicadores'].get('costo_kw'), o['indicadores'].get('costo_kwh'),
                                       o['indicadores'].get('costo_usuario'), o['indicadores'].get('costo_km')]
                                      for o in obras]
-    f['F08 Alternativas PIDE'] = [[o['anio'], o['rubro'], o['codigo'], o['alternativa'], None, o.get('kw_nuevos') or None,
-                                   o.get('energia_kwh') or None, None, None, None] for o in obras]
+    # Usuarios y km MT, solo los que la red o la obra dan (art. 15.2); sin ellos, el hueco con su motivo.
+    f['F08 Alternativas PIDE'] = [[o['anio'], o['rubro'], o['codigo'], o['alternativa'], o.get('usuarios') or None,
+                                   o.get('kw_nuevos') or None, o.get('energia_kwh') or None, o.get('km') or None,
+                                   None, None] for o in obras]
     f['F09 Evaluación económica'] = [[o['anio'], o['rubro'], o['codigo'], o['alternativa'], o['ci'] or None,
                                       o['indicadores'].get('costo_kw'), o['indicadores'].get('costo_kwh'),
                                       o['indicadores'].get('costo_usuario'), o['indicadores'].get('costo_km'),
-                                      _privada(o, 'van'), _costo_anual(o), _privada(o, 'tir')] for o in obras]
+                                      _van(o), _costo_anual(o), _tir(o)] for o in obras]
     cartera = [o for o in obras if not (o['descartada'] or o['sobredimensionada'])]
     f['F10 Propuesta empresa'] = _por_grupo(cartera, lambda o: (o['anio'], o['rubro']))
     por_sistema = _por_grupo(cartera, lambda o: (sistema_de.get(o['alimentador']), o['anio'], o['rubro']))
@@ -195,6 +197,19 @@ def _privada(obra: Mapping[str, Any], clave: str) -> float | str | None:
     """VAN o TIR del flujo privado; sin tipo de cambio la celda lo dice en vez de quedar como otro hueco (025:RF-68)."""
     valor = (obra.get('privada') or {}).get(clave)
     return SIN_TIPO_DE_CAMBIO if valor is None and obra.get('sin_tipo_de_cambio') else valor
+
+
+def _van(obra: Mapping[str, Any]) -> float | str | None:
+    """072:RF-116, RF-119: la alternativa que no vende energía nueva se evalúa por su beneficio (la ENS que evita o el
+    ahorro que declara la empresa), no por un flujo privado sin ingresos, que saldría siempre negativo."""
+    beneficio = (obra.get('regulada') or {}).get('van_beneficio')
+    return beneficio if beneficio is not None else _privada(obra, 'van')
+
+
+def _tir(obra: Mapping[str, Any]) -> float | str | None:
+    if (obra.get('regulada') or {}).get('van_beneficio') is not None:
+        return obra['regulada'].get('tir_beneficio')
+    return _privada(obra, 'tir')
 
 
 def _suma(valores: Sequence[float | None]) -> float | None:

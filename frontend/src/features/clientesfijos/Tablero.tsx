@@ -135,7 +135,7 @@ export function Tablero({ r, wsId, enlace }: { r: EvolucionResultado; wsId: stri
           <option value="energia_p">Energía activa</option>
         </select>
       </label>
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Variaciones de los clientes fijos" tabIndex={0}>
         <table className="table tabla-variaciones">
           <thead><tr><th>Cliente</th>{variaciones.meses.map((m) => <th key={m}>{nombreMes(m)}</th>)}</tr></thead>
           <tbody>{variaciones.filas.map((f) => (
@@ -151,7 +151,7 @@ export function Tablero({ r, wsId, enlace }: { r: EvolucionResultado; wsId: stri
       {cabecera.length > 0 && (
         <>
           <h4>Participación en la máxima de cabecera</h4>
-          <div className="table-wrap table-short">
+          <div className="table-wrap table-short" role="region" aria-label="Participación en la máxima de cabecera" tabIndex={0}>
             <table className="table">
               <thead><tr><th>Alimentador</th><th>Mes</th><th>Máxima de cabecera (kW)</th><th>Instante</th>
                 <th>Fijos en ese instante (kW)</th><th>Participación</th></tr></thead>

@@ -125,6 +125,15 @@ su sincronización. Esta spec amplía 024/027 y consume 043–048, sin reabrir s
   «Con proyecto» sin diagnóstico, obra física en una recalibración): lo juzgará con el registro de reglas de la 114
   (`reglas_conversor.episodio_admitido`, 114:RF-108, RF-110) y contará los descartados aparte. La mejora continua del
   conversor y la de los agentes usan así las mismas lecciones.
+- RF-69: (2026-12-08) CUANDO el registro promueva un candidato de MASAC traído de Colab, tras su puerta y la
+  conjunta (RF-53, RF-63), EL SISTEMA lo dejará como la política MASAC del modo sombra de la web, con la anterior guardada
+  para volver atrás; al examinarlo no se instala, porque la puerta conjunta aún puede rechazarlo. SI no se puede dejar,
+  ENTONCES la promoción queda y el motivo se dice (auditoría del 2026-12-08: un MASAC promovido no llegaba a la sombra).
+- RF-70: (2026-12-08) CUANDO cambien las órdenes o los informes del almacén del asistente, la vigilancia reconstruirá el
+  dataset v2 en una carpeta nueva con la huella de sus fuentes, y `reentrenar_modelos.py` leerá por defecto el más
+  reciente.
+- RF-71: (2026-12-08) EL SISTEMA dirá para cada familia del ciclo (transformer, clasificador, gru, pinn, evolutivos,
+  embeddings y qlora) sus familias de Colab o el motivo por el que no entrena allí.
 
 ## Requisitos no funcionales
 

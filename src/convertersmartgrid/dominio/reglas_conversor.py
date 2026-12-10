@@ -59,6 +59,11 @@ REGLAS: tuple[Regla, ...] = (
     # converger no es un ejemplo bueno, y las correcciones que sí convergen son las demostraciones de los agentes.
     Regla('flujo_que_converge', '057:RF-1, 101:RF-1, 114:RF-110', 'episodio',
           'Un episodio cuyo flujo no converge no entrena como bueno: es un error que se corrige, no un resultado.'),
+    # Nasca (2026-12-09), NA205: doce tandas de terna y sección, todas por sobretensión con flujo inverso; un conductor
+    # mayor sube la tensión. Ni la escalera ni un agente insisten en la familia que no corrige la causa.
+    Regla('escalon_que_no_corrige_la_causa', '087:RF-95', 'mascara',
+          'Si las variantes de sección o terna fallan solo por sobretensión en los sorteos, no se prueban más de '
+          'conductor: se pasa a la transferencia, el nivel o el regulador.'),
 )
 
 #: 114:RF-109: los modos de trabajo del conversor y si en ellos se puede proponer una obra física.
@@ -72,6 +77,25 @@ def huella() -> str:
     """114:RF-113: la huella del registro; cambia con cualquier regla, su cita, su ámbito o su texto."""
     datos = json.dumps([[r.id, r.cita, r.ambito, r.texto] for r in REGLAS], ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(datos.encode('utf-8')).hexdigest()[:16]
+
+
+def lista() -> list[dict[str, str]]:
+    """113:RF-118: cada regla con su id, la cita que la pide y su propia huella, para el manifiesto de un paquete."""
+    return [{'id': r.id, 'cita': r.cita,
+             'huella': hashlib.sha256(json.dumps([r.id, r.cita, r.ambito, r.texto], ensure_ascii=False)
+                                      .encode('utf-8')).hexdigest()[:12]} for r in REGLAS]
+
+
+def cambios_desde(antes: Iterable[Mapping[str, str]] | None) -> dict[str, list[str]]:
+    """113:RF-119: qué reglas son nuevas, cuáles se retiraron y cuáles cambiaron desde la ``lista`` de un paquete.
+
+    Sin lista (un paquete anterior a la 113:RF-118) no se puede decir regla a regla: todas cuentan como cambiadas."""
+    hoy = {f['id']: f['huella'] for f in lista()}
+    if antes is None:
+        return {'nuevas': [], 'retiradas': [], 'cambiadas': sorted(hoy)}
+    suyas = {str(f.get('id')): str(f.get('huella')) for f in antes if isinstance(f, Mapping)}
+    return {'nuevas': sorted(set(hoy) - set(suyas)), 'retiradas': sorted(set(suyas) - set(hoy)),
+            'cambiadas': sorted(k for k in set(hoy) & set(suyas) if hoy[k] != suyas[k])}
 
 
 def regla(id_: str) -> Regla:

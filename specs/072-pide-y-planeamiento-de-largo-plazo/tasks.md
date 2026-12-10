@@ -93,6 +93,14 @@ ensayo PowerFactory ni revisión visual del DOCX (renderer no disponible).
       Examen real (2026-11-21, `GPU_BLOQUE/072_T9b_eval`): rechazado; la pérdida mejora mucho, pero un caso de prueba pone
       cifras y repite una frase. Las correcciones son T27; queda el segundo ajuste con el sellado nuevo y su examen.
       Listo para Colab: lo lanza el usuario tras la revisión humana del corpus (2026-12-05, celda «072 T9b» del cuaderno, 113:RF-91).
+      Relectura (09-12, sin correr nada): el registro de revisión del corpus real existe (22-11, 13 177 decisiones, todas
+      de origen «maestro»). Hay además un examen local del 01-12 (`eval_redaccion_20261201`, semillas 11, 12 y 13, GPU
+      del equipo, con la exportación para Colab): los tres «APROBADO», sin salidas con fallo, pérdida por token en
+      prueba de 3,32 a 2,01, sin promover ni activar, y el intérprete «no_aplica» (RF-56), así que la prueba sellada no
+      baja. No cierra: el entrenamiento se cierra en Colab (usuario, 28-11 y 06-12), y en los traídos de Colab no hay
+      ningún candidato de redacción (solo intérprete, MADRL, MASAC, PINN y pronóstico).
+      Falta (09-12): el candidato de redacción entrenado en Colab con la celda «072 T9b», traído y examinado aquí con
+      `tools/asistente_qlora.py evaluar`.
 - [x] T10 Etiqueta de casos de prueba. (RF-20)
       Hecho cuando: consta en la arquitectura y una prueba lo comprueba.
 - [x] T12 El COyM del perfil en la propuesta del PIDE y en F10 a F12. (RF-22)
@@ -141,6 +149,13 @@ ensayo PowerFactory ni revisión visual del DOCX (renderer no disponible).
       Corrida: 1 651 módulos de la 152 (sha256 670be02c…60cb), obra de la Alt1 del plan publicado de un área (39
       elementos): 38 valorados, 27,43 M USD frente a 24,15 M publicados; sin costo el módulo propio del libro
       `TP-060MTMT-040COE_R`, y 50 componentes sin módulo nombrados. Evidencia: `D:/csg/INTEGRA_54/cierre_tareas/osinergmin/evidencia_072/T13_valoracion.json`.
+      Enganche (2026-12-09, wt_hilos_bench): el procedimiento del PIDE de la web (`services.pide_procedimiento`) lleva
+      `valoracion_publicada`: `aceptacion_publicada.valoracion_publicada` toma de la configuración local de antecedentes
+      (`CSG_ANTECEDENTES`, listas `base_transmision` y `formatos_inversion`, ejemplo en `config/antecedentes.example.json`)
+      la base vigente con `base_vigente`, comprueba su huella antes de leerla y valora cada obra publicada con
+      `comparar_valoracion`; sin esos documentos, un aviso y el procedimiento sigue igual. Pruebas:
+      `tests/test_aceptacion_publicada.py::test_la_valoracion_publicada_sale_de_la_configuracion_de_antecedentes`,
+      `::test_sin_documentos_publicados_un_aviso_y_sigue` y `::test_el_procedimiento_del_pide_compara_con_lo_publicado`.
 - [x] T14 Desde la 098 (2026-11-07): en cada año del PIDE, la obra que pida el año, encima de las anteriores y empezando
       por la de corto plazo del estudio de «Con proyecto» (098:RF-37), con el año en que esta vuelve a fallar
       (098:RF-39, RF-40) como punto de partida. Usuario (2026-11-07): el PIDE se integra como flujo propio, para
@@ -402,6 +417,15 @@ otorga aprobación humana ni aceptación nativa, eléctrica o científica.
       entradas de su PIDE 2026 y comparado con su cartera, cada diferencia con su causa. (RF-85, RF-86)
       Hecho cuando: `tools/antecedentes.py --reproducir` sobre la propuesta de esa corrida no deja ninguna obra
       «sin causa» sin explicar en su informe.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente de
+      `tools/antecedentes.py --reproducir` sobre una propuesta del conversor. Falta.
+      Relectura (09-12): la única reproducción es la del 03-12 sin propuesta (`reproduccion_sin_propuesta.json` y
+      `episodios_y_reproduccion.log` de los antecedentes): 103 obras «solo_pide», 0 iguales y 36 sin causa. En los
+      registros de la web no hay ningún PIDE de la empresa de referencia propuesto por el conversor.
+      Falta (09-12): el PIDE propuesto por la web con las entradas de su PIDE 2026 y `--reproducir` sobre esa propuesta,
+      sin ninguna obra «sin causa».
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): la única reproducción sigue siendo la del
+      03-12 sin propuesta; ningún PIDE propuesto por la web. No se cierra.
 - [x] T35. El puntero del modelo de redacción aprobado y publicado, y la redacción con él o con el del asistente.
       (RF-87, RF-88)
       Hecho cuando: `pytest -q tests/test_llm_runtime.py -k "072_rf87 or 072_rf88"` en verde con un Ollama falso, con su
@@ -457,3 +481,128 @@ tarjeta de la escalera, que se integra aparte.
       (RF-113)
       Hecho cuando: rojo por aserción y verde con `node --test test/procedimientoPide.test.mjs` (072:RF-113), y
       `npm test`, `npx tsc --noEmit -p .`, `npm run lint` y `npm run build` en verde.
+- [x] T49. Los rubros del art. 5.4 en cada proyecto y en el resumen de la propuesta, con los vacíos y su motivo. (RF-114)
+      Hecho cuando: `pytest -q tests/test_pide_economia.py -k rf114` en verde con su rojo.
+      Cerrada el 2026-12-08: cae con el código de 58ebc37e y pasa después (`rojo_cobertura_0812.log`, fuera de git, en
+      los registros de puertas del 06-12). La prueba quedó en `test_pide_economia.py`, junto a `resumen_por_rubro`.
+- [x] T50. La nueva demanda marcada y primero en la priorización; la demanda existente del VAD, aparte. (RF-115)
+      Hecho cuando: `pytest -q tests/test_pide_economia.py -k rf115` en verde con su rojo.
+      Cerrada el 2026-12-08: el mismo registro de rojo; en verde con `priorizar` y `Candidata.nueva_demanda`.
+- [x] T51. Alternativas de seguridad de suministro desde el diagnóstico en contingencia, con la ENS evitada. (RF-116)
+      Hecho cuando: `pytest -q tests/test_pide.py -k rf116` en verde con su rojo. La corrida real pasa a la T51b
+      (2026-12-09). EVIDENCIA_T51
+      El código y las pruebas, el 2026-12-08 (`pide_rubros.alternativas_de_suministro` y `pide_economia._otros_rubros`):
+      tres pruebas caen por aserción sin el código y pasan con él. Falta que `pide_ejecutar` pase a la propuesta la
+      confiabilidad de la 012 y las contingencias del diagnóstico, y la corrida real en DIgSILENT.
+      Avance del 2026-12-08 (RF-158, RF-159): `pide_ejecutar` pasa a `propuesta_pide` la confiabilidad del último
+      estudio de la 012 con su optimización de reconectadores y las contingencias (`_suministro_para_el_pide`), y el
+      diagnóstico dice las interrupciones por causa con su mejora; `pytest -q tests/test_pide_norma_entregables.py -k
+      "rf158 or rf159"` cae por aserción sin el código y pasa con él. Las filas 12.4.b, 12.4.e, 9.3.b y 8.4.h, a
+      «cubierto». Queda abierta por la corrida real en DIgSILENT (la hace el integrador) y por la confiabilidad con la
+      obra de las alternativas que cambian la topología (filas 5.3.1 y 13.2).
+      Avance del 2026-12-08 (cob3, RF-160 a RF-164, RF-169, RF-170): `tools/pide_pf.py` corre en cada año del estudio
+      el N-1, la confiabilidad y las fallas de la 049, y mide cada alternativa con su obra sola; la evaluación técnica
+      usa esa medida y la web lo pide y lo lleva a la propuesta. `pytest -q tests/test_pide_estudios_por_anio.py` cae
+      por aserción sin el código y pasa con él (dobles del arnés sobre `fake_pf`). Filas 5.3.1 y 13.2, a «cubierto».
+- [ ] T51b. [DIgSILENT] Las alternativas de seguridad de suministro de la T51 en una corrida real por `tools/pide_pf.py`:
+      el N-1 de cada año y cada alternativa medida con su obra sola, con la ENS evitada. (RF-116)
+      Hecho cuando: el informe de la corrida trae las alternativas de suministro con su ENS evitada medida en DIgSILENT.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente de `tools/pide_pf.py`
+      con las alternativas de suministro: las órdenes de `pide_pf.py` de las corridas de Pisco del 07-12 son de la
+      escalera, sin ENS evitada. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún informe de `pide_pf.py` con la ENS
+      evitada; las órdenes de `pide_pf.py` de Pisco del 07-12 son los casos por año de la 030 (trabajo 4779cafae15c: 1
+      orden, 44 s). No se cierra.
+- [x] T52. El costo de la calidad del servicio en la evaluación económica, separado en el costo anual. (RF-117)
+      Hecho cuando: `pytest -q tests/test_pide_economia.py -k rf117` en verde con su rojo.
+      Cerrada el 2026-12-08: `costo_calidad`, `costo_anual(cc=…)` con `partes` y `calidad`, y `evaluar(cc_anual=…)`;
+      las dos pruebas caen por aserción sin el código y pasan con él. El costo de pérdidas por obra sigue en la T58.
+- [x] T53. Remodelación y seguridad eléctrica por vida útil y estado, sin inventar el dato que falta. (RF-118)
+      Hecho cuando: `pytest -q tests/test_pide.py -k rf118` en verde con su rojo.
+      Cerrada el 2026-12-08: `pide_rubros.alternativas_de_remodelacion` y su paso por `propuesta_pide(instalaciones=…)`;
+      las dos pruebas caen por aserción sin el código y pasan con él. Leer la antigüedad y el estado de la fuente queda
+      en la T57.
+- [x] T54. Los proyectos de ahorro, innovación y eficiencia que propone la empresa, evaluados y en los formatos. (RF-119)
+      Hecho cuando: `pytest -q tests/test_pide.py -k rf119` en verde con su rojo.
+      Cerrada el 2026-12-08: `pide_rubros.propuestas_de_la_empresa`, la VAN de su beneficio en la priorización y en el
+      F09, y la web los toma de `planificacion.propuestas_empresa` del perfil; las pruebas de `test_pide.py` y
+      `test_procedencia_capex_web.py -k rf119` caen por aserción sin el código y pasan con él.
+
+## Toda la norma, unidad por unidad (2026-12-08)
+
+- [x] T55. El registro completo de la Norma del PIDE (`tools/registro_norma_completa.py --norma pide`), la matriz
+      `config/cobertura_normativa/pide.json` y su comprobación (`tools/cobertura_normativa.py`). (RF-120, RF-121)
+      Hecho cuando: `pytest -q tests/test_cobertura_normativa.py` en verde con su rojo (una unidad sin fila, una copia
+      cambiada, un RF sin prueba y una tarea cerrada con la fila en «falta» lo hacen caer).
+      Cerrada el 2026-12-08: 23 pruebas en verde con `CSG_FUENTES_NORMATIVAS`; los ocho casos sintéticos hacen caer la
+      comprobación. La matriz, revisada unidad por unidad: 193 unidades, 23 cubiertas, 123 parciales, 36 que faltan
+      (T51 a T54 y T56 a T59) y 11 informativas.
+- [x] T56. Análisis del mercado eléctrico completo (art. 7, F01, F02): información comercial de 10 años por suministro,
+      circuito BT y SED; sectores de consumo, mercado libre y regulado, MT y BT; grandes consumidores aparte; proyección
+      de pérdidas; proyectos de electrificación como entrada; demanda del alumbrado público por SED (FC 0,5, coincidencia
+      1,0); zonificación por cuadrículas desde el punto de cada suministro, escalada a la máxima del sistema, con sus
+      rótulos y en WGS84; mapas de densidad de los años 00, 04, 08, 12, 16 y 20 en MT y BT, en A3 y a escala. (RF-120)
+      Hecho cuando: las filas del art. 7 y de los Formatos N° 01 y 02 pasan a «cubierto» en la matriz.
+      Avance (2026-12-08): `aplicacion/pide_mercado.py` con RF-122 a RF-130; cubiertas 5.2, 6.2.a, 7.1 a 7.5, 7.8 a
+      7.14 y F01. Queda F02 parcial: postes, redes BT, lámparas y SED de terceros solo los trae la fuente VNR-GIS.
+      Cerrada (2026-12-08): F02 cubierta con la 072:RF-182 (postes, redes BT, alumbrado y SED de terceros desde el
+      expediente VNR-GIS del espacio; con otra fuente quedan vacíos con su motivo). Todas sus filas, «cubierto».
+- [x] T57. Diagnóstico completo de los sistemas existentes (art. 8, F03 a F06): características (neutro, topología,
+      tecnología) y estado (antigüedad, conservación) por sistema; simulación en máxima y en contingencia; perfiles de P
+      y Q a lo largo de cada alimentador; pérdidas técnicas y no técnicas de energía y potencia por nivel; enlaces dentro
+      y entre SET con su protección; coordinación de protecciones de la 049 en el diagnóstico; programa de remodelación;
+      interrupciones por causa con sus mejoras; N y D calculados; tensión en la red BT. (RF-120)
+      Hecho cuando: las filas del art. 8 y de los Formatos N° 03 a 06 pasan a «cubierto».
+      Avance (2026-12-08): `aplicacion/pide_diagnostico.py` con RF-131 a RF-139 y el libro del Anexo en la web del PIDE;
+      cubiertas 8.4.d, 8.4.e, 8.4.f, 8.4.i, 8.5, F03 y F06. Quedan parciales 6.2.b, 8.1 y 8.4 (la contingencia en
+      DIgSILENT por `tools/pide_pf.py`), 8.2 (equipos de VNR-GIS), 8.3, 8.4.g, 9.3.c y 12.4.c (antigüedad, estado y
+      elemento fallado desde la fuente), 8.4.a, 8.4.b y F04 (P y Q por tramo y SED exportados de DIgSILENT, red BT) y
+      8.4.c y F05 (pérdidas técnicas BT con red BT).
+      Cerrada (2026-12-08, RF-180 a RF-185): el N-1 del año 00 con el módulo de contingencias de DIgSILENT por
+      `tools/pide_pf.py` y la cola de la web (RF-180); P y Q por tramo con su distancia a la cabecera, por SED y las
+      pérdidas de los transformadores (RF-181); la Tabla N° 3, el neutro y la estandarización desde el expediente
+      VNR-GIS (RF-182); la antigüedad mínima deducida de la fijación del VNR, LCE art. 77 (RF-183); las fallas por
+      alimentador y clase del histórico de interrupciones a la remodelación (RF-184); la caída al extremo y las pérdidas
+      técnicas SP, AP y SED de la red BT con la carga repartida (RF-185). Las 14 filas, «cubierto»; las pruebas de
+      `tests/test_pide_diagnostico_existente.py` caen por aserción sin el código y pasan con él. Falta la corrida real
+      en DIgSILENT del N-1 (la hace el integrador).
+- [x] T58. Formulación, evaluación y priorización completas (arts. 5, 9, 11 a 15; F07 a F13): metrado de cada obra (km
+      MT y BT, kVA de SED, usuarios); costo de pérdidas por alternativa; costo por usuario y por km; desglose del art.
+      14.2 (LP, RP, reforzamiento, EPyS, SED, SP, AP, equipos AP, conexiones) y su total como suma; costo de inversión
+      por armados y COyM por actividades; tasa del art. 79 de la LCE; la confiabilidad de cada alternativa; la
+      coherencia con la empresa modelo; concesión y ZRT, sector típico y SER; priorización con los criterios del art.
+      15.3 y el tope de recursos; cada formato con la cabecera Empresa, Sistema y Sector y las columnas del Anexo. (RF-120)
+      Hecho cuando: las filas de esos artículos y de los Formatos N° 07 a 13 pasan a «cubierto».
+      Avance del 2026-12-08 (RF-140 a RF-152): `aplicacion/pide_alternativas.py` y su paso por `propuesta_pide`; las
+      pruebas de `tests/test_pide_norma_entregables.py` caen por aserción sin el código y pasan con él. De sus 55 filas,
+      53 a «cubierto». Quedan en «parcial» 12.4.a (habilitaciones urbanas y usuarios no atendidos: solicitudes y padrón
+      de la empresa) y 14.1.a (costeo por armados: metrado por armado de cada obra y precios del SICODI de la empresa).
+      Cerrada el 2026-12-08 (cob3, RF-167, RF-168, RF-170): las habilitaciones urbanas salen de las altas de la red
+      cargada (`aplicacion/pide_datos_empresa.py`, deducidas y marcadas) y entran al rubro de ampliación; cada
+      alternativa se costea por armados con el Anexo 2 de la Guía del VNR y el SICODI del espacio
+      (`adaptadores/pide_costeo.py`). `pytest -q tests/test_pide_estudios_por_anio.py -k "rf167 or rf168 or rf170"` cae
+      por aserción sin el código y pasa con él; 12.4.a y 14.1.a, a «cubierto»: las 55 filas cubiertas.
+- [x] T59. Entregables del estudio y del PIDE (arts. 10, 16, 17, 19, 20; F14, F15): resumen ejecutivo e informe único
+      con la estructura de viñetas de la norma (objetivo, antecedentes con el PIDE aprobado, criterios numéricos,
+      descripción de la propuesta con el resumen por rubro); fichas técnica y económica por proyecto; plano A3
+      georreferenciado con el unifilar de cada proyecto; cronograma Gantt; sustento por armados y por actividades; PDF
+      con los anexos integrados, foliado y con sello y firma; comprobación de expediente completo; el plazo del
+      cronograma de Osinergmin. (RF-120)
+      Hecho cuando: las filas de esos artículos y de los Formatos N° 14 y 15 pasan a «cubierto».
+      Avance del 2026-12-08 (RF-153 a RF-157): `aplicacion/pide_anexo.py` (formatos con la forma del Anexo) y
+      `adaptadores/expediente_pide.py` (resumen, informe con todos los epígrafes, foliado y firma, planos A3, Gantt,
+      sustento con su índice, PDF integrado, lista de chequeo y plazo), llamados desde `pide_ejecutar`; las pruebas de
+      `tests/test_pide_norma_entregables.py` caen por aserción sin el código y pasan con él. De sus 60 filas, 51 a
+      «cubierto». Quedan en «parcial» 10.b.04,
+      10.c.02 (datos comerciales de la empresa), 10.b.09 (estado y antigüedad), 10.b.08, 10.b.10, 10.c.04 y 17.c.03
+      (contingencia, protección y resultados por alternativa: corridas de DIgSILENT del integrador), 10.c.01 (los
+      Formatos N° 01 a 06 son de sus filas) y 17.c.04 (costeo por armados).
+      Cerrada el 2026-12-08 (cob3, RF-160 a RF-171): el mercado y el estado de las instalaciones desde la red cargada,
+      la contingencia y la protección de cada año en DIgSILENT, los resultados por barra de cada alternativa con su
+      obra sola, el costeo por armados y el Formato N° 01 con la forma del Anexo, con el libro de la Tabla N° 3 junto al
+      de los formatos (antes los dos se llamaban igual y uno pisaba al otro). `pytest -q
+      tests/test_pide_estudios_por_anio.py` cae por aserción sin el código y pasa con él; las 60 filas, a «cubierto».
+      La corrida real en DIgSILENT queda en la T51 (la hace el integrador).
+- [x] T60 USO-DE-CONOCIMIENTO-Y-REDACCION (09-12). Las preguntas de metodología y normativa se redactan con el modelo de
+      conocimiento en uso y los párrafos del expediente con el de redacción, sin tocar sus cifras. (RF-186 a RF-188)
+      Hecho cuando: `pytest -q tests/test_lenguaje_en_uso.py` en verde, con dobles de Ollama.

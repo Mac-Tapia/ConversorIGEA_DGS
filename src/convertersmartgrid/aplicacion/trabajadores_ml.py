@@ -51,9 +51,10 @@ def leer_dataset_v2(dataset: Path) -> tuple[dict,dict]:
     # declara otro esquema.
     esquema=manifest.get('schema') if isinstance(manifest,dict) else None
     if esquema and esquema!=ESQUEMA_DATASET_V2:
-        raise ValueError(f'{dataset}: el dataset es {esquema}, no {ESQUEMA_DATASET_V2}; constrúyalo con '
-                         f'tools/construir_dataset_entrenamiento.py en una carpeta nueva o indique --dataset con uno v2 '
-                         f'(el original no se toca)')
+        # 027:RF-85: el remedio es la acción de la web que lo reconstruye, no una orden de la consola.
+        raise ValueError(f'{dataset}: el dataset es {esquema}, no {ESQUEMA_DATASET_V2}; la web construye uno v2 en una '
+                         f'carpeta nueva con el «Ciclo de aprendizaje y validación» del asistente cuando cambian sus '
+                         f'órdenes o sus informes (el original no se toca)')
     partes={};grupos={};textos={};ids=set()
     for parte in ('train','validation','test'):
         f=dataset/(parte+'.jsonl')

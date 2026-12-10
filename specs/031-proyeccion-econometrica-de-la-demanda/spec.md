@@ -110,6 +110,8 @@ El PIDE anual ya exige una proyección por carga y año, con huella y evaluació
   modelo, ganadores, horizontes y años) con la ruta de la evaluación entera, que queda en disco.
 - RF-44: SI la proyección anual previa a un estudio no vuelve de su proceso por un error de envío o de memoria, ENTONCES
   EL SISTEMA seguirá el estudio con la tasa, como sin datos (RF-1), y lo dirá con el mensaje que mandó el proceso.
+- RF-45: CUANDO la proyección del proyecto deje la Tabla N.° 1, EL SISTEMA la llevará a los formatos y al informe del
+  diagnóstico del PIDE; SI hay proyección y no trae la tabla, ENTONCES lo dirá en los avisos.
 
 ## Fuera de alcance
 

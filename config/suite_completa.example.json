@@ -23,6 +23,11 @@
     "CSG_CONCORDANCIA_OBRAS": "D:/datos/concordancia (variantes_medidas.jsonl de las obras medidas en DIgSILENT, o el conjunto congelado .json)",
     "CSG_FUENTES_NORMATIVAS": "D:/datos/normativa (copias oficiales de las normas, con la huella de config/normativa)",
     "CSG_PIT_F100": "D:/datos/pit/F-100.xlsx (un libro de demanda F-100 publicado, spec 107)",
-    "CSG_VNR_PARAM_BAK": "D:/datos/vnr/param.bak (la base de parámetros del VNR-GIS, junto a CSG_VNR_BAK, spec 108)"
+    "CSG_VNR_PARAM_BAK": "D:/datos/vnr/param.bak (la base de parámetros del VNR-GIS, junto a CSG_VNR_BAK, spec 108)",
+    "CSG_PIT_AD08_DIR": "D:/datos/pit/expediente (la carpeta de un expediente PIT publicado con su F-100, spec 114; sin ella, la de CSG_PIT_F100)",
+    "CSG_EXPEDIENTES_PIDE": "D:/datos/antecedentes/expedientes_pide.json ({\"expedientes\": [{\"periodo\", \"rutas\"}]}: las carpetas de los expedientes PIDE publicados, con los .rar ya extraídos a una carpeta propia)",
+    "CSG_PFD_DIAGNOSTICO": "D:/datos/pit/pfd_diag.json (el diagnóstico csg-pfd-diagnostico-v1 de tools/pfd_diagnostico.py de un .pfd del PIT vigente, junto a CSG_PIT_F100)",
+    "CSG_PIT_F100_MOD": "D:/datos/pit/F-100_modificacion.xlsx (el F-100 de una modificación del PIT publicada, con su año base, spec 107)",
+    "CSG_PIT_PFD_DIAG": "D:/datos/pit/modificacion_diag.json (el diagnóstico de tools/pfd_diagnostico.py del .pfd de esa modificación, junto a CSG_PIT_F100_MOD)"
   }
 }

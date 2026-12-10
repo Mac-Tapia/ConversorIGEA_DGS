@@ -22,7 +22,16 @@ from ..dominio.util import publicar_duradero
 
 #: 103:RF-6: donde el instalador deja los intérpretes embebidos, uno por versión (``python_pf/3.9/python.exe``).
 CARPETA_PYTHON_EMBEBIDOS = 'python_pf'
+#: 117:RF-7, RF-22: con esta variable a «1», el conversor se comporta como en un equipo sin DIgSILENT: no ve ninguna
+#: instalación y la web calibra y estudia con el motor abierto. Sirve para probar en el navegador, en un equipo con
+#: DIgSILENT, lo que verá quien no lo tiene, sin desinstalarlo (117 T13).
+VARIABLE_SIN_DIGSILENT = 'CSG_SIN_DIGSILENT'
 _VERSION_PF = re.compile(r'PowerFactory\s+(\d{4})(?:\s*SP\s*(\d+))?', re.IGNORECASE)
+
+
+def digsilent_oculto() -> bool:
+    """117:RF-7: si ``CSG_SIN_DIGSILENT`` oculta DIgSILENT (``1``, ``si``, ``true``); ``0`` o vacía, no."""
+    return os.environ.get(VARIABLE_SIN_DIGSILENT, '').strip().lower() in ('1', 'si', 'sí', 'true', 'yes')
 
 
 @dataclass(frozen=True)
@@ -111,6 +120,8 @@ def _instalacion(carpeta: Path) -> InstalacionPF | None:
 def instalaciones(raices: list[Path] | None = None, registro: list[str] | tuple[str, ...] | None = None
                   ) -> list[InstalacionPF]:
     """103:RF-1: todas las PowerFactory instaladas, de la más nueva a la más antigua, sin repetir ninguna."""
+    if raices is None and registro is None and digsilent_oculto():
+        return []                                       # 117:RF-7: como en un equipo sin DIgSILENT
     candidatas: list[Path] = []
     for raiz in (raices_habituales() if raices is None else raices):
         try:
@@ -235,6 +246,8 @@ def pf_python_dir() -> Path | None:
 
     103:RF-3: sin ninguna que funcione, la carpeta más alta de la más nueva, para que el diagnóstico diga qué falta.
     """
+    if digsilent_oculto():
+        return None                                     # 117:RF-7: ni ``PF_PYTHON`` ni la elegida
     env = os.environ.get('PF_PYTHON', '').strip()
     if env:
         path = Path(env)

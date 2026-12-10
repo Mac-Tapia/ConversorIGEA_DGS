@@ -67,6 +67,20 @@
 - [ ] T13. [DIgSILENT] Pisco: al cargar su medición por la web la proyección queda hecha antes de recalibrar, y «Con proyecto» usa el modelo elegido en sus años (o la tasa manual donde el operador la escriba). (RF-31, RF-32, RF-40)
       Hecho cuando: el Registro del trabajo de Pisco dice la proyección emitida antes de la calibración y la escalera cita el origen del modelo («aceptada» o «validada en N de M años»).
       El 05-12 su «Con proyecto» cayó en el proceso de la proyección; el camino queda abierto con T15.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): los registros de los trabajos del 07 y 08-12
+      dicen «Proyección anual: ya está hecha con esta misma medición; no se repite (031:RF-31)» antes del «Con proyecto»
+      (`datos/registros/trabajos/4c261a40bd32.log`, `01627e17d748.log`, de Nasca), pero ninguno es de Pisco y ninguna
+      escalera existente cita el origen del modelo («aceptada» o «validada en N de M años»). Falta Pisco.
+      Falta (09-12, revisado de nuevo): las tres proyecciones anuales del 07-12 que incluyen el proyecto de Pisco
+      (`datos/registros/trabajos/6a809e7a5e2a.log`, `d4fd04c804bc.log`, `9368aea28c6f.log`) quedaron interrumpidas
+      antes de llegar a él (emiten Ica con «validada en 0 de 20 años»), y los registros de la calibración y de «Con
+      proyecto» de Pisco del 07-12 (`sistema_pisco_0712*.log` y `digsilent/c4` a `c8_pisco.log`) no nombran la
+      proyección. Lo daría: cargar la medición de Pisco por la web, que su proyección termine antes de recalibrar, y
+      su «Con proyecto» con la escalera citando el origen del modelo.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): la escalera del último «Con proyecto» de
+      Pisco (trabajo 4779cafae15c, 07-12, `digsilent/c8_pisco.json`) cita el origen `tasa_del_alimentador` con el aviso
+      «SI112: sin proyección aceptada, la demanda de cada año crece con la tasa medida en su cabecera, 1.78 %/año»: ni
+      «aceptada» ni «validada en N de M años», y su registro no nombra la proyección antes de calibrar. No se cierra.
 - [x] T14. La norma del PIDE en la proyección (RM N.° 428-2017-MEM/DM, art. 7) y la tasa manual como opción: histórico de 10 años, energía, demanda máxima y factor de carga por sistema con su Tabla N.° 1, tasas manuales por alimentador y cliente fijo con su ruta, su huella y el aviso del histórico. (RF-38, RF-39, RF-40, RF-41, RF-42)
       Hecho cuando: `pytest -q tests/test_proyeccion_desde_calibracion.py` en verde, con su rojo por aserción sobre la base.
       Hecho el 2026-12-05, en el mismo cambio que la T12 (mismas 17 pruebas, rojo y verde). Rutas: `GET` y `PUT
@@ -79,3 +93,5 @@
       devuelta llevaba `competencia` y el error del proceso tumbaba `_proyectar_el_proyecto`; con el cambio,
       `resumen_de_la_evaluacion` y el aviso con el mensaje del proceso (027:RF-79). Registros en
       `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
+- [x] T16. La Tabla N.° 1 de la proyección, leída por el PIDE y su informe. (RF-45)
+      Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 031` en verde.

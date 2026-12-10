@@ -47,6 +47,7 @@ from convertersmartgrid.dominio.naming import feeder_short_name  # noqa: E402
 from convertersmartgrid.dominio.sed_potencia import redimensionar_sobrecargadas  # noqa: E402
 from convertersmartgrid.dominio.trafomix import es_trafomix, excluir_trafomix  # noqa: E402
 from convertersmartgrid.adaptadores.validate import parse_dgs, validate_dgs  # noqa: E402
+from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_fases  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -180,8 +181,9 @@ def importar(dgs: Path, red_nombre: str, hoja, grid_mm: float, en_dgs: dict,
         diferencias['IntGrf'] = {'powerfactory': graficos, 'dgs': en_dgs.get('IntGrf', 0)}
 
     ldf = execute_load_flow(app, relaxed=False)
-    tensiones = sorted(b.GetAttribute('m:u') for b in app.GetCalcRelevantObjects('*.ElmTerm')
-                       if b.HasResults() and b.GetAttribute('m:u') is not None)
+    # 082:RF-29: la peor fase de cada barra (``m:u`` sin fases, en el flujo equilibrado).
+    tensiones = sorted(u for b in app.GetCalcRelevantObjects('*.ElmTerm')
+                       if b.HasResults() and (u := u_minima_de_fases(b)) is not None)
     return {
         'proyecto': info['project_name'] or proyecto, 'errores_import': info['errors'],
         'formato_creado_al_importar': formato_importado, 'ajustes_diagrama': ajustes,

@@ -828,3 +828,12 @@ def buscar_en_hoja(ws, exposicion: Mapping[str, Mapping[str, float]], **nombres:
         if es_historico(reconocer_columnas(titulos, datos, alims)):
             return derivar(titulos, datos, exposicion, hoja=ws.title, primera_fila=n + 2, **nombres)
     return None
+
+
+# 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
+celda = _celda
+duracion_h = _duracion_h
+es_programada = _es_programada
+factor_horas = _factor_horas
+fuera_de_la_red = _fuera_de_la_red
+momento = _momento

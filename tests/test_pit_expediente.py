@@ -40,9 +40,14 @@ def _normas(modificatoria=False):
                    _regla('pit.coym_pct', 2.5), _regla('pit.tension_min_pu', 0.9), _regla('pit.tension_max_pu', 1.1),
                    _regla('pit.factor_utilizacion_max', 1.0),
                    _regla('pit.cuadro.nuevas', {'titulo': 'Altas', 'filas': 'altas', 'columnas': COLUMNAS}),
-                   _regla('pit.cuadro.bajas', {'titulo': 'Bajas', 'filas': 'bajas', 'columnas': COLUMNAS[:4]})]},
+                   _regla('pit.cuadro.bajas', {'titulo': 'Bajas', 'filas': 'bajas', 'columnas': COLUMNAS[:4]}),
+                   _regla('pit.modificacion.causales', ['cambios_significativos_demanda_proyectada',
+                                                        'otras_razones_debidamente_justificadas']),
+                   _regla('pit.modificacion.aspectos_minimos', {'a': 'resumen', 'b': 'cambios', 'c': 'demanda',
+                                                                'd': 'alternativas', 'e': 'formatos',
+                                                                'f': 'reprogramación'})]},
               {'acto': 'SINT-PRE', 'titulo': 'Prepublicada', 'estado_juridico': 'prepublicada',
-               'reglas': [_regla('pit.precio_perdidas', 30.0), _regla('pit.horas_perdidas', 2500.0)]}]
+               'reglas': [_regla('pit.factor_perdidas', {'a': 0.3, 'b': 0.7})]}]
     if modificatoria:
         normas.append({'acto': 'SINT-MOD', 'titulo': 'Modificatoria posterior', 'estado_juridico': 'vigente_comprobada',
                        'sha256': 'b' * 64, 'vigencia_desde': '2002-01-01', 'modifica': ['SINT-PIT'],
@@ -111,8 +116,13 @@ def test_carpeta_aparte_del_pide_y_sin_aprobacion(tmp_path):
     """107:RF-1 — el expediente va en su carpeta del PIT y ningún fichero dice que lo aprobó el regulador."""
     caso, carpeta, salidas, _ = _expediente(tmp_path)
     assert carpeta.relative_to(tmp_path / 'espacio').parts[:2] == ('expedientes_pit', caso['area'])
+    import zipfile
     for ruta in carpeta.iterdir():
-        assert not re.search(r'aprobad[oa]s?\s+por\s+(el\s+)?osinergmin', ruta.read_text(encoding='utf-8'), re.I)
+        # El Word y el KMZ (num. 5.6) son zip: se lee el texto de dentro.
+        texto = ('\n'.join(zipfile.ZipFile(ruta).read(n).decode('utf-8', 'replace')
+                           for n in zipfile.ZipFile(ruta).namelist())
+                 if ruta.suffix in ('.docx', '.kmz') else ruta.read_text(encoding='utf-8'))
+        assert not re.search(r'aprobad[oa]s?\s+por\s+(el\s+)?osinergmin', texto, re.I)
 
 
 def test_cada_celda_con_su_traza_y_las_reglas_con_su_estado(tmp_path):
@@ -128,10 +138,10 @@ def test_cada_celda_con_su_traza_y_las_reglas_con_su_estado(tmp_path):
     assert inv and inv[0]['valor'] == 500.0 and inv[0]['traza']['calculo']['funcion'] == 'costos_fuentes.valorar_obra'
     reglas = {r['clave']: r for r in json.loads(salidas['reglas'].read_text(encoding='utf-8'))}
     assert reglas['pit.tasa_actualizacion']['obligatoria'] and reglas['pit.tasa_actualizacion']['norma'] == 'SINT-PIT'
-    assert reglas['pit.precio_perdidas']['estado'] == 'prepublicada'
-    assert reglas['pit.precio_perdidas']['uso'].startswith('referencia')
+    assert reglas['pit.factor_perdidas']['estado'] == 'prepublicada'
+    assert reglas['pit.factor_perdidas']['uso'].startswith('referencia')
     resumen = json.loads(salidas['resumen'].read_text(encoding='utf-8'))
-    assert 'pit.precio_perdidas' in resumen['reglas_como_referencia']
+    assert 'pit.factor_perdidas' in resumen['reglas_como_referencia']
     assert resumen['cuadros_no_transcritos'] == ['pit.formatos_217']
 
 
@@ -625,10 +635,13 @@ def test_modificacion_en_el_expediente_con_razones_y_mismos_criterios(tmp_path):
     vig, nue, prog = _vigente_y_nuevo(tmp_path)
     salidas = emitir(nue['carpeta'], nue['registro'], celdas=nue['celdas'], diagnostico=nue['diag'],
                      comparacion=nue['comp'], programa=prog,
-                     modificacion={'vigente': vig['carpeta'], 'razones': {nue['nuevo']: 'se adelanta por la demanda'}})
+                     modificacion={'vigente': vig['carpeta'], 'razones': {nue['nuevo']: {
+                         'causal': 'cambios_significativos_demanda_proyectada',
+                         'sustento': 'se adelanta por la demanda'}}})
     mod = json.loads(salidas['modificacion'].read_text(encoding='utf-8'))
-    assert [(c['elemento'], c['cambio'], c['razon']) for c in mod['cambios']] == [
-        (nue['nuevo'], 'cambia', 'se adelanta por la demanda')]
+    assert [(c['elemento'], c['cambio'], c['razon'], c['causal']) for c in mod['cambios']] == [
+        (nue['nuevo'], 'cambia', 'cambios_significativos_demanda_proyectada: se adelanta por la demanda',
+         'cambios_significativos_demanda_proyectada')]
     assert 'pit.tasa_actualizacion' in mod['criterios_comunes'] and mod['vigente']['area'] == nue['caso']['area']
     assert 'modificacion.json' in {r['fichero'] for r in json.loads(salidas['relacion'].read_text(encoding='utf-8'))}
 
@@ -648,6 +661,7 @@ def test_modificacion_sin_razon_con_otros_criterios_o_sobre_el_vigente_no_se_emi
     (otra / 'r.json').write_text(json.dumps({'esquema': 'registro_normativo_v1', 'normas': normas}), encoding='utf-8')
     with pytest.raises(PitError, match='pit.tasa_actualizacion'):
         emitir(nue['carpeta'], cargar_registro(otra), **base,
-               modificacion={'vigente': vig['carpeta'], 'razones': {nue['nuevo']: 'x'}})
+               modificacion={'vigente': vig['carpeta'], 'razones': {nue['nuevo']: {
+                   'causal': 'otras_razones_debidamente_justificadas', 'sustento': 'x'}}})
     with pytest.raises(PitError, match='expediente nuevo'):
         emitir(vig['carpeta'], vig['registro'], **base, modificacion={'vigente': vig['carpeta'], 'razones': {}})

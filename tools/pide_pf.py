@@ -13,9 +13,15 @@ originales ni sustituye un perfil anual ausente por la tasa.
     python tools/pide_pf.py --plan plan.json --output-json informe.json
 
 El plan: ``{"project", "folder", "feeders", "case", "tasa", "anios": [0, 4, 8, ...],
-"limites": {...}, "native_action_context"}``.
+"limites": {...}, "native_action_context"}``. Con ``"contingencias": true`` el año 00 lleva además su N-1
+(072:RF-180); el año 00 deja siempre en ``red_anio_00`` la P y la Q de tramos y SED y las pérdidas de los
+transformadores (072:RF-181, RF-185).
 El modo anual recibe además ``estudio_id``, ``corto_plazo``, ``anio_fin`` y
-``proyeccion_anual`` (ruta/SHA del perfil con su evaluación). La spec 072 y
+``proyeccion_anual`` (ruta/SHA del perfil con su evaluación). Con ``casos_por_anio``, ``estudios_por_anio``
+(``contingencias``, ``confiabilidad``, ``protecciones`` con el plan de fallas de la 049 en ``protecciones``) y
+``alternativas_por_anio`` (``codigo``, ``alimentador``, ``anio``, ``variaciones``) añaden los estudios de cada año y la
+medida de cada alternativa con su obra sola (072:RF-160 a RF-163); ``anios_estudios`` y ``anios_estudios_con`` (años
+relativos) acotan dónde se corren en «Sin proyecto» y en «Con proyecto», y una lista vacía es ninguno. La spec 072 y
 ``leer_proyeccion_anual`` documentan el contrato; la emite ``tools/proyeccion_anual.py``
 (spec 031), no el pronóstico a 28 días de la 089.
 
@@ -308,7 +314,10 @@ def _servicio_anual(inventario, cargas, limites):
                 u = _num(barra, f'm:u:{nativa}')
                 if u is None:
                     raise PideError(f'falta tensión de la fase {nativa} requerida por {key}')
-                if not limites['tension_min_pu'] <= u <= limites['tension_max_pu'] or u <= UMBRAL_PU:
+                # 042:RF-155: sin tensión es servicio y cuenta siempre; la banda, solo en una barra de media (la de baja
+                # de la SED no es violación, usuario 2026-12-10).
+                de_media = float(getattr(barra, 'uknom', 0) or 0) >= 1.0
+                if u <= UMBRAL_PU or (de_media and not limites['tension_min_pu'] <= u <= limites['tension_max_pu']):
                     problemas.append({'causa': 'fase_no_servida_o_fuera_de_banda', 'elemento': key,
                                       'fase': nativa, 'valor': u})
         demandas.append({'nombre': key, 'barra': clave_pf(barra), 'programada_mw': programada,
@@ -921,6 +930,8 @@ def ejecutar(app, plan: dict, *, cancelado=None) -> tuple[dict, int]:
                 fila['vm_min'] = min(tensiones.values()) if tensiones else None
                 fila['cabeceras_kw'] = lectura['flujo']['balance']['valores']['cabeceras']
                 _anotar_la_red(informe, fila, lectura, barras)
+                if not informe['anios']:
+                    _anexo_del_anio_00(app, proyecto, plan, informe, cancelado=cancelado)    # 072:RF-180, RF-181
             else:
                 fila['problemas'] = [{'tipo': 'flujo', 'elemento': 'red', 'causa': 'no_converge',
                                       'evidencia': 'el flujo no converge con esta demanda'}]
@@ -934,6 +945,146 @@ def ejecutar(app, plan: dict, *, cancelado=None) -> tuple[dict, int]:
     if por_alim:
         informe['tasa_por_alimentador'] = por_alim
     return informe, 0
+
+
+def distancias_desde_cabecera(aristas, origen) -> dict:
+    """La distancia eléctrica (km) de cada barra a la cabecera por el camino más corto de la red (072:RF-181).
+
+    ``aristas``: ``(barra_a, barra_b, km)``. Dijkstra, porque un alimentador con enlaces cerrados tiene más de un camino
+    y la distancia del perfil de P y Q del art. 8.4.b es la del recorrido de la corriente, no la del primer camino hallado.
+    """
+    import heapq
+
+    vecinos: dict = {}
+    for a, b, km in aristas:
+        vecinos.setdefault(a, []).append((b, km))
+        vecinos.setdefault(b, []).append((a, km))
+    dist = {origen: 0.0}
+    cola = [(0.0, 0, origen)]
+    orden = 1
+    while cola:
+        d, _, n = heapq.heappop(cola)
+        if d > dist.get(n, math.inf):
+            continue
+        for m, km in vecinos.get(n, ()):
+            nd = d + km
+            if nd < dist.get(m, math.inf):
+                dist[m] = nd
+                heapq.heappush(cola, (nd, orden, m))
+                orden += 1
+    return dist
+
+
+def _kw(o, atributo: str) -> float | None:
+    v = _num(o, atributo)
+    return None if v is None else v * 1000.0
+
+
+def _sed_de_carga(c) -> str:
+    """La SED de una carga: su barra de baja ``{sed}_BT`` (la que crea el DGS por SED) o, sin ella, la carga."""
+    barra = getattr(getattr(c, 'bus1', None), 'cterm', None)
+    nombre = getattr(barra, 'loc_name', '') or ''
+    return nombre[:-3] if nombre.endswith('_BT') else c.loc_name
+
+
+def red_del_anio(app, proyecto, feeders: list[str]) -> dict:
+    """072:RF-181, RF-185: lo que el Anexo pide del flujo del año 00 que el diagnóstico no guardaba.
+
+    * ``tramos``: P y Q de cada tramo en el extremo del lado de la cabecera, su distancia a ella y su cargabilidad
+      (perfil de P y Q del art. 8.4.b). El signo es el de DIgSILENT en ese extremo: positivo si sale de la barra.
+    * ``sed``: P y Q de cada SED (suma de sus cargas, ``m:Psum:bus1``), la demanda y el fp del Formato N° 04.
+    * ``trafos``: las pérdidas de cada transformador de distribución, la componente «SED» de las pérdidas técnicas de
+      la Tabla N° 4.
+
+    Antes ``tools/pide_pf.py`` solo devolvía la tensión de las barras de baja y las pérdidas totales: el perfil, la demanda
+    de cada SED y las pérdidas de los transformadores quedaban vacíos en el Anexo.
+    """
+    elms = {f.loc_name: f for f in proyecto.GetContents('*.ElmFeeder', 1)}
+    tramos, sed, trafos = [], {}, {}
+    for f in feeders:
+        elm = elms.get(f)
+        if elm is None:
+            continue
+        lineas = list(elm.GetObjs('ElmLne'))
+        aristas = []
+        for ln in lineas:
+            a = getattr(getattr(ln, 'bus1', None), 'cterm', None)
+            b = getattr(getattr(ln, 'bus2', None), 'cterm', None)
+            if a is not None and b is not None and not getattr(ln, 'outserv', 0):
+                aristas.append((id(a), id(b), float(getattr(ln, 'dline', 0) or 0)))
+        for cp in elm.GetObjs('ElmCoup'):
+            a = getattr(getattr(cp, 'bus1', None), 'cterm', None)
+            b = getattr(getattr(cp, 'bus2', None), 'cterm', None)
+            if a is not None and b is not None and getattr(cp, 'on_off', 1):
+                aristas.append((id(a), id(b), 0.0))
+        origen = getattr(getattr(elm, 'obj_id', None), 'cterm', None)
+        dist = distancias_desde_cabecera(aristas, id(origen)) if origen is not None else {}
+        for ln in lineas:
+            a = getattr(getattr(ln, 'bus1', None), 'cterm', None)
+            b = getattr(getattr(ln, 'bus2', None), 'cterm', None)
+            da, db = dist.get(id(a)), dist.get(id(b))
+            lado = 2 if (da is None or (db is not None and db < da)) else 1
+            cerca = db if lado == 2 else da
+            tramos.append({'alimentador': f, 'tramo': ln.loc_name, 'distancia_km': cerca,
+                           'p_kw': _kw(ln, f'm:Psum:bus{lado}'), 'q_kvar': _kw(ln, f'm:Qsum:bus{lado}'),
+                           'cargabilidad_pct': _num(ln, 'c:loading'),
+                           # 042:RF-158: la corriente del flujo y la nominal del tramo (``Inom_a``, la de su tipo por
+                           # sus ternas, en kA) para juzgar la ampacidad corregida por la temperatura ambiente.
+                           'corriente_a': _kw(ln, f'm:I:bus{lado}'), 'inom_a': _kw(ln, 'Inom_a')})
+        for c in elm.GetObjs('ElmLod'):
+            s = sed.setdefault(_sed_de_carga(c), {'alimentador': f, 'p_kw': 0.0, 'q_kvar': 0.0})
+            p, q = _kw(c, 'm:Psum:bus1'), _kw(c, 'm:Qsum:bus1')
+            # Una carga sin resultado deja la SED sin dato: sumar las otras daría una demanda menor que la real.
+            s['p_kw'] = None if p is None or s['p_kw'] is None else s['p_kw'] + p
+            s['q_kvar'] = None if q is None or s['q_kvar'] is None else s['q_kvar'] + q
+        for tr in elm.GetObjs('ElmTr2'):
+            # «c:Ploss» son las pérdidas totales del transformador en kW; algunas versiones solo dan «c:Losses».
+            kw = _num(tr, 'c:Ploss')
+            # 042:RF-158: su potencia (``Snom_a``, MVA) y su carga en el flujo, para la capacidad de los transformadores.
+            kva, carga_pct = _kw(tr, 'Snom_a'), _num(tr, 'c:loading')
+            trafos[tr.loc_name] = {'alimentador': f, 'perdidas_kw': kw if kw is not None else _num(tr, 'c:Losses'),
+                                   'kva': kva, 'carga_kva': None if kva is None or carga_pct is None
+                                   else kva * carga_pct / 100.0}
+    return {'tramos': tramos, 'sed': sed, 'trafos': trafos}
+
+
+def contingencias_del_diagnostico(app, proyecto, plan: dict, informe: dict, *, cancelado=None) -> None:
+    """072:RF-180: el N-1 de los tramos troncales del año 00 con el ``ComSimoutage`` de DIgSILENT (art. 8.1 y 8.4).
+
+    Es el mismo N-1 de los estudios (011:RF-36, ``estudios_pf._contingencias``): un ``ComOutage`` por tramo troncal,
+    leído con su traza y borrado al terminar. Cada contingencia sale con la forma que juzga el Anexo
+    (``pide_diagnostico.diagnostico_en_contingencia``) y que consumen los rubros de calidad y seguridad (072:RF-158):
+    tensión mínima, cargabilidad máxima y la carga sin atender, que es la cabecera del año menos la que el alimentador
+    sirve con el tramo fuera.
+    """
+    import estudios_pf
+
+    feeders = list(plan.get('feeders') or [])
+    alims = Alimentadores(app, proyecto, feeders)
+    base = estudios_pf.medidas(alims, feeders, True)
+    datos = {'avisos': []}
+    motivo = estudios_pf._contingencias(app, plan, alims, feeders, datos, cancelado or (lambda: False))
+    out = []
+    for c in datos.get('contingencias') or []:
+        m = (c.get('medidas') or {}).get(c['alimentador']) or {}
+        antes = (base.get(c['alimentador']) or {}).get('cabecera_kw')
+        ahora = m.get('cabecera_kw')
+        sin = None if not c['converge'] or antes is None or ahora is None else max(0.0, antes - ahora)
+        out.append({'elemento': c['contingencia'], 'alimentador': c['alimentador'], 'converge': c['converge'],
+                    'vm_min_pu': m.get('vm_min'), 'cargabilidad_max_pct': m.get('cargabilidad_max'),
+                    'kw_sin_atender': sin, 'kw_sin_servir': sin})
+    informe['contingencias'] = out
+    informe['contingencias_sin_troncal'] = datos.get('sin_troncal') or []
+    informe['avisos'] += datos['avisos'] + ([f'Contingencias del diagnóstico: {motivo}.'] if motivo else [])
+
+
+def _anexo_del_anio_00(app, proyecto, plan: dict, informe: dict, *, cancelado=None) -> None:
+    """La red del año 00 (072:RF-181) y, si el plan lo pide, su N-1 (072:RF-180); una vez por informe."""
+    if 'red_anio_00' in informe:
+        return
+    informe['red_anio_00'] = red_del_anio(app, proyecto, list(plan.get('feeders') or []))
+    if plan.get('contingencias'):
+        contingencias_del_diagnostico(app, proyecto, plan, informe, cancelado=cancelado)
 
 
 def resumen_de_la_red(tensiones: dict, barras: dict, fps: dict, km_de: dict) -> tuple[dict, list[dict]]:
@@ -1005,18 +1156,211 @@ def _con_obras_del_anio(app, proyecto, raiz, caso, plan, anio, lim, barras) -> d
     return {**out, **_diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras)}
 
 
-def _diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras) -> dict:
+def _guardar_lectura(plan: dict, anio, rol: str, lectura: dict | None) -> None:
+    """113:RF-125: la lectura de un caso para los ejemplos de diagnóstico de los agentes, en el fichero que pide la web
+    (``lecturas_agentes``), una línea por año y caso. Sin fichero, nada: el PIDE no depende de esto."""
+    ruta = plan.get('lecturas_agentes')
+    if not ruta or not lectura:
+        return
+    from convertersmartgrid.adaptadores.madrl_pide import CASO_DE_ROL, lectura_compacta
+    fila = {'anio': int(anio), 'caso': CASO_DE_ROL[rol], 'lectura': lectura_compacta(lectura)}
+    with open(ruta, 'a', encoding='utf-8', newline='\n') as f:
+        f.write(json.dumps(fila, ensure_ascii=False) + '\n')
+
+
+def _diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras, *, detalle: bool = False,
+                            al_leer=None) -> dict:
     """Flujo y diagnóstico del caso activo con su escenario (030:RF-20): tensiones, cargabilidad de tramos y de
-    transformadores con la norma del perfil. Cada problema con su tipo, valor y límite, para decir lo que no cumple."""
+    transformadores con la norma del perfil. Cada problema con su tipo, valor y límite, para decir lo que no cumple.
+
+    Con ``detalle`` (072:RF-163) deja además la tensión de cada barra y la cargabilidad de cada tramo y transformador:
+    el anexo de la evaluación técnica de las alternativas pide los resultados por barra y por elemento, no solo el
+    peor de cada alimentador."""
     flujo = flujo_de_carga(app)
     out = {'converge': flujo['converged']}
     if flujo['converged']:
         lectura = {'flujo': resultados(app, proyecto, raiz, list(plan.get('feeders') or [])),
                    'topologia': {'barras': barras}}
         out['problemas'] = [dict(p.__dict__) for p in diagnosticar(lectura, **lim)]
+        if al_leer is not None:
+            al_leer(lectura)                                                    # 113:RF-125
         out['perdidas_kw'] = ((lectura['flujo'].get('perdidas') or {}).get('valores') or {}).get('total')
         # 030:RF-27: la cabecera lograda de cada alimentador, para compararla con la máxima objetivo del año.
         out['cabeceras_kw'] = ((lectura['flujo'].get('balance') or {}).get('valores') or {}).get('cabeceras')
+        if detalle:
+            tensiones = (lectura['flujo'].get('tensiones') or {}).get('valores') or {}
+            out['vm_min'] = min(tensiones.values()) if tensiones else None
+            out['tensiones'] = dict(tensiones)
+            out['cargabilidad'] = dict((lectura['flujo'].get('cargabilidad') or {}).get('valores') or {})
+    return out
+
+
+# ------------------------------------------------------------------ 072:RF-160 a RF-163: estudios de cada año
+#: Los estudios que el diagnóstico y la evaluación técnica del PIDE piden en cada año, además de la operación normal
+#: (Norma Criterios y Metodología … del PIDE (prepublicada), Anexo, arts. 8.4, 10 b y 13): la operación en contingencia
+#: (N-1 de la troncal, el de la spec 011), la confiabilidad (``ComRel3``, el de la spec 012) y la protección y el
+#: seccionamiento (la traza de cortocircuito, el de la spec 049). Cada uno reutiliza el guion de su spec; se registran
+#: por nombre para que el plan los pida y para que la prueba los sustituya por dobles del arnés.
+ESTUDIOS_DEL_ANIO: dict = {}
+#: Los años en que se corren por defecto: el 00 del diagnóstico y los cinco de la evaluación técnica (art. 10 b). Correr
+#: el N-1 y el ComRel3 en los veinte años multiplicaba el turno de DIgSILENT sin que la norma lo pida.
+ANIOS_DE_LOS_ESTUDIOS = (0, 4, 8, 12, 16, 20)
+ANIOS_DE_LAS_ALTERNATIVAS = (4, 8, 12, 16, 20)
+
+
+def _estudio(nombre: str):
+    def registrar(f):
+        ESTUDIOS_DEL_ANIO[nombre] = f
+        return f
+    return registrar
+
+
+def contingencia_para_pide(c: dict, intacto: dict) -> dict:
+    """072:RF-160: una contingencia del N-1 con la potencia que deja sin atender: la cabecera de su alimentador en la red
+    intacta menos la que queda tras la falta. Sin convergencia o sin cabecera no se supone ninguna: queda vacía con su
+    motivo (antes el PIDE solo tenía las contingencias de un estudio guardado de la spec 011, nunca las de cada año)."""
+    f = c.get('alimentador')
+    fila = {'alimentador': f, 'elemento': c.get('contingencia'), 'converge': bool(c.get('converge'))}
+    if not c.get('converge'):
+        return {**fila, 'kw_sin_atender': None,
+                'motivo': c.get('motivo') or 'el flujo tras la contingencia no converge'}
+    med = (c.get('medidas') or {}).get(f) or {}
+    antes, despues = (intacto.get(f) or {}).get('cabecera_kw'), med.get('cabecera_kw')
+    if antes is None or despues is None:
+        return {**fila, 'kw_sin_atender': None, 'motivo': 'DIgSILENT no dio la potencia de cabecera del alimentador'}
+    return {**fila, 'kw_sin_atender': max(0.0, float(antes) - float(despues)), 'vm_min': med.get('vm_min'),
+            'cargabilidad_max': med.get('cargabilidad_max'), 'barras_sin_tension': len(med.get('sin_tension') or []),
+            'motivo': None}
+
+
+@_estudio('contingencias')
+def estudio_contingencias(app, proyecto, plan, feeders, cancelado) -> dict:
+    """072:RF-160: el N-1 de la troncal del caso activo con ``ComSimoutage`` (``estudios_pf._contingencias``)."""
+    from estudios_pf import _contingencias, medidas
+
+    alims = Alimentadores(app, proyecto, feeders)
+    intacto = medidas(alims, feeders, True)
+    informe = {'avisos': []}
+    motivo = _contingencias(app, plan, alims, feeders, informe, cancelado)
+    return {'contingencias': [contingencia_para_pide(c, intacto) for c in informe.get('contingencias') or []],
+            'sin_troncal': list(informe.get('sin_troncal') or []), 'avisos': informe['avisos'], 'motivo': motivo,
+            **({'cancelado': True} if informe.get('cancelado') else {})}
+
+
+@_estudio('confiabilidad')
+def estudio_confiabilidad(app, proyecto, plan, feeders, cancelado) -> dict:
+    """072:RF-161: SAIFI, SAIDI y ENS de cada alimentador con ``ComRel3`` (``confiabilidad_pf.fiabilidad``).
+
+    El caso del año es una copia: si la variación «Datos de confiabilidad» del libro de la empresa existe y no está
+    activa en él, se activa para el estudio y se desactiva al terminar; sin ella, el motivo de la spec 012."""
+    from confiabilidad_pf import VARIACION, con_datos, fiabilidad
+
+    activada = None
+    if not con_datos(app):
+        carpeta = app.GetProjectFolder('scheme')
+        v = next((x for x in (carpeta.GetContents('*.IntScheme', 1) if carpeta else []) if x.loc_name == VARIACION),
+                 None)
+        if v is not None:
+            v.Activate()
+            activada = v if con_datos(app) else None
+    informe = {'avisos': []}
+    try:
+        motivo = fiabilidad(app, plan, Alimentadores(app, proyecto, feeders), feeders, informe)
+    finally:
+        if activada is not None:
+            activada.Deactivate()
+    return {'red': informe.get('red') or {}, 'avisos': informe['avisos'], 'motivo': motivo}
+
+
+@_estudio('protecciones')
+def estudio_protecciones(app, proyecto, plan, feeders, cancelado) -> dict:
+    """072:RF-162: las fallas del plan de la spec 049 (``plan['protecciones']``) con ``ComShc`` y ``ComShctrace`` en el
+    caso activo; los atributos de ``ComShc`` vuelven a su valor. Sin plan de fallas, ninguna y su motivo."""
+    from protecciones_pf import _capturar, _definir_falla, _por_nombre
+
+    p = plan.get('protecciones') or {}
+    if not p.get('fallas'):
+        return {'fallas': [], 'motivo': 'sin plan de fallas de protecciones preparado para el proyecto'}  # spec 049
+    shc, traza = app.GetFromStudyCase('ComShc'), app.GetFromStudyCase('ComShctrace')
+    if shc is None or traza is None:
+        return {'fallas': [], 'motivo': 'el caso no tiene ComShc o ComShctrace'}
+    atributos = p['atributos_comshc']
+    previos = {a: shc.GetAttribute(a) for a in atributos.values()}
+    todos = _por_nombre(app, ('ElmRelay', 'RelFuse'))
+    dispositivos = {d['id']: todos[d['id']] for d in p.get('dispositivos') or [] if d['id'] in todos}
+    faltan = [d['id'] for d in p.get('dispositivos') or [] if d['id'] not in todos]
+    fallas = []
+    try:
+        for falla in p['fallas']:
+            if cancelado():
+                break
+            fila = {k: falla.get(k) for k in ('id', 'tipo', 'ubicacion', 'fase', 'r_ohm', 'x_ohm', 'protegen')}
+            try:
+                motivo = _definir_falla(app, shc, falla, atributos)
+                fila.update({'estado': 'no_evaluada', 'motivo': motivo} if motivo else _capturar(traza, dispositivos))
+            except Exception as exc:  # noqa: BLE001 - una falla que revienta no tumba las demás (049:RF-4)
+                fila.update(estado='no_evaluada', motivo=f'{type(exc).__name__}: {exc}')
+            fallas.append(fila)
+    finally:
+        for a, v in previos.items():
+            shc.SetAttribute(a, v)
+    return {'fallas': fallas, 'faltan': faltan, 'motivo': None}
+
+
+def estudios_del_caso(app, proyecto, plan, cancelado=None) -> dict:
+    """072:RF-160 a RF-162: los estudios de ``plan['estudios_por_anio']`` en el caso activo. Uno que falla se dice y
+    no tumba los demás ni el año: el diagnóstico de la operación normal ya está leído."""
+    feeders = list(plan.get('feeders') or [])
+    out = {}
+    for nombre in plan.get('estudios_por_anio') or ():
+        f = ESTUDIOS_DEL_ANIO.get(nombre)
+        if f is None:
+            out[nombre] = {'motivo': f'estudio «{nombre}» desconocido'}
+            continue
+        try:
+            out[nombre] = f(app, proyecto, plan, feeders, cancelado or (lambda: False))
+        except Exception as exc:  # noqa: BLE001 - el informe dice qué estudio falló y por qué
+            out[nombre] = {'motivo': f'{type(exc).__name__}: {exc}'}
+    return out
+
+
+def alternativas_del_anio(app, proyecto, raiz, caso, plan, anio, lim, barras, cancelado=None) -> dict:
+    """072:RF-163: cada alternativa del PIDE medida en el «Sin proyecto» del año con solo su obra: sus variaciones se
+    activan, se corre el flujo con el detalle por barra y por elemento y los estudios del año, y se desactivan.
+
+    Antes la evaluación técnica tomaba el «Con proyecto» con toda la cartera, y la confiabilidad de una alternativa que
+    cambia la topología quedaba sin medir: con su obra sola, el resultado es de la alternativa."""
+    caso.Activate()
+    carpeta = app.GetProjectFolder('scheme')
+    todas = {v.loc_name: v for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else [])}
+    out = {}
+    for alt in plan.get('alternativas_por_anio') or ():
+        if int(alt.get('anio') or 0) > int(anio):
+            continue
+        if cancelado is not None and cancelado():
+            break
+        pedidas = [str(n) for n in alt.get('variaciones') or ()]
+        activas = {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+        puestas = []
+        for nombre in pedidas:
+            if nombre in todas and nombre not in activas:
+                todas[nombre].Activate()
+                puestas.append(todas[nombre])
+        ahora = {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+        fila = {'alimentador': alt.get('alimentador'), 'variaciones': sorted(n for n in pedidas if n in ahora),
+                'sin_aplicar': sorted(n for n in pedidas if n not in ahora)}
+        try:
+            if not fila['variaciones']:
+                fila.update(converge=None, motivo='ninguna variación de la alternativa está en el proyecto')
+            else:
+                fila.update(_diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras, detalle=True))
+                if fila.get('converge'):
+                    fila['estudios'] = estudios_del_caso(app, proyecto, plan, cancelado)
+        finally:
+            # Las variaciones de la alternativa no se quedan: la del año siguiente se mide sobre la misma red.
+            for v in reversed(puestas):
+                v.Deactivate()
+        out[str(alt['codigo'])] = fila
     return out
 
 
@@ -1088,12 +1432,31 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
                 fila['vm_min'] = min(tensiones.values()) if tensiones else None
                 fila['cabeceras_kw'] = lectura['flujo']['balance']['valores']['cabeceras']
                 _anotar_la_red(informe, fila, lectura, barras)
+                _guardar_lectura(plan, anio, 'sin', lectura)                            # 113:RF-125
+                if not informe['anios']:
+                    _anexo_del_anio_00(app, proyecto, plan, informe, cancelado=cancelado)    # 072:RF-180, RF-181
             else:
                 fila['problemas'] = [{'tipo': 'flujo', 'elemento': 'red', 'causa': 'no_converge',
                                       'evidencia': 'el flujo no converge con esta demanda'}]
+            # 072:RF-160 a RF-163: la contingencia, la confiabilidad y la protección del año en su «Sin proyecto», y
+            # cada alternativa con su obra sola, en los años de la norma; el resultado va con el año, en el informe.
+            # Una lista vacía es «ninguno» (la segunda corrida de la web ya tiene los del año sin obras), no «los de
+            # siempre»: por eso se mira si la clave está, no si la lista tiene algo.
+            anios_est = plan['anios_estudios'] if 'anios_estudios' in plan else ANIOS_DE_LOS_ESTUDIOS
+            en_estudios = int(anio) in {int(x) for x in anios_est}
+            anios_con = plan['anios_estudios_con'] if 'anios_estudios_con' in plan else ANIOS_DE_LOS_ESTUDIOS
+            en_estudios_con = int(anio) in {int(x) for x in anios_con}
+            if plan.get('estudios_por_anio') and flujo['converged'] and en_estudios:
+                fila['estudios'] = estudios_del_caso(app, proyecto, plan, cancelado)
+            if plan.get('alternativas_por_anio') and \
+                    int(anio) in set(plan.get('anios_alternativas') or ANIOS_DE_LAS_ALTERNATIVAS):
+                fila['alternativas'] = alternativas_del_anio(app, proyecto, raiz, casos['sin']['objeto'], plan,
+                                                             int(anio), lim, barras, cancelado)
             if plan.get('obras_por_anio') and 'con' in casos:
                 fila['con_proyecto'] = _con_obras_del_anio(app, proyecto, raiz, casos['con']['objeto'], plan,
                                                            int(anio), lim, barras)
+                if plan.get('estudios_por_anio') and fila['con_proyecto'].get('converge') and en_estudios_con:
+                    fila['con_proyecto']['estudios'] = estudios_del_caso(app, proyecto, plan, cancelado)
             if corto:
                 # RF-20: los tres casos del año, cada uno con su escenario. «Sin proyecto» ya se midió arriba; «Con
                 # proyecto» con sus obras hasta este año (RF-19) si las hay.
@@ -1102,12 +1465,16 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
                                 'perdidas_kw': fila.get('perdidas_kw'), 'cabeceras_kw': fila.get('cabeceras_kw')}}
                 if 'cargas' in casos:
                     casos['cargas']['objeto'].Activate()
-                    diag['cargas'] = _diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras)
+                    diag['cargas'] = _diagnostico_del_activo(
+                        app, proyecto, raiz, plan, lim, barras,
+                        al_leer=lambda lec: _guardar_lectura(plan, anio, 'cargas', lec))     # 113:RF-125
                 if 'con' in casos:
                     if 'con_proyecto' not in fila:
                         casos['con']['objeto'].Activate()
                         fila['con_proyecto'] = {'obras': [], 'sin_aplicar': [],
-                                                **_diagnostico_del_activo(app, proyecto, raiz, plan, lim, barras)}
+                                                **_diagnostico_del_activo(
+                                                    app, proyecto, raiz, plan, lim, barras,
+                                                    al_leer=lambda lec: _guardar_lectura(plan, anio, 'con', lec))}
                     diag['con'] = fila['con_proyecto']
                 for rol, d in diag.items():
                     d.update(caso=casos[rol]['caso'], escenario=casos[rol]['escenario'])

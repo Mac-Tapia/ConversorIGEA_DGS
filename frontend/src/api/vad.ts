@@ -42,6 +42,13 @@ export interface DetalleVad {
   procedimiento?: { hueco: string; etapas: EtapaVad[] } | null;
   /** 108 T41 (RF-41): la fuente del espacio de cada formato del Anexo 2 y de cada paso de la empresa modelo. */
   fuentes?: { formatos: FuenteFormatoVad[]; pasos: { paso: string; fuente: string; presente: boolean }[] } | null;
+  /** 108:RF-82: las fechas límite del numeral 10 del TdR; o el hueco sin la regla. */
+  plazos?: PlazosVad | null;
+}
+export interface PlazosVad {
+  hueco: string; cita?: string; nota?: string;
+  informe?: string | null; informe_motivo?: string;
+  definitivo?: string | null; definitivo_motivo?: string;
 }
 export interface EtapaVad {
   numero: string; numeral: string; nombre: string; estado: 'sin_empezar' | 'incompleta' | 'completa' | string;

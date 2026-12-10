@@ -17,7 +17,7 @@ import stat
 import sys
 import tempfile
 import time
-from typing import Iterator, Mapping
+from typing import Any, Iterator, Mapping
 import uuid
 
 #: El identificador estable de la instalación (086:RF-7), fuera de git: es de cada máquina.
@@ -154,7 +154,9 @@ def fijar_identidad(paths: RutasRuntime, *, runtime_propio: bool = True) -> dict
     carpeta no le cambia los datos. En la raíz de datos queda otra copia, que dice de quién son.
     """
     # Instalado, «junto al programa» no sirve: actualizar sustituye esa carpeta y la identidad se perdería.
-    junto = raiz_local(paths.checkout)
+    # Sin instalar, junto al propio checkout, como la lee ``rutas_runtime``: un worktree hereda el config/ de su primario,
+    # no su identidad.
+    junto = raiz_local(paths.checkout) if es_programa_instalado(paths.checkout) else paths.checkout
     existente = _leer_instalacion(junto)
     datos = existente or {'version': 1, 'id': paths.identidad, 'creada': time.time()}
     if existente is None and runtime_propio:
@@ -240,13 +242,17 @@ def raiz_de_datos_heredados(programa: Path | None = None, environ: Mapping[str, 
     entonces es una carpeta de la sesión, vacía. 2026-11-13: en el árbol principal, ``raices_de_datos()`` daba
     ``output/web`` (19,1 GB y 8 533 ficheros del usuario) como raíz heredada, y dos pruebas de la copia de datos la
     copiaban a tmp hasta vencer su plazo; en un worktree limpio no existe y pasaban, y ninguna puerta lo vio. Un
-    checkout que la prueba simule en otra carpeta conserva el suyo, y fuera de pytest nada cambia.
+    checkout que la prueba simule en otra carpeta conserva el suyo.
+
+    Fuera de la suite, un worktree es la misma instalación que su checkout primario: hereda su ``config/`` e ``input/``.
+    2026-12-09: la web abierta desde un worktree no encontraba ``input/catalogo_parametros.xlsx`` ni el perfil, y 16
+    de 101 alimentadores con tres conductores que solo ese catálogo completa salían en «Solo inventario».
     """
     base = Path(programa) if programa is not None else raiz_programa()
     suite = str((os.environ if environ is None else environ).get(VARIABLE_SUITE) or '').strip()
-    if suite and base.resolve() in _arboles_reales():
-        return Path(suite) / 'checkout'
-    return base
+    if suite:
+        return Path(suite) / 'checkout' if base.resolve() in _arboles_reales() else base
+    return _primario(base.resolve())
 
 
 def raiz_componente(nombre: str, variable: str, programa: Path | None = None) -> Path:
@@ -347,13 +353,102 @@ def raiz_datos(programa: Path | None = None, environ: Mapping[str, str] | None =
     return rutas_runtime(raiz, environ).runtime / 'data'
 
 
+#: 113:RF-152: la carpeta del proyecto en Google Drive para escritorio; dentro, ``colab`` (lo que va y viene de Colab)
+#: y ``modelos`` (lo que dejó cada entrenamiento, por familia).
+DRIVE_PROYECTO = Path('G:/Mi unidad/ConverterSmartGrid')
+#: 113:RF-152: otra carpeta para los resultados de entrenamiento (una unidad de Drive con otra letra, o un equipo sin él).
+VARIABLE_RESULTADOS_ENTRENAMIENTO = 'CSG_RESULTADOS_ENTRENAMIENTO'
+#: 113:RF-152: las partes de ``modelos`` que son resultados de entrenamiento y van a Drive: lo traído de Colab, por
+#: familia, con sus exámenes. Se quedan en el equipo el registro de modelos (``model_registry``, con el activo, sus
+#: punteros y su cerrojo), la sal de los seudónimos (``colab/sal_seudonimos.bin``: nunca sale, y otra nueva en Drive
+#: cambiaría todos los seudónimos) y los paquetes preparados con sus rutas locales (``colab/preparados.json``).
+RESULTADOS_DE_ENTRENAMIENTO = (('colab', 'traidos'),)
+
+
+def raiz_resultados_entrenamiento(environ: Mapping[str, str] | None = None) -> Path | None:
+    """113:RF-152, RF-153: dónde van los resultados de entrenamiento: su variable; si no, ``modelos`` del proyecto en
+    Drive cuando Drive para escritorio está; si no, ninguna (se quedan en la raíz de datos). Nunca durante la suite.
+
+    Usuario, 2026-12-09: «organizado por carpetas según el módulo o modelo que le corresponde y guardado en Drive; nada
+    debe estar en el local o disco D». Ese día había 1 GiB de candidatos de Colab copiados a ``datos/modelos/colab`` y
+    las carpetas de Drive vacías."""
+    propia = _valor(VARIABLE_RESULTADOS_ENTRENAMIENTO, environ)
+    if propia:
+        return Path(propia)
+    if _valor(VARIABLE_SUITE, environ):
+        return None
+    return DRIVE_PROYECTO / 'modelos' if DRIVE_PROYECTO.parent.is_dir() else None
+
+
+def _huella(ruta: Path) -> str:
+    h = hashlib.sha256()
+    with open(ruta, 'rb') as f:
+        for bloque in iter(lambda: f.read(1 << 20), b''):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def llevar_resultados_a_drive(programa: Path | None = None,
+                              environ: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """113:RF-176: lo que ya estaba en el disco de los resultados de entrenamiento (:data:`RESULTADOS_DE_ENTRENAMIENTO`)
+    pasa a :func:`raiz_resultados_entrenamiento` con la misma ruta: cada fichero se copia si falta o es distinto, se
+    comprueba su huella en el destino y solo entonces sale del equipo; las carpetas que quedan vacías, también. Sin Drive
+    ni variable, o durante la suite, no mueve nada. Usuario, 2026-12-09: «nada debe estar en el local o disco D» y «no
+    debes llenar el almacenamiento»: ese día quedaban 402 ficheros (1 GiB) de candidatos de Colab en
+    ``datos/modelos/colab/traidos``."""
+    destino_raiz = raiz_resultados_entrenamiento(environ)
+    out: dict[str, Any] = {'movidos': 0, 'ya_estaban': 0, 'bytes': 0, 'errores': []}
+    if destino_raiz is None:
+        out['omitido'] = 'sin Drive ni carpeta de resultados (o durante la suite)'
+        return out
+    local_raiz = raiz_datos(programa, environ) / 'modelos'
+    for partes in RESULTADOS_DE_ENTRENAMIENTO:
+        origen, destino = local_raiz.joinpath(*partes), destino_raiz.joinpath(*partes)
+        if not origen.is_dir() or _misma(origen, destino):
+            continue
+        for p in sorted(x for x in origen.rglob('*') if x.is_file() and not x.is_symlink()):
+            d = destino / p.relative_to(origen)
+            try:
+                huella = _huella(p)
+                if d.is_file() and d.stat().st_size == p.stat().st_size and _huella(d) == huella:
+                    out['ya_estaban'] += 1
+                else:
+                    d.parent.mkdir(parents=True, exist_ok=True)
+                    parcial = d.with_name(d.name + '.parcial')
+                    shutil.copy2(p, parcial)
+                    if _huella(parcial) != huella:
+                        parcial.unlink(missing_ok=True)
+                        raise OSError('la copia en el destino no tiene la misma huella')
+                    os.replace(parcial, d)
+                    out['movidos'] += 1
+                out['bytes'] += p.stat().st_size
+                p.unlink()
+            except OSError as exc:
+                out['errores'].append(f'{p.relative_to(local_raiz)}: {exc}')
+        for c in sorted((x for x in origen.rglob('*') if x.is_dir()), key=lambda x: len(x.parts), reverse=True):
+            if not any(c.iterdir()):
+                c.rmdir()
+    return out
+
+
+def _es_resultado(tipo: str, partes: tuple[str, ...]) -> bool:
+    """113:RF-152: si ``tipo``/``partes`` es un resultado de entrenamiento que va a Drive."""
+    return tipo == 'modelos' and any(tuple(partes[:len(p)]) == p for p in RESULTADOS_DE_ENTRENAMIENTO)
+
+
 def ruta_datos(tipo: str, *partes: str, programa: Path | None = None,
                environ: Mapping[str, str] | None = None) -> Path:
-    """065:RF-28: la ruta de ``partes`` dentro del tipo ``tipo`` de la raíz de datos; la única que las compone."""
+    """065:RF-28: la ruta de ``partes`` dentro del tipo ``tipo`` de la raíz de datos; la única que las compone.
+
+    113:RF-152: los resultados de entrenamiento de ``modelos`` van a :func:`raiz_resultados_entrenamiento`."""
     if tipo not in TIPOS_DE_DATOS:
         raise ValueError(f'Tipo de datos no reconocido: {tipo}')
     if tipo == ESPACIOS and _valor('CSG_WEB_DATA', environ):
         return Path(_valor('CSG_WEB_DATA', environ), *partes)
+    if _es_resultado(tipo, partes):
+        fuera = raiz_resultados_entrenamiento(environ)
+        if fuera is not None:
+            return fuera.joinpath(*partes)
     return raiz_datos(programa, environ).joinpath(tipo, *partes)
 
 
@@ -420,6 +515,11 @@ def ruta_componente(componente: str, *partes: str, programa: Path | None = None,
     mapa = DISPOSICION[componente]
     clave = partes[0] if partes and partes[0] in mapa and partes[0] else ''
     resto = partes[1:] if clave else partes
+    tipo, *dentro = mapa[clave]
+    if _es_resultado(tipo, (*dentro, *resto)):
+        # 113:RF-152: lo traído de Colab (``almacen.ruta('colab', 'traidos')``) se compone entero, para que el desvío a
+        # Drive vea todas sus partes y no solo ``modelos/colab``.
+        return ruta_datos(tipo, *dentro, *resto, programa=programa, environ=environ)
     return _ubicar(componente, clave, programa, environ).joinpath(*resto)
 
 
@@ -725,3 +825,18 @@ def raiz_agente_obras() -> Path:
     ``web.agente_sombra`` cerraba un ciclo con ``web.services``.
     """
     return ruta_componente('_agente_masac')                    # 065:RF-28: modelos/agente_masac
+
+
+#: 113:RF-94: la orden explícita de entrenar en este equipo; sin ella, el ciclo automático no entrena aquí.
+VARIABLE_ENTRENAR_EN_EQUIPO = 'CSG_ENTRENAR_EN_EQUIPO'
+
+
+def entrenamiento_en_equipo() -> bool:
+    """113:RF-94 (usuario, 2026-12-06: «todos deberían lanzarse en H100»): el ciclo automático no entrena en la GPU ni
+    en la CPU de este equipo salvo la orden explícita ``CSG_ENTRENAR_EN_EQUIPO=1``.
+
+    Desde el 13-11 (071:RF-6) el ciclo común entrenaba aquí en cuanto la vigilancia contaba datos nuevos: el 06-12 a
+    las 04:26 entrenó el PINN en la RTX 4060 mientras la puerta de calidad y DIgSILENT se disputaban la memoria, con 45
+    órdenes que el operador había confirmado todas. Ahora el ciclo solo decide con los criterios de 113:RF-95 qué
+    familia conviene reentrenar en Colab y examina lo que vuelve de allí."""
+    return os.environ.get(VARIABLE_ENTRENAR_EN_EQUIPO, '0').strip() == '1'

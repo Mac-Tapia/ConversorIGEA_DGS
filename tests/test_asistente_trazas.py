@@ -440,3 +440,70 @@ def test_el_harness_mide_las_trazas_desde_la_linea_de_ordenes(tmp_path, capsys):
     assert r['trazas'] == 2 and r['por_tipo']['convertir']['tasa_exito'] == 0.5
     assert len(episodios.read_text(encoding='utf-8').splitlines()) == 2
     assert json.loads(capsys.readouterr().out.strip())['promocion_ejecutada'] is False
+
+
+# ------------------------------------------------------------------ 043 T13: las órdenes ejecutadas abren el ciclo
+def _espacio_con_trazas(raiz, espacio, trazas):
+    registro = RegistroTrazas(raiz / espacio / modulo_trazas.CARPETA)
+    for t in trazas:
+        registro.escribir(t)
+
+
+def test_043_rf26_ordenes_ejecutadas_nuevas_disparan_el_ciclo_del_asistente_y_sin_nuevas_no(tmp_path):
+    """043:RF-26 (043 T13) — las órdenes cerradas del asistente cuentan como datos nuevos de su familia: con las del
+    umbral, la vigilancia pide el reentreno del asistente (no la etapa de las vinculadas); con el corte que las tiene
+    ya vistas, ninguna es nueva y no pide nada. Las «en_curso», la aceptación y las carpetas internas no cuentan."""
+    from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
+    from convertersmartgrid.aplicacion.asistente.vigilancia import MINIMO_EPISODIOS_ORDENES, revisar_modelos
+
+    web = tmp_path / 'web'
+    n = MINIMO_EPISODIOS_ORDENES
+    _espacio_con_trazas(web, 'espacio-a', [_traza('convertir', 'completada', i=i) for i in range(n - 1)]
+                        + [_traza('convertir', 'en_curso', i=59)])
+    _espacio_con_trazas(web, 'espacio-b', [_traza('estudios', 'error', error='x', i=1)])
+    _espacio_con_trazas(web, 'aceptacion', [_traza('convertir', 'completada', i=i) for i in range(5)])
+    _espacio_con_trazas(web, '_asistente', [_traza('convertir', 'completada', i=1)])
+    cerradas = ac.trazas_cerradas(web, excluir={'aceptacion'})
+    assert sorted(cerradas) == ['espacio-a', 'espacio-b'] and len(cerradas['espacio-a']) == n - 1
+    actual = ac.datos_vinculados(episodios=tmp_path / 'nada', cabeceras={}, traidos=tmp_path / 'nada', ordenes=cerradas)
+    nuevos = ac.nuevos_vinculados(actual, {})
+    assert nuevos['ordenes'] == n and not any(nuevos[k] for k in ac.DE_LA_ETAPA_VINCULADOS)
+    [aviso] = revisar_modelos(episodios_nuevos=0, ordenes_nuevas=0, vinculados=nuevos)
+    assert aviso.accion == 'entrenar_asistente' and aviso.clave == f'ordenes:{n}' and 'RF-' not in aviso.texto
+    # Tras el reentreno del asistente, las mismas ya no son nuevas; la etapa de las vinculadas conserva ese corte.
+    corte = ac.corte_tras_asistente(actual, {'agentes': {'f': 3}})
+    assert corte['agentes'] == {'f': 3} and ac.nuevos_vinculados(actual, corte)['ordenes'] == 0
+    assert revisar_modelos(episodios_nuevos=0, ordenes_nuevas=0, vinculados=ac.nuevos_vinculados(actual, corte)) == []
+    tras_etapa = ac.corte_tras_vinculados(actual, corte, {'agentes': {'estado': 'anotado'}})
+    assert tras_etapa['ordenes'] == corte['ordenes']
+    # Una orden nueva más cuenta sola, y una retirada por la revisión diaria no resta.
+    _espacio_con_trazas(web, 'espacio-b', [_traza('estudios', 'completada', i=2)])
+    (web / 'espacio-a' / modulo_trazas.CARPETA / f"{cerradas['espacio-a'][0]}.json").unlink()
+    otra = ac.datos_vinculados(episodios=tmp_path / 'nada', cabeceras={}, traidos=tmp_path / 'nada',
+                               ordenes=ac.trazas_cerradas(web, excluir={'aceptacion'}))
+    assert ac.nuevos_vinculados(otra, corte)['ordenes'] == 1
+
+
+def test_043_rf26_el_reentreno_del_asistente_aprende_de_las_ordenes_ejecutadas(tmp_path, monkeypatch):
+    """043:RF-26 (043 T13) — el corpus del asistente lleva las órdenes cerradas de las trazas: la exitosa como plata
+    determinista (la etiqueta es del intérprete, la confirmó la ejecución), la fallida en cuarentena, y una frase
+    sellada nunca entrena."""
+    from convertersmartgrid.aplicacion.asistente import dataset_entrenamiento as de
+
+    monkeypatch.setattr('convertersmartgrid.aplicacion.asistente.fuga_evaluacion.frases_selladas',
+                        lambda: {'prueba': {'frase sellada del examen'}})
+    web = tmp_path / 'web'
+    bien, mal, sellada = (_traza('convertir', 'completada', i=1), _traza('convertir', 'error', error='x', i=2),
+                          _traza('convertir', 'completada', i=3))
+    bien['orden'], mal['orden'], sellada['orden'] = ({'texto': 'convierte el alimentador'}, {'texto': 'convierte otro'},
+                                                     {'texto': 'Frase sellada del examen'})
+    _espacio_con_trazas(web, 'espacio-a', [bien, mal, sellada, _traza('convertir', 'en_curso', i=4)])
+    registros = de.importar_episodios_ordenes(web)
+    calidad = {r.texto: r.quality for r in registros}
+    assert calidad == {'convierte el alimentador': 'silver_deterministic', 'convierte otro': 'quarantine',
+                       'Frase sellada del examen': 'quarantine'}
+    [r] = [r for r in registros if r.quality == 'silver_deterministic']
+    assert r.tipo == 'orden' and r.tarea == 'convertir' and r.provenance['origen'] == 'traza_asistente'
+    assert 'espacio-a' not in json.dumps(r.as_dict()) and not de.auditar_registro(r)
+    construido = de.construir_dataset(tmp_path / 'asis', tmp_path / 'gemelo', raiz_web=web)
+    assert any(x.texto == 'convierte el alimentador' for x in construido.registros)

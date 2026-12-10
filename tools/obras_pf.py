@@ -67,7 +67,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterable
 
-from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico
+from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico, fichas_del_plan
 from cargas_pf import (
     Alimentadores, activar_proyecto, adaptar_banco, cabecera_de, cifras_de_banco, clave_pf, crear_variacion,
     error_inesperado, es_cable, completar_diagrama, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
@@ -2209,7 +2209,16 @@ def construir_maniobra(ctx) -> None:
         f"{fila['transferencia']['kw']:,.1f} kW (098:RF-24).")
 
 
-CONSTRUCTORES.update(set_nueva=construir_set_nueva, expreso=construir_expreso, maniobra=construir_maniobra)
+def construir_transformador(ctx) -> None:
+    """087:RF-86: el transformador de la SED al tipo de su ficha (copiado por ``_grabar_una`` de ``fila['tipos']``) y
+    ``ntnum`` a sus unidades en paralelo (042:RF-14), en la variación de la obra: «Sin proyecto» no cambia."""
+    tr = ctx.objeto('ElmTr2', ctx.obra.transformador)
+    tr.typ_id = ctx.tipo('TypTr2', ctx.fila['tipo'])
+    tr.ntnum = int(ctx.obra.unidades or 1)
+
+
+CONSTRUCTORES.update(set_nueva=construir_set_nueva, expreso=construir_expreso, maniobra=construir_maniobra,
+                     transformador=construir_transformador)
 CONSTRUCTORES.update(condensador=construir_condensador, reconectador=construir_reconectador,
                      regulador=construir_regulador, seccion=construir_seccion,
                      terna=construir_terna, tension=construir_tension, enlace=construir_enlace,
@@ -2369,6 +2378,8 @@ def _aplicar_una(app, plan, proyecto, casos, alims, obra: Obra, fila: dict, red,
     apartadas = _apartar_cargas_nuevas(app) if roles[0] == 'con' else []
     try:
         _grabar_una(app, plan, proyecto, casos, alims, obra, fila, red, redes)
+        if apartadas and fila['variacion'] and obra.clase in ('terna', 'seccion'):
+            _obra_en_sus_mitades(app, fila, apartadas)                                     # 082:RF-114
     finally:
         if apartadas:
             casos['con'].Activate()
@@ -2379,10 +2390,13 @@ def _aplicar_una(app, plan, proyecto, casos, alims, obra: Obra, fila: dict, red,
         # troncal partido) se pisarían: se avisa, no se decide cuál manda.
         # Por la ruta dentro de la etapa: «Cub_0» o «Terminal» se repiten en cada tramo.
         propios = _grabados(_variacion(app, fila['variacion']))
+        mitades = {f'{m}.ElmLne' for m in fila.get('mitades') or []}
         comunes = sorted(n for n in set().union(*(_grabados(v) for v in apartadas)) & propios
                          # SplitLine llama «Terminal» y «Cub_0/1» a lo que crea en cada etapa:
                          # objetos distintos con el mismo nombre, no el mismo objeto.
-                         if not re.fullmatch(r'Terminal\.ElmTerm|Cub_\d+\.StaCubic', n.lstrip('\\')))
+                         if not re.fullmatch(r'Terminal\.ElmTerm|Cub_\d+\.StaCubic', n.lstrip('\\'))
+                         # 082:RF-114: la mitad la cambia la obra a propósito, sobre la que creó la carga.
+                         and n.rsplit('\\', 1)[-1] not in mitades)
         if comunes:
             fila['avisos'].append('La obra y alguna carga nueva graban los mismos objetos: '
                                   + ', '.join(comunes[:10]))
@@ -2404,6 +2418,70 @@ def _aplicar_una(app, plan, proyecto, casos, alims, obra: Obra, fila: dict, red,
         return                    # 042:RF-23: el flujo es del plan completo, después de crearlas todas
     for rol in roles:                                                     # RF-66
         _flujo_con_la_obra(app, proyecto, casos, obra, fila, variacion, rol, plan=plan)
+
+
+#: 082:RF-114: lo que la terna y la sección cambian en el tramo y la mitad partida lleva igual: el conductor, los
+#: circuitos y el factor de la instalación de las ternas (``_instalar_ternas``).
+ATRIBUTOS_DE_LA_MITAD = ('typ_id', 'nlnum', 'fline')
+
+
+def _obra_en_sus_mitades(app, fila: dict, apartadas: list) -> None:
+    """082:RF-114: la terna o la sección del tramo «X», también en su mitad «X(n)», que creó una carga nueva al partirlo.
+
+    NA203 (Nasca, 2026-12-08): la obra se graba con las variaciones de las cargas nuevas apartadas
+    (``_apartar_cargas_nuevas``), cuando la mitad aún no existe, y ``_Plan.tramo`` lleva «X(1)» a «X»: la mitad se
+    quedaba con su único circuito, al 190 % en las 147 variantes medidas, y ninguna llegaba a la máxima. La mitad es el
+    mismo tramo físico. Se activa solo la variación de la carga que la creó (con ella y la obra no se llega a las tres
+    etapas activas que impiden grabar), se copia lo de «X» a la mitad grabando en la etapa de la obra, y se vuelve a
+    apartar. Si la etapa de la obra deja de grabar, la mitad no se toca y se dice: nunca se graba en la de la carga.
+    """
+    etapa = app.GetRecordingStage()
+    if etapa is None:
+        return
+    hechas: list[str] = []
+    for e in fila.get('elementos') or []:
+        entero = str(e.get('elemento') or '')
+        if not entero:
+            continue
+        patron = re.compile(re.escape(entero) + r'\(\d+\)')
+        for v in apartadas:
+            mitades = sorted({n.rsplit('\\', 1)[-1][:-len('.ElmLne')] for n in _grabados(v)
+                              if n.endswith('.ElmLne') and patron.fullmatch(n.rsplit('\\', 1)[-1][:-len('.ElmLne')])})
+            if not mitades:
+                continue
+            v.Activate()
+            try:
+                grabando = app.GetRecordingStage()
+                if grabando is None or clave_pf(grabando) != clave_pf(etapa):
+                    etapa.Activate(1)
+                    grabando = app.GetRecordingStage()
+                if grabando is None or clave_pf(grabando) != clave_pf(etapa):
+                    fila['avisos'].append(f"La obra no llega a {', '.join(mitades)}, la mitad de {entero} que creó la "
+                                          f'carga nueva {v.loc_name}: con ella activa, la etapa de la obra no graba '
+                                          '')
+                    continue
+                lineas: dict[str, list] = {}
+                for ln in app.GetCalcRelevantObjects('*.ElmLne') or []:
+                    if ln.loc_name == entero or ln.loc_name in mitades:
+                        lineas.setdefault(ln.loc_name, []).append(ln)
+                origen = lineas.get(entero) or []
+                for m in mitades:
+                    destino = lineas.get(m) or []
+                    if len(origen) != 1 or len(destino) != 1:
+                        fila['avisos'].append(f'La obra no llega a {m}: no hay una sola línea {entero} y una sola {m} '
+                                              'en la red.')
+                        continue
+                    for atributo in ATRIBUTOS_DE_LA_MITAD:
+                        valor = getattr(origen[0], atributo, None)
+                        if valor is not None and getattr(destino[0], atributo, None) != valor:
+                            setattr(destino[0], atributo, valor)
+                    hechas.append(m)
+                    fila['avisos'].append(f'La obra va también en {m}, la mitad de {entero} que creó la carga nueva '
+                                          f'{v.loc_name}.')
+            finally:
+                v.Deactivate()
+    if hechas:
+        fila['mitades'] = hechas
 
 
 def flujo_del_plan(app, proyecto, casos, filas: list[dict], plan: dict | None = None) -> dict:
@@ -2658,7 +2736,12 @@ def _flujo_con_la_obra(app, proyecto, casos, obra: Obra, fila: dict, variacion, 
     intentos = [f'corregido a la tensión de destino: {"; ".join(previas[:8])}'] if previas else []
     if not flujo['converged']:
         fila['flujo'][nombre]['mensajes'] = list(flujo.get('mensajes') or [])
-        if not flujo['converged']:
+        if not flujo['converged'] and (plan or {}).get('ajustes_solo_diagnostico'):
+            # 087:RF-81: en la escalera, una obra vale si la red converge con ella tal cual; más iteraciones o el paso
+            # automático no corrigen nada físico y el resultado no puede depender de ellos (usuario, 2026-12-08: «no
+            # converge = error, se corrige en físico»).
+            intentos.append('sin ajustes del flujo: en la escalera no cuentan como corrección')
+        elif not flujo['converged']:
             flujo, usados = _con_ajustes_del_solver(app, fila, plan)                    # 016:RF-93
             if usados:
                 intentos.append('ajustes del flujo: ' + ', '.join(usados))
@@ -2996,13 +3079,36 @@ def apartar_obras_con_su_operacion(app, plan: dict, casos: dict, ident: str | No
     return deshacer_operacion(app, plan, casos, operacion, avisos)
 
 
-def devolver_apartadas(app, plan: dict, casos: dict, ident: str | None, ajenas: list) -> None:
-    """098:RF-36: lo apartado, otra vez activo, y la operación de la obra apartada, otra vez como la dejó."""
+def devolver_y_releer(app, caso, variaciones: list) -> list[str]:
+    """087:RF-77: activa otra vez en ``caso`` las variaciones apartadas y lo comprueba releyendo las activas; la que no
+    aparece se activa una vez más. Devuelve las que siguen sin volver (vacía si todas volvieron).
+
+    «Delete en etapa no deshace» (2026-11): lo que se cree hecho en DIgSILENT se relee; una carga apartada para medir
+    que no vuelve dejaría «Con proyecto» sin ella sin que nadie lo dijera."""
+    if not variaciones:
+        return []
+    caso.Activate()
+    for v in variaciones:
+        v.Activate()
+    faltan = list(variaciones)
+    for _intento in range(2):
+        activas = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
+        faltan = [v for v in faltan if v.loc_name not in activas]
+        if not faltan:
+            return []
+        for v in faltan:
+            v.Activate()
+    return sorted(v.loc_name for v in faltan)
+
+
+def devolver_apartadas(app, plan: dict, casos: dict, ident: str | None, ajenas: list) -> list[str]:
+    """098:RF-36: lo apartado, otra vez activo, y la operación de la obra apartada, otra vez como la dejó.
+
+    087:RF-77: devuelve las apartadas que, releídas, no volvieron a quedar activas."""
+    faltan: list[str] = []
     try:
         if ajenas:
-            casos['con'].Activate()
-            for v in ajenas:
-                v.Activate()
+            faltan = devolver_y_releer(app, casos['con'], ajenas)
     finally:
         try:
             entrada = _leer_diario(plan, 'apartada', ident) if ident else None
@@ -3011,6 +3117,16 @@ def devolver_apartadas(app, plan: dict, casos: dict, ident: str | None, ajenas: 
         finally:
             if ident:
                 _quitar_diario(plan, 'apartada', ident)
+    return faltan
+
+
+def avisar_no_devueltas(informe: dict, faltan: list[str]) -> None:
+    """087:RF-77: lo apartado que la relectura no halla activo se dice en el informe, no se calla."""
+    if faltan:
+        informe['no_devueltas'] = list(faltan)
+        informe.setdefault('avisos', []).append(
+            'No volvieron a quedar activas en «Con proyecto» tras medir: ' + ', '.join(faltan)
+            + '; actívelas antes de seguir.')
 
 
 def _reactivar(app, caso, nombres) -> list[str]:
@@ -3961,10 +4077,8 @@ def aplicar(app, plan: dict, *, simular: bool = False,
             informe['dibujo'] = completar_diagrama(app, proyecto)
             _resaltar_sin_tumbar(app, proyecto, informe)                          # 042:RF-109 a RF-112
     finally:
-        if ajenas:
-            casos['con'].Activate()
-            for v in ajenas:
-                v.Activate()
+        # 087:RF-77: las cargas apartadas para aplicar la elegida vuelven, comprobado con una relectura.
+        avisar_no_devueltas(informe, devolver_y_releer(app, casos['con'], ajenas) if ajenas else [])
         if inicial is not None and app.GetActiveStudyCase() is not inicial:
             inicial.Activate()
 
@@ -4356,6 +4470,69 @@ def huella_de_la_red(app, alims, feeders) -> str | None:
     return hashlib.sha256(datos.encode('utf-8')).hexdigest()
 
 
+def demanda_por_barra(app) -> dict[str, tuple[float, list[str]]]:
+    """087:RF-84: por barra, los kVA de las cargas activas que cuelgan de ella (lo escrito por su factor de escala, 015:RF-44)
+    y sus nombres, de la mayor a la menor. Sin flujo: vale también cuando «Con proyecto» no converge."""
+    from ajuste_cabecera_pf import potencia_efectiva
+
+    por: dict[str, list[tuple[float, str]]] = {}
+    for c in app.GetCalcRelevantObjects('*.ElmLod') or []:
+        barra = getattr(getattr(c, 'bus1', None), 'cterm', None)
+        if barra is None or int(getattr(c, 'outserv', 0) or 0):
+            continue
+        por.setdefault(barra.loc_name, []).append((math.hypot(*potencia_efectiva(c)), c.loc_name))
+    return {b: (sum(s for s, _ in xs), [n for _, n in sorted(xs, key=lambda x: (-x[0], x[1]))]) for b, xs in por.items()}
+
+
+def seds_sobrecargadas(elm, con: dict, sin: dict, fichas: dict | None, motivo_sin_fichas: str | None = None) -> list[dict]:
+    """087:RF-84: las SED del alimentador cuya demanda en «Con proyecto» (``con``, de :func:`demanda_por_barra` con todas
+    las cargas nuevas) pasa del umbral de su transformador (``calibracion.transformadores_sed``, 80 %), con la propuesta de
+    su ficha (101; 020:RF-6 a RF-12). Solo las que crecen con las cargas nuevas (``sin``, la misma lectura sin ellas) o
+    pasan del 100 %: lo que ya estaba entre el umbral y el 100 % sin proyecto no es obra de estas cargas.
+
+    Ica (2026-12-08): una carga nueva de 1 500 kVA en una SED de 50 kVA dejaba «Con proyecto» sin converger, y la escalera
+    no tenía la obra que lo corrige: la carga iba a la SET nueva.
+    """
+    from ajuste_cabecera_pf import transformadores_de
+    from convertersmartgrid.aplicacion.trafos_sed import nombre_tipo, proponer
+
+    umbral = float(fichas['umbral_carga_pct']) if fichas else 100.0
+    out, vistas = [], set()
+    for tr in sorted(elm.GetObjs('ElmTr2'), key=lambda o: o.loc_name):
+        baja = getattr(getattr(tr, 'buslv', None), 'cterm', None)
+        if baja is None or baja.loc_name in vistas or int(getattr(tr, 'outserv', 0) or 0):
+            continue
+        vistas.add(baja.loc_name)
+        s, nombres = con.get(baja.loc_name) or (0.0, [])
+        if not s or not nombres:
+            continue
+        # Los transformadores de la barra, como los ve la carga de la SED (020:RF-9), sin buscar la carga en el ElmFeeder.
+        trs = transformadores_de(SimpleNamespace(bus1=SimpleNamespace(cterm=baja)))
+        instalados = sum(float(t['kva'] or 0.0) * int(t['unidades'] or 1) for t in trs)
+        if not instalados:
+            continue
+        pct = 100.0 * s / instalados
+        antes = (sin.get(baja.loc_name) or (0.0, []))[0]
+        if pct <= umbral + 1e-9 or (s <= antes + 1e-6 and pct <= 100.0 + 1e-9):
+            continue
+        existentes = (sin.get(baja.loc_name) or (0.0, []))[1]
+        x = {'sed': existentes[0] if existentes else nombres[0], 'barra': baja.loc_name, 'kva_carga': round(s, 1),
+             'kva_carga_sin': round(antes, 1), 'kva': instalados, 'carga_pct': round(pct, 1), 'transformadores': trs}
+        if fichas is None:
+            x['propuesta'] = {'kva': None, 'motivo': motivo_sin_fichas or 'el perfil de empresa no trae tablas de fichas '
+                              'de transformadores (calibracion.transformadores_sed)'}
+        elif len(trs) != 1:
+            x['propuesta'] = {'kva': None, 'motivo': f'la SED tiene {len(trs)} transformadores: no se sabe cuál cambiar'}
+        else:
+            prop = proponer(s, trs[0]['kv_at'], fichas['tablas'], umbral)
+            if prop['kva'] is not None:
+                prop['tipo_nuevo'] = nombre_tipo(prop['kva'], prop['codigo'], trs[0]['kv_at'], trs[0]['v_bt'],
+                                                 trs[0]['grupo'])
+            x['propuesta'] = prop
+        out.append(x)
+    return out
+
+
 def datos_escalera(app, plan: dict) -> tuple[dict, int]:
     """Lo que necesita armar las variantes de la escalera, en «Con proyecto <año>» (025:RF-49,
     RF-60): la troncal de cada alimentador desde la cabecera, leída sin las cargas nuevas
@@ -4423,11 +4600,22 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                 media_de[f] = sorted(b.loc_name for b in elm.GetObjs('ElmTerm')
                                      if float(getattr(b, 'uknom', 0) or 0) >= 1.0)
                 existen[f] = [b for b in (plan.get('barras') or {}).get(f, []) if b in sin_cargas]
+            demanda_sin = demanda_por_barra(app)                              # 087:RF-84: sin las cargas nuevas
         finally:
             for v in apartadas:
                 v.Activate()
         flujo = flujo_de_carga(app)                                   # con todas las cargas
+        demanda_con = demanda_por_barra(app)                                  # 087:RF-84: con todas
+        fichas_sed, motivo_fichas = fichas_del_plan(plan)
         informe['converge'] = bool(flujo['converged'])
+        if not informe['converge'] and plan.get('diagnosticar_partida'):
+            # 087:RF-76: sin converger de partida, ninguna variante puede validarse; antes de medirlas, qué cargas nuevas
+            # lo rompen y qué dice DIgSILENT. Ica (2026-12-08): IN110 probó 19 variantes en dos horas, todas «no aplicada:
+            # … no converge», con «Con proyecto» que ya no convergía sin ninguna obra. Lo apartado no entra en el
+            # aislamiento: solo las cargas activas; todas quedan como estaban.
+            informe['partida'] = por_que_no_converge(app, casos['con'], flujo_con_mensajes,
+                                                     list(plan.get('alimentadores_sistema') or feeders),
+                                                     orden=list(plan.get('orden_cargas') or []))
         # 042: una ampliación (040:RF-4) cuelga de la barra de baja de su SED; lo que mide la
         # escalera es la de media (025:RF-50). Con la de baja, en NA293 + NA295 (2026-10-31) todas
         # las variantes salían «la carga nueva en SE50150_BT queda a ? p.u.».
@@ -4595,10 +4783,12 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                                            'enlaces': enlaces.get(f, []),
                                            'bajas': [{'barra': n, 'u': round(u, 4)} for u, n in bajas[:MAX_BAJAS]],
                                            'banco_en': banco_en, 'caminos': caminos, 'sobrecargados': sobrecargados,
+                                           'seds_sobrecargadas': seds_sobrecargadas(elm, demanda_con, demanda_sin,
+                                                                                    fichas_sed, motivo_fichas),
                                            'existen': existen.get(f, []), 'barras_media': media_de.get(f, []),
                                            'media': {b: media.get(b, b) for b in (plan.get('barras') or {}).get(f, [])}}
     finally:
-        devolver_apartadas(app, plan, casos, diario_apartadas, ajenas)                     # 098:RF-36
+        avisar_no_devueltas(informe, devolver_apartadas(app, plan, casos, diario_apartadas, ajenas))   # 098:RF-36, 087:RF-77
         if inicial is not None and app.GetActiveStudyCase() is not inicial:
             inicial.Activate()
     return informe, 0
@@ -4638,9 +4828,13 @@ def datos_oraculo(app, plan: dict) -> tuple[dict, int]:
         # terna de la corrida anterior; DIgSILENT, con ellas apartadas, medía 0,932 y las rechazaba: 9 de 9 en desacuerdo.
         diario_apartadas = anotar_apartadas(plan, casos['con'], list(plan.get('apartar_obras') or []),
                                             plan.get('operacion_apartadas'))
-        ajenas = _apartar_cargas_de(app, [], (), plan.get('apartar_obras'))
+        # 087:RF-88: y sin las cargas que DIgSILENT confirmó que impiden converger. Ica (2026-12-09): la carga de IN112
+        # de una corrida anterior no dejaba converger «Con proyecto»; el oráculo la leía activa, no convergía ni sin las
+        # cargas nuevas y las 25 escaleras se midieron variante a variante en DIgSILENT.
+        ajenas = _apartar_cargas_de(app, [], plan.get('apartar_variaciones') or (), plan.get('apartar_obras'))
         apartar_obras_con_su_operacion(app, plan, casos, diario_apartadas, informe['avisos'])
         activas = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
+        pedidas -= set(plan.get('apartar_variaciones') or ())
         carpeta = app.GetProjectFolder('scheme')
         for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta is not None else []):
             if v.loc_name in pedidas and v.loc_name not in activas:
@@ -5068,6 +5262,13 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                                             plan.get('operacion_apartadas'))
         ajenas = _apartar_cargas_de(app, list(plan.get('apartar_cargas_de') or []),
                                     plan.get('apartar_variaciones'), plan.get('apartar_obras'))   # RF-69, 098:RF-36
+        por_no_converger = sorted(set(plan.get('apartadas_por_no_converger') or ())
+                                  & {v.loc_name for v in ajenas})
+        if por_no_converger:
+            # 087:RF-77: «Con proyecto» no convergía con ellas; las obras de este alimentador se juzgan sin ellas.
+            informe['apartadas_por_no_converger'] = por_no_converger
+            print('  Se miden con estas cargas apartadas, porque «Con proyecto» no converge con ellas: '
+                  + ', '.join(por_no_converger) + '; vuelven al terminar.', flush=True)
         apartar_obras_con_su_operacion(app, plan, casos, diario_apartadas, informe['avisos'])
         # «Sin proyecto» con la máxima y con cada sorteo, una sola vez (RF-50).
         casos['sin'].Activate()
@@ -5510,6 +5711,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 u = con_max.get('u') or {}
                 fila['u_cargas'] = {b: u.get(b) for b in barras}
                 fila['u_min_mt'] = min(u.values()) if u else None
+                fila['u_max_mt'] = max(u.values()) if u else None                    # 082:RF-112
                 # 042:RF-118: los puntos más críticos, con su caída y cómo estaban sin la obra.
                 fila['puntos_criticos'] = _puntos_criticos(u, (sin_max or {}).get('u'), u_min=p.tension_min_pu,
                                                            u_max=p.tension_max_pu)
@@ -5613,7 +5815,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         print(f"  Tiempos de las medidas ligeras: {TIEMPOS['flujos']} flujos, {TIEMPOS['flujo_s']:.1f} s de flujo y "
               f"{TIEMPOS['lectura_s']:.1f} s de lectura.", flush=True)
     finally:
-        devolver_apartadas(app, plan, casos, diario_apartadas, ajenas)                     # 098:RF-36
+        avisar_no_devueltas(informe, devolver_apartadas(app, plan, casos, diario_apartadas, ajenas))   # 098:RF-36, 087:RF-77
         if inicial is not None and app.GetActiveStudyCase() is not inicial:
             inicial.Activate()
     return informe, 0

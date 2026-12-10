@@ -93,7 +93,7 @@ class JobRespuesta(Respuesta):
     title: str
     workspace_id: str
     # 002:RF-40: los de ``jobs.LANES``, en su orden (``tests/test_carriles_por_modulo.py`` lo comprueba).
-    lane: Literal['conversion', 'digsilent', 'demanda', 'calibracion', 'recalibracion', 'cargas', 'obras',
+    lane: Literal['conversion', 'digsilent', 'demanda', 'calibracion', 'recalibracion', 'cargas', 'obras', 'abierto',
                   'planeamiento', 'gemelo', 'agentes', 'asistente', 'aprendizaje', 'correo', 'red', 'control', 'datos']
     usa_digsilent: bool = Field(default=False, title='Usa DIgSILENT', description='002:RF-42: si toma el recurso DIgSILENT al empezar.')
     status: Literal['queued', 'running', 'done', 'parcial', 'no_converge', 'failed', 'cancelled', 'interrumpido']
@@ -1519,6 +1519,12 @@ class ColabFilaRespuesta(Respuesta):
     falta: str | None
     #: 113:RF-26: solo MADRL: los proyectos con red en el gemelo, para elegir uno.
     proyectos: list[str] | None
+    #: 113:RF-130: en MADRL y MASAC, la red más reciente de cada sistema eléctrico, de una sola fuente, que «Entrenar todo»
+    #: sube junta; vacía si ningún proyecto es la red unida de un sistema.
+    sistemas: list[str] | None = None
+    #: 113:RF-173, RF-175: si «Abrir en Colab» la sube (la recomienda el criterio de reentreno) y por qué, sin rutas.
+    recomendada: bool = False
+    por_que: str | None = None
 
 
 class ColabCuadernoRespuesta(Respuesta):
@@ -1538,6 +1544,8 @@ class ColabFilaPeticion(BaseModel):
     model_config = ConfigDict(extra='forbid')
     familia: str = Field(min_length=1, max_length=64, pattern=r'^[a-z_]+$')
     proyecto: str | None = Field(default=None, max_length=200)
+    # 113:RF-129: en MADRL y MASAC, los demás proyectos calibrados cuya red va en el mismo paquete (114:RF-123).
+    otros: list[str] = Field(default_factory=list, max_length=200)
     confirmacion: str | None = Field(default=None, max_length=256)
 
 
@@ -1650,10 +1658,14 @@ class MarcadorAgenteSombra(Respuesta):
 class AgenteSombraEstadoRespuesta(Respuesta):
     """114:RF-7: las propuestas del proyecto y el marcador frente a la regla actual; nada aplicado."""
     project: str
-    modo: Literal['sombra']
+    #: 114:RF-122: el registrado por la puerta de control; ni en control se aplica nada desde la web.
+    modo: Literal['sombra', 'control']
+    motivo_modo: str = ''
     aciertos: MarcadorAgenteSombra
     propuestas: list[PropuestaAgenteSombra]
     hay_politica: bool
+    #: 114:RF-97: el perfil no da el banco para la tensión de la red: la tarjeta lo pide.
+    pide_banco: bool = False
 
 
 class DecisionAgentePeticion(BaseModel):
@@ -1668,6 +1680,7 @@ class DecisionAgenteRespuesta(Respuesta):
     estado: Literal['propuesta', 'confirmada', 'deshecha']
     confirmo: str | None
     aplicada: Literal[False]
+    modo: Literal['sombra', 'control'] = 'sombra'
 
 
 class TasasManualesPeticion(BaseModel):
@@ -1699,7 +1712,7 @@ class TasaAlimentadorRespuesta(Respuesta):
 class TasasDemandaRespuesta(Respuesta):
     project: str
     periodo: int
-    tasa_perfil: float
+    tasa_perfil: float | None        # sin tasa en el perfil, la tabla se muestra para escribirla a mano
     tasas: TasasGuardadasRespuesta
     alimentadores: dict[str, TasaAlimentadorRespuesta]
 

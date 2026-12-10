@@ -174,6 +174,13 @@ def _diagnostico(e: Escritor, datos: DatosPlaneamiento) -> None:
     e.titulo('Análisis del mercado eléctrico')
     e.campo('Método de proyección, elegido contra lo ocurrido: ', datos.metodo_proyeccion, 'método de proyección')
     _tabla_de_formato(e, datos, 'F01', _f01_en_anios_del_estudio(datos))
+    tabla = datos.formatos.get('tabla_n1')
+    if tabla:
+        # 031:RF-45: la Tabla N.° 1 (art. 7.8) que deja la proyección por sistema; antes se escribía y nadie la leía.
+        e.titulo('Resumen de la proyección por sistema (Tabla N.° 1)')
+        e.tabla(tabla['columnas'], [[_texto(c) for c in f] for f in tabla['filas']])
+        if tabla.get('nota'):
+            e.parrafo(tabla['nota'])
     e.titulo('Diagnóstico de la red, año por año')
     e.parrafo('Años de largo plazo: ' + ', '.join(f'{a:02d} ({est.calendario(a)})' for a in est.largo_plazo) + '.')
     if datos.anios:

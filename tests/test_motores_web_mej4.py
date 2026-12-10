@@ -240,9 +240,11 @@ def _ctx_que_escribe(informe):
     return SimpleNamespace(job=SimpleNamespace(id='j1'), run_process=run_process, log=lambda *_a, **_k: None)
 
 
-def test_086_rf131_el_trabajo_sin_gpu_falla_con_su_motivo(tmp_path):
+def test_086_rf131_el_trabajo_sin_gpu_falla_con_su_motivo(tmp_path, monkeypatch):
     """086:RF-129 — el pronóstico y el reentrenamiento de la web fallan con el motivo del informe (sin GPU, ``SinGPU``;
     sin informe, su error), en vez de terminar «done» con «código 1 sin informe»."""
+    # 113:RF-94: es la vía con la orden expresa de entrenar en el equipo; sin ella no se lanza ningún proceso.
+    monkeypatch.setenv('CSG_ENTRENAR_EN_EQUIPO', '1')
     ws = SimpleNamespace(out_dir=tmp_path / 'out')
     pedido = {'clase': 'cabecera', 'libros': ['m.xlsx'], 'zona_horaria': 'America/Lima', 'cadencia_min': 15}
     sin = {'status': 'ERROR_ENTORNO', 'error': 'no hay GPU CUDA', 'sin_gpu': True, 'motivo': 'no hay GPU CUDA'}
@@ -376,3 +378,25 @@ def test_086_rf134_sistema_web_espera_su_carril_en_vez_de_caerse(monkeypatch):
     assert r == {'id': 'j9', 'status': 'queued'}
     assert all(h.get('X-CSG-Trabajo-Propio') == 'r1' for _m, _u, h in vistos)
     assert J.CABECERA_TRABAJO_PROPIO == 'x-csg-trabajo-propio'
+
+
+def test_113_rf94_sin_la_orden_de_entrenar_aqui_la_web_no_entrena_redes_en_el_equipo(tmp_path, monkeypatch):
+    """113:RF-94 (auditoría del 08-12) — el reentreno de la PINN y las redes del pronóstico bajo petición corrían en la GPU
+    del equipo. Sin ``CSG_ENTRENAR_EN_EQUIPO=1`` no se lanza ningún proceso: el reentreno pedido dice que va a Colab, el de
+    aprender del caso lo deja anotado, y el pronóstico bajo petición compara solo las referencias, que no entrenan."""
+    monkeypatch.delenv('CSG_ENTRENAR_EN_EQUIPO', raising=False)
+    ws = SimpleNamespace(out_dir=tmp_path / 'out')
+    lanzados = []
+    ctx = SimpleNamespace(job=SimpleNamespace(id='j1'), log=lambda *_a, **_k: None,
+                          run_process=lambda cmd, **_k: lanzados.append(cmd) or 1)
+    with pytest.raises(UserError, match='Colab'):
+        services.gemelo_entrenar(ws, ctx, estricto=True)
+    assert services.gemelo_entrenar(ws, ctx)['en_colab'] is True
+    pedido = {'clase': 'cabecera', 'libros': ['m.xlsx'], 'zona_horaria': 'America/Lima', 'cadencia_min': 15}
+    with pytest.raises(UserError, match='Colab'):
+        services.gemelo_pronostico(ws, ctx, {**pedido, 'algoritmos': ['gru']})
+    assert not lanzados, 'ningún entrenamiento en el equipo'
+    with pytest.raises(UserError):              # sin informe: lo que importa es qué se lanzó
+        services.gemelo_pronostico(ws, ctx, pedido)
+    comparados = lanzados[-1][lanzados[-1].index('--comparar') + 1]
+    assert comparados == 'ingenuo,estacional_semanal'

@@ -1,6 +1,6 @@
 # Spec 022 — Red unida por zonal y SET
 
-Estado: implementada (2026-12-05: T23 cerrada con Chincha e Ica en DIgSILENT; falta T33 · RF-119 y T28, T31, T32 y T42 cerradas; 2026-12-03: RF-103 a RF-109 en código) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
+Estado: implementada (2026-12-09: T33 cerrada con la calibración de Nasca del 04-12 y su cadena del 07-12; falta T47 en DIgSILENT) · antes implementada (2026-12-05: T23 cerrada con Chincha e Ica en DIgSILENT; falta T33 · RF-119 y T28, T31, T32 y T42 cerradas; 2026-12-03: RF-103 a RF-109 en código) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 

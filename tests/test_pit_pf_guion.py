@@ -187,6 +187,66 @@ def test_107_rf65_la_red_externa_exportada_lleva_su_potencia_de_cortocircuito():
     assert all(ik > 0 for ik in r['resultado'].ikss_ka.values())
 
 
+class _Shc(Obj):
+    """El ``ComShc`` del doble: escribe en cada barra la Ik″ que se le dio (``ikss``), como deja DIgSILENT ``m:Ikss``."""
+
+    def HasAttribute(self, atributo):
+        return atributo in guion.OPCIONES_SHC
+
+    def Execute(self):
+        for nombre, b in self._barras.items():
+            object.__setattr__(b, 'm:Ikss', self._ikss.get(nombre))
+            object.__setattr__(b, 'm:Skss', None)
+        return 0
+
+    def Delete(self):
+        self._app_doble.borradas.append(self.loc_name)
+
+
+def _app_cortocircuito(caso, factor, *, copia=True):
+    """El proyecto del caso A con su red externa de S″k conocida, como copia de trabajo (o no), y un ``ComShc`` que da la
+    Ik″ del motor abierto multiplicada por ``factor``."""
+    from convertersmartgrid.adaptadores.pit.red_pandapower import cortocircuito
+
+    app = _App(caso)
+    for g in app.objetos['*.ElmXnet']:
+        g.snss, g.rntxn = 2500.0, 0.15
+    abierto = cortocircuito(_red_exportada(caso, app))
+    app.borradas = []
+    prj = Obj(None, 'IntPrj', 'copia', desc=[guion.MARCA_COPIA + '{}'] if copia else [])
+    app.GetActiveProject = lambda: prj
+    shc = _Shc(None, 'ComShc', guion.NOMBRE_SHC, _app_doble=app, _barras=app.b,
+               _ikss={b: ik * factor for b, ik in abierto.ikss_ka.items()})
+    app.activo.CreateObject = lambda clase, nombre: shc
+    return app, shc
+
+
+@pytest.mark.parametrize('factor, cumple', [(1.02, True), (1.10, False)])
+def test_107_t73_ikss_de_digsilent_frente_al_motor_abierto(factor, cumple):
+    """107:RF-61, T73 — el guion corre ``ComShc`` con IEC 60909, máxima y trifásica en la copia, lee la Ik″ de cada barra
+    con los ids de la red exportada, borra su orden y compara con el motor abierto: dentro del 5 % cumple; fuera, nombra
+    las barras con red externa que se pasan."""
+    caso = perfil_a(33)
+    app, shc = _app_cortocircuito(caso, factor)
+    plan = {'project': 'copia', 'area': caso['area'], 'titular': caso['pistas']['titulares'][0], 'cortocircuito': True}
+    informe, codigo = guion.cortocircuito(app, plan)
+    assert codigo == 0 and app.borradas == [guion.NOMBRE_SHC]
+    assert {k: getattr(shc, k) for k in guion.OPCIONES_SHC} == guion.OPCIONES_SHC
+    comp = informe['comparacion']
+    assert comp['barras_con_red_externa'] == 1 and comp['cumple'] is cumple, comp
+    assert comp['max_diferencia_red_externa'] == pytest.approx(1 - 1 / factor)
+    assert comp['fuera_de_tolerancia'] == ([] if cumple else [g['barra'] for g in informe['elementos']
+                                                                  if g['tipo'] == 'red_externa'])
+
+
+def test_107_t73_el_cortocircuito_solo_en_una_copia():
+    """107:RF-61, T73 — en un modelo que no es copia de trabajo no se crea ninguna orden."""
+    caso = perfil_a(33)
+    app, _ = _app_cortocircuito(caso, 1.0, copia=False)
+    informe, codigo = guion.cortocircuito(app, {'area': caso['area'], 'titular': 't'})
+    assert codigo == 2 and 'copia de trabajo' in informe['error'] and app.borradas == []
+
+
 def test_la_compensacion_exportada_lleva_la_tension_de_su_barra():
     """107:RF-2 — un banco de DIgSILENT no tiene tensión propia: sale con la de su barra y no se cae del ámbito."""
     caso = perfil_a(33)
@@ -351,6 +411,20 @@ def test_ids_repetidos_en_la_exportacion_se_dicen():
     app.objetos['*.ElmTerm'].append(Obj(None, 'ElmTerm', app.objetos['*.ElmTerm'][0].loc_name, uknom=60.0))
     with pytest.raises(ValueError, match='repite el id'):
         guion.exportar_red(app, {'project': 'copia', 'area': 'A', 'titular': 'T'})
+
+
+def test_107_t73_una_rama_repetida_se_distingue_y_no_detiene_la_exportacion():
+    """107:RF-25, T73 — dos acopladores con el mismo nombre en la misma red (el .pfd de la modificación del 09-12):
+    el segundo sale con «#2» y los dos unen sus barras; las barras siguen con su id."""
+    app = _AppTransmision()
+    elementos = guion.exportar_red(app, _PLAN_T)
+    union = next(e for e in elementos if e['tipo'] == 'union')
+    original = next(c for c in app.objetos['*.ElmCoup'] if guion._id(c) == union['id'])
+    app.objetos['*.ElmCoup'].append(original)
+    otra = guion.exportar_red(app, _PLAN_T)
+    ids = [e['id'] for e in otra]
+    assert len(ids) == len(set(ids)) and f"{union['id']}#2" in ids
+    assert [e['id'] for e in otra if e['tipo'] == 'barra'] == [e['id'] for e in elementos if e['tipo'] == 'barra']
 
 
 def test_los_acoplamientos_cerrados_unen_las_barras_de_la_subestacion():
@@ -1146,3 +1220,65 @@ def test_rf37_la_cargabilidad_del_trafo3_usa_la_potencia_del_elemento():
     r1 = _flujo_t(red, app)
     assert r1.flujos[t['id']] == pytest.approx(r0.flujos[t['id']], rel=1e-9)
     assert r1.cargabilidad_pct[t['id']] == pytest.approx(r0.cargabilidad_pct[t['id']] / 1.5, rel=0.01)
+
+
+# --- 107 T64: cada año del estudio en «PIT/Año NN», con el doble de DIgSILENT (tests/fake_pf.py) -----------------------
+
+def _proyecto_por_anios(anios):
+    """Un proyecto de transmisión con un caso por año (su demanda), una variación de obra y una de carga nueva."""
+    import fake_pf
+
+    app = fake_pf.proyecto(alimentadores=('F1',), cargas_por_alim=2, escenario=True)
+    for a in anios:
+        app.carpetas['study'].CreateObject('IntCase', f'Demanda {a}')
+    for nombre in ('Obra_corta', 'Obra_definitiva', 'Carga_CN1'):
+        fake_pf.variacion_del_operador(app, nombre, []).Deactivate()
+    return app
+
+
+def _carpetas_pit(app, clave, clase):
+    raiz = next(x for x in app.carpetas[clave].GetContents('*.IntFolder') if x.loc_name == 'PIT')
+    return {x.loc_name: sorted(c.loc_name for c in x.GetContents(f'*.{clase}')) for x in raiz.GetContents('*.IntFolder')}
+
+
+def test_107_t64_una_carpeta_por_anio_con_sus_tres_casos_y_las_obras_heredadas():
+    """107:RF-47 / 107:RF-50 — con el plan de ``por_anio.plan_digsilent_por_anios``, ``pit_pf.py`` deja «PIT/Año 01» a
+    «PIT/Año 03» en casos y en escenarios, cada una con «Sin proyecto», «Cargas nuevas» y «Con proyecto» copiados del
+    caso de la demanda de su año; «Con proyecto» lleva las variaciones de las obras heredadas hasta su año (la corta
+    sale cuando entra la definitiva que la sustituye) y las de las cargas nuevas que ya entraron; «Sin proyecto»,
+    ninguna. Repetirlo renueva sin duplicar, y el caso activo y la demanda quedan como estaban."""
+    from convertersmartgrid.adaptadores.pit.por_anio import plan_digsilent_por_anios
+
+    anios = [2031, 2032, 2033]
+    app = _proyecto_por_anios(anios)
+    activo = app.GetActiveStudyCase()
+    estudio = {'anios': [{'anio': a, 'relativo': k + 1, 'carpeta': f'PIT/Año {k + 1:02d}'} for k, a in enumerate(anios)],
+               'obras': [{'nombre': 'corta', 'variacion': 'Obra_corta', 'anio_entrada': 2032, 'retirada': 2033},
+                         {'nombre': 'definitiva', 'variacion': 'Obra_definitiva', 'anio_entrada': 2033,
+                          'retirada': None}]}
+    plan = {'estudios': ['ComLdf'], 'por_anios': plan_digsilent_por_anios(
+        estudio, {a: f'Demanda {a}' for a in anios}, cargas_nuevas=[{'variacion': 'Carga_CN1', 'anio': 2033}])}
+    for _ in range(2):
+        informe, codigo = guion.casos_por_anios(app, plan)
+        assert codigo == 0, informe
+    tres = ['Cargas nuevas', 'Con proyecto', 'Sin proyecto']
+    esperado = {f'Año {k:02d}': tres for k in (1, 2, 3)}
+    assert _carpetas_pit(app, 'study', 'IntCase') == esperado
+    assert _carpetas_pit(app, 'scen', 'IntScenario') == esperado
+    por = {f['anio']: f['casos'] for f in informe['por_anios']}
+    assert [por[a]['con']['variaciones'] for a in anios] == [[], ['Obra_corta'], ['Carga_CN1', 'Obra_definitiva']]
+    assert [por[a]['cargas']['variaciones'] for a in anios] == [[], [], ['Carga_CN1']]
+    assert all(por[a]['sin']['variaciones'] == [] for a in anios)
+    assert por[2033]['con']['caso'] == por[2033]['con']['escenario'] == 'PIT/Año 03/Con proyecto'
+    assert por[2032]['con']['estudios'][0]['orden'] == 'ComLdf'
+    assert informe['cambios'] == [] and app.GetActiveStudyCase() is activo
+
+
+def test_107_t64_el_anio_sin_su_caso_de_demanda_se_nombra():
+    """107:RF-50 — un año cuyo caso de demanda no está en el proyecto se nombra en el plan y no se copia otro."""
+    from convertersmartgrid.adaptadores.pit.por_anio import plan_digsilent_por_anios
+
+    plan = plan_digsilent_por_anios({'anios': [{'anio': 2031, 'relativo': 1, 'carpeta': 'PIT/Año 01'},
+                                               {'anio': 2032, 'relativo': 2, 'carpeta': 'PIT/Año 02'}], 'obras': []},
+                                    {'2031': 'Demanda 2031'})
+    assert [a['anio'] for a in plan['anios']] == [2031] and '2032' in plan['avisos'][0]

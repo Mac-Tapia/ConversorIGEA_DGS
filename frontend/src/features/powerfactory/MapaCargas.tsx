@@ -72,7 +72,7 @@ export function MapaCargas({ project, alimentadores = [], anio = null }: {
       {datos && !datos.fondo.encendido && <p className="muted">Sin fondo de mapa: {datos.fondo.motivo}</p>}
       {datos && datos.avisos.length > 0 && <div className="alert alert-info">{datos.avisos.map((a) => <p key={a}>{a}</p>)}</div>}
       {datos && datos.cargas.length > 0 && (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Ubicación de las cargas" tabIndex={0}>
           <table className="table">
             <thead>
               <tr><th>Carga</th><th>Alimentador</th><th>Nodo de conexión</th><th>Punto de la carga</th>
@@ -105,7 +105,7 @@ export function MapaCargas({ project, alimentadores = [], anio = null }: {
       {confirmado && <div className="alert alert-warn">{confirmado.aviso}</div>}
       {alta && <div className="alert alert-ok">{alta}</div>}
       {lectura && (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Cargas guardadas y en DIgSILENT" tabIndex={0}>
           <table className="table">
             <thead>
               <tr><th>Carga</th><th>Alimentador</th><th>Guardado</th><th>En DIgSILENT ({lectura.caso ?? 'caso activo'})</th>

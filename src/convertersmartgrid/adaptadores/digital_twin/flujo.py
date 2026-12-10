@@ -78,6 +78,9 @@ class Solucion:
     theta_fases: np.ndarray | None = None
     # 082:RF-102: el motor que la calculó (``pgm``, ``dss`` o ``zbus``); ``None``, el Z-bus de ``SistemaMallado``.
     motor: str | None = None
+    # 117:RF-27: la corriente de cada fase de cada arista (aristas × 3, la misma base que ``i_ramas``); ``i_ramas`` es su
+    # máximo. Los agentes veían solo la fase peor, y la carga de las otras dos de un tramo bifásico no se sabía.
+    i_ramas_fases: np.ndarray | None = None
 
 
 class SistemaMallado:

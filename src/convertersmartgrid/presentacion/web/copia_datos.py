@@ -954,12 +954,13 @@ def estado_copia(raiz: Path, *, ahora: float | None = None, destino: Path | None
     if creada is None:
         # «No consta»: sin la carpeta destino, el servidor no puede saber que no hay ninguna (RF-109).
         return {'ultima': None, 'ruta': None, 'edad_dias': None, 'maxima_dias': maxima, 'vencida': True,
-                'aviso': 'No consta ninguna copia de los datos: hágala desde la web o con tools/copia_datos.py crear.'}
+                'aviso': 'No consta ninguna copia de los datos: hágala con «Hacer una copia ahora».'}
     edad = (momento - creada) / 86400
     vencida = edad > maxima
     return {'ultima': creada, 'ruta': ruta, 'edad_dias': round(edad, 2), 'maxima_dias': maxima, 'vencida': vencida,
             'aviso': (f'La última copia de los datos tiene {edad:.0f} días (el máximo son {maxima:g}): '
-                      'hágala desde la web o con tools/copia_datos.py crear.') if vencida else None}
+                      'hágala con «Hacer una copia ahora»; con su carpeta recordada, el mantenimiento diario la '
+                      'lanza solo.') if vencida else None}
 
 
 def identidad_instalacion() -> dict[str, Any]:

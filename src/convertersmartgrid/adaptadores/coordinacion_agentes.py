@@ -399,13 +399,16 @@ def elegir_evaluador(grafo: Mapping[str, Any], pinn: Any = None, *, sin_pinn: st
     return OraculoConRespaldo(pinn), aporte_del_pinn(pinn), ''
 
 
-def pinn_en_uso(log: Callable[[str], None] = lambda _m: None) -> tuple[Any, str]:
-    """El PINN del conjunto publicado (o el promovido), o ``None`` con el motivo: nunca uno suelto sin su puerta."""
+def pinn_en_uso(log: Callable[[str], None] = lambda _m: None,
+                grafo: Mapping[str, Any] | None = None) -> tuple[Any, str]:
+    """El PINN del conjunto publicado (o el promovido), o ``None`` con el motivo: nunca uno suelto sin su puerta.
+
+    082:RF-108: con ``grafo``, el de su ranura: el por fases para una red desequilibrada, el equilibrado si no."""
     try:
         from .digital_twin.buffer import BuferEpisodios
-        from .digital_twin.oraculo import cargar
+        from .digital_twin.oraculo import cargar_para
 
-        pinn = cargar(BuferEpisodios())
+        pinn = cargar_para(BuferEpisodios(), grafo)
     except Exception as exc:  # noqa: BLE001 - sin PINN que abrir (sin torch, sin GPU, conjunto ilegible) mide la física
         motivo = f'el PINN en uso no se abre ({exc})'
         log(f'Oráculo del agente: {motivo}; mide el motor abierto.')
@@ -427,9 +430,12 @@ def discrepancias(oraculo: Mapping[str, float], nativo: Mapping[str, float], *, 
 # ------------------------------------------------------------------ episodios con procedencia (114:RF-45)
 ESQUEMA_EPISODIO = 'convertersmartgrid-agent-episode-v1'
 #: 114:RF-81: ``obras_pit``, las de la escalera del PIT por área y año, en el mismo almacén con su propio tipo.
-TIPOS_EPISODIO = ('obras', 'correccion', 'discrepancia_oraculo', 'obras_pit')
+#: 114:RF-110: ``demostracion_convergencia``, cómo corrigió el conversor un flujo que no convergía.
+#: 114:RF-140: ``propuesta_agente``, la propuesta de un agente promovido que la escalera descartó, con su motivo.
+TIPOS_EPISODIO = ('obras', 'correccion', 'discrepancia_oraculo', 'obras_pit', 'demostracion_convergencia',
+                  'propuesta_agente')
 #: Los tipos cuya misma medida no se repite aunque cambie la hora de la llamada.
-_TIPOS_DE_MEDIDA = ('obras', 'obras_pit')
+_TIPOS_DE_MEDIDA = ('obras', 'obras_pit', 'demostracion_convergencia', 'propuesta_agente')
 #: Lo que se guarda de cada variante medida por la escalera: su resultado de DIgSILENT y su costo.
 CAMPOS_DE_VARIANTE = ('nombre', 'factible', 'maxima', 'fraccion', 'motivo', 'motivos', 'u_min_mt', 'carga_max_pct',
                       'perdidas_kw', 'valle', 'inversion', 'costo_anual', 'error', 'no_aplicada')
@@ -755,6 +761,50 @@ def episodio_de_correccion(decision: Mapping[str, Any], accion: str, quien: str,
                                        registro_id=f"{decision.get('id')}|{accion}", instante=instante,
                                        etiqueta='operador', origen='observado'),
             'versiones': decision.get('versiones') or ContratoVersiones((APORTE_REGLA,)).como_dict()}
+
+
+def episodio_de_demostracion(demostracion: Mapping[str, Any], *, proyecto: str, separacion: Mapping[str, str],
+                             instante: str | None = None) -> dict[str, Any]:
+    """114:RF-110, RF-45: una corrección del conversor ante un flujo que no converge
+    (``correcciones_convergencia.Demostracion.como_episodio``), con su fuente y su procedencia, para el almacén.
+
+    Hasta el 2026-12-09 las demostraciones se calculaban y no llegaban a ningún almacén: los agentes no veían cómo
+    corrige el conversor un flujo que no converge. La misma corrección de la misma corrida no se repite.
+    """
+    if demostracion.get('tipo') != 'demostracion_convergencia':
+        raise CoordinacionError('no es una demostración de convergencia')
+    instante = instante or _ahora()
+    contexto = {'proyecto': proyecto, 'alimentador': demostracion.get('alimentador'),
+                'origen': demostracion.get('origen')}
+    return {**dict(demostracion), 'schema': ESQUEMA_EPISODIO, 'proyecto': proyecto, 'separacion': dict(separacion),
+            'procedencia': procedencia(contexto=contexto, fuente=str(separacion.get('huella_fuente') or contexto),
+                                       registro_id=huella({k: demostracion.get(k) for k in ('antes', 'correccion',
+                                                                                            'convergio')}),
+                                       instante=instante, etiqueta='conversor', origen='simulado_nativo')}
+
+
+def episodio_de_propuesta_descartada(descarte: Mapping[str, Any], *, proyecto: str, separacion: Mapping[str, str],
+                                     instante: str | None = None) -> dict[str, Any]:
+    """114:RF-140: la propuesta de un agente promovido que la escalera descartó, con quién la descartó (el oráculo o
+    DIgSILENT), su motivo, sus obras y la familia y la versión del modelo, para que el reentreno aprenda de ella.
+
+    La misma propuesta descartada por lo mismo en la misma corrida no se repite: la escalera se vuelve a llamar."""
+    if descarte.get('quien') not in ('oraculo', 'digsilent'):
+        raise CoordinacionError('una propuesta descartada dice quién la descartó: el oráculo o DIgSILENT')
+    instante = instante or _ahora()
+    procedencia_modelo = dict(descarte.get('procedencia') or {})
+    contexto = {'proyecto': proyecto, 'alimentador': descarte.get('alimentador'), 'quien': descarte.get('quien'),
+                **{k: procedencia_modelo.get(k) for k in ('familia', 'version')}}
+    return {'schema': ESQUEMA_EPISODIO, 'tipo': 'propuesta_agente', 'proyecto': proyecto,
+            'separacion': dict(separacion), 'alimentador': descarte.get('alimentador'),
+            'variante': descarte.get('variante'), 'quien': descarte['quien'], 'motivo': descarte.get('motivo'),
+            'obras': [dict(o) for o in descarte.get('obras') or []], 'modelo': procedencia_modelo,
+            'procedencia': procedencia(contexto=contexto, fuente=str(separacion.get('huella_fuente') or contexto),
+                                       registro_id=huella({k: descarte.get(k) for k in ('variante', 'motivo', 'obras')}),
+                                       instante=instante,
+                                       etiqueta='motor_nativo' if descarte['quien'] == 'digsilent' else 'oraculo',
+                                       origen='simulado_nativo' if descarte['quien'] == 'digsilent'
+                                       else 'simulado_oraculo')}
 
 
 # ------------------------------------------------------------------ la política ordena la escalera (114:RF-46)

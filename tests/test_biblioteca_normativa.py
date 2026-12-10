@@ -116,9 +116,13 @@ def test_107_rf21_las_normas_tecnicas_estan_y_no_obligan_sin_su_texto():
     """107:RF-21 — el catálogo nacional e internacional (CNE, NTP, IEC, IEEE) está en la biblioteca, solo de referencia
     y sin verificar: dice quién la usa y no da ni impone ninguna regla hasta que se registre su texto leído."""
     r = bn.cargar_biblioteca(capa_usuario=bn.Path('no-existe'))
-    for acto in ('RM 214-2011-MEM/DM', 'NTP 370.400', 'IEC 60909', 'IEEE 1366'):
+    for acto in ('RM 037-2006-MEM/DM', 'NTP 370.400', 'IEC 60909', 'IEEE 1366'):
         n = r.norma(acto)
         assert n.solo_referencia and not n.obligatoria_en('2026-11-17') and not n.reglas and 'La usan' in n.nota
+    # 108:RF-147: el CNE-Suministro 2011 ya tiene su texto leído, con huella y una regla citada: obliga.
+    cne = r.norma('RM 214-2011-MEM/DM')
+    assert not cne.solo_referencia and cne.obligatoria_en('2026-11-17') and cne.sha256 and 'La usan' in cne.nota
+    assert all(x.citada for x in cne.reglas)
 
 
 def test_107_rf21_109_rf26_la_base_del_pide_viene_citada_de_su_norma():

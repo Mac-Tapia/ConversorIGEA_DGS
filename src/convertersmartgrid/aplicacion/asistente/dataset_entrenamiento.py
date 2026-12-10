@@ -513,6 +513,57 @@ def importar_diarios_operaciones(raiz_web: Path | str) -> tuple[RegistroEntrenam
     return tuple(salida)
 
 
+def normalizar_episodio_orden(episodio: Mapping[str, Any], *,
+                              selladas: frozenset[str] = frozenset()) -> RegistroEntrenamiento:
+    """043 T13: una orden ejecutada por el asistente (el episodio de su traza, 043:RF-26) como ejemplo del intérprete.
+
+    Su etiqueta la puso el propio intérprete y la confirmó la ejecución, no el operador: plata determinista, nunca oro.
+    La que falló, la cortada o la de una frase sellada va a cuarentena: enseña solo lo que salió bien y nunca examina.
+    El grupo es el de las órdenes del operador (texto y tarea), para que la misma frase no caiga en dos particiones."""
+    from .tareas import TAREAS
+    from ..evaluacion_modelos import texto_canonico as canon
+
+    texto = str(_limpiar(str(episodio.get('orden') or '')))
+    tarea = str((episodio.get('intencion') or {}).get('tarea') or '')
+    exitosa = episodio.get('resultado') == 'exito'
+    valida = bool(texto.strip() and tarea in TAREAS and exitosa)
+    sellada = valida and canon(texto) in selladas
+    quality = 'silver_deterministic' if valida and not sellada else 'quarantine'
+    motivo = ('' if quality != 'quarantine' else 'orden ejecutada en una frase sellada' if sellada else
+              'orden del asistente sin éxito o sin tarea')
+    return _crear(
+        group_basis={'tipo': 'orden', 'tarea': tarea, 'texto': texto_canonico(texto)},
+        tipo='orden', quality=quality, tarea=tarea, texto=texto, sistema='', sets=(), alimentadores=(),
+        mensajes=({'role': 'user', 'content': texto},), datos=(),
+        resultado={'resultado': str(episodio.get('resultado') or ''), 'recompensa': episodio.get('recompensa')},
+        provenance={'origen': 'traza_asistente', 'llamada': _anonimo('llamada', episodio.get('observacion_id')),
+                    'espacio': _anonimo('espacio', episodio.get('espacio')), 'instante': episodio.get('instante')},
+        evidence_hashes=(), license='internal', verification='ejecucion_asistente' if quality != 'quarantine' else '',
+        motivo=motivo)
+
+
+def importar_episodios_ordenes(raiz_web: Path | str) -> tuple[RegistroEntrenamiento, ...]:
+    """043 T13: las órdenes cerradas de las trazas de cada espacio (``<espacio>/asistente_trazas``) al corpus."""
+    from .fuga_evaluacion import frases_selladas
+    from .trazas import CARPETA, RegistroTrazas
+    from ..evaluacion_harness.trazas import episodio_de_traza
+
+    base = Path(raiz_web)
+    if not base.is_dir():
+        return ()
+    selladas = frozenset().union(*frases_selladas().values())
+    salida: list[RegistroEntrenamiento] = []
+    for carpeta in sorted(p for p in base.glob(f'*/{CARPETA}') if p.is_dir() and not p.parent.name.startswith('_')):
+        for traza in RegistroTrazas(carpeta).leer():
+            if traza.get('estado') == 'en_curso':
+                continue
+            try:
+                salida.append(normalizar_episodio_orden(episodio_de_traza(traza), selladas=selladas))
+            except (KeyError, ValueError):                      # una traza de otro esquema no enseña ni para el resto
+                continue
+    return tuple(salida)
+
+
 def _acciones_del_diario(diario: Path, espacio: str, selladas: frozenset[str]) -> list[RegistroEntrenamiento]:
     """Las operaciones acabadas de un diario, en orden, cada una con la anterior acabada que no fue a cuarentena."""
     from .observacion import RegistroOperaciones
@@ -585,6 +636,7 @@ def construir_dataset(
         registros.extend(importar_normativa(raiz_normativa))
     if raiz_web is not None:
         registros.extend(importar_diarios_operaciones(raiz_web))      # 026:RF-49
+        registros.extend(importar_episodios_ordenes(raiz_web))        # 043 T13
     unicos = {r.record_id: r for r in registros if not auditar_registro(r)}
     ordenados = tuple(unicos[k] for k in sorted(unicos))
     inventario = Counter(r.quality for r in ordenados)

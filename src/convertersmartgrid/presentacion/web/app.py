@@ -109,7 +109,8 @@ _cola_aprendizaje_lock = threading.Lock()
 #: ``0`` para el reentreno automático: la orden explícita del operador, como ``CSG_TWIN_CAPTURA=0`` para la captura.
 VARIABLE_AUTOENTRENAMIENTO = 'CSG_AUTOENTRENAMIENTO'
 #: 113:RF-94: ``1`` deja que el ciclo automático entrene en este equipo; sin ella, nunca (se entrena en Colab, H100).
-VARIABLE_ENTRENAR_EN_EQUIPO = 'CSG_ENTRENAR_EN_EQUIPO'
+# 113:RF-94: vive en ``dominio.runtime_paths`` para que ``services`` la lea sin importar ``app`` (ciclo, 09-12).
+from ...dominio.runtime_paths import VARIABLE_ENTRENAR_EN_EQUIPO, entrenamiento_en_equipo  # noqa: E402,F401
 #: Otra ruta del plan del ciclo; sin ella, el de los datos del asistente (``aprendizaje/plan.json``).
 VARIABLE_PLAN_APRENDIZAJE = 'CSG_APRENDIZAJE_PLAN'
 
@@ -121,17 +122,6 @@ def autoentrenamiento_activo() -> bool:
     el ciclo no corría nunca. Lo que no cambia es la puerta de promover (071:RF-3, RF-4).
     """
     return os.environ.get(VARIABLE_AUTOENTRENAMIENTO, '1').strip() != '0'
-
-
-def entrenamiento_en_equipo() -> bool:
-    """113:RF-94 (usuario, 2026-12-06: «todos deberían lanzarse en H100»): el ciclo automático no entrena en la GPU ni
-    en la CPU de este equipo salvo la orden explícita ``CSG_ENTRENAR_EN_EQUIPO=1``.
-
-    Desde el 13-11 (071:RF-6) el ciclo común entrenaba aquí en cuanto la vigilancia contaba datos nuevos: el 06-12 a
-    las 04:26 entrenó el PINN en la RTX 4060 mientras la puerta de calidad y DIgSILENT se disputaban la memoria, con 45
-    órdenes que el operador había confirmado todas. Ahora el ciclo solo decide con los criterios de 113:RF-95 qué
-    familia conviene reentrenar en Colab y examina lo que vuelve de allí."""
-    return os.environ.get(VARIABLE_ENTRENAR_EN_EQUIPO, '0').strip() == '1'
 
 
 def ruta_plan_aprendizaje() -> Path:
@@ -190,7 +180,9 @@ def etapa_vinculados(ctx, ceder: Callable[[], str | None], raiz_ap: Path) -> dic
     actual = services.aprendizaje_datos_vinculados(episodios)
     corte = (almacen.leer_json('vigilancia') or {}).get('vinculados') or {}
     informe = Path(raiz_ap) / 'vinculados' / f'{ctx.job.id}.json'
-    if not any(ac.nuevos_vinculados(actual, corte).values()):
+    nuevos = ac.nuevos_vinculados(actual, corte)
+    # 043 T13: las órdenes del asistente las usa su reentreno, no esta etapa: solas no la lanzan.
+    if not any(nuevos.get(k) for k in ac.DE_LA_ETAPA_VINCULADOS):
         if traidos:
             # Solo rechazados: el informe del ciclo los dice igual, con su motivo.
             _escribir_informe_vinculados(informe, {'traidos_de_drive': _veredictos_de_traidos(traidos, [])})
@@ -387,6 +379,8 @@ def encolar_ciclo_aprendizaje(jobs: JobManager, motivos: list[str], *,
         if (motivo := ceder()) is not None:         # 050:RF-48: lo que llegó mientras esperaba en la cola
             raise _CicloCedido(motivo)
         if not entrenamiento_en_equipo():
+            # 050:RF-70: el dataset v2 al día con sus fuentes; entrenando aquí, el plan automático ya construye uno nuevo.
+            services.regenerar_dataset_v2(ctx, ceder=ceder)
             # 113:RF-94, RF-95: sin entrenar aquí; qué conviene reentrenar en Colab y por qué, y lo que vuelve de allí.
             decisiones = services.anotar_recomendaciones_de_reentreno()
             for d in decisiones:
@@ -1036,6 +1030,12 @@ class InformeFormularioIn(BaseModel):
     datos: dict[str, Any] = Field(default_factory=dict)
 
 
+class InformeRepetirIn(BaseModel):
+    """017:RF-159: el plan que un informe guardó junto a su Word (``<informe>.plan.json``)."""
+
+    plan: str = Field(min_length=1, max_length=400)
+
+
 class InformeFactibilidadIn(BaseModel):
     """Formulario del informe de factibilidad y punto de diseño (spec 017, RF-47 a RF-72)."""
 
@@ -1107,6 +1107,15 @@ class AsistenteOrdenIn(BaseModel):
     """Spec 026, RF-1: la orden escrita."""
 
     texto: str = Field(min_length=1, max_length=2000)
+
+
+class AsistenteDirectorIn(BaseModel):
+    """114:RF-121: el punto del flujo para el que el director de los agentes propone la tarea siguiente."""
+
+    proyecto: str | None = Field(None, max_length=300)
+    alimentadores: list[str] = Field(default_factory=list, max_length=2000)
+    hechas: list[str] = Field(default_factory=list, max_length=50)
+    modo: str | None = Field(None, max_length=60)
 
 
 class AsistenteCorregirIn(BaseModel):
@@ -1284,7 +1293,11 @@ def create_app(
     # 086:RF-9: lo que quede a medias se ve tras reiniciar; vive junto a los espacios.
     jobs = JobManager(emit, diario=junto_a_espacios(store.root, '_trabajos'))    # 065:RF-28: registros/trabajos
     from .retencion import RetencionDiaria
-    retencion = RetencionDiaria(store, jobs)
+    from .copia_datos_api import copia_si_vence
+    # 086:RF-189: tras la limpieza diaria, la copia de los datos si venció y el equipo recuerda su carpeta.
+    retencion = RetencionDiaria(store, jobs, despues=lambda: copia_si_vence(store=store, submit=submit,
+                                                                             en_curso=jobs.en_curso,
+                                                                             raiz_datos=store.root))
     # 104:RF-1, RF-2: los libros nuevos de demanda se reconocen solos.
     from .libros_nuevos import VigilanciaLibros
     libros_nuevos = VigilanciaLibros(store, jobs)
@@ -1355,7 +1368,10 @@ def create_app(
         licencia=services.digsilent_disponible, fuentes=carpeta_de_fuentes,
         # 086:RF-184: cancelable por el fichero: el guion para entre dos años y restituye el caso activo.
         digsilent=lambda wid, ctx, plan, nombre: services.guion_pf(ws_or_404(wid), ctx, 'pit_pf.py', plan,
-                                                                   nombre=nombre, cancelable=True)[:2]))
+                                                                   nombre=nombre, cancelable=True)[:2],
+        # 107:RF-161, RF-164: el .pfd del PIT se importa y diagnostica en la carpeta del PIT del perfil.
+        importar_pfd=lambda wid, ctx, ruta, carpeta: services.pfd_importar(ws_or_404(wid), ctx, ruta,
+                                                                           carpeta=carpeta)))
     # 086:RF-132: el trabajo dueño de cada petición (la cabecera de ``tools/sistema_web.py``), para la reserva de DIgSILENT.
     from .jobs import TrabajoPropio
     app.add_middleware(TrabajoPropio)
@@ -2688,7 +2704,7 @@ def create_app(
     def demanda_proyeccion(space: str = Query(...), project: str = Query(...),
                            estudio: Literal['corto_plazo', 'pide'] = 'corto_plazo') -> dict:
         try:
-            return services.proyeccion_por_anio(ws_or_404(space), project, estudio)
+            return services.proyeccion_por_anio(ws_or_404(space), project, estudio, exigir_tasa=False)
         except UserError as exc:
             raise HTTPException(422, str(exc)) from exc
 
@@ -2728,9 +2744,10 @@ def create_app(
                 trabajo = submit(ws, 'proyeccion_anual',
                                  f"Proyección anual · {', '.join(p['project'] for p in pendientes)}",
                                  lambda c: services.proyectar_lo_pendiente(ws, c, pendientes))
-                ctx.log(f"Proyección anual con esta medición en el trabajo {trabajo['id']} (031:RF-31).")
+                ctx.log(f"Proyección anual con esta medición en el trabajo {trabajo['id']}.")  # 031:RF-31
             except HTTPException as exc:
-                ctx.log(f'Proyección anual sin encolar ({exc.detail}): la calibración la hará antes de empezar (031:RF-31).')
+                # 031:RF-31
+                ctx.log(f'Proyección anual sin encolar ({exc.detail}): la calibración la hará antes de empezar.')
         return resultado
 
     @app.get('/api/workspaces/{wid}/demanda/centrales')
@@ -3144,6 +3161,25 @@ def create_app(
         return submit(ws, 'asistente_interpretar', 'Interpretar la orden', interpret,
                       lane='control' if services.es_orden_de_cancelar(body.texto) else 'asistente')
 
+    @app.post('/api/workspaces/{wid}/asistente/director', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def asistente_director(wid: str, body: AsistenteDirectorIn) -> dict:
+        """114:RF-121: el director propone la tarea siguiente con el LLM local; consulta el LLM, así que va en cola
+        (065:RF-18). Lo propuesto queda como plan del asistente que espera al operador: aquí no se ejecuta nada."""
+        ws = ws_or_404(wid)
+
+        def dirigir(ctx):
+            ctx.check_cancel()
+            ctx.progress(0, 1, 'Director de los agentes')
+            result = services.asistente_director(ws, body.proyecto, body.alimentadores, body.hechas, body.modo)
+            de_quien = {'llm': 'el modelo de lenguaje', 'autocorreccion': 'el modelo, tras corregirse',
+                        'secuencia': 'la secuencia del conversor'}[result['decision']['origen']]
+            ctx.log(f"Director: propone «{result['decision']['tarea'] or 'nada'}», según {de_quien}.")
+            ctx.progress(1, 1, 'Paso siguiente propuesto')
+            return result
+
+        return submit(ws, 'asistente_interpretar', 'Director de los agentes', dirigir, lane='asistente')
+
     def _programar_vectores(ws: Workspace) -> None:
         """047:RF-22: la pregunta ya tiene respuesta con lo que hay; lo que falte, detrás y sin pedirlo.
         Solo el servidor real: las pruebas crean la app a cientos y no deben usar Ollama por su cuenta."""
@@ -3327,16 +3363,17 @@ def create_app(
         return entrenar_colab.estado(ws_or_404(wid))
 
     def _clave_fila(wid: str, body: ColabFilaPeticion) -> str:
-        return f'{wid}|{body.familia}|{(body.proyecto or "").strip()}'
+        otros = ','.join(sorted({o.strip() for o in body.otros if o.strip()}))   # 113:RF-129: la confirmación es de
+        return f'{wid}|{body.familia}|{(body.proyecto or "").strip()}|{otros}'  # este paquete, con sus proyectos
 
     @app.post('/api/workspaces/{wid}/entrenamiento/colab/previa', response_model=ColabPreviaFilaRespuesta)
     def colab_previa_fila(wid: str, body: ColabFilaPeticion, request: Request) -> dict:
-        """113:RF-31: qué sale y qué no, sin subir nada, con la confirmación que gasta «Preparar y subir a Drive»."""
+        """113:RF-31: qué sale y qué no, sin subir nada, con la confirmación que gasta «Entrenar en Colab» (RF-129)."""
         from . import entrenar_colab
         _solo_operador_colab(request)
         ws = ws_or_404(wid)
         try:
-            previa = entrenar_colab.previa(ws, body.familia, body.proyecto)
+            previa = entrenar_colab.previa(ws, body.familia, body.proyecto, body.otros)
         except UserError as exc:
             raise HTTPException(409, str(exc)) from exc
         return {**previa, 'confirmacion': confirmaciones_colab.emitir('_colab', 'preparar_fila',
@@ -3350,9 +3387,9 @@ def create_app(
         _solo_operador_colab(request)
         ws = ws_or_404(wid)
         if not body.confirmacion:
-            raise HTTPException(409, 'Falta la confirmación: pulse «Preparar y subir a Drive».')
+            raise HTTPException(409, 'Falta la confirmación: pulse «Entrenar en Colab».')
         try:
-            entrenar_colab.previa(ws, body.familia, body.proyecto)       # lo que falta se dice antes de encolar
+            entrenar_colab.previa(ws, body.familia, body.proyecto, body.otros)   # lo que falta, antes de encolar
             confirmaciones_colab.consumir(body.confirmacion, '_colab', 'preparar_fila', _clave_fila(wid, body))
         except _Rechazo as exc:
             raise HTTPException(409, str(exc).replace('el envío', 'el paquete')) from exc
@@ -3360,7 +3397,18 @@ def create_app(
             raise HTTPException(409, str(exc)) from exc
         titulo = entrenar_colab.TITULOS.get(body.familia, body.familia)
         return submit(ws, 'colab_preparar', f'Colab · {titulo}',
-                      lambda ctx: entrenar_colab.preparar(ws, ctx, body.familia, body.proyecto))
+                      lambda ctx: entrenar_colab.preparar(ws, ctx, body.familia, body.proyecto, body.otros))
+
+    @app.post('/api/workspaces/{wid}/entrenamiento/colab/dataset_regulatorio', status_code=202,
+              response_model=JobRespuesta, response_model_exclude_unset=True)
+    def colab_dataset_regulatorio(wid: str) -> dict:
+        """113:RF-163: construye el dataset regulatorio desde los informes de la supervisión del PIT, en la web."""
+        from . import entrenar_colab
+        ws = ws_or_404(wid)
+        if entrenar_colab.informes_de_supervision() is None:
+            raise HTTPException(409, 'No hay informes de la supervisión del PIT en la carpeta de fuentes normativas.')
+        return submit(ws, entrenar_colab.TIPO_DATASET_REGULATORIO, 'Colab · dataset regulatorio',
+                      lambda ctx: entrenar_colab.construir_dataset_regulatorio(ctx))
 
     @app.get('/api/asistente/aceptacion')
     def asistente_aceptacion() -> dict:
@@ -3768,6 +3816,37 @@ def create_app(
                       lambda ctx: services.informe_factibilidad(ws, ctx, formulario),
                       digsilent=body.preparar_casos)
 
+    @app.post('/api/workspaces/{wid}/informes/repetir', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def informe_repetir(wid: str, body: InformeRepetirIn) -> dict:
+        """017:RF-159: «Repetir informe»: el mismo informe con el plan que guardó junto a su Word, en el trabajo de su
+        tipo, sin volver a escribir el formulario ni pasar por la línea de órdenes."""
+        ws = ws_or_404(wid)
+        try:
+            tipo, formulario = services.plan_del_informe(_safe_out(ws, body.plan))
+        except UserError as exc:
+            raise HTTPException(404, str(exc)) from None
+        if tipo == 'factibilidad':
+            services.carga_del_informe(ws, formulario['project'], str(formulario.get('alimentador') or ''),
+                                       str(formulario.get('sed') or ''))
+            return submit(ws, 'informe_factibilidad', f"Repetir informe de factibilidad · {formulario.get('sed') or ''}",
+                          lambda ctx: services.informe_factibilidad(ws, ctx, formulario),
+                          digsilent=bool(formulario.get('preparar_casos')))
+        return submit(ws, 'informe_estudio', f"Repetir informe de estudio · {formulario.get('alimentador') or ''}",
+                      lambda ctx: services.informe_estudio(ws, ctx, formulario))
+
+    @app.post('/api/workspaces/{wid}/informes/reproducir', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def informe_reproducir(wid: str, body: InformeRepetirIn) -> dict:
+        """017:RF-160: reproduce un informe emitido con lo que guardó su corrida, sin DIgSILENT, y dice si coincide; el
+        Word y el libro regenerados quedan junto al emitido para revisarlos."""
+        ws = ws_or_404(wid)
+        informe = _safe_out(ws, body.plan)
+        if not informe.is_file():
+            raise HTTPException(404, f'No está el informe «{body.plan}».')
+        return submit(ws, 'informe_documentos', f'Reproducir informe · {informe.name}',
+                      lambda ctx: services.informe_reproducir(ws, ctx, informe))
+
     @app.post('/api/workspaces/{wid}/informes/ubicacion')
     def informe_vista_ubicacion(wid: str, body: VistaUbicacionIn) -> dict:
         """Spec 017, RF-124: la imagen de ubicación del cliente antes de generar el informe.
@@ -3957,9 +4036,36 @@ def create_app(
     from .entradas_estudios_api import registrar_rutas_entradas
 
     registrar_rutas_entradas(app, ws_or_404=ws_or_404, submit=submit, guardar_subida=_save_upload)
+    # 117:RF-7, RF-22, RF-23: los estudios del motor abierto, en su carril y sin DIgSILENT si no está.
+    from .estudios_abiertos_api import registrar_rutas_estudios_abiertos
+
+    registrar_rutas_estudios_abiertos(app, ws_or_404=ws_or_404, submit=submit,
+                                      digsilent_disponible=services.digsilent_disponible, trabajo_de=jobs.get,
+                                      modelo_de=lambda w, f: services.build_model(w, f, geography=False))
     # 108 T28: el estudio VNR (Guía del VNR, RCD 232-2017) desde el inventario VNR-GIS y el SICODI subidos.
     from .fuentes_api import registrar_rutas_fuentes
-    registrar_rutas_fuentes(app, ws_or_404=ws_or_404, guardar_subida=_save_upload)
+    from .rutas_pit_f100 import crear_router_f100, es_fuente_f100, relanzar_si_cambia
+
+    def _al_registrar_fuente(ws: Workspace, fuente) -> None:
+        """027:RF-83: el PIDE vigente que registra la empresa construye el dataset del PIDE en un trabajo. Con el carril
+        ocupado la fuente queda registrada igual: el aviso del PIDE lo recuerda y la próxima subida lo construye."""
+        if es_fuente_f100(fuente.clase):
+            # 107:RF-225: cada fuente del F-100 que se sube relanza su libro del periodo nuevo, sin botón; con la
+            # misma huella no se reconstruye nada. Con el carril ocupado queda para la próxima subida o el botón.
+            try:
+                relanzar_si_cambia(submit, ws)
+            except HTTPException:
+                pass
+        if fuente.clase != 'pide':
+            return
+        try:
+            submit(ws, 'pide_dataset', 'Dataset del PIDE', lambda ctx: services.construir_dataset_pide(ws, ctx, fuente.id))
+        except HTTPException:
+            pass
+
+    registrar_rutas_fuentes(app, ws_or_404=ws_or_404, guardar_subida=_save_upload, al_registrar=_al_registrar_fuente)
+    # 107:RF-225 a RF-231: el F-100 del periodo nuevo (estado de sus fuentes y hojas, año base, construcción, libro).
+    app.include_router(crear_router_f100(ws_or_404=ws_or_404, submit=submit))
     # 107:RF-21: la biblioteca normativa general, la misma para toda empresa, estudio y módulo.
     from .normativa_api import registrar_rutas_normativa
     registrar_rutas_normativa(app, guardar_subida=_save_upload, hoy=lambda: date.today().isoformat())

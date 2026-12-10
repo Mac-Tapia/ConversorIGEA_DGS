@@ -47,3 +47,5 @@
       `tests/test_no_regresion_humanas.py` (069:RF-41), 200 semillas, rojo por aserción sobre 7ed2c05d y verde.
       Evidencia: `D:/csg/PM_IMPL/MEJ33_WEB/`. Siguiente acción, para usarla con las guardadas: el usuario o sus revisores
       etiquetan las 45 humanas con su empresa y su grupo de paráfrasis; hasta entonces la partición se niega a partirlas.
+- [x] T14. El mensaje del codificador que falta, sin orden de la consola. (RF-42)
+      Hecho cuando: `pytest -q tests/test_afinado_ordenes.py -k 069` en verde.

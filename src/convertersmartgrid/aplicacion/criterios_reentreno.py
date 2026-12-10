@@ -59,6 +59,19 @@ CRITERIOS: dict[str, Criterio] = {
     'masac_obras': Criterio(10, 0.2, 'episodios de la escalera de obras'),
     'pronostico_demanda': Criterio(1, 0.0, 'libros nuevos o cambiados de la cabecera'),
 }
+# 113:RF-143, RF-150 (usuario, 2026-12-08: «sí, crea las familias que falten en Colab»): las familias que entrenan en
+# Colab desde ese día y las dos del asistente que no tenían criterio, y por eso la vigilancia nunca las recomendaba.
+CRITERIOS.update({
+    # Un informe corregido es uno que el clasificador en uso puso en otro tipo o subtipo: el mismo umbral que las órdenes.
+    'clasificador_informes': Criterio(20, 0.2, 'informes del operador',
+                                      'fracción de los informes nuevos que el operador corrigió', 0.10),
+    # Los corpus sellados se cuentan enteros: uno nuevo (otra huella) ya es otro contrato o más órdenes revisadas.
+    'asistente_ordenes_llm': Criterio(1, 0.0, 'corpus v7 de órdenes sellados nuevos'),
+    'asistente_redaccion': Criterio(1, 0.0, 'corpus de redacción sellados nuevos'),
+    # Una norma nueva o un PIDE, VAD o VNR vigente cambiado (spec 116) cambian lo que el asistente debe citar.
+    'asistente_conocimiento': Criterio(1, 0.0, 'fuentes nuevas o cambiadas de la biblioteca y de los antecedentes'),
+    'pinn_fases': Criterio(10, 0.2, 'episodios desequilibrados con la tensión de cada fase'),
+})
 
 
 def _fecha(valor: Any) -> datetime | None:

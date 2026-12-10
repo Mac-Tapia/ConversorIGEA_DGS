@@ -46,16 +46,44 @@ def test_082_rf17_conjunto_congelado_desde_la_carpeta(tmp_path):
     assert co.cargar(congelado) == uno
 
 
+def _de_version(version, n, desde=0, acierta=True):
+    """``n`` filas distintas (el conjunto congelado quita duplicados) de una versión del oráculo."""
+    return [{'sistema': 'S', 'grupo': 'F1', 'rasgos': {'oraculo_cumple': 1.0, 'v_min': 0.9 + (desde + i) / 1e5},
+             'cumple': acierta, **({'version_oraculo': version} if version else {})} for i in range(n)]
+
+
+def test_082_rf118_decide_la_version_vigente_con_sus_200_filas():
+    """082:RF-118 — decide la versión vigente, con 200 filas y Wilson ≥ 0,95; las de antes se informan sin decidir; con
+    menos filas falla y dice cuántas faltan."""
+    # Las de antes, todas falsas factibles (como las 396 del 2026-12-09), no deciden.
+    viejas = _de_version(None, 50, acierta=False) + _de_version('v0', 50, acierta=False)
+    juicio = co.juicio_vigente(co.concordancia(co.congelar(viejas + _de_version('v1', 200))['filas']), 'v1')
+    assert juicio['pasa'] and juicio['n'] == 200 and juicio['faltan'] == 0, juicio
+    assert set(juicio['otras']) == {'v0', co.SIN_VERSION}
+    # 199 filas, todas acertadas: falla y dice que falta una.
+    corto = co.juicio_vigente(co.concordancia(co.congelar(viejas + _de_version('v1', 199))['filas']), 'v1')
+    assert not corto['pasa'] and corto['faltan'] == 1 and 'falta 1 fila' in corto['motivo'], corto
+    # Ninguna de la versión vigente: faltan las 200.
+    nada = co.juicio_vigente(co.concordancia(co.congelar(viejas)['filas']), 'v1')
+    assert not nada['pasa'] and nada['n'] == 0 and nada['faltan'] == co.FILAS_MINIMAS_VIGENTE, nada
+    # Con sus 200 filas y 10 desacuerdos (Wilson 0,914): falla por la concordancia, no por las filas.
+    malas = _de_version('v1', 190) + _de_version('v1', 10, desde=190, acierta=False)
+    bajo = co.juicio_vigente(co.concordancia(co.congelar(malas)['filas']), 'v1')
+    assert not bajo['pasa'] and bajo['faltan'] == 0 and 'Wilson' in bajo['motivo'], bajo
+
+
 def test_082_rf18_concordancia_con_la_evidencia_real():
-    """082:RF-18 — con las variantes medidas en DIgSILENT (``CSG_CONCORDANCIA_OBRAS``), el límite inferior de Wilson de la
-    concordancia es de 0,95 o más; los falsos factibles se informan aparte."""
+    """082:RF-18, RF-118 — con las variantes medidas en DIgSILENT (``CSG_CONCORDANCIA_OBRAS``), la versión vigente del
+    oráculo tiene al menos 200 filas y el límite inferior de Wilson de su concordancia es de 0,95 o más; las versiones
+    anteriores y los falsos factibles se informan aparte."""
+    from convertersmartgrid.adaptadores.optimizacion_oraculo import VERSION_ORACULO
     ruta = os.environ.get(VARIABLE)
     if not ruta:
         pytest.skip(f'{VARIABLE} no está: sin variantes medidas en DIgSILENT no se mide la concordancia')
     conjunto = co.cargar(Path(ruta))
     assert conjunto['filas'], f'{ruta} no tiene variantes con los dos veredictos'
     r = co.concordancia(conjunto['filas'])
-    print(json.dumps({k: v for k, v in r.items() if k != 'por_alimentador'}, ensure_ascii=False))
-    assert r['wilson_inferior'] >= co.CONCORDANCIA_MINIMA, (
-        f"concordancia {r['concordancia']:.3f} (Wilson {r['wilson_inferior']:.3f}) en {r['n']} variantes; "
-        f"falsos factibles {r['falsos_factibles']}")
+    juicio = co.juicio_vigente(r, VERSION_ORACULO)
+    print(json.dumps({'total': {k: v for k, v in r.items() if k not in ('por_alimentador', 'por_version')},
+                      'por_version': r['por_version'], 'vigente': juicio}, ensure_ascii=False))
+    assert juicio['pasa'], juicio['motivo']

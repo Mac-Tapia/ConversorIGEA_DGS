@@ -1,6 +1,6 @@
 # Spec 098 — La transferencia de carga del operador, en la calibración y en las obras
 
-Estado: implementada (2026-12-01: RF-53 a RF-55; falta T29 en DIgSILENT) · antes cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
+Estado: cumplida (2026-12-10: T29 en DIgSILENT, «Con proyecto» de Nasca «done») · antes implementada (2026-12-01: RF-53 a RF-55) · antes cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
 «para la recalibración y la calibración se debe desactivar la transferencia y hacerla con sus alimentadores completos»,
 y «todo esto debe servir para cualquier estudio parecido, no solo para el proyecto CA191_CHN192».
 
@@ -320,6 +320,10 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
   aprobada: no se tocará y el informe la dirá aparte. Pisco (2026-12-07): ``Obra_enlace_SI213_SI112``, con la
   migración de SI112, se leía como del operador; cada orden abría su enlace, lo guardaba en el escenario y 374 barras
   de media de SI112 quedaban sin tensión.
+- RF-58: CUANDO haya que saber qué alimentadores marcados sin cargas nuevas violan límites (RF-29), EL SISTEMA los
+  leerá todos en una sola corrida de DIgSILENT, con un solo flujo de «Con proyecto», y solo repetirá la lectura, uno a
+  uno, para los que esa corrida no devolvió (RF-54). Ica (2026-12-09): 13 corridas seguidas, una por alimentador,
+  mientras el oráculo ya había elegido las obras de los 12 con cargas nuevas y DIgSILENT no las confirmaba.
 
 ## Relación con otras specs
 

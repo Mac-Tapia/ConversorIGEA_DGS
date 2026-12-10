@@ -262,6 +262,9 @@ mientras la matriz la daba por cargada en `fuentes/`):
   contratos fallará nombrando los dos.
 - RF-64: DONDE se dé la carpeta de un espacio real, la herramienta de los contratos listará sus ficheros que no declara
   ningún módulo, sin escribir en ella.
+- RF-65: EL SISTEMA declarará en el contrato de cada módulo lo que de verdad lee de otro (el VAD del PIDE, el PIDE de
+  las obras y del largo plazo, el largo plazo del PIDE, la proyección de la calibración y el gemelo de la calibración
+  y de las obras), y el registro de vínculos no tendrá consumos que el código no hace.
 
 ## Requisitos no funcionales
 

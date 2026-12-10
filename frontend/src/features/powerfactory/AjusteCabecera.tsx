@@ -79,7 +79,7 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
   // RF-13: con varios medidores en un alimentador hay que elegir el de su cabecera.
   const medidores = grupos.map((g) => (g.filas.length === 1 ? g.filas[0].medidor : elegido[g.alimentador] ?? ''));
   const sinElegir = grupos.filter((_g, i) => !medidores[i]).map((g) => g.alimentador || '—');
-  // Spec 021, RF-33 y RF-34: con central, la máxima de demanda de cada alimentador, de las
+  // Spec 021, RF-34 y RF-90: con central, el registro de la máxima de la cabecera de cada alimentador, de las
   // curvas que ya leyó la máxima (memoria del servidor, sin volver a abrir los libros).
   const [conCentral, setConCentral] = useState<Record<string, MaximaConCentral | string>>({});
   const firmaCentrales = JSON.stringify(centrales);
@@ -292,6 +292,12 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
                 <span>{x.tension_fuente
                   ? `${x.tension_fuente.pu == null ? `${fmtNum(x.tension_fuente.kv ?? 0, 3)} kV` : `${fmtNum(x.tension_fuente.pu, 4)} pu`}, ${x.tension_fuente_origen ?? ''}`
                   : 'queda como está'}</span>
+                {/* 028:RF-57: arranca del factor de la calibración que se interrumpió con esta misma medida. */}
+                {x.retoma && <>
+                  <span>{x.feeder}: retoma</span>
+                  <span data-retoma={x.feeder}>Sigue desde el factor de escala {fmtNum(x.retoma.factor_escala, 4)} de la
+                    calibración {x.retoma.cancelado ? 'cancelada' : 'interrumpida'}, con la misma medida: no empieza de nuevo.</span>
+                </>}
               </div>
             ))}
           </div>
@@ -320,6 +326,16 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
               report={resultado?.reports?.[i] ?? resultado?.report ?? ''}
               cancelado={ultimo?.status === 'cancelled'} token={resultado?.token ?? plan?.token ?? null} />
       ))}
+      {/* 028:RF-57: las entradas con que se calibró y el informe, desde el resultado del ajuste. */}
+      {resultado && (resultado.entradas || resultado.report) && (
+        <p className="row small">
+          {resultado.entradas && <a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, resultado.entradas, true)}
+            download={resultado.entradas}>Descargar las entradas de la calibración</a>}
+          {(resultado.reports?.length ? resultado.reports : [resultado.report]).filter(Boolean).map((r) => (
+            <a key={r} className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, r, true)} download={r}>
+              Descargar el informe {(resultado.reports?.length ?? 0) > 1 ? r : ''}</a>))}
+        </p>
+      )}
     </div>
   );
 }
@@ -523,7 +539,7 @@ function InformeAjuste({ inf, report, cancelado, token }: {
       )}
       {filas.length > 0 || filtro ? <>
         <input className="search" type="search" placeholder="Filtrar SED…" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Demandas por SED" tabIndex={0}>
           <table className="table">
             <thead><tr><th>SED</th><th>Demanda de</th><th className="num">kVA</th><th className="num">kW antes</th>
               <th className="num">kW {simular ? 'sin pérdidas' : 'después'}</th><th className="num">kVAR {simular ? 'sin pérdidas' : 'después'}</th>
@@ -569,7 +585,7 @@ function RepartoProbabilistico({ p, medidas }: {
         semilla repite estos números.</p>
       {medidas.length > 0 && <p className="small">{medidas.length} SED fijas por su demanda medida en «3.1 Demandas en
         bloque», fuera del sorteo: {medidas.map((m) => m.sed).join(', ')}.</p>}
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Reparto probabilístico por SED" tabIndex={0}>
         <table className="table table-ajustada">
           <thead><tr><th>SED</th><th className="num">kVA</th><th className="num">kW P05</th><th className="num">kW P50</th>
             <th className="num">kW P95</th><th className="num">Carga P50</th><th className="num">Carga P95</th>
@@ -645,7 +661,7 @@ function ConsumoDistintoLista({ cargas }: { cargas: ConsumoDistinto[] }) {
   return (
     <details className="alert alert-error" open={fijas > 0}>
       <summary>Cargas que no consumen lo escrito: {cargas.length} ({fijas} fijas)</summary>
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Cargas que no consumen lo escrito" tabIndex={0}>
         <table className="table">
           <thead><tr><th>SED</th><th>Clase</th><th className="num">P escrita (kW)</th>
             <th className="num">P consumida (kW)</th><th className="num">Tensión (p.u.)</th></tr></thead>

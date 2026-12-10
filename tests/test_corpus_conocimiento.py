@@ -633,8 +633,11 @@ def test_072_rf101_la_familia_de_colab_con_su_grupo_sus_epocas_y_su_puerta():
     assert f['anonimizacion'] == 'en_origen' and f['puerta'] == 'tools/corpus_conocimiento.py examinar'
     assert er.GRUPOS['asistente_conocimiento'] == 'lenguaje'
     assert er.EPOCAS_MAXIMAS['asistente_conocimiento'] == 3 and er.EPOCAS_MAXIMAS['asistente_redaccion'] == 2
+    # 113:RF-157: desde el 09-12 su puerta corre sola en la etapa vinculada, con el mismo examen.
     from convertersmartgrid.aplicacion.aprendizaje_continuo import SIN_PUERTA_AUTOMATICA
-    assert 'corpus_conocimiento.py examinar' in SIN_PUERTA_AUTOMATICA['asistente_conocimiento']
+    from convertersmartgrid.aplicacion.asistente import puerta_lenguaje
+    assert 'asistente_conocimiento' not in SIN_PUERTA_AUTOMATICA
+    assert 'asistente_conocimiento' in puerta_lenguaje.FAMILIAS
 
 
 def test_072_rf101_el_paquete_sale_solo_con_el_corpus_auditado(tmp_path, espacios):

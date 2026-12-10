@@ -276,6 +276,21 @@ def _instalar_python_pf(candidato: Path, carpeta: Path) -> None:
             z.extractall(destino / version / 'Lib' / 'site-packages')
 
 
+def _instalar_tesseract(candidato: Path, carpeta: Path) -> None:
+    """086:RF-187: Tesseract y sus idiomas en ``versiones/<versión>/tesseract``, donde el programa lo busca junto a su Python.
+
+    Va dentro de la versión, no en Archivos de programa: no pide administrador, y volver atrás vuelve también con el suyo.
+    """
+    origen = candidato / 'terceros' / 'tesseract'
+    if not origen.is_dir():
+        return
+    huellas = json.loads((origen / 'huellas.json').read_text(encoding='utf-8'))
+    for rel, sha in huellas.items():
+        if hashlib.sha256((origen / rel).read_bytes()).hexdigest() != sha:
+            raise ErrorInstalacion(f'{rel} de Tesseract no coincide con su huella: el candidato está alterado.')
+    shutil.copytree(origen, carpeta / 'tesseract')
+
+
 def _preparar_version(candidato: Path, destino: Path, manifiesto: dict) -> Path:
     """Copia el Python del candidato e instala con huella y sin red: el lock exige que coincida cada rueda."""
     version = manifiesto['version']
@@ -301,6 +316,7 @@ def _preparar_version(candidato: Path, destino: Path, manifiesto: dict) -> Path:
         if r.returncode:
             raise ErrorInstalacion(f'pip no pudo instalar con las huellas del candidato:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}')
         _instalar_python_pf(candidato, carpeta)                                        # 103:RF-6
+        _instalar_tesseract(candidato, carpeta)                                        # 086:RF-187
         larga = max((str(f) for f in carpeta.rglob('*.pyd')), key=len, default='')
         if len(larga) > LONGITUD_MAXIMA_RUTA:
             # Sale en la última línea de un error que solo dice «nombre demasiado largo» al importar geopandas.

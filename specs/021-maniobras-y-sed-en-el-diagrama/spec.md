@@ -148,8 +148,9 @@ Central térmica en un tramo: declaración y medidas
 - RF-32: SI la zona aguas arriba de un registro queda a más de 3 rangos intercuartílicos de
   su mediana, ENTONCES EL SISTEMA no usará ese registro para la máxima y contará cuántos
   descartó (en NA295, 532 de 23 751: maniobras o transferencias).
-- RF-33: MIENTRAS un alimentador tiene central, EL SISTEMA tomará como objetivo el registro
-  de mayor demanda (aguas arriba + aguas abajo), no el de mayor kW de cabecera.
+- RF-33: no se usa (retirado el 2026-12-10 por orden del usuario; lo sustituye RF-90, el registro de la máxima de la
+  cabecera con la central como medía entonces). Decía: con central, el objetivo es el registro de mayor demanda (aguas
+  arriba + aguas abajo), no el de mayor kW de cabecera.
 - RF-34: EL SISTEMA mostrará en la máxima de un alimentador con central: fecha, demanda,
   cada zona, generación, cabecera y la máxima de cabecera que se usaba antes.
 
@@ -326,6 +327,14 @@ tensión se suba a la fuente en pu en DIgSILENT»)
   inyección de la central como salida. NA205 (Nasca, 2026-12-03): con la central en CT_B10KV y su transformador de
   12,5 MVA a 22,9 kV, «aguas abajo» medía siempre lo que genera la central (9 655 kW frente a 9 114 medidos), sus 61
   escaladas quedaban en cero y no se calibraba ningún alimentador del sistema.
+- RF-90: (usuario, 2026-12-10: «se debe cambiar con la máxima de cabecera del alimentador NA205 y la barra de la
+  central en el instante del máximo de NA205 … la central tiene 9,9 MW, de dónde va a sacar más») CUANDO un alimentador
+  con central se calibre con su máxima propia, EL SISTEMA tomará como objetivo el registro del instante de la máxima de
+  su cabecera (la que dio su búsqueda o, sin ella, su mayor registro en el periodo), con la generación, la llegada y la
+  salida de la central medidas en ese mismo registro; SI ese registro está fuera de lo normal aguas arriba (RF-32), se
+  usará igual y se dirá. Con un instante pedido (coincidente o por barra, RF-50, 022:RF-40) manda ese instante. NA205 (Nasca, 2026): se calibraba el 23-10 a
+  las 09:00 con la central generando 9 627 kW; su máxima de cabecera es el 14-10 a las 05:00, 10 782 kW, con la central
+  parada.
 - Aclaración de RF-86 (26-11): la auditoría de completitud (RF-9) descuenta esas cargas en número, kW y kvar y lo dice
   («+ trafomix con su SED debajo N»); sin ello la aceptación de SM115 desde VNR-GIS paraba en «cargas: entrada 89 ≠ ElmLod
   74» y «kW: 3 665 ≠ 3 515».

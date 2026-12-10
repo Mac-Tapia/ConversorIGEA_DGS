@@ -322,3 +322,9 @@ copias de Nasca; T30, top-k de bancos en Chincha; T31, 30/10/10 y curva por fami
       con el cambio, `ResultadoNoEnviado` con la función y la causa, la excepción que no se envía llega con su tipo y su
       mensaje, y un resultado de más de 4 MiB vuelve por un fichero que se borra. Registros en
       `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
+- [x] T37. Las etiquetas por votos del maestro en el corpus integral, con su origen y su acuerdo. (RF-82)
+      Hecho cuando: `pytest -q tests/test_asistente_maestro.py -k 027_rf82` en verde.
+- [x] T38. El dataset del PIDE al registrar el PIDE vigente, y su aviso cuando falta. (RF-83, RF-84)
+      Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 027` en verde.
+- [x] T39. Los mensajes de los trabajadores del aprendizaje con la acción de la web. (RF-85)
+      Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 027` en verde.

@@ -133,6 +133,8 @@ integrador ya había visto los mensajes reservados; por eso se declara también 
   órdenes son paráfrasis de la misma petición, ENTONCES caerán en la misma partición. (2026-11-20, Plan Maestro PM-18:
   las 45 humanas de hoy traen la fecha en que se anotaron, pero no la empresa ni su grupo de paráfrasis, que no se
   deducen del texto; los dan el usuario o sus revisores.)
+- RF-42: SI el codificador preentrenado no está, ENTONCES el mensaje dirá que lo trae el complemento de IA y dónde ve
+  la web si está instalado, sin una orden de la consola.
 
 ## Fuera de alcance
 

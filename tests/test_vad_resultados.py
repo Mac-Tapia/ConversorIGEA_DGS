@@ -44,9 +44,8 @@ def _registro(tmp_path, estado='vigente_comprobada', sin=(), extra=()):
         _r('vad.formula.FEE', '(Pfc + (1 + tc) * Pvc) / (1 + tc)'),
         _r('vad.reajuste.factores', {'alfa': ['FA1', 'FA2'], 'beta': ['FA1']}),
         _r('vad.reajuste.parametros', ['p1', 'p2']),
-        *extra,
     ]
-    reglas = [r for r in reglas if r['clave'] not in sin]
+    reglas = [r for r in reglas if r['clave'] not in sin] + list(extra)
     datos = {'esquema': 'registro_normativo_v1', 'normas': [{
         'acto': 'tdr-sintetico', 'titulo': 'TdR sintético', 'estado_juridico': estado, 'sha256': 'b' * 64,
         'version': 'v9', 'vigencia_desde': '2001-01-01', 'reglas': reglas}]}
@@ -127,6 +126,26 @@ def test_variable_que_falta_y_division_entre_cero_son_huecos_nombrados(tmp_path)
     assert empresa['VADX'].hueco and 'S1' in empresa['VADX'].motivo
     assert empresa['CF'].valor == pytest.approx(1.0)
     assert resultado.estado == 'incompleto' and any('Oy' in m for m in resultado.motivos)
+
+
+def test_108_rf155_la_empresa_con_sistemas_sin_dato_da_su_parcial_ponderado_y_sigue_siendo_hueco(tmp_path):
+    """108:RF-155 — caso real del 2026-12-09: el CF de 6 de los 22 sistemas de la empresa de prueba es un hueco (0
+    clientes en el vigente, o sistemas que el vigente nombra con otro código), y el CF de la empresa quedaba sin cifra
+    que comparar con el vigente. La empresa sigue siendo un hueco, pero da el parcial ponderado con la misma variable
+    sobre los sistemas con dato, con su motivo: cuántos entran y cuáles faltan."""
+    reg = _registro(tmp_path)
+    sistemas = [DatosSistema('S1', 'alfa', 'XUS', {'Ccom': 1200, 'Ncli': 100, 'Ax': 1, 'Ox': 1, 'Px': 1, 'Ay': 1,
+                                                   'Oy': 1, 'Py': 1}),
+                DatosSistema('S2', 'alfa', 'XUS', {'Ccom': 900, 'Ncli': 300, 'Ax': 1, 'Ox': 1, 'Px': 1, 'Ay': 1,
+                                                   'Oy': 1, 'Py': 1}),
+                DatosSistema('S3', 'alfa', 'XUS', {'Ccom': 50, 'Ncli': 0, 'Ax': 1, 'Ox': 1, 'Px': 1, 'Ay': 1, 'Oy': 1,
+                                                   'Py': 1})]
+    cf = {v.concepto: v for v in calcular_vad(reg, sistemas).empresa}['CF']
+    assert cf.hueco and 'S3' in cf.motivo
+    assert cf.parcial == pytest.approx(2100 / 400)
+    assert '2 de 3' in cf.motivo_parcial and 'S3' in cf.motivo_parcial and 'Ncli' in cf.motivo_parcial
+    todos = {v.concepto: v for v in calcular_vad(reg, sistemas[:2]).empresa}['CF']
+    assert todos.parcial is None and todos.motivo_parcial == ''
 
 
 def test_regla_que_no_obliga_deja_no_conforme(tmp_path):
@@ -261,6 +280,49 @@ def test_formulas_reales_se_evaluan_con_sus_variables():
     assert resultado.valor('CF').valor == pytest.approx(10.0)
     assert resultado.valor('VADMT_SER').valor == pytest.approx((100 * 0.5 + 20) / 4)
     assert resultado.valor('VADBT_SER').valor == pytest.approx((60 * 0.5 + 15) / 3)
+
+
+def test_108_rf81_vad_en_su_valor_mensual_con_avnr_por_el_factor_y_oym_entre_12(tmp_path):
+    """108:RF-81 — TdR 8.2 a 8.4: «se obtendrá un valor mensual»: la aVNR por el factor de flujos mensuales
+    equivalentes (0,079073 al 12 %) y el OyM anual entre 12. La revisión de los TdR (2026-12-08) halló que el VAD salía
+    solo anual. Calculado a mano con el registro sintético (tasa del 12 %); el cargo fijo no lleva mensual; sin la
+    regla del factor, el mensual es un hueco con su motivo y el anual no cambia."""
+    f = (1.12 ** (1 / 12) - 1) / 0.12
+    for sub in ('m', 's'):
+        (tmp_path / sub).mkdir()
+    extra =(_r('vad.factor_mensual_avnr', round(f, 6)), _r('vad.tasa_actualizacion', 0.12))
+    reg = _registro(tmp_path, extra=extra)
+    d = DatosSistema('S', 'alfa', 'XUS', {'Ccom': 1200, 'Ncli': 100, 'aVNRX': 50, 'OyMX': 30, 'Px': 4,
+                                          'Ay': 10, 'Oy': 6, 'Py': 2})
+    reg_m = _registro(tmp_path / 'm', sin=('vad.ponderacion',),
+                      extra=(*extra, _r('vad.conceptos.gama', ['CF', 'VADM']),
+                             _r('vad.formula.VADM', '(aVNRX + OyMX) / Px'),
+                             _r('vad.ponderacion', {'CF': 'Ncli', 'VADM': 'Px'})))
+    r = calcular_sistema(reg_m, DatosSistema('S', 'gama', 'XUS', d.valores))
+    assert r.valor('VADM').valor == pytest.approx(20.0)
+    assert r.valor('VADM').mensual == pytest.approx((50 * f + 30 / 12) / 4)
+    assert r.valor('CF').mensual is None
+    assert calcular_sistema(reg, EMPRESAS['sur'][0]).valor('VADX').mensual == pytest.approx(10.0)  # sin aVNR ni OyM
+    sin = calcular_sistema(_registro(tmp_path / 's'), EMPRESAS['sur'][0]).valor('VADX')
+    assert sin.mensual is None and 'vad.factor_mensual_avnr' in sin.motivo_mensual and sin.valor == 10.0
+    emp = calcular_vad(reg_m, [DatosSistema('S1', 'gama', 'XUS', d.valores),
+                               DatosSistema('S2', 'gama', 'XUS', {**d.valores, 'aVNRX': 20, 'Px': 6})])
+    m1, m2 = (50 * f + 2.5) / 4, (20 * f + 2.5) / 6
+    vm = next(v for v in emp.empresa if v.concepto == 'VADM')
+    assert vm.mensual == pytest.approx((m1 * 4 + m2 * 6) / 10), (vm.motivo, vm.motivo_mensual)
+
+
+def test_108_rf81_vad_mensual_con_el_registro_real():
+    """108:RF-81 — con el registro real (los TdR y la tasa del art. 79 de la LCE a la que remiten), el VADMT_SER sale
+    también en su valor mensual con el factor publicado, 0,079073."""
+    registro = cargar_registro(CONFIG_VAD, RAIZ / 'config' / 'normativa')
+    variantes = registro.regla('vad.variantes.VADMT_SER').regla.valor
+    datos = DatosSistema('S', 'lger', 'XUS', {'CCCL': 600, 'NCL': 60, 'aVNRMT': 100, 'OyMMT': 24, 'MWMT': 4,
+                                              'FFR': 0.5, 'aVNRSED': 30, 'OyMSED': 6, 'MWBT': 3, 'aVNRBT': 60,
+                                              'OyMBT': 12},
+                         {c: variantes[0] for c in ('VADMT_SER', 'VADSED_SER', 'VADBT_SER')})
+    v = calcular_sistema(registro, datos).valor('VADMT_SER')
+    assert v.mensual == pytest.approx((100 * 0.079073 * 0.5 + 2) / 4, rel=1e-5), v.motivo_mensual
 
 
 def test_reajuste_real_queda_como_hueco_con_cita():

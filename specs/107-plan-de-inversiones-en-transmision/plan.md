@@ -244,3 +244,15 @@ uno al paquete `pit/`; ninguna crea una spec nueva.
   un único integrador del módulo.
 - **Que se lea como aprobado.** El expediente nunca dice «aprobado por Osinergmin» (fuera de alcance); una prueba lo
   comprueba en T10.
+## Ampliación del 2026-12-09: las hojas del expediente vigente y el F-121 (RF-190 a RF-205)
+
+- **Un módulo para las hojas de trabajo.** `adaptadores/pit/hojas_vigente.py` arma cada hoja que no es un formato con
+  plantilla desde lo que ya calcula el conversor: la demanda regulatoria (que ahora devuelve también la tabla de
+  registros), la cadena del F-100, la comparación de alternativas, la tabla de módulos y la regla `pit.coym_pct`.
+  `armado` la llama después de la reserva y deja un libro por grupo en `hojas_vigente/`. Nada se inventa: lo que falta
+  queda como hueco de la hoja y en los pendientes del expediente.
+- **F-123 con mapeo.** La cabecera va en `config/pit_mapeo_formatos.json`, comprobada contra la plantilla oficial
+  (`plantillas.cabecera_del_mapeo`), en lugar de celdas fijas en `densidad.py`.
+- **El F-121 antes del diagnóstico.** `pfd_pit.f121_del_f100` lee el F-121 del F-100 una vez por huella; sin él, el paso
+  del diagnóstico «espera» y las rutas de análisis y construcción responden 422 antes de encolar en DIgSILENT.
+- **Manual.** La sección 11 de `docs/MANUAL_OPERADOR.md` cuenta el flujo de punta a punta; una prueba comprueba su orden.

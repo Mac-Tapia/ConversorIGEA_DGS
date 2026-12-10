@@ -293,7 +293,7 @@ export function ObrasPF({ project, feeders }: { project: string; feeders: string
 
       <h5>Obras definidas ({guardadas.length})</h5>
       {guardadas.length === 0 ? <p className="muted">Todavía ninguna.</p> : (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Obras definidas" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Obra</th><th>Alimentador</th><th>Casos</th><th>Detalle</th><th /></tr></thead>
             <tbody>{guardadas.map((o) => (
@@ -343,7 +343,7 @@ function ResultadoObras({ r }: { r: ObrasResultado }) {
       {!simular && inf.comprobacion && (difs.length
         ? <p className="alert alert-error">«Sin proyecto» cambió en alimentadores sin obras: vea los avisos.</p>
         : <p className="muted">«Sin proyecto» sigue igual en los alimentadores sin obras.</p>)}
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Obras aplicadas" tabIndex={0}>
         <table className="table">
           <thead><tr><th>Obra</th><th>Variación</th><th>Activa en</th><th>Cambios</th><th>Tipos copiados</th></tr></thead>
           <tbody>{inf.obras.map((o) => <FilaObra key={o.obra} o={o} simular={simular} />)}</tbody>

@@ -297,9 +297,22 @@
             "type": "boolean"
           },
           "modo": {
-            "const": "sombra",
+            "enum": [
+              "sombra",
+              "control"
+            ],
             "title": "Modo",
             "type": "string"
+          },
+          "motivo_modo": {
+            "default": "",
+            "title": "Motivo Modo",
+            "type": "string"
+          },
+          "pide_banco": {
+            "default": false,
+            "title": "Pide Banco",
+            "type": "boolean"
           },
           "project": {
             "title": "Project",
@@ -554,6 +567,72 @@
           "punto"
         ],
         "title": "AjustePlanoPeticion",
+        "type": "object"
+      },
+      "AjustesF100": {
+        "properties": {
+          "anio_base": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio Base"
+          },
+          "f107_muestra": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F107 Muestra"
+          },
+          "registros": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registros"
+          },
+          "sein_maxima": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sein Maxima"
+          }
+        },
+        "title": "AjustesF100",
         "type": "object"
       },
       "AlimentadorAuditoriaRespuesta": {
@@ -979,6 +1058,53 @@
           "decision"
         ],
         "title": "AsistenteDecisionIn",
+        "type": "object"
+      },
+      "AsistenteDirectorIn": {
+        "description": "114:RF-121: el punto del flujo para el que el director de los agentes propone la tarea siguiente.",
+        "properties": {
+          "alimentadores": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "title": "Alimentadores",
+            "type": "array"
+          },
+          "hechas": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Hechas",
+            "type": "array"
+          },
+          "modo": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modo"
+          },
+          "proyecto": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyecto"
+          }
+        },
+        "title": "AsistenteDirectorIn",
         "type": "object"
       },
       "AsistenteLibreriaIn": {
@@ -1765,6 +1891,52 @@
         "title": "Body_perfil_guardar_api_perfil_post",
         "type": "object"
       },
+      "Body_pfd_cargar_api_pit_pfd_post": {
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "periodo": {
+            "title": "Periodo",
+            "type": "string"
+          },
+          "ruta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ruta"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "periodo",
+          "area"
+        ],
+        "title": "Body_pfd_cargar_api_pit_pfd_post",
+        "type": "object"
+      },
       "Body_pfd_importar_api_workspaces__wid__pf_pfd_post": {
         "properties": {
           "expediente": {
@@ -1978,6 +2150,7 @@
             "type": "string"
           },
           "sector": {
+            "default": "",
             "title": "Sector",
             "type": "string"
           },
@@ -1999,9 +2172,6 @@
             "title": "Sicodi"
           }
         },
-        "required": [
-          "sector"
-        ],
         "title": "Body_vnr_lanzar_api_workspaces__wid__vnr_estudio_post",
         "type": "object"
       },
@@ -2089,6 +2259,98 @@
         "title": "CabeceraMesRespuesta",
         "type": "object"
       },
+      "CalibracionAbierta": {
+        "additionalProperties": false,
+        "description": "117:RF-12: una calibración con el motor abierto: el informe de cada alimentador con las claves del de DIgSILENT\n(``status``, ``cuadrado``, ``objetivo``, ``cabecera``, ``perdidas``, ``desvio``) y el proyecto de sus estudios.",
+        "properties": {
+          "alimentadores": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alimentadores",
+            "type": "array"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "casos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Casos",
+            "type": "array"
+          },
+          "cuadrados": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cuadrados",
+            "type": "array"
+          },
+          "fecha": {
+            "title": "Fecha",
+            "type": "string"
+          },
+          "informes": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Informes",
+            "type": "object"
+          },
+          "motor": {
+            "title": "Motor",
+            "type": "string"
+          },
+          "proyecto": {
+            "title": "Proyecto",
+            "type": "string"
+          },
+          "sin_maxima": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Sin Maxima",
+            "type": "object"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "tolerancia": {
+            "title": "Tolerancia",
+            "type": "number"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "token",
+          "proyecto",
+          "fecha",
+          "motor",
+          "tolerancia",
+          "alimentadores",
+          "cuadrados",
+          "informes"
+        ],
+        "title": "CalibracionAbierta",
+        "type": "object"
+      },
       "CalibracionRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -2125,6 +2387,23 @@
           "caso"
         ],
         "title": "CalibracionRespuesta",
+        "type": "object"
+      },
+      "CalibracionesAbiertasRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "calibraciones": {
+            "items": {
+              "$ref": "#/components/schemas/CalibracionAbierta"
+            },
+            "title": "Calibraciones",
+            "type": "array"
+          }
+        },
+        "required": [
+          "calibraciones"
+        ],
+        "title": "CalibracionesAbiertasRespuesta",
         "type": "object"
       },
       "CambiarSalidaPeticion": {
@@ -2740,6 +3019,41 @@
         "title": "CentralIn",
         "type": "object"
       },
+      "CierreF100": {
+        "properties": {
+          "calculadas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Calculadas",
+            "type": "array"
+          },
+          "celdas_sin_fuente": {
+            "default": 0,
+            "title": "Celdas Sin Fuente",
+            "type": "integer"
+          },
+          "completo": {
+            "default": false,
+            "title": "Completo",
+            "type": "boolean"
+          },
+          "errores_de_calculo": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Errores De Calculo",
+            "type": "object"
+          },
+          "huecos": {
+            "default": 0,
+            "title": "Huecos",
+            "type": "integer"
+          }
+        },
+        "title": "CierreF100",
+        "type": "object"
+      },
       "ClienteEvolucionRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -2945,6 +3259,14 @@
             "title": "Familia",
             "type": "string"
           },
+          "otros": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Otros",
+            "type": "array"
+          },
           "proyecto": {
             "anyOf": [
               {
@@ -2991,6 +3313,17 @@
             "title": "Listo",
             "type": "boolean"
           },
+          "por_que": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Por Que"
+          },
           "proyectos": {
             "anyOf": [
               {
@@ -3004,6 +3337,25 @@
               }
             ],
             "title": "Proyectos"
+          },
+          "recomendada": {
+            "default": false,
+            "title": "Recomendada",
+            "type": "boolean"
+          },
+          "sistemas": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sistemas"
           },
           "titulo": {
             "title": "Titulo",
@@ -3681,6 +4033,17 @@
           "cargas"
         ],
         "title": "ConfirmarPuntoPeticion",
+        "type": "object"
+      },
+      "ConstruirF100": {
+        "properties": {
+          "forzar": {
+            "default": false,
+            "title": "Forzar",
+            "type": "boolean"
+          }
+        },
+        "title": "ConstruirF100",
         "type": "object"
       },
       "ConversionEsperadaRespuesta": {
@@ -4780,6 +5143,72 @@
         "title": "CorreoVistaPreviaPeticion",
         "type": "object"
       },
+      "CostoEmpresa": {
+        "description": "108:RF-159: el costo de una partida que el SICODI vigente no trae, con su sustento (Guía art. 16.3).",
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "costo": {
+            "title": "Costo",
+            "type": "number"
+          },
+          "fecha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha"
+          },
+          "fuente": {
+            "title": "Fuente",
+            "type": "string"
+          },
+          "sector": {
+            "title": "Sector",
+            "type": "string"
+          },
+          "secundario": {
+            "title": "Secundario",
+            "type": "string"
+          },
+          "tension": {
+            "title": "Tension",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "tension",
+          "secundario",
+          "sector",
+          "costo",
+          "fuente"
+        ],
+        "title": "CostoEmpresa",
+        "type": "object"
+      },
+      "CostosEmpresa": {
+        "properties": {
+          "costos": {
+            "items": {
+              "$ref": "#/components/schemas/CostoEmpresa"
+            },
+            "title": "Costos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "costos"
+        ],
+        "title": "CostosEmpresa",
+        "type": "object"
+      },
       "CrearEstudioVad": {
         "additionalProperties": false,
         "description": "108:RF-1: el estudio de la empresa del perfil para un grupo, un periodo y una versión del TdR.\n\n108:RF-35, RF-36: el periodo sale de la regla del grupo del TdR elegido; si llega, tiene que ser ese.",
@@ -5033,6 +5462,15 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "modo": {
+            "default": "sombra",
+            "enum": [
+              "sombra",
+              "control"
+            ],
+            "title": "Modo",
             "type": "string"
           }
         },
@@ -6498,6 +6936,147 @@
         "title": "EstadoCopiaRespuesta",
         "type": "object"
       },
+      "EstadoF100": {
+        "properties": {
+          "al_dia": {
+            "default": false,
+            "title": "Al Dia",
+            "type": "boolean"
+          },
+          "anio_base": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio Base"
+          },
+          "anio_base_plantilla": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio Base Plantilla"
+          },
+          "cierre": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CierreF100"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "construido": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Construido"
+          },
+          "declaradas": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Declaradas",
+            "type": "object"
+          },
+          "f107_muestra": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "F107 Muestra",
+            "type": "object"
+          },
+          "fuentes": {
+            "items": {
+              "$ref": "#/components/schemas/FuenteF100"
+            },
+            "title": "Fuentes",
+            "type": "array"
+          },
+          "hojas": {
+            "items": {
+              "$ref": "#/components/schemas/HojaF100"
+            },
+            "title": "Hojas",
+            "type": "array"
+          },
+          "huella": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Huella"
+          },
+          "libro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Libro"
+          },
+          "motivo": {
+            "default": "",
+            "title": "Motivo",
+            "type": "string"
+          },
+          "registros": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Registros",
+            "type": "array"
+          },
+          "sein_maxima": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sein Maxima"
+          }
+        },
+        "required": [
+          "fuentes"
+        ],
+        "title": "EstadoF100",
+        "type": "object"
+      },
       "EstadoPowerFactoryRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -6604,6 +7183,139 @@
         "title": "EstudiarPlanoPeticion",
         "type": "object"
       },
+      "EstudioGuardado": {
+        "additionalProperties": false,
+        "description": "117:RF-23: un estudio guardado: el motor entregado, el estado de cada motor y la comparación si corrieron los\ndos.",
+        "properties": {
+          "anio": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio"
+          },
+          "caso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caso"
+          },
+          "comparacion": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparacion"
+          },
+          "dentro_de_tolerancia": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dentro De Tolerancia"
+          },
+          "entregado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entregado"
+          },
+          "estudio": {
+            "title": "Estudio",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "motores": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Motores",
+            "type": "object"
+          },
+          "notas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notas",
+            "type": "array"
+          },
+          "pendientes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pendientes",
+            "type": "array"
+          },
+          "plan": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Plan",
+            "type": "array"
+          },
+          "resultados": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultados"
+          }
+        },
+        "required": [
+          "estudio"
+        ],
+        "title": "EstudioGuardado",
+        "type": "object"
+      },
       "EstudioMatrizRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -6629,6 +7341,80 @@
           "celdas"
         ],
         "title": "EstudioMatrizRespuesta",
+        "type": "object"
+      },
+      "EstudioOfrecido": {
+        "additionalProperties": false,
+        "description": "117:RF-22: un estudio del motor abierto en este equipo.",
+        "properties": {
+          "con": {
+            "enum": [
+              "los dos",
+              "abierto",
+              "digsilent",
+              "ninguno"
+            ],
+            "title": "Con",
+            "type": "string"
+          },
+          "estudio": {
+            "title": "Estudio",
+            "type": "string"
+          },
+          "instalados": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Instalados",
+            "type": "array"
+          },
+          "madurez": {
+            "title": "Madurez",
+            "type": "string"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "motores": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Motores",
+            "type": "array"
+          },
+          "ofrecido": {
+            "title": "Ofrecido",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "estudio",
+          "madurez",
+          "motores",
+          "instalados",
+          "ofrecido",
+          "motivo",
+          "con"
+        ],
+        "title": "EstudioOfrecido",
+        "type": "object"
+      },
+      "EstudiosAbiertosRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "estudios": {
+            "items": {
+              "$ref": "#/components/schemas/EstudioGuardado"
+            },
+            "title": "Estudios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "estudios"
+        ],
+        "title": "EstudiosAbiertosRespuesta",
         "type": "object"
       },
       "EstudiosIn": {
@@ -7349,6 +8135,59 @@
         "title": "FormatoPeticion",
         "type": "object"
       },
+      "FuenteF100": {
+        "properties": {
+          "cargada": {
+            "title": "Cargada",
+            "type": "boolean"
+          },
+          "clase": {
+            "title": "Clase",
+            "type": "string"
+          },
+          "fecha": {
+            "default": "",
+            "title": "Fecha",
+            "type": "string"
+          },
+          "huella": {
+            "default": "",
+            "title": "Huella",
+            "type": "string"
+          },
+          "id": {
+            "default": "",
+            "title": "Id",
+            "type": "string"
+          },
+          "nombre": {
+            "default": "",
+            "title": "Nombre",
+            "type": "string"
+          },
+          "origen": {
+            "default": "",
+            "title": "Origen",
+            "type": "string"
+          },
+          "plantilla": {
+            "default": false,
+            "title": "Plantilla",
+            "type": "boolean"
+          },
+          "rotulo": {
+            "title": "Rotulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clase",
+          "rotulo",
+          "cargada"
+        ],
+        "title": "FuenteF100",
+        "type": "object"
+      },
       "FuenteNorma": {
         "properties": {
           "acto": {
@@ -7918,6 +8757,58 @@
         "title": "HealthRespuesta",
         "type": "object"
       },
+      "HojaF100": {
+        "properties": {
+          "clases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Clases",
+            "type": "array"
+          },
+          "escritas": {
+            "default": 0,
+            "title": "Escritas",
+            "type": "integer"
+          },
+          "estado": {
+            "title": "Estado",
+            "type": "string"
+          },
+          "hoja": {
+            "title": "Hoja",
+            "type": "string"
+          },
+          "huecos": {
+            "items": {
+              "$ref": "#/components/schemas/HuecoF100"
+            },
+            "title": "Huecos",
+            "type": "array"
+          },
+          "motivo": {
+            "default": "",
+            "title": "Motivo",
+            "type": "string"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "vaciadas": {
+            "default": 0,
+            "title": "Vaciadas",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hoja",
+          "tipo",
+          "estado"
+        ],
+        "title": "HojaF100",
+        "type": "object"
+      },
       "HojaRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -7945,6 +8836,39 @@
           "cuadricula_mm"
         ],
         "title": "HojaRespuesta",
+        "type": "object"
+      },
+      "HuecoF100": {
+        "properties": {
+          "cabecera": {
+            "title": "Cabecera",
+            "type": "string"
+          },
+          "celdas": {
+            "title": "Celdas",
+            "type": "integer"
+          },
+          "columna": {
+            "title": "Columna",
+            "type": "string"
+          },
+          "hoja": {
+            "title": "Hoja",
+            "type": "string"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hoja",
+          "columna",
+          "cabecera",
+          "celdas",
+          "motivo"
+        ],
+        "title": "HuecoF100",
         "type": "object"
       },
       "ImportarPeticion": {
@@ -8318,6 +9242,22 @@
         "title": "InformeFormularioIn",
         "type": "object"
       },
+      "InformeRepetirIn": {
+        "description": "017:RF-159: el plan que un informe guardó junto a su Word (``<informe>.plan.json``).",
+        "properties": {
+          "plan": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Plan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "title": "InformeRepetirIn",
+        "type": "object"
+      },
       "InstalacionPowerFactoryRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -8506,6 +9446,7 @@
               "recalibracion",
               "cargas",
               "obras",
+              "abierto",
               "planeamiento",
               "gemelo",
               "agentes",
@@ -9444,6 +10385,28 @@
           "total"
         ],
         "title": "ModeloPronosticoRespuesta",
+        "type": "object"
+      },
+      "MotorAbiertoRespuesta": {
+        "additionalProperties": false,
+        "properties": {
+          "digsilent": {
+            "title": "DIgSILENT",
+            "type": "boolean"
+          },
+          "estudios": {
+            "items": {
+              "$ref": "#/components/schemas/EstudioOfrecido"
+            },
+            "title": "Estudios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "digsilent",
+          "estudios"
+        ],
+        "title": "MotorAbiertoRespuesta",
         "type": "object"
       },
       "MotorMatrizRespuesta": {
@@ -11277,6 +12240,38 @@
         "title": "PasoGuiaRespuesta",
         "type": "object"
       },
+      "PedidoCalibracionAbierta": {
+        "additionalProperties": false,
+        "description": "117:RF-12: la máxima de cabecera que buscó la web (su trabajo) y los alimentadores convertidos que se calibran;\nsin ninguno, todos los de la máxima.",
+        "properties": {
+          "alimentadores": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "title": "Alimentadores",
+            "type": "array"
+          },
+          "job_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Job Id",
+            "type": "string"
+          },
+          "tolerancia": {
+            "default": 0.01,
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.2,
+            "title": "Tolerancia",
+            "type": "number"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "PedidoCalibracionAbierta",
+        "type": "object"
+      },
       "PedidoDiagnostico": {
         "properties": {
           "anios": {
@@ -11423,8 +12418,68 @@
         "title": "PedidoDiagnostico",
         "type": "object"
       },
+      "PedidoEstudiosAbiertos": {
+        "additionalProperties": false,
+        "description": "Lo que pide el operador: los estudios, el caso y el año, sobre la red del gemelo del proyecto.",
+        "properties": {
+          "anio": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio"
+          },
+          "caso": {
+            "default": "Sin proyecto",
+            "maxLength": 64,
+            "title": "Caso",
+            "type": "string"
+          },
+          "estudios": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Estudios",
+            "type": "array"
+          },
+          "opciones": {
+            "additionalProperties": true,
+            "title": "Opciones",
+            "type": "object"
+          },
+          "project": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "estudios"
+        ],
+        "title": "PedidoEstudiosAbiertos",
+        "type": "object"
+      },
       "PedidoExpediente": {
         "properties": {
+          "alternativa_aprobada": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativa Aprobada"
+          },
           "alternativa_elegida": {
             "anyOf": [
               {
@@ -11465,6 +12520,17 @@
           "area": {
             "title": "Area",
             "type": "string"
+          },
+          "cargas_nuevas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cargas Nuevas"
           },
           "carpeta_pf": {
             "anyOf": [
@@ -11557,6 +12623,17 @@
             ],
             "title": "Motor"
           },
+          "obras_aprobadas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obras Aprobadas"
+          },
           "periodo": {
             "anyOf": [
               {
@@ -11568,6 +12645,11 @@
               }
             ],
             "title": "Periodo"
+          },
+          "por_anios": {
+            "default": false,
+            "title": "Por Anios",
+            "type": "boolean"
           },
           "proyeccion": {
             "anyOf": [
@@ -11637,6 +12719,168 @@
           "referencias"
         ],
         "title": "PedidoObservaciones",
+        "type": "object"
+      },
+      "PedidoPfd": {
+        "description": "107:RF-161 a RF-184: un paso del PIT sobre un .pfd.",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "exportar": {
+            "default": true,
+            "title": "Exportar",
+            "type": "boolean"
+          },
+          "factor_potencia": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Potencia"
+          },
+          "fuente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente"
+          },
+          "periodo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
+          },
+          "proyecto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyecto"
+          },
+          "redes_area": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redes Area"
+          },
+          "rol": {
+            "default": "referencia",
+            "title": "Rol",
+            "type": "string"
+          },
+          "sobre_referencia": {
+            "default": false,
+            "title": "Sobre Referencia",
+            "type": "boolean"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id"
+        ],
+        "title": "PedidoPfd",
+        "type": "object"
+      },
+      "PedidoRedPf": {
+        "description": "107:RF-19: la red del área desde su proyecto de transmisión de DIgSILENT (el del pedido o el del perfil).",
+        "properties": {
+          "anios": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Anios",
+            "type": "array"
+          },
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "carpeta_pf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carpeta Pf"
+          },
+          "casos_pf": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Casos Pf"
+          },
+          "proyecto_pf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyecto Pf"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "area"
+        ],
+        "title": "PedidoRedPf",
         "type": "object"
       },
       "PerdidasReconocidasIn": {
@@ -14298,6 +15542,50 @@
         "title": "SetNuevaOperacionIn",
         "type": "object"
       },
+      "SinCostoSicodi": {
+        "description": "108:RF-158: una partida sin costo en el SICODI vigente, por su clave, con su cantidad y su motivo.",
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "origen": {
+            "default": "",
+            "title": "Origen",
+            "type": "string"
+          },
+          "sector": {
+            "title": "Sector",
+            "type": "string"
+          },
+          "secundario": {
+            "title": "Secundario",
+            "type": "string"
+          },
+          "tension": {
+            "title": "Tension",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "tension",
+          "secundario",
+          "sector",
+          "cantidad",
+          "motivo"
+        ],
+        "title": "SinCostoSicodi",
+        "type": "object"
+      },
       "SistemaIn": {
         "description": "Spec 022, RF-48: los zonales a convertir; vacío, todos. RF-61: los alimentadores a\nreconstruir con su medida y las medidas de los demás, en kW.",
         "properties": {
@@ -14603,8 +15891,15 @@
             "type": "string"
           },
           "tasa_perfil": {
-            "title": "Tasa Perfil",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tasa Perfil"
           },
           "tasas": {
             "$ref": "#/components/schemas/TasasGuardadasRespuesta"
@@ -14895,6 +16190,28 @@
           "catalog_line_cable_ids"
         ],
         "title": "TotalesRespuesta",
+        "type": "object"
+      },
+      "TrabajoF100": {
+        "properties": {
+          "al_dia": {
+            "default": false,
+            "title": "Al Dia",
+            "type": "boolean"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job"
+          }
+        },
+        "title": "TrabajoF100",
         "type": "object"
       },
       "TramoPlanoRespuesta": {
@@ -16010,6 +17327,17 @@
             ],
             "title": "Altas Bajas"
           },
+          "anexo4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anexo4"
+          },
           "anualidad_vnr_real": {
             "anyOf": [
               {
@@ -16080,6 +17408,32 @@
               }
             ],
             "title": "Completo"
+          },
+          "costos_empresa_usados": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costos Empresa Usados"
+          },
+          "excluidas_por_norma": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluidas Por Norma"
           },
           "formatos": {
             "anyOf": [
@@ -16180,6 +17534,17 @@
             ],
             "title": "Libro Altas Bajas"
           },
+          "mapa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapa"
+          },
           "moneda": {
             "anyOf": [
               {
@@ -16263,6 +17628,35 @@
             ],
             "title": "Sicodi"
           },
+          "sin_costo_sicodi": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SinCostoSicodi"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sin Costo Sicodi"
+          },
+          "sistemas": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sistemas"
+          },
           "tramos_bt": {
             "anyOf": [
               {
@@ -16329,6 +17723,17 @@
               }
             ],
             "title": "Vnr Total"
+          },
+          "vnr_total_declarado": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vnr Total Declarado"
           },
           "zonas_bt": {
             "anyOf": [
@@ -17518,6 +18923,24 @@
         "summary": "Volver Al Modelo Anterior"
       }
     },
+    "/api/motor-abierto": {
+      "get": {
+        "operationId": "motor_abierto_api_motor_abierto_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MotorAbiertoRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Motor Abierto"
+      }
+    },
     "/api/normativa": {
       "get": {
         "description": "107:RF-21: cada norma de la biblioteca, su estado y si obliga en ``fecha`` (hoy, si no se da).",
@@ -18071,6 +19494,196 @@
         ]
       }
     },
+    "/api/pit/f100/{wid}": {
+      "get": {
+        "description": "Las fuentes del F-100 con su estado y las hojas de entrada de la última construcción.",
+        "operationId": "estado_f100_api_pit_f100__wid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoF100"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estado F100",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/f100/{wid}/ajustes": {
+      "put": {
+        "description": "El año base del periodo nuevo y los medidores declarados de «Registros»; cambiarlos relanza la\nconstrucción. Lo que no se envía se conserva.",
+        "operationId": "ajustes_f100_api_pit_f100__wid__ajustes_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AjustesF100"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrabajoF100"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ajustes F100",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/f100/{wid}/construir": {
+      "post": {
+        "description": "Relanza a mano la construcción (la automática corre sola al subir cada fuente).",
+        "operationId": "construir_f100_api_pit_f100__wid__construir_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConstruirF100"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrabajoF100"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Construir F100",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/f100/{wid}/libro": {
+      "get": {
+        "description": "El libro del periodo nuevo, para descargarlo.",
+        "operationId": "libro_f100_api_pit_f100__wid__libro_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Libro F100",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
     "/api/pit/observaciones": {
       "post": {
         "operationId": "observaciones_api_pit_observaciones_post",
@@ -18109,6 +19722,269 @@
           }
         },
         "summary": "Observaciones",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/pfd": {
+      "get": {
+        "description": "107:RF-172 a RF-176, RF-183: lo que el módulo PIT muestra del flujo del .pfd: la carpeta del PIT en\nDIgSILENT, los .pfd registrados, los ya cargados de la última relectura, el F-100 del espacio con su periodo y el\naviso si no casa, los pasos con su numeral y estado, y el análisis y la construcción con sus descargas.",
+        "operationId": "pfd_estado_api_pit_pfd_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pfd Estado Api Pit Pfd Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pfd Estado",
+        "tags": [
+          "pit"
+        ]
+      },
+      "post": {
+        "description": "107:RF-161, RF-162: el .pfd subido o por su ruta, registrado en el espacio con su huella y el periodo que\ndeclara el operador; reemplazable por periodo y área. Lo que no es un .pfd se rechaza antes de copiar nada.",
+        "operationId": "pfd_cargar_api_pit_pfd_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_pfd_cargar_api_pit_pfd_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pfd Cargar Api Pit Pfd Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pfd Cargar",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/pfd/analizar": {
+      "post": {
+        "description": "107:RF-177 a RF-180, RF-183: estructura del .pfd de referencia y su F-121 por caso, con la regla.",
+        "operationId": "pfd_analizar_api_pit_pfd_analizar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPfd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pfd Analizar Api Pit Pfd Analizar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pfd Analizar",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/pfd/construir": {
+      "post": {
+        "description": "107:RF-181, RF-182: sobre una copia del .pfd base, la organización del de referencia con el F-121 por la\nregla y las obras por carpeta de plan; el .pfd resultante y su comparación con la referencia.",
+        "operationId": "pfd_construir_api_pit_pfd_construir_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPfd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pfd Construir Api Pit Pfd Construir Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pfd Construir",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/pfd/elegir": {
+      "post": {
+        "description": "107:RF-174: un .pfd ya cargado como referencia o base, sin reimportarlo.",
+        "operationId": "pfd_elegir_api_pit_pfd_elegir_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPfd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pfd Elegir Api Pit Pfd Elegir Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pfd Elegir",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/pfd/releer": {
+      "post": {
+        "description": "107:RF-173: relee la carpeta del PIT en DIgSILENT (sin activar ni cambiar nada).",
+        "operationId": "pfd_releer_api_pit_pfd_releer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPfd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pfd Releer Api Pit Pfd Releer Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pfd Releer",
         "tags": [
           "pit"
         ]
@@ -18174,6 +20050,50 @@
           }
         },
         "summary": "Procedimiento Del Pit",
+        "tags": [
+          "pit"
+        ]
+      }
+    },
+    "/api/pit/red/digsilent": {
+      "post": {
+        "description": "107:RF-19, RF-25: la red del área desde su proyecto de transmisión de DIgSILENT, exportada en una copia que se\nborra, escrita como libro de la red (las columnas del perfil) y registrada como fuente «red_area» de la empresa.\nPor qué: con DIgSILENT, el estudio por años pedía además un libro de la red hecho a mano (107 T65).",
+        "operationId": "red_desde_pf_api_pit_red_digsilent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoRedPf"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Red Desde Pf Api Pit Red Digsilent Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Red Desde Pf",
         "tags": [
           "pit"
         ]
@@ -19435,6 +21355,56 @@
         "summary": "Antes De Lanzar"
       }
     },
+    "/api/workspaces/{wid}/asistente/director": {
+      "post": {
+        "description": "114:RF-121: el director propone la tarea siguiente con el LLM local; consulta el LLM, así que va en cola\n(065:RF-18). Lo propuesto queda como plan del asistente que espera al operador: aquí no se ejecuta nada.",
+        "operationId": "asistente_director_api_workspaces__wid__asistente_director_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsistenteDirectorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asistente Director"
+      }
+    },
     "/api/workspaces/{wid}/asistente/entrenar": {
       "post": {
         "operationId": "asistente_entrenar_api_workspaces__wid__asistente_entrenar_post",
@@ -20011,6 +21981,93 @@
           }
         },
         "summary": "Revision"
+      }
+    },
+    "/api/workspaces/{wid}/calibracion-abierta": {
+      "get": {
+        "operationId": "calibraciones_abiertas_api_workspaces__wid__calibracion_abierta_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibracionesAbiertasRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calibraciones Abiertas"
+      },
+      "post": {
+        "description": "117:RF-7, RF-12: sin DIgSILENT, la calibración con el motor abierto; con DIgSILENT se calibra en él (2.4).",
+        "operationId": "calibrar_abierta_api_workspaces__wid__calibracion_abierta_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoCalibracionAbierta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calibrar Abierta"
       }
     },
     "/api/workspaces/{wid}/capex/vigente": {
@@ -23181,6 +25238,46 @@
         "summary": "Colab Panel"
       }
     },
+    "/api/workspaces/{wid}/entrenamiento/colab/dataset_regulatorio": {
+      "post": {
+        "description": "113:RF-163: construye el dataset regulatorio desde los informes de la supervisión del PIT, en la web.",
+        "operationId": "colab_dataset_regulatorio_api_workspaces__wid__entrenamiento_colab_dataset_regulatorio_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Colab Dataset Regulatorio"
+      }
+    },
     "/api/workspaces/{wid}/entrenamiento/colab/preparar": {
       "post": {
         "description": "113:RF-29: con la confirmación de la previa, un trabajo que resuelve el dataset y deja el paquete en Drive.",
@@ -23233,7 +25330,7 @@
     },
     "/api/workspaces/{wid}/entrenamiento/colab/previa": {
       "post": {
-        "description": "113:RF-31: qué sale y qué no, sin subir nada, con la confirmación que gasta «Preparar y subir a Drive».",
+        "description": "113:RF-31: qué sale y qué no, sin subir nada, con la confirmación que gasta «Entrenar en Colab» (RF-129).",
         "operationId": "colab_previa_fila_api_workspaces__wid__entrenamiento_colab_previa_post",
         "parameters": [
           {
@@ -23320,6 +25417,140 @@
           }
         },
         "summary": "Estructura"
+      }
+    },
+    "/api/workspaces/{wid}/estudios-abiertos": {
+      "get": {
+        "operationId": "estudios_abiertos_api_workspaces__wid__estudios_abiertos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstudiosAbiertosRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estudios Abiertos"
+      },
+      "post": {
+        "operationId": "estudiar_api_workspaces__wid__estudios_abiertos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEstudiosAbiertos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estudiar"
+      }
+    },
+    "/api/workspaces/{wid}/estudios-abiertos/{ident}": {
+      "get": {
+        "operationId": "estudio_abierto_api_workspaces__wid__estudios_abiertos__ident__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ident",
+            "required": true,
+            "schema": {
+              "title": "Ident",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstudioGuardado"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estudio Abierto"
       }
     },
     "/api/workspaces/{wid}/estudios/cuadro-perdidas": {
@@ -24140,6 +26371,106 @@
           }
         },
         "summary": "Informes Perdidas Ruta"
+      }
+    },
+    "/api/workspaces/{wid}/informes/repetir": {
+      "post": {
+        "description": "017:RF-159: «Repetir informe»: el mismo informe con el plan que guardó junto a su Word, en el trabajo de su\ntipo, sin volver a escribir el formulario ni pasar por la línea de órdenes.",
+        "operationId": "informe_repetir_api_workspaces__wid__informes_repetir_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InformeRepetirIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Informe Repetir"
+      }
+    },
+    "/api/workspaces/{wid}/informes/reproducir": {
+      "post": {
+        "description": "017:RF-160: reproduce un informe emitido con lo que guardó su corrida, sin DIgSILENT, y dice si coincide; el\nWord y el libro regenerados quedan junto al emitido para revisarlos.",
+        "operationId": "informe_reproducir_api_workspaces__wid__informes_reproducir_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InformeRepetirIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Informe Reproducir"
       }
     },
     "/api/workspaces/{wid}/informes/transformador": {
@@ -30090,6 +32421,94 @@
         "summary": "Vad Responder"
       }
     },
+    "/api/workspaces/{wid}/vnr/costos_empresa": {
+      "get": {
+        "description": "108:RF-159: los costos sustentados de la empresa para lo que el SICODI vigente no costea.",
+        "operationId": "vnr_costos_empresa_api_workspaces__wid__vnr_costos_empresa_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostosEmpresa"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vnr Costos Empresa"
+      },
+      "post": {
+        "description": "108:RF-159: carga o reemplaza (por código, tensión, secundario y sector típico) el costo de partidas sin\ncosto en el SICODI vigente, cada uno con su sustento (Guía RCD 232-2017, art. 16.3). El estudio siguiente los\nusa solo donde el SICODI no da costo, anotados con su sustento.",
+        "operationId": "vnr_cargar_costos_empresa_api_workspaces__wid__vnr_costos_empresa_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostosEmpresa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostosEmpresa"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vnr Cargar Costos Empresa"
+      }
+    },
     "/api/workspaces/{wid}/vnr/download": {
       "post": {
         "operationId": "download_vnr_api_workspaces__wid__vnr_download_post",
@@ -30179,7 +32598,7 @@
         "summary": "Vnr Estado"
       },
       "post": {
-        "description": "108 T28, T62 y 109:RF-25/26: lanza el estudio VNR en un trabajo del motor. El inventario es, por defecto, la\nred que dejó la carga del espacio; el SICODI, el libro de la empresa elegido o el vigente, con su resolución\nregistrada. El año sale del año de remisión (108:RF-62); el sector del SICODI, del inventario si declara uno\nsolo (108:RF-63); la moneda, la del último estudio. ``anterior`` es el inventario del corte anterior (art. 18).",
+        "description": "108 T28, T62 y 109:RF-25/26: lanza el estudio VNR en un trabajo del motor. El inventario es, por defecto, la\nred que dejó la carga del espacio; el SICODI, el libro de la empresa elegido o el vigente, con su resolución\nregistrada. El año sale del año de remisión (108:RF-62); el sector del SICODI, del inventario si declara uno\nsolo (108:RF-63); la moneda, la del último estudio. ``anterior`` es el inventario del corte anterior (art. 18).\nCon el expediente que declara el sector de cada sistema, ``sector`` no hace falta: cada sistema va con el suyo\n(108:RF-87).",
         "operationId": "vnr_lanzar_api_workspaces__wid__vnr_estudio_post",
         "parameters": [
           {
@@ -30199,8 +32618,7 @@
                 "$ref": "#/components/schemas/Body_vnr_lanzar_api_workspaces__wid__vnr_estudio_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "202": {

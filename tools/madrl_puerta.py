@@ -46,33 +46,35 @@ def cargar_politica(carpeta: Path, manifiesto: dict, dispositivo: str):
 def instalar_en_sombra(modelo: Path) -> Path:
     """114:RF-58: la política que pasa queda como la del modo sombra de la web, de forma atómica, con la anterior
     guardada para volver atrás. Devuelve dónde quedó."""
-    from convertersmartgrid.adaptadores.masac_sombra import instalar_politica
-    from convertersmartgrid.presentacion.web.agente_sombra import carpeta_politica_obras
+    from convertersmartgrid.presentacion.web.agente_sombra import instalar_promovida
 
-    destino = carpeta_politica_obras()
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    instalar_politica(modelo, destino)
-    return destino
+    # 114:RF-122: la instalada queda en sombra salvo que su puerta de control, con la evidencia que trae, diga otra cosa.
+    # 114:RF-138: pasó su puerta: queda anotada como promovida y entra en la escalera como una alternativa más.
+    return instalar_promovida(modelo, familia='madrl_obras', version=_version_de(modelo), origen='madrl_puerta.py',
+                              log=print)
+
+
+def _version_de(modelo: Path) -> str:
+    """La versión de una política sin registro: la huella de su manifiesto (cambia con sus pesos, 074:RF-13)."""
+    import hashlib
+
+    return 'manifiesto-' + hashlib.sha256((modelo / 'modelo.json').read_bytes()).hexdigest()[:12]
 
 
 def medir_red(nombre: str, grafo: dict, parametros, politica, *, generaciones: int, poblacion: int) -> dict:
     """La referencia (NSGA-II del sistema) y la política sobre la misma red y las mismas obras (074:RF-5, RF-6)."""
     from convertersmartgrid.adaptadores.madrl_obras import (
         EntornoObras,
-        EntornoPlano,
         control_nsga2_sistema,
         zonas_por_alimentador,
     )
-    from convertersmartgrid.adaptadores.madrl_politica import evaluar_politica
-    from convertersmartgrid.adaptadores.madrl_puerta import obra_de
+    from convertersmartgrid.adaptadores.madrl_puerta import obras_de_la_politica
 
     zonas = zonas_por_alimentador(grafo)
     referencia = control_nsga2_sistema(EntornoObras(grafo, zonas, parametros), generaciones=generaciones,
                                        poblacion=poblacion)
-    plano = EntornoPlano(EntornoObras(grafo, zonas, parametros))
-    aprendido = evaluar_politica(plano, politica)
-    obras = [{'agente': a, 'tipo': x.tipo, 'elemento': x.elemento, 'costo': x.costo, 'obra': obra_de(x, parametros)}
-             for a, hechas in sorted(plano.e.hechas.items()) for x in (plano.e.acciones[a][i] for i in sorted(hechas))]
+    # 114:RF-138: las mismas obras que lee la escalera de la web cuando la política está promovida.
+    aprendido, obras = obras_de_la_politica(grafo, parametros, politica)
     return {'nombre': nombre, 'alimentadores': len(zonas), 'referencia': referencia, 'aprendido': aprendido,
             'obras_aprendidas': obras}
 

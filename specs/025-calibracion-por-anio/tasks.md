@@ -251,3 +251,12 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [ ] T34. [DIgSILENT] Por la web, Pisco y Nasca con «Cargas nuevas» rehecho. (RF-89)
       Hecho cuando: la sonda de los casos lee en «Cargas nuevas» las mismas cargas en la red que en «Con proyecto» y la
       demanda de cada alimentador igual a la de «Con proyecto» sin sus obras, en los dos sistemas.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): las sondas de casos existentes no lo cumplen:
+      Pisco (06-12, `datos/registros/puertas/puertas_0612/digsilent/sonda_casos_pisco.log`) tiene las mismas 16 `Carga_`
+      en los dos casos, pero AL209, CHI201, PA217, SI112 y SI213 con otra demanda en «Con proyecto» (AL209: 6,2 MW
+      frente a 23,4 MW); la del 07-12 (`sonda_pisco_0712.log`) difiere en 20 de 24; Nasca (06-12) en 7 de 19. Son
+      anteriores a rehacer «Cargas nuevas» con RF-89. Falta rehacerlo por la web y la sonda en los dos sistemas.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): la última corrida de Pisco con los tres
+      casos (trabajo 4779cafae15c, 07-12, `datos/registros/puertas/puertas_0612/digsilent/c8_pisco.json`) da SI112 con
+      3 929,2 kW en «Cargas nuevas» y 600,4 kW en «Con proyecto» con su transferencia a SI213, sin sonda que compare
+      los dos casos sin las obras; Nasca no tiene sonda de casos posterior al 06-12. No se cierra.

@@ -23,7 +23,7 @@ from ..libros_por_anio import DemandaError
 from ...dominio.pit import PitError
 from ...dominio.pit.ambito import Ambito
 
-__all__ = ['REQUERIDOS', 'LibroRed', 'RedArea', 'desde_ambito', 'leer_libro_red']
+__all__ = ['REQUERIDOS', 'LibroRed', 'RedArea', 'desde_ambito', 'escribir_libro_red', 'leer_libro_red']
 
 #: Lo que cada tipo de elemento necesita para entrar en el cálculo; las barras a las que se conecta, aparte.
 REQUERIDOS: dict[str, tuple[str, ...]] = {
@@ -54,7 +54,9 @@ _CONTRATO = _TEXTO | {k for claves in REQUERIDOS.values() for k in claves}
 #: cuando el libro las trae; su ausencia no es un error del libro: es un hueco nombrado por barra en el diagnóstico.
 #: ``tipo_barra`` (SL, PV o PQ, el ``bustp`` de DIgSILENT) dice qué red externa es la referencia del flujo cuando la
 #: red trae más de una (``red_pandapower.referencias``, 107:RF-3).
-OPCIONALES_TEXTO = frozenset({'entrega', 'tipo_red', 'tap_side', 'tipo_barra'})
+#: ``abierto_en`` (107:RF-27) son los lados de una rama con el interruptor de cubículo abierto, separados por comas: sin
+#: ella, el libro escrito desde DIgSILENT (:func:`escribir_libro_red`) cerraría al leerse lo que el proyecto tiene abierto.
+OPCIONALES_TEXTO = frozenset({'entrega', 'tipo_red', 'tap_side', 'tipo_barra', 'abierto_en'})
 #: ``p_mw`` (con ``q_mvar``) es la consigna de una red externa PQ o PV que no es la referencia: entra como inyección
 #: (107:RF-25).
 OPCIONALES = OPCIONALES_TEXTO | {'tap_min', 'tap_max', 'tap_neutral', 'tap_step_percent', 'tension_operacion_kv',
@@ -266,3 +268,59 @@ def leer_libro_red(ruta: Path | str, cfg: Mapping[str, Any]) -> LibroRed:
         raise PitError(f'el libro de la red {ruta.name} no tiene ninguna hoja con las columnas «{nombres["id"]}» y '
                        f'«{nombres["tipo"]}» (pit.libro_red.columnas); hojas y cabeceras: {detalle or "ninguna hoja"}')
     return out
+
+
+def escribir_libro_red(elementos: Iterable[Mapping[str, Any]], ruta: Path | str,
+                       cfg: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """107:RF-19, RF-25: el libro de la red del área con los elementos exportados de un proyecto de DIgSILENT
+    (``tools/pit_pf.py --exportar-red``), en la forma que :func:`leer_libro_red` lee con el mismo ``cfg`` del perfil.
+
+    Por qué. El estudio del PIT (diagnóstico, escalera y expediente) arma la red del área desde el libro de la red,
+    fuente de la empresa; con DIgSILENT, esa red ya está en el proyecto de transmisión del área, y pedir además un libro
+    hecho a mano dejaba el estudio por años sin poder correr (107 T65). Se escribe en la hoja y la fila de cabecera que
+    declare el perfil (``hoja`` si es una, ``fila_cabecera``) y con sus ``columnas``; sin ellas, con las claves del
+    contrato y las opcionales que traen los elementos. Lo que el perfil no declara no se escribe, y se dice.
+
+    Devuelve ``{ruta, elementos, columnas, sin_columna}``."""
+    from openpyxl import Workbook
+
+    cfg = cfg or {}
+    filas = [dict(e) for e in elementos]
+    if not filas:
+        raise PitError('la red exportada no trae ningún elemento: no hay libro de la red que escribir')
+    claves_datos = {k for e in filas for k, v in e.items() if v not in (None, '', [])}
+    declaradas = {k: _texto(v) for k, v in (cfg.get('columnas') or {}).items() if _texto(v)}
+    if declaradas:
+        columnas = dict(declaradas)
+    else:
+        orden = ['id', 'tipo', 'nombre'] + sorted((_CONTRATO | OPCIONALES) - {'id', 'tipo'})
+        # Todas las del contrato, aunque vayan vacías: el lector avisa de cada una que falta en la hoja.
+        columnas = {k: k for k in orden if k in claves_datos or k in _CONTRATO}
+    for clave in ('id', 'tipo'):
+        if clave not in columnas:
+            raise PitError(f'pit.libro_red.columnas.{clave}: sin esa columna el libro no se podría leer')
+    sin_columna = sorted(k for k in claves_datos - set(columnas) if k in _CONTRATO | OPCIONALES)
+    hoja = cfg.get('hoja') if isinstance(cfg.get('hoja'), str) and cfg.get('hoja').strip() else 'Red'
+    fila_cab = int(cfg.get('fila_cabecera') or 1)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = hoja.strip()
+    claves = list(columnas)
+    for j, clave in enumerate(claves, start=1):
+        ws.cell(fila_cab, j, columnas[clave])
+    for i, e in enumerate(filas, start=fila_cab + 1):
+        for j, clave in enumerate(claves, start=1):
+            v = e.get(clave)
+            if isinstance(v, (list, tuple, set)):
+                v = ', '.join(str(x) for x in v)
+            elif isinstance(v, bool):
+                v = int(v)
+            elif isinstance(v, Mapping):
+                continue
+            ws.cell(i, j, v)
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    temporal = ruta.with_name(ruta.name + '.tmp.xlsx')
+    wb.save(temporal)
+    temporal.replace(ruta)
+    return {'ruta': str(ruta), 'elementos': len(filas), 'columnas': claves, 'sin_columna': sin_columna}

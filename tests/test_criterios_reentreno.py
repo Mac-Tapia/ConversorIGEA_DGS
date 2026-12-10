@@ -80,8 +80,9 @@ def test_113_rf95_una_familia_sin_criterio_no_se_decide():
 
 # ------------------------------------------------------------------------------- RF-97: el mismo dataset no sale
 
-def test_113_rf97_el_mismo_dataset_con_el_mismo_codigo_no_se_sube(tmp_path):
-    """113:RF-97 — preparar dos veces lo mismo: la segunda no sube nada; con otro código, sí."""
+def test_113_rf97_rf155_el_mismo_dataset_no_se_sube_ni_con_otro_codigo(tmp_path):
+    """113:RF-97, RF-155 — preparar dos veces el mismo dataset: la segunda no sube nada, tampoco con otra revisión del
+    código (cualquier commit la cambia); con un corpus cambiado, sí."""
     datos = tmp_path / 'datos'
     datos.mkdir()
     (datos / 'ordenes.jsonl').write_text('{"texto": "convierte el sistema"}\n', encoding='utf-8')
@@ -98,14 +99,52 @@ def test_113_rf97_el_mismo_dataset_con_el_mismo_codigo_no_se_sube(tmp_path):
         er.preparar_paquete(datos, familia='interprete_ordenes', revision=revision, destino=destino,
                             repositorio='usuario/repo', anterior=anterior)
     assert sorted(p.name for p in destino.iterdir()) == antes
-    otro = er.preparar_paquete(datos, familia='interprete_ordenes', revision=otra, destino=destino,
-                               repositorio='usuario/repo', anterior=anterior)
-    assert otro['huella'] == m['huella'] and otro['revision'] == otra
-    (datos / 'ordenes.jsonl').write_text('{"texto": "convierte el sistema"}\n{"texto": "calibra"}\n',
-                                         encoding='utf-8')
-    nuevo = er.preparar_paquete(datos, familia='interprete_ordenes', revision=revision, destino=destino,
-                                repositorio='usuario/repo', anterior=anterior)
-    assert nuevo['huella'] != m['huella']
+    with pytest.raises(er.DatasetRepetido, match='mismo dataset'):
+        er.preparar_paquete(datos, familia='interprete_ordenes', revision=otra, destino=destino,
+                            repositorio='usuario/repo', anterior=anterior)
+    assert sorted(p.name for p in destino.iterdir()) == antes
+
+
+def _dataset_de_ordenes(carpeta, n):
+    carpeta.mkdir(exist_ok=True)
+    (carpeta / 'ordenes.jsonl').write_text(''.join(f'{{"texto": "orden {i}"}}\n' for i in range(n)),
+                                           encoding='utf-8')
+
+
+def test_113_rf155_solo_sale_un_dataset_mas_amplio_que_el_entrenado(tmp_path):
+    """113:RF-155 — el intérprete entrenó con 100 órdenes: con 120 (20 nuevas) no sale, porque pide 50 nuevas y el
+    20 % de las entrenadas; con 150, sí. El mensaje dice cuántas hay y cuántas faltan."""
+    datos, destino = tmp_path / 'datos', tmp_path / 'drive' / 'paquetes'
+    anterior = {'huella': 'f' * 64, 'revision': 'a' * 40, 'ejemplos': 100, 'preparado': '2026-12-06T10:00:00'}
+    _dataset_de_ordenes(datos, 120)
+    with pytest.raises(er.DatasetRepetido, match='20 nuevos.*al menos 50'):
+        er.preparar_paquete(datos, familia='interprete_ordenes', revision='b' * 40, destino=destino,
+                            repositorio='usuario/repo', anterior=anterior)
+    assert not destino.exists() or not any(p.name.startswith('interprete') for p in destino.iterdir())
+    _dataset_de_ordenes(datos, 150)
+    m = er.preparar_paquete(datos, familia='interprete_ordenes', revision='b' * 40, destino=destino,
+                            repositorio='usuario/repo', anterior=anterior)
+    assert m['huella'] != anterior['huella']
+
+
+def test_113_rf155_la_fraccion_manda_cuando_el_dataset_ya_es_grande():
+    """113:RF-155 — con 1000 entrenadas, 60 nuevas no bastan (pide el 20 %: 200)."""
+    anterior = {'huella': 'f' * 64, 'revision': 'a' * 40, 'ejemplos': 1000}
+    with pytest.raises(er.DatasetRepetido, match='al menos 200'):
+        er.exigir_dataset_nuevo(anterior, huella='e' * 64, revision='a' * 40, familia='interprete_ordenes',
+                                ejemplos=1060)
+    er.exigir_dataset_nuevo(anterior, huella='e' * 64, revision='a' * 40, familia='interprete_ordenes', ejemplos=1200)
+
+
+def test_113_rf155_un_corpus_entero_crece_con_otra_huella():
+    """113:RF-155 — el conocimiento del asistente (una norma nueva) cambia sin sumar filas: otra huella basta; la misma,
+    no."""
+    anterior = {'huella': 'f' * 64, 'revision': 'a' * 40, 'ejemplos': 300}
+    er.exigir_dataset_nuevo(anterior, huella='e' * 64, revision='a' * 40, familia='asistente_conocimiento',
+                            ejemplos=300)
+    with pytest.raises(er.DatasetRepetido):
+        er.exigir_dataset_nuevo(anterior, huella='f' * 64, revision='b' * 40, familia='asistente_conocimiento',
+                                ejemplos=300)
 
 
 # ------------------------------------------------------------------------- RF-98: la cuenta que baja no es nueva
@@ -183,6 +222,22 @@ def test_113_rf94_sin_la_orden_explicita_el_ciclo_no_entrena_en_el_equipo(monkey
     assert app.entrenamiento_en_equipo() is True
 
 
+def test_113_rf156_el_boton_reentrenar_del_asistente_no_entrena_en_el_equipo(monkeypatch, tmp_path):
+    """113:RF-156 — sin la orden expresa, «Reentrenar» del asistente no lanza ningún proceso: remite a Colab."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.services import UserError
+
+    monkeypatch.delenv('CSG_ENTRENAR_EN_EQUIPO', raising=False)
+    lanzados = []
+    ctx = SimpleNamespace(run_process=lambda *a, **k: lanzados.append(a) or 0, log=lambda *_: None)
+    ws = SimpleNamespace(id='ws1', out_dir=tmp_path)
+    with pytest.raises(UserError, match='Entrenar en Colab'):
+        services._asistente_entrenar(ws, ctx)
+    assert lanzados == []
+
+
 def test_113_rf94_el_ciclo_automatico_solo_recomienda_y_examina_lo_de_colab(monkeypatch, tmp_path):
     """113:RF-94 — sin ``CSG_ENTRENAR_EN_EQUIPO`` el trabajo del ciclo no lanza ``aprendizaje_continuo.py plan``: anota
     las recomendaciones y corre la etapa de lo que vuelve de Colab."""
@@ -232,7 +287,9 @@ def test_113_rf94_el_ciclo_automatico_solo_recomienda_y_examina_lo_de_colab(monk
     assert app.encolar_ciclo_aprendizaje(jobs, ['29 episodios'], gpu_de_otro=lambda: None) == 'trabajo'
     ctx = Ctx()
     salida = jobs.fn(ctx)
-    assert ctx.procesos == [] and etapas, 'entrenó en el equipo o no examinó lo de Colab'
+    # 050:RF-70: reconstruir el dataset v2 con sus fuentes nuevas no es entrenar.
+    entrenos = [o for o in ctx.procesos if not str(o[1]).endswith('construir_dataset_entrenamiento.py')]
+    assert entrenos == [] and etapas, 'entrenó en el equipo o no examinó lo de Colab'
     assert salida['estado'] == 'sin_entrenar_en_el_equipo' and salida['recomendaciones'] == [decision]
     assert any('29 episodios nuevos' in m for m in ctx.logs)
 
@@ -405,8 +462,8 @@ def test_113_rf105_el_modelo_en_uso_y_lo_nuevo_salen_de_los_punteros_de_cada_fam
 
 
 def test_113_rf106_un_paquete_anterior_sin_revision_no_bloquea_el_nuevo():
-    """113:RF-106 — el registro del 30-11 no guarda su revisión: no se sabe si el código es el mismo y el paquete sale;
-    con la misma revisión registrada, no."""
+    """113:RF-106 — el registro del 30-11 no guarda su revisión: no se sabe con qué se entrenó y el paquete sale;
+    con una revisión registrada, el mismo dataset no."""
     from convertersmartgrid.aplicacion import entrenamiento_remoto as er
 
     viejo = {'huella': 'fb1eb9da' * 8, 'preparado': '2026-11-30T13:22:57'}

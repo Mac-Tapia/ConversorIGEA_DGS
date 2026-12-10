@@ -54,8 +54,9 @@ def _huella(carpeta: Path) -> dict[str, str]:
 
 
 def test_027_rf77_el_lector_v2_nombra_el_esquema_v1_y_su_remedio(tmp_path):
-    """027:RF-77: el rechazo dice que el dataset es v1 y cómo obtener uno v2; no habla de grupos ni duplicados."""
-    with pytest.raises(ValueError, match=re.escape(ESQUEMA_V1) + r'.*construir_dataset_entrenamiento'):
+    """027:RF-77, 027:RF-85: el rechazo dice que el dataset es v1 y cómo obtener uno v2 desde la web (no con una orden
+    de la consola); no habla de grupos ni duplicados."""
+    with pytest.raises(ValueError, match=re.escape(ESQUEMA_V1) + r'.*Ciclo de aprendizaje y validación'):
         leer_dataset_v2(_v1(tmp_path / 'dataset'))
 
 

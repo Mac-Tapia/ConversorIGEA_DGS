@@ -2928,8 +2928,10 @@ def leer_tras_flujo(app: Any) -> dict[str, Any]:
     sacar de ahí que todo está a cero.
     """
     from convertersmartgrid.dominio.comprobacion_flujo import comprobar_tras_flujo
+    from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_fases
 
-    barras = [{'nombre': _name(t), 'uknom_kv': _attr(t, 'uknom'), 'u_pu': _attr(t, 'm:u')}
+    # 082:RF-29: la peor fase de cada barra (``m:u`` sin fases, en el flujo equilibrado).
+    barras = [{'nombre': _name(t), 'uknom_kv': _attr(t, 'uknom'), 'u_pu': u_minima_de_fases(t)}
               for t in _calc_objects(app, '*.ElmTerm')]
     if not any(b['u_pu'] is not None for b in barras):
         return {'sin_lectura': True, 'limpio': True, 'barras_bt_a_cero': 0, 'cargas_sin_consumo': 0}

@@ -68,6 +68,8 @@
       GATv2 que guarda `madrl_entrenar.py --modelo-salida` en cada red no vista y decide «pasa» o «archivar»; `confirmar` lleva
       lo que pasa por la web (obras, simular y aplicar) a un proyecto «PRUEBA…». Probado en CPU con redes sintéticas. Falta la
       aplicación real en GPU sobre redes que pasen T5 y T7, y la confirmación en DIgSILENT: sigue abierta.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente: sin aplicación de la
+      puerta en GPU ni confirmación en DIgSILENT. Falta.
 - [x] T13 MAPPO-AJUSTES (03-12). Minilotes, valor normalizado, recompensa escalada, GAT de 128 con 4 cabezas en Colab,
       multiplicadores con tope en la observación y `metricas.csv`. (RF-28 a RF-33)
       Hecho cuando: `tests/test_madrl_ajustes.py -k "rf28 or rf29 or rf30 or rf31 or rf32"` en verde con su rojo por
@@ -75,3 +77,8 @@
       Hecho el 2026-12-03: rojo en la base en D:/csg/PM_IMPL/114/mappo_masac_20261203_rojo.log, rojo por aserción de
       cada RF con una mutación en D:/csg/PM_IMPL/114/mappo_masac_20261203_rojo_mutaciones.log y verde en
       D:/csg/PM_IMPL/114/mappo_masac_20261203_verde.log.
+- [ ] T14 LA-PUERTA-SOLA (09-12). El sistema apartado del paquete queda sellado en el equipo y la puerta de MAPPO-GAT
+      corre sola en el ciclo de aprendizaje; sin redes selladas o sin GPU, queda pendiente con su motivo. (RF-34, RF-35)
+      Hecho cuando: `pytest -q tests/test_agente_en_la_escalera.py -k "rf34 or rf35"` y
+      `tests/test_colab_madrl_corpus.py -k rf123` en verde, y un candidato MAPPO-GAT de Colab pasa por su puerta local en
+      la GPU sin que nadie la lance.

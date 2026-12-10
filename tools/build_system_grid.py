@@ -37,6 +37,7 @@ for _flujo in (sys.stdout, sys.stderr):
 
 from convertersmartgrid.aplicacion.combine import build_combined  # noqa: E402
 from convertersmartgrid.adaptadores.dgs import write_dgs  # noqa: E402
+from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_fases  # noqa: E402
 if str(Path(__file__).resolve().parent) not in sys.path:  # ``_plural``, también cargado suelto (086:RF-110)
     sys.path.append(str(Path(__file__).resolve().parent))
 from _plural import cuenta  # noqa: E402
@@ -127,8 +128,8 @@ def _importar_en_powerfactory(dgs: Path, nombre: str, *, run_ldf: bool,
         for cuestion in (resultado.get('attempts') or [])[-1:]:
             print(f'  {cuestion}', file=sys.stderr)
         return 5
-    tensiones = [b.GetAttribute('m:u') for b in barras
-                 if b.HasResults() and b.GetAttribute('m:u') is not None]
+    # 082:RF-29: la peor fase de cada barra (``m:u`` sin fases, en el flujo equilibrado).
+    tensiones = [u for b in barras if b.HasResults() and (u := u_minima_de_fases(b)) is not None]
     if tensiones:
         print(f'Convergió. Tensión: mínima {min(tensiones):.4f} p.u., '
               f'máxima {max(tensiones):.4f} p.u., barras con resultado '

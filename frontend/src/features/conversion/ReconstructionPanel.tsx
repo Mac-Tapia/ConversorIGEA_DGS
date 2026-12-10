@@ -125,7 +125,7 @@ export function ReconstructionPanel() {
             <a className="link" href={api.fileUrl(ws.id, 'reconstruction_report.json', true)}>Descargar JSON</a>
             <GuardarSalida url={api.fileUrl(ws.id, 'reconstruction_report.json', true)} nombre="reconstruction_report.json" rel="reconstruction_report.json" />
           </div>
-          <div className="table-wrap table-short">
+          <div className="table-wrap table-short" role="region" aria-label="Cambios de la reconstrucción" tabIndex={0}>
             <table className="table">
               <thead><tr><th>Elemento</th><th>Campo</th><th>Antes</th><th>Después</th><th>Evidencia</th></tr></thead>
               <tbody>

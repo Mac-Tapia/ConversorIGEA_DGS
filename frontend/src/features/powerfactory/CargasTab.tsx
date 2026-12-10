@@ -16,6 +16,8 @@ import { estadoVinculoProyecto, textoCausaVinculo, usoDeLaFuente } from '../../s
 import { AvisosLibros } from './AvisosLibros';
 import { AvisosAntesDeLanzar } from './BotonesOperador';
 import { DemandaMedida } from './DemandaMedida';
+import { EstudiosAbiertosPanel } from './MotorAbierto';
+import { alimentadoresConvertidos } from './motorAbiertoLogica';
 import { DeshacerLotes } from './DeshacerLotes';
 import { EstudiosPF } from './EstudiosPF';
 import { MapaCargas } from './MapaCargas';
@@ -177,8 +179,13 @@ export function CargasTab({ modulo }: { modulo?: ClaveTipoAnalisis } = {}) {
 }
 
 function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
-  const { ws, run, startJob, active, jobs, health } = useApp();
+  const { ws, run, startJob, active, jobs, health, pf, feeders: filasAlimentadores } = useApp();
   const pref = useContext(PrefijoPasos);
+  // 117:RF-7, RF-12, RF-22 (T13): sin DIgSILENT no hay proyecto que elegir; se calibra y se estudia con el motor
+  // abierto sobre los alimentadores convertidos del espacio.
+  const sinMotorPf = Boolean(pf && !pf.available);
+  const convertidos = alimentadoresConvertidos(filasAlimentadores);
+  const [ordenAbierto, setOrdenAbierto] = useState<string[]>([]);
   // 072 (módulos): lo que enseña cada pestaña, de los pasos de su tipo (pasosDelTipo); sin módulo, todo.
   const verNuevas = !modulo || modulo === 'corto_plazo';
   const verObras = !modulo || modulo !== 'largo_plazo';
@@ -606,12 +613,32 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
       <div className="step-box" id={pref + DESTINO.calibracion} tabIndex={-1}>
         <h3>2 · Alimentadores y calibración{current ? ` de ${current.name}` : ''} <MarcaValidacion estudio="calibracion" motor="digsilent" /></h3>
         <AvisosTrabajo paso="pf-calibracion" />
-        {!current ? <>
+        {!current ? <>{sinMotorPf ? <>
+          {/* 117:RF-7, RF-12 (T13): sin DIgSILENT, los alimentadores convertidos y la calibración abierta. */}
+          <Ayuda>DIgSILENT no está en este equipo: se calibra con el motor abierto, sobre la red de los alimentadores
+            convertidos, con la máxima de cabecera de sus libros.</Ayuda>
+          {convertidos.length === 0 ? <p className="muted">Convierta antes los alimentadores (pestaña «Conversión»).</p> : <>
+            <div className="toolbar">
+              <button className="btn btn-sm btn-ghost" onClick={() => setOrdenAbierto(convertidos)}>Marcar todos</button>
+              <button className="btn btn-sm btn-ghost" disabled={!ordenAbierto.length} onClick={() => setOrdenAbierto([])}>Ninguno</button>
+              <span className="muted">{ordenAbierto.length} de {convertidos.length} {plural(ordenAbierto.length, 'marcado', 'marcados')}</span>
+            </div>
+            <div className="chips" role="group" aria-label="Alimentadores convertidos">
+              {convertidos.map((f) => (
+                <button key={f} type="button" className={`chip ${ordenAbierto.includes(f) ? 'on' : ''}`}
+                  aria-pressed={ordenAbierto.includes(f)}
+                  onClick={() => setOrdenAbierto((o) => (o.includes(f) ? o.filter((x) => x !== f) : [...o, f]))}>{f}</button>
+              ))}
+            </div>
+          </>}
+          {/* Sin proyecto, las novedades de los libros las enseña aquí DemandaMedida (2.1), no la pestaña: nunca las dos (104:RF-20). */}
+          <DemandaMedida project="" feeders={ordenAbierto} abierto />
+        </> : <>
           <p className="muted">Elija un proyecto en el paso 1.</p>
           {/* 104:RF-20: los libros son del espacio, no del proyecto: sin proyecto elegido, sus novedades se ven aquí, en
               «Cargas en DIgSILENT»; con proyecto, en «2.1 · Libros de medición» (DemandaMedida). Nunca las dos. */}
           {!modulo && <AvisosLibros />}
-        </> : <>
+        </>}</> : <>
           <Ayuda>Se calibran y se integran los alimentadores marcados, en el orden en que se marcan. El instante de
             la máxima lo decide el tipo de análisis que se elija abajo: alimentadores, SET o sistema eléctrico.</Ayuda>
           <div className="toolbar">
@@ -649,6 +676,13 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
           <DemandaMedida project={project} feeders={order} />
         </>}
       </div>
+
+      {/* 117:RF-7, RF-22, RF-23 (T13): sin DIgSILENT, los estudios del motor abierto sobre su calibración. */}
+      {sinMotorPf && !current && <div className="step-box">
+        <h3>Estudios con el motor abierto</h3>
+        <AvisosTrabajo paso="pf-estudios" />
+        <EstudiosAbiertosPanel />
+      </div>}
 
       {verNuevas && <div className="step-box" id={pref + DESTINO.nuevas} tabIndex={-1}>
         <h3>3 · Integración de nuevas</h3>
@@ -927,7 +961,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
             <div className="alert alert-warn">
               <strong>{cuenta(plan.repetidas!.length, 'fila repetida', 'filas repetidas')} en el libro de {plan.feeders.join(', ')}: {plural(plan.repetidas!.length, 'no se crea', 'no se crean')};
                 cuenta la última fila del mismo cliente.</strong>
-              <div className="table-wrap table-short">
+              <div className="table-wrap table-short" role="region" aria-label="Filas repetidas del libro" tabIndex={0}>
                 <table>
                   <thead><tr><th>Alimentador</th><th>No se crea</th><th>kW</th><th>Cuenta</th><th>kW</th><th>Por</th></tr></thead>
                   <tbody>{plan.repetidas!.map((r) => (
@@ -946,7 +980,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
           )}
           {plan.sin_datos.length > 0 && <p className="muted">Sin demanda en el libro: {lista(plan.sin_datos)}</p>}
           {plan.nuevas.length > 0 && (
-            <div className="table-wrap table-short">
+            <div className="table-wrap table-short" role="region" aria-label="Cargas nuevas del plan" tabIndex={0}>
               <table className="table">
                 <thead><tr><th>Carga nueva</th><th className="num">kVA</th><th className="num">kW</th><th className="num">kVAR</th>
                   <th>Conexión</th><th>Alimentador</th><th>Ubicación</th></tr></thead>
@@ -1028,7 +1062,7 @@ const signo = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x
 /** Cada carga nueva frente al estado sin proyecto (spec 007, RF-13, RF-23, RF-30, RF-33). */
 function PorCarga({ cargas, sin }: { cargas: CargaIntegrada[]; sin: CargasInforme['sin_proyecto'] }) {
   return (
-    <div className="table-wrap table-short">
+    <div className="table-wrap table-short" role="region" aria-label="Cargas nuevas frente a «Sin proyecto»" tabIndex={0}>
       <table className="table">
         <thead><tr><th>Carga</th><th>Alimentador</th><th>Variación</th><th>Barra</th><th className="num">m</th>
           <th className="num">Δ kW cabecera</th><th className="num">Δ kVAR</th><th className="num">Δ pérdidas kW</th>
@@ -1334,7 +1368,7 @@ function Informe({ resultado, cancelado, escalera, conProyecto, ocupado, onEscal
         <details><summary>Evaluación técnico-económica: {inf.tecnico_economico.ok ? 'hecha' : inf.tecnico_economico.error ?? 'falló'}</summary>
           <pre className="report">{(inf.tecnico_economico.resumen ?? []).join('\n')}</pre></details>
       )}
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Cargas por alimentador" tabIndex={0}>
         <table className="table">
           <thead><tr><th>Alimentador</th><th className="num">{simular ? 'Se actualizarían' : 'Actualizadas'}</th>
             <th className="num">{simular ? 'Se crearían' : 'Creadas'}</th><th className="num">Fallos</th></tr></thead>
@@ -1400,7 +1434,7 @@ function SetNuevaVista({ s }: { s: ConProyectoResultado['set_nueva'] }) {
           valle medido dice «no comprobado en valle» (RF-31). */}
       {s.oraculo?.valle_texto && <p className="small">En valle, con la SET nueva: {s.oraculo.valle_texto}</p>}
       {(s.ramas ?? []).length > 0 && (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Ramas hacia la SET nueva" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Alimentador</th><th>Rama desde</th><th>Se abre</th><th className="num">Barras</th>
               <th className="num">kW existentes</th><th>Cargas nuevas</th></tr></thead>
@@ -1501,7 +1535,7 @@ function TablaAlternativas({ lista, moneda, onAplicar, ocupado = false }: { list
   onAplicar?: (nombre: string) => void; ocupado?: boolean }) {
   const dinero = (x: number | null) => (x == null ? '—' : `${fmtNum(x, 0)} ${moneda}`);
   return (
-    <div className="table-wrap table-short">
+    <div className="table-wrap table-short" role="region" aria-label="Alternativas de obras" tabIndex={0}>
       <table className="table">
         <thead><tr><th className="num">N.º</th><th>Obras</th><th className="num">Inversión</th>
           <th className="num">Costo anual</th><th>Sorteos</th><th>En valle</th><th className="num">Mínima de media p.u.</th>
@@ -1565,7 +1599,7 @@ function Escalera({ r }: { r: EscaleraResultado }) {
           </p>
           {a.avisos.map((x) => <div key={x} className="muted small">{x}</div>)}
           {a.tabla.length > 0 && (
-            <div className="table-wrap table-short">
+            <div className="table-wrap table-short" role="region" aria-label={`Variantes de ${a.alimentador}`} tabIndex={0}>
               <table className="table">
                 <thead><tr><th>Variante</th><th>Con la máxima</th><th>Tensión que deja</th>
                   <th className="num">Sorteos que cumplen</th>

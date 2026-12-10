@@ -18,6 +18,14 @@ Estado: aprobado (2026-12-03)
 - `tools/antecedentes.py` (RF-6, RF-13, RF-15; 072:RF-85): registrar, listar y verificar; leer una cartera; reproducir
   un PIDE contra una propuesta; comparar un libro nuevo con el vigente; y dejar los episodios.
 - `config/antecedentes.example.json` (RF-6, RF-17): el ejemplo sin datos; el real, `config/antecedentes.json`, es local.
+- `src/convertersmartgrid/adaptadores/expediente_pide_publicado.py` (RF-25, RF-26): el expediente publicado de un PIDE.
+  Recorre sus carpetas y ZIP (directorio central, sin extraer), reconoce cada formato F01 a F15 por el nombre de su
+  fichero, abre cada uno con el lector común (`demanda_medida.abrir_libro`, python-calamine, solo lectura; el miembro de
+  un ZIP, en memoria) y guarda de cada hoja su tamaño y su primera fila con datos; la cartera, con
+  `antecedentes.leer_cartera` (072:RF-77, RF-80); los modelos de DIgSILENT, por su huella, sin abrirlos. Lo que falta o
+  no se abre es un hueco con su motivo. Un .rar se extrae antes, fuera de git, a una carpeta que se añade a las rutas.
+  Descartado: reconocer un formato por el nombre de su hoja (lo publicado con otro nombre no es el formato de la norma)
+  y un lector de libros propio.
 
 ## Decisiones
 
@@ -38,4 +46,5 @@ Estado: aprobado (2026-12-03)
 
 `tests/test_antecedentes.py`, sintéticas con empresas y cifras inventadas (RF-1 a RF-17; 072:RF-77 a RF-86), y una de
 datos reales que lee `CSG_ANTECEDENTES` (la configuración local) y lee la cartera del PIDE aprobado con su total de
-control.
+control. `tests/test_expediente_pide_publicado.py` (RF-25, RF-26): expedientes inventados y la real, con los
+expedientes de la configuración local de `CSG_EXPEDIENTES_PIDE`.

@@ -135,6 +135,14 @@ El usuario pidió «has el cambio a MAPPO» para las obras (114:RF-55). Se queda
 - RF-33: CADA entrenamiento dejará, si se pide, un `metricas.csv` con una fila por iteración: retorno del entorno y
   escalado, fracción en norma, pérdidas del actor y del valor, entropía, KL, actualizaciones, multiplicadores y la
   norma del valor; la orden de Colab lo pide siempre.
+- RF-34: (2026-12-09) CUANDO el paquete de Colab aparte un sistema sin ver (113:RF-123), EL SISTEMA lo dejará en este
+  equipo, fuera de lo que sale, sellado con la huella de su red antes de entrenar; y CUANDO vuelva de Colab un candidato
+  MAPPO-GAT, su puerta local correrá sola en esas redes selladas (RF-13), con el turno de GPU, y SI el registro lo
+  promueve ENTONCES quedará instalado como la política de obras de la web. Una red cuyo grafo ya no da la huella de su
+  sello no se usará. Hasta el 2026-12-09 el sistema apartado se borraba y la puerta la lanzaba el operador a mano.
+- RF-35: (2026-12-09) SI la puerta de MAPPO-GAT no puede correr (sin redes no vistas selladas, sin GPU o sin decisión),
+  ENTONCES EL SISTEMA anotará el motivo junto al candidato, sin la marca de su puerta, y el ciclo siguiente lo volverá a
+  examinar solo.
 
 ## Fuera de alcance
 

@@ -69,6 +69,8 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   proyeccion_anual: 'pf-calibracion',
   // 030:RF-25 (086:RF-162): la recalibración por año se sigue en la calibración, donde se lanza.
   recalibrar_anios: 'pf-calibracion',
+  // 117:RF-12 (T13): sin DIgSILENT la calibración la hace el motor abierto, desde el mismo paso de la máxima.
+  calibracion_abierta: 'pf-calibracion',
   pf_verificar: 'pf-nuevas', cargas_simular: 'pf-nuevas', cargas_aplicar: 'pf-nuevas', cargas_deshacer: 'pf-nuevas',
   obras_escalera: 'pf-nuevas', obras_con_proyecto: 'pf-nuevas', obras_retirar: 'pf-nuevas', set_nueva_operacion: 'pf-nuevas',
   // 114:RF-7: la propuesta del agente en sombra vive junto a las obras automáticas.
@@ -79,6 +81,8 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   protecciones_ajustes: 'pf-estudios',
   mapa_cargas_digsilent: 'pf-nuevas', entradas_estudios: 'pf-estudios',
   datos_confiabilidad: 'pf-estudios',
+  // 117: los estudios del motor abierto, los mismos de 4.2 sin DIgSILENT; su aviso, junto a los de DIgSILENT.
+  estudio_abierto: 'pf-estudios',
   transferencia: 'pf-transferencia',
   informe_estudio: 'pf-informes', informe_factibilidad: 'pf-informes', informe_documentos: 'pf-informes',
   informe_trafo: 'pf-informes', informe_trafo_cargas: 'pf-informes',
@@ -90,17 +94,25 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   // aviso sale allí.
   pit_diagnostico: 'pit',
   pit_expediente: 'pit',
+  // 107:RF-172: el flujo del .pfd del PIT, en la misma pestaña.
+  pit_pfd: 'pit',
+  // El F-100 del periodo nuevo se rehace solo al subir una de sus fuentes; su aviso sale en la misma pestaña.
+  pit_f100: 'pit',
   asistente: 'asistente', asistente_control: 'asistente', asistente_interpretar: 'asistente',
   asistente_entrenar: 'asistente', asistente_mejora: 'asistente', asistente_indice: 'asistente', asistente_revision: 'asistente',
   agente_proyecto: 'asistente',
   // 113: «Preparar y subir a Drive» del panel «Entrenar en Colab Pro», dentro del asistente.
   colab_preparar: 'asistente',
+  // 113:RF-163: «Construir el dataset regulatorio», en el mismo panel de Colab.
+  dataset_regulatorio: 'asistente',
   // 108 T29: la empresa modelo y el Informe Definitivo del VAD se lanzan desde la pestaña «Estudio VAD» (también el
   // asistente usa la ruta de la empresa modelo); su aviso sale allí.
   vad_empresa_modelo: 'vad',
   vad_informe_definitivo: 'vad',
   // Sin botón propio en un paso: los lanza el servidor solo, o van al espacio aparte de VNR-GIS (`_vnr`).
   libros_nuevos: null, aprendizaje: null, download: null, vnr_export_cymdist: null, vnr_export_dgs: null,
+  // 027:RF-83: el dataset del PIDE lo encola el servidor solo, al registrar el PIDE vigente de la empresa.
+  pide_dataset: null,
   // 086:RF-85: la copia de los datos se lanza desde su aviso, en la zona general de arriba; su fallo sale allí.
   copia_datos: null,
 };

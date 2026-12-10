@@ -363,3 +363,45 @@ class Arnes:
                 res.episodios.append(linea)
                 if self.al_registrar is not None:
                     self.al_registrar(trabajo.nombre, linea)
+
+
+@dataclass(frozen=True)
+class PoliticaDeNiveles:
+    """Una política con un actor por nivel (MASAC: ``actuar(nivel, observación, máscara, deterministico=)``) en la forma
+    que pide el arnés. El nivel sale del nombre del agente («alimentador:…», «set:…», «sistema:…», como los nombra
+    ``masac_entorno``); sin azar, para que dos corridas del mismo registro jueguen lo mismo.
+
+    ``version`` identifica la política en el registro (con ella el arnés se niega a retomar con otra); ``usa_gpu``, si
+    sus redes están en la GPU (entonces cada episodio va con el turno de GPU del proyecto).
+    """
+
+    actor: Any
+    version: str
+    usa_gpu: bool = False
+
+    def elegir(self, agente: str, obs: Any, mascara: Any, _rng: Any) -> int:
+        return int(self.actor.actuar(str(agente).split(':', 1)[0], obs, mascara, deterministico=True))
+
+
+@dataclass(frozen=True)
+class ReglaComoPolitica:
+    """Una regla fija ``regla(agente, observación, máscara)`` (la escalera del conversor) en la forma del arnés, para que
+    quede en el registro con la misma vara que la política aprendida."""
+
+    version: str
+    regla: Callable[[str, Any, Any], int]
+
+    def elegir(self, agente: str, obs: Any, mascara: Any, _rng: Any) -> int:
+        return int(self.regla(agente, obs, mascara))
+
+
+def entorno_recordado(crear_entorno: Callable[[], Any]) -> tuple[Callable[[], Any], list[Any]]:
+    """El constructor que se da al arnés y la lista donde queda cada entorno que creó, con su último episodio jugado:
+    la cartera y la recompensa por años se leen del entorno después de jugar. Vacía si el registro ya tenía todos los
+    episodios y no se jugó ninguno."""
+    creados: list[Any] = []
+
+    def crear() -> Any:
+        creados.append(crear_entorno())
+        return creados[-1]
+    return crear, creados

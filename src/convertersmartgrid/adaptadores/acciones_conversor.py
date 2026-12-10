@@ -92,6 +92,18 @@ TAREAS_CON_OBRAS = frozenset({'obras', 'obras_escalera', 'optimizar_con_proyecto
 PIDEN_MAXIMA = frozenset({'calibrar', 'simular_calibracion'})
 #: Los libros de clientes son mensuales: el cruce lleva un mes, no un año (``_cruzar_clientes`` en la web).
 MES = re.compile(r'^\d{4}-\d{2}$')
+#: T51: ``consultar_datos`` responde según lo que se pregunta (``asistente_consultas.clase_de_consulta`` lee el texto de
+#: la orden, 070:RF-41); sus datos solo dicen de qué alimentadores. Sin el texto, la web contestaba «No entendí qué dato
+#: pide» a cualquier lectura del agente. Cada lectura es una acción con su frase, en este orden fijo; las que terminan
+#: en «de», «en» o «tiene» llevan detrás los alimentadores del espacio.
+LECTURAS: tuple[tuple[str, str], ...] = (
+    ('alimentadores', 'qué alimentadores tiene la fuente'),
+    ('sed', 'qué sed tiene'),
+    ('medidores', 'dame los medidores de'),
+    ('anios', 'qué años de medición tengo'),
+    ('maximas', 'qué máximas buscadas hay'),
+    ('clientes', 'qué clientes son fijos en'),
+)
 
 # ------------------------------------------------------------------ la observación del último resultado
 #: Qué pasó con la última acción, en el orden de las puertas. El vector lleva uno de estos en uno-caliente.
@@ -111,9 +123,12 @@ class AccionConversor:
     datos: Mapping[str, Any] = field(default_factory=dict)
     casilla: str | None = None
     ruta: str | None = None
+    #: La frase de una consulta (``LECTURAS``): la web elige el dato por el texto, como en una orden del operador.
+    texto: str | None = None
 
     def clave(self) -> list:
-        return [self.tarea, json.dumps(dict(self.datos), ensure_ascii=False, sort_keys=True), self.casilla, self.ruta]
+        return [self.tarea, json.dumps(dict(self.datos), ensure_ascii=False, sort_keys=True), self.casilla, self.ruta,
+                self.texto]
 
 
 @dataclass(frozen=True)
@@ -202,7 +217,15 @@ def acciones_del_espacio(espacio: EspacioDePrueba) -> list[AccionConversor]:
             # Las que piden una ruta que el espacio no describe (libro de la medición, entradas del PIT, caso del VAD)
             # no entran: el agente no inventa ficheros.
             for datos in candidatos.get(tarea, []):
-                if not _datos_que_faltan(tarea, datos):
+                if _datos_que_faltan(tarea, datos):
+                    continue
+                if tarea == 'consultar_datos':
+                    destino = (' ' + ', '.join(alim)) if alim else ''
+                    acciones.extend(
+                        AccionConversor(tarea, datos, texto=frase + (destino if frase.endswith((' de', ' en', ' tiene'))
+                                                                     else ''))
+                        for _clase, frase in LECTURAS)
+                else:
                     acciones.append(AccionConversor(tarea, datos))
     return acciones
 
@@ -309,7 +332,11 @@ class AccionesConversor:
                 return (Resultado('regla_del_conversor', f'el espacio ya es de la fuente {self.fuente.upper()}: una '
                                   f'casilla de {clase.upper()} no entra ({r.cita}): {r.texto}', tarea, efectos,
                                   (r.id,)), None, extras)
-            extras['entrada'] = {'casilla': accion.casilla, 'ruta': accion.ruta}
+            # La etiqueta la nombra el paso del ejecutor del asistente («asignar … a la casilla …»); sin ella, el paso
+            # real fallaba con ``KeyError`` antes de subir el fichero.
+            extras['entrada'] = {'casilla': accion.casilla, 'ruta': accion.ruta, 'etiqueta': accion.casilla}
+        if accion.texto:
+            extras['texto'] = accion.texto
         if tarea in NECESITAN_FUENTE and (tarea == 'cargar_fuente' or not self.cargada):
             # Como ``services._asistente_requisitos``: sin las casillas obligatorias no hay con qué; con ellas y la
             # fuente sin cargar, convertir empieza por cargarla.
@@ -396,3 +423,32 @@ class AccionesConversor:
         return {'resultado': u.resultado, 'motivo': u.motivo, 'tarea': u.tarea, 'efectos': list(u.efectos),
                 'reglas': list(u.reglas), 'salida': u.salida, 'huella_acciones': self.huella,
                 'huella_reglas': reglas_conversor.huella(), 'modo': self.espacio.modo()}
+
+
+# ------------------------------------------------------------------ el ejecutor real (T51)
+#: Una consulta del agente: la tarea, sus datos validados y su frase; devuelve la respuesta de la web.
+Consulta = Callable[[str, Mapping[str, Any], str], Mapping[str, Any]]
+
+
+def ejecutor_web(cliente: Any, consulta: Consulta, *, log: Callable[[str], None] | None = None) -> Ejecutor:
+    """114:RF-117 (T51): el ejecutor real del agente, el mismo del asistente. Un trabajo va por los pasos de
+    ``aplicacion/asistente/ejecutor`` con su ``ClienteWeb`` (las mismas rutas, su gobierno y sus trazas); una consulta
+    se responde con lo que ya hay, como las del asistente (026:RF-9), por ``consulta`` (en la web,
+    ``services.consulta_del_agente``). ``buscar_maxima`` devuelve el trabajo de la máxima (su ``id`` y su ``result``),
+    que es lo que calibrar y el cruce de clientes piden como ``ultima_maxima``."""
+    from ..aplicacion.asistente import ejecutor as ej
+
+    def ejecutar(tarea: str, datos: Mapping[str, Any], extras: Mapping[str, Any]) -> Mapping[str, Any]:
+        if TAREAS[tarea].modo == 'consulta':
+            return dict(consulta(tarea, datos, str(extras.get('texto') or '')) or {})
+        r = ej.ejecutar(ej.pasos(tarea, datos, extras), cliente, log or (lambda _m: None))
+        if not r.get('completo'):
+            raise ej.PasoFallido(f'«{tarea}» se canceló antes de terminar')
+        if tarea == 'buscar_maxima':
+            trabajo = next((p for p in reversed(r.get('pasos') or []) if p.get('trabajo')), None)
+            if trabajo is None:
+                raise ej.PasoFallido('la búsqueda de la máxima no dejó su trabajo')
+            return {'id': trabajo['trabajo'], 'status': trabajo['estado'], 'result': r.get('resultado')}
+        return r
+
+    return ejecutar

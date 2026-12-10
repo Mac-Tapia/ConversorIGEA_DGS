@@ -45,6 +45,7 @@ export interface CapacidadesPit { motores: string[]; licencia: boolean; matriz: 
 export const LIBROS_RED = '.xlsx,.xlsm,.xls,.xlsb';
 
 const RUTA_PROCEDIMIENTO = '/api/pit/procedimiento';
+const RUTA_PFD = '/api/pit/pfd';
 
 const json = (body: unknown): RequestInit => ({
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -52,7 +53,51 @@ const json = (body: unknown): RequestInit => ({
 const trabajo = async (r: Promise<{ job: string }>) =>
   request<Job>(`/api/jobs/${encodeURIComponent((await r).job)}`);
 
+/** 107:RF-161 a RF-189: el .pfd del PIT en el espacio y en la carpeta del PIT de DIgSILENT. */
+export type PedidoPfd = components['schemas']['PedidoPfd'];
+export interface PfdRegistrado { id: string; nombre: string; huella: string; periodo: string; area: string; vigente: boolean }
+export interface PfdCargado { proyecto: string; sha256?: string | null; periodo: string; area: string; registrado: boolean }
+export interface PfdElegido { proyecto: string; periodo: string; area: string; origen: string; copia?: string }
+export interface PasoPfd {
+  id: string; nombre: string; numeral: string; estado: 'hecho' | 'listo' | 'falta' | 'espera'; que: string; motivo?: string;
+}
+export interface HuecoPfd { barra?: string; grupo?: string; causa: string }
+export interface ResumenAnalisisPfd {
+  proyecto?: string; recuento: { casos: number; escenarios: number; variaciones: number };
+  carpetas_casos: { carpeta: string; casos: number; anios: number[] }[]; carpetas_plan: number; reprogramadas: number;
+  redes_area: string[]; carpetas_con_f121: string[]; barras: number; grupos: Record<string, number>; huecos: HuecoPfd[];
+}
+export interface ConstruccionPfd {
+  misma: boolean; diferencias: number; por_tipo?: Record<string, number>; cargas_comparadas?: number | null;
+  cargas_iguales?: number | null; pfd?: string | null; error?: string | null;
+}
+export interface EstadoPfd {
+  carpeta: string | null; falta_carpeta: string | null; registrados: PfdRegistrado[]; ya_cargados: PfdCargado[];
+  referencia: PfdElegido | null; base: PfdElegido | null;
+  f100: { nombre: string; huella: string; periodo: string | null; origen: string } | null;
+  aviso_periodo: { aviso: string; cita: string; bloquea: boolean } | null;
+  /** 107:RF-204: si el F-100 trae el F-121; sin él, el diagnóstico espera. */
+  f121?: { listo: boolean; barras: number; anios: number[]; motivo: string };
+  analisis: ResumenAnalisisPfd | null; construccion: ConstruccionPfd | null;
+  pasos: PasoPfd[]; descargas: Record<string, string>;
+}
+
 export const pit = {
+  /** 107:RF-172 a RF-176: lo que el módulo enseña del flujo del .pfd. */
+  pfd: (workspaceId: string) => request<EstadoPfd>(`${RUTA_PFD}?workspace_id=${encodeURIComponent(workspaceId)}`),
+  /** 107:RF-161, RF-162: el .pfd subido (o por su ruta) con el periodo que declara el operador. */
+  pfdCargar: (workspaceId: string, periodo: string, area: string, origen: File | string) => {
+    const fd = new FormData();
+    fd.append('workspace_id', workspaceId);
+    fd.append('periodo', periodo);
+    fd.append('area', area);
+    if (typeof origen === 'string') fd.append('ruta', origen); else fd.append('file', origen, origen.name);
+    return request<PfdRegistrado & { reemplaza: string | null }>(RUTA_PFD, { method: 'POST', body: fd });
+  },
+  pfdReleer: (p: PedidoPfd) => trabajo(request<{ job: string }>('/api/pit/pfd/releer', json(p))),
+  pfdElegir: (p: PedidoPfd) => request<PfdElegido>('/api/pit/pfd/elegir', json(p)),
+  pfdAnalizar: (p: PedidoPfd) => trabajo(request<{ job: string }>('/api/pit/pfd/analizar', json(p))),
+  pfdConstruir: (p: PedidoPfd) => trabajo(request<{ job: string }>('/api/pit/pfd/construir', json(p))),
   /** Las áreas del perfil y su empresa (107:RF-19: para avisar si la red del espacio es de otra); con el espacio, la
    * del F-100 si el perfil no declara ninguna (107:RF-54). */
   areas: (workspaceId?: string) => request<AreasPit>(
@@ -69,6 +114,9 @@ export const pit = {
     for (const f of files) fd.append('files', f, f.name);
     return request<{ rutas: string[] }>('/api/pit/entradas', { method: 'POST', body: fd });
   },
+  /** 107:RF-19: la red del área desde su proyecto de DIgSILENT, como libro de la red de la empresa. */
+  redDePf: (p: { workspace_id: string; area: string; proyecto_pf?: string }) =>
+    trabajo(request<{ job: string }>('/api/pit/red/digsilent', json(p))),
   diagnostico: (p: PedidoDiagnostico) => trabajo(request<{ job: string }>('/api/pit/diagnostico', json(p))),
   expediente: (p: PedidoExpediente) => trabajo(request<{ job: string }>('/api/pit/expediente', json(p))),
   observaciones: (p: PedidoObservaciones) =>

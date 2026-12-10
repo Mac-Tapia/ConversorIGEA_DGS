@@ -70,6 +70,19 @@
      "valor": "valor_presente(inversion+operacion+mantenimiento+perdidas)"
     },
     {
+     "articulo_o_anexo": "art. 21.2",
+     "cita_literal": "21.2. Se determina el FPMdE mediante la siguiente expresión: FPMdE = (1 +  pe (p.u.)) Donde: pe(p.u.) = p(p.u.) x (fperd/fcarga) fperd  =  0,3 x fcarga + 0,7 x(fcarga)2",
+     "clave": "pit.factor_perdidas",
+     "interpretacion": "la expresión empírica del factor de pérdidas que cita el art. 3.17 (Pérdidas Medias de Transmisión de Energía): fperd = a·fcarga + b·fcarga², con fcarga = Ei / (Pmaxi · T) del art. 21.3; con ella se pasan a energía las pérdidas de potencia de cada año de las alternativas (art. 11.3: «Pérdidas físicas de Potencia y Energía»)",
+     "lineas": "1706-1711",
+     "pagina": "37",
+     "unidad": "p.u.",
+     "valor": {
+      "a": 0.3,
+      "b": 0.7
+     }
+    },
+    {
      "articulo_o_anexo": "art. 12.1.6",
      "cita_literal": "12.1.6. Para las líneas en MAT, AT y las SET,’s se considera un factor de utilización (f.u.) máximo de 1,0 en operación normal para la condición de máxima demanda.",
      "clave": "pit.factor_utilizacion_max",

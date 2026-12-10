@@ -73,8 +73,8 @@ def test_050_rf56_cuenta_episodios_de_agentes_y_libros_de_cabecera_sin_abrirlos(
     traidos = tmp_path / 'traidos'
     actual = ac.datos_vinculados(episodios=episodios, cabeceras={'esp1': {'cabecera': str(cabecera)}}, traidos=traidos)
     assert actual['agentes'] == {'TXT/empresa_a': 3}
-    assert ac.nuevos_vinculados(actual, {}) == {'agentes': 3, 'cabecera': 1, 'colab': 0}
-    assert ac.nuevos_vinculados(actual, actual) == {'agentes': 0, 'cabecera': 0, 'colab': 0}
+    assert ac.nuevos_vinculados(actual, {}) == {'agentes': 3, 'cabecera': 1, 'colab': 0, 'ordenes': 0}
+    assert ac.nuevos_vinculados(actual, actual) == {'agentes': 0, 'cabecera': 0, 'colab': 0, 'ordenes': 0}
     with (episodios / 'TXT' / 'empresa_a.jsonl').open('a', encoding='utf-8') as f:
         f.write('esto no es json\n')
     _episodios(episodios, 'MDB', 'empresa_b', 2)
@@ -83,7 +83,7 @@ def test_050_rf56_cuenta_episodios_de_agentes_y_libros_de_cabecera_sin_abrirlos(
     despues = ac.datos_vinculados(episodios=episodios, cabeceras={'esp1': {'cabecera': str(cabecera)}},
                                   traidos=traidos)
     assert despues['agentes'] == {'TXT/empresa_a': 4, 'MDB/empresa_b': 2}
-    assert ac.nuevos_vinculados(despues, actual) == {'agentes': 3, 'cabecera': 2, 'colab': 0}
+    assert ac.nuevos_vinculados(despues, actual) == {'agentes': 3, 'cabecera': 2, 'colab': 0, 'ordenes': 0}
 
 
 def test_050_rf57_los_umbrales_con_nombre_disparan_el_ciclo(tmp_path):
@@ -136,7 +136,7 @@ def test_050_rf58_el_corte_avanza_solo_con_la_etapa_bien_terminada(tmp_path, mon
                  'esp_b': {'cabecera': str(cab_b), 'medidores': None}}
     monkeypatch.setattr(agente_sombra, 'episodios_de_agentes', lambda: episodios)
     monkeypatch.setattr(services, 'cabeceras_de_espacios', lambda: cabeceras)
-    assert services.aprendizaje_nuevos_vinculados(episodios) == {'agentes': 12, 'cabecera': 2, 'colab': 0}
+    assert services.aprendizaje_nuevos_vinculados(episodios) == {'agentes': 12, 'cabecera': 2, 'colab': 0, 'ordenes': 0}
 
     def ctx(codigo, informe=None):
         def run_process(cmd, **_k):
@@ -150,7 +150,7 @@ def test_050_rf58_el_corte_avanza_solo_con_la_etapa_bien_terminada(tmp_path, mon
 
     raiz_ap = tmp_path / 'asistente' / 'aprendizaje'
     app.etapa_vinculados(ctx(1), lambda: None, raiz_ap)
-    assert services.aprendizaje_nuevos_vinculados(episodios) == {'agentes': 12, 'cabecera': 2, 'colab': 0}
+    assert services.aprendizaje_nuevos_vinculados(episodios) == {'agentes': 12, 'cabecera': 2, 'colab': 0, 'ordenes': 0}
     with pytest.raises(app._CicloCedido):
         app.etapa_vinculados(ctx(CEDIDO), lambda: None, raiz_ap)
     assert services.aprendizaje_nuevos_vinculados(episodios)['agentes'] == 12
@@ -158,7 +158,7 @@ def test_050_rf58_el_corte_avanza_solo_con_la_etapa_bien_terminada(tmp_path, mon
                'pronostico': [{'espacio': 'esp_a', 'estado': 'registrado'}, {'espacio': 'esp_b', 'estado': 'error'}],
                'colab': []}
     app.etapa_vinculados(ctx(0, informe), lambda: None, raiz_ap)
-    assert services.aprendizaje_nuevos_vinculados(episodios) == {'agentes': 0, 'cabecera': 1, 'colab': 0}
+    assert services.aprendizaje_nuevos_vinculados(episodios) == {'agentes': 0, 'cabecera': 1, 'colab': 0, 'ordenes': 0}
     assert (almacen.leer_json('vigilancia') or {}).get('vinculados'), 'el corte queda en vigilancia.json'
 
 
@@ -188,9 +188,10 @@ def test_050_rf59_la_etapa_del_ciclo_corre_desde_su_herramienta(tmp_path):
     episodios = tmp_path / 'episodios'
     _episodios(episodios, 'TXT', 'empresa_a', 2)
     traidos = tmp_path / 'traidos'
-    _traido(traidos, 'madrl_obras')
+    # 074:RF-34 y 113:RF-157: desde el 2026-12-09 todas las familias tienen su puerta; una sin examinador queda bloqueada.
+    _traido(traidos, 'familia_sin_puerta')
     preparados = tmp_path / 'preparados.json'
-    preparados.write_text(json.dumps({'madrl_obras': {'huella': PAQUETE, 'origen': str(tmp_path / 'red')}}),
+    preparados.write_text(json.dumps({'familia_sin_puerta': {'huella': PAQUETE, 'origen': str(tmp_path / 'red')}}),
                           encoding='utf-8')
     salida = tmp_path / 'informe.json'
     with contextlib.redirect_stdout(io.StringIO()):
@@ -205,7 +206,8 @@ def test_050_rf59_la_etapa_del_ciclo_corre_desde_su_herramienta(tmp_path):
     assert fila['status'] == 'BLOQUEADO_POR_DATOS' and fila['activado'] is False and fila['motivos']
     registro = RegistroModelo(tmp_path / 'registro')
     assert registro.dataset_vigente('masac_obras')['lineas'] == 2
-    assert registro.activo('madrl_obras') is None and registro.ultimo('madrl_obras')['status'] == 'BLOQUEADO_POR_DATOS'
+    assert (registro.activo('familia_sin_puerta') is None
+            and registro.ultimo('familia_sin_puerta')['status'] == 'BLOQUEADO_POR_DATOS')
     assert ac.candidatos_sin_puerta(traidos) == []
 
 

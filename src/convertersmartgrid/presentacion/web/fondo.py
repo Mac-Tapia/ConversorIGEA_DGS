@@ -20,7 +20,7 @@ from typing import Any, Callable
 #: 002:RF-40: desde que cada módulo tiene su carril, son todos los del conversor; no los del asistente, los agentes,
 #: el aprendizaje, el correo, la red ni el control, que no leen libros ni modelos del espacio.
 CARRILES_DEL_OPERADOR = ('conversion', 'digsilent', 'demanda', 'calibracion', 'recalibracion', 'cargas', 'obras',
-                         'planeamiento', 'gemelo', 'datos')
+                         'abierto', 'planeamiento', 'gemelo', 'datos')
 #: ``BELOW_NORMAL_PRIORITY_CLASS`` de Windows (104:RF-33).
 BELOW_NORMAL = 0x00004000
 #: Cada cuánto se mira si hay que ceder mientras corre el proceso de un libro: muy por debajo de los 2 s de RF-32.

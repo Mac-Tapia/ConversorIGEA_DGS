@@ -2,11 +2,13 @@
 
 La cadena de la norma vigente (RCD 217-2013, regla ``pit.demanda.potencia_desde_energia``, art. 8.1):
   - F-108: las ventas proyectadas de cada sistema eléctrico por nivel (AT, MT y BT), sin pérdidas (nota 1 del formato);
-  - F-109: la energía de cada barra con las pérdidas estándar de la fijación del VAD vigente DE LA EMPRESA, en cascada
-    por nivel con sus factores de expansión de energía (FE = 1/(1−p), nunca 1+p): la venta en MT sube por la red de MT
-    (PEMT) y la de BT por la red de BT, la SED y la red de MT (PEBT · PESED · PEMT); la de AT va sin pérdidas (%p = 0
-    para MAT y AT, art. 8.1). La energía del sistema se reparte entre sus devanados con su FPMWHS (F-103), que es la
-    participación de cada devanado en la energía del sistema del año representativo;
+  - F-109: la energía de cada barra con las pérdidas estándar de la fijación del VAD vigente DE LA EMPRESA, con la
+    fórmula literal del num. 8.1.3, Ventas · (1+%p) (regla ``pit.demanda.perdidas_literal``, 107:RF-84): en MT, %p es
+    el porcentaje de pérdidas de energía en MT (PEMT); en BT, el de pérdidas totales en MT y BT, la parte perdida de la
+    cadena MT, SED y BT con los porcentajes de la fijación (1 − Π(1 − p_i)); en AT y MAT, %p = 0. Hasta el 2026-12-08
+    se usaban los FE = 1/(1−p) en cascada, que no es lo que escribe la norma. La energía del sistema se reparte entre
+    sus devanados con su FPMWHS (F-103), que es la participación de cada devanado en la energía del sistema del año
+    representativo;
   - F-110, F-111 y F-112: la fórmula del art. 8.1, Potencia = Energía / (t · FC) · factor, con el FC del devanado (F-101)
     y t las horas del año representativo; el factor es 1 en la no coincidente (F-110), el FCP en la coincidente con el
     sistema (F-111) y el FS en la coincidente con el SEIN (F-112).
@@ -25,6 +27,7 @@ from typing import Any
 
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo
 from ...dominio.pit import PitError
+from .demanda_norma import perdidas_literales
 from .demanda_regulatoria import barra_y_tension
 from .plantillas import celdas_de_formato, horizonte_de_la_norma
 from ...aplicacion.pit.red_area import RedArea
@@ -55,9 +58,13 @@ def factores_de_perdidas(registro: RegistroNormativo, empresa: str, fecha: str |
     malos = [k for k in FILAS_FE if fe[k] < 1]
     if malos:
         raise PitError(f'{rv.norma.acto}: FE menor que 1 en {", ".join(malos)}; la tabla está mal transcrita')
-    return {**{k: float(fe[k]) for k in FILAS_FE},
+    pct = ((rv.regla.valor.get('empresas') or {}).get(empresa) or {}).get('porcentaje') or {}
+    faltan = [k for k in FILAS_FE if not isinstance(pct.get(k), (int, float))]
+    if faltan:
+        return None, f'la fijación {rv.norma.acto} no trae el porcentaje de pérdidas de {", ".join(faltan)} de la empresa'
+    return {**{k: float(fe[k]) for k in FILAS_FE}, 'porcentaje': {k: float(pct[k]) for k in FILAS_FE},
             'traza': {'regla': CLAVE_FE, 'norma': rv.norma.acto, 'estado': rv.estado, 'huella': rv.huella(),
-                      'cascada': 'AT sin pérdidas; MT · PEMT; BT · PEBT · PESED · PEMT (FE = 1/(1−p))'}}, None
+                      'cascada': 'num. 8.1.3: AT y MAT sin pérdidas; MT · (1 + %PEMT); BT · (1 + %p total MT y BT)'}}, None
 
 
 def _serie(valores: Sequence[Any] | None, horizonte: int) -> list[float | None]:
@@ -65,11 +72,12 @@ def _serie(valores: Sequence[Any] | None, horizonte: int) -> list[float | None]:
     return [float(v[i]) if i < len(v) and isinstance(v[i], (int, float)) else None for i in range(horizonte + 1)]
 
 
-def _energia_sistema(ventas: Mapping[str, list[float | None]], fe: Mapping[str, float], i: int) -> float | None:
+def _energia_sistema(ventas: Mapping[str, list[float | None]], literal: Mapping[str, Any], i: int) -> float | None:
+    """Las ventas de cada nivel por su (1+%p) del num. 8.1.3 (``demanda_norma.perdidas_literales``)."""
     at, mt, bt = (ventas[n][i] for n in NIVELES)
     if None in (at, mt, bt):
         return None
-    return at + mt * fe['PEMT'] + bt * fe['PEBT'] * fe['PESED'] * fe['PEMT']
+    return at * literal['at']['factor'] + mt * literal['mt']['factor'] + bt * literal['bt']['factor']
 
 
 def _por(filas: Sequence[Mapping[str, Any]], clave: str) -> dict[str, Mapping[str, Any]]:
@@ -90,6 +98,7 @@ def cadena_regulatoria(registro: RegistroNormativo, empresa: str, salida_3b: Map
         raise PitError(f'falta la regla {CLAVE_FORMULA} (art. 8.1): sin ella no hay cadena ({exc})') from exc
     cita = {'regla': CLAVE_FORMULA, 'norma': formula.norma.acto, 'huella': formula.huella()}
     fe, motivo_fe = factores_de_perdidas(registro, empresa, fecha)
+    literal = perdidas_literales(registro, fe['porcentaje'], fecha) if fe else None
     anio = int(salida_3b['anio'])
     t = 8784 if calendar.isleap(anio) else 8760
     series = {s: {n: _serie((v or {}).get(n), horizonte) for n in NIVELES} for s, v in ventas.items()}
@@ -121,11 +130,11 @@ def cadena_regulatoria(registro: RegistroNormativo, empresa: str, salida_3b: Map
             motivo = (f103.get(dev) or {}).get('motivo') or 'sin FPMWHS del devanado en el F-103'
         else:
             motivo = None
-        del_sistema = [None if motivo else _energia_sistema(series[sis], fe, i) for i in range(horizonte + 1)]
+        del_sistema = [None if motivo else _energia_sistema(series[sis], literal, i) for i in range(horizonte + 1)]
         energia = [None if e is None else e * fpmwhs for e in del_sistema]
         filas['F-109'].append({**base, 'energia_mwh': energia, '_motivos': {
             **base['_motivos'], 'energia_mwh': motivo or 'las ventas proyectadas no traen ese año',
-            '_calculo:energia_mwh': 'energía del sistema con los FE de la fijación en cascada × FPMWHS (F-103)'}})
+            '_calculo:energia_mwh': 'energía del sistema con Ventas · (1+%p) del num. 8.1.3 × FPMWHS (F-103)'}})
         fac = f101.get(dev) or {}
         for codigo, factor in FORMATOS_POTENCIA.items():
             mot = motivo or (None if fac.get('fc') else (fac.get('motivo') or 'sin FC del devanado en el F-101'))
@@ -148,8 +157,10 @@ def cadena_regulatoria(registro: RegistroNormativo, empresa: str, salida_3b: Map
                 continue
             avisos.append(f'SET {s}, año {i}: potencia regulatoria (F-112) {r:.3f} MW frente a la de diagnóstico '
                           f'{d:.3f} MW ({100 * (r - d) / d:+.1f} %); las dos se informan y ninguna se corrige')
+    perdidas = ({**fe['traza'], 'literal': literal['traza'], 'p': {n: literal[n]['p'] for n in NIVELES}}
+                if fe and literal else {'motivo': motivo_fe})
     return {'horizonte': horizonte, 'horas': t, 'f108': f108, 'filas': filas, 'avisos': avisos,
-            'perdidas': fe['traza'] if fe else {'motivo': motivo_fe}, 'formula': cita}
+            'perdidas': perdidas, 'formula': cita}
 
 
 def _marcar(resultado: dict[str, Any], filas: Sequence[Mapping[str, Any]], bloque: str) -> dict[str, Any]:

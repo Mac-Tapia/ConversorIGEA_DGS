@@ -370,7 +370,7 @@ def _del_operador(o, clase: str, de_objeto: dict, de_dgs: set[str],
 def _ficha_operativa(o, clase: str) -> tuple[dict, list, list]:
     """028:RF-52: lo que :func:`revisar_operacion` necesita de un equipo, leído en DIgSILENT, con sus barras y los
     interruptores de sus celdas para poder corregirlos. Lo que no se puede leer queda en ``None`` y no se corrige."""
-    from cargas_pf import _num
+    from cargas_pf import _num, u_minima_de_fases
 
     from convertersmartgrid.aplicacion.escaneo import revisar_operacion
 
@@ -385,7 +385,8 @@ def _ficha_operativa(o, clase: str) -> tuple[dict, list, list]:
                 interruptores += list(cub.GetContents('*.StaSwitch') or [])
             except Exception:  # noqa: BLE001  # justificado: una celda sin interruptores legibles no se corrige;
                 pass           # el equipo se revisa igual por su servicio y sus barras
-    tensiones = [v for v in (_num(b, 'm:u') for b in barras if b is not None) if v is not None]
+    # 082:RF-29: la peor fase de cada barra del equipo.
+    tensiones = [v for v in (u_minima_de_fases(b) for b in barras if b is not None) if v is not None]
     ficha = {'clase': clase, 'nombre': o.loc_name,
              'en_servicio': not int(getattr(o, 'outserv', 0) or 0),
              'conectado': all(b is not None for b in barras),

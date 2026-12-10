@@ -2373,3 +2373,70 @@ def test_086_rf39_la_firma_se_lee_aunque_se_arme_desde_pwsh(monkeypatch, tmp_pat
     fichero.write_bytes(b'x')
     CC.firmas_authenticode([fichero])
     assert 'CSG_RUTAS_FIRMA' in vistos and 'PSMODULEPATH' not in {k.upper() for k in vistos}
+
+
+# --------------------------------------------------------------------------- RF-187: Tesseract con el instalador
+def _compilacion_tesseract(carpeta: Path) -> dict:
+    """Una compilación de Tesseract de prueba y su entrada de ``config/entrega.json`` con sus huellas."""
+    (carpeta / 'tessdata').mkdir(parents=True)
+    (carpeta / 'doc').mkdir()
+    (carpeta / 'tesseract.exe').write_bytes(b'exe')
+    (carpeta / 'libtesseract-5.dll').write_bytes(b'dll')
+    (carpeta / 'lstmtraining.exe').write_bytes(b'herramienta de entrenar')
+    (carpeta / 'doc' / 'LICENSE').write_text('Apache License 2.0', encoding='utf-8')
+    (carpeta / 'tessdata' / 'eng.traineddata').write_bytes(b'eng')
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    return {'version': '5.4.0', 'programa_sha256': sha(b'exe'),
+            'idiomas': {'eng': {'sha256': sha(b'eng')}, 'spa': {'sha256': sha(b'spa')}}}
+
+
+def test_086_rf187_el_candidato_trae_tesseract_con_el_espanol_y_sin_las_herramientas_de_entrenar(tmp_path):
+    """086:RF-187 — lector, DLL e idiomas con su huella; el español desde --tesseract-idiomas; nada de entrenar."""
+    origen, idiomas = tmp_path / 'tesseract', tmp_path / 'idiomas'
+    fijado = _compilacion_tesseract(origen)
+    idiomas.mkdir()
+    (idiomas / 'spa.traineddata').write_bytes(b'spa')
+    componentes, textos = CC.empaquetar_tesseract(origen, tmp_path / 'terceros', fijado, idiomas=idiomas)
+    destino = tmp_path / 'terceros' / 'tesseract'
+    assert {p.relative_to(destino).as_posix() for p in destino.rglob('*') if p.is_file()} == {
+        'tesseract.exe', 'libtesseract-5.dll', 'tessdata/eng.traineddata', 'tessdata/spa.traineddata', 'huellas.json'}
+    assert componentes[0]['license'] == 'Apache-2.0' and any('Tesseract' in k for k in textos)
+
+
+def test_086_rf187_un_idioma_o_un_ejecutable_distinto_del_fijado_no_entra(tmp_path):
+    """086:RF-187 — sin el español con su huella, o con otro ``tesseract.exe``, no se arma."""
+    origen = tmp_path / 'tesseract'
+    fijado = _compilacion_tesseract(origen)
+    with pytest.raises(CC.CE.EntregaError, match='spa.traineddata'):
+        CC.empaquetar_tesseract(origen, tmp_path / 't1', fijado)
+    (origen / 'tesseract.exe').write_bytes(b'otro')
+    with pytest.raises(CC.CE.EntregaError, match='fijado'):
+        CC.empaquetar_tesseract(origen, tmp_path / 't2', fijado)
+
+
+def test_086_rf187_el_instalador_lo_deja_en_la_version_y_el_programa_lo_encuentra(tmp_path, monkeypatch):
+    """086:RF-187 — copiado junto al Python de la versión, comprobado por su huella, y el OCR lo usa antes que el del PATH."""
+    from convertersmartgrid.adaptadores import documentos_solicitud as DS
+    origen, idiomas = tmp_path / 'tesseract', tmp_path / 'idiomas'
+    fijado = _compilacion_tesseract(origen)
+    idiomas.mkdir()
+    (idiomas / 'spa.traineddata').write_bytes(b'spa')
+    candidato = tmp_path / 'candidato'
+    CC.empaquetar_tesseract(origen, candidato / 'terceros', fijado, idiomas=idiomas)
+    version = tmp_path / 'versiones' / '1.0.0'
+    (version / 'python').mkdir(parents=True)
+    IC._instalar_tesseract(candidato, version)
+    assert (version / 'tesseract' / 'tessdata' / 'spa.traineddata').read_bytes() == b'spa'
+    monkeypatch.setattr(DS.sys, 'executable', str(version / 'python' / 'python.exe'))
+    monkeypatch.delenv('CSG_TESSERACT', raising=False)
+    assert DS.tesseract() == str((version / 'tesseract' / 'tesseract.exe').resolve())
+    (candidato / 'terceros' / 'tesseract' / 'tessdata' / 'spa.traineddata').write_bytes(b'alterado')
+    with pytest.raises(IC.ErrorInstalacion, match='huella'):
+        IC._instalar_tesseract(candidato, tmp_path / 'otra')
+
+
+def test_086_rf187_la_entrega_fija_tesseract_con_el_espanol():
+    """086:RF-187 — la versión, la huella del lector y la de cada idioma, con el español."""
+    fijado = json.loads((RAIZ / 'config' / 'entrega.json').read_text(encoding='utf-8'))['candidato']['tesseract']
+    assert {'eng', 'osd', 'spa'} <= set(fijado['idiomas'])
+    assert all(re.fullmatch(r'[0-9a-f]{64}', i['sha256']) for i in fijado['idiomas'].values())

@@ -54,7 +54,7 @@ export function Comparacion({ comparacion, onElegir }: { comparacion: Comparacio
   return (
     <div>
       {c.aviso_motores && <p className="alert alert-warn" role="status">{c.aviso_motores}</p>}
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Diferencias entre casos" tabIndex={0}>
         <table className="table">
           <thead><tr><th>{TEXTOS.codigo}</th><th>Magnitud</th><th className="num">{c.casos[0]?.caso ?? TEXTOS.casoA}</th>
             <th className="num">{c.casos[1]?.caso ?? TEXTOS.casoB}</th><th className="num">Diferencia</th></tr></thead>

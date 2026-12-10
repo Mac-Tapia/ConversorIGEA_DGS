@@ -124,10 +124,38 @@ def proponer_mappo_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, poli
                   'motor': entorno.estado.motor, 'metodo': NOMBRE_METODO}
     de_la_regla = regla_actual(entorno, regla)
     acierta = quien_acierta(del_agente, de_la_regla)
+    juez = juez_del_motor_abierto(grafo, base.grafo, p.obras) if decisiones else None     # 114:RF-119
     salida = {'propuesta': ident, 'modulo': modulo, 'modo': modo_del_modulo(modulo, puertas), 'aplicada': False,
               'agente': del_agente, 'regla': de_la_regla, 'acierta': acierta, 'decisiones': decisiones,
-              'maniobras_sin_uso': sorted(entorno.maniobras_sin_uso)}                       # 114:RF-129
+              'maniobras_sin_uso': sorted(entorno.maniobras_sin_uso), 'juez': juez}         # 114:RF-129
     if registro is not None:
         registro.registrar_sombra({**dict(contexto or {}), 'propuesta': ident, 'modulo': modulo, 'acierta': acierta,
-                                   'agente': del_agente, 'regla': de_la_regla})
+                                   'agente': del_agente, 'regla': de_la_regla, 'juez': juez})
     return salida
+
+
+def juez_del_motor_abierto(antes: Mapping[str, Any], despues: Mapping[str, Any], p: Any) -> dict[str, Any]:
+    """114:RF-119 y 117:RF-26 a RF-31: la red con las obras propuestas, juzgada por el motor abierto con el contrato de
+    los agentes: su flujo (por fases si la red las trae, si no el equilibrado con su motivo) y el escudo de
+    cortocircuito y fiabilidad frente a la red de partida. El N-1 no entra aquí: en una red real son miles de flujos y
+    su escudo es el de ``n1_motor_abierto``.
+
+    Es un juez en sombra: dice si la propuesta pasaría el escudo y por qué, nunca la aplica ni la bloquea. Un estudio
+    que no se puede calcular (la fiabilidad sin las tasas de la empresa) queda en ``pendientes`` con su motivo y no
+    cuenta como cumplido; si el motor abierto falla, se dice y la propuesta sigue."""
+    from .motores_estudio.agentes import escudo_restricciones, flujo_para_agente, restricciones_para_agente
+
+    limites = {'tension_min_pu': float(p.tension_min_pu), 'tension_max_pu': float(p.tension_max_pu),
+               'cargabilidad_max_pct': float(p.cargabilidad_max_pct)}
+    estudios = ('cortocircuito', 'fiabilidad')
+    try:
+        f = flujo_para_agente(despues, limites=limites)
+        despues_r = restricciones_para_agente(despues, limites, estudios=estudios)
+        decision = escudo_restricciones(restricciones_para_agente(antes, limites, estudios=estudios), despues_r)
+    except Exception as exc:  # noqa: BLE001 - juez en sombra: un fallo del motor abierto se dice, la propuesta sigue
+        return {'estado': 'sin_juez', 'admitida': None, 'motivo': f'el motor abierto no la juzgó ({exc})',
+                'pendientes': {}, 'flujo': None}
+    return {'estado': 'hecho', 'admitida': decision.admitida, 'motivo': decision.motivo or '',
+            'pendientes': dict(despues_r['pendientes']),
+            'flujo': {'estudio': f['estudio'], 'estado': f['estado'], 'por_fases': f['por_fases'],
+                      'motivo': f['motivo'], 'motor': f['motor'], 'version': f['version']}}

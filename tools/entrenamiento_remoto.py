@@ -112,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         from convertersmartgrid.aplicacion.asistente import almacen
         er.registrar_preparado(almacen.ruta('colab', er.REGISTRO_PREPARADOS), familia=a.familia, origen=a.dataset,
-                               ejemplos=er.ejemplos_de(a.dataset), huella=m['huella'], revision=revision)
+                               ejemplos=er.ejemplos_de(a.dataset), huella=m['huella'], revision=revision,
+                               disposicion=er.disposicion_de(m))                            # 114:RF-137
         print(json.dumps({'paquete': f'{a.familia}_{revision[:8]}_{m["huella"][:8]}', 'huella': m['huella'],
                           'ficheros': len(m['ficheros']), 'anonimizacion': m['anonimizacion']['modo'],
                           'carpeta': str(drive / 'paquetes'),

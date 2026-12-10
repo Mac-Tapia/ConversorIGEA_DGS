@@ -113,8 +113,18 @@ class TablaCostos:
         self.tensiones = {k[1] for k in claves}
         self.sectores = {k[3] for k in claves}
         self._estructuras: dict[tuple[str, str, str], set[str]] = {}
+        self._tensiones: dict[tuple[str, str], set[str]] = {}
         for k in claves:
             self._estructuras.setdefault((k[0], k[1], k[3]), set()).add(k[2])
+            self._tensiones.setdefault((k[0], k[3]), set()).add(k[1])
+
+    def estructuras_de(self, codigo: str, tension: str, sector: str) -> set[str]:
+        """Los secundarios (Tabla 11) con que la fuente da un código y su tensión en un sector (108:RF-151)."""
+        return set(self._estructuras.get((codigo, tension, sector), ()))
+
+    def tensiones_de(self, codigo: str, sector: str) -> set[str]:
+        """Las letras de tensión (Tabla 9) con que la fuente da un código en un sector (108:RF-151)."""
+        return set(self._tensiones.get((codigo, sector), ()))
 
     def buscar(self, codigo: str, tension: str, estructura: str, sector: str, subfamilia: str = '',
                tipo: str = '') -> Costo | None:
@@ -292,7 +302,9 @@ def subfamilias_del_tipo(tipo: str, candidatos: Iterable[Costo]) -> list[Costo]:
 #: Sinónimos de cada campo, ya normalizados, en orden de preferencia (072:RF-39, RF-40).
 _SINONIMOS = {
     'sector': ('cod sector tipico', 'sector tipico', 'codigo sector tipico'),
-    'codigo': ('cod costinver', 'codigo costinver', 'codigo costo de inversion', 'codigo de costo de inversion'),
+    # «cod costo inversion»: el SICODI de los archivos de cálculo del VAD (anexo 5, hoja «Instalacion»), 2026-12-09.
+    'codigo': ('cod costinver', 'codigo costinver', 'codigo costo de inversion', 'codigo de costo de inversion',
+               'cod costo inversion'),
     'tension': ('cod ten nomi', 'codigo tension nominal', 'codigo ten nomi'),
     'estructura': ('cod secundario', 'codigo secundario'),
     'tipo_secundario': ('cod tipo secundario', 'codigo tipo secundario'),

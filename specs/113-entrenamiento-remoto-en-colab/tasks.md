@@ -82,6 +82,25 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       a la escalera, nada se instala). Registros en `D:/csg/PM_IMPL/familias_colab/ensayo_*.log`. La GRU temporal queda
       fuera con su motivo (RF-58). Sigue abierta por la fase con GPU del ensayo del intérprete
       (`D:/csg/PM_IMPL/T8b_113/ensayo_interprete.py entrenar`) y por los paquetes VNR-GIS públicos (RF-15).
+      Avance del 2026-12-09 (rama `tarea/0912-familias`, con la integración aplicada; registros en
+      `D:/csg/PM_IMPL/T8_0912_familias/`): las tres familias siguen en `FAMILIAS` y se repitió su ensayo corto sobre esta
+      revisión, con datos sintéticos fuera del repositorio. MASAC en CPU (`ensayo_masac_cpu.log`): paquete
+      `masac_obras_58ebc37e_75d74266` sin nombres sintéticos, entrenamiento rc=0 en 4,2 s, candidato traído aceptado y
+      sin activar, puerta rc=4 (pierde frente a la escalera, nada se instala). PINN (`ensayo_pinn_cpu.log`): 59/6/7
+      episodios salen y los 24 de prueba se quedan, entrenamiento rc=0 en 11,4 s, traído sin activar, puerta rc=0 sin
+      promover («no mejora al flujo físico»); pese al nombre del registro, ese ajuste corrió en CUDA (Windows descarta
+      `CUDA_VISIBLE_DEVICES` vacío; el del intérprete ya va con `-1`). Intérprete: `--preparar-colab` (`ensayo_interprete_preparar.log`) saca 58 737
+      filas de entrenamiento y 1 696 de selección y seudonimiza 20 204 proyectos; la orden de `FAMILIAS` llega desde
+      `datos` del paquete y el guion se niega a entrenar sin CUDA (`ERROR_ENTORNO`, «nunca en la CPU»; el turno de GPU lo
+      tenía la suite de otra sesión y el entrenamiento local no se autoriza): esa fase queda para Colab; el paquete
+      sigue intacto (`verificar_paquete` con sus dos huellas). El ensayo encontró una fuga real (113:RF-23): la
+      `factibilidad` del manifiesto de las familias de obras llevaba las rutas de DIgSILENT con los nombres del
+      alimentador; `entrenamiento_remoto.factibilidad_sin_nombres` las saca con el seudónimo de su grafo
+      (`test_113_rf23_la_factibilidad_del_manifiesto_sale_con_los_seudonimos_de_su_red`, rojo
+      `rojo_113_rf23_factibilidad.log` y verde `verde_113_rf23_factibilidad.log`). Sigue abierta por la fase con GPU del
+      intérprete (en Colab) y por RF-15: preparar un paquete VNR-GIS público pide primero convertirlo (080/023, con su
+      copia de SQL Server) y capturar su red en el gemelo, lo mismo que falta para RF-121; sin una red así en el equipo
+      no hay código que probar con datos reales y no se descargó nada.
 - [x] T9. Enlace directo a Colab en el cuaderno. (RF-17) Hecho cuando: el cuaderno lleva el enlace «Abrir en Colab» y
       `test_el_cuaderno_tiene_su_enlace_directo_a_colab` lo comprueba; evidencia: esa prueba en verde el 2026-11-27. El
       enlace abre el cuaderno de `main`: funciona en cuanto la rama esté integrada.
@@ -220,25 +239,42 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Hecho cuando: `tests/test_criterios_reentreno.py` (113:RF-94 a RF-106, RF-109 a RF-116) en verde con su rojo por aserción en la base,
       `test_el_cuaderno_pide_la_h100_al_abrirse`, las de 113:RF-103 (`test_carpeta_pf.py`), 113:RF-107
       (`test_vinculos_aprendizaje.py`) y 113:RF-108 (`test_coordinacion_agentes.py`) en verde.
+      Avance del 2026-12-09: el verde está, con `test_criterios_reentreno.py`, `test_cuaderno_colab_coherencia.py`,
+      `test_carpeta_pf.py`, `test_vinculos_aprendizaje.py` y `test_coordinacion_agentes.py` en la tanda «3 failed, 664
+      passed» (las tres fallidas son citas de la base en `test_textos_sin_requisitos.py`; registro `lote4.log` de la
+      entrega de varios_0912). Falta el rojo por aserción en la base, anterior al código de RF-94 a RF-116, que no se
+      guardó.
 - [x] T35 SIN-CACHE-DEL-ENTRENAMIENTO (06-12). El manifiesto, el «traer» y la verificación dejan fuera la caché del
       prefijo. (RF-117)
       Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k rf117` en verde con su rojo por aserción en la base.
       Hecho el 2026-12-06: rojo por aserción (<repositorio>/datos/registros/puertas/puertas_0512/escalera/rojo_113_rf117.log); verde en
       <repositorio>/datos/registros/puertas/puertas_0512/escalera/verde_113_rf117.log. Las cachés ya traídas se retiran al migrar los datos.
-- [ ] T36 REGLAS-EN-EL-PAQUETE (07-12). El manifiesto de `madrl_obras` y `masac_obras` lleva la huella y la lista del
+- [x] T36 REGLAS-EN-EL-PAQUETE (07-12). El manifiesto de `madrl_obras` y `masac_obras` lleva la huella y la lista del
       registro de reglas, y la puerta local dice qué reglas cambiaron si no es la de hoy. (RF-118, RF-119; 114:RF-113)
       Avance (2026-12-07, rama `feat/ia-control-0712`): `dominio/reglas_conversor.huella()` y `resumen()` existen, y
       `coordinacion_agentes.episodios_obras_para_colab` ya deja fuera los episodios que el registro no admite (114 T47);
       el manifiesto aún no lleva la huella.
       Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf118 or rf119"` en verde con su rojo por aserción
       en la base.
+      Hecho el 2026-12-09: `reglas_conversor.lista()` y `cambios_desde()`; el manifiesto lleva `reglas_lista` y el motivo
+      del rechazo nombra las reglas nuevas, retiradas y cambiadas (RF-119 aclarado: el candidato con otra huella sigue
+      sin traerse, porque su política no se cargaría). En la base, `reglas_lista` no estaba en el manifiesto y el motivo
+      no nombraba reglas; con el cambio, «6 passed, 125 deselected in 15.73s» (`-k "rf118 or rf119 or rf113"` sobre
+      `test_entrenamiento_remoto.py`, `test_colab_madrl_corpus.py` y `test_reglas_conversor.py`).
 - [ ] T37 CORPUS-DE-SISTEMAS-Y-EMPRESAS (07-12). Los cuatro sistemas y las distribuidoras convertidas desde su VNR-GIS, cada
       red en su carpeta con su huella y sus seudónimos, y el sistema no visto fuera del paquete. (RF-120 a RF-123;
       114:RF-123) Depende de la 114 T57 (las redes) y de la 080 (los paquetes descargados).
+      Avance (2026-12-09):
+      - RF-120 y RF-122 ya los da la 114:RF-123: cada otro proyecto en `sistemas/<seudónimo>/`, con su huella.
+      - RF-123: con cuatro sistemas, el último de los otros se reserva como no visto. Su red y lo de su PIDE no salen;
+        el índice da su seudónimo y su huella, y el proyecto queda en `reservado.json`, fuera del paquete.
+      - Prueba: `tests/test_colab_madrl_corpus.py -k rf123`, «123 passed, 1 skipped» con `test_entrenamiento_remoto.py`.
+      - Falta la RF-121: las redes de otras distribuidoras desde su VNR-GIS oficial, que primero hay que convertir y
+        capturar en el gemelo (080). Falta también el escaneo de un paquete real.
       Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf120 or rf121 or rf122 or rf123"` en verde con su
       rojo por aserción en la base, y un paquete preparado desde la web con los grafos reales escaneado sin ningún nombre
       de sistema, empresa, proyecto ni SED (escaneo fuera del repositorio).
-- [ ] T38 PIDE-EN-EL-PAQUETE (07-12). Las demostraciones del coordinador, los ejemplos de diagnóstico y las candidatas de
+- [x] T38 PIDE-EN-EL-PAQUETE (07-12). Las demostraciones del coordinador, los ejemplos de diagnóstico y las candidatas de
       la recompensa del PIDE en el paquete, con seudónimos, lo que falta dicho y lo descartado contado. (RF-124 a RF-128;
       114:RF-124 a RF-126)
       Avance (2026-12-07, rama `feat/ia-control-0712`): `adaptadores/madrl_pide.py` da `demostraciones_de_coordinador`,
@@ -246,7 +282,90 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf124 or rf125 or rf126 or rf127 or rf128"` en verde
       con su rojo por aserción en la base, y `tests/test_cuaderno_colab_coherencia.py` (RF-92) en verde con las opciones
       nuevas de la orden de cada familia.
+      Hecho el 2026-12-09:
+      - `tools/pide_pf.py` deja la lectura compacta de cada caso (sin nombres de barra ni balance por alimentador) en el
+        fichero que pide la web.
+      - `services.pide_ejecutar` la guarda, con las candidatas del art. 14 y los pesos del art. 15.3, en
+        `<almacén de los agentes>/pide/<proyecto>/<fecha>`.
+      - `entrenar_colab` lleva al paquete la última corrida de cada proyecto cuya red sale: los ejemplos con la etiqueta
+        sobre las mismas rutas del grafo (un solo seudónimo al empaquetar), y las candidatas con el alimentador y el
+        código seudonimizados. Lo que falta se dice en el registro, en la fila del panel y en el manifiesto
+        (`opcionales`); lo que no entra se cuenta.
+      - Las órdenes de `madrl_obras` y `masac_obras` llevan `--pide {datos}/pide`. Los dos guiones aprenden los límites
+        del diagnóstico, miden su F1 en los ejemplos apartados y dejan la elegida por `priorizar` de cada problema
+        (`madrl_pide.lo_del_pide_del_paquete`).
+      - Las pruebas están en `tests/test_colab_madrl_corpus.py` (`-k "rf125 or rf126 or rf127"`), no en
+        `test_entrenamiento_remoto.py`: ese fichero ya tiene el entorno del paquete de MADRL.
+      - En la base, el paquete no tenía `pide/` y las órdenes no llevaban `--pide`.
+      - Con el cambio: «229 passed, 1 skipped in 138.59s» en `test_colab_madrl_corpus`, `test_madrl_pide`,
+        `test_cuaderno_colab_coherencia`, `test_entrenamiento_remoto`, `test_dataset_regulatorio_colab`,
+        `test_reglas_conversor`, `test_pide_web`, `test_pide` y `test_pide_estudios_por_anio`. La omitida pide
+        `CSG_RED_SISTEMA`.
+      - La lectura real de DIgSILENT queda para la T39.
 - [ ] T39 [Colab] MADRL-CON-EL-PAQUETE-COMPLETO (07-12). La corrida de las familias de obras en la H100 con el corpus de
       sistemas y lo del PIDE, y su vuelta por la puerta local. (RF-118 a RF-128; cierra con la 114 T61)
       Hecho cuando: los candidatos vuelven con la huella de reglas de su paquete y la puerta local de la 114 los examina
       sobre el sistema no visto; la evidencia consta aquí. Lo lanza el usuario, con su celda del cuaderno (RF-91).
+- [x] T40 UN-SOLO-BOTON (08-12). «Entrenar en Colab» por fila y «Entrenar todo en Colab» en el panel: previa, paquete
+      en Drive y Colab abierto en un clic, con las redes de todos los proyectos calibrados en las familias de obras.
+      (RF-129 a RF-132)
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf129 or rf130 or rf131 or rf132"` y
+      `node --test frontend/test/entrenarEnColab.test.mjs` en verde.
+- [x] T41 SIN-ENTRENAR-EN-EL-EQUIPO (08-12). La auditoría de la arquitectura de IA encontró tres vías de la web que
+      entrenaban en la GPU del equipo (reentreno de la PINN, aprender del caso y las redes del pronóstico bajo petición),
+      y la medida del ingenuo estacional con huecos que rechazaba todos los pronósticos de cabecera. (RF-94; 089:RF-123)
+      Hecho cuando: `pytest -q tests/test_motores_web_mej4.py -k "rf94 or rf131" tests/test_informe_colab.py -k 089` en
+      verde.
+- [x] T42 DATASET-REGULATORIO-EN-EL-PAQUETE (08-12). El dataset regulatorio de la 116 en los paquetes de las obras y del
+      conocimiento: entrenamiento y validación salen, la prueba se queda; los factores de frenaje como fragmentos
+      citables; el manifiesto y el panel dicen si va; el frenaje sale solo de un dataset construido sin nombres.
+      (RF-133 a RF-136; el consumidor de las obras es la 114 T64)
+      Hecho cuando: `pytest -q tests/test_dataset_regulatorio_colab.py -k "rf133 or rf134 or rf135 or rf136"` y
+      `tests/test_cuaderno_colab_coherencia.py` en verde. Límite: el dataset real del equipo es anterior a la limpieza de
+      nombres; hasta construirlo otra vez con `tools/dataset_regulatorio.py`, sale solo su cumplimiento.
+- [x] T43 ORDENES-CON-TODO-EL-PAQUETE (08-12). Las órdenes de MAPPO-GAT y MASAC pasan las redes de los sistemas, el
+      coordinador y, en MASAC, sus episodios; la web prepara el paquete de MASAC con episodios y coordinador. (RF-137; el
+      uso en los guiones es la 114 T65)
+      Hecho cuando: `pytest -q tests/test_agentes_varios_sistemas.py -k rf137`, `tests/test_cuaderno_colab_coherencia.py`
+      y `tests/test_entrenamiento_remoto.py -k las_ordenes_son_las_ensayadas` en verde.
+- [x] T50 FAMILIAS-QUE-FALTABAN (08-12). El clasificador de informes, el alumno generativo de órdenes y la PINN por
+      fases, con su exportación, su orden, su fila del panel, su celda del cuaderno, su puerta local y su criterio de
+      reentreno; los criterios de la redacción y el conocimiento. (RF-140 a RF-151)
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf14 or rf15 or 050_rf70 or 050_rf71"`,
+      `tests/test_asistente_clasificador_vectores.py -k 113`, `tests/test_corpus_contrato_llm.py -k 113` y
+      `tests/test_cuaderno_colab_coherencia.py` en verde.
+- [ ] T51 [Colab] LAS-TRES-FAMILIAS-EN-LA-H100. La corrida del alumno de órdenes (047 T7), del clasificador (043 T13) y de
+      la PINN por fases (082 T12) en Colab, y su vuelta por la puerta local. (RF-141, RF-147, RF-149)
+      Hecho cuando: los candidatos vuelven y su puerta local los registra en 043; falta la corrida de Colab.
+- [ ] T52 RESULTADOS-EN-DRIVE (09-12). Lo traído de Colab y sus exámenes van a `modelos` del proyecto en
+      Drive, por familia; en el equipo queda solo el registro con lo que está en uso; lo que ya estaba en el disco se lleva
+      a Drive con su huella. (RF-152 a RF-154, RF-176)
+      Hecho cuando: `pytest -q tests/test_modelos_en_drive.py` en verde, la web integrada trae a Drive y la carpeta
+      `datos/modelos/colab` del equipo queda vacía con su contenido verificado en Drive.
+      Avance (09-12): `runtime_paths.llevar_resultados_a_drive` (RF-176) lo hace en el mantenimiento diario de la web
+      (`retencion.py`), con su huella y sin tocar la sal ni los preparados; `tests/test_modelos_en_drive.py` en verde.
+      Falta: la web integrada en marcha y su primera revisión diaria, que deja `traidos` vacío en el equipo.
+- [x] T53 DATASET-MAS-AMPLIO (09-12). El paquete de cualquier familia sale solo con un dataset más amplio que el último
+      entrenado, según el volumen de su familia; ni el mismo dataset con otro código. «Reentrenar» del asistente ya no
+      entrena en el equipo sin la orden expresa. (RF-155, RF-156)
+      Hecho cuando: `test_criterios_reentreno.py` (RF-155 por familia, por fracción y por corpus; RF-156 sin lanzar
+      proceso) pasa con las del asistente y de Colab. Hecho el 2026-12-09: 211 pasan, 1 omitida.
+- [x] T54 PUERTA-Y-USO-DE-LENGUAJE (09-12). La redacción, el conocimiento y el alumno de órdenes traídos de Colab pasan
+      su puerta solos en la etapa vinculada, quedan pendientes si falta con qué medir, y el aprobado queda en uso con su
+      puntero y su anterior. (RF-157 a RF-162)
+      Hecho cuando: `pytest -q tests/test_lenguaje_en_uso.py` en verde, con dobles de Ollama y de las herramientas.
+- [x] T55. El dataset regulatorio desde la web: botón, trabajo en el carril del aprendizaje y construcción antes del
+  paquete si falta. (RF-163, RF-164)
+      Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 113` en verde.
+- [x] T56 UN-BOTON-Y-EL-ORDEN-EN-EL-CUADERNO (09-12). «Abrir en Colab» como único botón principal, que sube cada familia
+      lista y abre el cuaderno; lo de cada familia en «Detalle por familia»; el orden de dependencias en el código
+      (`entrenamiento_remoto.ORDEN_COLAB`) y la celda 4.0 del cuaderno que lo sigue y salta lo que no tiene paquete; el
+      panel sin releer lo que no cambió (`MemoPorFichero`). (RF-165 a RF-172)
+      Hecho cuando: `pytest -q tests/test_colab_orden_y_rapidez.py tests/test_entrenamiento_remoto.py
+      tests/test_cuaderno_colab_coherencia.py`, `node --test frontend/test/entrenarEnColab.test.mjs` y `npm run build`
+      en verde, y el panel del espacio real medido con un cliente de solo lectura en menos de 10 s.
+- [x] T57 TODO-DE-UNA-VEZ (09-12). «Abrir en Colab» sube en un clic todas las familias listas que el criterio de
+      reentreno recomienda, y ninguna otra; de las listas que no suben, el motivo junto al botón; el manual del operador
+      da el entrenamiento como un único paso (clic, «Ejecutar todo», «Traer los candidatos»). (RF-173 a RF-175)
+      Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf173 or rf174"`, `node --test
+      frontend/test/entrenarEnColab.test.mjs` y `npx tsc --noEmit -p frontend` en verde.

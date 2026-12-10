@@ -1,6 +1,7 @@
 # Spec 114 — Agente MASAC que aprende a operar el conversor
 
-Estado: aprobada (por el usuario el 2026-11-27: «sí, apruebo la spec 114 de MASAC») · Fecha: 2026-11-26 · Origen: órdenes del usuario del 2026-11-26 («el MADRL debería expandirse y ser
+Estado: aprobada (por el usuario el 2026-11-27: «sí, apruebo la spec 114 de MASAC»; 2026-12-08: RF-130 y RF-131, el retraso de las obras aprobadas medido en la supervisión del PIT, T64, y RF-132 a RF-134, los entrenamientos con todo su paquete, T65; 2026-12-09: RF-135 a RF-137, la disposición de las
+acciones con su huella, T66, y RF-138 a RF-140, el agente promovido en la escalera, T67; RF-141, la reproducción del PIT aprobado, T41; RF-142 a RF-147, los agentes en el flujo del PIT año a año, T68 a T70) · Fecha: 2026-11-26 · Origen: órdenes del usuario del 2026-11-26 («el MADRL debería expandirse y ser
 MASAC»; «debería aprender a controlar el conversor, el RAG, los modelos, los algoritmos, DIgSILENT y el motor abierto»;
 «debería aprender a hacer todos los estudios, todos los módulos»; «Dec-POMDP, CTDE, MARLlib»; «hay más de 20 empresas
 distribuidoras con dataset en los archivos VNR»). Amplía la 074 (piloto MADRL en obras), que pasa a ser su fase 1.
@@ -566,6 +567,129 @@ guardaba el uso de los acopladores.
 - RF-129: EL SISTEMA guardará en el grafo del gemelo el uso (``aUsage``) de cada acoplador leído de DIgSILENT, Y los
   entornos de MASAC, sus estudios de transferencias y la propuesta en sombra dirán qué maniobras ofrecieron sin uso que
   conste (RF-111).
+
+### El retraso de las obras aprobadas, medido en la supervisión del PIT (orden del usuario del 2026-12-08)
+
+Una obra aprobada (vinculante, RF-114) no siempre entra en su año: la supervisión mensual del PIT de Osinergmin registra,
+por concesionaria, cuántas obras previstas para un año ya están en servicio y cuánto tiempo llevan vencidas las que no.
+El dataset regulatorio de la 116 (RF-18, RF-19) trae esas cifras partidas por empresa; hasta hoy los agentes suponían que
+toda obra aprobada entraba a tiempo.
+
+- RF-130: CUANDO el entorno por años reciba obras aprobadas y una distribución de retraso, EL SISTEMA sorteará con la
+  semilla del episodio el año en que cada una entra en la red (su año más el retraso sorteado, nunca antes de su año), la
+  pondrá en la red desde ese año sin cobrarla a ningún agente, Y SIN distribución la pondrá en su año, igual en cada
+  episodio. La distribución se aprende de la fracción en servicio por año de vencido, pesada por lo previsto, y SI una
+  obra aprobada no es una que el entorno ofrece, ENTONCES será un error.
+- RF-131: CUANDO el entrenamiento de MAPPO-GAT o de MASAC reciba el dataset regulatorio del paquete, EL SISTEMA aprenderá
+  la distribución de retraso con las empresas de entrenamiento, la medirá con las de validación (distancia de
+  Kolmogórov-Smirnov y error del retraso medio en años) y la dejará en el resultado y en el manifiesto del candidato; SI
+  el paquete no lo trae, ENTONCES lo dirá y entrenará igual.
+
+### Los entrenamientos usan todo su paquete (auditoría del 2026-12-08)
+
+Desde el 2026-12-07 el paquete de las obras llevaba la red de cada sistema (RF-123) y las demostraciones del coordinador
+(RF-124), pero `madrl_entrenar.py` y `masac_agente.py entrenar` solo leían `--grafo`: entrenaban con una red y nadie leía
+lo demás. MASAC tampoco llevaba los episodios de la escalera.
+
+- RF-132: CUANDO MAPPO-GAT o MASAC entrenen con un paquete de varios sistemas, EL SISTEMA jugará en cada episodio la red
+  de un sistema elegida con la semilla, cada una con sus parámetros; la mejor política será la que deja en norma todas
+  las redes con el menor costo sumado, todas quedarán como vistas en el manifiesto y el resultado dirá cuántos episodios
+  jugó cada una y cómo quedó. SI una red no tiene fuente o, en MASAC, sus parámetros dan otras dimensiones al actor,
+  ENTONCES no entrará y se dirá.
+- RF-133: CUANDO reciban las demostraciones del coordinador, EL SISTEMA acercará, antes de imitar la escalera y de
+  explorar, la probabilidad que la política da a cada clase de obra (banco, sección, terna, regulador) en el estado
+  inicial de cada red al reparto de las carteras de PIDE, pesado por cartera y entre las clases que esa red ofrece; no
+  imitará sus elementos, que son de otras empresas (RF-124), y contará las familias sin escalón en el entorno.
+- RF-134: CUANDO MASAC reciba los episodios de la escalera, EL SISTEMA jugará en su entorno las obras de cada red
+  medidas por DIgSILENT (las que imita MAPPO-GAT, RF-56) y pondrá sus transiciones en la memoria de SAC antes del primer
+  episodio, sin mover sus multiplicadores; SI una obra no es una que el entorno ofrece, ENTONCES no se jugará y se
+  contará.
+
+### La disposición de las acciones y el agente promovido en la escalera (2026-12-09)
+
+El candidato MASAC del 29-11 (revisión bdb72a42) se rechazó el 06-12 con «huecos de acción {'alimentador': (23, 8)…}
+frente a (39, 11)»: se entrenó con la disposición de entonces (8 acciones por alimentador) y la puerta lo midió con el
+código del 06-12 (11). La etiqueta `escalera-v1` del contrato (RF-103) se escribe a mano y no cambió con la disposición,
+así que la puerta lo trató como si fallara en la red; y la 113 RF-155 impedía volver a empaquetar el mismo dataset para
+entrenarlo otra vez con la disposición nueva. Además, una política MAPPO-GAT que pasa su puerta solo proponía en sombra:
+la escalera nunca medía lo que proponía (decisión del 2026-12-09: entra en la escalera como una alternativa más).
+
+- RF-135: EL SISTEMA guardará en el manifiesto de cada política MASAC, y en el `factibilidad` de su paquete, la huella de
+  la disposición de sus acciones y observaciones, calculada del propio código (las dimensiones de cada nivel en una
+  rejilla fija de parámetros, con sus escalones, sus puntos de banco y su vector global); una prueba permanente fija su
+  valor, así que un cambio de la disposición sin cambiar esa huella falla en la suite.
+- RF-136: CUANDO la puerta de MASAC examine una política cuya huella de disposición no es la del código, o cuyas
+  acciones por nivel no son las de la red, EL SISTEMA no la medirá y dirá que se entrenó con otra disposición de acciones
+  (no que no funciona en esa red), con la revisión con que se entrenó.
+- RF-137: CUANDO se prepare un paquete con el mismo dataset que uno anterior pero con otra disposición de acciones,
+  EL SISTEMA lo permitirá (113:RF-155 sigue para la misma disposición) y anotará la disposición en el registro de lo
+  preparado.
+- RF-138: CUANDO una política de obras pase su puerta y quede instalada, EL SISTEMA guardará junto a ella su familia, su
+  versión y su origen; y CUANDO la escalera de «Con proyecto» prepare el oráculo con una política MAPPO-GAT promovida,
+  EL SISTEMA añadirá lo que propone en esa red como una variante más de cada alimentador, que el oráculo evaluará como a
+  las de la regla y que competirá por escalón, costo y valor presente; las tres mejores irán a DIgSILENT como siempre
+  (042:RF-55). SI no hay política promovida o no puede proponer, ENTONCES la escalera seguirá con sus alternativas y se
+  dirá por qué.
+- RF-139: CUANDO DIgSILENT confirme y se aplique una variante del agente, EL SISTEMA trazará en la fila del alimentador y
+  en la elección guardada con la obra la familia y la versión del modelo que la propuso.
+- RF-140: CUANDO una variante del agente no pueda entrar en la escalera, no cumpla en el oráculo o DIgSILENT no la
+  confirme, EL SISTEMA la descartará con su motivo, lo dirá en el Registro y la guardará como episodio
+  `propuesta_agente` (con quién la descartó, sus obras y su modelo) para el reentreno; una que cumple pero sale más cara
+  no se descarta: pierde por costo como cualquier otra.
+- RF-141: (T41, 2026-12-09) CUANDO se reproduzca el PIT aprobado de un Área de Demanda con los libros de su expediente
+  (el F-300_400 del plan y, por SET, el análisis de mínimo costo con su F-205 y los F-300_400 de sus alternativas), EL
+  SISTEMA elegirá entre las alternativas de cada análisis con la elección de la escalera, por su costo total del F-205
+  con la tasa y el horizonte que este declara; comprobará que la inversión del F-205 es el F-305 de cada alternativa
+  llevado al año base; comparará la elegida con la seleccionada del F-205 y obra a obra con el F-305 del plan; dará cada
+  diferencia con su causa deducida de los libros o «sin causa»; listará aparte las obras del plan sin análisis, como
+  vinculantes; y guardará un episodio por análisis con origen `pit_aprobado`. Sin la red del área en el motor abierto,
+  lo dirá entre sus limitaciones: la escalera elige entre las alternativas del expediente y no propone obras propias.
+
+### Los agentes en el flujo del PIT, año a año (orden del usuario del 2026-12-09)
+
+«Implementar el PIT con el conversor y la inteligencia artificial sin dejar nada pendiente ni abierto». Hasta hoy el
+entorno por años (RF-130) existía, pero ninguno de los dos entrenamientos jugaba en él: MASAC y MAPPO-GAT aprendían en la
+red de un año y el retraso de las aprobadas solo se medía. La escalera del PIT plantea una alternativa por escalón y no
+decía cuando eran menos de tres; no planteaba aplazar la obra al año en que hace falta; y la propuesta del agente podía
+llegar sin la familia y la versión de su modelo, o antes del diagnóstico del año.
+
+- RF-142: CUANDO `masac_agente.py entrenar` reciba `--anios-pide` y `--rollouts-por-anios`, EL SISTEMA entrenará MASAC en
+  el entorno por años (RF-130) con los factores de cada año y las obras aprobadas del fichero, sorteará su retraso en
+  cada episodio con la distribución del paquete (RF-131), evaluará la política con las aprobadas en su año y dejará en
+  el resultado y en el manifiesto los años, las aprobadas, los episodios con retraso y su evaluación. SI el fichero no
+  tiene su esquema, sus años no crecen o una aprobada no es una obra que el entorno ofrece, ENTONCES será un error que
+  lo nombre; una aprobada después del último año o un año sin factores se dirán como aviso.
+- RF-143: CUANDO `madrl_entrenar.py` (MAPPO-GAT) reciba esas mismas opciones, EL SISTEMA jugará en cada episodio un año
+  sorteado con la semilla, con la demanda de ese año y las obras aprobadas que, con su retraso sorteado, ya entraron, sin
+  cobrarlas a ningún agente y con un solo juego de multiplicadores para todos los años; dirá cuántos episodios jugó cada
+  año y con cuántas aprobadas llegadas tarde.
+- RF-144: EL SISTEMA dará a los agentes, al asistente y a la web el flujo del PIT en su orden: F-100 con sus entradas en
+  la web y el pronóstico hasta el F-121, copia del .pfd vigente, diagnóstico, alternativas (la escalera del oráculo con
+  al menos tres, la propuesta de MADRL y el aplazamiento), variaciones por periodo, año y obra, el caso `20xx_P`
+  confirmado en DIgSILENT, y el F-200/F-300 con el .pfd; con el estado de cada etapa leído del procedimiento (107:RF-58),
+  de la escalera y de la confirmación, y la etapa en curso. Un expediente emitido sin la confirmación no contará como
+  hecho.
+- RF-145: CUANDO un agente MADRL proponga obras para la escalera del PIT, EL SISTEMA solo las admitirá con el F-100, la
+  red y el diagnóstico hechos, sus escalones y sus cambios, y la familia y la versión del modelo; entrarán como una
+  alternativa más (`origen: madrl`), medida y valorada como las otras, y su modelo llegará a la confirmación en
+  DIgSILENT. SI no cumple, ENTONCES quedará fuera con su aviso y la escalera seguirá.
+- RF-146: CUANDO la red con las vinculantes cumpla el primer año del horizonte e incumpla uno posterior, EL SISTEMA
+  planteará cada alternativa que cumple todos los años también aplazada al primer año que incumple, con la inversión y el
+  COyM diferidos a ese año con la tasa del PIT, y su año de entrada llegará a la confirmación en DIgSILENT; SI la red
+  incumple desde el primer año, ENTONCES no habrá aplazamiento y se dirá.
+- RF-147: CUANDO la escalera del PIT plantee menos de tres alternativas, EL SISTEMA dirá cuántas y de qué origen, y por
+  qué no hay más (042:RF-157); no inventará alternativas para llegar a tres.
+
+### Aclaración de RF-69 y RF-70: los criterios del N-1 (T43, 2026-12-09)
+
+La Norma Tarifas (RCD 217-2013-OS/CD) no da los rangos de tensión ni la sobrecarga en N-1: su num. 12.3.1 dice desde qué
+demanda se exige la redundancia (`pit.n1_demanda_min_mw`) y su num. 12.3.2 remite a la RM 129-2009-MEM/DM en el Área 15
+(`pit.area15.criterios_desempeno`). Fuera del Área 15, los límites del N-1 son los que el registro trae como referencia
+rotulada (`pit.n1.criterios_desempeno_referencia`, de la propuesta del PIT de otra área, con la huella del documento):
+se muestran con su rótulo, no obligan y, si la regla falta, son un hueco con nombre. Las lecciones de los Informes
+Técnicos 595, 597, 599 y 601-2026-GRT son reglas `pit.leccion_osinergmin.*` con su página, sus líneas y su cita, que
+tampoco obligan. `metodologia_entregables.criterios_n1` las reúne y el N-1 del motor abierto juzga cada contingencia
+con ellas cuando están completas; sin ellas, mide con los límites declarados del caso y deja los huecos en su registro.
 
 ## Requisitos no funcionales
 

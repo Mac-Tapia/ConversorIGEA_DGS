@@ -22,6 +22,15 @@ from typing import Any
 #: 082:RF-18: el límite inferior de Wilson al 95 % que debe alcanzar la concordancia.
 CONCORDANCIA_MINIMA = 0.95
 Z_95 = 1.959963984540054
+#: 082:RF-18, 114:RF-122: el conjunto congelado que deja la escalera junto a sus ``variantes_medidas.jsonl``; lo lee la
+#: puerta de control al instalar una política de los agentes.
+FICHERO_CONGELADO = 'concordancia_congelada.json'
+#: 082:RF-112: la versión de las filas medidas antes de que guardaran con qué oráculo se juzgaron.
+SIN_VERSION = 'sin versión'
+#: 082:RF-118: las filas que necesita la versión vigente del oráculo para que su concordancia decida. Con 200 aciertos de
+#: 200 la cota de Wilson es 0,981, y con 5 desacuerdos todavía 0,943: menos filas no distinguen un oráculo bueno de uno
+#: con suerte.
+FILAS_MINIMAS_VIGENTE = 200
 
 
 def wilson_inferior(aciertos: int, n: int, z: float = Z_95) -> float:
@@ -39,9 +48,13 @@ def fila(f: Mapping[str, Any]) -> dict[str, Any] | None:
     rasgos = f.get('rasgos') or {}
     if 'oraculo_cumple' not in rasgos or 'cumple' not in f:
         return None
-    return {'sistema': str(f.get('sistema') or ''), 'alimentador': str(f.get('grupo') or ''),
-            'oraculo': bool(float(rasgos['oraculo_cumple'])), 'digsilent': bool(f['cumple']),
-            'rasgos': {k: float(v) for k, v in sorted(rasgos.items())}}
+    out = {'sistema': str(f.get('sistema') or ''), 'alimentador': str(f.get('grupo') or ''),
+           'oraculo': bool(float(rasgos['oraculo_cumple'])), 'digsilent': bool(f['cumple']),
+           'rasgos': {k: float(v) for k, v in sorted(rasgos.items())}}
+    # 082:RF-112: la versión del oráculo que juzgó, si la fila la trae; las de antes quedan como estaban (y su huella).
+    if f.get('version_oraculo'):
+        out['version_oraculo'] = str(f['version_oraculo'])
+    return out
 
 
 def congelar(filas: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
@@ -83,4 +96,35 @@ def concordancia(filas: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
                 'falsos_infactibles': sum(f['digsilent'] and not f['oraculo'] for f in fs),
                 'tasa_falsos_factibles': falsos_factibles / rechazadas if rechazadas else None}
 
-    return {**medir(todas), 'por_alimentador': {g: medir(fs) for g, fs in sorted(grupos.items())}}
+    versiones: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for f in todas:
+        versiones[str(f.get('version_oraculo') or SIN_VERSION)].append(f)
+    # 082:RF-112: por versión del oráculo, para ver si una corrección sube la concordancia sin mezclarla con lo de antes.
+    return {**medir(todas), 'por_alimentador': {g: medir(fs) for g, fs in sorted(grupos.items())},
+            'por_version': {v: medir(fs) for v, fs in sorted(versiones.items())}}
+
+
+def juicio_vigente(resultado: Mapping[str, Any], version: str, minimo: int = FILAS_MINIMAS_VIGENTE,
+                   cota: float = CONCORDANCIA_MINIMA) -> dict[str, Any]:
+    """082:RF-118: la concordancia de RF-18 decidida por la versión vigente del oráculo (``por_version`` de
+    :func:`concordancia`). Las demás versiones y las «sin versión» se devuelven en ``otras``, sin decidir.
+
+    El 2026-12-09 la puerta caía con 0,604 en 396 filas, todas juzgadas por oráculos anteriores a las correcciones de
+    RF-110 a RF-117: lo que medía era el oráculo de antes, no el que se integra.
+    """
+    por_version = resultado.get('por_version') or {}
+    propia = por_version.get(version) or {'n': 0, 'aciertos': 0, 'concordancia': None, 'wilson_inferior': 0.0,
+                                          'falsos_factibles': 0, 'falsos_infactibles': 0}
+    n = int(propia['n'])
+    faltan = max(0, minimo - n)
+    if faltan:
+        motivo = (f"la versión {version} del oráculo tiene {n} filas medidas en DIgSILENT: "
+                  f"falta{'' if faltan == 1 else 'n'} {faltan} fila{'' if faltan == 1 else 's'} para las {minimo}")
+    elif propia['wilson_inferior'] < cota:
+        motivo = (f"la versión {version} del oráculo: concordancia {propia['concordancia']:.3f} (Wilson "
+                  f"{propia['wilson_inferior']:.3f} < {cota}) en {n} filas; falsos factibles {propia['falsos_factibles']}")
+    else:
+        motivo = (f"la versión {version} del oráculo: concordancia {propia['concordancia']:.3f} (Wilson "
+                  f"{propia['wilson_inferior']:.3f}) en {n} filas")
+    return {'version': version, **propia, 'faltan': faltan, 'pasa': not faltan and propia['wilson_inferior'] >= cota,
+            'motivo': motivo, 'otras': {v: m for v, m in por_version.items() if v != version}}

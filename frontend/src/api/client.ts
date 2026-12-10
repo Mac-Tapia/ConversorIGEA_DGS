@@ -1,4 +1,5 @@
 import type { AgenteSombraEstado, CapexVigenteRespuesta, CuadroPerdidas, DecisionAgenteRespuesta } from './types';
+import type { CalibracionAbierta, EstudioAbiertoGuardado, MotorAbiertoOferta } from './types';
 import type { AvanceDisco, DiagnosticoCargas, Diagnostico, Escaneo, AsistenteRespuesta, CentralDeBarra, SetDeCentral, SistemaDelProyecto, EstructuraResumen,
   AjustePlan, AjusteResultado, CargasPlan, CentralTermica, ClientesCruce, CorreccionCabecera, CorreccionMedidor, ReglaCorreccion, CriterioFijas, CurvaCabecera, DemandaMedidores,
   MaximaConCentral, MedidoresExternos, Economia, EstudiosCatalogo, EstudiosPlan, EstudiosResumen, ResumenCaso, DatosEmpresa, OpcionesEstudios, ProteccionesEstado, FallaProteccion,
@@ -226,7 +227,8 @@ export const api = {
   // 042:RF-113: el libro CAPEX vigente del espacio (perfil o referencias).
   capexVigente: (id: string) => request<CapexVigenteRespuesta>(`${ws(id)}/capex/vigente`),
   // 114:RF-7: el agente propone en sombra con el motor abierto, sin DIgSILENT y sin aplicar nada.
-  agenteSombraPedir: (id: string, body: { project: string; feeders: string[]; caso?: 'sin_proyecto' | 'con_proyecto' }) =>
+  agenteSombraPedir: (id: string, body: { project: string; feeders: string[]; caso?: 'sin_proyecto' | 'con_proyecto';
+    banco_kvar?: number | null }) =>
     request<Job>(`${ws(id)}/agente/sombra`, json('POST', body)),
   agenteSombra: (id: string, project: string) =>
     request<AgenteSombraEstado>(`${ws(id)}/agente/sombra?project=${enc(project)}`),
@@ -248,6 +250,16 @@ export const api = {
   // Spec 028, RF-9: escanear alimentadores en DIgSILENT antes de recalibrar.
   pfEscanear: (id: string, project: string, feeders: string[], anio: number | null = null) =>
     request<Job>(`${ws(id)}/powerfactory/escanear`, json('POST', { project, feeders, anio })),
+  // 117:RF-7, RF-12, RF-22, RF-23: sin DIgSILENT, la calibración y los estudios con el motor abierto.
+  motorAbierto: () => request<MotorAbiertoOferta>('/api/motor-abierto'),
+  calibracionesAbiertas: (id: string) =>
+    request<{ calibraciones: CalibracionAbierta[] }>(`${ws(id)}/calibracion-abierta`),
+  calibrarAbierto: (id: string, job_id: string, alimentadores: string[], tolerancia = 0.01) =>
+    request<Job>(`${ws(id)}/calibracion-abierta`, json('POST', { job_id, alimentadores, tolerancia })),
+  estudiosAbiertos: (id: string) =>
+    request<{ estudios: EstudioAbiertoGuardado[] }>(`${ws(id)}/estudios-abiertos`),
+  estudiarAbierto: (id: string, project: string, caso: string, estudios: string[]) =>
+    request<Job>(`${ws(id)}/estudios-abiertos`, json('POST', { project, caso, estudios })),
   // 028:RF-30: el último escaneo de cada proyecto, también el automático de una recalibración.
   pfEscaneoGuardado: (id: string) =>
     request<{ escaneo: Record<string, Escaneo> }>(`${ws(id)}/powerfactory/escaneo`),
@@ -423,6 +435,11 @@ export const api = {
     request<Job>(`${ws(id)}/informes/estudio`, json('POST', body)),
   informeFactibilidad: (id: string, body: InformeFactibilidadForm) =>
     request<Job>(`${ws(id)}/informes/factibilidad`, json('POST', body)),
+  // 017:RF-159, RF-160: el mismo informe con su plan guardado, y la reproducción de uno emitido.
+  informeRepetir: (id: string, plan: string) =>
+    request<Job>(`${ws(id)}/informes/repetir`, json('POST', { plan })),
+  informeReproducir: (id: string, informe: string) =>
+    request<Job>(`${ws(id)}/informes/reproducir`, json('POST', { plan: informe })),
   // 035:RF-1: con la máxima de cada alimentador, el registro de su instante.
   // 039:RF-1: el criterio de todas las fijas; por defecto, coincidente.
   demandaClientes: (id: string, alimentadores: string[], periodo?: string,
@@ -605,10 +622,14 @@ export const api = {
   colabTraer: () => request<import('./types').ColabTraer>('/api/entrenamiento/colab/traer', { method: 'POST' }),
   // 113: el panel del espacio, sin rutas: cada familia con su dataset resuelto; el botón gasta la confirmación de la previa.
   colabPanel: (id: string) => request<import('./types').ColabPanel>(`${ws(id)}/entrenamiento/colab`),
-  colabPreviaFila: (id: string, familia: string, proyecto: string | null) =>
-    request<import('./types').ColabPreviaFila>(`${ws(id)}/entrenamiento/colab/previa`, json('POST', { familia, proyecto })),
-  colabPrepararFila: (id: string, familia: string, proyecto: string | null, confirmacion: string) =>
-    request<Job>(`${ws(id)}/entrenamiento/colab/preparar`, json('POST', { familia, proyecto, confirmacion })),
+  colabPreviaFila: (id: string, familia: string, proyecto: string | null, otros: string[] = []) =>
+    request<import('./types').ColabPreviaFila>(`${ws(id)}/entrenamiento/colab/previa`,
+      json('POST', { familia, proyecto, otros })),
+  colabPrepararFila: (id: string, familia: string, proyecto: string | null, confirmacion: string, otros: string[] = []) =>
+    request<Job>(`${ws(id)}/entrenamiento/colab/preparar`, json('POST', { familia, proyecto, otros, confirmacion })),
+  // 113:RF-163: el dataset regulatorio desde los informes de la supervisión del PIT, en un trabajo de la web.
+  colabDatasetRegulatorio: (id: string) =>
+    request<Job>(`${ws(id)}/entrenamiento/colab/dataset_regulatorio`, { method: 'POST' }),
   // 026:RF-49: lo aprendido del operador; se promueve con su previa y una confirmación de un solo uso.
   asistenteAprendido: () => request<import('./types').AprendidoEstado>('/api/asistente/aprendido'),
   asistenteAprendidoPrevia: () =>

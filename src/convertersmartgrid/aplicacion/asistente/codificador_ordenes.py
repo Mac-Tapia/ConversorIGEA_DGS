@@ -37,12 +37,10 @@ PREFIJO = 'query: '
 LARGO_TOKENS = 96
 RASGOS_FORMA = 6
 UMBRAL_HEREDADO = .85
-#: 079:RF-59: la orden que deja el codificador en la caché que lee este proceso.
-ORDEN_PREPARAR = f'python tools/preparar_modelos_ia.py --descargar --backend huggingface --id {NOMBRE_CODIFICADOR} --output-json preparar.json'
-
-
-def orden_preparar(nombre: str) -> str:
-    return ORDEN_PREPARAR.replace(NOMBRE_CODIFICADOR, nombre)
+#: 079:RF-59, 069:RF-42: cómo llega el codificador a la caché que lee este proceso, dicho con la acción de la web y sin
+#: una orden de la consola. Este proceso nunca lo descarga (``local_files_only``).
+COMO_SE_PREPARA = ('lo trae el complemento de IA; «Diagnóstico de la instalación», junto a la versión del programa en la '
+                   'web, dice si está instalado')
 
 
 def descargar(nombre: str, revision: str) -> str:
@@ -128,7 +126,7 @@ class CodificadorPreentrenado:
             self.red = AutoModel.from_pretrained(nombre, revision=revision, local_files_only=True)
         except (ImportError, OSError, ValueError) as exc:
             raise RuntimeError(f'El codificador {nombre} (revisión {revision}) no está en la caché local de '
-                               f'Hugging Face que usa este proceso, o faltan sus librerías; se prepara con: {orden_preparar(nombre)}: {exc}') from exc
+                               f'Hugging Face que usa este proceso, o faltan sus librerías; {COMO_SE_PREPARA}: {exc}') from exc
         self.red.to(dispositivo).eval()
         for p in self.red.parameters():
             p.requires_grad_(False)

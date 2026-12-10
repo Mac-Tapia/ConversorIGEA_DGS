@@ -644,7 +644,10 @@ def validar(model: FeederModel, *, comparar: bool = True) -> InformeOraculo:
                 'error', 'tension_imposible',
                 f'{cuenta(len(rotas), "barra", "barras")} por debajo de {TENSION_DATO_ROTO_PU} p.u.: {peores}. '
                 'No es una red cargada, es un dato roto (carga o transformador fuera de escala).'))
-        fuera = vm[(vm < BANDA_AVISO_PU[0]) | (vm > BANDA_AVISO_PU[1])]
+        # 042:RF-155: el aviso de banda es de las barras de media; la baja de las SED no es violación (usuario,
+        # 2026-12-10). El dato roto de arriba sí mira todas: es un error del dato, no de la norma.
+        media = vm[net.bus.vn_kv.reindex(vm.index).fillna(0.0) >= 1.0]
+        fuera = media[(media < BANDA_AVISO_PU[0]) | (media > BANDA_AVISO_PU[1])]
         if len(fuera) and not len(rotas):
             informe.hallazgos.append(Hallazgo(
                 'aviso', 'tension_fuera_de_banda',

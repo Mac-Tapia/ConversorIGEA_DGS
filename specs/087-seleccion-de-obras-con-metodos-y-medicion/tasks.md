@@ -98,12 +98,24 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
       `rojo_A..D.log` y `verde_A..D.log` de la card oraculo-precision-087). En el grafo de Pisco el sesgo medio del oráculo
       sin corregir pasa de +0,0351 a +0,0222 p.u. con RF-66; con RF-67, 2 613 barras por proporción y 705 por diferencia,
       sin tope (antes 487 corregidas y 349 en el tope).
-- [x] T41. [DIgSILENT] El acuerdo del oráculo con DIgSILENT en «factible», por sistema. (RF-62, RF-66, RF-67, RF-68)
+- [ ] T41. [DIgSILENT] El acuerdo del oráculo con DIgSILENT en «factible», por sistema. (RF-62, RF-66, RF-67, RF-68)
       Hecho cuando: en el «Con proyecto» de al menos un sistema, por la web, el oráculo y DIgSILENT coinciden en
       «factible» en al menos el 95 % de las variantes medidas, contado con las filas nuevas de `variantes_medidas.jsonl`.
       Cerrada el 2026-12-06 en Pisco «Con proyecto» por la web (trabajo 39bf4183b453, rc=0): las 19 filas nuevas (161 a
       179) coinciden, 100 % (Wilson inferior 0,83), sin falsos factibles; las 19 las rechazan los dos. Evidencia fuera
       de git: `087_T41.md` con el registro de la corrida.
+      Reabierta (09-12, relectura de `variantes_medidas.jsonl` de la cola de DIgSILENT, 466 filas, sin correr nada): las
+      19 filas del cierre eran todas «no factible» para los dos, así que no medían el acuerdo en «factible». Con todas
+      las filas nuevas desde el arreglo (087:RF-74): Pisco, filas 161 a 333, 153 de 173 de acuerdo (88,4 %, Wilson
+      inferior 0,83), ninguna variante factible para los dos, 1 falso factible y 19 que DIgSILENT da por factibles y el
+      oráculo no; Nasca, filas 334 a 459, 24 de 126 (19,0 %, Wilson 0,13), 102 falsos factibles; Ica, filas 460 a 466,
+      4 de 7. El conjunto entero, 294 de 466 (63,1 %), 140 falsos factibles. Ningún sistema llega al 95 %.
+      Falta (09-12): que el oráculo corregido (082:RF-18, bancos con sección o terna) llegue al 95 % en las filas nuevas
+      de un sistema, con variantes factibles para los dos; lo daría un «Con proyecto» de Pisco o Nasca por la web tras
+      integrar ese arreglo.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): depende de 082:RF-18, la concordancia del
+      oráculo con sección o terna, que lleva otro agente: sin ese arreglo ningún sistema llega al 95 % en las filas
+      nuevas. Fuera de este encargo; se cierra con aquella.
 - [x] T42. La conjunta que no converge aísla sus cargas, y la ronda va solo a sus alimentadores o pide corregir la
       carga. (RF-70, RF-71, RF-72)
       Hecho cuando: `pytest -q tests/test_conjunto_no_converge.py` en verde con su rojo por aserción.
@@ -125,3 +137,88 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
       arreglo y pasa con él, y `tests/test_seleccion_por_oraculo.py` y `tests/test_modelo_obras.py` siguen en verde.
       Cerrada el 2026-12-06: rojo por aserción (0 filas en disco tras caer en la segunda tanda) y verde (41 passed),
       `datos/registros/puertas/puertas_0612/medidas/{rojo,verde}_087_rf75.log`.
+
+- [ ] T46. [DIgSILENT] «Con proyecto» llega convergido a la escalera: el oráculo predice qué cargas nuevas no caben y por qué,
+      DIgSILENT lo confirma o las aísla, sus alimentadores suben primero la escalera (corrección física, sin ajustes del
+      flujo), las que no corrige ninguna obra van a la SET nueva, las ajenas se apartan solo para medir y se devuelven con
+      relectura, y lo que no puede validarse no se mide ni se da por terminado. (RF-76, RF-77, RF-78, RF-79, RF-80,
+      RF-81, RF-82)
+      Hecho cuando: `pytest -q tests/test_escalera_partida_no_converge.py` falla por aserción sin el arreglo y pasa con
+      él, `tests/test_conjunto_no_converge.py` y `tests/test_casos_por_anio.py -k escalera` siguen en verde, y en
+      DIgSILENT, por la web, el «Con proyecto» de Ica deja en el Registro las cargas que no caben y su elemento antes de la
+      primera variante, sus alimentadores suben primero, ninguna variante sale «no aplicada … no converge» por cargas
+      ajenas, todas vuelven activas al terminar y la confirmación conjunta converge con todas.
+      Código y pruebas: 2026-12-08 (rojo y verde fuera de git, `ica_partida_rojo.log` e `ica_partida_verde.log`). Falta
+      la corrida real en DIgSILENT (la hace el integrador).
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): las corridas de Ica del 08 y 09-12
+      (`datos/registros/puertas/puertas_0612/sistema_ica_0812_cargas.log`, `sistema_ica_0912_cargas.log` y
+      `sistema_ica_0912b_cargas.log`) lanzan su «Con proyecto» pero se cortaron o cancelaron antes de terminar (trabajo
+      4ea682a2f54a cancelado) y no dejan en el Registro las cargas que no caben con su elemento. Falta la corrida con la
+      web reiniciada.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): el último «Con proyecto» de Ica
+      (`sistema_ica_0912b_cargas.log`) se cortó a las 09:35 del 09-12 en la escalera de IN113 (12 de 25), sin las
+      cargas que no caben con su elemento y sin confirmación conjunta. No se cierra.
+
+- [ ] T47. [DIgSILENT] El transformador de la SED es obra de la escalera: la SED que las cargas nuevas pasan del umbral
+      se propone con su ficha NTP 370.400 (≤ 80 % en máxima), compite por costo en el primer escalón, se calcula en el
+      oráculo, que lo nombra como remedio de la carga que no cabe, y se aplica en DIgSILENT con su tipo y sus unidades en
+      su variación; ninguna carga va a la SET nueva si una obra más barata la corrige. (RF-83, RF-84, RF-85, RF-86, RF-87)
+      Hecho cuando: `pytest -q tests/test_escalera_transformador_sed.py` falla por aserción sin el arreglo y pasa con él,
+      las pruebas de la escalera, las obras y el oráculo siguen en verde, y en DIgSILENT, por la web, la SED de Ica que
+      no cabía queda con su transformador de ficha en «Con proyecto» y su carga no va a la SET nueva.
+      Código y pruebas: 2026-12-08 (rojo y verde fuera de git, `ica_trafo_rojo.log` e `ica_trafo_verde.log`). Falta la
+      corrida real en DIgSILENT (la hace el integrador).
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente: la SED de Ica con su
+      transformador de ficha no consta en ningún registro. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): esa corrida de Ica no llegó a ninguna SED
+      con su transformador de ficha. No se cierra.
+
+- [ ] T48. [DIgSILENT] El oráculo vuelve tras aislar DIgSILENT lo que impide converger. (RF-88)
+      Hecho cuando: `pytest -q tests/test_escalera_partida_no_converge.py -k rf88` falla por aserción sin el arreglo y
+      pasa con él, y en DIgSILENT un «Con proyecto» con una carga de otra corrida que no deja converger elige con el
+      oráculo y confirma por tandas.
+      2026-12-09: código y pruebas hechos (3 pasan); falta la corrida en DIgSILENT con la web reiniciada.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente con la web reiniciada
+      (el único «confirma por tandas» es un trabajo de noviembre, anterior a RF-88). Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ninguna corrida con la web reiniciada
+      después de RF-88. No se cierra.
+
+- [x] T49. Revisión física en el oráculo y corrección en «Con proyecto» antes de la escalera. (RF-89, RF-90)
+      Hecho cuando: `pytest -q tests/test_revision_fisica_oraculo.py -k "rf89 or rf90"` falla por aserción sin el arreglo
+      y pasa con él, y `tests/test_escalera_partida_no_converge.py`, `tests/test_conjunto_no_converge.py` y
+      `tests/test_optimizacion_oraculo.py` siguen en verde.
+      Cerrada el 2026-12-09: rojo por aserción (7 de 7 sin el arreglo) y verde (7 de 7) en el worktree de la tarjeta
+      fisico_0912; registros fuera de git, `rojo.log` y `verde.log` de la tarjeta.
+- [x] T50. Una carga que impide converger y es de un alimentador con sus obras conservadas reabre su escalera o va a la
+      SET nueva. (RF-91)
+      Hecho cuando: `pytest -q tests/test_revision_fisica_oraculo.py -k rf91` falla por aserción sin el arreglo y pasa
+      con él.
+      Cerrada el 2026-12-09: con los registros de T49.
+- [x] T52. Regulador y bancos en su ubicación óptima de la troncal con el oráculo, valle barra por barra, y el oráculo
+      dice hasta dónde llegó su escalera. (RF-92, RF-93, RF-94)
+      Hecho cuando: `pytest -q tests/test_oraculo_ubicacion_optima.py` pasa con el arreglo (sin él no existen la búsqueda del regulador ni el valle por barra),
+      y `tests/test_optimizacion_oraculo.py`, `tests/test_valle.py` y `tests/test_escalera_optima.py` siguen en verde.
+- [x] T54. La escalera deja de medir tandas de conductor cuando todas fallan solo por sobretensión en los sorteos.
+      (RF-95)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py tests/test_escalera_optima.py -k rf95` falla por
+      aserción sin el arreglo y pasa con él.
+      Cerrada el 2026-12-09: con `solo_sobretension` anulada, la de la web cae por aserción (mide las tres tandas de
+      terna); con ella, 36 de 36 y 147 de 147. La corrida de Nasca en curso es anterior: la web se reinicia para usarla.
+- [ ] T53. [DIgSILENT] En la web reiniciada, el «Con proyecto» de un alimentador con tensión baja deja en el Registro
+      el regulador probado en los tramos de su troncal y los bancos en barras de la troncal, y DIgSILENT confirma la
+      elegida. (RF-92, RF-93, RF-94)
+      Hecho cuando: el Registro de esa corrida dice «regulador probado con el oráculo en N tramos de la troncal» y «el
+      valle, barra por barra, admite bancos en …», y la elegida o la escalera de DIgSILENT acaba en cumple o en la SET nueva.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente dice «regulador
+      probado con el oráculo» ni «admite bancos». Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro dice «regulador probado
+      con el oráculo» ni «admite bancos». No se cierra.
+- [ ] T51. [DIgSILENT] La red de partida se corrige en físico y ninguna carga queda sin dueño. (RF-89, RF-90, RF-91)
+      Hecho cuando: en DIgSILENT, por la web reiniciada, el «Con proyecto» de Ica deja en el Registro la revisión física
+      del oráculo antes de la primera variante; si halla correcciones, quedan como obras con su variación en «Con
+      proyecto» y DIgSILENT converge con ellas; la carga de otra corrida que impedía converger reabre la escalera de su
+      alimentador (o va a la SET nueva) y la confirmación conjunta converge con todas las cargas activas.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente: la revisión física
+      es del 09-12 y la web que corrió Ica no la tenía. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): la corrida de Ica del 09-12 no trae la
+      revisión física del oráculo (es posterior a esa web). No se cierra.

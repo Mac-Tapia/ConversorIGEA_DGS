@@ -26,9 +26,14 @@ async function abrirPit(page) {
   const pit = page.locator('.estudio-pit');
   await expect(pit).toBeVisible({ timeout: 30_000 });
   await expect(pit.getByRole('combobox', { name: 'Área de demanda' })).toHaveValue(datos.area, { timeout: 30_000 });
-  const anios = `${Math.min(...datos.anios)}-${Math.max(...datos.anios)}`;
-  await pit.getByRole('textbox', { name: 'Años', exact: true }).fill(anios);
-  await pit.getByRole('textbox', { name: 'Periodo del plan' }).fill(anios);
+  // El periodo y sus años de programación los propone la norma (107:RF-55); los del caso sintético son otros, así que
+  // se quitan los propuestos y se escriben los del caso en «Otros años necesarios».
+  await expect(pit.getByRole('combobox', { name: 'Periodo del plan' })).not.toHaveValue('', { timeout: 30_000 });
+  const programados = pit.getByRole('group', { name: 'Años' }).getByRole('checkbox');
+  await expect(programados.first()).toBeVisible({ timeout: 30_000 });
+  for (const casilla of await programados.all()) await casilla.uncheck();
+  await pit.getByRole('textbox', { name: 'Otros años necesarios' })
+    .fill(`${Math.min(...datos.anios)}-${Math.max(...datos.anios)}`);
   return { pit, datos };
 }
 

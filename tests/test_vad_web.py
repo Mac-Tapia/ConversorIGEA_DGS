@@ -229,6 +229,8 @@ def test_108_rf40_rf41_rf42_rf43_la_empresa_modelo_se_arma_desde_el_espacio(web_
     wid, eid = _estudio(cliente)
     d = cliente.get(f'/api/workspaces/{wid}/vad/{eid}').json()
     assert [e['estado'] for e in d['procedimiento']['etapas']] == ['sin_empezar'] * 4
+    # 108:RF-82: el detalle trae los plazos del numeral 10; sin observaciones, el definitivo sin fecha.
+    assert d['plazos']['informe'] and d['plazos']['definitivo'] is None and d['plazos']['cita'], d['plazos']
     ruta = f'/api/workspaces/{wid}/vad/{eid}/armar'
     r = cliente.post(ruta, data={'origen': 'espacio'})
     assert r.status_code == 422 and 'red convertida' in r.json()['detail'], r.text

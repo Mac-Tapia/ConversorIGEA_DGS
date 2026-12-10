@@ -41,8 +41,11 @@ RAIZ = PE.RAIZ
 #: sellada, acorta su ancla a «const demasiados = », que está en su línea de la revisión fijada y en el árbol; pregunta y
 #: respuesta no cambian. Cambia la huella de lo sellado.
 # 2026-12-01: set_nueva-001 con 042:RF-131 (la SET nueva directa solo si el operador la pide).
-HUELLA_CONJUNTO = '43e10f6a353d06604fab99e96585c105138b0a14852d3d666c3571d8f6a9bc82'
-HUELLA_SELLADO = '3fe96cf8c3f4fdd040ba405b1b2750f04e4943ac1af8eb444e94f7d692294a85'
+#: 2026-12-09 (017:RF-159): el docstring de ``_guardar_plan`` dice que el plan del informe se repite también desde la web,
+#: y salidas_auxiliares-005, sellada, acorta su ancla a «el plan del informe junto a su Word, para repetirlo», que está en
+#: su línea de la revisión fijada y en el árbol; pregunta y respuesta no cambian. Cambia la huella de lo sellado.
+HUELLA_CONJUNTO = '64678885bd4659609f419eb93afd33ea419dc87d430acbea876348268ba4a33d'
+HUELLA_SELLADO = '52cf08fc8279bab6c630cf4f6319a252b43fcf6a021061c6a8fbae4447b8f7f9'
 #: 2026-11-22 (056:RF-8, LIMPIEZA-CODIGOS): el hecho de la entrada TXT nombraba a CYMDIST junto a los TXT, que no exporta
 #: CYMDIST, y el hecho dice «TXT». Lo sellado no cambia; cambia la huella de los hechos.
 HUELLA_HECHOS = '06ad054a80a4653a8ff90c8f4f1680079ff07150668297ad2ce3ada7b54e7738'
@@ -221,13 +224,24 @@ def test_huella_no_depende_de_los_finales_de_linea(tmp_path, filas):
 #: Las huellas de lo sellado que una medida pudo citar. El historial no puede perder ninguna.
 HUELLAS_SELLADO_ANTERIORES = frozenset({'f6186156a2863c8734f100466a630b5720b0781336279dad0331c2bd13b2a00e',
                                         '5d07ca9a5a97906cd1c25b8bfe38d755ac7601b35a3c8237ee510127e110d411',
-                                        '98ed9614c18c663819959387516e04b2320c5c6abf0837be36ff41df187e69ce'})
+                                        '98ed9614c18c663819959387516e04b2320c5c6abf0837be36ff41df187e69ce',
+                                        '3fe96cf8c3f4fdd040ba405b1b2750f04e4943ac1af8eb444e94f7d692294a85'})
 FILA_TOPE = 'calibracion_alcance-002'
 ANCLA_TOPE_98ED = "const demasiados = tipoAnalisis === 'alimentadores' && feeders.length > 3;"
+FILA_PLAN = 'salidas_auxiliares-005'
+ANCLA_PLAN_3FE9 = 'el plan del informe junto a su Word, para repetirlo desde la línea de'
+
+
+def _con_ancla_del_plan_3fe9(fila: dict) -> dict:
+    """La fila del plan del informe como estaba en 3fe96cf8, antes de acortar su ancla (2026-12-09)."""
+    if fila['id'] != FILA_PLAN:
+        return fila
+    return {**fila, 'fuentes': [{**s, 'ancla': ANCLA_PLAN_3FE9} for s in fila['fuentes']]}
 
 
 def _con_ancla_del_tope_98ed(fila: dict) -> dict:
-    """La fila del tope como estaba en 98ed9614, antes de acortar su ancla (2026-11-25)."""
+    """La fila del tope como estaba en 98ed9614, antes de acortar su ancla (2026-11-25); y la del plan, como en 3fe96cf8."""
+    fila = _con_ancla_del_plan_3fe9(fila)
     if fila['id'] != FILA_TOPE:
         return fila
     return {**fila, 'fuentes': [{**s, 'ancla': ANCLA_TOPE_98ED} for s in fila['fuentes']]}
@@ -294,12 +308,26 @@ def test_de_5d07ca9a_a_98ed9614_solo_cambia_el_ancla_de_planeamiento_pide_008(fi
 def test_de_98ed9614_a_3fe96cf8_solo_cambia_el_ancla_de_calibracion_alcance_002(filas):
     """076:RF-7 — 086:RF-126 pasó el tope de 3 alimentadores a ambitoMaxima.ts: la fila sellada que lo anclaba acorta su
     ancla a lo que sigue en su línea de la revisión fijada y en el árbol. Pregunta, respuesta y lo demás no cambian."""
-    ahora = {f['id']: f for f in filas if f['reparto'] == 'sellado'}
+    # Lo sellado de 3fe96cf8: el de hoy con el ancla del plan de antes (test_de_3fe96cf8_a_52cf08fc_…).
+    ahora = {f['id']: _con_ancla_del_plan_3fe9(f) for f in filas if f['reparto'] == 'sellado'}
     antes = {i: _con_ancla_del_tope_98ed(f) for i, f in ahora.items()}
+    assert PE.huella(ahora.values()) == '3fe96cf8c3f4fdd040ba405b1b2750f04e4943ac1af8eb444e94f7d692294a85'
     assert PE.huella(antes.values()) == '98ed9614c18c663819959387516e04b2320c5c6abf0837be36ff41df187e69ce'
     assert sorted(i for i in ahora if antes[i] != ahora[i]) == [FILA_TOPE]
     assert [s['ancla'] for s in ahora[FILA_TOPE]['fuentes']] == ['const demasiados = ']
     assert ANCLA_TOPE_98ED.startswith('const demasiados = ')
+
+
+def test_de_3fe96cf8_a_52cf08fc_solo_cambia_el_ancla_de_salidas_auxiliares_005(filas):
+    """076:RF-7 — 017:RF-159: el docstring del plan del informe dice que también se repite desde la web, y la fila sellada
+    que lo anclaba acorta su ancla a lo que sigue en su línea de la revisión fijada y en el árbol. Pregunta, respuesta y
+    lo demás no cambian."""
+    ahora = {f['id']: f for f in filas if f['reparto'] == 'sellado'}
+    antes = {i: _con_ancla_del_plan_3fe9(f) for i, f in ahora.items()}
+    assert PE.huella(antes.values()) == '3fe96cf8c3f4fdd040ba405b1b2750f04e4943ac1af8eb444e94f7d692294a85'
+    assert sorted(i for i in ahora if antes[i] != ahora[i]) == [FILA_PLAN]
+    assert [s['ancla'] for s in ahora[FILA_PLAN]['fuentes']] == ['el plan del informe junto a su Word, para repetirlo']
+    assert ANCLA_PLAN_3FE9.startswith('el plan del informe junto a su Word, para repetirlo')
 
 
 _HUELLA = re.compile(r'\b[0-9a-f]{64}\b')

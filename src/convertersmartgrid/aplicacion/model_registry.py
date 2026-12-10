@@ -35,11 +35,16 @@ def abrir_guardia_exclusiva(ruta: Path | str):
     """
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    guardia = ruta.open('a+b')
+    # Sin búfer: en Windows, el que llega segundo con la guardia aún vacía escribe su byte sobre el que el primero ya
+    # bloqueó, y la escritura falla (PermissionError en la puerta del 10-12, dos hilos a la vez). Con búfer, el byte
+    # pendiente volvía a fallar al cerrar.
+    guardia = ruta.open('a+b', buffering=0)
     try:
         if guardia.seek(0, os.SEEK_END) == 0:
-            guardia.write(b'1')
-            guardia.flush()
+            try:
+                guardia.write(b'1')
+            except PermissionError as exc:
+                raise BlockingIOError('Otro proceso conserva la guardia del recurso.') from exc
         guardia.seek(0)
         try:
             if os.name == 'nt':

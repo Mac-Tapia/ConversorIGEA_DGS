@@ -22,3 +22,11 @@
       movimiento nombrando los 37 JSON de la raíz de `docs/`.
       Hecho el 2026-12-06 (rama `trabajo/docs-0612`): rojo por aserción con los 37; 36 movidos con `git mv` y la misma
       huella; `docs/CONJUNTO_MAESTRO_CALIBRACION_077.json` se queda porque lo cita la calibración sellada del 077.
+- [x] T8. Ningún módulo de `src/` huérfano: cada uno se alcanza desde un punto de entrada. (RF-19)
+      Hecho cuando: `pytest -q tests/test_flujos_sin_huerfanos.py` pasa sobre el árbol integrado, y antes de enganchar
+      falló nombrando los módulos que solo importaban las pruebas.
+      Hecho el 2026-12-09: falló primero con 19 (PIT, agentes, VAD y bancos de prueba); enganchados al flujo de la web
+      y de sus guiones, pasa con 0 junto con `test_inventario.py` (171 passed).
+- [x] T9. Ninguna pieza suelta (auditoría del 2026-12-09): vínculos con su contrato, módulos que alcanza la web y JSON
+  escritos con su lector, en `tests/test_sin_piezas_sueltas.py`. (RF-20, RF-21, RF-22)
+      Hecho cuando: `pytest -q tests/test_sin_piezas_sueltas.py` falla en la base y pasa con las piezas enganchadas.

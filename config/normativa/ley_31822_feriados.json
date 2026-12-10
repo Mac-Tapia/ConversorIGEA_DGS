@@ -1,0 +1,47 @@
+{
+ "esquema": "registro_normativo_v1",
+ "nota": "Spec 108 T77 (RF-122, 2026-12-08): los días feriados del país que cuentan los plazos en días útiles del numeral 10 de los TdR del VAD. Texto vigente del art. 6 del DL 713 según la Primera Disposición Complementaria Modificatoria de la Ley 31822 (la última que lo modifica; antes, la Ley 31788 añadió el 7 de junio).",
+ "normas": [
+  {
+   "acto": "Ley 31822",
+   "titulo": "Ley que modifica la Ley 16126, que declara Héroe Nacional al Capitán FAP José Abelardo Quiñones Gonzales (Primera Disposición Complementaria Modificatoria: modifica el artículo 6 del Decreto Legislativo 713)",
+   "estado_juridico": "vigente_comprobada",
+   "url": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+   "fecha_publicacion": "2023-07-08",
+   "fecha_consulta": "2026-12-08",
+   "sha256": "cd685a4a756545b873c5ca3c1cdead61ec97b2086c65bd2867f84a6fccbdff21",
+   "vigencia_desde": "2023-07-09",
+   "version": "página de El Peruano 2194316-1, consultada el 2026-12-08",
+   "nota": "sha = la página HTML de El Peruano descargada el 2026-12-08 (117 604 bytes); como la ficha del SPIJ, es la huella de la consulta, no del texto. La ley no trae cláusula de vigencia propia: art. 109 de la Constitución, desde el día siguiente de su publicación. Contraste: los 16 días de 2026 de config/calendarios/PE/feriados.csv son los mismos que da esta regla.",
+   "reglas": [
+    {
+     "clave": "feriados.nacionales",
+     "valor": [
+      {"dia": "01-01", "nombre": "Año Nuevo"},
+      {"movible": "jueves_santo", "nombre": "Jueves Santo"},
+      {"movible": "viernes_santo", "nombre": "Viernes Santo"},
+      {"dia": "05-01", "nombre": "Día del Trabajo"},
+      {"dia": "06-07", "nombre": "Batalla de Arica y Día de la Bandera"},
+      {"dia": "06-29", "nombre": "San Pedro y San Pablo"},
+      {"dia": "07-23", "nombre": "Conmemoración al heroico sacrificio del Capitán FAP José Abelardo Quiñones Gonzales"},
+      {"dia": "07-28", "nombre": "Fiestas Patrias"},
+      {"dia": "07-29", "nombre": "Fiestas Patrias"},
+      {"dia": "08-06", "nombre": "Batalla de Junín"},
+      {"dia": "08-30", "nombre": "Santa Rosa de Lima"},
+      {"dia": "10-08", "nombre": "Combate de Angamos"},
+      {"dia": "11-01", "nombre": "Todos los Santos"},
+      {"dia": "12-08", "nombre": "Inmaculada Concepción"},
+      {"dia": "12-09", "nombre": "Batalla de Ayacucho"},
+      {"dia": "12-25", "nombre": "Navidad del Señor"}
+     ],
+     "unidad": "días del año (MM-DD) y fiestas movibles",
+     "articulo_o_anexo": "Primera Disposición Complementaria Modificatoria (art. 6 del DL 713)",
+     "pagina": "única (El Peruano, 08-07-2023)",
+     "cita_literal": "Se modifica el artículo 6 del Decreto Legislativo 713, Consolidan la legislación sobre descansos remunerados de los trabajadores sujetos al régimen laboral de la actividad privada, en los términos siguientes: “Artículo 6.- Son días feriados los siguientes: - Año Nuevo (1 de enero) - Jueves Santo y Viernes Santo (movibles) - Día del Trabajo (1 de mayo) - Batalla de Arica y Día de la Bandera (7 de junio) - San Pedro y San Pablo (29 de junio) - Conmemoración al heroico sacrificio del Capitán FAP José Abelardo Quiñones Gonzales (23 de julio) - Fiestas Patrias (28 y 29 de julio) - Batalla de Junín (6 de agosto) - Santa Rosa de Lima (30 de agosto) - Combate de Angamos (8 de octubre) - Todos los Santos (1 de noviembre) - Inmaculada Concepción (8 de diciembre) - Batalla de Ayacucho (9 de diciembre) - Navidad del Señor (25 de diciembre)”.",
+     "caracter": "obligatoria",
+     "interpretacion": "Jueves y Viernes Santo son los dos días antes del Domingo de Pascua del año (cómputo gregoriano). Un día útil es de lunes a viernes y no feriado. Los días no laborables que el Ejecutivo declara cada año para el sector público no son feriados y no cuentan aquí."
+    }
+   ]
+  }
+ ]
+}

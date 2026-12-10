@@ -143,6 +143,18 @@
           "cita_literal": "La cifra relevante para fines tarifarios es la mensual, es decir, debe calcularse la mensualidad de la aVNR multiplicando la anualidad de la inversión por un factor que considere flujos mensuales equivalentes a la anualidad. Así para una tasa de actualización de 12%, el factor es igual a 0,079073."
         },
         {
+          "clave": "vad.plazos.entrega",
+          "valor": {
+            "informe": {"mes": 5, "dia_util": 1, "anio_por_grupo": {"1": 2026, "2": 2027}},
+            "definitivo": {"dias_utiles": 10, "desde": "recepcion_observaciones"}
+          },
+          "articulo_o_anexo": "10 Plazos de Entrega de los Informes del Estudio",
+          "pagina": "77-78",
+          "lineas": "3514-3529",
+          "cita_literal": "El informe se presentará a más tardar el primer día útil del mes de mayo del año 2026 para el primer grupo de empresas y el primer día útil del mes de mayo del año 2027 para el segundo grupo de empresas. [...] El informe se presentará a más tardar el décimo día útil contado a partir de la recepción de las observaciones de Osinergmin, de conformidad con el artículo 68 de la LCE.",
+          "interpretacion": "Día útil: de lunes a viernes mientras el registro no traiga el calendario de feriados (se dice). El décimo día útil se cuenta desde el día siguiente a la recepción de las observaciones."
+        },
+        {
           "clave": "vad.anexo6.trazas",
           "valor": "se respetan las trazas existentes",
           "articulo_o_anexo": "6.8.2 Optimización de redes rurales",

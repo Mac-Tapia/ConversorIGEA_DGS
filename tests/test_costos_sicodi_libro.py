@@ -237,6 +237,25 @@ def test_columnas_por_contenido_y_sinonimos(tmp_path, semilla):
             f'semilla {semilla}: {k} → {col}'
 
 
+def test_sicodi_del_anexo_5_con_cod_costo_inversion(tmp_path):
+    """072:RF-39 — el SICODI de los archivos de cálculo del VAD (anexo 5, 2026-12-09) escribe el código como «COD COSTO
+    INVERSION» en la hoja «Instalacion»: se reconoce como el código, y la hoja da sus costos."""
+    from openpyxl import Workbook
+
+    libro = Workbook()
+    h = libro.active
+    h.title = 'Instalacion'
+    h.append(['ID PERIODO REMISION', 'COD PERIODO', 'EMPRESA', 'COD SECTOR TIPICO', 'COD GRUPO', 'GRUPO', 'COD FAMILIA',
+              'FAMILIA', 'COD SUBFAMILIA', 'SUBFAMILIA', 'COD COSTO INVERSION', 'DESCRIPCION', 'cod_uni',
+              'COD TEN NOMI', 'DSC TEN NOMI', 'COD SECUNDARIO', 'DSC SECUNDARIO', 'COSTO MAT', 'COSTO STOCK',
+              'COSTO MO', 'COSTO TRANS', 'COSTO OBRA', 'COSTO GASTOS GNRAL', 'TOTAL'])
+    h.append([1, '2030PF', 'Consultor', 'ST2', 1, 'MEDIA TENSION', 'A', 'RED AEREA', 'A1', 'RED AEREA', 'AA01003',
+              'RED AEREA 3x10 mm2', 'x', 'A', '2.3 kV', 'C', 'CONCRETO', 1.0, 0.5, 1.0, 0.5, 3.0, 0.2, 6.2])
+    ruta = tmp_path / 'SICODI.xlsx'
+    libro.save(ruta)
+    assert _tabla(ruta).buscar('AA01003', 'A', 'C', 'ST2').total == pytest.approx(6.2)
+
+
 def test_componente_en_blanco_es_sin_dato_nunca_cero(tmp_path):
     """072:RF-39 — una celda en blanco o una columna que no está es «sin dato»; el total sigue."""
     tabla = _tabla(_libro(tmp_path / 's.xlsx', quitar=('stock',), blancos={(0, 'mano_obra')}))

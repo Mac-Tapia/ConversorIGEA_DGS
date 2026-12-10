@@ -189,8 +189,9 @@ def procedimiento(registro: RegistroNormativo, *, disponibles: Mapping[str, Mapp
         p.update(entradas=entradas, falta=falta, estado='falta' if falta else 'listo')
     anios = anios_del_estudio(registro, anio_presentacion) if anio_presentacion else None
     norma = pasos[0]['cita'] if pasos else {}
+    # Lo que lee el operador en la web no cita specs (la e2e F03 lo comprueba); la procedencia, la 116, queda aquí.
     huecos = [] if anio_presentacion else ['año de presentación (art. 7.2: el año 00 es el anterior): escríbalo, '
-                                            'declárelo en el perfil o registre el PIDE aprobado vigente (spec 116)']
+                                            'declárelo en el perfil o registre el PIDE aprobado vigente']
     return {'tipo': tipo, 'norma': {'acto': norma.get('acto'), 'estado': norma.get('estado'),
                                     'obligatoria': bool(norma.get('obligatoria'))},
             'etapas': etapas_de_la_norma(registro), 'pasos': pasos, 'anios': anios,

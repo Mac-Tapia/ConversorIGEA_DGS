@@ -8,7 +8,9 @@ Todos reciben lo mismo y dan la misma ``Solucion``: la red es una sola y solo ca
 - ``pgm``: power-grid-model. ``dss``: OpenDSS (dss-python). Los dos resuelven aquí la red equilibrada; son los que pueden
   crecer al desequilibrado cuando el grafo traiga las fases (spec 082).
 
-Las dependencias van aparte del ``.venv`` (``requirements-motores.txt``); sin ellas se dice y decide el Z-bus. Solo se admiten
+Las dependencias van en el núcleo (``requirements.txt`` y el lock del instalador) desde el 2026-12-09; la carpeta aparte de
+``requirements-motores.txt`` (``CSG_MOTORES_DEPS``) sigue valiendo para un entorno antiguo. Sin ellas se dice y decide el
+Z-bus. Solo se admiten
 cargas de potencia constante en los motores externos: es lo que usa la calibración. Una carga con dependencia de la tensión
 (``ModeloCarga``, 115:RF-7 c) la resuelven el Z-bus y Anderson; los externos dicen que no y ``resolver_con`` cede al Z-bus.
 

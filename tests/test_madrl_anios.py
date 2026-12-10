@@ -391,3 +391,38 @@ def test_114_rf115_agente_que_sale_sale_con_su_terminacion(monkeypatch):
     monkeypatch.setattr(e, '_entorno_del_anio', sin_la_set)
     assert sets[0] in e.reset(seed=4)[0]
     assert _comprobar_contrato(e, escalera) >= 1
+
+
+# ------------------------------------------------------------------ la red real (CSG_RED_SISTEMA)
+def test_114_rf115_la_red_real_junto_a_otra_empresa_juega_por_anios():
+    """114:RF-115 (T49) — el grafo del gemelo de un sistema real (``CSG_RED_SISTEMA``) unido a la red de otra empresa
+    forma sus agentes y coordinadores sin tamaños fijos (los que da cada red sola), y cada paso del episodio es un año."""
+    import json
+    import os
+    from pathlib import Path
+
+    from convertersmartgrid.adaptadores.masac_entorno import parametros_de
+
+    carpeta = os.environ.get('CSG_RED_SISTEMA')
+    if not carpeta:
+        pytest.skip('CSG_RED_SISTEMA: la carpeta con grafo.json y parametros.json de un sistema real')
+    real = json.loads((Path(carpeta) / 'grafo.json').read_text(encoding='utf-8'))
+    p = parametros_de(json.loads((Path(carpeta) / 'parametros.json').read_text(encoding='utf-8')))
+    redes = {'real': real, 'otra': red_sintetica(7, sistemas=1)}
+    u = unir_redes(redes)
+    esperado: dict[str, int] = {}
+    for g in redes.values():
+        for nivel, n in _niveles(g).items():
+            esperado[nivel] = esperado.get(nivel, 0) + n
+    assert _niveles(u.grafo, u.estructura) == esperado
+    assert esperado.get('sistema', 0) >= 2 and esperado.get('alimentador', 0) > esperado.get('set', 0) >= 2
+    codigos = [c for por in u.codigos.values() for c in por.values()]
+    e = EntornoAnios(u.grafo, p, ANIOS, factores={c: {2027: 1.02, 2028: 1.04} for c in codigos},
+                     estructura=u.estructura)
+    _obs, info = e.reset(seed=2)
+    assert {i['anio'] for i in info.values()} == {ANIOS[0]}
+    vistos = []
+    while e.agents:
+        _obs, _r, _term, _trunc, info = e.step({a: 0 for a in e.agents})
+        vistos.append(next(iter(info.values()))['anio'])
+    assert vistos == ANIOS

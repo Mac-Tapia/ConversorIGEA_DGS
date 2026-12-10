@@ -18,33 +18,102 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal
 
 #: Filas que se piden al motor de cada vez: la base entera no se trae de golpe.
 FILAS_POR_BLOQUE = 20_000
 
-#: 108:RF-71: concepto → (campos obligatorios, campos opcionales) de la base de la red.
+#: 108:RF-96: las fechas de puesta en servicio y de retiro (art. 9.5) y el punto UTM (Anexo 1, num. 2) que el Anexo 4
+#: pide en cada elemento; opcionales: una base sin ellos se lee igual y la validación (108:RF-97) dice lo que falta.
+_FECHAS = ('FecPuestaServicio', 'FecRetiro')
+_PUNTO = ('UTMEste', 'UTMNorte')
+
+#: 108:RF-71, RF-96: concepto → (campos obligatorios, campos opcionales) de la base de la red.
 CAMPOS_RED: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    'sistema': (('CodSisElectrico', 'Nombre', 'CodSectorTipico'), ()),
-    'salida_mt': (('CodSalidaMT', 'CodSisElectrico', 'CodTenNomi', 'EtiquetaSalida'), ()),
+    'sistema': (('CodSisElectrico', 'Nombre', 'CodSectorTipico'), ('CodTipoSistema', 'MaxDemTotal', 'CodEmpresa')),
+    'salida_mt': (('CodSalidaMT', 'CodSisElectrico', 'CodTenNomi', 'EtiquetaSalida'),
+                  ('CodSet', 'CodCG', 'CodSalidaMTpadre', 'CodTipoSalidaMT', 'CodTipoSistemaDistribucion',
+                   'MaxDemRegistrada', 'EstadoVnr', 'Propiedad', *_FECHAS, *_PUNTO)),
     # 108:RF-79: ``Propiedad`` (D de la distribuidora, T de terceros), opcional: VNR-GIS solo metra lo propio.
+    # 108:RF-119: ``CodTramoMTPadre`` da la troncal de cada salida (el camino más largo desde su cabecera).
     'tramo_mt': (('CodTramoMT', 'CodSalidaMT', 'CodTenNomi', 'CodTipoRed', 'CodNorma', 'Longitud'),
-                 ('CodNormaNeutro', 'EstadoVnr', 'Propiedad')),
+                 ('CodNormaNeutro', 'EstadoVnr', 'Propiedad', 'CodTramoMTPadre', 'CodSoporte', *_FECHAS)),
     'vertice_mt': (('CodTramoMT', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
+    # 108:RF-110, RF-112: la demanda del servicio particular y la del AP, y el uso de la SED (Tabla N° 27 del Anexo 3).
     'sed': (('CodSed', 'CodSalidaMT', 'CodTenNomi1', 'CodTenNomi2', 'PotInstalada', 'CodNorma'),
-            ('MaxDemTotal', 'UTMEste', 'UTMNorte', 'EstadoVnr', 'EtiquetaCampo', 'Propiedad')),
-    'salida_bt': (('CodSalidaBT', 'CodSed', 'CodTenNomi3', 'EtiquetaSalida'), ()),
+            ('MaxDemTotal', 'UTMEste', 'UTMNorte', 'EstadoVnr', 'EtiquetaCampo', 'Propiedad', 'MaxDemSP', 'MaxDemAP',
+             'CodTipoUsoSED', 'CodUnidadGestion', *_FECHAS)),
+    'salida_bt': (('CodSalidaBT', 'CodSed', 'CodTenNomi3', 'EtiquetaSalida'),
+                  ('CodCG', 'EstadoVnr', 'Propiedad', *_FECHAS, *_PUNTO)),
     'tramo_bt': (('CodTramoBT', 'CodSalidaBT', 'CodTipoRed', 'CodNormaFase', 'Longitud'),
-                 ('CodNormaAP', 'CodNormaNeutro', 'EstadoVnr', 'Propiedad')),
+                 ('CodNormaAP', 'CodNormaNeutro', 'EstadoVnr', 'Propiedad', 'CodSoporte', 'CodTramoBTPadre',
+                  *_FECHAS)),
     'vertice_bt': (('CodTramoBT', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
     'estructura': (('CodEstructura', 'CodTramoMT', 'CodTramoBT', 'CodNorma'),
-                   ('CodMaterial', 'EstadoVnr', 'UTMEste', 'UTMNorte', 'Propiedad')),
-    'equipo_mt': (('CodEqp', 'CodTramoMT', 'CodSed', 'CodTipoEquipoProteccion', 'CodNorma'), ('EstadoVnr', 'Propiedad')),
-    'luminaria': (('CodLuminaria', 'CodTramoBT', 'CodNorma'), ('EstadoVnr', 'Propiedad')),
-    'control_ap': (('CodEqpControlAP', 'CodSalidaBT', 'CodNorma'), ('EstadoVnr', 'Propiedad')),
-    'suministro': (('CodSuministro', 'CodPtoConexion', 'CodTipoSuministro', 'CodNorma'), ('CodSed', 'EstadoVnr')),
+                   ('CodMaterial', 'EstadoVnr', 'UTMEste', 'UTMNorte', 'Propiedad', *_FECHAS)),
+    # 108:RF-119, RF-121: la operación (NA, normalmente abierto), el mando y la instalación interior o exterior.
+    'equipo_mt': (('CodEqp', 'CodTramoMT', 'CodSed', 'CodTipoEquipoProteccion', 'CodNorma'),
+                  ('EstadoVnr', 'Propiedad', 'CodEstadoOperacion', 'CodTipoMando', 'CodInstalacion', *_FECHAS,
+                   *_PUNTO)),
+    # 108:RF-118, RF-120: el pastoral (Tabla N° 12 del Anexo 3), la vía y el punto de cada luminaria.
+    'luminaria': (('CodLuminaria', 'CodTramoBT', 'CodNorma'),
+                  ('EstadoVnr', 'Propiedad', 'CodPastoral', 'CodTramoVia', 'CodUbicacion', 'CodParque', *_FECHAS,
+                   *_PUNTO)),
+    # 108:RF-150: la red (aérea o subterránea) del control, que decide su subcomponente (3105 o 3205).
+    'control_ap': (('CodEqpControlAP', 'CodSalidaBT', 'CodNorma'),
+                   ('CodTipoRed', 'EstadoVnr', 'Propiedad', *_FECHAS, *_PUNTO)),
+    'suministro': (('CodSuministro', 'CodPtoConexion', 'CodTipoSuministro', 'CodNorma'),
+                   ('CodSed', 'EstadoVnr', 'ConexionMultiple', 'CodTipoComunicacion', 'Propiedad', *_FECHAS)),
+    # 108:RF-121 (Tabla N° 52 del Anexo 4): el suministro no convencional con su región (Tabla N° 29 del Anexo 3).
+    'suministro_nc': (('CodSumNoConvencional', 'CodSisElectrico', 'CodNorma', 'CodRegion'),
+                      ('EstadoVnr', 'Propiedad', *_FECHAS, *_PUNTO)),
+    # 108:RF-111: el año de la fijación del VNR y el diagrama de carga de cada SED (arts. 22.4 y 25.2); 108:RF-96: el
+    # nombre, el datum, la zona UTM y las máximas demandas de la empresa (art. 5.4; Anexo 4, Tabla N° 1).
+    'empresa': (('CodEmpresa', 'AnhoFijacion'), ('Nombre', 'Datum', 'ZonaUTM', 'MaxDemTotal', 'MaxDemAP')),
+    'diagrama_sed': (('CodSed', 'FechaLectura', 'HoraLectura', 'MaxDemRegistrada'), ()),
+    # 108:RF-120: las zonas monumentales (art. 43) y las vías con su ancho (art. 44), con sus vértices; 108:RF-96 lee el
+    # resto de cada tramo de vía (Anexo 4, Tabla N° 35) de la misma tabla, sin una segunda lectura.
+    'zona_monumental': (('CodMonumental', 'Nombre'), ()),
+    'vertice_monumental': (('CodMonumental', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
+    'tramo_via': (('CodTramoVia', 'CodVia', 'AnchoVia'),
+                  ('CodTipoVia', 'CodTipoAlumbrado', 'CodSentido', 'NumPistas', 'NumCarriles', 'TipoCalzada')),
+    'vertice_via': (('CodTramoVia', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
     # El metrado que el propio VNR-GIS consolidó: solo para cotejar lo que lee el conversor (108:RF-73).
     'metrado_vnrgis': (('CodMetrado', 'CodSubComponente', 'CodNorma', 'CodTenNomi', 'Cantidad'), ('EstadoVnr',)),
+    # ---- 108:RF-96: la organización de la empresa (art. 5.4; Anexo 4, Tablas N° 3 a 8).
+    'centro_transformacion': (('CodSet', 'Nombre', 'PotInstalada', 'CodTenNomiCT1'),
+                              ('CodTenNomiCT2', 'CodTenNomiCT3', 'MaxDemTotal', 'EstadoVnr', *_FECHAS, *_PUNTO)),
+    'central_generacion': (('CodCG', 'CodTipoGeneracion', 'PotInstalada'),
+                           ('Nombre', 'CodTenNomi', 'MaxDemTotal', 'EstadoVnr', *_FECHAS, *_PUNTO)),
+    'unidad_gestion': (('CodUnidadGestion', 'CodTipoUnidadGestion'), ('Nombre', 'Direccion', 'CodUnidadGestionPadre')),
+    'unidad_organica': (('CodUnidadOrganica', 'CodTipoUnidadOrganica', 'CodUnidadGestion'),
+                        ('Nombre', 'CodUnidadOrganicaPadre')),
+    'recurso_humano': (('CodTipoCargo', 'CantidadEmpleados', 'CodUnidadOrganica'), ()),
+    # ---- 108:RF-96: lo que la red no traía (art. 6.1 y 6.4; Anexo 4, Tablas N° 14, 16 y 25 a 29).
+    'generacion_distribuida': (('CodCGD', 'CodTipoGeneracionDistribuida'),
+                               ('Nombre', 'CodTramoMT', 'CodTramoBT', 'CodTenNomi', 'MaxDemTotal', 'PotInstalada',
+                                'Propiedad', 'EstadoVnr', *_FECHAS, *_PUNTO)),
+    'nodo_enlace': (('CodNodoMT', 'CodTramoMT', 'CodSed'), _PUNTO),
+    'acometida': (('CodAcometida', 'CodTipoInstalacion', 'CodTramoBT'), ('Propiedad', 'EstadoVnr', *_FECHAS)),
+    'vertice_acometida': (('CodAcometida', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
+    'punto_conexion': (('CodPtoConexion', 'CodAcometida'), ('EstadoVnr', *_FECHAS, *_PUNTO)),
+    # ---- 108:RF-96, RF-103: las instalaciones no eléctricas existentes (Anexo 4, num. 2: Tablas N° 30 a 32).
+    'predio': (('CodPredio', 'ClasificadorSCO', 'Superficie'),
+               ('CodUnidadGestion', 'ClasificadorCO', 'CodUsoINE', 'Ubicacion', 'CostoUnitario', 'Anho', 'Propiedad',
+                'EstadoVnr', *_FECHAS)),
+    'vertice_predio': (('CodPredio', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
+    'equipo_ine': (('CodEquipo', 'ClasificadorSCO', 'Cantidad', 'CostoUnitario'),
+                   ('CodUnidadGestion', 'ClasificadorCO', 'CodTipoEquipamientoINE', 'CodTipoModulo', 'CodUsoINE',
+                    'Descripcion', 'Marca', 'Modelo', 'Anho', 'Propiedad', 'EstadoVnr', *_FECHAS)),
+    # ---- 108:RF-96: la información catastral (art. 8; Anexo 4, num. 3: Tablas N° 33 a 43).
+    'via': (('CodVia', 'Denominacion'), ('Nombre',)),
+    'parque': (('CodParque', 'CodTipoParque'), ('Nombre',)),
+    'vertice_parque': (('CodParque', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
+    'manzana': (('CodManzana',), ()),
+    'vertice_manzana': (('CodManzana', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
+    'zona_concesion': (('CodConcesion',), ()),
+    'vertice_zona_concesion': (('CodConcesion', 'SecVertice', 'UTMEste', 'UTMNorte'), ()),
 }
 
 #: 108:RF-72: concepto → campos de la base de parámetros: los códigos VNR con su subcomponente y descripción, los
@@ -58,7 +127,14 @@ CAMPOS_PARAM: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 #: La clave de la fila de cada concepto: la traza de cada elemento a su tabla y fila del ``.bak``.
 CLAVE = {'sistema': 'CodSisElectrico', 'salida_mt': 'CodSalidaMT', 'tramo_mt': 'CodTramoMT', 'sed': 'CodSed',
          'salida_bt': 'CodSalidaBT', 'tramo_bt': 'CodTramoBT', 'estructura': 'CodEstructura', 'equipo_mt': 'CodEqp',
-         'luminaria': 'CodLuminaria', 'control_ap': 'CodEqpControlAP', 'suministro': 'CodSuministro'}
+         'luminaria': 'CodLuminaria', 'control_ap': 'CodEqpControlAP', 'suministro': 'CodSuministro',
+         # 108:RF-96, RF-97
+         'empresa': 'CodEmpresa', 'centro_transformacion': 'CodSet', 'central_generacion': 'CodCG',
+         'unidad_gestion': 'CodUnidadGestion', 'unidad_organica': 'CodUnidadOrganica',
+         'generacion_distribuida': 'CodCGD', 'nodo_enlace': 'CodNodoMT', 'acometida': 'CodAcometida',
+         'punto_conexion': 'CodPtoConexion', 'suministro_nc': 'CodSumNoConvencional', 'predio': 'CodPredio',
+         'equipo_ine': 'CodEquipo', 'via': 'CodVia', 'tramo_via': 'CodTramoVia', 'parque': 'CodParque',
+         'manzana': 'CodManzana', 'zona_monumental': 'CodMonumental', 'zona_concesion': 'CodConcesion'}
 
 
 @dataclass
@@ -89,6 +165,8 @@ def _limpio(v):
         return v.strip()
     if isinstance(v, Decimal):
         return float(v)
+    if isinstance(v, (datetime, date)):  # 108:RF-96: las fechas del Anexo 4, como texto ISO (igual en la copia SQLite)
+        return v.date().isoformat() if isinstance(v, datetime) else v.isoformat()
     return v
 
 
@@ -151,10 +229,11 @@ def _filas(cn, tabla: str, campos: Sequence[str], ilegibles: list[dict]) -> Iter
             yield {c: _limpio(v) for c, v in zip(campos, fila)}
 
 
-def _leer_base(cn, campos: Mapping, exp: ExpedienteVnr) -> dict[str, int]:
+def _leer_base(cn, campos: Mapping, exp: ExpedienteVnr, conceptos: set[str] | None = None) -> dict[str, int]:
     cols = columnas(cn)
     cuentas = _cuentas(cn, sorted(cols))
-    elegidas = tablas_por_campos(cols, campos, cuentas)
+    elegidas = tablas_por_campos(cols, campos if conceptos is None else
+                                 {k: v for k, v in campos.items() if k in conceptos}, cuentas)
     for concepto, tabla in elegidas.items():
         oblig, opc = campos[concepto]
         presentes = {c.casefold() for c in cols[tabla]}
@@ -164,13 +243,17 @@ def _leer_base(cn, campos: Mapping, exp: ExpedienteVnr) -> dict[str, int]:
     return cuentas
 
 
-def leer_expediente(cn_red, cn_param=None, *, base_red: str = '', base_parametros: str = '') -> ExpedienteVnr:
+def leer_expediente(cn_red, cn_param=None, *, base_red: str = '', base_parametros: str = '',
+                    conceptos: Sequence[str] | None = None) -> ExpedienteVnr:
     """108:RF-71, RF-72: todas las tablas del expediente que el estudio VNR necesita, de las dos bases. Sin la base de
-    parámetros, el expediente queda sin ``codigo_norma`` y el estudio lo dice como hueco (no se supone nada)."""
+    parámetros, el expediente queda sin ``codigo_norma`` y el estudio lo dice como hueco (no se supone nada).
+    108:RF-96: con ``conceptos``, solo esos (la prueba real lee la organización y las INE sin traer los cientos de
+    miles de tramos)."""
     exp = ExpedienteVnr(base_red=base_red, base_parametros=base_parametros)
-    exp.tablas_red = _leer_base(cn_red, CAMPOS_RED, exp)
+    pedidos = None if conceptos is None else set(conceptos)
+    exp.tablas_red = _leer_base(cn_red, CAMPOS_RED, exp, pedidos)
     if cn_param is not None:
-        exp.tablas_param = _leer_base(cn_param, CAMPOS_PARAM, exp)
+        exp.tablas_param = _leer_base(cn_param, CAMPOS_PARAM, exp, pedidos)
     return exp
 
 
@@ -211,8 +294,10 @@ def exportar_a_sqlite(cn, destino, *, huella_bak: str, campos: Mapping | None = 
     temporal = destino.with_suffix('.parcial')
     temporal.unlink(missing_ok=True)
     cols = columnas(cn)
-    elegidas = sorted(set(tablas_por_campos(cols, campos or {**CAMPOS_RED, **CAMPOS_PARAM}).values()))
     cuentas = _cuentas(cn, sorted(cols))
+    # 108:RF-75: las mismas tablas que lee el motor (la que tiene filas, RF-73). Caso real (2026-12-09): sin las cuentas
+    # se copiaba ``Consolida_vnrMetradoAdaIE``, vacía, en vez de ``vnrMetradoPreIE``, y sin motor no había metrado.
+    elegidas = sorted(set(tablas_por_campos(cols, campos or {**CAMPOS_RED, **CAMPOS_PARAM}, cuentas).values()))
     out = sqlite3.connect(temporal)
     try:
         for tabla in elegidas:
@@ -270,7 +355,8 @@ def _con_motor(servidor: str, bak, param_bak, conectar, restaurar):
 
 
 def cargar_expediente(bak, *, param_bak=None, servidor: str | None = None, carpeta_abierta=None,
-                      exportar: bool = True, vias: Sequence[str] = VIAS) -> ExpedienteVnr:
+                      exportar: bool = True, vias: Sequence[str] = VIAS,
+                      conceptos: Sequence[str] | None = None) -> ExpedienteVnr:
     """108:RF-71, RF-75: el expediente leído por la primera vía disponible (``VIAS``) y la vía usada en ``exp.via``.
 
     Con un motor (la instancia o LocalDB), la copia de la red y la de parámetros se restauran con su huella en el nombre
@@ -299,7 +385,8 @@ def cargar_expediente(bak, *, param_bak=None, servidor: str | None = None, carpe
                 fallos.append(f'{via}: {str(exc)[:200]}')
                 continue
             try:
-                exp = leer_expediente(cn_red, cn_param, base_red=base_red, base_parametros=base_param or '')
+                exp = leer_expediente(cn_red, cn_param, base_red=base_red, base_parametros=base_param or '',
+                                      conceptos=conceptos)
                 if exportar and abiertas[0] is not None:
                     exportar_a_sqlite(cn_red, abiertas[0], huella_bak=h_red, campos=CAMPOS_RED)
                     if cn_param is not None and abiertas[1] is not None:

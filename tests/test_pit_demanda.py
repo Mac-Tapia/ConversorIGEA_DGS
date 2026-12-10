@@ -522,18 +522,20 @@ FUENTE_VENTAS = {'nombre': 'ventas sintéticas', 'huella': 'h' * 16}
 
 
 def test_cadena_empresa_de_la_fijacion_con_el_fe_en_cascada_y_no_con_1_mas_p():
-    """107:RF-9 (aclaración, T29 3c) — la energía por barra sube cada nivel con los FE de energía de la fijación
-    vigente de la empresa (MT · PEMT; BT · PEBT · PESED · PEMT; AT sin pérdidas), se reparte con el FPMWHS, y F-110 a
-    F-112 aplican el art. 8.1 con el FC y, según el formato, el FCP o el FS. Con 1+p el resultado sería otro."""
+    """107:RF-9 (aclaración, T29 3c) y 107:RF-84 — el nombre es el de la versión con los FE en cascada; desde el
+    2026-12-08 la energía por barra sigue la fórmula literal del num. 8.1.3, Ventas · (1+%p): MT · (1 + %PEMT); BT ·
+    (1 + %p total de la cadena MT, SED y BT); AT sin pérdidas. Se reparte con el FPMWHS, y F-110 a F-112 aplican el
+    art. 8.1 con el FC y, según el formato, el FCP o el FS. Con los FE en cascada el resultado sería otro."""
     mod = _cadena()
     registro, empresa, tabla = _registro_real_y_empresa()
     fe, p = tabla['fe'], {k: v / 100 for k, v in tabla['porcentaje'].items()}
     salida = mod.cadena_regulatoria(registro, empresa, _salida_3b(), _red_cadena(), VENTAS, fecha=FECHA_FIJACION)
-    e0 = 100.0 + 1000.0 * fe['PEMT'] + 2000.0 * fe['PEBT'] * fe['PESED'] * fe['PEMT']
-    con_1p = 100.0 + 1000.0 * (1 + p['PEMT']) + 2000.0 * (1 + p['PEBT']) * (1 + p['PESED']) * (1 + p['PEMT'])
-    assert abs(e0 - con_1p) > 1e-3, 'el caso tiene que distinguir el FE de 1+p'
+    con_fe = 100.0 + 1000.0 * fe['PEMT'] + 2000.0 * fe['PEBT'] * fe['PESED'] * fe['PEMT']
+    p_bt = 1 - (1 - p['PEMT']) * (1 - p['PESED']) * (1 - p['PEBT'])
+    e0 = 100.0 + 1000.0 * (1 + p['PEMT']) + 2000.0 * (1 + p_bt)
+    assert abs(e0 - con_fe) > 1e-3, 'el caso tiene que distinguir el FE en cascada de 1+%p'
     fila = _fila(salida['filas']['F-109'], 'devanado', 'TA:lv')
-    assert fila['energia_mwh'][0] == pytest.approx(0.75 * e0) and fila['energia_mwh'][0] != pytest.approx(0.75 * con_1p)
+    assert fila['energia_mwh'][0] == pytest.approx(0.75 * e0) and fila['energia_mwh'][0] != pytest.approx(0.75 * con_fe)
     assert fila['barra'] == 'BA' and fila['tension_kv'] == 10.0 and len(fila['energia_mwh']) == HORIZONTE + 1
     pnc = _fila(salida['filas']['F-110'], 'devanado', 'TA:lv')['potencia_mw'][0]
     assert pnc == pytest.approx(0.75 * e0 / (8760 * 0.5), rel=1e-6)
@@ -666,7 +668,7 @@ def test_resumen_f120_a_f122_suman_por_barra_regulados_y_libres_con_su_tc():
     hecho = mod.celdas_resumen(registro, resumen, 'AREA-S', FUENTE_VENTAS, FECHA_FIJACION)['F-122']
     c = {x['celda']: x['valor'] for x in hecho['celdas']}
     assert c['F-122!C13'] == 'BA' and isinstance(c['F-122!AJ13'], float)
-    assert any(h['bloque'] == 'totales' for h in hecho['huecos']), 'las filas de totales se nombran como hueco'
+    assert any(x['bloque'] == 'totales' for x in hecho['celdas']), 'las filas de totales se llenan (107:RF-86)'
 
 
 def test_resumen_sin_proyeccion_de_libres_no_suma_y_lo_dice_salvo_area_sin_libres():
@@ -753,10 +755,10 @@ def test_resumen_llenado_ningun_formato_de_demanda_pendiente_sin_causa_nombrada(
     assert [c for c in llenados if con[c]['estado'] != 'llenado'] == []
 
 
-def test_resumen_formato_por_sistema_con_dos_sistemas_pide_su_copia_de_hoja_y_el_libro_no_se_escribe(tmp_path):
-    """107:RF-9 (T30 3d) — F-108 va una hoja por sistema eléctrico: con dos sistemas, el segundo va a «F-108 (2)», el
-    resultado lo pide en ``hojas_a_copiar`` y el plan del libro se detiene diciéndolo en lugar de escribir en una hoja
-    que no existe."""
+def test_resumen_formato_por_sistema_con_dos_sistemas_pide_su_copia_de_hoja_y_el_libro_la_crea(tmp_path):
+    """107:RF-9 (T30 3d), 107:RF-126 — F-108 va una hoja por sistema eléctrico: con dos sistemas, el segundo va a
+    «F-108 (2)», el resultado lo pide en ``hojas_a_copiar`` y el plan del libro copia la hoja oficial antes de escribir
+    (antes se detenía y el libro no salía)."""
     from convertersmartgrid.adaptadores.pit import llenado
     from convertersmartgrid.adaptadores.pit.cuadros import plan_de_formatos
     registro, empresa, _tabla = _registro_real_y_empresa()
@@ -766,5 +768,6 @@ def test_resumen_formato_por_sistema_con_dos_sistemas_pide_su_copia_de_hoja_y_el
     f108 = hecho['resultados']['F-108']
     assert f108['hojas_a_copiar'] == [{'de': 'F-108', 'a': 'F-108 (2)', 'sistema': 'SIS-2'}]
     assert {c['celda'] for c in f108['celdas']} >= {'F-108!B6', 'F-108 (2)!B6'}
-    with pytest.raises(PitError, match=r'F-108 \(2\)'):
-        plan_de_formatos([f108], modelo=tmp_path / 'm.xlsx', destino=tmp_path / 'd.xlsx')
+    plan = plan_de_formatos([f108], modelo=tmp_path / 'm.xlsx', destino=tmp_path / 'd.xlsx')
+    assert plan['copiar_hojas'] == [{'de': 'F-108', 'a': 'F-108 (2)'}]
+    assert any(e['celda'] == 'F-108 (2)!B6' for e in plan['escribir'])

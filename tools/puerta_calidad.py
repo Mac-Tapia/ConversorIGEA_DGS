@@ -67,7 +67,12 @@ VARIABLES = ('CSG_RED', 'CSG_LOADS', 'CSG_EQUIPMENT', 'CSG_MDB', 'CSG_EQUIPMENT_
              'CSG_PF_PYTHON_39', 'CSG_ASISTENTE_REAL', 'CSG_CATALOGO_PROYECTO',
              'CSG_SICODI', 'CSG_INTERRUPCIONES', 'CSG_TERMINOS_PROHIBIDOS', 'CSG_RED_SISTEMA',
              'CSG_CONCORDANCIA_OBRAS', 'CSG_ANTECEDENTES', 'CSG_FUENTES_NORMATIVAS', 'CSG_PIT_F100',
-             'CSG_VNR_PARAM_BAK')
+             'CSG_VNR_PARAM_BAK', 'CSG_PIT_AD08_DIR', 'CSG_EXPEDIENTES_PIDE',
+             # El F-100 de una modificación publicada, con otro año base que el vigente: el F-106 que el conversor
+             # reproduce sobre su F-105.
+             'CSG_PIT_F100_MOD', 'CSG_PFD_DIAGNOSTICO',
+             # El diagnóstico del .pfd de esa modificación, con la barra de cada carga (107 T109).
+             'CSG_PIT_PFD_DIAG')
 
 #: 102:RF-57 (usuario, 2026-12-06: «Sí, commit ya»): las omitidas que la puerta del commit no cuenta, cada una con su
 #: excepción fechada y la condición que la retira. La concordancia de la 082:RF-18 tenía evidencia real, pero no

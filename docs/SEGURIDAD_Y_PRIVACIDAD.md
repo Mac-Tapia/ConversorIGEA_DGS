@@ -39,6 +39,7 @@ Nada por defecto. Cada salida se enciende por separado con su variable, y lo que
 | Variable | Adónde | Para qué |
 | --- | --- | --- |
 | `CSG_SALIDA_VNR_OFICIAL` | Portal de Osinergmin | Buscar y descargar paquetes VNR-GIS |
+| `CSG_SALIDA_CORPUS_REGULATORIO` | Las publicaciones del regulador que lista el catálogo del usuario | Bajar el corpus regulatorio público con `tools/corpus_regulatorio.py`, solo cuando el usuario lo corre (solo se envía la URL) |
 | `CSG_SALIDA_ARCGIS` | El servidor ArcGIS que indique el usuario | Leer una capa |
 | `CSG_SALIDA_VIAS` | El enrutador OSRM del perfil | Trazar una línea nueva por la vía pública |
 | `CSG_SALIDA_CLIMA_PUBLICO` | El archivo histórico de Open-Meteo | Temperatura horaria del punto del perfil para el pronóstico (solo coordenadas y fechas) |

@@ -37,6 +37,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cargas_pf import _misma, activar_proyecto, flujo_de_carga  # noqa: E402
+from _plural import cuenta  # noqa: E402
 from casos_pf import casos_del_proyecto  # noqa: E402
 
 from convertersmartgrid.aplicacion.actualizacion_red import nombre_y_carpeta  # noqa: E402
@@ -462,7 +463,8 @@ def _diagramas_que_faltan(proyecto, tmp, red_base, dia, barras_map: dict[str, st
                 g.Delete()
                 quitados += 1
         if quitados:
-            avisos.append(f'{red.loc_name}: diagrama del archivo nuevo; {quitados} gráfico(s) de objetos que el '
+            avisos.append(f'{red.loc_name}: diagrama del archivo nuevo; '
+                          f'{cuenta(quitados, "gráfico", "gráficos")} de objetos que el '
                           'proyecto no tiene, quitados')
         hechos.append(red.loc_name)
     return hechos

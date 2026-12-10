@@ -293,3 +293,78 @@ def test_cli_preparar_contrato_mide_su_coste(base_v6, tmp_path, capsys, monkeypa
     assert salida['ok'] and salida['tareas'] == len(TAREAS) and salida['medicion']['gpu_s'] == 0
     meta = json.loads((destino / 'dataset_manifest.json').read_text(encoding='utf-8'))
     assert meta['medicion_construccion']['llamadas_a_modelos'] == 0 and meta['medicion_construccion']['segundos'] >= 0
+
+
+# ---------------------------------------------------------------- 113:RF-145 a RF-147: el corpus v7 que sale a Colab
+
+def test_113_rf145_rf146_la_exportacion_v7_lleva_solo_entrenamiento_y_seleccion_sin_rutas(v7, tmp_path):
+    """113:RF-145, RF-146 — usuario, 2026-12-08: «sí, crea las familias que falten en Colab». Del sellado salen solo
+    entrenamiento y selección, sin las fuentes de cada fila (rutas del equipo) ni la prueba, la calibración o las humanas
+    reservadas; la exportación se lee comprobada por sus huellas y un byte cambiado no se entrena."""
+    _, sellado = v7
+    destino = tmp_path / 'para_colab'
+    m = cc.exportar_para_colab_v7(sellado, destino)
+    assert {p.name for p in destino.iterdir()} == {'dataset_manifest.json', 'entrenamiento.jsonl', 'seleccion.jsonl'}
+    assert m['tipo_corpus'] == cc.TIPO_EXPORTACION_V7 and set(m['por_particion']) == set(cc.PARTES_COLAB_V7)
+    assert m['sellado']['dataset_hash'] == json.loads((sellado / 'dataset_manifest.json').read_text(
+        encoding='utf-8'))['dataset_hash']
+    assert {'calibracion', 'prueba', 'humanas_reservadas'} <= set(m['en_el_equipo'])
+    texto = ''.join(p.read_text(encoding='utf-8') for p in destino.iterdir())
+    # Las órdenes llevan rutas de ejemplo en sus datos («asigna D:/datos/…»): lo que no sale son las rutas de sus
+    # fuentes, ni las históricas ni las de la custodia de este equipo.
+    assert 'D:/retirada' not in texto and str(tmp_path) not in texto
+    assert str(tmp_path).replace('\\', '/') not in texto.replace('\\\\', '/')
+    filas, meta = cc.leer_particion_exportada_v7(destino, 'entrenamiento')
+    for parte in cc.PARTES_COLAB_V7:
+        filas_parte, _ = cc.leer_particion_exportada_v7(destino, parte)
+        assert not any(NOMBRE in f['texto'] or NOMBRE in f['respuesta'] for f in filas_parte), parte
+    assert filas and all(set(f) == set(cc.CAMPOS_EXPORTADOS_V7) for f in filas)
+    assert meta['dataset_hash'] == cc.huella_exportacion_v7(sellado)
+    assert cc.auditar_exportacion_v7(destino)['ok'] is True
+    with pytest.raises(ValueError, match='equipo'):
+        cc.leer_particion_exportada_v7(destino, 'prueba')
+    with pytest.raises(ValueError, match='conservado'):
+        cc.exportar_para_colab_v7(sellado, destino)
+    (destino / 'seleccion.jsonl').write_text('{}\n', encoding='utf-8')
+    with pytest.raises(ValueError, match='huella'):
+        cc.leer_particion_exportada_v7(destino, 'entrenamiento')
+
+
+def test_113_rf147_el_alumno_de_colab_vale_solo_si_entreno_con_este_sellado_o_su_exportacion(v7, tmp_path, monkeypatch):
+    """113:RF-147 — antes de publicar y examinar un alumno traído de Colab, su punto de control dice con qué corpus y qué
+    prompt entrenó: el sellado de este equipo o su exportación; otro corpus no se examina con esta prueba."""
+    from convertersmartgrid.aplicacion.asistente import llm_checkpoint
+
+    _, sellado = v7
+    meta = json.loads((sellado / 'dataset_manifest.json').read_text(encoding='utf-8'))
+    config = {'dataset_hash': cc.huella_exportacion_v7(sellado), 'prompt_hash': meta['prompt_hash']}
+    monkeypatch.setattr(llm_checkpoint, 'verificar_checkpoint', lambda _c: {'configuracion': dict(config), 'epoca': 2})
+    r = cc.comprobar_origen_colab_v7(sellado, tmp_path / 'checkpoint')
+    assert r['ok'] and r['entrenado_con'] == 'exportacion_colab' and r['epoca'] == 2
+    config['dataset_hash'] = meta['dataset_hash']
+    assert cc.comprobar_origen_colab_v7(sellado, tmp_path / 'checkpoint')['entrenado_con'] == 'sellado'
+    config['dataset_hash'] = 'f' * 64
+    with pytest.raises(ValueError, match='no se entrenó'):
+        cc.comprobar_origen_colab_v7(sellado, tmp_path / 'checkpoint')
+    config.update(dataset_hash=meta['dataset_hash'], prompt_hash='otro')
+    with pytest.raises(ValueError, match='no se entrenó'):
+        cc.comprobar_origen_colab_v7(sellado, tmp_path / 'checkpoint')
+
+
+def test_113_rf145_el_panel_encuentra_el_corpus_v7_sellado_del_almacen(v7, tmp_path, monkeypatch):
+    """113:RF-145 — la fila del alumno de órdenes está lista con un v7 sellado en el almacén del asistente; sin él dice
+    qué falta, sin rutas."""
+    import shutil
+
+    from convertersmartgrid.presentacion.web import entrenar_colab as ec
+
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'almacen'))
+    fila = {'dataset': '', 'falta': None}
+    ec._fila_nueva('asistente_ordenes_llm', fila)
+    assert fila['falta'] and '/' not in fila['falta'] and ec.corpus_ordenes_v7() is None
+    _, sellado = v7
+    from convertersmartgrid.aplicacion.asistente import almacen
+    shutil.copytree(sellado, almacen.ruta('ordenes_llm') / 'v7_20261208')
+    fila = {'dataset': '', 'falta': None}
+    ec._fila_nueva('asistente_ordenes_llm', fila)
+    assert fila['falta'] is None and fila['dataset'] and ec.corpus_ordenes_v7().name == 'v7_20261208'

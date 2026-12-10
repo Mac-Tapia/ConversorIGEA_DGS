@@ -172,7 +172,7 @@ function ResumenCasos({ json }: { json: string }) {
   if (d.proyectado) filas.push(['Estado proyectado', d.proyectado, cumple(d.proyectado)]);
   for (const e of d.etapas ?? []) filas.push([`Etapa «${e.clave}»`, e.caso, d.cumplen?.[e.clave] ?? (e.caso ? cumple(e.caso) : null)]);
   return (
-    <div className="table-wrap table-short">
+    <div className="table-wrap table-short" role="region" aria-label="Resultados por caso" tabIndex={0}>
       <table className="table">
         <thead><tr><th>Caso</th><th>Tensión mínima</th><th>Cargabilidad máxima</th>
           <th className="num">Pérdidas (kW)</th><th>Cumple</th></tr></thead>
@@ -193,7 +193,7 @@ function ResumenCasos({ json }: { json: string }) {
 
 /** Huecos, veredicto y descarga del último informe generado de un tipo (RF-100, RF-102, RF-103). */
 function Resultado({ r, cancelado, project }: { r: InformeResultado | null; cancelado: boolean; project: string }) {
-  const { ws } = useApp();
+  const { ws, startJob } = useApp();
   if (cancelado) return <p className="alert alert-warn">Cancelado: no se escribió ningún informe.</p>;
   if (!r) return null;
   return (
@@ -213,9 +213,11 @@ function Resultado({ r, cancelado, project }: { r: InformeResultado | null; canc
         {/* 110:RF-1: junto a las descargas; sin cuenta conectada, el botón dice por qué. */}
         <EnviarInforme informe={r.informe} proyecto={project} />{' '}
         <a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, r.json, true)}>JSON</a>{' '}
-        {/* 017:RF-105: el plan repite el informe con tools/informe_web.py. */}
-        {r.plan && <a className="btn btn-sm btn-ghost" href={api.fileUrl(ws.id, r.plan, true)}
-          title="Para repetir este informe con tools/informe_web.py">Plan</a>}
+        {/* 017:RF-159: el plan guardado repite el informe desde aquí; RF-160: reproducirlo dice si coincide. */}
+        {r.plan && <button className="btn btn-sm" onClick={() => void startJob(() => api.informeRepetir(ws.id, r.plan!))}>
+          Repetir informe</button>}{' '}
+        <button className="btn btn-sm btn-ghost" onClick={() => void startJob(() => api.informeReproducir(ws.id, r.informe))}
+          title="Lo regenera con lo que guardó su corrida y dice si coincide">Reproducir</button>
       </p>
       {(r.avisos_libro?.length ?? 0) > 0 && <small className="alert alert-warn">Revise el libro: {r.avisos_libro!.join(' · ')}</small>}
       {(r.huecos_libro?.length ?? 0) > 0 && <small className="muted">Vacío en el libro: {r.huecos_libro!.join(' · ')}.</small>}
@@ -346,7 +348,7 @@ export function InformesPF({ project, feeders }: { project: string; feeders: str
       <MapaCargas project={project} alimentadores={feeders} />
       {ctx.generados.length > 0 && <>
         <h4>Informes generados</h4>
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Informes generados" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Tipo</th><th>Fecha</th><th>Alimentadores</th><th>N.º</th><th>Huecos</th><th>Word</th></tr></thead>
             <tbody>{ctx.generados.map((g) => (

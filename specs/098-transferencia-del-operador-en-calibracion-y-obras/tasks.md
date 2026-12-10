@@ -131,5 +131,23 @@
 - [x] T31. Solo se deshace en «Con proyecto» la transferencia que también está en «Sin proyecto». (RF-57)
       Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k rf57` en verde con la del operador y con la obra
       aprobada. Hecho el 2026-12-07: rojo con `tools/transferencia_operador_pf.py` de 23614fff y verde.
-- [ ] T29. [DIgSILENT] «Con proyecto» del sistema Nasca por la web, sin cargas nuevas, termina sin fallar. (RF-53 a RF-55)
+- [x] T32. Los alimentadores sin cargas nuevas se leen en una sola corrida de DIgSILENT. (RF-58)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k "rf58 or rf54"` en rojo por aserción en la
+      base y en verde. Hecho el 2026-12-09: rojo por aserción con la lectura por alimentador y verde.
+- [x] T29. [DIgSILENT] «Con proyecto» del sistema Nasca por la web, sin cargas nuevas, termina sin fallar. (RF-53 a RF-55)
       Hecho cuando: «Con proyecto» de sus alimentadores por `tools/sistema_web.py` en la carpeta de trabajo acaba «done».
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ningún «Con proyecto» de Nasca terminó «done»:
+      06-12 MemoryError (trabajo b724fcbe5554, `datos/registros/puertas/puertas_0612/digsilent/c3_nasca.json`), 07-12
+      interrumpidos (8c4dbe9a2b0a, e9549a7c268a) y fallido (1991ac0bac4e), 08-12 interrumpido (01627e17d748) y fallido
+      por la licencia (5c43a918692e). Falta.
+      Relectura (09-12): el 09-12 la web solo consultó Nasca (`antes-de-lanzar` con `con_proyecto`, tasas, estudios),
+      sin lanzar su «Con proyecto»; la cadena del día fue Ica. Falta (09-12): «Con proyecto» de Nasca, sin cargas nuevas,
+      por `tools/sistema_web.py` hasta «done».
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ninguna corrida de Nasca después del
+      trabajo 5c43a918692e (08-12, «failed» por la licencia en la confirmación conjunta). No se cierra.
+      Cerrada el 2026-12-10: tras recalibrar solo NA205 en la máxima de su cabecera (021:RF-90; los otros doce
+      conservan su calibración), «Con proyecto» de los trece alimentadores por `tools/sistema_web.py` acabó «done»
+      (trabajo bd12699836c0, 56 órdenes de `obras_pf.py` sin fallidas, confirmación conjunta del sistema incluida).
+      Los diez sin cargas nuevas se leyeron en una corrida (RF-58); NA205 queda en norma con su obra; los trece
+      cuadran su máxima en «Sin proyecto» dentro del 1 %. Registro en
+      `D:/converter/evidencia_0912_dig_lote2/sistema_nasca_rf90.log` (fuera de git).

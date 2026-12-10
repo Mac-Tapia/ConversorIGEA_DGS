@@ -60,14 +60,15 @@ LIMITES = {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct
 
 
 def test_114_rf125_el_diagnostico_de_cada_caso_es_el_del_pide_con_sus_alternativas():
-    """114:RF-125 — la etiqueta sale de ``pide.diagnosticar``: una barra de media baja es caída de tensión; una de baja
-    con su transformador sobre el umbral, el transformador; una línea sobre su capacidad, el conductor."""
+    """114:RF-125 — la etiqueta sale de ``pide.diagnosticar``: una barra de media baja es caída de tensión; el
+    transformador sobre el umbral, el transformador; una línea sobre su capacidad, el conductor. 042:RF-155: la barra de
+    baja (BT1) no es problema (usuario, 2026-12-10)."""
     lectura = mp.lectura_del_flujo({'MT1': 0.93, 'MT2': 1.0, 'BT1': 0.92}, kv={'MT1': 10.0, 'MT2': 10.0, 'BT1': 0.38},
                                    lineas={'L1': 130.0, 'L2': 50.0}, transformadores={'TR1': 95.0})
     sin = mp.ejemplo_de_diagnostico('Sin proyecto', lectura, LIMITES)
     assert sin['caso'] == 'Sin proyecto'
     assert sin['causas'] == {'caida_de_tension': ['MT1'], 'conductor_insuficiente': ['L1'],
-                             'transformador_sobrecargado': ['BT1', 'TR1']}
+                             'transformador_sobrecargado': ['TR1']}
     assert {'bancos', 'nueva_sed', 'cambio_seccion'} <= set(sin['alternativas'])
     con = mp.ejemplo_de_diagnostico('Con proyecto', mp.lectura_del_flujo({'MT1': 0.99}, kv={'MT1': 10.0}), LIMITES)
     assert con['causas'] == {} and con['alternativas'] == []

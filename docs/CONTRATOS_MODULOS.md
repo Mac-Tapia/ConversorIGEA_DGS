@@ -15,22 +15,22 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`importacion`](#importacion) | 11 | digsilent | digsilent | 3 | 15 | 0 |
 | [`escaneo`](#escaneo) | 3 | digsilent | digsilent | 1 | 6 | 0 |
 | [`demanda`](#demanda) | 5 | demanda | — | 3 | 4 | 0 |
-| [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 10 | 0 |
-| [`proyeccion`](#proyeccion) | 2 | gemelo | gpu | 3 | 4 | 0 |
+| [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 11 | 0 |
+| [`proyeccion`](#proyeccion) | 2 | gemelo | gpu | 4 | 4 | 0 |
 | [`cargas_nuevas`](#cargas-nuevas) | 4 | cargas | digsilent | 2 | 7 | 0 |
-| [`obras`](#obras) | 8 | obras | digsilent | 4 | 25 | 0 |
-| [`estudios`](#estudios) | 7 | obras | digsilent | 2 | 10 | 0 |
-| [`informes`](#informes) | 4 | obras | digsilent | 2 | 4 | 3 |
+| [`obras`](#obras) | 8 | obras | digsilent | 4 | 26 | 0 |
+| [`estudios`](#estudios) | 9 | abierto, obras | digsilent | 2 | 12 | 0 |
+| [`informes`](#informes) | 4 | obras | digsilent | 2 | 5 | 3 |
 | [`corto_plazo`](#corto-plazo) | 1 | obras | digsilent | 4 | 2 | 2 |
-| [`pide`](#pide) | 1 | planeamiento | digsilent | 6 | 4 | 1 |
-| [`largo_plazo`](#largo-plazo) | 0 | — | digsilent | 4 | 1 | 1 |
-| [`pit`](#pit) | 2 | planeamiento | digsilent | 9 | 2 | 1 |
-| [`vad`](#vad) | 2 | planeamiento | — | 8 | 1 | 1 |
+| [`pide`](#pide) | 1 | planeamiento | digsilent | 8 | 4 | 1 |
+| [`largo_plazo`](#largo-plazo) | 0 | — | digsilent | 5 | 1 | 1 |
+| [`pit`](#pit) | 4 | planeamiento | digsilent | 13 | 3 | 1 |
+| [`vad`](#vad) | 2 | planeamiento | — | 9 | 1 | 1 |
 | [`vnr`](#vnr) | 3 | datos, planeamiento, red | red | 6 | 4 | 1 |
-| [`gemelo`](#gemelo) | 5 | aprendizaje, gemelo | digsilent, gpu | 1 | 2 | 0 |
+| [`gemelo`](#gemelo) | 5 | aprendizaje, gemelo | digsilent, gpu | 3 | 2 | 0 |
 | [`agentes`](#agentes) | 1 | agentes | — | 2 | 1 | 0 |
 | [`asistente`](#asistente) | 6 | asistente, control | gpu | 1 | 4 | 0 |
-| [`aprendizaje`](#aprendizaje) | 3 | aprendizaje | gpu | 2 | 2 | 0 |
+| [`aprendizaje`](#aprendizaje) | 5 | aprendizaje | gpu | 3 | 2 | 0 |
 | [`correo`](#correo) | 1 | correo | red | 1 | 1 | 0 |
 | [`nube`](#nube) | 5 | datos | red | 1 | 2 | 0 |
 | [`plano`](#plano) | 1 | obras | digsilent | 1 | 2 | 0 |
@@ -198,6 +198,7 @@ Recursos: digsilent.
 | `<salida>/oraculo_datos_*.json` | .json | no | informe del oráculo |
 | `demandas_en_bloque/` | carpeta | no | demandas del bloque por proyecto |
 | `datos_empresa/` | carpeta | no | datos de la empresa por proyecto (máximas, fijas, transformadores) |
+| `workspace.json` | .json | no | las calibraciones aplicadas por proyecto (campo del espacio) |
 
 ## proyeccion
 
@@ -215,6 +216,7 @@ Recursos: gpu.
 | `fuentes/medicion/` | fuentes | `medicion` | sí | medición de cabecera |
 | `fuentes/proyeccion/` | fuentes | `proyeccion` | no | proyección cargada por el operador |
 | `planes/exogenas/` | operador | — | no | variables exógenas de la proyección |
+| `workspace.json` | modulo:calibracion | — | no | la calibración aplicada y su año de medición |
 
 ### Salidas
 
@@ -298,12 +300,13 @@ Recursos: digsilent.
 | `<salida>/alternativas_escalera.json` | .json | no | alternativas de la escalera |
 | `<salida>/valle_de_obras.json` | .json | no | comprobación de las obras en valle |
 | `<salida>/corto_plazo.json` | .json | no | obras de corto plazo |
+| `workspace.json` | .json | no | las obras aplicadas por proyecto (campo del espacio) |
 
 ## estudios
 
 **Estudios eléctricos.**
 
-Tipos de trabajo: `estudios` (obras, DIgSILENT), `estudio` (obras, DIgSILENT), `protecciones_ajustes` (obras), `protecciones_capacidades` (obras, DIgSILENT), `protecciones_fallas` (obras, DIgSILENT), `datos_confiabilidad` (obras, DIgSILENT), `entradas_estudios` (obras).
+Tipos de trabajo: `estudios` (obras, DIgSILENT), `estudio` (obras, DIgSILENT), `protecciones_ajustes` (obras), `protecciones_capacidades` (obras, DIgSILENT), `protecciones_fallas` (obras, DIgSILENT), `datos_confiabilidad` (obras, DIgSILENT), `entradas_estudios` (obras), `estudio_abierto` (abierto), `calibracion_abierta` (abierto).
 
 Recursos: digsilent.
 
@@ -328,6 +331,8 @@ Recursos: digsilent.
 | `<salida>/protecciones/` | carpeta | no | ajustes de las protecciones |
 | `planes/datos_confiabilidad_*.json` | .json | no | plan de la confiabilidad |
 | `<salida>/datos_confiabilidad_*.json` | .json | no | datos de la confiabilidad (012) |
+| `estudios/` | carpeta | no | estudios del motor abierto y su comparación con DIgSILENT (117) |
+| `calibraciones_abiertas/` | carpeta | no | calibraciones con el motor abierto, sin DIgSILENT: informes y redes de sus casos (117:RF-12) |
 
 ## informes
 
@@ -352,6 +357,7 @@ Recursos: digsilent.
 | `<salida>/informe_trafo*` | .docx/.json | sí | informe de transformadores |
 | `<salida>/imagenes_informe/` | carpeta | no | imágenes de los informes |
 | `informes/` | carpeta | sí | informes archivados del espacio |
+| `<salida>/reproduccion_*/` | carpeta | no | informe reproducido con lo que guardó su corrida (017:RF-160) |
 
 ## corto_plazo
 
@@ -395,6 +401,8 @@ Recursos: digsilent.
 | `fuentes/catalogo/` | fuentes | `catalogo` | sí | costos de las obras |
 | `fuentes/pide/` | fuentes | `pide` | no | PIDE vigente de la empresa |
 | `planes/proyeccion_anual/*/` | modulo:proyeccion | — | sí | la proyección evaluada |
+| `<salida>/corto_plazo.json` | modulo:obras | — | no | la obra de corto plazo y el año en que vuelve a fallar |
+| `<salida>/pide*_*` | modulo:largo_plazo | — | no | el plan de largo plazo (F01 a F07) |
 
 ### Salidas
 
@@ -422,6 +430,7 @@ Recursos: digsilent.
 | `fuentes/proyeccion/` | fuentes | `proyeccion` | sí | proyección de la demanda |
 | `fuentes/interrupciones/` | fuentes | `interrupciones` | sí | calidad del suministro |
 | `fuentes/catalogo/` | fuentes | `catalogo` | sí | costos de las obras |
+| `planes/pide*_*.json` | modulo:pide | — | sí | el plan del PIDE con el horizonte del largo plazo (4 a 20 años) |
 
 ### Salidas
 
@@ -433,7 +442,7 @@ Recursos: digsilent.
 
 **PIT (plan de inversiones en transmisión, 107).**
 
-Tipos de trabajo: `pit_diagnostico` (planeamiento, DIgSILENT), `pit_expediente` (planeamiento, DIgSILENT).
+Tipos de trabajo: `pit_diagnostico` (planeamiento, DIgSILENT), `pit_expediente` (planeamiento, DIgSILENT), `pit_pfd` (planeamiento, DIgSILENT), `pit_f100` (planeamiento).
 
 Recursos: digsilent.
 
@@ -449,6 +458,10 @@ Recursos: digsilent.
 | `fuentes/red_area/` | fuentes | `red_area` | sí | red del área |
 | `fuentes/alternativas/` | fuentes | `alternativas` | no | alternativas del PIT |
 | `fuentes/pit/` | fuentes | `pit` | no | PIT vigente |
+| `fuentes/f100/` | fuentes | `f100` | no | F-100 vigente, plantilla del periodo nuevo |
+| `fuentes/exogenas/` | fuentes | `exogenas` | no | variables exógenas (F-104) |
+| `fuentes/ventas/` | fuentes | `ventas` | no | ventas por año (F-105) |
+| `fuentes/clientes/` | fuentes | `clientes` | no | clientes importantes del año base (F-113) |
 | `entradas_pit/` | operador | — | no | libro de la red y proyección subidos para el PIT |
 
 ### Salidas
@@ -456,6 +469,7 @@ Recursos: digsilent.
 | Ruta | Formato | Entregable | Qué |
 | --- | --- | --- | --- |
 | `entradas_pit/` | carpeta | no | entradas del PIT subidas desde la web |
+| `derivados/pit_f100/` | carpeta | no | F-100 del periodo nuevo, su estado por hoja y lo calculado |
 | `expedientes_pit/` | carpeta | sí | F-001 a F-201, diagnóstico, alternativas y programa por área y periodo, con su estudio en DIgSILENT |
 
 ## vad
@@ -478,6 +492,7 @@ Recursos: ninguno.
 | `fuentes/tdr/` | fuentes | `tdr` | sí | términos de referencia |
 | `fuentes/vad/` | fuentes | `vad` | no | VAD vigente |
 | `<salida>/vnr/` | modulo:vnr | — | no | la anualidad del VNR |
+| `planes/pide*_*.json` | modulo:pide | — | no | las obras por año de la última corrida del PIDE (pide_vad_v2) |
 
 ### Salidas
 
@@ -526,6 +541,8 @@ Recursos: digsilent, gpu.
 | Ruta | Origen | Clase | Obligatoria | Qué |
 | --- | --- | --- | --- | --- |
 | `<web>/_digital_twin/` | comun | — | no | modelos y datasets del gemelo |
+| `workspace.json` | modulo:calibracion | — | no | el proyecto calibrado |
+| `workspace.json` | modulo:obras | — | no | las obras de la escalera de los alimentadores |
 
 ### Salidas
 
@@ -582,7 +599,7 @@ Recursos: gpu.
 
 **Aprendizaje continuo y Colab (050, 113).**
 
-Tipos de trabajo: `asistente_entrenar` (aprendizaje), `asistente_mejora` (aprendizaje), `colab_preparar` (aprendizaje), `aprendizaje:*` (aprendizaje).
+Tipos de trabajo: `asistente_entrenar` (aprendizaje), `asistente_mejora` (aprendizaje), `colab_preparar` (aprendizaje), `dataset_regulatorio` (aprendizaje), `pide_dataset` (aprendizaje), `aprendizaje:*` (aprendizaje).
 
 Recursos: gpu.
 
@@ -591,6 +608,7 @@ Recursos: gpu.
 | Ruta | Origen | Clase | Obligatoria | Qué |
 | --- | --- | --- | --- | --- |
 | `<web>/_asistente/` | modulo:asistente | — | sí | órdenes y datasets |
+| `fuentes/pide/` | fuentes | `pide` | no | PIDE vigente de la empresa (origen del dataset del PIDE) |
 | `<web>/_agente_masac/` | modulo:agentes | — | no | episodios |
 
 ### Salidas

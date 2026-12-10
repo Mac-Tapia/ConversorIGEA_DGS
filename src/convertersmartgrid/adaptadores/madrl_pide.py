@@ -21,7 +21,9 @@ Tres piezas, cada una con lo que ya calcula el conversor (la IA decide, lo norma
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from ..aplicacion.pide import ALTERNATIVAS_POR_CAUSA, Problema, diagnosticar
@@ -79,6 +81,54 @@ def demostraciones_de_coordinador(episodios: Iterable[Mapping[str, Any]]
                        'etiqueta': etiqueta, 'peso': peso, 'cita': dict(ep.get('cita') or {})})
         cuenta['demostraciones'] += 1
     return salida, cuenta
+
+
+#: 114:RF-124: la familia de obra del PIDE que tiene escalón en los entornos de los agentes (``madrl_obras`` y
+#: ``masac_entorno``). Las demás (SET nueva, transformador de potencia, alimentador nuevo…) no son una acción del
+#: alimentador: se cuentan, no enseñan.
+TIPO_DE_FAMILIA = {'bancos': 'banco', 'reguladores': 'regulador', 'cambio_seccion': 'seccion',
+                   'remodelacion': 'seccion', 'nueva_terna': 'terna'}
+FICHERO_DEMOSTRACIONES = 'demostraciones.jsonl'
+
+
+def leer_demostraciones_coordinador(carpeta: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """114:RF-124: las demostraciones del coordinador que dejó el paquete en ``carpeta`` (``coordinador/`` de
+    ``entrenar_colab``). Sin carpeta o sin fichero, ninguna y se dice; una fila de otro esquema, un error: entrenar con
+    filas que no se entienden enseñaría otra cosa sin decirlo."""
+    ruta = Path(carpeta) / FICHERO_DEMOSTRACIONES
+    if not ruta.is_file():
+        return [], [f'sin demostraciones del coordinador en {Path(carpeta).name}']
+    filas = []
+    for i, linea in enumerate(ruta.read_text(encoding='utf-8').splitlines(), 1):
+        if not linea.strip():
+            continue
+        fila = json.loads(linea)
+        if fila.get('schema') != ESQUEMA_DEMOSTRACION:
+            raise ValueError(f'{ruta.name}, fila {i}: esquema {fila.get("schema")!r}, no {ESQUEMA_DEMOSTRACION}')
+        filas.append(fila)
+    return filas, []
+
+
+def prior_de_tipos(demostraciones: Iterable[Mapping[str, Any]]) -> tuple[dict[str, float], dict[str, Any]]:
+    """114:RF-124: qué escalón de obra eligen las carteras de PIDE, pesado por cartera (``peso``), como reparto sobre los
+    tipos de acción del entorno (:data:`TIPO_DE_FAMILIA`). Es la decisión del coordinador por SET o área (qué clase de
+    obra), no la de la política por elemento (RF-56): los alimentadores de las carteras no son los de la red que se
+    entrena. Devuelve el reparto y la cuenta de lo que no tiene escalón."""
+    suma: dict[str, float] = {}
+    sin_accion: dict[str, int] = {}
+    n = 0
+    for d in demostraciones:
+        n += 1
+        peso = float(d.get('peso') or 0.0)
+        for f in d.get('familias') or []:
+            tipo = TIPO_DE_FAMILIA.get(str(f))
+            if tipo is None:
+                sin_accion[str(f)] = sin_accion.get(str(f), 0) + 1
+            elif peso > 0:
+                suma[tipo] = suma.get(tipo, 0.0) + peso
+    total = sum(suma.values())
+    reparto = {t: v / total for t, v in sorted(suma.items())} if total else {}
+    return reparto, {'demostraciones': n, 'familias_sin_accion': dict(sorted(sin_accion.items()))}
 
 
 def _pares(cartera: Iterable[Mapping[str, Any]]) -> dict[tuple[str, str], list[int]]:
@@ -164,6 +214,47 @@ def exactitud_del_diagnostico(predicho: Mapping[str, Iterable[str]], etiquetas: 
     return {'por_causa': por_causa, 'f1_medio': media}
 
 
+#: 113:RF-126: los nombres de los tres casos tal como los nombra ``tools/pide_pf.py`` en el diagnóstico de cada año.
+CASO_DE_ROL = {'sin': 'Sin proyecto', 'cargas': 'Cargas nuevas', 'con': 'Con proyecto'}
+
+
+def lectura_compacta(lectura: Mapping[str, Any]) -> dict[str, Any]:
+    """113:RF-125: de la lectura de un caso, solo lo que lee ``pide.diagnosticar``: tensiones, barras sin tensión,
+    cargabilidad y la tensión nominal de cada barra. Ni el nombre de las barras (es el del proyecto: «SED…», clientes)
+    ni el balance por alimentador (sus claves son nombres de alimentador), que no se pueden sacar con seudónimos."""
+    flujo = lectura.get('flujo') or {}
+    tensiones = flujo.get('tensiones') or {}
+    barras = (lectura.get('topologia') or {}).get('barras') or {}
+    valores = dict(tensiones.get('valores') or {})
+    carga = (flujo.get('cargabilidad') or {}).get('valores') or {}
+    return lectura_del_flujo(valores, kv={b: (barras.get(b) or {}).get('kv') for b in valores},
+                             lineas=carga.get('lineas'), transformadores=carga.get('transformadores'),
+                             sin_tension=tensiones.get('sin_tension') or ())
+
+
+def fila_de_candidata(c: Candidata) -> dict[str, Any]:
+    """113:RF-126: la candidata con su evaluación del art. 14 y sus criterios del art. 15.3, sin lo que ``priorizar``
+    anota después (puntaje, descarte), para que Colab la vuelva a priorizar con el mismo código (:func:`candidata_de`).
+    Los avisos de la evaluación no van: citan obras y alimentadores por su nombre."""
+    ev = c.evaluacion
+    return {'codigo': c.codigo, 'alternativa': c.alternativa, 'problema': c.problema, 'cumple_norma': c.cumple_norma,
+            'criterios': dict(c.criterios), 'costo_elevado': c.costo_elevado,
+            'evaluacion': {'ci': ev.ci, 'regulada': dict(ev.regulada or {}),
+                           'privada': dict(ev.privada) if ev.privada is not None else None,
+                           'indicadores': dict(ev.indicadores or {}), 'sin_tipo_de_cambio': ev.sin_tipo_de_cambio}}
+
+
+def candidata_de(fila: Mapping[str, Any]) -> Candidata:
+    """113:RF-126: la candidata de una :func:`fila_de_candidata`, nueva en cada llamada (``priorizar`` la anota)."""
+    from ..aplicacion.pide_economia import Evaluacion
+    ev = dict(fila['evaluacion'])
+    return Candidata(str(fila['codigo']), str(fila['alternativa']), str(fila['problema']), bool(fila['cumple_norma']),
+                     Evaluacion(ev.get('ci'), dict(ev.get('regulada') or {}),
+                                dict(ev['privada']) if ev.get('privada') is not None else None,
+                                dict(ev.get('indicadores') or {}), [], bool(ev.get('sin_tipo_de_cambio'))),
+                     dict(fila.get('criterios') or {}), costo_elevado=fila.get('costo_elevado'))
+
+
 def recompensa_por_criterio_pide(candidatas: Sequence[Candidata], elegidas_del_agente: Mapping[str, str],
                                  pesos: Mapping[str, float]) -> dict[str, Any]:
     """114:RF-126: la recompensa de las obras que propone el agente en «Con proyecto», con los criterios de selección
@@ -197,3 +288,100 @@ def recompensa_por_criterio_pide(candidatas: Sequence[Candidata], elegidas_del_a
                              'valor': valor, 'motivo': motivo, 'puntaje': c.puntaje}
     media = sum(d['valor'] for d in detalle.values()) / len(detalle) if detalle else 0.0
     return {'por_problema': detalle, 'media': media}
+
+
+#: 113:RF-125, RF-126: los ficheros del paquete con lo del PIDE (``entrenar_colab``: ``pide/``).
+FICHERO_DIAGNOSTICOS = 'diagnosticos.jsonl'
+FICHERO_CANDIDATAS = 'candidatas.json'
+#: Uno de cada tantos ejemplos se aparta para medir la exactitud del diagnóstico aprendido (determinista).
+CADA_VALIDACION = 5
+_BAJA = ('caida_de_tension', 'factor_de_potencia', 'transformador_sobrecargado')
+
+
+def _umbral(malos: list[float], buenos: list[float], *, bajo: bool) -> float | None:
+    """El punto medio entre el peor valor que cumple y el mejor que no; sin uno de los dos lados, ``None``."""
+    if not malos or not buenos:
+        return None
+    return (max(malos) + min(buenos)) / 2 if bajo else (min(malos) + max(buenos)) / 2
+
+
+def aprender_limites(ejemplos: Sequence[Mapping[str, Any]]) -> dict[str, float | None]:
+    """113:RF-125: los límites que separan lo que el diagnóstico del PIDE marcó de lo que no, aprendidos de los
+    ejemplos: la tensión mínima y máxima de las barras y la cargabilidad de las líneas. Es la parte del diagnóstico que
+    el agente aprende de los datos; lo demás (la causa de cada problema) es la regla del conversor."""
+    bajas, sobre, normales, lineas_malas, lineas_buenas = [], [], [], [], []
+    for e in ejemplos:
+        flujo = e['lectura']['flujo']
+        marcadas = {x for c in _BAJA for x in (e.get('causas') or {}).get(c, ())}
+        sobretension = set((e.get('causas') or {}).get('sobretension', ()))
+        for barra, v in (flujo['tensiones']['valores'] or {}).items():
+            (bajas if barra in marcadas else sobre if barra in sobretension else normales).append(float(v))
+        conductor = set((e.get('causas') or {}).get('conductor_insuficiente', ()))
+        for linea, pct in ((flujo['cargabilidad']['valores'] or {}).get('lineas') or {}).items():
+            (lineas_malas if linea in conductor else lineas_buenas).append(float(pct))
+    return {'tension_min_pu': _umbral(bajas, normales, bajo=True),
+            'tension_max_pu': _umbral(sobre, normales, bajo=False),
+            'cargabilidad_max_pct': _umbral(lineas_malas, lineas_buenas, bajo=False)}
+
+
+def lo_del_pide_del_paquete(carpeta: Any) -> dict[str, Any]:
+    """113:RF-125, RF-126: lo que el entrenamiento aprende de ``pide/`` del paquete y lo que deja medido para la puerta.
+
+    - Diagnóstico: aprende los límites con los ejemplos de entrenamiento (:func:`aprender_limites`) y mide la exactitud
+      de su diagnóstico (:func:`exactitud_del_diagnostico`) con uno de cada :data:`CADA_VALIDACION`, que no ve.
+    - Candidatas: la elegida por los criterios del PIDE de cada problema (``priorizar``, el código del equipo), que es
+      la que vale 1 en la recompensa de «Con proyecto» (:func:`recompensa_por_criterio_pide`).
+
+    Sin carpeta o sin ficheros no se usa y se dice por qué: el paquete sale sin esa parte (113:RF-127)."""
+    if carpeta is None or not Path(carpeta).is_dir():
+        return {'usado': False, 'motivo': 'el paquete no trae lo del PIDE'}
+    carpeta = Path(carpeta)
+    salida: dict[str, Any] = {'usado': True}
+    ruta = carpeta / FICHERO_DIAGNOSTICOS
+    ejemplos = [json.loads(x) for x in ruta.read_text(encoding='utf-8').splitlines() if x.strip()] \
+        if ruta.is_file() else []
+    if ejemplos:
+        validacion = ejemplos[CADA_VALIDACION - 1::CADA_VALIDACION]
+        entrenamiento = [e for i, e in enumerate(ejemplos) if (i + 1) % CADA_VALIDACION] or ejemplos
+        limites = aprender_limites(entrenamiento)
+        medidos = []
+        for e in validacion:
+            usados = {'tension_min_pu': limites['tension_min_pu'] or 0.0,
+                      'tension_max_pu': limites['tension_max_pu'] or float('inf'),
+                      'cargabilidad_max_pct': limites['cargabilidad_max_pct'] or float('inf'),
+                      'transformador_max_pct': None}
+            predicho = etiquetas_de_diagnostico(diagnosticar(e['lectura'], **usados))['causas']
+            medidos.append(exactitud_del_diagnostico(predicho, e.get('causas') or {})['f1_medio'])
+        salida['diagnostico'] = {'ejemplos': len(ejemplos), 'validacion': len(validacion), 'limites': limites,
+                                 'f1_medio': sum(medidos) / len(medidos) if medidos else None}
+    else:
+        salida['diagnostico'] = {'ejemplos': 0, 'motivo': 'sin ejemplos de diagnóstico en el paquete'}
+    ruta = carpeta / FICHERO_CANDIDATAS
+    datos = json.loads(ruta.read_text(encoding='utf-8')) if ruta.is_file() else {}
+    filas = list(datos.get('candidatas') or [])
+    if filas:
+        orden = priorizar([candidata_de(f) for f in filas], dict(datos.get('pesos') or {}))
+        elegidas: dict[str, str] = {}
+        for c in orden:
+            if not c.descartada:
+                elegidas.setdefault(c.problema, c.codigo)
+        salida['candidatas'] = {'candidatas': len(filas), 'problemas': len({f['problema'] for f in filas}),
+                                'elegidas_por_la_norma': elegidas}
+    else:
+        salida['candidatas'] = {'candidatas': 0, 'motivo': 'sin candidatas del PIDE en el paquete'}
+    return salida
+
+def lineas_del_pide(r: Mapping[str, Any]) -> list[str]:
+    """113:RF-125 a RF-127: lo que dice el registro del entrenamiento de lo aprendido del PIDE, o por qué no se usó."""
+    if not r.get('usado'):
+        return [f"PIDE: no se usa ({r.get('motivo')})"]
+    d, c = r.get('diagnostico') or {}, r.get('candidatas') or {}
+    if d.get('ejemplos'):
+        f1 = d.get('f1_medio')
+        diag = (f"PIDE: diagnóstico aprendido con {d['ejemplos'] - d['validacion']} ejemplos; F1 medio "
+                + (f'{f1:.3f}' if f1 is not None else 'sin medir') + f" en {d['validacion']} apartados")
+    else:
+        diag = f"PIDE: {d.get('motivo')}"
+    cand = (f"PIDE: {c['candidatas']} candidatas de {c['problemas']} problemas, con la elegida por los criterios del "
+            'PIDE' if c.get('candidatas') else f"PIDE: {c.get('motivo')}")
+    return [diag, cand]

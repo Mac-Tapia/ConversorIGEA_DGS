@@ -141,10 +141,13 @@ export function UnifilarFlujo({ vista, elegido, capas, onElegir }: {
 
   const barra = (
     <div className="unifilar-flujo-herramientas" role="toolbar" aria-label={titulo}>
-      <button type="button" aria-pressed={!simple && !motivo} disabled={Boolean(motivo)} onClick={() => setSimple(false)}>
+      <button type="button" className="btn btn-sm" aria-pressed={!simple && !motivo} disabled={Boolean(motivo)}
+        onClick={() => setSimple(false)}>
         {TEXTOS.esquema}
       </button>
-      <button type="button" aria-pressed={simple || Boolean(motivo)} onClick={() => setSimple(true)}>{TEXTOS.vistaSimple}</button>
+      <button type="button" className="btn btn-sm" aria-pressed={simple || Boolean(motivo)} onClick={() => setSimple(true)}>
+        {TEXTOS.vistaSimple}
+      </button>
     </div>
   );
 

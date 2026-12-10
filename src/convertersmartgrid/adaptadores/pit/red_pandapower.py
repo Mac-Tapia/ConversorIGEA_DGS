@@ -47,6 +47,11 @@ class ResultadoFlujo:
     #: unifilar del F-212 (107:RF-15).
     flujos: dict[str, tuple[float, float]] = field(default_factory=dict)
     perdidas_mw: float | None = None
+    #: 107:RF-109: las pérdidas de cada línea y transformador (MW), para sumarlas por parte del sistema equivalente
+    #: (art. 20.1 de la Norma Tarifas), y la potencia activa en sus dos extremos (envío, llegada), para el Ingreso
+    #: Tarifario de un elemento entre dos barras con Precios en Barra (art. 22.1).
+    perdidas_elemento: dict[str, float] = field(default_factory=dict)
+    extremos: dict[str, tuple[float, float]] = field(default_factory=dict)
     p_sin_servir_mw: float = 0.0
     sin_tension: list[str] = field(default_factory=list)
     mensaje: str = ''
@@ -420,6 +425,14 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
             pq = (float(tabla[p].at[i]), float(tabla[q].at[i]))
             if not any(math.isnan(x) for x in pq):
                 res.flujos[nombre] = pq
+            perdida = float(tabla.pl_mw.at[i])
+            if not math.isnan(perdida):
+                res.perdidas_elemento[nombre] = perdida
+            # La llegada es lo que sale por el otro extremo (en un trafo3, por los dos devanados de menor tensión).
+            llegadas = ('p_mv_mw', 'p_lv_mw') if tabla is net.res_trafo3w else ({'p_from_mw': 'p_to_mw'}.get(p, 'p_lv_mw'),)
+            extremos = (float(tabla[p].at[i]), -sum(float(tabla[c].at[i]) for c in llegadas))
+            if not any(math.isnan(x) for x in extremos):
+                res.extremos[nombre] = extremos
     sin = set(res.sin_tension)
     res.p_sin_servir_mw = float(sum(p for b, (p, _q) in cargas.items() if b in sin))
     perdidas = [net.res_line.pl_mw.sum(), net.res_trafo.pl_mw.sum(), net.res_trafo3w.pl_mw.sum()]
@@ -446,6 +459,54 @@ class ResultadoCortocircuito:
     skss_mva: dict[str, float] = field(default_factory=dict)
     sin_tension: list[str] = field(default_factory=list)
     avisos: list[str] = field(default_factory=list)
+
+
+#: 107 T73: la Ik″ del motor abierto y la de ``ComShc`` (IEC 60909, máxima, trifásica) de DIgSILENT no difieren más
+#: de esto en las barras de las redes externas con S″k conocida; allí la corriente la fija casi solo la red equivalente.
+TOLERANCIA_CORTOCIRCUITO = 0.05
+
+
+def comparar_cortocircuito(abierto: ResultadoCortocircuito, digsilent_ikss_ka: Mapping[str, float | None],
+                           red: RedArea, *, tolerancia: float = TOLERANCIA_CORTOCIRCUITO) -> dict:
+    """107:RF-61, T73: la diferencia relativa de la Ik″ por barra entre el motor abierto y DIgSILENT, con las mismas
+    claves (el id de ``exportar_red``). El criterio se mide en las barras con red externa de S″k conocida: lejos de
+    ellas la Ik″ depende de la K_T de cada transformador y de las máquinas, que DIgSILENT trata con su propio modelo."""
+    con_skq = {str(g.get('barra')) for g in red.de_tipo('red_externa') if g.get('s_sc_max_mva') not in (None, '')}
+    filas = []
+    for barra in sorted(set(abierto.ikss_ka) | {str(b) for b, v in digsilent_ikss_ka.items() if v}):
+        a, d = abierto.ikss_ka.get(barra), digsilent_ikss_ka.get(barra)
+        dif = abs(a - float(d)) / float(d) if a is not None and d else None
+        filas.append({'barra': barra, 'ikss_abierto_ka': a, 'ikss_digsilent_ka': d, 'diferencia': dif,
+                      'con_red_externa': barra in con_skq})
+    criterio = [f for f in filas if f['con_red_externa']]
+    fuera = [f['barra'] for f in criterio if f['diferencia'] is None or f['diferencia'] > tolerancia]
+    medidas = [f['diferencia'] for f in filas if f['diferencia'] is not None]
+    return {'norma': abierto.norma, 'tolerancia': tolerancia, 'barras': filas, 'avisos': list(abierto.avisos),
+            'barras_comparadas': len(medidas), 'barras_con_red_externa': len(criterio),
+            'max_diferencia_red_externa': max((f['diferencia'] for f in criterio if f['diferencia'] is not None),
+                                              default=None),
+            'mediana_diferencia': sorted(medidas)[len(medidas) // 2] if medidas else None,
+            'fuera_de_tolerancia': fuera, 'cumple': bool(criterio) and not fuera}
+
+
+def comparar_con_digsilent(informe: Mapping, area: str, titular: str) -> dict:
+    """107 T73: la comparación desde el informe de ``tools/pit_pf.py`` (su ``elementos`` y su ``cortocircuito``). El
+    ámbito es el proyecto de transmisión entero: DIgSILENT no dice a qué SET pertenece una barra, así que entra desde
+    su menor tensión, como en la exportación de la red."""
+    from ...dominio.pit.ambito import AreaPit, reunir
+    from ...aplicacion.pit.red_area import desde_ambito
+
+    elementos = list(informe.get('elementos') or ())
+    kv = [float(e['kv']) for e in elementos if e.get('tipo') == 'barra' and e.get('kv')]
+    if not kv:
+        raise PitError('el informe de DIgSILENT no trae barras con su tensión: no hay red que comparar')
+    ambito = AreaPit(codigo=area, titulares=(titular,), set=(), set_alimentadores={}, tension_min_kv=min(kv),
+                     compartidos={})
+    red = desde_ambito(reunir(ambito, elementos))
+    faltan = faltan_para_cortocircuito(red)
+    if faltan:
+        return {'no_disponible': faltan, 'cumple': False}
+    return comparar_cortocircuito(cortocircuito(red), (informe.get('cortocircuito') or {}).get('ikss_ka') or {}, red)
 
 
 def faltan_para_cortocircuito(red: RedArea) -> list[str]:

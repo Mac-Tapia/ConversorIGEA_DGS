@@ -1,0 +1,180 @@
+{
+  "esquema": "registro_normativo_v1",
+  "amplia": "tdr-vad-2026-anexo-r033",
+  "nota": "Spec 108 T75 (2026-12-08): los cargos adicionales de la etapa III de los TdR del VAD (numerales 4.1.3, 7.1 a 7.3 y 8.8, y Anexo N° 8): innovación tecnológica y eficiencia energética, plan de despliegue de SMI y factor de reajuste del VADMT por calidad de suministro. Líneas de la copia de texto de huella sha256_texto de la norma ampliada (48ea8cf4…); las páginas, con la numeración del pie de cada hoja de la copia. Las fórmulas son imágenes en el PDF: se leyeron en la hoja dibujada (pág. 72 y Anexo 8-7) el 2026-12-08. Ninguna regla de una empresa (P13): lo que solo la empresa puede dar (ingresos, metas, costos, zonas, beneficios) es entrada declarada del estudio.",
+  "reglas": [
+    {
+      "clave": "vad.cargos.tasa",
+      "valor": {
+        "mismas_que": "pit.tasa_actualizacion"
+      },
+      "unidad": "por año",
+      "articulo_o_anexo": "Numeral 8.8, 1 (innovación) y Anexo N° 8, num. 6 (B/C del SMI)",
+      "pagina": "72; Anexo 8-7",
+      "lineas": "3327; 8101",
+      "cita_literal": "i : Tasa de interés anual según el artículo 79 de la LCE. [...] r: Tasa de descuento del artículo 79° de la LCE.",
+      "caracter": "obligatoria",
+      "interpretacion": "Remisión, no valor propio (UNA-TASA): la tasa del VPRA de innovación, del B/C del SMI y de la anualidad de las inversiones de calidad es la del art. 79 de la LCE, que el registro tiene una sola vez (pit.tasa_actualizacion). El «12%» de 7.1.i04 y de la penalización de 7.3 es ese mismo valor repetido por el TdR."
+    },
+    {
+      "clave": "vad.cargos.innovacion.tope_ingresos",
+      "valor": 0.01,
+      "unidad": "fracción de los ingresos registrados de la empresa en el año anterior al de la fijación",
+      "articulo_o_anexo": "Numeral 7.1, enumeración 4",
+      "pagina": "59-60",
+      "lineas": "2799-2801",
+      "cita_literal": "4. Los proyectos de innovación tecnológica y de eficiencia energética presentados tendrán un costo total que no podrá exceder el monto de 1% de l os ingresos registrados de la empresa en el año anterior al de la fijación.",
+      "caracter": "obligatoria",
+      "interpretacion": "El «costo total» que se compara con el tope es lo que el VAD reconoce de los proyectos, el VPRA del numeral 8.8 (7.1: «Los costos a reconocer [...] están limitados a 1% de los ingresos registrados», líneas 2773-2775). Los ingresos del año anterior los declara la empresa."
+    },
+    {
+      "clave": "vad.cargos.innovacion.anios",
+      "valor": 4,
+      "unidad": "años",
+      "articulo_o_anexo": "Numeral 8.8, 1. Innovación tecnológica y eficiencia energética",
+      "pagina": "72",
+      "lineas": "3322-3328",
+      "cita_literal": "aVNRn : Anualidad del VNR para proyect os en el año n. En el caso de los proyectos de innovación tecnológica y/o efic iencia energética el periodo de recuperación será igual a 4. [...] n : Número de años a considerar, igual a 4.",
+      "caracter": "obligatoria",
+      "interpretacion": "Cuatro años del periodo regulatorio y periodo de recuperación de cuatro años: la inversión de cada proyecto se anualiza con el FRC de la tasa del art. 79 a 4 años desde el año en que entra, y aVNRn es la suma de las anualidades de lo que ya entró el año n."
+    },
+    {
+      "clave": "vad.formula.innovacion_vpra",
+      "valor": "suma(n, aVNR / (1 + i) ** (n - 1) + OyM)",
+      "unidad": "moneda del estudio",
+      "articulo_o_anexo": "Numeral 8.8, 1. Innovación tecnológica y eficiencia energética",
+      "pagina": "72",
+      "lineas": "3313-3328",
+      "cita_literal": "El valor presente de la remunera ción adicional para los proyect os de innovación tecnológica y eficiencia energética se calculará de la siguiente manera: [...] VPRA : Valor presente de la remuneración adicional. aVNRn : Anualidad del VNR para proyect os en el año n. [...] OyMn : Costos de operación y mantenimiento directos para los proyec tos en el año n. i : Tasa de interés anual según el artículo 79 de la LCE. n : Número de años a considerar, igual a 4.",
+      "caracter": "obligatoria",
+      "interpretacion": "La fórmula es una imagen en el PDF; se leyó en la hoja dibujada (pág. 72): VPRA = Σ_{n=1..4} ( aVNR_n / (1+i)^(n-1) + OyM_n ). Solo la anualidad se descuenta; el OyM del año n suma tal cual, como en la fórmula del PIDE del mismo numeral."
+    },
+    {
+      "clave": "vad.formula.innovacion_cargo",
+      "valor": "VPRA / POT0",
+      "unidad": "moneda del estudio por kW",
+      "articulo_o_anexo": "Numeral 8.8, 1. Innovación tecnológica y eficiencia energética",
+      "pagina": "72",
+      "lineas": "3330-3344",
+      "cita_literal": "Se incorporará en el VAD resultante, considerando el valor presente de los proyectos en el nivel de tensión que corresponda. El cargo para el VAD por innovación tecnológica y eficiencia en ergética, se calculará mediante la siguiente expresión, considerando el valor presente de los proyectos aprobados: [...] POTNT-0 : Potencia máxima demandada al año 0 en cada nivel de tensión ( MT y BT) utilizada para el cálculo del VAD.",
+      "caracter": "obligatoria",
+      "interpretacion": "Imagen en el PDF, leída en la hoja (pág. 72): Cargo = VPRA / POT_NT-0, por nivel de tensión, con el VPRA de los proyectos de ese nivel y la potencia del año 0 sin pérdidas estándar que usa el VAD."
+    },
+    {
+      "clave": "vad.cargos.innovacion.memoria",
+      "valor": {
+        "campos": [
+          "descripcion",
+          "antecedentes",
+          "ventajas",
+          "impacto_eficiencia",
+          "costos_implementacion_oym",
+          "tir",
+          "van",
+          "periodo_retorno",
+          "cronograma"
+        ],
+        "eficiencia_energetica": "reduccion_costos_generacion"
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 7.1, enumeraciones 1 y 2",
+      "pagina": "59",
+      "lineas": "2783-2793",
+      "cita_literal": "1. Memoria técnica con la descripción de cada proyecto de inversió n, indicar los antecedentes técnicos de aplicación de la iniciativa, detallar las ventajas operativas, comerciales o cumplimiento normativo obtenibles, impacto esperado en la mejora de eficiencia energética, costos asociados de impl ementación, operación y mantenimiento, cálculo de la rentabilidad de este con los indicadores correspondientes (TIR, VAN y perí odo de retorno); y su correspo ndiente cronograma de ejecución. 2. En el caso particular de los proyectos de eficiencia energética, se debe identificar y cuantificar la reducción de los costos de generación esperables para beneficio del sistema en general y de los usuarios en su tarifa, a efectos de la justificación de los proyectos.",
+      "caracter": "obligatoria",
+      "interpretacion": "Cada contenido de la memoria es un campo que la empresa declara; los costos de implementación y de OyM son sus series por año. Un proyecto al que le falta un campo no entra en el cargo y se nombra el campo."
+    },
+    {
+      "clave": "vad.cargos.calidad.tope_vadmt",
+      "valor": 0.05,
+      "unidad": "fracción anual del VADMT",
+      "articulo_o_anexo": "Numeral 4.1.3, c) y numeral 7.3",
+      "pagina": "14-15; 60",
+      "lineas": "695-698; 2842-2846",
+      "cita_literal": "teniendo en cuenta que el costo de las inversiones y acciones propuestas no deben superar el porcentaje límite anu al establecido (5% del VADMT). Los valores objetivos deberán ser especificados para ca da año de periodo de fijación. [...] incorporando en las tarifas un cargo adicional para el desarrollo de estos proyectos de inversión propuestos, limit ado su costo a un porcentaje igual al 5% del VADMT.",
+      "caracter": "obligatoria",
+      "interpretacion": "El TdR no da una fórmula cerrada del factor (8.8.2: «La determinación del factor de reajuste será realizada por Osinergmin»). El conversor propone, por sistema, FR = 1 + C / R, con C el costo anual de la propuesta (anualidad de la inversión del Cuadro N° 22 con la tasa del art. 79 y la vida útil del VAD, más el COyM anual del Cuadro N° 23) y R la remuneración anual del VADMT del sistema que declara el estudio; C no puede pasar de 0,05·R, de modo que FR ≤ 1,05. Los valores objetivo van uno por año del periodo."
+    },
+    {
+      "clave": "vad.cargos.calidad.valor_ens",
+      "valor": 1.0,
+      "unidad": "US$/kWh",
+      "moneda": "USD",
+      "igv": "excluido",
+      "articulo_o_anexo": "Numeral 7.3",
+      "pagina": "61",
+      "lineas": "2877-2878",
+      "cita_literal": "Para la evaluación técnico-económica se considerará como valor unitario de ENS el valor de 1 U$/KWH",
+      "caracter": "criterio",
+      "interpretacion": "La energía no suministrada evitada por año se estima con la reducción del SAIDI (horas por usuario y año) por la energía anual del sistema entre 8760 h; la energía la declara la empresa. Sin ella, la evaluación técnico-económica queda como hueco nombrado y el factor se calcula igual."
+    },
+    {
+      "clave": "vad.cargos.calidad.seguimiento",
+      "valor": {
+        "desde_anio": 3,
+        "penalizacion": "devolución de los costos otorgados con la tasa del art. 79 de la LCE"
+      },
+      "unidad": "año del periodo de fijación",
+      "articulo_o_anexo": "Numeral 7.3",
+      "pagina": "61",
+      "lineas": "2879-2886",
+      "cita_literal": "El incentivo que se otorgará al inicio del periodo tarifario corresponderá a la valuación del factor de reajuste para alcanzar los valores objetivos al término del periodo tarifario, desde los valores reales. La eva luación se efectuará por sistem a eléctrico. En caso de incumplimiento de los objetivos , la penalización corresponderá a la devolución de los costos otorgados considerando la tasa de 12%. S e e f e c t u a r á e l s e g u i m i e n t o d e l os indicadores y la verificació n del cumplimiento a partir del tercer año del periodo de fijación.",
+      "caracter": "criterio",
+      "interpretacion": "Los valores objetivo del último año del periodo son los que se alcanzan; ninguno puede ser peor que el real de partida. El seguimiento y la devolución los hace Osinergmin desde el tercer año: el conversor los anota en el resultado."
+    },
+    {
+      "clave": "vad.cargos.smi.evaluacion",
+      "valor": {
+        "horizonte_anios": 30,
+        "vida_util_medidor_anios": 15
+      },
+      "unidad": "años",
+      "articulo_o_anexo": "Anexo N° 8, num. 6",
+      "pagina": "Anexo 8-7",
+      "lineas": "8080-8081",
+      "cita_literal": "La evaluación beneficio-costo considera un horizonte de evaluac ión de 30 años; considerando 15 años de vida útil para el medidor inteligente.",
+      "caracter": "obligatoria",
+      "interpretacion": "Los flujos van de t = 0 a t = 30; la inversión de los medidores que entran el año t se repone el año t + 15 mientras caiga en el horizonte (un medidor de 15 años no dura 30)."
+    },
+    {
+      "clave": "vad.formula.smi_beneficio_costo",
+      "valor": "suma(t, B / (1 + r) ** (t - 1)) / suma(t, C / (1 + r) ** (t - 1))",
+      "unidad": "adimensional",
+      "articulo_o_anexo": "Anexo N° 8, num. 6",
+      "pagina": "Anexo 8-7",
+      "lineas": "8082-8101",
+      "cita_literal": "Se determinará el valor presente de beneficios (B) y valor presente de costos (C). El cociente de los ambos componentes determina el indicador beneficio/costo. Índice Beneficio-Costo = Valor presente de beneficios (B) / Val or presente de Costos (C) [...] Donde: Bt: Beneficios en el año t. Ct: Costos en el año t. r: Tasa de descuento del artículo 79° de la LCE.",
+      "caracter": "obligatoria",
+      "interpretacion": "Imagen en el PDF, leída en la hoja (Anexo 8-7): B/C = Σ_{t=0..n} B_t/(1+r)^t ÷ Σ_{t=0..n} C_t/(1+r)^t. En el intérprete las series empiezan en el elemento 1, que es t = 0: por eso el exponente es (t − 1)."
+    },
+    {
+      "clave": "vad.cargos.smi.despliegue",
+      "valor": {
+        "anios_cronograma": 8,
+        "periodos_tarifarios": 2
+      },
+      "unidad": "años",
+      "articulo_o_anexo": "Numeral 7.2 y Anexo N° 8, num. 3, Cuadro N° 2",
+      "pagina": "60; Anexo 8-3",
+      "lineas": "2817-2820; 7884-7886",
+      "cita_literal": "Las empresas concesionarias pueden presentar su proyecto de despliegue de sistemas de medición inteligente, considerando su programación en dos perio dos tarifarios. El proyecto deberá contemplar zonas de despliegue en las cuales se d e m u e s t r e s u conveniencia técnico- económica. [...] Cuadro Nº 2. Cronograma de Despliegue SMI Ítem Variable Año1 Año2 Año3 Año4 Año 5 Año6 Año7 Año8",
+      "caracter": "obligatoria",
+      "interpretacion": "El cronograma de cada zona de despliegue va del Año 1 al Año 8 (dos periodos de cuatro años). Una zona se demuestra conveniente con B/C ≥ 1; la que no, se nombra y no entra en el reconocimiento. Las zonas se priorizan por B/C (Anexo 8, num. 2, línea 7813: «priorizando las zonas de despliegue donde se obtengan los mayores índices de beneficio-costo»)."
+    },
+    {
+      "clave": "vad.cargos.smi.reconocimiento",
+      "valor": {
+        "aplicacion": "anual, en noviembre",
+        "condicion": "medidores en operación comercial con la conformidad de Osinergmin",
+        "anticipacion_meses": 6
+      },
+      "unidad": "",
+      "articulo_o_anexo": "Numeral 8.8, 4 y Anexo N° 8, num. 7",
+      "pagina": "74; Anexo 8-7",
+      "lineas": "3389-3393; 8107-8114",
+      "cita_literal": "El cargo adicional por SMI se ap licará anualmente, sujeto a los medidores inteligentes que hayan entrado en operación comercial, esto es, que hayan si do instalados e integrados a los SMI, conforme a lo previsto en el Plan de desp liegue y cuenten con la conformidad del Osinergmin. La i nformación para el reconocimien to será presentada con una anterioridad de 6 meses. [...] Osinergmin f ijará un cargo unitario, que cubra los costos d e inversión operación y manteni miento del despliegue del SMI. El cargo adicional por SMI se aplicará anualmente, en el mes de noviembre",
+      "caracter": "obligatoria",
+      "interpretacion": "El costo anual por medidor que propone el estudio es el de su zona: la inversión por medidor (Cuadro N° 4) por el FRC de la tasa del art. 79 a la vida útil del medidor, más el OyM por medidor (Cuadro N° 5). Lo reconocido de un año es ese costo por los medidores de zonas convenientes que la empresa declara en operación comercial con conformidad; sin ellos, cero, y se dice. El cargo unitario lo fija Osinergmin."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+ "amplia": "RCD 018-2018-OS/CD",
+ "esquema": "registro_normativo_v1",
+ "nota": "107 T79 (107:RF-122). El num. 5.8.2 de la Norma Tarifas en el texto que le da el art. 1 de la RCD 018-2018-OS/CD (copia rcd_018-2018.txt, sha256 del texto d1323328d9d2ec745b41a5adc2781fc265ec79b2b4e4350ae13ecfa755a89121): la postergación de una obra en curso no es modificación del Plan. Transcrito a mano.",
+ "reglas": [
+  {
+   "articulo_o_anexo": "art. 1 (num. 5.8.2 de la RCD 217-2013-OS/CD)",
+   "cita_literal": "5.8.2 Una reprogramación de obras en curso ( referida a solicitudes de postergación) no ameritará una solicitud de mod ificación del Plan de Inversiones vigente , debiendo estos casos ser solicitados a la División de Supervisión de Electricidad de Osinergmin, la misma que evaluará y aprobará los cambios de lo programado, en una única o portunidad durante el periodo tarifario vigente, sobre la base del sustento documentado que deberá presentar el Titular correspondiente para cada caso. Sólo se evaluarán solicitudes adicionales de reprogramación en los casos de eventos fortuitos y/o fuerza mayor, debidamente sustentados. Se entenderá como una obra en curso, la que al menos ha cumplido con uno de los siguientes hitos: a. Suscripción del Contrato de Ejecución de Obra , que se encuentre en vigencia e incluya el respectivo cronograma de pago. [...] b. Llegada al almacén o lugar de la obra de cualquiera de los suministros que conforman los Elementos aprobados en el Plan de Inversiones que corresponda.",
+   "clave": "pit.modificacion.obras_en_curso",
+   "lineas": "79",
+   "pagina": "2-3",
+   "unidad": "",
+   "valor": {
+    "hitos": ["contrato_ejecucion_obra_vigente", "suministros_en_almacen_u_obra"],
+    "via": "División de Supervisión de Electricidad de Osinergmin",
+    "oportunidades_por_periodo": 1,
+    "excepcion": "eventos fortuitos o fuerza mayor debidamente sustentados"
+   }
+  }
+ ]
+}

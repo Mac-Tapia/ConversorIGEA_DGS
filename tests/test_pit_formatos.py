@@ -334,20 +334,21 @@ def _celdas(resultado):
     return {c['celda']: c for c in resultado['celdas']}
 
 
-def test_f001_por_titular_con_los_niveles_de_la_regla_12_1_1():
-    """107:RF-9 (T19b) — km por nivel y SET por transformación, por titular, con la regla 12.1.1; una línea de una
-    tensión que no está en la regla se nombra como hueco, no se aproxima."""
+def test_f001_por_titular_con_los_niveles_por_rango_del_29_2():
+    """107:RF-9 (T19b), 107:RF-118 — km por nivel y SET por transformación, por titular, con los rangos del art. 29.2
+    (``pit.diagnostico.niveles_tension_rangos_kv``): la línea de 66 kV es AT (≥ 30 y < 138 kV) y suma a la de 60 kV; antes, con la
+    lista del 12.1.1, quedaba sin nivel."""
     resultado = _llenado().llenar_formatos(cargar_registro(NORMATIVA),
                                            {'red': {'fuente': FUENTE_RED, 'red': _red()}})
     celdas = _celdas(resultado)
     assert celdas['F-001!B4']['valor'] == 'AD-X'
-    assert (celdas['F-001!A8']['valor'], celdas['F-001!C8']['valor'], celdas['F-001!D8']['valor']) == ('TIT-1', 12.5, 1)
+    assert (celdas['F-001!A8']['valor'], celdas['F-001!C8']['valor'], celdas['F-001!D8']['valor']) == ('TIT-1', 15.5, 1)
     assert (celdas['F-001!A9']['valor'], celdas['F-001!E9']['valor']) == ('TIT-2', 1)
     # Total AT/MT: SET-A de TIT-1 (su transformador de tres devanados 60/22,9/10 kV) y SET-B de TIT-2.
     assert celdas['F-001!E8']['valor'] == 1
-    assert celdas['F-001!C12']['valor'] == 12.5 and celdas['F-001!E12']['valor'] == 2
+    assert celdas['F-001!C12']['valor'] == 15.5 and celdas['F-001!E12']['valor'] == 2
     f001 = next(f for f in resultado['formatos'] if f['codigo'] == 'F-001')
-    assert f001['estado'] == 'llenado' and any('L2' in h['causa'] and '66' in h['causa'] for h in f001['huecos'])
+    assert f001['estado'] == 'llenado' and not any('L2' in h['causa'] for h in f001['huecos'])
     assert {'F-001', 'F-002', 'F-003'}.isdisjoint(resultado['pendientes_de_mapeo'])
 
 
@@ -402,10 +403,10 @@ def test_mapeo_que_no_coincide_con_la_plantilla_es_un_error(tmp_path):
 
 
 def test_sin_regla_de_niveles_no_se_clasifica_el_f001(tmp_path):
-    """107:RF-9 (T19b) — sin la regla 12.1.1 no se supone qué es MAT o AT."""
+    """107:RF-9 (T19b), 107:RF-118 — sin la regla de los rangos del art. 29.2 no se supone qué es MAT o AT."""
     from convertersmartgrid.adaptadores.pit.formatos_red import datos_f001
     registro = _registro(tmp_path / 'reg', {'F-001 a F-003': 'General'}, ['F-001'])
-    with pytest.raises(PitError, match='pit.niveles_tension_kv'):
+    with pytest.raises(PitError, match='niveles_tension_rangos_kv'):
         datos_f001(_red(), registro, FUENTE_RED)
 
 

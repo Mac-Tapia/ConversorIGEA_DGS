@@ -64,6 +64,25 @@ def _informe(args, datos: dict) -> None:
         args.output_json.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding='utf-8')
 
 
+def _regulatorio(args) -> tuple[dict | None, dict]:
+    """113:RF-134: los factores de frenaje del dataset regulatorio vigente (``--regulatorio`` o el que encuentra
+    ``dataset_regulatorio.vigente``), por partición, y lo que se dice de ellos en el informe."""
+    from convertersmartgrid.aplicacion import dataset_regulatorio as dr
+    carpeta = getattr(args, 'regulatorio', None) or dr.vigente()
+    if carpeta is None:
+        return None, {'incluido': False, 'motivo': 'no hay dataset regulatorio en este equipo'}
+    try:
+        frenaje = dr.leer(carpeta, para_colab=True)['frenaje']
+        fuera = dr.frenaje_admitido(dr.verificar(carpeta))
+    except dr.DatasetRegulatorioError as exc:
+        return None, {'incluido': False, 'motivo': str(exc)}
+    if fuera:
+        # 113:RF-136: el corpus sale a Colab; un frenaje con nombres reales en su texto no entra.
+        return None, {'incluido': False, 'motivo': fuera}
+    return frenaje, {'incluido': True, 'factores': {p: len(v) for p, v in frenaje.items()},
+                     'empresas': {p: len({f['empresa'] for f in v}) for p, v in frenaje.items()}}
+
+
 def _construir(args) -> int:
     from convertersmartgrid.adaptadores.estudios_elaborados import estudios_de, recuento
     from convertersmartgrid.aplicacion.asistente import corpus_conocimiento as cc
@@ -74,18 +93,21 @@ def _construir(args) -> int:
     previos, avisos = _antecedentes(args)
     estudios = propios + previos
     por_fuente = {'espacios': recuento(propios), 'antecedentes': recuento(previos)}
-    print(json.dumps({'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos}, ensure_ascii=False))
+    supervision, regulatorio = _regulatorio(args)
+    print(json.dumps({'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos, 'regulatorio': regulatorio},
+                     ensure_ascii=False))
     cc.guardar_instantanea(estudios)        # 072:RF-100: el índice local, con lo mismo que entrena
     tok, ficha = cc.tokenizador_base()
     try:
         m = cc.construir_corpus(args.destino, registro=cargar_biblioteca(args.fecha, raiz=REPO), estudios=estudios,
                                 sal=sal_colab(), tokenizador=tok, ficha_tokenizador=ficha, fecha=args.fecha,
-                                huella_biblioteca=huella_biblioteca(REPO))
+                                huella_biblioteca=huella_biblioteca(REPO), supervision=supervision)
     except cc.CorpusConocimientoError as exc:
         _informe(args, {'sale': False, 'motivo': str(exc), 'faltan': exc.faltan, 'motivos': exc.motivos,
-                        'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos})
+                        'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos, 'regulatorio': regulatorio})
         return 1
     _informe(args, {'sale': True, 'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos,
+                    'regulatorio': {**regulatorio, 'en_el_corpus': m.get('por_fuente_opcional')},
                     **{k: m[k] for k in ('regenerado', 'dataset_hash', 'por_particion', 'por_fuente', 'por_norma',
                                          'por_fuente_y_uso',
                                          'normas_por_entregable', 'limpieza', 'cortes', 'examen')}})
@@ -126,6 +148,9 @@ def main(argv=None) -> int:
     a.add_argument('--fecha', help='fecha de vigencia de la metodología (AAAA-MM-DD); por defecto, hoy')
     a.add_argument('--output-json', type=Path, help='lo que imprime, también en este JSON')
     a.add_argument('--antecedentes', type=Path, help='configuración local de antecedentes (por defecto, CSG_ANTECEDENTES)')
+    a.add_argument('--regulatorio', type=Path,
+                   help='carpeta del dataset regulatorio (por defecto, el vigente de CSG_DATASET_REGULATORIO o '
+                        'CSG_FUENTES_NORMATIVAS)')
     a = sub.add_parser('indexar', help='la instantánea de los estudios para el índice del asistente (072:RF-100)')
     a.add_argument('--espacios', type=Path)
     a.add_argument('--antecedentes', type=Path, help='configuración local de antecedentes (por defecto, CSG_ANTECEDENTES)')

@@ -26,7 +26,7 @@
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k "rf4 or rf5"` en verde.
       Hecho el 2026-12-03: `_carpeta_de_alimentadores` y `_avisar_etapas` en `tools/actualizar_red_pf.py`; RF-3 también
       (`_Indice` en el guion y `Diferencias.repetidos` en la comparación), con sus pruebas en verde.
-- [ ] T4. El DGS con el identificador de la fuente y la marca de lo que crea el conversor. (RF-6)
+- [x] T4. El DGS con el identificador de la fuente y la marca de lo que crea el conversor. (RF-6)
       Hecho cuando: `pytest -q tests/test_dgs.py tests/test_linea_base_001.py` en verde con las líneas base regeneradas
       por su orden, y la importación de un alimentador en DIgSILENT muestra `chr_name` y `dat_src`.
       Avance del 2026-12-05 (falta solo DIgSILENT): `dgs.py` escribe la fila `Source` = `CSG` en la tabla General
@@ -47,6 +47,21 @@
       iguales), y el de ahora, sin la columna `chr_name` ni la fila `Source;CSG`, da esos mismos DGS byte a byte (97 y
       101 de 101). Regeneradas en el `output/` de esta rama con el catálogo de `CSG_CATALOGO_PROYECTO`; las del 05-11
       se conservan al lado como `*_antes_115.json`. Al integrar, el checkout principal necesita las mismas.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna importación existente se ha releído
+      para ver `chr_name` y `dat_src`. Falta.
+      Relectura (09-12): no hay ninguna importación nueva desde el cambio. Los proyectos de los sistemas son del 01 y
+      04-12 (antes de b168d033); después solo hubo «actualizar red» sobre el de Pisco (07-12, con un DGS que ya trae
+      `chr_name`), que copia las diferencias desde un proyecto temporal y no deja los atributos nuevos en los elementos
+      que ya estaban (sin nuevos ni cambiados en su informe). Releer esos proyectos en DIgSILENT no lo demostraría.
+      Falta (09-12): importar un alimentador por la web con el código actual en un espacio de prueba y leer `chr_name`
+      y `dat_src` de sus barras, tramos, cargas y SED.
+      Hecho (09-12, relectura de solo lectura en DIgSILENT, sin importar nada para esto): NA203 se importó el 09-12 a las
+      17:25 por la web con el código actual, en la carpeta de prueba de la concordancia
+      (`20261209-172525_CSG_TXT_NA203`): 105 de sus 407 barras y 608 de sus 625 tramos llevan `chr_name` (las que faltan
+      tienen un código de más de 20 caracteres, RF-6) y su `dat_src` es `CSG` (las barras que crea DIgSILENT, `MAN`).
+      El mismo alimentador importado el 21-11 con el código anterior (`20261121-202921_CSG_TXT_NA203`): 0 de 347 y 0
+      de 496, `dat_src` `MAN`. Sonda: `D:\converter\evidencia_0912_dig_lote2\sonda_proyectos.json`.
+      `pytest -q tests/test_dgs.py tests/test_linea_base_001.py -rs` con las variables de la suite: 6 passed in 361.87s, 0 omitidas (09-12, 20:08).
 - [x] T5. El motor abierto como el TechRef: líneas, transformadores, cargas, bancos y carga de las ramas. (RF-7)
       Hecho cuando: `pytest -q tests/test_motores_flujo.py tests/test_catalogo_pf.py` en verde, con un caso por
       apartado (a) a (f) contra el valor de su ecuación, y la diferencia con un flujo guardado de DIgSILENT no crece.
@@ -73,6 +88,13 @@
 - [ ] T7. [DIgSILENT] Pisco actualizado con el catálogo: redes, alimentadores y avisos de etapa. (RF-1 a RF-5)
       Hecho cuando: por la web, la actualización de Pisco deja cada SET en su red activa y el alimentador nuevo en su
       carpeta, con el «Caso base» verificado.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): la actualización de Pisco del 07-12
+      (`datos/registros/puertas/puertas_0612/sistema_pisco_0712_pampa.log`) deja «Caso base: done VERIFICADO» y conserva
+      sus 22 alimentadores, pero sin alimentador nuevo y sin sonda de redes activas por SET. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): la última actualización de Pisco (07-12,
+      12:13, `sistema_pisco_0712_completa.log`) da «sin diferencias» y su «Caso base» falló por
+      PROJECT_BINDING_DGS_MISMATCH; la de las 11:35 lo verificó sin alimentador nuevo. Ninguna sonda de redes activas
+      por SET. No se cierra.
 - [x] T8. La tensión de un banco en fase-neutro pasa a la de línea al convertir, para cualquier tensión. (RF-9)
       Hecho cuando: `pytest -q tests/test_capacitor_canonical.py -k rf9` en verde con 10; 13,8; 22,9 y 33 kV. Hecho el
       2026-12-07: rojo sin la corrección («6.0 == 10.39…») y verde; los 96 DGS de los TXT de prueba, iguales con y sin

@@ -28,7 +28,6 @@ import json
 import re
 import shutil
 import tempfile
-from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -39,9 +38,12 @@ from ...dominio.pit import PitError
 from .alternativas import Comparacion
 from .cuadros import plan_de_formatos
 from .diagnostico import Diagnostico
+from .entrega_estudio import (DOCUMENTOS_WORD, KMZ, PROPUESTA, comprobar_crs, escribir_kmz, escribir_propuesta,
+                              escribir_word, metodologia_alternativas, secciones_de_memoria)
 from .informe import desde_carpeta
+from .modificacion_plan import cambios_de_la_modificacion, completar_modificacion
 from .plantillas import cargar_mapeo
-from ...dominio.pit.programa import FilaPrograma, Programa, comparar_programas
+from ...dominio.pit.programa import FilaPrograma, Programa
 
 __all__ = ['COLUMNAS_RELACION', 'DOCUMENTOS', 'F000', 'RELACION', 'RELACION_DOCUMENTOS', 'SIN_ALTERNATIVAS', 'SIN_ELEGIDA',
            'TIPO_DIAGNOSTICO', 'TIPO_ESTUDIO', 'TIPOS_DOCUMENTO', 'abrir',
@@ -212,6 +214,16 @@ DOCUMENTOS = {
     'relacion_documentos.json': ('Relación de los documentos de sustento por volumen, con su descripción, su '
                                  'aplicación y sus folios, y si están los formatos del grupo F-000 (F-001 a F-003)',
                                  'relación de sustento que acompaña al estudio (107:RF-14)'),
+    # Num. 5.6 y 5.7 de la Norma Tarifas (107:RF-110, RF-113, RF-114, RF-119, RF-120).
+    DOCUMENTOS_WORD['memoria.json']: ('Memoria de cada sección en Word', 'num. 5.4 y 5.6 (107:RF-113)'),
+    DOCUMENTOS_WORD['resumen_ejecutivo.json']: ('Resumen ejecutivo en Word', 'num. 5.6 y 5.7.1 (107:RF-113)'),
+    DOCUMENTOS_WORD['modificacion.json']: ('Modificación del plan vigente en Word', 'num. 5.6 y 5.8.3 (107:RF-113)'),
+    KMZ: ('Instalaciones del área (SET y líneas) con sus datos, para Google Earth', 'num. 5.6 (107:RF-114)'),
+    PROPUESTA: ('Propuesta del Plan: cada Elemento con su plazo de puesta en operación comercial y su CMA preliminar, '
+                'las bajas del siguiente Período Tarifario y las obras del plan aprobado', 'num. 5.7.2 y 5.7.6 '
+                '(107:RF-119, RF-120)'),
+    'libros.json': ('Libros de formatos de la entrega: cada formato llenado o como plantilla oficial con su causa y sus '
+                    'huecos, y los vínculos entre grupos', 'art. 29 y 30 (107:RF-110, RF-111)'),
 }
 RELACION = 'relacion_sustento.json'
 RELACION_DOCUMENTOS = 'relacion_documentos.json'
@@ -260,9 +272,7 @@ def _memoria(diagnostico: Diagnostico | None, comparacion: Comparacion | None, p
         memoria['alternativas'] = {
             'criterios': {k: {c: v.get(c) for c in ('valor', 'norma', 'estado', 'obligatoria')}
                           for k, v in sorted(comparacion.reglas.items())},
-            'metodologia': ('valor presente de la inversión, el COyM y las pérdidas valoradas, con la misma demanda y '
-                            f'el mismo motor ({comparacion.motor}) para todas; la que tiene un dato que falta queda '
-                            'fuera de la comparación'),
+            'metodologia': metodologia_alternativas(comparacion),
             'entradas': {'demanda_huella': comparacion.demanda_huella, 'motor': comparacion.motor,
                          'alternativas': [a.nombre for a in comparacion.alternativas]},
             'resultados': {'orden': list(comparacion.orden),
@@ -283,6 +293,8 @@ def _memoria(diagnostico: Diagnostico | None, comparacion: Comparacion | None, p
                        'su fuente, su cálculo, su motor y su regla',
         'entradas': {'celdas': len(celdas)},
         'resultados': {'cuadros': cuadros, 'no_transcritos': no_transcritos}}
+    # Num. 5.4 (107:RF-115): la memoria de cada sección con formatos, desde lo que se calculó en sus celdas.
+    memoria.update(secciones_de_memoria(celdas))
     return memoria
 
 
@@ -303,6 +315,12 @@ def _descrito(nombre: str) -> tuple[str, str] | None:
     """Descripción y uso de un documento que escribe el expediente, por su nombre o por su prefijo."""
     if nombre in DOCUMENTOS:
         return DOCUMENTOS[nombre]
+    # 107:RF-201: los libros de hojas de trabajo del expediente vigente se describen por su carpeta: una nueva emisión
+    # de la relación (sin el «sustento» del armado) no los deja sin descripción.
+    if nombre.startswith('hojas_vigente/') and nombre.endswith('.xlsx') and nombre.count('/') == 1:
+        libro = nombre.split('/', 1)[1][:-5]
+        return (f'Hojas de trabajo del libro {libro} del expediente vigente',
+                'las hojas de sustento que trae el expediente vigente junto a sus formatos (107:RF-175)')
     return next((t for prefijo, t in _documentos_por_prefijo() if nombre.startswith(prefijo) and '/' not in nombre),
                 None)
 
@@ -535,6 +553,7 @@ def escribir_informacion_general(carpeta: Path | str, resultados: Sequence[Mappi
         copia = Path(temporal) / oficial.name
         shutil.copyfile(oficial, copia)
         plan = plan_de_formatos(ordenados, modelo=copia, destino=destino)
+        plan['pdf'] = str(destino.with_suffix('.pdf').resolve())  # su versión impresa (art. 29.3, 107:RF-110)
         libro, motivo = rellenar_con_excel(plan, ejecutar=ejecutar)
     despues = _sha_de(oficial)
     if despues != esperado:
@@ -568,8 +587,10 @@ def _programa_de(datos: Mapping[str, Any]) -> Programa:
 
 
 def _modificacion(carpeta: Path, programa: Programa | None, reglas: list[dict[str, Any]],
-                  pedido: Mapping[str, Any]) -> dict[str, Any]:
-    """RF-17: lo que el programa nuevo cambia del vigente, con su razón, y con los mismos criterios que el vigente."""
+                  pedido: Mapping[str, Any], registro: RegistroNormativo, celdas: Sequence[Mapping[str, Any]] = (),
+                  comparacion: Comparacion | None = None) -> dict[str, Any]:
+    """RF-17: lo que el programa nuevo cambia del vigente, con su razón, y con los mismos criterios que el vigente; con
+    los aspectos mínimos del num. 5.8.3 (107:RF-121 a RF-125, ``modificacion_plan``)."""
     if not pedido.get('vigente'):
         raise PitError('modificacion.vigente: falta la carpeta del expediente del plan vigente')
     vigente = Path(pedido['vigente'])
@@ -584,7 +605,8 @@ def _modificacion(carpeta: Path, programa: Programa | None, reglas: list[dict[st
         if not ruta.is_file():
             raise PitError(f'el expediente vigente {vigente.name} no tiene {nombre}')
         leidos[nombre] = json.loads(ruta.read_text(encoding='utf-8'))
-    cambios = comparar_programas(_programa_de(leidos['programa.json']), programa, pedido.get('razones') or {})
+    cambios, postergaciones = cambios_de_la_modificacion(_programa_de(leidos['programa.json']), programa, pedido,
+                                                         registro)
     antes = {r['clave']: (r['valor'], r['norma']) for r in leidos['reglas_aplicadas.json']}
     ahora = {r['clave']: (r['valor'], r['norma']) for r in reglas}
     distintos = sorted(c for c in antes if c in ahora and antes[c] != ahora[c])
@@ -593,10 +615,12 @@ def _modificacion(carpeta: Path, programa: Programa | None, reglas: list[dict[st
                        '(rehaga la demanda y las alternativas con los del vigente o justifique un estudio nuevo)')
     return {'vigente': {'area': ficha_vigente['area'], 'periodo': ficha_vigente['periodo'],
                         'instantanea': ficha_vigente['registro']['instantanea']},
-            'cambios': [asdict(c) for c in cambios],
+            'cambios': cambios,
             'criterios_comunes': sorted(c for c in antes if c in ahora),
             'criterios_solo_vigente': sorted(set(antes) - set(ahora)),
-            'criterios_nuevos': sorted(set(ahora) - set(antes))}
+            'criterios_nuevos': sorted(set(ahora) - set(antes)),
+            **completar_modificacion(vigente, celdas, comparacion.como_dict() if comparacion is not None else None,
+                                     programa, cambios, postergaciones, pedido, registro)}
 
 
 def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence[Mapping[str, Any]],
@@ -604,7 +628,8 @@ def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence
            programa: Programa | None = None, no_transcritos: Iterable[str] = (),
            alternativa_elegida: str | None = None, modificacion: Mapping[str, Any] | None = None,
            sustento: Mapping[str, Mapping[str, str]] | None = None,
-           formatos: Mapping[str, Any] | None = None, volumenes: Mapping[str, Any] | None = None) -> dict[str, Path]:
+           formatos: Mapping[str, Any] | None = None, volumenes: Mapping[str, Any] | None = None,
+           presentacion: Mapping[str, Any] | None = None) -> dict[str, Path]:
     """Escribe el expediente. Una celda sin traza completa no se emite: es un error que la nombra.
 
     Además de los cuadros, las reglas y el resumen, cada sección lleva su memoria (``memoria.json``) y el expediente su
@@ -622,6 +647,11 @@ def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence
     nombrado, y el resumen (``resumen.json``) dice que el expediente sale ``incompleto``, con cada hueco de la
     relación en sus ``pendientes`` (aclaración de RF-14). ``volumenes``: ``volumenes`` (lista, en su orden, de
     ``volumen`` y ``titulo``) y ``documentos`` (fichero → ``volumen`` y ``folios``); sin él, cada documento lleva el hueco de su volumen y de sus folios.
+
+    La memoria, el resumen ejecutivo y la modificación salen también en Word (num. 5.6, 107:RF-113). Con
+    ``presentacion`` (``entrega_estudio.escribir_propuesta``: ``anio_fijacion``, ``poc``, ``obras_del_plan``,
+    ``tipos_sistema``, ``cambios_elegida``; y ``crs``, el de las UTM del perfil) escribe la propuesta del Plan (5.7.2 y
+    5.7.6) y las instalaciones en KMZ (5.6); lo que les falta va a los pendientes del resumen.
     """
     carpeta = Path(carpeta)
     ficha = _ficha(carpeta)
@@ -644,9 +674,12 @@ def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence
                               *(r.relative_to(carpeta).as_posix() for r in carpeta.rglob('*') if r.is_file())})
     for nombre in sustento:
         _contenido(nombre, sustento)
+    if presentacion is not None and str(presentacion.get('crs') or '').strip():
+        comprobar_crs(str(presentacion['crs']))
     f000 = formato_f000(celdas)
     reglas = _reglas_aplicadas(diagnostico, comparacion, celdas, registro)
-    cambio_plan = _modificacion(carpeta, programa, reglas, modificacion) if modificacion is not None else None
+    cambio_plan = (_modificacion(carpeta, programa, reglas, modificacion, registro, celdas, comparacion)
+                   if modificacion is not None else None)
     modificatoria = comprobar_modificatoria(carpeta, registro)
     salidas = {'cuadros': carpeta / 'cuadros.json', 'reglas': carpeta / 'reglas_aplicadas.json',
                'resumen': carpeta / 'resumen.json'}
@@ -673,10 +706,29 @@ def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence
         # Cada cifra, de lo que se acaba de escribir (107:RF-13): se lee de los ficheros, no de los objetos.
         salidas['resumen_ejecutivo'] = carpeta / 'resumen_ejecutivo.json'
         _json(salidas['resumen_ejecutivo'], desde_carpeta(carpeta, alternativa_elegida))
+    presentados: list[dict[str, Any]] = []
+    if presentacion is not None:
+        propuesta, presentados = escribir_propuesta(carpeta, registro, programa, comparacion, alternativa_elegida,
+                                                    presentacion, sustento)
+        if propuesta:
+            salidas['propuesta_plan'] = carpeta / PROPUESTA
+            _json(salidas['propuesta_plan'], propuesta)
+        kmz, sin_kmz = escribir_kmz(carpeta, celdas, presentacion.get('crs'))
+        presentados += sin_kmz
+        if kmz is not None:
+            salidas['kmz'] = kmz
+    # Num. 5.6 (107:RF-113): cada documento de texto del estudio, también en Word.
+    for nombre_json, nombre_docx in DOCUMENTOS_WORD.items():
+        if (carpeta / nombre_json).is_file():
+            salidas[nombre_docx.removesuffix('.docx') + '_word'] = escribir_word(
+                carpeta, nombre_json, DOCUMENTOS[nombre_json][0], ficha['fecha_apertura'])
     # El resumen se escribe el último antes de la relación para llevar sus pendientes (aclaración de RF-14): el
     # expediente con un hueco en su relación de sustento sale «incompleto», con cada hueco nombrado.
     relacion = _relacion(carpeta, sustento, volumenes, incluir=[salidas['resumen'].name])
     pendientes = _relacion_documentos(relacion, f000)['huecos']
+    # Lo que falta de la modificación (5.8.3) y de la propuesta, las obras y el KMZ (5.6, 5.7): pendientes propios.
+    pendientes += [{'numero': None, 'fichero': 'modificacion.json', **h} for h in (cambio_plan or {}).get('huecos', ())]
+    pendientes += [{'numero': None, 'fichero': None, **h} for h in presentados]
     # Sin alternativas no hay comparación ni programa: el expediente es de diagnóstico y nunca sale completo, aunque
     # no le falte nada más (aclaración de RF-5, condición de 28 en 107-P10c).
     tipo = TIPO_ESTUDIO if comparacion is not None and alternativa_elegida is not None else TIPO_DIAGNOSTICO
@@ -714,3 +766,7 @@ def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence
     salidas['relacion'] = carpeta / RELACION
     _json(salidas['relacion'], relacion['filas'])
     return salidas
+
+
+# 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
+escribir_json = _json

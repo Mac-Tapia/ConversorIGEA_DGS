@@ -1,0 +1,200 @@
+{
+ "esquema": "registro_normativo_v1",
+ "nota": "114 T43 (2026-12-09): los criterios de desempeño en N-1 y las lecciones de los pronunciamientos de Osinergmin sobre las modificaciones del PIT 2025-2029, como reglas citadas y nunca como constantes del código (114:RF-69, RF-70). La RCD 217-2013-OS/CD no da los rangos de tensión ni la sobrecarga admitida en N-1: su num. 12.3.1 (texto de la RCD 018-2018-OS/CD, regla pit.n1_demanda_min_mw) solo dice dónde se exige la redundancia, y su num. 12.3.2 remite a la RM 129-2009-MEM/DM para el Área de Demanda 15 (regla pit.area15.criterios_desempeno). Fuera del Área 15 el registro trae, como REFERENCIA ROTULADA, los criterios que el estudio del PIT 2025-2029 del Área de Demanda 8 declara en su Volumen IV (pág. 101 del PDF), con la huella del documento: no son norma y no obligan. Las lecciones salen del texto de los Informes Técnicos 595, 597, 599 y 601-2026-GRT, que forman parte integrante de las RCD 188-2026-OS/CD, 189-2026-OS/CD, 186-2026-OS/CD y 187-2026-OS/CD (rcd_186_189_2026.json); cada una con su página, sus líneas y su cita, contadas por saltos de línea en la copia de texto de su sha256_texto; en la cita, las palabras que esa copia parte al final de una línea van unidas y los saltos de línea, como espacios. Los nombres de los titulares se sustituyen por «[titular]» en las citas (como en rcd_186_189_2026.json); las SET y los alimentadores quedan como en el informe. Lo usa dominio/metodologia_entregables.criterios_n1, que consume el N-1 del motor abierto (adaptadores/n1_motor_abierto, 114 T53).",
+ "normas": [
+  {
+   "acto": "Estudio PIT 2025-2029 AD8, Vol. IV",
+   "titulo": "Estudio del Plan de Inversiones 2025-2029, Área de Demanda 8. Volumen IV: Análisis Técnico y Económico de Alternativas de Expansión y Definición del Plan de Inversiones (propuesta actualizada del titular)",
+   "estado_juridico": "prepublicada",
+   "url": "https://www2.osinergmin.gob.pe/GRT/Fijacion-SST-SCT/ProcPlanInv-2025-2029/",
+   "fecha_consulta": "2026-11-15",
+   "sha256": "2f8c9b5e8a4023a629c07a968a628f67f919f0d0a7af8000cb1d07b45fb28899",
+   "sha256_texto": "f057457355c611f7b773394849ba232935114e015f687aa15e1586e6dc6ec35b",
+   "version": "propuesta actualizada (v2) publicada en la carpeta del titular del Área de Demanda 8 del proceso del PIT 2025-2029; se identifica por su huella",
+   "solo_referencia": "propuesta de un titular al proceso del PIT 2025-2029, no norma: sus criterios N-1 se usan solo como referencia rotulada donde la biblioteca no da otros (fuera del Área de Demanda 15), y nunca obligan (114:RF-69, RF-70)",
+   "nota": "Página 101 del PDF (pág. 6 del Volumen IV), sección de criterios de desempeño eléctrico en estado estacionario. Las líneas son las de su copia de texto (sha256_texto). La condición N repite la NTCSE (5 % de la tensión operativa, sin sobrecargas), que el registro ya da con su norma (calidad.tension.tolerancia_ntcse).",
+   "reglas": [
+    {
+     "clave": "pit.n1.criterios_desempeno_referencia",
+     "valor": {
+      "tension_desviacion_pu": 0.1,
+      "base_tension": "tension_operativa",
+      "sobrecarga_max_pct": 120,
+      "sobrecarga_base": "capacidad_nominal",
+      "elementos": ["lineas_de_transmision", "transformadores_de_potencia"],
+      "condicion": "N-1"
+     },
+     "unidad": "p.u. y %",
+     "articulo_o_anexo": "Vol. IV, num. 2 (criterios de desempeño), condición N-1",
+     "pagina": "101 (Vol. IV, pág. 6)",
+     "lineas": "5406-5412",
+     "cita_literal": "En casos de contingencia (condición N-1): o Las tensiones en barras deben mantenerse dentro de un rango de tensiones de 10% respecto a la tensión operativa. o No se admiten sobrecargas en las líneas de transmisión ni en transformadores de potencia mayores a 120% respecto a su capacidad nominal.",
+     "interpretacion": "Tensión en N-1 entre 1 − 0,10 y 1 + 0,10 de la tensión operativa; en el gemelo, la tensión de cada barra en p.u. de su nominal, que es la operativa salvo que el perfil diga otra. Carga de líneas y transformadores hasta 120 % de su capacidad nominal. Solo referencia: quien la usa la rotula con el acto y el motivo de solo_referencia.",
+     "caracter": "referencia",
+     "aplicacion": "límites de la vara del N-1 del motor abierto fuera del Área de Demanda 15, rotulados como referencia"
+    }
+   ]
+  },
+  {
+   "acto": "IT 595-2026-GRT",
+   "titulo": "Informe N° 595-2026-GRT – Pronunciamiento sobre la solicitud de modificación del PI 2025-2029 del Área de Demanda 12 (forma parte integrante de la RCD 188-2026-OS/CD)",
+   "estado_juridico": "vigente_comprobada",
+   "url": "https://www.osinergmin.gob.pe/Resoluciones/pdf/2026/Informe-Tecnico-595-2026-GRT.pdf",
+   "fecha_consulta": "2026-11-15",
+   "vigencia_desde": "2026-10-20",
+   "sha256": "cf7ea259d00e7d718055a7eb3f7a6246c8eaeec67374c97fd0e687256d719ca3",
+   "sha256_texto": "3fed1a8e568bf219b1f97ff2401625a3115b3dab9d9900edfd8e0d3e17369229",
+   "solo_referencia": "lección de un pronunciamiento de Osinergmin sobre la solicitud de otra área: orienta el diagnóstico, la escalera y los agentes, no obliga",
+   "nota": "Vigencia, la de la RCD 188-2026-OS/CD de la que forma parte (rcd_186_189_2026.json).",
+   "reglas": [
+    {
+     "clave": "pit.leccion_osinergmin.obra_nueva_sin_demanda_ni_sobrecarga",
+     "valor": {
+      "leccion": "una SET nueva no se justifica sin un incremento de demanda sustentado y documentado ni una sobrecarga diagnosticada en el periodo; lo que atienden las instalaciones existentes no pide obra",
+      "aplica_a": ["diagnostico", "escalera", "agentes_obras"],
+      "comprobacion": "obra solo para una violación del diagnóstico del año"
+     },
+     "articulo_o_anexo": "resumen ejecutivo, conclusión sobre la SET nueva solicitada",
+     "pagina": "2 de 99",
+     "lineas": "59-66",
+     "cita_literal": "Respecto a la solicitud de Implementar una nueva SET Pasto Grande 138/23 kV – 40 MVA, LT 138 kV Ilo 3 - Pasto Grande (2,15 km) y celdas asociadas (SET Pasto Grande), […] se concluye que, no se justifica la implementación de una nueva SET Pasto Grande, toda vez que no se evidencia en la zona de evaluación un incremento significativo de demanda debidamente sustentado y documentado. Además, considerando la naturaleza y el estado de desarrollo de las cargas en la zona, estas pueden ser atendidas mediante las instalaciones existentes. Asimismo, no se identifican sobrecargas en los transformadores de la SET Ilo ELS en el periodo de evaluación.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pit.leccion_osinergmin.proyectos_previstos_en_el_diagnostico",
+     "valor": {
+      "leccion": "los proyectos de otros planes con aprobación prevista entran en el diagnóstico; omitirlos puede sobredimensionar el plan con dos instalaciones para el mismo ámbito",
+      "aplica_a": ["diagnostico", "escalera", "agentes_obras"],
+      "comprobacion": "las obras vinculantes y previstas en la red de cada año antes de proponer"
+     },
+     "articulo_o_anexo": "sección 6.3, análisis de la SET nueva solicitada",
+     "pagina": "82 de 99",
+     "lineas": "4144-4152",
+     "cita_literal": "Por tanto, si bien el proyecto aún no cuenta con aprobación definitiva no exime a [titular] de poder considerarlo en el planeamiento del Área de Demanda 12, más aún cuando su aprobación está prevista para diciembre de 2026. Asimismo, [titular] no ha justificado técnicamente por qué no lo incorporó en su diagnóstico ni ha evaluado si la SET Nueva Ilo complementa, optimiza o sustituye la SET Pasto Grande propuesta, lo que podría generar un sobredimensionamiento al planificar ambas instalaciones para el mismo ámbito.",
+     "caracter": "referencia"
+    }
+   ]
+  },
+  {
+   "acto": "IT 597-2026-GRT",
+   "titulo": "Informe N° 597-2026-GRT – Pronunciamiento sobre la solicitud de modificación del PI 2025-2029 del Área de Demanda 13 (forma parte integrante de la RCD 189-2026-OS/CD)",
+   "estado_juridico": "vigente_comprobada",
+   "url": "https://www.osinergmin.gob.pe/Resoluciones/pdf/2026/Informe-Tecnico-597-2026-GRT.pdf",
+   "fecha_consulta": "2026-11-15",
+   "vigencia_desde": "2026-10-20",
+   "sha256": "ef07122fc18d5ab80b9a65125afa92edfbe5c58ab44ba65017d96e20320638c3",
+   "sha256_texto": "cb8930ce4fa34b4e70dcae326ffd4f607e7c42bc9ae08bf70a2936bddad4db58",
+   "solo_referencia": "lección de un pronunciamiento de Osinergmin sobre la solicitud de otra área: orienta el diagnóstico, la escalera y los agentes, no obliga",
+   "nota": "Vigencia, la de la RCD 189-2026-OS/CD de la que forma parte (rcd_186_189_2026.json).",
+   "reglas": [
+    {
+     "clave": "pit.leccion_osinergmin.mitigacion_demostrada",
+     "valor": {
+      "leccion": "una medida que no reduce la demanda que atiende la instalación sobrecargada (pasar parte de la carga a otro nivel de tensión sin trasladarla) no es solución; la reducción de la sobrecarga se demuestra con números en el año del problema",
+      "aplica_a": ["escalera", "agentes_obras"],
+      "comprobacion": "la obra se acepta solo si el flujo del año baja la carga de la instalación que se sobrecargaba"
+     },
+     "articulo_o_anexo": "sección 6.3, observación sobre el retiro de una celda de alimentador",
+     "pagina": "25 de 158",
+     "lineas": "1004-1017",
+     "cita_literal": "Se observa que su planteamiento consiste en convertir parte de la carga del alimentador O-162 de 10 kV a 22,9 kV; sin embargo, dicha medida no constituye una solución a la sobrecarga identificada al año 2029, toda vez que la magnitud total de la demanda proyectada a atenderse por dicho alimentador permanece igual. En ese sentido, no se evidencia un traslado efectivo de carga ni otra medida que permita reducir el nivel de utilización de las instalaciones que originan la sobrecarga identificada. En ese sentido, [titular] debe sustentar una alternativa válida que efectivamente mitigue la sobrecarga identificada, a fin de respaldar su solicitud, en caso contrario, deberá demostrar cuantitativamente que dicha configuración reduce la sobrecarga al año 2029, lo cual no se desprende del ESTUDIO presentado.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pit.leccion_osinergmin.respaldo_ante_contingencias",
+     "valor": {
+      "leccion": "un elemento aprobado se mantiene aunque la sobrecarga que lo motivó desaparezca con la demanda actualizada, si redistribuye alimentadores por cercanía y da una fuente alternativa ante contingencias o mantenimientos",
+      "aplica_a": ["n1", "escalera", "agentes_obras"],
+      "comprobacion": "el N-1 cuenta el respaldo que una obra da a la red, no solo la sobrecarga del caso N"
+     },
+     "articulo_o_anexo": "sección 6.3.2.1, literal a",
+     "pagina": "53 de 158",
+     "lineas": "2610-2620",
+     "cita_literal": "Si bien la proyección de demanda no evidencia la sobrecarga de la SET Yarada que motivó la aprobación del elemento en el PI 2025-2029, se mantiene justificada la implementación de la celda de alimentador de 10 kV en la SET Hospicio para el año 2029. […] Por ello, su atención desde la SET Hospicio permitirá redistribuir alimentadores, descargar el O-261 y preservar la capacidad de la SET Yarada. Asimismo, dicha instalación permitirá contar con una fuente de alimentación alternativa ante contingencias o mantenimientos en la SET Yarada, mejorando la confiabilidad del suministro en la zona.",
+     "caracter": "referencia"
+    }
+   ]
+  },
+  {
+   "acto": "IT 599-2026-GRT",
+   "titulo": "Informe N° 599-2026-GRT – Pronunciamiento sobre la solicitud de modificación del PI 2025-2029 del Área de Demanda 1 (forma parte integrante de la RCD 186-2026-OS/CD)",
+   "estado_juridico": "vigente_comprobada",
+   "url": "https://www.osinergmin.gob.pe/Resoluciones/pdf/2026/Informe-Tecnico-599-2026-GRT.pdf",
+   "fecha_consulta": "2026-11-15",
+   "vigencia_desde": "2026-10-20",
+   "sha256": "34ed9809ea47bf861e31e9ff075362e5cda63baa63933b62eca24b3fdac2f19e",
+   "sha256_texto": "7859f85f02c34f18ac99bc3a874523a9bd3f5b090bdcee539c34ff54f8793891",
+   "solo_referencia": "lección de un pronunciamiento de Osinergmin sobre la solicitud de otra área: orienta el diagnóstico, la escalera y los agentes, no obliga",
+   "nota": "Vigencia, la de la RCD 186-2026-OS/CD de la que forma parte (rcd_186_189_2026.json).",
+   "reglas": [
+    {
+     "clave": "pit.leccion_osinergmin.capacidad_no_superada",
+     "valor": {
+      "leccion": "sin una proyección de demanda que supere la capacidad instalada no se justifica un transformador nuevo",
+      "aplica_a": ["diagnostico", "escalera", "agentes_obras"],
+      "comprobacion": "obra de transformación solo si la demanda del año supera la capacidad"
+     },
+     "articulo_o_anexo": "resumen ejecutivo, conclusión sobre el transformador nuevo solicitado",
+     "pagina": "2 de 124",
+     "lineas": "61-66",
+     "cita_literal": "Respecto a la propuesta de nuevo transformador 60/23/10 kV de 30 MVA la SET Los Ejidos, de acuerdo con lo indicado por Osinergmin, la rotación del transformador desde la SET Castilla a la SET Los Ejidos, prevista en el PI 2025–2029, tiene como finalidad reemplazar el equipo provisional existente y no responde a condiciones de sobrecarga. La proyección de demanda no supera la capacidad instalada. Asimismo, el equipo requiere mantenimiento integral, sin afectar su traslado. Por tanto, no se justifica la incorporación de un nuevo transformador.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pit.leccion_osinergmin.reserva_del_tamano_de_la_contingencia",
+     "valor": {
+      "leccion": "un transformador de reserva de menor capacidad que el que falla no es solución para su contingencia: la reserva cubre la capacidad del elemento en falta",
+      "aplica_a": ["n1", "reserva"],
+      "comprobacion": "en el N-1 de un transformador, el respaldo se mide con la carga del que sale de servicio",
+      "procedimiento": "RCD 094-2022-OS/CD (transformadores de reserva)"
+     },
+     "articulo_o_anexo": "Anexo, respuesta sobre el transformador de reserva",
+     "pagina": "80 de 124",
+     "lineas": "4530-4538",
+     "cita_literal": "de los resultados obtenidos, no se determina el transformador de 50 MVA requerido en la propuesta de modificación, sin embargo, considerando que existe la necesidad de disponer de un transformador de reserva de 50 MVA que permita atender una contingencia en la SET Piura Centro, debido a que técnicamente los transformadores de reserva de menor capacidad (30 MVA) aprobados, no es solución para una contingencia en la Set Piura Centro, en la presente propuesta final, bajo un criterio técnico racional, se mantiene la propuesta de disponer para el año 2029, un transformador de reserva 60/23/10 kV de 50 MVA, a ser ubicado en la SET Grau.",
+     "caracter": "referencia"
+    }
+   ]
+  },
+  {
+   "acto": "IT 601-2026-GRT",
+   "titulo": "Informe N° 601-2026-GRT – Pronunciamiento sobre la solicitud de modificación del PI 2025-2029 del Área de Demanda 3 (forma parte integrante de la RCD 187-2026-OS/CD)",
+   "estado_juridico": "vigente_comprobada",
+   "url": "https://www.osinergmin.gob.pe/Resoluciones/pdf/2026/Informe-Tecnico-601-2026-GRT.pdf",
+   "fecha_consulta": "2026-11-15",
+   "vigencia_desde": "2026-10-20",
+   "sha256": "350b38bbded2bed2e81204c7acdae9900d3f45131a38dde72bde5cce02d868d9",
+   "sha256_texto": "00c97da2693cf60f3fea302207d3f60b2f30b289a633d705af01932d131a5fbb",
+   "solo_referencia": "lección de un pronunciamiento de Osinergmin sobre la solicitud de otra área: orienta el diagnóstico, la escalera y los agentes, no obliga",
+   "nota": "Vigencia, la de la RCD 187-2026-OS/CD de la que forma parte (rcd_186_189_2026.json).",
+   "reglas": [
+    {
+     "clave": "pit.leccion_osinergmin.reprogramar_al_anio_de_la_sobrecarga",
+     "valor": {
+      "leccion": "con la demanda actualizada y las transferencias existentes, una obra se reprograma al año en que aparece la sobrecarga",
+      "aplica_a": ["escalera_por_anio", "agentes_obras"],
+      "comprobacion": "el año de entrada de una obra es el primer año con la violación que corrige"
+     },
+     "articulo_o_anexo": "resumen ejecutivo, conclusión sobre la reprogramación de un transformador",
+     "pagina": "2 de 121",
+     "lineas": "62-67",
+     "cita_literal": "Respecto a la propuesta de reprogramar un transformador y celdas conexas de la SET Cajamarca, se señala que en el PI 2025–2029 se aprobó un transformador de 30 MVA y celdas asociadas en la SET Cajamarca por sobrecarga prevista al 2027. Sin embargo, con la actualización de la proyección de demanda y manteniendo la transferencia hacia la SET Moyococha, no se presentarían sobrecargas hasta el año 2029, por lo que se acepta la reprogramación del proyecto a dicho año.",
+     "caracter": "referencia"
+    },
+    {
+     "clave": "pit.leccion_osinergmin.obras_en_ejecucion_en_el_horizonte",
+     "valor": {
+      "leccion": "las SET nuevas en ejecución dentro del horizonte entran en el diagnóstico; con ellas pueden desaparecer la sobrecarga y los problemas que motivan una propuesta",
+      "aplica_a": ["diagnostico", "escalera", "agentes_obras"],
+      "comprobacion": "las obras en curso en la red de cada año antes de diagnosticar"
+     },
+     "articulo_o_anexo": "sección 6.3, análisis de la SET nueva solicitada",
+     "pagina": "47 de 121",
+     "lineas": "2443-2447",
+     "cita_literal": "En ese sentido, como lo ha manifestado la propia [titular], al considerar a la SET Nueva Malabrigo dentro del horizonte de evaluación, y del diagnóstico, incluso con el actual transformador 34,5/13,8 kV de 15 MVA no se evidenciarían, hasta el año 2029 las condiciones de sobrecarga ni los problemas operativos que motivan la propuesta.",
+     "caracter": "referencia"
+    }
+   ]
+  }
+ ]
+}

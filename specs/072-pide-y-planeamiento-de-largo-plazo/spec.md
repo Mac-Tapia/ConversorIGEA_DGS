@@ -475,6 +475,273 @@ Los RF-104 en adelante siguen a los de la tarjeta de la escalera (RF-87 a RF-103
   orden, cada uno con su artículo, sus formatos, su estado y lo que le falta, los años del estudio con su origen, y en
   el paso 5 qué libro CAPEX y qué año se usan si sus casillas quedan vacías.
 
+Usuario (2026-12-08): «para el PIDE consideraste del anexo 1 del artículo 5.4 todo lo que debe considerar». La Norma
+Criterios y Metodología de Planificación para la Elaboración del PIDE (prepublicada), Anexo, art. 5.4: el PIDE considera
+el reforzamiento, la ampliación, la remodelación, el ahorro energético, la mejora de la calidad del servicio, la seguridad
+eléctrica, la seguridad de suministro, la innovación tecnológica y cualquier otra medida que mejore la eficiencia o
+eficacia de las redes; en primera instancia, la nueva demanda; y sin duplicar lo que el VAD reconoce. El 08-12 el
+conversor solo generaba alternativas de ampliación y reforzamiento y de calidad de producto; los demás rubros estaban
+declarados sin ninguna alternativa.
+
+- RF-114: CUANDO el PIDE resuma su propuesta, EL SISTEMA dirá, por cada uno de los cinco rubros del art. 12.4 (que
+  agrupan lo del art. 5.4: a) ampliación y reforzamiento; b) mejoramiento: calidad de producto y de suministro, normas
+  de seguridad y reducción de pérdidas; c) remodelación; d) innovación tecnológica y eficiencia energética; e) seguridad
+  eléctrica y de suministro), cuántos proyectos y qué inversión lleva, y para un rubro vacío, su motivo.
+- RF-115: CUANDO un proyecto atienda nueva demanda (nuevos suministros, sus ampliaciones y los reforzamientos que causan),
+  EL SISTEMA lo marcará así y la priorización lo pondrá antes que los de demanda existente («en primera instancia»); el
+  de demanda existente cuyo costo reconoce el VAD de la empresa modelo saldrá separado, como ya lo hace la 108.
+- RF-116: CUANDO el diagnóstico (art. 8) dé indicadores de calidad de suministro fuera de su tolerancia o, en
+  contingencia, carga sin atender, EL SISTEMA formulará alternativas de mejoramiento de la calidad de suministro
+  (reconectadores, seccionalizadores, seccionadores bajo carga, art. 12.4 b) y de seguridad de suministro (enlace entre
+  alimentadores en un punto de maniobra o transferencia, art. 12.4 e), y las evaluará con la energía no suministrada que
+  evitan.
+- RF-117: CUANDO el PIDE evalúe una alternativa (art. 5.3.2), EL SISTEMA sumará al costo de inversión, de operación y
+  mantenimiento y de pérdidas el costo de la calidad del servicio (la energía no suministrada valorizada con los
+  indicadores de confiabilidad de la spec 012) y dirá qué parte del costo anual es de cada uno.
+- RF-118: CUANDO una instalación existente pase su vida útil o su estado lo pida (equipos obsoletos, conductor fuera de
+  norma, red que no cumple las distancias de seguridad), EL SISTEMA formulará su remodelación o su obra de seguridad
+  eléctrica con su motivo; SI el dato de estado o antigüedad no está, lo dirá y no inventará el proyecto.
+- RF-119: CUANDO la empresa proponga proyectos de ahorro energético, innovación tecnológica u otra medida de eficiencia,
+  EL SISTEMA los recibirá con su rubro, su costo y su beneficio, los evaluará como las demás alternativas y los llevará a
+  los formatos; sin ellos, el rubro saldrá vacío con «sin proyectos propuestos por la empresa».
+
+### Toda la norma, unidad por unidad (2026-12-08)
+
+Usuario, 2026-12-08: «el PIDE debe cubrir todos sin excepción ninguna los artículos con sus numerales y acápites de la
+norma criterios y metodología de planificación». La biblioteca tenía 42 reglas sueltas de la Norma Criterios y
+Metodología de Planificación para la Elaboración del PIDE (prepublicada), Anexo; nada decía qué parte quedaba fuera.
+
+- RF-120: EL SISTEMA tendrá en la biblioteca normativa la Norma del PIDE (prepublicada), Anexo, completa: cada artículo,
+  numeral, literal, viñeta de los informes (arts. 10 y 17) y formato (N° 01 a 15), con su texto literal, sus líneas y
+  su página, generada desde la copia de texto registrada y comprobada su huella; SI la copia no es la registrada o falta
+  un artículo o un formato, ENTONCES no se regenerará y dirá por qué.
+- RF-121: EL SISTEMA tendrá una matriz de cobertura con una fila por cada unidad de RF-120: «cubierto» con los RF que lo
+  exigen, el código que lo hace y una prueba que cita esos RF; «parcial» o «falta» con lo que falta y la tarea abierta
+  de esta spec que lo hará; «informativo» con su motivo. La comprobación fallará si una unidad no tiene fila, si la
+  copia cambió desde la revisión, si un RF no existe o no lo cita ninguna prueba, si un código no existe, o si una
+  tarea citada no existe o ya está cerrada con la fila sin actualizar.
+
+### Mercado eléctrico y diagnóstico de lo existente, unidad por unidad (2026-12-08)
+
+La matriz de RF-121 dejó los arts. 5.2, 7 y 8 y los Formatos N° 01 a 06 de la Norma Criterios y Metodología … del
+PIDE (prepublicada), Anexo, en «parcial» o «falta»: el conversor proyectaba la energía y la demanda de media tensión,
+pero no analizaba por sector ni por mercado, no proyectaba las pérdidas, no ubicaba la carga en mapas del PIDE y su
+diagnóstico no describía las instalaciones, sus pérdidas por componente ni los indicadores individuales.
+
+- RF-122: CUANDO el estudio reciba la información comercial de la empresa, EL SISTEMA la ordenará por nivel (suministro,
+  circuito de baja tensión, SED, alimentador y sistema) en los diez años que terminan en el año 00 (art. 7.2) y nombrará
+  cada nivel o año que falte, sin rellenarlo.
+- RF-123: EL SISTEMA calculará la evolución y la tasa de crecimiento de la energía y la demanda de cada sistema por
+  sector de consumo, tipo de mercado y nivel de tensión, con los grandes consumidores (los que declare la empresa o los
+  que pasen el umbral del perfil) analizados uno a uno y fuera de esos segmentos (art. 7.3).
+- RF-124: EL SISTEMA dará por sistema la evolución de las pérdidas (ingreso menos ventas) y del factor de carga en los
+  años históricos y su proyección a todos los años del horizonte por tendencia lineal acotada (arts. 7.3 y 7.4); con
+  menos de dos años medidos, la proyección quedará vacía con su motivo.
+- RF-125: CUANDO se den proyectos de electrificación (de la empresa, la DGER, gobiernos regionales o municipales u otras
+  entidades, en la zona de concesión o en la ZRT) o planes de crecimiento de grandes consumidores, EL SISTEMA sumará su
+  energía y su demanda a la proyección de su sistema desde su año de ingreso y rechazará, con su motivo, el que no diga
+  entidad, zona, año o energía (art. 7.5).
+- RF-126: EL SISTEMA dará el Formato N° 01 de cada sistema con la cabecera Empresa, Sistema (código y nombre) y Sector,
+  y para el ingreso a media y a baja tensión la energía, su tasa, la demanda máxima, su tasa y el factor de carga de los
+  diez años históricos y de los veinte proyectados (art. 7.8).
+- RF-127: EL SISTEMA asignará a cada SED la demanda del alumbrado público como su energía anual entre 8 760 h por el
+  factor de carga 0,5, por el factor de coincidencia 1,0 (art. 7.12); la SED sin energía de AP quedará vacía con su
+  motivo.
+- RF-128: EL SISTEMA zonificará por cuadrículas de 1 000, 500 y 250 m alineadas a UTM, en media y en baja tensión, solo
+  los sistemas que atienden zonas urbanas, con cada suministro en su coordenada UTM y la carga difusa escalada a la
+  demanda máxima anual del sistema; SI las coordenadas no están en UTM sobre el datum WGS84, ENTONCES no zonificará y
+  nombrará el CRS (arts. 7.9 a 7.11).
+- RF-129: EL SISTEMA dibujará los mapas de densidad de los años 00, 04, 08, 12, 16 y 20 de cada sistema urbano, en
+  media y en baja tensión, en hoja A3 a la primera de las escalas 1:25 000, 1:50 000 o 1:100 000 en que quepan, con la
+  demanda total de cada cuadrícula en su esquina superior izquierda y la de cargas concentradas en la inferior
+  izquierda, y dará con ellos dónde y cuándo crece la demanda (arts. 7.11, 7.13 y 7.14).
+- RF-130: EL SISTEMA clasificará cada sistema en sector de distribución típico (LCE) o Sistema Eléctrico Rural (LGER)
+  desde el sector que trae la estructura de la empresa, y nombrará el sistema que no lo trae (art. 5.2).
+- RF-131: EL SISTEMA describirá cada sistema (tipo de sistema por su neutro, topología anillo o radial, niveles de
+  tensión y la tecnología de conductores, postes, transformadores, lámparas y equipos de protección y seccionamiento)
+  y dará la Tabla N° 3 y el Formato N° 02 con las columnas del Anexo, cada cantidad que la fuente no trae vacía con su
+  motivo (art. 8.2).
+- RF-132: EL SISTEMA resumirá por sistema la antigüedad, el estado de conservación, la estandarización y la seguridad de
+  sus instalaciones (art. 8.3) y propondrá la remodelación del elemento con fallas frecuentes (las del histórico de
+  interrupciones que pasen el umbral anual del perfil, art. 8.4.g).
+- RF-133: CUANDO el diagnóstico reciba las contingencias simuladas, EL SISTEMA juzgará cada una contra los límites de
+  emergencia del perfil (tensión, cargabilidad y carga sin servir) junto a la operación normal, y dará las pérdidas de
+  energía del año base desde las de potencia con el factor de pérdidas del perfil (arts. 8.1 y 8.4).
+- RF-134: EL SISTEMA dará, por alimentador y en máxima demanda, el perfil de potencia activa y reactiva a lo largo de la
+  red desde la cabecera, sus tramos sobre la cargabilidad del perfil y la compensación reactiva que falta para el
+  factor de potencia objetivo (art. 8.4.b).
+- RF-135: EL SISTEMA dará la Tabla N° 4 y el Formato N° 05: las pérdidas de energía y de potencia de media y de baja
+  tensión, técnicas (SED, redes SP y redes AP) y no técnicas (el total menos las técnicas), en % del ingreso a cada
+  nivel y frente a las reconocidas en el VAD (art. 8.4.c).
+- RF-136: EL SISTEMA clasificará los enlaces entre alimentadores en «misma SET» u «otra SET» con su equipo de maniobra y
+  si permite transferir bajo carga (art. 8.4.e), y propondrá la reconfiguración que equilibra la cargabilidad de dos
+  alimentadores enlazados cuando el equipo lo permite y el receptor queda bajo su límite (art. 8.4.d).
+- RF-137: EL SISTEMA evaluará por alimentador sus opciones de maniobra (equipos de protección y seccionamiento, la carga
+  que cada uno separa y la parte del alimentador que no se puede seccionar) junto a la coordinación y selectividad de la
+  spec 049 (art. 8.4.f).
+- RF-138: EL SISTEMA calculará para el periodo anual, por alimentador, SAIFI, SAIDI y los indicadores individuales N y D
+  desde las interrupciones registradas y los clientes de cada SED, y dará la Tabla N° 5 y el Formato N° 06 (art. 8.4.i).
+- Aclaración de RF-138 (art. 8.5): el alimentador con SAIFI, SAIDI, N o D sobre la tolerancia del perfil es una condición
+  inadecuada de operación por confiabilidad, y el escenario base de cada sistema reúne sus características, su estado y
+  sus condiciones inadecuadas por cargabilidad, tensión y confiabilidad.
+- RF-139: EL SISTEMA dará los Formatos N° 03 y N° 04 por sistema, con la cabecera Empresa, Sistema y Sector, la nota del
+  escenario de máxima demanda y, en el N° 04, la demanda máxima y el factor de potencia de cada SED cuando el flujo los
+  da (art. 8.4.a).
+
+### Alternativas, priorización y entregables completos (2026-12-08)
+
+La matriz de RF-121 dejaba en «parcial» la formulación y la evaluación de las alternativas (arts. 11 a 15), los
+entregables (arts. 10, 17 a 20 y Formatos N° 07 a 15) y la seguridad de suministro (arts. 5.3.1, 8.4 h), 9.3 b), 12.4 b)
+y e), 13.2). El costo de pérdidas iba siempre vacío, la VAN se descontaba a la tasa privada, el costo por usuario y por km
+nunca salía y los informes no tenían todos sus epígrafes. Todo según la Norma Criterios y Metodología de Planificación para
+la Elaboración del PIDE (prepublicada), Anexo.
+
+- RF-140: CUANDO el PIDE evalúe una alternativa (arts. 14.1 c) y 14.4), EL SISTEMA calculará su costo de pérdidas de
+  energía (con el factor de pérdidas de Buller y Woodrow sobre el factor de carga) y de potencia, con las pérdidas medidas
+  con la obra (o las del alimentador sin obra si la alternativa no cambia el flujo) y los precios del perfil, y lo sumará
+  al costo anual; SI faltan la medida o un precio, ENTONCES el costo de pérdidas quedará vacío con su motivo, nunca 0.
+- RF-141: EL SISTEMA descontará la VAN de cada alternativa a la tasa del art. 79 de la Ley de Concesiones Eléctricas
+  (tasa regulada del perfil) y dará la TIR del mismo flujo (art. 14.4).
+- RF-142: CUANDO formule una alternativa (arts. 11.2, 11.6 a), 14.3), EL SISTEMA llevará su metrado: usuarios del
+  alimentador, km de media tensión del tramo que cambia, kVA de la SED y km de baja tensión, con el motivo de lo que no
+  conste, y de él sacará el costo por kW, por kWh, por usuario y por km.
+- RF-143: EL SISTEMA desglosará el costo de inversión de cada alternativa en los nueve componentes del art. 14.2 (línea
+  primaria, red primaria, reforzamiento, equipos de protección y seccionamiento, SED, red de servicio particular, red de
+  alumbrado público, equipos de alumbrado y conexiones); en un sistema que no es SER, el componente de conexiones no se
+  admitirá y el total quedará vacío con su motivo.
+- RF-144: CUANDO el perfil tenga la estructura de costos del VNR, EL SISTEMA abrirá el costo de inversión en los ítems A
+  a I del Formato N° 15 (art. 14.1 a)); SI los porcentajes del costo directo no suman 100 %, ENTONCES no se abrirá y dirá
+  por qué.
+- RF-145: CUANDO el perfil tenga el reparto del COyM por actividades del VAD, EL SISTEMA repartirá el COyM de cada
+  alternativa por actividades de operación y mantenimiento (art. 14.1 b)).
+- RF-146: CUANDO el perfil tenga los indicadores de proyectos ejecutados de un tipo de alternativa, EL SISTEMA descartará
+  por elevados costos la alternativa cuyo indicador los supere más la tolerancia (arts. 11.6 b) y 14.3); sin referencia,
+  no se juzgará.
+- RF-147: CUANDO el perfil tenga los recursos de un año, EL SISTEMA seleccionará en orden de prioridad lo que cabe y dejará
+  fuera, con su motivo y el monto, lo que no cabe (art. 15.1).
+- RF-148: EL SISTEMA priorizará con los seis criterios del art. 15.3 (crecimiento de la demanda, incremento de ventas,
+  calidad de producto, calidad de suministro, renovación por vida útil y remodelación por estado), con los pesos del perfil.
+- RF-149: EL SISTEMA dará, por alternativa y año del estudio (arts. 5.3.1 y 13.1), la tensión mínima, la cargabilidad y la
+  confiabilidad sin y con la obra; la alternativa que cambia la topología quedará sin medir con su motivo hasta su corrida
+  en DIgSILENT.
+- RF-150: CUANDO el perfil tenga la empresa modelo del VAD, EL SISTEMA comparará la tensión, el tipo de red y el conductor
+  de cada alternativa con los de ella y dirá cada diferencia (arts. 9.1 y 12.2).
+- RF-151: EL SISTEMA calculará la densidad de carga por cuadrícula para los años 04 a 07 (arts. 9.3 y 12.3), la zona de
+  cada obra y sus características del perfil, y entregará las cuadrículas en GeoJSON.
+- RF-152: CUANDO el perfil diga el ámbito de un sistema (LCE o LGER, concesión o ZRT), EL SISTEMA dejará fuera del PIDE las
+  obras de un sistema fuera del ámbito y marcará los SER (arts. 11.5 y 14.2 i)).
+- RF-153: EL SISTEMA escribirá los Formatos N° 07 a 15 con la forma del Anexo: una hoja por formato y sistema, con la
+  cabecera de Empresa y Sistema (código, nombre y sector), los cinco rubros aunque estén vacíos, sus totales, los años 01
+  a 04 y el código de cada proyecto (arts. 10 c), 17 c) y 18).
+- RF-154: EL SISTEMA emitirá el resumen ejecutivo y el informe de cada entregable con todos los epígrafes de los arts. 10 b)
+  y 17 b), cada uno con su contenido o con el motivo de lo que falta.
+- RF-155: EL SISTEMA dibujará el plano de cada obra en A3 a la escala del art. 7.13 que la contenga y el cronograma de
+  ejecución en diagrama de Gantt.
+- RF-156: EL SISTEMA armará el expediente de cada entregable foliado, con el bloque de firma de los responsables del
+  perfil, el índice del sustento (arts. 10 c) y 17 c)) y un PDF integrado; sin responsables, lo dirá.
+- RF-157: EL SISTEMA dará la lista de chequeo de los arts. 10, 17, 19 y 20 con lo que falta de cada punto y el plazo de
+  entrega del perfil con los días que quedan.
+- RF-158: CUANDO la web ejecute el PIDE, EL SISTEMA le pasará la confiabilidad del último estudio de la spec 012 del
+  proyecto (con la optimización de reconectadores) y las contingencias con carga sin atender, para los rubros b) y e) del
+  art. 12.4; sin estudio de confiabilidad, lo dirá.
+- RF-159: CUANDO exista el histórico de interrupciones de la spec 012, EL SISTEMA dará en el diagnóstico las interrupciones
+  por causa y la mejora que cabe esperar de cada clase de obra (arts. 8.4 h) y 13.2).
+
+### Estudios por año, datos de la empresa y costeo (cob3, 2026-12-08)
+
+Rubros del Anexo que se medían a mano o faltaban (cob3, 2026-12-08). Norma Criterios y Metodología de Planificación para la
+Elaboración del PIDE (prepublicada), Anexo, arts. 5.3.1, 8.4, 10 b), 10 c), 12.4 a), 13.2, 14.1 a) y 17 c).
+
+- RF-160: CUANDO el plan del diagnóstico pida «contingencias», EL SISTEMA correrá en DIgSILENT el N-1 de cada año del estudio
+  (00, 04, 08, 12, 16 y 20) en «Sin proyecto», con el mismo estudio de la spec 012, y dejará por contingencia el
+  alimentador, el elemento, si converge, la carga sin atender, la tensión mínima y la cargabilidad máxima (arts. 8.4 y
+  10 b.10); una contingencia que no converge queda sin carga sin atender con su motivo, nunca 0.
+- RF-161: CUANDO el plan pida «confiabilidad», EL SISTEMA calculará en cada año del estudio la confiabilidad de la spec 012
+  (SAIFI, SAIDI y ENS por alimentador) con su variación de datos activa solo durante el estudio (art. 13.2).
+- RF-162: CUANDO el plan pida «protecciones» con el plan de fallas guardado de la spec 049, EL SISTEMA correrá esas fallas en
+  cada año del estudio y dejará el estado de cada dispositivo, restituyendo los atributos del cálculo de cortocircuito
+  (arts. 8.4 y 10 b.08).
+- RF-163: CUANDO el plan traiga las alternativas con su variación, EL SISTEMA medirá en DIgSILENT cada una con su obra sola en
+  los años 04 a 20 desde su año de entrada: tensión por barra, cargabilidad por elemento, problemas y los estudios del año,
+  y desactivará después lo que activó (arts. 5.3.1 y 17 c.3).
+- RF-164: CUANDO una alternativa se haya medido con su obra sola, EL SISTEMA usará esa medida en su evaluación técnica
+  (tensión, cargabilidad, factibilidad y confiabilidad con la obra) y dará sus resultados por barra y por elemento en el
+  anexo de evaluación técnica (arts. 5.3.1, 13.2 y 17 c.3).
+- RF-165: EL SISTEMA dará el mercado de la red cargada (TXT, .mdb o VNR-GIS): ventas y usuarios por sector y opción
+  tarifaria, ingreso a BT, grandes consumidores, usuarios por año, factor de carga y pérdidas de potencia; lo que se deduce
+  va con su regla y marcado, y sin el periodo de la energía de las cargas en el perfil las ventas en MW.h quedan vacías con
+  su motivo (arts. 10 b.04 y 10 c.02).
+- RF-166: EL SISTEMA dará el año de instalación y el estado de conservación de cada SED y de cada alimentador: el de la fuente
+  si lo trae y, si no, el alta más antigua de sus suministros y el estado por su edad frente a la vida útil del perfil,
+  marcados como deducidos (arts. 8.3 y 10 b.09).
+- RF-167: EL SISTEMA formulará en el rubro de ampliación y reforzamiento las instalaciones nuevas para las habilitaciones
+  urbanas de los años del PIDE desde el crecimiento de las altas de cada alimentador, con la potencia y los kVA de SED por
+  usuario de hoy, marcadas como deducidas (art. 12.4 a).
+- RF-168: CUANDO el espacio tenga el SICODI y un estudio VNR con un solo sector típico, EL SISTEMA costeará cada alternativa
+  por armados con los códigos del Anexo 2 de la Guía del VNR y los costos del SICODI; una partida sin costo deja la
+  alternativa sin total con su motivo; sin SICODI o sin estudio VNR, lo dirá (arts. 14.1 a) y 17 c.4).
+- RF-169: EL SISTEMA llevará al informe y al anexo de diagnóstico la contingencia, la protección y la confiabilidad de cada
+  año por caso, y las contingencias del N-1 del diagnóstico a la seguridad de suministro (arts. 10 b.08, 10 b.10 y
+  10 c.04).
+- RF-170: CUANDO la web ejecute el PIDE, EL SISTEMA pedirá a DIgSILENT los estudios de cada año (con el plan de fallas de la
+  049 si lo hay), medirá cada alternativa con su obra sola en la corrida con obras sin repetir los estudios del año sin
+  obras, y pasará a la propuesta y al expediente el mercado, las instalaciones, las habilitaciones y el costeo por armados.
+- RF-171: EL SISTEMA escribirá el Formato N° 01 de cada sistema con la forma del Anexo en el libro de formatos que se entrega
+  y adjuntará al anexo de formatos, con otro nombre, el libro de la Tabla N° 3 y los Formatos N° 02 a 04 del Anexo
+  (art. 10 c.01).
+- RF-172 a RF-179: no se usan (el tramo de estudios por año terminó en RF-171; el diagnóstico de lo existente se numeró
+  desde RF-180).
+
+### Lo existente con DIgSILENT y con las fuentes del espacio (2026-12-08)
+
+La matriz de RF-121 dejaba en «parcial» catorce unidades del diagnóstico (arts. 6.2 b), 8.1 a 8.4, 9.3 c), 12.4 c) y
+Formatos N° 02, 04 y 05): el N-1 no se simulaba en el diagnóstico, `tools/pide_pf.py` no devolvía la P y la Q de tramos y
+SED, la red de baja, los postes y el alumbrado no salían de ninguna fuente y el rubro de remodelación nunca recibía una
+instalación. Lo que pide datos de la empresa sale de las fuentes que el conversor ya lee (el expediente VNR-GIS del
+espacio, el histórico de interrupciones de la spec 012); lo que ninguna trae se deduce con su regla, que se nombra y se
+anota como deducido. Todo según la Norma Criterios y Metodología de Planificación para la Elaboración del PIDE
+(prepublicada), Anexo.
+
+- RF-180: CUANDO el plan del PIDE pida «contingencias», EL SISTEMA simulará en DIgSILENT, en el año 00, la salida de cada
+  tramo troncal con el módulo de contingencias (`ComSimoutage`, como el N-1 de la spec 011), dará por contingencia la
+  tensión mínima, la cargabilidad máxima y la carga sin atender (la cabecera del año menos la que sirve con el tramo fuera),
+  borrará el análisis creado y juzgará cada contingencia frente a los límites de emergencia del perfil en el diagnóstico
+  (arts. 6.2 b), 8.1 y 8.4); la web lo pedirá en el diagnóstico y no al medir las obras.
+- RF-181: EL SISTEMA dejará del flujo del año 00 la P y la Q de cada tramo en su extremo del lado de la cabecera, con su
+  distancia eléctrica a ella (el camino más corto por la red) y su cargabilidad, y la P y la Q de cada SED por su barra de
+  baja; con ellos dará el perfil de P y Q de cada alimentador y la demanda y el factor de potencia del Formato N° 04
+  (arts. 8.4 a) y b)); un tramo o una SED sin resultado quedará vacío, nunca en 0.
+- RF-182: CUANDO el espacio tenga el inventario del expediente VNR-GIS, EL SISTEMA sacará de él la Tabla N° 3 y el
+  Formato N° 02: los postes de MT y de BT por material (los de un tramo BT subterráneo, postes exclusivos de AP), las redes
+  SP y AP por instalación, las lámparas por tipo y las SED de la empresa y de terceros por instalación con sus kVA, según
+  la descripción de cada código VNR; y deducirá el neutro de cada sistema de su red MT (con conductor neutro, estrella con
+  el neutro a tierra; sin él, delta con el neutro aislado), salvo que la estructura de la empresa lo declare (art. 8.2).
+- RF-183: CUANDO el espacio tenga el expediente VNR-GIS, EL SISTEMA acotará el año de instalación de cada tramo, SED y
+  equipo con su estado VNR y el año de la fijación (lo existente o modificado ya estaba en la fijación anterior, cuatro
+  años antes por el art. 77 de la Ley de Concesiones Eléctricas; lo nuevo, a más tardar en la fijación), juzgará su
+  estandarización por su código en la base de la norma del expediente, dará el estado por sistema con la edad mínima y
+  pasará las instalaciones a la propuesta, donde la que con su edad mínima ya pasa la vida útil se remodela en el primer
+  año del PIDE (arts. 8.3, 9.3 c) y 12.4 c)).
+- RF-184: CUANDO exista el histórico de interrupciones de la spec 012, EL SISTEMA contará las fallas de cada elemento como
+  la clase que dice su causa en su alimentador (no programadas, de la red de la empresa, sostenidas), propondrá la
+  remodelación de la que supere el umbral de fallas por año del perfil en el primer año del PIDE y la llevará al rubro de
+  remodelación de la propuesta (art. 8.4 g)).
+- RF-185: CUANDO el espacio tenga la red de baja del expediente VNR-GIS, EL SISTEMA dará por SED la longitud de todos sus
+  circuitos y la caída de tensión al extremo del circuito más largo, y las pérdidas técnicas de sus redes SP y AP,
+  deducidas con la carga repartida uniformemente (la caída, de la carga del circuito concentrada en su mitad; las pérdidas,
+  un tercio de las de la carga al final) con la resistencia de la sección del conductor (IEC 60228) y la P y la Q de la SED
+  del flujo; con las pérdidas de los transformadores de distribución que da DIgSILENT, dará la Tabla N° 4 y el Formato
+  N° 05 del nivel BT, y la longitud y la caída del Formato N° 04 (arts. 8.4 a) y c)). Lo deducido se marcará con su origen.
+
+- RF-186: CUANDO el operador pregunte por la metodología o la normativa (PIDE, PIT, VAD, VNR, normas, numerales o
+  artículos) y haya un modelo de conocimiento en uso (113:RF-159), EL SISTEMA redactará la respuesta con ese modelo,
+  con las mismas citas del índice y su misma comprobación; SI no lo hay, ENTONCES responderá como hasta hoy.
+- RF-187: DONDE haya un modelo de redacción en uso, EL SISTEMA redactará con él cada párrafo del resumen ejecutivo y del
+  informe del expediente con sus cifras, códigos y nombres ocultos, y les devolverá su valor en su orden; SI la
+  redacción pierde, cambia o añade un marcador, o no pasa la revisión de su puerta (RF-54), ENTONCES el párrafo quedará
+  con el texto de la plantilla.
+- RF-188: El expediente dirá qué modelo redactó, cuántos párrafos redactó y cuántos quedaron con la plantilla y por qué.
+
 ## Requisitos no funcionales
 
 Universal: cualquier distribuidora y número de alimentadores. Determinismo del DGS intacto. Los datos descargados quedan fuera

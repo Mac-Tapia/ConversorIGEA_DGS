@@ -485,3 +485,153 @@ def test_114_rf114_mappo_tambien_ve_las_fases_reguladas(monkeypatch):
         assert rasgos[i, :3].min() == pytest.approx(regulada[i], abs=1e-9)
     sin_grafo = mp.rasgos_de_fases(m, np.ones(n), np.zeros(n))
     assert sin_grafo[subidas[0], :3].min() == pytest.approx(0.93)
+
+
+# ------------------------------------------------------------------ 114 T48: las letras desde el DGS de la conversión
+def _dgs_sintetico(tmp_path):
+    """Un DGS del conversor con una barra trifásica S, otra T1, un ramal de una fase (``nlnph`` 1) que toma la fase B de
+    T1 (``it2p1`` = 1) hasta R1 (``phtech`` 6: una fase) y una carga en R1 escrita por igual en sus tres columnas."""
+    texto = '\n'.join([
+        '$$ElmTerm;FID(a:40);OP(a:1);loc_name(a:40);phtech(i)',
+        '1;C;S;0', '2;C;T1;0', '3;C;R1;6',
+        '$$TypLne;FID(a:40);OP(a:1);loc_name(a:40);nlnph(i)',
+        '10;C;TRI;3', '11;C;MONO;1',
+        '$$ElmLne;FID(a:40);OP(a:1);loc_name(a:40);typ_id(p)',
+        '20;C;L1;10', '21;C;LR;11',
+        '$$ElmLod;FID(a:40);OP(a:1);loc_name(a:40);plini(r);qlini(r);outserv(i);i_sym(i);plinir(r);plinis(r);'
+        'plinit(r);qlinir(r);qlinis(r);qlinit(r)',
+        '30;C;C1;0.5;0.1;0;1;0.1666666667;0.1666666667;0.1666666667;0.0333333333;0.0333333333;0.0333333333',
+        '$$StaCubic;FID(a:40);OP(a:1);loc_name(a:40);fold_id(p);obj_bus(i);obj_id(p);it2p1(i);it2p2(i);it2p3(i)',
+        '40;C;a;1;0;20;0;1;2', '41;C;b;2;1;20;0;1;2',
+        '42;C;c;2;0;21;1;0;2', '43;C;d;3;1;21;0;1;2',
+        '44;C;e;3;0;30;0;1;2',
+    ])
+    ruta = tmp_path / 'RED.dgs'
+    ruta.write_text(texto + '\n', encoding='latin-1')
+    return ruta
+
+
+def _grafo_sin_letras():
+    def i(clase, n):
+        return f'{clase}:Network Model.IntPrjfolder\\Red.ElmNet\\{n}.{clase}'
+
+    def nodo(**extra):
+        return {'kv': 10.0, 'p_mw': 0.0, 'q_mvar': 0.0, 'carga_p_mw': 0.0, 'carga_q_mvar': 0.0, **extra}
+
+    nodos = {i('ElmTerm', 'S'): nodo(fuente=True, v_pu=1.0), i('ElmTerm', 'T1'): nodo(),
+             i('ElmTerm', 'R1'): nodo(p_mw=1.0, q_mvar=0.2, carga_p_mw=1.0, carga_q_mvar=0.2),
+             i('ElmTerm', 'Q'): nodo()}
+    ramas = [{'id': i('ElmLne', n), 'clase': 'ElmLne', 'desde': i('ElmTerm', a), 'hasta': i('ElmTerm', b),
+              'cerrada': True, 'r_ohm': 0.05, 'x_ohm': 0.05, 'inom_ka': 0.2, 'km': 0.5, 'fases': f}
+             for n, a, b, f in (('L1', 'S', 'T1', 3.0), ('LR', 'T1', 'R1', 1.0), ('LQ', 'T1', 'Q', 3.0))]
+    return {'version': 3, 'nodos': nodos, 'ramas': ramas}
+
+
+def test_114_rf114_t48_las_letras_salen_del_dgs_de_la_conversion(tmp_path):
+    """114:RF-114, 082:RF-19, RF-20 — un grafo leído sin letras toma las del DGS de su conversión: el ramal de una fase
+    toma la fase B de su barra por su cubículo, su barra queda «B», su carga va entera a B con el total del grafo (la
+    escala que leyó DIgSILENT), y lo que no está en el DGS se cuenta en el informe sin inventarle nada."""
+    from convertersmartgrid.adaptadores.digital_twin.fases_del_dgs import con_letras_del_dgs
+    from convertersmartgrid.adaptadores.digital_twin.flujo_fases import aviso_sin_letras, tiene_letras
+
+    g = _grafo_sin_letras()
+    assert aviso_sin_letras(g) and not tiene_letras(g)
+    nuevo, informe = con_letras_del_dgs(g, _dgs_sintetico(tmp_path))
+    assert 'letras' not in next(iter(g['nodos'].values())), 'el grafo de entrada no cambia'
+    por_nombre = {k.split('\\')[-1]: d for k, d in nuevo['nodos'].items()}
+    ramas = {r['id'].split('\\')[-1]: r for r in nuevo['ramas']}
+    assert por_nombre['S.ElmTerm']['letras'] == 'ABC' and por_nombre['T1.ElmTerm']['letras'] == 'ABC'
+    assert ramas['LR.ElmLne']['letras'] == 'B' and por_nombre['R1.ElmTerm']['letras'] == 'B'
+    assert por_nombre['R1.ElmTerm']['carga_fases_mw'] == pytest.approx({'B': 1.0})
+    assert por_nombre['R1.ElmTerm']['carga_fases_mvar'] == pytest.approx({'B': 0.2})
+    assert tiene_letras(nuevo) and aviso_sin_letras(nuevo) is None
+    assert informe['aplicado'] and informe['barras_sin_pareja'] == 1 and informe['ramas_sin_pareja'] == 1
+    assert informe['ramas_de_menos_de_tres'] == 1 and len(informe['huella']) == 64
+    assert nuevo['alcance_fisico']['fases_de']['origen'] == 'dgs'
+    # Lo leído de DIgSILENT manda: un grafo que ya trae letras no se toca.
+    otra, segundo = con_letras_del_dgs(nuevo, _dgs_sintetico(tmp_path))
+    assert not segundo['aplicado'] and otra == nuevo
+
+
+def test_114_t48_la_herramienta_escribe_el_grafo_con_letras(tmp_path, capsys):
+    """114:RF-114, 082:RF-19 — ``tools/fases_del_grafo.py`` escribe el grafo con sus letras en otra ruta y dice su informe;
+    con una barra sin pareja en el DGS sale con 2, y nunca escribe sobre el grafo de entrada."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location('fases_del_grafo', Path(__file__).parents[1] / 'tools' /
+                                                  'fases_del_grafo.py')
+    herramienta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(herramienta)
+    g = _grafo_sin_letras()
+    entrada = tmp_path / 'grafo.json'
+    entrada.write_text(json.dumps(g), encoding='utf-8')
+    assert herramienta.main(['--grafo', str(entrada), '--dgs', str(_dgs_sintetico(tmp_path)),
+                             '--salida', str(entrada)]) == 1
+    assert herramienta.main(['--grafo', str(entrada), '--dgs', str(_dgs_sintetico(tmp_path)),
+                             '--salida', str(tmp_path / 'f.json')]) == 2
+    del g['nodos'][next(k for k in g['nodos'] if k.endswith('\\Q.ElmTerm'))]
+    g['ramas'] = [r for r in g['ramas'] if not r['id'].endswith('LQ.ElmLne')]
+    entrada.write_text(json.dumps(g), encoding='utf-8')
+    salida = tmp_path / 'grafo_fases.json'
+    assert herramienta.main(['--grafo', str(entrada), '--dgs', str(_dgs_sintetico(tmp_path)),
+                             '--salida', str(salida)]) == 0
+    assert capsys.readouterr().out.count('"aplicado": true') == 2, 'el informe de las dos que leyeron el DGS'
+    escrito = json.loads(salida.read_text(encoding='utf-8'))
+    assert all('letras' in d for d in escrito['nodos'].values())
+
+
+@pytest.mark.skipif(not RED_REAL, reason='sin CSG_RED_SISTEMA (la red real de un sistema, fuera de git)')
+def test_114_rf114_t48_la_red_real_trae_sus_tres_fases_y_se_ve_el_ramal_monofasico():
+    """114:RF-114, 082:RF-19, RF-21, RF-22 (T48) — el grafo de un sistema real leído sin letras (``CSG_RED_SISTEMA``,
+    2026-11-28) toma las suyas del DGS de la misma conversión, que va en la misma carpeta: ninguna barra ni rama queda
+    sin pareja, el evaluador por fases resuelve la red con sus tres fases, MAPPO-GAT y MASAC lo marcan en su observación,
+    y un tramo de una fase cargado se ve: su fase lleva carga, las que no tiene van en 0 y su carga es mayor que la
+    equilibrada; el alimentador que lo tiene ve el desequilibrio entre las fases de sus barras."""
+    from convertersmartgrid.adaptadores import madrl_politica as mp
+    from convertersmartgrid.adaptadores.digital_twin.fases_del_dgs import con_letras_del_dgs
+    from convertersmartgrid.adaptadores.digital_twin.flujo_fases import tiene_letras
+    from convertersmartgrid.adaptadores.digital_twin.muestra_radial import ModeloRadial
+    from convertersmartgrid.adaptadores.madrl_obras import cargas_de_rama
+    from convertersmartgrid.adaptadores.masac_entorno import EntornoAgente, parametros_de
+
+    carpeta = Path(RED_REAL)
+    dgs = sorted(carpeta.glob('*.dgs'))
+    if not dgs:
+        pytest.skip('CSG_RED_SISTEMA no trae el DGS de la conversión con que se importó su proyecto (114 T48): sin él '
+                    'no hay letras de fase que dar a su grafo')
+    grafo, informe = con_letras_del_dgs(json.loads((carpeta / 'grafo.json').read_text(encoding='utf-8')), dgs[0])
+    assert informe['aplicado'] and informe['barras_sin_pareja'] == 0 and informe['ramas_sin_pareja'] == 0, informe
+    assert informe['barras_sin_letras'] == 0 and informe['ramas_de_menos_de_tres'] > 0, informe
+    assert tiene_letras(grafo)
+    r = me.MotorAbiertoFases().predecir(grafo)
+    assert r['convergio'] and r['por_fases'] is True and r['estudio'] == 'flujo_desequilibrado', r.get('avisos')
+    m = muestra(grafo)
+    assert np.asarray(r['v_fases']).shape == (len(m.ids), 3)
+    tensiones = me.tension_por_fase(m, r)
+    # Un tramo de una fase cargado: carga en su fase, 0 en las otras, y más que la equilibrada.
+    equilibrada = cargas_de_rama(m, np.asarray(r['v']), np.asarray(r['theta']))
+    mono = [x for x in grafo['ramas'] if x['clase'] == 'ElmLne' and len(x.get('letras') or 'ABC') == 1]
+    assert mono, 'la red real tiene tramos de una fase'
+    tramo = max(mono, key=lambda x: max(r['carga_fases_por_rama'].get(x['id']) or (0.0,)))
+    por_fase = dict(zip('ABC', r['carga_fases_por_rama'][tramo['id']]))
+    assert por_fase[tramo['letras']] > 1.0, por_fase
+    assert all(v == 0.0 for k, v in por_fase.items() if k != tramo['letras']), por_fase
+    assert r['carga_fases'][tramo['id']] > equilibrada.get(tramo['id'], 0.0), 'la fase lleva más que la equilibrada'
+    extremo = next(n for n in (tramo['hasta'], tramo['desde']) if len(grafo['nodos'][n]['letras']) == 1)
+    barra = tensiones[extremo]
+    assert barra['ABC'.index(tramo['letras'])] > 0 and sum(1 for x in barra if x > 0) == 1, barra
+    # MAPPO-GAT: la observación de cada barra lleva sus fases con la marca en 1.
+    radial = ModeloRadial().predecir(grafo)
+    columnas = mp.rasgos_de_fases(m, np.asarray(radial['v']), np.asarray(radial['theta']), grafo)
+    assert columnas[:, 4].all(), 'MAPPO-GAT vio las fases'
+    # MASAC: el alimentador del tramo ve sus fases, su desequilibrio y la carga de su fase.
+    datos = json.loads((carpeta / 'parametros.json').read_text(encoding='utf-8'))
+    e = EntornoAgente(grafo, parametros_de(datos), evaluador=me.MotorAbiertoFases())
+    obs, _info = e.reset(seed=1)
+    assert e.fases and e.estado.carga_fases
+    alimentador = next(a for a in e.possible_agents if a.startswith('alimentador:')
+                       and tramo['id'] in e._ramas_de[a])
+    vector = obs[alimentador]['observation'] if isinstance(obs[alimentador], dict) else obs[alimentador]
+    fases = list(vector[-me.TAM_FASES:])
+    assert fases[5] == 1.0 and fases[3] > 0.0, fases
+    assert fases[4] >= por_fase[tramo['letras']] / 100 - 1e-6, fases

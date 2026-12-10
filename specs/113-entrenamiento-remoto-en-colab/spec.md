@@ -1,6 +1,6 @@
 # Spec 113 — Entrenamiento remoto en Colab con evaluación local
 
-Estado: aprobada (2026-12-07: RF-118 a RF-128, el paquete del MADRL con la huella de las reglas, el corpus de sistemas y empresas y lo del PIDE, T36 a T39; 2026-12-06: RF-94 a RF-116, cuándo se reentrena y solo en la H100, y la auditoría del ciclo, T34) · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
+Estado: aprobada (2026-12-09: RF-173 a RF-175, «Abrir en Colab» sube de una vez todo lo recomendado y nada más, T57; RF-165 a RF-172, un solo botón «Abrir en Colab», el orden de dependencias en el cuaderno y el panel sin releer lo que no cambió, T56; 2026-12-08: RF-133 a RF-136, el dataset regulatorio en los paquetes, T42, y RF-137, las órdenes de las obras con todo su paquete, T43; RF-129 a RF-132, un solo botón que sube el paquete con su cuaderno y abre Colab, T40; 2026-12-07: RF-118 a RF-128, el paquete del MADRL con la huella de las reglas, el corpus de sistemas y empresas y lo del PIDE, T36 a T39; 2026-12-06: RF-94 a RF-116, cuándo se reentrena y solo en la H100, y la auditoría del ciclo, T34) · Fecha: 2026-11-26 · Origen: orden del usuario del 2026-11-26 («crear un notebook […] clonar este
 proyecto […] con el mismo nombre del proyecto […] entrenar desde VS Code con la extensión de Colab […] con todos los
 datasets reales […] y regresar el modelo para que se integre en su operación»).
 
@@ -359,7 +359,9 @@ Colab que bajaba (24, 23, 22) pidió un ciclo por minuto.
 - RF-94: EL ciclo automático de aprendizaje (050) nunca entrenará en la GPU ni en la CPU del equipo salvo la orden
   explícita `CSG_ENTRENAR_EN_EQUIPO=1`; sin ella, decidirá con RF-95 qué familia conviene reentrenar en Colab, lo
   anotará (RF-96) y seguirá examinando con sus puertas locales lo que vuelve de Colab (RF-88). `CSG_AUTOENTRENAMIENTO=0`
-  sigue parándolo todo (071:RF-6).
+  sigue parándolo todo (071:RF-6). Tampoco entrenará en el equipo la web a petición, sin esa orden: el reentreno de
+  la PINN, el de aprender del caso y las redes del pronóstico bajo petición dirán que se entrenan en Colab, y el
+  pronóstico bajo petición comparará solo las referencias que no entrenan (auditoría del 2026-12-08).
 - RF-95: EL SISTEMA recomendará reentrenar una familia solo cuando se cumplan a la vez: (1) volumen: datos nuevos
   válidos desde su último entrenamiento de al menos su mínimo y, si ya entrenó con datos, de al menos su fracción de
   esos (intérprete: 50 órdenes y un 20 %; gemelo y agentes de obras: 10 episodios y un 20 %; pronóstico: un libro de
@@ -468,8 +470,10 @@ paquete de las familias de obras llevaba una sola red y, como mucho, los episodi
   `masac_obras`) la huella del registro de reglas del conversor con que se preparó y la lista de sus reglas (id y RF que
   la pide) (114:RF-108, RF-113).
 - RF-119: CUANDO la puerta local examine un candidato de esas familias, SI la huella de reglas de su paquete no es la del
-  código que lo examina, ENTONCES EL SISTEMA lo examinará con las reglas de hoy (RF-101) y dirá en su diagnóstico qué
-  reglas cambiaron desde que aprendió.
+  código que lo examina, ENTONCES EL SISTEMA no lo traerá (114:RF-113) y dirá en su motivo qué reglas son nuevas,
+  cuáles se retiraron y cuáles cambiaron desde que aprendió; sin la lista de RF-118, todas cuentan como cambiadas.
+  Aclaración del 2026-12-09: examinarlo con las reglas de hoy no servía, porque la web y la puerta rechazan al cargarla
+  una política con otra huella (114:RF-113); lo útil es saber qué cambió para decidir si se reentrena.
 - RF-120: DONDE el operador prepare el corpus de varios sistemas, EL SISTEMA pondrá en el paquete el grafo del gemelo de
   cada uno de los cuatro sistemas de la empresa de prueba (Pisco, Nasca, Ica y Chincha) con su huella, cada red en su
   carpeta (114:RF-123).
@@ -493,12 +497,214 @@ paquete de las familias de obras llevaba una sola red y, como mucho, los episodi
   registro de reglas no admite (114:RF-110), los de la alternativa descartada y los que no tienen alimentador, año o
   familia (114:RF-124).
 
+### Un solo botón: entrenar en Colab (orden del usuario del 2026-12-08)
+
+El usuario, el 2026-12-08: «desde la web debería lanzar directo a Colab» y «un solo botón entrenar en Colab, todo debe
+estar actualizado el Colab con los dataset completo». Hasta hoy eran tres pasos (previa, subir a Drive y abrir Colab
+aparte) y una familia de obras subía la red de un solo proyecto.
+
+- RF-129: CUANDO el operador pulse «Entrenar en Colab» en una fila, EL SISTEMA hará en el mismo clic la previa (RF-31),
+  preparará y subirá el paquete a Drive en un trabajo (RF-29) y, cuando ese trabajo termine, llevará al cuaderno de Colab
+  la pestaña que abrió el clic; la confirmación sigue siendo del operador y del navegador (RF-32), nunca de un programa.
+- RF-130: CUANDO el operador pulse «Entrenar todo en Colab», EL SISTEMA preparará el paquete de cada familia lista con
+  su dataset completo y, en las familias que entrenan sobre la red del gemelo, con la red unida de cada sistema
+  eléctrico en el mismo paquete: la importación más reciente de cada sistema, de la fuente de la importación más
+  reciente, sin pruebas, alimentadores sueltos ni la misma red desde otra fuente (RF-15, RF-120, 114:RF-123); sin ninguna
+  red de sistema, la red del proyecto más reciente. Abrirá Colab cuando terminen todos y dirá cuáles no se subieron.
+- RF-131: SI uno de los demás proyectos pedidos no tiene red en el gemelo, o la familia no entrena con varias redes,
+  ENTONCES EL SISTEMA rechazará la previa sin subir nada, y la confirmación de una previa no valdrá para otra lista de
+  proyectos.
+- RF-132: CUANDO EL SISTEMA suba un paquete a Drive, dejará en la carpeta de Colab de Drive el cuaderno de la misma
+  revisión que el paquete, para que el cuaderno abierto desde Drive no entrene con celdas de otra versión; SI no puede
+  leerlo, ENTONCES lo dirá en los avisos del trabajo (usuario, 2026-12-08: «el cuaderno del local debe estar
+  actualizado»).
+
+### El dataset regulatorio en los paquetes (orden del usuario del 2026-12-08)
+
+El usuario, el 2026-12-08, pidió meter el dataset regulatorio de la 116 (RF-18, RF-19: cumplimiento del PIT y factores
+de frenaje de la supervisión de Osinergmin, con las concesionarias en seudónimo y partidas por empresa) en los paquetes de
+Colab y darle un consumidor real. Hasta hoy se construía en el equipo y nadie lo usaba.
+
+- RF-133: CUANDO EL SISTEMA prepare el paquete de las obras (MADRL o MASAC) o el del conocimiento del asistente, llevará
+  las particiones de entrenamiento y de validación del dataset regulatorio vigente: el más reciente e íntegro de la
+  carpeta que digan `CSG_DATASET_REGULATORIO` o `CSG_FUENTES_NORMATIVAS`, nunca una ruta escrita en el código. La
+  partición de prueba se queda en el equipo; cada fila se comprueba contra su huella, su seudónimo y sus campos, ninguna
+  empresa está en dos particiones, y el seudónimo de una empresa que no sale y aparece en el texto de otra se cambia por
+  uno genérico.
+- RF-134: CUANDO el paquete del conocimiento lleve el dataset regulatorio, EL SISTEMA convertirá cada factor de frenaje
+  en un fragmento citable (la supervisión del PIT con sus cortes) de una fuente opcional, que se parte por empresa como
+  las demás; SI un fragmento casi repite otro de una partición más reservada, ENTONCES va con ella.
+- RF-135: EL SISTEMA dirá en el manifiesto del paquete (`opcionales`) y en la fila del panel si lleva el dataset
+  regulatorio, con sus filas y empresas por partición; SI no hay dataset en el equipo, ENTONCES el paquete sale igual y
+  lo dice, sin cambiar la huella del paquete.
+- RF-136: EL SISTEMA solo sacará del equipo el texto de los factores de frenaje de un dataset construido sin nombres
+  (concesionarias en seudónimo, instalaciones en clave y sin el resto del cuadro del PDF); SI el dataset es anterior,
+  ENTONCES sale solo el cumplimiento y el manifiesto dice que hay que construirlo otra vez.
+- RF-137: CUANDO EL SISTEMA prepare el paquete de MASAC, llevará como el de MAPPO-GAT los episodios de la escalera de
+  cada red y las demostraciones del coordinador, Y la orden de las dos familias pasará `sistemas.json` y la carpeta del
+  coordinador, y la de MASAC además sus episodios; SI el paquete no los trae, ENTONCES el guion lo dirá y entrenará con
+  la red de arriba (auditoría del 2026-12-08: el paquete los llevaba desde la 114:RF-123 y RF-124 y ninguna orden los
+  pasaba).
+
 ## Requisitos no funcionales
 
 - Reproducible: misma revisión, mismos datasets y misma semilla dan el mismo candidato (salvo el no determinismo de la GPU,
   que se declara).
 - Nada de datos ni salidas en el repositorio público (constitución, MEJ7-NOMBRES).
 - La web sigue funcionando con el modelo en uso mientras se entrena fuera.
+
+## Requisitos funcionales: las familias que faltaban en Colab (2026-12-08)
+
+Usuario, 2026-12-08: «sí, crea las familias que falten en Colab, además cómo se vincula con la destilación de local». El
+clasificador de informes, el alumno generativo de órdenes y la PINN por fases solo entrenaban en el equipo, y la
+vigilancia no tenía criterio para la redacción ni para el conocimiento.
+
+- RF-138 a RF-139: no se usan (este bloque se numeró desde RF-140 mientras RF-133 a RF-137 se escribían en otra rama;
+  ningún árbol los definió, revisado el 2026-12-09).
+- RF-140: CUANDO el operador prepare el clasificador de informes para Colab, EL SISTEMA exportará solo los informes de
+  entrenamiento, con los nombres del espacio ocultos y el grupo con seudónimo, y las plantillas sin textos de la prueba;
+  la prueba y los grupos reales que entrenaron se quedarán en el equipo, junto a la exportación.
+- RF-141: EL SISTEMA entrenará en Colab el clasificador por vectores solo con una exportación cuyas huellas coincidan con
+  su manifiesto, y aplicará al candidato que vuelva las mismas puertas, reapertura y registro que al entrenado aquí.
+- RF-142: CUANDO la puerta local examine un clasificador traído de Colab, EL SISTEMA comprobará que entrenó con la
+  exportación que salió del equipo y apartará de la prueba los informes de un grupo que entrenó allí; SI no quedan
+  informes reales en la prueba, ENTONCES no lo examinará. La etapa de las familias vinculadas la lanzará sola.
+- RF-143: EL SISTEMA recomendará reentrenar el clasificador de informes con al menos 20 informes nuevos y el 20 % de los
+  de su último entrenamiento, CUANDO la fracción de los nuevos que el operador corrigió llegue al 10 %, no haya modelo
+  en uso o el modelo en uso pase su edad máxima.
+- RF-144: EL SISTEMA entrenará el clasificador en Colab con la orden `asistente_entrenar.py --solo informes
+  --arquitectura vectores --solo-entrenar`, con el codificador fijado descargado, y lo examinará aquí con
+  `--examinar-colab`.
+- RF-145: CUANDO el operador prepare el alumno generativo de órdenes, EL SISTEMA exportará del corpus v7 sellado más
+  reciente del almacén del asistente solo entrenamiento y selección, sin las fuentes de cada fila ni contexto, con el
+  prompt de su perfil; SI no hay corpus v7 sellado, ENTONCES la fila dirá qué falta y no estará lista.
+- RF-146: EL SISTEMA leerá la exportación v7 en Colab comprobada por sus huellas, su prompt y sin fugas entre
+  particiones, y se negará a dar la prueba o la calibración, que se quedan en el equipo.
+- RF-147: ANTES de publicar y examinar un alumno traído de Colab, EL SISTEMA comprobará que su punto de control entrenó
+  con el corpus v7 sellado de este equipo o con su exportación, con el mismo prompt; su puerta la lanza el operador.
+- RF-148: EL SISTEMA entrenará el alumno en Colab con la orden local `asistente_qlora.py entrenar`, el experimento
+  autorizado 047-T7 y como máximo dos épocas.
+- RF-149: CUANDO el operador prepare la PINN por fases, EL SISTEMA preparará los episodios del gemelo con
+  `--arquitectura csg3f`, la entrenará con esa arquitectura y la examinará con la puerta de la PINN; SI el búfer no tiene
+  ningún episodio desequilibrado con la tensión de cada fase, ENTONCES la fila dirá qué falta y no estará lista.
+- RF-150: EL SISTEMA recomendará reentrenar el alumno de órdenes y el asistente de redacción con un corpus sellado nuevo,
+  el asistente de conocimiento CUANDO cambie la huella de la biblioteca normativa o de los antecedentes vigentes desde
+  su último paquete, y la PINN por fases con 10 episodios nuevos que le enseñen.
+- RF-151: EL SISTEMA dirá, para cada familia del ciclo de aprendizaje, sus familias de Colab o por qué no entrena allí.
+
+### Resultados en Drive, en el equipo solo lo que se usa (usuario, 2026-12-09)
+
+«Esos resultados de forma automática deben estar vinculados con el local, con sus modelos o módulos, para traer lo que
+solo se requiere del entrenamiento; todo debe ser automático»; «organizado por carpetas según el módulo o modelo que le
+corresponde y guardado en Drive; nada debe estar en el local o disco D». Ese día había 1 GiB de candidatos traídos de
+Colab en el disco del equipo y las carpetas de Drive vacías.
+
+- RF-152: MIENTRAS Drive para escritorio esté en el equipo, EL SISTEMA guardará lo traído de Colab y sus exámenes en la
+  carpeta `modelos` del proyecto en Drive, una carpeta por familia; con `CSG_RESULTADOS_ENTRENAMIENTO`, en la carpeta
+  que diga; SI no hay Drive ni variable, ENTONCES en la raíz de datos. La sal de los seudónimos, el registro de lo
+  preparado y el de rechazados se quedan en el equipo.
+- RF-153: EL SISTEMA dejará en el equipo solo el registro de modelos con lo que la puerta pone en uso (activo, anterior y
+  último) y los datasets con sus conjuntos sellados, que nunca van a Drive; MIENTRAS corra la suite, nada irá a Drive.
+- RF-154: La carpeta de Colab (`paquetes` y `candidatos`) y la de los resultados colgarán del mismo proyecto de Drive.
+
+### Reentrenar solo con un dataset más amplio, y nunca en el equipo (usuario, 2026-12-09)
+
+«Para el reentrenamiento ya se debe tener un dataset más amplio del que se entrenó; el dataset se debe actualizar cada
+vez que se ejecute el conversor y, cuando ya se tenga uno suficiente, se reentrena; no con el mismo dataset, de nada
+serviría»; «el reentrenamiento no es solo para el asistente, es para todos los modelos de inteligencia artificial de la
+arquitectura»; «se supone que se ha entrenado en Colab, ¿por qué debería reentrenar en local?». Hasta ese día el mismo
+dataset volvía a salir con cualquier commit nuevo (RF-97 aceptaba otra revisión del código), uno con una fila más
+también salía, y el botón «Reentrenar» del asistente entrenaba el intérprete y el clasificador en este equipo.
+
+- RF-155: CUANDO se prepare el paquete de Colab de cualquier familia, EL SISTEMA exigirá un dataset más amplio que el
+  último con que se entrenó: otra huella y, al menos, los datos nuevos mínimos de su familia y su fracción de los ya
+  entrenados (RF-95); SI es el mismo dataset, aunque cambie el código, o no creció lo bastante, ENTONCES no sube nada y
+  dice cuántos datos nuevos hay y cuántos faltan. Las familias cuyo dato es un corpus entero crecen con otra huella.
+- RF-156: SI no hay la orden expresa de entrenar en el equipo (RF-94), ENTONCES ningún botón ni orden de la web
+  entrenará un modelo en este equipo, tampoco «Reentrenar» del asistente: remite a «Entrenar en Colab».
+
+### Las familias de lenguaje con su puerta local y su modelo en uso (09-12)
+
+Auditoría del 2026-12-09: el alumno de redacción del PIDE, el que conoce las normas y los estudios y el alumno generativo
+de órdenes volvían de Colab y quedaban «bloqueados por datos» hasta que el operador lanzara su puerta a mano
+(`asistente_qlora.py evaluar`, `corpus_conocimiento.py examinar`, `llm_destilar.py origen-colab`, `publicar` y `evaluar
+--parte prueba`); y un aprobado no lo usaba nadie: no había puntero del conocimiento ni consumidor del alumno de órdenes, y
+el redactor de la 072 no lo llamaba nadie.
+
+- RF-157: CUANDO la etapa de las familias vinculadas encuentre un candidato traído de Colab de `asistente_redaccion`,
+  `asistente_conocimiento` o `asistente_ordenes_llm`, EL SISTEMA correrá sin el operador la misma puerta que se lanzaba a
+  mano: comprobar que salió del corpus sellado del equipo o de su exportación, publicarlo en el Ollama del equipo como
+  `csg-alumno:*` y examinarlo con lo que no salió del equipo (la redacción con su evaluación sellada, el conocimiento con
+  el examen de la metodología, el alumno de órdenes con la selección frente al modelo que reemplazaría y la prueba
+  sellada), con el turno de la GPU de siempre.
+- RF-158: SI falta algo para medir (Ollama no responde, el corpus sellado del paquete no está en el equipo, la GPU es de
+  otro, la publicación o la evaluación no terminan), ENTONCES EL SISTEMA dejará el candidato pendiente con su motivo, sin
+  registrarlo, y lo examinará otra vez en el ciclo siguiente.
+- RF-159: CUANDO el registro promueva un candidato de una de esas familias, EL SISTEMA lo pondrá en uso con el puntero de
+  su familia, escrito de una vez, con el modelo, su huella en Ollama, el candidato y el examen que lo aprobó, y guardará
+  en él el modelo que estaba en uso.
+- RF-160: CUANDO se pida volver al modelo anterior de una de esas familias, EL SISTEMA pondrá en uso el anterior de su
+  puntero; SI no hay anterior, ENTONCES quitará el puntero y la familia responderá como antes de tener modelo propio.
+- RF-161: EL SISTEMA usará el modelo de un puntero solo si sigue en Ollama con la huella aprobada; SI no, ENTONCES
+  responderá el de siempre y la traza dirá por qué.
+- RF-162: CADA uso de un modelo propio de esas familias dejará en el registro del asistente la familia, el modelo, su
+  huella y el candidato que respondió, o por qué respondió el de siempre.
+
+- RF-163: CUANDO el operador pulse «Construir el dataset regulatorio», o al preparar el paquete de Colab sin dataset
+  regulatorio vigente y con los informes de la supervisión del PIT en el equipo, EL SISTEMA lo construirá como
+  trabajo de la web, en una carpeta nueva junto a los anteriores, con su informe local fuera del dataset.
+- RF-164: SI no hay dataset regulatorio, o el que hay no puede salir, ENTONCES el aviso nombrará la acción de la web
+  que lo construye, sin una orden de la consola.
+
+### Un botón en la web; el orden de ejecución, en el cuaderno (usuario, 2026-12-09)
+
+El usuario, viendo el panel «Entrenar en Colab Pro» con una fila por familia (cada una con «Qué sale» y su botón) y abajo
+«Abrir Colab» y «Traer los candidatos»: «cuál es el orden de ejecución; todo esto debería estar en el cuaderno y en la
+web solo debería estar el botón Open in Colab». Ese día, con un espacio real, `GET /api/workspaces/{id}/entrenamiento/colab`
+tardó más de 60 s: releía en cada vista los `workspace.json` de todos los espacios (285 MB en 60), unos 2500 JSON de
+resultados y los 140 episodios del gemelo, que no habían cambiado. Los datos siguen saliendo solo con el clic del
+operador (RF-4, RF-29), sin la sal ni los conjuntos sellados (RF-6), y nada se quita de la web.
+
+- RF-165: EL SISTEMA mostrará en el panel «Entrenar en Colab Pro» un único botón principal, «Abrir en Colab»; las filas
+  de cada familia con «Qué sale» y su botón, «Solo abrir el cuaderno», «Traer los candidatos», «Construir el dataset
+  regulatorio», las opciones de dónde se entrena y las recomendaciones de reentreno seguirán, plegadas, en el
+  desplegable «Detalle por familia».
+- RF-166: CUANDO el operador pulse «Abrir en Colab», EL SISTEMA tomará ese clic como su confirmación (RF-29), subirá a
+  Drive el paquete de cada familia lista con su dataset completo (RF-130) y llevará la pestaña que abrió el clic al
+  cuaderno en la revisión del programa.
+- RF-167: SI una familia no está lista o su paquete no llega a Drive, ENTONCES EL SISTEMA subirá igual las demás; SI no
+  llega ninguno, ENTONCES abrirá el cuaderno de la revisión del programa, que entrena lo que ya está en Drive, y lo dirá.
+- RF-168: EL SISTEMA mostrará junto al botón qué familias sube y, de cada una que no está lista, por qué, sin rutas
+  (RF-24).
+- RF-169: EL SISTEMA fijará en el código, y no en el cuaderno (RF-58), el orden de entrenamiento por lo que cada familia
+  consume de las anteriores, con su porqué, y lo llevará en los ajustes de Colab (RF-75): pronóstico de demanda, oráculo
+  PINN del gemelo, PINN por fases, MAPPO-GAT de obras, MASAC de transferencias, intérprete de órdenes, intérprete con
+  validación cruzada, clasificador de informes, alumno generativo de órdenes, asistente de redacción y asistente que
+  conoce normas y estudios. El dataset regulatorio no se entrena: la web lo construye antes de armar los paquetes que
+  lo llevan (RF-163).
+- RF-170: CUANDO se ejecute la celda «Ejecutar todo, en el orden de dependencias» del cuaderno, EL SISTEMA entrenará los
+  paquetes pendientes familia a familia en el orden de RF-169; SI una familia no tiene paquete en Drive o ya tiene sus
+  candidatos, ENTONCES la saltará diciendo por qué y seguirá; las celdas por grupo (RF-80) y por tarea abierta (RF-91)
+  quedan como anexo y no repetirán un paquete que esa celda ya entrenó bien.
+- RF-171: EL SISTEMA escribirá en el texto del cuaderno el orden de RF-169 con el mismo porqué que da el código.
+- RF-172: EL SISTEMA no volverá a leer, al dar el panel, un fichero cuya ruta, tamaño y fecha no cambiaron desde la vista
+  anterior, también tras reiniciar la web; con el espacio real del 2026-12-09, `GET
+  /api/workspaces/{id}/entrenamiento/colab` responderá en menos de 10 s.
+- RF-173: CUANDO el operador pulse «Abrir en Colab», EL SISTEMA subirá a Drive en ese mismo clic todas las familias
+  listas que el criterio de reentreno recomienda (RF-95, con el dataset más amplio de RF-155), y ninguna otra; la
+  validación cruzada del intérprete sigue la decisión del intérprete. Usuario, 2026-12-09: el botón subía todas las
+  listas, también las que no tenían datos nuevos que enseñar, y «debo entrenar todo de una vez, nada por partes».
+- RF-174: EL SISTEMA dejará el entrenamiento en un único paso del operador: el clic de RF-173, un solo «Ejecutar todo»
+  del cuaderno, que entrena todas las familias subidas en el orden de RF-170, y un solo «Traer los candidatos», que trae
+  los de todas juntas (RF-10, RF-88); el manual del operador lo describirá así.
+- RF-175: EL SISTEMA dirá junto al botón, de cada familia lista que no sube, por qué: el motivo del criterio de
+  reentreno o que no tiene criterio, sin rutas (RF-24).
+- RF-176: (usuario, 2026-12-09: «nada debe estar en el local o disco D»; «no debes llenar el almacenamiento») CUANDO el
+  mantenimiento diario de la web corra con Drive para escritorio (o con `CSG_RESULTADOS_ENTRENAMIENTO`), EL SISTEMA
+  llevará a esa carpeta, con la misma ruta, cada fichero de los resultados de entrenamiento que aún esté en el disco
+  (`modelos/colab/traidos`): lo copiará si falta o es distinto, comprobará su huella en el destino y solo entonces lo
+  borrará del equipo, con las carpetas que queden vacías; la sal de los seudónimos y los preparados se quedan; durante
+  la suite o sin Drive no moverá nada.
 
 ## Casos límite
 

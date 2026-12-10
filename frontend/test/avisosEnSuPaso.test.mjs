@@ -88,12 +88,22 @@ const DINAMICOS = {
   'aplicacion/registro_modulos.py': { llamadas: 1, kinds: ['estudio', 'sesion'] },
   // encolar_ciclo_aprendizaje: kind = f'aprendizaje:{huella}'; el reintento del vigilante repite el kind de su trabajo,
   // y el submit(ws, kind, …) de la API es el que usan todos los literales leídos.
-  'presentacion/web/app.py': { llamadas: 3, kinds: ['aprendizaje'] },
+  // y la 116:RF-18: submit(ws, entrenar_colab.TIPO_DATASET_REGULATORIO, …), que vale 'dataset_regulatorio'.
+  'presentacion/web/app.py': { llamadas: 4, kinds: ['aprendizaje', 'dataset_regulatorio'] },
+  // copia_datos_api.py y estudios_abiertos_api.py: submit(ws, KIND, …), con su KIND = '…' en el módulo, que ya se lee;
+  // y estudios_abiertos_api.py:self._hilo.submit(trabajo) es el de su ThreadPoolExecutor, no encola ningún trabajo.
+  'presentacion/web/copia_datos_api.py': { llamadas: 1, kinds: [] },
+  // 117 T13: y submit(ws, KIND_CALIBRACION, …), la calibración con el motor abierto, que vale 'calibracion_abierta'.
+  'presentacion/web/estudios_abiertos_api.py': { llamadas: 3, kinds: ['calibracion_abierta'] },
+  // motores_estudio/despacho.py: hilos.submit(…) de su ThreadPoolExecutor, los estudios del motor abierto en paralelo.
+  'adaptadores/motores_estudio/despacho.py': { llamadas: 1, kinds: [] },
   // vnr/web/app.py: el submit(kind, title, fn) del adaptador, con 'download' y f'vnr_export_{target}' (cymdist o dgs).
   'adaptadores/entrada/vnr/web/app.py': { llamadas: 2, kinds: ['download', 'vnr_export_cymdist', 'vnr_export_dgs'] },
   // web/nube_selector.py (109): `formulario.submit()` es JavaScript de la página del selector, dentro de una cadena de
   // Python; envía un formulario del navegador, no encola ningún trabajo.
   'presentacion/web/nube_selector.py': { llamadas: 1, kinds: [] },
+  // rutas_pit_f100.py: submit(ws, TIPO, …), el F-100 del periodo nuevo, al subir una fuente y con «Reconstruir».
+  'presentacion/web/rutas_pit_f100.py': { llamadas: 2, kinds: ['pit_f100'] },
 };
 
 /** Kinds que el servidor ya no encola pero que siguen en el historial de los espacios: sus avisos se muestran igual.
@@ -119,8 +129,8 @@ test('086:RF-70 086:RF-71 todo kind del servidor tiene su fila en la tabla, con 
   for (const [k, p] of Object.entries(PASO_DE_TRABAJO)) assert.ok(p === null || p in PASOS, `${k} → ${p}`);
   // Los de la zona general, dichos: lo que encola el servidor solo o va a otro espacio.
   const generales = Object.entries(PASO_DE_TRABAJO).filter(([, p]) => p === null).map(([k]) => k).sort();
-  assert.deepEqual(generales, ['aprendizaje', 'copia_datos', 'download', 'libros_nuevos', 'vnr_export_cymdist',
-    'vnr_export_dgs']);
+  assert.deepEqual(generales, ['aprendizaje', 'copia_datos', 'download', 'libros_nuevos', 'pide_dataset',
+    'vnr_export_cymdist', 'vnr_export_dgs']);
   // Y ninguna fila sobra: cada una es un kind que el servidor encola hoy.
   const sobran = Object.keys(PASO_DE_TRABAJO).filter((k) => !kinds.has(k));
   assert.deepEqual(sobran, [], `filas sin kind en el servidor: ${sobran.join(', ')}`);

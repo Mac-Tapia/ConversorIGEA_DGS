@@ -48,6 +48,7 @@ from convertersmartgrid.aplicacion.catalog import (  # noqa: E402
 )
 from convertersmartgrid.aplicacion.combine import combine_models  # noqa: E402
 from convertersmartgrid.adaptadores.dgs import write_dgs  # noqa: E402
+from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_fases  # noqa: E402
 from convertersmartgrid.adaptadores.geography import assert_metre_source_crs, build_geography  # noqa: E402
 from convertersmartgrid.dominio.model import build_feeder_model  # noqa: E402
 from convertersmartgrid.dominio.naming import feeder_short_name  # noqa: E402
@@ -257,7 +258,7 @@ def importar(dgs: Path, proyecto: str, en_dgs: dict, hoja=None, grid_mm: float =
     for b in app.GetCalcRelevantObjects('*.ElmTerm'):
         try:
             if b.HasResults():
-                u = b.GetAttribute('m:u')
+                u = u_minima_de_fases(b)                       # 082:RF-29: la peor fase
                 if u is not None:
                     tensiones.append(float(u))
                     continue

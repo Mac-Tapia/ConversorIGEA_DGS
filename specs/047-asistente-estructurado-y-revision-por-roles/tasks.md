@@ -97,6 +97,7 @@ Cada tarea exige pruebas primero, evidencia y revisión del diff propio.
 ## Evidencia de ejecución
 
 - [ ] T7. Destilar el LLM generativo con fuentes reales y verificar su ejecución local. (RF-8, RF-9, RF-11, RF-14, RF-15, RF-19, RF-20)
+      Avance (2026-12-08): su familia de Colab (asistente_ordenes_llm) y su celda del cuaderno (113:RF-140 a RF-151); falta la corrida de Colab.
       Hecho cuando: las pruebas de `tests/test_llm_destilacion.py` pasan, el corpus conserva fuentes reales y particiones sin fuga, se completa ajuste QLoRA CUDA con pérdida solo de respuesta, se comparan base/checkpoints por selección, se reabre/exporta la versión exacta y se evalúan las 200 propuestas nuevas más casos humanos separados; la integración conserva confirmaciones y solo activa una versión aprobada.
 
 - [x] T7a. Volver a sellar el corpus reubicado con el prompt vigente, a través de su custodia. (RF-57, RF-58)
@@ -598,3 +599,6 @@ T8, 2026-11-03, medición tras corregir el encargo y el contrato del dictamen (`
       Hecho cuando: `tests/test_asistente_revisadas_maestro.py` (047:RF-62) en verde con su rojo por aserción.
       Hecho el 2026-11-26: la suite completa de 39248744 cayó aquí («KeyError: 'dataset_hash'»); rojo
       `D:/csg/PM_IMPL/SELLO_REVISADAS/rojo.log` («ya hay un conjunto sellado distinto»), verde 88 passed (`verde.log`).
+- [x] T27. El alumno de órdenes en uso responde como respaldo del intérprete y su plan espera la confirmación.
+      (RF-104, RF-105)
+      Hecho cuando: `pytest -q tests/test_lenguaje_en_uso.py` en verde, con dobles de Ollama.

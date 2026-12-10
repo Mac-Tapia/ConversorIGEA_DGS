@@ -1,6 +1,6 @@
 # Spec 030 — Los años del PIDE en casos y escenarios de DIgSILENT
 
-Estado: aprobada (2026-12-06: RF-21 a RF-27, recalibrar por año desde la web, T5; 2026-12-03: RF-16 a RF-20, falta T4) · antes cumplida (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («para ser más organizados, estos años 0, 4, 8, 12, 16
+Estado: cumplida (2026-12-09: T4b cerrada con la corrida de Pisco del 07-12, «Año 00» a «Año 04» con sus tres casos en DIgSILENT; 2026-12-06: RF-21 a RF-27, recalibrar por año desde la web, T5; 2026-12-03: RF-16 a RF-20, T4 cerrada el 2026-12-09 con su código) · antes cumplida (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («para ser más organizados, estos años 0, 4, 8, 12, 16
 y 20 en DIgSILENT se crean en carpetas, y de la misma manera en escenarios de operación»; «es
 porque habrá casos sin proyecto, con proyecto y con cargas nuevas, e igual para escenarios de
 estudio, en cada año propuesto»).

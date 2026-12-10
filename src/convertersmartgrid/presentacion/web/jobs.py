@@ -55,8 +55,8 @@ from ...dominio import traza as referencia_soporte
 #: * 080:RF-61: la búsqueda de publicaciones oficiales espera a la red: carril propio, para no bloquear la entrada.
 #: * 050:RF-54 (usuario, 2026-12-04: «el ciclo de aprendizaje debería tener su propio carril; no debería afectar en
 #:   nada al conversor»): el ciclo tomaba el carril del motor y la recalibración de Pisco esperó detrás de él.
-LANES = ('conversion', 'digsilent', 'demanda', 'calibracion', 'recalibracion', 'cargas', 'obras', 'planeamiento',
-         'gemelo', 'agentes', 'asistente', 'aprendizaje', 'correo', 'red', 'control', 'datos')
+LANES = ('conversion', 'digsilent', 'demanda', 'calibracion', 'recalibracion', 'cargas', 'obras', 'abierto',
+         'planeamiento', 'gemelo', 'agentes', 'asistente', 'aprendizaje', 'correo', 'red', 'control', 'datos')
 
 #: 002:RF-40: el carril de cada tipo de trabajo, en una sola tabla; ninguna ruta lo escribe. Un tipo nuevo sin entrada
 #: aquí no se admite (``carril_de`` lo rechaza) y ``tests/test_carriles_por_modulo.py`` lo encuentra en las rutas.
@@ -82,6 +82,9 @@ CARRIL_DE_TIPO: dict[str, str] = {
     # cargas nuevas.
     'cargas_simular': 'cargas', 'cargas_aplicar': 'cargas', 'cargas_deshacer': 'cargas',
     'mapa_cargas_digsilent': 'cargas',
+    # 117:RF-5, RF-7: el motor abierto, en su carril, aparte de DIgSILENT y de las obras: sin DIgSILENT estudia solo, y
+    # con él no espera a su recurso.
+    'estudio_abierto': 'abierto', 'calibracion_abierta': 'abierto',
     # obras y estudios, con sus informes.
     'obras_bibliotecas': 'obras', 'obras_simular': 'obras', 'obras_aplicar': 'obras', 'obras_retirar': 'obras',
     'obras_escalera': 'obras', 'obras_con_proyecto': 'obras', 'set_nueva_operacion': 'obras', 'estudios': 'obras',
@@ -92,6 +95,8 @@ CARRIL_DE_TIPO: dict[str, str] = {
     'informe_factibilidad': 'obras',
     # planeamiento: PIDE, PIT, VAD y VNR.
     'pide': 'planeamiento', 'pit_diagnostico': 'planeamiento', 'pit_expediente': 'planeamiento',
+    'pit_pfd': 'planeamiento',
+    'pit_f100': 'planeamiento',
     'vad_empresa_modelo': 'planeamiento', 'vad_informe_definitivo': 'planeamiento', 'vnr_estudio': 'planeamiento',
     # gemelo y pronóstico.
     'gemelo_aprender': 'gemelo', 'gemelo_temporal': 'gemelo',
@@ -106,6 +111,8 @@ CARRIL_DE_TIPO: dict[str, str] = {
     'asistente_revision': 'asistente', 'agente_proyecto': 'asistente',
     # aprendizaje: entrenar el asistente y preparar Colab, aparte del conversor (050:RF-54).
     'asistente_entrenar': 'aprendizaje', 'asistente_mejora': 'aprendizaje', 'colab_preparar': 'aprendizaje',
+    # 113:RF-163 y 027:RF-83: los datasets regulatorio y del PIDE, desde la web y no desde la consola.
+    'dataset_regulatorio': 'aprendizaje', 'pide_dataset': 'aprendizaje',
     'correo_envio': 'correo',
     'vnr_publications': 'red',
     'asistente_control': 'control',
@@ -200,6 +207,7 @@ USAN_DIGSILENT = frozenset({
     'set_nueva_operacion', 'estudios', 'transferencia', 'protecciones_capacidades', 'protecciones_fallas',
     'datos_confiabilidad', 'informe_trafo_cargas', 'informe_trafo', 'pide', 'gemelo_aprender',
     'recalibrar_anios',                                 # 030:RF-25: «PIDE/Año NN» con pide_pf.py
+    'pit_pfd',                                          # 107:RF-173 a RF-182: el .pfd del PIT con pit_pf.py
 })
 #: 002:RF-42: los tipos que usan DIgSILENT según la orden (preparar los casos, el motor elegido, el PIT con su
 #: guion, la acción del sistema o el estudio enchufable): la ruta lo dice con ``digsilent=``, porque el tipo no basta.
@@ -1049,7 +1057,8 @@ class JobContext:
             # 019:RF-25: el vigía lo terminó porque DIgSILENT no respondió al conectar; sin
             # conectar no hizo nada, y repetirlo es seguro, como sin primera línea.
             if not _reintento:
-                self.log('Se reintenta una vez: DIgSILENT no respondió al conectar (019:RF-23).')
+                # 019:RF-23.
+                self.log('Se reintenta una vez: DIgSILENT no respondió al conectar.')
                 self.check_cancel()
                 return self.run_process(original, env=env, cwd=cwd, cancel_file=cancel_file,
                                         limite_s=limite_s, limite_arranque_s=None if limite_implicito
@@ -1628,7 +1637,8 @@ class JobManager:
             # en curso (25-11: dos clientes importaban el mismo alimentador y se borraban el proyecto en cola).
             ctx.pendientes = lambda: [j for j in self.list() if j is not job and j.status not in FINISHED]
             if job.relanzado_de:
-                ctx.log(f'Se relanza solo el trabajo {job.relanzado_de}, interrumpido al caer la web (096:RF-5, RF-7).')
+                # 096:RF-5, RF-7
+                ctx.log(f'Se relanza solo el trabajo {job.relanzado_de}, interrumpido al caer la web.')
         except Exception as exc:  # noqa: BLE001 - 086:RF-112: un inicio que no se pudo observar no se ejecuta
             job.error = f'No se pudo publicar el inicio del trabajo ({exc}); no se ejecutó.'
             self._finish(job, FAILED)
@@ -1684,7 +1694,7 @@ class JobManager:
                 if not repetido and dormido >= SUSPENSION_MINIMA_S and not job.cancel.is_set():
                     repetido = True
                     ctx.log(f'El equipo estuvo suspendido {dormido / 60:.1f} min durante «{job.title}» y falló: '
-                            f'se repite una vez, solo (096:RF-2). Error: {str(exc) or exc.__class__.__name__}')
+                            f'se repite una vez, solo. Error: {str(exc) or exc.__class__.__name__}')  # 096:RF-2
                     continue
                 job.error = str(exc) or exc.__class__.__name__
                 self._finish(job, FAILED)

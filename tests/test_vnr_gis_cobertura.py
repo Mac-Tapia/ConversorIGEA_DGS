@@ -1,10 +1,13 @@
 """Módulos de VNR-GIS que ninguna prueba ejecutaba (revisión del 2026-10-08).
 
 ``gis/crs.py`` estaba al 30 %, ``gis/geometry.py`` al 45 %, ``exporters/cymdist.py`` al
-37 % y ``catalogs/conductor.py`` al 0 %. Al escribir estas pruebas apareció un fallo en
-el export CYMDIST: con un perfil verificado, ``export()`` pasaba la carpeta de salida en
-el lugar de la especificación de columnas y fallaba con ``TypeError``. Nunca se había
-ejecutado ese camino.
+37 %. Al escribir estas pruebas apareció un fallo en el export CYMDIST: con un perfil
+verificado, ``export()`` pasaba la carpeta de salida en el lugar de la especificación de
+columnas y fallaba con ``TypeError``. Nunca se había ejecutado ese camino.
+
+El paquete ``catalogs/`` (un catálogo de conductores que solo usaban estas pruebas) se
+retiró el 2026-12-09: el catálogo lo resuelve ``dominio/catalog_resolution.py`` y la falta
+de R/X la dice ``vnr/electrical/enrich.py``.
 
 Spec 034: 034:RF-4.
 """
@@ -13,7 +16,6 @@ from __future__ import annotations
 
 import pytest
 
-from convertersmartgrid.adaptadores.entrada.vnr.catalogs.conductor import ConductorCatalog, load_conductor_catalog
 from convertersmartgrid.dominio.util import sha256_file as sha256_of
 from convertersmartgrid.adaptadores.entrada.vnr.exporters.base import ExportBlocked, TargetProfile
 from convertersmartgrid.adaptadores.entrada.vnr.exporters.cymdist import CymdistExporter
@@ -94,49 +96,6 @@ class TestGeometria:
         # Sin longitud de fuente no hay delta: no se divide por cero.
         assert length_pct_delta(5.0, 0.0) is None
         assert length_pct_delta(5.0, None) is None
-
-
-# ------------------------------------------------------------------ catálogo conductores
-
-class TestCatalogoDeConductores:
-    def test_carga_filas_y_no_inventa_valores(self):
-        cat = load_conductor_catalog([
-            {'ID': 'CU035', 'Material': 'CU', 'Section': '35', 'R1': '0.6156', 'X1': '0.44',
-             'R0': '0.9', 'X0': '1.5', 'Amps': '182'},
-            {'ID': 'AA050', 'R1': '0.6755', 'X1': '', 'R0': 'n/d', 'X0': None},
-            {'R1': '1'},  # sin código: se ignora
-        ])
-        assert [c.conductor_code for c in cat.entries] == ['CU035', 'AA050']
-        cu = cat.by_code()['CU035']
-        assert (cu.section_mm2, cu.r1_ohm_km, cu.ampacity_a) == (35.0, 0.6156, 182.0)
-        aa = cat.by_code()['AA050']
-        assert aa.x1_ohm_km is None and aa.r0_ohm_km is None, (
-            'un valor vacío o ilegible queda vacío: el catálogo nunca fabrica parámetros')
-
-    def test_cobertura_solo_cuenta_los_completos(self):
-        cat = load_conductor_catalog([
-            {'ID': 'COMPLETO', 'R1': '0.3', 'X1': '0.4', 'R0': '0.9', 'X0': '1.2'},
-            {'ID': 'INCOMPLETO', 'R1': '0.3', 'X1': '0.4'},
-            {'ID': 'NEGATIVO', 'R1': '-0.1', 'X1': '0.4', 'R0': '0.9', 'X0': '1.2'},
-        ])
-        cov = cat.coverage(['COMPLETO', 'INCOMPLETO', 'NEGATIVO', 'AUSENTE', 'COMPLETO'])
-        assert cov['total'] == 4 and cov['resolved'] == 1
-        assert cov['coverage'] == pytest.approx(0.25)
-        assert cov['missing'] == ['AUSENTE', 'INCOMPLETO', 'NEGATIVO']
-
-    def test_nan_e_inf_no_son_parametros(self):
-        """001:T3 — antes un X1 = «nan» contaba como dato y el conductor salía completo."""
-        cat = load_conductor_catalog([
-            {'ID': 'NAN', 'R1': '0.3', 'X1': 'nan', 'R0': '0.9', 'X0': '1.2'},
-            {'ID': 'INF', 'R1': 'inf', 'X1': '0.4', 'R0': '0.9', 'X0': '1.2', 'Amps': '-inf'},
-        ])
-        nan, inf = cat.by_code()['NAN'], cat.by_code()['INF']
-        assert nan.x1_ohm_km is None
-        assert inf.r1_ohm_km is None and inf.ampacity_a is None
-        assert cat.coverage(['NAN', 'INF'])['missing'] == ['INF', 'NAN']
-
-    def test_cobertura_sin_codigos_es_completa(self):
-        assert ConductorCatalog().coverage([])['coverage'] == 1.0
 
 
 # -------------------------------------------------------------------------- CYMDIST

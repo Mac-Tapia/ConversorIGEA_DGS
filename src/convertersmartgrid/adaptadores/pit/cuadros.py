@@ -186,13 +186,22 @@ def plan_de_cuadros(celdas: Sequence[Mapping[str, Any]], config: Mapping[str, An
             'imagenes': [], 'ancho_imagen': 420.0, 'huecos': list(dict.fromkeys(huecos))}
 
 
+def _sin_repetir(copias: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
+    """Cada copia una vez, y ninguna con el nombre de otra hoja que ya se copia de otro formato (sería pisarla)."""
+    vistas: dict[str, str] = {}
+    for c in copias:
+        if vistas.setdefault(c['a'], c['de']) != c['de']:
+            raise PitError(f'la hoja {c["a"]!r} se pide como copia de {vistas[c["a"]]} y de {c["de"]}')
+    return [{'de': de, 'a': a} for a, de in vistas.items()]
+
+
 def plan_de_formatos(resultados: Sequence[Mapping[str, Any]], *, modelo: Path, destino: Path) -> dict[str, Any]:
     """El plan para Excel con el formato de ``libro_informe`` desde los resultados de ``plantillas.celdas_de_formato``
     (107-P10b): cada celda en su referencia de la hoja de su formato (``F-002!A10``) y, antes de escribirlas, las filas
     que hay que insertar (``insertar_filas``, de ``insertar_en``, en su orden). ``modelo`` es una copia del libro
     oficial, nunca el original. Un formato con filas que insertar sin saber dónde (los grupos repetidos) es un error que
     lo nombra: escribir sin insertarlas pisaría las filas de abajo."""
-    escribir, vaciar, huecos, insertar, fotos = [], [], [], [], []
+    escribir, vaciar, huecos, insertar, fotos, copiar = [], [], [], [], [], []
     for r in resultados:
         fotos += [dict(i) for i in r.get('imagenes') or ()]   # F-123: el mapa de cada año en su hoja
         sitios = list(r.get('insertar_en') or ())
@@ -201,11 +210,11 @@ def plan_de_formatos(resultados: Sequence[Mapping[str, Any]], *, modelo: Path, d
         if sin_sitio:
             raise PitError(f'{r.get("codigo")}: no se sabe dónde insertar las filas de {sin_sitio}; sin insertarlas no '
                            'se escribe el libro')
-        if r.get('hojas_a_copiar'):
-            # Un formato por sistema eléctrico (F-106, F-108) con más de un sistema: sus copias de hoja no existen en el
-            # libro oficial y escribir en ellas fallaría o pisaría otra; se dice cuáles faltan.
-            raise PitError(f'{r.get("codigo")}: hacen falta las hojas {[h["a"] for h in r["hojas_a_copiar"]]} (una por '
-                           'sistema eléctrico) y el libro de la entrega aún no las crea; sin ellas no se escribe')
+        for h in r.get('hojas_a_copiar') or ():
+            # 107:RF-126: un formato por sistema eléctrico o por año (F-106, F-108, F-123, F-302 a F-304, F-503, F-505)
+            # va en copias de su hoja oficial («F-108 (2)»…). Antes el plan se detenía y el libro no salía; ahora se
+            # copian, limpias, antes de insertar filas y de escribir, para que cada copia lleve el formato oficial.
+            copiar.append({'de': str(h['de']), 'a': str(h['a'])})
         insertar += [{'hoja': i['hoja'], 'fila': int(i['fila']), 'filas': int(i['filas'])} for i in sitios]
         for c in r.get('celdas') or ():
             if c['valor'] in (None, ''):
@@ -214,7 +223,8 @@ def plan_de_formatos(resultados: Sequence[Mapping[str, Any]], *, modelo: Path, d
             else:
                 escribir.append({'celda': c['celda'], 'valor': c['valor']})
     return {'modelo': str(Path(modelo).resolve()), 'destino': str(Path(destino).resolve()),
-            'borrar_hojas': [], 'sin_imagenes': [], 'insertar_filas': insertar, 'vaciar': vaciar,
+            'borrar_hojas': [], 'sin_imagenes': [], 'copiar_hojas': _sin_repetir(copiar), 'insertar_filas': insertar,
+            'vaciar': vaciar,
             'escribir': escribir, 'formulas': [], 'imagenes': fotos, 'ancho_imagen': 420.0,
             'huecos': list(dict.fromkeys(huecos))}
 

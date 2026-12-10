@@ -21,7 +21,7 @@ import math
 import random
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from typing import Any
 
@@ -32,11 +32,32 @@ from .digital_twin.flujo_fases import resolver_red, resolver_red_lote
 from .digital_twin.oraculo import S_BASE, muestra, sistema_de
 from ..aplicacion.escalera_optima import Parametros, Variante, cumple, obra_terna, rango as rango_escalon
 from ..aplicacion.estudios_pf import CON_PROYECTO
+from ..aplicacion.obras_pf import MITAD_PARTIDA
 from ..aplicacion.valle import CASOS_CARGAS, anotar_punto, sin_comprobar
 from ..dominio.util import cuenta
 
 #: Por debajo de esta tensión nominal una barra es de baja (la de cada SED): no la juzga la escalera.
 KV_MEDIA_MIN = 1.0
+
+#: 082:RF-112: la versión del modelo con que el oráculo juzga las variantes; va en cada variante medida (087:RF-17) para
+#: medir la concordancia por versión (082:RF-18). Se sube cada vez que cambia lo que el oráculo da por bueno.
+#: 2026-12-09.1: la mitad de un tramo partido por una carga nueva no se refuerza (RF-110) y lo que el oráculo no puede
+#: aplicar no cumple (RF-111).
+#: 2026-12-09.2: la obra de un tramo partido llega también a su mitad (RF-114, como ``obras_pf.py``), el regulador regula
+#: el lado sin fuente (RF-115), con las barras de cada alimentador se juzga solo lo que mide DIgSILENT (RF-116) y las
+#: barras que crea una carga nueva no «salen de los límites», porque sin ella no existen (RF-117).
+#: 2026-12-09.3: cada terna suma un circuito al tramo y la sección cambia el conductor de todos (RF-119).
+#: 2026-12-09.4: se juzga la barra propia de la carga nueva (RF-120) y el regulador sube por tomas hasta su banda (RF-121).
+#: 2026-12-09.5: la terna y la sección cambian también la susceptancia (RF-122) y, sin ``cambia_tipo``, el conductor es
+#: el de la obra según el tramo sea cable o aéreo (RF-123).
+VERSION_ORACULO = '2026-12-09.5'
+
+#: 082:RF-110: el prefijo de la barra que crea la variación de una carga nueva al conectarse partiendo un tramo
+#: (``cargas_pf``); el mismo que reconocen ``escalera_optima`` y ``obras_integrales``.
+PREFIJO_BARRA_DE_CARGA = 'NODE_T_'
+
+#: 082:RF-117: barras que puede crear la variación de una carga nueva (su ramal y su SED); más, y no es solo suyo.
+MAX_BARRAS_DE_CARGA = 50
 
 #: 087:RF-43: redes factorizadas que guarda el oráculo a la vez (unos 4 MB cada una con Pisco entero).
 MAX_SISTEMAS = 64
@@ -52,6 +73,39 @@ PERMUTACIONES_SHAPLEY = 50
 CANDIDATAS_BANCO = 30
 
 
+def parametros_de_la_norma(p: Parametros, registro: Any, kv: float | None, entregable: str | None, *,
+                           ser: bool = False) -> tuple[Parametros, list[str]]:
+    """114:RF-76 (T42): los parámetros de la escalera con la tasa, la vida útil y los límites de la metodología del
+    ``entregable`` (``modulos_estandar.parametros_con_la_norma``) en lugar de los del perfil, con el aviso de lo que la
+    norma no da. Es opcional («podrán tomar»): sin entregable, sin registro o sin tensión, los del perfil y se dice por
+    qué; la escalera de la web lo pide con ``escalera.parametros_de_la_norma`` en el perfil."""
+    if not entregable:
+        return p, []
+    if registro is None or kv is None:
+        falta = 'el registro normativo' if registro is None else 'la tensión de la red'
+        return p, [f'la escalera sigue con la tasa, la vida y los límites del perfil: falta {falta} para la '
+                   f'metodología de {entregable}']
+    from ..aplicacion.modulos_estandar import parametros_con_la_norma
+    from ..dominio.metodologia_entregables import metodologia
+
+    return parametros_con_la_norma(p, metodologia(registro, entregable), float(kv), registro, ser=ser)
+
+
+def _es_cable(tipo: Mapping[str, Any], aereo: Mapping[str, Any] | None, cable: Mapping[str, Any] | None) -> bool:
+    """082:RF-123: si el tramo de ``tipo`` es de cable, como ``cargas_pf.es_cable`` (``cohl_`` del tipo).
+
+    La red leída lo dice cuando trae ``cable``; si no, la capacitancia del tipo: la de un cable de media tensión es un
+    orden mayor que la de una línea aérea (95,6 frente a 4,35 µS/km los de 120 y 240 mm² de NA203), y el tramo es del
+    conductor de referencia cuya ``bline`` tiene más cerca en escala logarítmica. Sin ninguno de los dos datos, aéreo."""
+    if tipo.get('cable') is not None:
+        return bool(tipo['cable'])
+    b = float(tipo.get('bline') or 0.0)
+    ba, bc = (float((t or {}).get('bline') or 0.0) for t in (aereo, cable))
+    if b <= 0 or ba <= 0 or bc <= 0:
+        return False
+    return abs(math.log(b / bc)) < abs(math.log(b / ba))
+
+
 @dataclass
 class Medida:
     """Un flujo del oráculo en la forma de ``escalera_optima.cumple``."""
@@ -63,6 +117,9 @@ class Medida:
     aproximada: bool = False            # con regulador: tensión aguas abajo ajustada, no resuelta
     oraculo: str = 'fisica'             # 'pinn' si la tensión es la del PINN promovido (RF-17)
     motor: str | None = None            # 082:RF-102: el motor del flujo (``pgm``, ``dss`` o ``zbus``)
+    #: 087:RF-87: la carga de cada transformador (nombre corto → % de su nominal), aparte: no entra en el criterio de la
+    #: escalera (NA293, abajo), pero dice si lo que impide converger es una SED, cuyo primer remedio es su transformador.
+    carga_trafos: dict[str, float] = field(default_factory=dict)
 
     def para_criterio(self) -> dict[str, Any]:
         return {'converge': self.converge, 'u': self.u, 'carga': self.carga}
@@ -90,6 +147,9 @@ class Oraculo:
     # 082:RF-101: el motor del flujo por fases (``escalera.motor_oraculo`` del perfil: ``pgm``, ``dss`` o ``auto``);
     # ``None``, el de ``CSG_MOTOR_FLUJO`` o el de por defecto.
     motor_fases: str | None = None
+    # 082:RF-116: alimentador → sus barras de media (nombre corto), las de ``barras_media`` de la lectura; con ellas se
+    # juzga solo lo que mide DIgSILENT (``obras_pf.medida_para_criterio``). Vacío: la red entera, como antes.
+    barras_alimentador: Mapping[str, Sequence[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         nodos = {n: dict(d) for n, d in (self.grafo.get('nodos') or {}).items()}
@@ -104,6 +164,16 @@ class Oraculo:
         self.nodo_de = {nombre_corto(n): n for n in nodos}
         self.rama_de = {nombre_corto(str(r.get('id'))): i for i, r in enumerate(self._ramas)}
         self._lineas = {str(r.get('id')) for r in self._ramas if r.get('clase', 'ElmLne') == 'ElmLne'}
+        self._trafos = {str(r.get('id')) for r in self._ramas if r.get('clase') == 'ElmTr2'}      # 087:RF-87
+        self.mitades = self._mitades_partidas()                                                   # 082:RF-110
+        self._mitades_de: dict[str, list[str]] = {}                                               # 082:RF-114
+        for mitad, entero in sorted(self.mitades.items()):
+            self._mitades_de.setdefault(entero, []).append(mitad)
+        # 082:RF-116: los extremos de cada línea, para juzgar las que tocan las barras que mide DIgSILENT.
+        self._extremos = {nombre_corto(str(r.get('id'))): {nombre_corto(str(r.get(x))) for x in ('desde', 'hasta')}
+                          for r in self._ramas if r.get('clase', 'ElmLne') == 'ElmLne'}
+        self._no_modelado: dict[tuple, list[str]] = {}                                            # 082:RF-111
+        self._creadas: set[str] | None = None                                                     # 082:RF-117
         self.correccion: dict[str, float] = {}
         self.desplazamiento: dict[str, float] = {}          # 087:RF-67: barras de caída despreciable
         self.tension_fuente: dict[str, float] = {}          # 087:RF-67: la de la fuente de cada barra corregida
@@ -166,6 +236,41 @@ class Oraculo:
                        'max_pu': round(max(desvios, key=abs), 4) if desvios else None,
                        'proporcion': len(k), 'desplazamiento': len(desplazamiento)}
 
+    def _mitades_partidas(self) -> dict[str, str]:
+        """082:RF-110: la mitad «X(n)» de cada tramo que partió una carga nueva al conectarse → el tramo entero «X».
+
+        DIgSILENT graba las obras con las cargas nuevas apartadas, cuando esa mitad aún no existe, y ``obras_pf`` lleva
+        la terna o la sección pedida en «X(n)» a «X» (``_Plan.tramo``): la mitad, que crea la variación de la carga, se
+        queda con su único circuito y su conductor. NA203 (Nasca, 2026-12-08): en las 147 variantes medidas,
+        SEC_1091_1046727(1) quedaba al 190 % y la carga al final de SEC_1091_1161614(1) a 0,94-0,95 p.u., y el oráculo, que
+        reforzaba las dos mitades, daba por buenas 102 que DIgSILENT rechazó. Es mitad de una carga si comparte con «X»
+        la barra que creó la carga (``NODE_T_`` o la de una carga nueva); otra «X(n)» de la red (LMT_CT(1), que comparte
+        una barra de la SET) es un tramo como los demás y se refuerza.
+
+        082:RF-114 (2026-12-09): desde que ``obras_pf.py`` graba la obra también en la mitad, con la variación de la carga
+        que la creó, el oráculo la refuerza con su tramo (``_tramos_de_la_obra``); este mapa dice qué mitades son.
+        """
+        de_cargas = {nombre_corto(str(c.get(k))) for c in self.nuevas for k in ('nodo', 'barra') if c.get(k)}
+        por_nombre = {nombre_corto(str(r.get('id'))): r for r in self._ramas if r.get('clase', 'ElmLne') == 'ElmLne'}
+        out: dict[str, str] = {}
+        for nombre, r in por_nombre.items():
+            entero = MITAD_PARTIDA.sub('', nombre)
+            otra = por_nombre.get(entero) if entero != nombre else None
+            if otra is None:
+                continue
+            extremos = {nombre_corto(str(r.get(x))) for x in ('desde', 'hasta')}
+            comunes = extremos & {nombre_corto(str(otra.get(x))) for x in ('desde', 'hasta')}
+            if len(comunes) == 1 and all(b.startswith(PREFIJO_BARRA_DE_CARGA) or b in de_cargas for b in comunes):
+                out[nombre] = entero
+        return out
+
+    def no_modelado(self, obras: Sequence[Mapping[str, Any]]) -> list[str]:
+        """082:RF-111: lo de ``obras`` que el oráculo no pudo aplicar como DIgSILENT (un tramo, una rama o un transformador
+        que no está en el grafo, un conductor sin datos); vacío si todo se aplicó."""
+        avisos: list[str] = []
+        self._sistema(obras, avisos)
+        return list(self._no_modelado.get(self._clave(obras), avisos))
+
     def _tension_de_su_fuente(self) -> dict[str, float]:
         """087:RF-67: por barra (nombre corto), la consigna de la fuente de la que cuelga, la más cercana en saltos."""
         from collections import deque
@@ -186,9 +291,78 @@ class Oraculo:
         return {nombre_corto(m.ids[i]): v for i, v in de.items()}
 
     # ------------------------------------------------------------------ el grafo de una variante
-    def _ramas_con(self, obras: Sequence[Mapping[str, Any]], avisos: list[str]) -> list[dict]:
-        """Las ramas con las obras que cambian impedancia: terna y sección (RF-2)."""
+    def _tramos_de_la_obra(self, o: Mapping[str, Any], avisos: list[str]) -> list[str]:
+        """082:RF-110, RF-114: los tramos que DIgSILENT cambia con una terna o una sección: el tramo pedido una vez y, si
+        una carga nueva lo partió, también su mitad, que es el mismo tramo físico (``obras_pf.py`` graba la obra en las
+        dos). NA203 (Nasca, 2026-12-08): sin la mitad, ninguna de las 147 variantes llegaba a la máxima."""
+        out: list[str] = []
+        for nombre in map(str, o.get('tramos') or []):
+            entero = self.mitades.get(nombre, nombre)
+            mitades = self._mitades_de.get(entero, [])
+            if mitades:
+                aviso = (f"{entero} lo partió una carga nueva: la obra va también en {', '.join(mitades)}, la mitad que "
+                         'creó la carga')
+                if aviso not in avisos:
+                    avisos.append(aviso)
+            out += [entero, *mitades]
+        return list(dict.fromkeys(out))
+
+    def _ramas_con(self, obras: Sequence[Mapping[str, Any]], avisos: list[str],
+                   faltan: list[str] | None = None) -> list[dict]:
+        """Las ramas con las obras que cambian impedancia: terna y sección (RF-2).
+
+        082:RF-111: ``faltan`` recibe lo que no se pudo aplicar (lo que hace la medida infiel a DIgSILENT)."""
+        faltan = avisos if faltan is None else faltan
         ramas = [dict(r) for r in self._ramas]
+        # 082:RF-119: cada terna suma un circuito al tramo, como ``obras_pf._terna`` (``nlnum`` n → n + 1), y la sección
+        # cambia el conductor de todos sus circuitos. NA203 (2026-12-09): con dos o tres ternas sobre la misma troncal el
+        # oráculo partía la impedancia por dos con cada una (1/8 con tres) y DIgSILENT quedaba en 1/4: 56 falsos
+        # factibles de 59.
+        circuitos: dict[int, dict[str, Any]] = {}
+
+        def de_la_rama(i: int) -> dict[str, Any]:
+            if i not in circuitos:
+                r, tipo = ramas[i], ramas[i].get('tipo') or {}
+                largo, por_km = r.get('largo_km'), float(tipo.get('rline') or 0.0)
+                n = 1
+                if largo and por_km and r.get('r_ohm'):
+                    n = max(1, round(por_km * float(largo) / float(r['r_ohm'])))
+                sline = tipo.get('sline')
+                # 082:RF-122: la admitancia en derivación de cada extremo, por circuito.
+                y1 = {lado: [float(x) / n for x in (r.get(lado) or [0.0, 0.0])] for lado in ('y_desde_s', 'y_hasta_s')}
+                circuitos[i] = {'n': n, 'r1': float(r.get('r_ohm') or 0.0) * n, 'x1': float(r.get('x_ohm') or 0.0) * n,
+                                'sline': float(sline) if sline else None, 'inom1': float(r.get('inom_ka') or 0.0) / n,
+                                'y1': y1, 'tipo': dict(tipo)}
+            return circuitos[i]
+
+        def con_conductor(c: dict[str, Any], tipo: Mapping[str, Any], largo: float) -> None:
+            c['r1'] = float(tipo.get('rline') or 0.0) * float(largo)
+            c['x1'] = float(tipo.get('xline') or 0.0) * float(largo)
+            c['sline'] = float(tipo['sline'])
+            c['inom1'] = float(tipo['sline'])
+            c['tipo'] = {**dict(tipo), **({'cable': c['tipo']['cable']} if 'cable' in c['tipo'] else {})}
+            if tipo.get('bline') is not None:
+                # 082:RF-122: DIgSILENT toma la susceptancia del tipo nuevo (µS/km), la mitad en cada extremo.
+                media = float(tipo['bline']) * 1e-6 * float(largo) / 2.0
+                c['y1'] = {lado: [0.0, media] for lado in ('y_desde_s', 'y_hasta_s')}
+
+        def escribir(r: dict[str, Any], c: dict[str, Any]) -> None:
+            r['r_ohm'], r['x_ohm'], r['inom_ka'] = c['r1'] / c['n'], c['x1'] / c['n'], c['inom1'] * c['n']
+            # 082:RF-122: ``nlnum`` circuitos en paralelo suman su susceptancia, como el ElmLne de ``obras_pf.py``.
+            for lado, y in c['y1'].items():
+                if lado in r or any(y):
+                    r[lado] = [x * c['n'] for x in y]
+
+        def conductor_de_la_obra(o: Mapping[str, Any], nombre: str, c: dict[str, Any]) -> str | None:
+            """082:RF-123: el conductor de ``obras_pf._conductor_de_terna``: el que decidió la escalera para el tramo
+            (``cambia_tipo``) o, si no lo dio, el de cable de la obra en un tramo de cable y el aéreo en los demás."""
+            elegido = self._de_su_tramo(o.get('cambia_tipo'), nombre)
+            if elegido or not (o.get('tipo') or o.get('tipo_cable')):
+                return elegido
+            aereo = str((o.get('tipo') or {}).get('nombre') or '') or None
+            cable = str((o.get('tipo_cable') or {}).get('nombre') or '') or None
+            return cable if _es_cable(c['tipo'], self.tipos.get(aereo or ''), self.tipos.get(cable or '')) else aereo
+
         for o in obras:
             clase = o.get('clase')
             if clase == 'maniobra':
@@ -198,61 +372,86 @@ class Oraculo:
                     i = self.rama_de.get(str(nombre)) if nombre else None
                     if i is None:
                         if nombre:
-                            avisos.append(f'la rama {nombre} no está en el grafo')
+                            faltan.append(f'la rama {nombre} no está en el grafo')
                         continue
                     ramas[i]['cerrada'] = cerrada
                 continue
+            if clase == 'transformador':
+                _con_transformador_nuevo(ramas, self.rama_de.get(str(o.get('transformador'))), o, faltan)
+                continue
             if clase not in ('terna', 'seccion'):
                 continue
-            for nombre in o.get('tramos') or []:
+            for nombre in self._tramos_de_la_obra(o, avisos):
                 i = self.rama_de.get(str(nombre))
                 if i is None:
-                    avisos.append(f'el tramo {nombre} no está en el grafo')
+                    faltan.append(f'el tramo {nombre} no está en el grafo')
                     continue
-                r = ramas[i]
-                if clase == 'terna':                       # un circuito igual en paralelo
-                    # 042:RF-104: con el conductor de la terna del perfil, los dos circuitos son de ese conductor.
-                    nombre_nuevo = (o.get('cambia_tipo') or {}).get(str(nombre))
-                    nuevo, largo = self.tipos.get(str(nombre_nuevo)), r.get('largo_km')
+                r, c = ramas[i], de_la_rama(i)
+                largo = r.get('largo_km')
+                if clase == 'terna':                       # un circuito más en paralelo
+                    # 042:RF-104, RF-99: con el conductor de la terna del perfil, todos los circuitos pasan a él, solo si
+                    # lleva más corriente que el que el tramo tiene ya (``obras_pf._conductor_de_terna``): una segunda
+                    # terna se suma del conductor que dejó la primera.
+                    nombre_nuevo = conductor_de_la_obra(o, nombre, c)
+                    nuevo = self.tipos.get(str(nombre_nuevo))
                     if nombre_nuevo and nuevo and largo is not None and nuevo.get('sline'):
-                        r['r_ohm'] = float(nuevo.get('rline') or 0.0) * float(largo) / 2
-                        r['x_ohm'] = float(nuevo.get('xline') or 0.0) * float(largo) / 2
-                        r['inom_ka'] = float(nuevo['sline']) * 2
-                    else:
-                        if nombre_nuevo:
-                            avisos.append(f'sin datos de {nombre_nuevo} o del largo de {nombre}: la terna se mide '
-                                          'con su conductor actual')
-                        r['r_ohm'] = float(r.get('r_ohm') or 0.0) / 2
-                        r['x_ohm'] = float(r.get('x_ohm') or 0.0) / 2
-                        r['inom_ka'] = float(r.get('inom_ka') or 0.0) * 2
-                    # 084:RF-16: con la capacidad del fabricante para esa configuración, no el doble del tipo.
-                    capacidad = (o.get('capacidad_terna_a') or {}).get(str(nombre))
+                        if c['sline'] is None or float(nuevo['sline']) > c['sline']:
+                            con_conductor(c, nuevo, largo)
+                    elif nombre_nuevo:
+                        avisos.append(f'sin datos de {nombre_nuevo} o del largo de {nombre}: la terna se mide '
+                                      'con su conductor actual')
+                    c['n'] += 1
+                    escribir(r, c)
+                    # 084:RF-16: con la capacidad del fabricante para esa configuración, no la suma de los tipos.
+                    capacidad = self._de_su_tramo(o.get('capacidad_terna_a'), nombre)
                     if capacidad:
-                        r['inom_ka'] = float(capacidad) * 2 / 1000
+                        r['inom_ka'] = float(capacidad) * c['n'] / 1000
                     continue
                 tipo = self.tipos.get(str((o.get('tipo') or {}).get('nombre')))
-                largo = r.get('largo_km')
                 if not tipo or largo is None:
-                    avisos.append(f'sin datos del conductor o del largo de {nombre}: la sección no se aplica')
+                    faltan.append(f'sin datos del conductor o del largo de {nombre}: la sección no se aplica')
                     continue
-                r['r_ohm'] = float(tipo.get('rline') or 0.0) * float(largo)
-                r['x_ohm'] = float(tipo.get('xline') or 0.0) * float(largo)
                 if tipo.get('sline'):
-                    r['inom_ka'] = float(tipo['sline'])
+                    con_conductor(c, tipo, largo)
+                else:
+                    c['r1'] = float(tipo.get('rline') or 0.0) * float(largo)
+                    c['x1'] = float(tipo.get('xline') or 0.0) * float(largo)
+                escribir(r, c)
         return ramas
+
+    def _de_su_tramo(self, por_tramo: Mapping[str, Any] | None, nombre: str) -> Any:
+        """El dato de ``por_tramo`` del tramo ``nombre`` o, si la obra lo daba para la otra mitad del mismo tramo
+        partido, el de esa mitad (082:RF-110, RF-114): las dos llevan el mismo conductor y la misma capacidad."""
+        por_tramo = por_tramo or {}
+        if str(nombre) in por_tramo:
+            return por_tramo[str(nombre)]
+        entero = self.mitades.get(str(nombre), str(nombre))
+        return next((v for k, v in por_tramo.items() if self.mitades.get(str(k), str(k)) == entero), None)
+
+    @staticmethod
+    def _clave(obras: Sequence[Mapping[str, Any]]) -> tuple:
+        return tuple(sorted((o.get('clase'), tuple(o.get('tramos') or ()),
+                             str((o.get('tipo') or {}).get('nombre')),
+                             tuple(sorted((o.get('capacidad_terna_a') or {}).items())),
+                             tuple(sorted((o.get('cambia_tipo') or {}).items())),                # 042:RF-104
+                             str(o.get('tramo') or ''), str(o.get('enlace') or ''),              # 098:RF-21
+                             str(o.get('transformador') or ''), float(o.get('kva') or 0.0),     # 087:RF-87
+                             int(o.get('unidades') or 0), float(o.get('uk_pct') or 0.0))
+                            for o in obras if o.get('clase') in ('terna', 'seccion', 'maniobra', 'transformador')))
 
     def _sistema(self, obras: Sequence[Mapping[str, Any]], avisos: list[str]):
         """La red factorizada de las obras que cambian impedancia, una vez por combinación."""
-        clave = tuple(sorted((o.get('clase'), tuple(o.get('tramos') or ()),
-                              str((o.get('tipo') or {}).get('nombre')),
-                              tuple(sorted((o.get('capacidad_terna_a') or {}).items())),
-                              tuple(sorted((o.get('cambia_tipo') or {}).items())),                # 042:RF-104
-                              str(o.get('tramo') or ''), str(o.get('enlace') or ''))              # 098:RF-21
-                             for o in obras if o.get('clase') in ('terna', 'seccion', 'maniobra')))
+        clave = self._clave(obras)
         if clave in self._sistemas:
             self._sistemas.move_to_end(clave)
         else:
-            ramas = self._ramas_con(obras, avisos)
+            faltan: list[str] = []
+            ramas = self._ramas_con(obras, avisos, faltan)
+            avisos.extend(faltan)
+            # 082:RF-111: lo que no se aplicó se guarda con la combinación, que se reutiliza sin volver a construirla.
+            self._no_modelado[clave] = faltan
+            while len(self._no_modelado) > 8 * MAX_SISTEMAS:
+                self._no_modelado.pop(next(iter(self._no_modelado)))
             m = muestra({**self.grafo, 'nodos': self._nodos, 'ramas': ramas})
             self._sistemas[clave] = (m, sistema_de(m), ramas)
             # 087:RF-43: solo las más recientes. Pisco entero (2026-11-04): unos 4 MB por combinación y Optuna, Pareto y
@@ -374,7 +573,8 @@ class Oraculo:
                 elif c in self.desplazamiento:
                     v[i] = v[i] + self.desplazamiento[c]
         u = {nombre_corto(n): float(v[i]) for i, n in enumerate(m.ids) if m.alimentado[i] and media[i]}
-        carga = {}
+        carga, carga_trafos = {}, {}
+        trafos = getattr(self, '_trafos', set())
         if len(m.z):
             vc = sol.v * np.exp(1j * sol.theta)
             a, b = m.aristas
@@ -385,8 +585,11 @@ class Oraculo:
                 if m.inom[e] > 0 and m.ramas[e] in self._lineas:
                     corto = nombre_corto(m.ramas[e])
                     carga[corto] = float(100.0 * corriente[e] / m.inom[e]) * self.correccion_corriente.get(corto, 1.0)   # 087:RF-68
+                elif m.inom[e] > 0 and m.ramas[e] in trafos:                                    # 087:RF-87
+                    carga_trafos[nombre_corto(m.ramas[e])] = float(100.0 * corriente[e] / m.inom[e])
         return Medida(True, u, carga, sol.perdidas_pu * S_BASE * 1000.0,
-                      float(v[energ].min()) if energ.any() else None, aproximada, oraculo, motor=sol.motor)
+                      float(v[energ].min()) if energ.any() else None, aproximada, oraculo, motor=sol.motor,
+                      carga_trafos=carga_trafos)
 
     def _con_pinn(self, m, s: np.ndarray, ramas: list[dict], v: np.ndarray) -> tuple[np.ndarray, str]:
         """La tensión del PINN promovido si la red está en su dominio; si no, la física (RF-17)."""
@@ -414,12 +617,37 @@ class Oraculo:
         r = self._ramas[i]
         pos = {n: j for j, n in enumerate(m.ids)}
         a, b = pos.get(r.get('desde')), pos.get(r.get('hasta'))
-        if a is None or b is None or v[b] <= 0:
+        if a is None or b is None:
             return False
-        rango = float(o.get('rango_pct') or 10.0) / 100.0
-        ratio = min(max(float(o.get('consigna_pu') or 1.0) / float(v[b]), 1 - rango), 1 + rango)
+        # 082:RF-115: se regula el lado de la rama que no lleva a la fuente, sea su «hasta» o su «desde». NA205
+        # (2026-12-08): SEC_1091_305835 va de la barra de aguas abajo (336 barras, ninguna fuente) a la de la SET; el
+        # oráculo escalaba el lado de la fuente, subía barras de 1,041 a 1,065 p.u. y daba «sale de los límites» donde
+        # DIgSILENT medía 0,97 de mínima. Si los dos lados tienen fuente (un anillo cerrado) o ninguno, el de «hasta».
         abajo = _aguas_abajo(m, a, b)
-        v[abajo] = v[abajo] * ratio
+        if m.fuente[abajo].any():
+            otro = _aguas_abajo(m, b, a)
+            if not m.fuente[otro].any():
+                a, b, abajo = b, a, otro
+        if v[b] <= 0:
+            return False
+        # 082:RF-121: por tomas y hasta la banda, como el ElmVoltreg que construye ``obras_pf.py`` (``usp_low`` y
+        # ``usp_up`` a la consigna ± ``BANDA_TENSION_PU``, ±``rango_pct`` en ``pasos`` tomas por lado). NA203
+        # (2026-12-09): el oráculo llevaba la barra regulada a 1,000 p.u. exactos y la carga nueva más alejada quedaba
+        # en 0,953; DIgSILENT paraba en la primera toma dentro de la banda (0,99) y la carga quedaba en 0,943: 49
+        # falsos factibles de 70, todos con regulador.
+        from ..aplicacion.catalogo_reguladores import PASOS
+        from ..aplicacion.obras_pf import BANDA_TENSION_PU
+        rango = float(o.get('rango_pct') or 10.0) / 100.0
+        pasos = max(int(o.get('pasos') or PASOS), 1)
+        paso = rango / pasos
+        consigna, u = float(o.get('consigna_pu') or 1.0), float(v[b])
+        bajo, alto = consigna - BANDA_TENSION_PU, consigna + BANDA_TENSION_PU
+        tomas = 0
+        if u < bajo:
+            tomas = min(pasos, math.ceil((bajo / u - 1.0) / paso - 1e-9))
+        elif u > alto:
+            tomas = -min(pasos, math.ceil((1.0 - alto / u) / paso - 1e-9))
+        v[abajo] = v[abajo] * (1.0 + tomas * paso)
         return True
 
     def con_set_nueva(self, ramas: Sequence[Mapping[str, Any]], kv: float) -> 'Oraculo':
@@ -443,7 +671,8 @@ class Oraculo:
                             'x_ohm': float(r.get('x_ohm_km') or 0.0) * d,
                             'inom_ka': float(r.get('inom_ka') or 0.0), 'cerrada': True})
         nuevo = Oraculo({'nodos': nodos, 'ramas': ramas_g}, self.nuevas, self.tipos, self.exponente,
-                        motor_fases=self.motor_fases)                                       # 082:RF-101
+                        motor_fases=self.motor_fases,                                        # 082:RF-101
+                        barras_alimentador=self.barras_alimentador)                          # 082:RF-116
         # 098:RF-30: la corrección es de la red leída; con la SET nueva se conserva la de cada barra, no se recalcula.
         nuevo.correccion, nuevo.desvio = dict(self.correccion), self.desvio
         nuevo.desplazamiento, nuevo.tension_fuente = dict(self.desplazamiento), dict(self.tension_fuente)   # 087:RF-67
@@ -454,9 +683,180 @@ class Oraculo:
     # ------------------------------------------------------------------ criterio con k cargas
     def barras_de(self, k: int, alimentador: str | None = None) -> list[str]:
         """Las barras que juzga el criterio: la de media de cada carga (``barra``; la de una
-        ampliación es la de baja de su SED, 042) o, sin ella, la de su nodo."""
-        return list(dict.fromkeys(str(c.get('barra') or nombre_corto(c['nodo']))
-                                  for c in self.activas(k, alimentador)))
+        ampliación es la de baja de su SED, 042) o, sin ella, la de su nodo.
+
+        082:RF-120: y, como ``obras_pf.barras_propias_de_cargas`` (042:RF-123), la de media de la SED de la carga y su
+        ``NODE_``, si están en la red. NA203 (2026-12-09): DIgSILENT rechazaba por «la carga nueva en NODE_… queda a 0,946
+        p.u.» variantes que el oráculo aprobaba mirando solo la barra donde se conecta (0,968)."""
+        from ..aplicacion.obras_pf import nombre_pf
+
+        out: list[str] = []
+        for c in self.activas(k, alimentador):
+            out.append(str(c.get('barra') or nombre_corto(c['nodo'])))
+            if c.get('sed'):
+                for propia in (nombre_pf(str(c['sed'])), nombre_pf(f"NODE_{c['sed']}")):
+                    i = self.nodo_de.get(propia)
+                    if i is not None and float(self._nodos[i].get('kv') or 0.0) > 1.0:
+                        out.append(propia)
+        return list(dict.fromkeys(out))
+
+    def _fuera_de_lo_medido(self, obras: Sequence[Mapping[str, Any]], k: int,
+                            alimentador: str | None) -> set[str] | None:
+        """082:RF-116: las barras que DIgSILENT no mide al evaluar la variante (``obras_pf.medida_para_criterio`` mide el
+        alimentador, los vecinos de sus maniobras y las cargas nuevas): las de los demás alimentadores del mapa, salvo
+        las del alimentador, de los vecinos de sus maniobras, de los alimentadores de sus obras y de las k cargas nuevas.
+        Una barra que no está en el mapa se juzga siempre: las que crea la variación de una carga nueva al conectarse
+        (``NODE_SEN0001`` y la de su SED en LL202, 2026-11-27) no están en ``barras_media`` y DIgSILENT las mide.
+        ``None`` (la red entera) sin el mapa, sin alimentador o si alguno de los suyos no está en el mapa: nunca se
+        juzga menos de lo que mide DIgSILENT."""
+        mapa = self.barras_alimentador
+        if not mapa or alimentador is None:
+            return None
+        suyos = {str(alimentador)} | {str(o.get(x)) for o in obras for x in ('vecino', 'alimentador') if o.get(x)}
+        if any(f not in mapa for f in suyos):
+            return None
+        medidas = {str(b) for f in suyos for b in mapa[f] or ()}
+        for c in self.activas(k):
+            medidas.add(nombre_corto(str(c['nodo'])))
+            if c.get('barra'):
+                medidas.add(str(c['barra']))
+        return {str(b) for f, bs in mapa.items() if f not in suyos for b in bs or ()} - medidas
+
+    def _creadas_por_cargas(self) -> set[str]:
+        """082:RF-117: las barras que crea la variación de cada carga nueva al conectarse (su ramal y su SED, del nodo de
+        la carga hasta su barra de media, sin ella): en DIgSILENT no existen en «Sin proyecto».
+
+        LL202 (2026-11-27), AL105 (2026-12-03), CA101 y CHN102 (2026-11-05): el oráculo las tenía, sin carga, en su «sin»
+        y daba «NODE_SEN0001 sale de los límites: 0,993 → 0,940» donde DIgSILENT, que no las tiene sin la carga, aceptaba
+        la variante. Si desde el nodo se llega a una fuente o a más de ``MAX_BARRAS_DE_CARGA`` barras sin pasar por la de
+        media, el ramal no es solo de la carga y no se cuenta."""
+        if getattr(self, '_creadas', None) is not None:
+            return self._creadas
+        vecinos: dict[str, list[str]] = {}
+        for r in self._ramas:
+            a, b = str(r.get('desde')), str(r.get('hasta'))
+            vecinos.setdefault(a, []).append(b)
+            vecinos.setdefault(b, []).append(a)
+        creadas: set[str] = set()
+        for c in self.nuevas:
+            # La barra de media que crea la carga al partir un tramo tampoco existe sin ella: la de su alimentador se
+            # juzga como barra de la carga y la de otro alimentador, en DIgSILENT, no se juzga (AL105, Pisco 2026-12-03:
+            # «NODE_T_… sale de los límites: 1,016 → 0,887», la barra que creó la carga de SI112).
+            if str(c.get('barra') or '').startswith(PREFIJO_BARRA_DE_CARGA):
+                creadas.add(str(c['barra']))
+            inicio, media = str(c.get('nodo')), self.nodo_de.get(str(c.get('barra') or ''))
+            if media is None or inicio == media or inicio not in self._nodos:
+                continue
+            vistos, pila, propio = {inicio}, [inicio], True
+            while pila:
+                u = pila.pop()
+                if self._nodos.get(u, {}).get('fuente') or len(vistos) > MAX_BARRAS_DE_CARGA:
+                    propio = False
+                    break
+                for w in vecinos.get(u, []):
+                    if w != media and w not in vistos:
+                        vistos.add(w)
+                        pila.append(w)
+            if propio:
+                creadas |= {nombre_corto(n) for n in vistos}
+        self._creadas = creadas
+        return creadas
+
+    def _sin_lo_creado(self, sin: Mapping[str, Any]) -> dict[str, Any]:
+        """082:RF-117: el «sin» del criterio sin las barras ni los tramos que crean las cargas nuevas."""
+        creadas = self._creadas_por_cargas()
+        if not creadas:
+            return dict(sin)
+        return {**sin, 'u': {b: x for b, x in (sin.get('u') or {}).items() if b not in creadas},
+                'carga': {t: x for t, x in (sin.get('carga') or {}).items()
+                          if not (self._extremos.get(t, set()) & creadas)}}
+
+    def _solo(self, medida: Mapping[str, Any], fuera: set[str] | None) -> dict[str, Any]:
+        """082:RF-116: la medida sin las barras ``fuera`` ni los tramos con sus dos extremos en ellas; ``None``, entera."""
+        if not fuera:
+            return dict(medida)
+        return {**medida, 'u': {b: x for b, x in (medida.get('u') or {}).items() if b not in fuera},
+                'carga': {t: x for t, x in (medida.get('carga') or {}).items()
+                          if not (self._extremos.get(t) and self._extremos[t] <= fuera)}}
+
+    def _fuera_de_lo_medido(self, obras: Sequence[Mapping[str, Any]], k: int,
+                            alimentador: str | None) -> set[str] | None:
+        """082:RF-116: las barras que DIgSILENT no mide al evaluar la variante (``obras_pf.medida_para_criterio`` mide el
+        alimentador, los vecinos de sus maniobras y las cargas nuevas): las de los demás alimentadores del mapa, salvo
+        las del alimentador, de los vecinos de sus maniobras, de los alimentadores de sus obras y de las k cargas nuevas.
+        Una barra que no está en el mapa se juzga siempre: las que crea la variación de una carga nueva al conectarse
+        (``NODE_SEN0001`` y la de su SED en LL202, 2026-11-27) no están en ``barras_media`` y DIgSILENT las mide.
+        ``None`` (la red entera) sin el mapa, sin alimentador o si alguno de los suyos no está en el mapa: nunca se
+        juzga menos de lo que mide DIgSILENT."""
+        mapa = self.barras_alimentador
+        if not mapa or alimentador is None:
+            return None
+        suyos = {str(alimentador)} | {str(o.get(x)) for o in obras for x in ('vecino', 'alimentador') if o.get(x)}
+        if any(f not in mapa for f in suyos):
+            return None
+        medidas = {str(b) for f in suyos for b in mapa[f] or ()}
+        for c in self.activas(k):
+            medidas.add(nombre_corto(str(c['nodo'])))
+            if c.get('barra'):
+                medidas.add(str(c['barra']))
+        return {str(b) for f, bs in mapa.items() if f not in suyos for b in bs or ()} - medidas
+
+    def _creadas_por_cargas(self) -> set[str]:
+        """082:RF-117: las barras que crea la variación de cada carga nueva al conectarse (su ramal y su SED, del nodo de
+        la carga hasta su barra de media, sin ella): en DIgSILENT no existen en «Sin proyecto».
+
+        LL202 (2026-11-27), AL105 (2026-12-03), CA101 y CHN102 (2026-11-05): el oráculo las tenía, sin carga, en su «sin»
+        y daba «NODE_SEN0001 sale de los límites: 0,993 → 0,940» donde DIgSILENT, que no las tiene sin la carga, aceptaba
+        la variante. Si desde el nodo se llega a una fuente o a más de ``MAX_BARRAS_DE_CARGA`` barras sin pasar por la de
+        media, el ramal no es solo de la carga y no se cuenta."""
+        if getattr(self, '_creadas', None) is not None:
+            return self._creadas
+        vecinos: dict[str, list[str]] = {}
+        for r in self._ramas:
+            a, b = str(r.get('desde')), str(r.get('hasta'))
+            vecinos.setdefault(a, []).append(b)
+            vecinos.setdefault(b, []).append(a)
+        creadas: set[str] = set()
+        for c in self.nuevas:
+            # La barra de media que crea la carga al partir un tramo tampoco existe sin ella: la de su alimentador se
+            # juzga como barra de la carga y la de otro alimentador, en DIgSILENT, no se juzga (AL105, Pisco 2026-12-03:
+            # «NODE_T_… sale de los límites: 1,016 → 0,887», la barra que creó la carga de SI112).
+            if str(c.get('barra') or '').startswith(PREFIJO_BARRA_DE_CARGA):
+                creadas.add(str(c['barra']))
+            inicio, media = str(c.get('nodo')), self.nodo_de.get(str(c.get('barra') or ''))
+            if media is None or inicio == media or inicio not in self._nodos:
+                continue
+            vistos, pila, propio = {inicio}, [inicio], True
+            while pila:
+                u = pila.pop()
+                if self._nodos.get(u, {}).get('fuente') or len(vistos) > MAX_BARRAS_DE_CARGA:
+                    propio = False
+                    break
+                for w in vecinos.get(u, []):
+                    if w != media and w not in vistos:
+                        vistos.add(w)
+                        pila.append(w)
+            if propio:
+                creadas |= {nombre_corto(n) for n in vistos}
+        self._creadas = creadas
+        return creadas
+
+    def _sin_lo_creado(self, sin: Mapping[str, Any]) -> dict[str, Any]:
+        """082:RF-117: el «sin» del criterio sin las barras ni los tramos que crean las cargas nuevas."""
+        creadas = self._creadas_por_cargas()
+        if not creadas:
+            return dict(sin)
+        return {**sin, 'u': {b: x for b, x in (sin.get('u') or {}).items() if b not in creadas},
+                'carga': {t: x for t, x in (sin.get('carga') or {}).items()
+                          if not (self._extremos.get(t, set()) & creadas)}}
+
+    def _solo(self, medida: Mapping[str, Any], fuera: set[str] | None) -> dict[str, Any]:
+        """082:RF-116: la medida sin las barras ``fuera`` ni los tramos con sus dos extremos en ellas; ``None``, entera."""
+        if not fuera:
+            return dict(medida)
+        return {**medida, 'u': {b: x for b, x in (medida.get('u') or {}).items() if b not in fuera},
+                'carga': {t: x for t, x in (medida.get('carga') or {}).items()
+                          if not (self._extremos.get(t) and self._extremos[t] <= fuera)}}
 
     def en_valle(self, obras: Sequence[Mapping[str, Any]], k: int, p: Parametros, valle: Mapping[str, Any] | None,
                  alimentador: str | None = None) -> dict[str, Any]:
@@ -468,6 +868,7 @@ class Oraculo:
         """
         out = sin_comprobar((valle or {}).get('motivo'))
         hay_nuevas = bool(self.activas(k, alimentador))
+        juzgadas = self._fuera_de_lo_medido(obras, k, alimentador)                                  # 082:RF-116
         for pt in (valle or {}).get('puntos') or []:
             fp, fq = float(pt['factor_p']), pt.get('factor_q')
             sin = self.medir([], 0, fp, factor_q=fq)
@@ -477,7 +878,8 @@ class Oraculo:
                 con = self.medir(obras, k, fp, alimentador, factor_q=fq, factor_nuevas=factor_nuevas)
                 # Sin las cargas nuevas no hay barra suya que juzgar: las demás, como en «Sin proyecto».
                 barras = self.barras_de(k, alimentador) if factor_nuevas else []
-                ok, motivos = cumple(sin.para_criterio(), con.para_criterio(), barras, p)
+                ok, motivos = cumple(self._solo(self._sin_lo_creado(sin.para_criterio()), juzgadas),
+                                     self._solo(con.para_criterio(), juzgadas), barras, p)
                 anotar_punto(out, pt, caso, ok, motivos, con.u)
         return out
 
@@ -489,12 +891,20 @@ class Oraculo:
         barras = self.barras_de(k, alimentador)
         con = self.medir(obras, k, 1.0, alimentador)
         sin = self.medir([], 0)
-        ok, motivos = cumple(sin.para_criterio(), con.para_criterio(), barras, p)
+        juzgadas = self._fuera_de_lo_medido(obras, k, alimentador)                                  # 082:RF-116
+        # 082:RF-117: sin las barras que crean las cargas nuevas, que en DIgSILENT no existen en «Sin proyecto».
+        ok, motivos = cumple(self._solo(self._sin_lo_creado(sin.para_criterio()), juzgadas),
+                             self._solo(con.para_criterio(), juzgadas), barras, p)
+        # 082:RF-111: lo que el oráculo no pudo aplicar no se mide como DIgSILENT: la falta de un dato no es un «cumple».
+        faltan = self.no_modelado(obras)
+        if faltan:
+            ok, motivos = False, [f'el oráculo no puede modelar la variante: {faltan[0]}', *motivos][:5]
         fraccion = None
         if ok and factores:
             # 082:RF-25: los sorteos son la misma red con otra demanda: en un lote, no uno a uno.
             medidas = self.medir_lote([x for f in factores for x in ((obras, k, f, alimentador), ([], 0, f))])
-            buenos = sum(cumple(medidas[2 * i + 1].para_criterio(), medidas[2 * i].para_criterio(), barras, p)[0]
+            buenos = sum(cumple(self._solo(self._sin_lo_creado(medidas[2 * i + 1].para_criterio()), juzgadas),
+                                self._solo(medidas[2 * i].para_criterio(), juzgadas), barras, p)[0]
                          for i in range(len(factores)))
             fraccion = buenos / len(factores)
         # 087:RF-69: Pisco (2026-12-03), la ``v_min`` guardada era la de todo el sistema y no explicaba el rechazo: el
@@ -504,6 +914,133 @@ class Oraculo:
                 'perdidas_kw': con.perdidas_kw, 'v_min': con.v_min, 'aproximada': con.aproximada,
                 'v_min_juzgadas': min(juzgadas) if juzgadas else None,
                 **self.en_valle(obras, k, p, valle, alimentador)}
+
+
+#: 082:RF-24: las demandas cuya tensión de la SET se guarda por alimentador (la máxima, los sorteos y el valle, con y sin
+#: las cargas nuevas): un alimentador pide unas decenas, y una variante nueva no añade ninguna.
+MAX_TENSIONES_SET = 4096
+
+
+class OraculoDeAlimentador(Oraculo):
+    """082:RF-24, RF-26, RF-27: el oráculo de un alimentador, resuelto solo en su subred con una fuente equivalente en la
+    barra de su SET.
+
+    La tensión de esa fuente es la que da el sistema entero en esa barra con la misma demanda y las cargas nuevas de todos
+    los alimentadores (las de los demás bajan la SET compartida, 087:RF-60): un flujo del sistema por demanda, compartido
+    por todas las variantes del alimentador, y cada variante en una red de decenas o centenares de barras en vez de
+    miles. Pisco (2026-12-06): 0,018–0,030 s por variante con el sistema entero, 0,000–0,004 s con su subred, con
+    3·10⁻¹¹ p.u. de diferencia con la tensión del sistema (``digital_twin/subred.py``, 082:RF-64).
+
+    Lo que no cabe en la subred (una maniobra con otro alimentador, un tramo o una barra de fuera) se mide con el sistema
+    entero, como antes. La corrección con lo medido en DIgSILENT (098:RF-30) se calcula en la subred con su propio flujo
+    (082:RF-27).
+    """
+
+    def __init__(self, padre: Oraculo, corte: Any) -> None:
+        from .digital_twin.subred import subred
+
+        self._padre, self.corte = padre, corte
+        self._tensiones_set: OrderedDict = OrderedDict()
+        v = self.tension_de_su_set(len(padre.nuevas), 1.0, None, 1.0) or 1.0
+        super().__init__(subred(padre.grafo, corte, v), padre.nuevas, padre.tipos, padre.exponente, padre.pinn,
+                         motor_fases=padre.motor_fases, barras_alimentador=padre.barras_alimentador)   # 082:RF-116
+        self._flujos = padre._flujos                                                    # 082:RF-16
+
+    # ------------------------------------------------------------------ la fuente equivalente
+    def tension_de_su_set(self, k: int, factor: float = 1.0, factor_q: float | None = None,
+                          factor_nuevas: float = 1.0) -> float | None:
+        """La tensión del sistema entero en la barra de la SET con esa demanda y las ``k`` cargas nuevas de todos, sin
+        obras; ``None`` si el sistema no converge (entonces se mide con él)."""
+        clave = (int(k), float(factor), None if factor_q is None else float(factor_q), float(factor_nuevas))
+        if clave in self._tensiones_set:
+            self._tensiones_set.move_to_end(clave)
+            return self._tensiones_set[clave]
+        padre = self._padre
+        m, sis, _ramas, s, existente = padre._pedido([], k, factor, None, factor_q=factor_q, factor_nuevas=factor_nuevas)
+        padre._contar()
+        sol = resolver_red(sis, s, exponente=padre.exponente, s_patron=existente, motor=padre.motor_fases)
+        v = None
+        if sol.convergio and self.corte.barra in m.ids:
+            v = float(sol.v[m.ids.index(self.corte.barra)])
+            v = v if v > 1e-3 else None
+        self._tensiones_set[clave] = v
+        while len(self._tensiones_set) > MAX_TENSIONES_SET:
+            self._tensiones_set.popitem(last=False)
+        return v
+
+    def cabe(self, obras: Sequence[Mapping[str, Any]]) -> bool:
+        """Si todas las obras están dentro de la subred; una maniobra une con otro alimentador y no cabe nunca."""
+        for o in obras:
+            clase = o.get('clase')
+            if clase == 'maniobra':
+                return False
+            nombres = ([*map(str, o.get('tramos') or [])] if clase in ('terna', 'seccion')
+                       else [str(o.get('tramo'))] if clase == 'regulador'
+                       else [str(o.get('transformador'))] if clase == 'transformador' else [])
+            if any(n not in self.rama_de for n in nombres):
+                return False
+            if clase == 'condensador' and str(o.get('barra')) not in self.nodo_de:
+                return False
+        return True
+
+    def no_modelado(self, obras: Sequence[Mapping[str, Any]]) -> list[str]:
+        """082:RF-111: lo que no cabe en la subred se mide con el sistema entero, y es él quien dice qué no aplicó."""
+        return super().no_modelado(obras) if self.cabe(obras) else self._padre.no_modelado(obras)
+
+    # ------------------------------------------------------------------ el flujo de la subred
+    def medir(self, obras: Sequence[Mapping[str, Any]], k: int, factor: float = 1.0,
+              alimentador: str | None = None, *, factor_q: float | None = None,
+              factor_nuevas: float = 1.0) -> Medida:
+        v = self.tension_de_su_set(k, factor, factor_q, factor_nuevas) if self.cabe(obras) else None
+        if v is None:
+            return self._padre.medir(obras, k, factor, alimentador, factor_q=factor_q, factor_nuevas=factor_nuevas)
+        m, sis, ramas, s, existente = self._pedido(obras, k, factor, alimentador, factor_q=factor_q,
+                                                   factor_nuevas=factor_nuevas)
+        self._contar()
+        i_set = m.ids.index(self.corte.barra)
+        consigna = np.array([v if int(i) == i_set else float(m.x[int(i), 4]) for i in sis._fuentes_orig])
+        sol = resolver_red(sis, s, exponente=self.exponente, s_patron=existente, consigna=consigna,
+                           motor=self.motor_fases)
+        return self._medida(obras, m, ramas, s, sol)
+
+    def medir_lote(self, pedidos: Sequence[tuple]) -> list[Medida]:
+        """Uno a uno: cada demanda lleva su propia tensión de la SET, y la subred es pequeña (082:RF-25)."""
+        out = []
+        for p in pedidos:
+            args, kw = (p[:-1], p[-1]) if p and isinstance(p[-1], Mapping) else (p, {})
+            out.append(self.medir(*args, **kw))
+        return out
+
+    def con_set_nueva(self, ramas: Sequence[Mapping[str, Any]], kv: float) -> 'Oraculo':
+        """La SET nueva toma carga de varios alimentadores: con el sistema entero."""
+        return self._padre.con_set_nueva(ramas, kv)
+
+
+def _cortes_o_ninguno(oraculo: Oraculo) -> list[Any]:
+    """Los cortes del grafo del oráculo (082:RF-24); ninguno si el grafo no deja cortarlo."""
+    from .digital_twin.subred import cortes
+
+    try:
+        return cortes(oraculo.grafo)
+    except (ImportError, KeyError, ValueError):
+        return []
+
+
+def oraculo_de_alimentador(oraculo: Oraculo, alimentador: str, cortes_del_grafo: Sequence[Any] | None = None) -> Oraculo:
+    """082:RF-24: el oráculo de la subred de ``alimentador`` (la de la SET de la que cuelgan sus cargas nuevas); el del
+    sistema entero si sus cargas no caen en un solo corte, si no tiene cargas o si el grafo no deja cortarlo."""
+    nodos = {str(c['nodo']) for c in oraculo.activas(len(oraculo.nuevas), alimentador)}
+    if not nodos or isinstance(oraculo, OraculoDeAlimentador):
+        return oraculo
+    if cortes_del_grafo is None:
+        cortes_del_grafo = _cortes_o_ninguno(oraculo)
+    suyos = [c for c in cortes_del_grafo if nodos <= set(c.nodos)]
+    if len(suyos) != 1:
+        return oraculo
+    try:
+        return OraculoDeAlimentador(oraculo, suyos[0])
+    except (KeyError, ValueError):
+        return oraculo
 
 
 def _aguas_abajo(m, a: int, b: int) -> np.ndarray:
@@ -839,6 +1376,62 @@ def modulos_en_valle(oraculo: Oraculo, barras: Sequence[str], banco_kvar: float,
     return out
 
 
+def modulos_en_valle_por_barra(oraculo: Oraculo, barras: Sequence[str], banco_kvar: float,
+                               valle: Mapping[str, Any] | None, p: Parametros, *, k: int = 0,
+                               alimentador: str | None = None, tope: int | None = None) -> dict[str, int]:
+    """087:RF-93: cuántos módulos admite el valle con el banco solo en cada barra (:func:`modulos_en_valle` de una en una).
+
+    Ica (2026-12-09), SM218: el valle se comprobaba con un banco en cada barra de las cargas a la vez; con un módulo
+    pasaba del límite y la búsqueda se quedó sin bancos en las 30 barras candidatas de la troncal. La combinación de
+    bancos se juzga después en el valle entera (073:RF-21); esto solo dice dónde tiene sentido buscar."""
+    if not banco_kvar:
+        return {}
+    out: dict[str, int] = {}
+    for b in dict.fromkeys(str(x) for x in barras):
+        r = modulos_en_valle(oraculo, [b], banco_kvar, valle, p, k=k, alimentador=alimentador, tope=tope)
+        if r['modulos'] is not None:
+            out[b] = int(r['modulos'])
+    return out
+
+
+#: 087:RF-92: ubicaciones de regulador que el oráculo deja en la escalera, de las mejores medidas.
+REGULADORES_A_PROBAR = 3
+
+
+def reguladores_optimos(oraculo: Oraculo, alimentador: str, kv: float, tramos: Sequence[Mapping[str, Any]],
+                        p: Parametros, *, k: int = 0, valle: Mapping[str, Any] | None = None,
+                        cuantos: int = REGULADORES_A_PROBAR) -> dict[str, Any]:
+    """087:RF-92: el regulador en cada tramo de la troncal y de los caminos de las cargas, medido con el oráculo; las
+    ``cuantos`` ubicaciones que mejor dejan el alimentador (las que cumplen primero, después la tensión mínima más alta).
+
+    Antes iba en tres sitios fijos (a 1/3, 1/2 y 2/3 de la troncal) o en los puntos de la tensión medida, sin medir cuál
+    rendía más. Usuario (2026-12-09): «el oráculo debe aplicar la ubicación óptima de bancos en la troncal y de los
+    reguladores de tensión en la troncal».
+    """
+    from ..aplicacion.escalera_optima import regulador_en_tramo
+
+    rapido = _con_solo(oraculo, frozenset(str(c.get('variacion')) for c in oraculo.nuevas))
+    rapido.pinn = None
+    medidas: list[tuple] = []
+    vistos: set[str] = set()
+    for i, t in enumerate(tramos):
+        nombre = str(t.get('nombre') or '')
+        if i == 0 or not nombre or nombre in vistos:            # el primero sale de la cabecera (042:RF-47)
+            continue
+        vistos.add(nombre)
+        v = regulador_en_tramo(alimentador, kv, t, p)
+        if v is None or nombre not in rapido.rama_de:               # sin la rama en el grafo, no se puede medir
+            continue
+        e = rapido.evaluar(v.obras, k, p, (), alimentador, valle)
+        u = e.get('v_min')
+        medidas.append((not _cumple_en(e, p), -(float(u) if u is not None else -1.0), i, v, u))
+    medidas.sort(key=lambda m: m[:3])
+    mejores = medidas[:max(int(cuantos), 0)]
+    return {'variantes': [m[3] for m in mejores], 'probados': len(medidas),
+            'mejores': [{'tramo': m[3].obras[0]['tramo'], 'v_min': None if m[4] is None else round(float(m[4]), 4),
+                         'cumple': not m[0]} for m in mejores]}
+
+
 #: 098:RF-41: tope de seguridad de módulos por barra, si el perfil no da ``escalera.modulos_max``.
 MODULOS_MAX_DE_SEGURIDAD = 12
 
@@ -960,7 +1553,7 @@ def seleccion_por_alimentador(oraculo: Oraculo, alimentadores: Sequence[Alimenta
                               markov: Mapping[str, Any] | None = None,
                               progreso: Callable[[str], None] | None = None,
                               listo: Callable[[str, dict[str, Any] | None], None] | None = None,
-                              candado: Any = None) -> dict[str, dict[str, Any]]:
+                              candado: Any = None, por_subred: bool = True) -> dict[str, dict[str, Any]]:
     """087:RF-1, RF-10, RF-11, RF-13: cada alimentador, con todas las cargas nuevas puestas: el orden en que DIgSILENT lo mide.
 
     El que ya cumple en el oráculo no gasta búsqueda bayesiana ni frente: no le hace falta obra.
@@ -971,6 +1564,9 @@ def seleccion_por_alimentador(oraculo: Oraculo, alimentadores: Sequence[Alimenta
     087:RF-59: ``listo`` recibe cada alimentador en cuanto se elige (``None`` si no tiene elección), para que DIgSILENT lo
     confirme mientras el oráculo sigue con el siguiente; ``candado`` (un ``threading.Lock``) se toma por alimentador, porque
     quien confirma también usa el oráculo para el año en que vuelven los problemas (098:RF-39).
+
+    082:RF-24: con ``por_subred``, cada alimentador se mide en su subred con la fuente equivalente de su SET
+    (:class:`OraculoDeAlimentador`); los cortes del grafo se buscan una vez para todos.
     """
     from contextlib import nullcontext
 
@@ -978,10 +1574,15 @@ def seleccion_por_alimentador(oraculo: Oraculo, alimentadores: Sequence[Alimenta
     out: dict[str, dict[str, Any]] = {}
     with candado or nullcontext():
         con_cargas = [a for a in alimentadores if oraculo.activas(k, a.nombre)]
+    cortes_del_grafo = _cortes_o_ninguno(oraculo) if por_subred and con_cargas else None
     for i, a in enumerate(con_cargas, 1):
         with candado or nullcontext():
-            e = _seleccion_de_un_alimentador(oraculo, a, i, len(con_cargas), k, p, factores, evaluaciones_bayes,
+            suyo = (oraculo_de_alimentador(oraculo, a.nombre, cortes_del_grafo) if cortes_del_grafo
+                    else oraculo)
+            e = _seleccion_de_un_alimentador(suyo, a, i, len(con_cargas), k, p, factores, evaluaciones_bayes,
                                              semilla, valle, markov, progreso)
+            if e is not None:
+                e['subred'] = isinstance(suyo, OraculoDeAlimentador)                     # 082:RF-24
         if e is not None:
             out[a.nombre] = e
         if listo is not None:
@@ -1029,13 +1630,61 @@ def _seleccion_de_un_alimentador(oraculo: Oraculo, a: Alimentador, i: int, n: in
     e['contador'] = {'flujos': flujos, 'segundos': segundos, 'total_s': round(time.monotonic() - t0, 3)}
     if progreso is not None:
         progreso(f'{a.nombre}: ' + ('ya cumple sin obra' if ya else
-                                    f"{'elegida ' + primera.nombre if primera is not None else 'ninguna variante cumple'}")
+                                    f'elegida {primera.nombre}' if primera is not None else _sin_eleccion(a, e))
                  + f' ({flujos} flujos del oráculo, {time.monotonic() - t0:.0f} s).')
     return e
 
 
+#: 087:RF-94: los escalones que el oráculo no juzga en su búsqueda y siguen en DIgSILENT, por orden.
+SIGUEN_EN_DIGSILENT = ('transferencia', 'cambio de nivel', 'obra integral', 'alimentador nuevo', 'SET nueva')
+
+
+def _sin_eleccion(a: Alimentador, e: Mapping[str, Any]) -> str:
+    """087:RF-94: lo que el oráculo probó, la más cercana y lo que sigue. Ica (2026-12-09): «SM218: ninguna variante
+    cumple» parecía el final de su escalera, cuando el oráculo solo había llegado a la terna."""
+    probados = [x for x in ('bancos', 'seccion', 'terna', 'regulador', 'transformador')
+                if any(x in v.escalones for v in a.variantes)]
+    nombres = {'seccion': 'sección', 'transformador': 'transformador de SED'}
+    cercana = next(iter(e.get('tabla') or []), {})
+    u = cercana.get('v_min')
+    return (f"ninguna de sus {len(a.variantes)} variantes de {', '.join(nombres.get(x, x) for x in probados) or 'obra'} "
+            'cumple con el oráculo'
+            + (f"; la más cercana, {cercana.get('nombre')}, deja {float(u):.3f} p.u." if cercana and u is not None else '')
+            + '; la escalera sigue en DIgSILENT con ' + ', '.join(SIGUEN_EN_DIGSILENT[:-1]) + ' o '
+            + SIGUEN_EN_DIGSILENT[-1])
+
+
+def _con_transformador_nuevo(ramas: list[dict], i: int | None, o: Mapping[str, Any], avisos: list[str]) -> None:
+    """087:RF-87: la rama del transformador de la SED con el de su ficha: la impedancia en ohm va con uk/S (la misma
+    tensión), así que se escala por ``(uk_nuevo/uk_antes)·(S_antes/S_nuevo)``; la nominal, por ``S_nuevo/S_antes`` (los
+    kVA por las unidades en paralelo). Sin la uk de antes en el grafo, la misma: cambia solo la potencia."""
+    if i is None:
+        avisos.append(f"el transformador {o.get('transformador')} no está en el grafo")
+        return
+    r = ramas[i]
+    tipo = dict(r.get('tipo') or {})
+    s_nueva = float(o.get('kva') or 0.0) * max(int(o.get('unidades') or 1), 1)
+    antes_kva = o.get('kva_antes') or (float(tipo['strn']) * 1000.0 if tipo.get('strn') else None)
+    s_antes = float(antes_kva or 0.0) * max(int(o.get('unidades_antes') or r.get('unidades') or 1), 1)
+    if s_nueva <= 0 or s_antes <= 0:
+        avisos.append(f"sin la potencia de {o.get('transformador')}: su cambio no se aplica en el oráculo")
+        return
+    uk_antes, uk_nueva = tipo.get('uktr'), o.get('uk_pct')
+    factor_z = (s_antes / s_nueva) * (float(uk_nueva) / float(uk_antes) if uk_antes and uk_nueva else 1.0)
+    for c in ('r_ohm', 'x_ohm'):
+        if r.get(c) is not None:
+            r[c] = float(r[c]) * factor_z
+    if r.get('inom_ka'):
+        r['inom_ka'] = float(r['inom_ka']) * s_nueva / s_antes
+    tipo.update({'strn': float(o['kva']) / 1000.0, **({'uktr': float(uk_nueva)} if uk_nueva else {}),
+                 **({'pfe': float(o['po_w']) / 1000.0} if o.get('po_w') else {}),
+                 **({'pcutr': float(o['pc_w']) / 1000.0} if o.get('pc_w') else {})})
+    r['tipo'], r['unidades'] = tipo, max(int(o.get('unidades') or 1), 1)
+
+
 #: Las obras que el oráculo sabe calcular (``Oraculo._ramas_con`` y ``medir``): las demás solo las mide DIgSILENT.
-MODELADAS = frozenset({'terna', 'seccion', 'condensador', 'regulador', 'maniobra'})   # 098:RF-21: la maniobra
+#: 087:RF-87: también el cambio del transformador de una SED (su rama con la ficha nueva).
+MODELADAS = frozenset({'terna', 'seccion', 'condensador', 'regulador', 'maniobra', 'transformador'})   # 098:RF-21: la maniobra
 
 
 def modelable(v: Variante) -> bool:
@@ -1064,7 +1713,154 @@ def _con_solo(oraculo: Oraculo, grupo: frozenset[str]) -> Oraculo:
     sub = Oraculo.__new__(Oraculo)
     sub.__dict__.update(oraculo.__dict__)
     sub.nuevas = [c for c in oraculo.nuevas if str(c.get('variacion')) in grupo]
+    sub._creadas = None                                     # 082:RF-117: las de sus cargas, no las del de origen
     return sub
+
+
+def sin_las_cargas(oraculo: Oraculo, nombres: Iterable[str]) -> Oraculo:
+    """087:RF-78: el mismo oráculo sin esas cargas nuevas (su demanda tampoco queda como existente), para medir lo demás
+    mientras ellas se resuelven aparte."""
+    fuera = {str(n) for n in nombres}
+    return _con_solo(oraculo, frozenset(str(c.get('variacion')) for c in oraculo.nuevas
+                                        if str(c.get('variacion')) not in fuera))
+
+
+#: 087:RF-76: pasos de la bisección de la fracción de una carga que la red admite antes de dejar de converger.
+PASOS_FRACCION = 8
+
+
+#: 087:RF-87: por encima de este % de su nominal, el transformador de la SED es lo que limita, antes que la línea.
+TRAFO_LIMITA_PCT = 100.0
+
+
+def _elemento_que_limita(m: Medida) -> dict[str, Any]:
+    """La barra más baja y el tramo más cargado de una medida convergida: dónde se rompe la red al crecer la carga.
+
+    087:RF-87: y el transformador más cargado; si pasa de su nominal y de la carga del tramo, el ``remedio`` es el
+    transformador de esa SED (el primero de la escalera para una SED, más barato que llevarle otra red); si no, la línea
+    si el tramo pasa de su nominal, y si tampoco, la tensión."""
+    barra = min(m.u.items(), key=lambda x: x[1]) if m.u else None
+    tramo = max(m.carga.items(), key=lambda x: x[1]) if m.carga else None
+    trafo = max(m.carga_trafos.items(), key=lambda x: x[1]) if m.carga_trafos else None
+    if trafo and trafo[1] > TRAFO_LIMITA_PCT and (tramo is None or trafo[1] >= tramo[1]):
+        remedio = 'transformador'
+    elif tramo and tramo[1] > TRAFO_LIMITA_PCT:
+        remedio = 'linea'
+    else:
+        remedio = 'tension'
+    return {'barra': barra[0] if barra else None, 'u_pu': round(barra[1], 4) if barra else None,
+            'tramo': tramo[0] if tramo else None, 'carga_pct': round(tramo[1], 1) if tramo else None,
+            'transformador': trafo[0] if trafo else None,
+            'transformador_pct': round(trafo[1], 1) if trafo else None, 'remedio': remedio}
+
+
+def revision_fisica(oraculo: Oraculo, fichas: Mapping[str, Any] | None = None,
+                    semillas: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """087:RF-89: los errores físicos de la red que lee el oráculo (``revision_fisica.revisar``) y si, con sus
+    correcciones, el oráculo converge con todas las cargas nuevas (``converge_con``) y sin ellas
+    (``converge_sin_cargas_con``). La carga de los transformadores es la existente, sin las cargas nuevas del trabajo: la
+    que pasa por ellas es obra de la escalera (RF-84). ``semillas`` (barra → alimentador): además de las barras de las
+    cargas nuevas, para saber de quién es cada obra."""
+    from . import revision_fisica as rf
+
+    de = {str(c.get('nodo')): str(c.get('alimentador')) for c in oraculo.nuevas if c.get('alimentador')}
+    for barra, f in (semillas or {}).items():
+        nodo = oraculo.nodo_de.get(str(barra))
+        if nodo is not None:
+            de.setdefault(nodo, str(f))
+    hallazgos = rf.revisar(oraculo.grafo, existente=oraculo._nodos, tipos=oraculo.tipos, fichas=fichas, semillas=de)
+    obras = rf.obras_de(hallazgos)
+    out: dict[str, Any] = {'hallazgos': hallazgos, 'obras': obras, 'converge_con': False,
+                           'converge_sin_cargas_con': False}
+    if obras:
+        out['converge_con'] = oraculo.medir(obras, len(oraculo.nuevas)).converge
+        out['converge_sin_cargas_con'] = oraculo.medir(obras, 0).converge
+    return out
+
+
+def con_correcciones(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]]) -> Oraculo:
+    """087:RF-90: el mismo oráculo sobre la red con las correcciones físicas puestas (tramos y transformadores): la red que
+    queda en DIgSILENT al aplicarlas, sobre la que se buscan las cargas que no caben y se eligen las obras."""
+    avisos: list[str] = []
+    ramas = oraculo._ramas_con(obras, avisos)
+    nuevo = Oraculo({**oraculo.grafo, 'ramas': ramas}, oraculo.nuevas, oraculo.tipos, oraculo.exponente, oraculo.pinn,
+                    motor_fases=oraculo.motor_fases, barras_alimentador=oraculo.barras_alimentador)   # 082:RF-116
+    nuevo._flujos = oraculo._flujos                                                        # 082:RF-16
+    return nuevo
+
+
+def cargas_que_no_caben(oraculo: Oraculo, fichas: Mapping[str, Any] | None = None,
+                        semillas: Mapping[str, str] | None = None) -> dict[str, Any] | None:
+    """087:RF-76: antes de DIgSILENT, si «Con proyecto» converge con todas las cargas nuevas y, si no, cuáles no caben y
+    por qué. ``None`` si converge con todas.
+
+    Ica (2026-12-08): «Con proyecto» no convergía antes de ninguna obra y la escalera de IN110 probó 19 variantes en dos
+    horas, todas «no aplicada: … no converge». Las que no caben se buscan como en 025:RF-43: las que solas tampoco
+    convergen y, si no hay, las que basta quitar; si ninguna sola basta, las mayores hasta que converja. De cada una, su
+    potencia, la fracción de ella con la que la red aún converge y el elemento que lo impide (la barra más baja y el
+    tramo más cargado con esa fracción). Si ni sin cargas nuevas converge, el fallo es de la red de partida.
+
+    087:RF-89, RF-90: antes de culpar a ninguna carga, la revisión física de la red (``revision_fisica``). Si sus
+    correcciones dejan converger con todas las cargas, o hacen converger sin ellas una red que no convergía, van en
+    ``correcciones_fisicas`` con ``explica`` y las cargas se buscan sobre la red corregida; si no, se dicen y se sigue
+    como antes. Ica (2026-12-09): sin esto, el oráculo se rendía con ``red_sin_cargas_no_converge`` y nadie corregía nada.
+    """
+    nuevas = list(oraculo.nuevas)
+    if oraculo.medir([], len(nuevas)).converge:
+        return None
+    sin_cargas = oraculo.medir([], 0).converge
+    revision = revision_fisica(oraculo, fichas, semillas)                                   # 087:RF-89
+    explica = bool(revision['obras']) and (revision['converge_con']
+                                          or (not sin_cargas and revision['converge_sin_cargas_con']))
+    fisica = {**revision, 'explica': explica} if revision['hallazgos'] else None
+    if explica:                                                                             # 087:RF-90
+        oraculo = con_correcciones(oraculo, revision['obras'])
+        sin_cargas = True
+        if revision['converge_con']:
+            return {'red_sin_cargas_no_converge': False, 'culpables': [], 'por_que': {}, 'criterio': 'fisica',
+                    'correcciones_fisicas': fisica}
+    extra = {'correcciones_fisicas': fisica} if fisica else {}
+    if not sin_cargas:
+        return {'red_sin_cargas_no_converge': True, 'culpables': [], 'por_que': {}, **extra}
+    nombres = [str(c.get('variacion')) for c in nuevas]
+
+    def converge_con(grupo: Iterable[str]) -> bool:
+        sub = _con_solo(oraculo, frozenset(grupo))
+        return sub.medir([], len(sub.nuevas)).converge
+
+    solas = [n for n in nombres if not converge_con([n])]
+    basta = [] if solas else [n for n in nombres if converge_con(set(nombres) - {n})]
+    culpables = list(solas or basta)
+    if not culpables:
+        # Ninguna sola lo rompe ni basta quitar una: las mayores, de una en una, hasta que converja.
+        quedan = sorted(nuevas, key=lambda c: -abs(complex(float(c.get('p_mw') or 0.0), float(c.get('q_mvar') or 0.0))))
+        dentro = set(nombres)
+        for c in quedan:
+            dentro.discard(str(c.get('variacion')))
+            culpables.append(str(c.get('variacion')))
+            if converge_con(dentro):
+                break
+    por_que: dict[str, dict[str, Any]] = {}
+    for n in culpables:
+        c = next(x for x in nuevas if str(x.get('variacion')) == n)
+        sub = _con_solo(oraculo, frozenset([n]))
+        bajo, alto, medida = 0.0, 1.0, sub.medir([], 1)
+        if not medida.converge:
+            medida = sub.medir([], 1, factor_nuevas=0.0)
+            for _ in range(PASOS_FRACCION):
+                medio = (bajo + alto) / 2
+                m = sub.medir([], 1, factor_nuevas=medio)
+                if m.converge:
+                    bajo, medida = medio, m
+                else:
+                    alto = medio
+        else:
+            bajo = 1.0
+        por_que[n] = {'alimentador': c.get('alimentador'), 'p_mw': float(c.get('p_mw') or 0.0),
+                      'sola_converge': n not in solas, 'fraccion_que_cabe': round(bajo, 3),
+                      **(_elemento_que_limita(medida) if medida.converge else {})}
+    return {'red_sin_cargas_no_converge': False, 'culpables': culpables, 'por_que': por_que,
+            'criterio': 'solas' if solas else 'basta_quitar' if basta else 'las_mayores', **extra}
 
 
 def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int, p: Parametros,

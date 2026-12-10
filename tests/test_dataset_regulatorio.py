@@ -141,6 +141,59 @@ def test_116_rf19_las_empresas_de_prueba_no_entrenan_y_ninguna_esta_en_dos_parti
     assert fila['meses_vencido'] == 13 and fila['cumplimiento'] == 1.0      # vencido en diciembre de 2021, corte 2023-01
 
 
+ELEMENTOS = [
+    {'empresa': 'Alfa Norte', 'area': 'AD 91', 'periodo': '2021-2025', 'elemento': 'SE001', 'modulo': 'TP-SINT',
+     'anio_previsto': 2022, 'anio_real': 2024, 'estado': 'En servicio', 'corte': '2025-04'},
+    {'empresa': 'Alfa Norte', 'area': 'AD 91', 'periodo': '2021-2025', 'elemento': 'LT-002', 'modulo': 'LT-SINT',
+     'anio_previsto': 2023, 'estado': 'En ejecución de obra física', 'corte': '2025-04'},
+    {'empresa': 'Gama Sur', 'area': 'AD 92', 'periodo': '2021-2025', 'elemento': 'SE007', 'modulo': 'CE-SINT',
+     'anio_previsto': 2024, 'estado': 'Concluido (sin AVA)', 'corte': '2025-04'},
+    {'empresa': 'Beta', 'area': 'AD 93', 'periodo': '2025-2029', 'elemento': 'SE010', 'modulo': 'CE-SINT',
+     'anio_previsto': 2026, 'estado': 'Sin avance', 'corte': '2025-04'},
+    {'empresa': 'Beta', 'area': 'AD 93', 'periodo': '2025-2029', 'elemento': 'SE011', 'anio_previsto': 2026,
+     'estado': 'retrasado'},                                                     # no es un estado de la supervisión
+]
+SANCIONES = [
+    {'empresa': 'Alfa Norte', 'periodo': '2021-2025', 'elemento': 'LT-002', 'multa_uit': 12.5, 'anio': 2025},
+    {'empresa': 'Alfa Norte', 'periodo': '2021-2025', 'elemento': 'LT-002', 'multa_uit': 2.5, 'anio': 2025},
+    {'empresa': 'Gama Sur', 'periodo': '2021-2025', 'multa_uit': 4.0, 'anio': 2024},    # de la empresa, sin elemento
+    {'empresa': 'Beta', 'periodo': '2025-2029', 'multa_uit': 'mucho'},
+]
+
+
+def test_116_rf18_rf19_tablas_por_elemento_con_estado_retraso_y_sancion(tmp_path):
+    """116:RF-18, 116:RF-19 — con registros inventados: una fila por empresa, área, periodo y elemento con su módulo,
+    años, retraso, estado y sanción; las sanciones sin elemento en su tabla; nombres, áreas y códigos con seudónimo; lo
+    que no se puede leer, descartado con su motivo; y la empresa de prueba fuera del entrenamiento y de Colab."""
+    informes = [sp.leer_texto('b', INFORME_2021)]
+    ds = dr.construir(informes, sal=SAL, prueba=['Gama Sur'], elementos=ELEMENTOS, sanciones=SANCIONES)
+    alfa, gama = dr.seudonimo('ALFANORTE', SAL), dr.seudonimo('GAMASUR', SAL)
+    por = {(f['empresa'], f['modulo'], f['estado']): f for f in ds['elementos']}
+    servicio = por[(alfa, 'TP-SINT', 'en_servicio')]
+    assert servicio['retraso_meses'] == 24 and servicio['sancion_uit'] == 0.0 and servicio['anio_real'] == 2024
+    obra = por[(alfa, 'LT-SINT', 'en_ejecucion')]
+    assert obra['retraso_meses'] == 16 and obra['sancion_uit'] == 15.0          # vencida en dic-2023, corte abr-2025
+    assert obra['area'].startswith('AREA_') and obra['elemento'].startswith('ELE_')
+    assert por[(gama, 'CE-SINT', 'concluido_sin_acta')]['particion'] == 'prueba'
+    assert len(ds['elementos']) == 4 and ds['resumen']['elementos'] == 4
+    assert [d['tabla'] for d in ds['descartados_elementos']] == ['sanciones', 'elementos']
+    assert [(s['empresa'], s['elemento'] is None, s['multa_uit']) for s in ds['sanciones']
+            if s['empresa'] == gama] == [(gama, True, 4.0)]
+
+    dr.escribir(ds, tmp_path / 'ds')
+    salida = ''.join(p.read_text(encoding='utf-8') for p in (tmp_path / 'ds').iterdir())
+    for texto in ('ALFA', 'Gama', 'AD 91', 'SE001', 'LT-002'):                 # 113:RF-23: nada identifica a la empresa
+        assert texto not in salida
+    datos = dr.leer(tmp_path / 'ds')
+    assert gama not in {f['empresa'] for p in ('entrenamiento', 'validacion') for f in datos['elementos'][p]}
+    assert {f['empresa'] for f in datos['elementos']['prueba']} == {gama}
+    m = dr.copiar_para_colab(tmp_path / 'ds', tmp_path / 'colab')
+    assert sum(m['resumen']['filas']['elementos'].values()) == 3
+    assert m['resumen']['en_el_equipo']['prueba']['elementos'] == 1
+    colab = dr.leer_de_colab(tmp_path / 'colab')
+    assert gama not in {f['empresa'] for t in colab.values() for filas in t.values() for f in filas}
+
+
 def test_116_rf18_los_alias_juntan_dos_escrituras_de_una_empresa_y_el_dataset_no_se_pisa(tmp_path):
     informes = [sp.leer_texto('b', INFORME_2021), sp.leer_texto('c', INFORME_2023)]
     sin = dr.construir(informes, sal=SAL)

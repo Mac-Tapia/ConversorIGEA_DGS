@@ -451,24 +451,9 @@ def _num(obj, attr) -> float | None:
     return v if math.isfinite(v) else None
 
 
-def u_minima_de_fases(barra) -> float | None:
-    """La tensión de la peor fase de la barra (``m:u:A/B/C``, las que tiene); sin ellas, ``m:u`` (082:RF-29).
-
-    En el flujo desequilibrado (``iopt_net=1``, el de toda red con monofásicos) ``m:u`` no es la de la peor fase: la
-    escalera y la verificación juzgaban una tensión que no es la que la norma pide en cada fase (Pisco, 2026-12-03,
-    con 1 057 ramas de una o dos fases).
-    """
-    fases = tensiones_de_fases(barra)
-    return min(fases) if fases else None
-
-
-def tensiones_de_fases(barra) -> list[float]:
-    """Las tensiones de las fases que tiene la barra (``m:u:A/B/C``) o, sin ellas, ``[m:u]`` (082:RF-29)."""
-    fases = [u for f in 'ABC' if (u := _num(barra, f'm:u:{f}')) is not None and u > 0]
-    if fases:
-        return fases
-    u = _num(barra, 'm:u')
-    return [] if u is None else [u]
+# 082:RF-29: la tensión de la peor fase de cada barra, del sitio común de todos los guiones (también los que no cargan
+# este módulo); aquí se reexporta para los que ya la importaban de cargas_pf.
+from convertersmartgrid.dominio.lectura_fases_pf import tensiones_de_fases, u_minima_de_fases  # noqa: E402,F401
 
 
 def potencia(obj) -> tuple[float, float]:
@@ -2643,19 +2628,18 @@ def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
 
 
 def estado_de_norma(elm) -> dict:
-    """042:RF-154, RF-155: con el flujo que acaba de converger, la tensión mínima y la máxima del alimentador en todas sus
-    barras, de media y de baja (por su peor fase, 082:RF-29), con su barra, y la mayor cargabilidad de sus líneas y
-    transformadores con su elemento: lo mismo que juzga el diagnóstico (091:RF-40).
+    """042:RF-154, RF-155: con el flujo que acaba de converger, la tensión mínima y la máxima del alimentador en sus
+    barras de media (por su peor fase, 082:RF-29), con su barra, y la mayor cargabilidad de sus líneas y transformadores
+    con su elemento: lo mismo que juzgan la escalera y el diagnóstico (091:RF-40).
 
     Se lee del ``ElmFeeder`` en el momento, sin la caché de los alimentadores: las obras de «Con proyecto» añaden tramos
     y transformadores que no estaban cuando se llenó con otro caso activo."""
     tensiones, cargas, sin_leer = [], [], []
     for b in elm.GetObjs('ElmTerm') or []:
         try:
-            # 042:RF-155: todas las barras, también las de baja, como el estudio de flujo del diagnóstico (091:RF-40).
-            # Nasca (2026-12-08): solo media tensión daba «en norma» a LL202, LL203 y NA101, y el diagnóstico los dio
-            # fuera de norma por sus barras de BT (0,94 p.u.): no subieron la escalera.
-            if b.HasResults():
+            # 042:RF-155: solo las barras de media, como la escalera y el diagnóstico (091:RF-40). Usuario (2026-12-10):
+            # «solo en media tensión, no metas para nada barra de baja tensión».
+            if float(getattr(b, 'uknom', 0) or 0) >= KV_MINIMO_MT and b.HasResults():
                 fases = tensiones_de_fases(b)
                 vivas = [u for u in fases if u > UMBRAL_SIN_TENSION]
                 if vivas:

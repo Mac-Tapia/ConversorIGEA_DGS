@@ -17,7 +17,7 @@ sin cita) deja el resultado ``no_conforme`` (108:RF-10).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Mapping, Sequence
 
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo, ReglaVigente
@@ -43,6 +43,16 @@ class ValorVad:
     huella: str = ''
     #: Por qué el valor es un hueco; vacío si hay valor.
     motivo: str = ''
+    #: El valor mensual de los VAD (TdR 8.2 a 8.4: aVNR × factor mensual, OyM ÷ 12); None en los demás conceptos o si
+    #: no se pudo (``motivo_mensual``).
+    mensual: float | None = None
+    motivo_mensual: str = ''
+    #: 108:RF-155: a nivel empresa, cuando el concepto es un hueco porque algunos sistemas no tienen dato, el ponderado
+    #: con la misma variable sobre los que sí lo tienen, y su motivo (cuántos entran y cuáles faltan). No sustituye al
+    #: valor: el concepto de la empresa sigue siendo un hueco.
+    parcial: float | None = None
+    motivo_parcial: str = ''
+    parcial_mensual: float | None = None
 
     @property
     def hueco(self) -> bool:
@@ -137,8 +147,78 @@ def _formula(registro: RegistroNormativo, concepto: str, valores: Mapping[str, A
         return _desde_regla(concepto, rv, None, moneda=moneda, variante=variante, motivo=str(exc))
 
 
+REGLA_MENSUAL = 'vad.factor_mensual_avnr'
+REGLA_TASA = 'vad.tasa_actualizacion'
+TASA_DEL_FACTOR_MENSUAL = 0.12   # el TdR publica 0,079073 «para una tasa de actualización de 12 %»
+#: Los conceptos con valor mensual (TdR 8.2 a 8.4: VADMT, VADSED, VADBT y sus variantes del SER); el cargo fijo no.
+PREFIJO_MENSUAL = 'VAD'
+
+
+def factor_mensual(registro: RegistroNormativo, fecha: str | None = None) -> tuple[float, ReglaVigente, ReglaVigente]:
+    """(factor, regla registrada, regla de la tasa): la mensualidad equivalente a la anualidad,
+    ((1 + i)^(1/12) − 1) / i con la tasa activa (doce mensualidades capitalizadas a la tasa mensual equivalente suman
+    la anualidad al cierre del año).
+
+    TdR, numerales 5 y 8.2 a 8.4 (``vad.factor_mensual_avnr``): «aplicar a la aVNR un factor que considere flujos
+    mensuales equivalentes a la anualidad; así, para una tasa de actualización de 12 %, el factor es igual a 0,079073».
+    Con el 12 %, el calculado cuadra con el registrado a 6 decimales o el registro se contradice; con otra tasa, el
+    publicado no aplica y vale el calculado. La revisión de los TdR (2026-12-08) halló la regla registrada sin lector.
+    """
+    from ...dominio.registro_normativo import regla_remitida
+    try:
+        registrado = registro.regla(REGLA_MENSUAL, fecha)
+        activa = regla_remitida(registro, REGLA_TASA, fecha)
+    except RegistroError as exc:
+        raise VadError(f'el valor mensual del VAD se apoya en {REGLA_MENSUAL} y {REGLA_TASA}: {exc}') from exc
+    tasa = activa.valor
+    if isinstance(tasa, bool) or not isinstance(tasa, (int, float)) or not math.isfinite(tasa) or tasa <= 0:
+        raise VadError(f'la tasa de {REGLA_TASA} ({tasa!r}) no es un número positivo')
+    tasa = float(tasa)
+    factor = ((1 + tasa) ** (1 / 12) - 1) / tasa
+    if round(tasa, 6) == TASA_DEL_FACTOR_MENSUAL and round(factor, 6) != round(float(registrado.regla.valor), 6):
+        raise VadError(f'el factor mensual con {tasa:g} es {factor:.6f} y {REGLA_MENSUAL} registra '
+                       f'{registrado.regla.valor}: el registro se contradice')
+    return factor, registrado, activa.remision
+
+
+def _valores_mensuales(valores: Mapping[str, Any], factor: float) -> dict[str, Any]:
+    """TdR 8.2 a 8.4: la aVNR por el factor mensual y el OyM anual entre 12; lo demás (demandas, FFR) igual."""
+    out = dict(valores)
+    for k, v in valores.items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            if k.startswith('aVNR'):
+                out[k] = v * factor
+            elif k.startswith('OyM'):
+                out[k] = v / 12
+    return out
+
+
+def _con_mensual(registro: RegistroNormativo, v: ValorVad, valores: Mapping[str, Any], fecha: str | None,
+                 mensual: tuple[float, ReglaVigente, ReglaVigente] | str) -> ValorVad:
+    if not v.concepto.startswith(PREFIJO_MENSUAL) or v.hueco:
+        return v
+    if isinstance(mensual, str):
+        return replace(v, motivo_mensual=mensual)
+    rv = _regla(registro, v.regla, fecha)
+    try:
+        return replace(v, mensual=evaluar(rv.regla.valor, _valores_mensuales(valores, mensual[0])))
+    except (FormulaError, AttributeError) as exc:
+        return replace(v, motivo_mensual=str(exc))
+
+
 def calcular_sistema(registro: RegistroNormativo, datos: DatosSistema, fecha: str | None = None) -> ResultadoSistema:
-    """Cada concepto del ámbito del sistema, con su variante y la regla que lo dio."""
+    """Cada concepto del ámbito del sistema, con su variante y la regla que lo dio; los VAD, también en su valor
+    mensual (TdR 8.2 a 8.4)."""
+    try:
+        mensual: tuple[float, ReglaVigente, ReglaVigente] | str = factor_mensual(registro, fecha)
+    except VadError as exc:
+        mensual = str(exc)
+    resultado = _calcular_sistema(registro, datos, fecha)
+    return replace(resultado, valores=tuple(_con_mensual(registro, v, datos.valores, fecha, mensual)
+                                            for v in resultado.valores))
+
+
+def _calcular_sistema(registro: RegistroNormativo, datos: DatosSistema, fecha: str | None) -> ResultadoSistema:
     lista = conceptos(registro, datos.ambito, fecha)
     sobrantes = sorted(set(datos.variantes) - set(lista))
     if sobrantes:
@@ -184,13 +264,24 @@ def _ponderar(registro: RegistroNormativo, concepto: str, por_sistema: Sequence[
     if len(monedas) != 1:
         return _desde_regla(concepto, rv, None, motivo=f'{concepto} sale en varias monedas ({", ".join(monedas)}): '
                                                        'no se ponderan juntas')
+    def con_peso(d: DatosSistema) -> bool:
+        p = d.valores.get(variable)
+        return isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p) and p >= 0
+
     huecos = [d.sistema for d, v in por_sistema if v.hueco]
     if huecos:
-        return _desde_regla(concepto, rv, None, moneda=monedas[0],
-                            motivo=f'{concepto} es un hueco en: {", ".join(huecos)}')
-    sin_peso = [d.sistema for d, _ in por_sistema
-                if not isinstance(d.valores.get(variable), (int, float)) or isinstance(d.valores.get(variable), bool)
-                or not math.isfinite(d.valores[variable]) or d.valores[variable] < 0]
+        hueco = _desde_regla(concepto, rv, None, moneda=monedas[0],
+                             motivo=f'{concepto} es un hueco en: {", ".join(huecos)}')
+        # 108:RF-155: el parcial ponderado sobre los sistemas con dato, para compararlo sabiendo qué le falta.
+        con_dato = [(d, v) for d, v in por_sistema if not v.hueco and con_peso(d)]
+        peso = math.fsum(d.valores[variable] for d, _ in con_dato)
+        if not con_dato or peso <= 0:
+            return hueco
+        faltan = [d.sistema for d, v in por_sistema if (d, v) not in con_dato]
+        return replace(hueco, parcial=math.fsum(v.valor * d.valores[variable] for d, v in con_dato) / peso,
+                       motivo_parcial=f'ponderado por {variable} con {len(con_dato)} de {len(por_sistema)} sistemas; '
+                                      f'sin dato: {", ".join(faltan)}')
+    sin_peso = [d.sistema for d, _ in por_sistema if not con_peso(d)]
     if sin_peso:
         return _desde_regla(concepto, rv, None, moneda=monedas[0],
                             motivo=f'falta el peso {variable} (o no es un número no negativo) en: {", ".join(sin_peso)}')
@@ -227,8 +318,21 @@ def calcular_vad(registro: RegistroNormativo, sistemas: Sequence[DatosSistema],
     orden: list[str] = []
     for r in resultados:
         orden.extend(v.concepto for v in r.valores if v.concepto not in orden)
-    empresa = tuple(_ponderar(registro, c, [(d, r.valor(c)) for d, r in zip(sistemas, resultados)
-                                            if any(v.concepto == c for v in r.valores)], fecha) for c in orden)
+    filas_empresa: list[ValorVad] = []
+    for c in orden:
+        pares = [(d, r.valor(c)) for d, r in zip(sistemas, resultados) if any(v.concepto == c for v in r.valores)]
+        v = _ponderar(registro, c, pares, fecha)
+        if c.startswith(PREFIJO_MENSUAL) and not v.hueco:
+            # Los pesos son los del anual: el mensual de la empresa es la misma media de los mensuales.
+            m = _ponderar(registro, c, [(d, replace(x, valor=x.mensual, motivo=x.motivo_mensual)) for d, x in pares],
+                          fecha)
+            v = replace(v, mensual=m.valor, motivo_mensual=m.motivo)
+        elif c.startswith(PREFIJO_MENSUAL) and v.parcial is not None:                     # 108:RF-155
+            m = _ponderar(registro, c, [(d, replace(x, valor=x.mensual, motivo=x.motivo_mensual)) for d, x in pares],
+                          fecha)
+            v = replace(v, parcial_mensual=m.parcial if m.hueco else m.valor)
+        filas_empresa.append(v)
+    empresa = tuple(filas_empresa)
     estado, motivos = _estado([v for r in resultados for v in r.valores] + list(empresa))
     return ResultadoVad(resultados, empresa, estado, motivos)
 

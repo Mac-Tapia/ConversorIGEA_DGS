@@ -336,6 +336,17 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       norma (expreso medido o SET nueva). (RF-141 a RF-145; 016:RF-90 a RF-95)
       Hecho cuando: la corrida de `tools/sistema_web.py` de Pisco deja cada alimentador con cargas nuevas en norma o con su
       SET nueva, la sonda de casos no muestra dos expresos del mismo alimentador y PA217 ya no dice «sin camino cerrado».
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): el «Con proyecto» de Pisco del 07-12 da PA217
+      con obra (regulador y refuerzo, trabajo 1b696ff62796,
+      `datos/registros/puertas/puertas_0612/digsilent/c5_pisco.log`) y SI112 con una transferencia a SI213 (trabajo
+      4779cafae15c, `c8_pisco.log`), sin «sin camino cerrado» en PA217 desde entonces. Pero la última sonda de casos
+      (`sonda_pisco_0712.log`, anterior a c5) lee tres `Obra_expreso_SI112` en «Con proyecto», y las tres corridas
+      posteriores de cargas se cancelaron (`datos/registros/puertas/puertas_0612/sistema_pisco_0712_cargas*.log`). Falta
+      la sonda de casos tras la última corrida sin expresos repetidos.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): el último «Con proyecto» terminado de
+      Pisco (trabajo 4779cafae15c, 07-12, solo SI112) da «Año 00 · Con proyecto: converge; no cumple: 17143.ElmTerm a
+      1.062 p.u. (límite 1.060) … y 106 más», y no hay sonda de casos posterior a la que leía tres
+      `Obra_expreso_SI112`. No se cierra.
 - [x] T102. Las variaciones de carga nueva en azul y cada alimentador con un color oscuro distinto, sin azul.
       (RF-150, RF-151)
       Hecho cuando: `pytest -q tests/test_colores_cargas_y_alimentadores.py` en verde con su rojo.
@@ -346,6 +357,14 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       variaciones», las cargas nuevas en azul. (RF-150, RF-151)
       Hecho cuando: tras aplicar el libro por `tools/sistema_web.py`, la sonda de colores lee los `icolor` de los
       alimentadores distintos y oscuros y los de las `Carga_*` en 4, y el usuario lo ve en el diagrama.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente: no hay sonda de
+      colores (`icolor`) ni registro con los colores tras aplicar el libro. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro ni sonda lee los
+      `icolor`, y la tarea pide además que el usuario lo vea en el diagrama. No se cierra.
+      Sonda de colores (09-12, solo lectura, `D:\converter\evidencia_0912_dig_lote2\sonda_colores_pisco.json`): el
+      proyecto del sistema Pisco tiene 23 alimentadores con solo 6 colores distintos (dos de la paleta, 2 y 11), sus 16
+      `Carga_*` en 1 y 3 y no en 4, y sus 11 obras en 2 y 4 a 10: el libro no se ha vuelto a aplicar desde RF-150 y
+      RF-151. No se cumple; lo cierra la próxima aplicación del libro en Pisco, con la misma sonda.
 - [x] T104. Al actualizar el bloque de cargas nuevas, «Con proyecto» solo se verifica en los alimentadores que ya tienen
       obras; los que empiezan de cero, por la escalera. (RF-152, RF-153)
       Hecho cuando: `pytest -q tests/test_actualizacion_bloque_cargas.py` en verde con su rojo.
@@ -356,31 +375,129 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       dice si «Con proyecto» converge, sin escalera. (RF-152, RF-153)
       Hecho cuando: el registro de la corrida dice «no se tocan» en los alimentadores con obras y la sonda de casos lee
       las mismas obras antes y después.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): en Pisco no consta: las tres corridas del libro
+      del 07-12 se cancelaron en el «Con proyecto»
+      (`datos/registros/puertas/puertas_0612/sistema_pisco_0712_cargas*.log`) y no dicen «no se tocan». El mismo
+      mecanismo sí lo dicen Nasca (08-12, «NA205: ya tiene sus obras …: no se tocan», `sistema_nasca_0812_cargas_c.log`)
+      e Ica (09-12, `sistema_ica_0912b_cargas.log`). Falta Pisco con la sonda antes y después.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro de Pisco dice «no se
+      tocan» (solo Nasca, 08-12, e Ica, 09-12). No se cierra.
 - [x] T106. Tras el bloque, un alimentador con obras que converge pero queda fuera de norma sigue su escalera desde sus
       obras, sin rehacerlas ni quitarlas; el que cumple solo se verifica. (RF-154)
       Hecho cuando: `pytest -q tests/test_actualizacion_bloque_cargas.py -k rf154` en verde con su rojo.
       Hecho el 2026-12-07: rojo sobre el índice de `fix/cuadre-0712` (4 fallidas: sin `fuera_de_norma_tras_bloque`, el
       guion sin `alims`, `sistema_web.py` solo verificaba y `ObrasIn` sin `desde_sus_obras`) y verde con las 13 del
       fichero (registros fuera de git, `rojo_cuadre_0712.log` y `verde_cuadre_0712.log`, en el scratchpad de la sesión).
-- [ ] T107. [DIgSILENT] Nasca: con el libro nuevo, NA205 (con obras y al 248 %) sigue su escalera desde sus obras hasta
+- [x] T107. [DIgSILENT] Nasca: con el libro nuevo, NA205 (con obras y al 248 %) sigue su escalera desde sus obras hasta
       cumplir, y los demás con obras en norma solo se verifican. (RF-154)
       Hecho cuando: el registro de `tools/sistema_web.py` dice «fuera de norma con el bloque nuevo» en NA205 y la escalera
       con `desde_sus_obras`; la sonda de casos lee sus obras de antes, más las nuevas, y el diagnóstico de «Con proyecto»
       (091:RF-40) lo da en norma.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): el registro dice lo pedido: «NA205: fuera de
+      norma con el bloque nuevo (… al 249 % …): la escalera sigue desde sus obras, sin rehacerlas ni quitarlas»
+      (`datos/registros/puertas/puertas_0612/sistema_nasca_0812_cargas*.log`) y el trabajo lleva `desde_sus_obras`
+      (`datos/registros/trabajos/4c261a40bd32.json`). Pero ese «Con proyecto» no terminó (08-12: interrumpido, y la
+      retoma falló en la confirmación conjunta por la licencia) y su diagnóstico aún da NA205 fuera de norma
+      (`…_c.log`). Falta la escalera hasta cumplir y la sonda de casos.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): el registro de Nasca del 08-12
+      (`sistema_nasca_0812_cargas_c.log`) acaba con el trabajo 5c43a918692e «failed — No se pudo conectar con
+      DIgSILENT: compruebe su licencia» en la confirmación conjunta, y su diagnóstico da NA205 fuera de norma
+      (SEC_1091_1064275 al 248,7 %); no hay corrida de Nasca posterior. No se cierra.
+      Cerrada el 2026-12-10: tras el 08-12 (fuera de norma con el bloque nuevo y escalera desde sus obras), «Con
+      proyecto» de los trece acabó «done» (trabajo bd12699836c0): NA205 con tres alternativas medidas y la primera
+      aplicada; y la corrida siguiente (trabajo 9fda47e7b354) leyó en DIgSILENT sus obras de antes y la nueva («se
+      conserva», 7 medidas) y su diagnóstico de «Con proyecto» da los trece en norma, NA205 incluido. Registros en
+      `D:/converter/evidencia_0912_dig_lote2/sistema_nasca_rf90.log` y `sistema_nasca_solo_media.log` (fuera de git).
 - [x] T108. Tras el bloque, el que cumple la norma sin obras solo se verifica; un alimentador que falla en la escalera no tumba a los demás y su resultado se guarda con su huella. (RF-155, RF-156)
       Hecho cuando: `pytest -q tests/test_actualizacion_bloque_cargas.py` en verde.
       Hecho el 2026-12-08: la verificación mide la norma de todos los marcados; `fallidos` en el resultado y en la cadena; `indices/escalera_resultados.json` en el espacio.
-- [ ] T109. [DIgSILENT] Nasca: la retoma del «Con proyecto» no repite los alimentadores ya resueltos y un fallo en uno deja hechos los demás. (RF-155, RF-156)
+- [x] T109. [DIgSILENT] Nasca: la retoma del «Con proyecto» no repite los alimentadores ya resueltos y un fallo en uno deja hechos los demás. (RF-155, RF-156)
       Hecho cuando: el registro de `tools/sistema_web.py` dice «solo se verifican (042:RF-155)» o «no se repite (042:RF-156)».
-- [ ] T110. Mínimo tres alternativas por problema del diagnóstico, de corto plazo y definitivas integrales, evaluadas por
+      Cerrada (09-12) con la corrida existente: Nasca, 08-12, retoma del «Con proyecto»
+      (`datos/registros/puertas/puertas_0612/sistema_nasca_0812_cargas_b.log`, trabajo 01627e17d748, y `…_c.log`,
+      trabajo 5c43a918692e): el registro dice ««Con proyecto» converge y cumple la norma sin obras en LL202, LL204,
+      NA102, NA101: solo se verifican (042:RF-155)» y luego solo LL204 y NA102, y NA205 y LL203 «ya tiene sus obras …:
+      no se tocan»; la escalera se lanza solo para los que faltan. Lo que pide su «Hecho cuando».
+- [x] T110. Mínimo tres alternativas por problema del diagnóstico, de corto plazo y definitivas integrales, evaluadas por
       el oráculo por fases y validadas en DIgSILENT. (RF-157)
       Hecho cuando: una prueba con un alimentador que el refuerzo no resuelve da al menos tres alternativas, una definitiva
-      integral entre ellas, ordenadas por la priorización multiobjetivo; y en DIgSILENT, NA203 de Nasca con su informe.
-- [ ] T111. El diagnóstico con todos los problemas técnicos: interrupciones, vida útil, capacidad y ampacidad por
+      integral entre ellas, ordenadas por la priorización multiobjetivo. DIgSILENT pasa a la T110b (2026-12-09).
+      Hecho (2026-12-09): `escalera_optima.alternativas` añade la integral más barata que cumple (alimentador nuevo,
+      migración o SET nueva) si no hay ninguna, cada alternativa dice su `tipo` y, con `escalera.priorizacion` del
+      perfil (pesos de costo, pérdidas, calidad y horizonte), se ordenan por `puntajes_multiobjetivo`. La
+      integral ocupa el lugar de la última que no es la elegida ni definitiva y el número sigue siendo el del perfil
+      (042:RF-105); por eso cambia la prueba de 042:RF-93: la tercera era la única integral. EVIDENCIA_T110
+- [x] T110b. [DIgSILENT] NA203 de Nasca con sus alternativas de la T110 medidas por el oráculo por fases y las elegidas
+      validadas en DIgSILENT, con su informe. (RF-157)
+      Hecho cuando: el informe de NA203 trae al menos tres alternativas, una integral, con su medida en DIgSILENT.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): la escalera de NA203 corrió el 08-12 (19 cargas
+      nuevas, `datos/registros/puertas/puertas_0612/sistema_nasca_0812_cargas*.log`) pero el trabajo no terminó y no hay
+      informe de NA203. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ese mismo trabajo no terminó; NA203 sigue
+      fuera de norma en su diagnóstico (SEC_1091_1046713 al 244,2 % y 395 más) y no hay informe de sus alternativas. No
+      se cierra.
+      Cerrada el 2026-12-10 (usuario: «si ya cumple debes cerrarlo»): en las corridas del 10-12 (trabajos
+      bd12699836c0 y 9fda47e7b354) NA203, con sus 19 cargas nuevas, cumple la norma con la obra que ya tiene (terna de
+      17,05 km, refuerzo de 32 tramos y transformador de una SED), medida en DIgSILENT (8 medidas), y su diagnóstico de
+      «Con proyecto» da en norma; ya no hay problema que pida alternativas nuevas (042:RF-153, RF-155). Las tres
+      alternativas medidas en DIgSILENT de la T110 las dio NA205 en el mismo sistema.
+- [x] T111. El diagnóstico con todos los problemas técnicos: interrupciones, vida útil, capacidad y ampacidad por
       temperatura; cada alternativa dice qué resuelve y cuánto mejora. (RF-158)
       Hecho cuando: una prueba con un conductor viejo, caliente y al límite de ampacidad y un alimentador con interrupciones
-      da esos problemas en el diagnóstico y alternativas que los resuelven con su mejora; y en DIgSILENT, Nasca.
-- [ ] T112. Capacidad de los transformadores de potencia de cada SET del PIT vigente y de VNR-GIS, contrastadas; la
+      da esos problemas en el diagnóstico y alternativas que los resuelven con su mejora. DIgSILENT pasa a la T111b.
+      Hecho (2026-12-09): `pide.problemas_tecnicos` (ampacidad corregida con `ampacidad_a_temperatura`, vida útil por
+      tipo, capacidad de transformadores y SED, y confiabilidad del histórico con `confiabilidad_inadecuada`) y
+      `pide.mejora_por_alternativa` (lo que resuelve, lo que queda y la mejora por indicador), que la escalera lleva en
+      cada alternativa (`mejora`). Lo que falta para juzgar se anota, no se supone. EVIDENCIA_T111
+- [ ] T111b. Conectar `problemas_tecnicos` al diagnóstico del «Con proyecto» de la web, con la temperatura ambiente y la
+      vida útil del perfil y el histórico de la 012, y `mejora_por_alternativa` a cada alternativa medida; y
+      [DIgSILENT] Nasca con esos problemas en su informe. (RF-158)
+      Hecho cuando: el informe de Nasca trae los cuatro tipos de problema y la mejora de cada alternativa.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ningún informe de Nasca terminado existe (el
+      «Con proyecto» del 06 y del 08-12 no terminó). Falta el código del enlace y el informe.
+- [x] T112. Capacidad de los transformadores de potencia de cada SET del PIT vigente y de VNR-GIS, contrastadas; la
       escalera plantea transformador nuevo, ampliación o SET nueva cuando la SET pasa su capacidad firme. (RF-159)
       Hecho cuando: con los F-200 de la empresa de referencia y su CentroTransformacion, una prueba da la capacidad de cada
-      SET y una SET que la pasa recibe esas definitivas; y en DIgSILENT, el sistema Nasca.
+      SET y una SET que la pasa recibe esas definitivas. DIgSILENT pasa a la T112b (2026-12-09).
+      Hecho (2026-12-09): `dominio/pit/capacidad_set.py` (por SET y tensión, la instalada y la demanda del F-202, la firme
+      N-1 o con `planificacion.reserva_set_pct`, el contraste con VNR-GIS y las tres definitivas, con las inversiones
+      aprobadas como vinculantes desde su año) y `adaptadores/pit/capacidad_set.py` (el F-200 junto al F-100, leído con
+      calamine y su huella; la `CentroTransformacion` del expediente). Con el F-200 real del área de la empresa de
+      prueba: 23 SET leídas. EVIDENCIA_T112
+- [x] T112b. Leer las inversiones aprobadas del PIT (F-300/F-400) como vinculantes y conectar las definitivas de la
+      T112 a la escalera del «Con proyecto» de la web con la demanda de cada SET con las cargas nuevas. (RF-159)
+      Hecho cuando: el expediente del PIT por años lee el F-305 aprobado (el nombrado o el que está junto al F-100) y lo
+      pasa como vinculantes; `escalera_por_alimentador` devuelve la capacidad de cada SET con sus cargas nuevas y las
+      definitivas de la que pasa su firme; con sus pruebas.
+      Hecho (2026-12-09, copia de los enganches del PIT): `rutas_pit` (`obras_aprobadas` y `alternativa_aprobada` del
+      pedido, o el F-300 junto al F-100) lee el plan con `obras_aprobadas.leer_obras_del_plan` y `armado` lo da a
+      `por_anio.estudiar_por_anios`, que lo convierte con `vinculantes_del_plan` y arma la red de cada año con
+      `escalera.red_con_vinculantes`; `services._capacidad_de_las_set` (F-200 junto al F-100, cargas aplicadas en kVA por
+      la SET de su alimentador, `dominio/pit/capacidad_set.demanda_con_cargas_nuevas`) en `escalera_por_alimentador`.
+      Pruebas: `test_pit_web.py -k rf85`, `test_pit_por_anio.py -k rf85`, `test_capacidad_set.py` y
+      `test_con_proyecto_sin_cargas.py -k rf159`. Límite: el F-305 no trae la potencia de cada obra, así que una
+      inversión aprobada no suma a la firme de su SET en `definitivas_por_capacidad` (solo bloquea su escalón en el PIT).
+- [x] T112c. [DIgSILENT] El sistema Nasca con la capacidad de sus SET y las obras aprobadas del PIT. (RF-159)
+      Hecho cuando: en Nasca, una SET que pasa su firme recibe en el informe sus definitivas medidas.
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente: sin informe de Nasca
+      terminado ni aviso de una SET que pase su firme. Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro de Nasca nombra una SET
+      que pase su firme. No se cierra.
+      Comprobado (10-12): las corridas de Nasca del 10-12 traen `capacidad_set` vacío porque el espacio de prueba no tiene
+      el F-100 ni el F-200 junto a él (`_capacidad_de_las_set` lo dice y sigue): la capacidad de las SET no se evaluó,
+      así que no consta que cumpla. Falta cargar el F-100 del área en ese espacio y repetir solo «Con proyecto».
+      Cerrada el 2026-12-10 (usuario: «búscalo y ciérralo según las pruebas ya hechas en Nasca»): con
+      `_capacidad_de_las_set` del conversor sobre las 43 cargas nuevas que dejó aplicadas en DIgSILENT el «Con
+      proyecto» de Nasca (trabajos bd12699836c0 y 9fda47e7b354) y el F-200 aprobado del área (PI 25-29, copia),
+      la SET NAZCA a 23 kV pasa su firme en 2026 (53,9 de 8,75 MVA) y a 10 kV (10,02 de 10,0 MVA), y recibe sus tres
+      definitivas (transformador nuevo, ampliación de la SET y SET nueva) con el exceso que cubren. La cuenta destapó
+      que las cargas nuevas no sumaban a ninguna SET por cómo se escribe su nombre y por sus dos tensiones de MT: se
+      corrigió en RF-159 (`clave_en_el_f202` y la tensión de su alimentador). Prueba:
+      `pytest -q tests/test_capacidad_set.py -k rf159`.
+- [x] T113. Los sorteos del alimentador calibrado con su central salen de su demanda, no de su cabecera. (RF-160)
+      Hecho cuando: con la central declarada en el perfil y la calibración con ella, ningún factor de sorteo es
+      negativo; sin sus medidores, se evalúa a su demanda calibrada y se dice.
+      Cerrada el 2026-12-10: `services._curva_del_anio` lee los tres medidores de la central y forma la demanda con
+      `valle.curva_con_central(..., sin_descartados=True)` (`demanda_medida.curva_de_demanda`). Con los registros reales
+      de NA205 de 2026, la semilla del plan y la base de su calibración en la máxima de cabecera (021:RF-90, 10 776,8 kW
+      el 14-10 a las 05:00): 0 de 200 negativos (antes 131), de 0,10 a 0,97. Prueba: `tests/test_valle.py -k rf160`.

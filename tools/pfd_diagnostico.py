@@ -300,10 +300,25 @@ def _cambio_de_etapa(obj) -> dict:
     return {'tipo': 'alta', 'clase': _clase(obj), 'nombre': _nombre(obj)}
 
 
+def variaciones_del_proyecto(prj) -> list:
+    """107:RF-185: todas las ``IntScheme`` del proyecto, estén donde estén.
+
+    Un PIT anterior guardaba sus variaciones con el esquema antiguo, en ``Network Model\\Network Data\\Variations``
+    (carpeta por PIT y luego por año), tres niveles por debajo del proyecto: buscadas solo en la carpeta de variaciones
+    del proyecto salían vacías aunque cada caso tenía cientos activas. Se suman las de esa carpeta y las del árbol."""
+    vistos, salida = set(), []
+    for v in _de_carpetas(prj, 'scheme', 'IntScheme') + _contenido(prj, '*.IntScheme', 1):
+        clave = _ruta(v) or id(v)
+        if clave not in vistos:
+            vistos.add(clave)
+            salida.append(v)
+    return sorted(salida, key=lambda o: (_nombre(o).lower(), _ruta(o) or ''))
+
+
 def leer_variaciones(prj) -> list[dict]:
     """RF-90, RF-91: variaciones con sus etapas, la fecha de cada etapa y lo que da de alta, de baja o cambia."""
     salida = []
-    for v in _de_carpetas(prj, 'scheme', 'IntScheme'):
+    for v in variaciones_del_proyecto(prj):
         etapas = []
         for s in sorted(_contenido(v, '*.IntSstage', 1), key=lambda e: (_numero(e, 'tAcTime') or 0, _nombre(e))):
             t = _numero(s, 'tAcTime')
@@ -353,8 +368,23 @@ def _caracteristicas(carga) -> list[dict]:
     return sorted(salida, key=lambda c: str(c['parametro']))
 
 
+def _barra_de_carga(carga) -> tuple[str | None, float | None]:
+    """La barra (ElmTerm) a la que se conecta la carga y su tensión nominal (kV). 107:RF-235: la tensión de cada fila
+    del F-102 y del F-120 sale de la barra del modelo con la que el F-121 casa su código (AD08, 09-12: los códigos de
+    Osinergmin no son nombres de barra del modelo, «VILLA023» es la carga «empresaI_023» de una barra «1»)."""
+    try:
+        cubiculo = getattr(carga, 'bus1', None)
+        barra = getattr(cubiculo, 'cterm', None) if cubiculo is not None else None
+    except Exception:  # noqa: BLE001  # justificado: una carga sin conectar no tiene barra; se dice como ausente
+        return None, None
+    if barra is None:
+        return None, None
+    return _ruta(barra) or None, _numero(barra, 'uknom')
+
+
 def leer_cargas(app, prj) -> list[dict]:
-    """RF-93: cargas del caso activo con P, Q, escala, característica y alimentador."""
+    """RF-93: cargas del caso activo con P, Q, escala, característica, alimentador y su barra con su tensión
+    (107:RF-235)."""
     de_alimentador = {}
     for d in _datos_de_red(prj):
         for alim in _contenido(d, '*.ElmFeeder', 1):
@@ -363,7 +393,9 @@ def leer_cargas(app, prj) -> list[dict]:
     cargas = []
     for c in list(app.GetCalcRelevantObjects('*.ElmLod') or []):
         fuera = _numero(c, 'outserv')
+        barra, kv = _barra_de_carga(c)
         cargas.append({'carga': _nombre(c), 'ruta': _ruta(c), 'alimentador': de_alimentador.get(_ruta(c)),
+                       'barra': barra, 'kv': kv,
                        'p_mw': _numero(c, 'plini'), 'q_mvar': _numero(c, 'qlini'), 'escala': _numero(c, 'scale0'),
                        'fuera_de_servicio': bool(fuera) if fuera is not None else None,
                        'caracteristicas': _caracteristicas(c)})

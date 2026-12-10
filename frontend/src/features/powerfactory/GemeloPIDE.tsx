@@ -194,7 +194,7 @@ export function GemeloPIDE({ project, feeders, plazo = null, anio: anioExterno, 
           onClick={() => void run(() => api.volverModelo('gemelo'))}>Volver al modelo anterior</button>
       </div>
       {episodios.length > 0 && (
-        <div className="table-wrap table-short">
+        <div className="table-wrap table-short" role="region" aria-label="Episodios del gemelo" tabIndex={0}>
           <table className="table">
             <thead><tr><th>Fecha</th><th>Caso</th><th>Clase</th><th>Acción</th><th>Avisos</th></tr></thead>
             <tbody>{episodios.slice(-50).reverse().map((e) => {
@@ -275,7 +275,7 @@ function ResultadoPIDE({ r, ws, decidir, tipos }: { r: PideResultado; ws: string
       <AvisosPlegables avisos={r.avisos} />
       <p className="small">Años: {r.anios.map((a) => `${String(a.anio).padStart(2, '0')} (${cuenta(a.problemas, 'problema', 'problemas')}, mín. ${fmtNum(a.vm_min ?? null, 3)} p.u.)`).join(' · ')}</p>
       {r.implementadas.map((x) => <p key={x.codigo} className="alert alert-ok">{x.codigo} {x.alternativa}: {x.aviso}</p>)}
-      <div className="table-wrap table-short">
+      <div className="table-wrap table-short" role="region" aria-label="Obras del plan por año" tabIndex={0}>
         <table className="table">
           <thead><tr><th>Prioridad</th><th>Año</th><th>Rubro</th><th>Obra</th><th>Dónde</th><th>Inversión</th>
             <th>Costo anual</th><th>Estado</th><th>Decisión</th></tr></thead>

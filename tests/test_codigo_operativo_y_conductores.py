@@ -85,3 +85,26 @@ def test_el_que_no_se_puede_completar_sigue_incompleto():
                        'blocking_codes': ['MISSING_CONDUCTOR_PARAMETERS']}}
     assert revisar_conductores(readiness, dataset) == 0
     assert readiness['F']['blocking_codes'] == ['MISSING_CONDUCTOR_PARAMETERS']
+
+
+def test_053_rf9_codigo_sin_correspondencia_exacta_que_la_carga_completa_sale_listo():
+    """053:RF-9: el lector de los TXT marca MISSING_EXACT_CONDUCTOR_MAPPING antes de que la carga complete el catálogo;
+    16 de 101 alimentadores del sistema (2 024 tramos el mayor) quedaban en «Solo inventario» el 2026-12-09 aunque ya
+    estaban convertidos y calibrados. Con el código completado, o con su alias en el perfil, sale reconstruido."""
+    from convertersmartgrid.presentacion.web.readiness import revisar_conductores
+
+    dataset = SimpleNamespace(
+        equipment_tables={'LINE': ({'ID': 'AA70', 'R1': '0.5', 'X1': '0.4'}, {'ID': 'CU35', 'R1': '0.6', 'X1': '0.4'})},
+        line_configurations={'s1': {'LineCableID': 'AA70'}, 's2': {'LineCableID': 'cu 35'}},
+        feeders={'F': ('s1', 's2')},
+    )
+    readiness = {'F': {'status': 'INVENTORY_ONLY', 'blocking_codes': ['MISSING_EXACT_CONDUCTOR_MAPPING']}}
+    assert revisar_conductores(readiness, dataset, ('AA70',), aliases={'cu 35': 'CU35'}) == 1
+    assert readiness['F']['status'] == 'READY_RECONSTRUCTED'
+    assert readiness['F']['blocking_codes'] == []
+    assert 'CONDUCTOR_RECONSTRUIDO' in readiness['F']['warning_codes']
+
+    # Sin el alias, «cu 35» sigue sin ficha: la falta se queda.
+    otra = {'F': {'status': 'INVENTORY_ONLY', 'blocking_codes': ['MISSING_EXACT_CONDUCTOR_MAPPING']}}
+    assert revisar_conductores(otra, dataset, ('AA70',)) == 0
+    assert otra['F']['status'] == 'INVENTORY_ONLY'

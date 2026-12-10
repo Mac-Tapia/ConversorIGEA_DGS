@@ -672,6 +672,10 @@ estudio, yo debería hacer un informe o resumen ejecutivo»)
   es cada obra (tipo, tamaño, tramos o escalones), no el nombre de su variación; dónde va y su costo, o «sin costear»
   si es del operador y no pasó por la escalera, sin sumarla como costo cero.
   (PA217: 12 411 kW frente a 9 447 kW calibrados.)
+- RF-159: CUANDO el operador pida «Repetir informe» de un informe con su plan guardado, EL SISTEMA lo hará de nuevo con
+  ese plan como trabajo de la web; SI no tiene plan, ENTONCES lo dirá.
+- RF-160: CUANDO el operador pida «Reproducir» un informe, EL SISTEMA lo rehará en una carpeta aparte y dirá si
+  coincide, difiere o le falta algo, con sus diferencias.
 
 ## Requisitos no funcionales
 

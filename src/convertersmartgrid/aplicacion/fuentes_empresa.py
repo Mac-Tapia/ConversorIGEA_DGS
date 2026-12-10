@@ -23,8 +23,12 @@ from pathlib import Path
 from ..dominio.util import publicar_duradero, write_json_atomic
 from ..dominio.util import sha256_file
 
+#: 107:RF-225: «f100» (el F-100 vigente, plantilla del periodo nuevo), «exogenas» (PBI, clientes, población) y
+#: «ventas» (SICOM o comercial) entran para el F-100; las demás de ese libro ya existían. «clientes» (los libros
+#: mensuales de clientes importantes del año base, en un .zip) llena el F-113 (107:RF-229).
 CLASES = ('sicodi', 'pit', 'red_area', 'vad', 'vad_caso', 'tdr', 'pide', 'perfil', 'catalogo', 'pfd', 'medicion',
-          'demanda', 'cargas_nuevas', 'proyeccion', 'alternativas', 'interrupciones', 'otro')
+          'demanda', 'cargas_nuevas', 'proyeccion', 'alternativas', 'interrupciones', 'f100', 'exogenas', 'ventas',
+          'clientes', 'otro')
 CARPETA = 'fuentes'
 INDICE = 'fuentes.json'
 #: Lo que deja la carga del VNR-GIS en el espacio para los módulos (estudio VNR, PIT, VAD…).

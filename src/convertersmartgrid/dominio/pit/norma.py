@@ -14,6 +14,7 @@ Sin una regla en el registro, el cálculo sigue como antes y lo dice: nada se in
 """
 from __future__ import annotations
 
+import calendar
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -24,6 +25,14 @@ ANIOS = 'pit.anios_programacion_demanda'
 HORIZONTE = 'pit.horizonte_alternativas_anios'
 FACTOR_POTENCIA = 'pit.factor_potencia_barras_mt'
 N1 = 'pit.n1_demanda_min_mw'
+#: Coeficientes de la expresión empírica del factor de pérdidas (art. 21.2): fperd = a·FC + b·FC².
+FACTOR_PERDIDAS = 'pit.factor_perdidas'
+#: Niveles de tensión regulatorios (art. 12.1.1), para la inversión por nivel del F-205.
+NIVELES = 'pit.niveles_tension_kv'
+#: La definición «Nivel de Tensión» del 29.2 (MAT de su lista; AT de 30 a menos de 138 kV; MT de más de 1 a menos de
+#: 30 kV; BT hasta 1 kV). Una sola regla para el diagnóstico, los formatos y las tarifas: el 08-12 había tres copias en
+#: el registro con tres formas distintas y una podía cambiar sin las otras.
+NIVELES_29_2 = 'pit.diagnostico.niveles_tension_rangos_kv'
 #: Las reglas de la comparación que el código aplica y el expediente cita (5.9.3, 11.3, 17.2 y 24.2).
 CITADAS = ('pit.criterio_alternativas', 'pit.costo_total', 'pit.coym_metodo', 'pit.tasa_actualizacion_fuente')
 #: El criterio que aplica ``alternativas.evaluar``: el mínimo valor presente de inversión, COyM y pérdidas.
@@ -40,6 +49,25 @@ def valor(registro: RegistroNormativo | None, clave: str, fecha: str | None = No
         raise  # varias normas vigentes a la vez: no es una regla que falte (RN-AMB)
     except RegistroError:
         return None
+
+
+def nivel_29_2(kv: Any, rangos: Mapping[str, Mapping[str, Any]]) -> str | None:
+    """MAT, AT, MT o BT de una tensión con los rangos de ``NIVELES_29_2``; ``None`` si no cae en ninguno (200 kV no es
+    una MAT de la lista ni es AT). Por qué no la lista del 12.1.1: es la de diseño, y una red existente de 66 o 69 kV
+    es AT; sin esta definición sus elementos se quedaban sin nivel."""
+    if kv is None or isinstance(kv, bool) or not isinstance(kv, (int, float)):
+        return None
+    kv = float(kv)
+    if any(abs(kv - float(v)) <= 1e-3 * float(v) for v in (rangos.get('MAT') or {}).get('kv') or ()):
+        return 'MAT'
+    at, mt, bt = rangos.get('AT') or {}, rangos.get('MT') or {}, rangos.get('BT') or {}
+    if at and float(at['desde_kv']) <= kv < float(at['menor_que_kv']):
+        return 'AT'
+    if mt and float(mt['mayor_que_kv']) < kv < float(mt['menor_que_kv']):
+        return 'MT'
+    if bt and kv <= float(bt['hasta_kv']):
+        return 'BT'
+    return None
 
 
 def _falta(clave: str) -> str:
@@ -85,6 +113,63 @@ def anios_de_alternativas(registro: RegistroNormativo | None, anios: Sequence[in
         return dentro, []
     return dentro, [f'los años {fuera} pasan del horizonte de las alternativas ({horizonte} años, art. 3.14 de la RCD '
                     f'217-2013): no entran en la comparación']
+
+
+def anios_del_horizonte(registro: RegistroNormativo | None, anios: Sequence[int],
+                        fecha: str | None = None) -> list[int]:
+    """Todos los años de la comparación (art. 3.14: 10 años desde el primero pedido), no solo los del diagnóstico
+    (107:RF-67). Sin la regla del horizonte, del primero al último pedido: no se supone ningún horizonte."""
+    anios = sorted({int(a) for a in anios})
+    if not anios:
+        return []
+    horizonte = valor(registro, HORIZONTE, fecha)
+    ultimo = anios[0] - 1 + int(horizonte) if horizonte is not None else anios[-1]
+    return list(range(anios[0], ultimo + 1))
+
+
+def interpolar(valores: Mapping[int, float], anios: Sequence[int]
+               ) -> tuple[dict[int, float], dict[int, str], list[int]]:
+    """Los valores de ``anios``: los dados, los de un año entre dos dados en línea recta entre ellos (107:RF-68), y los
+    que caen antes del primero o después del último, como faltantes (107:RF-69): extrapolar no lo permite la norma.
+    Devuelve (valores, origen de cada año, faltantes)."""
+    dados = sorted(valores)
+    salida: dict[int, float] = {}
+    origen: dict[int, str] = {}
+    faltan: list[int] = []
+    for a in anios:
+        if a in valores:
+            salida[a], origen[a] = float(valores[a]), 'flujo'
+            continue
+        antes = [d for d in dados if d < a]
+        despues = [d for d in dados if d > a]
+        if not antes or not despues:
+            faltan.append(a)
+            continue
+        x0, x1 = antes[-1], despues[0]
+        salida[a] = valores[x0] + (valores[x1] - valores[x0]) * (a - x0) / (x1 - x0)
+        origen[a] = f'interpolado en línea recta entre {x0} y {x1} (sin demanda proyectada ese año)'
+    return salida, origen, faltan
+
+
+def horas_del_anio(anio: int) -> int:
+    """T del art. 21.3: el número de horas del año calendario (8784 en uno bisiesto)."""
+    return 8784 if calendar.isleap(int(anio)) else 8760
+
+
+def factor_de_carga(energia_mwh: float, pmax_mw: float, anio: int) -> float:
+    """FC del art. 21.3: Ei / (Pmaxi · T). Un FC fuera de (0, 1] es un dato incoherente, no un FC."""
+    if pmax_mw <= 0:
+        raise ValueError(f'potencia máxima {pmax_mw} MW en {anio}: sin ella no hay factor de carga')
+    fc = float(energia_mwh) / (float(pmax_mw) * horas_del_anio(anio))
+    if not 0 < fc <= 1:
+        raise ValueError(f'factor de carga {fc:.4f} en {anio} (energía {energia_mwh} MWh, máxima {pmax_mw} MW): '
+                         'tiene que estar entre 0 y 1')
+    return fc
+
+
+def factor_de_perdidas(fc: float, coeficientes: Mapping[str, float]) -> float:
+    """fperd del art. 21.2: a·FC + b·FC², con a y b de la regla ``pit.factor_perdidas`` (0,3 y 0,7 en la 217-2013)."""
+    return float(coeficientes['a']) * fc + float(coeficientes['b']) * fc ** 2
 
 
 def factor_potencia(registro: RegistroNormativo | None, fecha: str | None = None) -> float | None:

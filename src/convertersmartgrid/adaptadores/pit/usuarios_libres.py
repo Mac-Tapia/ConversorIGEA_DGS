@@ -10,8 +10,9 @@ Cada usuario se ubica por su alimentador en la topología de la 3b (sistema, SET
 y tensión). Su máxima demanda de cada año es la de su libro (o la del perfil) desde su año de ingreso. Lo que su
 medición no da se deduce con los factores de su devanado, y se anota así: la energía con el FC (F-101), la coincidente
 con la SET con el FCP, la coincidente con el SEIN con el FS y la participación con el FPHMS (F-103). La demanda de
-energía (F-115) lleva las pérdidas de la fijación vigente de la empresa por su nivel (AT sin pérdidas; MT · PEMT; BT ·
-PEBT · PESED · PEMT); sin fijación, «no transcrita». Sin usuarios en las fuentes, los formatos salen vacíos con su aviso.
+energía (F-115) lleva las pérdidas de la fijación vigente de la empresa por su nivel con el (1+%p) literal del num. 8.1.3
+(AT sin pérdidas; MT · (1 + %PEMT); BT · (1 + %p total MT y BT), 107:RF-84); sin fijación, «no transcrita». Sin
+usuarios en las fuentes, los formatos salen vacíos con su aviso.
 """
 from __future__ import annotations
 
@@ -23,11 +24,13 @@ from typing import Any
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo
 from ...dominio.pit import PitError
 from .demanda_cadena import factores_de_perdidas
+from .demanda_norma import perdidas_literales
 from .demanda_regulatoria import Topologia, barra_y_tension
 from .plantillas import celdas_de_formato, horizonte_de_la_norma
 from ...aplicacion.pit.red_area import RedArea
 
-__all__ = ['DEDUCIDO', 'celdas_usuarios', 'proyeccion_usuarios', 'ubicacion_de_alimentadores', 'usuarios_del_perfil']
+__all__ = ['DEDUCIDO', 'RANGO_USUARIO_LIBRE', 'celdas_usuarios', 'condicion_de_usuario', 'proyeccion_usuarios',
+           'ubicacion_de_alimentadores', 'usuarios_del_perfil']
 
 DEDUCIDO = 'deducido con el factor de su devanado (F-101/F-103): el usuario no tiene medición propia en el estudio'
 FORMATOS_SERIE = ('F-114', 'F-115', 'F-116', 'F-117', 'F-118')
@@ -45,8 +48,32 @@ def ubicacion_de_alimentadores(topologia: Topologia, red: RedArea) -> dict[str, 
     return salida
 
 
-def usuarios_del_perfil(perfil: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Los usuarios libres de ``pit.usuarios_libres``, validados: nombre, alimentador y kW mayores que cero."""
+#: Los rangos de máxima demanda del art. 3 del Reglamento de Usuarios Libres (DS 022-2009-EM), que pide la 3.31.
+RANGO_USUARIO_LIBRE = 'pit.usuarios_libres.rango_kw'
+
+
+def condicion_de_usuario(kw: float, rango: Mapping[str, Any]) -> str:
+    """La condición del usuario por su máxima demanda anual (art. 3 del DS 022-2009-EM): ``regulado`` hasta el
+    límite del 3.1, ``libre_por_eleccion`` en el rango del 3.2 y ``libre`` por encima (3.3)."""
+    if kw <= float(rango['regulado_hasta_kw']):
+        return 'regulado'
+    return 'libre_por_eleccion' if kw <= float(rango['eleccion_hasta_kw']) else 'libre'
+
+
+def usuarios_del_perfil(perfil: Mapping[str, Any], registro: RegistroNormativo | None = None,
+                        fecha: str | None = None) -> list[dict[str, Any]]:
+    """Los usuarios libres de ``pit.usuarios_libres``, validados: nombre, alimentador y kW mayores que cero.
+
+    Con ``registro``, cada uno se comprueba con el rango del art. 3 del DS 022-2009-EM (107:RF-160): el de 200 kW o
+    menos es Usuario Regulado y se rechaza nombrándolo, porque un regulado declarado libre sacaría su demanda de la
+    del distribuidor; los demás llevan su ``condicion`` y la regla que la da."""
+    rango, cita = None, ''
+    if registro is not None:
+        try:
+            rv = registro.regla(RANGO_USUARIO_LIBRE, fecha)
+        except RegistroError as exc:
+            raise PitError(f'falta la regla {RANGO_USUARIO_LIBRE} del DS 022-2009-EM ({exc})') from exc
+        rango, cita = rv.regla.valor, f'{rv.norma.acto}, {rv.regla.articulo_o_anexo}'
     lista = ((perfil.get('pit') or {}).get('usuarios_libres') or []) if isinstance(perfil, Mapping) else []
     if not isinstance(lista, list):
         raise PitError('pit.usuarios_libres tiene que ser una lista de {nombre, alimentador, kw, anio_ingreso}')
@@ -58,8 +85,15 @@ def usuarios_del_perfil(perfil: Mapping[str, Any]) -> list[dict[str, Any]]:
         kw = u.get('kw')
         if isinstance(kw, bool) or not isinstance(kw, (int, float)) or kw <= 0:
             raise PitError(f'{donde}.kw: tiene que ser la máxima demanda en kW, mayor que cero')
-        salida.append({'tipo': 'libre', 'nombre': str(u['nombre']).strip(), 'alimentador': str(u['alimentador']).strip(),
-                       'kw': float(kw), 'anio_ingreso': u.get('anio_ingreso'), 'etapas': (), 'nivel': u.get('nivel')})
+        fila = {'tipo': 'libre', 'nombre': str(u['nombre']).strip(), 'alimentador': str(u['alimentador']).strip(),
+                'kw': float(kw), 'anio_ingreso': u.get('anio_ingreso'), 'etapas': (), 'nivel': u.get('nivel')}
+        if rango is not None:
+            condicion = condicion_de_usuario(float(kw), rango)
+            if condicion == 'regulado':
+                raise PitError(f'{donde} ({fila["nombre"]}): con {float(kw):g} kW es Usuario Regulado, no libre: su '
+                               f'máxima demanda no pasa de {rango["regulado_hasta_kw"]} kW ({cita}, 3.1)')
+            fila.update(condicion=condicion, regla_condicion=cita)
+        salida.append(fila)
     return salida
 
 
@@ -131,7 +165,9 @@ def proyeccion_usuarios(registro: RegistroNormativo, empresa: str, salida_3b: Ma
         if motivo_fe:
             con_perdidas, motivo_perdidas = [None] * len(energia), motivo_fe
         else:
-            k = {'MAT': 1.0, 'AT': 1.0, 'MT': fe['PEMT'], 'BT': fe['PEBT'] * fe['PESED'] * fe['PEMT']}.get(nivel)
+            # 107:RF-84: el (1+%p) literal del num. 8.1.3, el mismo que la cadena de los regulados (antes, el FE).
+            lit = perdidas_literales(registro, fe['porcentaje'], fecha)
+            k = {'MAT': 1.0, 'AT': 1.0, 'MT': lit['mt']['factor'], 'BT': lit['bt']['factor']}.get(nivel)
             con_perdidas = [None if k is None or e is None else e * k for e in energia]
             motivo_perdidas = None if k is not None else f'nivel de tensión del usuario no reconocido ({base["tension_kv"]} kV)'
         sin = f'sin factores del devanado del usuario en el F-101: {fac.get("motivo") or "no está en la 3b"}'

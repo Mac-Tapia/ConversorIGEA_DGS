@@ -28,6 +28,16 @@ from typing import Any
 
 from .formatos_pide import filas_de_obras
 from .pide import RUBRO_DE_ALTERNATIVA
+from .pide_alternativas import (
+    comparar_con_ejecutados,
+    completar_obras,
+    con_recursos,
+    costo_de_perdidas,
+    criterios_de,
+    evaluacion_tecnica,
+    metrado_de,
+    perdidas_con_la_obra,
+)
 from ..dominio.registro_normativo import RegistroError, RegistroNormativo
 from ..dominio.util import finite_or_none, frc
 from .valle import frase_valle
@@ -35,6 +45,14 @@ from .valle import frase_valle
 #: Palabras de la denominación de una obra del CAPEX → alternativa del PIDE (RF-54).
 #: Se prueban en este orden: «transformador de potencia» es de una SET, no de una SED.
 PALABRAS_ALTERNATIVA = (
+    # 072:RF-116, RF-118: antes que «sed» y que «enlace», que son de otras alternativas: «remodelación de SED» es una
+    # remodelación y un «seccionador de enlace» es el punto de maniobra de la seguridad de suministro.
+    ('remodelacion', ('remodelacion', 'renovacion de red')),
+    ('seguridad_electrica', ('distancia de seguridad', 'distancias de seguridad', 'seguridad electrica')),
+    ('reconectador', ('reconectador', 'recloser')),
+    ('seccionalizador', ('seccionalizador',)),
+    ('enlace_alimentadores', ('seccionador de enlace', 'punto de maniobra')),
+    ('seccionador_bajo_carga', ('seccionador bajo carga', 'seccionador de potencia')),
     ('nueva_set', ('subestacion de transformacion', 'transformador de potencia', ' set ', 'nueva set')),
     ('bancos', ('banco de condensador', 'bancos de condensador', 'compensacion reactiva')),
     ('reguladores', ('regulador',)),
@@ -172,7 +190,8 @@ def leer_capex(ruta: Path | str, config: Mapping[str, Any]) -> tuple[list[ObraCa
             obras = _obras_de_filas(filas, indice, columnas['nombre'])
         else:
             obras, avisos = _capex_por_contenido(libro, config, columnas)
-    sin = sorted(set(RUBRO_DE_ALTERNATIVA) - {o.alternativa for o in obras if o.alternativa})
+    # Las alternativas que se costean con el libro: los proyectos de la empresa traen su propio costo (072:RF-119).
+    sin = sorted({a for a, _ in PALABRAS_ALTERNATIVA} - {o.alternativa for o in obras if o.alternativa})
     if sin:
         avisos.append(f'alternativas del PIDE sin obra en el libro CAPEX: {", ".join(sin)}')
     return obras, avisos
@@ -259,18 +278,49 @@ def costos_en_moneda_de_trabajo(costos: Mapping[str, Mapping[str, Any]],
 
 # ------------------------------------------------------------------ art. 14 (RF-57, RF-58)
 # El FRC (``frc``) es ``util.frc``, la única fórmula del conversor (UNA-TASA); se importa de ahí y se reexporta.
+#: 072:RF-117: por qué el costo anual no lleva la calidad del servicio cuando no se pudo valorar.
+MOTIVO_SIN_CALIDAD = ('sin la energía no suministrada valorizada (confiabilidad de la spec 012 y costo de la ENS del '
+                      'perfil): el costo anual no lleva la calidad del servicio')
+
+
+#: 072:RF-117: las obras del flujo (bancos, secciones, SED…) no tienen un estudio de confiabilidad con y sin ellas.
+SIN_CALIDAD_MEDIDA = 'la confiabilidad con la obra no se midió: la energía no suministrada que deja no se conoce'
+
+
+def costo_calidad(ens_kwh: float | None, costo_ens_kwh: float | None) -> float | None:
+    """072:RF-117: el costo anual de la calidad del servicio, la energía no suministrada (kWh/a) por su costo unitario.
+
+    Sin la ENS de la spec 012 o sin el costo de la ENS del perfil no hay costo: ``None``, nunca 0, que haría de la
+    alternativa que más energía deja sin servir la más barata.
+    """
+    ens, costo = finite_or_none(ens_kwh), finite_or_none(costo_ens_kwh)
+    if ens is None or costo is None:
+        return None
+    return max(0.0, ens) * costo
+
+
 def costo_anual(ci: float | None, coym: float | None, cp: float | None, *, tasa: float,
-                vida: int) -> dict[str, Any]:
+                vida: int, cc: float | None = None, motivo_sin_calidad: str | None = None) -> dict[str, Any]:
     """Costo anual = anualidad del CI + COyM + CP (art. 14.4); lo que falta queda dicho.
 
     072:RF-16 (H5, 2026-11-14): sin alguno de los tres, el costo anual queda vacío y ``falta`` dice cuál. Antes valía
     anualidad + lo que hubiera, y los formatos lo escribían como si estuviera completo.
+
+    072:RF-117: con ``cc`` (:func:`costo_calidad`), la Norma Criterios y Metodología … del PIDE (prepublicada), Anexo,
+    art. 5.3.2, suma también el costo de la calidad del servicio; ``partes`` dice cuánto y qué % del costo anual es de
+    cada uno. Sin ``cc`` el costo anual se queda en los tres del art. 14.4 y ``calidad`` dice por qué; la calidad no
+    vuelve incompleto el costo anual, porque solo las alternativas que cambian la confiabilidad tienen con qué medirla.
     """
     anualidad = ci * frc(tasa, vida) if ci is not None else None
     falta = [n for n, v in (('inversión', ci), ('COyM', coym), ('pérdidas', cp)) if v is None]
-    return {'anualidad': anualidad, 'coym': coym, 'cp': cp,
-            'costo_anual': anualidad + coym + cp if not falta else None,
-            'completo': not falta, 'falta': falta}
+    total = anualidad + coym + cp + (cc or 0.0) if not falta else None
+    partes: dict[str, dict[str, float | None]] = {}
+    if total is not None:
+        valores = {'anualidad': anualidad, 'coym': coym, 'cp': cp, **({'cc': cc} if cc is not None else {})}
+        partes = {k: {'valor': v, 'pct': 100 * v / total if total else None} for k, v in valores.items()}
+    return {'anualidad': anualidad, 'coym': coym, 'cp': cp, 'cc': cc,
+            'costo_anual': total, 'completo': not falta, 'falta': falta, 'partes': partes,
+            'calidad': None if cc is not None else (motivo_sin_calidad or MOTIVO_SIN_CALIDAD)}
 
 
 def valor_kw_perdidas(plan: Mapping[str, Any], *, factor_carga: float | None,
@@ -431,19 +481,35 @@ class Evaluacion:
 def evaluar(ci: float | None, *, kw_nuevos: float, usuarios: int, km: float, coym_anual: float | None,
             cp_anual: float | None, plan: Mapping[str, Any], factor_carga: float | None,
             precio_compra_kwh: float | None, opcion: str, fraccion_punta: float = 5 / 24,
-            crecimiento: float = 0.0) -> Evaluacion:
+            crecimiento: float = 0.0, cc_anual: float | None = None, beneficio_anual: float | None = None,
+            motivo_sin_calidad: str | None = None) -> Evaluacion:
     """Evaluación regulada (art. 14) y privada (flujo de 20 años) de una alternativa.
 
     072:RF-16 (H5, 2026-11-14): ``ci`` None es una obra sin costo, no una gratuita: anualidad, indicadores y
     evaluación privada quedan vacíos. Un costo que falta (COyM o CP) no se toma por 0 sin decirlo: el costo anual y el
     valor actual de los costos quedan vacíos, y el flujo privado lleva ``completo`` y ``falta``.
+
+    072:RF-117: ``cc_anual`` es el costo de la calidad del servicio que deja la alternativa (:func:`costo_calidad`); entra
+    en el costo anual y en el valor actual de los costos. ``motivo_sin_calidad`` dice por qué falta.
+
+    072:RF-116, RF-119: ``beneficio_anual`` es lo que la alternativa evita o ahorra al año (la ENS evitada valorizada, o
+    el beneficio que declara la empresa). Con él, la regulada lleva la VAN de ese beneficio neto del COyM a la tasa
+    regulada, su TIR y su beneficio/costo: la medida con que se evalúan las alternativas que no venden energía nueva.
     """
     avisos = []
     vida, tasa_r = int(plan['vida_util_anios']), float(plan['tasa_regulada'])
     horizonte = int(plan['horizonte_anios'])
-    regulada = costo_anual(ci, coym_anual, cp_anual, tasa=tasa_r, vida=vida)
-    regulada['van_costos'] = (van([-ci] + [-coym_anual - cp_anual] * horizonte, tasa_r)
+    regulada = costo_anual(ci, coym_anual, cp_anual, tasa=tasa_r, vida=vida, cc=cc_anual,
+                           motivo_sin_calidad=motivo_sin_calidad)
+    regulada['van_costos'] = (van([-ci] + [-coym_anual - cp_anual - (cc_anual or 0.0)] * horizonte, tasa_r)
                               if regulada['completo'] else None)
+    regulada.update(beneficio_anual=beneficio_anual, van_beneficio=None, tir_beneficio=None, beneficio_costo=None)
+    if beneficio_anual is not None and ci:
+        flujos_b = [-ci] + [beneficio_anual - (coym_anual or 0.0)] * horizonte
+        van_b = van(flujos_b, tasa_r)
+        regulada.update(van_beneficio=van_b, tir_beneficio=tir(flujos_b), beneficio_costo=(van_b + ci) / ci)
+        if coym_anual is None:
+            avisos.append('VAN del beneficio sin COyM: queda por encima de la real')
     if ci is None:
         avisos.append('sin costo: falta el libro CAPEX o el costo oficial de esta alternativa')
     elif not regulada['completo']:
@@ -485,6 +551,10 @@ def evaluar(ci: float | None, *, kw_nuevos: float, usuarios: int, km: float, coy
     privada = {'van': van(flujos, float(tasa_p)), 'tir': tir(flujos), 'retorno_anios': retorno(flujos),
                'beneficio_costo': beneficios / ci if ci else None, 'flujos': flujos,
                'completo': not falta, 'falta': falta}
+    # 072:RF-141: la VAN del art. 14.4 se descuenta a la tasa del art. 79 de la LCE (la regulada), no a la privada; el
+    # Formato N° 09 lleva esta, y la privada queda como lectura de la empresa.
+    regulada['van_tasa_regulada'] = van(flujos, tasa_r)
+    regulada['tir'] = privada['tir']
     return Evaluacion(ci, regulada, privada, indicadores, avisos)
 
 
@@ -500,10 +570,17 @@ class Candidata:
     puntaje: float = 0.0
     sobredimensionada: bool = False
     descartada: str | None = None
+    #: 072:RF-146: indicadores por encima de los de proyectos ejecutados de su tipo (art. 14.3): fuera por costo elevado.
+    costo_elevado: str | None = None
 
     @property
     def rubro(self) -> str:
         return RUBRO_DE_ALTERNATIVA.get(self.alternativa, 'ampliacion_reforzamiento')
+
+    @property
+    def nueva_demanda(self) -> bool:
+        """072:RF-115: atiende demanda que crece (nuevos suministros y los reforzamientos que causan)."""
+        return bool(self.criterios.get('crecimiento_demanda'))
 
 
 INDICADORES = ('costo_kw', 'costo_kwh', 'costo_usuario', 'costo_km')
@@ -526,11 +603,18 @@ def priorizar(candidatas: Sequence[Candidata], pesos: Mapping[str, float]) -> li
     for c in candidatas:
         if not c.cumple_norma:
             c.descartada = 'no cumple la norma'
+        elif c.costo_elevado:
+            c.descartada = c.costo_elevado
         elif (c.rubro == 'ampliacion_reforzamiento' and c.evaluacion.privada is not None
               and c.evaluacion.privada['van'] < 0):
             # Solo la ampliación se paga con la energía que vende; el mejoramiento se
             # justifica por la calidad que exige la norma (art. 12.4 b).
             c.descartada = 'rentabilidad no aceptable (VAN privado negativo)'
+        elif (c.rubro == 'innovacion_eficiencia'
+              and (van_b := (c.evaluacion.regulada or {}).get('van_beneficio')) is not None and van_b < 0):
+            # 072:RF-119: un proyecto de ahorro o innovación solo se justifica por su beneficio; si no lo paga, no es
+            # factible económicamente (art. 15). La calidad y la seguridad, en cambio, las exige la norma.
+            c.descartada = 'rentabilidad no aceptable (VAN de su beneficio negativo)'
         else:
             validas.append(c)
     minimos = {i: min((v for c in validas if (v := c.evaluacion.indicadores.get(i))), default=None)
@@ -546,9 +630,13 @@ def priorizar(candidatas: Sequence[Candidata], pesos: Mapping[str, float]) -> li
     sin_costo = [c for c in validas if c.evaluacion.ci is None]
     for c in sin_costo:
         c.evaluacion.avisos.append('sin costo: se prioriza tras las obras que lo tienen (art. 15)')
+    # 072:RF-115: en primera instancia, los problemas de nueva demanda (Norma del PIDE, prepublicada, Anexo, art. 5.4).
+    # Por problema, no por candidata: dentro de un mismo problema sigue ganando la de menor costo (el banco antes que el
+    # cambio de sección, aunque la sección cuente como ampliación).
+    nuevos = {c.problema for c in validas if c.nueva_demanda}
     orden = (sorted((c for c in validas if c.evaluacion.ci is not None),
-                    key=lambda c: (-c.puntaje, c.evaluacion.ci, c.codigo))
-             + sorted(sin_costo, key=lambda c: (-c.puntaje, c.codigo)))
+                    key=lambda c: (c.problema not in nuevos, -c.puntaje, c.evaluacion.ci, c.codigo))
+             + sorted(sin_costo, key=lambda c: (c.problema not in nuevos, -c.puntaje, c.codigo)))
     elegida: dict[str, Candidata] = {}
     for c in orden:
         if c.problema not in elegida:
@@ -721,13 +809,195 @@ def _obra_011(alternativa: str, alimentador: str | None, elemento: str, kv: floa
                   'propuesta para el operador')
 
 
+#: 072:RF-114: por qué un rubro del art. 12.4 queda sin obras. Los rubros c) a e) no los genera el diagnóstico de flujo:
+#: dependen de datos de estado y antigüedad, de la confiabilidad en contingencia o de lo que proponga la empresa.
+MOTIVO_RUBRO_VACIO = {
+    'ampliacion_reforzamiento': 'el diagnóstico no dejó falta de capacidad ni demanda nueva que atender',
+    'mejoramiento': 'el diagnóstico no dejó problemas de calidad de producto, de suministro ni de pérdidas',
+    'remodelacion': 'sin datos de antigüedad ni de estado de las instalaciones para proponerla',
+    'innovacion_eficiencia': 'sin proyectos propuestos por la empresa',
+    'seguridad': 'sin alternativas de seguridad eléctrica ni de seguridad de suministro en el diagnóstico',
+}
+
+
+def resumen_por_rubro(obras: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """072:RF-114: por cada rubro del art. 12.4 de la Norma del PIDE (prepublicada, Anexo), que agrupa lo del art. 5.4,
+    cuántas obras propone el PIDE y su inversión (las descartadas no cuentan); un rubro vacío lleva su motivo.
+
+    Usuario (2026-12-08): «para el PIDE consideraste del anexo 1 del artículo 5.4 todo lo que debe considerar». El
+    conversor solo proponía ampliación y reforzamiento y mejoramiento, y los otros tres rubros no se veían."""
+    from .pide import RUBROS
+    lista = [o for o in obras if not o.get('descartada')]
+    salida = []
+    for rubro in RUBROS:
+        suyas = [o for o in lista if o.get('rubro') == rubro]
+        costos = [o['ci'] for o in suyas if o.get('ci') is not None]
+        salida.append({'rubro': rubro, 'obras': len(suyas),
+                       'nueva_demanda': sum(1 for o in suyas if o.get('demanda') == 'nueva'),
+                       'inversion': sum(costos) if costos else None,
+                       'sin_costo': len(suyas) - len(costos),
+                       'motivo': None if suyas else MOTIVO_RUBRO_VACIO.get(rubro, 'sin obras')})
+    return salida
+
+
+#: Causas de los rubros b) y e) que subsanan la calidad o la seguridad de suministro (art. 15.3).
+CAUSAS_DE_SUMINISTRO = ('calidad_de_suministro', 'carga_sin_atender_en_contingencia')
+#: Lo que dice la obra que no construye una obra de la spec 011: se diseña con el operador o la propone la empresa.
+_SIN_OBRA_011 = {
+    'remodelacion': 'la remodelación se diseña sobre la instalación existente: queda propuesta para el operador',
+    'seguridad_electrica': 'la obra de seguridad se diseña con el levantamiento de campo: queda propuesta para el operador',
+    'enlace_alimentadores': 'el enlace se maniobra en su punto de maniobra: queda propuesto para el operador',
+}
+
+
+def _perdidas_de(obra: Mapping[str, Any], plan: Mapping[str, Any], anios: Sequence[Mapping[str, Any]],
+                 medidas: Mapping[str, Mapping[str, Any]] | None, factor_carga: float | None,
+                 precio_compra_kwh: float | None) -> dict[str, Any]:
+    """072:RF-140: las pérdidas con la alternativa y su costo de energía y de potencia, con su origen o su motivo."""
+    kw, origen = perdidas_con_la_obra(obra, anios, medidas)
+    cp = costo_de_perdidas(kw, factor_carga=factor_carga, precio_energia_kwh=precio_compra_kwh,
+                           precio_potencia_kw_mes=finite_or_none(plan.get('precio_potencia_kw_mes')))
+    return {**cp, 'kw': kw, 'origen': origen if kw is not None else None,
+            'motivo': cp['motivo'] if kw is not None else origen}
+
+
+def _costo_elevado(c: Candidata, plan: Mapping[str, Any]) -> None:
+    """072:RF-146: la evaluación económica inicial (art. 11.6 b, 14.3) frente a los proyectos ejecutados del perfil."""
+    comp = comparar_con_ejecutados(c.alternativa, c.evaluacion.indicadores, plan.get('indicadores_ejecutados'),
+                                   plan.get('tolerancia_indicadores_pct'))
+    if comp['excede']:
+        c.costo_elevado = 'elevados costos frente a proyectos ejecutados (art. 14.3): ' + ', '.join(
+            f"{e['indicador']} {e['valor']:,.2f} > {e['referencia']:,.2f}" for e in comp['excede'])
+
+
+def _otros_rubros(n: int, candidatas: list[Candidata], filas_obra: list[dict[str, Any]], avisos: list[str],
+                  plan: Mapping[str, Any], *, costos: Mapping[str, Mapping[str, Any]],
+                  confiabilidad: Mapping[str, Mapping[str, Any]] | None,
+                  contingencias: Sequence[Mapping[str, Any]] | None,
+                  instalaciones: Sequence[Mapping[str, Any]] | None,
+                  propuestas_empresa: Sequence[Mapping[str, Any]] | None, anio_00: int | None,
+                  coym_pct_anual: float | None, factor_carga: float | None, precio_compra_kwh: float | None,
+                  usuarios_por_alimentador: Mapping[str, int] | None, anios_inf: Sequence[Mapping[str, Any]] = (),
+                  perdidas_medidas: Mapping[str, Mapping[str, Any]] | None = None,
+                  habilitaciones: Sequence[Mapping[str, Any]] | None = None
+                  ) -> tuple[int, list[dict[str, Any]]]:
+    """072:RF-116 a RF-119: las alternativas de los rubros que el flujo no genera, evaluadas como las demás.
+
+    Las de suministro llevan como beneficio la ENS que evitan y como costo de calidad la que dejan, las dos al costo de
+    la ENS del perfil (``costo_ens_kwh``); las de la empresa, su beneficio declarado; la remodelación y la seguridad
+    eléctrica, solo su costo. Todas van en el primer año del PIDE salvo la que trae el suyo. Devuelve el último número de
+    obra y las instalaciones sin dato de estado.
+    """
+    from .pide_rubros import (
+        TIPOS_DE_LA_EMPRESA,
+        alternativas_de_remodelacion,
+        alternativas_de_suministro,
+        propuestas_de_la_empresa,
+    )
+
+    primer = min(plan.get('anios_pide') or [4])
+    costo_ens = finite_or_none(plan.get('costo_ens_kwh'))
+    conf = dict(confiabilidad or {})
+    otras, av = alternativas_de_suministro(conf, contingencias, tolerancia=plan.get('tolerancia_calidad_suministro'))
+    avisos += av
+    sin_dato: list[dict[str, Any]] = []
+    if instalaciones is not None:
+        remodelar, sin_dato, av = alternativas_de_remodelacion(
+            instalaciones, anio_00=anio_00, vida_util_anios=int(plan['vida_util_anios']),
+            horizonte=int(plan['horizonte_anios']), primer_anio=primer)
+        otras += remodelar
+        avisos += av
+    empresa, av = propuestas_de_la_empresa(propuestas_empresa, primer_anio=primer)
+    otras += empresa
+    avisos += av
+    # 072:RF-167: las instalaciones nuevas para habilitaciones urbanas y usuarios no atendidos (art. 12.4 a), deducidas
+    # del crecimiento de las altas de la red cargada (``pide_datos_empresa.habilitaciones_urbanas``).
+    otras += [dict(h) for h in habilitaciones or ()]
+    for a in otras:
+        n += 1
+        codigo = f'AL{n:02d}'
+        alt, alim = a['alternativa'], a.get('alimentador')
+        if alt in TIPOS_DE_LA_EMPRESA:
+            ci, denominacion = a['ci'], a['nombre']
+            coym = a.get('coym_anual')
+        else:
+            costo = costos.get(alt) or {}
+            ci = float(costo['costo_unitario']) if costo.get('costo_unitario') else None
+            denominacion, coym = costo.get('denominacion'), None
+        if coym is None and coym_pct_anual is not None and ci:
+            coym = ci * float(coym_pct_anual) / 100
+        beneficio = cc = None
+        motivo_calidad = SIN_CALIDAD_MEDIDA
+        if alt in TIPOS_DE_LA_EMPRESA:
+            beneficio = a['beneficio_anual']
+        elif a['causa'] in CAUSAS_DE_SUMINISTRO:
+            ens_sin = a.get('ens_kwh')
+            if ens_sin is None:
+                ens_sin = finite_or_none((conf.get(alim) or {}).get('ens_kwh'))
+            evitada = a.get('ens_evitada_kwh')
+            if costo_ens is None:
+                motivo_calidad = 'el perfil no da el costo de la energía no suministrada'
+            elif evitada is None:
+                motivo_calidad = a.get('motivo_sin_ens') or 'no se conoce la ENS que evita'
+            else:
+                beneficio = costo_calidad(evitada, costo_ens)
+                if ens_sin is None:
+                    motivo_calidad = 'la confiabilidad no dio la ENS del alimentador'
+                else:
+                    cc = costo_calidad(ens_sin - evitada, costo_ens)
+        usuarios = a.get('usuarios') or (usuarios_por_alimentador or {}).get(alim)
+        # 072:RF-140: las que no cambian el flujo pierden lo del alimentador sin obra; las demás, solo si se midió.
+        perd = _perdidas_de({**a, 'anio': int(a.get('anio', primer))}, plan, anios_inf, perdidas_medidas,
+                            factor_carga, precio_compra_kwh)
+        # 072:RF-167: una habilitación urbana trae la demanda nueva que atiende; las demás alternativas de estos rubros no.
+        kw_nuevos = float(a.get('kw_nuevos') or 0.0)
+        energia = kw_nuevos * factor_carga * 8760 if kw_nuevos and factor_carga else None
+        ev = evaluar(ci, kw_nuevos=kw_nuevos, usuarios=usuarios or 0, km=a.get('km') or 0, coym_anual=coym,
+                     cp_anual=perd['cp'],
+                     plan=plan, factor_carga=factor_carga, precio_compra_kwh=precio_compra_kwh,
+                     opcion=str(plan.get('opcion_tarifaria_mt') or 'MT3'), cc_anual=cc, beneficio_anual=beneficio,
+                     motivo_sin_calidad=motivo_calidad)
+        # 072:RF-148: los seis criterios del art. 15.3; la calidad de suministro también subsana la calidad (como antes).
+        criterios = criterios_de({**a, 'kw_nuevos': kw_nuevos, 'energia_kwh': energia})
+        criterios['subsanacion_calidad'] = max(criterios['subsanacion_calidad'], criterios['calidad_suministro'])
+        c = Candidata(codigo, alt, f"{alim}:{a['causa']}:{a['elemento']}", True, ev, criterios)
+        _costo_elevado(c, plan)
+        candidatas.append(c)
+        filas_obra.append({'codigo': codigo, 'anio': int(a.get('anio', primer)), 'alternativa': alt,
+                           'rubro': a['rubro'], 'caracter': a['caracter'], 'alimentador': alim,
+                           'elemento': a['elemento'], 'causa': a['causa'], 'problemas': a['problemas'][:20],
+                           'denominacion': denominacion, 'ci': ci, 'kw_nuevos': kw_nuevos, 'energia_kwh': energia,
+                           'usuarios': usuarios, 'km': a.get('km'), 'ens_kwh': a.get('ens_kwh'),
+                           'ens_evitada_kwh': a.get('ens_evitada_kwh'), 'motivo': a.get('motivo'),
+                           'kva_sed': a.get('kva_sed'), 'km_bt': a.get('km_bt'), 'perdidas': perd,
+                           'codigo_empresa': a.get('codigo_empresa'), 'obra_011': None,
+                           **({'deducido': True} if a.get('deducido') else {}),
+                           'motivo_sin_obra': a.get('motivo_sin_obra') or _SIN_OBRA_011.get(
+                               alt, 'la propone la empresa: se ejecuta con su diseño' if alt in TIPOS_DE_LA_EMPRESA
+                               else 'el equipo se ubica con la optimización de la confiabilidad: queda propuesto para '
+                                    'el operador'),
+                           'candidata': c,
+                           # El valle comprueba la tensión con bancos y obras de flujo; estas no la cambian.
+                           'valle': {'comprobado': None, 'modulos_admisibles': None,
+                                     'texto': 'no aplica: la obra no cambia la tensión'}})
+    return n, sin_dato
+
+
 def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
                    costos: Mapping[str, Mapping[str, Any]], bancos_kvar: Mapping[float, float] | None,
                    factor_carga: float | None = None, precio_compra_kwh: float | None = None,
                    valle: Mapping[str, Mapping[str, Any]] | None = None,
                    coym_pct_anual: float | None = None, registro: RegistroNormativo | None = None,
                    fecha_norma: str | None = None, vinculantes: Sequence[Any] = (),
-                   anio_00: int | None = None) -> dict[str, Any]:
+                   anio_00: int | None = None, confiabilidad: Mapping[str, Mapping[str, Any]] | None = None,
+                   contingencias: Sequence[Mapping[str, Any]] | None = None,
+                   instalaciones: Sequence[Mapping[str, Any]] | None = None,
+                   propuestas_empresa: Sequence[Mapping[str, Any]] | None = None,
+                   usuarios_por_alimentador: Mapping[str, int] | None = None,
+                   perdidas_medidas: Mapping[str, Mapping[str, Any]] | None = None,
+                   sistema_de: Mapping[str, str] | None = None,
+                   densidad: Mapping[str, Any] | None = None,
+                   habilitaciones: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Del diagnóstico año a año a las obras priorizadas, con su evaluación (RF-45, RF-52,
     RF-57 a RF-59), su obra de la spec 011 si se puede construir sola (RF-47) y las filas
     de los formatos (RF-63).
@@ -749,6 +1019,21 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
     ``antecedentes.obras_vinculantes``) y ``anio_00`` el año 00 del estudio. Entran en su año, con su código y su costo,
     sin candidata en la priorización; la obra que propondría el conversor para un alimentador que ya cubren, en ese año
     o después y para la misma causa, no se propone y se dice cuál la cubre.
+
+    072:RF-116 a RF-119 (:func:`_otros_rubros`): ``confiabilidad`` (filas de la spec 012 por alimentador) y
+    ``contingencias`` dan la calidad y la seguridad de suministro; ``instalaciones`` (estado y antigüedad), la
+    remodelación y la seguridad eléctrica; ``propuestas_empresa``, la innovación y la eficiencia. Sin ellas, esos rubros
+    salen vacíos con su motivo. ``usuarios_por_alimentador`` da el costo por usuario del art. 15.2.
+
+    072:RF-140 a RF-152: ``perdidas_medidas`` (por alimentador y alternativa, las pérdidas con ella) da el costo de
+    pérdidas de cada alternativa; ``sistema_de`` ubica cada obra en su sistema y su ámbito (LCE o LGER, concesión o
+    ZRT); ``densidad`` (:func:`pide_alternativas.densidad_por_anio`), las características por zona. Los datos del perfil
+    (``planificacion``) dan los precios, la estructura de costos del VNR, las actividades de OyM del VAD, los
+    indicadores de proyectos ejecutados, los recursos por año y la empresa modelo; sin ellos, cada cosa queda vacía con
+    su motivo. La salida lleva además la ``evaluacion_tecnica`` de cada alternativa en los años del estudio.
+
+    072:RF-167: ``habilitaciones`` son las instalaciones nuevas para habilitaciones urbanas y usuarios no atendidos
+    (:func:`pide_datos_empresa.habilitaciones_urbanas`), deducidas de la red cargada y evaluadas como las demás.
     """
     from ..dominio.antecedentes import aplicar_vinculantes
     from .pide import (
@@ -764,13 +1049,12 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
         vinculantes = ()
     del_aprobado = aplicar_vinculantes([], list(vinculantes), anio_00=int(anio_00)) if vinculantes else None
     cubiertas: list[dict[str, Any]] = []
-    problemas = _problemas_por_anio(informe)
+    # 042:RF-155: la tensión de una barra de baja no es problema ni pide obra (usuario, 2026-12-10); un informe guardado
+    # antes de la regla puede traerla y aquí se descarta.
+    problemas = [p for p in _problemas_por_anio(informe)
+                 if not (p.get('tipo') == 'tension' and p.get('kv') is not None and float(p['kv']) < 1.0)]
     anios = sorted(informe.get('anios') or [], key=lambda a: a['anio'])
     cab0 = (anios[0].get('cabeceras_kw') or {}) if anios else {}
-    # Una caída de tensión en baja se resuelve en la SED, no con un banco de media.
-    for p in problemas:
-        if p.get('causa') == 'caida_de_tension' and p.get('kv') is not None and p['kv'] < 1:
-            p['causa'] = 'transformador_sobrecargado'
     por_alim: dict[str | None, list[dict]] = {}
     for p in problemas:
         por_alim.setdefault(p.get('alimentador'), []).append(p)
@@ -819,14 +1103,29 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
             if o.rubro == 'ampliacion_reforzamiento' and alimentador:
                 kw = max(0.0, (cab_obra.get(alimentador) or 0) - (cab0.get(alimentador) or 0))
             coym = ci * float(coym_pct_anual) / 100 if coym_pct_anual is not None and ci else None
-            ev = evaluar(ci, kw_nuevos=kw, usuarios=0, km=0, coym_anual=coym, cp_anual=None, plan=plan,
-                         factor_carga=factor_carga, precio_compra_kwh=precio_compra_kwh,
-                         opcion=str(plan.get('opcion_tarifaria_mt') or 'MT3'))
-            criterios = {'subsanacion_calidad': 1.0 if o.causa in CAUSAS_DE_CALIDAD else 0.0,
-                         'crecimiento_demanda': 1.0 if kw > 0 else 0.0}
+            # Art. 15.2: costo por usuario y por km solo con su dato. Los usuarios, los del alimentador que la obra
+            # atiende; el largo, el de los tramos que cambia, si el diagnóstico lo trae de todos. Antes iban siempre 0 y
+            # el indicador salía vacío aunque el dato existiera. El costo de las pérdidas de la obra sigue vacío: el
+            # diagnóstico mide con y sin la cartera entera, no con y sin cada obra.
+            # 072:RF-142: el metrado de la obra (usuarios, km MT, kVA de SED, km BT), con el motivo de lo que falta.
+            met = metrado_de({'alternativa': o.alternativa, 'alimentador': alimentador}, grupo,
+                             usuarios_por_alimentador)
+            usuarios, km = met['usuarios'], met['km']
+            # 072:RF-140: el costo de las pérdidas con la alternativa; antes iba siempre None y el costo anual del art.
+            # 14.4 nunca se completaba.
+            perd = _perdidas_de({'alimentador': alimentador, 'alternativa': o.alternativa, 'anio': o.anio}, plan,
+                                anios, perdidas_medidas, factor_carga, precio_compra_kwh)
+            ev = evaluar(ci, kw_nuevos=kw, usuarios=usuarios or 0, km=km or 0, coym_anual=coym, cp_anual=perd['cp'],
+                         plan=plan, factor_carga=factor_carga, precio_compra_kwh=precio_compra_kwh,
+                         opcion=str(plan.get('opcion_tarifaria_mt') or 'MT3'),
+                         motivo_sin_calidad=SIN_CALIDAD_MEDIDA)
+            # 072:RF-148: los seis criterios del art. 15.3 (antes, dos).
+            criterios = criterios_de({'kw_nuevos': kw, 'energia_kwh': kw * factor_carga * 8760 if factor_carga else None,
+                                      'causa': o.causa, 'alternativa': o.alternativa})
             # 073:RF-28: una causa que solo se resuelve con bancos se queda sin obra, con su motivo.
             banco_vetado = sin_modulos and o.alternativa == 'bancos'
             c = Candidata(codigo, o.alternativa, f'{alimentador}:{o.causa}', not banco_vetado, ev, criterios)
+            _costo_elevado(c, plan)                                                    # 072:RF-146
             obra, motivo = _obra_011(o.alternativa, alimentador, elemento, sitio.get('kv'), bancos_kvar)
             if banco_vetado:
                 obra, motivo = None, 'el valle no admite ningún módulo y la causa no tiene otra alternativa (073:RF-28)'
@@ -841,8 +1140,17 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
                                'alimentador': alimentador, 'elemento': elemento,
                                'causa': o.causa, 'problemas': o.problemas[:20],
                                'denominacion': (costo or {}).get('denominacion'), 'ci': ci, 'kw_nuevos': kw,
+                               'usuarios': usuarios, 'km': km, 'kva_sed': met['kva_sed'], 'km_bt': met['km_bt'],
+                               'metrado_motivos': met['motivos'], 'perdidas': perd,
+                               'kv': sitio.get('kv'), 'utm': sitio.get('utm'),
                                'energia_kwh': kw * factor_carga * 8760 if factor_carga else None,
                                'obra_011': obra, 'motivo_sin_obra': motivo, 'candidata': c, 'valle': en_valle})
+    n, sin_dato_de_estado = _otros_rubros(
+        n, candidatas, filas_obra, avisos, plan, costos=costos, confiabilidad=confiabilidad,
+        contingencias=contingencias, instalaciones=instalaciones, propuestas_empresa=propuestas_empresa,
+        anio_00=anio_00, coym_pct_anual=coym_pct_anual, factor_carga=factor_carga,
+        precio_compra_kwh=precio_compra_kwh, usuarios_por_alimentador=usuarios_por_alimentador, anios_inf=anios,
+        perdidas_medidas=perdidas_medidas, habilitaciones=habilitaciones)
     pesos = plan.get('pesos_art_15_3') or {}
     orden = priorizar(candidatas, pesos)
     traza = traza_normativa_pide(registro, fecha_norma)
@@ -855,15 +1163,26 @@ def propuesta_pide(informe: Mapping[str, Any], plan: Mapping[str, Any], *,
                       'priorización')
     for f in filas_obra:
         c = f.pop('candidata')
-        f.update(prioridad=prioridad[c.codigo], puntaje=c.puntaje, sobredimensionada=c.sobredimensionada,
+        f.update(demanda='nueva' if c.nueva_demanda else 'existente',                  # 072:RF-115
+                 prioridad=prioridad[c.codigo], puntaje=c.puntaje, sobredimensionada=c.sobredimensionada,
                  descartada=c.descartada, regulada=c.evaluacion.regulada, privada=c.evaluacion.privada,
                  indicadores=c.evaluacion.indicadores, avisos=c.evaluacion.avisos,
                  sin_tipo_de_cambio=c.evaluacion.sin_tipo_de_cambio, normativa=dict(de_la_obra))
         if f['descartada'] and 'valle' in str(f['motivo_sin_obra']):
             f['descartada'] = 'no cumple en valle: ' + str(f['motivo_sin_obra'])
     filas_obra.sort(key=lambda f: f['prioridad'])
+    # 072:RF-147: la selección se corta en los recursos disponibles de cada año, en el orden de prioridad (art. 15.1).
+    avisos += con_recursos(filas_obra, plan.get('recursos_por_anio'))
+    # 072:RF-143 a RF-145, RF-150 a RF-152: desglose, ítems, OyM por actividades, empresa modelo, densidad y ámbito.
+    avisos += completar_obras(filas_obra, plan=plan, sistema_de=sistema_de, densidad=densidad)
     salida = {'obras': filas_obra, 'avisos': avisos, 'formatos': filas_de_obras(filas_obra, anios),
-              'normativa': normativa}
+              'normativa': normativa, 'por_rubro': resumen_por_rubro(filas_obra),
+              'sin_dato_de_estado': sin_dato_de_estado,
+              # 072:RF-149: tensión, cargabilidad y confiabilidad de cada alternativa en los años del estudio.
+              'evaluacion_tecnica': evaluacion_tecnica(filas_obra, anios, confiabilidad),
+              # 113:RF-126: las candidatas con su evaluación, para la recompensa del PIDE de los agentes. No son JSON: quien
+              # llama las saca antes de guardar la propuesta (``services.pide_ejecutar``).
+              '_candidatas': list(candidatas), 'pesos_art_15_3': dict(pesos)}
     if del_aprobado is not None:
         # 072:RF-81, RF-83: las del PIDE aprobado, aparte: ni se priorizan ni se recostean.
         salida.update(vinculantes=del_aprobado['vinculantes'], comprometidas=del_aprobado['comprometidas'],

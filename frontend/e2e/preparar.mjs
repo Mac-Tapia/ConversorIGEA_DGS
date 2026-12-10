@@ -84,6 +84,9 @@ export default async function preparar() {
   process.env.CSG_E2E_ENTRADA = datos.entrada;
   process.env.CSG_E2E_ESPACIO = datos.espacio;
   process.env.CSG_E2E_SEMILLA = String(semilla);
+  // 111 T38: el espacio con un tramo monofásico al final de su alimentador (web_de_prueba.py).
+  process.env.CSG_E2E_ENTRADA_FASES = datos.entrada_fases;
+  process.env.CSG_E2E_ESPACIO_FASES = datos.espacio_fases;
 
   return async () => {
     hijo.kill();

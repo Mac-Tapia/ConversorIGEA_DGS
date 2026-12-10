@@ -92,9 +92,15 @@ def _hashes(valores: np.ndarray) -> np.ndarray:
     ordenadas = np.sort(enteros, axis=1)
     distintos = (np.diff(ordenadas, axis=1) != 0).sum(axis=1) + 1
     utiles = validas & (distintos >= 4)
-    pesos = np.array([0x9E3779B97F4A7C15 * (k + 1) % (1 << 64) for k in range(VENTANA_SECUENCIA)], dtype=np.uint64)
+    # FNV-1a de 64 bits sobre los ocho valores. La huella lineal de antes (Σ peso·(k+1)·valor con un mismo peso impar)
+    # era en la práctica una suma ponderada de unos 30 bits: con cinco series sintéticas de 126 días ya daba una o dos
+    # «secuencias del origen» falsas en cada emisión (2026-12-09), y con cientos de series no se habría emitido nunca.
+    # El XOR antes de cada producto rompe la linealidad, y dos ventanas distintas solo chocan con probabilidad ~2⁻⁶⁴.
+    h = np.full(int(utiles.sum()), 0xCBF29CE484222325, dtype=np.uint64)
+    primo = np.uint64(0x100000001B3)
     with np.errstate(over='ignore'):
-        h = (enteros[utiles].astype(np.uint64) * pesos).sum(axis=1, dtype=np.uint64)
+        for columna in enteros[utiles].astype(np.uint64).T:
+            h = (h ^ columna) * primo
     return h
 
 

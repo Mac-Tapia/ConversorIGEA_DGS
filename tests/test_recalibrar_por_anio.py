@@ -216,6 +216,22 @@ def test_sin_calibracion_200_con_aviso(web):
     assert r.status_code == 200 and r.json()['alimentadores'] == {} and 'calibr' in r.json()['aviso']
 
 
+def test_sin_tasa_en_el_perfil_la_vista_avisa_y_recalibrar_lo_exige(web, monkeypatch):
+    """030:RF-23 — calibrado, pero sin «crecimiento_demanda_anual» en el perfil: la lectura de la pantalla da 200, sin
+    alimentadores y con el aviso de qué falta; recalibrar lo sigue exigiendo con 422 y no encola. La e2e F14 del 09-12 lo
+    halló: con el perfil de la empresa ficticia, abrir 2.6 tras calibrar dejaba un 422 en la consola del navegador."""
+    _services, ws, cliente, _feeders = web
+    sin_tasa = {'planificacion': {'anios_horizonte': [4, 8, 12], 'periodo_corto_plazo_anios': 3}}
+    monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil', lambda *a, **k: sin_tasa)
+    r = cliente.get('/api/demanda/proyeccion', params={'space': ws.id, 'project': 'P'})
+    assert r.status_code == 200, r.text
+    assert r.json()['alimentadores'] == {} and 'crecimiento_demanda_anual' in r.json()['aviso']
+    cuerpo = {'space': ws.id, 'project': 'P', 'anios': 'todos', 'casos': 'todos', 'alimentadores': 'todos'}
+    r = cliente.post('/api/demanda/recalibrar-anios', json=cuerpo)
+    assert r.status_code == 422 and 'crecimiento_demanda_anual' in r.json()['detail'], r.text
+    assert not [j for j in cliente.app.state.jobs.active(ws.id)]
+
+
 def test_recalibrar_por_anio_valida_antes_de_encolar(web, monkeypatch):
     """030:RF-24 / 030:RF-25 — lo que no vale da 422 con su motivo y no encola; lo que vale encola ``recalibrar_anios`` en
     el carril de la recalibración, que usa DIgSILENT; generar encola la proyección anual."""

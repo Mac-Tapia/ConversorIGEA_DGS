@@ -161,12 +161,85 @@ def test_priorizacion_del_art_15():
          _cand('C', 'nueva_terna', 'P2', 3000, cumple=False), _cand('D', 'nueva_sed', 'P3', 2000, van=-1),
          _cand('E', 'nueva_sed', 'P4', 2000, criterios={'crecimiento_demanda': 1.0})]
     orden = ec.priorizar(c, {'crecimiento_demanda': 1})
-    assert [x.codigo for x in orden][:3] == ['A', 'E', 'B']
+    # 072:RF-115: E atiende nueva demanda y va primero; el resto sigue el orden del art. 15.
+    assert [x.codigo for x in orden][:3] == ['E', 'A', 'B']
     assert next(x for x in orden if x.codigo == 'B').sobredimensionada
     assert next(x for x in orden if x.codigo == 'C').descartada == 'no cumple la norma'
     assert 'VAN' in next(x for x in orden if x.codigo == 'D').descartada
     assert next(x for x in orden if x.codigo == 'A').rubro == 'mejoramiento'
 
+
+
+def test_072_rf115_la_nueva_demanda_va_primero_y_en_su_problema_gana_la_mas_barata():
+    """072:RF-115 — Norma del PIDE (prepublicada), Anexo, art. 5.4: «en primera instancia», la nueva demanda. Los
+    problemas de nueva demanda van antes que los de demanda existente aunque puntúen menos; dentro de un mismo problema
+    sigue ganando la más barata, y la otra queda sobredimensionada."""
+    c = [_cand('A', 'bancos', 'existente', 500),
+         _cand('B', 'bancos', 'nueva', 900),
+         _cand('C', 'cambio_seccion', 'nueva', 4000, criterios={'crecimiento_demanda': 1.0})]
+    orden = ec.priorizar(c, {})
+    assert [x.codigo for x in orden] == ['B', 'C', 'A']
+    assert next(x for x in orden if x.codigo == 'C').sobredimensionada
+    assert next(x for x in orden if x.codigo == 'C').nueva_demanda and not orden[0].nueva_demanda
+
+
+def test_072_rf114_el_resumen_dice_los_cinco_rubros_y_por_que_esta_vacio_cada_uno():
+    """072:RF-114 — los cinco rubros del art. 12.4 (que agrupan lo del art. 5.4) en el resumen de la propuesta, con sus
+    obras y su inversión; las descartadas no cuentan; un rubro vacío lleva su motivo, nunca un cero mudo."""
+    obras = [{'rubro': 'ampliacion_reforzamiento', 'ci': 4000.0, 'demanda': 'nueva'},
+             {'rubro': 'ampliacion_reforzamiento', 'ci': None, 'demanda': 'existente'},
+             {'rubro': 'mejoramiento', 'ci': 500.0, 'demanda': 'existente'},
+             {'rubro': 'mejoramiento', 'ci': 900.0, 'demanda': 'existente', 'descartada': 'no cumple la norma'}]
+    por = {r['rubro']: r for r in ec.resumen_por_rubro(obras)}
+    assert list(por) == ['ampliacion_reforzamiento', 'mejoramiento', 'remodelacion', 'innovacion_eficiencia',
+                         'seguridad']
+    assert por['ampliacion_reforzamiento'] | {} == {'rubro': 'ampliacion_reforzamiento', 'obras': 2, 'nueva_demanda': 1,
+                                                    'inversion': 4000.0, 'sin_costo': 1, 'motivo': None}
+    assert por['mejoramiento']['obras'] == 1 and por['mejoramiento']['inversion'] == 500.0
+    assert por['innovacion_eficiencia']['motivo'] == 'sin proyectos propuestos por la empresa'
+    assert all(por[r]['obras'] == 0 and por[r]['motivo'] for r in ('remodelacion', 'innovacion_eficiencia', 'seguridad'))
+
+
+def test_072_rf117_el_costo_de_la_calidad_entra_en_el_costo_anual_y_se_dice_su_parte():
+    """072:RF-117 — Norma Criterios y Metodología … del PIDE (prepublicada), Anexo, art. 5.3.2: la evaluación suma a la
+    inversión, el COyM y las pérdidas el costo de la calidad del servicio, que es la energía no suministrada de la spec 012
+    por su costo. Antes el costo anual solo llevaba los tres del art. 14.4 y una alternativa que deja mucha ENS salía tan
+    barata como otra que la evita. Cada parte del costo anual se dice, en valor y en %, y el valor actual de los costos
+    también la lleva."""
+    cc = ec.costo_calidad(10_000.0, 0.5)                    # 10 MWh/a sin servir a 0,5 por kWh
+    assert cc == pytest.approx(5_000.0)
+    r = ec.costo_anual(100_000, 2_000, 1_000, tasa=0.12, vida=30, cc=cc)
+    anualidad = 100_000 * ec.frc(0.12, 30)
+    assert r['costo_anual'] == pytest.approx(anualidad + 3_000 + 5_000)
+    assert r['cc'] == pytest.approx(5_000.0) and r['calidad'] is None
+    assert list(r['partes']) == ['anualidad', 'coym', 'cp', 'cc']
+    assert r['partes']['cc']['valor'] == pytest.approx(5_000.0)
+    assert r['partes']['cc']['pct'] == pytest.approx(100 * 5_000 / (anualidad + 8_000))
+    assert sum(p['pct'] for p in r['partes'].values()) == pytest.approx(100.0)
+    kw = {'kw_nuevos': 0, 'usuarios': 0, 'km': 0, 'coym_anual': 2_000, 'cp_anual': 1_000, 'plan': PLAN,
+          'factor_carga': None, 'precio_compra_kwh': None, 'opcion': 'MT3'}
+    con, sin = ec.evaluar(100_000, cc_anual=cc, **kw), ec.evaluar(100_000, **kw)
+    assert con.regulada['van_costos'] == pytest.approx(
+        sin.regulada['van_costos'] - sum(5_000 / 1.12 ** t for t in range(1, 21)))
+    # Otro caso: una ENS mayor pesa más en el costo anual de la misma obra.
+    mas = ec.costo_anual(100_000, 2_000, 1_000, tasa=0.12, vida=30, cc=ec.costo_calidad(40_000.0, 0.5))
+    assert mas['partes']['cc']['pct'] > r['partes']['cc']['pct']
+
+
+def test_072_rf117_sin_la_ens_valorizada_el_costo_anual_lo_dice():
+    """072:RF-117 — sin la ENS de la spec 012 o sin su costo en el perfil, el costo de la calidad no se supone 0: queda
+    vacío, el costo anual se queda en los tres del art. 14.4 y ``calidad`` dice por qué falta. Un costo anual incompleto
+    no se parte en porcentajes."""
+    assert ec.costo_calidad(None, 0.5) is None and ec.costo_calidad(1_000.0, None) is None
+    r = ec.costo_anual(100_000, 2_000, 1_000, tasa=0.12, vida=30)
+    assert r['costo_anual'] == pytest.approx(100_000 * ec.frc(0.12, 30) + 3_000)
+    assert r.get('cc') is None and 'energía no suministrada' in (r.get('calidad') or '')
+    assert list(r['partes']) == ['anualidad', 'coym', 'cp']
+    incompleto = ec.costo_anual(100_000, 2_000, None, tasa=0.12, vida=30, cc=500.0)
+    assert incompleto['costo_anual'] is None and incompleto['partes'] == {}
+    e = ec.evaluar(100_000, kw_nuevos=0, usuarios=0, km=0, coym_anual=2_000, cp_anual=1_000, plan=PLAN,
+                   factor_carga=None, precio_compra_kwh=None, opcion='MT3', motivo_sin_calidad='la obra no cambia la ENS')
+    assert e.regulada['cc'] is None and e.regulada['calidad'] == 'la obra no cambia la ENS'
 
 
 def test_una_obra_sin_costo_no_gana_a_otra_con_costo():

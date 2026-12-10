@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -29,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from ..dominio import reglas_conversor
+from ..dominio.runtime_paths import DRIVE_PROYECTO
 from ..dominio.util import write_json_atomic
 from .asistente.corpus_redaccion import ARCHIVO_PROCEDENCIA_LOCAL, rutas_del_equipo, sin_nombres
 
@@ -41,7 +43,8 @@ SCHEMA_CANDIDATO = 'csg-candidato-colab-v1'
 CUADERNO = 'notebooks/ConverterSmartGrid.ipynb'
 #: Variable que fija la carpeta de Drive; si no, la de Google Drive de escritorio, si existe.
 VARIABLE_DRIVE = 'CSG_DRIVE_COLAB'
-DRIVE_ESCRITORIO = Path('G:/Mi unidad/ConverterSmartGrid/colab')
+#: 113:RF-154: dentro del mismo proyecto de Drive donde quedan los resultados de cada familia.
+DRIVE_ESCRITORIO = DRIVE_PROYECTO / 'colab'
 
 #: 113:RF-6: los datos crudos de la distribuidora nunca salen (TXT, Access, copias de SQL Server, libros, DGS y PFD).
 EXTENSIONES_CRUDAS = frozenset({'.txt', '.mdb', '.accdb', '.bak', '.xlsx', '.xlsm', '.xls', '.xlsb', '.dgs', '.pfd'})
@@ -51,8 +54,14 @@ _SELLADO = re.compile(r'(?i)(sellad|sealed|^prueba(\.|_|$)|^test(\.|_|$)|holdout
 #: de un corpus sellado (072:RF-70) lleva la ruta de sus fuentes, con el nombre de la empresa y las carpetas del equipo.
 LOCALES_QUE_NO_SALEN = frozenset({ARCHIVO_PROCEDENCIA_LOCAL})
 
-#: 089: las redes y LightGBM que compiten en Colab en todas las clases del pronóstico.
-MODELOS_PRONOSTICO = 'nhits,patchtst,tft,gru,lightgbm'
+#: 089: las redes y LightGBM que compiten en Colab en todas las clases del pronóstico. 089:RF-138 (usuario, 2026-12-09:
+#: «se va a volver a entrenar todos los modelos en Colab y se debe reemplazar por el mejor si existe otro mejor que el
+#: actual»): hasta ese día competían cinco de los once candidatos de ``pronostico_demanda.CANDIDATOS``; la H100 tiene
+#: memoria para todas las redes univariantes en las tres clases.
+MODELOS_PRONOSTICO = 'nhits,nbeatsx,patchtst,tft,timesnet,tide,bitcn,gru,lightgbm'
+#: 089:RF-138: las multivariantes ven todas las series a la vez: decenas en la cabecera, cientos en clientes y escaladas.
+#: Compiten solo en la cabecera, como iTransformer desde 089:RF-131.
+MULTIVARIANTES_PRONOSTICO = 'itransformer,tsmixerx'
 
 #: 113:RF-5: qué se anonimiza en cada familia. «texto»: cada cadena de los JSONL pasa por ``sin_nombres`` (072:RF-49);
 #: «en_origen»: el dataset ya se construyó anonimizado y su propio manifiesto lleva la huella de cada fichero, así que se
@@ -105,10 +114,13 @@ FAMILIAS: dict[str, dict[str, Any]] = {
                            # ``--modelos``): es multivariante y ve todas las series a la vez, y en la cabecera son
                            # decenas; los clientes son cientos y siguen con las demás redes.
                            'variantes': {f'{clase}_{magnitud}': f'--clase {clase} --magnitud {magnitud}'
-                                         + (f' --modelos {MODELOS_PRONOSTICO},itransformer' if clase == 'cabecera'
-                                            else '')
+                                         + (f' --modelos {MODELOS_PRONOSTICO},{MULTIVARIANTES_PRONOSTICO}'
+                                            if clase == 'cabecera' else '')
                                          for clase in ('cabecera', 'cliente', 'escaladas')
                                          for magnitud in ('kW', 'kVAR')},
+                           # 089:RF-138: los candidatos entran en la huella del paquete: el mismo dataset con modelos
+                           # que nunca compitieron es otra competición, no un reentreno repetido (113:RF-155).
+                           'candidatos': f'{MODELOS_PRONOSTICO},{MULTIVARIANTES_PRONOSTICO}',
                            'puerta': 'tools/pronostico_demanda.py --dataset'},
     # 074: la política GATv2 con crítico central sobre el grafo del oráculo (``grafo.json`` en el paquete); deja sus
     # pesos y su manifiesto en ``{salida}/modelo`` para ``madrl_puerta.py aplicar``, que la mide en las redes que no
@@ -125,7 +137,15 @@ FAMILIAS: dict[str, dict[str, Any]] = {
                                 '--politica gatv2 '
                                 '--iteraciones 40 --semilla {semilla} --dispositivo cuda --salida {salida}/resultado.json '
                                 '--modelo-salida {salida}/modelo --metricas {salida}/metricas.csv '      # 074:RF-33
-                                '--episodios {datos}/episodios',
+                                '--episodios {datos}/episodios '
+                                # 114:RF-123, RF-124 (auditoría del 2026-12-08): las redes de todos los sistemas del
+                                # paquete y las demostraciones del coordinador; el paquete las llevaba y nadie las leía.
+                                # Sin ellas (un paquete de un proyecto), el guion lo dice y sigue con la red de arriba.
+                                '--sistemas {datos}/sistemas.json --demostraciones {datos}/coordinador '
+                                # 114:RF-131: el dataset regulatorio del paquete; sin él, el guion lo dice y sigue.
+                                '--regulatorio {datos}/regulatorio '
+                                # 113:RF-125, RF-126: el diagnóstico y las candidatas del PIDE; sin ellos, lo dice.
+                                '--pide {datos}/pide',
                     'puerta': 'tools/madrl_puerta.py aplicar'},
     # 069/079: el intérprete de órdenes (113:RF-18 a RF-20). Su guion leía el almacén del asistente y entrenaba con las
     # puertas dentro, y la prueba sellada no sale (RF-6); ahora ``--preparar-colab`` deja aquí el corpus entero y saca
@@ -159,7 +179,13 @@ FAMILIAS: dict[str, dict[str, Any]] = {
                     'entrenar': 'tools/masac_agente.py entrenar --grafo {datos}/grafo.json '
                                 '--parametros {datos}/parametros.json --episodios 200 --semilla {semilla} '
                                 '--dispositivo cuda --salida {salida}/resultado.json --modelo-salida {salida}/modelo '
-                                '--metricas {salida}/metricas.csv',                                   # 114:RF-66
+                                '--metricas {salida}/metricas.csv '                                   # 114:RF-66
+                                # 114:RF-123, RF-124, RF-56 (auditoría del 2026-12-08): todas las redes, el coordinador
+                                # y los episodios de la escalera en la memoria de SAC, como MAPPO-GAT.
+                                '--sistemas {datos}/sistemas.json --demostraciones {datos}/coordinador '
+                                '--transiciones {datos}/episodios '
+                                '--regulatorio {datos}/regulatorio '                                  # 114:RF-131
+                                '--pide {datos}/pide',                                       # 113:RF-125, RF-126
                     'puerta': 'tools/masac_agente.py examinar'},
     # 113:RF-59 a RF-61: el oráculo PINN del gemelo (045). ``--preparar-colab`` deja aquí el reparto de custodia y saca
     # entrenamiento, validación y calibración con seudónimos (``en_origen``: ya anonimizado, se copia byte a byte); la
@@ -181,6 +207,41 @@ _DETALLE_ANONIMIZACION = {
     'tal_cual': 'red y curvas tal cual: es lo que aprende el modelo',
     'grafo': 'topología y valores eléctricos tal cual; cada objeto de DIgSILENT con un seudónimo estable',
 }
+
+# --- 113:RF-140 a RF-150: las familias que faltaban en Colab ----------------------------------------------------------
+# Usuario, 2026-12-08: «sí, crea las familias que falten en Colab». La auditoría de la arquitectura de IA de ese día
+# halló tres modelos que aprenden y no tenían cómo ir a la H100. Van en su propio bloque para no tocar las entradas de
+# arriba, que otras tareas cambian a la vez.
+FAMILIAS.update({
+    # 047 T7: el alumno generativo de órdenes destilado del maestro Claude (corpus v7, perfil ``llm_destilado_v2``).
+    # Antes solo entrenaba aquí, con ``llm_destilar.py entrenar-epoca`` en la RTX 4060, y su sellado no puede salir
+    # (prueba, calibración, humanas reservadas y rutas de sus fuentes, 113:RF-6). Sale la exportación de
+    # ``asistente_qlora.py preparar-colab`` (entrenamiento y selección, ``en_origen``); la orden es la del equipo, con el
+    # experimento autorizado del plan de la 047 (047:RF-59). La puerta local comprueba de qué salió
+    # (``llm_destilar.py origen-colab``) y examina con la prueba sellada (``llm_destilar.py evaluar --parte prueba``).
+    'asistente_ordenes_llm': {'anonimizacion': 'en_origen',
+                              'entrenar': 'tools/asistente_qlora.py entrenar --dataset {datos} --salida {salida} '
+                                          '--epocas {epocas} --semilla {semilla} --descargar-base '
+                                          '--experimento-autorizado 047-T7',
+                              'reanudar': '--reanudar {punto}',
+                              'puerta': 'tools/llm_destilar.py evaluar'},
+    # 026:RF-36 a RF-41: el clasificador de informes por vectores. Sale su exportación (informes de entrenamiento y
+    # plantillas, con los nombres ocultos y el grupo con seudónimo, ``en_origen``); la prueba se queda aquí y la puerta
+    # local es la misma de este equipo. ``{epocas}`` no aplica: la regresión logística elige con un grupo fuera.
+    'clasificador_informes': {'anonimizacion': 'en_origen',
+                              'entrenar': 'tools/asistente_entrenar.py --solo informes --arquitectura vectores '
+                                          '--solo-entrenar {datos} --semillas {semilla} --descargar-codificador '
+                                          '--output-json {salida}/resumen.json',
+                              'puerta': 'tools/asistente_entrenar.py --solo informes --arquitectura vectores '
+                                        '--examinar-colab'},
+    # 082:RF-69 a RF-79: la PINN por fases (``csg3f``), con los episodios desequilibrados y la tensión de cada fase.
+    # ``pinn_gemelo`` se prepara sin arquitectura y su ajuste es csg2: un paquete csg3f lleva otros episodios y solo se
+    # entrena como csg3f (082:RF-78), así que es otra familia con su propio paquete.
+    'pinn_fases': {'anonimizacion': 'en_origen',
+                   'entrenar': 'tools/digital_twin_entrenar.py --solo-entrenar {datos} --salida {salida}/modelo '
+                               '--semilla {semilla} --arquitectura csg3f --output-json {salida}/resumen.json',
+                   'puerta': 'tools/digital_twin_entrenar.py --examinar-colab'},
+})
 
 
 def detalle_anonimizacion(familia: str) -> str:
@@ -207,6 +268,21 @@ def _sha(ruta: Path) -> str:
 
 def _canonico(valor: Any) -> bytes:
     return json.dumps(valor, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
+
+
+def _huella_del_paquete(ficheros: list, variantes: Iterable[str] | None, candidatos: Iterable[str] | None) -> str:
+    """La huella de un paquete: sus ficheros, las variantes pedidas (113:RF-83) y los candidatos de la familia
+    (089:RF-138). La usan :func:`preparar_paquete` y :func:`verificar_paquete`: un solo cálculo para los dos.
+
+    Integración del 09-12: los candidatos entraron en la huella al preparar y no al verificar, y todo paquete de
+    ``pronostico_demanda`` se rechazaba al reabrirlo («la lista de ficheros no coincide con la huella del paquete»),
+    también en la primera celda del cuaderno de Colab, que verifica con esta misma función."""
+    variantes = sorted(variantes or ())
+    contenido: Any = ficheros if not variantes else {'ficheros': ficheros, 'variantes': variantes}
+    if candidatos:
+        # La forma de siempre (la cadena de la familia, separada por comas): no cambia la huella de lo ya preparado.
+        contenido = {'ficheros': ficheros, 'variantes': variantes, 'candidatos': ','.join(candidatos)}
+    return hashlib.sha256(_canonico(contenido)).hexdigest()
 
 
 #: 113:RF-74, RF-75: lo que una GPU grande (38 GiB o más: A100, H100, RTX PRO 6000) permite y la del equipo (8 GiB) no,
@@ -413,12 +489,71 @@ TAREAS_COLAB: dict[str, dict[str, Any]] = {
                         'citas correctas; ' + _DEJA_CANDIDATO},
 }
 
+# 113:RF-140 a RF-150: el grupo, los ajustes y la tarea de cada familia nueva, en su propio bloque (ver FAMILIAS).
+GRUPOS.update({'asistente_ordenes_llm': 'lenguaje', 'clasificador_informes': 'lenguaje', 'pinn_fases': 'gemelo'})
+# 047:RF-59: el experimento autorizado del alumno de órdenes es de una o dos épocas, como la redacción.
+EPOCAS_MAXIMAS.update({'asistente_ordenes_llm': 2})
+AJUSTES_GPU_GRANDE.update({
+    # 082:RF-38, RF-78: los de la PINN del gemelo con su arquitectura por fases; sin ``--muestra alimentador``: el corte
+    # por alimentador de la subred por fases es la 082 T11, aún abierta.
+    'pinn_fases': '--epocas 1000 --lote 32 --normalizar-objetivo --peso-adaptativo --arquitectura csg3f',
+})
+TAREAS_COLAB.update({
+    '047 T7': {'familias': ['asistente_ordenes_llm'],
+               'que': 'el alumno generativo de órdenes destilado del maestro Claude, con el contrato vigente entero',
+               'datos': 'exportación para Colab del corpus v7 sellado: entrenamiento y selección, sin rutas',
+               'gpu': 'H100', 'tiempo': 'estimado 1 a 2 h (dos épocas de 3.072 tokens, sin medir aún)',
+               'previo': 'el corpus v7 sellado en el almacén del asistente (llm_destilar.py sellar)',
+               'deja': 'el adaptador QLoRA de cada semilla; la puerta local comprueba su origen, lo publica y lo '
+                       'examina con la prueba sellada; ' + _DEJA_CANDIDATO},
+    '043 T13': {'familias': ['clasificador_informes'],
+                'que': 'el clasificador de informes por vectores con los informes del operador y sus correcciones',
+                'datos': 'informes de entrenamiento con los nombres ocultos y las plantillas; la prueba se queda aquí',
+                'gpu': 'H100', 'tiempo': 'estimado 10 a 20 min',
+                'previo': 'informes reales en la prueba del equipo (al menos un grupo por tipo y subtipo)',
+                'deja': 'clasificador/ con modelo.json, pesos.npz y readback.json; ' + _DEJA_CANDIDATO},
+    '082 T12': {'familias': ['pinn_fases'],
+                'que': 'la PINN por fases (csg3f) con los episodios desequilibrados y la tensión de cada fase',
+                'datos': 'episodios del gemelo con sus fases, con seudónimos; la prueba se queda aquí',
+                'gpu': 'H100', 'tiempo': 'estimado 1 a 2 h (sin medir aún con csg3f)',
+                'previo': 'episodios desequilibrados con la tensión de cada fase en el búfer del gemelo',
+                'deja': 'modelo.json con su arquitectura csg3f; la puerta local lo examina con la prueba de aquí; '
+                        + _DEJA_CANDIDATO},
+})
+
+
+#: 113:RF-169 (usuario, 2026-12-09: «¿cuál es el orden de ejecución?»): el orden en que la celda «Ejecutar todo» del
+#: cuaderno entrena las familias, por lo que cada una consume de las anteriores, leído en el código: los agentes de obras
+#: miden la red con el PINN en uso (``coordinacion_agentes.pinn_en_uso``, 114:RF-48; el por fases en las redes
+#: desequilibradas, 082:RF-108) y ven la demanda con la proyección emitida por el ganador del pronóstico
+#: (``contexto_de_demanda``, 114:RF-53, RF-54); MASAC hace las transferencias sobre las obras que propone MAPPO-GAT
+#: (114:RF-55, RF-57). Las de lenguaje no leen ningún modelo de la red: van detrás, las cortas antes que los QLoRA, para
+#: que un corte de la sesión no se lleve lo corto. El dataset regulatorio no se entrena: lo construye la web antes de
+#: armar los paquetes que lo llevan (RF-163). Vive aquí y no en el cuaderno, que no nombra familias (RF-58).
+ORDEN_COLAB: tuple[tuple[str, str], ...] = (
+    ('pronostico_demanda', 'va primero; su ganador emite la proyección por año que ven la calibración, el PIDE '
+                           'y los agentes de obras'),
+    ('pinn_gemelo', 'el oráculo con que los agentes de obras miden la red en lugar de DIgSILENT'),
+    ('pinn_fases', 'el mismo oráculo en las redes desequilibradas, por fases'),
+    ('madrl_obras', 'MAPPO-GAT propone las obras con el oráculo y la proyección ya entrenados'),
+    ('masac_obras', 'MASAC hace las transferencias sobre las obras que propone MAPPO-GAT'),
+    ('interprete_ordenes', 'lenguaje, no lee ningún modelo de la red; corto'),
+    ('interprete_ordenes_cruzada', 'el mismo intérprete con la validación cruzada'),
+    ('clasificador_informes', 'clasifica los informes del operador; corto'),
+    ('asistente_ordenes_llm', 'el alumno generativo de órdenes (QLoRA)'),
+    ('asistente_redaccion', 'la redacción del PIDE (QLoRA)'),
+    ('asistente_conocimiento', 'va el último; el QLoRA más largo, con normas, estudios y el dataset regulatorio'),
+)
+
 
 def ajustes_colab() -> dict[str, Any]:
-    """113:RF-74, RF-75: los ajustes que el cuaderno aplica a cada familia, sin que el cuaderno nombre ninguna."""
+    """113:RF-74, RF-75: los ajustes que el cuaderno aplica a cada familia, sin que el cuaderno nombre ninguna.
+
+    113:RF-169: con el orden de dependencias y su porqué, que la celda «Ejecutar todo» del cuaderno sigue."""
     return {'schema': 'csg-ajustes-colab-v1', 'gpu_grande_gib': GPU_GRANDE_GIB, 'paralelo_max': PARALELO_MAX,
             'hilos_por_unidad': HILOS_POR_UNIDAD,
             'grupos': dict(GRUPOS),
+            'orden': [f for f, _ in ORDEN_COLAB], 'porque': dict(ORDEN_COLAB),
             'gpu_grande': dict(AJUSTES_GPU_GRANDE), 'epocas_maximas': dict(EPOCAS_MAXIMAS),
             'tareas': {k: dict(v) for k, v in TAREAS_COLAB.items()}}                 # 113:RF-91
 
@@ -585,6 +720,28 @@ def grafo_sin_nombres(valor: Any, sal: bytes) -> Any:
         return [grafo_sin_nombres(v, sal) for v in valor]
     return seudo(valor) if isinstance(valor, str) else valor
 
+
+#: 113:RF-23: una ruta de DIgSILENT al final de un identificador compuesto («alimentador:F0:banco:ElmTerm:…»).
+_RUTA_PF_DENTRO = re.compile(r'(^|:)((?:Elm|Sta|Typ|Int)[A-Za-z0-9]*:.+)$')
+
+
+def factibilidad_sin_nombres(valor: Any, sal: bytes) -> Any:
+    """113:RF-23 (113 T8, ensayo corto del 2026-12-09): la factibilidad de una familia de obras (114:RF-34) con cada ruta
+    de DIgSILENT cambiada por el seudónimo que lleva en el grafo del paquete, también la que cierra un identificador
+    compuesto de la escalera (``alimentador:<zona>:banco:<barra>``, ``sistema:<barra>``). Antes iba al manifiesto con
+    las rutas de la red: el alimentador, el cliente de la barra y la estructura del proyecto salían a Drive."""
+    if isinstance(valor, dict):
+        return {factibilidad_sin_nombres(k, sal) if isinstance(k, str) else k: factibilidad_sin_nombres(v, sal)
+                for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [factibilidad_sin_nombres(v, sal) for v in valor]
+    if not isinstance(valor, str):
+        return valor
+    m = _RUTA_PF_DENTRO.search(valor)
+    if not m:
+        return valor
+    return valor[:m.start(2)] + grafo_sin_nombres(m.group(2), sal)
+
 def _copiar(origen: Path, destino: Path, modo: str, catalogo) -> None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     quitar = CAMPOS_QUE_NO_SALEN.get(origen.name.lower())
@@ -621,7 +778,8 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
                      repositorio: str, catalogo=None, ahora: Callable[[], datetime] = datetime.now,
                      variantes: Sequence[str] | None = None,
                      factibilidad: Callable[[Path, str], Mapping[str, Any]] | None = None,
-                     anterior: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                     anterior: Mapping[str, Any] | None = None,
+                     opcionales: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Deja en ``destino`` el paquete de un dataset con su manifiesto; nada a medias (113:RF-4, RF-5, RF-6, RF-9).
 
     Se escribe en una carpeta temporal junto al destino y se publica con un solo ``rename``: Drive nunca sincroniza un
@@ -635,6 +793,9 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
 
     113:RF-97: ``anterior`` es lo último preparado de la familia (``leer_preparados``); con el mismo dataset y la misma
     revisión no sale nada (``DatasetRepetido``).
+
+    113:RF-135: ``opcionales`` dice qué datos opcionales lleva el paquete o por qué no (el dataset regulatorio); va al
+    manifiesto tal cual y no cambia la huella, que es la de los ficheros.
     """
     if familia not in FAMILIAS:
         raise ValueError(f'familia desconocida: {familia} (conocidas: {", ".join(sorted(FAMILIAS))})')
@@ -678,7 +839,8 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
             _copiar(ruta, copia, modo, catalogo)
             lista.append({'ruta': rel, 'sha256': _sha(copia), 'bytes': copia.stat().st_size,
                           'sha256_origen': _sha(ruta)})
-        huella = hashlib.sha256(_canonico(lista if not elegidas else {'ficheros': lista, 'variantes': elegidas})).hexdigest()
+        candidatos = FAMILIAS[familia].get('candidatos')                   # 089:RF-138
+        huella = _huella_del_paquete(lista, elegidas, candidatos.split(',') if candidatos else None)
         manifiesto = {
             'schema': SCHEMA_PAQUETE, 'familia': familia, 'revision': revision, 'repositorio': repositorio,
             'huella': huella,
@@ -690,13 +852,23 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
         }
         if elegidas:
             manifiesto['variantes'] = elegidas              # 113:RF-83
+        if candidatos:
+            manifiesto['candidatos'] = candidatos.split(',')     # 089:RF-138
+        if opcionales:
+            manifiesto['opcionales'] = dict(opcionales)     # 113:RF-135
         if familia in FAMILIAS_CON_REGLAS:                  # 114:RF-113
             manifiesto['reglas'] = reglas_conversor.huella()
+            manifiesto['reglas_lista'] = reglas_conversor.lista()   # 113:RF-118: para decir cuáles cambiaron
         if comprobada is not None:                          # 114:RF-34: con qué llegó a norma
             # 114:RF-103: también el contrato de acciones con que se midió y los avisos de lo que ya estaba al empezar.
-            manifiesto['factibilidad'] = {k: comprobada.get(k) for k in ('factible', 'escalera', 'nsga2', 'agentes',
-                                                                          'sin_acciones', 'acciones', 'avisos')}
-        exigir_dataset_nuevo(anterior, huella=huella, revision=revision)          # 113:RF-97
+            # 114:RF-135: y la huella de la disposición de huecos del código que lo prepara.
+            # 113:RF-23: con los seudónimos del grafo del paquete; se midió con la red de aquí, con sus rutas.
+            manifiesto['factibilidad'] = factibilidad_sin_nombres(
+                {k: comprobada.get(k) for k in ('factible', 'escalera', 'nsga2', 'agentes', 'sin_acciones', 'acciones',
+                                                'avisos', 'disposicion')}, _sal_colab())
+        exigir_dataset_nuevo(anterior, huella=huella, revision=revision,          # 113:RF-97, RF-155
+                             familia=familia, ejemplos=ejemplos_de(origen),
+                             disposicion=disposicion_de(manifiesto))              # 114:RF-137
         write_json_atomic(temporal / 'manifiesto.json', manifiesto)
         final = destino / f'{familia}_{revision[:8]}_{huella[:8]}'
         if final.exists():                                  # el mismo paquete ya está: misma huella, mismo contenido
@@ -710,25 +882,59 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
 
 
 class DatasetRepetido(ValueError):
-    """113:RF-97: el paquete repetiría el último entrenamiento: mismo dataset y mismo código."""
+    """113:RF-97, RF-155: el paquete repetiría el último entrenamiento: el mismo dataset o uno que apenas creció."""
 
 
-def exigir_dataset_nuevo(anterior: Mapping[str, Any] | None, *, huella: str, revision: str) -> None:
+def disposicion_de(manifiesto: Mapping[str, Any] | None) -> str | None:
+    """114:RF-135, RF-137: la huella de la disposición de huecos con que sale un paquete de obras; ``None`` en las demás
+    familias o en un paquete anterior a la huella."""
+    return ((manifiesto or {}).get('factibilidad') or {}).get('disposicion') or None
+
+
+def exigir_dataset_nuevo(anterior: Mapping[str, Any] | None, *, huella: str, revision: str,
+                         familia: str | None = None, ejemplos: int | None = None,
+                         disposicion: str | None = None) -> None:
     """113:RF-97 (usuario, 2026-12-06: «si existe un dataset ya, lo necesario es nuevo; con el mismo, de nada servirá
-    reentrenar»): con la misma huella de datos y la misma revisión del código, Colab entrenaría lo mismo otra vez y la
-    puerta local daría el mismo veredicto; se rechaza antes de subir nada. Con el mismo dataset y otro código (el
-    diagnóstico de un candidato rechazado, 113:RF-12) sí sale: lo que cambia es el modelo, no los datos."""
-    if not anterior or anterior.get('huella') != huella:
+    reentrenar»): con la misma huella de datos, Colab entrenaría lo mismo otra vez y la puerta local daría el mismo
+    veredicto; se rechaza antes de subir nada.
+
+    113:RF-155 (usuario, 2026-12-09: «para el reentrenamiento ya se debe tener un dataset más amplio del que se entrenó;
+    se reentrena no con el mismo dataset, de nada serviría»): hasta ese día bastaba otra revisión del código para volver
+    a subir el mismo dataset, y cualquier commit la cambia; y un dataset con una sola fila más tampoco paraba. Ahora el
+    dataset tiene que haber crecido según el volumen de su familia (``criterios_reentreno.CRITERIOS``, 113:RF-95): los
+    datos nuevos mínimos y su fracción de los ya entrenados. Las familias cuyo dato es un corpus entero (mínimo 1 y sin
+    fracción) crecen con otra huella: una norma nueva cambia el corpus sin sumar filas."""
+    if not anterior:
         return
-    # 113:RF-106: un registro anterior al 06-12 no guarda su revisión; no se sabe con qué código se entrenó y no se
-    # puede afirmar que sería lo mismo. Hasta entonces se tomaba como «mismo código» y bloqueaba la redacción (072
-    # T9b), cuyo paquete del 30-11 nunca dio candidato: Colab no llegó a Hugging Face.
-    previa = str(anterior.get('revision') or '')
-    if not previa or previa != revision:
+    # 113:RF-106: un registro anterior al 06-12 no guarda su revisión ni sus ejemplos; no se sabe con qué se entrenó y
+    # no se puede afirmar que sería lo mismo: la redacción (072 T9b) tenía un paquete del 30-11 que nunca dio candidato.
+    if not str(anterior.get('revision') or ''):
         return
-    raise DatasetRepetido(f'es el mismo dataset (huella {huella[:8]}) con que ya se preparó el '
-                          f'{anterior.get("preparado") or "paquete anterior"} y con el mismo código: reentrenar '
-                          f'con él no aprende nada; se reentrena cuando haya datos nuevos')  # 113:RF-95
+    if disposicion and anterior.get('disposicion') != disposicion:
+        # 114:RF-137: el último paquete de la familia se entrenó con otra disposición de huecos (o antes de que se
+        # anotara): su política no se puede medir con el código de hoy (RF-136), y sin este paso la familia quedaba sin
+        # candidato válido hasta que su dataset creciera. MASAC, 2026-12-09: 29 episodios y el único candidato, del 29-11,
+        # con 8 acciones de alimentador frente a las 11 de hoy. Con la misma huella de datos sí se reentrena.
+        return
+    cuando = anterior.get('preparado') or 'paquete anterior'
+    if anterior.get('huella') == huella:
+        raise DatasetRepetido(f'es el mismo dataset (huella {huella[:8]}) con que ya se entrenó el {cuando}: '
+                              'reentrenar con él no aprende nada; se reentrena cuando el dataset crezca con las '
+                              'corridas del conversor')
+    if familia is None or ejemplos is None:
+        return
+    from .criterios_reentreno import CRITERIOS
+    criterio = CRITERIOS.get(familia)
+    minimo, fraccion = (criterio.minimo, criterio.fraccion) if criterio else (50, 0.2)     # 113:RF-13
+    if minimo <= 1 and fraccion <= 0:
+        return                                          # corpus entero: otra huella ya es un dato nuevo
+    antes = int(anterior.get('ejemplos') or 0)
+    nuevos = int(ejemplos) - antes
+    falta = max(minimo, math.ceil(fraccion * antes)) if antes > 0 else minimo
+    if nuevos < falta:
+        raise DatasetRepetido(f'el dataset tiene {ejemplos} ejemplos y se entrenó con {antes} el {cuando}: '
+                              f'{max(nuevos, 0)} nuevos, y hacen falta al menos {falta} para que reentrenar aporte; '
+                              'se acumulan con cada corrida del conversor')
 
 
 def verificar_paquete(carpeta: Path | str) -> dict[str, Any]:
@@ -741,9 +947,9 @@ def verificar_paquete(carpeta: Path | str) -> dict[str, Any]:
         ruta = carpeta / 'datos' / f['ruta']
         if not ruta.is_file() or _sha(ruta) != f['sha256']:
             raise ValueError(f'{carpeta.name}: {f["ruta"]} no coincide con su huella')
-    variantes = manifiesto.get('variantes')              # 113:RF-83: la huella cuenta las variantes pedidas
-    contenido = manifiesto['ficheros'] if not variantes else {'ficheros': manifiesto['ficheros'], 'variantes': variantes}
-    if hashlib.sha256(_canonico(contenido)).hexdigest() != manifiesto['huella']:
+    # 113:RF-83 y 089:RF-138: la huella cuenta las variantes pedidas y los candidatos de la familia, como al prepararlo.
+    if _huella_del_paquete(manifiesto['ficheros'], manifiesto.get('variantes'),
+                           manifiesto.get('candidatos')) != manifiesto['huella']:
         raise ValueError(f'{carpeta.name}: la lista de ficheros no coincide con la huella del paquete')
     return manifiesto
 
@@ -808,8 +1014,11 @@ def verificar_candidato(carpeta: Path | str, *, revision: str,
     # salió, la política aprendió con otras y no se trae (un paquete anterior a la huella lo examina su puerta local).
     suyas, hoy = paquete.get('reglas'), reglas_conversor.huella()
     if suyas and suyas != hoy:
+        # 113:RF-119: el motivo dice qué reglas cambiaron desde que aprendió, para saber si vale la pena reentrenarla.
+        cambios = reglas_conversor.cambios_desde(paquete.get('reglas_lista'))
+        detalle = '; '.join(f'{nombre}: {", ".join(ids)}' for nombre, ids in cambios.items() if ids)
         raise CandidatoRechazado(f'{carpeta.name}: se entrenó con las reglas del conversor de huella {suyas} y las de '
-                                 f'hoy tienen la huella {hoy}: prepare otro paquete y vuelva a entrenarla')
+                                 f'hoy tienen la huella {hoy} ({detalle}): prepare otro paquete y vuelva a entrenarla')
     # 113:RF-117: un candidato de antes listaba la caché del entrenamiento; no se trae, así que tampoco se exige.
     artefactos = [a for a in m.get('artefactos') or () if not _es_intermedio(a['ruta'])]
     if not artefactos:
@@ -1000,10 +1209,12 @@ def ejemplos_de(carpeta: Path | str) -> int:
 
 
 def registrar_preparado(registro: Path | str, *, familia: str, origen: Path | str, ejemplos: int, huella: str,
-                        ahora: Callable[[], datetime] = datetime.now, revision: str | None = None) -> dict[str, Any]:
+                        ahora: Callable[[], datetime] = datetime.now, revision: str | None = None,
+                        disposicion: str | None = None) -> dict[str, Any]:
     """113:RF-13: anota la carpeta y los ejemplos con que se preparó la familia; el último paquete manda.
 
-    113:RF-97: también su revisión, para saber si un paquete con el mismo dataset trae al menos otro código."""
+    113:RF-97: también su revisión, para saber si un paquete con el mismo dataset trae al menos otro código.
+    114:RF-137: y la disposición de huecos de un paquete de obras (``disposicion_de`` de su manifiesto)."""
     registro = Path(registro)
     datos = leer_preparados(registro)
     # 113:RF-102: cada paquete de la familia queda en su historial por su huella. Hasta el 06-12 solo se conocía el
@@ -1013,6 +1224,8 @@ def registrar_preparado(registro: Path | str, *, familia: str, origen: Path | st
             'preparado': ahora().isoformat(timespec='seconds')}
     if revision:
         fila['revision'] = revision
+    if disposicion:
+        fila['disposicion'] = disposicion
     historial[huella] = dict(fila)
     datos[familia] = {**fila, 'historial': historial}
     registro.parent.mkdir(parents=True, exist_ok=True)

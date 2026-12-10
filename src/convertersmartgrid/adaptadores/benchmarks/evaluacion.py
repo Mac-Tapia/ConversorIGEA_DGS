@@ -88,3 +88,73 @@ def informe(resultados: Sequence[Resultado], ruta: Path | str, *, plan, metrica:
                  'resultados': filas, 'negativos': negativos, 'avisos': list(plan.avisos)}
     publicar(Path(ruta), contenido)
     return contenido
+
+
+# --------------------------------------------------------------------------- las series del 089 en el benchmark
+#: Separador del registro de una semana de un objetivo: ``<objetivo publicado>@<semana>``.
+SEPARADOR = '@'
+#: Nombre del informe de la evaluación junto a la prueba sellada.
+NOMBRE_INFORME = 'informe_evaluacion.json'
+
+
+def plan_de_series(dataset, mapa, *, empresa: str):
+    """Las cohortes de las series del 089 por semana de cada objetivo, con los nombres ya seudonimizados.
+
+    El registro es la semana de un objetivo y su grupo el objetivo publicado: el corte por tiempo deja como prueba la
+    última ventana de un horizonte, la misma que el backtest del 089 usa para medir. Los identificadores son los del
+    benchmark, nunca los del origen: la prueba sellada queda junto al benchmark y no puede delatar la red.
+    Con datos de una sola empresa el plan lleva el aviso de que la generalización no está demostrada.
+    """
+    from datetime import datetime, timedelta
+
+    from ...aplicacion.benchmarks.cohortes import Registro, planificar, seudonimos_de_empresa
+    from ..pronostico_demanda import HORIZONTE_DIAS, arreglos
+    from .series import nombre_publicado
+
+    empresa_publica = seudonimos_de_empresa([empresa])[empresa]
+    registros, ultimo = [], None
+    for o in dataset.objetivos:
+        t, _y = arreglos(o)
+        if not len(t):
+            continue
+        nombre = nombre_publicado(o, mapa)
+        grupo = nombre.split(':')[1]
+        for semana in sorted(set(t.astype('datetime64[W]').astype('datetime64[D]').tolist())):
+            momento = datetime.combine(semana, datetime.min.time())
+            registros.append(Registro(id=f'{nombre}{SEPARADOR}{semana.isoformat()}', empresa=empresa_publica,
+                                      alimentador=grupo, t=momento))
+            ultimo = momento if ultimo is None or momento > ultimo else ultimo
+    if not registros:
+        raise ValueError('las series no traen registros con que separar una prueba')
+    horizonte = timedelta(days=HORIZONTE_DIAS)
+    return planificar(registros, corte=ultimo - 2 * horizonte, horizonte=horizonte)
+
+
+def resultados_de_series(prueba: dict[str, Any], metricas: dict[str, dict[str, Any]]) -> list[Resultado]:
+    """Cada método de base del 089 en cada cohorte de la prueba sellada, con la media de su WAPE y su MASE.
+
+    ``metricas`` es la de ``reproducir_series`` (por objetivo publicado). El primero de los métodos del 089, el
+    semanal, es la base contra la que se compara cada candidato; un método sin ningún objetivo evaluado en la prueba
+    se publica igual, sin puerta y con su motivo, para que el informe no enseñe solo lo que se pudo medir.
+    """
+    from ..pronostico_demanda import METODOS
+
+    salida = []
+    for c in prueba['cohortes']:
+        objetivos = {rid.split(SEPARADOR)[0] for rid in c['prueba']}
+        por_metodo: dict[str, dict[str, list[float]]] = {}
+        for nombre in sorted(objetivos):
+            m = metricas.get(nombre) or {}
+            if m.get('status') != 'EVALUADO':
+                continue
+            for metodo, valores in m['prueba'].items():
+                for clave in ('wape', 'mase'):
+                    v = (valores or {}).get(clave)
+                    if v is not None and math.isfinite(v):
+                        por_metodo.setdefault(metodo, {}).setdefault(clave, []).append(float(v))
+        for metodo in sorted(set(por_metodo) | {METODOS[0]}):
+            medias = {k: sum(v) / len(v) for k, v in por_metodo.get(metodo, {}).items() if v}
+            salida.append(Resultado(cohorte=c['nombre'], candidato=metodo, metricas=medias,
+                                    es_base=metodo == METODOS[0], puerta=bool(medias),
+                                    motivo='' if medias else 'ningún objetivo de la prueba se pudo evaluar'))
+    return salida

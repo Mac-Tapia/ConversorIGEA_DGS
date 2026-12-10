@@ -194,6 +194,24 @@ class MotorAbiertoFases:
     nombre: str = 'motor_abierto_fases'
 
     def predecir(self, grafo: Mapping[str, Any]) -> dict[str, Any]:
+        salida = self._predecir(grafo)
+        # 117:RF-28, RF-31 (114 T48): el contrato del motor abierto con cada resultado: el estudio que fue de verdad, el
+        # motor, su versión y su estado, y el motivo cuando no fue por fases, para que el episodio lo registre y nadie
+        # lea un equilibrado como por fases. ``resolver_red`` no avisaba con la red sin letras de fases y sin ramas de
+        # menos de tres: el motivo se dice igual.
+        from .motores_estudio.red import MOTOR_DE, version_de
+
+        motor = MOTOR_DE.get(str(salida.get('motor') or ''), 'oraculo')
+        salida.update(estudio='flujo_desequilibrado' if salida.get('por_fases') else 'flujo', motor_abierto=motor,
+                      version=version_de(motor), estado='hecho' if salida.get('convergio') else 'no_converge')
+        if not salida.get('por_fases'):
+            salida['motivo'] = '; '.join(salida.get('avisos') or []) or (
+                'la red no trae las letras de sus fases: flujo equilibrado' if muestra(grafo).fases is None
+                else 'sin motor por fases: flujo equilibrado')
+            salida['bloqueados'] = {'flujo_desequilibrado': salida['motivo']}
+        return salida
+
+    def _predecir(self, grafo: Mapping[str, Any]) -> dict[str, Any]:
         from .digital_twin.flujo_fases import resolver_red
 
         m = muestra(grafo)
@@ -224,6 +242,11 @@ class MotorAbiertoFases:
             # La carga de la fase más cargada de cada rama: un ramal monofásico lleva en su fase tres veces la corriente
             # equilibrada, y con la de secuencia positiva el agente no veía su sobrecarga.
             salida['carga_fases'] = carga_por_fase(m, sol.i_ramas)
+            # 117:RF-27: además de la peor, la carga de cada fase de cada tramo y transformador, 0 en la que no tiene.
+            from .motores_estudio.red import cargas_por_fase
+
+            inom = {str(r.get('id')): float(r.get('inom_ka') or 0.0) for r in grafo.get('ramas') or []}
+            salida['carga_fases_por_rama'] = cargas_por_fase(m, sol, inom)[0]
         return salida
 
 
@@ -520,6 +543,84 @@ def acciones_por_nivel(p: ParametrosAgente) -> dict[str, int]:
     # automáticos, ``candidatos`` de cada uno).
     return {'alimentador': 2 + huecos_de_obra(p), 'set': 1 + 2 * p.max_tomas + p.max_transferencias,
             'sistema': 1 + 2 * p.max_consignas + p.max_transferencias}
+
+
+#: 114:RF-135: la huella de la disposición de huecos y observación del contrato ``escalera-v1``. Si un cambio del código
+#: mueve un hueco, cambia el número de acciones o el tamaño de una observación, ``huella_disposicion()`` deja de dar este
+#: valor y la prueba permanente lo dice: hay que subir ``CONTRATO_ACCIONES`` y fijar aquí la huella nueva.
+HUELLA_DISPOSICION_ESCALERA_V1 = '20ce6477f41281d68ee4fa690f0abeaafe82b6cf93aed27c19729f15507121a6'
+
+
+def _parametros_de_muestra(candidatos: int, escalones: tuple[str, ...], tomas: int, transferencias: int,
+                           consignas: int) -> ParametrosAgente:
+    """Unos parámetros sin ninguna empresa: solo fijan cuántos huecos hay; los límites y costos no cambian la forma."""
+    obras = ParametrosObras(tension_min_pu=0.9, tension_max_pu=1.1, cargabilidad_max_pct=100.0, banco_mvar=0.3,
+                            costo_banco=1.0, candidatos=candidatos, escalones=escalones)
+    return ParametrosAgente(obras=obras, costo_maniobra=0.0, costo_perdidas_mw=0.0, max_tomas=tomas,
+                            max_transferencias=transferencias, max_consignas=consignas)
+
+
+def huella_disposicion() -> str:
+    """114:RF-135: la huella de la disposición de huecos y observación que este código da a los agentes de obras.
+
+    Sale de la forma, no de una etiqueta escrita a mano: las acciones y observaciones de cada nivel en una rejilla fija
+    de parámetros (candidatos, escalones, tomas, transferencias y consignas; con y sin pronóstico, cambios de perfil y
+    fases), el orden de los escalones del alimentador, los puntos de banco y el tamaño del estado del crítico.
+
+    Caso real (2026-12-06): el candidato MASAC de Colab de la revisión del 29-11 tenía 8 acciones de alimentador
+    (``2 + 2·candidatos``); el código del examen daba 11 a los mismos parámetros (los huecos de la escalera) y la etiqueta
+    del contrato no existía o no cambió. La puerta midió la política con otra disposición y la rechazó como si fallara en
+    la red («otros huecos de acción que los de esta red»).
+    """
+    import hashlib
+
+    class _Pronostico:                                    # solo su ``tam`` entra en la observación (114:RF-47)
+        tam = 3
+
+    filas = []
+    for k in (1, 2, 3):
+        for escalones in (tuple(ESCALONES_DE_LA_ESCALERA), ('bancos', 'seccion', 'terna'), ('transferencia',)):
+            for tomas, transferencias, consignas in ((1, 1, 1), (2, 2, 1), (3, 2, 2)):
+                p = _parametros_de_muestra(k, escalones, tomas, transferencias, consignas)
+                for demanda in (None, _Pronostico()):
+                    for cambios in (False, True):
+                        for fases in (False, True):
+                            dims = dimensiones_de(p, demanda, cambios, fases)
+                            filas.append([k, list(escalones), tomas, transferencias, consignas, demanda is not None,
+                                          cambios, fases, {n: list(d) for n, d in dims.items()},
+                                          huecos_por_escalon(p),
+                                          TAM_GLOBAL + 2 * sum(d[0] for d in dims.values())])
+    forma = {'contrato': CONTRATO_ACCIONES, 'escalones_alimentador': list(ESCALONES_DEL_ALIMENTADOR),
+             'puntos_de_banco': PUNTOS_DE_BANCO, 'niveles': list(NIVELES), 'filas': filas}
+    return hashlib.sha256(json.dumps(forma, sort_keys=True, ensure_ascii=True).encode('utf-8')).hexdigest()
+
+
+def motivo_de_disposicion(manifiesto: Mapping[str, Any] | None, p: ParametrosAgente,
+                          quien: str = 'La política') -> str | None:
+    """114:RF-136: por qué una política MASAC no se puede medir con este código, o ``None`` si su disposición es la de hoy.
+
+    Se mira antes de medir nada: (1) la huella de su disposición, si la trae (las entrenadas desde el 2026-12-09);
+    (2) siempre, las acciones de cada nivel que guardó frente a las que este código da a sus mismos parámetros. Las
+    acciones solo dependen de los parámetros (no del pronóstico ni de las fases), así que una diferencia es de código, no
+    de la red: el candidato del 29-11 (8 acciones de alimentador frente a 11) se rechazaba diciendo que la red era otra.
+    """
+    m = dict(manifiesto or {})
+    suya, hoy = m.get('disposicion'), huella_disposicion()
+    revision = str(m.get('revision') or '')
+    de_cuando = f' (la de la revisión {revision[:8]})' if revision else ''
+    if suya and suya != hoy:
+        return (f'{quien} se entrenó con otra disposición de huecos y observación{de_cuando}, huella {str(suya)[:12]}, y '
+                f'este código usa la {hoy[:12]}: no se mide; vuelva a entrenarla con la revisión de hoy.')
+    dims = m.get('dims') or {}
+    esperadas = acciones_por_nivel(p)
+    distintas = {n: (int(d[1]), esperadas[n]) for n, d in dims.items()
+                 if n in esperadas and isinstance(d, (list, tuple)) and len(d) == 2 and int(d[1]) != esperadas[n]}
+    if distintas:
+        detalle = ', '.join(f'{n} {a} frente a {b}' for n, (a, b) in sorted(distintas.items()))
+        return (f'{quien} se entrenó con otra disposición de acciones{de_cuando} ({detalle}, con sus mismos '
+                'parámetros): no es la red, es el código del entrenamiento; no se mide y se vuelve a entrenar con la '
+                'revisión de hoy.')
+    return None
 
 
 def _protegido(elemento: Mapping[str, Any] | None) -> bool:
@@ -1543,9 +1644,11 @@ def factibilidad_obras(grafo: Mapping[str, Any], datos: Mapping[str, Any], *, fa
         entorno = EntornoAgente(grafo, p, evaluador=MotorAbiertoFases() if por_fases else None)
         entorno.reset(seed=1)
         faltan = sin_accion(entorno)
+        # 114:RF-135: el paquete sale con la disposición de huecos del código que lo prepara, la misma con que Colab
+        # entrena en esa revisión y la que la puerta local compara antes de medir.
         r: dict[str, Any] = {'familia': familia, 'sin_accion': faltan, 'agentes': len(entorno.possible_agents),
                              'sin_acciones': list(entorno.sin_acciones), 'avisos': avisos,
-                             'acciones': CONTRATO_ACCIONES}
+                             'acciones': CONTRATO_ACCIONES, 'disposicion': huella_disposicion()}
         if faltan:
             primero = faltan[0]
             r.update(factible=False, escalera=None, nsga2=None, motivo=(

@@ -78,7 +78,7 @@ export function TransferenciaPF({ project, feeders }: { project: string; feeders
         <div className="alert">
           <AvisosPlegables avisos={r.informe.avisos} />
           {r.informe.temporal && <Temporal t={r.informe.temporal} />}
-          <div className="table-wrap table-short">
+          <div className="table-wrap table-short" role="region" aria-label="Resultados de la transferencia" tabIndex={0}>
             <table className="table">
               <thead><tr><th>Caso</th><th>Sentido</th><th>Enlace</th><th>Instante crítico</th><th>Hasta seccionador</th>
                 <th>Hasta nodo</th><th>Limita</th><th>Cabeceras antes → después</th><th>Capacidad del enlace</th></tr></thead>
@@ -89,7 +89,7 @@ export function TransferenciaPF({ project, feeders }: { project: string; feeders
             <details key={`sed-${s.caso}-${s.cede}-${s.enlace}`}>
               <summary>{s.caso} · {s.cede} → {s.recibe}: {s.sed_transferidas!.length} SED pasan
                 hasta {s.punto_transferido}</summary>
-              <div className="table-wrap table-short">
+              <div className="table-wrap table-short" role="region" aria-label={`SED transferidas de ${s.cede} a ${s.recibe}`} tabIndex={0}>
                 <table className="table">
                   <thead><tr><th>SED</th><th className="num">kW</th><th className="num">kVA</th></tr></thead>
                   <tbody>{s.sed_transferidas!.map((x) => (

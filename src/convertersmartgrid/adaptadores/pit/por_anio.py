@@ -10,9 +10,11 @@ horizonte de la comparación (art. 3.14) del registro normativo (``dominio/pit/n
 cada SET y año del estudio PIT (107:RF-9), la de diagnóstico para el flujo y la regulatoria (F-112) al lado; las
 alternativas por valor presente (``alternativas.evaluar``, 107:RF-5). El ámbito es el área de demanda del perfil.
 
-La regla de herencia (``_obras_hasta``) tiene la semántica de ``pide_corto_plazo.obras_hasta`` de la 030: el «Con
-proyecto» de un año ve las obras que entraron hasta él y ninguna posterior. Cuando el commit de la 030 esté en la
-rama, esta función pasa a ser la suya (107 T64): un solo motor por año.
+La regla de herencia es la de la 030 (``pide_corto_plazo.obras_hasta``) y los casos llevan sus nombres
+(``NOMBRE_DEL_CASO``): un solo motor por año (107 T64). Lo propio del PIT es la retirada de una obra sustituida por su
+definitiva (RF-48), que se aplica antes de esa regla. ``plan_digsilent_por_anios`` lleva el resultado a
+``tools/pit_pf.py``: una carpeta «PIT/Año NN» por año con sus tres casos y escenarios, y en «Con proyecto» las
+variaciones de las obras heredadas, como ``tools/pide_pf.py`` con ``corto_plazo``.
 """
 from __future__ import annotations
 
@@ -21,19 +23,26 @@ import threading
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from ...aplicacion.modulos_estandar import CatalogoObras
+from ...aplicacion.pide_corto_plazo import NOMBRE_DEL_CASO, obras_hasta
 from ...aplicacion.pit.red_area import RedArea
+from ...dominio.metodologia_entregables import metodologia
 from ...dominio.pit import PitError
 from ...dominio.pit import norma
 from ...dominio.pit.ambito import AreaPit
 from ...dominio.registro_normativo import RegistroNormativo
+from ...dominio.util import nombre_seguro
+from . import planeamiento
 from .alternativas import aplicar, evaluar
 from .diagnostico import AnioDiagnostico, agregar_demanda, diagnosticar
+from .escalera import escalera_pit, parametros_pit, red_con_vinculantes
+from .obras_aprobadas import vinculantes_del_plan
 
 __all__ = ['CASOS', 'EstudioPorAnios', 'anios_del_estudio', 'carpeta_del_anio', 'demanda_por_anio',
-           'estudiar_por_anios']
+           'estudiar_por_anios', 'plan_digsilent_por_anios', 'variaciones_del_anio']
 
-#: 107:RF-50: los tres casos de cada año, con el nombre que tienen en el corto plazo de la 030 (``NOMBRE_DEL_CASO``).
-CASOS = {'sin': 'Sin proyecto', 'cargas': 'Cargas nuevas', 'con': 'Con proyecto'}
+#: 107:RF-50: los tres casos de cada año, los mismos del corto plazo de la 030 (107 T64: antes, una copia aparte).
+CASOS = dict(NOMBRE_DEL_CASO)
 #: La carpeta raíz de los casos del PIT, aparte de la del PIDE (107:RF-1).
 RAIZ_CASOS = 'PIT'
 
@@ -144,6 +153,8 @@ class Obra:
     sustituye: list[str] = field(default_factory=list)
     retirada: int | None = None
     motivo: str = ''
+    #: 107 T64: la variación de DIgSILENT que la lleva al «Con proyecto» (la de la alternativa o, sin ella, su nombre).
+    variacion: str = ''
 
 
 @dataclass
@@ -157,6 +168,13 @@ class EstudioPorAnios:
     avisos: list[str] = field(default_factory=list)
     no_cumplen: list[int] = field(default_factory=list)
     cancelado: bool = False
+    #: 114:RF-79, RF-85: las obras del PIT aprobado que entran en la red desde su año y no se vuelven a proponer.
+    vinculantes: list[dict[str, Any]] = field(default_factory=list)
+    #: 114:RF-78, RF-80: cada escalera que propuso obras (sin alternativas del operador), con su año: lo que DIgSILENT
+    #: confirma después (``escalera.confirmacion_en_digsilent``).
+    escaleras: list[dict[str, Any]] = field(default_factory=list)
+    #: 107:RF-150, RF-151: el horizonte objetivo de la norma y las bajas de cada año.
+    planeamiento: dict[str, Any] = field(default_factory=dict)
 
     def obras_del_anio(self, anio: int) -> list[str]:
         """107:RF-47: las obras del «Con proyecto» de ``anio``."""
@@ -191,7 +209,8 @@ class EstudioPorAnios:
     def como_dict(self) -> dict[str, Any]:
         return {'area': self.area, 'motor': self.motor, 'horizonte': self.horizonte, 'reglas': self.reglas,
                 'anios': self.anios, 'obras': [asdict(o) for o in self.obras], 'tabla_de_obras': self.tabla_de_obras(),
-                'avisos': self.avisos, 'no_cumplen': self.no_cumplen, 'cancelado': self.cancelado}
+                'avisos': self.avisos, 'no_cumplen': self.no_cumplen, 'cancelado': self.cancelado,
+                'vinculantes': self.vinculantes, 'escaleras': self.escaleras, 'planeamiento': self.planeamiento}
 
 
 def para_programa(cambio: Mapping[str, Any]) -> dict[str, Any]:
@@ -204,10 +223,25 @@ def para_programa(cambio: Mapping[str, Any]) -> dict[str, Any]:
             'descripcion': cambio.get('descripcion') or ''}
 
 
+def _filas_de_obras(obras: Iterable[Obra]) -> list[dict[str, Any]]:
+    """Las obras en la forma de la 030 (``variacion`` y ``anio``), con la retirada de la sustituida (RF-48)."""
+    return [{'obra': o.nombre, 'variacion': o.variacion or o.nombre, 'anio': o.anio_entrada, 'retirada': o.retirada}
+            for o in obras]
+
+
+def variaciones_del_anio(filas: Sequence[Mapping[str, Any]], anio: int) -> list[str]:
+    """107:RF-47 con 030:RF-19: las variaciones del «Con proyecto» de ``anio``. La regla es la de la 030
+    (``obras_hasta``: las que entraron hasta él, ninguna posterior); antes se quitan las que salieron por su definitiva
+    hasta ese año (RF-48), que la 030 no tiene. La usan el motor abierto y ``tools/pit_pf.py``."""
+    vigentes = [f for f in filas if f.get('retirada') in (None, '') or int(f['retirada']) > int(anio)]
+    return obras_hasta(vigentes, anio)
+
+
 def _obras_hasta(obras: Sequence[Obra], anio: int) -> list[Obra]:
-    """107:RF-47 (la semántica de ``pide_corto_plazo.obras_hasta``, 030:RF-19): las que entraron hasta ``anio`` y no
-    salieron, ninguna posterior."""
-    return [o for o in obras if o.anio_entrada <= int(anio) and (o.retirada is None or o.retirada > int(anio))]
+    """107:RF-47: las obras del año por la regla de la 030 (``variaciones_del_anio``), en el orden del estudio."""
+    vigentes = set(variaciones_del_anio(_filas_de_obras(obras), anio))
+    return [o for o in obras if (o.variacion or o.nombre) in vigentes
+            and o.anio_entrada <= int(anio) and (o.retirada is None or o.retirada > int(anio))]
 
 
 def _red_con(red: RedArea, obras: Sequence[Obra]) -> RedArea:
@@ -237,14 +271,21 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
                        cargas_nuevas: Sequence[Mapping[str, Any]] = (), cadena: Mapping[str, Any] | None = None,
                        tension: Mapping[str, Any] | None = None, fecha: str | None = None, motor: str = 'abierto',
                        ubicacion: str = '', cancel: threading.Event | None = None,
-                       on_progress: Callable[[int, int, int], None] | None = None) -> EstudioPorAnios:
+                       on_progress: Callable[[int, int, int], None] | None = None,
+                       catalogo: CatalogoObras | None = None, plan_aprobado: Mapping[str, Any] | None = None,
+                       bajas: Sequence[Mapping[str, Any]] = ()) -> EstudioPorAnios:
     """107:RF-44 a RF-51: el PIT año a año.
 
     Por cada año del horizonte normativo, en orden: «Sin proyecto» (la red sin obras y la demanda del año), «Cargas
     nuevas» (más las cargas nuevas que entraron hasta él) y «Con proyecto» (más las obras heredadas). Si «Con proyecto»
     no cumple, se buscan obras solo para lo que no cumple (``atiende``), se valoran por valor presente desde ese año
     hasta el horizonte de la norma y entra la primera que deja cumplir el año; si lo que falla lo atendía una obra
-    heredada, esa obra dejó de aguantar y se busca entre las definitivas que la sustituyen."""
+    heredada, esa obra dejó de aguantar y se busca entre las definitivas que la sustituyen.
+
+    La red de cada año (107:RF-151, 114:RF-79) lleva las obras del PIT aprobado (``plan_aprobado``, el F-305 leído por
+    ``obras_aprobadas.leer_obras_del_plan``) desde su año, como vinculantes que nunca se recompiten, y sin las ``bajas``
+    del Procedimiento de Altas y Bajas desde el año en que se van. Sin alternativas del operador, las obras las propone
+    la escalera del PIT (114:RF-78) con los módulos del ``catalogo``; sin él, se dice y no se propone ninguna."""
     resueltos = anios_del_estudio(registro, anios_pedidos, fecha)
     anios, primero = resueltos['anios'], resueltos['primero']
     estudio = EstudioPorAnios(area.codigo, motor, horizonte=resueltos['horizonte'], reglas=list(resueltos['reglas']),
@@ -256,6 +297,24 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
         raise PitError(f'cada alternativa del estudio lleva un nombre único: {nombres}')
     filas_de = {a: [f for f in filas if int(f['anio_calendario']) == a] for a in anios}
     fp = norma.factor_potencia(registro, fecha)
+    # 114:RF-85, RF-86: las obras del PIT aprobado, una por año e instalación. En el .pfd oficial ya están en los casos
+    # de su año; en el motor abierto, sin sus altas, al menos su instalación y su escalón no se vuelven a proponer.
+    vinculantes = vinculantes_del_plan(plan_aprobado) if plan_aprobado else []
+    estudio.vinculantes = [{k: v[k] for k in ('nombre', 'anio', 'origen', 'instalacion', 'escalones')}
+                           for v in vinculantes]
+    bajas = _bajas_validas(estudio, registro, bajas, anios, fecha)
+
+    def red_del_anio(anio: int) -> RedArea:
+        """107:RF-151, 114:RF-79: la red del año, con las vinculantes que ya entraron y sin las bajas que ya salieron."""
+        r = red_con_vinculantes(red, vinculantes, anio)
+        if not bajas:
+            return r
+        elementos = [e for lista in r.elementos.values() for e in lista]
+        presentes = {str(e.get('id')) for e in elementos}
+        salen = [s for s in planeamiento.aplicar_bajas(registro, elementos, bajas, anio, fecha)['dados_de_baja']
+                 if s in presentes]
+        estudio.planeamiento.setdefault('bajas', {})[anio] = salen
+        return aplicar(r, [{'accion': 'baja', 'elemento': s} for s in salen]) if salen else r
 
     def diagnostico(red_x: RedArea, filas_x: list[Mapping[str, Any]], anio: int) -> tuple[AnioDiagnostico | None, Any]:
         d = diagnosticar(area, red_x, filas_x, [anio], limites, motor=motor, tension=tension, registro=registro,
@@ -277,16 +336,18 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
             estudio.avisos.append(f'cancelado antes del año {anio}: quedan sin estudiar {anios[i:]}')
             break
         con_nuevas = filas_de[anio] + _nuevas_hasta(cargas_nuevas, anio)
-        sin = caso('sin', anio, *diagnostico(red, list(filas_de[anio]), anio), ())
-        cargas = caso('cargas', anio, *diagnostico(red, con_nuevas, anio), ())
+        red_anio = red_del_anio(anio)
+        sin = caso('sin', anio, *diagnostico(red_anio, list(filas_de[anio]), anio), ())
+        cargas = caso('cargas', anio, *diagnostico(red_anio, con_nuevas, anio), ())
         heredadas = _obras_hasta(estudio.obras, anio)
-        ad, d = diagnostico(_red_con(red, heredadas), con_nuevas, anio)
+        ad, d = diagnostico(_red_con(red_anio, heredadas), con_nuevas, anio)
         problemas = _problemas(ad)
         if ad is not None and problemas:
-            _buscar_obras(estudio, area, red, filas, anios, anio, con_nuevas, limites, registro, alternativas,
-                          tablas, cargas_nuevas, fp, fecha, motor, ubicacion, problemas, diagnostico)
+            _buscar_obras(estudio, area, red_anio, filas, anios, anio, con_nuevas, limites, registro, alternativas,
+                          tablas, cargas_nuevas, fp, fecha, motor, ubicacion, problemas, diagnostico,
+                          catalogo=catalogo, vinculantes=vinculantes)
             heredadas = _obras_hasta(estudio.obras, anio)
-            ad, d = diagnostico(_red_con(red, heredadas), con_nuevas, anio)
+            ad, d = diagnostico(_red_con(red_anio, heredadas), con_nuevas, anio)
         con = caso('con', anio, ad, d, heredadas)
         if not con['cumple']:
             estudio.no_cumplen.append(anio)
@@ -300,10 +361,42 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
             resueltos['relativo'][anio]), 'demanda_set_mw': demanda['con_nuevas'][anio],
             'demanda_diagnostico_set_mw': demanda['diagnostico'][anio],
             'demanda_regulatoria_set_mw': demanda['regulatoria'][anio],
+            'vinculantes': [v['nombre'] for v in vinculantes if int(v['anio']) <= anio],
             'casos': {'sin': sin, 'cargas': cargas, 'con': con}})
         if on_progress is not None:
             on_progress(i + 1, len(anios), anio)
+    _horizonte_del_planeamiento(estudio, registro, resueltos['relativo'], fecha)
     return estudio
+
+
+def _bajas_validas(estudio: EstudioPorAnios, registro: RegistroNormativo, bajas: Sequence[Mapping[str, Any]],
+                   anios: Sequence[int], fecha: str | None) -> list[Mapping[str, Any]]:
+    """107:RF-151 (num. 11.7): las bajas que el estudio puede aplicar. Una baja sin su documento del Procedimiento de
+    Altas y Bajas, o un registro sin la regla, no deja la red a medias: el estudio sigue sin bajas y lo dice."""
+    if not bajas:
+        return []
+    try:
+        planeamiento.aplicar_bajas(registro, [], bajas, max(anios) if anios else 0, fecha)
+    except (PitError, KeyError, TypeError, ValueError) as exc:
+        estudio.avisos.append(f'bajas del área: {exc}; la red de cada año no retira ninguna')
+        return []
+    return list(bajas)
+
+
+def _horizonte_del_planeamiento(estudio: EstudioPorAnios, registro: RegistroNormativo, relativo: Mapping[int, int],
+                                fecha: str | None) -> None:
+    """107:RF-150 (num. 5.9.4): el año horizonte de la norma como objetivo, y los años que «resulten necesarios»: el
+    primero de cada problema del «Sin proyecto» que no está en la programación. Sin las reglas, se dice."""
+    primeras = sorted({relativo[f['anio']] for f in estudio.anios if f['casos']['sin']['problemas']})
+    try:
+        h = planeamiento.anios_del_estudio(registro, primeras, fecha)
+    except PitError as exc:
+        estudio.avisos.append(f'horizonte del planeamiento: {exc}')
+        return
+    estudio.planeamiento['horizonte'] = {k: h[k] for k in ('objetivo', 'anios', 'adicionales')}
+    if h['adicionales']:
+        estudio.avisos.append(f'los años {h["adicionales"]} del horizonte resultan necesarios (primer año de un problema) '
+                              'y no están en la programación de la demanda: estúdielos también')
 
 
 def _buscar_obras(estudio: EstudioPorAnios, area: AreaPit, red: RedArea, filas: Sequence[Mapping[str, Any]],
@@ -311,15 +404,22 @@ def _buscar_obras(estudio: EstudioPorAnios, area: AreaPit, red: RedArea, filas: 
                   limites: Mapping[str, Mapping[str, Any]], registro: RegistroNormativo,
                   alternativas: Sequence[Mapping[str, Any]], tablas: Mapping[str, Any],
                   cargas_nuevas: Sequence[Mapping[str, Any]], fp: float | None, fecha: str | None, motor: str,
-                  ubicacion: str, problemas: list[dict[str, Any]], diagnostico: Callable[..., Any]) -> None:
+                  ubicacion: str, problemas: list[dict[str, Any]], diagnostico: Callable[..., Any], *,
+                  catalogo: CatalogoObras | None = None, vinculantes: Sequence[Mapping[str, Any]] = ()) -> None:
     """107:RF-46 y RF-48: añade al estudio las obras que entran en ``anio`` hasta que el año cumple o no queda
-    alternativa que ayude; cada una elegida por valor presente (``alternativas.evaluar``) en el horizonte de la norma."""
+    alternativa que ayude; cada una elegida por valor presente (``alternativas.evaluar``) en el horizonte de la norma.
+    Sin alternativas del operador, las propone la escalera del PIT (:func:`_por_la_escalera`, 114:RF-78)."""
     usadas = {o.nombre for o in estudio.obras}
     # La demanda de la comparación: la de cada año desde este, con las cargas nuevas de cada uno (la misma para todas).
     futuros = [a for a in anios if a >= anio]
     filas_eval = [f for f in filas if int(f['anio_calendario']) in futuros]
     filas_eval += [n for a in futuros for n in _nuevas_hasta(cargas_nuevas, a)]
     demanda = agregar_demanda(area, red, filas_eval, factor_potencia=fp)
+    if not alternativas:
+        _por_la_escalera(estudio, red, anio, futuros, demanda, con_nuevas, registro, tablas, fecha, motor, ubicacion,
+                         problemas, diagnostico, catalogo, vinculantes)
+        return
+    alternativas = _con_modulo_minimo(estudio, registro, alternativas, tablas, fecha)
     while problemas:
         fallan = _elementos(problemas)
         heredadas = _obras_hasta(estudio.obras, anio)
@@ -370,8 +470,104 @@ def _buscar_obras(estudio: EstudioPorAnios, area: AreaPit, red: RedArea, filas: 
         problemas = mejor or []
 
 
+def _avisar(estudio: EstudioPorAnios, aviso: str) -> None:
+    if aviso not in estudio.avisos:
+        estudio.avisos.append(aviso)
+
+
+def _con_modulo_minimo(estudio: EstudioPorAnios, registro: RegistroNormativo, alternativas: Sequence[Mapping[str, Any]],
+                       tablas: Mapping[str, Any], fecha: str | None) -> list[Mapping[str, Any]]:
+    """107:RF-152 (num. 11.6): fuera la alternativa con un alta que no es al menos un Módulo Estándar de la tabla de
+    costos vigente. Sin tabla o sin la regla no se descarta nada: la comparación ya dirá lo que no tiene costo."""
+    codigos = set().union(*(t.modulos() for t in tablas.values() if hasattr(t, 'modulos'))) if tablas else set()
+    if not codigos:
+        return list(alternativas)
+    quedan = []
+    for a in alternativas:
+        cambios = [{**c, 'codigo_modulo': (c.get('costo') or {}).get('codigo')} for c in a.get('cambios') or ()]
+        try:
+            v = planeamiento.validar_modulo_minimo(registro, cambios, sorted(codigos), fecha)
+        except PitError as exc:
+            _avisar(estudio, f'módulo mínimo de las alternativas: {exc}')
+            return list(alternativas)
+        if v['rechazados']:
+            _avisar(estudio, f'la alternativa «{a.get("nombre")}» queda fuera: '
+                             + '; '.join(f'{r["id"]}: {r["motivo"]}' for r in v['rechazados']))
+            continue
+        quedan.append(a)
+    return quedan
+
+
+def _por_la_escalera(estudio: EstudioPorAnios, red: RedArea, anio: int, futuros: Sequence[int],
+                     demanda: Mapping[int, Mapping[str, tuple]], con_nuevas: list[Mapping[str, Any]],
+                     registro: RegistroNormativo, tablas: Mapping[str, Any], fecha: str | None, motor: str,
+                     ubicacion: str, problemas: list[dict[str, Any]], diagnostico: Callable[..., Any],
+                     catalogo: CatalogoObras | None, vinculantes: Sequence[Mapping[str, Any]]) -> None:
+    """114:RF-78 a RF-80: sin alternativas del operador, la obra del año sale de la escalera del PIT, con el mismo flujo
+    que distribución: de cada violación su escalón con el módulo del catálogo, medido con el mismo diagnóstico del año y
+    elegido con ``escalera_optima.elegir`` (``parametros_pit``). Antes solo se valoraban las alternativas que traía el
+    operador y, sin ellas, el año quedaba sin obra aunque el catálogo tuviera el módulo que lo resolvía.
+
+    Las obras ya decididas en años anteriores y las del PIT aprobado van como vinculantes: no se recompiten (RF-79,
+    RF-85). Una sola escalera por año: si la elegida no basta, el año queda sin cumplir y se dice."""
+    if catalogo is None or not catalogo.modulos:
+        _avisar(estudio, 'sin alternativas del operador ni módulos de obra del perfil (pit.modulos_obra) con costo '
+                         'vigente: no se proponen obras')
+        return
+    met = metodologia(registro, 'pit', fecha)
+    try:
+        parametros_pit(met)        # sin tasa o vida útil no hay elección: se dice antes de medir ninguna candidata
+    except PitError as exc:
+        _avisar(estudio, f'escalera de obras: {exc}')
+        return
+    heredadas = _obras_hasta(estudio.obras, anio)
+    # Las del PIT aprobado ya están en ``red`` (red_del_anio): van sin sus altas, solo para que no se repitan.
+    previas = ([{**v, 'cambios': []} for v in vinculantes if int(v['anio']) <= anio]
+               + [{'nombre': o.nombre, 'anio': o.anio_entrada, 'origen': 'estudio', 'cambios': o.cambios}
+                  for o in heredadas])
+    res = escalera_pit(red, diagnosticar_red=lambda r: diagnostico(r, con_nuevas, anio)[1], demanda=demanda,
+                       anios=list(futuros), registro=registro, tablas=tablas, catalogo=catalogo, met=met,
+                       vinculantes=previas, motor=motor, ubicacion=ubicacion)
+    estudio.escaleras.append({'anio': anio, 'resultado': asdict(res)})
+    for aviso in res.avisos:
+        _avisar(estudio, f'año {anio}: {aviso}')
+    elegida = res.eleccion.get('elegida')
+    cand = next((c for c in res.candidatas if c['nombre'] == elegida), None) if elegida else None
+    if cand is None:
+        return
+    nombre = f'{elegida} ({anio})'
+    estudio.obras.append(_obra({**cand, 'nombre': nombre, 'atiende': sorted(_elementos(problemas)),
+                                'variacion': nombre_seguro(f'PIT_{anio}_{elegida}'),
+                                'descripcion': f'escalera del PIT: {", ".join(cand.get("escalones") or ())}'}, anio))
+
+
 def _obra(alt: Mapping[str, Any], anio: int) -> Obra:
     cambios = [copy.deepcopy(dict(c)) for c in alt.get('cambios') or ()]
     return Obra(str(alt['nombre']), int(anio), cambios, [str(x) for x in alt.get('atiende') or ()],
                 alt.get('definitiva') is True, [str(x) for x in alt.get('sustituye') or ()],
-                motivo=str(alt.get('descripcion') or ''))
+                motivo=str(alt.get('descripcion') or ''), variacion=str(alt.get('variacion') or alt['nombre']))
+
+
+def plan_digsilent_por_anios(estudio: EstudioPorAnios | Mapping[str, Any], casos_de_anio: Mapping[Any, str], *,
+                             cargas_nuevas: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """107:RF-50 (107 T64): lo que ``tools/pit_pf.py`` necesita para dejar cada año en DIgSILENT.
+
+    ``casos_de_anio``: año → caso del proyecto de transmisión con la demanda de ese año (``plan_pf``), que se copia a
+    los tres casos de «PIT/Año NN»; ``cargas_nuevas``: las que traen ``variacion`` entran en «Cargas nuevas» y «Con
+    proyecto» desde su ``anio``. Un año sin su caso en el proyecto se nombra y no se estudia: no se copia otro."""
+    datos = estudio.como_dict() if isinstance(estudio, EstudioPorAnios) else dict(estudio)
+    casos = {int(a): str(c) for a, c in (casos_de_anio or {}).items()}
+    anios, sin_caso = [], []
+    for f in datos.get('anios') or ():
+        if int(f['anio']) not in casos:
+            sin_caso.append(int(f['anio']))
+            continue
+        anios.append({'anio': int(f['anio']), 'relativo': int(f['relativo']), 'carpeta': f['carpeta'],
+                      'origen': casos[int(f['anio'])]})
+    obras = [{'obra': o['nombre'], 'variacion': o.get('variacion') or o['nombre'], 'anio': int(o['anio_entrada']),
+              'retirada': o.get('retirada')} for o in datos.get('obras') or ()]
+    nuevas = [{'variacion': str(c['variacion']), 'anio': int(c['anio'])} for c in cargas_nuevas
+              if c.get('variacion') and c.get('anio') not in (None, '')]
+    avisos = [f'año {a}: el proyecto no tiene su caso de demanda; no se deja en DIgSILENT' for a in sin_caso]
+    return {'raiz': RAIZ_CASOS, 'casos': dict(CASOS), 'anios': anios, 'obras': obras, 'cargas_nuevas': nuevas,
+            'avisos': avisos}

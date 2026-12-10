@@ -33,6 +33,11 @@
 - [ ] T11 [DIgSILENT] Un candidato entrenado pasa las puertas en la prueba nueva; lo lanza el integrador. (RF-69)
   Hecho cuando: el registro deja un candidato PROMOVIDO medido con esa prueba, con su medida en
   `prueba_sellada_079.medida` (aclaración de RF-69) y la no regresión fuera de muestra (069, aclaración de RF-38 y RF-39).
+  Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente deja un candidato
+  PROMOVIDO con `prueba_sellada_079.medida`. Falta.
+  Comprobado (09-12, cierre con la evidencia existente, sin correr nada): en el registro de modelos el único
+  transformer PROMOVIDO es 75fdd605… (11-11), cuya `prueba_sellada_079` no trae `medida`; los que la traen (06 y 08-12,
+  acierto de tarea de 0,776 a 0,816) no se promovieron, y el puntero `latest.json` señala uno RECHAZADO. No se cierra.
 - [x] T13 Ningún mensaje ni texto de la web cita requisitos, specs ni tareas. (RF-78)
   Hecho cuando: `tests/test_textos_sin_requisitos.py` falla en e182c823 (66 textos) y pasa tras quitarlos, y
   `tests/test_trazabilidad_specs.py`, `npm run lint`, `npx tsc --noEmit -p .`, `npm run build` y `npm test` siguen como
@@ -168,6 +173,9 @@
       (RF-97)
       Hecho cuando: `frontend/test/e2e/f14_obras.e2e.mjs` (070:RF-97) pasa `comprobar_sin_citas` con un «Con proyecto» en
       curso. Hecho el 2026-12-05 (L7).
-- [ ] T31. Las líneas de `ctx.log` de `src/convertersmartgrid/presentacion/web/` sin citas en su texto (la cita, en un
+- [x] T31. Las líneas de `ctx.log` de `src/convertersmartgrid/presentacion/web/` sin citas en su texto (la cita, en un
       comentario), con una prueba estática como la de RF-78. (RF-97)
       Hecho cuando: esa prueba recorre `presentacion/web/` sin ninguna cita en un `ctx.log`.
+      Evidencia (2026-12-09): `test_070_rf97_ninguna_linea_del_registro_de_la_web_cita_requisitos` y su caso sembrado
+      en verde; las 77 citas de `agente_sombra`, `app`, `jobs` y `services` pasan a un comentario de su línea, y
+      ocho textos más de `src/` y `tools/` con cita dejan la suya en un comentario (`test_textos_sin_requisitos`: 20 en verde).

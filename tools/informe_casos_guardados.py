@@ -23,6 +23,7 @@ from convertersmartgrid.adaptadores.informes import (
     Caso, ConfigInforme, Encabezado, FuenteMedida, PerdidasAnuales, Solicitud, bajo_limite, perdidas_anuales)
 from convertersmartgrid.adaptadores.libros_informe import DatosPerdidas
 from convertersmartgrid.adaptadores.mapa_informe import imagenes_del_estado
+from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_registro
 from convertersmartgrid.dominio.perfil_empresa import datos_perfil
 
 ROLES = {'sin': 'Sin proyecto', 'cargas': 'Cargas nuevas', 'con': 'Con proyecto'}
@@ -80,7 +81,7 @@ def validar_referencia_certificada(datos: dict) -> bool:
                     if o.get('outserv'):
                         continue
                     if clase == 'ElmTerm':
-                        u = o.get('m:u')
+                        u = u_minima_de_registro(o)         # 082:RF-29: la peor fase, o m:u sin fases
                         fases = [o.get(f'm:u:{f}') for f in 'ABC']
                         if (not isinstance(u, (int, float)) or not math.isfinite(u) or not .95 <= u <= 1.05
                                 or any(v is not None and (not math.isfinite(v) or not .95 <= v <= 1.05)

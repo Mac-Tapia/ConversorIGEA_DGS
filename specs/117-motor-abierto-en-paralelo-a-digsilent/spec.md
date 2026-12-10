@@ -1,6 +1,6 @@
 # Spec 117 — Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto
 
-Estado: aprobada (2026-12-07: T1 y T2 cerradas; RF-26 a RF-31, lo que los agentes piden al motor abierto, con T14 a T16; falta T3 a T16) · Fecha: 2026-12-06 · Origen: orden del usuario del 2026-12-06 y Plan Maestro §6 (PAQUETE P1)
+Estado: implementada (2026-12-07: T1 y T2 cerradas; RF-26 a RF-31, lo que los agentes piden al motor abierto, con T14 a T16; 2026-12-09: T3 a T11, T14 y T15 cerradas; T13 cerrada en el navegador; falta T12 y T16 en DIgSILENT) · Fecha: 2026-12-06 · Origen: orden del usuario del 2026-12-06 y Plan Maestro §6 (PAQUETE P1)
 
 ## Contexto y objetivo
 
@@ -79,6 +79,15 @@ coteja un resultado abierto con el de DIgSILENT; el asistente y los agentes, que
   solo las cargas nuevas y las obras cuya entrada sea de ese año o anterior.
 - RF-12: CUANDO DIgSILENT no esté disponible, EL SISTEMA calibrará cada alimentador a su máxima de cabecera con el motor
   abierto y guardará la calibración con la misma forma que la de DIgSILENT.
+
+  Aclaración de RF-7 y RF-12 (2026-12-09, T13): sin DIgSILENT no hay red del gemelo que estudiar; la red del motor
+  abierto sale del modelo convertido de cada alimentador (la misma red de pandapower del oráculo, 057), unidos en un
+  grafo. La máxima es la de 2.2 de la web, buscada sin proyecto; cada alimentador escala todas sus cargas (sin libro de
+  clientes no hay fijas, como en DIgSILENT por la 035) y su informe lo dice. La calibración se guarda en el espacio con
+  sus grafos de «Caso base» y «Sin proyecto», y los estudios abiertos la usan con el proyecto `abierto:<token>`; «Con
+  proyecto» y «Cargas nuevas» siguen pidiendo DIgSILENT. Con DIgSILENT disponible la calibración abierta se niega
+  (409): se calibra en él. `CSG_SIN_DIGSILENT=1` hace que el conversor no vea ninguna DIgSILENT, para probar en un
+  equipo que la tiene lo que ve quien no la tiene.
 
 ### Estudios del motor abierto (subconjunto de la V1, Plan Maestro §6.2 y §12.1)
 

@@ -10,8 +10,13 @@ no se inventa. Las cifras derivadas dicen su cálculo:
 En los de tres devanados, P-S, S-T y P-T son las vk/vkr de primario-secundario, secundario-terciario y
 primario-terciario (``vk_hv``, ``vk_mv`` y ``vk_lv`` de la red).
 
-Para el F-001, el nivel de cada tensión sale de la regla ``pit.niveles_tension_kv`` del registro (num. 12.1.1 de la
-Norma Tarifas). Una tensión que no está en la lista no se clasifica por aproximación: su elemento se nombra como hueco.
+Para el F-001, el nivel de cada tensión sale de los rangos del art. 29.2 de la Norma Tarifas («en todos los formatos»:
+MAT 500, 220 o 138 kV; AT ≥ 30 y < 138 kV; MT < 30 y > 1 kV; BT hasta 1 kV), regla ``pit.diagnostico.niveles_tension_rangos_kv``
+(107:RF-118). Antes salía de la lista del num. 12.1.1 (60 y 33 kV en AT) y una línea de 66 kV quedaba sin nivel. Una
+tensión que no cae en ningún rango (200 kV) se nombra como hueco.
+
+El F-002 pide la planilla conforme a obra de cada tramo y el F-003 un solo valor de coordenadas UTM por subestación
+(art. 31, 107:RF-116, RF-117): un tramo sin planilla, o una SET con dos UTM distintos, queda como hueco que lo nombra.
 """
 from __future__ import annotations
 
@@ -19,25 +24,11 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
-from ...dominio.registro_normativo import RegistroError, RegistroNormativo
-from ...dominio.pit import PitError
+from ...dominio.registro_normativo import RegistroNormativo
+from ...dominio.pit.presentacion import nivel_por_rango
 from ...aplicacion.pit.red_area import RedArea
 
 __all__ = ['datos_f001', 'datos_f002', 'datos_f003']
-
-
-def _niveles(registro: RegistroNormativo, fecha: str | None) -> dict[str, list[float]]:
-    try:
-        valor = registro.regla('pit.niveles_tension_kv', fecha).regla.valor
-    except RegistroError as exc:
-        raise PitError(f'falta la regla pit.niveles_tension_kv: sin ella no se clasifican las tensiones ({exc})') from exc
-    return {nivel: [float(v) for v in kvs] for nivel, kvs in valor.items()}
-
-
-def _nivel(kv: Any, niveles: Mapping[str, list[float]]) -> str | None:
-    if not isinstance(kv, (int, float)):
-        return None
-    return next((n for n, kvs in niveles.items() if any(math.isclose(kv, v, rel_tol=1e-3) for v in kvs)), None)
 
 
 def _barras(red: RedArea) -> dict[str, dict[str, Any]]:
@@ -51,8 +42,11 @@ def _set(barras: Mapping[str, Mapping[str, Any]], barra: Any) -> str | None:
 def datos_f001(red: RedArea, registro: RegistroNormativo, fuente: Mapping[str, Any], fecha: str | None = None
                ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Por titular: km de líneas MAT y AT, y número de SET MAT/AT y AT/MT. Devuelve los datos y los elementos sin nivel."""
-    niveles = _niveles(registro, fecha)
     barras = _barras(red)
+
+    def nivel(kv: Any) -> str | None:
+        return nivel_por_rango(kv, registro, fecha)
+
     por_titular: dict[str, dict[str, Any]] = {}
     sin_nivel: list[dict[str, Any]] = []
 
@@ -62,20 +56,21 @@ def datos_f001(red: RedArea, registro: RegistroNormativo, fuente: Mapping[str, A
 
     for ln in red.de_tipo('linea'):
         kv = (barras.get(ln['desde']) or {}).get('kv')
-        nivel = _nivel(kv, niveles)
-        if nivel not in ('MAT', 'AT'):
+        de_la_linea = nivel(kv)
+        if de_la_linea not in ('MAT', 'AT'):
             sin_nivel.append({'id': ln['id'], 'tipo': 'linea', 'kv': kv,
-                              'causa': f'{kv} kV no está en los niveles MAT o AT de la regla 12.1.1'})
+                              'causa': f'{kv} kV no cae en MAT ni en AT por los rangos del art. 29.2'})
             continue
-        fila(str(ln['titular']))['km_mat' if nivel == 'MAT' else 'km_at'] += float(ln['longitud_km'])
+        fila(str(ln['titular']))['km_mat' if de_la_linea == 'MAT' else 'km_at'] += float(ln['longitud_km'])
     for tipo, alto, bajo in (('trafo2', 'hv', 'lv'), ('trafo3', 'hv', 'mv')):
         for t in red.de_tipo(tipo):
-            hv, lv = _nivel(barras.get(t[alto], {}).get('kv'), niveles), _nivel(barras.get(t[bajo], {}).get('kv'), niveles)
+            hv, lv = nivel(barras.get(t[alto], {}).get('kv')), nivel(barras.get(t[bajo], {}).get('kv'))
             sede = t.get('set') or _set(barras, t[alto])
             clase = {('MAT', 'AT'): '_sets_mat_at', ('AT', 'MT'): '_sets_at_mt'}.get((hv, lv))
             if clase is None or not sede:
                 sin_nivel.append({'id': t['id'], 'tipo': tipo, 'causa': f'transformación {hv or "?"}/{lv or "?"} sin '
-                                  'clase MAT/AT ni AT/MT en la regla 12.1.1, o sin SET'})
+                                  'clase MAT/AT ni AT/MT por los rangos del art. 29.2, '
+                                  'o sin SET'})
                 continue
             fila(str(t['titular']))[clase].add(sede)
     filas = []
@@ -83,8 +78,8 @@ def datos_f001(red: RedArea, registro: RegistroNormativo, fuente: Mapping[str, A
         f = por_titular[titular]
         filas.append({'titular': titular, 'km_mat': round(f['km_mat'], 3), 'km_at': round(f['km_at'], 3),
                       'set_mat_at': len(f['_sets_mat_at']), 'set_at_mt': len(f['_sets_at_mt']),
-                      '_motivos': {'_calculo:km_mat': 'suma de longitud_km de sus líneas MAT (regla 12.1.1)',
-                                   '_calculo:km_at': 'suma de longitud_km de sus líneas AT (regla 12.1.1)',
+                      '_motivos': {'_calculo:km_mat': 'suma de longitud_km de sus líneas MAT (art. 29.2)',
+                                   '_calculo:km_at': 'suma de longitud_km de sus líneas AT (art. 29.2)',
                                    '_calculo:set_mat_at': 'SET distintas con transformación MAT/AT del titular',
                                    '_calculo:set_at_mt': 'SET distintas con transformación AT/MT del titular'}})
     return {'fuente': fuente, 'cabecera': {'area': red.area}, 'bloques': {'titulares': filas}}, sin_nivel
@@ -96,7 +91,9 @@ _TEXTOS_F002 = ('codigo', 'sistema', 'ternas', 'conductor', 'seccion_mm2', 'peso
 
 def datos_f002(red: RedArea, fuente: Mapping[str, Any], frecuencia_hz: float | None = None) -> dict[str, Any]:
     barras = _barras(red)
-    filas = []
+    filas: list[dict[str, Any]] = []
+    huecos: list[dict[str, Any]] = []
+    planillas: list[dict[str, Any]] = []
     for ln in red.de_tipo('linea'):
         desde, hasta = _set(barras, ln['desde']), _set(barras, ln['hasta'])
         f: dict[str, Any] = {k: ln.get(k) for k in _TEXTOS_F002}
@@ -121,7 +118,17 @@ def datos_f002(red: RedArea, fuente: Mapping[str, Any], frecuencia_hz: float | N
                 motivos[k] = 'la red del área no trae la fecha de puesta en servicio (AAAA-MM-DD)'
         f['_motivos'] = motivos
         filas.append(f)
-    return {'fuente': fuente, 'cabecera': {'area': red.area}, 'bloques': {'lineas': filas}}
+        # 107:RF-117: «cada tramo de línea debe contar con su correspondiente planilla conforme a obra» (art. 31,
+        # F-002). La planilla es un documento de sustento: va en la relación del expediente con su nombre.
+        planilla = str(ln.get('planilla_conforme_obra') or '').strip()
+        if planilla:
+            planillas.append({'linea': ln['id'], 'tramo': f['nombre'], 'documento': planilla})
+        else:
+            huecos.append({'bloque': 'lineas', 'linea': ln['id'],
+                           'causa': f'el tramo {f["nombre"]} ({ln["id"]}) no trae su planilla conforme a obra '
+                                    '(art. 31, F-002): va en la relación de documentos de sustento'})
+    return {'fuente': fuente, 'cabecera': {'area': red.area}, 'bloques': {'lineas': filas}, '_huecos': huecos,
+            '_planillas': planillas}
 
 
 _TEXTOS_F003 = ('codigo', 'anio_fabricacion', 'utm', 'grupo_conexion', 'taps', 'tipo_regulacion', 'peso_total_kg',
@@ -164,4 +171,33 @@ def datos_f003(red: RedArea, fuente: Mapping[str, Any]) -> dict[str, Any]:
                                      'columna'}}
         comp.append(f)
     return {'fuente': fuente, 'cabecera': {'area': red.area},
-            'bloques': {'trafo2': dos, 'trafo3': tres, 'compensacion': comp}}
+            'bloques': {'trafo2': dos, 'trafo3': tres, 'compensacion': comp},
+            '_huecos': _un_utm_por_set((*dos, *tres, *comp))}
+
+
+def _un_utm_por_set(filas: Any) -> list[dict[str, Any]]:
+    """107:RF-116: «corresponde consignar un solo valor de coordenadas UTM por subestación» (art. 31, F-003). Si los
+    equipos de una SET traen UTM distintos, ninguno se escribe (no se elige uno) y la SET queda como hueco; si unos lo
+    traen y otros no, el que falta toma el de su SET, que es el único."""
+    por_set: dict[str, set[str]] = {}
+    for f in filas:
+        if f.get('set') and str(f.get('utm') or '').strip():
+            por_set.setdefault(str(f['set']), set()).add(str(f['utm']).strip())
+    huecos = []
+    for sede, valores in sorted(por_set.items()):
+        if len(valores) > 1:
+            huecos.append({'bloque': 'utm', 'set': sede,
+                           'causa': f'la SET {sede} trae {len(valores)} coordenadas UTM distintas ({sorted(valores)}): '
+                                    'el F-003 pide un solo valor por subestación (art. 31)'})
+    for f in filas:
+        valores = por_set.get(str(f.get('set')))
+        if not valores:
+            continue
+        motivos = f.setdefault('_motivos', {})
+        if len(valores) > 1:
+            f['utm'] = None
+            motivos['utm'] = f'la SET {f["set"]} trae varias coordenadas UTM: el F-003 pide una sola (art. 31)'
+        elif not str(f.get('utm') or '').strip():
+            f['utm'] = next(iter(valores))
+            motivos['_calculo:utm'] = f'el UTM único de la SET {f["set"]} (art. 31)'
+    return huecos

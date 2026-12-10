@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from ...dominio.util import cuenta
 from .requisitos import UserError
 
 #: Pesos de la comparación en sombra, en unidades del banco: no son costos de ninguna empresa, solo ordenan la
@@ -24,6 +25,10 @@ MANIOBRA_EN_BANCOS = PESOS_SOMBRA['costo_maniobra'] / PESOS_SOMBRA['costo_banco'
 PERDIDAS_MW_EN_BANCOS = PESOS_SOMBRA['costo_perdidas_mw'] / PESOS_SOMBRA['costo_banco']
 #: 114:RF-58: la carpeta de la política MAPPO-GAT de obras, dentro de la del agente.
 CARPETA_MAPPO = 'modelo_mappo'
+#: 114:RF-27: la de la MASAC promovida (`carpeta_politica_masac`).
+CARPETA_MASAC = 'modelo'
+#: 114:RF-122: la evaluación por sistema que trae una política para su puerta de control (`registrar_control`).
+EVIDENCIA_CONTROL = 'evidencia_control.json'
 #: Propuestas que devuelve la lectura: la web muestra la última y el marcador de todas.
 PROPUESTAS_LEIDAS = 10
 VARIABLE_DATOS = 'CSG_AGENTE_DATA'
@@ -169,10 +174,64 @@ def condiciones_de_la_sombra(ws: Any, project: str, caso: str, grafo: dict[str, 
     for f, modo in sorted(modos.items()):
         log(f'{f}: en modo «{modo}», el agente no propone obras (114:RF-109).')
     if protegidos:
-        log(f'{len(protegidos)} elemento(s) del operador protegidos para los agentes y la regla (114:RF-112).')
+        log(f'{cuenta(len(protegidos), "elemento del operador protegido", "elementos del operador protegidos")} para los agentes y la regla (114:RF-112).')
     if sin_red:
         log(f"Obras del operador que no están en la red capturada: {', '.join(sin_red)}; no se pueden proteger.")
+    transferencias_sin_declarar(ws, grafo, codigos, log)                                    # 114:RF-96
     return modos, protegidos
+
+
+def transferencias_sin_declarar(ws: Any, grafo: dict[str, Any], codigos: list[str],
+                                log=lambda _m: None) -> dict[str, list[dict[str, Any]]] | None:
+    """114:RF-95, RF-96: las transferencias que el operador hizo sin declararlas, vistas en las curvas de cabecera de
+    los alimentadores de cada SET (uno baja y otro sube lo mismo a la vez), con los umbrales del perfil
+    (``agentes.cambios_perfil``: ``umbral``, ``tolerancia``, ``ventana``). Se dicen al operador en el registro del
+    trabajo; no entran en la observación de la política instalada, que se entrenó sin ellas y cambiaría de tamaño.
+
+    Sin los umbrales en el perfil, sin libros o con un alimentador de varios medidores (su cabecera no es una curva) se
+    dice y la propuesta sigue: no se suponen umbrales ni se suman medidores."""
+    from datetime import date
+
+    from ...adaptadores.masac_entorno import EntornoAgenteError
+    from ...adaptadores.masac_escenarios import cambios_por_set
+    from ...aplicacion import valle as vl
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import services
+
+    umbrales = ((datos_perfil().get('agentes') or {}).get('cambios_perfil') or {})
+    if not all(k in umbrales for k in ('umbral', 'tolerancia', 'ventana')):
+        log('Transferencias sin declarar: el perfil no trae sus umbrales (agentes.cambios_perfil); no se buscan.')
+        return None
+    try:
+        medidores = {f: services.demanda_medidores(ws, f)['medidores'] for f in codigos}
+        varios = sorted(f for f, m in medidores.items() if len(m) != 1)
+        if varios:
+            log(f"Transferencias sin declarar: {', '.join(varios)} sin un único medidor de cabecera; quedan fuera.")
+        pares = [(f, m[0]) for f, m in medidores.items() if len(m) == 1]
+        anio = str(date.today().year)
+        libros = services.libros_de_cabecera(ws, anio) or services.libros_de_cabecera(ws, str(int(anio) - 1))
+        if not libros or len(pares) < 2:
+            log('Transferencias sin declarar: sin libros de cabecera o sin dos alimentadores medidos; no se buscan.')
+            return None
+        curvas, avisos = vl.curvas_medidas(libros, pares, alias=services.demanda_alias())
+        for aviso in avisos:
+            log(f'Transferencias sin declarar: {aviso}')
+        por_fecha = {f: {t: kw for t, kw, *_ in curvas.get(m) or () if t is not None and kw is not None}
+                     for f, m in pares}
+        comunes = sorted(set.intersection(*(set(x) for x in por_fecha.values() if x)) if any(por_fecha.values())
+                         else set())
+        series = {f: [x[t] for t in comunes] for f, x in por_fecha.items() if x}
+        hallados = cambios_por_set(series, grafo, umbral=float(umbrales['umbral']),
+                                   tolerancia=float(umbrales['tolerancia']), ventana=int(umbrales['ventana']))
+    except (EntornoAgenteError, OSError, ValueError, KeyError, TypeError) as exc:
+        log(f'Transferencias sin declarar: no se buscan ({exc}); la propuesta sigue.')
+        return None
+    for set_codigo, eventos in sorted(hallados.items()):
+        for e in eventos:
+            cuando = comunes[e['indice']] if 0 <= e['indice'] < len(comunes) else e['indice']
+            log(f"Transferencia sin declarar en {set_codigo}: {e['cede']} cede {e['kw']:.0f} kW a {e['recibe']} "
+                f'({cuando}).')
+    return hallados
 
 
 def factor_valle_de_red(ws: Any, feeders: list[str], log=lambda _m: None) -> float | None:
@@ -282,6 +341,36 @@ def costos_de_red(ws: Any, log=lambda _m: None) -> dict[str, Any]:
     return {**salida, 'origenes': origenes}
 
 
+#: 114:RF-97: cuánto puede separarse la tensión del banco del perfil de la de la red para que sea «su» banco. Un banco
+#: de 13,2 kV no es el de una red de 10 kV (la e2e F14: la ficticia da 13,2 y 33 kV y la red de juguete es de 10 kV).
+TOLERANCIA_TENSION_BANCO = 0.10
+
+
+def banco_de_tension(por_tension: dict[float, float] | None, kv: float | None) -> float | None:
+    """114:RF-97, RF-100: el banco del perfil para la tensión de la red (la más cercana, dentro de su tolerancia);
+    sin tensión, sin bancos o sin ninguno de su tensión, ninguno: el operador lo escribe en la tarjeta."""
+    if not por_tension or not kv:
+        return None
+    tension, kvar = min(por_tension.items(), key=lambda x: (abs(x[0] - kv), x[0]))
+    return kvar if abs(tension - kv) <= TOLERANCIA_TENSION_BANCO * kv else None
+
+
+def pide_banco(project: str) -> bool:
+    """114:RF-97: si la tarjeta debe pedir el tamaño del banco: el perfil no lo da para la tensión de la red guardada.
+
+    La e2e F14 lo halló: sin él, la propuesta caía con «Indique el tamaño del banco» y la tarjeta no tenía dónde
+    escribirlo. Sin red guardada o sin perfil legible no se pide: la propuesta dirá lo que falta al pedirla."""
+    from ...adaptadores.madrl_obras import kv_comun_de
+    from ...dominio.perfil_empresa import PerfilError, bancos_kvar_por_tension, datos_perfil
+
+    try:
+        grafo = red_del_proyecto(project, 'sin_proyecto', [])
+        por_tension = bancos_kvar_por_tension(datos_perfil())
+    except (UserError, PerfilError, OSError, ValueError):
+        return False
+    return banco_de_tension(por_tension, kv_comun_de(grafo)) is None
+
+
 def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: Any = None, feeders: list[str] = (),
                       log=lambda _m: None):
     """Los límites del perfil (los mismos de los estudios), el banco del perfil por tensión, o el que pide el operador,
@@ -309,10 +398,8 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
         raise UserError(str(exc)) from exc
     # 114:RF-100: el módulo de cada tensión del perfil (073:RF-17); el que pide el operador vale para toda la red.
     por_kv = () if banco_kvar is not None or not por_tension else tuple((kv, q / 1000.0) for kv, q in por_tension.items())
-    if banco_kvar is None and por_tension:
-        kv = kv_comun_de(grafo)
-        if kv is not None:
-            banco_kvar = min(por_tension.items(), key=lambda x: (abs(x[0] - kv), x[0]))[1]
+    if banco_kvar is None:
+        banco_kvar = banco_de_tension(por_tension, kv_comun_de(grafo))
     if banco_kvar is None:
         raise UserError('Indique el tamaño del banco en kvar: el perfil de empresa no lo da para la tensión de esta red.')
     costos = costos_de_red(ws, log) if ws is not None else dict.fromkeys(('banco', 'seccion_km', 'terna_km', 'regulador'))
@@ -324,13 +411,132 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
                             factor_seguridad_obras=reglas['factor_seguridad_obras'],
                             regulador_min_km=reglas['regulador_min_km'], margen_sin_tasa=reglas['margen_sin_tasa'],
                             tolerancia_pu=reglas['tolerancia_pu'], tolerancia_carga_pct=reglas['tolerancia_carga_pct'])
+    if ws is not None:
+        obras = obras_con_la_norma(obras, grafo, ws, perfil, log)
     return ParametrosAgente(obras, MANIOBRA_EN_BANCOS * banco, PERDIDAS_MW_EN_BANCOS * banco,
                             factor_valle=factor_valle_de_red(ws, list(feeders), log) if ws is not None else None)
+
+
+#: 114:RF-73 (T42): el entregable con cuya metodología se plantean las obras de los agentes en sombra: las de la
+#: escalera de «Con proyecto» son las del PIDE (``modulos_estandar.CLAVE_DEL_PERFIL``: ``escalera.modulos_obra``).
+ENTREGABLE_OBRAS = 'pide'
+
+
+def obras_con_la_norma(obras: Any, grafo: dict[str, Any], ws: Any, perfil: dict[str, Any], log=lambda _m: None) -> Any:
+    """114:RF-73, RF-74 (T42): los ``ParametrosObras`` del agente con los límites de la norma por nivel, los módulos
+    del catálogo que declara el perfil (``escalera.modulos_obra``) y su costo en valor presente
+    (``agentes_norma.parametros_obras_del_perfil``), cuando el espacio tiene registro, catálogo y tablas de costo
+    vigentes. Sin alguno, siguen los del perfil y se dice cuál falta: nunca un valor del código.
+
+    Hasta el 2026-12-09 el enganche estaba escrito y nadie lo llamaba: la sombra juzgaba con los límites del perfil
+    aunque el gemelo ya juzgaba con la biblioteca (RF-75)."""
+    from datetime import date
+
+    from ...adaptadores.agentes_norma import parametros_obras_del_perfil
+    from ...adaptadores.madrl_obras import kv_comun_de
+    from ...adaptadores.pit.armado import PitError, tablas_de_costos
+    from ...dominio.metodologia_entregables import metodologia
+    from . import services
+
+    if not ((perfil.get('escalera') or {}).get('modulos_obra')):
+        log('Norma del agente: el perfil no declara escalera.modulos_obra; obras y límites del perfil.')
+        return obras
+    kv = kv_comun_de(grafo)
+    if kv is None:
+        log('Norma del agente: la red no tiene una tensión común; límites del perfil.')
+        return obras
+    registro = services.registro_normativo_del_pide([])
+    if registro is None:
+        log('Norma del agente: el registro normativo no se lee; obras y límites del perfil.')
+        return obras
+    try:
+        tablas, pendientes = tablas_de_costos(perfil, Path(getattr(ws, 'root', '.')), date.today().isoformat())
+    except PitError as exc:
+        log(f'Norma del agente: las tablas de costo no se leen ({exc}); obras y límites del perfil.')
+        return obras
+    for p in pendientes:
+        log(f'Norma del agente: {p}.')
+    nuevas, avisos = parametros_obras_del_perfil(obras, metodologia(registro, ENTREGABLE_OBRAS), kv, perfil, tablas,
+                                                 registro)
+    for a in avisos:
+        log(f'Norma del agente: {a}.')
+    log(f'Norma del agente: obras de {len(nuevas.modulos)} módulos del catálogo, límites '
+        f'{nuevas.tension_min_pu:g}–{nuevas.tension_max_pu:g} p.u. ({ENTREGABLE_OBRAS}).')
+    return nuevas
+
+
+def carpeta_politica_masac() -> Path:
+    """114:RF-27: la carpeta de la política MASAC del modo sombra, aparte de la MAPPO-GAT de las obras (RF-58). La deja
+    aquí el aprendizaje continuo cuando el registro promueve un candidato de Colab (050:RF-59); hasta el 2026-12-08 la
+    puerta lo aprobaba y no lo instalaba en ninguna parte."""
+    return raiz_agente() / CARPETA_MASAC
 
 
 def carpeta_politica_obras() -> Path:
     """114:RF-58: la carpeta de la política MAPPO-GAT de obras del modo sombra; la de MASAC (``modelo``) queda aparte."""
     return raiz_agente() / CARPETA_MAPPO
+
+
+#: 114:RF-138: junto a una política instalada tras pasar su puerta: su familia, su versión y de dónde salió. Sin este
+#: fichero la política solo propone en sombra; con él, entra en la escalera de obras como una alternativa más.
+PROMOCION = 'promocion.json'
+
+
+def instalar_promovida(modelo: Path, *, familia: str, version: str, origen: str, log=lambda _m: None) -> Path:
+    """114:RF-138: deja la política que pasó su puerta en su carpeta (MAPPO-GAT en ``modelo_mappo``, MASAC en
+    ``modelo``), con la anterior guardada para volver atrás, su puerta de control (RF-122) y su ``promocion.json``."""
+    from datetime import datetime
+
+    from ...adaptadores.masac_sombra import instalar_politica
+    from ...dominio.util import write_json_atomic
+
+    destino = carpeta_politica_obras() if familia == 'madrl_obras' else carpeta_politica_masac()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    instalar_politica(modelo, destino)
+    write_json_atomic(destino / PROMOCION, {'familia': familia, 'version': str(version), 'origen': origen,
+                                            'instalada': datetime.now().isoformat(timespec='seconds')})
+    registrar_control(destino, log)
+    return destino
+
+
+def promocion_de(carpeta: Path) -> dict[str, Any] | None:
+    """114:RF-138: la familia y la versión de la política promovida de ``carpeta``; ``None`` si no pasó su puerta."""
+    import json
+
+    try:
+        datos = json.loads((carpeta / PROMOCION).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(datos, dict) or not datos.get('familia') or not datos.get('version'):
+        return None
+    return {'familia': str(datos['familia']), 'version': str(datos['version'])}
+
+
+def obras_del_agente_para_la_escalera(grafo: dict[str, Any], log=lambda _m: None) -> dict[str, Any] | None:
+    """114:RF-138: lo que propone la política MAPPO-GAT promovida en la red de «Con proyecto» que lee el oráculo, para
+    que la escalera lo mida como una alternativa más. ``None`` (la escalera sigue como hoy) sin política promovida o si
+    no se puede proponer; nunca para la escalera."""
+    import json
+
+    from ...adaptadores.madrl_obras import EntornoError, exigir_contrato, exigir_reglas
+    from ...adaptadores.madrl_puerta import obras_de_la_politica, parametros_de
+
+    carpeta = carpeta_politica_obras()
+    procedencia = promocion_de(carpeta)
+    if procedencia is None:
+        return None
+    try:
+        manifiesto = json.loads((carpeta / 'modelo.json').read_text(encoding='utf-8'))
+        exigir_contrato(manifiesto, 'La política promovida')                                # 114:RF-103
+        exigir_reglas(manifiesto, 'La política promovida')                                  # 114:RF-113
+        parametros = parametros_de(manifiesto)
+        politica = politica_de_obras()
+        _medida, obras = obras_de_la_politica(grafo, parametros, politica)
+    except (UserError, EntornoError, ImportError, OSError, ValueError, KeyError, TypeError) as exc:
+        log(f"Agente en la escalera: la política {procedencia['familia']} {procedencia['version']} no propone "
+            f"({exc}); la escalera sigue con sus alternativas.")
+        return None
+    return {'procedencia': procedencia, 'obras': obras}
 
 
 def politica_de_obras() -> Any:
@@ -428,7 +634,7 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
     ctx.check_cancel()
     demanda = demanda_del_proyecto(ws, project, ctx.log)
     ctx.check_cancel()
-    pinn, sin_pinn = pinn_en_uso(ctx.log)
+    pinn, sin_pinn = pinn_en_uso(ctx.log, grafo)                                            # 082:RF-108
     ctx.check_cancel()
     ctx.progress(1, 1, 'Proponiendo en sombra')
     contexto = {'espacio': ws.id, 'proyecto': project, 'caso': caso, 'feeders': list(feeders)}
@@ -439,14 +645,85 @@ def proponer(ws: Any, ctx: Any, project: str, feeders: list[str], caso: str, ban
     if r.get('maniobras_sin_uso'):                                                          # 114:RF-129
         ctx.log(f"Maniobras ofrecidas sin su uso en la red capturada (interruptor o seccionador no consta): "
                 f"{', '.join(r['maniobras_sin_uso'][:10])}.")
+    juez = r.get('juez')                                                                    # 114:RF-119
+    if juez and juez['estado'] == 'hecho':
+        ctx.log('Motor abierto: la propuesta ' + ('pasaría el escudo de cortocircuito y fiabilidad'
+                                                  if juez['admitida'] else f"no pasaría el escudo: {juez['motivo']}")
+                + (f"; flujo {juez['flujo']['estudio']} ({juez['flujo']['estado']})" if juez.get('flujo') else '')
+                + '.')
+        for estudio, motivo in sorted(juez['pendientes'].items()):
+            ctx.log(f'Motor abierto: {estudio} sin calcular ({motivo}).')
+    elif juez:
+        ctx.log(f"Motor abierto: {juez['motivo']}; la propuesta sigue.")
     quien = {'agente': 'acierta el agente', 'regla': 'acierta la regla actual', 'empate': 'empatan'}[r['acierta']]
     ctx.log(f'Propuesta en sombra de {project}: {quien}. No se aplicó nada.')
-    ctx.log(f"Explicación (114:RF-49): {r['explicacion']['texto']}")
+    ctx.log(f"Explicación: {r['explicacion']['texto']}")  # 114:RF-49
     for motivo in r['publicacion']['motivos']:
         ctx.log(f'No se publica: {motivo}.')
     # «entrenada» sigue en la respuesta de la API: desde 114:RF-57 la web ya no entrena ninguna.
     return {'project': project, 'entrenada': False, 'propuesta': r['propuesta'], 'acierta': r['acierta'],
             'aplicada': False}
+
+
+def cartera_del_agente_en_el_pide(ws: Any, ctx: Any, project: str, feeders: list[str], candidatas: list,
+                                  pesos: dict[str, float] | None) -> dict[str, Any] | None:
+    """114:RF-115, RF-120 y RF-126: en el PIDE, la política MASAC instalada juega los años del corto plazo sobre la red
+    del proyecto, con la demanda de la proyección aceptada; su cartera pasa por los criterios de selección del PIDE
+    frente a las candidatas del diagnóstico, y el VNR recibe sus avisos. Va en sombra: no se aplica ni cambia la
+    cartera del PIDE, que sigue siendo la de la escalera.
+
+    La demanda entra como factor de cada alimentador y año, no en la observación: la política se entrenó sin ella y
+    con ella cambiaría de tamaño. Sin la política, sin sus reglas vigentes o sin la proyección, se dice y el PIDE
+    sigue."""
+    import json
+    from datetime import date
+
+    from ...adaptadores.madrl_anios import AniosError, EntornoAnios, jugar_anios
+    from ...adaptadores.madrl_modulos import MadrlModulosError, cartera_a_los_modulos
+    from ...adaptadores.madrl_obras import motivo_de_reglas
+    from ...adaptadores.masac_entorno import EntornoAgenteError, parametros_de
+
+    carpeta = carpeta_politica_masac()
+    if not (carpeta / 'modelo.json').is_file():
+        ctx.log('Cartera del agente: no hay política MASAC instalada; el PIDE sigue con la escalera.')
+        return None
+    manifiesto = json.loads((carpeta / 'modelo.json').read_text(encoding='utf-8'))
+    motivo = motivo_de_reglas(manifiesto, 'La política MASAC instalada')
+    if motivo or not manifiesto.get('parametros'):
+        ctx.log(f"Cartera del agente: {motivo or 'la política MASAC no trae sus parámetros'}; no se propone.")
+        return None
+    demanda = demanda_del_proyecto(ws, project, ctx.log)
+    if demanda is None or not demanda.por_alimentador:
+        ctx.log('Cartera del agente: sin la proyección aceptada del proyecto no hay años que jugar.')
+        return None
+    from ...adaptadores.masac_politica import cargar_masac
+
+    base = date.today().year
+    anios = list(range(base, base + int(demanda.periodo) + 1))
+    factores = {str(c): {base + k: float(demanda.factor(c, k)) for k in range(1, int(demanda.periodo) + 1)}
+                for c in demanda.por_alimentador}
+    try:
+        entorno = EntornoAnios(red_del_proyecto(project, 'sin_proyecto', list(feeders)),
+                               parametros_de(manifiesto['parametros']), anios, factores=factores)
+        agente = cargar_masac(carpeta)
+        if {k: tuple(v) for k, v in entorno.dimensiones().items()} != {k: tuple(v) for k, v in agente.dims.items()}:
+            ctx.log('Cartera del agente: la red del proyecto da otras dimensiones que las de la política; no se propone.')
+            return None
+        ctx.check_cancel()
+        jugar_anios(entorno, lambda a, o, m: agente.actuar(a.split(':', 1)[0], o, m, deterministico=True), semilla=1)
+        modulos = cartera_a_los_modulos(entorno, candidatas, pesos)
+    except (AniosError, EntornoAgenteError, MadrlModulosError, ValueError, KeyError) as exc:
+        ctx.log(f'Cartera del agente: no se propone ({exc}); el PIDE sigue con la escalera.')
+        return None
+    res = entorno.resultado('agente_en_sombra')
+    for aviso in modulos['avisos']:
+        ctx.log(f'Cartera del agente: {aviso}.')
+    pide = modulos.get('pide')
+    ctx.log(f"Cartera del agente en sombra: {len(modulos['cartera'])} obras de {anios[0]} a {anios[-1]}, en norma "
+            f"{'sí' if res.get('en_norma') else 'no'}" + (f", {pide['media']:.2f} con los criterios del PIDE" if pide
+                                                           else '') + '. No se aplicó nada.')
+    return {'aplicada': False, 'anios': anios, 'en_norma': bool(res.get('en_norma')), 'cartera': modulos['cartera'],
+            'vnr': modulos['vnr'], 'pide': pide, 'avisos': modulos['avisos']}
 
 
 def lo_que_la_confirmo(f: dict[str, Any], d: dict[str, Any]) -> str:
@@ -476,14 +753,67 @@ def _vista(f: dict[str, Any]) -> dict[str, Any]:
                             'estado': d['estado'], 'confirmo': d['confirmo']} for d in f['decisiones']]}
 
 
+def modo_de_la_politica() -> tuple[str, str]:
+    """114:RF-7, RF-122: el modo que la puerta de control dejó registrado para la política de obras, y por qué.
+
+    Hasta el 2026-12-09 ``estado`` decía «sombra» escrito a mano: un veredicto de control registrado no se veía en la web.
+    Aunque diga «control», la web sigue sin aplicar nada por su cuenta: lo aplica el operador.
+    """
+    from ...adaptadores.registro_control import modo_registrado
+
+    return modo_registrado(carpeta_politica_obras())
+
+
+def registrar_control(carpeta: Path, log=lambda _m: None) -> dict[str, Any]:
+    """114:RF-122, RF-113 y 082:RF-18: al instalar una política traída de Colab, la puerta de control decide con la
+    evidencia que hay y deja su veredicto junto a la política.
+
+    La evidencia por sistema (VP de la política y de la escalera, violaciones tras el escudo, si el sistema estaba en el
+    entrenamiento) la trae la política en ``evidencia_control.json``; la concordancia del «factible» con DIgSILENT es la
+    congelada por la escalera de esta máquina. Lo que falte no se inventa: la puerta deja la política en sombra y dice
+    qué faltó.
+    """
+    import json
+
+    from ...adaptadores import pf_arnes
+    from ...adaptadores.registro_control import modo_registrado, registrar_veredicto
+    from ...dominio import concordancia_oraculo as co
+    from ...dominio.puerta_control import veredicto_de_control
+
+    def leer(ruta: Path, falta: str) -> Any:
+        try:
+            return json.loads(ruta.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            log(f'Puerta de control: {falta}.')
+        except (OSError, ValueError) as exc:
+            log(f'Puerta de control: {ruta.name} no se lee ({exc}).')
+        return None
+
+    manifiesto = leer(carpeta / 'modelo.json', 'la política no trae su manifiesto') or {}
+    evidencia = leer(carpeta / EVIDENCIA_CONTROL, 'la política no trae su evaluación por sistema') or []
+    sistemas = (evidencia.get('sistemas') or []) if isinstance(evidencia, dict) else evidencia
+    concordancia = leer(pf_arnes.ruta_cola().parent / co.FICHERO_CONGELADO,
+                        'aún no hay variantes medidas en DIgSILENT con que medir la concordancia') or []
+    v = veredicto_de_control(sistemas if isinstance(sistemas, list) else [], concordancia,
+                             huella_reglas_politica=manifiesto.get('reglas'))
+    registrar_veredicto(carpeta, v)
+    modo, motivo = modo_registrado(carpeta)
+    log(f'Puerta de control: {modo} ({motivo}).')
+    for m in v['motivos']:
+        log(f'Puerta de control: {m}.')
+    return {'modo': modo, 'motivo': motivo, 'motivos': list(v['motivos'])}
+
+
 def estado(ws: Any, project: str) -> dict[str, Any]:
-    """Las propuestas del proyecto y el marcador frente a la regla actual (114:RF-7)."""
+    """Las propuestas del proyecto y el marcador frente a la regla actual (114:RF-7); el modo es el registrado por la
+    puerta de control (RF-122), sombra mientras no haya uno vigente."""
     project = exigir_vinculado(ws, project)
     reg = _registro()
     modelo = carpeta_politica_obras() / 'modelo.json'
-    return {'project': project, 'modo': 'sombra', 'aciertos': reg.aciertos(proyecto=project),
+    modo, motivo = modo_de_la_politica()
+    return {'project': project, 'modo': modo, 'motivo_modo': motivo, 'aciertos': reg.aciertos(proyecto=project),
             'propuestas': [_vista(f) for f in reg.propuestas(proyecto=project)[:PROPUESTAS_LEIDAS]],
-            'hay_politica': modelo.is_file()}
+            'hay_politica': modelo.is_file(), 'pide_banco': pide_banco(project)}          # 114:RF-97
 
 
 def decidir(ws: Any, ident: str, accion: str) -> dict[str, Any]:
@@ -504,7 +834,9 @@ def decidir(ws: Any, ident: str, accion: str) -> dict[str, Any]:
         reg.deshacer(ident, 'operador')
     d = reg.decision(ident)
     guardar_correccion(ws, d, accion)
-    return {'id': ident, 'estado': d['estado'], 'confirmo': d['confirmo'], 'aplicada': False}
+    # 114:RF-122: con qué modo se decidió; ni en control se aplica nada desde aquí (RF-9).
+    return {'id': ident, 'estado': d['estado'], 'confirmo': d['confirmo'], 'aplicada': False,
+            'modo': modo_de_la_politica()[0]}
 
 
 def cuadres_de_la_calibracion(ws: Any, project: str, feeders: list[str]) -> dict[str, dict[str, Any]]:
@@ -569,11 +901,70 @@ def guardar_episodios_de_obras(ws: Any, ctx: Any, project: str, resultado: dict[
     except (UserError, CoordinacionError, OSError, ValueError, KeyError, TypeError) as exc:
         ctx.log(f'Episodios del agente: no se guardan ({exc}); la escalera sigue.')
         return None
-    ctx.log(f"Episodios del agente (114:RF-45): {len(r['guardados'])} guardados, {len(r['repetidos'])} ya estaban, "
-            f"de la fuente {r['separacion']['fuente']}.")
+    ctx.log(f"Episodios del agente: {len(r['guardados'])} guardados, {len(r['repetidos'])} ya estaban, "
+            f"de la fuente {r['separacion']['fuente']}.")  # 114:RF-45
     for aviso in r['avisos']:
         ctx.log(f'Episodios del agente: {aviso}.')
     return r
+
+
+def guardar_demostraciones(ws: Any, ctx: Any, project: str, resultado: dict[str, Any]) -> dict[str, Any] | None:
+    """114:RF-110, RF-45: al terminar la calibración, cada corrección del conversor ante un flujo que no convergía (los
+    transformadores cambiados por rondas y los intentos del flujo de DIgSILENT de cada informe) queda en el almacén de
+    episodios de los agentes, con la fuente del proyecto.
+
+    Lo llama la calibración de la web; no la para nunca: lo que no se pueda guardar se dice en el registro del trabajo.
+    """
+    from ...adaptadores.coordinacion_agentes import (
+        AlmacenEpisodios,
+        CoordinacionError,
+        episodio_de_demostracion,
+        separacion_de,
+    )
+    from ...adaptadores.correcciones_convergencia import demostraciones
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import services
+
+    informes = [i for i in resultado.get('informes') or [] if isinstance(i, dict) and i.get('feeder')]
+    try:
+        demos = demostraciones(resultado_calibracion=resultado,
+                               informes_digsilent={str(i['feeder']): i for i in informes})
+        if not demos:
+            return None
+        nativo = services.native_action_context(ws, project, [str(i['feeder']) for i in informes], 'calibracion')
+        separacion = separacion_de(nativo, str(datos_perfil().get('codigo_empresa') or ''))
+        almacen = AlmacenEpisodios(raiz_agente() / 'episodios')
+        guardadas = sum(almacen.guardar(episodio_de_demostracion(d, proyecto=project, separacion=separacion))
+                        for d in demos)
+    except (UserError, CoordinacionError, OSError, ValueError, KeyError, TypeError) as exc:
+        ctx.log(f'Demostraciones del agente: no se guardan ({exc}); la calibración sigue.')
+        return None
+    buenas = sum(1 for d in demos if d.get('ejemplo') == 'bueno')
+    ctx.log(f'Demostraciones del agente: {guardadas} correcciones de convergencia guardadas de {len(demos)} '
+            f'({buenas} que convergieron), de la fuente {separacion["fuente"]}.')
+    return {'guardadas': guardadas, 'demostraciones': len(demos), 'buenas': buenas}
+
+
+def guardar_propuesta_descartada(ws: Any, ctx: Any, project: str, descarte: dict[str, Any]) -> bool:
+    """114:RF-140: la propuesta del agente promovido que el oráculo o DIgSILENT descartaron queda como episodio, con la
+    fuente del proyecto, para el reentreno. Lo llama la escalera de la web; nunca la para."""
+    from ...adaptadores.coordinacion_agentes import (
+        AlmacenEpisodios,
+        CoordinacionError,
+        episodio_de_propuesta_descartada,
+        separacion_de,
+    )
+    from ...dominio.perfil_empresa import datos_perfil
+    from . import services
+
+    try:
+        nativo = services.native_action_context(ws, project, [str(descarte.get('alimentador') or '')], 'obras')
+        separacion = separacion_de(nativo, str(datos_perfil().get('codigo_empresa') or ''))
+        return AlmacenEpisodios(raiz_agente() / 'episodios').guardar(
+            episodio_de_propuesta_descartada(descarte, proyecto=project, separacion=separacion))
+    except (UserError, CoordinacionError, OSError, ValueError, KeyError, TypeError) as exc:
+        ctx.log(f'Propuesta del agente: su episodio no se guarda ({exc}); la escalera sigue.')
+        return False
 
 
 def guardar_correccion(ws: Any, decision: dict[str, Any], accion: str) -> bool:

@@ -23,6 +23,10 @@ export type CancelacionAprendizaje = components['schemas']['CancelacionAprendiza
 // 086:RF-67 a RF-69: las salidas a la red y quién decide cada una.
 export type SalidaRed = components['schemas']['SalidaRedRespuesta'];
 export type SalidasRed = components['schemas']['SalidasRedRespuesta'];
+// 117:RF-7, RF-12, RF-22, RF-23: el motor abierto sin DIgSILENT: su calibración, lo que ofrece y lo estudiado.
+export type CalibracionAbierta = components['schemas']['CalibracionAbierta'];
+export type MotorAbiertoOferta = components['schemas']['MotorAbiertoRespuesta'];
+export type EstudioAbiertoGuardado = components['schemas']['EstudioGuardado'];
 
 export type InputMode = 'txt' | 'mdb' | 'vnr';
 
@@ -1330,6 +1334,8 @@ export interface AjusteResumenAlimentador {
   /** 021:RF-83: la consigna que va a su fuente y de dónde sale. */
   tension_fuente?: TensionFuente | null;
   tension_fuente_origen?: string;
+  /** 028:RF-57: el factor guardado de una calibración interrumpida con la misma medida, desde el que arranca. */
+  retoma?: { factor_escala: number; cancelado: boolean; recorded_at: number } | null;
 }
 
 export interface AjustePlan {
@@ -1624,6 +1630,8 @@ export interface AjusteResultado {
   pendientes?: { alimentador: string; estado: string; motivo: string }[];
   /** 081:RF-34, RF-35: la calibración cambió el «Caso base», y cómo volver a su huella. */
   caso_base_cambio?: { texto: string; cambios: string[]; volver: unknown[] } | null;
+  /** 028:RF-57: el libro de las máximas y los clientes fijos con que se calibró el proyecto (006:RF-49). */
+  entradas?: string;
 }
 
 /** Spec 008: verificación de la convergencia del proyecto con lo que tenga activo. */
@@ -2398,6 +2406,11 @@ export interface Escaneo {
   comparado_con?: string;
   alimentadores: Record<string, EscaneoAlimentador>;
   variaciones: { variacion: string; activa: boolean; objetos: number; origen: 'conversor' | 'operador' }[];
+  /** 028:RF-56: el informe del escaneo entre las salidas del espacio, para descargarlo desde la pestaña. */
+  informe_json?: string;
+  /** 028:RF-54: cancelado entre dos alimentadores, con los que faltan. */
+  cancelado?: boolean;
+  pendientes?: string[];
 }
 
 export type AccionSet = 'diagnostico' | 'evaluar' | 'aplicar';

@@ -529,14 +529,15 @@ def test_aviso_sin_copia_y_con_copia_vieja(tmp_path, monkeypatch):
 
 
 def test_la_web_avisa_de_la_copia(tmp_path):
-    """086:RF-47 — el aviso llega por la API; tras copiar deja de avisar."""
+    """086:RF-47, 086:RF-189 — el aviso llega por la API con la acción de la web; tras copiar deja de avisar."""
     from convertersmartgrid.presentacion.web.app import create_app
     from convertersmartgrid.presentacion.web.copia_datos import crear_copia
 
     raiz, _ = _crear_datos(tmp_path)
     with TestClient(create_app(raiz, host='127.0.0.1')) as cliente:
         estado = cliente.get('/api/health').json()['copia_datos']
-        assert estado['vencida'] is True and 'tools/copia_datos.py' in estado['aviso']
+        assert estado['vencida'] is True and 'Hacer una copia ahora' in estado['aviso'] \
+            and 'tools/' not in estado['aviso']
         crear_copia(tmp_path / 'copias', raices={'datos': raiz})
         assert cliente.get('/api/health').json()['copia_datos']['vencida'] is False
 

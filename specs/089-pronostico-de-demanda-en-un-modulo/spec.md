@@ -265,6 +265,13 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
   reentrenará en el equipo para emitirlo (113:RF-94).
 - RF-137: CUANDO un pronóstico de Colab pase su puerta local (050:RF-65) y traiga su emisión con las máximas, EL SISTEMA
   la guardará en 043 con su candidato, para que la proyección la use (RF-135).
+- RF-138: (113:RF-155; usuario, 2026-12-09: «se va a volver a entrenar todos los modelos en Colab y se debe reemplazar
+  por el mejor si existe otro mejor que el actual») CUANDO se prepare el pronóstico para Colab, EL SISTEMA competirá
+  todos los candidatos de esta spec: las redes univariantes y LightGBM en las tres clases, y además las multivariantes
+  (iTransformer y TSMixerx) en la cabecera; los candidatos irán en la huella del paquete, de modo que el mismo dataset
+  con candidatos que nunca compitieron sea otra competición y con los mismos no salga. El ganador entra en uso solo si
+  baja el WAPE de prueba del pronóstico activo de su grupo (050:RF-63); si no, sigue el actual. Hasta ese día competían
+  cinco de once.
 
 ## Fuera de alcance
 

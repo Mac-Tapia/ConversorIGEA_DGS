@@ -97,10 +97,11 @@ def test_lo_que_el_vad_ya_reconoce_no_se_duplica(tmp_path):
 
 
 def test_el_vinculo_sin_duplicar_esta_en_la_matriz():
-    """108:RF-32 — la regla de no duplicar es la del vínculo «pide consume de vad» de la matriz de los módulos."""
+    """108:RF-32 — la regla de no duplicar es la del vínculo «vad consume de pide» de la matriz de los módulos: el VAD
+    lee las obras del PIDE y resta lo que ya reconoce (el PIDE no lee nada del VAD; 009:RF-20)."""
     v = json.loads((RAIZ / 'config' / 'modulos' / 'vinculos.json').read_text(encoding='utf-8'))
-    pide = v['modulos']['pide']['consume_de']
-    assert any(x['modulo'] == 'vad' and 'duplicar' in x['para_que'] for x in pide)
+    vad = v['modulos']['vad']['consume_de']
+    assert any(x['modulo'] == 'pide' and 'duplicar' in x['para_que'] for x in vad)
 
 
 def test_el_informe_lista_las_obras_despues_del_corte_del_vnr(tmp_path):

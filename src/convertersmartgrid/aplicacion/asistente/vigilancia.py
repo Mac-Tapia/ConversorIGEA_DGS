@@ -158,10 +158,16 @@ MINIMO_EPISODIOS_AGENTES = 10
 MINIMO_LIBROS_CABECERA = 1
 #: 050:RF-57: candidatos traídos de Colab sin puerta local: cada uno ya costó una corrida de Colab.
 MINIMO_CANDIDATOS_COLAB = 1
+#: 043 T13: órdenes cerradas del asistente (episodios de sus trazas, 043:RF-26); el mismo umbral que las órdenes
+#: confirmadas, porque enseñan al mismo intérprete.
+MINIMO_EPISODIOS_ORDENES = 20
 #: 050:RF-57: qué dice el aviso de cada familia vinculada, con su umbral.
 _VINCULADOS = (('agentes', MINIMO_EPISODIOS_AGENTES, 'episodios nuevos de los agentes de obras (MASAC y MAPPO-GAT)'),
                ('cabecera', MINIMO_LIBROS_CABECERA, 'libros nuevos o cambiados de la medición de cabecera (pronóstico 089)'),
-               ('colab', MINIMO_CANDIDATOS_COLAB, 'candidatos traídos de Colab sin su puerta local'))
+               ('colab', MINIMO_CANDIDATOS_COLAB, 'candidatos traídos de Colab sin su puerta local'),
+               ('ordenes', MINIMO_EPISODIOS_ORDENES, 'órdenes ejecutadas del asistente'))
+#: 043 T13: las familias vinculadas cuyo aviso pide el reentreno del asistente y no la etapa de las vinculadas.
+_DEL_ASISTENTE = frozenset({'ordenes'})
 
 
 #: 026:RF-23: episodios del gemelo y órdenes del operador que piden un ciclo.
@@ -180,7 +186,7 @@ def revisar_modelos(*, episodios_nuevos: int, ordenes_nuevas: int, minimo_episod
         n = int((vinculados or {}).get(clave) or 0)
         if n >= minimo:
             avisos.append(Aviso(f'{clave}:{n}', 'info', f'{n} {que}: requieren preparar un ciclo de aprendizaje.',
-                                'entrenar_vinculados'))
+                                'entrenar_asistente' if clave in _DEL_ASISTENTE else 'entrenar_vinculados'))
     if episodios_nuevos >= minimo_episodios:
         avisos.append(Aviso(f'gemelo:{episodios_nuevos}', 'info',
                             f'{episodios_nuevos} episodios nuevos del gemelo: requieren preparar un ciclo de aprendizaje.',
@@ -526,7 +532,7 @@ class Vigilante:
         nuevo. El 06-12, de 04:25 a 04:27, «colab:24», «colab:23» y «colab:22» (la cuenta bajaba a medida que la
         etapa traía cada candidato) pidieron un ciclo por minuto: cada clave era distinta y ninguna estaba vista."""
         prefijo, _, n = clave.rpartition(':')
-        if prefijo not in {'gemelo', 'asistente', 'agentes', 'cabecera', 'colab'} or not n.isdecimal():
+        if prefijo not in {'gemelo', 'asistente', 'agentes', 'cabecera', 'colab', 'ordenes'} or not n.isdecimal():
             return False
         return any(k.startswith(prefijo + ':') and k.rpartition(':')[2].isdecimal()
                    and int(k.rpartition(':')[2]) >= int(n) for k in self.vistos)

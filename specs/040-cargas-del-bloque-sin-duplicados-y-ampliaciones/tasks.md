@@ -48,3 +48,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       código 0) toma 18 cargas del libro: 16 en `ya_en_digsilent`, cada una en una sola variación; 2 duplicadas del libro
       no se crean; 0 creadas, 0 fallos, 0 cargas en dos variaciones, las mismas 26 variaciones activas al empezar y al
       terminar. Evidencia fuera de git, en la carpeta de la campaña del 05-12 (`040_T7.md`).
+      Verificada (09-12, relectura sin correr nada): los informes `cargas_pf_aplicacion_*.json` de Pisco del 05 al 07-12
+      en el espacio de los sistemas dicen siempre 16 en `ya_en_digsilent`, 2 duplicadas del libro y ninguna carga con
+      más de una variación; en el del 05-12 por la tarde, las 26 variaciones activas son las mismas al empezar y al
+      terminar.

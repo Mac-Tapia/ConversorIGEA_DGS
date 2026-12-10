@@ -17,6 +17,7 @@ import itertools
 import json
 import math
 import random
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -51,7 +52,11 @@ ESCALERA = ('bancos', 'nivel', 'seccion', 'terna', 'regulador')
 #: existía: el cambio de nivel (22,9 kV) y el regulador; la obra integral, al final, fuera de la escalera.
 ESCALONES = ('bancos', 'seccion', 'terna', 'transferencia', 'nivel', 'regulador')
 #: Los nombres de escalón que van en uno de :data:`ESCALONES`.
-ESCALON_DE = {'traslado': 'transferencia', 'sed_nivel': 'nivel', 'celda_nivel': 'nivel', 'elevador_nivel': 'nivel'}
+ESCALON_DE = {'traslado': 'transferencia', 'sed_nivel': 'nivel', 'celda_nivel': 'nivel', 'elevador_nivel': 'nivel',
+              # 087:RF-83, RF-85: el cambio del transformador de una SED sobrecargada compite por costo con los bancos, en el
+              # primer escalón: es la corrección física más barata de una SED que impide converger, no una obra de línea.
+              # No es un escalón propio para no cambiar las acciones de los agentes de obras (114:RF-98, ``ESCALONES``).
+              'transformador': 'bancos'}
 #: 098:RF-50: las obras de largo plazo, el proyecto de inversión integral y definitivo del PIDE; todas las demás son de
 #: corto plazo, de implementación inmediata. Usuario (2026-11-11, propuesta A): corto plazo, bancos, sección, terna,
 #: transferencia o traslado de carga y regulador; largo plazo, la migración a 22,9 kV, el alimentador nuevo y la SET nueva.
@@ -99,7 +104,9 @@ ALTERNATIVA = {'bancos': 'bancos', 'regulador': 'reguladores', 'terna': 'nueva_t
                'seccion': 'cambio_seccion', 'nivel': 'cambio_tension', 'sed_nivel': 'cambio_tension_sed',
                'celda_nivel': 'celda', 'elevador_nivel': 'elevador',
                # 087:RF-32, RF-33: el enlace de una transferencia o un traslado es red de media nueva, por km.
-               'transferencia': 'nuevo_alimentador', 'traslado': 'nuevo_alimentador'}
+               'transferencia': 'nuevo_alimentador', 'traslado': 'nuevo_alimentador',
+               # 087:RF-85: el transformador de SED de la ficha NTP 370.400 (101), por MVA instalado.
+               'transformador': 'cambio_transformador'}
 #: 042:RF-54, 087:RF-37: en dólares y por confirmar, para la empresa cuyo libro y perfil no traen estos costos.
 #: La celda es la más parecida con costo público reciente: la celda GIS de 22,9 kV que fija Osinergmin en la
 #: Resolución 058-2026-OS/CD (USD 58 699,52). Ninguna resolución vigente da la Metal Clad de salida de alimentador.
@@ -214,6 +221,9 @@ class Parametros:
     #: de los estudios. Pisco (2026-11-25): con el 80 % también en la de corto plazo, una obra «no cubría» por un tramo
     #: al 80 % en el año 5.
     cargabilidad_largo_plazo_pct: float | None = None
+    #: 042:RF-157: ``escalera.priorizacion`` del perfil, el peso de cada criterio (:data:`CRITERIOS_PRIORIZACION`) con
+    #: que se ordenan las alternativas; vacío, por costo, como antes.
+    priorizacion: Mapping[str, float] = field(default_factory=dict)
 
     @property
     def consigna_regulador_pu(self) -> float:
@@ -326,7 +336,64 @@ def parametros(perfil: Mapping[str, Any], tipo_cambio: float | None = None) -> P
         sorteos_decide_si=float(esc.get('sorteos_decide_si') or 0.98),
         sorteos_decide_no=float(esc.get('sorteos_decide_no') or 0.90),
         variantes_tras_cumplir=int(esc.get('variantes_tras_cumplir') or 25),
-        alternativas=alternativas_del_perfil(esc), conductor_terna=conductor_terna_del_perfil(esc))
+        alternativas=alternativas_del_perfil(esc), conductor_terna=conductor_terna_del_perfil(esc),
+        priorizacion=priorizacion_del_perfil(esc))
+
+
+#: 042:RF-157: los criterios de la priorización multiobjetivo: costo (anual o valor presente), pérdidas, calidad (la
+#: tensión mínima en MT) y el año hasta el que aguanta.
+CRITERIOS_PRIORIZACION = ('costo', 'perdidas', 'calidad', 'horizonte')
+
+
+def priorizacion_del_perfil(esc: Mapping[str, Any]) -> dict[str, float]:
+    """042:RF-157: ``escalera.priorizacion``, un peso no negativo por criterio; sin la clave, vacío (por costo)."""
+    valor = esc.get('priorizacion')
+    if valor is None:
+        return {}
+    if not isinstance(valor, Mapping):
+        raise EscaleraError('escalera.priorizacion es un objeto con un peso por criterio')
+    pesos = {}
+    for k, w in valor.items():
+        if k not in CRITERIOS_PRIORIZACION:
+            raise EscaleraError(f'escalera.priorizacion.{k}: el criterio es uno de {list(CRITERIOS_PRIORIZACION)}')
+        if isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w) or w < 0:
+            raise EscaleraError(f'escalera.priorizacion.{k} es un peso de 0 o más, no {w!r}')
+        pesos[k] = float(w)
+    if pesos and not any(pesos.values()):
+        raise EscaleraError('escalera.priorizacion: algún peso tiene que ser mayor que 0')
+    return pesos
+
+
+def puntajes_multiobjetivo(tabla: Sequence[Mapping[str, Any]], pesos: Mapping[str, float],
+                           horizonte_anios: int) -> dict[str, float]:
+    """042:RF-157: el puntaje de cada alternativa con los pesos del perfil. Cada criterio vale 1 en la mejor y menos en
+    las demás (el costo y las pérdidas, la menor entre la suya; la calidad y el horizonte, la suya entre la mayor); un
+    dato que falta vale 0 en su criterio. Mayor puntaje, antes."""
+    def horizonte(t):
+        h = t.get('horizonte') or {}
+        return float(horizonte_anios) if h.get('definitiva') else _opcional(h.get('aguanta_anios'))
+
+    valores = {'costo': lambda t: costo_comparable(t), 'perdidas': lambda t: _opcional(t.get('perdidas_kw')),
+               'calidad': lambda t: _opcional(t.get('u_min_mt')), 'horizonte': horizonte}
+    menor_mejor = {'costo', 'perdidas'}
+    out = {t['nombre']: 0.0 for t in tabla}
+    for criterio, w in pesos.items():
+        if not w:
+            continue
+        datos = {t['nombre']: valores[criterio](t) for t in tabla}
+        positivos = [v for v in datos.values() if v is not None and v > 0]
+        if not positivos:
+            continue
+        ref = min(positivos) if criterio in menor_mejor else max(positivos)
+        for n, v in datos.items():
+            if v is not None and v > 0:
+                out[n] += w * ((ref / v) if criterio in menor_mejor else (v / ref))
+    return out
+
+
+def integral(escalones) -> bool:
+    """042:RF-157: la solución definitiva integral (alimentador nuevo, migración de nivel o SET nueva)."""
+    return plazo_de(escalones) == 'largo'
 
 
 def alternativas_del_perfil(esc: Mapping[str, Any]) -> int:
@@ -363,8 +430,12 @@ def _en(precio, tipo_cambio: float) -> float | None:
     return None if precio is None else float(precio) / tipo_cambio
 
 
+#: 087:RF-85: alternativas que se cuentan por MVA instalado.
+POR_MVA = ('elevador', 'cambio_transformador')
+
+
 def _unidad_de(alternativa: str) -> str:
-    return 'MVA' if alternativa == 'elevador' else 'Und' if alternativa in POR_UNIDAD else 'km'
+    return 'MVA' if alternativa in POR_MVA else 'Und' if alternativa in POR_UNIDAD else 'km'
 
 
 def _misma_unidad(a: str, b: str) -> bool:
@@ -459,6 +530,12 @@ def costos_de_alternativas(capex: Mapping[str, Mapping[str, Any]], p: Parametros
             if (out.get(parecida) or {}).get('costo_unitario'):
                 out['nuevo_alimentador'] = {**out[parecida], 'origen': f'deducido de «{parecida}», por confirmar'}
                 break
+    # 087:RF-85: sin «cambio_transformador» en el libro, en el SICODI ni en el perfil, el MVA del elevador (el mismo equipo,
+    # un transformador por MVA instalado), por confirmar: sin costo, el cambio de transformador no podía competir y la SED
+    # sobrecargada iba a la SET nueva.
+    if not (out.get('cambio_transformador') or {}).get('costo_unitario') and (out.get('elevador') or {}).get('costo_unitario'):
+        out['cambio_transformador'] = {**out['elevador'], 'unidad': 'MVA',
+                                       'origen': 'deducido del MVA del elevador, por confirmar'}
     return out
 
 
@@ -518,6 +595,8 @@ class Variante:
     perfil: dict[str, Any] | None = None
     #: 098:RF-31: en cuántos caminos de cargas va su obra de línea, si junta varios; 0, la de siempre (un camino).
     caminos: int = 0
+    #: 114:RF-138: la familia y la versión del modelo que la propuso; ``None``, la de la regla de la escalera.
+    procedencia: dict[str, Any] | None = None
 
 
 def trifasico(t: Mapping[str, Any]) -> bool:
@@ -652,6 +731,20 @@ def _regulador_en(alim, t, unidad, p: Parametros) -> Variante:
             'consigna_pu': p.consigna_regulador_pu, 'rango_pct': 10.0, 'pasos': 16,
             'tipo': {'nombre': unidad.nombre, 'clase': 'TypVoltreg', 'origen': 'otro', 'proyecto': BIBLIOTECA_TIPOS}}
     return Variante(f"regulador {unidad.corriente_a:g} A en {t['nombre']}", ('regulador',), [obra], {'regulador': 1.0})
+
+
+def regulador_en_tramo(alim, kv, t: Mapping[str, Any], p: Parametros) -> Variante | None:
+    """087:RF-92: el regulador en el tramo ``t``, con la unidad que lleva su corriente bajo el límite de planeamiento
+    (042:RF-71, como en :func:`_reguladores_en_caminos`); ``None`` si el tramo no da corriente o ninguna unidad la lleva."""
+    if t.get('corriente_a') is None:
+        return None
+    try:
+        unidades_para(kv)
+    except CatalogoError:
+        return None
+    corriente = p.factor_sin_tasa * float(t['corriente_a']) / max(p.cargabilidad_max_pct / 100.0, 0.01)
+    unidad = unidad_para_corriente(kv, corriente)
+    return _regulador_en(alim, t, unidad, p) if unidad is not None else None
 
 
 def _reguladores_en_caminos(alim, kv, caminos, p: Parametros, avisos) -> list[Variante]:
@@ -1206,12 +1299,70 @@ def _escalon_nivel(alim: str, kv: float, datos: Mapping[str, Any] | None, p: Par
     return []
 
 
+def obras_transformador(alim: str, seds_sobrecargadas: Sequence[Mapping[str, Any]] | None,
+                        avisos: list[str] | None = None) -> list[dict[str, Any]]:
+    """087:RF-83, RF-84: el cambio del transformador de cada SED sobrecargada por el de su ficha (101, 020:RF-6 a RF-12).
+
+    ``seds_sobrecargadas``: las que lee ``datos_escalera`` con la demanda de «Con proyecto» por encima del umbral del perfil
+    (``calibracion.transformadores_sed``, 80 %), cada una con sus ``transformadores`` y la ``propuesta`` de
+    ``trafos_sed.proponer`` (kVA normalizado, unidades en paralelo, ficha NTP 370.400 y ``tipo_nuevo``). Una SED sin
+    propuesta (sin fichas, sin transformador o con varios) no tiene obra y se dice por qué.
+
+    Ica (2026-12-08): IN110 no convergía con una SED de 50 kVA que recibía 1 500 kVA y la única salida era mandar la carga
+    a la SET nueva; el usuario: «no converge = error; se corrige en físico», y el primer remedio de una SED es su
+    transformador.
+    """
+    obras = []
+    for x in seds_sobrecargadas or ():
+        prop, trs = x.get('propuesta') or {}, list(x.get('transformadores') or ())
+        if not prop.get('kva') or len(trs) != 1:
+            if avisos is not None:
+                avisos.append(f"{alim}: la SED {x.get('sed')} pasa del umbral ({float(x.get('carga_pct') or 0):.0f} %) y "
+                              f"no tiene cambio de transformador: {prop.get('motivo') or 'sin propuesta'}.")
+            continue
+        tr = trs[0]
+        obras.append({'clase': 'transformador', 'alimentador': alim, 'casos': [CON_PROYECTO], 'sed': str(x['sed']),
+                      'transformador': str(tr['transformador']), 'tipo_actual': tr.get('tipo'),
+                      'kva_antes': tr.get('kva'), 'unidades_antes': tr.get('unidades'),
+                      'kva': float(prop['kva']), 'unidades': int(prop.get('unidades') or 1),
+                      'po_w': prop.get('po_w'), 'pc_w': prop.get('pc_w'), 'io_pct': prop.get('io_pct'),
+                      'uk_pct': prop.get('uk_pct'), 'norma': prop.get('norma'), 'codigo': prop.get('codigo'),
+                      'tipo_nuevo': prop.get('tipo_nuevo'), 'kva_carga': x.get('kva_carga'),
+                      'carga_pct_prevista': prop.get('carga_pct_prevista')})
+    return obras
+
+
+def mva_de_transformadores(obras: Sequence[Mapping[str, Any]]) -> float:
+    """087:RF-85: los MVA que se instalan con los cambios de transformador, la cantidad que se costea."""
+    return sum(float(o['kva']) * int(o.get('unidades') or 1) for o in obras if o.get('clase') == 'transformador') / 1000.0
+
+
+def _con_transformadores(v: Variante, obras: Sequence[Mapping[str, Any]]) -> Variante:
+    """087:RF-84: la variante con el cambio de transformador de las SED sobrecargadas, como el refuerzo de los tramos."""
+    if not obras:
+        return v
+    nombre = f"transformador de {cuenta(len(obras), 'SED sobrecargada', 'SED sobrecargadas')}"
+    cantidades = {**v.cantidades, 'transformador': float(v.cantidades.get('transformador') or 0.0)
+                  + mva_de_transformadores(obras)}
+    return Variante(f'{v.nombre} + {nombre}' if v.nombre else nombre, tuple(dict.fromkeys(v.escalones + ('transformador',))),
+                    v.obras + [dict(o) for o in obras], cantidades, v.solo_evidencia, v.perfil, v.caminos)
+
+
 def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
               cargas: Sequence[Mapping[str, Any]], tipos: Sequence[Mapping[str, Any]], p: Parametros, *,
               banco_kvar: float | None, fuera_desde: int | None = None, modulos_valle: int | None = None,
               evidencia: bool = True, sobrecargados: Sequence[Mapping[str, Any]] | None = None,
-              nivel: Mapping[str, Any] | None = None) -> tuple[list[Variante], list[str]]:
+              nivel: Mapping[str, Any] | None = None,
+              seds_sobrecargadas: Sequence[Mapping[str, Any]] | None = None,
+              reguladores: Sequence[Variante] | None = None) -> tuple[list[Variante], list[str]]:
     """Las variantes de un alimentador en el orden de RF-44, con sus combinaciones (RF-49).
+
+    ``reguladores`` (087:RF-92): los que el oráculo ubicó en el tramo óptimo de la troncal; sustituyen a los tres sitios
+    fijos y entran aunque el camino no llegue a ``regulador_min_km``, porque ya se midió que suben la tensión.
+
+    ``seds_sobrecargadas`` (087:RF-83, RF-84): las SED de «Con proyecto» por encima del umbral, con la propuesta de su
+    transformador; la primera variante es el cambio de sus transformadores solo, y todas las demás (salvo el paso de
+    tensión, que ya cambia los de las SED) lo llevan, como el refuerzo de los tramos (042:RF-43).
 
     ``troncal``: sus tramos desde la cabecera (``nombre``, ``largo_m``, ``corriente_a`` en
     «Con proyecto»). ``cargas``: las nuevas, con ``barra``, ``existe`` (si la barra está sin
@@ -1240,7 +1391,12 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
     largo_km = max((_km(c) for c in caminos), default=0.0) or _km(troncal)
     # 042:RF-49: caso extremo; en Pisco se planteaba en un camino de 9,4 km que resuelve la sección.
     extremo = largo_km > p.regulador_min_km
-    if p.con_regulador and not extremo:
+    if p.con_regulador and not extremo and reguladores:
+        # 087:RF-92: Ica (2026-12-09), SM218: camino de 14,8 km, sin regulador por 200 m, y el oráculo dijo «ninguna
+        # variante cumple» sin haberlo probado. Ubicado y medido por el oráculo, compite por costo con lo demás.
+        avisos.append(f'{alimentador}: camino de {largo_km:.1f} km, por debajo de {p.regulador_min_km:g} km: el regulador '
+                      'entra en la ubicación que el oráculo midió como la mejor y compite por costo.')
+    elif p.con_regulador and not extremo:
         avisos.append(f'{alimentador}: camino de {largo_km:.1f} km, sin regulador: es para más de '
                       f'{p.regulador_min_km:g} km.')
     de_terna = tipos_de_terna(tipos, kv, p)                                          # 042:RF-98
@@ -1250,7 +1406,8 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
     por_escalon = {
         'bancos': [v for b in barras for v in _escalon_bancos(alimentador, [b], banco_kvar, modulos)],  # 042:RF-128
         # 025:RF-44: el regulador entra, al final del orden; el perfil puede quitarlo.
-        'regulador': (_escalon_regulador(alimentador, kv, troncal, fuera_desde, p, avisos, caminos)
+        'regulador': (list(reguladores) if p.con_regulador and reguladores else                 # 087:RF-92
+                      _escalon_regulador(alimentador, kv, troncal, fuera_desde, p, avisos, caminos)
                       if p.con_regulador and extremo else []),
         'terna': _escalon_terna(alimentador, troncal, cargas, p, de_terna, avisos, ternas_de),
         'seccion': _escalon_seccion(alimentador, kv, troncal, cargas, normalizados(tipos, p.secciones), avisos,
@@ -1328,6 +1485,13 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
                           for v in todas]
         avisos.append(f"{alimentador}: {len(sobrecargados)} tramos pasan de {p.cargabilidad_max_pct:g} % con las cargas nuevas; "
                       'cada variante los refuerza.')
+    trafos = obras_transformador(alimentador, seds_sobrecargadas, avisos)              # 087:RF-83, RF-84
+    if trafos:
+        solo_tr = _con_transformadores(Variante('', (), [], {}), trafos)
+        todas = [solo_tr] + [v if v.solo_evidencia or 'nivel' in v.escalones else _con_transformadores(v, trafos)
+                             for v in todas]
+        avisos.append(f"{alimentador}: {cuenta(len(trafos), 'SED pasa', 'SED pasan')} del umbral de su transformador con "
+                      'las cargas nuevas; cada variante cambia su transformador por el de su ficha.')
     if p.conductor_terna:
         # 042:RF-102: «solo una terna debe ser 240 mm²»: una sección y una terna en el mismo tramo darían dos
         # circuitos del conductor de la sección; los dos circuitos son los del conductor de la terna (RF-98).
@@ -1381,6 +1545,44 @@ def cumple(sin: Mapping[str, Any], con: Mapping[str, Any], barras_cargas: Sequen
         elif c > s + p.tolerancia_carga_pct:
             motivos.append(f'{e} se carga más: {s:.0f} → {c:.0f} %')
     return not motivos, motivos[:5]
+
+
+_SOBRE_CARGA = re.compile(r'la carga nueva en .+ queda a ([0-9.]+) p\.u\.$')
+_SOBRE_BARRA = re.compile(r'(?:sale de los límites|sube más): [0-9.]+ → ([0-9.]+) p\.u\.$')
+
+
+def solo_sobretension(filas: Sequence[Mapping[str, Any]], p: Parametros) -> str | None:
+    """087:RF-95: si las variantes medidas de un escalón de conductor fallan solo por sobretensión en sus sorteos.
+
+    Cumplen con la máxima y fallan en los sorteos, y cada motivo de cada sorteo fallido es una tensión por encima del
+    máximo; al menos una no lleva bancos. Una sección o una terna bajan la caída y suben la tensión: ninguna otra del
+    mismo escalón la corrige. Nasca (2026-12-09), NA205: doce tandas de terna y sección, todas en el 10-20 % de los
+    sorteos, por las cargas nuevas a 1,05-1,12 p.u. en los instantes de factor negativo (flujo inverso); el oráculo, que
+    solo juzga la máxima, las daba por factibles y la escalera seguía midiendo. Devuelve el porqué, o ``None``."""
+    medidas = [f for f in filas if not f.get('no_aplicada')]
+    if not medidas or any(f.get('factible') for f in medidas):
+        return None
+    sin_bancos = False
+    maximo = 0.0
+    for f in medidas:
+        fallidos = f.get('sorteos_fallidos') or []
+        if not f.get('maxima') or f.get('fraccion') is None or not fallidos:
+            return None
+        sin_bancos = sin_bancos or 'bancos' not in (f.get('escalones') or ())
+        for s in fallidos:
+            motivos = s.get('motivos') or []
+            if not motivos:
+                return None
+            for m in motivos:
+                hallado = _SOBRE_CARGA.search(str(m)) or _SOBRE_BARRA.search(str(m))
+                if not hallado or float(hallado.group(1)) <= p.tension_max_pu:
+                    return None
+                maximo = max(maximo, float(hallado.group(1)))
+    if not sin_bancos:
+        return None                                 # quitar los bancos podría bajarla: el escalón sigue
+    return (f"{cuenta(len(medidas), 'variante cumple', 'variantes cumplen')} con la máxima y en los sorteos solo falla por "
+            f'sobretensión (hasta {maximo:.3f} p.u., máximo {p.tension_max_pu:g}): un conductor mayor no la baja; hace '
+            'falta el regulador, otro nivel de tensión o transferir carga')
 
 
 def hace_falta_seguir(fraccion: float, medidos: int, total: int, p: Parametros) -> bool:
@@ -1622,9 +1824,26 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
                 escogidas.append(definitiva_barata)
             elif cabe is not None:
                 escogidas[cabe] = definitiva_barata
+    # 042:RF-157: entre las alternativas, al menos una definitiva integral (alimentador nuevo, migración o SET nueva) si
+    # alguna cumple y no se sabe que se quede corta; sin ella, el operador solo veía refuerzos que el crecimiento vuelve
+    # a dejar cortos (Nasca, 08-12). Ocupa el lugar de la última que no es la elegida ni una definitiva, para que el
+    # número siga siendo el del perfil (042:RF-105); si no hay sitio así, se añade.
+    if not any(integral(t.get('escalones')) for t in escogidas):
+        integral_barata = next((t for t in orden if integral(t.get('escalones'))
+                                and (t.get('horizonte') or {}).get('definitiva') is not False), None)
+        if integral_barata is not None:
+            cabe = next((i for i in range(len(escogidas) - 1, -1, -1)
+                         if escogidas[i]['nombre'] != elegida and not _es_definitiva(escogidas[i])), None)
+            if len(escogidas) < p.alternativas or cabe is None:
+                escogidas.append(integral_barata)
+            else:
+                escogidas[cabe] = integral_barata
     if largo_nombre and not any(t['nombre'] == largo_nombre for t in escogidas):          # 098:RF-37
         escogidas += [t for t in tabla if t.get('nombre') == largo_nombre]
     escogidas.sort(key=lambda t: (costo_comparable(t), t['nombre']))
+    puntaje = puntajes_multiobjetivo(escogidas, p.priorizacion, p.horizonte_anios) if p.priorizacion else {}
+    if puntaje:                                                                            # 042:RF-157
+        escogidas.sort(key=lambda t: (-puntaje[t['nombre']], costo_comparable(t), t['nombre']))
 
     def plazo(t):
         if t['nombre'] == elegida and t['nombre'] == largo_nombre:
@@ -1647,6 +1866,11 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
              'plazo': plazo(t), 'regla': REGLA_DE_PLAZOS,
              'hace_falta_en_anio': (largo or {}).get('hace_falta_en_anio') if t['nombre'] == largo_nombre else None,
              'hace_falta_entre': (largo or {}).get('hace_falta_entre') if t['nombre'] == largo_nombre else None,
+             # 042:RF-157: de corto plazo o definitiva integral, y su puntaje si el perfil prioriza.
+             'tipo': 'definitiva integral' if integral(t.get('escalones')) else 'corto plazo',
+             'puntaje': round(puntaje[t['nombre']], 6) if puntaje else None,
+             # 042:RF-158: qué problemas resuelve y cuánto mejora (``pide.mejora_por_alternativa``), si se midió.
+             'mejora': t.get('mejora'),
              'elegida': t['nombre'] == elegida} for i, t in enumerate(escogidas, 1)]
 
 

@@ -106,6 +106,26 @@ def test_con_central_y_sin_ella_a_la_vez(guion):
     assert set(f1['historial'][0]['a']) == {'F1|arriba', 'F1|abajo', 'F2'}
 
 
+def test_091_rf20_el_alimentador_con_central_dice_su_tipo_de_ajuste(guion):
+    """091:RF-20 — en la calibración del proyecto, el de central también dice si es calibración o
+    recalibración (cuadra solo la P, por zonas); sin él, los estudios lo daban por «anterior a la
+    spec 091» (NA205, 10-12)."""
+    app = _app(escenario=True)
+    (f1, rc1), (f2, rc2) = guion.ejecutar_proyecto(
+        app, [{**_plan_central(), 'recalibracion': 2}, _de(_plan(), 'F2', 220.0)])
+    assert (rc1, rc2) == (0, 0), (f1, f2)
+    assert f1['tipo_ajuste'] == {'tipo': 'RECALIBRACION', 'numero': 2, 'cuadra': 'P'}
+    assert f2['tipo_ajuste']['tipo'] == 'CALIBRACION'
+
+
+def test_021_rf54_sin_el_generador_del_operador_el_aviso_no_pide_una_variacion(guion):
+    """021:RF-54 — la central que puso el operador no tiene variación: el aviso nombra su generador y no
+    pide activar «None» (NA205, 10-12)."""
+    texto = guion.aviso_sin_central({'generador': 'CT_X', 'variacion': None})
+    assert 'None' not in texto and 'CT_X' in texto
+    assert 'Central_F1' in guion.aviso_sin_central({'generador': 'G', 'variacion': 'Central_F1'})
+
+
 def test_el_que_no_se_prepara_queda_fuera(guion):
     """021:RF-57 — un alimentador sin cabecera en el proyecto se dice en su informe y los
     demás se calibran juntos."""

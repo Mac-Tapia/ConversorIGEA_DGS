@@ -889,10 +889,11 @@ def _recibos(herramienta):
     return [f for f in almacen.leer('equipo_acciones') if f['herramienta'] == herramienta]
 
 
-def test_067_rf41_reentrenar_desde_la_web_deja_su_recibo(entorno):
+def test_067_rf41_reentrenar_desde_la_web_deja_su_recibo(entorno, monkeypatch):
     """067:RF-41 — el botón de reentrenar no pasa por el plan, pero deja su recibo con el informe; el resultado es el mismo."""
     from types import SimpleNamespace
 
+    monkeypatch.setenv('CSG_ENTRENAR_EN_EQUIPO', '1')     # 113:RF-156: solo con la orden expresa entrena aquí
     ws = SimpleNamespace(id='espacio-r', out_dir=entorno / 'salida')
 
     def proceso(cmd, **_k):

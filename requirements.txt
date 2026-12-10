@@ -73,6 +73,14 @@ ezdxf==1.4.5
 # motor distinto de PowerFactory, sin licencia y en segundos.
 pandapower>=3.0
 
+# Motores de flujo del oráculo y del motor abierto por fases (083, 117): Newton con KLU, power-grid-model y OpenDSS.
+# Hasta el 2026-12-09 iban aparte (requirements-motores.txt, en ~/.convertersmartgrid/motores_deps) y el instalador no
+# los traía: en un equipo instalado el motor abierto se quedaba en el Z-bus sin decirlo en la instalación. Sus
+# dependencias (numpy, cffi, typing-extensions) son las del núcleo; las versiones, las verificadas en la 083.
+power-grid-model==1.13.218
+lightsim2grid==1.2.0
+dss-python==0.15.7
+
 # La vista previa del mapa usa leafmap si está instalado (requirements-drivers.txt) y,
 # si no, Leaflet por CDN: no hace falta para convertir.
 
@@ -87,6 +95,13 @@ psutil>=5.9
 # Extracción de texto PDF del corpus PIDE (036:RF-2).
 pypdf>=5.0
 
+# Mapas de densidad de carga del PIT y del PIDE (cuadrículas en PNG y el A3 del mercado eléctrico) y los gráficos
+# del informe de Colab. Se importaba en cuatro módulos y ningún requisito lo declaraba: en el programa instalado el
+# mapa del PIT fallaba con ModuleNotFoundError (revisión del 2026-12-09).
+matplotlib>=3.8
+# El modelo de obras (dominio/modelo_obras) y el clasificador de vectores del asistente; tampoco estaba declarado.
+scikit-learn>=1.4
+
 # ── Módulo VNR-GIS (vnr_etl): tercera alternativa de entrada ─────────────────────────
 
 # Descubrimiento / descarga y ArcGIS REST
@@ -95,6 +110,9 @@ requests>=2.31
 # Geometría y archivos GIS (SHP/GeoPackage/GeoJSON)
 shapely>=2.0
 geopandas>=0.14
+# Lectura y escritura vectorial directa (conector VNR-GIS, exportación por capas y el dataset del PIDE): se importa
+# por su nombre, así que se declara aunque geopandas 1.x ya lo traiga.
+pyogrio>=0.7
 
 # Topología y validación de grafo
 networkx>=3.0

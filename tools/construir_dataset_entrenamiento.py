@@ -64,10 +64,17 @@ def construir(raiz_web: Path, raiz_asistente: Path, raiz_gemelo: Path, destino: 
 
     normativa = ruta_vecina(raiz_asistente, ('_asistente',), ('_asistente', 'normativa'))    # 065:RF-29: rag/normativa
     # 026:RF-49: las operaciones acabadas de cada espacio (diario de la 061), anonimizadas, entran en el corpus.
+    from convertersmartgrid.aplicacion.aprendizaje_continuo import ARCHIVO_FUENTES_DATASET, huella_fuentes_dataset
+    from convertersmartgrid.dominio.util import write_json_atomic
+
+    # 050:RF-70: la huella de las fuentes se toma antes de leerlas: una orden que llegue mientras se construye cambia la
+    # huella y el dataset se rehará en la vuelta siguiente, en lugar de darse por al día sin ella.
+    huella = huella_fuentes_dataset(raiz_asistente)
     hecho = construir_dataset(raiz_asistente, raiz_gemelo, raiz_web=raiz_web,
                               raiz_normativa=normativa if normativa.is_dir() else None)
     partes = particionar_dataset(hecho.registros)
     manifiesto = escribir_particiones(partes, destino)
+    write_json_atomic(destino / ARCHIVO_FUENTES_DATASET, {'huella': huella})
     # Lo aprendido se mide con lo que no vio y sale sin promover: lo promueve el operador.
     acciones = evaluar_acciones_aprendidas(partes['train'], partes['validation'] + partes['test'])
     # 026:RF-49: el candidato entero queda en el almacén del asistente (fuera de git) para que el operador lo vea y lo

@@ -198,10 +198,13 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
 - RF-47: (usuario, 2026-12-01: «en nada se debe hacer doble trabajo… debe ser óptimo, robusto, escalable; no debería
   hacer trabajo por hacer») CUANDO se pida la calibración de un proyecto de varios alimentadores, EL SISTEMA no
   recalibrará el que ya tiene en esos casos una calibración cuadrada hecha con la misma huella (su medidor, su máxima en
-  kW, kvar y fecha, el criterio de las fijas y las correcciones vigentes de su cabecera y de los clientes): conserva la
+  kW, kvar y fecha, el criterio de las fijas, los clientes fijos marcados a su máxima del mes si hay alguno y las
+  correcciones vigentes de su cabecera y de los clientes): conserva la
   suya (RF-41) y se dice. Si ninguno queda por calibrar, no es un error: la calibración está al día y `sistema_web.py`
   sigue a «Con proyecto». `--recalibrar-todo` (y en la API `recalibrar_todo`) los recalibra igual. Esa noche se
-  recalibraron enteros tres sistemas ya calibrados, a unos 25 minutos cada uno.
+  recalibraron enteros tres sistemas ya calibrados, a unos 25 minutos cada uno. El proyecto de varios alimentadores
+  es el del sistema, aunque la orden pida uno solo (Nasca, 2026-12-10: la orden de solo NA205 lo recalibró con la
+  misma huella y relanzó «Con proyecto» de los trece).
 - RF-48: EL SISTEMA contará como del conversor solo el paso del tipo de un tramo a su propia ficha (032), y nada más;
   otro calibre, más o menos cables en paralelo, otro largo o el servicio serán del operador aunque los grabe la
   variación de fichas, y el escaneo los dirá con sus cables en paralelo. Usuario, 2026-12-02, PA217 (Pisco): «en

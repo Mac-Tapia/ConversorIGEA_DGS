@@ -40,9 +40,11 @@ from ...aplicacion.modulos_estandar import CatalogoObras, ModuloFueraDeCatalogo,
 from ...aplicacion.pit.red_area import RedArea
 from ...dominio.metodologia_entregables import ESCALONES_PIT, Metodologia
 from ...dominio.pit import PitError
+from ...dominio.util import plural
 from .alternativas import aplicar, evaluar
 
-__all__ = ['GRUPOS_PIT', 'EscaleraPit', 'candidatas', 'confirmacion_en_digsilent', 'escalera_pit', 'parametros_pit',
+__all__ = ['GRUPOS_PIT', 'MINIMO_ALTERNATIVAS', 'EscaleraPit', 'aplazamientos', 'aviso_de_alternativas', 'candidatas',
+           'confirmacion_en_digsilent', 'escalera_pit', 'parametros_de_la_tasa', 'parametros_pit',
            'red_con_vinculantes', 'violaciones_por_anio']
 
 #: 114:RF-78: escalón → grupo de la elección. La propuesta del AD08 (pág. 144, «4.2 Metodología») resuelve primero la
@@ -69,7 +71,7 @@ class EscaleraPit:
         return not any(self.violaciones.values())
 
 
-def _set_normal(v: Any) -> str:
+def set_normal(v: Any) -> str:
     t = unicodedata.normalize('NFKD', str(v or '')).encode('ascii', 'ignore').decode().upper()
     t = re.sub(r'\b(S\.?\s*E\.?\s*T?\.?|SET|SUBESTACION)\b', ' ', t)
     return re.sub(r'[^A-Z0-9]+', ' ', t).strip()
@@ -162,7 +164,9 @@ def candidatas(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any
             out.append({'nombre': ' + '.join(escalones), 'escalones': list(escalones), 'cambios': list(acumulados)})
     for p in propuestas:
         out.append({'nombre': str(p['nombre']), 'escalones': list(p.get('escalones') or ()),
-                    'cambios': list(p.get('cambios') or ()), 'origen': p.get('origen') or 'propuesta'})
+                    'cambios': list(p.get('cambios') or ()), 'origen': p.get('origen') or 'propuesta',
+                    # 114:RF-145: la del agente MADRL, con la familia y la versión del modelo que la propuso.
+                    **({'modelo': dict(p['modelo'])} if p.get('modelo') else {})})
     return out, avisos
 
 
@@ -172,6 +176,13 @@ def parametros_pit(met: Metodologia, base: escalera_optima.Parametros | None = N
     tasa, vida = met.valor('tasa_actualizacion'), met.valor('vida_util_anios')
     if tasa is None or vida is None:
         raise PitError('la metodología del PIT no trae la tasa o la vida útil: ' + '; '.join(met.huecos))
+    return parametros_de_la_tasa(float(tasa), int(vida), base)
+
+
+def parametros_de_la_tasa(tasa: float, vida: int,
+                          base: escalera_optima.Parametros | None = None) -> escalera_optima.Parametros:
+    """Los parámetros de :func:`parametros_pit` con la tasa y la vida dadas: la reproducción de un PIT aprobado
+    (114:RF-141) elige con la tasa que declara su propio F-205, no con la de la biblioteca."""
     datos = dict(cumplimiento=1.0, sorteos=0, semilla=0, tolerancia_pu=0.0, tolerancia_carga_pct=0.0, max_variantes=50,
                  tasa=float(tasa), vida=int(vida), tension_min_pu=0.0, tension_max_pu=0.0, cargabilidad_max_pct=0.0,
                  costos_unitarios={}, ternas={}, conductor_terna={})
@@ -197,22 +208,27 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
                  met: Metodologia, vinculantes: Sequence[Mapping[str, Any]] = (),
                  propuestas: Sequence[Mapping[str, Any]] = (),
                  preseleccionar: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None,
-                 motor: str = 'abierto', ubicacion: str = '') -> EscaleraPit:
+                 motor: str = 'abierto', ubicacion: str = '', flujo: Mapping[str, Any] | None = None) -> EscaleraPit:
     """La escalera del PIT de un área en sus años (ver el docstring del módulo).
 
     ``diagnosticar_red(red)`` devuelve el ``Diagnostico`` del PIT de esa red con la demanda y los límites del área (quien
     llama lo arma con ``diagnostico.diagnosticar``): así la escalera mide con el mismo diagnóstico que el expediente.
     ``vinculantes``: ``{nombre, anio, origen, cambios}``, las obras del PIT aprobado y del operador.
+    ``flujo``: el de ``flujo_pit_agentes.estado_del_flujo``; la propuesta del agente solo entra con el F-100, la red y el
+    diagnóstico hechos y con su modelo (114:RF-145); la que no, se avisa y no se mide.
     """
+    from ..flujo_pit_agentes import propuestas_admitidas
+    propuestas, avisos_prop = propuestas_admitidas(propuestas, flujo)
     vinc = [dict(v) for v in vinculantes]
     ultimo = max(anios) if anios else 0
     red_v = red_con_vinculantes(red, vinc, ultimo)
-    avisos: list[str] = []
+    avisos: list[str] = list(avisos_prop)
     viol = violaciones_por_anio(diagnosticar_red(red_v))
     citas = met.citas()
     if not any(viol.values()):
         eleccion = {'elegida': None, 'ya_cumple': True, 'tabla': [], 'alternativas': []}
-        return EscaleraPit(eleccion, [], vinc, viol, ['con las obras vinculantes la red cumple en todos los años'], citas)
+        return EscaleraPit(eleccion, [], vinc, viol, [*avisos, 'con las obras vinculantes la red cumple en todos los años'],
+                           citas)
     cands, avisos_c = candidatas(red_v, viol, catalogo, propuestas)
     avisos += avisos_c
     nombres_vinc = {str(c.get('elemento', {}).get('id')) for v in vinc for c in v.get('cambios') or ()
@@ -222,8 +238,8 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
                                          for x in c['cambios'] if isinstance(x.get('elemento'), Mapping))]
     # 114:RF-85: la obra del PIT aprobado en una instalación (su SET y su escalón, del F-305) tampoco se propone de nuevo,
     # aunque el motor abierto no tenga sus altas: en el .pfd oficial ya está en el caso de su año.
-    bloqueados = {(_set_normal(v.get('instalacion')), e) for v in vinc for e in v.get('escalones') or ()}
-    fuera = [c['nombre'] for c in cands if any((_set_normal((x.get('elemento') or {}).get('set')), x.get('tipo_obra'))
+    bloqueados = {(set_normal(v.get('instalacion')), e) for v in vinc for e in v.get('escalones') or ()}
+    fuera = [c['nombre'] for c in cands if any((set_normal((x.get('elemento') or {}).get('set')), x.get('tipo_obra'))
                                                in bloqueados for x in c['cambios'])]
     if fuera:
         avisos.append(f'no se proponen {fuera}: repiten una obra vinculante del PIT aprobado')
@@ -254,10 +270,74 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
                           'sin_costo': '; '.join(r.motivos), 'horizonte': _horizonte(cumple),
                           'valor_presente': vp, 'modulos': [x.get('costo', {}).get('codigo') for x in c['cambios']]})
     p = parametros_pit(met)
+    # 114:RF-146: el aplazamiento de cada candidata que aguanta el horizonte, desde el año en que hace falta.
+    aplazadas, avisos_ap = aplazamientos(cands, evaluadas, por_nombre, viol, tasa=float(p.tasa))
+    cands, evaluadas, avisos = [*cands, *aplazadas], [*evaluadas, *(a['evaluada'] for a in aplazadas)], avisos + avisos_ap
+    for a in aplazadas:
+        a.pop('evaluada')
+    # 114:RF-147: al menos tres alternativas por problema; las que hay se cuentan y, si faltan, se dice por qué.
+    avisos += aviso_de_alternativas(cands)
     eleccion = escalera_optima.elegir(evaluadas, p, grupos=GRUPOS_PIT, largo=SIN_LARGO_PLAZO)
     eleccion['ya_cumple'] = False
     eleccion['avisos_comparacion'] = list(comp.avisos)
     return EscaleraPit(eleccion, cands, vinc, viol, avisos, citas)
+
+
+#: 114:RF-147: las alternativas mínimas por problema de la escalera (042:RF-157, orden del usuario del 2026-12-08).
+MINIMO_ALTERNATIVAS = 3
+
+
+def aviso_de_alternativas(cands: Sequence[Mapping[str, Any]]) -> list[str]:
+    """114:RF-147: cuántas alternativas plantea la escalera del PIT (las de sus escalones, la del agente y los
+    aplazamientos); con menos de :data:`MINIMO_ALTERNATIVAS`, por qué: sin más violaciones con escalón en el catálogo
+    no hay más obras que plantear, y se dice en vez de inventarlas."""
+    n = len(cands)
+    if n >= MINIMO_ALTERNATIVAS:
+        return []
+    origenes = sorted({str(c.get('origen') or 'escalera') for c in cands})
+    return [f'la escalera plantea {n} {plural(n, "alternativa", "alternativas")} ({", ".join(origenes)}) y se piden al menos {MINIMO_ALTERNATIVAS}: '
+            'el diagnóstico no deja más escalones con módulo en el catálogo, ni propuesta del operador o del agente']
+
+
+def aplazamientos(cands: Sequence[Mapping[str, Any]], evaluadas: Sequence[Mapping[str, Any]], por_nombre: Mapping[str, Any],
+                  viol: Mapping[int, Sequence[Any]], *, tasa: float) -> tuple[list[dict[str, Any]], list[str]]:
+    """114:RF-146: por cada candidata que cumple todos los años, la misma obra aplazada al primer año en que la red con
+    las vinculantes incumple (antes no hace falta: la red cumple sin ella). Su valor presente difiere la inversión y el
+    COyM hasta su año de entrada con la tasa del PIT; las pérdidas son las de la obra en todos los años (la red sin ella
+    no se valora aparte) y se dice. Si la red incumple desde el primer año, no hay aplazamiento y se dice.
+
+    Devuelve las candidatas aplazadas (con ``anio_entrada``, ``origen: aplazamiento`` y su ``evaluada`` para
+    ``escalera_optima.elegir``) y los avisos."""
+    anios = sorted(viol)
+    mal = [a for a in anios if viol[a]]
+    if not anios or not mal:
+        return [], []
+    a0, entrada = anios[0], mal[0]
+    if entrada <= a0:
+        return [], [f'sin aplazamiento: la red con las vinculantes ya incumple en {a0}, el primer año del horizonte']
+    salida: list[dict[str, Any]] = []
+    por_cand = {c['nombre']: c for c in cands}
+    for ev in evaluadas:
+        c, r = por_cand.get(ev['nombre']), por_nombre.get(ev['nombre'])
+        if c is None or r is None or not (ev.get('horizonte') or {}).get('definitiva') or not ev.get('costo'):
+            continue
+        moneda = ev['costo']['moneda']
+        desglose = (getattr(r, 'valor_presente_desglose', None) or {}).get(moneda)
+        if not desglose:
+            continue
+        k = entrada - int(desglose.get('anio_inicial', a0))
+        inversion = float(desglose['inversion']) / (1 + tasa) ** k
+        coym = sum(float((r.coym_por_anio.get(a) or {}).get(moneda, 0.0)) / (1 + tasa) ** (a - a0)
+                   for a in sorted(r.coym_por_anio) if a > entrada)
+        vp = inversion + coym + float(desglose.get('perdidas') or 0.0)
+        nombre = f'{c["nombre"]} aplazada a {entrada}'
+        evaluada = {**ev, 'nombre': nombre, 'valor_presente': vp,
+                    'costo': {**ev['costo'], 'valor_presente': vp},
+                    'motivos': [f'entra en {entrada}: hasta {entrada - 1} la red cumple sin ella; las pérdidas de esos '
+                                'años se cuentan como con la obra (la red sin ella no se valoró aparte)']}
+        salida.append({**c, 'nombre': nombre, 'origen': 'aplazamiento', 'aplaza': c['nombre'],
+                       'anio_entrada': entrada, 'evaluada': evaluada})
+    return salida, []
 
 
 def confirmacion_en_digsilent(res: EscaleraPit, *, proyecto: str, casos_por_anio: Mapping[int, str]) -> dict[str, Any]:
@@ -270,6 +350,10 @@ def confirmacion_en_digsilent(res: EscaleraPit, *, proyecto: str, casos_por_anio
             'vinculantes': [{'nombre': v.get('nombre'), 'anio': v.get('anio'), 'origen': v.get('origen')}
                             for v in res.vinculantes],
             'elegida': elegida,
+            # 114:RF-146: la aplazada se confirma desde su año de entrada, no desde el primero del horizonte.
+            **({'anio_entrada': int(cand['anio_entrada'])} if cand and cand.get('anio_entrada') else {}),
+            # 114:RF-145: la propuesta del agente lleva su familia y su versión hasta DIgSILENT (como 114:RF-139).
+            **({'modelo': cand['modelo']} if cand and cand.get('modelo') else {}),
             'altas': [{'id': (c.get('elemento') or {}).get('id'), 'tipo': (c.get('elemento') or {}).get('tipo'),
                        'modulo': (c.get('costo') or {}).get('codigo'), 'cantidad': (c.get('costo') or {}).get('cantidad')}
                       for c in (cand or {}).get('cambios') or ()],

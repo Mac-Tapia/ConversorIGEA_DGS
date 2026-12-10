@@ -490,7 +490,7 @@ def _cita(rv: ReglaVigente) -> dict[str, str]:
             'estado_juridico': rv.estado}
 
 
-def _factores(registro: RegistroNormativo, fecha: str | None) -> tuple[int, float, dict[str, dict[str, str]]]:
+def factores_anualidad(registro: RegistroNormativo, fecha: str | None) -> tuple[int, float, dict[str, dict[str, str]]]:
     """(vida útil, FRC, citas): el FRC de la LCE con la tasa activa del registro, contrastado con ``vad.frc``."""
     formula = _regla_ser(registro, REGLA_FFR, fecha)
     activa = _tasa_activa(registro, fecha)
@@ -524,7 +524,7 @@ def ffr(tasa_pasiva: float, *, registro: RegistroNormativo, fecha: str | None = 
     """
     if not math.isfinite(tasa_pasiva) or not 0.0 <= tasa_pasiva < 1.0:
         raise VadError(f'la tasa pasiva {tasa_pasiva!r} va en fracción efectiva anual (0,0197 es el 1,97 %)')
-    vida, factor_anualidad, _citas = _factores(registro, fecha)
+    vida, factor_anualidad, _citas = factores_anualidad(registro, fecha)
     # FAC = i/((1+i)^n − 1) = FRC(i, n) − i (con i = 0, 1/n): sale de la única fórmula del FRC (UNA-TASA).
     fondo = frc(tasa_pasiva, vida) - tasa_pasiva
     return fondo / factor_anualidad
@@ -551,6 +551,16 @@ class AvnrSer:
     criterios: Mapping[str, Mapping[str, str]]
     tasa_pasiva: TasaPasiva | None
     huecos: tuple[str, ...] = ()
+    total_mensual: float | None = None
+    """El total en su cifra mensual (TdR, numeral 5: «la cifra relevante para fines tarifarios es la mensual»)."""
+
+
+def factor_mensual_avnr(registro: RegistroNormativo, fecha: str | None = None) -> tuple[float, dict[str, dict[str, str]]]:
+    """(factor, citas) del aVNR mensual (TdR, numerales 5 y 8.2 a 8.4): :func:`~convertersmartgrid.aplicacion.vad.
+    resultados_vad.factor_mensual`, con las citas de la regla y de la tasa activa."""
+    from ...aplicacion.vad.resultados_vad import REGLA_MENSUAL, factor_mensual
+    factor, registrado, activa = factor_mensual(registro, fecha)
+    return factor, {REGLA_MENSUAL: _cita(registrado), REGLA_TASA_ACTIVA: _cita(activa)}
 
 
 def avnr_ser(costo: CostoEstandar, *, fp: float, registro: RegistroNormativo, tasa_pasiva: TasaPasiva | None,
@@ -565,7 +575,7 @@ def avnr_ser(costo: CostoEstandar, *, fp: float, registro: RegistroNormativo, ta
     if not math.isfinite(fp) or not 0.0 <= fp <= 1.0:
         raise VadError(f'el factor de proporción fp={fp!r} va de 0 (100 % del Estado) a 1')
     regla = REGLA_ESTADO_100 if fp == 0 else REGLA_MIXTA
-    _vida, factor_anualidad, criterios = _factores(registro, fecha)
+    _vida, factor_anualidad, criterios = factores_anualidad(registro, fecha)
     criterios[regla] = _cita(_regla_ser(registro, regla, fecha))
     huecos: list[str] = []
     vnr = costo.total_estandar
@@ -590,8 +600,11 @@ def avnr_ser(costo: CostoEstandar, *, fp: float, registro: RegistroNormativo, ta
     else:
         reposicion = None if avnr is None or factor is None else avnr * (1.0 - fp) * factor
     total = None if retribucion is None or reposicion is None else retribucion + reposicion
+    mensual, citas_mensual = factor_mensual_avnr(registro, fecha)
+    criterios.update(citas_mensual)
     return AvnrSer(costo.moneda_anexo, vnr, factor_anualidad, avnr, fp, factor, retribucion, reposicion, total, regla,
-                   dict(sorted(criterios.items())), tasa_pasiva, tuple(huecos))
+                   dict(sorted(criterios.items())), tasa_pasiva, tuple(huecos),
+                   None if total is None else total * mensual)
 
 
 @dataclass(frozen=True)
@@ -614,7 +627,7 @@ def anualidad_vnr_real(resultado, *, registro: RegistroNormativo, fecha: str | N
     from ...aplicacion.vad.vnr_guia import ResultadoVnr
     if not isinstance(resultado, ResultadoVnr):
         raise VadError('la anualidad del VNR real sale de un cálculo de la Guía del VNR (vnr_guia.calcular_vnr)')
-    vida, factor, criterios = _factores(registro, fecha)
+    vida, factor, criterios = factores_anualidad(registro, fecha)
     huecos = tuple(f'{x.item.codigo}: {x.motivo}' for x in resultado.huecos)
     vnr = resultado.total
     return AnualidadVnrReal(vnr, vida, factor, None if vnr is None else vnr * factor, dict(sorted(criterios.items())),

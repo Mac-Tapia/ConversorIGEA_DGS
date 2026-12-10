@@ -1,9 +1,14 @@
 /** 108 T28 y T67: la API del estudio VNR (Guía del VNR, RCD 232-2017-OS/CD), con los tipos del contrato. */
-import { request } from './client';
+import { json, request } from './client';
 import type { components } from './esquema';
 import type { Job } from './types';
 
 export type VnrEstudio = components['schemas']['VnrEstudioRespuesta'];
+/** 108:RF-159: el costo sustentado de la empresa (Guía art. 16.3) para lo que el SICODI vigente no costea. */
+export type CostoEmpresa = components['schemas']['CostoEmpresa'];
+export type CostosEmpresa = components['schemas']['CostosEmpresa'];
+/** 108:RF-158: una partida sin costo en el SICODI vigente, por su clave. */
+export type SinCostoSicodi = components['schemas']['SinCostoSicodi'];
 export type VnrProcedimiento = components['schemas']['VnrProcedimientoRespuesta'];
 export type PasoGuia = components['schemas']['PasoGuiaRespuesta'];
 
@@ -27,6 +32,9 @@ const base = (id: string) => `/api/workspaces/${encodeURIComponent(id)}/vnr`;
 
 export const vnr = {
   estado: (id: string) => request<VnrEstudio>(`${base(id)}/estudio`),
+  costosEmpresa: (id: string) => request<CostosEmpresa>(`${base(id)}/costos_empresa`),
+  cargarCostosEmpresa: (id: string, costos: CostoEmpresa[]) =>
+    request<CostosEmpresa>(`${base(id)}/costos_empresa`, json('POST', { costos })),
   procedimiento: (id: string, anioRemision: number) =>
     request<VnrProcedimiento>(`${base(id)}/procedimiento?anio_remision=${anioRemision}`),
   lanzar: (id: string, p: PeticionVnr) => {

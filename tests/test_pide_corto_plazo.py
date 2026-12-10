@@ -259,7 +259,9 @@ def test_con_proyecto_deja_los_anios_del_corto_plazo(tmp_path, monkeypatch):
 
     monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {
         'planificacion': {'crecimiento_demanda_anual': 0.03, 'periodo_corto_plazo_anios': periodo}})
-    monkeypatch.setattr(perfil_empresa, 'estructura_empresa', lambda: {})
+    # Sin estructura, ``estructura_empresa`` da ``None`` (022:RF-1), no un dict: con ``{}`` el sistema de cada
+    # alimentador (108:RF-148, ``_sistemas_de``) caía con AttributeError y los años del PIDE no se creaban.
+    monkeypatch.setattr(perfil_empresa, 'estructura_empresa', lambda: None)
     monkeypatch.setattr(integration, 'normas_de', lambda *a, **k: {})
     monkeypatch.setattr(integration, 'limites_combinados', lambda *a, **k: Lim())
     monkeypatch.setattr(services, 'native_action_context', lambda ws, p, f, accion: {'feeders': list(f)})
@@ -327,7 +329,9 @@ def test_030_rf28_los_anios_con_el_mismo_factor_que_la_escalera(tmp_path, monkey
 
     monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {
         'planificacion': {'crecimiento_demanda_anual': 0.03, 'periodo_corto_plazo_anios': periodo}})
-    monkeypatch.setattr(perfil_empresa, 'estructura_empresa', lambda: {})
+    # Sin estructura, ``estructura_empresa`` da ``None`` (022:RF-1), no un dict: con ``{}`` el sistema de cada
+    # alimentador (108:RF-148, ``_sistemas_de``) caía con AttributeError y los años del PIDE no se creaban.
+    monkeypatch.setattr(perfil_empresa, 'estructura_empresa', lambda: None)
     monkeypatch.setattr(integration, 'normas_de', lambda *a, **k: {})
     monkeypatch.setattr(integration, 'limites_combinados', lambda *a, **k: Lim())
     monkeypatch.setattr(proyeccion_anual, 'alcance_anual', alcance)
@@ -350,3 +354,20 @@ def test_030_rf28_los_anios_con_el_mismo_factor_que_la_escalera(tmp_path, monkey
     assert factores[str(periodo)][feeders[-1]] == pytest.approx(1.1471 ** periodo)
     with pytest.raises(ValueError, match='todos los años'):
         pcp.factores_de_la_escalera('F1', 4, {'factores': {1: 1.0}, 'origen': 'manual'})
+
+
+def test_108_rf148_un_fallo_de_la_estructura_no_corta_el_pide(monkeypatch, tmp_path):
+    """108:RF-148: que las obras por año no se guarden para el VAD no para el PIDE, se dice en sus avisos. El 09-12 una
+    estructura de la empresa con otra forma daba AttributeError en ``_sistemas_de`` y cortaba el PIDE entero."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services as sv
+
+    def roto(_feeders):
+        raise AttributeError("'dict' object has no attribute 'alimentador'")
+
+    monkeypatch.setattr(sv, '_sistemas_de', roto)
+    avisos: list[str] = []
+    ws = SimpleNamespace(plans_dir=tmp_path)
+    sv._motor_por_anio_para_el_vad(ws, 'Prueba/P1', ['A1'], {}, {}, 2026, avisos)
+    assert len(avisos) == 1 and avisos[0].startswith('Las obras por año no quedaron para el VAD')

@@ -64,7 +64,6 @@ def test_107_rf9_densidad_factores_del_f110_y_resultado_con_una_hoja_por_anio(tm
     hoja con su imagen, pide las copias de la hoja y el plan del libro las nombra en lugar de escribir sin ellas."""
     mod = _densidad()
     from convertersmartgrid.adaptadores.pit import llenado
-    from convertersmartgrid.dominio.pit.ambito import PitError
     from convertersmartgrid.adaptadores.pit.cuadros import plan_de_formatos
     cadena = {'filas': {'F-110': [{'sistema': 'S', 'potencia_mw': [2.0, 3.0]}, {'sistema': 'S', 'potencia_mw': [2.0, 1.0]}]}}
     assert mod.factores_por_sistema(cadena) == {'S': [1.0, 1.0]}
@@ -78,7 +77,9 @@ def test_107_rf9_densidad_factores_del_f110_y_resultado_con_una_hoja_por_anio(tm
     assert celdas['F-123!B4'] == 'AREA-S' and celdas['F-123!H4'] == 0 and celdas['F-123 (10)!H4'] == 30
     assert f123['imagenes'][0] == {'celda': 'F-123!A6', 'ruta': mapas['anios'][0]['png']}
     assert len(f123['hojas_a_copiar']) == 9 and 'F-123' not in llenado.CAUSAS_DE_PENDIENTE
-    with pytest.raises(PitError, match=r'F-123 \(2\)'):
-        plan_de_formatos([f123], modelo=tmp_path / 'm.xlsx', destino=tmp_path / 'd.xlsx')
+    # 107:RF-126: el plan del libro copia la hoja oficial de cada año antes de escribir (antes se detenía).
+    plan = plan_de_formatos([f123], modelo=tmp_path / 'm.xlsx', destino=tmp_path / 'd.xlsx')
+    assert {'de': 'F-123', 'a': 'F-123 (2)'} in plan['copiar_hojas'] and len(plan['copiar_hojas']) == 9
+    assert any(e['celda'] == 'F-123 (10)!H4' for e in plan['escribir'])
     solo = {**f123, 'hojas_a_copiar': []}
     assert plan_de_formatos([solo], modelo=tmp_path / 'm.xlsx', destino=tmp_path / 'd.xlsx')['imagenes'][0]['celda'] == 'F-123!A6'

@@ -234,7 +234,7 @@ def contexto_unido(contextos: Mapping[str, ContextoDemanda], red: RedUnida) -> C
     return ContextoDemanda(next(iter(periodos)), por, tuple(aportes), tuple(avisos))
 
 
-class _FactoresPorAnio:
+class FactoresPorAnio:
     """Un mapa alimentador → {año: factor frente al año base} con la forma que ``grafo_del_anio`` pide al contexto.
 
     Un alimentador o un año sin factor no se inventa: su demanda se queda como la del año base y
@@ -267,6 +267,8 @@ class Heredada:
     accion: Accion
     #: Los módulos de un banco que quedaron al cerrar el año (114:RF-100); 1 en lo demás.
     modulos: int = 1
+    #: 114:RF-130: una obra aprobada (vinculante) que el agente no eligió ni paga: está en la red desde su año de entrada.
+    vinculante: bool = False
 
     @property
     def es_obra(self) -> bool:
@@ -275,7 +277,13 @@ class Heredada:
     def como_dict(self) -> dict[str, Any]:
         return {'anio_entrada': self.anio_entrada, 'agente': self.agente, 'tipo': self.accion.tipo,
                 'elemento': self.accion.elemento, 'modulos': self.modulos,
-                'costo': self.accion.costo * self.modulos, 'modulo': self.accion.modulo}
+                'costo': self.accion.costo * self.modulos, 'modulo': self.accion.modulo,
+                **({'vinculante': True} if self.vinculante else {})}
+
+    def en_red(self, anio: int) -> bool:
+        """Si está en la red de ``anio``: la del agente desde el año siguiente al que la puso (la obra se hace durante
+        su año), la vinculante desde su propio año de entrada (el plan dice el año en que está en servicio)."""
+        return self.anio_entrada <= anio if self.vinculante else self.anio_entrada < anio
 
 
 def heredar(grafo: dict[str, Any], h: Heredada, p: ParametrosAgente) -> None:
@@ -319,6 +327,13 @@ class EntornoAnios(BaseParalela):
     al año base}); uno de los dos. Con ``pasos_por_anio`` = 1 (por defecto) cada paso es un año; con más, el año cierra
     al terminar su episodio de obras o al agotar esos pasos. El resto de opciones van tal cual a ``EntornoAgente``
     (``estructura``, ``evaluador``, ``modos``, ``protegidos``…).
+
+    114:RF-130: ``vinculantes`` son las obras aprobadas (``{anio, agente, tipo, elemento[, modulos]}``, una acción que el
+    agente tiene en su escalera): entran en la red desde su año sin que el agente las elija ni las pague. Con
+    ``retraso`` (``dominio.retraso_obras.DistribucionRetraso``, aprendida de la supervisión del PIT de todas las
+    distribuidoras), cada episodio sortea, con su semilla, cuántos años tarda cada una en entrar: el agente aprende a no
+    contar con un refuerzo aprobado que quizá no esté. Sin ``retraso``, entran el año del plan y el episodio es el de
+    siempre.
     """
 
     metadata: ClassVar[dict[str, Any]] = {**EntornoAgente.metadata, 'name': 'convertersmartgrid_obras_anios_v1'}
@@ -326,6 +341,7 @@ class EntornoAnios(BaseParalela):
     def __init__(self, grafo: Mapping[str, Any], p: ParametrosAgente, anios: Sequence[int], *,
                  anio_base: int | None = None, contexto: Any = None,
                  factores: Mapping[str, Mapping[int, float]] | None = None, pasos_por_anio: int = 1,
+                 vinculantes: Sequence[Mapping[str, Any]] = (), retraso: Any = None,
                  **opciones: Any) -> None:
         anios = [int(a) for a in anios]
         if not anios:
@@ -351,7 +367,7 @@ class EntornoAnios(BaseParalela):
             opciones.setdefault('demanda', contexto)
             self._demanda = contexto
         else:
-            self._demanda = _FactoresPorAnio(factores or {}, self.anio_base)
+            self._demanda = FactoresPorAnio(factores or {}, self.anio_base)
         self.original, self.p, self.anios = grafo, p, anios
         self.pasos_por_anio = int(pasos_por_anio)
         self.opciones = opciones
@@ -360,6 +376,12 @@ class EntornoAnios(BaseParalela):
         self.possible_agents = list(self.estructura)
         self.agents: list[str] = []
         self.heredadas: list[Heredada] = []
+        #: 114:RF-130: las obras aprobadas de este episodio, con el año de entrada que les tocó.
+        self.vinculadas: list[Heredada] = []
+        self.retraso = retraso
+        #: 114:RF-142: lo sorteado en los episodios de entrenamiento: cuántos, en cuántos entró tarde alguna aprobada y
+        #: cuántas entraron tarde en total; el resultado y el manifiesto del candidato lo llevan.
+        self.cuenta_retraso = {'episodios': 0, 'con_retraso': 0, 'obras_tarde': 0}
         self.por_anio: list[dict[str, Any]] = []
         #: 074:RF-4, RF-27: los multiplicadores de Lagrange del episodio por años, uno para todos los años y episodios.
         #: Cada año se forma un ``EntornoAgente`` nuevo con su ``Lagrange()`` a 1,0: hasta el 2026-12-07 lo que se
@@ -369,6 +391,43 @@ class EntornoAnios(BaseParalela):
         self._semilla: int | None = None
         self._i = 0
         self.entorno = self._entorno_del_anio(0)
+        self._vinculantes = self._resolver_vinculantes(vinculantes)
+
+    def _resolver_vinculantes(self, vinculantes: Sequence[Mapping[str, Any]]) -> list[tuple[int, Heredada]]:
+        """Cada obra aprobada como la acción de la escalera de su agente en la red de partida; una que el entorno no
+        ofrece (otro elemento, otro agente) no se inventa: se dice cuál."""
+        resueltas, faltan = [], []
+        for v in vinculantes:
+            agente, tipo, elemento = str(v.get('agente')), str(v.get('tipo')), str(v.get('elemento'))
+            accion = next((x for x in self.entorno.huecos.get(agente) or () if x is not None
+                           and (x.tipo, x.elemento) == (tipo, elemento)), None)
+            if accion is None or tipo not in OBRAS_DE_ALIMENTADOR:
+                faltan.append(f'{agente} {tipo} {elemento}')
+                continue
+            resueltas.append((int(v['anio']), Heredada(int(v['anio']), agente, accion, max(int(v.get('modulos') or 1), 1),
+                                                       vinculante=True)))
+        if faltan:
+            raise AniosError('obras vinculantes que el entorno no ofrece: ' + '; '.join(faltan))
+        return resueltas
+
+    def _sortear_vinculadas(self) -> list[Heredada]:
+        """Las vinculantes del episodio: sin distribución, en su año; con ella, su año más un retraso sorteado con la
+        semilla del episodio (la misma semilla, los mismos años)."""
+        if not self._vinculantes:
+            return []
+        if self.retraso is None:
+            return [h for _anio, h in self._vinculantes]
+        rng = np.random.default_rng(None if self._semilla is None else [int(self._semilla), 114130])
+        salida = [Heredada(anio + int(self.retraso.sortear(rng)), h.agente, h.accion, h.modulos, vinculante=True)
+                  for anio, h in self._vinculantes]
+        tarde = sum(h.anio_entrada > anio for (anio, _h), h in zip(self._vinculantes, salida, strict=True))
+        self.cuenta_retraso['episodios'] += 1
+        self.cuenta_retraso['con_retraso'] += int(tarde > 0)
+        self.cuenta_retraso['obras_tarde'] += int(tarde)
+        return salida
+
+    def _en_red(self, anio: int) -> list[Heredada]:
+        return [h for h in (*self.vinculadas, *self.heredadas) if h.en_red(anio)]
 
     # --- API de PettingZoo: los espacios son los del nivel de cada agente, iguales todos los años (114:RF-13)
     def observation_space(self, agent: str):
@@ -383,6 +442,12 @@ class EntornoAnios(BaseParalela):
     @property
     def tam_estado(self) -> int:
         return self.entorno.tam_estado
+
+    @property
+    def presupuesto(self) -> float:
+        """114:RF-142: el presupuesto de obras del año que se juega; con él MASAC escala la recompensa (RF-63) igual que
+        en el entorno de un año, así que el mismo ``entrenar_masac`` entrena por años sin cambiar su escala."""
+        return float(self.entorno.presupuesto)
 
     @property
     def anio(self) -> int:
@@ -409,9 +474,8 @@ class EntornoAnios(BaseParalela):
         """
         anio = self.anios[i]
         g = grafo_del_anio(self.original, self._demanda, anio - self.anio_base, zonas=self._zonas)
-        for h in self.heredadas:
-            if h.anio_entrada < anio:
-                heredar(g, h, self.p)
+        for h in self._en_red(anio):
+            heredar(g, h, self.p)
         return g
 
     def sin_factor(self, i: int) -> list[str]:
@@ -423,7 +487,7 @@ class EntornoAnios(BaseParalela):
         k = self.anios[i] - self.anio_base
         if k <= 0:
             return []
-        if isinstance(self._demanda, _FactoresPorAnio):
+        if isinstance(self._demanda, FactoresPorAnio):
             return sorted(c for c in self._zonas if not self._demanda.tiene(c, k))
         return sorted(c for c in self._zonas if c not in self._demanda.por_alimentador)
 
@@ -434,7 +498,7 @@ class EntornoAnios(BaseParalela):
 
     def _modulos_heredados(self) -> dict[str, int]:
         salida: dict[str, int] = {}
-        for h in self.heredadas:
+        for h in self._en_red(self.anio):
             if h.accion.tipo == 'banco':
                 salida[h.accion.elemento] = salida.get(h.accion.elemento, 0) + h.modulos
         return salida
@@ -451,7 +515,7 @@ class EntornoAnios(BaseParalela):
         Devuelve si marcó alguna."""
         cierra = {'terna': {'terna', 'seccion'}, 'seccion': {'seccion'}, 'regulador': {'regulador'}}
         heredadas = [(cierra.get(h.accion.tipo, {h.accion.tipo}), set(h.accion.ramas or (h.accion.elemento,)))
-                     for h in self.heredadas if h.es_obra and h.accion.tipo != 'banco']
+                     for h in self._en_red(self.anio) if h.es_obra and h.accion.tipo != 'banco']
         if not heredadas:
             return False
         e, marcadas = self.entorno, False
@@ -489,6 +553,8 @@ class EntornoAnios(BaseParalela):
         sin_factor = self.sin_factor(i)
         for a in info:
             info[a] = {**info[a], 'anio': self.anios[i], 'heredadas': [h.como_dict() for h in self.heredadas],
+                       **({'vinculantes': [h.como_dict() for h in self.vinculadas if h.en_red(self.anios[i])]}
+                          if self.vinculadas else {}),
                        **({'sin_factor': sin_factor} if sin_factor else {})}
         return obs, info
 
@@ -496,6 +562,8 @@ class EntornoAnios(BaseParalela):
         self._semilla = seed
         self.heredadas = []
         self.por_anio = []
+        self._i = 0
+        self.vinculadas = self._sortear_vinculadas()
         self.entorno = self._entorno_del_anio(0)
         return self._empezar_anio(0)
 
@@ -584,8 +652,14 @@ class EntornoAnios(BaseParalela):
                 'por_anio': [{k: v for k, v in r.items() if k != 'resultado'} for r in self.por_anio],
                 'en_norma': bool(self.por_anio) and all(r['en_norma'] for r in self.por_anio),
                 'costo_obras': sum(r['costo_obras'] for r in self.por_anio),
+                # 114:RF-142: ``costo`` y ``violacion`` con el nombre del entorno de un año, para que la mejor política
+                # de MASAC (RF-37) se elija con la misma clave entrenando por años.
+                'costo': sum(r['costo_obras'] for r in self.por_anio),
+                'violacion': float(sum(float((r.get('resultado') or {}).get('violacion') or 0.0)
+                                       for r in self.por_anio)),
                 'obras': [h.como_dict() for h in self.heredadas if h.es_obra],
-                'maniobras': [h.como_dict() for h in self.heredadas if not h.es_obra]}
+                'maniobras': [h.como_dict() for h in self.heredadas if not h.es_obra],
+                **({'vinculantes': [h.como_dict() for h in self.vinculadas]} if self.vinculadas else {})}
 
 
 def jugar_anios(entorno: EntornoAnios, elegir, *, semilla: int | None = None) -> dict[str, Any]:

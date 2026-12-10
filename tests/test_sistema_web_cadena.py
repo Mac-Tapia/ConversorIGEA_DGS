@@ -197,6 +197,10 @@ class WebCadena:
         estudios = [{'estudio': 'flujo', 'caso': 'Sin proyecto', 'error': 'no converge' if self.fallido else None}]
         return {'id': trabajo['id'], 'status': 'done', 'result': {'estudios': estudios}}
 
+    def trabajo(self, ident):
+        # 091:RF-49: el resultado del trabajo ya hecho, sin medidas: la retomada dice lo guardado.
+        return self.esperar({'id': ident})
+
 
 def test_estudios_e_informe_al_final_sin_repetir(sw, tmp_path, monkeypatch):
     """091:RF-36 / 091:RF-37 — los estudios y luego el resumen; con la misma calibración y obras, no se repiten; con

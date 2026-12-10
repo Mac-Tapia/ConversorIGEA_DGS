@@ -282,6 +282,10 @@ class Web:
             raise Cancelado(f'cancelada antes de {ruta}')
         return self._pedir('PUT', f'/api/workspaces/{self.espacio}{ruta}', **kw)
 
+    def trabajo(self, ident: str) -> dict:
+        """El estado y el resultado de un trabajo de la web (091:RF-49: el de unos estudios ya hechos)."""
+        return self._pedir('GET', f'/api/jobs/{ident}') or {}
+
     def esperar(self, trabajo: dict, limite_s: float = 6 * 3600) -> dict:
         fin = time.monotonic() + limite_s
         visto = None
@@ -289,8 +293,12 @@ class Web:
         while time.monotonic() < fin:
             estado = self._pedir('GET', f"/api/jobs/{trabajo['id']}")
             if estado['status'] in TERMINADOS:
-                if pedida:
-                    raise Cancelado(f"«{trabajo.get('title')}» terminó «{estado['status']}» tras pedir cancelarlo")
+                if pedida or estado['status'] == 'cancelled':
+                    # 002:RF-50: cancelado desde la web (el operador o la API) es lo mismo que por el fichero: la cadena
+                    # para y la orden siguiente retoma por su huella. Ica (2026-12-09): la escalera cancelada por la API
+                    # se tomó por terminada y la cadena lanzó «Estudios» sobre un «Con proyecto» a medias.
+                    raise Cancelado(f"«{trabajo.get('title')}» terminó «{estado['status']}»"
+                                    + (' tras pedir cancelarlo' if pedida else ' (cancelado desde la web)'))
                 return estado
             if self.cancelada() and not pedida:
                 # 002:RF-49: el trabajo en curso se cancela por la web (que avisa a su guion por su fichero y termina lo
@@ -1185,8 +1193,10 @@ def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verifi
                           converge=True)
         elif desde_cero:
             # Las cargas de los que empiezan de cero aún no tienen obra: su escalera es la que debe hacerlo converger.
-            print(f'«{caso}» aún no converge; las obras de {", ".join(con_obras)} no se cambian y sigue la escalera '
-                  f'de {", ".join(desde_cero)}', flush=True)
+            # 087:RF-91: la escalera de la web reabre la de uno de ellos si una carga suya es la que impide converger.
+            print(f'«{caso}» aún no converge; las obras de {", ".join(con_obras)} se conservan y sigue la escalera '
+                  f'de {", ".join(desde_cero)}; si una carga de ellos impide converger, su escalera se reabre para ella '
+                  'desde sus obras', flush=True)
         else:
             mensajes = '; '.join(map(str, verificado.get('mensajes') or [])) or 'sin mensajes de DIgSILENT'
             print(f'«{caso}» no converge con el bloque nuevo: {mensajes}. Las obras no se cambian: revíselo o '
@@ -1311,8 +1321,10 @@ def cuadre_y_diagnostico(web: Web, proyecto: str, feeders: list[str], resultado:
     for i in ((respuesta.get('ajuste') or {}).get('informes') or []):
         if i.get('feeder') and vale_para_el_cuadre(i):
             informes.setdefault(str(i['feeder']), i)
+    # 091:RF-48: el alimentador dedicado con diferencia de medidores, con la cabecera que dejó su calibración.
     objetivos = {f: {**(i.get('objetivo') or {}), 'tolerancia': i.get('tolerancia'),
-                     'criterio': i.get('criterio_cuadre'), 'zonas': i.get('zonas'), 'central': i.get('central')}
+                     'criterio': i.get('criterio_cuadre'), 'zonas': i.get('zonas'), 'central': i.get('central'),
+                     'dedicado': i.get('dedicado'), 'cabecera_calibrada_kw': (i.get('cabecera') or {}).get('kw')}
                  for f, i in informes.items()}
     alims = list(feeders) or sorted(objetivos)
     filas = resultado.get('resultados') or []
@@ -1338,7 +1350,14 @@ def imprimir_cuadre_y_diagnostico(hecho: dict) -> int:
                       f"zonas: {zonas}; cabecera DIgSILENT {c['cabecera_kw']:,.1f} kW frente a "
                       f"{c['cabecera_calibrada_kw']:,.1f} kW de la calibración ({c['diferencia_pct']:+.2f} %, tolerancia "
                       f"{c['tolerancia_pct']:.1f} %): ")
+        elif c.get('criterio') == 'alimentador dedicado':                      # 091:RF-48
+            cifras = (f"máxima {c['maxima_kw']:,.1f} kW, su cliente y sus pérdidas dan "
+                      f"{c['cabecera_calibrada_kw']:,.1f} kW ({c['medidores_pct']:+.2f} %); DIgSILENT "
+                      f"{c['cabecera_kw']:,.1f} kW ({c['diferencia_pct']:+.2f} % de la calibración, tolerancia "
+                      f"{c['tolerancia_pct']:.1f} %): ")
         print(f"  {c['alimentador']}: {cifras}{c['estado']}", flush=True)
+        if c.get('estado') == 'diferencia de medidores':
+            print('    revise el medidor del cliente o el de la cabecera: la calibración no cambia las fijas.', flush=True)
     print('Diagnóstico de «Con proyecto» frente a la norma:', flush=True)
     for d in hecho.get('diagnostico') or []:
         detalle = '; '.join(f"{v['tipo']} en {v['elemento']}: {v['valor']} (límite {v['limite']})"
@@ -1372,8 +1391,27 @@ def estudios_e_informe(web: Web, proyecto: str, feeders: list[str], estudios: li
               'no se repiten.', flush=True)
         CADENA.anotar('estudios', 'hecho')
         token = previo.get('token')
-        # 091:RF-41: el cuadre y el diagnóstico de esa corrida se dicen otra vez; sin ellos (anterior a la 091:RF-39), nada.
-        rc_cuadre = imprimir_cuadre_y_diagnostico(previo) if previo.get('cuadre') else 0
+        # 091:RF-49: el cuadre y el diagnóstico se rehacen con el criterio vigente sobre el resultado guardado de esa
+        # corrida, sin repetir ningún flujo. Nasca (usuario, 2026-12-10): la corrida retomada repetía el diagnóstico de
+        # antes, que juzgaba las barras de baja de las SED (042:RF-155), y hubo que quitar el paso a mano; «el conversor
+        # debe ser adaptable, acomodarse en algo ya hecho… y continuar». Sin el trabajo, lo guardado (091:RF-41).
+        from convertersmartgrid.aplicacion.estudios_pf import violaciones_vigentes
+
+        resultado = vigentes = None
+        if previo.get('trabajo'):
+            try:
+                resultado = web.trabajo(previo['trabajo']).get('result') or None
+            except RuntimeError as exc:
+                print(f'  el resultado de la corrida {token} no está en la web ({exc}): se dice el guardado.', flush=True)
+        if resultado:
+            vigentes = violaciones_vigentes(resultado)
+        if vigentes is not None:
+            rc_cuadre, hecho_cuadre = cuadre_y_diagnostico(web, proyecto, feeders,
+                                                           {**resultado, 'violaciones': vigentes})
+            CADENA.anotar('estudios', 'hecho', **hecho_cuadre)
+        else:
+            # 091:RF-41: sin el resultado, lo guardado de esa corrida; sin ellos (anterior a la 091:RF-39), nada.
+            rc_cuadre = imprimir_cuadre_y_diagnostico(previo) if previo.get('cuadre') else 0
     else:
         plan = web.post('/pf/estudios/plan', json={
             'project': proyecto, 'feeders': list(feeders), 'estudios': list(estudios),

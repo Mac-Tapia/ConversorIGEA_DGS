@@ -105,6 +105,9 @@ HISTORIAL_SELLADO: tuple[dict[str, str | None], ...] = (
     {'fecha': '2026-11-25', 'huella': '3fe96cf8c3f4fdd040ba405b1b2750f04e4943ac1af8eb444e94f7d692294a85', 'revision': None,
      'motivo': '98ed9614 → 3fe96cf8: solo el ancla de calibracion_alcance-002, al pasar el tope de 3 alimentadores a '
                'ambitoMaxima.ts'},
+    {'fecha': '2026-12-09', 'huella': '52cf08fc8279bab6c630cf4f6319a252b43fcf6a021061c6a8fbae4447b8f7f9', 'revision': None,
+     'motivo': '3fe96cf8 → 52cf08fc: solo el ancla de salidas_auxiliares-005, al decir el plan del informe que también '
+               'se repite desde la web'},
 )
 #: 076:RF-28: quién marcó la hoja; el maestro hace el rol del revisor por orden del usuario (2026-11-03), y no es humano.
 REVISORES = ('operador', 'maestro')

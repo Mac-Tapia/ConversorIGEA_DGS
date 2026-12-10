@@ -28,7 +28,7 @@ from typing import Any
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo
 from ...dominio.pit import PitError
 
-__all__ = ['ESQUEMA_MAPEO', 'MAPEO', 'cargar_mapeo', 'celdas_de_formato']
+__all__ = ['ESQUEMA_MAPEO', 'MAPEO', 'cabecera_del_mapeo', 'cargar_mapeo', 'celdas_de_formato']
 
 ESQUEMA_MAPEO = 'pit_mapeo_formatos_v1'
 MAPEO = Path(__file__).resolve().parents[4] / 'config' / 'pit_mapeo_formatos.json'
@@ -46,6 +46,25 @@ def cargar_mapeo(ruta: Path | str | None = None) -> dict[str, Any]:
             datos.get('formatos'), dict):
         raise PitError(f'{ruta} no es un mapeo de formatos ({ESQUEMA_MAPEO})')
     return datos
+
+
+def cabecera_del_mapeo(registro: RegistroNormativo, codigo: str, fecha: str | None = None,
+                       mapeo: Mapping[str, Any] | None = None) -> dict[str, str]:
+    """107:RF-202: las celdas de cabecera de un formato sin bloques (campo → celda, y ``imagen`` si la lleva), con cada
+    rótulo comprobado en la plantilla transcrita. El F-123 (mapas de densidad) escribía su área y su año en celdas fijas
+    del código: si la norma movía el rótulo, el año iba a la celda equivocada sin aviso."""
+    formato = ((mapeo or cargar_mapeo()).get('formatos') or {}).get(codigo)
+    if not formato or not formato.get('cabecera'):
+        raise PitError(f'{codigo}: sin mapeo de su cabecera en config/pit_mapeo_formatos.json')
+    celdas, _ = _plantilla(registro, codigo, fecha)
+    out = {}
+    for c in formato['cabecera']:
+        fila, letra, texto = c['rotulo']
+        _comprobar(codigo, celdas, int(fila), str(letra), str(texto))
+        out[str(c['campo'])] = str(c['celda'])
+    if formato.get('imagen'):
+        out['imagen'] = str(formato['imagen'])
+    return out
 
 
 def _plantilla(registro: RegistroNormativo, codigo: str, fecha: str | None) -> tuple[dict[tuple[int, str], str], Any]:
@@ -130,6 +149,8 @@ def _columnas_del_bloque(codigo: str, plantilla: Mapping[tuple[int, str], str], 
             raise PitError(f'{codigo}: la norma pide {horizonte} años y la plantilla no trae la columna del año {i} '
                            f'({letra}{fila}); revisar la plantilla o la regla del horizonte')
         columnas.append({'letra': letra, 'rotulo': [fila, letra, texto], 'campo': str(serie['campo']), 'indice': i})
+        if serie.get('origen'):  # 107:RF-128: el año i sale del año i del formato de origen
+            columnas[-1]['origen'] = {**serie['origen'], 'campo': f'{serie["origen"]["campo"]}[{i}]'}
     return columnas
 
 
@@ -161,6 +182,25 @@ def _valor(fila: Mapping[str, Any], col: Mapping[str, Any]) -> Any:
     if isinstance(valor, Mapping):
         return valor.get(i, valor.get(str(i)))
     return valor[i] if isinstance(valor, (list, tuple)) and i < len(valor) else None
+
+
+def _origen_de_columna(col: Mapping[str, Any], fila: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """El origen de una celda que sale de otro formato (art. 30.2, Gráfico 2; 107:RF-128): lo declara la columna en
+    ``config/pit_mapeo_formatos.json`` (``origen``: ``formato``, ``campo``, ``factor`` y ``fila_con``, campo del
+    origen → campo propio cuyo valor identifica la fila) o el renglón de la fuente (``_origen``: campo → origen ya
+    resuelto). ``vinculos_formatos`` lo busca entre lo llenado."""
+    if fila is None:
+        return None
+    propio = (fila.get('_origen') or {}).get(col['campo'])
+    if propio:
+        return dict(propio)
+    declarado = col.get('origen')
+    if not declarado:
+        return None
+    origen = {k: v for k, v in declarado.items() if k != 'fila_con'}
+    origen['fila_con'] = {destino: fila.get(propio_campo) for destino, propio_campo in
+                          (declarado.get('fila_con') or {}).items()}
+    return origen
 
 
 def celdas_de_formato(registro: RegistroNormativo, codigo: str, datos: Mapping[str, Any],
@@ -217,7 +257,10 @@ def celdas_de_formato(registro: RegistroNormativo, codigo: str, datos: Mapping[s
                                                           f'{", ".join(sin_campo)}', 'columnas': sin_campo})
         filas = list((datos.get('bloques') or {}).get(b['bloque']) or ())
         # Una serie en filas trae en la plantilla una fila por año (comprobadas arriba): esas son sus filas de ejemplo.
-        capacidad = len(_anios_de_serie_filas(b, horizonte)) if 'serie_filas' in b else _capacidad(plantilla, b)
+        # ``filas_ejemplo`` fija las filas de ejemplo cuando la fila siguiente empieza con la misma palabra y no lo es
+        # (F-205: tras «Alternativa "n"» viene «Alternativa Seleccionada :», que no es una alternativa más).
+        capacidad = (len(_anios_de_serie_filas(b, horizonte)) if 'serie_filas' in b
+                     else int(b['filas_ejemplo']) if 'filas_ejemplo' in b else _capacidad(plantilla, b))
         primera = int(b['fila_marca']) + desplazamiento
         if len(filas) > capacidad:
             insertar[b['bloque']] = len(filas) - capacidad
@@ -243,6 +286,9 @@ def celdas_de_formato(registro: RegistroNormativo, codigo: str, datos: Mapping[s
                                'columna': col['rotulo'][2], 'celda': f'{codigo}!{col["letra"]}{primera + i - 1}',
                                'valor': valor, 'traza': traza})
                 celdas[-1]['_plantilla'] = (int(b['fila_marca']) + min(i, capacidad) - 1, col['letra'])
+                origen = _origen_de_columna(col, fila)
+                if origen and valor is not None:
+                    celdas[-1]['origen'] = origen
         extra = insertar.get(b['bloque'], 0)
         if b.get('fila_total'):
             _comprobar(codigo, plantilla, int(b['fila_total']), 'A', str(b['marca_total']))
@@ -374,3 +420,11 @@ def _llenar_grupo(codigo, plantilla, g, datos, base, celdas, huecos, insertar, g
             celdas[-1]['_plantilla'] = (total_plantilla, col['letra'])
         desplazamiento += extra
     return desplazamiento
+
+
+# 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
+comprobar = _comprobar
+letra = _letra
+numero = _numero
+plantilla = _plantilla
+aplicar_no_llenar = _aplicar_no_llenar

@@ -21,6 +21,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 def cola(tmp_path, monkeypatch):
     monkeypatch.setenv(pf_arnes.VARIABLE_TURNO, str(tmp_path / 'turno'))
     monkeypatch.setenv(pf_arnes.VARIABLE_COLA, str(tmp_path / 'cola'))
+    # 019:RF-29 mide la memoria del proceso que sirve, que aquí es pytest: en la suite completa (09-12, puerta) pasaba
+    # del tope tras la primera orden y la segunda se quedaba en la cola. El reciclado lo prueba su propia prueba.
+    monkeypatch.setenv('CSG_PF_MEMORIA_MAX_MB', str(10**9))
     (tmp_path / 'cola').mkdir()
     return tmp_path / 'cola'
 

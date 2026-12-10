@@ -586,8 +586,8 @@ def _zonas(n=30, seed=11, sin_escaladas_arriba=False):
 
 
 def test_objetivo_de_dos_zonas():
-    """021:RF-33, 021:RF-40, 021:RF-41 — el objetivo con central: aguas arriba, aguas abajo y la
-    generación del mismo registro, el de la máxima de demanda."""
+    """021:RF-40, 021:RF-41 — el objetivo con central: aguas arriba, aguas abajo y la generación del mismo
+    registro, el que da la máxima con central (021:RF-90)."""
     o = objetivo_zonas_de(_con_central())
     assert (o.arriba.kw, o.arriba.kvar) == (1131.0, 380.0)
     assert (o.abajo.kw, o.abajo.kvar) == (9622.0, 2100.0)

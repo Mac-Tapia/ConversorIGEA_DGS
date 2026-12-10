@@ -352,6 +352,16 @@ Aceptación
   la cola de su error, y el registro de la destilación (RF-62) la llevará en `fallos_maestro`: «el maestro no respondió»
   dice por qué.
 
+- RF-82: EL SISTEMA añadirá al corpus integral del intérprete las etiquetas por votos del maestro (RF-64) como plata,
+  con la tarea más votada, la fracción de votos como confianza y su origen; las de menos acuerdo que el mínimo se
+  apartarán. Las etiquetas de Ollama no se guardan y no entran: `--destilar` queda como vía antigua, que no pone modelos
+  en uso (decisión del 2026-12-08, con la opción recomendada).
+- RF-83: CUANDO se registre el PIDE vigente de la empresa en las fuentes del espacio, EL SISTEMA construirá su dataset
+  (corpus y ejemplos) como trabajo de la web, leyendo el expediente en una copia temporal.
+- RF-84: SI no hay dataset del PIDE, ENTONCES el PIDE lo dirá en sus avisos, con cómo se construye.
+- RF-85: SI un dataset de los trabajadores del aprendizaje no tiene el esquema vigente, ENTONCES el mensaje nombrará la
+  acción de la web que lo reconstruye, sin una orden de la consola.
+
 ## Fuera de alcance
 
 - Modelos en la nube o servicios de terceros: todo es local (P9).

@@ -193,6 +193,18 @@ def test_089_el_ingenuo_estacional_repite_la_ultima_semana():
     assert np.isnan(pd_.ingenuo_estacional(t_h[:10], y_h[:10], corto)).all(), "sin la semana anterior, vacío"
 
 
+def test_089_rf123_050_rf61_el_ingenuo_con_huecos_se_mide_donde_tiene_pareja():
+    """089:RF-123, 050:RF-61 — el 06-12 los 28 pronósticos de cabecera quedaron rechazados por «falta la referencia
+    ingenua»: los huecos del ingenuo volvían NaN su WAPE. Se mide donde hay lo observado y lo pronosticado, y la cobertura
+    lo dice."""
+    y = np.array([10.0, 20.0, np.nan, 40.0])
+    p = np.array([11.0, np.nan, 30.0, 36.0])
+    m = pd_.medir(y, p)
+    assert m['n'] == 2 and m['wape'] == (1.0 + 4.0) / (10.0 + 40.0)
+    assert m['cobertura'] == 2 / 3
+    assert pd_.medir(y, np.full(4, np.nan))['cobertura'] == 0.0
+
+
 def test_089_la_competicion_deja_sus_pares_y_el_ingenuo_sin_tocar_la_puerta(tmp_path):
     """089:RF-122, RF-123 — los pares de prueba de cada método y el ingenuo como referencia, fuera de la elección."""
     assert hasattr(pd_, 'guardar_pares_prueba'), 'la competición no deja sus pares de prueba (089:RF-122)'

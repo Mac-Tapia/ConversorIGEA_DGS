@@ -48,3 +48,10 @@
 - [ ] T12 [DIgSILENT] Pisco recalibrado con las máximas actualizadas sin cambiar transformadores ni bancos. (RF-21)
       Hecho cuando: la corrida de `tools/sistema_web.py` deja la variación `SED_NTP_` y los bancos como estaban (sonda
       antes y después) y su informe dice «solo se escalan las demandas».
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): la recalibración de Pisco del 07-12
+      (`datos/registros/puertas/puertas_0612/sistema_pisco_0712_pampa.log`) existe, pero no hay sonda de transformadores
+      y bancos antes y después, y su registro no dice «solo se escalan las demandas». Falta.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún informe de calibración de los
+      espacios de Pisco y de los sistemas lleva `sin_cambios_fisicos` ni el aviso «Recalibración: solo se escalan las
+      demandas …» que escribe `tools/ajuste_cabecera_pf.py` (101:RF-21), y no hay sonda de transformadores y bancos
+      antes y después. No se cierra.

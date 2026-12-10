@@ -1,0 +1,113 @@
+{
+ "amplia": "RCD 217-2013-OS/CD",
+ "esquema": "registro_normativo_v1",
+ "nota": "107 T79 (107:RF-110 a RF-125). La presentación del estudio del PIT y de su modificación según la Norma Tarifas: libros de formatos y su enlace (art. 29 y 30), conceptos y decimales de los formatos (29.2), medios y foliado (5.5, 5.6), existentes y propuesta del plan (5.7.2, 5.7.6) y aspectos mínimos de la modificación (5.8.3). Cada regla con su texto literal de la copia rcd_217-2013.txt (sha256 169ec5832f7cbeb5e4f088f9a4071c6688e82caa623c148f63ff19f095626d3f), sus líneas y su página; las flechas del Gráfico 2 se leyeron en la página 48 del PDF oficial (impresa 47). Transcrito a mano: no lo genera ninguna herramienta.",
+ "reglas": [
+  {
+   "articulo_o_anexo": "art. 30.2, Gráfico 2",
+   "cita_literal": "30.2. La lógica de enlace de los formatos es la que se muestra en el gráfico siguiente: Gráfico 2 ENLACE DE FORMATOS FORMATOS DEMANDA FORMATOS SER FORMATOS INVERSIÓN FORMATOS TARIFAS Y COMPENSACIONES FORMATO COyM FORMATOS INFORMACIÓN GENERAL",
+   "clave": "pit.enlace_formatos",
+   "interpretacion": "las flechas del Gráfico 2 (pág. 48 del PDF): Información General → SER; Demanda → SER; Demanda → Tarifas y Compensaciones; SER → Inversión; SER → COyM; Inversión → Tarifas y Compensaciones; COyM → Tarifas y Compensaciones. Los grupos, con los rangos de la Tabla 1 del art. 30.1",
+   "lineas": "2198-2224",
+   "pagina": "48",
+   "unidad": "",
+   "valor": {
+    "grupos": {
+     "informacion_general": "F-001 a F-003",
+     "demanda": "F-101 a F-124",
+     "ser": "F-201 a F-212",
+     "inversion": "F-301 a F-306",
+     "coym": "F-401",
+     "tarifas": "F-501 a F-523"
+    },
+    "enlaces": [
+     ["informacion_general", "ser"],
+     ["demanda", "ser"],
+     ["demanda", "tarifas"],
+     ["ser", "inversion"],
+     ["ser", "coym"],
+     ["inversion", "tarifas"],
+     ["coym", "tarifas"]
+    ]
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 29.2 (Demanda de Energía, ME, MN, Potencia, Potencia coincidente, Tensión, Venta de Energía)",
+   "cita_literal": "Demanda de Energía: Valor numérico con dos decimales [...] expresado en MWh. [...] ME: Costos de procedencia extranjera expresados en US$ con dos decimales. MN: Costos de procedencia nacional expresados en US$ con dos decimales. [...] Potencia: Valor con dos decimales [...] Potencia coincidente: Valor con dos decimales, expresado en MW [...] Tensión: Valor numérico con un decimal de la tensión nominal de la Barra o del Punto de Suministro. [...] Venta de Energía: Valor numérico con dos decimales , expresado en MWh",
+   "clave": "pit.decimales_formatos",
+   "interpretacion": "los decimales de cada concepto; «campos» es la convención de nombres del mapeo de formatos del conversor (config/pit_mapeo_formatos.json): el campo exacto o su sufijo",
+   "lineas": "2095-2150",
+   "pagina": "46-47",
+   "unidad": "decimales",
+   "valor": {
+    "conceptos": {"tension_kv": 1, "potencia_mw": 2, "energia_mwh": 2, "monto_usd": 2},
+    "campos": {
+     "exactos": {"tension_kv": "tension_kv"},
+     "sufijos": {"_mw": "potencia_mw", "_mwh": "energia_mwh", "_usd": "monto_usd", "_mn": "monto_usd", "_me": "monto_usd"}
+    }
+   }
+  },
+  {
+   "articulo_o_anexo": "art. 29.2 (Año(s))",
+   "cita_literal": "S e consideran enteros, es decir desde el mes de enero hasta el mes de diciembre en lo referente a la proyección de la demanda, mi entras que para el cálculo de Peajes y Compensaciones e l año 1 se inicia en el mes de mayo del año en que entra en vigencia la fijación tarifaria.",
+   "clave": "pit.peajes.anio_1_desde_mes",
+   "lineas": "2095-2150",
+   "pagina": "46",
+   "unidad": "mes",
+   "valor": 5
+  },
+  {
+   "articulo_o_anexo": "art. 5.7.2",
+   "cita_literal": "Las instalaciones de transmisión existentes, a informarse en la oportunidad de proponerse el nuevo Plan de Inversiones, incluyen las que estando en el Plan de Inversiones aprobado se prevé serán puestas en operaci ón comercial hasta el mes de abril del año de la siguiente fijación de Tarifas y Compensaciones de los SST y SCT. Las que no se ejecuten hasta el último día de dicho mes de abril, podrán incluirse en el nuevo Plan de Inversiones a proponerse para la revisi ón y aprobación por parte de OSINERGMIN, donde tendrá que demostrarse que continúan siendo necesarias para la atención de la demanda, mediante el respectivo análisis técnico -económico comparativo de alternativas que verifique que además de mantenerse como técnicamente viables representan la alternativa de mínimo costo.",
+   "clave": "pit.existentes.puesta_en_operacion_hasta_mes",
+   "lineas": "558-584",
+   "pagina": "13",
+   "unidad": "mes",
+   "valor": 4
+  },
+  {
+   "articulo_o_anexo": "art. 5.7.2",
+   "cita_literal": "Para los ESTUDIOS que involucren sistemas tipo SCTPT, se debe incluir copia de la concesión definitiva otorgada por el Ministerio de Energía y Minas, así como la descripción de las características generales de cada línea o subestación y el plazo previsto para la puesta en operación comercial",
+   "clave": "pit.existentes.sctpt_sustento",
+   "lineas": "558-584",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {"tipos": ["SCTPT"], "documentos": ["concesion_definitiva", "descripcion_caracteristicas", "plazo_puesta_en_operacion"]}
+  },
+  {
+   "articulo_o_anexo": "art. 5.5",
+   "cita_literal": "5.5. Los documentos impresos que formen parte del ESTUDIO, deberán estar debidamente etiquetados y numerados por volúmenes correlativos; y, todas las hojas del ESTUDIO deberán estar numeradas (foliadas) en forma consecutiva, sin reiniciarla en cada volumen.",
+   "clave": "pit.presentacion.foliado",
+   "lineas": "541-544",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {"volumenes_correlativos": true, "rotulo_por_volumen": true, "folio_consecutivo_sin_reiniciar": true}
+  },
+  {
+   "articulo_o_anexo": "art. 5.6",
+   "cita_literal": "5.6. Los archivos electrónicos que se adjunten deberán presentarse en formatos compatibles con MS Word, MS Excel , Autocad y/o Google Earth correlacionado con la data correspondiente. Cuando corresponda, los archivos Excel deben presentarse debidamente vinculados.",
+   "clave": "pit.presentacion.medios",
+   "interpretacion": "Word → .docx; Excel → .xlsx; AutoCAD → .dxf (el unifilar); Google Earth → .kmz con los datos de cada instalación",
+   "lineas": "545-548",
+   "pagina": "13",
+   "unidad": "",
+   "valor": {"word": "docx", "excel": "xlsx", "autocad": "dxf", "google_earth": "kmz"}
+  },
+  {
+   "articulo_o_anexo": "art. 5.8.3",
+   "cita_literal": "5.8.3. El contenido de los ESTUDIOS a presentarse en la oportunidad que se solicite una modificación del Plan de Inversiones, debe comprender como mínimo lo s siguientes aspectos a desarrollarse bajo los mismos criterios y metodología establecidos en la definición del Plan de Inversiones, salvo se sustente debidamente si alguno o algunos de estos aspectos no es relevante para el pedido de modificación a presentarse:",
+   "clave": "pit.modificacion.aspectos_minimos",
+   "lineas": "612-648",
+   "pagina": "14-15",
+   "unidad": "",
+   "valor": {
+    "a": "resumen ejecutivo: actualización de la demanda, nueva alternativa y reprogramación",
+    "b": "Elementos que se eliminan, cambian o agregan, con sus razones",
+    "c": "revisión de la proyección de la demanda de energía y potencia",
+    "d": "análisis técnico y económico de las alternativas excluyentes",
+    "e": "información general de las instalaciones según los formatos",
+    "f": "reprogramación por Elemento con su plazo de puesta en operación comercial y las bajas del Período Tarifario vigente"
+   }
+  }
+ ]
+}

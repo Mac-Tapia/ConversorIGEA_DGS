@@ -12,7 +12,8 @@ los resúmenes (F-119 a F-122), llenados por el motor común de plantillas.
 
 Nada se supone: sin una fuente, su formato sale como plantilla con la causa; sin la proyección de los usuarios libres,
 los resúmenes no se suman (la nota de cada formato pide la suma de los dos) y lo dicen, salvo que el perfil declare que el
-área no tiene usuarios libres. Las filas de totales por nivel de F-109 a F-112 y F-120 a F-122 se nombran como hueco.
+área no tiene usuarios libres. Las filas de totales por nivel de F-120 a F-122 (TOTAL MAT, AT, MT y del área) suman las
+barras de cada nivel (num. 8.1.2.f, 107:RF-86).
 """
 from __future__ import annotations
 
@@ -252,6 +253,41 @@ def celdas_resumen(registro: RegistroNormativo, resumen: Mapping[str, Any], area
     for codigo, filas in resumen['filas'].items():
         r = celdas_de_formato(registro, codigo, {'fuente': fuente, 'cabecera': {'area': area},
                                                  'bloques': {'devanados': filas}}, fecha=fecha)
-        r['huecos'].append({'bloque': 'totales', 'causa': HUECO_TOTALES})
+        _celdas_totales(registro, codigo, filas, r, fuente, fecha)
         salida[codigo] = r
     return salida
+
+
+#: Las filas de totales de F-120 a F-122 (columna B) y la clave de :func:`demanda_norma.totales_por_nivel`.
+_TOTALES = (('TOTAL MAT', 'MAT'), ('TOTAL AT', 'AT'), ('TOTAL MT', 'MT'), ('TOTAL', 'TOTAL'))
+
+
+def _celdas_totales(registro: RegistroNormativo, codigo: str, filas: Sequence[Mapping[str, Any]],
+                    resultado: dict[str, Any], fuente: Mapping[str, str], fecha: str | None) -> None:
+    """Las filas TOTAL MAT, AT, MT y del área (num. 8.1.2.f, 107:RF-86): la suma por nivel de cada año, en la fila de
+    la plantilla desplazada por las barras que el bloque inserte. Antes quedaban como hueco (HUECO_TOTALES)."""
+    from .demanda_norma import totales_por_nivel
+    from .plantillas import MOTOR, comprobar as _comprobar, letra as _letra, numero as _numero, plantilla as _plantilla
+
+    plantilla, _ = _plantilla(registro, codigo, fecha)
+    totales = totales_por_nivel(registro, filas, fecha)
+    desplazamiento = int(resultado['filas_a_insertar'].get('devanados', 0))
+    inicio = _numero('E')
+    for rotulo, clave in _TOTALES:
+        fila_p = next((f for (f, letra), t in plantilla.items() if letra == 'B' and ' '.join(t.split()) == rotulo), None)
+        if fila_p is None:
+            resultado['huecos'].append({'bloque': 'totales', 'causa': f'la plantilla de {codigo} no trae «{rotulo}»'})
+            continue
+        _comprobar(codigo, plantilla, fila_p, 'B', rotulo)
+        for i, valor in enumerate(totales[clave]):
+            letra = _letra(inicio + i)
+            traza = {'fuente': {'nombre': str(fuente['nombre']), 'huella': str(fuente['huella'])}, 'motor': MOTOR,
+                     'regla': 'pit.niveles_tension_kv', 'campo': f'total_{clave.lower()}',
+                     'calculo': f'suma de las barras de {clave} del año {i}' if clave != 'TOTAL' else
+                     f'MAT + AT + MT del año {i}'}
+            if valor is None:
+                traza['motivo'] = '; '.join(totales['motivos']) or 'falta el valor de alguna barra de ese año'
+            resultado['celdas'].append({'id': f'{codigo}!totales:{clave}:{i}', 'cuadro': codigo, 'bloque': 'totales',
+                                        'fila': clave, 'campo': f'total_{clave.lower()}', 'columna': rotulo,
+                                        'celda': f'{codigo}!{letra}{fila_p + desplazamiento}', 'valor': valor,
+                                        'traza': traza, '_plantilla': (fila_p, letra)})

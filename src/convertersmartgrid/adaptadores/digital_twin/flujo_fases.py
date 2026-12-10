@@ -255,15 +255,17 @@ def _solucion_de(sis: SistemaMallado, datos: DatosFases, ids: dict, res: Mapping
     v = np.where(np.isfinite(v), v, 0.0)
     theta_fases = np.where(sis.alimentado[:, None], res[C.node]['u_angle'], 0.0)[idx]
     theta = theta_fases[:, 0]
-    i_ramas = np.full(len(sis._arista[0]), np.nan)
-    i_ramas[ids['reales']] = 2.0 * np.max(res[C.line]['i_from'], axis=1) / I_BASE_A
+    # 117:RF-27: la corriente de cada fase, no solo la de la peor (082:RF-22 la sigue dando en ``i_ramas``).
+    i_ramas_fases = np.full((len(sis._arista[0]), 3), np.nan)
+    i_ramas_fases[ids['reales']] = 2.0 * np.asarray(res[C.line]['i_from']) / I_BASE_A
+    i_ramas = np.max(i_ramas_fases, axis=1)
     p_fuente, q_fuente = res[C.source]['p'].sum(axis=1), res[C.source]['q'].sum(axis=1)
     p_carga = float(res[C.asym_load]['p'].sum()) if len(ids['nodo_carga']) else 0.0
     por_barra = {int(k): complex(p, q) / 1e6 for k, p, q in zip(ids['fijas'], p_fuente, q_fuente, strict=True)}
     s_fuentes = np.array([por_barra[int(idx[i])] for i in sis._fuentes_orig])
     perdidas = float(p_fuente.sum() - p_carga) / 1e6
     return Solucion(v, theta, iteraciones, True, perdidas, s_fuentes, v_fases=v_fases, i_ramas=i_ramas,
-                    theta_fases=theta_fases, motor='pgm')
+                    theta_fases=theta_fases, motor='pgm', i_ramas_fases=i_ramas_fases)
 
 
 def pgm_fases(sis: SistemaMallado, s_fases: np.ndarray, datos: DatosFases, *, exponente: float = 0.0,
@@ -428,6 +430,7 @@ class _CircuitoDss:
             self.fuentes.append((f'vsource.f{i}', k))
         self.lineas = vivas
         self.fases_linea = fases[vivas].sum(axis=1)
+        self.letras_linea = [np.flatnonzero(f) for f in fases[vivas]]
         for j in vivas.tolist():
             nodos = '.'.join(str(f + 1) for f in np.flatnonzero(fases[j]))
             k = int(fases[j].sum())
@@ -513,21 +516,23 @@ class _CircuitoDss:
         filas = np.arange(len(idx))
         theta = np.where(validas.any(axis=1), theta_fases[filas, primera] + primera * 2.0 * math.pi / 3.0, 0.0)
         theta = np.angle(np.exp(1j * theta))
-        i_ramas = np.full(len(sis._arista[0]), np.nan)
         reales = _pi_de_aristas(sis, datos)[0]
         lineas = c.Lines
         elemento = c.ActiveCktElement
         k = 0
-        corrientes = np.zeros(len(self.lineas))
+        # 117:RF-27: la corriente de cada fase de la línea en su fase de la red (0 en la que la rama no tiene).
+        corrientes = np.zeros((len(self.lineas), 3))
         if lineas.First:
             while True:
                 i = np.asarray(elemento.Currents, dtype=float)
                 m = int(self.fases_linea[k])
-                corrientes[k] = float(np.max(np.hypot(i[0:2 * m:2], i[1:2 * m:2])))
+                corrientes[k, self.letras_linea[k]] = np.hypot(i[0:2 * m:2], i[1:2 * m:2])
                 k += 1
                 if not lineas.Next:
                     break
-        i_ramas[reales[self.lineas]] = 2.0 * corrientes / I_BASE_A
+        i_ramas_fases = np.full((len(sis._arista[0]), 3), np.nan)
+        i_ramas_fases[reales[self.lineas]] = 2.0 * corrientes / I_BASE_A
+        i_ramas = np.max(i_ramas_fases, axis=1)
         por_barra: dict[int, complex] = {}
         for nombre, barra in self.fuentes:
             c.SetActiveElement(nombre)
@@ -542,7 +547,8 @@ class _CircuitoDss:
                 p_carga += float(np.asarray(elemento.Powers, dtype=float)[0])
         perdidas = float(sum(x.real for x in por_barra.values()) - p_carga / 1000.0)
         return Solucion(v, theta, int(c.Solution.Iterations), True, perdidas, s_fuentes, v_fases=v_fases,
-                        i_ramas=i_ramas, theta_fases=theta_fases, avisos=list(self.avisos), motor='dss')
+                        i_ramas=i_ramas, theta_fases=theta_fases, avisos=list(self.avisos), motor='dss',
+                        i_ramas_fases=i_ramas_fases)
 
 
 def dss_fases(sis: SistemaMallado, s_fases: np.ndarray, datos: DatosFases, *, exponente: float = 0.0,

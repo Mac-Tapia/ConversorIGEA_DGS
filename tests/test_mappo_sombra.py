@@ -135,6 +135,29 @@ def test_114_rf55_propone_las_obras_con_su_explicacion_sin_tocar_la_red(tmp_path
     assert vetada not in {(d['accion']['tipo'], d['accion']['elemento']) for d in otra['decisiones']}
 
 
+def test_114_rf119_el_motor_abierto_juzga_la_propuesta_sin_aplicarla(tmp_path, monkeypatch):
+    """114:RF-119, 117:RF-26 a RF-31 — la propuesta en sombra lleva el juicio del motor abierto sobre la red con sus
+    obras: su flujo y el escudo de cortocircuito y fiabilidad frente a la de partida; la fiabilidad sin tasas queda
+    pendiente con su motivo y no cuenta como cumplida. Si el motor abierto falla, se dice y la propuesta sigue."""
+    from convertersmartgrid.adaptadores import mappo_sombra as ms
+    from convertersmartgrid.adaptadores.motores_estudio import agentes
+
+    registro = RegistroExperiencia(tmp_path / 'registro')
+    antes = huella_grafo(RED)
+    r = ms.proponer_mappo_en_sombra(RED, P, politica_de_la_escalera(), registro=registro)
+    assert huella_grafo(RED) == antes and r['aplicada'] is False
+    juez = r['juez']
+    assert juez['estado'] == 'hecho' and juez['admitida'] in (True, False)
+    assert juez['flujo']['estudio'] in ('flujo', 'flujo_desequilibrado') and juez['flujo']['motor']
+    assert 'fiabilidad' in juez['pendientes'], 'sin las tasas de la empresa la fiabilidad no se da por cumplida'
+
+    def falla(*_a, **_k):
+        raise RuntimeError('motor roto')
+    monkeypatch.setattr(agentes, 'flujo_para_agente', falla)
+    r = ms.proponer_mappo_en_sombra(RED, P, politica_de_la_escalera(), registro=registro)
+    assert r['juez']['estado'] == 'sin_juez' and 'motor roto' in r['juez']['motivo'] and r['decisiones']
+
+
 def test_114_rf55_una_masac_no_propone_por_este_camino():
     """114:RF-55 — la propuesta de obras es de MAPPO-GAT; otra política se rechaza con su motivo."""
     from convertersmartgrid.adaptadores.mappo_sombra import es_mappo, proponer_mappo_en_sombra
@@ -170,6 +193,8 @@ def test_114_rf58_la_puerta_instala_la_politica_en_el_modo_sombra(tmp_path, monk
     assert destino == agente_sombra.carpeta_politica_obras()
     assert agente_sombra.politica_de_obras().familia == 'mappo_gat'
     assert '[--instalar]' in puerta.__doc__
+    # 114:RF-122: al instalarla queda el veredicto de su puerta de control; sin evidencia, en sombra.
+    assert (destino / 'control.json').is_file() and agente_sombra.modo_de_la_politica()[0] == 'sombra'
 
 
 def test_114_rf128_el_director_pasa_protegidos_y_modos_a_mappo_y_a_su_regla(tmp_path):

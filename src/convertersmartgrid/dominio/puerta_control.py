@@ -27,6 +27,7 @@ from typing import Any
 
 from .concordancia_oraculo import CONCORDANCIA_MINIMA, concordancia
 from .reglas_conversor import huella as huella_de_reglas
+from .util import cuenta
 
 #: Los dos modos de una política (RF-7 y RF-122).
 SOMBRA = 'sombra'
@@ -206,7 +207,7 @@ def veredicto_de_control(sistemas: Sequence[Mapping[str, Any]],
     repetidos = sorted(n for n, c in Counter(n for n in nombres if n).items() if c > 1)
     escudo = None
     if not sistemas or sin_nombre or repetidos:
-        motivo = ('; '.join(([f'{sin_nombre} sistema(s) sin nombre'] if sin_nombre else [])
+        motivo = ('; '.join(([f'{cuenta(sin_nombre, "sistema", "sistemas")} sin nombre'] if sin_nombre else [])
                             + ([f'sistemas repetidos: {", ".join(repetidos)}'] if repetidos else []))
                   or 'no se evaluó la política en ningún sistema')
         puertas['evaluacion'] = _puerta(False, '114:RF-122', motivo, sin_nombre=sin_nombre, repetidos=repetidos)
@@ -214,7 +215,7 @@ def veredicto_de_control(sistemas: Sequence[Mapping[str, Any]],
         peores, faltan = _vp_no_peor(sistemas, u.tolerancia_vp)
         motivo = ('; '.join(([f'falta el valor presente de {", ".join(faltan)}'] if faltan else [])
                             + ([f'cuesta más que la escalera en {"; ".join(peores)}'] if peores else []))
-                  or f'no peor que la escalera en {len(sistemas)} sistema(s)')
+                  or f'no peor que la escalera en {cuenta(len(sistemas), "sistema", "sistemas")}')
         puertas['valor_presente'] = _puerta(not peores and not faltan, '114:RF-122, RF-116', motivo,
                                             peores=peores, faltan=faltan)
 
@@ -235,20 +236,20 @@ def veredicto_de_control(sistemas: Sequence[Mapping[str, Any]],
         sanos = [s for s in no_vistos
                  if not any(_vp_no_peor([s], u.tolerancia_vp)) and not any(_con_violaciones([s], u.violaciones_maximas))]
         if len(no_vistos) < u.sistemas_no_vistos_minimos:
-            motivo = (f'evaluada en {len(no_vistos)} sistema(s) no visto(s); hacen falta '
+            motivo = (f'evaluada en {cuenta(len(no_vistos), "sistema no visto", "sistemas no vistos")}; hacen falta '
                       f'{u.sistemas_no_vistos_minimos}')
         elif len(sanos) < len(no_vistos):
             caidos = sorted(str(s.get('sistema')) for s in no_vistos if s not in sanos)
             motivo = f'no generaliza: falla el valor presente o las violaciones en {", ".join(caidos)}'
         else:
-            motivo = f'generaliza a {len(no_vistos)} sistema(s) no visto(s)'
+            motivo = f'generaliza a {cuenta(len(no_vistos), "sistema no visto", "sistemas no vistos")}'
         puertas['generalizacion'] = _puerta(len(no_vistos) >= u.sistemas_no_vistos_minimos
                                             and len(sanos) == len(no_vistos), '114:RF-122', motivo,
                                             no_vistos=sorted(str(s.get('sistema')) for s in no_vistos))
 
     filas, sin_medir, repetidas, huella_congelado = _filas_de_concordancia(concordancia_filas)
-    aparte = '; '.join(([f'{sin_medir} fila(s) sin los dos veredictos medidos, fuera de la cuenta'] if sin_medir else [])
-                       + ([f'{repetidas} fila(s) repetida(s), contadas una vez'] if repetidas else []))
+    aparte = '; '.join(([f'{cuenta(sin_medir, "fila", "filas")} sin los dos veredictos medidos, fuera de la cuenta'] if sin_medir else [])
+                       + ([f'{cuenta(repetidas, "fila repetida, contada", "filas repetidas, contadas")} una vez'] if repetidas else []))
     if not filas:
         puertas['concordancia'] = _puerta(False, '114:RF-122, 082:RF-18',
                                           'sin medidas de DIgSILENT del «factible» de la política'

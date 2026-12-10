@@ -1260,6 +1260,66 @@ def test_el_proyecto_con_central_declarada_toma_el_valle_de_su_demanda(tmp_path,
     assert _dia(78) <= fecha <= _dia(97)
 
 
+@pytest.mark.parametrize('semilla', range(3))
+def test_042_rf160_los_sorteos_del_alimentador_con_central_salen_de_su_demanda(tmp_path, monkeypatch, semilla):
+    """042:RF-160 — con la central exportando, la cabecera sola sale negativa y volvería generadoras las cargas en los
+    sorteos (NA205, Nasca 2026: 131 de 200). `_curva_del_anio` da la demanda, cabecera más central y sin la
+    transferencia que no cuenta para la máxima: ningún factor negativo ni por encima de su máxima. Sin los medidores
+    de la central, se evalúa a su demanda calibrada y se dice."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion import demanda_medida as dm
+    from convertersmartgrid.aplicacion import escalera_optima as eo
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.workspace import Workspace
+
+    rng = random.Random(semilla)
+    cab, gen, lle, sal = [], [], [], []
+    for i in range(24 * 4 * rng.randint(20, 40)):
+        t = INICIO + timedelta(minutes=15 * i)
+        arriba, abajo = rng.uniform(1500, 3000), rng.uniform(2000, 4000)
+        g = rng.uniform(1.2, 1.8) * (arriba + abajo) if (i // 96) % 3 else rng.uniform(0, 0.2) * abajo
+        llegada = g - abajo                              # balance de la barra: generación = salida + llegada
+        cab.append((t, arriba - llegada, 0.0))
+        gen.append((t, g, 0.0))
+        lle.append((t, llegada, 0.0))
+        sal.append((t, abajo, 0.0))
+    t_transferencia = cab[len(cab) // 2][0]                # una transferencia: la zona aguas arriba se dispara
+    cab[len(cab) // 2] = (t_transferencia, cab[len(cab) // 2][1] + 50_000.0, 0.0)
+    assert sum(1 for _t, kw, _q in cab if kw < 0) > len(cab) // 3      # la cabecera sola, a menudo negativa
+
+    curvas = {'CAB': cab, 'GEN': gen, 'LLE': lle, 'SAL': sal}
+    pedidos = []
+
+    def maximas(_libros, pares, **_k):
+        pedidos.extend(m for _a, m in pares)
+        return [SimpleNamespace(medidor=m, curva=curvas[m], error=None) for _a, m in pares if m in curvas]
+
+    monkeypatch.setattr(dm, 'maximas', maximas)
+    monkeypatch.setattr(services, '_libros_de_cabecera', lambda *_a: [])
+    monkeypatch.setattr(services, 'correcciones_vigentes', lambda *_a: [])
+    monkeypatch.setattr(services, 'demanda_alias', lambda: None)
+    ctx = SimpleNamespace(cancel=SimpleNamespace(is_set=lambda: False), log=lambda *_a: None)
+    ws = Workspace(id='w', root=tmp_path)
+    central = {'generacion': 'GEN', 'llegada': 'LLE', 'salida': 'SAL'}
+
+    avisos: list[str] = []
+    out = services._curva_del_anio(ws, ctx, 2026, {'F1': 'CAB'}, avisos, {'F1': central})
+    assert sorted(pedidos) == ['CAB', 'GEN', 'LLE', 'SAL']
+    assert t_transferencia not in {t for t, _kw in out['F1']}
+    objetivo = dm.demanda_con_central(cab, gen, lle, sal)             # el de la calibración (021:RF-90)
+    assert dict(out['F1'])[datetime.fromisoformat(objetivo.fecha)] == pytest.approx(objetivo.demanda_kw)
+    factores = [s['factores']['F1'] for s in eo.sorteos([(t, {'F1': kw}) for t, kw in out['F1']],
+                                                       {'F1': objetivo.demanda_kw}, 200, semilla)]
+    assert min(factores) > 0                           # ninguna carga vuelta generadora
+    assert any('cabecera más central' in a for a in avisos)
+
+    # Sin los medidores de la central en el perfil: su cabecera no es su demanda; no se sortea y se dice.
+    avisos = []
+    assert services._curva_del_anio(ws, ctx, 2026, {'F1': 'CAB'}, avisos, {'F1': None}) == {}
+    assert any('calibrado con su central' in a and 'demanda calibrada' in a for a in avisos)
+
+
 def test_las_alternativas_se_piden_se_guardan_y_al_aplicar_no_se_vuelve_a_sortear(tmp_path, monkeypatch):
     """042:RF-55, 042:RF-58, 042:RF-59 — evaluar pide 3 y las guarda para el informe; aplicar la elegida no sortea."""
     def evaluar(nombre):

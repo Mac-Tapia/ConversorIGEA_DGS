@@ -31,9 +31,10 @@ LIMITES = {'cargabilidad_max_pct': {'valor': 100.0}, 'tension_min_pu': {'valor':
            'tension_max_pu': {'valor': 1.5}}
 
 
-def _registro(tmp_path, anios=(1, 2, 3), horizonte=10, sin=()):
-    """Un registro sintético con los años de la programación y el horizonte que se pidan; ``sin``: claves que no trae.
-    El N-1 solo por encima de una demanda que ningún elemento sintético alcanza, para estudiar el caso base."""
+def _registro(tmp_path, anios=(1, 2, 3), horizonte=10, sin=(), extra=()):
+    """Un registro sintético con los años de la programación y el horizonte que se pidan; ``sin``: claves que no trae;
+    ``extra``: (clave, valor) que añade. El N-1 solo por encima de una demanda que ningún elemento sintético alcanza,
+    para estudiar el caso base."""
     def regla(clave, valor):
         return {'clave': clave, 'valor': valor, 'cita_literal': f'«{clave}»', 'pagina': '1'}
     reglas = [regla('pit.anios_programacion_demanda', list(anios)), regla('pit.horizonte_alternativas_anios', horizonte),
@@ -42,8 +43,8 @@ def _registro(tmp_path, anios=(1, 2, 3), horizonte=10, sin=()):
               regla('pit.criterio_alternativas', 'minimo_costo_total_inversion_coym_perdidas'),
               regla('pit.costo_total', 'valor_presente'), regla('pit.coym_metodo', 'porcentaje_de_la_inversion'),
               regla('pit.tasa_actualizacion_fuente', 'sintética')]
-    reglas = [r for r in reglas if r['clave'] not in sin]
-    carpeta = tmp_path / f'reg_{"_".join(map(str, anios))}_{len(sin)}'
+    reglas = [r for r in reglas if r['clave'] not in sin] + [regla(k, v) for k, v in extra]
+    carpeta = tmp_path / f'reg_{"_".join(map(str, anios))}_{len(sin)}_{len(extra)}'
     carpeta.mkdir(exist_ok=True)
     (carpeta / 'r.json').write_text(json.dumps({'esquema': 'registro_normativo_v1', 'normas': [
         {'acto': 'SINT-PIT', 'titulo': 'Norma sintética', 'estado_juridico': 'vigente_comprobada', 'sha256': 'a' * 64,
@@ -126,7 +127,7 @@ def test_107_rf51_los_anios_y_el_horizonte_salen_del_registro(tmp_path):
 
 @pytest.mark.parametrize('perfil,seed', [(perfil_a, 11), (perfil_b, 23)])
 def test_107_rf47_la_obra_del_anio_2_va_en_con_proyecto_desde_el_2_y_no_en_el_1(tmp_path, perfil, seed):
-    """107:RF-44, RF-46, RF-47, RF-49, RF-50 — la SET objetivo se sobrecarga desde el año 2: la obra entra ese año y
+    """107:RF-44, RF-46, RF-47, 107:RF-49, RF-50 — la SET objetivo se sobrecarga desde el año 2: la obra entra ese año y
     está en el «Con proyecto» de los años 2 y 3, no en el del 1 ni en «Sin proyecto» ni en «Cargas nuevas» de ningún
     año. La alternativa más barata que atiende otro elemento no se elige. El año de entrada llega al programa (RF-6) y
     al unifilar (RF-15), y la tabla da obra → año → caso y escenario en la carpeta del año."""
@@ -205,6 +206,32 @@ def test_107_rf44_cancelado_entre_anios(tmp_path):
     assert e.cancelado and e.anios == []
 
 
+def test_107_t64_la_regla_de_herencia_y_los_casos_son_los_de_la_030(tmp_path, monkeypatch):
+    """107:RF-44 / 107:RF-47 — un solo motor por año: los casos del PIT son los de la 030 (``NOMBRE_DEL_CASO``) y la
+    regla de qué obras ve cada «Con proyecto» es ``pide_corto_plazo.obras_hasta``; si se cambia la de la 030, cambia
+    la del PIT. La retirada de la corta por su definitiva (RF-48) se aplica antes."""
+    from convertersmartgrid.adaptadores.pit import por_anio
+    from convertersmartgrid.aplicacion import pide_corto_plazo as pcp
+
+    assert por_anio.CASOS == pcp.NOMBRE_DEL_CASO
+    filas = [{'obra': 'corta', 'variacion': 'V-corta', 'anio': 2, 'retirada': 3},
+             {'obra': 'definitiva', 'variacion': 'V-def', 'anio': 3, 'retirada': None}]
+    assert [por_anio.variaciones_del_anio(filas, a) for a in (1, 2, 3)] == [[], ['V-corta'], ['V-def']]
+    vistas = []
+    monkeypatch.setattr(por_anio, 'obras_hasta', lambda f, a: vistas.append(a) or pcp.obras_hasta(f, a))
+    x = _caso(perfil_a, 31, {1: 0.5, 2: 1.2, 3: 1.7})
+    a1, a2, a3 = _anios(x, 3)
+    corta = _paralelo(x, 'corta', escala=0.5, cantidad=1.0, variacion='Obra_corta')
+    definitiva = _paralelo(x, 'definitiva', cantidad=3.0, definitiva=True, sustituye=['corta'])
+    e = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES, _registro(tmp_path),
+                           [definitiva, corta], _tablas())
+    assert vistas and e.obras_del_anio(a2) == ['corta'] and e.obras_del_anio(a3) == ['definitiva']
+    plan = por_anio.plan_digsilent_por_anios(e, {a: f'C{a}' for a in (a1, a2, a3)})
+    assert [a['carpeta'] for a in plan['anios']] == ['PIT/Año 01', 'PIT/Año 02', 'PIT/Año 03']
+    assert {(o['variacion'], o['anio'], o['retirada']) for o in plan['obras']} == {('Obra_corta', a2, a3),
+                                                                                  ('definitiva', a3, None)}
+
+
 def test_107_rf11_el_estudio_por_anios_no_lleva_valores_de_un_area():
     """107:RF-11, RF-51 — ``por_anio.py`` no escribe en su código tensiones, años, tasas ni números de área."""
     spec = importlib.util.spec_from_file_location('comprobar_entrega_107', RAIZ / 'tools' / 'comprobar_entrega.py')
@@ -212,3 +239,85 @@ def test_107_rf11_el_estudio_por_anios_no_lleva_valores_de_un_area():
     spec.loader.exec_module(ce)
     rel = 'src/convertersmartgrid/adaptadores/pit/por_anio.py'
     assert ce.valores_fijos(rel, (RAIZ / rel).read_text(encoding='utf-8')) == []
+
+
+# ------------------------------------------------------------------ enganches de la escalera, el plan aprobado y el
+# planeamiento (114:RF-78, RF-79, RF-85; 107:RF-150 a RF-152)
+def _catalogo():
+    from datos_norma import DECLARACION, tablas
+    from convertersmartgrid.aplicacion.modulos_estandar import catalogo_de_obras
+    return catalogo_de_obras(DECLARACION, tablas()), tablas()
+
+
+def test_114_rf78_sin_alternativas_la_escalera_del_pit_propone_la_obra_del_anio(tmp_path):
+    """114:RF-78, RF-80 — sin alternativas del operador, el estudio por años sube la escalera del PIT con los módulos
+    del catálogo: la obra entra en el año en que la SET se sobrecarga, el «Con proyecto» cumple y la escalera queda
+    para confirmarla en DIgSILENT. Sin catálogo, ningún año tiene obra y se dice por qué."""
+    from convertersmartgrid.adaptadores.pit.escalera import EscaleraPit, confirmacion_en_digsilent
+    x = _caso(perfil_a, 11, {1: 0.5, 2: 1.2, 3: 1.4})
+    a1, a2, a3 = _anios(x, 3)
+    cat, tab = _catalogo()
+    e = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES, _registro(tmp_path), [], tab,
+                           catalogo=cat)
+    assert e.escaleras and e.escaleras[0]['anio'] == a2
+    assert e.obras and e.obras[0].anio_entrada == a2 and e.obras[0].variacion.startswith(f'PIT_{a2}_')
+    assert all(c['costo']['codigo'] == 'TP-SINT' for c in e.obras[0].cambios)
+    por = {f['anio']: f['casos'] for f in e.anios}
+    assert por[a2]['con']['cumple'] and por[a1]['con']['obras'] == []
+    plan = confirmacion_en_digsilent(EscaleraPit(**e.escaleras[0]['resultado']), proyecto='AD99_copia_prueba',
+                                     casos_por_anio={a: f'C{a}' for a in (a1, a2, a3)})
+    assert plan['elegida'] and plan['altas']
+    sin = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES, _registro(tmp_path), [], tab)
+    assert not sin.obras and any('pit.modulos_obra' in a for a in sin.avisos)
+
+
+def test_114_rf85_las_obras_del_pit_aprobado_entran_como_vinculantes_del_estudio_por_anios(tmp_path):
+    """114:RF-79, RF-85 — el F-305 del PIT aprobado entra en el estudio por años como vinculante desde su año: cada
+    año lo lista y la escalera no vuelve a proponer el transformador de esa SET."""
+    x = _caso(perfil_a, 11, {1: 0.5, 2: 1.2, 3: 1.4})
+    a1, a2, a3 = _anios(x, 3)
+    cat, tab = _catalogo()
+    plan = {'libro': 'F-300.xlsx', 'hoja': 'F-305 Alt1', 'sha256': 'b' * 64,
+            'obras': [{'anio': a1, 'instalacion': f'SET {x["set"]}', 'escalon': 'transformador', 'modulo': 'TP-SINT',
+                       'elemento': 'Transformador', 'codigo': 'SE001', 'nombre': 'Transformador'}]}
+    e = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES, _registro(tmp_path), [], tab,
+                           catalogo=cat, plan_aprobado=plan)
+    assert [v['origen'] for v in e.vinculantes] == ['pit_aprobado']
+    assert all(f['vinculantes'] == [e.vinculantes[0]['nombre']] for f in e.anios)
+    altas = {(c['elemento'].get('set'), c.get('tipo_obra')) for o in e.obras for c in o.cambios}
+    assert (x['set'], 'transformador') not in altas
+    assert any('repiten una obra vinculante' in a for a in e.avisos)
+
+
+def test_107_rf151_rf150_las_bajas_salen_de_su_anio_y_el_horizonte_de_la_norma(tmp_path):
+    """107:RF-150, RF-151 — una baja con su documento sale de la red desde su año (no antes) y el horizonte objetivo de
+    la norma queda en el estudio; sin las reglas, el estudio sigue entero y lo dice."""
+    x = _caso(perfil_a, 7, {1: 0.4, 2: 0.4, 3: 0.4})
+    a1, a2, a3 = _anios(x, 3)
+    linea = next(e for e in x['red'].de_tipo('linea') if 'r_ohm_per_km' in e)
+    bajas = [{'id': linea['id'], 'anio_baja': a2, 'documento': 'DOC-SINT-1'}]
+    extra = (('pit.norma_tarifas.11.7', 'bajas'), ('pit.norma_tarifas.5.9.4', 'programación'),
+             ('pit.horizonte_demanda_anios', 30))
+    e = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES, _registro(tmp_path, extra=extra),
+                           [], _tablas(), bajas=bajas)
+    assert e.planeamiento['bajas'] == {a1: [], a2: [linea['id']], a3: [linea['id']]}
+    assert e.planeamiento['horizonte']['objetivo'] == 30
+    sin = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES, _registro(tmp_path), [],
+                             _tablas(), bajas=bajas)
+    assert 'bajas' not in sin.planeamiento and len(sin.anios) == 3
+    assert any(a.startswith('bajas del área') for a in sin.avisos)
+    assert any(a.startswith('horizonte del planeamiento') for a in sin.avisos)
+
+
+def test_107_rf152_la_alternativa_sin_modulo_estandar_no_entra_al_estudio(tmp_path):
+    """107:RF-152 — una alternativa con un alta que no es un Módulo Estándar de la tabla vigente queda fuera del
+    estudio por años y se dice; con la regla, la que sí lo es entra."""
+    x = _caso(perfil_a, 11, {1: 0.5, 2: 1.2, 3: 1.4})
+    a1, a2, a3 = _anios(x, 3)
+    menor = _paralelo(x, 'menor', cantidad=2.0)
+    menor['cambios'][0]['costo'] = {'codigo': 'XX-NO-MODULO', 'cantidad': 1.0, 'unidad': 'u'}
+    reg = _registro(tmp_path, extra=(('pit.norma_tarifas.11.6', 'módulo mínimo'),))
+    e = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES, reg,
+                           [menor, _paralelo(x, 'paralelo', cantidad=2.0)], _tablas())
+    assert [o.nombre for o in e.obras] == ['paralelo']
+    assert any('«menor» queda fuera' in a for a in e.avisos)

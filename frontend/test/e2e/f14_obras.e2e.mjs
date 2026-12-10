@@ -14,7 +14,7 @@ import { test, expect, calibrarA1, canceladoPorFichero, guionConectado, marcaReg
 
 const FLUJO = 'F14_obras';
 
-// El recorrido del agente deja el perfil de la ficticia con su banco de 10 kV: los demás parten del perfil de siempre.
+// Cada recorrido deja el perfil de la ficticia como estaba: el siguiente parte del perfil de siempre.
 test.afterEach(async ({ pf: { page } }) => { await enviar(page, '/__sim/perfil', { tipo: 'ficticia' }); });
 
 /** El bloque «Obras para el estado actual» (086:RF-77), que aparece con el alimentador calibrado. */
@@ -128,8 +128,17 @@ test('F14 agente en sombra: propone junto a la regla actual, sin aplicar, y el o
     await calibrarA1(page, wid, dos);
     // La red capturada de A1 y la política instalada (114:RF-55), como las dejaría la calibración y el ciclo.
     await enviar(page, '/__sim/agente', { wid, project: 'E2E_SINT', feeder: 'A1' });
+    // La tarjeta lee la red guardada al abrirse: se vuelve a abrir el proyecto, ya calibrado.
+    await page.reload();
+    await elegirProyecto(page, 'E2E_SINT', ['A1']);
     const agente = bloqueEstadoActual(page).locator('.card').filter({ has: page.getByRole('button', { name: 'Pedir propuesta del agente' }) });
-    await agente.getByRole('button', { name: 'Pedir propuesta del agente' }).click();
+    // 114:RF-97: la ficticia no da banco para 10 kV: la tarjeta lo pide y no deja pedir la propuesta sin él.
+    const pedir = agente.getByRole('button', { name: 'Pedir propuesta del agente' });
+    const banco = agente.getByRole('spinbutton', { name: 'Banco (kvar)' });
+    await expect(banco).toBeVisible();
+    await expect(pedir).toBeDisabled();
+    await banco.fill('300');
+    await pedir.click();
     const hecho = await esperarTrabajo(page, wid, 'agente_sombra', 180_000);
     expect(hecho.status, JSON.stringify(hecho.error)).toBe('done');
     await cerrarResumen(page);

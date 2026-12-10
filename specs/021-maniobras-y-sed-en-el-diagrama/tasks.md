@@ -312,3 +312,10 @@ Añadido el 2026-10-17 (calibrar NA293 y NA295 con su central en julio y a la ve
       Hecho cuando: `pytest -q tests/test_ajuste_central_guion.py -k rf89` en verde y Nasca calibrada en DIgSILENT.
       Hecho el 2026-12-03: verde; la calibración de Nasca sobre su proyecto da 11 válidos y 0 con fallos
       (`D:/csg/PM_IMPL/nasca_ica_20261203/nasca_cal.log`).
+- [x] T31. El alimentador con central se calibra en el instante de la máxima de su cabecera. (RF-90)
+      Hecho cuando: la máxima con central de la web y su curva marcan el registro de la máxima de la cabecera, con la
+      central como medía entonces; con un instante pedido, ese instante.
+      Cerrada el 2026-12-10 en código: la búsqueda guarda la fecha de la máxima de cada medidor
+      (`ws.curvas_cabecera`) y `demanda_central` y `demanda_curva_central` la pasan a `demanda_con_central(...,
+      de_cabecera=)`. Con los registros reales de NA205: el 14-10-2026 a las 05:00, cabecera 10 799,6 kW y central
+      −19,7 kW (parada). Pruebas: `tests/test_demanda_medida.py -k rf90` y `tests/test_demanda_medida_web.py -k central`.

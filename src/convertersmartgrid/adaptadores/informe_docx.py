@@ -32,7 +32,7 @@ from .informes import (
     Encabezado, Etapa, InformeError, PerdidasAnuales, Solicitud, formato_pu, antecedentes_factibilidad,
     FuenteMedida, conclusion_cola, conclusiones_estudio, conclusiones_factibilidad, conclusiones_por_caso,
     demanda_antes_despues, demanda_por_alimentador, descripcion_factibilidad, describir_obra,
-    desarrollo_cola, etapa_recomendada, frases_bajo_limite, fuentes_del_caso, numero, obras_a_ejecutar,
+    desarrollo_cola, etapa_recomendada, frases_bajo_limite, fuentes_del_caso, motor_de_tabla, numero, obras_a_ejecutar,
     queda_deficit, redactar_cargabilidad, redactar_tension,resumen_alternativa, texto_transformador, veredicto_factibilidad)
 from .libros_informe import DatosPerdidas
 from ..aplicacion.valle import frase_valle
@@ -524,6 +524,14 @@ def _datos_fuente(e: _Escritor, caso: Caso, rotulo: str, *, perdidas_red: bool =
         if p is not None:
             filas.append([nombre, _f(p.kw, 2), _f(p.kvar, 2), _f(p.kva, 2), _f(p.fp_pct, 2)])
     e.tabla(['Carga total', 'kW', 'kVAR', 'kVA', 'FP (%)'], filas)
+    _nota_de_motor(e, caso)
+
+
+def _nota_de_motor(e: _Escritor, caso: Caso) -> None:
+    """117:RF-24: bajo la tabla, el motor abierto que la calculó, si no fue DIgSILENT."""
+    nota = motor_de_tabla(caso)
+    if nota:
+        e.parrafo(nota)
 
 
 def _tabla_tension(e: _Escritor, caso: Caso) -> None:
@@ -532,6 +540,7 @@ def _tabla_tension(e: _Escritor, caso: Caso) -> None:
         e.tabla(['Caída de tensión', '%', 'Nodo'],
                 [['Trifásica' if fase == TRIFASICA else fase, f'{numero(x.valor * 100, 2)} %', x.donde]
                  for fase, x in caso.tension_min.items()])
+        _nota_de_motor(e, caso)
 
 
 def _analisis_tension(e: _Escritor, titulo: str, caso: Caso, imagen: Path | None, estado: str,

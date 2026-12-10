@@ -1,68 +1,150 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useApp } from '../../shared/context';
 import type { ColabFila, ColabPanel, ColabPreviaFila, ColabTraer, Job } from '../../api/types';
 import {
-  BOTON_ABRIR, BOTON_PREPARAR, BOTON_PREVIA, BOTON_TRAER, puedePreparar, textoPaquete, textoPrevia, tituloTrabajo,
+  BOTON_ABRIR, BOTON_COLAB, BOTON_PREPARAR, BOTON_PREVIA, BOTON_TRAER, DETALLE, destinoColab, destinoFinal, planTodo,
+  puedePreparar, resumenColab, textoPaquete, textoPrevia, tituloTrabajo,
 } from './textosColab';
 
 /** 113: entrenar en Colab Pro como opción; entrenar en este equipo sigue igual sin Drive (RF-16). Sin rutas: cada
- * familia trae su dataset resuelto por el servidor, y su botón prepara y sube el paquete en un trabajo (RF-24 a RF-32). */
+ * familia trae su dataset resuelto por el servidor, y su botón prepara y sube el paquete en un trabajo (RF-24 a RF-32).
+ * 113:RF-165 a RF-168 (usuario, 2026-12-09: «en la web solo debería estar el botón Open in Colab»): un único botón
+ * principal, «Abrir en Colab», sube cada familia lista con su dataset completo (lo que hacía «Entrenar todo en Colab»,
+ * RF-130) y lleva al cuaderno la pestaña que abrió el clic; el orden de entrenamiento lo decide el cuaderno (RF-170).
+ * 113:RF-173 a RF-175 (usuario, 2026-12-09: «debo entrenar todo de una vez, nada por partes»): el clic sube juntas todas
+ * las familias listas que recomienda el criterio de reentreno; las demás no, y dice por qué.
+ * Lo de cada familia queda, sin quitarse, en «Detalle por familia». */
 export function EntrenarEnColab() {
   const { ws, run, startJob, jobs, active } = useApp();
   const [panel, setPanel] = useState<ColabPanel | null>(null);
+  const [leyendo, setLeyendo] = useState(false);
   const [traidos, setTraidos] = useState<ColabTraer | null>(null);
-  const leer = () => void run(() => api.colabPanel(ws.id)).then((r) => r && setPanel(r));
+  const [aviso, setAviso] = useState<string | null>(null);
+  // La pestaña se abre en el clic (fuera de él, el navegador la bloquea) y espera a los trabajos lanzados.
+  const espera = useRef<{ ventana: Window | null; ids: string[] } | null>(null);
+  const leer = () => {
+    setLeyendo(true);
+    void run(() => api.colabPanel(ws.id)).then((r) => r && setPanel(r)).finally(() => setLeyendo(false));
+  };
   const colab = panel?.opciones.find((o) => o.donde === 'colab');
   // 113:RF-99: Colab (H100) por defecto con Drive; este equipo, solo si se elige.
   const porDefecto = panel?.opciones.find((o) => o.por_defecto);
-  // El clic es la confirmación del operador: pide la previa con su confirmación de un solo uso y la gasta (RF-29).
-  const preparar = async (familia: string, proyecto: string | null) => {
-    const p = await run(() => api.colabPreviaFila(ws.id, familia, proyecto));
-    if (p) await startJob(() => api.colabPrepararFila(ws.id, familia, proyecto, p.confirmacion));
+
+  const llevar = (ventana: Window | null, destino: { url: string | null }) => {
+    const final = destinoFinal(destino, panel?.cuaderno.url);
+    if (final.url && ventana && !ventana.closed) ventana.location.href = final.url;
+    else ventana?.close();
+    setAviso(final.url && (!ventana || ventana.closed) ? `${final.aviso} ${final.url}` : final.aviso);
   };
+
+  useEffect(() => {
+    const e = espera.current;
+    if (!e) return;
+    const destino = destinoColab(e.ids.map((id) => jobs[id]).filter(Boolean));
+    if (!destino.listo) return;
+    espera.current = null;
+    llevar(e.ventana, destino);
+    leer();
+  }, [jobs]);
+
+  const abrirPestana = (): Window | null => {
+    const ventana = window.open('', '_blank');
+    if (ventana) ventana.document.title = 'Preparando el paquete para Colab…';
+    return ventana;
+  };
+
+  // El clic es la confirmación del operador: pide la previa con su confirmación de un solo uso y la gasta (RF-29). Una
+  // familia que falla no frena a las demás (RF-167): cada una es su propio trabajo.
+  const lanzar = async (planes: { familia: string; proyecto: string | null; otros: string[] }[]) => {
+    const ventana = abrirPestana();
+    const ids: string[] = [];
+    for (const p of planes) {
+      const previa = await run(() => api.colabPreviaFila(ws.id, p.familia, p.proyecto, p.otros));
+      if (!previa?.confirmacion) continue;
+      const job = await startJob(() => api.colabPrepararFila(ws.id, p.familia, p.proyecto, previa.confirmacion as string,
+        p.otros));
+      if (job) ids.push(job.id);
+    }
+    if (ids.length === 0) {
+      llevar(ventana, { url: null });
+      return;
+    }
+    espera.current = { ventana, ids };
+    setAviso(`Subiendo ${ids.length} ${ids.length === 1 ? 'paquete' : 'paquetes'} a Drive; Colab se abre al terminar.`);
+  };
+  const listas = panel ? planTodo(panel.filas) : [];
+  const resumen = panel ? resumenColab(panel.filas) : null;
+  const sinDestino = listas.length === 0 && !panel?.cuaderno.url;
   return (
     <details onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) leer(); }}>
       <summary className="small">Entrenar en Colab Pro</summary>
-      {panel?.reentrenar.map((r) => <p key={String(r.familia)} className="small">
-        <strong>{String(r.familia)}: {String(r.nuevos)} ejemplos nuevos</strong> desde el último paquete
-        ({String(r.ejemplos_al_preparar)} → {String(r.ejemplos)}). Hay datos nuevos; el criterio de reentreno decide.</p>)}
-      {porDefecto && <p className="small">Por defecto: {porDefecto.texto}.</p>}
-      {panel && <ul className="small">{panel.opciones.map((o) => <li key={o.donde}>{o.texto}: {o.presupuesto}</li>)}</ul>}
-      {/* 113:RF-95, RF-96: solo las familias que cumplen los tres criterios; el resto, con su motivo, en el título. */}
-      {panel?.recomendaciones?.filter((r) => r.recomendar).map((r) => <p key={`rec-${String(r.familia)}`}
-        className="small" title="Volumen, necesidad y espera">
-        <strong>Reentrenar {String(r.familia)} en Colab (H100):</strong> {String(r.motivo)}.</p>)}
+      {!panel && leyendo && <p className="muted small" role="status">Leyendo las familias…</p>}
       {panel && !colab?.disponible && <p className="muted small">Sin Google Drive para escritorio: se entrena en este
         equipo.</p>}
       {panel && colab?.disponible && <div className="stack">
-        <ul className="stack">
-          {panel.filas.map((f) => <FilaColab key={f.familia} fila={f} jobs={jobs} ocupado={Boolean(active.aprendizaje)}
-            preparar={(proyecto) => void preparar(f.familia, proyecto)}
-            previa={(proyecto) => run(() => api.colabPreviaFila(ws.id, f.familia, proyecto))} />)}
-        </ul>
         <div className="row">
-          {panel.cuaderno.url
-            ? <a className="btn btn-ghost" href={panel.cuaderno.url} target="_blank" rel="noreferrer">{BOTON_ABRIR}</a>
-            : <span className="muted small">{panel.cuaderno.motivo}</span>}
-          <button className="btn btn-ghost"
-            onClick={() => void run(api.colabTraer).then((r) => r && setTraidos(r))}>{BOTON_TRAER}</button>
+          <button className="btn btn-primary" disabled={sinDestino || Boolean(active.aprendizaje)}
+            title={sinDestino ? (panel.cuaderno.motivo ?? undefined) : undefined}
+            onClick={() => void lanzar(listas)}>{BOTON_COLAB}</button>
         </div>
-        {traidos && <ul className="small">
-          {traidos.candidatos.length === 0 && <li>No hay candidatos en Drive.</li>}
-          {traidos.candidatos.map((c) => <li key={String(c.candidato)}>{String(c.candidato)}:{' '}
-            {c.aceptado ? `traído sin activar; su puerta: ${String(c.puerta)}` : String(c.motivo)}</li>)}
-        </ul>}
+        {resumen && <p className="small">{resumen.sube}</p>}
+        {!panel.cuaderno.url && panel.cuaderno.motivo && <p className="muted small">{panel.cuaderno.motivo}</p>}
+        {aviso && <p className="small" role="status">{aviso}</p>}
+        {resumen && resumen.sinRecomendar.length > 0 && <details>
+          <summary className="muted small">Listas que no suben ({resumen.sinRecomendar.length})</summary>
+          <ul className="small">{resumen.sinRecomendar.map((t) => <li key={t}>{t}</li>)}</ul>
+        </details>}
+        {resumen && resumen.noListas.length > 0 && <details>
+          <summary className="muted small">No listas ({resumen.noListas.length})</summary>
+          <ul className="small">{resumen.noListas.map((t) => <li key={t}>{t}</li>)}</ul>
+        </details>}
+        {/* 113:RF-165: lo que se veía antes, sin quitarse, plegado. */}
+        <details>
+          <summary className="small">{DETALLE}</summary>
+          <div className="stack">
+            {porDefecto && <p className="small">Por defecto: {porDefecto.texto}.</p>}
+            <ul className="small">{panel.opciones.map((o) => <li key={o.donde}>{o.texto}: {o.presupuesto}</li>)}</ul>
+            {panel.reentrenar.map((r) => <p key={String(r.familia)} className="small">
+              <strong>{String(r.familia)}: {String(r.nuevos)} ejemplos nuevos</strong> desde el último paquete
+              ({String(r.ejemplos_al_preparar)} → {String(r.ejemplos)}). Hay datos nuevos; el criterio de reentreno decide.</p>)}
+            {/* 113:RF-95, RF-96: solo las familias que cumplen los tres criterios; el resto, con su motivo, en el título. */}
+            {panel.recomendaciones?.filter((r) => r.recomendar).map((r) => <p key={`rec-${String(r.familia)}`}
+              className="small" title="Volumen, necesidad y espera">
+              <strong>Reentrenar {String(r.familia)} en Colab (H100):</strong> {String(r.motivo)}.</p>)}
+            <ul className="stack">
+              {panel.filas.map((f) => <FilaColab key={f.familia} fila={f} jobs={jobs} ocupado={Boolean(active.aprendizaje)}
+                entrenar={(proyecto, otros) => void lanzar([{ familia: f.familia, proyecto, otros }])}
+                previa={(proyecto) => run(() => api.colabPreviaFila(ws.id, f.familia, proyecto))} />)}
+            </ul>
+            <div className="row">
+              {panel.cuaderno.url
+                ? <a className="btn btn-ghost" href={panel.cuaderno.url} target="_blank" rel="noreferrer">{BOTON_ABRIR}</a>
+                : <span className="muted small">{panel.cuaderno.motivo}</span>}
+              <button className="btn btn-ghost"
+                onClick={() => void run(api.colabTraer).then((r) => r && setTraidos(r))}>{BOTON_TRAER}</button>
+              {/* 113:RF-163: el mismo trabajo que corre solo al preparar un paquete sin dataset regulatorio vigente. */}
+              <button className="btn btn-ghost" disabled={Boolean(active.aprendizaje)}
+                title="Desde los informes de la supervisión del PIT de la carpeta de fuentes normativas"
+                onClick={() => void startJob(() => api.colabDatasetRegulatorio(ws.id))}>Construir el dataset regulatorio</button>
+            </div>
+            {traidos && <ul className="small">
+              {traidos.candidatos.length === 0 && <li>No hay candidatos en Drive.</li>}
+              {traidos.candidatos.map((c) => <li key={String(c.candidato)}>{String(c.candidato)}:{' '}
+                {c.aceptado ? `traído sin activar; su puerta: ${String(c.puerta)}` : String(c.motivo)}</li>)}
+            </ul>}
+          </div>
+        </details>
       </div>}
     </details>
   );
 }
 
-function FilaColab({ fila, jobs, ocupado, preparar, previa }: {
+function FilaColab({ fila, jobs, ocupado, entrenar, previa }: {
   fila: ColabFila;
   jobs: Record<string, Job>;
   ocupado: boolean;
-  preparar: (proyecto: string | null) => void;
+  entrenar: (proyecto: string | null, otros: string[]) => void;
   previa: (proyecto: string | null) => Promise<ColabPreviaFila | undefined>;
 }) {
   const [proyecto, setProyecto] = useState(fila.proyectos?.[0] ?? '');
@@ -83,9 +165,10 @@ function FilaColab({ fila, jobs, ocupado, preparar, previa }: {
       <div className="row">
         <button className="btn btn-ghost" disabled={!fila.listo}
           onClick={() => void previa(elegido).then((p) => p && setVista(p))}>{BOTON_PREVIA}</button>
-        <button className="btn btn-primary" disabled={!puedePreparar(fila, proyecto, ocupado)}
-          onClick={() => { setVista(null); preparar(elegido); }}>{BOTON_PREPARAR}</button>
+        <button className="btn btn-ghost" disabled={!puedePreparar(fila, proyecto, ocupado)}
+          onClick={() => { setVista(null); entrenar(elegido, []); }}>{BOTON_PREPARAR}</button>
       </div>
+      {fila.listo && fila.por_que && <p className="muted small">{fila.por_que}</p>}
       {vista && <p className="small">{textoPrevia(vista)}</p>}
       {trabajo?.status === 'done' && trabajo.result && <p className="small">{textoPaquete(trabajo.result)}</p>}
     </li>

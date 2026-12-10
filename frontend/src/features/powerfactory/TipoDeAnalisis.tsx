@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from 'r
 import { api } from '../../api/client';
 import { useApp } from '../../shared/context';
 import type { AvanceDisco, ClaveTipoAnalisis, TipoAnalisis, TiposAnalisis } from '../../api/types';
-import { crearGuardado } from './guardadoOrdenado';
+import { crearGuardado, type SecuenciaGuardado } from './guardadoOrdenado';
 
 /** Dónde está cada paso en «Cargas en DIgSILENT»: los `id` de sus secciones (072:RF-33). */
 export const DESTINO = {
@@ -40,7 +40,8 @@ export function useProyectoDelEspacio(): ProyectoElegido {
   const [local, setLocal] = useState<{ project: string; order: string[] }>({ project: '', order: [] });
   const ultimo = useRef(ws);
   ultimo.current = ws;
-  const secuencia = useRef(0);
+  // El contador y la fila de envíos, el mismo objeto entre renders (guardadoOrdenado).
+  const secuencia = useRef<SecuenciaGuardado>({ current: 0 }).current;
   if (!setWs || !ws?.id) {
     return {
       project: local.project, order: local.order,

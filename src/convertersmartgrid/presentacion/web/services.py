@@ -489,7 +489,7 @@ def load_dataset(ws: Workspace, ctx: JobContext) -> dict:
     from .readiness import revisar_conductores
 
     reconstruidos = revisar_conductores(
-        readiness, dataset, (d['codigo'] for d in entrada.conductores_deducidos))
+        readiness, dataset, (d['codigo'] for d in entrada.conductores_deducidos), aliases=aliases)
     if reconstruidos:
         ctx.log(f'{_cuenta(reconstruidos, "alimentador", "alimentadores")} con conductores sin impedancia en la fuente: '
                 'reconstruidos con el catálogo de fichas al cargar (CONDUCTOR_RECONSTRUIDO).')
@@ -1469,7 +1469,7 @@ def _importar_dgs_fijados(ws, ctx, jobs, missing, source_evidence, control, pin_
         if fallos:
             avisos_oraculo[target] = '; '.join(fallos)
     for feeder, motivo in avisos_oraculo.items():
-        ctx.log(f'  AVISO oráculo {feeder}: se importa igual y DIgSILENT dice la última palabra (081:RF-57). {motivo}')
+        ctx.log(f'  AVISO oráculo {feeder}: se importa igual y DIgSILENT dice la última palabra. {motivo}')  # 081:RF-57
     for feeder, motivo in no_se_importa.items():
         ctx.log(f'  NO SE IMPORTA {feeder}: {motivo}')
     ctx.log('Preflight terminado; se importa cada DGS solicitado.')
@@ -2646,12 +2646,11 @@ def cargas_plan(
         plan['aplicable'] = bool(plan['demandas'] or plan['nuevas'] or plan['repetidas_del_libro'])
         # 040:RF-5: las fichas del perfil para proponer el transformador de la SED de una
         # ampliación, las mismas que la calibración (020:RF-31).
-        from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
-        from ...dominio.perfil_empresa import datos_perfil, estructura_empresa, seccion_transformadores_sed
+        from ...dominio.perfil_empresa import datos_perfil, seccion_transformadores_sed
 
         plan['transformadores_sed'] = seccion_transformadores_sed(datos_perfil())        # 020:RF-63
         # Aclaración de 004:RF-68: el transformador de una carga nueva, a la tensión mínima de sus normas.
-        limites = limites_combinados(datos_perfil(), normas_de(estructura_empresa(), feeders))
+        limites = _limites_de_la_red(ws, datos_perfil(), feeders)
         if limites is not None:
             plan['tension_min_pu'] = limites.tension_min_pu
         # 025:RF-36, RF-37: en los casos del año de la calibración base.
@@ -2851,7 +2850,7 @@ def cargas_deshacer(ws: Workspace, ctx: JobContext, token: str) -> dict:
     pf_dir, interpreter = _require_pf()
     report = ws.out_dir / f'cargas_pf_deshacer_{token}.json'
     report.unlink(missing_ok=True)
-    ctx.log(f"Deshacer en {plan['project']} lo que creó la aplicación {aplicado.name} (007:RF-38)")
+    ctx.log(f"Deshacer en {plan['project']} lo que creó la aplicación {aplicado.name}")  # 007:RF-38
     # 086:RF-184: cancelar avisa al guion, que para entre dos variaciones; matarlo dejaba una carga a medio borrar y el
     # informe sin escribir, sin saber qué quedaba por deshacer.
     flag = ws.plans_dir / f'cancelar_deshacer_{nombre_seguro(token)}.flag'
@@ -3238,6 +3237,16 @@ def demanda_alimentadores(ws: Workspace) -> dict:
         raise UserError(str(exc)) from exc
 
 
+def _varios_en_el_proyecto(ws: Workspace, project: str) -> bool:
+    """028:RF-47: el proyecto tiene varios alimentadores (un sistema, una red unida o los de su vínculo), pida la orden
+    uno o todos."""
+    try:
+        sistema = sistema_del_proyecto(ws, project, todos=True)
+    except (OSError, ValueError):
+        return False
+    return len((sistema or {}).get('alimentadores') or []) > 1
+
+
 def sistema_del_proyecto(ws: Workspace, project: str, *, todos: bool = False) -> dict | None:
     """El sistema eléctrico de un proyecto de DIgSILENT, si se convirtió por sistema (022:RF-52).
 
@@ -3417,7 +3426,7 @@ def demanda_cabecera(ws: Workspace, ctx: JobContext, pares: list[tuple[str, str]
             raise UserError('No hay un instante común a los alimentadores: ' + '; '.join(conjunto['avisos']))
         instante = conjunto['fecha']
         ctx.log(f'Instante común de los {len(alimentadores)} alimentadores: {instante}, '
-                f'{conjunto["total_kw"]:,.1f} kW de demanda conjunta (028:RF-28).')
+                f'{conjunto["total_kw"]:,.1f} kW de demanda conjunta.')  # 028:RF-28
     # Con un instante, el año es el suyo (021:RF-50): sus libros, no todos.
     libros = _libros_de_cabecera(ws, periodo or (instante.strftime('%Y') if instante else None))
     alias = demanda_alias()
@@ -3459,7 +3468,8 @@ def demanda_cabecera(ws: Workspace, ctx: JobContext, pares: list[tuple[str, str]
     with ws.lock:
         # 013:RF-22: con su alimentador, para cruzar las cabeceras en la transferencia.
         ws.curvas_cabecera = {ctx.job.id: {r.medidor: {'curva': r.curva, 'fuera': r.fuera_de_curva,
-                                                       'alimentador': r.alimentador}
+                                                       'alimentador': r.alimentador,
+                                                       'fecha': r.fecha}   # 021:RF-90
                                            for r in res if r.curva}}
         ws.criterio_cabecera = {ctx.job.id: {'periodo': periodo, 'instante': instante}}
     return {'resultados': _con_tension_de_la_fuente(res, None),                 # 021:RF-79
@@ -3799,6 +3809,27 @@ def _kv_alimentadores(ws: Workspace) -> dict[str, float]:
     return out
 
 
+def _limites_de_la_red(ws: Workspace, perfil: dict, feeders: Iterable[str], *, estructura: Any = ...):
+    """114:RF-75 (T42): los límites con que se juzgan ``feeders``, de la biblioteca normativa por su nivel de tensión
+    (la tolerancia de la NTCSE o la NTCSER, con sus citas) y, donde la biblioteca calla o no se lee, los del perfil
+    como hasta aquí. Antes, cada llamada pasaba solo el perfil: el gemelo juzgaba con la biblioteca y la web no.
+
+    La tensión sale del inventario de la entrega; con alimentadores de dos tensiones no hay un nivel único y se
+    quedan los del perfil (la norma por nivel no se mezcla). ``estructura``: la de la empresa ya leída (``None`` si
+    no se pudo leer); sin darla, se lee aquí."""
+    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
+    from ...dominio.perfil_empresa import estructura_empresa
+
+    feeders = list(feeders)
+    pedidos = {str(f).upper() for f in feeders}
+    kvs = {v for k, v in _kv_alimentadores(ws).items() if k in pedidos}
+    registro = _registro_normativo_del_pide([]) if len(kvs) == 1 else None
+    if estructura is ...:
+        estructura = estructura_empresa()
+    return limites_combinados(perfil, normas_de(estructura, feeders), registro=registro,
+                              kv=next(iter(kvs)) if registro is not None else None)
+
+
 def demanda_centrales_de_barra(ws: Workspace) -> dict:
     """Las centrales térmicas (medidores CT…) del libro de medidores, con su SET, su tensión
     y los alimentadores de esa SET, para que el operador diga si están en la barra o en el
@@ -3934,7 +3965,8 @@ def _demanda_por_barra(ws: Workspace, ctx: JobContext, pares: list[tuple[str, st
         ctx.log(f'  aviso: {aviso}')
     with ws.lock:
         ws.curvas_cabecera = {ctx.job.id: {r.medidor: {'curva': r.curva, 'fuera': r.fuera_de_curva,
-                                                       'alimentador': r.alimentador}
+                                                       'alimentador': r.alimentador,
+                                                       'fecha': r.fecha}   # 021:RF-90
                                            for r in list(res) + list(de_barra) if r.curva}}
         ws.criterio_cabecera = {ctx.job.id: {'periodo': periodo, 'instante': None,
                                              'instantes': instantes}}
@@ -4009,6 +4041,18 @@ def demanda_medidores_externos(ws: Workspace, red: list[str]) -> dict:
     return {'medidores': externos, 'centrales_perfil': centrales, 'aviso_perfil': aviso}
 
 
+def _fecha_de_su_maxima(curvas: Mapping[str, Mapping], cabecera: str) -> datetime | None:
+    """021:RF-90: el instante de la máxima de la cabecera del alimentador, el que dio su búsqueda; None si no consta."""
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    nombre = next((m for m in curvas if clave_codigo(m) == clave_codigo(cabecera)), None)
+    fecha = (curvas.get(nombre) or {}).get('fecha') if nombre is not None else None
+    try:
+        return datetime.fromisoformat(str(fecha)) if fecha else None
+    except ValueError:
+        return None
+
+
 def demanda_central(ws: Workspace, job_id: str, *, alimentador: str, cabecera: str,
                     generacion: str, llegada: str, salida: str) -> dict:
     """Máxima de demanda de un alimentador con central, con las curvas de la última
@@ -4032,7 +4076,7 @@ def demanda_central(ws: Workspace, job_id: str, *, alimentador: str, cabecera: s
     # 022:RF-40: con la máxima por barra, el instante de la barra de su alimentador.
     instante = (criterio.get('instantes') or {}).get(alimentador) or criterio.get('instante')
     res = demanda_con_central(curva(cabecera), curva(generacion), curva(llegada), curva(salida),
-                              criterio.get('periodo'), instante)
+                              criterio.get('periodo'), instante, de_cabecera=_fecha_de_su_maxima(curvas, cabecera))
     return {'alimentador': alimentador, 'cabecera': cabecera, 'generacion': generacion,
             'llegada': llegada, 'salida': salida, **res.to_dict()}
 
@@ -4058,7 +4102,7 @@ def demanda_curva_central(ws: Workspace, job_id: str, *, alimentador: str, cabec
     criterio = ws.criterio_cabecera.get(job_id) or {}
     instante = (criterio.get('instantes') or {}).get(alimentador) or criterio.get('instante')
     puntos, res = curva_de_demanda(curva(cabecera), curva(generacion), curva(llegada), curva(salida),
-                                   criterio.get('periodo'), instante)
+                                   criterio.get('periodo'), instante, de_cabecera=_fecha_de_su_maxima(curvas, cabecera))
     if not puntos:
         raise LookupError(f'{alimentador}: sin demanda con la central ({res.error}).')
     tramo = reducir_curva(puntos, desde, hasta, max_puntos=len(puntos) or 1)
@@ -5563,9 +5607,13 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
         pre = f'{alimentador}: ' if varios else ''
         criterio_fijas = criterio_de(alimentador, criterio_general, por_alimentador)   # 039:RF-8
         previa_cal = (ws.calibraciones.get(clave_calibracion(project, anio_casos)) or {}).get(alimentador) or {}
-        if (varios and not recalibrar_todo and previa_cal.get('cuadrado') and previa_cal.get('firma')
+        # 028:RF-47: «un proyecto de varios alimentadores» es el proyecto, no la orden. Nasca (2026-12-10): la orden que
+        # pedía solo NA205 del sistema recalibró NA205, ya cuadrado con la misma medida, y arrastró «Con proyecto» de los
+        # trece; el conversor debe acomodarse a lo hecho y continuar.
+        if ((varios or _varios_en_el_proyecto(ws, project)) and not recalibrar_todo
+                and previa_cal.get('cuadrado') and previa_cal.get('firma')
                 and previa_cal['firma'] == firma_de_calibracion(ws, objetivo.medidor, objetivo.kw, objetivo.kvar,
-                                                                objetivo.fecha, criterio_fijas)):
+                                                                objetivo.fecha, criterio_fijas, marcados)):
             # 028:RF-47: la misma medida, el mismo criterio y las mismas correcciones: daría lo mismo.
             al_dia.append(alimentador)
             avisos.append(f"{alimentador}: ya está calibrado con la misma medida, criterio y correcciones "
@@ -5806,7 +5854,9 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                                    or {}).get(alimentador),
             # 028:RF-51: lo alcanzado por la calibración interrumpida con esta misma medida.
             'retoma': retoma_del_plan(ws, project, anio_casos, alimentador, firma_de_calibracion(
-                ws, objetivo.medidor, objetivo.kw, objetivo.kvar, objetivo.fecha, criterio_fijas)),
+                ws, objetivo.medidor, objetivo.kw, objetivo.kvar, objetivo.fecha, criterio_fijas, marcados)),
+            # 028:RF-47, 039:RF-16: los marcados a su máxima con que se planificó, para la huella que se guarda.
+            'a_su_maxima_marcados': sorted(marcados),
         }
         # 035:RF-21, RF-22: con una calibración anterior en estos casos, es la recalibración
         # n.º k y cuadra P y Q; la primera (0) solo la P.
@@ -5831,7 +5881,9 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                         'n_kva_entrada': len(kva_entrada), 'periodo': period_evidence,
                         'client_evidence': client_period.to_dict(),
                         # 021:RF-83: qué consigna va a su fuente y de dónde sale.
-                        'tension_fuente': tension, 'tension_fuente_origen': origen_de_la_tension(tension)})
+                        'tension_fuente': tension, 'tension_fuente_origen': origen_de_la_tension(tension),
+                        # 028:RF-57: el factor guardado desde el que arranca, para decirlo en 2.4 junto al alimentador.
+                        'retoma': plan['retoma']})
     # 002:RF-47: las fijas, el reparto previsto y el sorteo de cada alimentador no usan DIgSILENT: se preparan aquí, por
     # alimentador en paralelo y fuera de su turno, y van en el plan. El resultado no depende del número de procesos.
     preparados = preparar_calibracion([p for _, p in por_escribir])
@@ -5958,9 +6010,15 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             'criterios': {a['feeder']: criterio_de(a['feeder'], criterio_general, por_alimentador) for a in ajustes}}
 
 
-def firma_de_calibracion(ws: Workspace, medidor: str, kw, kvar, fecha, criterio: str | None) -> str:
+def firma_de_calibracion(ws: Workspace, medidor: str, kw, kvar, fecha, criterio: str | None,
+                         a_su_maxima: Iterable[str] = ()) -> str:
     """028:RF-47: la huella de lo que usa la calibración de un alimentador: su medidor, su máxima (kW, kvar y fecha), el
-    criterio de las fijas y las correcciones vigentes (las de su cabecera y las de los clientes, 039:RF-39).
+    criterio de las fijas, los clientes fijos marcados a su máxima del mes (039:RF-12, RF-16) y las correcciones
+    vigentes (las de su cabecera y las de los clientes, 039:RF-39).
+
+    Los marcados solo entran si hay alguno, para que las calibraciones sin marcas guarden su huella de antes. Usuario
+    (2026-12-10): las opciones del desplegable (máxima propia o coincidente, fijas coincidentes, en su máximo del mes o a
+    su máxima) deben estar operativas; cambiar las marcas daba la misma huella y la calibración se saltaba.
 
     Con la misma huella y una calibración cuadrada, recalibrar daría lo mismo: no se repite. Usuario, 2026-12-01: «en
     nada se debe hacer doble trabajo»; esa noche se recalibraron enteros tres sistemas ya calibrados.
@@ -5976,6 +6034,9 @@ def firma_de_calibracion(ws: Workspace, medidor: str, kw, kvar, fecha, criterio:
                      if clave_codigo(c.get('medidor') or '') == propio],
         'clientes': correcciones_vigentes(ws, 'correcciones_medidor'),
     }
+    marcados = sorted({clave_codigo(str(c)) for c in a_su_maxima or () if str(c).strip()})
+    if marcados:
+        datos['a_su_maxima'] = marcados
     return hashlib.sha256(json.dumps(datos, sort_keys=True, ensure_ascii=False, default=str)
                           .encode('utf-8')).hexdigest()[:20]
 
@@ -6071,7 +6132,8 @@ def _guardar_calibracion(ws: Workspace, project: str, feeder: str, informe: dict
             'firma': firma_de_calibracion(ws, (informe.get('objetivo') or {}).get('medidor') or '',
                                           (informe.get('objetivo') or {}).get('kw'),
                                           (informe.get('objetivo') or {}).get('kvar'),
-                                          (informe.get('objetivo') or {}).get('fecha'), informe.get('criterio_fijas'))}
+                                          (informe.get('objetivo') or {}).get('fecha'), informe.get('criterio_fijas'),
+                                          informe.get('a_su_maxima_marcados') or ())}
         if anio_medicion and not anio_casos:
             # 025:RF-17: desde ahora los casos sin año son de este año.
             ws.anios_casos.setdefault(project.strip(), int(anio_medicion))
@@ -6103,7 +6165,8 @@ def _firma_del_informe(ws: Workspace, informe: dict) -> str:
     """028:RF-47: con qué medida, instante y criterio se calibró un alimentador."""
     objetivo = informe.get('objetivo') or {}
     return firma_de_calibracion(ws, objetivo.get('medidor') or '', objetivo.get('kw'), objetivo.get('kvar'),
-                                objetivo.get('fecha'), informe.get('criterio_fijas'))
+                                objetivo.get('fecha'), informe.get('criterio_fijas'),
+                                informe.get('a_su_maxima_marcados') or ())
 
 
 def _guardar_retoma(ws: Workspace, project: str, feeder: str, informe: dict, anio_casos: int | None) -> None:
@@ -6207,6 +6270,12 @@ def _correr_guion_ajuste(ws: Workspace, ctx: JobContext, project: str, feeders: 
     return informes, rc
 
 
+def nombre_libro_de_entradas(project: str) -> str:
+    """006:RF-49: el nombre del libro de entradas de la calibración de un proyecto, el mismo al escribirlo y al ofrecerlo
+    para descargar desde el resultado del ajuste (028:RF-57)."""
+    return f"entradas_calibracion_{re.sub(r'[^A-Za-z0-9_.-]+', '_', str(project))}.xlsx"
+
+
 def _libro_de_entradas(ws: Workspace, ctx: JobContext, project: str) -> Path | None:
     """006:RF-49: el libro de las máximas y los clientes fijos con que se calibró y recalibró el proyecto.
 
@@ -6215,8 +6284,7 @@ def _libro_de_entradas(ws: Workspace, ctx: JobContext, project: str) -> Path | N
     """
     from ...adaptadores.entradas_calibracion import libro_del_proyecto
 
-    nombre = re.sub(r'[^A-Za-z0-9_.-]+', '_', str(project))
-    destino = ws.out_dir / f'entradas_calibracion_{nombre}.xlsx'
+    destino = ws.out_dir / nombre_libro_de_entradas(project)
     try:
         espacios = sorted(p for p in Path(ws.root).parent.iterdir() if p.is_dir())
         resumen = libro_del_proyecto(project, espacios, destino)
@@ -6295,9 +6363,20 @@ def ajuste_ejecutar(ws: Workspace, ctx: JobContext, token: str, *, simular: bool
                  'escaneo': (escaneo or {}).get('resumen'),                       # 028:RF-16
                  'operacion': (escaneo or {}).get('operacion'),                   # 028:RF-52
                  **_verdad_de_la_calibracion(ctx, informes)}
+    # 028:RF-57: las entradas con que se calibró, para descargarlas desde el resultado del ajuste.
+    entradas = nombre_libro_de_entradas(plan['project'])
+    if not simular and (ws.out_dir / entradas).is_file():
+        resultado['entradas'] = entradas
     if simular:                                                                   # 101:RF-13
         return resultado
-    return _transformadores_hasta_converger(ws, ctx, token, resultado)
+    resultado = _transformadores_hasta_converger(ws, ctx, token, resultado)
+    # 114:RF-110: cómo corrigió el conversor lo que no convergía queda para los agentes; nunca tumba la calibración.
+    for avisar in AL_TERMINAR_CALIBRACION:
+        try:
+            avisar(ws, ctx, str(plan['project']), resultado)
+        except Exception as exc:  # noqa: BLE001 - se informa al operador y la calibración sigue
+            ctx.log(f'Demostraciones del agente: no se guardan ({exc}); la calibración sigue.')
+    return resultado
 
 
 #: Rondas de transformadores nuevos dentro de una calibración (101:RF-5).
@@ -6383,7 +6462,7 @@ def _transformadores_hasta_converger(ws: Workspace, ctx: JobContext, token: str,
                         f"{fila['antes_unidades']} × {float(fila['antes_kva'] or 0):g} kVA → "
                         f"{fila['unidades']} × {fila['kva']:g} kVA (ronda {ronda['ronda']}).")
         rondas.append(ronda)
-        ctx.log(f"Ronda {ronda['ronda']} de transformadores nuevos y recalibración del proyecto (101:RF-2, RF-3).")
+        ctx.log(f"Ronda {ronda['ronda']} de transformadores nuevos y recalibración del proyecto.")  # 101:RF-2, RF-3
         try:
             nuevo = ajuste_transformadores_varios(ws, ctx, token, cambios)
         except UserError as exc:
@@ -6570,7 +6649,9 @@ def ajuste_aplicado_en_disco(ws: Workspace, project: str | None,
 
 
 #: 091:RF-42: lo que el cuadre de la máxima necesita de cada informe de calibración.
-CLAVES_DEL_CUADRE = ('objetivo', 'tolerancia', 'criterio_cuadre', 'zonas', 'central', 'calibrado_con', 'caso')
+#: 091:RF-48: con ``dedicado`` y ``cabecera``, el alimentador dedicado se juzga con la cabecera que dejó su calibración.
+CLAVES_DEL_CUADRE = ('objetivo', 'tolerancia', 'criterio_cuadre', 'zonas', 'central', 'calibrado_con', 'caso',
+                     'dedicado', 'cabecera')
 
 
 def ultimo_informe_por_alimentador(ws: Workspace, project: str) -> dict[str, dict[str, Any]]:
@@ -7359,8 +7440,7 @@ def pide_preparar_anual(ws: Workspace, project: str, feeders: list[str], anual: 
     import hashlib
     import re
 
-    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
-    from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
+    from ...dominio.perfil_empresa import datos_perfil
     from ...aplicacion.pide import PideError, leer_json_con_huella, leer_proyeccion_anual
 
     try:
@@ -7410,7 +7490,7 @@ def pide_preparar_anual(ws: Workspace, project: str, feeders: list[str], anual: 
         if any(o['anio'] not in datos['por_anio'] or o['variacion'] in corto['variaciones'] for o in obras):
             raise PideError('obra anual fuera del horizonte o ya incluida en el corto plazo')
         contexto = native_action_context(ws, project.strip(), feeders, 'pide')
-        limites = limites_combinados(datos_perfil(), normas_de(estructura_empresa(), feeders))
+        limites = _limites_de_la_red(ws, datos_perfil(), feeders)
         if limites is None:
             raise PideError('faltan límites de la norma de estos alimentadores en el perfil de empresa')
         plan.update(folder=carpeta_de(ws, project), native_action_context=contexto, fuentes=fuentes,
@@ -7489,8 +7569,7 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
     sin esperar aprobación (RF-45 a RF-47, el usuario el 2026-10-21: «la implementa sola»).
     Deja los formatos 01 a 15 en Excel (RF-63).
     """
-    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
-    from ...dominio.perfil_empresa import bancos_kvar_por_tension, datos_perfil, estructura_empresa
+    from ...dominio.perfil_empresa import bancos_kvar_por_tension, datos_perfil
     from ...aplicacion.pide import escribir_formatos
     from ...aplicacion.pide_economia import (
         EconomiaPideError,
@@ -7511,7 +7590,7 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
     if not plan_pide:
         raise UserError('El perfil de empresa no tiene «planificacion» (tasas, vida útil, horizonte).')
     feeders = list(contexto['feeders'])
-    limites = limites_combinados(perfil, normas_de(estructura_empresa(), feeders))
+    limites = _limites_de_la_red(ws, perfil, feeders)
     if limites is None:
         raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
     avisos: list[str] = []
@@ -7551,13 +7630,17 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
     plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
             'tasa': tasa if tasa is not None else 0.0, 'anios': anios,
             'casos_por_anio': True,                                            # 030:RF-1, RF-2
+            'contingencias': True,                                             # 072:RF-180: el N-1 del año 00
             'cargas_nuevas': _ingreso_de_las_cargas(ws, project),              # 030:RF-9 a RF-12
             **({'tasa_por_alimentador': {a: c['tasa'] for a, c in crecimiento.items() if c.get('tasa') is not None}}
                if crecimiento else {}),
             'limites': {'tension_min_pu': limites.tension_min_pu, 'tension_max_pu': limites.tension_max_pu,
                         'cargabilidad_max_pct': limites.cargabilidad_max_pct,
                         'transformador_max_pct': limites.transformador_max_pct},
-            'native_action_context': contexto}
+            'native_action_context': contexto,
+            # 072:RF-160 a RF-162, RF-170: la contingencia, la confiabilidad y, con el plan de fallas de la 049, la
+            # protección de cada año del estudio, en DIgSILENT junto con su operación normal.
+            **_estudios_del_pide(ws, project)}
     costos: dict = {}
     procedencia_capex = None
     escalera = perfil.get('escalera') or {}
@@ -7580,13 +7663,35 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
             raise UserError(f'Libro CAPEX: {exc}') from exc
         avisos += avisos_capex
         plan['procedencia_capex'] = procedencia_capex
+    # 113:RF-125: la lectura del flujo de cada caso de cada año, para los ejemplos de diagnóstico de los agentes; se
+    # queda en el equipo y el paquete de Colab la saca con seudónimos.
+    para_agentes = _carpeta_pide_de_los_agentes(project)
+    if para_agentes is not None:
+        plan['lecturas_agentes'] = str(para_agentes / 'lecturas.jsonl')
     ctx.log(f'PIDE de {project}: diagnóstico de los años {anios} en DIgSILENT…')
     _rc, informe, report = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='pide', cancelable=False,
                                      limite_s=LIMITE_ESTUDIO_S)
     if informe.get('error'):
         raise UserError(informe['error'])
     vinculantes, anio_00 = _obras_del_pide_aprobado(ws, plan_pide, avisos)
+    # 072:RF-158: la calidad y la seguridad de suministro salen de la confiabilidad de la 012 y de las contingencias del
+    # diagnóstico; antes la web no las pasaba y esos rubros salían siempre vacíos.
+    confiabilidad, contingencias = _suministro_para_el_pide(ws, project, informe, avisos)
+    sistema_de = _sistemas_de(feeders)
+    # 072:RF-182 a RF-184: el expediente VNR-GIS del espacio y el histórico de interrupciones dan el estado de lo
+    # existente; antes la web no pasaba ninguna instalación y el rubro de remodelación salía siempre vacío.
+    datos_anexo: dict = {'informe': informe, 'plan_pide': plan_pide, 'limites': plan['limites'], 'anio_00': anio_00,
+                         'inventario': _inventario_vnr_del_espacio(ws, avisos)}
+    instalaciones = _instalaciones_del_pide(ws, project, datos_anexo, avisos)
+    densidad = _densidad_del_pide(ws, feeders, informe, plan_pide, avisos)                      # 072:RF-151
+    # 072:RF-165 a RF-167: el mercado, el estado de las instalaciones y las habilitaciones urbanas de la red cargada.
+    anio_base = (estudio.anio_base if estudio else None) or anio_00 or datetime.now().year
+    datos_red = _datos_de_la_red_del_pide(ws, feeders, sistema_de, informe, plan_pide, anio_base, avisos)
     propuesta = propuesta_pide(informe, plan_pide, costos=costos, vinculantes=vinculantes, anio_00=anio_00,
+                               confiabilidad=confiabilidad, contingencias=contingencias, sistema_de=sistema_de,
+                               densidad=densidad, instalaciones=instalaciones,          # 072:RF-183, RF-184
+                               habilitaciones=datos_red['habilitaciones'],                 # 072:RF-167
+                               usuarios_por_alimentador=_usuarios_por_alimentador(ws, feeders, avisos),   # RF-142
                                bancos_kvar=bancos_kvar_por_tension(perfil),
                                factor_carga=plan_pide.get('factor_carga'),
                                precio_compra_kwh=plan_pide.get('precio_compra_kwh'),
@@ -7594,8 +7699,23 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
                                coym_pct_anual=(perfil.get('escalera') or {}).get('coym_pct_anual'),
                                # 072:RF-47: el estado legal de la norma del ranking, del registro normativo.
                                registro=_registro_normativo_del_pide(avisos),
-                               fecha_norma=datetime.now().date().isoformat())
+                               fecha_norma=datetime.now().date().isoformat(),
+                               # 072:RF-119: los proyectos de ahorro, innovación y eficiencia que declara la empresa
+                               # en su perfil; sin ellos, el rubro sale vacío con su motivo.
+                               propuestas_empresa=plan_pide.get('propuestas_empresa'))
     avisos += propuesta['avisos']
+    propuesta['project'] = project
+    candidatas = propuesta.pop('_candidatas', [])
+    _candidatas_para_los_agentes(para_agentes, candidatas, propuesta.get('pesos_art_15_3'),
+                                 plan['limites'], avisos)                                  # 113:RF-126
+    for proponer in PROPUESTA_DEL_AGENTE_EN_EL_PIDE:                                        # 114:RF-120
+        try:
+            sombra = proponer(ws, ctx, project, list(feeders), candidatas, propuesta.get('pesos_art_15_3'))
+        except Exception as exc:  # noqa: BLE001 - la cartera del agente va en sombra: su fallo se dice, el PIDE sigue
+            ctx.log(f'Cartera del agente: no se propone ({exc}); el PIDE sigue.')
+            continue
+        if sombra is not None:
+            propuesta['agente_en_sombra'] = sombra
     avisos += _pide_optimizar(project, propuesta['obras'], limites, perfil, plan_pide, costos, ctx)
     propuesta['procedencia_capex'] = procedencia_capex
     for obra in propuesta['obras']:
@@ -7611,21 +7731,39 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
                       for o in propuesta['obras'] if o.get('variacion_autonoma')]
     if obras_por_anio:
         ctx.log(f'PIDE: midiendo cada año con sus obras acumuladas ({len(obras_por_anio)})…')
-        _rc, con_obras, _report = _guion_pf(ws, ctx, 'pide_pf.py', {**plan, 'obras_por_anio': obras_por_anio},
+        # 072:RF-180: el N-1 es del diagnóstico de lo existente; con las obras no se repite.
+        _rc, con_obras, _report = _guion_pf(ws, ctx, 'pide_pf.py',
+                                            {**_plan_con_obras(plan, propuesta['obras'], obras_por_anio),
+                                             'contingencias': False, 'lecturas_agentes': None},
                                             nombre='pide_con_obras', cancelable=False, limite_s=LIMITE_ESTUDIO_S)
         if con_obras.get('error'):
             avisos.append(f"Obras por año: {con_obras['error']}")
         else:
-            informe = con_obras
+            # La red del año 00 y su N-1 describen lo existente (art. 8): se quedan las del diagnóstico; los
+            # estudios de cada año sin obras, también (RF-169).
+            previo = informe
+            informe = _con_los_estudios_del_anio(con_obras, previo)
+            informe = {**informe, **{k: previo[k] for k in ('red_anio_00', 'contingencias',
+                                                            'contingencias_sin_troncal') if k in previo}}
+            datos_anexo['informe'] = informe
+            # 072:RF-164: la evaluación técnica con cada alternativa medida con su obra sola.
+            from ...aplicacion.pide_alternativas import evaluacion_tecnica
+            propuesta['evaluacion_tecnica'] = evaluacion_tecnica(propuesta['obras'], informe.get('anios') or [],
+                                                                 confiabilidad)
     con_y_sin = con_y_sin_de_las_aplicadas(propuesta['obras'], informe.get('anios') or [], plan_pide,
                                            factor_carga=plan_pide.get('factor_carga'),
                                            precio_compra_kwh=plan_pide.get('precio_compra_kwh'))
-    formatos = _formatos_del_pide(ws, project, propuesta, informe, plan_pide, estudio, feeders, avisos)
+    formatos = _formatos_del_pide(ws, project, propuesta, informe, plan_pide, estudio, feeders, avisos, datos_anexo)
     libro = escribir_formatos(ws.out_dir / f'pide_{token}.xlsx', formatos['filas'], formatos['huecos'],
                               normativa=propuesta.get('normativa'))                    # 072:RF-47
+    anexo = _anexo_del_pide(ws, token, formatos, datos_anexo, perfil, avisos)          # 072:RF-131, RF-139
     # 072:RF-34: el planeamiento de largo plazo escribe solo sus módulos; el PIDE, los dos, porque consume el plan (RF-4).
     informes_planeamiento = _informes_del_estudio(ws, token, project, estudio, formatos, informe, propuesta, con_y_sin,
                                                   perfil, avisos, plazo=plazo) if estudio else []
+    # 072:RF-153 a RF-157: los formatos con la forma del Anexo, por sistema, y el expediente de cada entregable.
+    expedientes = _expedientes_del_pide(ws, token, estudio, formatos, informe, propuesta, plan_pide, perfil, limites,
+                                        sistema_de, avisos, plazo=plazo, densidad=densidad,
+                                        datos_red=datos_red, libro_anexo=anexo) if estudio else {}
     # 027:RF-49: cada formato frente al entregado del mismo código, si hay corpus de ejemplos.
     from ...adaptadores.asistente.ejemplos_pide import comparar_formatos, ultimo_ejemplos
     from ...aplicacion.pide import FORMATOS
@@ -7637,9 +7775,13 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
                                         json.loads(ejemplos.read_text(encoding='utf-8')))
         ctx.log('PIDE: campos que coinciden con lo entregado: ' + ', '.join(
             f"{c} {v['coinciden']}/{v['campos']}" for c, v in comparacion.items()))
+    else:
+        # 027:RF-84: sin el dataset del PIDE la comparación con lo entregado se decía en ninguna parte.
+        avisos.append(AVISO_SIN_DATASET_PIDE)
     ctx.log(f"PIDE: {_cuenta(len(propuesta['obras']), 'obra propuesta', 'obras propuestas')}, {_cuenta(len(implementadas), 'aplicada', 'aplicadas')} "
             f'solas en «Con proyecto»; formatos en {libro.name}.')
     return {'project': project, 'feeders': feeders, 'report': report.name, 'formatos': libro.name,
+            'anexo': anexo,                                                     # 072:RF-131, RF-139
             'estudio': estudio.resumen() if estudio else None,
             'crecimiento': crecimiento,                                         # 029:RF-5
             # Las barras de baja van al libro: en la respuesta serían miles de filas.
@@ -7650,7 +7792,78 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
             'informes_planeamiento': informes_planeamiento,                      # 072:RF-13, RF-14
             'comparacion_formatos': comparacion, 'procedencia_capex': procedencia_capex,
             'normativa': propuesta.get('normativa'),                             # 072:RF-47
+            'por_rubro': propuesta.get('por_rubro'),                             # 072:RF-114, RF-154
+            'evaluacion_tecnica': propuesta.get('evaluacion_tecnica'),           # 072:RF-149
+            'expedientes': expedientes,                                          # 072:RF-153 a RF-157
             'plazo': plazo}                                                      # 072:RF-29
+
+
+#: 027:RF-84: lo que dice el PIDE cuando no hay dataset del PIDE con qué comparar sus formatos.
+AVISO_SIN_DATASET_PIDE = ('Los formatos no se compararon con un PIDE entregado: no hay dataset del PIDE. Se construye '
+                          'solo al registrar el PIDE vigente de la empresa en las fuentes del espacio.')
+
+
+def construir_dataset_pide(ws: Workspace, ctx: JobContext, fuente_id: str) -> dict:
+    """027:RF-83: el dataset del PIDE (su corpus y ``ejemplos_agente.json``) desde el PIDE que la empresa registró en
+    sus fuentes, con ``tools/construir_dataset_pide.py``, en una carpeta nueva del almacén de datasets: el más reciente
+    es el que leen la comparación de formatos del PIDE y el asistente. El expediente se lee en una copia temporal."""
+    from ...adaptadores.entrada.vnr.discovery.download import safe_extract_zip
+    from ...aplicacion import fuentes_empresa as fe
+    from ...dominio.perfil_empresa import datos_perfil
+    from ...dominio.runtime_paths import ruta_componente
+
+    origen = fe.ruta(Path(ws.root), fuente_id)
+    destino = ruta_componente('pide_dataset') / f'{nombre_seguro(ws.id)}_{datetime.now():%Y%m%d_%H%M%S}'
+    empresa = str((datos_perfil() or {}).get('empresa') or ws.name or 'empresa')
+    contrato = project_root() / 'config' / 'pide_universal_2017.json'
+    with tempfile.TemporaryDirectory() as tmp:
+        raiz = origen
+        if origen.is_file():
+            raiz = Path(tmp)
+            if origen.suffix.lower() == '.zip':
+                safe_extract_zip(origen, raiz)
+            else:
+                shutil.copy2(origen, raiz / origen.name)
+        orden = [sys.executable, str(tools_dir() / 'construir_dataset_pide.py'), '--raiz', str(raiz),
+                 '--destino', str(destino), '--empresa', empresa, '--contrato', str(contrato)]
+        ctx.progress(0, 2, 'corpus')
+        codigo = ctx.run_process(orden, cwd=str(project_root()))
+        if codigo == 0:
+            ctx.check_cancel()
+            ctx.progress(1, 2, 'ejemplos')
+            codigo = ctx.run_process([*orden, '--solo-ejemplos'], cwd=str(project_root()))
+    if codigo != 0:
+        raise UserError(f'El dataset del PIDE no se construyó (código {codigo}): el Registro dice por qué.')
+    ctx.progress(2, 2, 'listo')
+    return {'destino': destino.name, 'ejemplos': (destino / 'ejemplos_agente.json').is_file()}
+
+
+def _carpeta_pide_de_los_agentes(project: str) -> Path | None:
+    """113:RF-125, RF-126: la carpeta de esta corrida del PIDE en el almacén de los agentes, bajo su proyecto
+    (``pide/<proyecto>/<fecha>``): el paquete de Colab lleva la última de cada proyecto cuya red lleva, porque las barras
+    de sus lecturas son las de esa red. Sin almacén donde escribir, el PIDE sigue igual: es un dato para entrenar."""
+    from ...dominio.runtime_paths import raiz_agente_obras as raiz_agente
+    try:
+        carpeta = (raiz_agente() / 'pide' / nombre_seguro(project)
+                   / f"{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}")
+        carpeta.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    return carpeta
+
+
+def _candidatas_para_los_agentes(carpeta: Path | None, candidatas: list, pesos, limites: dict,
+                                 avisos: list[str]) -> None:
+    """113:RF-126: las candidatas del PIDE con su evaluación del art. 14 y los pesos del art. 15.3, para que la
+    recompensa de los agentes se calcule en Colab con ``priorizar``, el mismo código del equipo."""
+    if carpeta is None:
+        return
+    from ...adaptadores.madrl_pide import fila_de_candidata
+    try:
+        write_json_atomic(carpeta / 'candidatas.json', {'pesos': dict(pesos or {}), 'limites': dict(limites),
+                                                         'candidatas': [fila_de_candidata(c) for c in candidatas]})
+    except (OSError, TypeError, ValueError) as exc:
+        avisos.append(f'Las candidatas del PIDE no quedaron para el entrenamiento de los agentes: {exc}')
 
 
 def _informes_del_estudio(ws: Workspace, token: str, project: str, estudio, formatos: dict, informe: dict, propuesta: dict,
@@ -7677,6 +7890,207 @@ def _informes_del_estudio(ws: Workspace, token: str, project: str, estudio, form
     return hechos
 
 
+def _anexo_del_pide(ws: Workspace, token: str, formatos: dict, datos: dict, perfil: dict,
+                    avisos: list[str]) -> str | None:
+    """072:RF-131, RF-139: la Tabla N° 3, el Formato N° 02 con las columnas del Anexo, la descripción de cada sistema y
+    los Formatos N° 03 y 04 por sistema con su cabecera, en un libro junto al de los quince formatos.
+
+    Va aparte porque las hojas del Anexo tienen otra forma (cabecera por sistema, un sistema por columna en el N° 02)
+    que la tabla plana que leen los informes y la comparación con lo entregado (027:RF-49). Lo que la red convertida
+    no trae (postes, red de baja, alumbrado, propietario de las SED) sale vacío con su motivo en «Huecos del Anexo».
+    """
+    from collections import Counter
+
+    from ...aplicacion import pide_diagnostico as dg
+    from ...aplicacion.pide_mercado import escribir_hojas
+
+    empresa = perfil.get('empresa')
+    sistemas = {s: dict(v) for s, v in (datos.get('sistemas') or {}).items()}
+    elementos = datos.get('elementos') or []
+    informe = datos.get('informe') or {}
+    plan_pide = datos.get('plan_pide') or {}
+    limites = datos.get('limites') or {}
+    sistema_de = datos.get('sistema_de') or {}
+    red = informe.get('red_anio_00') or {}
+    inv = datos.get('inventario')
+    huecos_extra: list[dict] = []
+    red_bt: dict = {}
+    bt: dict = {}
+    if inv is not None:
+        # 072:RF-182: con el expediente VNR-GIS en el espacio, la Tabla N° 3 sale de él entero (postes, red de baja,
+        # alumbrado, SED de terceros): es la misma red, con lo que el modelo para DIgSILENT no trae.
+        desc = _descripcion_vnr(inv)
+        elementos, h = dg.elementos_del_expediente(inv.elementos, descripcion=desc, seds_terceros=inv.seds_terceros)
+        huecos_extra += h
+        for s, n in dg.neutro_por_sistema(inv.elementos).items():
+            sistemas.setdefault(s, {}).setdefault('neutro', n['neutro'])
+        # 072:RF-185: la red de baja de cada SED, su caída y sus pérdidas, deducidas con la P y la Q del flujo.
+        red_bt = dg.red_bt_por_sed(inv.elementos, descripcion=desc)
+        v_bt = {b['sed']: b.get('kv') for b in ((informe.get('anios') or [{}])[0].get('sed_bt') or [])}
+        ap = {e.sed: (e.datos or {}).get('md_ap') for e in inv.elementos if e.elemento == 'sed'}
+        bt, h = dg.caida_y_perdidas_bt(red_bt, red.get('sed') or {}, v_kv=v_bt,
+                                       ap_kw={k: v for k, v in ap.items() if v is not None})
+        huecos_extra += h
+    metrados = dg.metrados_tabla_3(elementos)
+    caract = dg.caracteristicas_por_sistema(elementos, sistemas=sistemas, ramas=datos.get('ramas'))
+    f34 = dg.formatos_03_04(empresa, sistemas, f03=formatos['filas'].get('F03 Tensión MT') or [],
+                            f04=formatos['filas'].get('F04 Tensión BT') or [], sistema_de=sistema_de,
+                            sed_pq=red.get('sed'), red_bt=bt)                                    # 072:RF-181, RF-185
+    # 072:RF-181: el perfil de P y Q de cada alimentador del flujo del año 00 en DIgSILENT.
+    perfil_pq = dg.perfiles_pq(red.get('tramos') or [], cargabilidad_max_pct=float(limites.get('cargabilidad_max_pct')
+                                                                                  or 100),
+                               fp_objetivo=plan_pide.get('fp_objetivo'))
+    hoja_pq = [['Alimentador', 'Tramo', 'Distancia km', 'P kW', 'Q kvar', 'fp', 'Cargabilidad %']]
+    for a, v in perfil_pq['alimentadores'].items():
+        hoja_pq += [[a, t['tramo'], t['distancia_km'], t['p_kw'], t['q_kvar'], t['fp'], t['cargabilidad_pct']]
+                    for t in v['perfil']]
+        hoja_pq.append([a, 'kvar para el fp objetivo', None, None, v['kvar_para_fp_objetivo'], v['fp_cabecera'], None])
+    # 072:RF-180: cada contingencia del N-1 frente a los límites de emergencia del perfil.
+    emergencia = plan_pide.get('limites_emergencia') or {}
+    cont = dg.diagnostico_en_contingencia(informe.get('contingencias') or [],
+                                          tension_min_pu=emergencia.get('tension_min_pu'),
+                                          cargabilidad_max_pct=emergencia.get('cargabilidad_max_pct'),
+                                          kw_sin_servir_max=emergencia.get('kw_sin_servir_max'))
+    avisos.extend(f'Anexo del PIDE: {a}.' for a in cont['avisos'] + perfil_pq['avisos'])
+    hoja_cont = [['Elemento', 'Alimentador', 'Cumple', 'Violaciones']] + [
+        [c['elemento'], c['alimentador'], c['cumple'], '; '.join(f"{v['detalle']}: {v['valor']:g} (límite {v['limite']:g})"
+                                                                for v in c['violaciones'])]
+        for c in cont['contingencias']]
+    # 072:RF-183, RF-184: el estado de lo existente y la remodelación por fallas frecuentes.
+    estado = dg.estado_por_sistema(datos.get('instalaciones') or [], anio_00=datos.get('anio_00'),
+                                   vida_util_anios=plan_pide.get('vida_util_anios'))
+    hoja_estado = [['Sistema', 'Instalaciones', 'Pasan la vida útil', 'Sin antigüedad', 'Edad mínima media',
+                    'Conservación', 'Estandarización']] + [
+        [s, e['instalaciones'], e['pasan_vida_util'], e['sin_antiguedad'], e['edad_minima_media_anios'],
+         json.dumps(e['conservacion'], ensure_ascii=False), json.dumps(e['estandarizacion'], ensure_ascii=False)]
+        for s, e in estado['sistemas'].items()]
+    # 042:RF-158 (T111b, en el diagnóstico del PIDE): los problemas técnicos que el flujo no dice. La ampacidad se corrige
+    # por la temperatura ambiente del perfil con la del conductor de su ficha o del perfil; la vida útil, por tipo; la
+    # capacidad, la de cada transformador del flujo. Lo que el perfil no da se dice en la hoja, no se supone.
+    conductor = plan_pide.get('conductor') or {}
+    tecnicos, avisos_tecnicos = dg.problemas_tecnicos(
+        anio=int(datos.get('anio_00') or 0),
+        lineas=[{'nombre': t.get('tramo'), 'corriente_a': t.get('corriente_a'), 'inom_a': t.get('inom_a'),
+                 't_max_c': conductor.get('t_max_c'), 't_ref_c': conductor.get('t_ref_c')}
+                for t in red.get('tramos') or [] if t.get('corriente_a') is not None],
+        equipos=[{'nombre': i.get('nombre') or i.get('codigo'), 'tipo': i.get('tipo') or i.get('clase'),
+                  'anio_fabricacion': i.get('anio_instalacion')}
+                 for i in datos.get('instalaciones') or [] if datos.get('anio_00')],
+        transformadores=[{'nombre': n, **t} for n, t in (red.get('trafos') or {}).items()],
+        t_ambiente_c=plan_pide.get('t_ambiente_c'), vida_util_por_tipo=plan_pide.get('vida_util_por_tipo'),
+        transformador_max_pct=limites.get('transformador_max_pct') or plan_pide.get('transformador_max_pct'),
+        continuidad=datos.get('continuidad'), tolerancia=plan_pide.get('tolerancia_continuidad'))
+    hoja_tecnicos = [['Tipo', 'Elemento', 'Valor', 'Límite', 'Causa', 'Evidencia']] + [
+        [p.tipo, p.elemento, p.valor, p.limite, p.causa, p.evidencia] for p in tecnicos]
+    # Los avisos por elemento serían miles en una red real: se cuentan por motivo.
+    por_motivo = Counter(a.split(': ', 1)[-1] for a in avisos_tecnicos)
+    hoja_tecnicos += [['sin juzgar', _cuenta(n, 'elemento', 'elementos'), None, None, motivo, None] for motivo, n in sorted(por_motivo.items())]
+    hoja_fallas = [['Alimentador', 'Elemento', 'Año', 'Motivo']] + [
+        [a.get('alimentador'), a.get('elemento'), a.get('anio'), a.get('motivo')] for a in datos.get('por_fallas') or []]
+    # 072:RF-185: las pérdidas técnicas del nivel BT (Tabla N° 4 y Formato N° 05); el total de la empresa (ingreso menos
+    # ventas) del perfil, si lo da, para las no técnicas.
+    balance_empresa = plan_pide.get('balance_perdidas') or {}
+    niveles = dg.tecnicas_bt_por_sistema(red, bt, sistema_de=sistema_de, factor_perdidas=plan_pide.get('factor_perdidas'))
+    for s, por_nivel in balance_empresa.items():
+        for n, v in (por_nivel or {}).items():
+            dest = niveles.setdefault(s, {}).setdefault(n, {})
+            for k, x in v.items():
+                if k.startswith('tecnicas_'):
+                    dest[k] = {**(x or {}), **{c: y for c, y in (dest.get(k) or {}).items() if y is not None}}
+                else:
+                    dest[k] = x if dest.get(k) is None else dest[k]
+    balance = dg.balance_de_perdidas(niveles, reconocidas=plan_pide.get('perdidas_reconocidas'))
+    hoja_bt = [['SED', 'Longitud km', 'Circuito más largo km', 'Caída en la red BT %', 'Pérdidas SP kW',
+                'Pérdidas AP kW', 'Origen']] + [
+        [s, r.get('km'), (red_bt.get(s) or {}).get('km_max'), (bt.get(s) or {}).get('caida_pct'),
+         (bt.get(s) or {}).get('perdidas_sp_kw'), (bt.get(s) or {}).get('perdidas_ap_kw'), (bt.get(s) or {}).get('origen')]
+        for s, r in red_bt.items()]
+    descripcion = [['Sistema', 'Tipo de sistema', 'Topología', 'Caminos cerrados', 'Enlaces abiertos', 'Niveles kV',
+                    'Tecnología']]
+    for s, c in caract['sistemas'].items():
+        topo = c['topologia'] or {}
+        descripcion.append([s, c['tipo_de_sistema'], topo.get('topologia'), topo.get('caminos_cerrados'),
+                            topo.get('enlaces_abiertos'), ', '.join(f'{v:g}' for v in c['niveles_kv']),
+                            json.dumps(c['tecnologia'], ensure_ascii=False)])
+    sin_red = [['no hay red convertida en este espacio de la que medir']]
+    hojas = {'Tabla 3': dg.tabla_3(metrados) if metrados['por_sistema'] else sin_red,
+             'F02 Anexo': dg.formato_02(metrados, empresa, sistemas) if metrados['por_sistema'] else sin_red,
+             'Características': descripcion,
+             'F03 Anexo': f34['F03'] or [['el diagnóstico no devolvió ningún año convergido']],
+             'F04 Anexo': f34['F04'] or [['el diagnóstico no trajo la tensión de las barras de baja de las SED']],
+             'Perfil P y Q': hoja_pq if len(hoja_pq) > 1 else [['el diagnóstico no trajo la P y la Q de los tramos']],
+             'Contingencias': hoja_cont if len(hoja_cont) > 1 else [['el diagnóstico no trajo contingencias']],
+             'Estado': hoja_estado if len(hoja_estado) > 1 else [['sin instalaciones con estado o antigüedad']],
+             'Remodelación por fallas': hoja_fallas,
+             'Problemas técnicos': hoja_tecnicos if len(hoja_tecnicos) > 1 else [['sin problemas técnicos que juzgar']],
+             'Red BT por SED': hoja_bt if len(hoja_bt) > 1 else [['sin la red de baja del expediente VNR-GIS']],
+             'Tabla 4': balance['tabla_4'], 'F05 Anexo': balance['f05'] + [[balance['nota']]],
+             'Huecos del Anexo': [['Sistema', 'Qué', 'Motivo']]
+             + [[h.get('sistema'), h.get('clase') or h.get('campo') or h.get('nivel'), h['motivo']]
+                for h in metrados['huecos'] + caract['huecos'] + huecos_extra + balance['huecos']]}
+    try:
+        # 072:RF-131: «pide_anexo_» es el libro de los formatos del Anexo de los expedientes (072:RF-153), que lo
+        # sobrescribía cuando había estudio; el del diagnóstico va con su propio nombre.
+        return escribir_hojas(ws.out_dir / f'pide_diagnostico_{token}.xlsx', hojas).name
+    except OSError as exc:
+        avisos.append(f'Anexo del PIDE: no se pudo escribir ({exc}).')
+        return None
+
+
+def _inventario_vnr_del_espacio(ws: Workspace, avisos: list[str]):
+    """072:RF-182: el inventario del expediente VNR-GIS que dejó la carga del espacio (108:RF-71); sin él, None."""
+    from ...adaptadores.vad.vnr_expediente import del_espacio
+
+    try:
+        return del_espacio(ws.root)
+    except (OSError, ValueError, TypeError) as exc:
+        avisos.append(f'Anexo del PIDE: el inventario del expediente VNR-GIS no se pudo leer ({exc}).')
+        return None
+
+
+def _descripcion_vnr(inv) -> Callable[[str], str]:
+    """El texto de cada código VNR de la base de códigos del propio expediente (``admCodigosNorma``)."""
+    textos = {c: ' '.join(str(f.get('descripcion') or '') for f in filas) for c, filas in (inv.codigos or {}).items()}
+    return lambda codigo: textos.get(codigo, '')
+
+
+def _instalaciones_del_pide(ws: Workspace, project: str, datos: dict, avisos: list[str]) -> list[dict] | None:
+    """072:RF-183, RF-184: las instalaciones de lo existente con lo que de su estado dicen las fuentes del espacio.
+
+    Del expediente VNR-GIS, la antigüedad acotada por la fijación y la estandarización por su código; del histórico de
+    interrupciones de la spec 012, las fallas frecuentes por alimentador y clase de elemento frente al umbral del perfil
+    (``planificacion.umbral_fallas_anio``). Deja en ``datos`` las alternativas por fallas para el Anexo. Sin ninguna
+    fuente, None: el rubro de remodelación sale vacío con su motivo, como antes.
+    """
+    from ...aplicacion import pide_diagnostico as dg
+
+    plan_pide = datos.get('plan_pide') or {}
+    instalaciones: list[dict] = []
+    inv = datos.get('inventario')
+    if inv is not None:
+        conocido = (lambda c: c in inv.codigos) if inv.codigos else None
+        filas, av = dg.instalaciones_del_expediente(inv.elementos, anio_fijacion=inv.anio_fijacion, conocido=conocido)
+        instalaciones += filas
+        avisos.extend(f'Estado de lo existente: {a}.' for a in av)
+    try:
+        historico = getattr(_libro_empresa(ws, project), 'historico', None)
+    except Exception as exc:  # noqa: BLE001 - sin libro de la 012 el diagnóstico sigue, sin las fallas
+        avisos.append(f'Fallas frecuentes: {exc}')
+        historico = None
+    fallas, anios = dg.fallas_del_historico(historico)
+    primer = min((plan_pide.get('anios_pide') or [1]))
+    por_fallas, av = dg.remodelacion_por_fallas(fallas, anios_periodo=anios or 0,
+                                                umbral_fallas_anio=plan_pide.get('umbral_fallas_anio'),
+                                                primer_anio=int(primer)) if fallas else ([], [])
+    avisos.extend(f'Fallas frecuentes: {a}.' for a in av)
+    datos['por_fallas'] = por_fallas
+    for a in por_fallas:
+        instalaciones.append({'elemento': a.get('elemento'), 'alimentador': a.get('alimentador'),
+                              'fallas_frecuentes': a.get('motivo')})
+    datos['instalaciones'] = instalaciones
+    return instalaciones or None
+
+
 def _calidad_guardada(ws: Workspace, project: str) -> dict | None:
     """Los índices del último estudio de confiabilidad del proyecto, para F06 (072:RF-16); no se recalcula."""
     for ruta in sorted(ws.out_dir.glob('estudio_*_fiabilidad_*.json'), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -7689,15 +8103,312 @@ def _calidad_guardada(ws: Workspace, project: str) -> dict | None:
     return None
 
 
+def _ultimo_estudio_012(ws: Workspace, project: str, estudio: str) -> dict | None:
+    """El último informe guardado de un estudio de la spec 012 (fiabilidad, reconectadores, contingencias) del
+    proyecto; no se recalcula."""
+    for ruta in sorted(ws.out_dir.glob(f'estudio_*_{estudio}_*.json'), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            informe = json.loads(ruta.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if informe.get('project') == project:
+            return informe
+    return None
+
+
+def _suministro_para_el_pide(ws: Workspace, project: str, informe: dict, avisos: list[str]) -> tuple[dict, list]:
+    """072:RF-158: la confiabilidad de la 012 (con su optimización de reconectadores) y las contingencias con carga sin
+    atender (del diagnóstico del PIDE y del último estudio guardado), para los rubros b) y e) del art. 12.4."""
+    from ...aplicacion.pide_alternativas import (
+        confiabilidad_para_pide,
+        contingencias_del_diagnostico,
+        contingencias_para_pide,
+    )
+
+    red = (_ultimo_estudio_012(ws, project, 'fiabilidad') or {}).get('red')
+    if not red:
+        # 072:RF-161, RF-170: sin un estudio de la 012 guardado, la confiabilidad que el PIDE midió en su año 00; antes
+        # el rubro de calidad salía vacío aunque el diagnóstico la hubiera calculado.
+        red = next((((a.get('estudios') or {}).get('confiabilidad') or {}).get('red')
+                    for a in sorted(informe.get('anios') or [], key=lambda x: int(x['anio']))
+                    if (((a.get('estudios') or {}).get('confiabilidad') or {}).get('red'))), None)
+    confiabilidad = confiabilidad_para_pide(red, _ultimo_estudio_012(ws, project, 'reconectadores'))
+    # 072:RF-169: las contingencias del N-1 de cada año del diagnóstico (RF-160) van primero; antes se buscaban en la
+    # raíz del informe, donde el guion nunca las dejó.
+    contingencias = contingencias_para_pide(contingencias_del_diagnostico(informe), informe,
+                                            _ultimo_estudio_012(ws, project, 'contingencias'))
+    if not confiabilidad:
+        avisos.append('PIDE: sin estudio de confiabilidad guardado del proyecto: la calidad de suministro no se juzga '
+                      '(ejecute la confiabilidad de la spec 012).')
+    return confiabilidad, contingencias
+
+
+def _plan_de_protecciones(ws: Workspace, project: str) -> dict | None:
+    """072:RF-170: el último plan de fallas que la pestaña de protecciones (spec 049) corrió en el proyecto: el de «Sin
+    proyecto» si lo hay, si no el más reciente. Sin ninguno, el PIDE no inventa fallas ni dispositivos."""
+    carpeta = _carpeta_protecciones(ws, project)
+    candidatos = [carpeta / 'plan_sin_proyecto.json'] + sorted(
+        carpeta.glob('plan_*.json'), key=lambda p: p.stat().st_mtime, reverse=True) if carpeta.is_dir() else []
+    for ruta in candidatos:
+        plan = _leer_json_o_none(ruta)
+        if plan and plan.get('fallas') and plan.get('dispositivos'):
+            return {k: plan.get(k) for k in ('atributos_comshc', 'dispositivos', 'fallas')}
+    return None
+
+
+def _estudios_del_pide(ws: Workspace, project: str) -> dict:
+    """072:RF-160 a RF-162, RF-170: los estudios que ``tools/pide_pf.py`` corre en cada año del estudio: el N-1 y la
+    confiabilidad siempre; la protección, con el plan de fallas de la 049 del proyecto."""
+    plan_049 = _plan_de_protecciones(ws, project)
+    if plan_049 is None:
+        return {'estudios_por_anio': ['contingencias', 'confiabilidad']}
+    return {'estudios_por_anio': ['contingencias', 'confiabilidad', 'protecciones'], 'protecciones': plan_049}
+
+
+def _plan_con_obras(plan: dict, obras: list[dict], obras_por_anio: list[dict]) -> dict:
+    """072:RF-163, RF-170: la segunda corrida del PIDE mide cada año con sus obras acumuladas y, en los años del estudio,
+    cada alternativa con su obra sola. Los estudios del año sin obras ya los dio la primera corrida (``anios_estudios``
+    vacío): repetirlos duplicaría horas de DIgSILENT sin cambiar nada."""
+    alternativas = [{'codigo': str(o['codigo']), 'alimentador': o.get('alimentador'), 'anio': int(o['anio']),
+                     'variaciones': [o['variacion_autonoma']]}
+                    for o in obras if o.get('variacion_autonoma') and o.get('anio') is not None]
+    return {**plan, 'obras_por_anio': obras_por_anio, 'alternativas_por_anio': alternativas, 'anios_estudios': []}
+
+
+def _con_los_estudios_del_anio(con_obras: dict, sin_obras: dict) -> dict:
+    """072:RF-169: el informe con obras conserva los estudios de cada año sin obras de la primera corrida (RF-160 a
+    RF-162), que la segunda no repite."""
+    previos = {int(a['anio']): a.get('estudios') for a in sin_obras.get('anios') or [] if a.get('estudios')}
+    for a in con_obras.get('anios') or []:
+        if not a.get('estudios') and previos.get(int(a['anio'])):
+            a['estudios'] = previos[int(a['anio'])]
+    return con_obras
+
+
+def _datos_de_la_red_del_pide(ws: Workspace, feeders: list[str], sistema_de: dict, informe: dict, plan_pide: dict,
+                              anio_base: int, avisos: list[str]) -> dict:
+    """072:RF-165 a RF-167, RF-170: el mercado, la antigüedad y el estado, y las habilitaciones urbanas desde las cargas
+    y las SED de la red cargada (TXT, .mdb o VNR-GIS, la que sea del espacio). Lo que la fuente no trae se deduce con la
+    regla de cada función y queda marcado; lo que tampoco se deduce, vacío con su motivo."""
+    from ...aplicacion.pide_datos_empresa import (
+        cargas_de_modelo,
+        habilitaciones_urbanas,
+        instalaciones_de_la_red,
+        mercado_de_la_red,
+    )
+    from ...dominio.model import build_feeder_model
+
+    cargas: list[dict] = []
+    seds: list[dict] = []
+    for a in feeders:
+        try:
+            m = build_feeder_model(_dataset_for_feeder(ws, a), a, strict=False, include_geography=False)
+        except Exception as exc:  # noqa: BLE001 - un alimentador sin red no tumba el estudio
+            avisos.append(f'Datos de la red del PIDE: {a} sin red ({exc}).')
+            continue
+        cargas += cargas_de_modelo(m, sistema=sistema_de.get(a))
+        seds += [{'sed': s.code, 'alimentador': a, 'sistema': sistema_de.get(a), 'kva': getattr(s, 'design_kva', None)}
+                 for s in m.seds or ()]
+    anio_00 = next((a for a in sorted(informe.get('anios') or [], key=lambda x: int(x['anio']))), None) or {}
+    mercado = mercado_de_la_red(cargas, anio_base=anio_base, periodo_energia=plan_pide.get('periodo_energia_cargas'),
+                                umbral_gran_consumidor_mw=plan_pide.get('umbral_gran_consumidor_mw'),
+                                cabeceras_kw=anio_00.get('cabeceras_kw'),
+                                perdidas_kw={k: (v or {}).get('perdidas_kw')
+                                             for k, v in (anio_00.get('por_alimentador') or {}).items()})
+    # El año de instalación de la fuente: el expediente VNR-GIS solo trae el estado de alta o baja (EstadoVNR), y los TXT
+    # y la .mdb no lo traen; por eso ``de_la_fuente`` va vacío y la antigüedad se deduce de las altas de sus suministros.
+    instalaciones = instalaciones_de_la_red(seds, cargas, anio_00=anio_base,
+                                            vida_util_anios=plan_pide.get('vida_util_anios'))
+    habilitaciones, avisos_hab = habilitaciones_urbanas(cargas, seds, anio_base=anio_base,
+                                                        anios_pide=list(plan_pide.get('anios_pide') or []))
+    avisos += [f'Habilitaciones urbanas: {x}' for x in avisos_hab]
+    return {'mercado': mercado, 'instalaciones': instalaciones, 'habilitaciones': habilitaciones}
+
+
+def _costeo_del_pide(ws: Workspace, obras: list[dict], plan_pide: dict, avisos: list[str]) -> tuple[list, str | None]:
+    """072:RF-168, RF-170: cada alternativa costeada por armados con el SICODI vigente del espacio y el sector del último
+    estudio VNR, el mismo que valoriza la red (Guía del VNR). Sin SICODI o sin estudio VNR, vacío con su motivo."""
+    from ...adaptadores.pide_costeo import costeo_por_armados
+    from ...aplicacion import fuentes_empresa
+    from ...aplicacion.costos_fuentes import leer_sicodi
+    from ...aplicacion.vad.vnr_adaptacion import letra_de_postes
+    from ...aplicacion.vad.vnr_guia import ANEXO2_DEFECTO, cargar_anexo2
+    from ...dominio.registro_normativo import cargar_registro
+
+    sicodi = fuentes_empresa.vigente(Path(ws.root), 'sicodi')
+    if sicodi is None:
+        return [], 'el espacio no tiene un SICODI registrado: las obras no se costean por armados'
+    vnr = _leer_json_o_none(ws.out_dir / 'vnr' / 'resultado_vnr.json') or {}
+    sector, sector_sicodi = vnr.get('sector'), vnr.get('sector_sicodi')
+    if not sector or not sector_sicodi or ',' in str(sector_sicodi):
+        return [], ('sin un estudio VNR del espacio con un solo sector típico: el sector del SICODI y el material de los '
+                    'postes de las obras salen de él')
+    corte = str((vnr.get('inventario') or {}).get('corte') or '')
+    try:
+        anexo2 = cargar_anexo2()
+        registro = cargar_registro(ANEXO2_DEFECTO.parents[1] / 'normativa' / 'rcd_232_2017.json')
+        postes, _cita = letra_de_postes(registro, sector, 'MT', anexo2)
+        tabla = leer_sicodi(Path(ws.root) / sicodi.ruta_rel, resolucion=vnr.get('resolucion') or sicodi.periodo or '',
+                            anio=int(corte[:4]) if corte[:4].isdigit() else datetime.now().year,
+                            moneda=vnr.get('moneda') or '', url=sicodi.nombre, fecha_descarga='fuente del espacio')
+        costeo = costeo_por_armados(obras, anexo2=anexo2, tabla_costos=tabla, sector_sicodi=sector_sicodi,
+                                    registro=registro, postes=postes, armados=plan_pide.get('armados'),
+                                    fecha=corte or None)
+    except Exception as exc:  # noqa: BLE001 - el costeo por armados acompaña al CAPEX: su fallo no pierde el estudio
+        avisos.append(f'Costeo por armados: {exc}')
+        return [], f'no se pudo costear por armados ({exc})'
+    return costeo, None
+
+
+def _sistemas_de(feeders: list[str]) -> dict[str, str]:
+    """El sistema eléctrico de cada alimentador, de la estructura de la empresa (055:RF-1)."""
+    from ...dominio.perfil_empresa import estructura_empresa
+
+    e = estructura_empresa()
+    if e is None:
+        return {}
+    return {a: fila.sistema for a in feeders if (fila := e.alimentador(a)) is not None and fila.sistema}
+
+
+def _densidad_del_pide(ws: Workspace, feeders: list[str], informe: dict, plan_pide: dict,
+                       avisos: list[str]) -> dict:
+    """072:RF-151: las cuadrículas de densidad de los años 04 a 07 con la carga de cada suministro ubicado de la red
+    cargada (su nodo con coordenadas) y la tasa de las cabeceras del diagnóstico. Antes ``pide.cuadriculas`` solo la
+    usaba el PIT y las alternativas del PIDE no sabían en qué zona de densidad caían."""
+    from ...aplicacion.pide_alternativas import densidad_del_estudio
+    from ...dominio.model import build_feeder_model
+    from ...dominio.perfil_empresa import crs_o_perfil
+
+    puntos: list[tuple[float, float, float, bool]] = []
+    for a in feeders:
+        try:
+            m = build_feeder_model(_dataset_for_feeder(ws, a), a, strict=False, include_geography=True)
+        except Exception as exc:  # noqa: BLE001 - un alimentador sin red no tumba el estudio
+            avisos.append(f'Densidad de carga: {a} sin red ({exc}).')
+            continue
+        for c in m.loads:
+            n = m.nodes.get(c.node_id)
+            # Un nodo con posición deducida del grafo sirve para dibujar, no para ubicar la carga en su cuadrícula.
+            if n is not None and n.x is not None and n.y is not None and not n.coord_inferida and c.p_mw:
+                puntos.append((float(n.x), float(n.y), float(c.p_mw) * 1000.0, False))
+    d = densidad_del_estudio(puntos, informe.get('anios') or [], lado_m=int(plan_pide.get('lado_cuadricula_m') or 1000),
+                             crs=crs_o_perfil(None))
+    if d['motivo']:
+        avisos.append(f"Densidad de carga: {d['motivo']}.")
+    return d
+
+
+def _usuarios_por_alimentador(ws: Workspace, feeders: list[str], avisos: list[str]) -> dict[str, int]:
+    """072:RF-142: los clientes de cada alimentador en la red cargada, para el metrado y el costo por usuario."""
+    out: dict[str, int] = {}
+    for a in feeders:
+        try:
+            n = len(_dataset_for_feeder(ws, a).customer_loads_by_feeder.get(a) or ())
+        except Exception as exc:  # noqa: BLE001 - un alimentador sin red no tumba el estudio
+            avisos.append(f'PIDE: {a} sin clientes leídos ({exc}).')
+            continue
+        if n:
+            out[a] = n
+    return out
+
+
+def _expedientes_del_pide(ws: Workspace, token: str, estudio, formatos: dict, informe: dict, propuesta: dict,
+                          plan_pide: dict, perfil: dict, limites, sistema_de: dict, avisos: list[str], *,
+                          plazo: str | None = None, densidad: dict | None = None, datos_red: dict | None = None,
+                          libro_anexo: str | None = None) -> dict:
+    """072:RF-153 a RF-157: el libro de los formatos con la forma del Anexo y el expediente de cada entregable (resumen,
+    informe, sustento, planos, Gantt, PDF y su lista de chequeo). Un fallo no pierde el estudio: se dice.
+
+    072:RF-165 a RF-171: lleva además los estudios de cada año, los resultados por barra de cada alternativa, el
+    mercado y las instalaciones de la red (``datos_red``), el costeo por armados y, en el anexo de formatos, el libro
+    del Anexo del diagnóstico (``libro_anexo``: Tabla N° 3 y Formatos N° 02 a 04) junto al de los quince formatos."""
+    from ...adaptadores.expediente_pide import LARGO_PLAZO, PIDE, DatosExpediente, emitir_expediente
+    from ...aplicacion.pide_alternativas import (
+        estudios_del_diagnostico,
+        interrupciones_por_causa,
+        resultados_por_alternativa,
+    )
+    from ...aplicacion.pide_anexo import escribir_formatos_del_anexo, formato_01_del_estudio
+    from ...dominio.perfil_empresa import crs_o_perfil, estructura_empresa
+
+    salida: dict = {}
+    e = estructura_empresa()
+    sistemas = {s: {'nombre': getattr((e.sistemas if e else {}).get(s), 'nombre', None),
+                    'sector': getattr((e.sistemas if e else {}).get(s), 'sector', None)}
+                for s in set(sistema_de.values())}
+    try:
+        # 072:RF-171: el libro de los quince formatos se llama aparte del de la Tabla N° 3 (``_anexo_del_pide``): con el
+        # mismo nombre, uno pisaba al otro y el expediente perdía la Tabla N° 3 y los Formatos N° 02 a 04 del Anexo.
+        libro = escribir_formatos_del_anexo(ws.out_dir / f'pide_formatos_anexo_{token}.xlsx',
+                                            empresa=perfil.get('empresa'), obras=propuesta['obras'],
+                                            filas_estudio=formatos['filas'], sistema_de=sistema_de,
+                                            hojas_anexo={'F01': formato_01_del_estudio(
+                                                formatos['filas'].get('F01 Proyección') or [],
+                                                empresa=perfil.get('empresa'), sistemas=sistemas,
+                                                anio_base=estudio.anio_base)})
+        salida['formatos_anexo'] = libro.name
+    except (OSError, ValueError) as exc:
+        avisos.append(f'Formatos del Anexo: {exc}')
+        libro = None
+    plan = {**plan_pide, 'limites': {'tension_min_pu': limites.tension_min_pu, 'tension_max_pu': limites.tension_max_pu,
+                                     'cargabilidad_max_pct': limites.cargabilidad_max_pct,
+                                     'transformador_max_pct': limites.transformador_max_pct}}
+    # 072:RF-159: las interrupciones por causa salen del histórico del libro de la empresa (spec 012) del proyecto.
+    try:
+        libro_012 = _libro_empresa(ws, propuesta.get('project') or '') if propuesta.get('project') else None
+    except Exception as exc:  # noqa: BLE001 - sin libro de la 012 el diagnóstico sigue, sin las interrupciones
+        avisos.append(f'Interrupciones por causa: {exc}')
+        libro_012 = None
+    historico = getattr(libro_012, 'historico', None)
+    anios = informe.get('anios') or []
+    costeo, motivo_costeo = (_costeo_del_pide(ws, propuesta['obras'], plan_pide, avisos) if plazo != 'largo_plazo'
+                             else ([], None))
+    extra = {'formatos': [ws.out_dir / libro_anexo]} if libro_anexo else None
+    # 072:RF-187: con el modelo de redacción en uso, los párrafos los redacta él con las cifras de la plantilla; sin él
+    # (o fuera de Ollama), la plantilla de siempre. 113:RF-162: el uso queda en el registro del asistente.
+    from ...aplicacion.asistente.lenguaje_en_uso import anotar_uso, redactor_del_expediente
+    redactor, uso_redaccion = redactor_del_expediente()
+    for entregable in ((LARGO_PLAZO,) if plazo == 'largo_plazo' else (LARGO_PLAZO, PIDE)):
+        datos = DatosExpediente(entregable=entregable, empresa=perfil.get('empresa'),
+                                anio_presentacion=estudio.anio_presentacion, anio_base=estudio.anio_base,
+                                obras=propuesta['obras'], anios=anios,
+                                formatos=formatos['filas'], propuesta=propuesta, plan=plan,
+                                metodo_proyeccion=formatos.get('metodo'), sistemas=sorted(set(sistema_de.values())),
+                                interrupciones=interrupciones_por_causa(historico), densidad=densidad,
+                                estudios=estudios_del_diagnostico(anios),                          # 072:RF-169
+                                resultados_alternativas=resultados_por_alternativa(anios),         # 072:RF-164
+                                mercado=(datos_red or {}).get('mercado'),                          # 072:RF-165
+                                instalaciones=(datos_red or {}).get('instalaciones'),              # 072:RF-166
+                                costeo_armados=costeo, motivo_costeo=motivo_costeo)                # 072:RF-168
+        try:
+            salida[entregable] = emitir_expediente(ws.out_dir / f'expediente_{entregable}_{token}', datos,
+                                                   sufijo=token, crs=crs_o_perfil(None), libro_formatos=libro,
+                                                   anexos=extra, redactor=redactor, redactado_por=uso_redaccion)
+        except (OSError, ValueError, ImportError) as exc:
+            avisos.append(f'Expediente {entregable}: {exc}')
+            continue
+        if uso_redaccion.get('modelo'):                # con un modelo propio en uso (o que no se pudo usar)
+            anotar_uso({**uso_redaccion, **salida[entregable]['redaccion']}, uso='expediente', espacio=ws.id,
+                       entregable=entregable)
+        avisos.extend(salida[entregable]['avisos'])
+        faltan = [c for c in salida[entregable]['chequeo'] if not c['cumple']]
+        if faltan:
+            avisos.append(f'Expediente {entregable}: le faltan {len(faltan)} puntos de los arts. 10, 17, 19 y 20 (ver '
+                          'su lista de chequeo).')
+    return salida
+
+
 def _formatos_del_pide(ws: Workspace, project: str, propuesta: dict, informe: dict, plan_pide: dict, estudio,
-                       feeders: list[str], avisos: list[str]) -> dict:
+                       feeders: list[str], avisos: list[str], anexo: dict | None = None) -> dict:
     """Reúne para los quince formatos lo que ya existe en el espacio y en el perfil (072:RF-13 a RF-16).
 
     Lo que no esté queda como hueco nombrado: ni el libro del mercado ni la estructura de la empresa son
-    obligatorios para diagnosticar, y su falta no debe parar el estudio.
+    obligatorios para diagnosticar, y su falta no debe parar el estudio. Con ``anexo`` (072:RF-131, RF-139) deja en él
+    los sistemas, los elementos y las ramas de los mismos modelos, para no construirlos dos veces.
     """
     from ...aplicacion.formatos_pide import formatos_del_estudio
     from ...aplicacion.metrados import metrados_de_lineas
+    from ...aplicacion.pide_diagnostico import elementos_del_modelo
     from ...dominio.model import build_feeder_model
     from ...dominio.perfil_empresa import estructura_empresa
     from ...aplicacion.proyeccion_mercado import MercadoError, comparar_metodos, leer_formato_01
@@ -7719,16 +8430,45 @@ def _formatos_del_pide(ws: Workspace, project: str, propuesta: dict, informe: di
         if sede is not None:
             centro_de[a] = sede.rotulo
     medidas = []
+    elementos: list[dict] = []
+    ramas: dict[str, list] = {}
     for a in feeders:
         try:
-            medidas.append((sistema_de.get(a), metrados_de_lineas(build_feeder_model(
-                _dataset_for_feeder(ws, a), a, strict=False, include_geography=False).lines)))
+            modelo = build_feeder_model(_dataset_for_feeder(ws, a), a, strict=False, include_geography=False)
+            medidas.append((sistema_de.get(a), metrados_de_lineas(modelo.lines)))
+            el, rm = elementos_del_modelo(modelo, sistema_de.get(a))
+            elementos += el
+            ramas.setdefault(sistema_de.get(a) or 'sin sistema', []).extend(rm)
         except Exception as exc:  # noqa: BLE001 - un alimentador sin red no tumba el estudio
             avisos.append(f'F02: {a} sin metrados ({exc}).')
+    if anexo is not None:
+        sistemas = {s: {'nombre': getattr((e.sistemas if e else {}).get(s), 'nombre', None),
+                        'sector': getattr((e.sistemas if e else {}).get(s), 'sector', None)}
+                    for s in set(sistema_de.values())}
+        anexo.update(sistema_de=sistema_de, centro_de=centro_de, sistemas=sistemas, elementos=elementos, ramas=ramas)
     formatos = formatos_del_estudio(propuesta['obras'], informe.get('anios') or [], estudio=estudio, series=series,
                                     metodo=metodo, factor_carga=plan_pide.get('factor_carga'), metrados=medidas,
                                     calidad=_calidad_guardada(ws, project), sistema_de=sistema_de, centro_de=centro_de)
-    return {**formatos, 'metodo': metodo if series else None}
+    return {**formatos, 'metodo': metodo if series else None, 'tabla_n1': _tabla_n1_guardada(ws, project, avisos)}
+
+
+def _tabla_n1_guardada(ws: Workspace, project: str, avisos: list[str]) -> dict | None:
+    """031:RF-45: la Tabla N.° 1 (art. 7.8) que dejó la proyección del proyecto, para los formatos y el informe del PIDE.
+    Sin proyección no hay tabla y no se avisa; con proyección y sin tabla (sin sistemas en el perfil), se dice."""
+    from ...adaptadores.proyeccion_anual import ARCHIVO_TABLA_N1
+
+    carpeta = _carpeta_de_proyeccion(ws, project)
+    ruta = carpeta / ARCHIVO_TABLA_N1
+    if not ruta.is_file():
+        if carpeta.is_dir():
+            avisos.append('Tabla N.° 1: la proyección del proyecto no la trae; necesita los sistemas eléctricos del '
+                          'perfil de la empresa y volver a proyectar.')
+        return None
+    try:
+        return json.loads(ruta.read_text(encoding='utf-8')).get('tabla_n1')
+    except (OSError, ValueError, AttributeError) as exc:
+        avisos.append(f'Tabla N.° 1: no se pudo leer la de la proyección ({exc}).')
+        return None
 
 
 def _ingreso_de_las_cargas(ws: Workspace, project: str) -> list[dict]:
@@ -7795,7 +8535,7 @@ def _crecimiento_de_la_cabecera(ws: Workspace, ctx: JobContext, project: str, fe
             avisos.append(f'la cabecera solo tiene {list(libros)}: hacen falta dos años')
             return {}
         pares = [(a, m) for a, ms in sistema['medidores'].items() for m in ms if a in feeders]
-        ctx.log(f'Crecimiento por alimentador desde la cabecera de {sorted(libros)} (029:RF-1)…')
+        ctx.log(f'Crecimiento por alimentador desde la cabecera de {sorted(libros)}…')  # 029:RF-1
         curvas = _en_proceso_con_reintento(ctx, avisos, 'la tasa de la cabecera', curvas_por_anio, libros, pares,
                                            demanda_alias())   # 029:RF-7, 098:RF-49
         return tasas_por_alimentador(curvas, feeders) if curvas is not None else {}
@@ -7803,7 +8543,7 @@ def _crecimiento_de_la_cabecera(ws: Workspace, ctx: JobContext, project: str, fe
     clave = ('cabecera', project.strip(), tuple(sorted(feeders)), bool(todos))
     if clave in CRECIMIENTO_DEL_TRABAJO:
         # 098:RF-49: una vez por proyecto y trabajo: las rondas de la escalera no vuelven a leer los libros.
-        ctx.log('Crecimiento por alimentador: el ya calculado en este trabajo (098:RF-49).')
+        ctx.log('Crecimiento por alimentador: el ya calculado en este trabajo.')  # 098:RF-49
         return CRECIMIENTO_DEL_TRABAJO[clave]
     tasas = medidas()
     # 042:RF-7: sin dos años de cabecera, la demanda registrada que los tiene es la de las fijas.
@@ -8050,18 +8790,19 @@ def proyeccion_pendiente(ws: Workspace, ctx: JobContext, project: str, feeders: 
     anios = _anios_de_la_proyeccion(ws, project, datos_perfil())
     fuentes = _fuentes_de_demanda(ws, feeders)
     if anios is None or fuentes is None:
+        # 031:RF-31
         ctx.log('Proyección anual: ' + ('no consta el año de la medición' if anios is None else
                                         'sin los libros de cabecera y medidores del espacio')
-                + '; la calibración del año 00 sigue con lo medido y los años siguientes irán con la tasa (031:RF-31).')
+                + '; la calibración del año 00 sigue con lo medido y los años siguientes irán con la tasa.')
         return None
     try:
         huella = pa.huella_de_la_medicion(fuentes, project, anios, feeders)
     except (OSError, ValueError) as exc:
         ctx.log(f'Proyección anual: los libros de demanda no se leen ({exc}); la calibración del año 00 sigue con lo '
-                'medido y los años siguientes irán con la tasa (031:RF-31).')
+                'medido y los años siguientes irán con la tasa.')  # 031:RF-31
         return None
     if pa.medicion_al_dia(_carpeta_de_proyeccion(ws, project), huella):
-        ctx.log('Proyección anual: ya está hecha con esta misma medición; no se repite (031:RF-31).')
+        ctx.log('Proyección anual: ya está hecha con esta misma medición; no se repite.')  # 031:RF-31
         return None
     return {'project': project, 'feeders': feeders}
 
@@ -8160,13 +8901,24 @@ def _tasa_del_perfil(perfil) -> float:
         raise UserError(str(exc)) from exc
 
 
-def _tasa_y_periodo_del_perfil() -> tuple[float, int]:
+def _tasa_y_periodo_del_perfil(exigir: bool = True) -> tuple[float | None, int]:
+    """La tasa del perfil y el periodo de corto plazo. ``exigir`` en falso, para lo que solo se muestra: sin la tasa en
+    el perfil devuelve ``None`` y la vista lo dice; el cálculo la sigue exigiendo con su aviso."""
     from ...aplicacion import escalera_optima as eo
     from ...dominio.perfil_empresa import datos_perfil
 
     perfil = datos_perfil()
-    tasa = _tasa_del_perfil(perfil)
+    try:
+        tasa = _tasa_del_perfil(perfil)
+    except UserError:
+        if exigir:
+            raise
+        tasa = None
     return tasa, int(eo.periodo_de_corto_plazo(perfil))
+
+
+SIN_TASA_DEL_PERFIL = ('sin pronóstico del modelo y sin tasa de crecimiento en el perfil de la empresa: escriba su '
+                       'tasa a mano o declare «planificacion.crecimiento_demanda_anual» en el perfil antes de recalibrar')
 
 
 def tasas_del_proyecto(ws: Workspace, project: str) -> dict[str, Any]:
@@ -8178,12 +8930,17 @@ def tasas_del_proyecto(ws: Workspace, project: str) -> dict[str, Any]:
     if not project:
         raise UserError('Indique el proyecto.')
     carpeta = _carpeta_de_proyeccion(ws, project)
-    tasa_perfil, periodo = _tasa_y_periodo_del_perfil()
+    # Sin la tasa en el perfil, la tabla se muestra igual: es justo donde el operador escribe la tasa a mano. La e2e de
+    # la 086 T129 (08-12) vio esta lectura en 400 con el perfil de la empresa ficticia, que no trae tasa.
+    tasa_perfil, periodo = _tasa_y_periodo_del_perfil(exigir=False)
     tasas = pa.leer_tasas_manuales(carpeta)
     alimentadores = {}
     for feeder in _alimentadores_del_proyecto(ws, project, tasas['alimentadores']):
-        alcance = pa.alcance_anual(carpeta, project, feeder, periodo, tasa_perfil)
-        alimentadores[feeder] = {'origen': alcance['origen'], 'aviso': alcance['aviso'],
+        alcance = pa.alcance_anual(carpeta, project, feeder, periodo, tasa_perfil or 0.0)
+        aviso = alcance['aviso']
+        if tasa_perfil is None and alcance['origen'] == 'perfil':
+            aviso = f'{feeder}: {SIN_TASA_DEL_PERFIL}.'
+        alimentadores[feeder] = {'origen': alcance['origen'], 'aviso': aviso,
                                  'historico_solido': alcance['historico_solido'], 'motivo': alcance['motivo'],
                                  'tasa_manual': tasas['alimentadores'].get(feeder)}
     return {'project': project, 'periodo': periodo, 'tasa_perfil': tasa_perfil, 'tasas': tasas,
@@ -8297,13 +9054,15 @@ def _modelo_de_la_proyeccion(corto: Mapping[str, Any]) -> dict[str, Any] | None:
             'total': corto.get('horizonte')}
 
 
-def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo') -> dict[str, Any]:
+def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo', *,
+                        exigir_tasa: bool = True) -> dict[str, Any]:
     """030:RF-21 a RF-23: la proyección que recalibra cada año, como la muestra la web (086:RF-159, RF-160, RF-164).
 
     Por alimentador calibrado del proyecto, la máxima del año 00 (la de su calibración) y la de cada año del estudio por
     su factor (:func:`_factores_del_estudio`), las fijas de cada cliente (031:RF-35) y las SED medidas en «3.1 Demandas
     en bloque» (041:RF-9), que crecen con su alimentador (031:RF-37). Los años van en calendario, desde el de la
     medición. Sin calibración o sin el año de la medición no se inventa nada: ``alimentadores`` vacío y el aviso.
+    ``exigir_tasa`` en falso, para la vista: sin la tasa del perfil, también vacío y el aviso en lugar del error.
     """
     from ...adaptadores import proyeccion_anual as pa
     from ...dominio.perfil_empresa import datos_perfil
@@ -8314,7 +9073,8 @@ def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo
     if estudio not in ESTUDIOS_POR_ANIO:
         raise UserError(f"Estudio desconocido «{estudio}»: es «corto_plazo» o «pide».")
     perfil = datos_perfil()
-    tasa_perfil, periodo = _tasa_y_periodo_del_perfil()
+    # Sin calibración no hay nada que proyectar y la tasa del perfil no hace falta para decirlo: se exige después.
+    tasa_perfil, periodo = _tasa_y_periodo_del_perfil(exigir=False)
     ks, norma = _anios_del_estudio(estudio, perfil)
     anio_base, aviso_anio = anio_de_los_casos(ws, project)
     registros = _registros_de_calibracion(ws, project, anio_base)
@@ -8327,6 +9087,16 @@ def proyeccion_por_anio(ws: Workspace, project: str, estudio: str = 'corto_plazo
         return {**vacio, 'aviso': f'No consta el año de la medición con que se calibró «{project}»: sin él no hay año 00.'}
     if not ks:
         return {**vacio, 'aviso': 'El estudio no tiene años después del 00: revise el horizonte del perfil.'}
+    if tasa_perfil is None:
+        try:
+            tasa_perfil, periodo = _tasa_y_periodo_del_perfil()
+        except UserError as exc:
+            # Para mostrarla, lo que falta va en el aviso, como sin calibración; recalibrar (seleccion_por_anio) lo
+            # sigue exigiendo. La e2e F14 del 09-12: con el perfil de la empresa ficticia, abrir 2.6 tras calibrar
+            # daba un 422 en la consola del navegador.
+            if exigir_tasa:
+                raise
+            return {**vacio, 'aviso': str(exc)}
     carpeta = _carpeta_de_proyeccion(ws, project)
     corto = pa.proyeccion_del_corto_plazo(carpeta, project, periodo)
     aceptada = pa.proyeccion_aceptada(carpeta, project)
@@ -8449,9 +9219,8 @@ def recalibrar_por_anios(ws: Workspace, ctx: JobContext, seleccion: Mapping[str,
     ``tools/pide_pf.py`` en «PIDE/Año NN», como el corto plazo de «Con proyecto» (RF-16): el «Caso base» y los casos del
     proyecto no se tocan (RF-6). Devuelve ``informes`` por año y caso (086:RF-163).
     """
-    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
     from ...aplicacion import pide_corto_plazo as pcp
-    from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
+    from ...dominio.perfil_empresa import datos_perfil
 
     project, base = seleccion['project'], int(seleccion['anio_base'])
     proy = seleccion['proyeccion']
@@ -8460,7 +9229,7 @@ def recalibrar_por_anios(ws: Workspace, ctx: JobContext, seleccion: Mapping[str,
     feeders = [f for f in contexto['feeders'] if f in proy['alimentadores']]
     if not feeders:
         raise UserError('Ninguno de los alimentadores elegidos está en el proyecto de DIgSILENT.')
-    limites = limites_combinados(datos_perfil(), normas_de(estructura_empresa(), feeders))
+    limites = _limites_de_la_red(ws, datos_perfil(), feeders)
     if limites is None:
         raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
     registros = _registros_de_calibracion(ws, project, base)
@@ -8514,7 +9283,7 @@ def recalibrar_por_anios(ws: Workspace, ctx: JobContext, seleccion: Mapping[str,
         ctx.log(f'Recalibrar por año: {aviso}')
     ctx.log(f"Recalibrar por año en DIgSILENT: {', '.join(map(str, seleccion['anios']))}, "
             f"{_cuenta(len(seleccion['casos']), 'caso', 'casos')} y {_cuenta(len(feeders), 'alimentador', 'alimentadores')} "
-            '(030:RF-26)…')
+            '…')  # 030:RF-26
     _rc, informe, _report = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='recalibrar_anios', cancelable=True,
                                       limite_s=LIMITE_ESTUDIO_S)
     if informe.get('error'):
@@ -8569,7 +9338,7 @@ def _en_proceso_con_reintento(ctx: JobContext, avisos: list[str], que: str, fn, 
             if 'terminó sin resultado' not in str(exc):
                 raise
             if intento == 1:
-                ctx.log(f'El proceso que lee los libros para {que} cayó ({exc}); se reintenta una vez (098:RF-49).')
+                ctx.log(f'El proceso que lee los libros para {que} cayó ({exc}); se reintenta una vez.')  # 098:RF-49
                 continue
             avisos.append(f'{que}: el proceso que lee los libros cayó dos veces ({exc}); se sigue sin ese dato.')
             ctx.log(avisos[-1])
@@ -8607,7 +9376,7 @@ def _crecimiento_de_las_fijas(ws: Workspace, ctx: JobContext, project: str, feed
     clientes = {f: [sorted(anteriores.get(clave_codigo(c), {clave_codigo(c)})) for c in cs]
                 for f, cs in fijas.items()}
     ctx.log(f'Crecimiento desde las fijas registradas de {", ".join(feeders)} '
-            f'({len(libros)} libros de clientes, 042:RF-7)…')
+            f'({len(libros)} libros de clientes)…')  # 042:RF-7
     clave = ('fijas', project.strip(), tuple(sorted(feeders)))
     if clave in CRECIMIENTO_DEL_TRABAJO:
         return CRECIMIENTO_DEL_TRABAJO[clave]                                            # 098:RF-49
@@ -8677,7 +9446,7 @@ def _pide_implementar(ws: Workspace, ctx: JobContext, project: str, feeders: lis
                 o['motivo_sin_obra'] = str(exc)
     if not ids:
         return []
-    ctx.log(f'PIDE: simulando {_cuenta(len(ids), "obra propia", "obras propias")} antes de aplicarlas (RF-46)…')
+    ctx.log(f'PIDE: simulando {_cuenta(len(ids), "obra propia", "obras propias")} antes de aplicarlas…')  # RF-46
     metadata = {'eleccion': {'procedencia_capex': procedencia_capex}} if procedencia_capex else {}
     sim = obras_ejecutar(ws, ctx, project, feeders, list(ids), '', simular=True, **metadata)
     filas = (sim.get('informe') or {}).get('obras') or []
@@ -8691,7 +9460,7 @@ def _pide_implementar(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         ws.save()
     if not buenas:
         return []
-    ctx.log(f'PIDE: aplicando {_cuenta(len(buenas), "obra", "obras")} en «Con proyecto» (RF-47)…')
+    ctx.log(f'PIDE: aplicando {_cuenta(len(buenas), "obra", "obras")} en «Con proyecto»…')  # RF-47
     hecho = obras_ejecutar(ws, ctx, project, feeders, buenas, '', simular=False, **metadata)
     out = []
     for f in (hecho.get('informe') or {}).get('obras') or []:
@@ -8724,8 +9493,7 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
     from ...dominio.digital_twin.episode import Caso
     from ...adaptadores.digital_twin import matriz_familias as mf
     from ...adaptadores.digital_twin.escenarios import factores_hipercubo, rango_medido
-    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
-    from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
+    from ...dominio.perfil_empresa import datos_perfil
 
     project = project.strip()
     contexto = native_action_context(ws, project, feeders, 'gemelo_escenarios')
@@ -8764,7 +9532,7 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
                 if rango else None)
     if factores:
         ctx.log(f'Gemelo: demanda de {rango[0]:.2f} a {rango[1]:.2f} de la punta medida, '
-                f'{len(factores)} factores por hipercubo latino (027:RF-4)')
+                f'{len(factores)} factores por hipercubo latino')  # 027:RF-4
     # 082:RF-90 a RF-92: sobre el estado intacto, cada maniobra N-1 en un interruptor o seccionador (los de cubículo los
     # lista la copia) y cada obra de la escalera de estos alimentadores, como familia propia.
     with ws.lock:
@@ -8776,7 +9544,7 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
         return {'project': project, 'simulados': 0, 'avisos': ['no quedan escenarios por simular']}
     ctx.log(f'Gemelo: {_cuenta(len(elegidos), "escenario", "escenarios")} de '
             f'{_cuenta(len({v.familia_local for v in elegidos}), "familia", "familias")} en una copia de {project} '
-            f'({"por incertidumbre" if incertidumbre_de else "por el flujo físico"}, 082:RF-97)…')
+            f'({"por incertidumbre" if incertidumbre_de else "por el flujo físico"})…')  # 082:RF-97
     _rc, informe, report = _guion_pf(
         ws, ctx, 'escenarios_pf.py', {**base, 'escenarios': [e.escenario() for e in elegidos],
                                       **({'equilibrado': True} if equilibrado else {}),    # 045:RF-12
@@ -8784,7 +9552,7 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
         nombre='gemelo_escenarios', cancelable=True, limite_s=segundos + 300)
     if informe.get('error') and not informe.get('escenarios'):
         raise UserError(informe['error'])
-    limites = limites_combinados(perfil, normas_de(estructura_empresa(), feeders))
+    limites = _limites_de_la_red(ws, perfil, feeders)
     clases: dict[str, int] = {}
     for fila in informe.get('escenarios') or []:
         e = construir_episodio(base, {'status': 'OK' if fila['converge'] else 'NO_CONVERGE',
@@ -8797,6 +9565,14 @@ def gemelo_aprender(ws: Workspace, ctx: JobContext, project: str, feeders: list[
         clases[e.clase.value] = clases.get(e.clase.value, 0) + 1
     out = {'project': project, 'simulados': sum(clases.values()), 'clases': clases,
            'avisos': list(informe.get('avisos') or [])}
+    from ...dominio.runtime_paths import entrenamiento_en_equipo
+    if not entrenamiento_en_equipo():
+        # 113:RF-94 (auditoría del 08-12, H6): aprender del caso reentrenaba aquí la PINN en la GPU del equipo, en
+        # contra de «todo en la H100». Los escenarios quedan en el búfer y el oráculo se reentrena en Colab.
+        out['entrenamiento'] = {'entrenado': False, 'en_colab': True,
+                                'motivo': 'Los escenarios quedan en el gemelo; el oráculo se reentrena en Colab.'}
+        ctx.log('Gemelo: escenarios guardados; el oráculo se reentrena en Colab («Entrenar en Colab»).')
+        return out
     out['entrenamiento'] = gemelo_entrenar(ws, ctx)
     if out['entrenamiento'].get('error') or out['entrenamiento'].get('sin_gpu'):
         # 086:RF-129: los escenarios quedaron simulados y guardados; el entrenamiento no: el trabajo lo dice.
@@ -8846,7 +9622,15 @@ def gemelo_entrenar(ws: Workspace, ctx: JobContext, *, forzar: bool = False, est
     import sys
 
     from ...adaptadores.digital_twin.buffer import raiz_buffer
+    from ...dominio.runtime_paths import entrenamiento_en_equipo
 
+    if not entrenamiento_en_equipo():
+        # 113:RF-94 (auditoría del 08-12, H6): también el reentreno pedido a mano corría en la GPU del equipo.
+        motivo = ('El oráculo PINN se entrena en Colab: pulse «Entrenar en Colab» en el panel del asistente; este '
+                  'equipo solo entrena con la orden expresa de entrenar aquí.')
+        if estricto:
+            raise UserError(motivo)
+        return {'entrenado': False, 'en_colab': True, 'motivo': motivo}
     report = ws.out_dir / f'gemelo_entrenamiento_{uuid.uuid4().hex[:8]}.json'
     report.parent.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, str(_script('digital_twin_entrenar.py')), '--output-json', str(report),
@@ -8880,8 +9664,15 @@ def gemelo_pronostico(ws: Workspace, ctx: JobContext, pedido: dict[str, Any]) ->
     zona, cadencia = str(pedido.get('zona_horaria') or ''), pedido.get('cadencia_min')
     if not zona or not cadencia:
         raise UserError('Indique la zona horaria y la cadencia de la medición: no se suponen.')
-    algoritmos = [str(a) for a in pedido.get('algoritmos') or
-                  ('ingenuo', 'estacional_semanal', 'gru', 'nhits', 'tft', 'patchtst')]
+    from ...dominio.runtime_paths import entrenamiento_en_equipo
+    # 113:RF-94 (auditoría del 08-12, H6): las redes (GRU, N-HiTS, TFT, PatchTST) se entrenaban aquí en la GPU; sin la
+    # orden expresa de entrenar en el equipo, este pronóstico bajo petición compara solo las referencias, que no
+    # entrenan nada, y las redes compiten en Colab con «Pronóstico de demanda».
+    locales = ('ingenuo', 'estacional_semanal')
+    por_defecto = (*locales, 'gru', 'nhits', 'tft', 'patchtst') if entrenamiento_en_equipo() else locales
+    algoritmos = [str(a) for a in pedido.get('algoritmos') or por_defecto]
+    if not entrenamiento_en_equipo() and (redes := [a for a in algoritmos if a not in locales]):
+        raise UserError(f"{', '.join(redes)} se entrenan en Colab: pulse «Entrenar en Colab» en «Pronóstico de demanda».")
     marca = uuid.uuid4().hex[:8]
     report = ws.out_dir / f'pronostico_{clase}_{marca}.json'
     report.parent.mkdir(parents=True, exist_ok=True)
@@ -9128,17 +9919,19 @@ def pfd_resumen(informe: Mapping[str, Any]) -> dict:
 
 
 def pfd_importar(ws: Workspace, ctx: JobContext, ruta: Path, *, reimportar: bool = False,
-                 expediente: Path | None = None) -> dict:
+                 expediente: Path | None = None, carpeta: str | None = None) -> dict:
     """004:RF-118: importa un ``.pfd`` subido al espacio en la carpeta de DIgSILENT de su empresa y lo diagnostica.
+    107:RF-164: el del PIT va a la carpeta del PIT del perfil (``pit.carpeta_digsilent``), que da quien llama.
 
     Es ``tools/pfd_diagnostico.py`` (RF-81 a RF-107), el mismo guion de la prueba del 20-11 (004 T30), lanzado desde
     la web en el carril de DIgSILENT. Un código distinto de 0 deja el trabajo fallido con su causa (086:RF-133).
     """
     pf_dir, interpreter = _require_pf()
-    decision = destino_carpeta(ws)                                    # la carpeta de la empresa del espacio
-    carpeta = decision.carpeta
-    if decision.aviso:
-        ctx.log(decision.aviso)
+    if not carpeta:
+        decision = destino_carpeta(ws)                                # la carpeta de la empresa del espacio
+        carpeta = decision.carpeta
+        if decision.aviso:
+            ctx.log(decision.aviso)
     token = uuid.uuid4().hex[:12]
     report = ws.out_dir / f'pfd_diagnostico_{token}.json'
     report.parent.mkdir(parents=True, exist_ok=True)
@@ -9158,7 +9951,8 @@ def pfd_importar(ws: Workspace, ctx: JobContext, ruta: Path, *, reimportar: bool
     exigir_guion(rc, {'error': '; '.join(informe.get('errores') or [])} if informe else {},
                  f'No se diagnosticó {ruta.name}')
     texto = report.with_suffix('.txt')
-    return {'returncode': rc, 'report': report.name, 'informe_texto': texto.name if texto.is_file() else None,
+    return {'returncode': rc, 'report': report.name, 'report_path': str(report),
+            'informe_texto': texto.name if texto.is_file() else None,
             'resumen': pfd_resumen(informe),
             'vinculos': pfd_vinculos_del_expediente(ws, expediente, informe, ctx) if expediente else []}
 
@@ -9350,7 +10144,7 @@ def _transferencias_como_alternativa(ws, ctx: JobContext, project: str, feeders:
     except UserError:
         raise
     except Exception as exc:  # noqa: BLE001 - sin poder deshacerla, la escalera trabaja con la red como está
-        ctx.log(f'No se pudo deshacer en «Con proyecto» la transferencia del operador: {exc} (098:RF-44).')
+        ctx.log(f'No se pudo deshacer en «Con proyecto» la transferencia del operador: {exc}.')  # 098:RF-44
         return {}
     out = {}
     # 098:RF-48: lo que se deshizo (enlace y corte), para que aplicar una obra no lo vuelva a copiar desde «Sin proyecto».
@@ -9360,7 +10154,7 @@ def _transferencias_como_alternativa(ws, ctx: JobContext, project: str, feeders:
         out[str(z['desde'])] = z
         ctx.log(f"En «Con proyecto», la transferencia del operador de {z['desde']} a {z['hacia']} ({z['n_sed']} SED, "
                 f"{float(z['kw']):,.0f} kW) es una alternativa más de la escalera de {z['desde']}: se mide con ella, sin "
-                'ella y con otros puntos de corte; «Sin proyecto» no se toca (098:RF-44).')
+                'ella y con otros puntos de corte; «Sin proyecto» no se toca.')  # 098:RF-44
     return out
 
 
@@ -9412,7 +10206,7 @@ def _escanear_sin_bloquear(ws: Workspace, ctx: JobContext, project: str, feeders
         # informe de cada alimentador. Solo el escaneo suelto para entre dos alimentadores (028:RF-54).
         return escanear_alimentadores(ws, ctx, project, feeders, anio, operacion=operacion, cancelable=False)
     except (UserError, OSError, ValueError) as exc:
-        ctx.log(f'Escaneo antes de calibrar no disponible: {exc}; se calibra igual (028:RF-16).')
+        ctx.log(f'Escaneo antes de calibrar no disponible: {exc}; se calibra igual.')  # 028:RF-16
         return None
 
 
@@ -9455,9 +10249,9 @@ def escanear_alimentadores(ws: Workspace, ctx: JobContext, project: str, feeders
                 f"{_cuenta(r['cargas_cambiadas'], 'carga cambiada', 'cargas cambiadas')}")
     op = informe.get('operacion') or {}
     for motivo in op.get('corregidos') or []:
-        ctx.log(f"En operación ({op.get('variacion')}): {motivo} (028:RF-52)")
+        ctx.log(f"En operación ({op.get('variacion')}): {motivo}")  # 028:RF-52
     for motivo in op.get('sin_arreglo') or []:
-        ctx.log(f'Sin arreglo automático: {motivo} (028:RF-50)')
+        ctx.log(f'Sin arreglo automático: {motivo}')  # 028:RF-50
     with ws.lock:
         ws.escaneo[project.strip()] = informe
         ws.save()
@@ -9582,16 +10376,16 @@ def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, An
                     raise UserError(f"Trazado GPS de {project}: {informe.get('error') or f'código {rc}'}.")
                 cambiado = informe.get('gps_actualizado') or {}
                 ctx.log(f"  Trazado y punto del archivo: {len(cambiado.get('ElmLne') or [])} tramos y "
-                        f"{len(cambiado.get('ElmTerm') or [])} barras al día (022:RF-108).")
+                        f"{len(cambiado.get('ElmTerm') or [])} barras al día.")  # 022:RF-108
                 for clase, nombres in (informe.get('gps_actualizado') or {}).items():
                     reparado.setdefault('gps', {})[clase] = reparado.get('gps', {}).get(clase, 0) + len(nombres)
                 reparado.setdefault('alimentadores_a_su_carpeta', []).extend(informe.get('alimentadores_a_su_carpeta') or [])
                 for f, cosas in (informe.get('etiquetas_de_alimentador') or {}).items():
                     reparado.setdefault('etiquetas_de_alimentador', {})[f] = len(cosas)
-                    ctx.log(f'  {len(cosas)} elementos pasan a {f} en su etiqueta de alimentador (022:RF-110).')
+                    ctx.log(f'  {len(cosas)} elementos pasan a {f} en su etiqueta de alimentador.')  # 022:RF-110
                 if informe.get('alimentadores_a_su_carpeta'):
                     ctx.log(f"  Alimentadores llevados a su carpeta: {', '.join(informe['alimentadores_a_su_carpeta'])} "
-                            '(115:RF-4).')
+                            '.')  # 115:RF-4
             ultima = {**ultima, **{r: True for r in REPARACIONES_DE_LA_ACTUALIZACION}}
             _guardar_ultima_actualizacion(ws, project, ultima)
         pendientes = pendientes_de_la_actualizacion(ultima, getattr(ws, 'calibraciones', None), project)
@@ -9634,7 +10428,7 @@ def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, An
         tocados = alimentadores_tocados(dv, dn, dif)
         ctx.log(f"{grupo}: {dif.resumen()}.")
         ctx.log(f"  Cambian {len(tocados['tocados'])} alimentadores ({', '.join(tocados['tocados']) or 'ninguno'}); "
-                f"se conservan {len(tocados['sin_cambios'])} tal como están (022:RF-104).")
+                f"se conservan {len(tocados['sin_cambios'])} tal como están.")  # 022:RF-104
         # 022:RF-105: lo que trae el archivo nuevo, alimentador por alimentador, en las palabras del operador.
         for f, ficha in {**tocados['tocados'], **tocados['quitados_del_archivo']}.items():
             ctx.log(f"    {f}: {frase_conteo(ficha['conteo'])}")
@@ -9691,7 +10485,7 @@ def actualizar_red(ws: Workspace, ctx: JobContext, project: str) -> dict[str, An
             ws.pf_projects[grupo] = project
         ws.save()
     ctx.log(f'{project} queda vinculado a la ejecución {run.run_id}; se rehacen solo '
-            f"{', '.join(resultado['tocados']) or 'ninguno'} (022:RF-103, RF-104).")
+            f"{', '.join(resultado['tocados']) or 'ninguno'}.")  # 022:RF-103, RF-104
     resultado['sin_cambios'] = sorted(set(resultado['sin_cambios']))
     _guardar_ultima_actualizacion(ws, project, {'source_run_id': run.run_id, 'tocados': resultado['tocados'],
                                                 'sin_cambios': resultado['sin_cambios'], 'fecha': time.time(),
@@ -9800,17 +10594,27 @@ def obras_bibliotecas(ws: Workspace, ctx: JobContext, project: str, feeders: lis
 
 
 def _curva_del_anio(ws: Workspace, ctx: JobContext, anio: int, medidores: dict[str, str],
-                    avisos: list[str] | None = None) -> dict:
+                    avisos: list[str] | None = None,
+                    centrales: Mapping[str, Mapping[str, str] | None] | None = None) -> dict:
     """``{alimentador: [(instante, kW), …]}`` de la medición de cabecera del año (025:RF-51).
 
     Con sus propios libros del año, sin tocar la máxima que el operador buscó en la web. Con ``avisos``, lo que no
     tiene curva se dice y se sigue con el resto (042:RF-42); sin ellos, es un error.
+
+    042:RF-160: el alimentador calibrado con su central (``centrales``: alimentador → sus medidores del perfil) toma su
+    demanda, cabecera más central y sin los registros de transferencia (021:RF-47, RF-32), la misma con que se buscó su
+    máxima. Su cabecera sola es el flujo neto: en NA205 (Nasca, 2026) 17 378 de 28 704 registros salían negativos
+    con la central exportando, 131 de los 200 sorteos volvían generadoras sus cargas y ninguna obra cumplía.
     """
+    from ...aplicacion import valle as vl
     from ...aplicacion.demanda_medida import DemandaError, maximas
 
+    centrales = {f: c for f, c in (centrales or {}).items() if f in medidores}
+    pares = list(medidores.items())
+    pares += [(f'Central {f}', str(c[k])) for f, c in centrales.items() if c for k in vl.MEDIDORES_CENTRAL if c.get(k)]
     try:
         libros = _libros_de_cabecera(ws, str(anio))
-        res = maximas(libros, list(medidores.items()), alias=demanda_alias(), periodo=str(anio),
+        res = maximas(libros, pares, alias=demanda_alias(), periodo=str(anio),
                       cancelado=ctx.cancel.is_set, correcciones=correcciones_vigentes(ws, 'correcciones_cabecera'))   # 039:RF-26
     except (DemandaError, UserError, OSError) as exc:
         if avisos is None:
@@ -9828,6 +10632,24 @@ def _curva_del_anio(ws: Workspace, ctx: JobContext, anio: int, medidores: dict[s
                 raise UserError(texto)
             avisos.append(f'{texto}; se evalúa a su demanda calibrada.')
             continue
+        if f in centrales:
+            c = centrales[f]
+            motivo = None if c else 'sin los medidores de su central en el perfil'
+            if c:
+                curvas = {m: list(x.curva) for m, x in por_medidor.items() if x.curva and not x.error}
+                demanda, motivo = vl.curva_con_central(curvas, medidor, c, sin_descartados=True)
+            if motivo:
+                # Su cabecera no es su demanda: sortearla sería escalar sus cargas con el flujo neto.
+                texto = f'{f}: calibrado con su central, {motivo}'
+                if avisos is None:
+                    raise UserError(texto)
+                avisos.append(f'{texto}; se evalúa a su demanda calibrada.')
+                continue
+            if avisos is not None:
+                avisos.append(f'{f}: los sorteos salen de su demanda, cabecera más central y sin transferencias, como su '
+                              'calibración; la central sigue como en su calibración.')
+            out[f] = [(t, kw) for t, kw, *_ in demanda if kw is not None]
+            continue
         out[f] = [(t, kw) for t, kw, *_ in r.curva if kw is not None]
     return out
 
@@ -9842,7 +10664,7 @@ def _valle_del_proyecto(ws: Workspace, ctx: JobContext, anio: int, feeders: list
     from ...aplicacion import valle as vl
 
     def sin_medir(motivo: str) -> dict:
-        ctx.log(f'Valle sin comprobar: {motivo} (073:RF-24).')
+        ctx.log(f'Valle sin comprobar: {motivo}.')  # 073:RF-24
         return vl.puntos_de_valle(vl.Valle(alcance='alimentador', motivo=motivo), {})
 
     # 073:RF-12, T9: con central, el valle sale de la demanda (cabecera más central, 021:RF-47) si el
@@ -9890,11 +10712,11 @@ def _valle_del_proyecto(ws: Workspace, ctx: JobContext, anio: int, feeders: list
     if puntos['puntos']:
         for x in puntos['ventanas']:
             ctx.log(f"Valle de {x['anio']}: del {x['inicio']} al {x['fin']}, {x['duracion_dias']} días, "
-                    f"{x['kwh_dia_dentro']:,.0f} kWh/día dentro y {x['kwh_dia_fuera']:,.0f} fuera (073:RF-36).")
+                    f"{x['kwh_dia_dentro']:,.0f} kWh/día dentro y {x['kwh_dia_fuera']:,.0f} fuera.")  # 073:RF-36
         ctx.log('Punto para el flujo: ' + '; '.join(f"{x['etiqueta']}, {x['fecha']}" for x in puntos['puntos'])
-                + ' (073:RF-1).')
+                + '.')  # 073:RF-1
     else:
-        ctx.log(f"Valle sin comprobar: {puntos['motivo']} (073:RF-24).")
+        ctx.log(f"Valle sin comprobar: {puntos['motivo']}.")  # 073:RF-24
     return puntos
 
 
@@ -9979,6 +10801,19 @@ def hasta_la_red_existente(camino: list, existen: set) -> list:
     return out
 
 
+def _barras_trifasicas_de(tramos: Sequence[Mapping[str, Any]], media: Iterable[str]) -> list[str]:
+    """087:RF-93: las barras de llegada de ``tramos`` (troncal y caminos de las cargas) que son trifásicas y de media y
+    existen sin las cargas nuevas (``media``): donde la búsqueda prueba bancos (042:RF-122, RF-128)."""
+    validas = {str(b) for b in media}
+    out: list[str] = []
+    for t in tramos:
+        b = str(t.get('hasta') or '')
+        trifasica = t.get('hasta_trifasica') if 'hasta_trifasica' in t else int(t.get('fases') or 3) >= 3
+        if b in validas and trifasica and b not in out:
+            out.append(b)
+    return out
+
+
 def _carga_para_escalera(barra: str, existen: set, datos: dict) -> dict:
     """La carga como la ve la escalera: su barra, si existe sin las cargas nuevas, y su tramo.
 
@@ -10043,7 +10878,8 @@ def _previas_con_oraculo(ws: Workspace, ctx: JobContext, comun: dict, f: str, vs
     except JobCancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - sin oráculo mide DIgSILENT, como en 087:RF-4
-        ctx.log(f'{f}, déficit previo: el oráculo no puede ({exc}): se miden en DIgSILENT las {len(vs)} variantes (087:RF-4).')
+        # 087:RF-4
+        ctx.log(f'{f}, déficit previo: el oráculo no puede ({exc}): se miden en DIgSILENT las {len(vs)} variantes.')
         return vs
     buenas = [v for v, ok, _u in evaluadas if ok]
     cercanas = [v for v, _ok, _u in sorted((e for e in evaluadas if not e[1]), key=lambda e: -e[2])][:TANDA_DIGSILENT]
@@ -10051,7 +10887,7 @@ def _previas_con_oraculo(ws: Workspace, ctx: JobContext, comun: dict, f: str, vs
     elegidas = {id(v) for v in buenas + cercanas + sin_oraculo}
     filtradas = [v for v in vs if id(v) in elegidas]                     # en el orden de la escalera
     ctx.log(f'{f}, déficit previo: el oráculo da {len(buenas)} de {len(evaluadas)} por buenas; DIgSILENT mide '
-            f'{len(filtradas)} de {len(vs)} (con {len(sin_oraculo)} que el oráculo no calcula) (087:RF-48).')
+            f'{len(filtradas)} de {len(vs)} (con {len(sin_oraculo)} que el oráculo no calcula).')  # 087:RF-48
     return filtradas
 
 
@@ -10075,7 +10911,7 @@ def _variantes_de_traspaso(ws: Workspace, ctx: JobContext, comun: dict, f: str, 
         avisos += av_e
         if por_enlace:
             ctx.log(f'{f}: {_cuenta(len(por_enlace), "transferencia", "transferencias")} por enlaces que ya existen, antes que un enlace nuevo '
-                    '(098:RF-21).')
+                    '.')  # 098:RF-21
     caminos = d.get('caminos') or {}
     barra = next((b for b in barras if caminos.get(b)), None)
     if barra is None:
@@ -10107,7 +10943,7 @@ def _variantes_de_traspaso(ws: Workspace, ctx: JobContext, comun: dict, f: str, 
                      | {o['vecino'] for v in vs for o in v.obras if o.get('clase') == 'maniobra'})
     if vs:
         ctx.log(f"{f}: se prueban {_cuenta(len(vs), 'variante', 'variantes')} de transferencia y traslado con "
-                f"{', '.join(vecinos)} (087:RF-31, 098:RF-21).")
+                f"{', '.join(vecinos)}.")  # 087:RF-31, 098:RF-21
     return vs, vecinos, avisos + av
 
 
@@ -10212,7 +11048,7 @@ def _medidas_ya_hechas(ctx: JobContext, f: str, plan_ev: dict, memo: dict | None
     if huella is None or not guardadas:
         if huella is None and variantes:
             ctx.log(f'{f}: sin el estado de «Con proyecto» y la huella de su red no se puede comprobar que la red sea la '
-                    f'misma: se miden las {len(variantes)} variantes (098:RF-32).')
+                    f'misma: se miden las {len(variantes)} variantes.')  # 098:RF-32
         return {}, variantes
     ya, nuevas, dudas = {}, [], []
     for v in variantes:
@@ -10227,7 +11063,7 @@ def _medidas_ya_hechas(ctx: JobContext, f: str, plan_ev: dict, memo: dict | None
     if ya or dudas:
         ctx.log(f'{f}: {_cuenta(len(ya), "variante reutilizada, medida", "variantes reutilizadas, medidas")} con la misma red, cargas, obras, instante y sorteos; '
                 f'{len(nuevas)} se miden en DIgSILENT' + (' (de nuevo: ' + '; '.join(dudas[:5]) + ')' if dudas else '')
-                + ' (098:RF-32).')
+                + '.')  # 098:RF-32
     return ya, nuevas
 
 
@@ -10332,6 +11168,168 @@ def relegadas_por_plazo(filas: Sequence[Mapping[str, Any]]) -> list[bool]:
     return [hay and p is False for p in plazos]
 
 
+#: 087:RF-77: rondas de aislar y volver a leer «Con proyecto» hasta que converja sin lo que no cabe.
+RONDAS_PARTIDA = 3
+
+
+def _mismo_alimentador(a: Any, b: Any) -> bool:
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    return clave_codigo(a) == clave_codigo(b)
+
+
+def _culpables_de_otros(partida: Mapping[str, Any], f: str) -> list[str]:
+    """087:RF-78: las cargas que no caben, sin resolver, de alimentadores distintos de ``f``."""
+    return sorted(v for v, a in (partida.get('culpables') or {}).items() if not _mismo_alimentador(a, f))
+
+
+def _diagnostico_en_digsilent(ws: Workspace, ctx: JobContext, f: str, plan_datos: dict, datos: dict, partida: dict,
+                              alimentador_de: Mapping[str, str], orden_kw: list[str]) -> tuple[int, dict, dict | None]:
+    """087:RF-77: DIgSILENT aísla qué cargas nuevas impiden converger a «Con proyecto» (cada una sola, el caso sin cada
+    una y, si ninguna basta, las mayores hasta que converja) y lee lo que dice su flujo. Una vez por estado de «Con
+    proyecto» en el trabajo. Devuelve el código, la lectura y el diagnóstico (``None`` si al releer ya converge)."""
+    clave = json.dumps([plan_datos.get('project'), plan_datos.get('anio_casos'), sorted(datos.get('variaciones_activas') or []),
+                        sorted(plan_datos.get('apartar_variaciones') or [])], ensure_ascii=False)
+    hechos = partida.setdefault('diagnosticos', {})
+    if clave in hechos:
+        return 0, datos, hechos[clave]
+    rc, leido, _rep = _guion_pf(ws, ctx, 'obras_pf.py', {
+        **plan_datos, 'diagnosticar_partida': True, 'orden_cargas': list(orden_kw),
+        'alimentadores_sistema': sorted({a for a in alimentador_de.values() if a} | {f})},
+        nombre='escalera_datos', args=('--escalera-datos',))
+    if leido.get('error') or leido.get('converge') is not False:
+        return rc, leido, None
+    diag = dict(leido.get('partida') or {})
+    hechos[clave] = diag
+    mensajes = [str(m) for m in diag.get('mensajes') or []]
+    partida['mensajes'] = mensajes
+    dice = ('DIgSILENT dice: ' + ' | '.join(mensajes[-3:]) + '.') if mensajes else 'DIgSILENT no dejó mensajes.'
+    if diag.get('sin_cargas_converge') is False:
+        partida['red_no_converge'] = ('«Con proyecto» no converge ni sin las cargas nuevas: la red de partida tiene un '
+                                      'error que hay que corregir en ella (transformadores o calibración). ' + dice)
+        fisica = (partida.get('oraculo') or {}).get('correcciones_fisicas') or {}
+        if fisica.get('hallazgos'):
+            from ...adaptadores import revision_fisica as rf
+
+            partida['red_no_converge'] += ' ' + rf.frase(fisica)                            # 087:RF-89
+        ctx.log(f"{f}: {partida['red_no_converge']}")
+        return rc, leido, diag
+    culpables = partida.setdefault('culpables', {})
+    nuevas = []
+    for v in diag.get('culpables') or []:
+        if v in (partida.get('resueltas') or {}) or v in culpables:
+            continue
+        culpables[v] = alimentador_de.get(v) or (diag.get('de_alimentador') or {}).get(v) or ''
+        nuevas.append(v)
+    ctx.log('«Con proyecto» no converge antes de ninguna obra. ' + dice + ' '
+            + (('Lo impiden estas cargas nuevas: ' + ', '.join(f'{v} (de {culpables[v] or "?"})' for v in nuevas)
+                + '. Se corrigen primero, con obras en su alimentador o la SET nueva.') if nuevas
+               else 'No se halló otra carga nueva que lo impida.'))
+    return rc, leido, diag
+
+
+def _partida_de_un_alimentador(ws: Workspace, ctx: JobContext, f: str, rc: int, datos: dict, plan_datos: dict,
+                               partida: dict, alimentador_de: Mapping[str, str],
+                               orden_kw: list[str]) -> tuple[int, dict, dict]:
+    """087:RF-77, RF-78: la lectura de la escalera de ``f`` con lo que no cabe de otros alimentadores apartado solo para
+    medir; lo de ``f`` se queda, porque su escalera es la que lo corrige."""
+    for _ronda in range(RONDAS_PARTIDA):
+        if datos.get('converge') is not False or datos.get('error'):
+            break
+        rc, datos, diag = _diagnostico_en_digsilent(ws, ctx, f, plan_datos, datos, partida, alimentador_de, orden_kw)
+        if diag is None or partida.get('red_no_converge'):
+            break
+        ajenas = _culpables_de_otros(partida, f)
+        nuevas = [v for v in ajenas if v not in (plan_datos.get('apartar_variaciones') or [])]
+        if not nuevas:
+            break
+        plan_datos = {**plan_datos, 'apartar_variaciones': list(dict.fromkeys(list(plan_datos.get('apartar_variaciones') or [])
+                                                                                + nuevas)),
+                      'apartadas_por_no_converger': ajenas}
+        ctx.log(f"{f}: se mide con {', '.join(nuevas)} apartadas solo durante la medida (son de otros alimentadores y "
+                'se corrigen en el suyo); vuelven activas al terminar.')
+        rc, datos, _rep = _guion_pf(ws, ctx, 'obras_pf.py', plan_datos, nombre='escalera_datos', args=('--escalera-datos',))
+    return rc, datos, plan_datos
+
+
+def _fila_de_la_partida(partida: Mapping[str, Any], f: str, datos: Mapping[str, Any]) -> dict | None:
+    """087:RF-78, RF-80: lo que la escalera de ``f`` dice de las cargas que no caben: las suyas (que su escalera
+    corrige), las de otros apartadas para medir y, si no puede validarse ninguna obra, por qué."""
+    propias = sorted(v for v, a in (partida.get('culpables') or {}).items() if _mismo_alimentador(a, f))
+    ajenas = _culpables_de_otros(partida, f)
+    sin_validar = None
+    if datos.get('converge') is False:
+        if partida.get('red_no_converge'):
+            sin_validar = str(partida['red_no_converge'])
+        elif not propias:
+            mensajes = list(partida.get('mensajes') or [])
+            sin_validar = ('«Con proyecto» no converge y no se halló qué carga nueva lo impide'
+                           + ('; DIgSILENT dice: ' + ' | '.join(mensajes[-3:]) if mensajes else ''))
+    if not (propias or ajenas or sin_validar):
+        return None
+    return {'no_caben': propias, 'apartadas_para_medir': ajenas, 'sin_validar': sin_validar,
+            'mensajes': list(partida.get('mensajes') or [])}
+
+
+def _partida_por_carga(partida: Mapping[str, Any], aplicadas: list[dict], sin_validar: list[str]) -> dict[str, list]:
+    """087:RF-82: de cada carga que no cabía, qué la impedía (el elemento que dio el oráculo y lo que dijo DIgSILENT) y el
+    cambio físico que la corrigió: la obra de su alimentador o la SET nueva. Ninguna queda apartada como resultado."""
+    de = {str(c.get('variacion')): c for c in aplicadas}
+    por_que = (partida.get('oraculo') or {}).get('por_que') or {}
+    mensajes = list(partida.get('mensajes') or [])
+    filas, lineas = [], []
+    todas = list(dict.fromkeys(list(partida.get('resueltas') or {}) + list(partida.get('a_set_nueva') or {})
+                               + list(partida.get('culpables') or {})))
+    for v in todas:
+        c = de.get(v) or {}
+        alim = ((partida.get('resueltas') or {}).get(v) or {}).get('alimentador') or (partida.get('a_set_nueva') or {}).get(v) \
+            or (partida.get('culpables') or {}).get(v) or c.get('alimentador')
+        if v in (partida.get('resueltas') or {}):
+            cambio = f"corregida con «{partida['resueltas'][v]['cambio']}» en {alim}"
+        elif v in (partida.get('a_set_nueva') or {}):
+            cambio = 'va a la SET nueva: ninguna obra en su alimentador la deja converger y en norma'
+        elif any(_mismo_alimentador(alim, g) for g in sin_validar):
+            cambio = 'sin validar: la red de partida de su alimentador no converge'
+        else:
+            cambio = 'pendiente: su alimentador no subió la escalera en este trabajo'
+        q = por_que.get(v) or {}
+        elemento = ', '.join(x for x in (
+            f"barra {q['barra']} a {q.get('u_pu')} p.u." if q.get('barra') else '',
+            f"tramo {q['tramo']} al {q.get('carga_pct')} %" if q.get('tramo') else '',
+            f"transformador {q['transformador']} al {q.get('transformador_pct')} %"                  # 087:RF-87
+            if q.get('remedio') == 'transformador' else '') if x)
+        filas.append({'variacion': v, 'sed': c.get('sed'), 'alimentador': alim, 'elemento': q or None,
+                      'digsilent': mensajes, 'cambio': cambio})
+        lineas.append(f"{c.get('sed') or v} ({alim}): no cabía en «Con proyecto»"
+                      + (f'; la impedía {elemento}' if elemento else '')
+                      + (f"; DIgSILENT: {' | '.join(mensajes[-2:])}" if mensajes else '') + f'; {cambio}.')
+    return {'cargas': filas, 'lineas': lineas}
+
+
+def _comprobar_partida(ws: Workspace, ctx: JobContext, project: str, f0: str, anio_casos: int | None, partida: dict,
+                       alimentador_de: Mapping[str, str], orden_kw: list[str]) -> None:
+    """087:RF-77: antes de ninguna escalera, DIgSILENT confirma que «Con proyecto» converge sin las cargas que no caben
+    (las del oráculo y las que él mismo aísle); solo así las escaleras de lo demás miden sobre una red que converge."""
+    plan = {'project': project.strip(), 'folder': carpeta_de(ws, project), 'anio_casos': anio_casos,
+            'native_action_context': native_action_context(ws, project, [f0], 'obras'), 'feeders': [f0],
+            'barras': {f0: []}, 'cargas_sed': {f0: {}}, 'apartar_cargas_de': [],
+            'apartar_variaciones': sorted(partida.get('culpables') or {}), 'ajustes_solo_diagnostico': True}
+    for _ronda in range(RONDAS_PARTIDA):
+        _rc, datos, _rep = _guion_pf(ws, ctx, 'obras_pf.py', plan, nombre='escalera_datos', args=('--escalera-datos',))
+        if datos.get('error') or datos.get('converge') is not False:
+            if not datos.get('error') and plan['apartar_variaciones']:
+                ctx.log('DIgSILENT confirma que «Con proyecto» converge sin ' + ', '.join(plan['apartar_variaciones'])
+                        + ': se corrigen primero, y las escaleras de lo demás miden sobre una red que converge.')
+            return
+        _rc, datos, diag = _diagnostico_en_digsilent(ws, ctx, f0, plan, datos, partida, alimentador_de, orden_kw)
+        if diag is None or partida.get('red_no_converge'):
+            return
+        nuevas = [v for v in partida.get('culpables') or {} if v not in plan['apartar_variaciones']]
+        if not nuevas:
+            return
+        plan = {**plan, 'apartar_variaciones': sorted(set(plan['apartar_variaciones']) | set(nuevas))}
+
+
 def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                    anio_casos: int | None = None, tipo_cambio: float | None = None,
                    capex: str | None = None, cargas_activas: list[str] | None = None,
@@ -10391,6 +11389,8 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     if anio_casos is None:
         anio_casos = _anio_de_los_casos(base)
     cargas = _cargas_nuevas_aplicadas(ws, project)
+    # 087:RF-76: de qué alimentador es cada carga nueva del proyecto, para decir de quién es la que rompe la convergencia.
+    alimentador_de = {str(c['variacion']): str(c.get('alimentador') or '') for c in cargas if c.get('variacion')}
     apartar_variaciones: list[str] = []
     if cargas_activas is not None:                                              # 042:RF-2
         activas = set(cargas_activas)
@@ -10427,7 +11427,17 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         anio_curva = anio_casos or datetime.now().year
         avisos_medida = ([f"Sin máxima ni medidor de su calibración: {', '.join(sin_medida)}; se evalúa a su demanda calibrada "
                           '(042:RF-42).'] if sin_medida else [])
-        curvas = _curva_del_anio(ws, ctx, anio_curva, {f: str(objetivos[f]['medidor']) for f in medidos}, avisos_medida)
+        # 042:RF-160: el calibrado con su central se sortea con su demanda, no con su cabecera.
+        from ...dominio.perfil_empresa import centrales_termicas
+        try:
+            declaradas = centrales_termicas(perfil)
+        except PerfilError:
+            declaradas = {}
+        centrales_sorteo = {str(i.get('feeder')): next((c for a, c in declaradas.items()
+                                                        if clave_codigo(a) == clave_codigo(i.get('feeder'))), None)
+                            for i in base.get('informes') or [] if i.get('central')}
+        curvas = _curva_del_anio(ws, ctx, anio_curva, {f: str(objetivos[f]['medidor']) for f in medidos}, avisos_medida,
+                                 centrales_sorteo)
         instantes: dict[Any, dict[str, float]] = {}
         for f, curva in curvas.items():
             for t, kw in curva:
@@ -10479,8 +11489,15 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
 
     resultado, resueltos = [], []
     ofrecidas: dict[str, list] = {}                                              # 114:RF-45
+    # 087:RF-76 a RF-80: las cargas que no caben en «Con proyecto» (las que le impiden converger), compartidas por todos
+    # los alimentadores del trabajo; de mayor a menor potencia para aislar en DIgSILENT.
+    partida = memo.setdefault('partida_no_converge', {}) if memo is not None else {}
+    orden_kw = [str(c['variacion']) for c in sorted(cargas, key=lambda c: -float(c.get('kw') or 0)) if c.get('variacion')]
     for f in con_cargas:
         ctx.check_cancel()
+        # 087:RF-78: las que no caben de otros alimentadores, apartadas solo mientras se mide y aplica este; las suyas
+        # quedan: su escalera es lo que las corrige.
+        ajenas_f = _culpables_de_otros(partida, f)
         # El guion compara los alimentadores del plan con los del contexto firmado: cada
         # alimentador va con el suyo (Pisco, 2026-10-24: «BLOQUEADO_DATOS» con el de los dos).
         # 087:RF-60 (cambia 025:RF-69): activas las cargas nuevas de todos (las de ``cargas_activas``), no solo las suyas y
@@ -10490,7 +11507,9 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                  **({'procedencia_capex': procedencia_capex} if procedencia_capex else {}),
                  'native_action_context': native_action_context(ws, project, [f], 'obras'),
                  'apartar_cargas_de': [],
-                 'apartar_variaciones': apartar_variaciones,
+                 'apartar_variaciones': list(dict.fromkeys(list(apartar_variaciones) + ajenas_f)),
+                 **({'apartadas_por_no_converger': ajenas_f} if ajenas_f else {}),
+                 'ajustes_solo_diagnostico': True,                                   # 087:RF-81
                  # 098:RF-44: el enlace de la transferencia del operador, deshecha en «Con proyecto», para proponerla.
                  **({'enlaces_del_operador': list(operador[f].get('enlace') or [])} if (operador or {}).get(f) else {}),
                  # 098:RF-36: la obra de la escalera que se compara, fuera de la medida y de vuelta al terminar.
@@ -10506,12 +11525,21 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         barras = list(dict.fromkeys(str(c['barra']) for c in de_f if c.get('barra')))
         # 042:RF-119: con la SED de cada una, para que el guion lea dónde entra hoy su línea de enlace.
         cargas_sed = {str(c['barra']): str(c['sed']) for c in de_f if c.get('barra') and c.get('sed')}
-        rc, datos, _rep = _guion_pf(ws, ctx, 'obras_pf.py', {
+        plan_datos = {
             **comun, 'feeders': [f], 'barras': {f: barras}, 'cargas_sed': {f: cargas_sed},
             'tension_min_pu': p.tension_min_pu,
             'cargabilidad_max_pct': p.cargabilidad_max_pct, 'migrar_a_kv': p.migrar_a_kv,
-            **_red_de_la_fuente_para_obras(ws, project)},                                  # 098:RF-43
-            nombre='escalera_datos', args=('--escalera-datos',))
+            'transformadores_sed': _fichas_sed_del_perfil(),                              # 087:RF-84
+            **_red_de_la_fuente_para_obras(ws, project)}                                   # 098:RF-43
+        rc, datos, _rep = _guion_pf(ws, ctx, 'obras_pf.py', plan_datos, nombre='escalera_datos', args=('--escalera-datos',))
+        if datos.get('converge') is False and not datos.get('error'):
+            # 087:RF-77: «Con proyecto» no converge antes de ninguna obra: qué lo impide, y lo de otros alimentadores se
+            # aparta para medir; lo suyo lo corrige su escalera.
+            rc, datos, plan_datos = _partida_de_un_alimentador(ws, ctx, f, rc, datos, plan_datos, partida, alimentador_de,
+                                                               orden_kw)
+            comun['apartar_variaciones'] = plan_datos['apartar_variaciones']
+            if plan_datos.get('apartadas_por_no_converger'):
+                comun['apartadas_por_no_converger'] = plan_datos['apartadas_por_no_converger']
         if datos.get('especiales_recuperadas') and hasattr(ws, 'obras_aplicadas'):             # 098:RF-36
             with ws.lock:
                 _recomponer_por_diario(ws, project, datos)
@@ -10523,11 +11551,21 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         fila['vinculantes'] = escaneo_vinculantes(datos.get('variaciones_activas'))
         if fila['vinculantes']:
             ctx.log(f"{f}: obras vinculantes del operador en la red de partida, sin proponerlas ni costearlas otra vez: "
-                    f"{', '.join(fila['vinculantes'])} (042:RF-138).")
+                    f"{', '.join(fila['vinculantes'])}.")  # 042:RF-138
         if datos.get('error'):
             # 052: un error de lectura no es «ninguna variante cumple». El 2026-11-01, «falta Con
             # proyecto» en NA293 + NA295 mandó las 35 cargas a la SET nueva sin probar nada.
             raise UserError(f"{f}: {datos['error']}")
+        fila_partida = _fila_de_la_partida(partida, f, datos)                       # 087:RF-78 a RF-80
+        if fila_partida:
+            fila['partida'] = fila_partida
+            if fila_partida.get('sin_validar'):
+                texto = (f"{f}: ninguna obra puede validarse: {fila_partida['sin_validar']}. No se mide ninguna variante y se "
+                         'sigue con el siguiente alimentador.')
+                fila['avisos'].append(texto)
+                ctx.log(texto)
+                resultado.append(fila)
+                continue
         if rc or not d:
             fila['avisos'].append(f'{f}: no se pudo leer su troncal en DIgSILENT.')
             resultado.append(fila)
@@ -10546,7 +11584,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                     for c in (de_f[:1] if objetivo_previo else de_f) if c.get('barra')]
         vs, av = eo.variantes(f, float(kv or 0), d['troncal'], cargas_f, lectura.get('tipos') or [], p,
                               banco_kvar=banco, fuera_desde=d.get('fuera_desde'), sobrecargados=d.get('sobrecargados'),
-                              nivel=d.get('nivel'))
+                              nivel=d.get('nivel'), seds_sobrecargadas=d.get('seds_sobrecargadas'))   # 087:RF-84
         fila['avisos'] += av
         # 087:RF-31 a RF-33: la escalera no bastó; se prueba pasar la carga a un vecino con margen, midiéndolo también.
         vecinos_f: list[str] = []
@@ -10583,7 +11621,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                                                           if o.get('clase') == 'maniobra' and o.get('vecino')]))
         if de_enlace and not aplicar:
             ctx.log(f'{f}: DIgSILENT confirma {_cuenta(len(de_enlace), "transferencia", "transferencias")} por enlace existente, con '
-                    f"{', '.join(vecinos_f)} (098:RF-26).")
+                    f"{', '.join(vecinos_f)}.")  # 098:RF-26
         elif objetivo_previo and vs:
             vs = _previas_con_oraculo(ws, ctx, comun, f, vs, barras, lectura.get('tipos') or [], p)    # 087:RF-48
         if not vs:
@@ -10639,14 +11677,14 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             # Misma red sin ella, mismas cargas, sorteos y costos que cuando se eligió: sigue siendo la de corto plazo.
             fila['conserva'] = vieja.get('nombre')
             ctx.log(f"{f}: «{vieja.get('nombre')}» se eligió con esta misma red, cargas y costos: se conserva sin medir "
-                    'de nuevo (098:RF-36).')
+                    'de nuevo.')  # 098:RF-36
             resultado.append(fila)
             resueltos.append(f)
             continue
         # 025:RF-73: sin el estado de «Con proyecto» no se sabe si es la misma red: se mide.
         ev = _evaluacion_hecha(ws, plan_ev) if datos.get('variaciones_activas') is not None else None
         if ev is not None:
-            ctx.log(f'{f}: se reutiliza su evaluación ya terminada con los mismos datos (025:RF-73).')
+            ctx.log(f'{f}: se reutiliza su evaluación ya terminada con los mismos datos.')  # 025:RF-73
         else:
             # 098:RF-32: lo ya medido con la misma red, las mismas cargas, obras, instante y sorteos, no se repite. Va al
             # guion con la lista entera, que lo salta sin medirlo pero lo cuenta para parar (042:RF-90, RF-2): sin la
@@ -10700,10 +11738,11 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         if vieja and not (solo and f in solo):
             # 098:RF-36: la obra vieja, medida como una variante más con la red sin ella y juzgada con la misma regla.
             fila['vieja'] = _medir_la_vieja(ws, ctx, f, vieja, plan_ev, vs, costos, p, perdidas.get(f), memo)
+            # 098:RF-36
             ctx.log(f"{f}: la obra aplicada «{vieja.get('nombre')}», medida sin ella: "
                     + ('cumple' if fila['vieja'].get('factible') else 'no cumple')
                     + (f", {fila['vieja']['costo_anual']:,.0f} al año" if fila['vieja'].get('costo_anual') else '')
-                    + (f"; dudosa: {fila['vieja']['dudosa']}" if fila['vieja'].get('dudosa') else '') + ' (098:RF-36).')
+                    + (f"; dudosa: {fila['vieja']['dudosa']}" if fila['vieja'].get('dudosa') else '') + '.')
         fila['alternativas'] = decision.get('alternativas') or []                # 042:RF-58
         for alternativa in fila['alternativas']:
             alternativa['procedencia_capex'] = procedencia_capex
@@ -10741,13 +11780,27 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                               'ubicacion': [eo.ubicacion(o) for o in getattr(
                                   por_nombre.get(t.get('nombre')), 'obras', [])]}
                            for t in decision['tabla']])
+        if any(getattr(v, 'procedencia', None) for v in por_nombre.values()):     # 114:RF-139, RF-140
+            from ...aplicacion import obras_del_agente as oda
+
+            del_agente = oda.tras_digsilent(f, decision, por_nombre)
+            if del_agente['procedencia_elegida']:
+                # 114:RF-139: lo aplicado queda trazado con la familia y la versión del modelo que lo propuso.
+                fila['procedencia_elegida'] = del_agente['procedencia_elegida']
+                ctx.log(f"{f}: la elegida, «{decision['elegida']}», la propuso el agente "
+                        f"{del_agente['procedencia_elegida']['familia']} {del_agente['procedencia_elegida']['version']}"
+                        '; DIgSILENT la confirma.')  # 114:RF-139
+            if del_agente['descartes']:
+                fila['descartes_del_agente'] = del_agente['descartes']
+                # El almacén no repite el mismo descarte si la escalera vuelve a medir lo mismo.
+                _descartar_del_agente(ws, ctx, project, del_agente['descartes'])       # 114:RF-140
         for t in fila['tabla']:                                                  # 098:RF-28
             if t.get('no_aplicada'):
                 fila['avisos'].append(f"{f}: «{t['nombre']}»: {t['no_aplicada']}; no se cuenta como «no cumple».")
-                ctx.log(f"{f}: «{t['nombre']}»: {t['no_aplicada']} (098:RF-28).")
+                ctx.log(f"{f}: «{t['nombre']}»: {t['no_aplicada']}.")  # 098:RF-28
         if (operador or {}).get(f):                                              # 098:RF-44
             fila['transferencia_del_operador'] = fila_de_la_transferencia_del_operador(decision['tabla'], operador[f])
-            ctx.log(f"{f}: {fila['transferencia_del_operador']['texto']} (098:RF-44).")
+            ctx.log(f"{f}: {fila['transferencia_del_operador']['texto']}.")  # 098:RF-44
             _guardar_alternativas_escalera(ws, project, f'{f} · transferencia del operador',
                                            [fila['transferencia_del_operador']['fila']])
         if decision.get('aviso_periodo'):                                        # 098:RF-37
@@ -10757,7 +11810,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         if resumen:                                                              # 042:RF-132
             fila['por_escalon'] = resumen
             fila['avisos'].append(f'{f}: lo medido por escalón: ' + ' | '.join(resumen))
-            ctx.log(f'{f}: lo medido por escalón (042:RF-132):\n  ' + '\n  '.join(resumen))
+            ctx.log(f'{f}: lo medido por escalón:\n  ' + '\n  '.join(resumen))  # 042:RF-132
         if decision.get('aviso_adelanta'):                                       # 098:RF-50
             fila['avisos'].append(f"{f}: {decision['aviso_adelanta']}")
             ctx.log(f"{f}: {decision['aviso_adelanta']}")
@@ -10778,7 +11831,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                                                   hecha.get('u_min_mt'), p.tension_min_pu)
             fila['ubicacion'] = [eo.ubicacion(o) for o in por_nombre[decision['elegida']].obras]
             for linea in fila['ubicacion']:
-                ctx.log(f"{f}: «{decision['elegida']}»: {linea} (063:RF-31).")
+                ctx.log(f"{f}: «{decision['elegida']}»: {linea}.")  # 063:RF-31
         if decision['elegida'] and not aplicar:                                  # 042:RF-2
             resueltos.append(f)
         elif decision['elegida']:                                                # RF-54
@@ -10793,14 +11846,17 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             hecho = obras_ejecutar(ws, ctx, project, list(dict.fromkeys(list(feeders) + vecinos_f)), ids,
                                    eo.BIBLIOTECA_TIPOS, simular=False,
                                    anio_casos=anio_casos, apartar_cargas_de=comun['apartar_cargas_de'],
-                                   apartar_variaciones=apartar_variaciones,
+                                   # 087:RF-78: con las que no caben de otros alimentadores apartadas, como se midió.
+                                   apartar_variaciones=comun['apartar_variaciones'],
                                    # 098:RF-36: de la escalera, con lo que hace falta para compararla la próxima vez.
                                    origen=ORIGEN_ESCALERA,
                                    eleccion={'nombre': decision['elegida'], 'regla': eo.REGLA_DE_PLAZOS,
                                              'procedencia_capex': procedencia_capex,
                                              'costo_anual': (elegida_t.get('costo') or {}).get('costo_anual'),
                                              'huella': huella, 'escalones': list(v_e.escalones),
-                                             'cantidades': dict(v_e.cantidades)},
+                                             'cantidades': dict(v_e.cantidades),
+                                             # 114:RF-139: la familia y la versión del modelo si la propuso un agente.
+                                             **({'procedencia': dict(v_e.procedencia)} if v_e.procedencia else {})},
                                    sustituir=(sustituir or {}).get(f))
             hechas = (hecho.get('informe') or {}).get('obras') or []
             fila['aplicada'] = [o.get('variacion') for o in hechas]
@@ -10820,7 +11876,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                             f"{len(t['sed'])} SED, {t['kw']:,.1f} kW; " + '; '.join(
                                 f"{g} {(t['antes'].get(g) or {}).get('u_min')} → {(t['despues'].get(g) or {}).get('u_min')} p.u., "
                                 f"{(t['antes'].get(g) or {}).get('carga_max_pct')} → {(t['despues'].get(g) or {}).get('carga_max_pct')} %"
-                                for g in t['despues']) + ' (098:RF-24).')
+                                for g in t['despues']) + '.')  # 098:RF-24
             fila['coordenadas'] = [u for o in hechas for u in o.get('ubicacion') or []]   # 087:RF-24, 042:RF-36
             fila['instalaciones'] = [i for o in hechas for i in o.get('instalaciones') or []]
             # 025:RF-69: resuelto solo si su obra quedó activa en «Con proyecto <año>»; si no,
@@ -10867,6 +11923,54 @@ def _anio_de_los_casos(base: Mapping[str, Any] | None) -> int | None:
 #: 114:RF-45: quien guarda los episodios de los agentes al terminar la escalera. Lo apunta ``agente_sombra_api`` al montar
 #: sus rutas: importar aquí la web del agente cerraría un ciclo (ella lee de este módulo).
 AL_TERMINAR_ESCALERA: list[Callable[..., Any]] = []
+#: 114:RF-110: quien guarda las correcciones de convergencia de la calibración como demostraciones de los agentes; lo
+#: apunta ``agente_sombra_api``, como el de la escalera.
+AL_TERMINAR_CALIBRACION: list[Callable[..., Any]] = []
+#: 114:RF-120: quien juega la cartera del agente por años sobre las candidatas del diagnóstico del PIDE, en sombra; lo
+#: apunta ``agente_sombra_api``, como los dos de arriba.
+PROPUESTA_DEL_AGENTE_EN_EL_PIDE: list[Callable[..., Any]] = []
+#: 114:RF-138: quien da lo que propone el agente de obras promovido en la red de «Con proyecto» que lee el oráculo
+#: (``agente_sombra.obras_del_agente_para_la_escalera``); lo apunta ``agente_sombra_api``. Vacío o sin política
+#: promovida, la escalera sigue con sus alternativas de siempre.
+OBRAS_DEL_AGENTE_EN_LA_ESCALERA: list[Callable[..., Any]] = []
+#: 114:RF-140: quien guarda como episodio la propuesta del agente que el oráculo o DIgSILENT descartaron.
+AL_DESCARTAR_PROPUESTA_DEL_AGENTE: list[Callable[..., Any]] = []
+
+
+def _descartar_del_agente(ws: Workspace, ctx: JobContext, project: str, descartes: Sequence[Mapping[str, Any]],
+                          agente: dict | None = None) -> None:
+    """114:RF-140: cada propuesta del agente descartada, en el Registro y como episodio para su reentreno. Una vez por
+    variante y por quien la descarta, aunque la escalera se vuelva a llamar en el mismo trabajo. Lo del agente nunca
+    tumba la escalera: si el episodio no se guarda, se dice y se sigue."""
+    vistos = agente.setdefault('vistos', set()) if agente is not None else set()
+    for d in descartes:
+        clave = (d.get('alimentador'), d.get('variante'), d.get('quien'), d.get('motivo'))
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        if agente is not None:
+            agente.setdefault('descartes', []).append(dict(d))
+        ctx.log(f"{d.get('alimentador')}: «{d.get('variante')}» se descarta: {d.get('motivo')}; queda como episodio "
+                'para su reentreno.')  # 114:RF-140
+        for guardar in AL_DESCARTAR_PROPUESTA_DEL_AGENTE:
+            try:
+                guardar(ws, ctx, project.strip(), d)
+            except Exception as exc:  # noqa: BLE001 - se informa al operador y la escalera sigue
+                ctx.log(f'Propuesta del agente: su episodio no se guarda ({exc}); la escalera sigue.')
+
+
+def _agente_tras_el_oraculo(ws: Workspace, ctx: JobContext, project: str, prep: Mapping[str, Any],
+                            eleccion: Mapping[str, Any]) -> None:
+    """114:RF-140: las variantes del agente que el oráculo midió y no cumplen se descartan con su motivo."""
+    from ...aplicacion import obras_del_agente as oda
+
+    agente = prep.get('agente')
+    if not agente:
+        return
+    for a in prep.get('alims') or []:
+        if a.nombre in eleccion:
+            _descartar_del_agente(ws, ctx, project, oda.descartes_del_oraculo(a.nombre, eleccion[a.nombre],
+                                                                              a.variantes), agente)
 
 
 def _avisos_bajo_limite(alimentador: str, obra: str, fuera: dict | None, u_min: float | None, limite: float) -> list[str]:
@@ -10890,6 +11994,9 @@ def _avisos_bajo_limite(alimentador: str, obra: str, fuera: dict | None, u_min: 
 #: 098:RF-36: de dónde viene una obra aplicada. Solo la de la escalera se compara y se retira sola.
 ORIGEN_ESCALERA = 'escalera'
 ORIGEN_OPERADOR = 'operador'
+#: 087:RF-90: la corrección física de la red de partida (un tramo sin impedancia, un transformador de SED de capacidad
+#: equivocada): la escalera no la compara ni la retira, porque sin ella «Con proyecto» no converge.
+ORIGEN_CORRECCION = 'correccion_fisica'
 
 
 def _es_obra_de(nombre: str, alimentador: str) -> bool:
@@ -10909,7 +12016,89 @@ def _registros_de(ws, project: str, f: str) -> list[dict]:
 
 #: 098:RF-36: el escalón de la escalera que deja cada clase de obra, para reconocer una obra aplicada sin origen guardado.
 ESCALON_DE_CLASE = {'condensador': 'bancos', 'seccion': 'seccion', 'terna': 'terna', 'regulador': 'regulador',
-                    'tension': 'nivel', 'maniobra': 'transferencia', 'migracion': 'transferencia'}
+                    'tension': 'nivel', 'maniobra': 'transferencia', 'migracion': 'transferencia',
+                    'transformador': 'transformador'}                                  # 087:RF-86
+
+
+def _fichas_sed_del_perfil() -> dict | None:
+    """087:RF-84: las fichas de transformadores de SED (del perfil o del conversor, 020:RF-63) que lee ``datos_escalera``
+    para proponer el transformador de cada SED que las cargas nuevas sobrecargan; sin ellas, ninguna propuesta."""
+    from ...dominio.perfil_empresa import seccion_transformadores_sed
+
+    return seccion_transformadores_sed()
+
+
+def _obras_de_correccion(obras: Sequence[Mapping[str, Any]], *, tipos_lista: Sequence[Mapping[str, Any]]) -> list[dict]:
+    """087:RF-90: las obras de la revisión física en la forma que valida ``obras_pf.validar_obra``: el tipo de un tramo con
+    su origen en la biblioteca, como los de la escalera (``escalera_optima._ref_de``)."""
+    por_nombre = {str(t.get('nombre')): t for t in tipos_lista}
+    out = []
+    for o in obras:
+        o = dict(o)
+        if o.get('clase') == 'seccion':
+            nombre = str((o.get('tipo') or {}).get('nombre') or '')
+            t = por_nombre.get(nombre) or {}
+            o['tipo'] = {'nombre': nombre, 'clase': 'TypLne', 'origen': t.get('origen') or 'proyecto',
+                         'proyecto': t.get('proyecto') or ''}
+        out.append(o)
+    return out
+
+
+def _aplicar_correcciones_fisicas(ws: Workspace, ctx: JobContext, project: str, partida: dict,
+                                  anio_casos: int | None) -> list[dict]:
+    """087:RF-90: las correcciones físicas que el oráculo comprobó (RF-89), aplicadas en «Con proyecto» antes de la
+    escalera, una variación por obra como las de la escalera y sin ajustes del flujo (RF-81). DIgSILENT las confirma: la
+    obra queda activa en «Con proyecto» solo si su flujo converge. Se aplican con las cargas que el oráculo aún halló que
+    no caben apartadas, porque así las comprobó; una vez por trabajo.
+
+    Ica (2026-12-09): la red de partida no convergía, el oráculo se rendía y la web solo decía «hay que corregir la red
+    de partida»; nadie la corregía."""
+    from ...aplicacion import escalera_optima as eo
+
+    if partida.get('correcciones_aplicadas') is not None:
+        return partida['correcciones_aplicadas']
+    oraculo = partida.get('oraculo') or {}
+    fisica = oraculo.get('correcciones_fisicas') or {}
+    hechas: list[dict] = []
+    partida['correcciones_aplicadas'] = hechas
+    if not fisica.get('explica'):
+        return hechas
+    por_alim: dict[str, list[dict]] = {}
+    for o in fisica.get('obras') or []:
+        if not o.get('alimentador'):
+            ctx.log(f"Corrección física sin alimentador conocido ({o.get('clase')} de "
+                    f"{', '.join(o.get('tramos') or []) or o.get('transformador')}): no se aplica sola; corríjala en "
+                    'DIgSILENT.')  # 087:RF-90
+            hechas.append({'alimentador': None, 'obras': [o], 'confirmada': False, 'variaciones': [],
+                           'motivo': 'sin alimentador conocido'})
+            continue
+        por_alim.setdefault(str(o['alimentador']), []).append(o)
+    detalle = {h['elemento']: h for h in fisica.get('hallazgos') or []}
+    for g, obras in por_alim.items():
+        elementos = [str(o.get('transformador') or ', '.join(o.get('tramos') or [])) for o in obras]
+        try:
+            ids = [obra_anadir(ws, o)['id'] for o in obras]
+            hecho = obras_ejecutar(ws, ctx, project, [g], ids, eo.BIBLIOTECA_TIPOS, simular=False,
+                                   anio_casos=anio_casos,
+                                   apartar_variaciones=sorted(str(v) for v in oraculo.get('culpables') or []),
+                                   origen=ORIGEN_CORRECCION,
+                                   eleccion={'nombre': 'corrección física de la red de partida', 'regla': 'RF-89',
+                                             'hallazgos': [detalle[e]['detalle'] for e in elementos if e in detalle]})
+        except UserError as exc:
+            ctx.log(f'{g}: la corrección física de {", ".join(elementos)} no se pudo aplicar ({exc}); corríjala en '
+                    'DIgSILENT.')  # 087:RF-90
+            hechas.append({'alimentador': g, 'obras': obras, 'confirmada': False, 'variaciones': [], 'motivo': str(exc)})
+            continue
+        filas = (hecho.get('informe') or {}).get('obras') or []
+        confirmada = bool(filas) and all(any(str(c).startswith('Con proyecto') for c in f.get('casos_activos') or [])
+                                         for f in filas)
+        variaciones = [str(f.get('variacion')) for f in filas if f.get('variacion')]
+        hechas.append({'alimentador': g, 'obras': obras, 'confirmada': confirmada, 'variaciones': variaciones,
+                       'hallazgos': [detalle[e] for e in elementos if e in detalle]})
+        ctx.log(f"{g}: corrección física de la red de partida en «Con proyecto»: {', '.join(elementos)} "
+                + (f"({', '.join(variaciones)}); DIgSILENT la confirma: converge con ella." if confirmada
+                   else '; DIgSILENT no la confirma: no quedó activa en «Con proyecto» (su flujo no converge).'))
+    return hechas
 
 
 def _elegidas_guardadas(ws, project: str, f: str) -> list[dict]:
@@ -11013,13 +12202,13 @@ def _obras_a_comparar(ws, ctx: JobContext, project: str, feeders: list[str]) -> 
                 evidencia = _evidencia_de_escalera(ws, project, f, a)
                 if evidencia is None:
                     ctx.log(f"{f}: {a.get('variacion')} se aplicó sin guardar quién la eligió y la escalera no guardó su "
-                            'elección: no se compara ni se retira (098:RF-36).')
+                            'elección: no se compara ni se retira.')  # 098:RF-36
                     continue
                 pila.append(a)
                 eleccion = eleccion or {'nombre': evidencia.get('nombre'), 'escalones': evidencia.get('escalones'),
                                         'deducida': True}
                 ctx.log(f"{f}: {a.get('variacion')} se aplicó sin guardar su origen; la escalera guardó su elección "
-                        f"(«{evidencia.get('nombre')}»): se compara con la de corto plazo (098:RF-36).")
+                        f"(«{evidencia.get('nombre')}»): se compara con la de corto plazo.")  # 098:RF-36
         if not pila:
             continue
         out[f] = {'variaciones': [str(a['variacion']) for a in pila],
@@ -11102,7 +12291,7 @@ def _sustituir(ws, ctx: JobContext, project: str, f: str, vieja: dict, fila: Map
     cambia, motivo, ok = _decidir_sustitucion(fila, vieja)
     nombre = vieja.get('nombre') or ', '.join(vieja.get('variaciones') or [])
     if not cambia:
-        ctx.log(f'{f}: se conserva «{nombre}»: {motivo} (098:RF-36).')
+        ctx.log(f'{f}: se conserva «{nombre}»: {motivo}.')  # 098:RF-36
         e = fila.get('elegida')
         elegida = str(e.get('nombre') if isinstance(e, dict) else e) if e else None
         if vieja.get('variaciones') and elegida and elegida == vieja.get('nombre'):
@@ -11111,19 +12300,19 @@ def _sustituir(ws, ctx: JobContext, project: str, f: str, vieja: dict, fila: Map
             _marcar_aplicada(ws, project, f, elegida, [str(v) for v in vieja['variaciones'] if v],
                              [dict(o) for o in vieja.get('obras') or []])
         return {'obra': nombre, 'sustituta': None, 'motivo': motivo, 'hecha': None, 'ok': ok}
-    ctx.log(f'{f}: «{nombre}» se sustituye: {motivo}; primero se aplica la nueva y después se borra (098:RF-36).')
+    ctx.log(f'{f}: «{nombre}» se sustituye: {motivo}; primero se aplica la nueva y después se borra.')  # 098:RF-36
     hecha = aplicar_nueva({'variaciones': list(vieja.get('variaciones') or []),
                            'operacion': list(vieja.get('operacion') or []), 'alimentador': f})
     de_f = next(iter(hecha.get('alimentadores') or []), {})
     s = de_f.get('sustitucion') or {}
     if not s.get('hecha'):
         v = fila.get('vieja') or {}
-        ctx.log(f"{f}: la nueva no queda ({s.get('motivo') or 'sin aplicar'}): sigue «{nombre}», activa (098:RF-36).")
+        ctx.log(f"{f}: la nueva no queda ({s.get('motivo') or 'sin aplicar'}): sigue «{nombre}», activa.")  # 098:RF-36
         return {'obra': nombre, 'sustituta': None, 'motivo': s.get('motivo') or motivo, 'hecha': None,
                 'ok': bool(v.get('factible')), 'repuesta': True}
     e = fila.get('elegida')
     nueva = str(e.get('nombre') if isinstance(e, dict) else e)
-    ctx.log(f'{f}: «{nombre}» sustituida por «{nueva}» (098:RF-36).')
+    ctx.log(f'{f}: «{nombre}» sustituida por «{nueva}».')  # 098:RF-36
     return {'obra': nombre, 'sustituta': nueva, 'motivo': motivo, 'hecha': hecha, 'ok': True,
             'sin_borrar': s.get('sin_borrar') or []}
 
@@ -11139,7 +12328,7 @@ def retirar_obras(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
         raise UserError('No constan como aplicadas en este proyecto: ' + ', '.join(desconocidas) + '.')
     afectados = list(dict.fromkeys(feeders)) or sorted({
         str(a.get('alimentador') or '') for a in ws.obras_aplicadas or [] if a.get('variacion') in pedidas} - {''})
-    ctx.log(f"Se retiran de «Con proyecto»: {', '.join(pedidas)} (042:RF-61).")
+    ctx.log(f"Se retiran de «Con proyecto»: {', '.join(pedidas)}.")  # 042:RF-61
     _retirar_obras(ws, ctx, project, afectados, None, variaciones=pedidas)
     return {'project': project.strip(), 'retiradas': pedidas}
 
@@ -11162,10 +12351,10 @@ def _retirar_obras(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                         variaciones.append(str(a['variacion']))
                     else:
                         ctx.log(f"{f}: {a.get('variacion')} no se retira: se aplicó sin guardar quién la eligió y la "
-                                'escalera no guardó su elección (098:RF-36).')
+                                'escalera no guardó su elección.')  # 098:RF-36
     variaciones = list(dict.fromkeys(variaciones))
     if not variaciones:
-        ctx.log(f"{', '.join(feeders)}: ninguna obra de la escalera que retirar (098:RF-36).")
+        ctx.log(f"{', '.join(feeders)}: ninguna obra de la escalera que retirar.")  # 098:RF-36
         return
     # 098:RF-36: con lo que cada obra aplicada hizo en la operación, para deshacerlo con ella.
     operacion = [a['operacion'] for a in ws.obras_aplicadas or []
@@ -11184,10 +12373,10 @@ def _retirar_obras(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     # DIgSILENT y la escalera no puso otra, pero el espacio la siguió nombrando aplicada: el registro quedaba en memoria
     # y otro paso del trabajo guardaba el espacio que había leído antes.
     ws.save()
-    ctx.log(f"Obras retiradas para rehacerlas: {', '.join(sorted(retiradas)) or 'ninguna'} (042:RF-60).")
+    ctx.log(f"Obras retiradas para rehacerlas: {', '.join(sorted(retiradas)) or 'ninguna'}.")  # 042:RF-60
     if informe.get('operacion_restituida'):
         ctx.log('Lo que abrieron, cerraron o activaron en el flujo, como estaba: '
-                + ', '.join(informe['operacion_restituida']) + ' (098:RF-36).')
+                + ', '.join(informe['operacion_restituida']) + '.')  # 098:RF-36
     for aviso in informe.get('avisos') or []:
         ctx.log(aviso)
 
@@ -11202,7 +12391,7 @@ def _reponer_cargas_nuevas(ws: Workspace, ctx: JobContext, project: str, feeders
     if informe.get('error'):
         raise UserError(informe['error'])
     if informe.get('repuestas'):
-        ctx.log(f"Cargas nuevas repuestas en «Con proyecto»: {', '.join(informe['repuestas'])} (042:RF-32).")
+        ctx.log(f"Cargas nuevas repuestas en «Con proyecto»: {', '.join(informe['repuestas'])}.")  # 042:RF-32
     for aviso in informe.get('avisos') or []:
         ctx.log(aviso)
 
@@ -11218,6 +12407,30 @@ def _ruta_de_medicion(nombre: str) -> Path:
     return pf_arnes.ruta_cola().parent / nombre
 
 
+def concordancia_del_oraculo(log=lambda _m: None) -> dict | None:
+    """082:RF-17, RF-18 y 114:RF-122: tras cada tanda que mide DIgSILENT, todas las variantes medidas en esta máquina se
+    congelan (sin duplicados, en orden y con su huella) junto a ellas, con su concordancia.
+
+    Hasta el 2026-12-09 nadie las congelaba: la puerta de control de los agentes pedía la concordancia del «factible» con
+    DIgSILENT y no había de dónde leerla, así que ninguna política podía pasar de sombra. Lo que no se lea se dice y la
+    escalera sigue.
+    """
+    from ...dominio import concordancia_oraculo as co
+    from ...dominio.util import write_json_atomic
+
+    try:
+        congelado = co.cargar(_ruta_de_medicion('variantes_medidas.jsonl'))
+        medida = co.concordancia(congelado['filas'])
+        write_json_atomic(_ruta_de_medicion(co.FICHERO_CONGELADO), {**congelado, 'medida': medida})
+    except (OSError, ValueError, KeyError, TypeError) as exc:   # justificado: medir no para la escalera; se dice
+        log(f'Concordancia del oráculo con DIgSILENT: no se actualiza ({exc}); la escalera sigue.')
+        return None
+    if medida['n']:
+        log(f"Concordancia del oráculo con DIgSILENT: igual en {medida['aciertos']} de {medida['n']} variantes "
+            f"(cota de Wilson {medida['wilson_inferior']:.3f}), {medida['falsos_factibles']} falsos factibles.")
+    return medida
+
+
 def _modelo_de_obras(ctx: JobContext):
     """087:RF-18, RF-19: el clasificador, solo si ya supera al orden por costo en un sistema que no ha visto."""
     from ...dominio import modelo_obras as mo
@@ -11227,14 +12440,15 @@ def _modelo_de_obras(ctx: JobContext):
     try:
         r = mo.entrenar(mo.leer(_ruta_de_medicion('variantes_medidas.jsonl')), minimo)
     except Exception as exc:  # noqa: BLE001 - sin modelo se sigue por costo: el modelo solo ordena
-        ctx.log(f'Sin modelo de obras: {exc} (087:RF-19).')
+        ctx.log(f'Sin modelo de obras: {exc}.')  # 087:RF-19
         return None
-    ctx.log(f"Modelo de obras {'en uso' if r['pasa'] else 'sin usar'}: {r['motivo']} (087:RF-19).")
+    ctx.log(f"Modelo de obras {'en uso' if r['pasa'] else 'sin usar'}: {r['motivo']}.")  # 087:RF-19
     if r.get('antiguas') and not r['pasa']:
         # 087:RF-65: Pisco (2026-12-03), las filas de antes guardaban la elegida como «cumple»: hasta reentrenar con las
         # de la etiqueta buena, el modelo no ordena nada y las obras van por costo.
+        # 087:RF-65
         ctx.log(f"Modelo de obras sin usar: {r['antiguas']} filas tienen la etiqueta antigua (la elegida, no la factible) "
-                'y no cuentan; se reentrena solo con las mediciones nuevas, y hasta entonces se mide por costo (087:RF-65).')
+                'y no cuentan; se reentrena solo con las mediciones nuevas, y hasta entonces se mide por costo.')
     return r['modelo']
 
 
@@ -11244,9 +12458,11 @@ def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict) -
     087:RF-62 a RF-64: Pisco (2026-12-03), ``cumple`` era «fue la elegida» y con dos factibles en una tanda el modelo
     aprendía que la otra no cumplía. Ahora es la factible de DIgSILENT; la que no se aplicó donde se mide no es un
     resultado, cada variante cuenta una vez, y van la elegida y los motivos del oráculo y de DIgSILENT, sin nombres."""
+    from ...adaptadores.optimizacion_oraculo import VERSION_ORACULO
     from ...dominio import modelo_obras as mo
 
     por = {v.nombre: v for v in tanda}
+    fecha = time.strftime('%Y-%m-%d')
     predicho = {t['nombre']: t for t in e.get('tabla') or []}
     elegida = fila.get('elegida')
     elegida = elegida.get('nombre') if isinstance(elegida, dict) else elegida
@@ -11255,11 +12471,18 @@ def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict) -
         nombre = t.get('nombre')
         if nombre not in por or nombre in vistas or t.get('no_aplicada'):
             continue
+        if t.get('maxima') and t.get('fraccion') is None and not t.get('factible'):
+            # 082:RF-113: cumplió con la máxima y sus sorteos no se midieron (la corrida se canceló o paró antes): no es un
+            # «no cumple» de DIgSILENT. Ica (IN113, 2026-12-09): tres así contaban como falsos factibles del oráculo.
+            continue
         vistas.add(nombre)
         o = predicho.get(nombre) or {}
         filas.append(mo.fila_medida(project, f'{project}/{f}', mo.rasgos_de(por[nombre], o), bool(t.get('factible')),
                                     elegida=nombre == elegida, motivo_oraculo=o.get('motivos') or (),
-                                    motivo_digsilent=t.get('motivo') or ''))
+                                    motivo_digsilent=t.get('motivo') or '',
+                                    # 082:RF-112: lo medido, con qué oráculo y cuándo, para reevaluarlo por versión.
+                                    medido={k: t.get(k) for k in mo.MEDIDO_DE_DIGSILENT},
+                                    version_oraculo=VERSION_ORACULO, fecha=fecha))
     return filas
 
 
@@ -11317,7 +12540,7 @@ def _registrar_corrida(ctx: JobContext, project: str, resultado: dict, t0: float
             carga_max=float(lim['cargabilidad_max_pct']),       # 042:RF-107: el de la obra de corto plazo
             secciones=tuple(esc.get('secciones_normalizadas') or ())))
     except Exception as exc:  # noqa: BLE001 - medir no puede hacer fallar la corrida que mide
-        ctx.log(f'No se pudo registrar la medición: {exc} (087:RF-21).')
+        ctx.log(f'No se pudo registrar la medición: {exc}.')  # 087:RF-21
 
 
 #: 087:RF-47: rondas de rehacer obras tras una confirmación conjunta que no cumple; más no arreglan lo que dos no arreglaron.
@@ -11393,7 +12616,7 @@ def _afectados_del_conjunto(ws: Workspace, ctx: JobContext, project: str, conjun
     culpables = list(nc.get('culpables') or [])
     ctx.log('Confirmación conjunta: el flujo no converge; lo rompen ' + (', '.join(culpables) or 'cargas sin aislar')
             + (f"; DIgSILENT: {' | '.join(str(m) for m in (nc.get('mensajes') or [])[:5])}" if nc.get('mensajes') else '')
-            + ' (087:RF-70).')
+            + '.')  # 087:RF-70
     todas = [c for cs in por_alim.values() for c in cs]
     afectados = [f for f in nc.get('alimentadores') or [] if f in por_alim]
     for f in list(afectados):
@@ -11403,7 +12626,7 @@ def _afectados_del_conjunto(ws: Workspace, ctx: JobContext, project: str, conjun
                 por_feeder.setdefault(f, {})['corregir_carga'] = {'sed': c.get('sed'), 'variacion': c.get('variacion'),
                                                                   'motivo': motivo}
                 ctx.log(f"{f}: {c.get('sed')} rompe la conjunta y está mal puesta: {motivo} Hay que corregir la carga; no se buscan "
-                        'obras para ella (087:RF-71).')
+                        'obras para ella.')  # 087:RF-71
                 if f in afectados:
                     afectados.remove(f)
     return afectados
@@ -11422,7 +12645,8 @@ def _rondas_del_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: 
         # 087:RF-61: la misma respuesta que la ronda anterior no se arregla repitiéndola: se para y se dice.
         firma = json.dumps(conjunto.get('por_alimentador'), sort_keys=True, ensure_ascii=False, default=str)
         if firma == anterior:
-            ctx.log('Confirmación conjunta: la ronda dio lo mismo que la anterior; no se repite (087:RF-61). Vea sus '
+            # 087:RF-61
+            ctx.log('Confirmación conjunta: la ronda dio lo mismo que la anterior; no se repite. Vea sus '
                     'motivos: la obra elegida no alcanza con las cargas de todos o falta una obra de la SET.')
             break
         anterior = firma
@@ -11431,7 +12655,8 @@ def _rondas_del_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: 
             ctx.check_cancel()
             if f in faltan and elegidas.get(f):
                 # 087:RF-61: se vuelve a aplicar la elegida, sin evaluar de nuevo sus variantes (042:RF-29).
-                ctx.log(f'{f}: se vuelve a aplicar «{elegidas[f]}», que no estaba activa en «Con proyecto» (087:RF-61).')
+                # 087:RF-61
+                ctx.log(f'{f}: se vuelve a aplicar «{elegidas[f]}», que no estaba activa en «Con proyecto».')
                 obras_escalera(ws, ctx, project, [f], cargas_activas=todas_las_cargas, aplicar=True, basta_una=True,
                                memo=memo, solo={f: elegidas[f]}, **opciones)
                 continue
@@ -11439,7 +12664,7 @@ def _rondas_del_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: 
             # falte encima de ella, que sigue activa. Pisco (2026-11-25): la ronda apartó la terna de AL209 para medirla de
             # nuevo, se canceló a mitad y el alimentador quedó sin obra en el proyecto.
             ctx.log(f'{f}: con su obra aprobada activa, se busca lo que falta con las cargas nuevas de los demás '
-                    f'(087:RF-47, RF-61, ronda {ronda}).')
+                    f'(ronda {ronda}).')                                         # 087:RF-47, RF-61
             hecha = obras_escalera(ws, ctx, project, [f], cargas_activas=todas_las_cargas, aplicar=True,
                                    basta_una=True, memo=memo, por_alternativas=True, **opciones)
             de_f = next(iter(hecha.get('alimentadores') or []), {})
@@ -11469,7 +12694,7 @@ def solo_confirmacion_conjunta(ws: Workspace, ctx: JobContext, project: str, fee
     opciones = {'anio_casos': anio_casos, 'tipo_cambio': tipo_cambio, 'capex': capex}
     memo = {**_memo_de_medidas(ws), 'dir_base': tempfile.mkdtemp(prefix='csg_base_')}
     por_feeder: dict[str, dict] = {}
-    ctx.log(f'Solo la confirmación conjunta de {len(feeders)} alimentadores, con sus obras aprobadas (087:RF-73).')
+    ctx.log(f'Solo la confirmación conjunta de {len(feeders)} alimentadores, con sus obras aprobadas.')  # 087:RF-73
     try:
         conjunto = confirmar_conjunto(ws, ctx, project, feeders, memo=memo, **opciones)
         conjunto, escalera = _rondas_del_conjunto(
@@ -11588,7 +12813,7 @@ def confirmar_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: li
     if faltan:
         texto = '; '.join(f"{f}: {', '.join(v)}" for f, v in sorted(faltan.items()))
         ctx.log(f'Confirmación conjunta: obras aplicadas que no están activas en «Con proyecto»: {texto}; se vuelven a '
-                'aplicar antes de medir (087:RF-61).')
+                'aplicar antes de medir.')  # 087:RF-61
         return {'cumple': False, 'faltan_obras': faltan,
                 'por_alimentador': {f: [f"su obra no está activa en «Con proyecto»: {', '.join(v)}"]
                                     for f, v in faltan.items()},
@@ -11597,7 +12822,7 @@ def confirmar_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: li
             'sorteos': prep['sorteos'], 'parametros': prep['perfil'], 'tipo_cambio': tipo_cambio, 'valle': prep['valle'],
             'parada_bayesiana': True, 'solo_confirmar': True, **_fichero_base(memo, {**comun, 'feeders': medidos})}
     ctx.log(f'Confirmación conjunta: {len(medidos)} alimentadores, todas las obras y las {len(cargas)} cargas nuevas, '
-            'en un solo flujo por instante (087:RF-45).')
+            'en un solo flujo por instante.')  # 087:RF-45
     _rc, ev, _rep = _guion_pf(ws, ctx, 'obras_pf.py', plan, nombre='conjunto_evaluar', args=('--evaluar',))
     if ev.get('error'):
         raise UserError(f"Confirmación conjunta: {ev['error']}")
@@ -11605,7 +12830,7 @@ def confirmar_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: li
     if c.get('cumple'):
         ctx.log(f"Confirmación conjunta: el sistema entero cumple (sorteos "
                 f"{100 * float(c.get('fraccion') if c.get('fraccion') is not None else 1.0):.0f} %, valle "
-                f"{'bien' if c.get('valle') is not False else 'no'}, sin barras aisladas) (087:RF-45).")
+                f"{'bien' if c.get('valle') is not False else 'no'}, sin barras aisladas).")  # 087:RF-45
     else:
         # CA191 + CHN192 (2026-11-07): cumplía en la máxima y solo fallaba la fracción de sorteos
         # (81 %); el aviso salía vacío («no cumple: (087:RF-46)»). Se dice lo que falló (087:RF-46).
@@ -11615,10 +12840,11 @@ def confirmar_conjunto(ws: Workspace, ctx: JobContext, project: str, feeders: li
                            + (' y en la máxima' if c.get('maxima') else ''))
         if not motivos and c.get('valle') is False:
             motivos.append('no cumple en el valle')
+        # 087:RF-46
         ctx.log('Confirmación conjunta: el sistema entero no cumple: ' + ('; '.join(motivos[:5]) or 'sin motivo devuelto')
-                + (f"; {_cuenta(len(c['aisladas']), 'barra aislada', 'barras aisladas')}" if c.get('aisladas') else '') + ' (087:RF-46).')
+                + (f"; {_cuenta(len(c['aisladas']), 'barra aislada', 'barras aisladas')}" if c.get('aisladas') else '') + '.')
         for f, motivos in (c.get('por_alimentador') or {}).items():
-            ctx.log(f"  {f}: {'; '.join(motivos[:3])} (087:RF-46).")
+            ctx.log(f"  {f}: {'; '.join(motivos[:3])}.")  # 087:RF-46
     return c
 
 
@@ -11634,17 +12860,33 @@ def _bajas_sin_cargas(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         raise UserError(str(exc)) from exc
     out: dict[str, list] = {}
     errores: dict[str, str] = {}
-    for f in feeders:
+
+    def leer(grupo: list[str]) -> tuple[int, dict]:
         ctx.check_cancel()
         plan = {'project': project.strip(), 'folder': carpeta_de(ws, project), 'anio_casos': opciones.get('anio_casos'),
-                'native_action_context': native_action_context(ws, project, [f], 'obras'), 'feeders': [f],
-                'barras': {f: []}, 'tension_min_pu': p.tension_min_pu, 'cargabilidad_max_pct': p.cargabilidad_max_pct,
-                'apartar_cargas_de': [], 'apartar_variaciones': []}
+                'native_action_context': native_action_context(ws, project, grupo, 'obras'), 'feeders': list(grupo),
+                'barras': {f: [] for f in grupo}, 'tension_min_pu': p.tension_min_pu,
+                'cargabilidad_max_pct': p.cargabilidad_max_pct, 'apartar_cargas_de': [], 'apartar_variaciones': []}
         rc, datos, _rep = _guion_pf(ws, ctx, 'obras_pf.py', plan, nombre='escalera_datos', args=('--escalera-datos',))
+        return rc, datos
+
+    # 098:RF-58: un solo flujo de «Con proyecto» da las tensiones de todos; la lectura va una vez para todos y solo se
+    # repite por alimentador para los que esa lectura no devolvió. Ica (2026-12-09): 13 corridas de DIgSILENT seguidas,
+    # una por alimentador sin cargas nuevas, mientras el oráculo ya había elegido los 12 con cargas y esperaban.
+    pendientes = list(feeders)
+    if len(pendientes) > 1:
+        rc, datos = leer(pendientes)
+        if not rc and not datos.get('error'):
+            leidos = datos.get('alimentadores') or {}
+            for f in [f for f in pendientes if f in leidos]:
+                out[f] = [b['barra'] for b in (leidos[f] or {}).get('bajas') or []]
+            pendientes = [f for f in pendientes if f not in leidos]
+    for f in pendientes:
+        rc, datos = leer([f])
         d = (datos.get('alimentadores') or {}).get(f) or {}
         if rc or datos.get('error'):
             errores[f] = str(datos.get('error') or f'código {rc}')
-            ctx.log(f"{f}: no se pudo leer si viola límites ({errores[f]}) (098:RF-29).")
+            ctx.log(f"{f}: no se pudo leer si viola límites ({errores[f]}).")  # 098:RF-29
             continue
         out[f] = [b['barra'] for b in d.get('bajas') or []]
     if errores and not out:
@@ -11668,10 +12910,10 @@ def _escalera_sin_cargas(ws: Workspace, ctx: JobContext, project: str, feeders: 
     out: dict[str, dict] = {}
     for f, barras in _bajas_sin_cargas(ws, ctx, project, feeders, opciones).items():
         if not barras:
-            ctx.log(f'{f}: sin cargas nuevas y dentro de límites en «Con proyecto»: no lleva obras (098:RF-29).')
+            ctx.log(f'{f}: sin cargas nuevas y dentro de límites en «Con proyecto»: no lleva obras.')  # 098:RF-29
             continue
         ctx.log(f"{f}: sin cargas nuevas, con {_cuenta(len(barras), 'barra', 'barras')} bajo el límite en «Con proyecto» (la más baja "
-                f"{barras[0]}): sube su escalera, primero transfiriendo (098:RF-29).")
+                f"{barras[0]}): sube su escalera, primero transfiriendo.")  # 098:RF-29
         comun = {'cargas_activas': activas, 'basta_una': True, 'memo': memo, 'por_alternativas': True,
                  'previas': {f: barras}, 'etiqueta_previas': 'sin cargas nuevas, fuera de límites', **opciones}
         vieja = (comparar or {}).get(f)
@@ -11702,8 +12944,9 @@ def _escalera_sin_cargas(ws: Workspace, ctx: JobContext, project: str, feeders: 
                                       huellas={f: fila.get('huella_eleccion')})
         ok = (sustitucion['ok'] if sustitucion is not None
               else bool(fila.get('elegida') or fila.get('ya_cumple') or fila.get('conserva')))
-        ctx.log(f"{f}: " + (f"se corrige con «{fila.get('elegida')}» (098:RF-29)." if fila.get('elegida') else
-                            'ninguna obra de su escalera lo corrige (098:RF-29).' if not ok else 'ya cumple (098:RF-29).'))
+        # 098:RF-29, 098:RF-29, 098:RF-29
+        ctx.log(f"{f}: " + (f"se corrige con «{fila.get('elegida')}»." if fila.get('elegida') else
+                            'ninguna obra de su escalera lo corrige.' if not ok else 'ya cumple.'))
         out[f] = {'resumen': {'cargas': 0, 'kw': 0.0, 'cumple': ok, 'sin_cargas_nuevas': True, 'barras_bajas': barras,
                               'alternativas': fila.get('alternativas') or [], 'ya_cumple': bool(fila.get('ya_cumple')),
                               'elegida': fila.get('elegida'), 'bajo_limite': fila.get('bajo_limite'),
@@ -11784,7 +13027,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     from ...adaptadores.informes import queda_deficit
     from ...aplicacion import set_nueva as sn
     from ...aplicacion.demanda_medida import clave_codigo
-    from ...dominio.perfil_empresa import completar_planeamiento, datos_perfil
+    from ...dominio.perfil_empresa import PerfilError, completar_planeamiento, datos_perfil
 
     marcados = {clave_codigo(f) for f in feeders}
     claves = {clave_codigo(n) for n in (cargas or [])}
@@ -11797,7 +13040,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
         # 086:RF-76: sin cargas nuevas, «Con proyecto» lleva obras solo si el estado actual viola límites. Un
         # alimentador de otra distribuidora (T32, 2026-11-12): calibrado bajo el límite en una fase y la web no ofrecía ninguna obra.
         ctx.log('Sin cargas nuevas aplicadas: cada alimentador marcado que viole límites en «Con proyecto» sube su '
-                'escalera; el que cumple no lleva obras (086:RF-76, 098:RF-29).')
+                'escalera; el que cumple no lleva obras.')  # 086:RF-76, 098:RF-29
     if rehacer_obras:
         # 042:RF-60: lo pide el operador: las de la escalera y las aplicadas sin origen guardado; nunca las suyas.
         _retirar_obras(ws, ctx, project, feeders, anio_casos, sin_origen=True)
@@ -11807,7 +13050,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     comparar = {} if rehacer_obras or desde_sus_obras else _obras_a_comparar(ws, ctx, project, feeders)
     if desde_sus_obras and not rehacer_obras:
         ctx.log('Las obras que ya tienen estos alimentadores se quedan como están; la escalera sigue desde ellas hasta '
-                'cumplir la norma (042:RF-154).')
+                'cumplir la norma.')  # 042:RF-154
     operador = _transferencias_como_alternativa(ws, ctx, project, feeders, anio_casos)       # 098:RF-44
     if aplicadas:
         _reponer_cargas_nuevas(ws, ctx, project, feeders, anio_casos, [str(c['variacion']) for c in aplicadas])
@@ -11818,7 +13061,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
         aplicadas.sort(key=lambda c: str(c.get('variacion')) not in solas)
         ctx.log('Cargas nuevas que solas no convergen tras su aplicación: '
                 + ', '.join(str(c.get('sed')) for c in aplicadas if str(c.get('variacion')) in solas)
-                + '; su alimentador empieza por ellas (087:RF-72).')
+                + '; su alimentador empieza por ellas.')  # 087:RF-72
     por_alim: dict[str, list[dict]] = {}
     for c in aplicadas:
         f = next((x for x in feeders if clave_codigo(x) == clave_codigo(c.get('alimentador'))), str(c.get('alimentador')))
@@ -11835,9 +13078,61 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     # 087:RF-1: el oráculo (el PINN promovido o el flujo físico) ordena; DIgSILENT mide por tandas y es el que decide.
     # 087:RF-30: sin oráculo, para poder comparar los dos métodos sobre el mismo sistema.
     usar = (completar_planeamiento(datos_perfil())[0]['escalera']).get('usar_oraculo', True)
+    try:
+        p_escalera = eo.parametros(completar_planeamiento(datos_perfil(), tipo_cambio)[0],
+                                   tipo_cambio)                                # 087:RF-95: límites de tensión
+    except (eo.EscaleraError, PerfilError):
+        p_escalera = None                     # sin ellos no se poda por sobretensión; obras_escalera dirá qué falta
+    # 087:RF-76 a RF-80: lo que no cabe en «Con proyecto» (le impide converger), compartido por todo el trabajo.
+    partida: dict = memo.setdefault('partida_no_converge', {})
+    alimentador_de = {str(c['variacion']): str(c.get('alimentador') or '')
+                      for c in _cargas_nuevas_aplicadas(ws, project) if c.get('variacion')}
+    orden_kw = [str(c['variacion']) for c in sorted(aplicadas, key=lambda c: -float(c.get('kw') or 0))]
     seleccion = (_seleccion_por_oraculo(ws, ctx, project, feeders, aplicadas, opciones, memo, en_segundo_plano=True,
-                                        comparar=comparar)                              # 087:RF-74
+                                        comparar=comparar, partida=partida)             # 087:RF-74, RF-76
                  if usar and aplicadas else {})
+    for v in (partida.get('oraculo') or {}).get('culpables') or []:                    # 087:RF-76
+        partida.setdefault('culpables', {})[str(v)] = alimentador_de.get(str(v)) or str(
+            ((partida['oraculo'].get('por_que') or {}).get(v) or {}).get('alimentador') or '')
+    if ((partida.get('oraculo') or {}).get('correcciones_fisicas') or {}).get('explica'):
+        # 087:RF-90: lo que el oráculo halló mal puesto, mal conectado o de capacidad equivocada se corrige en físico en
+        # «Con proyecto», con su variación, antes de confirmar la partida y de ninguna escalera.
+        _aplicar_correcciones_fisicas(ws, ctx, project, partida, anio_casos)
+    if aplicadas and por_alim and partida.get('oraculo_converge') is False:
+        # 087:RF-77: el oráculo predijo que no converge: DIgSILENT lo confirma (o aísla, si el oráculo no pudo) antes de
+        # ninguna escalera. Sin oráculo, lo halla la lectura de la escalera del primer alimentador.
+        _comprobar_partida(ws, ctx, project, sorted(por_alim)[0], anio_casos, partida, alimentador_de, orden_kw)
+        if (usar and not seleccion and partida.get('culpables') and not partida.get('red_no_converge')
+                and (partida.get('oraculo') or {}).get('red_sin_cargas_no_converge')):
+            # 087:RF-88: el oráculo se rindió porque la red de partida no convergía; DIgSILENT ya halló qué carga lo
+            # impide: el oráculo vuelve a leer la red sin ella y elige en su hilo mientras DIgSILENT confirma. Ica
+            # (2026-12-09): sin esto, 25 alimentadores medidos variante a variante en DIgSILENT, más de una hora.
+            ctx.log('El oráculo vuelve a leer «Con proyecto» sin ' + ', '.join(sorted(partida['culpables']))
+                    + ', que DIgSILENT confirmó que impiden converger.')
+            seleccion = _seleccion_por_oraculo(ws, ctx, project, feeders, aplicadas, opciones, memo,
+                                               en_segundo_plano=True, comparar=comparar, partida=partida)
+    # 087:RF-91: la carga que impide converger y es de un alimentador que no está en este trabajo (sus obras se
+    # conservaron, 042:RF-153) no se queda apartada sin dueño: ese alimentador reabre su escalera para ella, desde sus
+    # obras, que siguen activas como vinculantes (042:RF-154), o la carga va a la SET nueva (RF-79). Ica (2026-12-09): la
+    # carga de IN112 de una corrida anterior impedía converger; se apartó solo para medir y nadie la corrigió.
+    reabiertos: list[str] = []
+    for v, g in sorted((partida.get('culpables') or {}).items()):
+        if not g or v in (partida.get('resueltas') or {}) or any(_mismo_alimentador(g, x) for x in feeders):
+            continue
+        c = next((dict(x) for x in _cargas_nuevas_aplicadas(ws, project) if str(x.get('variacion')) == v),
+                 {'variacion': v, 'alimentador': g, 'sed': v})
+        por_alim.setdefault(g, []).append(c)
+        aplicadas.append(c)
+        if v not in orden_kw:
+            orden_kw.append(v)
+        if g not in reabiertos:
+            reabiertos.append(g)
+    if reabiertos:
+        ctx.log(f"{', '.join(reabiertos)}: sus obras se conservaban, pero una carga suya impide converger a «Con proyecto» "
+                f"({', '.join(v for v, g in sorted(partida['culpables'].items()) if g in reabiertos)}): reabre su "
+                'escalera para ella desde sus obras, que siguen como vinculantes; si ninguna obra basta, va a la SET '
+                'nueva.')  # 087:RF-91
+        feeders = list(feeders) + reabiertos
     # 087:RF-59: el oráculo elige en su hilo mientras DIgSILENT hace los sin cargas nuevas y confirma los ya elegidos.
     en_curso = seleccion if isinstance(seleccion, _SeleccionEnCurso) else None
     de_oraculo = {} if en_curso else (seleccion.get('alimentadores') or {})
@@ -11887,23 +13182,46 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
     base_calibrada = (ajuste_aplicado_en_disco(ws, project) or {}).get('id')
     huella_de = {f: (None if rehacer_obras else _huella_escalera(
         project, f, por_alim[f], todas_las_cargas, base_calibrada,
-        {**opciones, 'desde_sus_obras': desde_sus_obras})) for f in por_alim}
+        {**opciones, 'desde_sus_obras': desde_sus_obras or f in reabiertos})) for f in por_alim}   # 087:RF-91
     fallidos: list[str] = []
+    sin_validar: list[str] = []                                                       # 087:RF-80
+
+    def con_las_que_no_caben() -> list[str]:
+        """087:RF-78: los pendientes con cargas que no caben, de la mayor a la menor: van antes que los demás."""
+        culpables = partida.get('culpables') or {}
+        mayor = {g: min((orden_kw.index(v) for v, a in culpables.items() if _mismo_alimentador(a, g) and v in orden_kw),
+                        default=None) for g in pendientes}
+        return sorted((g for g, i in mayor.items() if i is not None), key=lambda g: mayor[g])
+
+    def anotar_partida(g: str, ok: bool, cambio: str | None) -> None:
+        """087:RF-79: cada carga que no cabía queda corregida por la obra de su alimentador o va a la SET nueva; nunca
+        apartada como resultado."""
+        culpables = partida.get('culpables') or {}
+        for v in [v for v, a in culpables.items() if _mismo_alimentador(a, g)]:
+            if ok:
+                partida.setdefault('resueltas', {})[v] = {'alimentador': g, 'cambio': cambio or 'su escalera'}
+                culpables.pop(v, None)
+            else:
+                partida.setdefault('a_set_nueva', {})[v] = g
+
     while pendientes:
-        f = en_curso.siguiente(pendientes) if en_curso else pendientes[0]
+        primeros = con_las_que_no_caben()
+        f = primeros[0] if primeros else en_curso.siguiente(pendientes) if en_curso else pendientes[0]
         pendientes.remove(f)
         # 042:RF-156: lo resuelto antes, con las mismas cargas, no se repite.
         previo = _resultado_escalera_previo(ws, project, f, huella_de[f])
         if previo is not None:
             ctx.log(f"{f}: su escalera ya terminó con estas mismas cargas ({previo.get('resultado')}): no se repite "
-                    '(042:RF-156).')
+                    '.')  # 042:RF-156
             por_feeder[f] = dict(previo.get('por_feeder') or {})
             (cumplen if previo.get('cumple') else resto).append(f)
+            anotar_partida(f, bool(previo.get('cumple')), None)
             continue
         try:
             cs = por_alim[f]
             _avance(f"{f}: escalera con {_cuenta(len(cs), 'carga nueva', 'cargas nuevas')}", 1)   # 042:RF-138
-            e_or = en_curso.de(f) if en_curso else de_oraculo.get(f)                       # 087:RF-59
+            # 087:RF-91: el oráculo no eligió para el reabierto (no estaba en el trabajo): lo mide DIgSILENT, sin esperarlo.
+            e_or = None if f in reabiertos else en_curso.de(f) if en_curso else de_oraculo.get(f)   # 087:RF-59
             if e_or and modelo is not None:
                 e_or['orden'] = mo.ordenar(modelo, e_or['orden'], {t['nombre']: t for t in e_or.get('tabla') or []})
             comparacion: list[dict] = []
@@ -11918,6 +13236,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
             # DIgSILENT ya confirmó las mejores: no se repiten aquí (098:RF-26).
             con_enlaces = not e_or
             registro_escalones: list[dict] = []
+            detenido: list[str] = []                         # 087:RF-80: por qué no puede validarse ninguna obra
 
             def resuelto(x: Mapping[str, Any]) -> bool:
                 # 098:RF-36 (M2): la obra vieja que se queda resuelve el alimentador solo si su fila medida cumple.
@@ -11937,7 +13256,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                 if tope is not None and minimo is not None and minimo > tope * (1.0 + MARGEN_PODA_ESCALON):
                     reg.update(resuelve=False, podado=True)
                     ctx.log(f'{f}: escalón {nombre_esc}: la más barata del oráculo cuesta {minimo:,.0f} al año, más que la ya '
-                            f'confirmada ({tope:,.0f}): no puede ganar y DIgSILENT no la mide (098:RF-51).')
+                            f'confirmada ({tope:,.0f}): no puede ganar y DIgSILENT no la mide.')  # 098:RF-51
                     registro_escalones.append(reg)
                     return {}
                 listas: list = [None]
@@ -11955,6 +13274,9 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                                          **de_eval, escalones=(desde, hasta), **extra,
                                          **({'variantes_de': {f: tanda}} if tanda else {}))
                     fila_e = next(iter(r_e.get('alimentadores') or []), {})
+                    if (fila_e.get('partida') or {}).get('sin_validar'):
+                        detenido.append(str(fila_e['partida']['sin_validar']))                 # 087:RF-80
+                        break
                     medidas_t = [t for t in fila_e.get('tabla') or [] if not t.get('no_aplicada')]
                     reg['confirmadas'] += len(medidas_t)
                     reg['cumplen'] += sum(1 for t in medidas_t if t.get('factible'))
@@ -11964,9 +13286,18 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                         # 087:RF-75: cada tanda se guarda en cuanto DIgSILENT la mide. El 06-12 Nasca cayó en el alimentador
                         # 12 de 14 (MemoryError de la web) y, como se escribía al final, se perdieron las variantes de los 12.
                         mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), nuevas)          # 087:RF-17
+                        concordancia_del_oraculo(ctx.log)                                        # 082:RF-18
                         medidas += nuevas
                     if resuelto(fila_e):
                         break                                                                      # 087:RF-3
+                    sobre = (eo.solo_sobretension(medidas_t, p_escalera) if p_escalera is not None
+                             and eo.ESCALONES.index('seccion') <= desde and hasta < eo.ESCALON_TRANSFERENCIA else None)
+                    if sobre:
+                        # 087:RF-95: las demás tandas de conductor tampoco bajan la tensión; se pasa a la transferencia,
+                        # el nivel y el regulador.
+                        reg['sobretension'] = sobre
+                        ctx.log(f'{f}: escalón {nombre_esc}: {sobre}; no se miden más tandas de conductor.')  # 087:RF-95
+                        break
                 reg['resuelve'] = resuelto(fila_e)
                 # 098:RF-45: resuelto por la obra que ya tenía aplicada, no por una de este escalón. Pisco (2026-11-25): el
                 # Registro decía «cumplen 0; cumple» y parecía que el escalón daba por buena una variante que no cumplía.
@@ -11977,7 +13308,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                         + f"DIgSILENT midió {reg['confirmadas']} y cumplen {reg['cumplen']}"
                         + ('; ninguna de este escalón cumple, pero la obra ya aplicada sí: se busca una más barata'
                            if por_la_aplicada else '; cumple: candidata por coste' if reg['resuelve'] else '; ninguna cumple')
-                        + ' (098:RF-45).')
+                        + '.')  # 098:RF-45
                 registro_escalones.append(reg)
                 return fila_e
 
@@ -12010,12 +13341,23 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                 return min(costos) if costos else None
             for i in range(0, eo.ESCALON_TRANSFERENCIA):
                 de_i = evaluar_escalon(-1 if i == 0 else i, i, tope=tope_actual())
+                if detenido:
+                    break                                                   # 087:RF-80: nada que pueda validarse
                 if de_i.get('ya_cumple'):
                     candidatas.append((0.0, len(candidatas), de_i, False, tanda))
                     break                                                   # sin obra: nada puede costar menos
                 if resuelto(de_i):
                     candidatas.append((costo_de(de_i), len(candidatas), de_i, False, tanda))
                 fila = fila or de_i
+                if registro_escalones and registro_escalones[-1].get('sobretension'):
+                    break                                                   # 087:RF-95: la terna tampoco la baja
+            if detenido:
+                # 087:RF-80: ni sus obras ni las de los escalones siguientes pueden validarse; no se guarda como terminado.
+                por_feeder[f] = {'cargas': len(cs), 'kw': round(sum(float(c.get('kw') or 0) for c in cs), 1), 'cumple': False,
+                                 'sin_validar': detenido[0]}
+                sin_validar.append(f)
+                ctx.log(f'{f}: sin validar: {detenido[0]}. Se sigue con el siguiente alimentador.')
+                continue
             if not any(c[2].get('ya_cumple') for c in candidatas):
                 # 087:RF-31: la transferencia de carga, siempre desde una maniobra (098:RF-11), y la del operador (098:RF-44).
                 de_t = evaluar_escalon(eo.ESCALON_TRANSFERENCIA, eo.ESCALON_TRANSFERENCIA, tope=tope_actual(), traspaso=True,
@@ -12039,7 +13381,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                     else 'sin obra')
                 ctx.log(f"{f}: entre {_cuenta(len(candidatas), 'escalón que cumple', 'escalones que cumplen')} se elige la más barata: "
                         f"{nombre_g}"
-                        + (f', {costo_g:,.0f} al año' if costo_g not in (0.0, float('inf')) else '') + ' (098:RF-46).')
+                        + (f', {costo_g:,.0f} al año' if costo_g not in (0.0, float('inf')) else '') + '.')  # 098:RF-46
             if candidatas:
                 # 042:RF-58 con 098:RF-46: las de todos los escalones que cumplen, por costo y con la elegida marcada; cada
                 # escalón guardaba las suyas y la última pisaba a las demás (Pisco, 2026-11-25, PA217).
@@ -12050,7 +13392,7 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                         _guardar_alternativas_escalera(ws, project, f, combinadas)
             for alt in fila.get('alternativas') or []:
                 ctx.log(f"{f}: alternativa {alt['numero']}: {alt['nombre']}, {alt['costo_anual']:,.0f} al año"
-                        + (' (la que se aplica)' if alt['elegida'] else '') + ' (042:RF-58).')
+                        + (' (la que se aplica)' if alt['elegida'] else '') + '.')  # 042:RF-58
             sustitucion = None
             if vieja:
                 # 098:RF-36: con la vieja medida fuera; se cambia solo si la nueva cumple y cuesta menos, y si falla, se repone.
@@ -12100,15 +13442,17 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                 if not barras_bajas:
                     continue
                 ctx.check_cancel()
-                ctx.log(f"{f}: {_cuenta(len(barras_bajas), 'barra baja', 'barras bajas')}, {etiqueta}; se evalúa su obra, aparte de la de la carga (042:RF-64).")
+                # 042:RF-64
+                ctx.log(f"{f}: {_cuenta(len(barras_bajas), 'barra baja', 'barras bajas')}, {etiqueta}; se evalúa su obra, aparte de la de la carga.")
                 previo = obras_escalera(ws, ctx, project, [f], cargas_activas=todas_las_cargas, aplicar=False,
                                         basta_una=True, memo=memo, por_alternativas=True, previas={f: barras_bajas},
                                         etiqueta_previas=etiqueta, **opciones)
                 de_previo = next(iter(previo.get('alimentadores') or []), {})
                 aparte[clave] = {'barras': barras_bajas, 'alternativas': de_previo.get('alternativas') or []}
                 for alt in aparte[clave]['alternativas']:
+                    # 042:RF-65
                     ctx.log(f"{f}, {etiqueta}: alternativa {alt['numero']}: {alt['nombre']}"
-                            + (f", {alt['costo_anual']:,.0f} al año" if alt.get('costo_anual') is not None else '') + ' (042:RF-65).')
+                            + (f", {alt['costo_anual']:,.0f} al año" if alt.get('costo_anual') is not None else '') + '.')
             if ok and not fila.get('conserva'):
                 # 098:RF-39, RF-40: con la de corto plazo puesta, el año en que vuelve a salir de límites; su obra no se busca.
                 # 098:RF-40: un fallo al buscarlo no deja sin la obra de hoy: se dice.
@@ -12133,11 +13477,13 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
             # 086:RF-50: las cargas caben, lo que no siempre deja al alimentador entero dentro de sus límites.
             resto_bajo = ' El alimentador sigue con barras bajo el límite: vea sus avisos.' if queda_deficit(fila.get('bajo_limite')) else ''
             ctx.log(f"{f}: {_cuenta(len(cs), 'carga', 'cargas')}, {por_feeder[f]['kw'] / 1000:.2f} MW: "
-                    + ((f'cumple transfiriendo o trasladando carga a un vecino (087:RF-31).{resto_bajo}' if traspaso else
-                        f'cumple con bancos, sección o terna (042:RF-24).{resto_bajo}') if ok else
+                    + ((f'cumple transfiriendo o trasladando carga a un vecino.{resto_bajo}' if traspaso else
+                        f'cumple con bancos, sección o terna.{resto_bajo}') if ok else
                        'ni la escalera ni transferir o trasladar a un vecino bastan: va al alimentador nuevo o a la SET nueva '
-                       '(042:RF-24, 087:RF-31).'))
+                       '.'))  # 087:RF-31, 042:RF-24, 042:RF-24, 087:RF-31
             (cumplen if ok else resto).append(f)
+            e_f = fila.get('elegida')
+            anotar_partida(f, ok, str(e_f.get('nombre') if isinstance(e_f, dict) else e_f) if e_f else None)   # 087:RF-79
             _guardar_resultado_escalera(ws, project, f, huella_de[f], por_feeder.get(f) or {},          # 042:RF-156
                                         'cumple' if f in cumplen else 'a_set_nueva')
         except Exception as exc:  # noqa: BLE001 - 042:RF-156: un alimentador que falla no tumba a los demás
@@ -12145,12 +13491,15 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                 raise
             motivo = f'{type(exc).__name__}: {exc}'
             ctx.log(f'{f}: su escalera falló ({motivo}); se sigue con los demás y queda pendiente para la próxima '
-                    'orden (042:RF-156).')
+                    'orden.')  # 042:RF-156
             por_feeder[f] = {'cargas': len(por_alim.get(f) or []), 'cumple': False, 'error': motivo}
             fallidos.append(f)
     if en_curso is not None:
         de_oraculo = en_curso.alimentadores()                                          # 087:RF-59: ya terminó
     _sin_cargas_de([f for f in sin_cargas if f in reciben])                            # 098:RF-44
+    por_carga = _partida_por_carga(partida, aplicadas, sin_validar)                     # 087:RF-82
+    for linea in por_carga['lineas']:
+        ctx.log(linea)
     _avance('Confirmación conjunta del sistema', 1)                                    # 042:RF-138
     # 087:RF-45 a RF-47: todo el sistema junto; si no cumple, se rehace solo la obra del alimentador afectado, ahora con
     # las cargas nuevas de los demás activas, y se confirma otra vez. Como mucho RONDAS_CONJUNTO: no se insiste.
@@ -12164,11 +13513,14 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
             if cs and str(cs[0].get('variacion')) in solas:
                 por_feeder.setdefault(f, {}).update(cumple=False, primera_carga=cs[0].get('sed'))
                 ctx.log(f"{f}: «Con proyecto» no cumple mientras la confirmación conjunta no converja; su escalera empezó "
-                        f"por {cs[0].get('sed')}, que sola tampoco converge (087:RF-72).")
+                        f"por {cs[0].get('sed')}, que sola tampoco converge.")  # 087:RF-72
     for f, cs in por_alim.items():
         if cs and str(cs[0].get('variacion')) in solas:
             por_feeder.setdefault(f, {}).setdefault('primera_carga', cs[0].get('sed'))
     shutil.rmtree(memo['dir_base'], ignore_errors=True)                               # 087:RF-28
+    # 042:RF-159: el paso del transformador nuevo o la SET nueva no lo decide solo la red de media: la capacidad firme de
+    # cada SET con sus cargas nuevas (F-202 del expediente del PIT) dice cuál pasa su firme y con qué definitivas.
+    capacidad_set = _capacidad_de_las_set(ws, ctx, project, anio_casos)
     campos = ('sed', 'alimentador', 'kw', 'kvar', 'barra', 'variacion', 'tramo_partido', 'lat', 'lon')
     orden = sn.orden_de_cargas(aplicadas)
     return {'project': project.strip(), 'orden': [{k: c.get(k) for k in campos} for c in orden],
@@ -12176,8 +13528,73 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
             'a_set_nueva': [{k: c.get(k) for k in campos} for f in resto for c in por_alim[f]],
             'metodo': 'oraculo' if de_oraculo else 'escalera', 'conjunto': conjunto,       # 087:RF-45
             'fallidos': fallidos,                                                          # 042:RF-156
+            'sin_validar': sin_validar,                                                    # 087:RF-80
+            'no_caben': por_carga['cargas'],                                               # 087:RF-82
+            'correcciones_fisicas': {                                                      # 087:RF-89, RF-90
+                'hallazgos': (((partida.get('oraculo') or {}).get('correcciones_fisicas') or {}).get('hallazgos') or []),
+                'aplicadas': partida.get('correcciones_aplicadas') or []},
+            'reabiertos': reabiertos,                                                      # 087:RF-91
             'oraculo': {k: seleccion.get(k) for k in ('flujos', 'oraculo_s')},
+            'capacidad_set': capacidad_set,                                                # 042:RF-159
             'etapas': _plan_de_etapas(de_oraculo)}                                    # 087:RF-14, RF-15
+
+
+def _capacidad_de_las_set(ws: Workspace, ctx: JobContext, project: str, anio_casos: int | None) -> dict | None:
+    """042:RF-159: la capacidad de las SET del F-200 que está junto al F-100 del espacio, en el año de los casos, con
+    la demanda del F-202 más las cargas nuevas aplicadas en el proyecto (kVA de cada una, sumados por la SET de su
+    alimentador). Antes la escalera mandaba las cargas a la SET nueva sin mirar si la SET existente tenía firme para
+    ellas. Sin el F-100, sin el F-200 o con un libro que no se lee, lo dice y sigue: nunca bloquea la escalera."""
+    from datetime import date
+
+    from ...adaptadores.pit import procedimiento
+    from ...adaptadores.pit.capacidad_set import buscar_f200, capacidad_de_sets
+    from ...dominio.perfil_empresa import datos_perfil
+    from ...dominio.pit import PitError
+    from ...dominio.pit.capacidad_set import CapacidadError
+
+    raiz = getattr(ws, 'root', None)
+    if raiz is None:
+        return None
+    try:
+        f100 = procedimiento.libro_f100(raiz)
+        f200 = buscar_f200(f100['ruta']) if f100 and f100.get('ruta') else None
+        if f200 is None:
+            ctx.log('Capacidad de las SET: sin el libro F-200 junto al F-100 del espacio no se mira si la SET '
+                    'existente aguanta las cargas nuevas.')
+            return None
+        try:
+            estructura = estructura_del_espacio(ws)
+        except Exception:                               # noqa: BLE001 # justificado: sin estructura, las cargas sin SET
+            estructura = None
+        # 042:RF-159: por SET y por la tensión nominal de su alimentador, para sumarla en la MT de la SET donde cuelga.
+        nuevas: dict[str, dict[float, float]] = {}
+        sin_set = []
+        kv_de = _kv_alimentadores(ws) if getattr(ws, 'out_dir', None) is not None else {}
+        for c in _cargas_nuevas_aplicadas(ws, project):
+            alim = str(c.get('alimentador') or '')
+            corto = feeder_short_name(alim) or alim
+            s = estructura.set_de(corto) if estructura is not None else None
+            if s is None:
+                sin_set.append(str(c.get('sed')))
+                continue
+            nombre = getattr(s, 'nombre', None) or getattr(s, 'codigo', '')
+            kv = kv_de.get(corto.upper()) or kv_de.get(alim.upper()) or 0.0
+            por_kv = nuevas.setdefault(nombre, {})
+            por_kv[kv] = por_kv.get(kv, 0.0) + math.hypot(float(c.get('kw') or 0), float(c.get('kvar') or 0)) / 1000
+        anio = int(anio_casos or date.today().year)
+        res = capacidad_de_sets(f200, anio, cargas_nuevas=nuevas, perfil=datos_perfil())
+    except (CapacidadError, PitError, OSError, ValueError) as exc:
+        ctx.log(f'Capacidad de las SET: no se lee el F-200 ({exc}); la escalera sigue sin ella.')
+        return None
+    if sin_set:
+        res['avisos'].append(f'sin la SET de su alimentador, no suman a ninguna SET: {", ".join(sorted(sin_set))}')
+    for p in res.get('pasan') or ():
+        ctx.log(f"{p['set']} a {p['kv']:g} kV pasa su firme en {anio} ({p['demanda_mva']:.2f} de {p['firme_mva']:.2f} "
+                f"MVA): definitivas {', '.join(d['obra'] for d in p['definitivas'])} de al menos "
+                f"{p['exceso_mva']:.2f} MVA.")
+    for a in res['avisos']:
+        ctx.log(f'Capacidad de las SET: {a}')
+    return res
 
 
 def optimizar_con_proyecto(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
@@ -12214,9 +13631,9 @@ def optimizar_con_proyecto(ws: Workspace, ctx: JobContext, project: str, feeders
     try:
         return _optimizar_con_oraculo(ws, ctx, project, feeders, orden, opciones, memo)
     except _SinOraculo as exc:
-        ctx.log(f'El oráculo no puede ({exc}): se busca en DIgSILENT como en la 042 (052:RF-8).')
+        ctx.log(f'El oráculo no puede ({exc}): se busca en DIgSILENT como en la 042.')  # 052:RF-8
     ctx.log(f'{len(orden)} cargas nuevas, de mayor a menor potencia: se busca cuántas caben en la red '
-            'existente con la escalera de obras (042:RF-1).')
+            'existente con la escalera de obras.')  # 042:RF-1
 
     def cabe(k: int) -> bool:
         ctx.check_cancel()
@@ -12224,39 +13641,65 @@ def optimizar_con_proyecto(ws: Workspace, ctx: JobContext, project: str, feeders
                            aplicar=False, basta_una=True, memo=memo, **opciones)
         ok = all(f.get('elegida') or f.get('ya_cumple') for f in r.get('alimentadores') or [])
         ctx.log(f"Con las {k} mayores ({orden[k - 1]['sed']} la menor): "
-                f"{'hay obra que cumple' if ok else 'ninguna variante cumple'} (042:RF-2).")
+                f"{'hay obra que cumple' if ok else 'ninguna variante cumple'}.")  # 042:RF-2
         return ok
 
     k, pruebas = sn.cuantas_caben(len(orden), cabe)
     escalera = None
     if k:
-        ctx.log(f'Caben {k} de {len(orden)}: se aplica su escalera en «Con proyecto» (042:RF-4).')
+        ctx.log(f'Caben {k} de {len(orden)}: se aplica su escalera en «Con proyecto».')  # 042:RF-4
         escalera = obras_escalera(ws, ctx, project, feeders, cargas_activas=[c['variacion'] for c in orden[:k]],
                                   aplicar=True, memo=memo, **opciones)
     resto = orden[k:]
     if resto:
         ctx.log(f"{_cuenta(len(resto), 'carga no cabe en la red existente y va', 'cargas no caben en la red existente y van')} a la SET nueva: "
-                f"{', '.join(str(c['sed']) for c in resto)} (042:RF-3).")
+                f"{', '.join(str(c['sed']) for c in resto)}.")  # 042:RF-3
     campos = ('sed', 'alimentador', 'kw', 'kvar', 'barra', 'variacion', 'tramo_partido', 'lat', 'lon')
     return {'project': project.strip(), 'orden': [{k_: c.get(k_) for k_ in campos} for c in orden],
             'caben': k, 'pruebas': pruebas, 'escalera': escalera,
             'a_set_nueva': [{k_: c.get(k_) for k_ in campos} for c in resto]}
 
 
-def _pinn_promovido():
-    """La PINN promovida, o None. 086:RF-15: también en la edición de producto (usuario, 2026-11-13)."""
+def _pinn_promovido(grafo: Mapping[str, Any] | None = None):
+    """La PINN promovida que corresponde a ``grafo``, o None. 086:RF-15: también en la edición de producto (usuario,
+    2026-11-13). 082:RF-108: la por fases en una red desequilibrada, la equilibrada en las demás."""
     from ...adaptadores.digital_twin.buffer import BuferEpisodios
-    from ...adaptadores.digital_twin.oraculo import cargar
+    from ...adaptadores.digital_twin.oraculo import cargar_para
 
-    return cargar(BuferEpisodios())
+    return cargar_para(BuferEpisodios(), grafo)
 
 
 class _SinOraculo(Exception):
     """El oráculo no puede hacer la búsqueda: se hace en DIgSILENT (052:RF-8)."""
 
 
+def _frase_de_la_prediccion(prediccion: Mapping[str, Any], cargas: Mapping[str, Mapping[str, Any]]) -> str:
+    """087:RF-76: lo que predijo el oráculo, en palabras del operador: cada carga que no cabe, su alimentador, su
+    potencia, cuánto de ella admite la red y dónde se rompe."""
+    partes = []
+    for n in prediccion.get('culpables') or []:
+        q = (prediccion.get('por_que') or {}).get(n) or {}
+        c = cargas.get(n) or {}
+        texto = f"{c.get('sed') or n} ({q.get('alimentador') or c.get('alimentador') or '?'}, {float(q.get('p_mw') or 0):.2f} MW"
+        if q.get('sola_converge'):
+            texto += ', sola sí converge, con las demás no'
+        else:
+            texto += f", la red admite el {100 * float(q.get('fraccion_que_cabe') or 0):.0f} % de ella"
+        if q.get('barra'):
+            texto += f"; con eso la barra más baja es {q['barra']} a {q.get('u_pu')} p.u."
+        if q.get('tramo'):
+            texto += f" y el tramo más cargado {q['tramo']} al {q.get('carga_pct')} %"
+        if q.get('remedio') == 'transformador':                                          # 087:RF-87
+            texto += (f"; lo impide el transformador {q.get('transformador')} al {q.get('transformador_pct')} %: "
+                      'primero se cambia por el de su ficha')
+        partes.append(texto + ')')
+    return ('El oráculo predice que «Con proyecto» no converge con todas las cargas nuevas. No caben: '
+            + '; '.join(partes) + '. Se resuelven primero, con obras en su alimentador (el transformador de su SED, si es '
+            'lo que lo impide) y, solo si ninguna basta, la SET nueva.')
+
+
 def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], orden: list[dict], comun: dict,
-                      comparar: Mapping[str, dict] | None = None) -> dict:
+                      comparar: Mapping[str, dict] | None = None, partida: dict | None = None) -> dict:
     """El oráculo de «Con proyecto» y las variantes de cada alimentador, de una sola lectura (052:RF-1, 087:RF-1).
 
     087:RF-74: ``comparar`` son las obras de una corrida anterior (098:RF-36); la escalera mide sin ellas, y el oráculo
@@ -12269,6 +13712,13 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
     p, perfil, lectura = comun['p'], comun['perfil'], comun['lectura']
     valle = comun.get('valle')
     ajustes = dict(perfil.get('escalera') or {})
+    if ajustes.get('parametros_de_la_norma'):                                           # 114:RF-76 (T42)
+        kvs = {v for k, v in _kv_alimentadores(ws).items() if k in {str(f).upper() for f in feeders}}
+        p, avisos_norma = oo.parametros_de_la_norma(
+            p, _registro_normativo_del_pide([]), next(iter(kvs)) if len(kvs) == 1 else None,
+            str(ajustes['parametros_de_la_norma']))
+        for aviso in avisos_norma:
+            ctx.log(f'AVISO: {aviso}')
     de = {clave_codigo(f): f for f in feeders}
     barras: dict[str, list[str]] = {f: [] for f in feeders}
     bancos_probados: dict[str, dict] = {}                                              # 098:RF-41
@@ -12280,8 +13730,14 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
             'native_action_context': native_action_context(ws, project, feeders, 'obras'),
             'feeders': list(feeders), 'barras': barras, 'tension_min_pu': p.tension_min_pu,
             'cargabilidad_max_pct': p.cargabilidad_max_pct,                           # 087:RF-5
+            'transformadores_sed': _fichas_sed_del_perfil(),                          # 087:RF-84
             'nuevas': [{k: c.get(k) for k in ('sed', 'variacion', 'barra', 'alimentador', 'kw', 'kvar')}
                        for c in orden]}
+    culpables = sorted((partida or {}).get('culpables') or {})
+    if culpables:                                                                       # 087:RF-88
+        # La red que lee el oráculo, la que DIgSILENT ya confirmó que converge: sin las cargas que lo impiden.
+        plan['apartar_variaciones'] = culpables
+        plan['nuevas'] = [c for c in plan['nuevas'] if str(c.get('variacion')) not in set(culpables)]
     viejas = [v for f, v in (comparar or {}).items() if f in feeders and v and v.get('variaciones')]
     if viejas:                                                                          # 087:RF-74
         plan['apartar_obras'] = sorted({str(n) for v in viejas for n in v['variaciones']})
@@ -12304,7 +13760,7 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
     # 052:RF-17: el PINN promovido como segundo oráculo; sin él, sin GPU o si falla, el físico.
     pinn = None
     try:
-        pinn = _pinn_promovido()
+        pinn = _pinn_promovido(datos['grafo'])
         if pinn is not None:
             from ...adaptadores.digital_twin.benchmark_fisico import comprobar_dominio
 
@@ -12316,21 +13772,53 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
                 ctx.log('PINN fuera de su dominio (' + '; '.join(dominio['bloqueos'][:3]) + '): decide el flujo físico.')
                 pinn = None
     except Exception as exc:  # noqa: BLE001 - se dice y decide el flujo físico
-        ctx.log(f'PINN no disponible ({exc}): decide el flujo físico (052:RF-17).')
+        ctx.log(f'PINN no disponible ({exc}): decide el flujo físico.')  # 052:RF-17
         pinn = None
     ctx.log('Oráculos: ' + ('PINN promovido dentro de su dominio y flujo físico' if pinn is not None
-                           else 'flujo físico') + ' (052:RF-17).')
+                           else 'flujo físico') + '.')  # 052:RF-17
     # 082:RF-101: el motor del flujo por fases, el del perfil (power-grid-model por defecto).
+    # 082:RF-116: con las barras de media de cada alimentador leído, el oráculo juzga solo lo que mide DIgSILENT.
     ora = oo.Oraculo(datos['grafo'], nuevas,
                      tipos={str(t.get('nombre')): t.get('datos') or {} for t in tipos_lista}, pinn=pinn,
-                     motor_fases=ajustes.get('motor_oraculo'))
+                     motor_fases=ajustes.get('motor_oraculo'),
+                     barras_alimentador={str(f): [str(b) for b in (d or {}).get('barras_media') or []]
+                                         for f, d in (datos.get('alimentadores') or {}).items()
+                                         if (d or {}).get('barras_media')})
+    # 087:RF-76: antes de DIgSILENT, si «Con proyecto» converge con todas las cargas nuevas; las que no caben se resuelven
+    # primero, por su cuenta, y el oráculo elige las obras de lo demás sin ellas (nunca quedan fuera como resultado).
+    # 087:RF-89: con la revisión física antes de culpar a ninguna carga; las barras de media de cada alimentador dicen de
+    # quién es cada obra de corrección.
+    semillas = {str(b): f for f in feeders for b in (((datos.get('alimentadores') or {}).get(f) or {}).get('barras_media')
+                                                    or [])}
+    prediccion = oo.cargas_que_no_caben(ora, fichas=plan.get('transformadores_sed'), semillas=semillas)
+    if partida is not None:
+        partida['oraculo_converge'] = prediccion is None
+        if prediccion is not None:
+            partida['oraculo'] = prediccion
+    fisica = (prediccion or {}).get('correcciones_fisicas') or {}
+    if fisica:
+        from ...adaptadores import revision_fisica as rf
+
+        ctx.log(rf.frase(fisica))                                                          # 087:RF-89
+    if fisica.get('explica'):
+        # 087:RF-90: el oráculo elige sobre la red que quedará en DIgSILENT con las correcciones aplicadas.
+        fisica['obras'] = _obras_de_correccion(fisica.get('obras') or [], tipos_lista=lectura.get('tipos') or [])
+        ora = oo.con_correcciones(ora, fisica['obras'])
+    if prediccion and prediccion.get('culpables'):
+        fuera = set(prediccion['culpables'])
+        ctx.log(_frase_de_la_prediccion(prediccion, {str(c.get('variacion')): c for c in orden}))
+        ora = oo.sin_las_cargas(ora, fuera)
+        nuevas = [c for c in nuevas if str(c.get('variacion')) not in fuera]
+    elif prediccion and prediccion.get('red_sin_cargas_no_converge'):
+        ctx.log('El oráculo no converge ni sin las cargas nuevas: la red de partida de «Con proyecto» no converge; '
+                'DIgSILENT lo confirma antes de la escalera.')
     if not ora.medir([], 0).converge:
         raise _SinOraculo('el flujo del oráculo no converge sin obras')
     if ora.desvio:                                                                     # 098:RF-30
         ctx.log(f"Oráculo frente a DIgSILENT en {ora.desvio['barras']} barras de media: desvío medio "
                 f"{ora.desvio['medio_pu']:+.4f} p.u., máximo {ora.desvio['max_pu']:+.4f} p.u.; cada barra se corrige "
                 f"con lo medido, {ora.desvio.get('proporcion', 0)} por la proporción de su caída desde su fuente y "
-                f"{ora.desvio.get('desplazamiento', 0)} por diferencia (098:RF-30, 087:RF-67).")
+                f"{ora.desvio.get('desplazamiento', 0)} por diferencia.")  # 098:RF-30, 087:RF-67
     # RF-14: los sorteos por la cadena de Markov de la curva de cabecera del año.
     instantes: dict = {}
     for f, curva in (comun.get('curvas') or {}).items():
@@ -12343,9 +13831,20 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         markov = oo.sorteos_markov(sorted(instantes.items(), key=lambda x: x[0]), maximas, n_sorteos, p.semilla,
                                    int(ajustes.get('niveles_markov') or oo.NIVELES_MARKOV))
     except ValueError as exc:                                                     # 042:RF-42
-        ctx.log(f'Sin cadena de Markov ({exc}): el oráculo juzga solo la máxima (042:RF-42).')
+        ctx.log(f'Sin cadena de Markov ({exc}): el oráculo juzga solo la máxima.')  # 042:RF-42
         markov = {'sorteos': [], 'transicion': [], 'estacionaria': [], 'niveles': 0}
     factores = [sum(x['factores'].values()) / len(x['factores']) for x in markov['sorteos']]
+    # 114:RF-138: la propuesta del agente de obras promovido sobre la misma red que lee el oráculo; sin política
+    # promovida no hay propuesta y la escalera sigue como siempre.
+    from ...aplicacion import obras_del_agente as oda
+
+    propuesta = None
+    for proponer in OBRAS_DEL_AGENTE_EN_LA_ESCALERA:
+        try:
+            propuesta = proponer(datos['grafo'], ctx.log) or propuesta
+        except Exception as exc:  # noqa: BLE001 - lo del agente nunca tumba la escalera
+            ctx.log(f'Agente en la escalera: no propone ({exc}); la escalera sigue con sus alternativas.')
+    agente = ({'procedencia': dict(propuesta['procedencia']), 'por_alimentador': {}} if propuesta else None)
     alims = []
     kvar = comun['kvar']
     for f in feeders:
@@ -12362,32 +13861,78 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         # 087:RF-55 a RF-57: la bayesiana y el NSGA-II prueban bancos en todo el alimentador, no solo en la barra de
         # la carga (AL299, 2026-11-06); el valle y la escalera de siempre siguen con la de la carga.
         en_todo = con_banco
+        indices = [i for i in ((d.get('indices') or {}).get(c['barra']) for c in de_f) if i is not None]
+        tramos = list(d['troncal'][:max(indices) + 1]) if indices else []
+        # 063:RF-32: con el camino eléctrico de cada carga, el oráculo prueba sobre él.
+        por_camino = {t['nombre']: t for c in de_f for t in ((d.get('caminos') or {}).get(c['barra']) or [])}
+        if por_camino:
+            tramos = list(por_camino.values())
+        # 087:RF-93: los bancos van en la troncal y en los caminos de las cargas (042:RF-128), en barras trifásicas que
+        # existen sin las cargas nuevas; el oráculo elige entre ellas la ubicación óptima.
+        de_la_troncal = _barras_trifasicas_de(list(d['troncal']) + tramos, d.get('barras_media') or ())
         if banco and d.get('barras_media'):
-            cand = oo.barras_candidatas(ora, f, len(nuevas), con_banco, d['barras_media'], banco,
+            cand = oo.barras_candidatas(ora, f, len(nuevas), [] if de_la_troncal else con_banco,
+                                        de_la_troncal or d['barras_media'], banco,
                                         int(ajustes.get('candidatas_banco') or oo.CANDIDATAS_BANCO))
             en_todo = cand['barras']
-            ctx.log(f"{f}: bancos candidatos en {len(en_todo)} de {cand['media']} barras de media del alimentador"
+            ctx.log(f"{f}: bancos candidatos en {len(en_todo)} de {cand['media']} barras de "
+                    + ('la troncal y de los caminos de sus cargas' if de_la_troncal else 'media del alimentador')
                     + (f" (las que más suben la tensión de sus cargas con el oráculo; {cand['descartadas']} fuera)"
                        if cand['descartadas'] else '') + ': ' + ', '.join(en_todo[:40])
-                    + (' …' if len(en_todo) > 40 else '') + ' (087:RF-55 a RF-57).')
+                    + (' …' if len(en_todo) > 40 else '') + '.')  # 087:RF-55 a RF-57, RF-93
+        # 087:RF-93: el valle barra por barra: una barra donde un módulo pasa del límite no deja sin bancos a las demás.
+        por_barra = (oo.modulos_en_valle_por_barra(ora, en_todo, banco, valle, p, k=len(nuevas), alimentador=f,
+                                                   tope=p.modulos_max if p.modulos_max is not None
+                                                   else oo.MODULOS_MAX_DE_SEGURIDAD)
+                     if banco and en_todo and (valle or {}).get('puntos') else {})
+        if por_barra:
+            admiten = [b for b in en_todo if por_barra.get(b, 0) > 0]
+            ctx.log(f"{f}: el valle, barra por barra, admite bancos en {len(admiten)} de {len(en_todo)} candidatas"
+                    + (f", hasta {max(por_barra[b] for b in admiten)} módulos" if admiten else '') + '.')  # 087:RF-93
+            en_todo = admiten
+        # 087:RF-92: el regulador en el tramo de la troncal que el oráculo mide como el mejor, si hay tensión baja.
+        reguladores = None
+        if p.con_regulador and (d['troncal'] or tramos):
+            sin_obra = ora.medir([], len(nuevas), 1.0, f)
+            if sin_obra.v_min is not None and float(sin_obra.v_min) < p.tension_min_pu:
+                from ...dominio.perfil_empresa import PerfilClaveFaltante
+
+                nombres_t = {t['nombre'] for t in d['troncal']}
+                try:
+                    r_reg = oo.reguladores_optimos(ora, f, kv, list(d['troncal']) + [t for t in tramos
+                                                                                     if t['nombre'] not in nombres_t],
+                                                   p, k=len(nuevas), valle=valle)
+                except PerfilClaveFaltante as exc:
+                    # 086:RF-177: sin el margen del perfil no se dimensiona el regulador; se dice y la escalera sigue.
+                    ctx.log(f'{f}: sin regulador del oráculo: {exc}')
+                    r_reg = {'variantes': [], 'mejores': [], 'probados': 0}
+                reguladores = r_reg['variantes'] or None
+                if r_reg['mejores']:
+                    ctx.log(f"{f}: regulador probado con el oráculo en {r_reg['probados']} tramos de la troncal; los "
+                            'mejores: ' + ', '.join(f"{m['tramo']} ({m['v_min']:.3f} p.u."
+                                                     + (', cumple' if m['cumple'] else '') + ')'
+                                                     for m in r_reg['mejores'] if m['v_min'] is not None)
+                            + '.')  # 087:RF-92
         # 073:RF-19: cuántos módulos prueba la escalera lo dice el valle, no una cifra.
         tope_valle = oo.modulos_en_valle(ora, con_banco, banco, valle, p, k=len(nuevas), alimentador=f,
                                          tope=p.modulos_max) if banco else None
         modulos_valle = tope_valle['modulos'] if tope_valle else None
         if tope_valle and tope_valle.get('aviso'):
-            ctx.log(f"{f}: {tope_valle['aviso']} (073:RF-19).")
+            ctx.log(f"{f}: {tope_valle['aviso']}.")  # 073:RF-19
         # 098:RF-41: y mientras el oráculo vea que la barra peor mejora; se dice hasta cuántos y por qué se paró.
         mejora = oo.modulos_por_mejora(ora, con_banco, banco, valle, p, k=len(nuevas), alimentador=f,
                                        tope=p.modulos_max) if banco else None
         if mejora:
             modulos_valle = mejora['modulos'] if modulos_valle is None else min(int(modulos_valle), mejora['modulos'])
             ctx.log(f"{f}: bancos de {banco:g} kvar probados hasta {modulos_valle} módulos por barra: "
-                    f"{mejora['motivo']} (098:RF-41).")
+                    f"{mejora['motivo']}.")  # 098:RF-41
             bancos_probados[f] = {'modulos': modulos_valle, 'motivo': mejora['motivo'], 'kvar': banco}
         vs, av = eo.variantes(f, kv, d['troncal'], cargas_f, tipos_lista, p, banco_kvar=banco,
                               fuera_desde=d.get('fuera_desde'), modulos_valle=modulos_valle,
                               evidencia=not (tope_valle or {}).get('por_tope'),
-                              sobrecargados=d.get('sobrecargados'))                   # 087:RF-5
+                              sobrecargados=d.get('sobrecargados'),                   # 087:RF-5
+                              seds_sobrecargadas=d.get('seds_sobrecargadas'),         # 087:RF-84
+                              reguladores=reguladores)                                # 087:RF-92
         for aviso in av:
             ctx.log(aviso)
         # 094:RF-4, RF-5: los bancos según el perfil de cada alimentador, como una variante más que DIgSILENT confirma.
@@ -12405,16 +13950,13 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
                                 factor_perdidas=comun['perdidas'].get(f))['costo_anual']
             except eo.EscaleraError:
                 return None
-        indices = [i for i in ((d.get('indices') or {}).get(c['barra']) for c in de_f) if i is not None]
-        tramos = list(d['troncal'][:max(indices) + 1]) if indices else []
-        # 063:RF-32: con el camino eléctrico de cada carga, el oráculo prueba sobre él.
-        por_camino = {t['nombre']: t for c in de_f for t in ((d.get('caminos') or {}).get(c['barra']) or [])}
-        if por_camino:
-            tramos = list(por_camino.values())
         corrientes = [float(t['corriente_a']) for t in tramos if t.get('corriente_a') is not None]
         aptos = eo.secciones_aptas(tipos_lista, kv, max(corrientes) if corrientes else None, p)   # 063:RF-27, 042:RF-97
+        # 087:RF-93: con el valle barra por barra, el tope de la búsqueda es el de la barra que más admite; la combinación
+        # se juzga después en el valle entera.
         espacio = oo.Espacio(f, en_todo, banco,
-                             modulos_valle if modulos_valle is not None
+                             max(por_barra[b] for b in en_todo) if por_barra and en_todo
+                             else modulos_valle if modulos_valle is not None
                              else p.modulos_max if p.modulos_max is not None else eo.MODULOS_SIN_VALLE, tramos,
                              [{'nombre': t['nombre'], 'origen': t.get('origen') or 'proyecto',
                                'proyecto': t.get('proyecto') or ''} for t in aptos], p.ternas,
@@ -12432,13 +13974,21 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
                     + (' (' + '; '.join(f"{x['nombre']}: {x['motivo']}" for x in r_t['descartadas'][:5]) + ')'
                        if r_t['descartadas'] else '')
                     + f", deja {len(r_t['pasan'])} y combina {r_t['combinadas']} con la escalera, en {r_t['flujos']} "
-                    'flujos (098:RF-25, RF-26).')
+                    'flujos.')  # 098:RF-25, RF-26
+        if agente is not None:                                                         # 114:RF-138
+            del_agente, fuera = oda.variantes_del_agente(f, propuesta, clave_codigo)
+            _descartar_del_agente(ws, ctx, project, fuera, agente)                     # 114:RF-140
+            if del_agente:
+                vs = list(vs) + del_agente
+                agente['por_alimentador'][f] = [v.nombre for v in del_agente]
+                ctx.log(f"{f}: «{del_agente[0].nombre}» entra en la escalera como una alternativa más, con "
+                        f"{len(del_agente[0].obras)} obras: el oráculo la mide como a las demás.")  # 114:RF-138
         alims.append(oo.Alimentador(f, vs, costo, espacio))
     opciones_eleccion = {'evaluaciones_bayes': int(ajustes.get('evaluaciones_bayes') or oo.EVALUACIONES_BAYES),
                          'permutaciones': int(ajustes.get('permutaciones_shapley') or oo.PERMUTACIONES_SHAPLEY),
                          'semilla': p.semilla, 'valle': valle}
     return {'p': p, 'valle': valle, 'ora': ora, 'alims': alims, 'factores': factores, 'markov': markov,
-            'bancos_probados': bancos_probados,
+            'bancos_probados': bancos_probados, 'agente': agente,                      # 114:RF-138
             'opciones_eleccion': opciones_eleccion, 'ajustes': ajustes}
 
 
@@ -12467,12 +14017,14 @@ class _SeleccionEnCurso:
 
         try:
             elegir(self._listo)
+            # 087:RF-1, RF-59.
             self._ctx.log(f'Oráculo: {self._flujos()} flujos en {time.monotonic() - self._t0:.0f} s; DIgSILENT '
-                          'confirma cada alimentador en cuanto el oráculo lo elige (087:RF-1, RF-59).')
+                          'confirma cada alimentador en cuanto el oráculo lo elige.')
         except JobCancelled as exc:
             self._error = exc
         except Exception as exc:  # noqa: BLE001 - 087:RF-4: sin oráculo se mide en DIgSILENT
-            self._ctx.log(f'El oráculo no puede ({exc}): se miden en DIgSILENT los que falten (087:RF-4).')
+            # 087:RF-4.
+            self._ctx.log(f'El oráculo no puede ({exc}): se miden en DIgSILENT los que falten.')
         finally:
             with self._cond:
                 self._fin = True
@@ -12531,7 +14083,8 @@ class _SeleccionEnCurso:
 
 def _seleccion_por_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], aplicadas: list[dict],
                            opciones: dict, memo: dict, en_segundo_plano: bool = False,
-                           comparar: Mapping[str, dict] | None = None) -> dict | _SeleccionEnCurso:
+                           comparar: Mapping[str, dict] | None = None,
+                           partida: dict | None = None) -> dict | _SeleccionEnCurso:
     """087:RF-1, RF-4: el orden de medir cada alimentador; vacío si el oráculo no puede, y entonces mide DIgSILENT todo.
 
     087:RF-59: con ``en_segundo_plano`` la lectura de la red se hace aquí (usa DIgSILENT) y la elección sigue en un hilo
@@ -12548,7 +14101,8 @@ def _seleccion_por_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
         comun = obras_escalera(ws, ctx, project, feeders, memo=memo, solo_comun=True, **opciones)
         if 'p' not in comun:
             raise _SinOraculo('ningún alimentador marcado tiene cargas nuevas')
-        prep = _preparar_oraculo(ws, ctx, project, feeders, sn.orden_de_cargas(aplicadas), comun, comparar)
+        prep = _preparar_oraculo(ws, ctx, project, feeders, sn.orden_de_cargas(aplicadas), comun, comparar,
+                                 partida=partida)                                       # 087:RF-76
         def progreso(texto: str) -> None:
             # 087:RF-58: una línea en el Registro y la cancelación atendida, también a mitad de un alimentador.
             ctx.check_cancel()
@@ -12557,20 +14111,32 @@ def _seleccion_por_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
         if en_segundo_plano:
             prep['candado'] = threading.Lock()                                          # 098:RF-39 con 087:RF-59
             memo['oraculo_prep'] = prep
+
+            def con_agente(listo):
+                # 114:RF-140: lo del agente que el oráculo no da por bueno se descarta en cuanto se elige su alimentador.
+                def avisar(f: str, e: dict | None) -> None:
+                    if e is not None:
+                        _agente_tras_el_oraculo(ws, ctx, project, prep, {f: e})
+                    listo(f, e)
+                return avisar
+
             tanda = int(prep['ajustes'].get('confirmar_en_digsilent') or TANDA_DIGSILENT)
             return _SeleccionEnCurso(ctx, tanda, lambda listo: oo.seleccion_por_alimentador(
                 prep['ora'], prep['alims'], prep['p'], prep['factores'], semilla=prep['p'].semilla, valle=prep['valle'],
                 markov=prep['markov'], evaluaciones_bayes=prep['opciones_eleccion']['evaluaciones_bayes'],
-                progreso=progreso, listo=listo, candado=prep['candado']), t0, lambda: prep['ora'].evaluaciones)
+                progreso=progreso, listo=con_agente(listo), candado=prep['candado']), t0,
+                lambda: prep['ora'].evaluaciones)
         alimentadores = oo.seleccion_por_alimentador(
             prep['ora'], prep['alims'], prep['p'], prep['factores'], semilla=prep['p'].semilla, valle=prep['valle'],
             markov=prep['markov'], evaluaciones_bayes=prep['opciones_eleccion']['evaluaciones_bayes'], progreso=progreso)
+        _agente_tras_el_oraculo(ws, ctx, project, prep, alimentadores)                  # 114:RF-140
     except JobCancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - 087:RF-4: sin oráculo se mide en DIgSILENT, nunca se queda sin obras
-        ctx.log(f'El oráculo no puede ({exc}): se miden las variantes en DIgSILENT (087:RF-4).')
+        ctx.log(f'El oráculo no puede ({exc}): se miden las variantes en DIgSILENT.')  # 087:RF-4
         return {}
-    ctx.log(f"Oráculo: {prep['ora'].evaluaciones} flujos en {time.monotonic() - t0:.0f} s; DIgSILENT confirma por tandas (087:RF-1).")
+    # 087:RF-1
+    ctx.log(f"Oráculo: {prep['ora'].evaluaciones} flujos en {time.monotonic() - t0:.0f} s; DIgSILENT confirma por tandas.")
     memo['oraculo_prep'] = prep                                                         # 098:RF-39
     return {'alimentadores': alimentadores, 'tanda': int(prep['ajustes'].get('confirmar_en_digsilent') or TANDA_DIGSILENT),
             'flujos': prep['ora'].evaluaciones, 'oraculo_s': round(time.monotonic() - t0, 1)}
@@ -12607,8 +14173,9 @@ def _optimizar_con_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
         prep[x] for x in ('p', 'valle', 'ora', 'alims', 'factores', 'markov', 'opciones_eleccion'))
     t_oraculo = time.monotonic()
     k, pruebas = oo.buscar_k(ora, alims, p, factores, valle=valle)
-    ctx.log(f'Oráculo: caben {k} de {len(orden)} ({len(pruebas)} pruebas, {ora.evaluaciones} flujos) (052:RF-4).')
+    ctx.log(f'Oráculo: caben {k} de {len(orden)} ({len(pruebas)} pruebas, {ora.evaluaciones} flujos).')  # 052:RF-4
     eleccion = oo.elegir_para_k(ora, alims, k, p, factores, **opciones_eleccion) if k else {}
+    _agente_tras_el_oraculo(ws, ctx, project, prep, eleccion)                           # 114:RF-140
     s_oraculo = time.monotonic() - t_oraculo
 
     def confirmar(kk: int, ele: dict) -> tuple[bool, dict]:
@@ -12629,14 +14196,14 @@ def _optimizar_con_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
             if not ok1:
                 break
             discrepancias.append({'cargas': 1, 'oraculo': 'no cabe', 'digsilent': 'cabe'})
-            ctx.log('DIgSILENT cabe con 1 carga: se sube k (052:RF-6).')
+            ctx.log('DIgSILENT cabe con 1 carga: se sube k.')  # 052:RF-6
             k = 1
             eleccion = oo.elegir_para_k(ora, alims, k, p, factores, **opciones_eleccion)
             continue
         ok, confirmada = confirmar(k, eleccion)
         if not ok:                                                          # RF-6: baja k
             discrepancias.append({'cargas': k, 'oraculo': 'cabe', 'digsilent': 'no cabe'})
-            ctx.log(f'DIgSILENT no confirma {k} cargas: se prueba con {k - 1} (052:RF-6).')
+            ctx.log(f'DIgSILENT no confirma {k} cargas: se prueba con {k - 1}.')  # 052:RF-6
             k -= 1
             confirmada = None
             eleccion = oo.elegir_para_k(ora, alims, k, p, factores, **opciones_eleccion) if k else {}
@@ -12647,7 +14214,7 @@ def _optimizar_con_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
             ok1, _r = confirmar(k + 1, siguiente)
             if ok1:                                                         # RF-6: sube k
                 discrepancias.append({'cargas': k + 1, 'oraculo': 'no cabe', 'digsilent': 'cabe'})
-                ctx.log(f'DIgSILENT cabe con {k + 1} cargas: se sube k (052:RF-6).')
+                ctx.log(f'DIgSILENT cabe con {k + 1} cargas: se sube k.')  # 052:RF-6
                 k += 1
                 eleccion = oo.elegir_para_k(ora, alims, k, p, factores, **opciones_eleccion)
                 continue
@@ -12664,7 +14231,7 @@ def _optimizar_con_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
     escalera = None
     if k and confirmada:
         elegidas = {a['alimentador']: a.get('elegida') for a in confirmada.get('alimentadores') or []}
-        ctx.log(f'Caben {k} de {len(orden)}, confirmado en DIgSILENT: se aplica (052:RF-5).')
+        ctx.log(f'Caben {k} de {len(orden)}, confirmado en DIgSILENT: se aplica.')  # 052:RF-5
         escalera = obras_escalera(ws, ctx, project, feeders, cargas_activas=[c['variacion'] for c in orden[:k]],
                                   aplicar=True, memo=memo, **opciones,
                                   variantes_de={f: [v for v in e['orden'] if v.nombre == elegidas.get(f)]
@@ -12676,7 +14243,7 @@ def _optimizar_con_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
     resto = orden[k:]
     if resto:
         ctx.log(f"{_cuenta(len(resto), 'carga no cabe en la red existente y va', 'cargas no caben en la red existente y van')} a la SET nueva: "
-                f"{', '.join(str(c['sed']) for c in resto)} (042:RF-3).")
+                f"{', '.join(str(c['sed']) for c in resto)}.")  # 042:RF-3
     tiempos = {'oraculo_s': round(s_oraculo, 1), 'digsilent_s': round(s_pf, 1),
                'total_s': round(time.monotonic() - t0, 1), 'flujos_oraculo': ora.evaluaciones}
     resumen = {f: {x: e[x] for x in ('elegida', 'tabla', 'bayesiana', 'pareto', 'shapley')}
@@ -12688,7 +14255,7 @@ def _optimizar_con_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
     write_json_atomic(ws.out_dir / f"oraculo_con_proyecto_{time.strftime('%Y%m%d_%H%M%S')}.json",
                       {'project': project.strip(), **informe_oraculo})
     ctx.log(f"Tiempos: oráculo {tiempos['oraculo_s']} s ({ora.evaluaciones} flujos), DIgSILENT "
-            f"{tiempos['digsilent_s']} s (052:RF-10).")
+            f"{tiempos['digsilent_s']} s.")  # 052:RF-10
     campos = ('sed', 'alimentador', 'kw', 'kvar', 'barra', 'variacion', 'tramo_partido', 'lat', 'lon')
     obras_elegidas = [o for f, e in eleccion.items() for v in e['orden'][:1] for o in v.obras]
     return {'project': project.strip(), 'orden': [{k_: c.get(k_) for k_ in campos} for c in orden],
@@ -12709,7 +14276,7 @@ def _aceptar_o_avisar(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         return _aceptar_con_medicion_nativa(ws, ctx, project, feeders, ora, eleccion, escalera, comun)
     except Exception as exc:  # noqa: BLE001 - borde de la web: se informa y no se acepta
         ctx.log(f'AVISO: no se pudo comprobar la aceptación nativa ({exc!r}): no se acepta y la corrida sigue '
-                '(044:RF-7).')
+                '.')  # 044:RF-7
         return {'verificada': False, 'aceptada': False, 'motivos': [f'error al comprobarla: {exc!r}']}
 
 
@@ -12725,8 +14292,8 @@ def _aceptar_con_medicion_nativa(ws: Workspace, ctx: JobContext, project: str, f
     sigue con la SET nueva.
     """
     from ...adaptadores.digital_twin.evolutivo import verificar_top_k
-    from ...adaptadores.digital_twin.integration import (TOLERANCIAS_ACEPTACION, contexto_de_lectura, limites_combinados,
-                                            medicion_de_lecturas, normas_de)
+    from ...adaptadores.digital_twin.integration import (TOLERANCIAS_ACEPTACION, contexto_de_lectura,
+                                            medicion_de_lecturas)
     from ...aplicacion.evaluacion_modelos import huella
     from ...adaptadores.optimizacion_oraculo import KV_MEDIA_MIN
     from ...dominio.perfil_empresa import estructura_empresa
@@ -12742,7 +14309,7 @@ def _aceptar_con_medicion_nativa(ws: Workspace, ctx: JobContext, project: str, f
     if sin_prediccion:
         # Predecir sin sus obras sería comparar DIgSILENT con otra red.
         motivo = 'el oráculo no predijo la variante aplicada en ' + ', '.join(sin_prediccion)
-        ctx.log(f'AVISO: no se acepta lo aplicado: {motivo} (044:RF-7).')
+        ctx.log(f'AVISO: no se acepta lo aplicado: {motivo}.')  # 044:RF-7
         return {'verificada': False, 'aceptada': False, 'motivos': [motivo]}
     obras = [o for v in variantes.values() for o in v.obras]
     # Lo que quedará leído: las obras con todas las cargas nuevas activas en «Con proyecto».
@@ -12787,7 +14354,7 @@ def _aceptar_con_medicion_nativa(ws: Workspace, ctx: JobContext, project: str, f
         estructura = estructura_empresa()
     except Exception:  # noqa: BLE001 - sin estructura no hay norma por sistema: evaluar lo dice
         estructura = None
-    limites = limites_combinados(perfil, normas_de(estructura, feeders))
+    limites = _limites_de_la_red(ws, perfil, feeders, estructura=estructura)
     esperado = contexto_de_lectura(lecturas.get('con_proyecto'), base, esperado=True)
     try:
         if medicion is None:
@@ -12809,10 +14376,10 @@ def _aceptar_con_medicion_nativa(ws: Workspace, ctx: JobContext, project: str, f
                  'evaluacion': r.get('evaluacion'), 'validacion': r.get('validacion'),
                  'tolerancias': ajustes, 'norma': limites.norma if limites is not None else None}
     if resultado['aceptada']:
-        ctx.log(f"Aceptada en DIgSILENT con su evaluación nativa completa: {alternativa['codigo']} (044:RF-7).")
+        ctx.log(f"Aceptada en DIgSILENT con su evaluación nativa completa: {alternativa['codigo']}.")  # 044:RF-7
     else:
         ctx.log(f"AVISO: no se acepta {alternativa['codigo']}: {'; '.join(resultado['motivos'])}. La obra queda en "
-                '«Con proyecto» sin aceptar y la corrida sigue (044:RF-6, RF-7).')
+                '«Con proyecto» sin aceptar y la corrida sigue.')  # 044:RF-6, RF-7
     return resultado
 
 
@@ -13117,12 +14684,12 @@ def set_nueva_proponer(ws: Workspace, ctx: JobContext, project: str, feeders: li
                'avisos': avisos, 'obra': None}
     ctx.log(f"SET nueva: {diseno['kva_diseno'] / 1000:.1f} MVA de diseño a {p.anios} años "
             f"(tasa {100 * diseno['tasa_ponderada']:.2f} %/año, factor {factor_set:g}); "
-            f"{eleccion['motivo']}; punto {ubic['lat']:.6f}, {ubic['lon']:.6f} (042:RF-7, RF-9).")
+            f"{eleccion['motivo']}; punto {ubic['lat']:.6f}, {ubic['lon']:.6f}.")  # 042:RF-7, RF-9
     if oraculo:
         informe['oraculo'] = _set_nueva_en_el_oraculo(oraculo, ramas, gps, ubic, float(kv_mt or 0))
         veredicto = ('cumple' if informe['oraculo']['cumple']
                      else 'no cumple: ' + '; '.join(informe['oraculo']['motivos'][:2]))
-        ctx.log(f"Oráculo con la SET nueva {nombre}: {veredicto} (052:RF-18).")
+        ctx.log(f"Oráculo con la SET nueva {nombre}: {veredicto}.")  # 052:RF-18
     obra = {'clase': 'set_nueva', 'alimentador': sorted(trasladado)[0], 'casos': ['Con proyecto'],
             'destino': f"{ubic['lat']:.7f}, {ubic['lon']:.7f}",
             'ramas': [f"{r['alimentador']}/{r['nodo']}" for r in ramas],
@@ -13203,10 +14770,10 @@ def _retirar_planes_de_zona(ws: Workspace, ctx: JobContext, project: str, feeder
         (propias if a.get('origen') == ORIGEN_ESCALERA else del_operador).append(str(a['variacion']))
     if del_operador:
         ctx.log(f"Se conservan, porque las aplicó el operador: {', '.join(sorted(del_operador))}; para rehacerlas, "
-                'retírelas desde la pestaña de obras (042:RF-61, RF-142).')
+                'retírelas desde la pestaña de obras.')  # 042:RF-61, RF-142
     if propias:
         ctx.log(f"Expreso y SET nueva de una corrida anterior, retirados antes de medir: {', '.join(sorted(propias))} "
-                '(042:RF-142).')
+                '.')  # 042:RF-142
         _retirar_obras(ws, ctx, project, list(feeders), anio_casos, variaciones=propias)
     return propias
 
@@ -13263,7 +14830,7 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
     elif escalera_primero or not (evaluadas or pedidas):                   # 042:RF-24, 086:RF-76
         if not (evaluadas or pedidas):
             ctx.log('Ninguna carga nueva aplicada en los alimentadores marcados: se corrige el estado actual con la '
-                    'escalera por alimentador (086:RF-76).')
+                    'escalera por alimentador.')  # 086:RF-76
         escalera = escalera_por_alimentador(ws, ctx, project, feeders, anio_casos=anio_casos,
                                             tipo_cambio=tipo_cambio, capex=capex, cargas=cargas,
                                             rehacer_obras=rehacer_obras,
@@ -13303,7 +14870,7 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
         # proponiendo por proponer, no hará otra manera de mejorar». 042:RF-143: también la zona bajo el umbral, que iba
         # al expreso sin medirlo: el de SI112 (Pisco, 2026-12-07) quedaba aplicado con 0,852 p.u.
         ctx.log(f"Zona {n}: {kw / 1000:.2f} MW ({', '.join(str(c.get('sed'))[:30] for c in zona)}): alimentador expreso "
-                'desde su SET, medido antes de quedar (042:RF-22, RF-130).')
+                'desde su SET, medido antes de quedar.')  # 042:RF-22, RF-130
         probado = _probar_alimentador_nuevo(ws, ctx, project, feeders, zona, n, capex=capex,
                                             alimentadores_nuevos=alimentadores_nuevos, anio_casos=anio_casos,
                                             nombre=nombre_z, oraculo=oraculo)
@@ -13312,7 +14879,7 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
                              'cargas': [c.get('sed') for c in zona], **probado['hecho']})
             continue
         ctx.log(f"Zona {n}: SET nueva {nombre_z}" + (', aunque no llega al umbral: el expreso no la deja en norma'
-                                                      if expreso else '') + ' (042:RF-131, RF-143).')
+                                                      if expreso else '') + '.')  # 042:RF-131, RF-143
         try:
             hecho = set_nueva_proponer(ws, ctx, project, feeders, zona, capex=capex,
                                        alimentadores_nuevos=alimentadores_nuevos, anio_casos=anio_casos,
@@ -13331,7 +14898,8 @@ def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders
         # 042:RF-23: los expresos antes que las SET nuevas, y un solo flujo con el plan completo.
         diferidas.sort(key=lambda o: o['clase'] != 'expreso')
         ids = [obra_anadir(ws, o)['id'] for o in diferidas]
-        ctx.log(f'Plan completo: {_cuenta(len(ids), "obra", "obras")} de {len(zonas)} zonas, medidas juntas (042:RF-23).')
+        # 042:RF-23
+        ctx.log(f'Plan completo: {_cuenta(len(ids), "obra", "obras")} de {len(zonas)} zonas, medidas juntas.')
         hecho = obras_ejecutar(ws, ctx, project, feeders, ids, BIBLIOTECA_TIPOS, simular=False,
                                anio_casos=anio_casos, en_conjunto=True, origen=ORIGEN_ESCALERA)   # 042:RF-141
         set_nueva['plan_completo'] = (hecho.get('informe') or {}).get('plan_completo')
@@ -13351,8 +14919,23 @@ def _pide_por_anios_tras_con_proyecto(ws: Workspace, ctx: JobContext, project: s
     try:
         return pide_corto_plazo_por_anios(ws, ctx, project, feeders, anio_casos=anio_casos)
     except Exception as exc:  # noqa: BLE001 - se informa al operador y «Con proyecto» queda como está
-        ctx.log(f'Años del corto plazo en DIgSILENT: no se crearon ({exc}); «Con proyecto» queda hecho (030:RF-16).')
+        ctx.log(f'Años del corto plazo en DIgSILENT: no se crearon ({exc}); «Con proyecto» queda hecho.')  # 030:RF-16
         return {'error': str(exc)}
+
+
+def _motor_por_anio_para_el_vad(ws: Workspace, project: str, feeders: list[str], corto: Mapping[str, Any],
+                                alternativas: Mapping[str, list], anio_base: int | None, avisos: list[str]) -> None:
+    """108:RF-148: las obras de esta corrida por años, con su costo y su sistema, para la línea del VAD del espacio, que
+    las toma solas cuando el caso no trae el PIDE. Que no se guarden no para el PIDE: se dice."""
+    from ...aplicacion.vad.pide_vad import MOTOR_POR_ANIO, contenido_motor_por_anio
+    try:
+        datos = contenido_motor_por_anio(project, corto, alternativas, sistema_de=_sistemas_de(feeders),
+                                         anio_base=anio_base, fecha=datetime.now().isoformat(timespec='seconds'))
+        write_json_atomic(ws.plans_dir / f'{MOTOR_POR_ANIO}{nombre_seguro(project)}.json', datos)
+    # 09-12: una estructura de la empresa con otra forma (un dict en lugar de su objeto) daba AttributeError en
+    # ``_sistemas_de`` y cortaba el PIDE entero antes de DIgSILENT; lo que promete el docstring es que no lo pare.
+    except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
+        avisos.append(f'Las obras por año no quedaron para el VAD: {exc}')
 
 
 def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
@@ -13365,11 +14948,10 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
     ``aplicacion.pide_corto_plazo``; ``tools/pide_pf.py`` lo aplica con las mismas carpetas del PIDE de largo plazo, que
     se renuevan y no se duplican.
     """
-    from ...adaptadores.digital_twin.integration import limites_combinados, normas_de
     from ...adaptadores.proyeccion_anual import alcance_anual, factores_anuales_de_la_proyeccion, proyeccion_aceptada
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion import pide_corto_plazo as pcp
-    from ...dominio.perfil_empresa import datos_perfil, estructura_empresa
+    from ...dominio.perfil_empresa import datos_perfil
 
     project = project.strip()
     contexto = native_action_context(ws, project, feeders, 'pide')
@@ -13379,7 +14961,7 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
         anio_casos = _anio_de_los_casos(ajuste_aplicado_en_disco(ws, project))
     perfil = datos_perfil()
     periodo = eo.periodo_de_corto_plazo(perfil)
-    limites = limites_combinados(perfil, normas_de(estructura_empresa(), feeders))
+    limites = _limites_de_la_red(ws, perfil, feeders)
     if limites is None:
         raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
     # 030:RF-17: la misma tasa de reserva que la escalera (``Parametros.tasa_largo_plazo``).
@@ -13407,8 +14989,10 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
                                                  tasa_alimentador=(medidas.get(f) or {}).get('tasa'),
                                                  tasa_perfil=tasa_perfil)) for f in feeders}
     ingreso = _ingreso_de_las_cargas(ws, project)
-    corto = pcp.plan_por_anios(feeders, periodo, factores, ingreso, alternativas_de_la_escalera(ws, project, feeders))
+    alternativas = alternativas_de_la_escalera(ws, project, feeders)
+    corto = pcp.plan_por_anios(feeders, periodo, factores, ingreso, alternativas)
     avisos += corto['avisos']
+    _motor_por_anio_para_el_vad(ws, project, feeders, corto, alternativas, anio_casos, avisos)      # 108:RF-148
     plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
             'anios': corto['anios'], 'casos_por_anio': True, 'cargas_nuevas': ingreso, 'corto_plazo': corto,
             **({'anio_casos': int(anio_casos)} if anio_casos else {}),
@@ -13418,7 +15002,7 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
             'native_action_context': contexto}
     for aviso in corto['avisos']:
         ctx.log(f'Corto plazo por años: {aviso}')
-    ctx.log(f"Corto plazo en DIgSILENT: «PIDE/Año 00» a «Año {periodo:02d}» con sus casos y escenarios (030:RF-16)…")
+    ctx.log(f"Corto plazo en DIgSILENT: «PIDE/Año 00» a «Año {periodo:02d}» con sus casos y escenarios…")  # 030:RF-16
     _rc, informe, _report = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='pide_corto_plazo', cancelable=False,
                                       limite_s=LIMITE_ESTUDIO_S)
     if informe.get('error'):
@@ -13509,11 +15093,11 @@ def _probar_alimentador_nuevo(ws: Workspace, ctx: JobContext, project: str, feed
                                    alimentadores_nuevos=alimentadores_nuevos, anio_casos=anio_casos, nombre=nombre,
                                    oraculo=oraculo, expreso=True, diferir=None)
     except UserError as exc:
-        ctx.log(f'Zona {n}: el alimentador nuevo no se pudo plantear: {exc}; va a la SET nueva (042:RF-131).')
+        ctx.log(f'Zona {n}: el alimentador nuevo no se pudo plantear: {exc}; va a la SET nueva.')  # 042:RF-131
         return {'cumple': False, 'motivos': [str(exc)]}
     if not hecho.get('obras'):
         ctx.log(f"Zona {n}: sin alimentador nuevo que plantear ({'; '.join(hecho.get('avisos') or [])}); va a la SET "
-                'nueva (042:RF-131).')
+                'nueva.')  # 042:RF-131
         return {'cumple': False, 'motivos': list(hecho.get('avisos') or [])}
     de_la_zona = sorted({next((f for f in feeders if clave_codigo(f) == clave_codigo(c.get('alimentador'))),
                               str(c.get('alimentador'))) for c in zona})
@@ -13526,7 +15110,7 @@ def _probar_alimentador_nuevo(ws: Workspace, ctx: JobContext, project: str, feed
     medido = (inf.get('anios') or {}).get('0') or {}
     if not inf.get('error') and medido.get('cumple'):
         ctx.log(f"Zona {n}: el alimentador nuevo deja {', '.join(de_la_zona)} en norma: no hace falta SET nueva "
-                '(042:RF-130).')
+                '.')  # 042:RF-130
         return {'cumple': True, 'hecho': hecho, 'motivos': []}
     motivos = [inf['error']] if inf.get('error') else list(medido.get('motivos') or [])
     variaciones = sorted({str(o.get('variacion')) for o in ws.obras_aplicadas or []
@@ -13537,7 +15121,7 @@ def _probar_alimentador_nuevo(ws: Workspace, ctx: JobContext, project: str, feed
         except UserError as exc:
             ctx.log(f'Zona {n}: no se pudo retirar el alimentador nuevo: {exc}.')
     ctx.log(f"Zona {n}: el alimentador nuevo no deja la zona en norma ({'; '.join(motivos[:3]) or 'sin medida'}): se "
-            'retira y va a la SET nueva (042:RF-131).')
+            'retira y va a la SET nueva.')  # 042:RF-131
     return {'cumple': False, 'motivos': motivos}
 
 
@@ -13555,7 +15139,7 @@ def _anio_de_problemas(ws, ctx: JobContext, project: str, f: str, obras_corto, m
     except UserError:
         raise
     except Exception as exc:  # noqa: BLE001 - la obra de hoy queda; el dato del informe falta y se dice
-        ctx.log(f'{f}: no se pudo buscar el año en que vuelve a fallar: {exc} (098:RF-40).')
+        ctx.log(f'{f}: no se pudo buscar el año en que vuelve a fallar: {exc}.')  # 098:RF-40
         return {'obra': nombre, 'anio': None, 'aviso': f'sin el año en que vuelve a fallar: {exc}'}
 
 
@@ -13592,7 +15176,7 @@ def _buscar_anio_de_problemas(ws, ctx: JobContext, project: str, f: str, obras_c
             por_oraculo = True
             out['oraculo'] = {'anio': candidato, 'flujos': ora.evaluaciones - antes}
         except Exception as exc:  # noqa: BLE001 - sin oráculo busca DIgSILENT
-            ctx.log(f'{f}: el oráculo no puede buscar el año ({exc}): lo busca DIgSILENT (098:RF-39).')
+            ctx.log(f'{f}: el oráculo no puede buscar el año ({exc}): lo busca DIgSILENT.')  # 098:RF-39
     base = {'project': project.strip(), 'folder': carpeta_de(ws, project), 'anio_casos': opciones.get('anio_casos'),
             'feeders': [f], 'tasa': tasa, 'parametros': perfil, 'tipo_cambio': opciones.get('tipo_cambio'),
             'native_action_context': native_action_context(ws, project, [f], 'obras')}
@@ -13617,7 +15201,7 @@ def _buscar_anio_de_problemas(ws, ctx: JobContext, project: str, f: str, obras_c
             out['motivos'] = (vistos.get(str(candidato)) or {}).get('motivos') or []
         else:
             ctx.log(f"{f}: el oráculo daba el año {candidato or f'más allá de {horizonte}'} y DIgSILENT no lo confirma: "
-                    'lo busca DIgSILENT (098:RF-39).')
+                    'lo busca DIgSILENT.')  # 098:RF-39
             por_oraculo = False
     if not por_oraculo:
         inf = digsilent(buscar=horizonte, desde=desde)
@@ -13631,7 +15215,7 @@ def _buscar_anio_de_problemas(ws, ctx: JobContext, project: str, f: str, obras_c
                        f" ({'; '.join(out['motivos'][:2])})" if out.get('motivos') else '')
                     + '; la alternativa para ese año se plantea en el PIDE partiendo de la de corto plazo'
                     if out['anio'] else f"con «{nombre or 'lo que tiene'}», cumple hasta el horizonte de {horizonte} años")
-    ctx.log(f"{f}: {out['aviso']} (DIgSILENT midió {_cuenta(medidos, 'año', 'años')}; 098:RF-40).")
+    ctx.log(f"{f}: {out['aviso']} (DIgSILENT midió {_cuenta(medidos, 'año', 'años')}).")  # 098:RF-40
     _anotar_en_la_elegida(ws, project, f, nombre, 'vuelve_a_fallar',
                           {k: out.get(k) for k in ('anio', 'barra', 'u', 'horizonte')})
     return out
@@ -13737,6 +15321,9 @@ def obras_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         plan['apartar_variaciones'] = list(apartar_variaciones)        # 042:RF-2
     if en_conjunto:
         plan['en_conjunto'] = True                                      # 042:RF-23
+    if origen in (ORIGEN_ESCALERA, ORIGEN_CORRECCION):
+        # 087:RF-81, RF-90: la obra (también la corrección física) converge sin ellos o no vale.
+        plan['ajustes_solo_diagnostico'] = True
     if sustituir and not simular:
         plan['sustituir'] = {**dict(sustituir), 'eleccion': eleccion, 'origen': origen}          # 098:RF-36
     modo = 'simulacion' if simular else 'aplicacion'
@@ -14025,6 +15612,11 @@ def protecciones_ejecutar(ws: Workspace, ctx: JobContext, plan: dict) -> dict:
     from ...aplicacion.protecciones import ProteccionesError, escribir_reporte, evaluar_coordinacion
 
     ctx.log(f"Protecciones: {_cuenta(len(plan['fallas']), 'falla', 'fallas')} en «{plan['caso']}» de {plan['project']}")
+    # 072:RF-170: el plan de fallas queda guardado para que el PIDE lo corra en cada año del estudio (RF-162).
+    carpeta_plan = _carpeta_protecciones(ws, plan['project'])
+    carpeta_plan.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(carpeta_plan / f"plan_{plan['rol']}.json",
+                      {k: plan.get(k) for k in ('atributos_comshc', 'dispositivos', 'fallas', 'caso', 'rol')})
     rc, informe, report = _guion_pf(ws, ctx, 'protecciones_pf.py', plan, nombre='protecciones_fallas')
     if rc != 0 or informe.get('error'):
         return {'returncode': rc, 'report': report.name, 'informe': informe, 'evaluacion': None}
@@ -14486,6 +16078,11 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
     estado_proyecto = huella_del_plan({'base': plan.get('base'), 'cargas': _cargas_nuevas_aplicadas(ws, plan['project']),
                                        'obras': [a.get('obra') for a in ws.obras_aplicadas
                                                  if a.get('project') == plan['project']]})
+    # 117:RF-5, RF-8: el motor abierto en su carril, a la vez que DIgSILENT: cada estudio que implementa se lanza antes
+    # de que DIgSILENT lo corra, sobre la red del gemelo del mismo caso, y su fallo no corta la corrida.
+    from .estudios_abiertos_api import CarrilAbierto
+
+    abierto = CarrilAbierto(ws, plan['project'], token, log=ctx.log)
     try:
         for rol, nombre_pedido in pedidos:
             etiqueta = nombres.get(rol, nombre_pedido)
@@ -14512,12 +16109,15 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                     alternativas = _alternativas_del_proyecto(ws, plan['project'], feeders)
                     if len(alternativas) > 1:
                         sub['alternativas'] = alternativas
+                abierto.lanzar(registro, etiqueta, estudio, anio=anio,              # 117:RF-5
+                               opciones={'limites': plan.get('limites'), **dict((plan.get('opciones') or {})
+                                                                                .get(estudio) or {})})
                 huella = huella_del_plan(sub)
                 previo = next((r for r in retomables if informe_que_vale(r, huella) is not None), None)
                 if previo is not None:
                     rc, inf, report = 0, {**informe_que_vale(previo, huella), 'retomado_de': previo.name}, previo
                     ctx.log(f'{estudio} en «{etiqueta}»: ya terminado en una corrida cortada con el mismo plan; no se '
-                            f'repite ({previo.name}, 002:RF-48).')
+                            f'repite ({previo.name}).')  # 002:RF-48
                 else:
                     # 002:RF-49: cancelar avisa al guion, que para entre dos contingencias o alternativas.
                     rc, inf, report = _guion_pf(ws, ctx, 'estudios_pf.py', sub,
@@ -14538,6 +16138,7 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                                  'no_terminado': bool(inf.get('no_terminado')),
                                  'obras_activas': inf.get('obras_activas') or [],     # RF-68
                                  'avisos': inf.get('avisos') or []})
+                abierto.digsilent(registro, etiqueta, estudio, inf, anio=anio)        # 117:RF-6, RF-8
                 for f, medida in sorted((inf.get('medidas') or {}).items()):
                     resultados.append({'caso': etiqueta, 'alimentador': f,
                                        'estudio': estudio, **medida})
@@ -14550,9 +16151,12 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                 break
     except JobCancelled:
         cancelado = True
+    finally:
+        abierto.cerrar()                     # 117:RF-5: el carril abierto termina lo suyo sin retener la corrida
     if cancelado:
         ctx.log('Cancelado: se conservan los estudios terminados.')
-    corrida.update(estudios=informes, estado='cancelada' if cancelado else 'terminada')
+    corrida.update(estudios=informes, estado='cancelada' if cancelado else 'terminada',
+                   estudios_abiertos=sorted(c.name for c in abierto.carpetas.values()))   # 117:RF-23
     _guardar_corrida(ws, corrida)
     limites = Limites(**plan['limites'])
     ficheros = []
@@ -15237,11 +16841,50 @@ def _copia_del_plan(formulario: dict) -> dict:
 
 
 def _guardar_plan(destino: Path, tipo: str, plan: dict) -> str:
-    """017:RF-105: el plan del informe junto a su Word, para repetirlo desde la línea de
-    órdenes (``tools/informe_web.py``) sin volver a escribir el formulario."""
-    ruta = destino.with_name(f'{destino.stem}.plan.json')
+    """017:RF-105: el plan del informe junto a su Word, para repetirlo sin volver a escribir el formulario: desde la web
+    con «Repetir informe» (017:RF-159) o desde la línea de órdenes (``tools/informe_web.py``)."""
+    ruta = destino.with_name(f'{destino.stem}{SUFIJO_PLAN_INFORME}')
     write_json_atomic(ruta, {'tipo': tipo, 'formulario': plan})
     return ruta.name
+
+
+#: 017:RF-105, RF-159: el plan que cada informe deja junto a su Word.
+SUFIJO_PLAN_INFORME = '.plan.json'
+#: 017:RF-159: los informes que se repiten con su plan, y el tipo de trabajo de cada uno.
+TIPOS_DE_INFORME_REPETIBLES = {'estudio': 'informe_estudio', 'factibilidad': 'informe_factibilidad'}
+
+
+def informe_reproducir(ws: Workspace, ctx: JobContext, informe: Path) -> dict:
+    """017:RF-160 (086:RF-170 a RF-173 desde la web): el informe emitido, regenerado con lo que guardó su corrida en
+    ``reproduccion_<informe>/`` junto a él, y si coincide, qué difiere y por qué o qué falta. No abre DIgSILENT.
+    Lo hace ``tools/reproducir_informe.py``, el mismo guion de la línea de órdenes: su salida llega al Registro."""
+    carpeta = informe.with_name(f'reproduccion_{informe.stem}')
+    salida = carpeta / 'resultado.json'
+    ctx.progress(0, 1, 'reproducir')
+    codigo = ctx.run_process([sys.executable, str(tools_dir() / 'reproducir_informe.py'), str(informe),
+                              '--carpeta', str(carpeta), '--json', str(salida)], cwd=str(project_root()))
+    try:
+        resultado = json.loads(salida.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise UserError(f'El informe «{informe.name}» no se pudo reproducir (código {codigo}): {exc}') from exc
+    ctx.progress(1, 1, 'listo')
+    return {'informe': informe.name, 'estado': resultado.get('estado'), 'carpeta': carpeta.name,
+            'faltan': list(resultado.get('faltan') or ()), 'diferencias': list(resultado.get('diferencias') or ())}
+
+
+def plan_del_informe(ruta: Path) -> tuple[str, dict]:
+    """017:RF-159: el tipo y el formulario del plan que el informe guardó junto a su Word, para «Repetir informe».
+    Un plan que no es de un informe repetible o sin su proyecto se rechaza diciendo por qué."""
+    if not ruta.name.endswith(SUFIJO_PLAN_INFORME) or not ruta.is_file():
+        raise UserError(f'No está el plan del informe «{ruta.name}»: genere el informe otra vez desde su formulario.')
+    try:
+        datos = json.loads(ruta.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise UserError(f'El plan del informe «{ruta.name}» no se puede leer: {exc}') from exc
+    tipo, formulario = (datos or {}).get('tipo'), (datos or {}).get('formulario')
+    if tipo not in TIPOS_DE_INFORME_REPETIBLES or not isinstance(formulario, dict) or not formulario.get('project'):
+        raise UserError(f'El plan «{ruta.name}» no es el de un informe de estudio o de factibilidad con su proyecto.')
+    return tipo, formulario
 
 
 def _utm(lat_lon) -> list[float] | None:
@@ -16109,7 +17752,7 @@ def preparar_flujos_del_informe(ws: Workspace, ctx: JobContext, project: str,
     proyecto») sobre la base del último ajuste aplicado, solo para este alimentador. No hay
     un segundo camino hacia DIgSILENT. Antes el informe exigía haber corrido 4.2 a mano.
     """
-    ctx.log(f'Informe de {alimentador}: se preparan los casos y se corren sus flujos (063:RF-1).')
+    ctx.log(f'Informe de {alimentador}: se preparan los casos y se corren sus flujos.')  # 063:RF-1
     plan = estudios_plan(ws, project, [alimentador], list(ESTUDIOS_DEL_INFORME),
                          ajuste_aplicado_en_disco(ws, project))
     return estudios_ejecutar(ws, ctx, plan['token'])
@@ -16263,6 +17906,11 @@ def gemelo_deriva(ws: Workspace, ctx: JobContext) -> dict:
     return r
 
 
+#: 113:RF-160: el nombre corto de cada familia de lenguaje con modelo en uso.
+_MODELOS_DE_LENGUAJE = {'redaccion': 'asistente_redaccion', 'conocimiento': 'asistente_conocimiento',
+                        'ordenes_llm': 'asistente_ordenes_llm'}
+
+
 def volver_al_modelo_anterior(modelo: str) -> dict:
     """Vuelve al modelo promovido antes del actual con una sola orden (027:RF-24)."""
     if modelo == 'gemelo':
@@ -16278,8 +17926,18 @@ def volver_al_modelo_anterior(modelo: str) -> dict:
             version = volver_al_anterior('transformer' if modelo == 'asistente' else 'clasificador')
         except (OSError, ValueError) as exc:
             raise UserError(f'No se pudo anotar la vuelta en el registro de modelos: {exc}') from exc
+    elif modelo in _MODELOS_DE_LENGUAJE:
+        # 113:RF-160: redacción, conocimiento y alumno de órdenes vuelven por su puntero; sin anterior, a los de siempre.
+        from ...aplicacion.asistente.lenguaje_en_uso import en_uso, volver_al_anterior as volver_lenguaje
+
+        familia = _MODELOS_DE_LENGUAJE[modelo]
+        if en_uso(familia) is None:
+            raise UserError(f'El modelo de {modelo} no tiene un modelo propio en uso.')
+        queda = volver_lenguaje(familia)
+        return {'modelo': modelo, 'version': (queda or {}).get('modelo') or 'el de siempre'}
     else:
-        raise UserError('El modelo es «gemelo», «asistente» o «clasificador».')
+        raise UserError('El modelo es «gemelo», «asistente», «clasificador», «redaccion», «conocimiento» u '
+                        '«ordenes_llm».')
     if version is None:
         raise UserError(f'El {modelo} no tiene un modelo anterior al que volver.')
     return {'modelo': modelo, 'version': version}
@@ -16510,7 +18168,43 @@ def _asistente_modelos() -> tuple[Any, Any]:
         modelo = None
     from ...aplicacion.asistente.ollama import cliente_configurado
 
-    return modelo, cliente_configurado()
+    configurado = cliente_configurado()
+    alumno, _uso = _asistente_alumno_ordenes(configurado)
+    return modelo, alumno or configurado
+
+
+def _asistente_alumno_ordenes(configurado: Any) -> tuple[Any, dict]:
+    """047:RF-104: el alumno generativo de órdenes en uso, como respaldo del intérprete en el sitio del Ollama del
+    asistente, con el perfil de prompt con que se selló su corpus y la misma revisión del Transformer que pide
+    ``ollama.json``; sin él (o fuera de Ollama), ``None`` y la traza que lo dice."""
+    from ...aplicacion.asistente.lenguaje_en_uso import cliente_en_uso, en_uso
+
+    perfil = (en_uso('asistente_ordenes_llm') or {}).get('perfil_prompt')
+    opciones = {'perfil_prompt': perfil} if perfil else {}
+    try:
+        # El configurado puede no ser un ClienteOllama (un doble o el de vLLM): sin sus atributos, los de siempre.
+        return cliente_en_uso('asistente_ordenes_llm', tiempo_max_s=getattr(configurado, 'tiempo_max_s', 30.0),
+                              revisar_transformer=getattr(configurado, 'revisar_transformer', False), **opciones)
+    except ValueError as exc:                      # un perfil que el cliente no admite: sigue el de siempre y se dice
+        return None, {'familia': 'asistente_ordenes_llm', 'origen': 'configurado', 'motivo': str(exc)}
+
+
+def _asistente_con_alumno_de_ordenes(ws: Workspace, plan, ollama: Any) -> None:
+    """047:RF-105, 113:RF-162: si la orden la entendió el alumno de órdenes, el plan espera al operador y dice qué
+    modelo y qué huella la interpretaron; el uso queda en el registro del asistente."""
+    from ...aplicacion.asistente.lenguaje_en_uso import anotar_uso, en_uso
+
+    puntero = en_uso('asistente_ordenes_llm')
+    if puntero is None or getattr(ollama, 'modelo', None) != puntero.get('modelo'):
+        return
+    if plan.interpretado_por != f"ollama:{puntero['modelo']}":
+        return
+    plan.solo_con_confirmacion = True
+    plan.razonamiento.append(f"La interpretó el alumno de órdenes {puntero['modelo']} (huella "
+                             f"{str(puntero.get('digest') or '')[:12]}): espera su confirmación.")
+    anotar_uso({'familia': 'asistente_ordenes_llm', 'origen': 'aprobado', 'modelo': puntero['modelo'],
+                'digest': puntero.get('digest'), 'candidato': puntero.get('candidato')},
+               uso='orden', espacio=ws.id, plan=plan.id, tarea=plan.tarea)
 
 
 def _asistente_con_modelo_provisional(plan) -> None:
@@ -16606,6 +18300,7 @@ def _asistente_respuesta(ws: Workspace, plan, trabajos: list[dict]) -> dict:
         return {'texto': f"PIDE de {r.get('project')}: {_cuenta(len(obras), 'obra', 'obras')}, "
                          f"{_cuenta(len(r.get('implementadas') or []), 'aplicada sola', 'aplicadas solas')}; formatos en {r.get('formatos')}.",
                 'obras': obras, 'entregables': ([r['formatos']] if r.get('formatos') else [])
+                + ([r['anexo']] if r.get('anexo') else [])                     # 072:RF-131, RF-139
                 + list(r.get('informes_planeamiento') or []),
                 'avisos': r.get('avisos') or []}
     if t == 'episodios':
@@ -16634,6 +18329,19 @@ def _asistente_respuesta(ws: Workspace, plan, trabajos: list[dict]) -> dict:
     if t == 'buscar_internet':
         return asistente_buscar(ws, str(datos.get('texto') or plan.texto))
     raise UserError(f'La tarea {t} no es una consulta.')
+
+
+def consulta_del_agente(ws: Workspace, trabajos: Callable[[], list[dict]] = list):
+    """114:RF-117 (T51): las consultas de un agente MADRL (leer el estado y los libros del espacio) se responden como las
+    del asistente, con ``_asistente_respuesta``: la misma lectura y la misma fuente citada, sin un segundo camino.
+    ``trabajos`` da los trabajos del espacio (las máximas buscadas salen de ellos)."""
+    from types import SimpleNamespace
+
+    def consultar(tarea: str, datos: Mapping[str, Any], texto: str) -> dict:
+        plan = SimpleNamespace(tarea=tarea, datos=dict(datos), texto=texto, id=None)
+        return _asistente_respuesta(ws, plan, list(trabajos()))
+
+    return consultar
 
 
 def asistente_orden(ws: Workspace, texto: str, trabajos: list[dict] | None = None) -> dict:
@@ -16665,6 +18373,7 @@ def asistente_orden(ws: Workspace, texto: str, trabajos: list[dict] | None = Non
             plan.avisos.append(aviso_sin_transformer(motivo, plan.interpretado_por))
             almacen.anotar('avisos', {'espacio': ws.id, 'plan': plan.id, 'motivo_sin_transformer': motivo})   # 070:RF-51
     _asistente_con_modelo_provisional(plan)
+    _asistente_con_alumno_de_ordenes(ws, plan, ollama)                         # 047:RF-105
     extras = _asistente_extras(ws, plan, trabajos or [])
     extras['_trabajos'] = trabajos or []                                       # solo para los requisitos (070:RF-32)
     _asistente_requisitos(ws, plan, extras)
@@ -17007,7 +18716,7 @@ def _asistente_ejecutar_plan(ws: Workspace, ctx: JobContext, guardado: dict, bas
         if decision['accion'] != 'reintentar' or ctx.cancel.is_set():
             _asistente_fallo(plan, str(exc), decision['motivo'])
             raise UserError(f"El asistente paró: {exc}. {decision['motivo']}") from exc
-        ctx.log(f"Asistente: «{exc}»; {decision['motivo']}: un nuevo intento (027:RF-20)")
+        ctx.log(f"Asistente: «{exc}»; {decision['motivo']}: un nuevo intento")  # 027:RF-20
         try:
             resultado = ejecutar(pasos(plan.tarea, plan.datos, guardado['extras']), cliente, ctx.log)
         except PasoFallido as exc2:
@@ -17488,7 +19197,7 @@ def recalibrar_sistema(ws: Workspace, ctx: JobContext, project: str, periodo: st
         # 028:RF-41: el instante sigue siendo el del sistema (``--zonal``); solo se escriben estos.
         cmd += ['--alimentadores', *solo]
     ctx.log(f'Recalibrar {zonal} ({project}) con {periodo}, libros de {demanda_dir}'
-            + (f"; solo {', '.join(solo)}" if solo else '') + ' (028:RF-21).')
+            + (f"; solo {', '.join(solo)}" if solo else '') + '.')  # 028:RF-21
     if transformadores:
         cmd.append('--transformadores')
     cmd += ['--criterio-fijas', _criterio_fijas(criterio_fijas)]                # 039:RF-1
@@ -17761,10 +19470,15 @@ def asistente_pregunta(texto: str, *, espacio: str | None = None, plan: str | No
     lector = LecturaGobernada(repo, rol='operador', plan=plan, espacio=espacio,
                               politica=politica_local(texto_pdf) if es_local else RESTRINGIDA, aviso=aviso)
     reordenador = reranker.reordenador_de(politica, lambda: turno_gpu('reranker'))
+    redactor, uso_conocimiento = _asistente_conocimiento(texto) if ollama is not None and es_local else (None, None)
     r = indice.responder(indice.cargar_o_construir(repo, servir['corpus']), texto, ollama, repo=repo,
                          reordenador=reordenador, usar_vectores=politica['hibrido'],
                          abstencion=servir['abstencion'],                 # 047:RF-31 a RF-33
-                         lector=lector)
+                         lector=lector, redactor=redactor)
+    if uso_conocimiento is not None and uso_conocimiento.get('modelo'):  # 113:RF-162: quién redactó
+        from ...aplicacion.asistente.lenguaje_en_uso import anotar_uso
+        uso_conocimiento['respondio'] = r.get('redactada_por') is not None and redactor is not None
+        anotar_uso(uso_conocimiento, uso='pregunta', espacio=espacio, redactada_por=r.get('redactada_por'))
     anotar_lecturas(r['citas'])                                          # 077:RF-59
     # 070:RF-51: lo que lee el operador va sin citas ni la línea del motor («BM25 + vectores … reranker apartado: GPU
     # sin turno», auditor, 2026-11-14, F7); esa línea queda en «recuperacion» para el registro (047:RF-26).
@@ -17779,7 +19493,116 @@ def asistente_pregunta(texto: str, *, espacio: str | None = None, plan: str | No
         respuesta = ('No hay un modelo de lenguaje que redacte la respuesta: estas son las fuentes que lo tratan, por '
                      'orden de pertinencia.')
     return {'texto': '\n\n'.join([sin_citas(respuesta), *notas]), 'citas': r['citas'], 'sabe': r['sabe'],
-            'metodos': r['metodos'], 'recuperacion': r['recuperacion'], 'corpus': servir['corpus']}
+            'metodos': r['metodos'], 'recuperacion': r['recuperacion'], 'corpus': servir['corpus'],
+            'modelo_conocimiento': uso_conocimiento}
+
+
+def _asistente_conocimiento(texto: str) -> tuple[Any, dict | None]:
+    """072:RF-186: con una pregunta de metodología o normativa, el modelo de conocimiento en uso que la redacta, y la
+    traza de quién lo hizo; ``(None, None)`` si la pregunta es del conversor, y ``(None, traza)`` si no hay modelo propio
+    o no está en Ollama (redacta el de siempre)."""
+    from ...aplicacion.asistente.lenguaje_en_uso import cliente_en_uso, pregunta_de_conocimiento
+
+    if not pregunta_de_conocimiento(texto):
+        return None, None
+    return cliente_en_uso('asistente_conocimiento', tiempo_max_s=180.0)
+
+
+def asistente_director(ws: Workspace, proyecto: str | None = None, alimentadores: list[str] | None = None,
+                       hechas: list[str] | None = None, modo: str | None = None, *, llm=None, rag=None) -> dict:
+    """114:RF-121 (T55): el director de los agentes propone la tarea siguiente del flujo, con su explicación.
+
+    Su LLM es el Ollama local del asistente y su RAG, el índice del asistente con su abstención; si Ollama no responde,
+    sigue la secuencia del conversor y lo dice. Lo propuesto pasa por el plan del asistente y espera al operador como
+    cualquier orden (026:RF-8): el director no ejecuta nada ni elige obras. El proyecto y los alimentadores se contrastan
+    con los del espacio, para que el LLM no reciba ni devuelva algo que aquí no existe."""
+    from ...aplicacion import director_agentes as da
+    from ...aplicacion.asistente.equipo import GobiernoEquipo
+
+    vocab = asistente_vocabulario(ws)
+    proyecto = (proyecto or '').strip() or None
+    if proyecto is not None and proyecto not in vocab.get('proyecto', []):
+        raise UserError(f'El proyecto {proyecto} no está en este espacio.')
+    conocidos = {a.upper(): a for a in vocab.get('alimentadores', [])}
+    ajenos = [a for a in alimentadores or [] if a.upper() not in conocidos]
+    if ajenos:
+        raise UserError(f"No están en este espacio: {', '.join(ajenos)}.")
+    estado = {k: v for k, v in {'proyecto': proyecto,
+                                'alimentadores': [conocidos[a.upper()] for a in alimentadores or []],
+                                'hechas': [str(h) for h in hechas or []], 'modo': modo}.items() if v}
+    avisos = []
+    if llm is None:
+        from ...aplicacion.asistente.ollama import cliente_configurado
+
+        cliente = cliente_configurado(tiempo_max_s=120.0)
+        if cliente.modelos() is None:
+            avisos.append('Ollama no responde: el paso siguiente sale de la secuencia del conversor.')
+            llm = lambda _texto: None  # noqa: E731 — sin LLM, el director cae en la secuencia y lo dice
+        else:
+            llm = da.llm_ollama(cliente)
+    if rag is None:
+        from ...aplicacion.asistente import indice, reranker
+
+        repo = project_root()
+        servir = reranker.servicio()
+        try:
+            indice_del_asistente = indice.cargar_o_construir(repo, servir['corpus'])
+            rag = da.rag_de(lambda consulta: indice.recuperar(indice_del_asistente, consulta, repo=repo,
+                                                               abstencion=servir['abstencion']))
+        except (OSError, ValueError) as exc:
+            avisos.append(f'Sin las normas del asistente: {exc}.')
+    decision = da.Director(llm, rag=rag).decidir(estado)
+    if not avisos and da.llm_sin_respuesta(decision):
+        # 09-12: Ollama daba su lista de modelos pero no pudo cargar el suyo por falta de memoria; la propuesta salía de
+        # la secuencia sin decirlo y parecía elegida por el LLM.
+        avisos.append('El modelo de Ollama no respondió: el paso siguiente sale de la secuencia del conversor.')
+    out = {'decision': {'tarea': decision.tarea, 'datos': decision.datos, 'explicacion': decision.explicacion,
+                        'origen': decision.origen, 'errores': list(decision.errores),
+                        'rechazos': list(decision.rechazos), 'faltan': list(decision.faltan),
+                        'huella_reglas': decision.huella_reglas},
+           'avisos': avisos, 'plan': None}
+    if decision.tarea:
+        out['agente'] = _el_agente_ante_la_tarea(ws, decision.tarea, estado)                # 114:RF-117
+    plan = da.plan_del_asistente(decision, estado)
+    if plan is None:
+        return out
+    extras: dict = {'_trabajos': []}
+    _asistente_requisitos(ws, plan, extras)
+    extras.pop('_trabajos')
+    gobierno = GobiernoEquipo.desde_plan(ws, plan, extras=extras)
+    publico = plan.publico()
+    publico['equipo'] = gobierno.publico()
+    publico.update(avisos=list(plan.avisos), razonamiento=list(plan.razonamiento))
+    _asistente_guardar_plan(ws, plan, extras, gobierno)
+    out['plan'] = publico
+    return out
+
+
+def _el_agente_ante_la_tarea(ws: Workspace, tarea: str, estado: Mapping[str, Any]) -> dict:
+    """114:RF-117, RF-121: la tarea que propone el director, vista con las acciones de un agente MADRL en este espacio
+    (``acciones_conversor``): si está entre sus acciones y si hoy pasaría sus puertas (catálogo, validador, efectos sin
+    autorizar, reglas del conversor y precondiciones), con la huella de la lista con que se entrenaría. No se ejecuta
+    nada: lo que escribe o gasta la licencia queda en «pide confirmación», que es la del operador sobre el plan."""
+    from ...adaptadores.acciones_conversor import CLASE_DE_CASILLA, AccionesConversor, EspacioDePrueba
+
+    vocab = asistente_vocabulario(ws)
+    ficheros = {s: ws.input_path(s) for s in getattr(ws, 'inputs', None) or {} if s in CLASE_DE_CASILLA}
+    espacio = EspacioDePrueba(ficheros=ficheros, alimentadores=list(estado.get('alimentadores') or []),
+                              proyecto=estado.get('proyecto'), sistemas=list(vocab.get('sistema') or []),
+                              sets=list(vocab.get('set') or []))
+
+    def sin_ejecutar(_tarea: str, _datos: Mapping[str, Any], _extras: Mapping[str, Any]) -> Mapping[str, Any]:
+        raise UserError('El director propone; no ejecuta.')
+
+    agente = AccionesConversor(espacio, sin_ejecutar)
+    # Lo que el espacio ya tiene: sus casillas y, si se cargó, su fuente.
+    agente.asignadas = dict(ficheros)
+    agente.fuente = next((CLASE_DE_CASILLA[s] for s in sorted(ficheros)), None)
+    agente.cargada = bool(getattr(ws, 'loaded_at', None))
+    mascara = agente.mascara()
+    suyas = [i for i, a in enumerate(agente.acciones) if a.tarea == tarea]
+    return {'huella_acciones': agente.huella, 'acciones': len(agente.acciones), 'en_sus_acciones': bool(suyas),
+            'pasaria': any(bool(mascara[i]) for i in suyas)}
 
 
 def asistente_vectores_pendientes() -> bool:
@@ -17948,21 +19771,62 @@ def _en_uso_de_familia(familia: str) -> tuple[bool, str | None]:
     """113:RF-105: si ``familia`` tiene modelo en uso y desde cuándo, en el registro común y en sus punteros propios."""
     from ...aplicacion.asistente import almacen
 
-    return _modelo_en_uso_desde(almacen.ruta('model_registry'), _REGISTROS_DE_CRITERIO[familia],
-                                _punteros_de_criterio().get(familia, ()))
+    # 082:RF-109: «pinn_fases» empieza por «pinn_»; sin apartarlo, la PINN del gemelo contaba el modelo por fases.
+    ajenos = tuple(n for f, ns in _REGISTROS_DE_CRITERIO.items() if f != familia for n in ns
+                   if n not in _REGISTROS_DE_CRITERIO[familia])
+    hay, desde = _modelo_en_uso_desde(almacen.ruta('model_registry'), _REGISTROS_DE_CRITERIO[familia],
+                                      _punteros_de_criterio().get(familia, ()), ajenos=ajenos)
+    ranura = _RANURA_PINN_DE_CRITERIO.get(familia)
+    if ranura is not None:
+        fecha = _fecha_en_uso_pinn(ranura)
+        if fecha is not None and (desde is None or datetime.fromisoformat(fecha) > datetime.fromisoformat(desde)):
+            hay, desde = True, fecha
+    return hay, desde
+
+
+#: 082:RF-109: la ranura del gemelo de cada familia de Colab de la PINN; su modelo en uso es el de su ranura.
+_RANURA_PINN_DE_CRITERIO = {'pinn_gemelo': 'pinn', 'pinn_fases': 'pinn_fases'}
+
+
+def _fecha_en_uso_pinn(ranura: str) -> str | None:
+    """082:RF-109: desde cuándo está en uso la PINN de la ``ranura``, con la misma deducción que la pone en uso
+    (``oraculo.fila_en_uso``): una PINN por fases que quedó en el puntero común es de la ranura por fases."""
+    from ...adaptadores.digital_twin.buffer import ruta_gemelo
+    from ...adaptadores.digital_twin.oraculo import RANURA_EQUILIBRADA, fila_en_uso, puntero_de_ranura
+
+    raiz = ruta_gemelo('modelos')
+    try:
+        fila = fila_en_uso(raiz, ranura)
+    except (OSError, ValueError):
+        return None
+    if fila is None:
+        return None
+    try:
+        if fila.get('fecha'):
+            return datetime.fromisoformat(str(fila['fecha'])).astimezone().isoformat(timespec='seconds')
+    except (ValueError, TypeError):
+        pass
+    for nombre in (puntero_de_ranura(ranura), puntero_de_ranura(RANURA_EQUILIBRADA)):
+        if (raiz / nombre).is_file():
+            return datetime.fromtimestamp((raiz / nombre).stat().st_mtime).astimezone().isoformat(timespec='seconds')
+    return None
+
+
+def _espacios_de_aceptacion() -> set[str]:
+    """050:RF-49: los espacios de la aceptación de la versión, que nunca enseñan al ciclo."""
+    from ...aplicacion.sello_aceptacion import carpeta_aceptacion, espacios_de_aceptacion
+
+    try:
+        return set(espacios_de_aceptacion(carpeta_aceptacion(project_root())))
+    except (OSError, ValueError):
+        return set()
 
 
 def cabeceras_de_espacios() -> dict[str, dict]:
     """050:RF-56: la cabecera y los medidores de cada espacio guardado, sin los de la aceptación (050:RF-49)."""
     from ...aplicacion import aprendizaje_continuo as ac
-    from ...aplicacion.asistente import almacen
-    from ...aplicacion.sello_aceptacion import carpeta_aceptacion, espacios_de_aceptacion
 
-    try:
-        excluir = espacios_de_aceptacion(carpeta_aceptacion(project_root()))
-    except (OSError, ValueError):
-        excluir = set()
-    return ac.cabeceras_de_espacios(espacios_del_asistente(), excluir=excluir)
+    return ac.cabeceras_de_espacios(espacios_del_asistente(), excluir=_espacios_de_aceptacion())
 
 
 def espacios_del_asistente() -> Path:
@@ -17989,8 +19853,10 @@ def aprendizaje_datos_vinculados(episodios: Path) -> dict:
     """
     from ...aplicacion import aprendizaje_continuo as ac
 
+    # 043 T13: las órdenes cerradas del asistente son episodios de su familia y piden su ciclo.
     return ac.datos_vinculados(episodios=episodios, cabeceras=cabeceras_de_espacios(),
-                               traidos=traidos_de_colab())
+                               traidos=traidos_de_colab(),
+                               ordenes=ac.trazas_cerradas(espacios_del_asistente(), _espacios_de_aceptacion()))
 
 
 def aprendizaje_nuevos_vinculados(episodios: Path) -> dict[str, int]:
@@ -18019,11 +19885,18 @@ def asistente_marcar_entrenado(gemelo: bool) -> None:
 
     objetos = raiz_buffer() / 'objetos'
 
+    if not gemelo:
+        from ...aplicacion import aprendizaje_continuo as ac
+
+        cerradas = {'ordenes': ac.trazas_cerradas(espacios_del_asistente(), _espacios_de_aceptacion())}
+
     def marcar(antes: dict) -> None:
         if gemelo:
             antes['episodios'] = sum(1 for _ in objetos.rglob('*.json')) if objetos.is_dir() else 0
         else:
             antes['ordenes'] = len(almacen.leer('ejemplos'))
+            # 043 T13: los episodios de las órdenes que este reentreno ya vio dejan de ser nuevos.
+            antes['vinculados'] = ac.corte_tras_asistente(cerradas, antes.get('vinculados') or {})
     almacen.actualizar_json('vigilancia', marcar)                                        # 113:RF-109
 
 
@@ -18042,8 +19915,15 @@ def _asistente_entrenar(ws: Workspace, ctx: JobContext) -> dict:
     import sys
 
     from ...aplicacion.asistente import almacen
+    from ...dominio.runtime_paths import entrenamiento_en_equipo
 
-    vocab = almacen.guardar_json('vocabulario', asistente_vocabulario(ws))
+    if not entrenamiento_en_equipo():
+        # 113:RF-156 (usuario, 2026-12-09: «se supone que se ha entrenado en Colab, ¿por qué debería reentrenar en
+        # local?»): el botón «Reentrenar» del asistente entrenaba el intérprete y el clasificador en este equipo aunque
+        # el ciclo automático (113:RF-94) y el oráculo ya no lo hacían.
+        raise UserError('El intérprete de órdenes y el clasificador se entrenan en Colab: pulse «Entrenar en Colab» '
+                        'en el panel del asistente. Lo que vuelve de allí se examina y se usa aquí sin reentrenar.')
+    vocab =almacen.guardar_json('vocabulario', asistente_vocabulario(ws))
     report = ws.out_dir / f'asistente_entrenamiento_{uuid.uuid4().hex[:8]}.json'
     report.parent.mkdir(parents=True, exist_ok=True)
     rc = ctx.run_process([sys.executable, str(_script('asistente_entrenar.py')), '--vocabulario', str(vocab),
@@ -18071,7 +19951,7 @@ def _asistente_entrenar(ws: Workspace, ctx: JobContext) -> dict:
     if resultado['texto']:
         ctx.log(f"Asistente: {resultado['texto']}")
     if resultado['umbrales']:
-        ctx.log(f"Asistente: umbrales por tarea {resultado['umbrales']} (027:RF-38)")
+        ctx.log(f"Asistente: umbrales por tarea {resultado['umbrales']}")  # 027:RF-38
     return resultado
 
 
@@ -18171,7 +20051,21 @@ def pide_procedimiento(ws: Workspace, project: str, anio_presentacion: int | Non
                             origen_anio=origen, tipo=tipo)
     except ProcedimientoError as exc:
         raise UserError(f'Norma del PIDE: {exc}') from exc
-    return out | {'project': project, 'capex': disponibles['capex']}
+    return out | {'project': project, 'capex': disponibles['capex'],
+                  'valoracion_publicada': _valoracion_publicada_del_equipo()}
+
+
+def _valoracion_publicada_del_equipo() -> dict:
+    """072 T11 y T13: las obras publicadas (formatos de inversión) valoradas con la base de transmisión vigente de los
+    documentos que el equipo custodia en su configuración de antecedentes (``CSG_ANTECEDENTES``).
+
+    El expediente del PIDE se contrasta con lo publicado sin depender de que el regulador publique nada más: sin esa
+    configuración, o sin la base y los formatos en ella, sale un aviso y el procedimiento sigue igual."""
+    import os
+
+    from ...adaptadores.aceptacion_publicada import valoracion_publicada
+
+    return valoracion_publicada(os.environ.get('CSG_ANTECEDENTES', '').strip() or None)
 
 
 def _pide_aprobado_vigente(ws: Workspace):
@@ -18553,7 +20447,7 @@ def _fecha_de_puntero(ruta: Path) -> float | None:
 
 
 def _modelo_en_uso_desde(registro: Path, nombres: tuple[str, ...],
-                         punteros: tuple[Path, ...] = ()) -> tuple[bool, str | None]:
+                         punteros: tuple[Path, ...] = (), *, ajenos: tuple[str, ...] = ()) -> tuple[bool, str | None]:
     """113:RF-95, RF-105: si la familia tiene modelo en uso y desde cuándo: el más reciente de sus ``active.json`` del
     registro común y de sus punteros propios (``punteros``).
 
@@ -18564,7 +20458,8 @@ def _modelo_en_uso_desde(registro: Path, nombres: tuple[str, ...],
     fechas = []
     if registro.is_dir():
         for carpeta in registro.iterdir():
-            if carpeta.is_dir() and any(carpeta.name == n or carpeta.name.startswith(n + '_') for n in nombres):
+            if carpeta.is_dir() and carpeta.name not in ajenos and any(
+                    carpeta.name == n or carpeta.name.startswith(n + '_') for n in nombres):
                 fecha = _fecha_de_puntero(carpeta / 'active.json')
                 if fecha is not None:
                     fechas.append(fecha)
@@ -18576,14 +20471,101 @@ def _modelo_en_uso_desde(registro: Path, nombres: tuple[str, ...],
 
 def _punteros_de_criterio() -> dict[str, tuple[Path, ...]]:
     """113:RF-105: los punteros propios del modelo en uso de cada familia, fuera del registro común."""
-    from ...adaptadores.digital_twin.buffer import ruta_gemelo
     from ...aplicacion.asistente import almacen
     from ...dominio.runtime_paths import raiz_agente_obras
 
+    # 082:RF-109: los punteros de la PINN (``promovido.json`` y ``promovido_fases.json``) los lee ``_fecha_en_uso_pinn``
+    # con la deducción de su ranura: el puntero común puede tener todavía una PINN por fases de antes del 09-12.
     return {'interprete_ordenes': (almacen.ruta('modelos', 'ordenes', 'promovido.json'),),
-            'pinn_gemelo': (ruta_gemelo('modelos', 'promovido.json'),),
             'madrl_obras': (raiz_agente_obras() / 'modelo_mappo' / 'modelo.json',),
-            'masac_obras': (raiz_agente_obras() / 'modelo' / 'modelo.json',)}
+            'masac_obras': (raiz_agente_obras() / 'modelo' / 'modelo.json',),
+            # 113:RF-143: el clasificador de informes en uso, en su carpeta heredada del asistente.
+            'clasificador_informes': (almacen.ruta('modelos', 'informes', 'promovido.json'),)}
+
+
+# 113:RF-143, RF-150 (usuario, 2026-12-08: «sí, crea las familias que falten en Colab»): las familias nuevas de Colab y
+# las dos del asistente que no tenían criterio. Las del lenguaje registran su modelo en uso con su propio nombre
+# (``aprendizaje_continuo.registrar_traido``); el clasificador de informes, como ``clasificador``.
+_REGISTROS_DE_CRITERIO.update({'clasificador_informes': ('clasificador',),
+                               'asistente_ordenes_llm': ('asistente_ordenes_llm',),
+                               'asistente_redaccion': ('asistente_redaccion',),
+                               'asistente_conocimiento': ('asistente_conocimiento',),
+                               'pinn_fases': ('pinn_fases',)})
+
+
+def _filas_desde(filas: list[dict], desde: str | None) -> list[dict]:
+    """113:RF-143: las filas posteriores a ``desde`` por su ``fecha``; sin fecha de corte, todas."""
+    if not desde:
+        return list(filas)
+    limite = datetime.fromisoformat(desde)
+    salida = []
+    for f in filas:
+        try:
+            fecha = datetime.fromisoformat(str(f.get('fecha')))
+        except ValueError:
+            continue
+        if fecha.tzinfo is None:
+            fecha = fecha.replace(tzinfo=limite.tzinfo)
+        if fecha > limite:
+            salida.append(f)
+    return salida
+
+
+def _carpetas_desde(carpetas: list[Path], desde: str | None) -> int:
+    """113:RF-150: los corpus sellados posteriores al modelo en uso; sin modelo en uso, todos."""
+    limite = datetime.fromisoformat(desde).timestamp() if desde else None
+    return sum(1 for c in carpetas if limite is None or c.stat().st_mtime > limite)
+
+
+def huellas_fuentes_conocimiento() -> dict[str, str]:
+    """113:RF-150: la huella de cada fuente del asistente de conocimiento: la biblioteca normativa (sus dos capas) y la
+    configuración de los antecedentes vigentes (spec 116). Una norma o un PIDE nuevo cambian su huella."""
+    import os
+
+    from ...aplicacion.biblioteca_normativa import huella_biblioteca
+    ruta = os.environ.get('CSG_ANTECEDENTES', '').strip()
+    antecedentes = Path(ruta) if ruta else None
+    return {'biblioteca': huella_biblioteca(),
+            'antecedentes': (hashlib.sha256(antecedentes.read_bytes()).hexdigest()
+                             if antecedentes is not None and antecedentes.is_file() else '')}
+
+
+def anotar_fuentes_conocimiento() -> dict[str, str]:
+    """113:RF-150: las huellas con que se preparó el corpus de conocimiento: el criterio cuenta las que cambien."""
+    from ...aplicacion.asistente import almacen
+    huellas = huellas_fuentes_conocimiento()
+    almacen.guardar_json('fuentes_conocimiento', huellas)
+    return huellas
+
+
+def _cuentas_de_familias_nuevas(en_uso: dict[str, tuple[bool, str | None]]) -> dict[str, tuple[int, int, float | None]]:
+    """113:RF-143, RF-150: ``(nuevos, al_entrenar, medida)`` de cada familia nueva, para ``criterios_reentreno``."""
+    from ...aplicacion import criterios_reentreno as cr
+    from ...aplicacion.asistente import almacen, clasificador
+    from ...aplicacion.asistente.corpus_redaccion import TIPO_CORPUS, tipo_corpus
+    from ...adaptadores.digital_twin.pinn_fases import hay_episodios_por_fases
+
+    informes = [f for f in almacen.leer('informes') if f.get('tipo') in clasificador.TIPOS_INFORME and f.get('subtipo')]
+    nuevos_informes = _filas_desde(informes, en_uso['clasificador_informes'][1])
+    redaccion = almacen.ruta('redaccion')
+    corpus_redaccion = [p for p in redaccion.iterdir() if p.is_dir() and tipo_corpus(p) == TIPO_CORPUS] \
+        if redaccion.is_dir() else []
+    ordenes_llm = almacen.ruta('ordenes_llm')
+    corpus_v7 = [p for p in ordenes_llm.iterdir() if p.is_dir() and (p / 'dataset_manifest.json').is_file()] \
+        if ordenes_llm.is_dir() else []
+    anteriores = almacen.leer_json('fuentes_conocimiento') or {}
+    cambiadas = sum(1 for k, v in huellas_fuentes_conocimiento().items() if v and anteriores.get(k) != v)
+    # La PINN por fases cuenta sus episodios como la del gemelo (027:RF-22) mientras el búfer tenga alguno que le enseñe;
+    # sin ninguno, cero: recomendarla sin datos haría preparar un paquete vacío.
+    episodios = _episodios_del_gemelo_desde(en_uso['pinn_fases'][1]) if hay_episodios_por_fases() else (0, 0)
+    return {
+        'clasificador_informes': (len(nuevos_informes), len(informes) - len(nuevos_informes),
+                                  cr.fraccion_corregidas(nuevos_informes)),
+        'asistente_ordenes_llm': (_carpetas_desde(corpus_v7, en_uso['asistente_ordenes_llm'][1]), 0, None),
+        'asistente_redaccion': (_carpetas_desde(corpus_redaccion, en_uso['asistente_redaccion'][1]), 0, None),
+        'asistente_conocimiento': (cambiadas, 0, None),
+        'pinn_fases': (*episodios, None),
+    }
 
 
 def _episodios_del_gemelo_desde(desde: str | None) -> tuple[int, int]:
@@ -18647,11 +20629,14 @@ def recomendaciones_de_reentreno(ahora: datetime | None = None) -> list[dict]:
     vinculados = aprendizaje_nuevos_vinculados((raiz_agente_obras() / 'episodios'))
     al_agentes = sum(int(n) for n in ((corte.get('vinculados') or {}).get('agentes') or {}).values())
     cuentas = {
-        'interprete_ordenes': (ordenes, al_ordenes, cr.fraccion_corregidas(ejemplos[al_ordenes:])),
+        # 043 T13: las órdenes ejecutadas (episodios de sus trazas) también son datos nuevos del intérprete.
+        'interprete_ordenes': (ordenes + int(vinculados.get('ordenes') or 0), al_ordenes,
+                               cr.fraccion_corregidas(ejemplos[al_ordenes:])),
         'pinn_gemelo': (episodios, al_episodios, None),
         'madrl_obras': (int(vinculados.get('agentes') or 0), al_agentes, None),
         'masac_obras': (int(vinculados.get('agentes') or 0), al_agentes, None),
         'pronostico_demanda': (int(vinculados.get('cabecera') or 0), 0, None),
+        **_cuentas_de_familias_nuevas(en_uso),                                    # 113:RF-143, RF-150
     }
     preparados = er.leer_preparados(registro_colab())
     salida = []
@@ -18686,6 +20671,26 @@ def anotar_recomendaciones_de_reentreno(ahora: datetime | None = None) -> list[d
             f.write(json.dumps({'fecha': (ahora or datetime.now().astimezone()).isoformat(timespec='seconds'),
                                 'resumen': resumen, 'decisiones': decisiones}, ensure_ascii=False) + '\n')
     return decisiones
+
+
+def regenerar_dataset_v2(ctx, ceder=None) -> dict | None:
+    """050:RF-70: si las órdenes o los informes del asistente cambiaron desde el dataset v2 vigente, lo reconstruye en
+    una carpeta nueva (``dataset_<fecha>_<hora>`` junto a ``datasets/asistente``; nunca pisa el anterior). ``None`` si
+    ya estaba al día. Un fallo lo dice el Registro y no para la vigilancia: la vuelta siguiente lo intenta otra vez."""
+    from ...aplicacion import aprendizaje_continuo as ac
+    from ...aplicacion.asistente import almacen
+
+    base = almacen.ruta('dataset')
+    if not ac.dataset_v2_desfasado(base, almacen.raiz()):
+        return None
+    destino = base.with_name(f'dataset_{datetime.now():%Y%m%d_%H%M%S}')
+    ctx.log('Las órdenes o los informes del asistente cambiaron: se reconstruye el dataset de entrenamiento.')
+    codigo = ctx.run_process([sys.executable, str(tools_dir() / 'construir_dataset_entrenamiento.py'),
+                              '--destino', str(destino)], cwd=str(project_root()),
+                             **({'ceder': ceder} if ceder is not None else {}))
+    if codigo != 0:
+        ctx.log(f'El dataset de entrenamiento no se reconstruyó (código {codigo}); se intentará en la vuelta siguiente.')
+    return {'destino': str(destino), 'codigo': codigo}
 
 
 def libros_de_cabecera(ws: Workspace, periodo: str | None) -> list[Path]:
@@ -18742,7 +20747,7 @@ def colab_preparar(familia: str, dataset: str) -> dict:
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     er.registrar_preparado(registro_colab(), familia=familia, origen=dataset, ejemplos=er.ejemplos_de(dataset),
-                           huella=m['huella'], revision=m['revision'])
+                           huella=m['huella'], revision=m['revision'], disposicion=er.disposicion_de(m))  # 114:RF-137
     return {'paquete': f'{familia}_{m["revision"][:8]}_{m["huella"][:8]}', 'huella': m['huella'],
             'ficheros': len(m['ficheros']), 'colab': er.url_colab(m['revision'], repositorio=repositorio)}
 
@@ -18935,10 +20940,21 @@ def aplicar_obra_aparte(ws: Workspace, ctx: JobContext, project: str, feeder: st
 
     obras = obras_de_la_variante(ws, project, feeder, nombre)
     ids = [obra_anadir(ws, o)['id'] for o in obras]
-    ctx.log(f'{feeder}: {_cuenta(len(ids), "obra", "obras")} de «{nombre[:120]}» a «Con proyecto» (042:RF-114).')
+    ctx.log(f'{feeder}: {_cuenta(len(ids), "obra", "obras")} de «{nombre[:120]}» a «Con proyecto».')  # 042:RF-114
     return obras_ejecutar(ws, ctx, project, [feeder], ids, BIBLIOTECA_TIPOS, simular=False)
 
 #: 114:RF-109 y RF-125: la sombra de los agentes (`agente_sombra`) lee la calibración vigente y el bloque de cargas
 #: aplicado; la regla de capas (002:RF-5) no deja importar un nombre privado de otro módulo.
 informes_de_la_calibracion_vigente = _informes_de_la_calibracion_vigente
 cargas_nuevas_aplicadas = _cargas_nuevas_aplicadas
+
+
+# 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
+def registro_normativo_del_pide(avisos: list[str]):
+    """El registro normativo del PIDE para otros módulos (la sombra de los agentes). Se resuelve al llamar, no al
+    importar: un alias fijo dejaba a la sombra con la función de origen aunque el privado se sustituyera."""
+    return _registro_normativo_del_pide(avisos)
+
+
+
+raiz_del_programa = _raiz_del_programa

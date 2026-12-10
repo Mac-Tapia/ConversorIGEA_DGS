@@ -39,6 +39,9 @@ TIPO_CORPUS = 'conocimiento_planeamiento'
 SCHEMA = 1
 #: 072:RF-93: las siete fuentes que fijó el usuario el 2026-12-06; sin una, el paquete no sale.
 FUENTES = ('normas', 'capex', 'sicodi', 'pit', 'pide', 'obras', 'modulos_pit')
+#: 113:RF-134: fuentes que entran si están y no bloquean si faltan: los factores de frenaje de la supervisión del PIT de
+#: todas las distribuidoras (116:RF-18), con su empresa bajo seudónimo y su corte.
+FUENTES_OPCIONALES = ('supervision_pit',)
 #: 072:RF-93: las cuatro normas que la biblioteca tiene que dar.
 NORMAS = ('PIDE', 'PIT', 'VAD', 'VNR')
 #: 072:RF-95: el perfil del prompt, con su tope en ``llm_destilacion.MAX_TOKENS_PERFIL``.
@@ -657,6 +660,44 @@ def tokenizar(ejemplos: list[dict], tok: Any, max_tokens: int = MAX_TOKENS) -> t
 
 
 # ------------------------------------------------------------------------------ 072:RF-96, RF-97: particiones y examen
+#: De la menos a la más reservada: una empresa de validación o de prueba nunca entrena.
+_ORDEN_RESERVA = ('entrenamiento', 'validacion', 'prueba')
+
+
+def ejemplos_de_supervision(frenaje: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict]:
+    """113:RF-134: cada factor de frenaje de una concesionaria como un fragmento citable: la pregunta por su empresa (el
+    seudónimo del dataset, que ya no lleva nombre) y los cortes en que la supervisión del PIT lo reportó.
+
+    El mismo factor repetido mes a mes es un solo ejemplo con todos sus cortes: la supervisión copia las viñetas de un
+    informe al siguiente y, uno por corte, la puerta de casi duplicados los juntaba todos. Cada ejemplo lleva la
+    partición de su empresa (116:RF-19)."""
+    juntos: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for parte, filas in frenaje.items():
+        for f in filas:
+            factor = ' '.join(str(f.get('factor') or '').split())
+            if not factor:
+                continue
+            clave = (parte, str(f['empresa']), factor.casefold())
+            e = juntos.setdefault(clave, {'empresa': str(f['empresa']), 'factor': factor, 'cortes': set(),
+                                          'particion': parte})
+            if f.get('corte'):
+                e['cortes'].add(str(f['corte']))
+    out = []
+    for e in juntos.values():
+        cortes = sorted(e['cortes'])
+        cuando = (f"en los cortes {', '.join(cortes)}" if len(cortes) > 1 else f'en el corte {cortes[0]}' if cortes
+                  else 'sin corte')
+        out.append({'fuente': 'supervision_pit', 'norma': 'PIT', 'tipo': 'supervision', 'forma': 'frenaje',
+                    'grupo': f"supervision:{e['empresa']}", 'documento': '', 'uso': 'propio',
+                    'citas': [f'supervisión PIT {c}' for c in cortes],
+                    'particion': e['particion'],
+                    'entrada': (f"¿Qué factor de frenaje del Plan de Inversiones en Transmisión reportó la supervisión de "
+                                f"Osinergmin para la concesionaria {e['empresa']}?"),
+                    'salida': (f"{e['factor']} (supervisión mensual del PIT de Osinergmin, {cuando}; concesionaria "
+                               f"{e['empresa']}).")})
+    return out
+
+
 def particionar(ejemplos: Sequence[Mapping[str, Any]], semilla: int = SEMILLA) -> dict[str, list[int]]:
     """Los índices de cada partición, por grupos enteros y estratificados por fuente y norma (RF-96).
 
@@ -669,13 +710,21 @@ def particionar(ejemplos: Sequence[Mapping[str, Any]], semilla: int = SEMILLA) -
         grupos.setdefault(str(e.get('grupo_partido') or e['grupo']), []).append(i)
     estratos: dict[tuple[str, str], list[str]] = {}
     fijos: set[str] = set()
+    parte_fija: dict[str, str] = {}
     for g, idx in grupos.items():
+        # 113:RF-134, 116:RF-19: el ejemplo que ya trae su partición (la de su empresa en el dataset regulatorio) la
+        # conserva; si un casi duplicado lo junta con otro de otra partición, todo el grupo va a la más reservada
+        # (prueba, luego validación): así ninguna empresa de examen se cuela en el entrenamiento.
+        propias = {str(ejemplos[i]['particion']) for i in idx if ejemplos[i].get('particion') in _ORDEN_RESERVA}
+        if propias:
+            parte_fija[g] = max(propias, key=_ORDEN_RESERVA.index)
+            continue
         if any(ejemplos[i].get('tipo') in SIEMPRE_ENTRENA for i in idx):
             fijos.add(g)
             continue
         primero = ejemplos[idx[0]]
         estratos.setdefault((str(primero['fuente']), str(primero.get('norma') or '-')), []).append(g)
-    parte_de = {g: 'entrenamiento' for g in fijos}
+    parte_de = {g: 'entrenamiento' for g in fijos} | parte_fija
     for _estrato, lista in sorted(estratos.items()):
         lista = sorted(lista, key=lambda g: _huella([semilla, g]))
         n = len(lista)
@@ -745,6 +794,7 @@ def faltan_fuentes(ejemplos: Iterable[Mapping[str, Any]]) -> list[str]:
 
 def _para_escribir(e: Mapping[str, Any], parte: str) -> dict[str, Any]:
     """Lo que lleva cada ejemplo escrito: nunca sus nombres reales, su documento ni su grupo legible (RF-92)."""
+    # ``particion`` la pone la de su fichero: la que traía un ejemplo del dataset regulatorio ya decidió dónde cae.
     return {'texto': e['entrada'], 'respuesta': e['salida'], 'fuente': e['fuente'], 'norma': e.get('norma'),
             'tipo': e['tipo'], 'forma': e.get('forma'), 'group_id': _huella(['conocimiento', e['grupo']])[:16],
             'particion': parte, 'tokens': e['tokens'], 'citas': list(e.get('citas') or []),
@@ -763,13 +813,17 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
                      sal: bytes, tokenizador: Any, ficha_tokenizador: Mapping[str, str], fecha: str | None = None,
                      catalogo: Mapping[str, Iterable[str]] | None = None, semilla: int = SEMILLA,
                      huella_biblioteca: str = '', umbral: float | None = None,
-                     informe: Callable[..., dict] | None = None) -> dict[str, Any]:
+                     informe: Callable[..., dict] | None = None,
+                     supervision: Mapping[str, Sequence[Mapping[str, Any]]] | None = None) -> dict[str, Any]:
     """El corpus entero en ``destino``: ``colab/`` (lo que sale) y ``local/`` (prueba y examen). Devuelve el manifiesto.
 
     072:RF-93: sin una de las siete fuentes o una de las cuatro normas, :class:`CorpusConocimientoError` con ``faltan``
     y nada escrito. 072:RF-98: con el mismo contenido que el corpus que ya está, no se reescribe nada y el manifiesto
     dice ``regenerado: False`` (el paquete con la misma huella no vuelve a salir). 072:RF-99: si el informe
     de calidad no pasa, :class:`CorpusConocimientoError` con sus motivos y nada publicado.
+
+    113:RF-134: ``supervision`` son los factores de frenaje del dataset regulatorio por partición
+    (:func:`ejemplos_de_supervision`); entran si están y su falta no bloquea.
     """
     from .calidad_dataset_rag import UMBRAL_CASI_DUPLICADO, informe_de_calidad
     umbral = UMBRAL_CASI_DUPLICADO if umbral is None else umbral
@@ -778,6 +832,11 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
     normativos, examen = ejemplos_normativos(registro, fecha)
     estudios = [*estudios, *estudios_de_la_biblioteca(registro)]        # 072:RF-103
     ejemplos = normativos + ejemplos_de_estudios(estudios, sal=None, catalogo=catalogo)
+    if supervision:
+        # Los nombres del catálogo también se buscan en el texto libre del factor (el seudónimo de la empresa ya va).
+        nombres = {str(c): sorted({str(n) for n in v if str(n).strip()}) for c, v in (catalogo or {}).items()}
+        ejemplos += [{**e, 'nombres_reales': [], 'nombres_por_clase': {c: v for c, v in nombres.items() if v}}
+                     for e in ejemplos_de_supervision(supervision)]
     faltan = faltan_fuentes(ejemplos)
     if faltan:
         raise CorpusConocimientoError('el corpus de conocimiento no sale: faltan ' + ', '.join(faltan), faltan=faltan)
@@ -820,7 +879,8 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
                          'nombres_reales': list(e.get('nombres_reales') or [])}
                         for e in con_tokens]
         calidad = informe(para_informe, particiones, temporal / 'colab' / 'calidad', fuentes_obligatorias=FUENTES,
-                          normas_obligatorias=NORMAS, numerales=numerales_por_norma(registro), umbral=umbral)
+                          normas_obligatorias=NORMAS, numerales=numerales_por_norma(registro), umbral=umbral,
+                          fuentes_opcionales=FUENTES_OPCIONALES)
         motivos = list(calidad.get('motivos') or [])
         if a_la_vista:
             motivos.append(f'{a_la_vista} nombres de la distribuidora a la vista sin seudónimo')
@@ -845,6 +905,7 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
             'huellas_particion': {p: _huella(filas[p]) for p in PARTES_COLAB}, 'archivos_particion': archivos,
             'por_particion': {p: len(v) for p, v in filas.items()},
             'por_fuente': {f: por.get(f, 0) for f in FUENTES},
+            'por_fuente_opcional': {f: por.get(f, 0) for f in FUENTES_OPCIONALES},             # 113:RF-134
             'por_norma': dict(sorted(Counter(str(e.get('norma') or 'otras') for e in con_tokens).items())),
             'normas_por_entregable': {n: sum(1 for e in con_tokens if e['fuente'] == 'normas' and e.get('norma') == n)
                                       for n in NORMAS},

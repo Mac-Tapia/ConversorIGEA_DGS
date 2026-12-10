@@ -109,3 +109,9 @@
       `pytest -q tests/test_vinculos_aprendizaje.py -k 089_rf137` en verde, con su rojo por aserción.
       Hecho el 2026-12-06: rojo por aserción en <repositorio>/datos/registros/puertas/puertas_0512/vinculos/rojo.log (RF-137, en rojo_rf137.log) y verde en
       <repositorio>/datos/registros/puertas/puertas_0512/vinculos/verde.log, con las pruebas de sus ficheros enteros en verde_ficheros.log.
+
+- [x] T25. El paquete del pronóstico lleva todos los modelos candidatos, con los candidatos en su huella; el ganador entra
+      solo si baja el WAPE del que está en uso. (RF-138)
+      Hecho cuando: `pytest -q tests/test_pronostico_todos_los_modelos.py tests/test_entrenamiento_remoto.py` en verde.
+      Hecho el 2026-12-09: 146 pasan y 1 omitida con las pruebas de criterios y de entrenamiento remoto; la corrida en
+      Colab la lanza el operador (T18).

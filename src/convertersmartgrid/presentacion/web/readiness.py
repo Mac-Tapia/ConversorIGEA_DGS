@@ -230,18 +230,21 @@ def validate_selection(
     return [str(row['feeder']) for row in selected_rows]
 
 
-#: Faltas de conductor que la carga reconstruye con el catálogo de fichas (spec 053).
-FALTAS_DE_CONDUCTOR = ('MISSING_CONDUCTOR_PARAMETERS', 'MISSING_CONDUCTOR_CATALOG')
+#: Faltas de conductor que la carga reconstruye con el catálogo de fichas (spec 053). La de correspondencia exacta la
+#: anota el lector de los TXT antes de completar el catálogo: sin ella aquí, 16 de 101 alimentadores ya convertidos y
+#: calibrados seguían en «Solo inventario» (2026-12-09).
+FALTAS_DE_CONDUCTOR = ('MISSING_CONDUCTOR_PARAMETERS', 'MISSING_CONDUCTOR_CATALOG', 'MISSING_EXACT_CONDUCTOR_MAPPING')
 
 
 def revisar_conductores(readiness: dict[str, dict[str, Any]], dataset: Any,
-                        deducidos: Iterable[str] = ()) -> int:
+                        deducidos: Iterable[str] = (), *, aliases: Mapping[str, str] | None = None) -> int:
     """Quita la falta de conductor a los alimentadores que la carga ya completó (053:RF-9).
 
     El lector la anota antes de que la carga complete el catálogo con las fichas; en la copia
     de una distribuidora (2026-11-01) decenas de alimentadores quedaban «incompletos» con todos sus
     conductores ya reconstruidos. Se mira el dataset completado: si cada código de sus tramos
-    tiene R1 y X1, la falta pasa a aviso ``CONDUCTOR_RECONSTRUIDO``. Devuelve cuántos cambian.
+    tiene R1 y X1 (por sí o por su alias del perfil, como lo resuelve la conversión), la falta pasa a aviso
+    ``CONDUCTOR_RECONSTRUIDO``. Devuelve cuántos cambian.
     """
     from ...adaptadores.dataset import TABLAS_TIPOS_AEREO, TABLAS_TIPOS_SUBTERRANEO
     from ...aplicacion.reglas import con_impedancia
@@ -256,7 +259,8 @@ def revisar_conductores(readiness: dict[str, dict[str, Any]], dataset: Any,
             continue
         codigos = {str((dataset.line_configurations.get(sid) or {}).get('LineCableID', ''))
                    for sid in dataset.feeders.get(network_id, ())}
-        if not codigos or not codigos <= completos:
+        alias = aliases or {}
+        if not codigos or not all(c in completos or alias.get(c) in completos for c in codigos):
             continue
         fila['blocking_codes'] = [c for c in fila['blocking_codes'] if c not in FALTAS_DE_CONDUCTOR]
         fila['warning_codes'] = list(dict.fromkeys([*(fila.get('warning_codes') or []),

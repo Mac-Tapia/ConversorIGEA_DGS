@@ -5,6 +5,11 @@
     python tools/llm_destilar.py preparar-contrato --base CORPUS_V6 --destino FUENTE_V7
     python tools/llm_destilar.py sellar --dataset FUENTE_V7 --destino CORPUS_V7
 
+El alumno que vuelve de Colab (113:RF-147): ``origen-colab`` comprueba que salió de este sellado o de su exportación, y
+luego ``exportar``, ``publicar`` y ``evaluar --parte prueba`` con el sellado, como el entrenado aquí.
+
+    python tools/llm_destilar.py origen-colab --dataset CORPUS_V7 --checkpoint TRAIDO/epoca_2 --destino D
+
 No envia datos a servicios externos ni ejecuta maniobras o estudios electricos.
 """
 from __future__ import annotations
@@ -97,6 +102,12 @@ def main(argv=None):
     a.add_argument('--modelo',required=True)
     a.add_argument('--parte',choices=('seleccion','calibracion','prueba'),default='seleccion')
     a.add_argument('--seleccion',type=Path)
+    # 113:RF-147: antes de publicar y examinar un alumno traído de Colab, que se entrenó con este sellado o con la
+    # exportación que salió de él (asistente_qlora.py preparar-colab).
+    a=sub.add_parser('origen-colab',help='comprueba que un punto de control de Colab salió de este corpus v7 sellado')
+    a.add_argument('--dataset',type=Path,required=True,help='corpus v7 sellado de este equipo')
+    a.add_argument('--checkpoint',type=Path,required=True,help='punto de control traído de Colab')
+    a.add_argument('--destino',type=Path,required=True)
     a=sub.add_parser('elegir')
     a.add_argument('--informe',type=Path,action='append',required=True)
     a.add_argument('--dataset',type=Path)
@@ -142,6 +153,12 @@ def main(argv=None):
             resultado=publicar(args.checkpoint,args.destino,args.modelo,parametros=parametros)
             print(json.dumps({k:resultado[k] for k in ('publicado','activado','modelo','modelo_digest','sha256_gguf')}))
             return 0
+        if args.accion=='origen-colab':
+            from convertersmartgrid.aplicacion.asistente.corpus_contrato_llm import comprobar_origen_colab_v7
+            resultado=comprobar_origen_colab_v7(args.dataset,args.checkpoint)
+            args.destino.mkdir(parents=True);creado=True
+            (args.destino/'origen_colab.json').write_text(json.dumps(resultado,indent=2,ensure_ascii=False),encoding='utf-8')
+            print(json.dumps(resultado,ensure_ascii=True));return 0
         if args.accion=='elegir':
             from convertersmartgrid.aplicacion.asistente.llm_destilacion import elegir_version_llm
             if args.dataset is None:

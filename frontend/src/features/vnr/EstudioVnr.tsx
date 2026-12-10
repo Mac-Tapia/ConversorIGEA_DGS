@@ -6,6 +6,7 @@ import { useApp } from '../../shared/context';
 import { ElegirFuente } from '../../shared/ElegirFuente';
 import { FileDrop, GuardarSalida } from '../../shared/ui';
 import type { Fuente } from '../../api/fuentes';
+import { CostosEmpresaVnr } from './CostosEmpresaVnr';
 
 const TIPO = 'vnr_estudio';
 const SECTORES: [string, string][] = [
@@ -34,6 +35,10 @@ export function EstudioVnr() {
   const [sector, setSector] = useState('urbano_media_baja');
   const [sectorSicodi, setSectorSicodi] = useState('');
   const [moneda, setMoneda] = useState('');
+  // 108:RF-63: la resolución se toma de la fuente registrada; un libro que se sube aquí no la trae, y el servidor la
+  // exige (400 «Indique la resolución de los costos del SICODI que sube»). Sin este campo, subir un SICODI desde la
+  // pestaña no podía calcular nunca (prueba en el navegador del 2026-12-09, 108 T67).
+  const [resolucion, setResolucion] = useState('');
 
   const anio = Number(anioRemision);
   const anioValido = Number.isInteger(anio) && anio >= 1991 && anio <= 2200;
@@ -60,10 +65,11 @@ export function EstudioVnr() {
   const conRed = Boolean(canonical || proc?.red?.disponible);
   const conSicodi = Boolean(sicodi || proc?.sicodi);
   const opciones = proc?.sectores_sicodi.length ? proc.sectores_sicodi : proc?.sectores_inventario ?? [];
-  const listo = conRed && conSicodi && anioValido && Boolean(moneda.trim());
+  const subido = sicodi instanceof File;
+  const listo = conRed && conSicodi && anioValido && Boolean(moneda.trim()) && (!subido || Boolean(resolucion.trim()));
   const lanzar = () => listo && startJob(() => vnr.lanzar(ws.id, {
     sector, anio_remision: anio, sector_sicodi: sectorSicodi || undefined, moneda: moneda.trim(), canonical,
-    sicodi: sicodi instanceof File ? sicodi : sicodi?.id }));
+    resolucion: subido ? resolucion.trim() : undefined, sicodi: subido ? sicodi : sicodi?.id }));
   const r = estado && estado.libro ? estado : null;
   const cal = proc?.calendario;
   const expediente = proc?.red?.expediente as Dict | null | undefined;
@@ -102,6 +108,13 @@ export function EstudioVnr() {
         <ElegirFuente clase="sicodi" etiqueta="SICODI" accept=".xlsx,.xlsm,.xls,.xlsb,.zip"
           disabled={ocupado} onElegir={setSicodi} />
         {proc?.sicodi && !sicodi && <small className="muted">{proc.sicodi.nombre as string} · {String(proc.sicodi.resolucion ?? 'sin resolución')}</small>}
+        {subido && (
+          <label className="field">
+            <span>Resolución del SICODI</span>
+            <input value={resolucion} placeholder="La que aprueba sus costos" disabled={ocupado}
+              onChange={(e) => setResolucion(e.target.value)} />
+          </label>
+        )}
         <label className="field">
           <span>Sector típico (Guía)</span>
           <select value={sector} disabled={ocupado} onChange={(e) => setSector(e.target.value)}>
@@ -129,8 +142,9 @@ export function EstudioVnr() {
       {r && (
         <section className="resultado-vnr" aria-label="Resultado del estudio VNR">
           <p>
-            <strong>VNR {r.completo ? '' : '(incompleto) '}</strong>
-            {miles(r.completo ? r.vnr_total : r.vnr_ie)} {r.moneda} · sector {r.sector_sicodi}
+            <strong>VNR {r.completo ? '' : r.vnr_total_declarado ? '(con partidas sin costo en el SICODI) '
+              : '(incompleto) '}</strong>
+            {miles(r.vnr_total ?? r.vnr_ie)} {r.moneda} · sector {r.sector_sicodi}
             {r.calendario && <> · al {String(r.calendario.corte)}</>}
           </p>
           {fuente && <p className="muted">Inventario: {String(fuente.origen)}{fuente.via ? ` (${String(fuente.via)})` : ''}</p>}
@@ -143,6 +157,29 @@ export function EstudioVnr() {
           {r.libro_altas_bajas && <GuardarSalida url={api.fileUrl(ws.id, r.libro_altas_bajas, true)}
             nombre="altas_bajas_vnr.xlsx" rel={r.libro_altas_bajas} />}
           {comp && <p className="muted">{String(comp.resumen ?? comp.aviso ?? '')}</p>}
+          {(r.sistemas?.length ?? 0) > 0 && (
+            <div className="table-wrap table-short" role="region" aria-label="VNR por sistema" tabIndex={0}>
+            <table className="table">
+              <thead><tr><th>Sistema</th><th>Sector</th><th>VNR</th></tr></thead>
+              <tbody>
+                {r.sistemas!.map((s) => (
+                  <tr key={String(s.sistema)}>
+                    <td>{String(s.nombre || s.sistema)}</td>
+                    <td>{String(s.sector_guia ?? '')}</td>
+                    <td>{miles((s.completo ? s.vnr_total : s.vnr_ie) as number | null | undefined)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
+          )}
+          {r.mapa && <GuardarSalida url={api.fileUrl(ws.id, r.mapa, true)} nombre="mapa_densidad.geojson" rel={r.mapa} />}
+          {r.anexo4 && <GuardarSalida url={api.fileUrl(ws.id, r.anexo4, true)} nombre="anexo4_adaptadas.json"
+            rel={r.anexo4} />}
+          {(r.sin_costo_sicodi?.length ?? 0) > 0 && (
+            <CostosEmpresaVnr partidas={r.sin_costo_sicodi ?? []} moneda={r.moneda}
+              ocupado={ocupado} />
+          )}
           {(r.partidas_sin_costo?.length ?? 0) + (r.huecos?.length ?? 0) > 0 && (
             <details>
               <summary>Huecos ({(r.partidas_sin_costo?.length ?? 0) + (r.huecos?.length ?? 0)})</summary>

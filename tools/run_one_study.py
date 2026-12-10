@@ -60,6 +60,7 @@ def _importar_y_medir(args) -> int:
         # él, este guion conectaba por su cuenta y otro proceso recibía «error 4002».
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
         from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, conectar
+        from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_fases
         try:
             app = conectar('run_one_study.py')
         except PFNoDisponible as exc:
@@ -118,7 +119,7 @@ def _importar_y_medir(args) -> int:
         m_l = rnd.sample(lineas, min(args.muestra, len(lineas)))
 
         tension = sorted(
-            x for x in (b.GetAttribute('m:u') for b in m_b if b.HasResults())
+            x for x in (u_minima_de_fases(b) for b in m_b if b.HasResults())  # 082:RF-29
             if x is not None
         )
         carga = []
@@ -214,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         # él, este guion conectaba por su cuenta y otro proceso recibía «error 4002».
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
         from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, conectar
+        from convertersmartgrid.dominio.lectura_fases_pf import u_minima_de_fases
         try:
             app = conectar('run_one_study.py')
         except PFNoDisponible as exc:

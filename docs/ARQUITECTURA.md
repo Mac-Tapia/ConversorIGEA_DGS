@@ -239,11 +239,12 @@ anterior. `estadistica_ordenes.py` registra cada orden para contrastar versiones
 ## Web
 
 - **Nada largo dentro de una petición** (P7). `web/jobs.py` encola; el navegador sigue el progreso por WebSocket y puede cancelar.
-- **Dieciséis carriles**, cada uno con un hilo: uno por módulo (002:RF-40), y el carril de un trabajo sale de su tipo en
+- **Diecisiete carriles**, cada uno con un hilo: uno por módulo (002:RF-40), y el carril de un trabajo sale de su tipo en
   `CARRIL_DE_TIPO`: `conversion` (leer la fuente, reconstruir, convertir y el catálogo), `digsilent` (importar, leer,
   verificar, escanear y actualizar la red), `demanda` (libros, máximas y fijas), `calibracion` (ajuste a la máxima y
   transformadores), `recalibracion` (solo espera: sus pasos, de `tools/sistema_web.py`, van al carril de su módulo),
-  `cargas` (cargas nuevas), `obras` (obras, estudios e informes), `planeamiento` (PIDE, PIT, VAD y VNR), `gemelo` (gemelo y
+  `cargas` (cargas nuevas), `obras` (obras, estudios e informes), `abierto` (estudios con el motor abierto, sin DIgSILENT o a la vez que él,
+  117:RF-7), `planeamiento` (PIDE, PIT, VAD y VNR), `gemelo` (gemelo y
   pronóstico), `agentes` (agentes en sombra), `asistente` (solo espera: sus pasos encolan en los demás),
   `aprendizaje` (ciclo de aprendizaje y Colab, 050:RF-54), `correo` (envío de informes, que espera a la red; sin relanzar tras un
   reinicio, 110:RF-9), `red` (publicación oficial del VNR-GIS, 080:RF-61), `control` (solo cancela, para parar lo que corre
@@ -581,6 +582,10 @@ vistas de la misma red convertida y de los mismos libros de la empresa, no produ
   Un tipo que la entrada no admite no se carga, y se dice su nombre y los tipos admitidos. Las salidas se guardan en una carpeta del
   equipo y, con cuenta, se publican también (`GuardarSalida`). El selector del proveedor corre en una página propia con su CSP
   (`web/nube_selector.py`); su token de acceso es transitorio y no se guarda en ningún sitio. La de la web no se relaja.
+- **Estudios del motor abierto** (`motores_estudio/`, `web/estudios_abiertos_api.py`; spec 117): flujo, balance y tensión,
+  contingencias N-1, cortocircuito IEC 60909, fiabilidad, despacho y series temporales sobre el grafo del gemelo, con
+  power-grid-model, OpenDSS, pandapower o el Z-bus del oráculo (083). Cada estudio trabaja sobre una copia y nunca escribe
+  en DIgSILENT; `agentes.py` los entrega a MAPPO-GAT y MASAC como escudo y multiplicadores (114:RF-119).
 - **Correo** (`correo/`, `web/correo_api.py`): Gmail y Outlook con las mismas cuentas. La vista previa guarda un borrador y su firma
   SHA-256 (`borrador.py`). «Confirmar y enviar» manda esa firma, y el trabajo la recalcula con los adjuntos del disco: si no
   coincide, no sale nada (110:RF-4, RF-5). Cada envío reserva su clave en el disco antes de llamar al proveedor (`envios.py`), así
@@ -822,14 +827,14 @@ Deducido el 2026-12-06 por `python tools/generar_c4.py --estado-desde <carpeta _
 
 | Elemento | Tipo | Estado real | En uso | Desde | Evidencia |
 | --- | --- | --- | --- | --- | --- |
-| `transformer` | familia | candidato rechazado por sus puertas | prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26) | 2026-12-06 | _asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.961 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.942 bajo 0.98; maestro, ejecución sola: plan_igual 0.939 bajo 0.95; acierta menos que el modelo en uso en el total: 0.786 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28, 070 T31 |
-| `clasificador` | familia | en uso (promovido en el registro) | reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json) | 2026-11-24 | el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9, 043 T13 |
+| `transformer` | familia | candidato rechazado por sus puertas | prov-8fd8a405a322c80c, uso provisional decidido por el usuario sin pasar las puertas (085:RF-26) | 2026-12-06 | _asistente/model_registry/transformer/latest.json: RECHAZADO (sinteticas, ejecución sola: acierto_tarea 0.961 bajo 0.98; maestro, ejecución sola: acierto_tarea 0.942 bajo 0.98; maestro, ejecución sola: plan_igual 0.939 bajo 0.95; acierta menos que el modelo en uso en el total: 0.786 < 0.829); tareas abiertas: 069 T7, 070 T11, 070 T28 |
+| `clasificador` | familia | en uso (promovido en el registro) | reg-3f3a9dff3c560a71 (_asistente/modelos/informes/promovido.json) | 2026-11-24 | el último candidato no lo sustituye: _asistente/model_registry/clasificador/latest.json: RECHAZADO (reales: acierto_tipo 0.700 bajo 0.9; reales: acierto_subtipo 0.600 bajo 0.9); tareas abiertas: 043 T9 |
 | `gru` | familia | aprobado sin puesta en uso | ninguno | 2026-11-08 | _asistente/model_registry/pronostico_cabecera/latest.json: PROMOVIDO; tareas abiertas: 089 T18 |
 | `pinn` | familia | en uso (promovido en el registro) | 20261130-132743-0bf4 (_digital_twin/modelos/promovido.json) | 2026-12-06 | el último candidato no lo sustituye: _asistente/model_registry/pinn/latest.json: RECHAZADO (corriente imposible en 219 ramas de la prueba con error de tensión aparte: ElmCoup:Network Model.IntPrjfolder/Network Data.IntPrjfolder/CA101_CHN102.ElmNet/EQ_1080_837764.ElmCoup da 1.673 p.u. sobre un tope de 0.0001825 p.u. (2 veces la física o su nominal)) |
 | `evolutivos` | familia | candidato rechazado por sus puertas | ninguno | 2026-11-08 | _asistente/model_registry/evolutivos/latest.json: RECHAZADO (evaluación de configuraciones sobre captura; faltan contraste nativo independiente y retención) |
 | `embeddings` | familia | código y pruebas sin corrida real | ninguno | — | sin decisión en el registro ni en el último ciclo |
-| `qlora` | familia | pendiente de Colab | ninguno | 2026-11-01 | _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34, 113 T36, 113 T37, 113 T38, 113 T39 [Colab] |
-| `mappo_gat` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T63 |
-| `masac` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T41, 114 T42, 114 T43, 114 T44, 114 T45, 114 T48, 114 T49, 114 T50, 114 T51, 114 T52, 114 T53, 114 T54, 114 T55, 114 T57, 114 T61 [Colab], 114 T56, 114 T63 |
+| `qlora` | familia | pendiente de Colab | ninguno | 2026-11-01 | _asistente/model_registry/qlora/latest.json: ERROR_ENTORNO (Memoria insuficiente: fisica=0.67 GiB, comprometible=1.9993019104003906; requiere 6.0 GiB fisicos o, en Windows, 0.5 GiB fisicos y 8.0 GiB comprometibles); tareas abiertas: 047 T4, 047 T7, 113 T7 [Colab], 113 T8, 113 T26 [Colab], 113 T28, 113 T29 [Colab], 113 T30, 113 T34, 113 T37, 113 T39 [Colab], 113 T51 [Colab], 113 T52 [Colab] |
+| `mappo_gat` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 074 T11, 074 T12, 074 T8, 074 T14, 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67 |
+| `masac` | agente | en sombra (propone y no actúa) | ninguno: propone en sombra, fuera del ciclo y del registro (050 T12) | — | sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T7 [Colab], 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67 |
 
 <!-- estado-inteligencia:fin -->

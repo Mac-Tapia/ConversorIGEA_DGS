@@ -1,0 +1,4444 @@
+{
+ "esquema": "vnr_guia_tablas_v1",
+ "acto": "RCD 232-2017-OS/CD",
+ "sha256_texto": "118b070600bfd404c2755e5b5445b801c39a4b5698fb4a243996933178e3fedc",
+ "generado_por": "tools/normativa/generar_vnr_anexo3_ine.py",
+ "nota": "La Tabla N° 6 del Anexo 3 (empresas) no se copia: la declara cada perfil.",
+ "anexo3": {
+  "grupos": [
+   {
+    "tabla": 1,
+    "grupo": "1",
+    "nombre": "MEDIA TENSIÓN",
+    "lineas": "5804-5818",
+    "pagina": "131",
+    "subcomponentes": [
+     {
+      "componente": "A",
+      "codigo": "A1",
+      "nombre": "RED AÉREA",
+      "secundario": "Tensión/Estructura",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A2",
+      "nombre": "RED AÉREA - NEUTRO",
+      "secundario": "Tensión/Estructura",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B1",
+      "nombre": "RED SUBTERRÁNEA",
+      "secundario": "-",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C1",
+      "nombre": "INTERRUPTORES",
+      "secundario": "Instalación",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C2",
+      "nombre": "SECCIONADORES",
+      "secundario": "Instalación",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C3",
+      "nombre": "RECONECTADORES",
+      "secundario": "Instalación",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C4",
+      "nombre": "OTROS",
+      "secundario": "Instalación",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "D",
+      "codigo": "D1",
+      "nombre": "ESTRUCTURAS",
+      "secundario": "ESTRUCTURA",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "-"
+     }
+    ]
+   },
+   {
+    "tabla": 2,
+    "grupo": "2",
+    "nombre": "SUBESTACIONES",
+    "lineas": "5819-5836",
+    "pagina": "131-132",
+    "subcomponentes": [
+     {
+      "componente": "A",
+      "codigo": "A1",
+      "nombre": "SED AÉREA MONOPOSTE",
+      "secundario": "Tensión",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A2",
+      "nombre": "SED AÉREA BIPOSTE",
+      "secundario": "Tensión",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A3",
+      "nombre": "SED CONVENCIONAL",
+      "secundario": "Tensión",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A4",
+      "nombre": "SED COMPACTA PEDESTAL",
+      "secundario": "Tensión",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A5",
+      "nombre": "SED COMPACTA BÓVEDA",
+      "secundario": "Tensión",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B1",
+      "nombre": "SE ELEVADORA/REDUCTORA",
+      "secundario": "Tensión",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "-"
+     },
+     {
+      "componente": "B",
+      "codigo": "B2",
+      "nombre": "SE DE SECCIONAMIENTO",
+      "secundario": "Tensión",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "-"
+     }
+    ]
+   },
+   {
+    "tabla": 3,
+    "grupo": "3",
+    "nombre": "BAJA TENSIÓN",
+    "lineas": "5837-5861",
+    "pagina": "132-133",
+    "subcomponentes": [
+     {
+      "componente": "A",
+      "codigo": "A1.1",
+      "nombre": "RED AÉREA SERVICIO PARTICULAR",
+      "secundario": "Estructura",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A1.2",
+      "nombre": "RED AÉREA SERVICIO PARTICULAR - NEUTRO",
+      "secundario": "Estructura",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A1.3",
+      "nombre": "RED AÉREA SERVICIO PARTICULAR - SOBRE ESTRUCTURA SP",
+      "secundario": "Estructura",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A2",
+      "nombre": "RED AÉREA ALUMBRADO PÚBLICO - SOBRE ESTRUCTURA SP",
+      "secundario": "Estructura",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A3",
+      "nombre": "RED AÉREA ALUMBRADO PÚBLICO - SOBRE ESTRUCTURA AP",
+      "secundario": "Estructura",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A4",
+      "nombre": "EQUIPOS DE ALUMBRADO PÚBLICO",
+      "secundario": "Pastoral",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A5",
+      "nombre": "EQUIPOS DE CONTROL DEL ALUMBRADO PÚBLICO",
+      "secundario": "-",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A6.1",
+      "nombre": "ESTRUCTURAS DE LA RED AÉREA SERVICIO PARTICULAR",
+      "secundario": "Estructura",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "-"
+     },
+     {
+      "componente": "A",
+      "codigo": "A6.2",
+      "nombre": "ESTRUCTURAS DE LA RED AÉREA ALUMBRADO PÚBLICO",
+      "secundario": "Estructura",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "-"
+     },
+     {
+      "componente": "B",
+      "codigo": "B1.1",
+      "nombre": "RED SUBTERRÁNEA SERVICIO PARTICULAR",
+      "secundario": "-",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B1.2",
+      "nombre": "RED SUBTERRÁNEA SERVICIO PARTICULAR - NEUTRO",
+      "secundario": "-",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B2",
+      "nombre": "RED SUBTERRÁNEA ALUMBRADO PÚBLICO - EN ZANJA SP",
+      "secundario": "-",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B3",
+      "nombre": "RED SUBTERRÁNEA ALUMBRADO PÚBLICO - EN ZANJA AP",
+      "secundario": "-",
+      "unidad_metrado": "km",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B4",
+      "nombre": "EQUIPOS DE ALUMBRADO PÚBLICO",
+      "secundario": "Pastoral",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B5",
+      "nombre": "EQUIPOS DE CONTROL DEL ALUMBRADO PÚBLICO",
+      "secundario": "-",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B6",
+      "nombre": "ESTRUCTURAS DE LA RED SUBTERRÁNEA ALUMBRADO PÚBLICO",
+      "secundario": "Estructura",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     }
+    ]
+   },
+   {
+    "tabla": 4,
+    "grupo": "4",
+    "nombre": "CONEXIONES",
+    "lineas": "5862-5870",
+    "pagina": "133",
+    "subcomponentes": [
+     {
+      "componente": "A",
+      "codigo": "A1",
+      "nombre": "SUMINISTRO CONVENCIONAL",
+      "secundario": "Tipo de Instalación",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A2",
+      "nombre": "SUMINISTRO NO CONVENCIONAL",
+      "secundario": "Región",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     }
+    ]
+   },
+   {
+    "tabla": 5,
+    "grupo": "5",
+    "nombre": "INSTALACIONES NO ELÉCTRICAS",
+    "lineas": "5871-5923",
+    "pagina": "133-135",
+    "subcomponentes": [
+     {
+      "componente": "A",
+      "codigo": "A1",
+      "nombre": "TERRENOS PARA ALMACÉN DE EQUIPOS",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A2",
+      "nombre": "TERRENOS PARA ALMACÉN DE VEHICULOS",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A3",
+      "nombre": "TERRENOS PARA OFICINAS",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A4",
+      "nombre": "TERRENOS PARA CENTROS DE ATENCIÓN AL PÚBLICO",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "A",
+      "codigo": "A5",
+      "nombre": "OTROS TERRENOS",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B1",
+      "nombre": "ALMACÉN DE EQUIPOS",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B2",
+      "nombre": "ALMACÉN DE VEHÍCULOS",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B3",
+      "nombre": "OFICINAS",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B4",
+      "nombre": "CENTROS DE ATENCIÓN AL PÚBLICO",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "B",
+      "codigo": "B5",
+      "nombre": "OTROS EDIFICIOS Y CONSTRUCCIONES",
+      "secundario": "",
+      "unidad_metrado": "m2",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C1",
+      "nombre": "VEHÍCULOS ADMINISTRATIVOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C2",
+      "nombre": "VEHÍCULOS OPERATIVOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C3",
+      "nombre": "VEHÍCULOS DE CARGA",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "C",
+      "codigo": "C4",
+      "nombre": "OTROS VEHÍCULOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "D",
+      "codigo": "D1",
+      "nombre": "EQUIPOS DE ALMACÉN",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "D",
+      "codigo": "D2",
+      "nombre": "EQUIPOS DE MAESTRANZA",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "D",
+      "codigo": "D3",
+      "nombre": "EQUIPOS DE MEDICIÓN",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "D",
+      "codigo": "D4",
+      "nombre": "EQUIPOS DE CONTROL",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "E",
+      "codigo": "E1",
+      "nombre": "CENTRALES TELEFÓNICAS Y ANEXOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "E",
+      "codigo": "E2",
+      "nombre": "TELEFONÍA MÓVIL",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "E",
+      "codigo": "E3",
+      "nombre": "ESTACIONES DE RADIO ENLACE Y SIMILARES",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "E",
+      "codigo": "E4",
+      "nombre": "SISTEMAS DE FIBRA ÓPTICA",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "E",
+      "codigo": "E5",
+      "nombre": "RADIOS PORTÁTILES",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "E",
+      "codigo": "E5",
+      "nombre": "OTROS EQUIPOS DE COMUNICACIÓN",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "F",
+      "codigo": "F1",
+      "nombre": "EQUIPOS PARA OFICINA",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "F",
+      "codigo": "F2",
+      "nombre": "EQUIPOS PARA ATENCIÓN AL PÚBLICO",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "F",
+      "codigo": "F3",
+      "nombre": "OTROS EQUIPOS DE OFICINA",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G1",
+      "nombre": "EQUIPOS DE COMPUTACIÓN PERSONAL",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G2",
+      "nombre": "IMPRESORAS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G3",
+      "nombre": "SERVIDORES",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G4",
+      "nombre": "OTROS EQUIPOS DE CÓMPUTO",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G5",
+      "nombre": "SOFTWARE DE SISTEMAS OPERATIVOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G6",
+      "nombre": "SOFTWARE DE BASES DE DATOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G7",
+      "nombre": "SOFTWARE DE SISTEMAS ADMINISTRATIVOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G8",
+      "nombre": "SOFTWARE DE SISTEMAS COMERCIALES",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G9",
+      "nombre": "SOFTWARE DE SISTEMAS TÉCNICOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "G",
+      "codigo": "G10",
+      "nombre": "OTROS SISTEMAS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     },
+     {
+      "componente": "H",
+      "codigo": "H1",
+      "nombre": "OTROS EQUIPOS",
+      "secundario": "",
+      "unidad_metrado": "Unidad",
+      "unidad_costo": "US$"
+     }
+    ]
+   }
+  ],
+  "tablas": {
+   "7": {
+    "titulo": "TIPO DE SALIDA MT",
+    "codigos": {
+     "CT": "INICIO DE UN ALIMENTADOR UBICADO EN UN CENTRO DE TRANSFORMACION.",
+     "CG": "INICIO DE UN ALIMENTADOR UBICADO EN UNA CENTRAL DE GENERACION AISLADA",
+     "AS": "INICIO DE UN ALIMENTADOR SECUNDARIO UBICADO EN UN PUNTO AGUAS ABAJO DE UN ALIMENTADOR",
+     "SER": "INICIO DE UN SISTEMA ELECTRICO RURAL"
+    },
+    "lineas": "5958-5969",
+    "pagina": "135-136"
+   },
+   "8": {
+    "titulo": "TIPO DE SISTEMA DE DISTRIBUCIÓN",
+    "codigos": {
+     "A": "AISLADO – SIN TRANSFORMADOR ZIGZAG RELÉ DE SOBRECORRIENTE DE FASES + RELÉ DE FALLA A TIERRA DIRECCIONAL SENSIBLE",
+     "B": "AISLADO – CON TRANSFORMADOR ZIGZAG RELÉ DE SOBRECORRIENTE DE FASES + RELÉ DE FALLA A TIERRA",
+     "T": "PUESTO A TIERRA RELÉ DE SOBRECORRIENTE DE FASES + RELÉ DE SOBRECORRIENTE DE TIERRA"
+    },
+    "lineas": "5970-5984",
+    "pagina": "136"
+   },
+   "9": {
+    "titulo": "TENSIONES NOMINALES",
+    "codigos": {
+     "A": "2,3 kV",
+     "B": "5,8 kV",
+     "C": "7,62 kV",
+     "D": "10 kV",
+     "E": "12 kV",
+     "F": "13,2 kV",
+     "G": "22,9 kV",
+     "H": "33 kV",
+     "I": "60 kV",
+     "J": "69 kV",
+     "K": "110 kV",
+     "L": "138 kV",
+     "M": "220 kV",
+     "N": "500 kV",
+     "X": "220 V",
+     "Y": "380/220 V",
+     "Z": "440/220 V"
+    },
+    "lineas": "5985-6005",
+    "pagina": "136"
+   },
+   "10": {
+    "titulo": "ESTADOS VNR",
+    "codigos": {
+     "N": "NUEVO",
+     "E": "EXISTENTE",
+     "X": "ELIMINADO",
+     "M": "MODIFICADO",
+     "P": "PROYECTADO"
+    },
+    "lineas": "6006-6014",
+    "pagina": "136"
+   },
+   "11": {
+    "titulo": "TIPOS DE MATERIAL DE ESTRUCTURA",
+    "codigos": {
+     "A": "MADERA",
+     "B": "HORMIGÓN",
+     "C": "CONCRETO",
+     "D": "FIERRO",
+     "E": "SIN ESTRUCTURA O RED COMPARTIDA",
+     "F": "FIBRA DE VIDRIO",
+     "X": "NINGUNO (*)"
+    },
+    "lineas": "6015-6029",
+    "pagina": "136-137"
+   },
+   "12": {
+    "titulo": "TIPOS DE PASTORAL",
+    "codigos": {
+     "A": "PASTORAL METÁLICO SIMPLE DE 0,5 m x 1” DE DIÁMETRO",
+     "B": "PASTORAL METÁLICO SIMPLE DE 1,5 m x 1,5” DE DIÁMETRO",
+     "C": "PASTORAL METÁLICO SIMPLE DE 3,2 m x 1,5” DE DIÁMETRO",
+     "D": "PASTORAL METÁLICO SIMPLE DE 3,4 m x 2” DE DIÁMETRO",
+     "E": "PASTORAL METÁLICO DOBLE DE 1,5 m x 1,5” DE DIÁMETRO",
+     "F": "PASTORAL METÁLICO DOBLE DE 3,2 m x 1,5” DE DIÁMETRO",
+     "G": "PASTORAL METÁLICO DOBLE DE 3,4 m x 2” DE DIÁMETRO",
+     "H": "CONCRETO SIMPLE DE 1,30 m",
+     "I": "CONCRETO DOBLE DE 1,30 m",
+     "J": "CONCRETO TRIPLE DE 1,30 m",
+     "K": "CONCRETO PARABÓLICO SIMPLE DE 1,50 m",
+     "L": "CONCRETO PARABÓLICO DOBLE DE 1,50 m",
+     "M": "CONCRETO RECORTADO SIMPLE DE 0,50 m",
+     "N": "CONCRETO RECORTADO DOBLE DE 0,50 m",
+     "O": "CONCRETO RECORTADO TRIPLE DE 0,50 m",
+     "P": "CONCRETO RECORTADO CUÁDRUPLE DE 0,50 m",
+     "Q": "NINGUNO",
+     "R": "PASTORAL METÁLICO TRIPLE DE 1,5 m x 1,5” DE DIÁMETRO",
+     "S": "CONCRETO PARABÓLICO RECORTADO SIMPLE"
+    },
+    "lineas": "6030-6052",
+    "pagina": "137"
+   },
+   "13": {
+    "titulo": "DENOMINACIÓN DE VÍA",
+    "codigos": {
+     "JR": "JIRÓN",
+     "AV": "AVENIDA",
+     "VE": "VÍA EXPRESA",
+     "AU": "AUTOPISTA",
+     "CA": "CALLE",
+     "CR": "CARRETERA",
+     "PS": "PASAJE",
+     "OV": "ÓVALO",
+     "MA": "MALECÓN",
+     "AL": "ALAMEDA"
+    },
+    "lineas": "6053-6066",
+    "pagina": "137"
+   },
+   "14": {
+    "titulo": "TIPOS DE VÍA",
+    "codigos": {
+     "RE": "REGIONAL",
+     "SR": "SUBREGIONAL",
+     "EX": "EXPRESA",
+     "AR": "ARTERIAL",
+     "CO": "COLECTORA",
+     "LR": "LOCAL RESIDENCIAL",
+     "LC": "LOCAL COMERCIAL",
+     "LU": "LOCAL RURAL",
+     "PP": "PASAJE PEATONAL Y OTROS"
+    },
+    "lineas": "6067-6083",
+    "pagina": "137-138"
+   },
+   "15": {
+    "titulo": "TIPOS DE ALUMBRADO",
+    "codigos": {
+     "1": "TIPO I",
+     "2": "TIPO II",
+     "3": "TIPO III",
+     "4": "TIPO IV",
+     "5": "TIPO V"
+    },
+    "lineas": "6084-6092",
+    "pagina": "138"
+   },
+   "16": {
+    "titulo": "SENTIDO DE TRAMO DE VÍA",
+    "codigos": {
+     "D": "DOBLE SENTIDO",
+     "M": "MISMO SENTIDO DEL TRAMO",
+     "C": "SENTIDO CONTRARIO AL TRAMO"
+    },
+    "lineas": "6093-6099",
+    "pagina": "138"
+   },
+   "17": {
+    "titulo": "TIPOS DE PARQUE",
+    "codigos": {
+     "Z": "ZONAL",
+     "M": "METROPOLITANO",
+     "L": "LOCAL",
+     "P": "PLAZA PRINCIPAL O DE ARMAS"
+    },
+    "lineas": "6100-6107",
+    "pagina": "138"
+   },
+   "18": {
+    "titulo": "TIPOS DE EQUIPAMIENTO",
+    "codigos": {
+     "HW": "HARDWARE",
+     "SO": "SISTEMA OPERATIVO",
+     "BD": "BASE DE DATOS",
+     "SA": "SERVIDOR DE APLICACIONES"
+    },
+    "lineas": "6108-6115",
+    "pagina": "138"
+   },
+   "19": {
+    "titulo": "TIPO DE GENERACIÓN DISTRIBUIDA",
+    "codigos": {
+     "FV": "FOTOVOLTAICA",
+     "EO": "EOLICA",
+     "MH": "MINI HIDRAULICA",
+     "GN": "GAS NATURAL",
+     "OT": "OTROS"
+    },
+    "lineas": "6116-6124",
+    "pagina": "138"
+   },
+   "20": {
+    "titulo": "TIPO DE INSTALACIÓN",
+    "codigos": {
+     "A": "AÉREO",
+     "S": "SUBTERRÁNEO"
+    },
+    "lineas": "6125-6135",
+    "pagina": "138-139"
+   },
+   "21": {
+    "titulo": "TIPO DE UNIDAD ORGÁNICA",
+    "codigos": {
+     "DI": "DE DIRECCIÓN",
+     "AP": "DE APOYO",
+     "AC": "ASESOR/CONSULTOR",
+     "LI": "DE LINEA/OPERATIVO"
+    },
+    "lineas": "6136-6143",
+    "pagina": "139"
+   },
+   "22": {
+    "titulo": "ESTADO DE OPERACIÓN",
+    "codigos": {
+     "NA": "NORMALMENTE ABIERTO",
+     "NC": "NORMALMENTE CERRADO"
+    },
+    "lineas": "6144-6149",
+    "pagina": "139"
+   },
+   "23": {
+    "titulo": "TIPO DE SISTEMA ELÉCTRICO",
+    "codigos": {
+     "I": "INTERCONECTADO",
+     "T": "AISLADO TERMICO",
+     "H": "AISLADO HIDRAULICO",
+     "F": "NO CONVENCIONAL FOTOVOLTAICO"
+    },
+    "lineas": "6150-6157",
+    "pagina": "139"
+   },
+   "24": {
+    "titulo": "CARGOS",
+    "codigos": {
+     "GE": "GERENTE",
+     "SU": "SUB GERENTE",
+     "JE": "JEFE DE AREA",
+     "PR": "PROFESIONAL",
+     "TE": "TÉCNICO",
+     "AS": "ASISTENTE ADMINISTRATIVO"
+    },
+    "lineas": "6158-6167",
+    "pagina": "139"
+   },
+   "25": {
+    "titulo": "TIPO DE UNIDAD DE GESTIÓN",
+    "codigos": {
+     "SC": "SEDE CENTRAL",
+     "UN": "UNIDAD DE NEGOCIO",
+     "SE": "SERVICIO ELÉCTRICO"
+    },
+    "lineas": "6168-6174",
+    "pagina": "139"
+   },
+   "26": {
+    "titulo": "TIPO DE EQUIPO DE PROTECCIÓN",
+    "codigos": {
+     "IN": "INTERRUPTOR",
+     "RE": "RECONECTADOR",
+     "SL": "SECCIONALIZADOR",
+     "SC": "SECCIONADOR BAJO CARGA",
+     "SF": "SECCIONADOR FUSIBLE",
+     "FU": "FUSIBLE",
+     "SE": "SECCIONADOR",
+     "PA": "PARARRAYOS",
+     "BC": "BANCO DE CONDENSADORES",
+     "BR": "BANCO DE REGULACION DE TENSION",
+     "DB": "DERIVACIÓN TIPO BÓVEDA",
+     "DP": "DERIVACIÓN TIPO PEDESTAL",
+     "CA": "CONECTORES AISLADOS SEPARABLES",
+     "CE": "CELDA EXTERIOR",
+     "OT": "OTROS EPYS"
+    },
+    "lineas": "6175-6196",
+    "pagina": "139-140"
+   },
+   "27": {
+    "titulo": "TIPO DE USO SED",
+    "codigos": {
+     "IN": "INDUSTRIAL",
+     "CO": "COMERCIAL",
+     "GO": "GOBIERNO",
+     "SA": "SALUD",
+     "ED": "EDUCACION"
+    },
+    "lineas": "6197-6205",
+    "pagina": "140"
+   },
+   "28": {
+    "titulo": "TIPO DE COMUNICACIÓN",
+    "codigos": {
+     "SC": "Sin Comunicación",
+     "PE": "PLC – Banda Estrecha (3 – 500 kHz)",
+     "PU": "PLC – Ultra Banda Estrecha (menor a 3 kHz)",
+     "GP": "Red celular GPRS/3G",
+     "RF": "Radio Frecuencia"
+    },
+    "lineas": "6206-6214",
+    "pagina": "140"
+   },
+   "29": {
+    "titulo": "REGIONES",
+    "codigos": {
+     "CO": "COSTA",
+     "SI": "SIERRA",
+     "SE": "SELVA Y AMAZONIA"
+    },
+    "lineas": "6215-6221",
+    "pagina": "140"
+   },
+   "30": {
+    "titulo": "ZONAS DE ADAPTACIÓN",
+    "codigos": {
+     "MA": "ZONA DE DENSIDAD MUY ALTA URBANO DE ALTA DENSIDAD",
+     "1N": "ZONA DE DENSIDAD ALTA 1 – NO CORROSIVA",
+     "1C": "ZONA DE DENSIDAD ALTA 1 - CORROSIVA",
+     "2N": "ZONA DE DENSIDAD ALTA 2 – NO CORROSIVA",
+     "2C": "ZONA DE DENSIDAD ALTA 2 – CORROSIVA",
+     "MN": "ZONA DE DENSIDAD MEDIA – NO CORROSIVA",
+     "MC": "ZONA DE DENSIDAD MEDIA – CORROSIVA",
+     "BN": "ZONA DE DENSIDAD BAJA – NO CORROSIVA",
+     "BC": "ZONA DE DENSIDAD BAJA - CORROSIVA",
+     "ZN": "ZONA NO CORROSIVA OTROS",
+     "ZC": "ZONA CORROSIVA OTROS"
+    },
+    "lineas": "6222-6242",
+    "pagina": "140-141"
+   },
+   "31": {
+    "titulo": "TIPOS DE MÓDULO",
+    "codigos": {
+     "CMS0": "CMS - GLOBAL",
+     "CMS1": "CMS –FACTURACIÓN",
+     "CMS2": "CMS - COBRANZAS",
+     "CMS3": "CMS - ATENCIÓN AL USUARIO / CRM",
+     "CMS4": "CMS - PÉRDIDAS DE ENERGÍA",
+     "CMS5": "CMS - GESTIÓN DE MEDIDORES",
+     "CMS6": "CMS - GESTIÓN DE ORDENES DE TRABAJO",
+     "CMS7": "CMS - GESTIÓN DE LA MEDIDA MDC/MDM",
+     "CMS8": "CMS - REPORTES NORMATIVOS REGULATORIOS",
+     "DMS0": "OMS/DMS - GLOBAL",
+     "DMS1": "OMS/DMS - SISTEMA GIS",
+     "DMS2": "OMS/DMS - INTERRUPCIONES NO PROGRAMADAS",
+     "DMS3": "OMS/DMS - INTERRUPCIONES PROGRAMADAS",
+     "DMS4": "OMS/DMS - GESTIÓN DE ÓRDENES DE TRABAJO",
+     "DMS5": "OMS/DMS - REPORTES NORMATIVOS REGULATORIOS",
+     "EAM0": "EAM - GLOBAL",
+     "EAM1": "EAM - PLANIFICACIÓN DE MANTENIMIENTO",
+     "EAM2": "EAM - GESTIÓN DE ÓRDENES DE TRABAJO",
+     "SCD0": "SCADA",
+     "ERP0": "ERP - GLOBAL",
+     "ERP1": "ERP = FINANZAS / CONTABILIDAD",
+     "ERP2": "ERP = COMPRAS / LOGÍSTICA",
+     "ERP3": "ERP = RECURSOS HUMANOS / PLANILLA",
+     "ERP4": "ERP = INVENTARIO",
+     "OFC0": "OFIM - GLOBAL",
+     "OFC1": "OFIM - OFFICE",
+     "OFC2": "OFIM - MAIL",
+     "OFC3": "OFIM - SEGURIDAD",
+     "OFC4": "OFIM - MESA DE AYUDA",
+     "OTR0": "OTROS"
+    },
+    "lineas": "6243-6296",
+    "pagina": "141-142"
+   }
+  }
+ },
+ "anexo4": {
+  "1": {
+   "titulo": "Empresa",
+   "linea": 6346,
+   "pagina": "144",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Identificador de la empresa (ver tabla “Empresas”)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 25,
+     "decimales": 0,
+     "descripcion": "Nombre de la empresa (ver tabla “Empresas”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda a nivel empresa (kW)"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda del alumbrado público a nivel empresa (kW)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 6,
+     "decimales": 0,
+     "descripcion": "Datum (WGS84 o PSAD56)"
+    },
+    {
+     "campo": 6,
+     "tipo": "NUMERICO",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Zona UTM de referencia en la que se encuentra la empresa (valores 17, 18 o 19)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Año al que corresponde la información entregada (formato aaaa)"
+    }
+   ]
+  },
+  "2": {
+   "titulo": "Sector Típico",
+   "linea": 6357,
+   "pagina": "144",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del sector típico (ver tabla “Sectores Típicos”)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 25,
+     "decimales": 0,
+     "descripcion": "Nombre del sector típico (ver tabla “Sectores Típicos”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda a nivel de sector típico (kW)"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda del alumbrado público a nivel de sector típico (kW)"
+    }
+   ]
+  },
+  "3": {
+   "titulo": "Sistema Eléctrico",
+   "linea": 6365,
+   "pagina": "144",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 6,
+     "decimales": 0,
+     "descripcion": "Identificador del sistema eléctrico (ver tabla “Sistemas Eléctricos”)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 25,
+     "decimales": 0,
+     "descripcion": "Nombre del sistema eléctrico (ver tabla “Sistemas Eléctricos”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del sector típico al que pertenece el sistema eléctrico (ver tabla “Sectores Típicos”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Tipo de sistema eléctrico (ver tabla “Tipo de Sistema Eléctrico”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda a nivel de sistema eléctrico (kW)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Identificador de la empresa a la que pertenece el sistema eléctrico (ver tabla “Empresas”)"
+    }
+   ]
+  },
+  "4": {
+   "titulo": "Centro de Transformación",
+   "linea": 6375,
+   "pagina": "144",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador del centro de transformación (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 30,
+     "decimales": 0,
+     "descripcion": "Nombre del centro de transformación (asignado por la empresa)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal 1 (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal 2 (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal 3 (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 6,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda del centro de transformación (kW)"
+    },
+    {
+     "campo": 7,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia instalada del centro de transformación (kVA)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del centro de transformación (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 11,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 12,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "5": {
+   "titulo": "Central de Generación Aislada",
+   "linea": 6394,
+   "pagina": "145",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la central de generación aislada (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 30,
+     "decimales": 0,
+     "descripcion": "Nombre de la central de generación aislada (asignado por la empresa)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Tipo de central (T: Térmica o H: Hidráulica)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal de la salida en MT o BT (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda del centro de generación aislada (kW)"
+    },
+    {
+     "campo": 6,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia instalada del centro de generación aislada (kVA)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado de la central de generación aislada (ver tabla “ Estados VNR”)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 10,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 11,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "6": {
+   "titulo": "Unidad de Gestión Empresarial",
+   "linea": 6409,
+   "pagina": "145",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 100,
+     "decimales": 0,
+     "descripcion": "Nombre de la unidad de gestión"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 200,
+     "decimales": 0,
+     "descripcion": "Dirección de la unidad de gestión"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de unidad de gestión (ver tabla “Tipo de Unidad de Gestión”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión de quien depende (dejar nulo para la sede central)"
+    }
+   ]
+  },
+  "7": {
+   "titulo": "Unidad Orgánica",
+   "linea": 6418,
+   "pagina": "145",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad orgánica"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 100,
+     "decimales": 0,
+     "descripcion": "Nombre de la unidad orgánica"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de unidad orgánica (ver tabla “Tipo de Unidad Orgánica”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión a la cual se encuentra adscrita la unidad orgánica"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad orgánica de quien depende (dejar nulo para la unidad orgánica de más alto nivel)"
+    }
+   ]
+  },
+  "8": {
+   "titulo": "Recursos Humanos",
+   "linea": 6430,
+   "pagina": "146",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del cargo (ver tabla “Cargos”)"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 5,
+     "decimales": 0,
+     "descripcion": "Cantidad de empleados en este cargo"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad orgánica"
+    }
+   ]
+  },
+  "9": {
+   "titulo": "Salida en Media Tensión",
+   "linea": 6442,
+   "pagina": "146",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida en media tensión (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de sistema de distribución (ver tabla “Tipo de Sistema de Distribución”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": " "
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": " "
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida en media tensión al que pertenece (sólo para salidas MT de los tipos secundaria  y SER)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de salida MT (ver tabla “Tipo de Salida MT”)"
+    },
+    {
+     "campo": 7,
+     "tipo": "NUMERICO",
+     "ancho": 5,
+     "decimales": 2,
+     "descripcion": "Porcentaje de participación de la red de la distribuidora"
+    },
+    {
+     "campo": 8,
+     "tipo": "NUMERICO",
+     "ancho": 5,
+     "decimales": 2,
+     "descripcion": "Porcentaje de participación de la red del estado"
+    },
+    {
+     "campo": 9,
+     "tipo": "NUMERICO",
+     "ancho": 5,
+     "decimales": 2,
+     "descripcion": "Porcentaje de participación de la red de privados"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 6,
+     "decimales": 0,
+     "descripcion": "Identificador del sistema eléctrico al que pertenece (ver tabla “Sistemas Eléctricos”)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Nombre asignado por la empresa a la salida en media tensión"
+    },
+    {
+     "campo": 12,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 13,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda (kW)"
+    },
+    {
+     "campo": 14,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia nominal (kW)"
+    },
+    {
+     "campo": 15,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia contratada por el mercado libre (kW)"
+    },
+    {
+     "campo": 16,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (ver tabla “Tipo de Propietario”)"
+    },
+    {
+     "campo": 17,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado de la salida en media tensión (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 18,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 19,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 20,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 21,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "10": {
+   "titulo": "Diagrama de Carga de la Salida en Media Tensión",
+   "linea": 6477,
+   "pagina": "147",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida en media tensión"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha del día de lectura de demanda de la salida en media tensión (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 5,
+     "decimales": 0,
+     "descripcion": "Hora (formato hh:mm) cada 15 minutos"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Demanda (kW)"
+    }
+   ]
+  },
+  "11": {
+   "titulo": "Tramo de Media Tensión",
+   "linea": 6485,
+   "pagina": "147",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de media tensión (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida en media tensión asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de circuito (T: Troncal o L: Lateral)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de red (A: Aérea o S: Subterránea)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor de las fases activas"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor neutro"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de material de la estructura (ver tabla “Tipos de Material de Estructura”) (*)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Gestionado por la EDE T: Gestionado por Terceros)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del tramo de media tensión (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 12,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 13,
+     "tipo": "NUMERICO",
+     "ancho": 8,
+     "decimales": 2,
+     "descripcion": "Longitud del tramo (m)"
+    },
+    {
+     "campo": 14,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo anterior (tramo padre)"
+    }
+   ]
+  },
+  "12": {
+   "titulo": "Vértices del Tramo de Media Tensión",
+   "linea": 6505,
+   "pagina": "147",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de media tensión"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice de la polilínea (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "13": {
+   "titulo": "Equipo de Protección y Seccionamiento",
+   "linea": 6517,
+   "pagina": "148",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": " "
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": " "
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del estado de operación (ver tabla “Estado de Operación”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de equipo (ver tabla “Tipo de Equipo de Protección”)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del Tipo de Mando (L: Local, R: Remoto, A: Ambos)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 11,
+     "decimales": 0,
+     "descripcion": "Código VNR del equipo"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de instalación del equipo (I: Interior o E: exterior)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del equipo (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 12,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 13,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 14,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "14": {
+   "titulo": "Nodo de Enlace MT",
+   "linea": 6541,
+   "pagina": "148",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del nodo de enlace (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de media tensión asociado"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la subestación asociada"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 5,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "15": {
+   "titulo": "Estructura",
+   "linea": 6554,
+   "pagina": "149",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la estructura (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de media tensión al que soporta"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de baja tensión al que soporta"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Etiqueta de la estructura (asignada por la empresa)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de la estructura"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Código del tipo de material de estructura (ver tabla “Tipos deMaterial de Estructura”)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado de la estructura (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 11,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 12,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "16": {
+   "titulo": "Centro de Generación Distribuida",
+   "linea": 6570,
+   "pagina": "149",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador del centro de generación distribuida (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 30,
+     "decimales": 0,
+     "descripcion": "Nombre del centro de generación distribuida (asignado por la empresa)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de media tensión sobre el que está instalado."
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de baja tensión sobre el que está instalado."
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Tipo de generación distribuida (ver tabla “Tipo de Generación Distribuida”)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal de la salida en MT o BT (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 7,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda del centro de generación distribuida (kW)"
+    },
+    {
+     "campo": 8,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia instalada del centro de generación distribuida (kVA)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del centro de generación distribuida (ver tabla “ Estados VNR”)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 12,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 13,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 14,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "17": {
+   "titulo": "Subestación",
+   "linea": 6594,
+   "pagina": "150",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la subestación (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión a la que pertenece"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida de media tensión asociada"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal 1 (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal 2 (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 6,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda del servicio particular o del usuario en media tensión (kW)"
+    },
+    {
+     "campo": 7,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda del servicio de alumbrado público (kW)"
+    },
+    {
+     "campo": 8,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Máxima demanda registrada de la subestación (kW)"
+    },
+    {
+     "campo": 9,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia instalada (kVA)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Etiqueta de la subestación (asignada por la empresa)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del Tipo de Uso (ver tabla “Tipo de Uso SED”) predominante. Sólo para subestaciones de Terceros."
+    },
+    {
+     "campo": 12,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del subcomponente (ver “Lista de Códigos de Grupos, Componentes y Subcomponentes”)"
+    },
+    {
+     "campo": 13,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de la subestación"
+    },
+    {
+     "campo": 14,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 15,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado de la subestación (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 16,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 17,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 18,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 19,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "18": {
+   "titulo": "Vértices de la Subestación",
+   "linea": 6617,
+   "pagina": "150",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la subestación"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice del polígono (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "19": {
+   "titulo": "Diagrama de Carga de la Subestación",
+   "linea": 6625,
+   "pagina": "150",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la subestación"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha del día de lectura de demanda de la SED (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 5,
+     "decimales": 0,
+     "descripcion": "Hora (formato hh:mm) cada 15 minutos"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Demanda del servicio particular o del usuario en media tensión (kW)"
+    },
+    {
+     "campo": 5,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Demanda del servicio de alumbrado público (kW)"
+    }
+   ]
+  },
+  "20": {
+   "titulo": "Salida en Baja Tensión",
+   "linea": 6640,
+   "pagina": "151",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida en baja tensión (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la subestación asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del centro de generación aislada asociado (nulo para sistemas eléctricos interconectados)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Nombre asignado por la empresa a la salida en baja tensión"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de servicio (SP: Servicio Particular o AP: Alumbrado Público)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado de la salida en baja tensión (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 11,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 12,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "21": {
+   "titulo": "Tramo de Baja Tensión",
+   "linea": 6656,
+   "pagina": "151",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de baja tensión (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida en baja tensión asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de red (A: Aérea o S: Subterránea)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor de servicio particular"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor adicional de servicio particular"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor de alumbrado público"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor neutro"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de material de estructura (ver tabla “Tipos de Material de Estructura”) (*)"
+    },
+    {
+     "campo": 9,
+     "tipo": "NUMERICO",
+     "ancho": 8,
+     "decimales": 2,
+     "descripcion": "Longitud del tramo (m)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del tramo de baja tensión (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 12,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 13,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 14,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo anterior (tramo padre)"
+    }
+   ]
+  },
+  "22": {
+   "titulo": "Vértices del Tramo de Baja Tensión",
+   "linea": 6679,
+   "pagina": "152",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de baja tensión"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice de la polilínea (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "23": {
+   "titulo": "Equipo de Alumbrado Público",
+   "linea": 6687,
+   "pagina": "152",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo de alumbrado público (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de baja tensión asociado"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de vía asociado"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Ubicación del equipo de alumbrado en la vía (PP: Pista principal o PS: Pista Secundaria)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del parque asociado"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del equipo de alumbrado"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de pastoral (ver tabla “Tipos de Pastoral”)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del equipo de alumbrado público (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 12,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 13,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "24": {
+   "titulo": "Equipo de Control de Alumbrado Público",
+   "linea": 6704,
+   "pagina": "152",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo de control de alumbrado público (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida en baja tensión asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de red (A: Aérea o S: Subterránea)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del equipo de control de alumbrado público"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del equipo de control de alumbrado público (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 9,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 10,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "25": {
+   "titulo": "Acometida",
+   "linea": 6724,
+   "pagina": "153",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la acometida (código único e invariable asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de instalación (ver tabla “Tipo de Instalación”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de baja tensión asociado"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado de la acometida (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    }
+   ]
+  },
+  "26": {
+   "titulo": "Vértices de la Acometida",
+   "linea": 6735,
+   "pagina": "153",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la acometida"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice de la polilínea (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "27": {
+   "titulo": "Punto de Conexión del Suministro",
+   "linea": 6743,
+   "pagina": "153",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del punto de conexión del suministro (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la acometida asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del punto de conexión del suministro (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 6,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 7,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "28": {
+   "titulo": "Suministro Convencional",
+   "linea": 6758,
+   "pagina": "154",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del suministro (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del punto de conexión asociado (sólo para usuarios en baja tensión)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de suministro (P: Prosumidor o C: Consumidor)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Identificador del código VNR de la conexión convencional (ver tabla “Código VNR de Conexión Convencional”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de comunicación (ver tabla “Tipo de Comunicación”) – sólo para medidores inteligentes"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de conexión múltiple (S: Si o N: No)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del suministro (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la subestación asociada (sólo para usuarios en media tensión)"
+    }
+   ]
+  },
+  "29": {
+   "titulo": "Suministro No Convencional",
+   "linea": 6773,
+   "pagina": "154",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del suministro (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 6,
+     "decimales": 0,
+     "descripcion": "Identificador del sistema eléctrico no convencional"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de conexión no convencional (ver tabla “Códigos VNR de Conexión No Convencional”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador de la región (ver tabla “Regiones”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del suministro (ver tabla “Estados VNR”)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de puesta en servicio (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 10,
+     "decimales": 0,
+     "descripcion": "Fecha de retiro (formato dd/mm/aaaa)"
+    },
+    {
+     "campo": 9,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 10,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "30": {
+   "titulo": "Predio (Instalación No Eléctrica - Terrenos y Edificaciones)",
+   "linea": 6793,
+   "pagina": "155",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del predio (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": " "
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del subcomponente (ver “Lista de Códigos de Grupos, Componentes y Subcomponentes”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Uso del terreno o edificación (D: Distribución, C: Compartido con otras actividades)."
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 200,
+     "decimales": 0,
+     "descripcion": "Dirección (ubica ción) del terreno o edificación"
+    },
+    {
+     "campo": 7,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Área del terreno o edificación (m2)"
+    },
+    {
+     "campo": 8,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Costo unitario del terreno o edificación (US$/m2)"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Año de construcción de la edificación (formato aaaa)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del terreno o edificación (ver tabla “Estados VNR”)"
+    }
+   ]
+  },
+  "31": {
+   "titulo": "Vértices del Predio",
+   "linea": 6812,
+   "pagina": "155",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del predio"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice del polígono (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "32": {
+   "titulo": "Equipamiento de Instalación No Eléctrica",
+   "linea": 6820,
+   "pagina": "155",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del componente (ver “Lista de Códigos de Grupos, Componentes y Subcomponentes”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del subcomponente (ver “Lista de Códigos de Grupos, Componentes y Subcomponentes”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del Tipo de Equipamiento (ver tabla “Tipo de Equipamiento”)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Identificador del Tipo de Módulo (ver tabla “Tipo de Módulo”)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 200,
+     "decimales": 0,
+     "descripcion": "Uso del equipo (D: Distribución, C: Compartido con otras actividades)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 200,
+     "decimales": 0,
+     "descripcion": "Descripción del equipo"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 100,
+     "decimales": 0,
+     "descripcion": "Marca del equipo"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 100,
+     "decimales": 0,
+     "descripcion": "Modelo del equipo"
+    },
+    {
+     "campo": 11,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Año de fabricación (formato aaaa)"
+    },
+    {
+     "campo": 12,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Cantidad"
+    },
+    {
+     "campo": 13,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Costo unitario (US$/unidad)"
+    },
+    {
+     "campo": 14,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la propiedad (D: Distribuidora o T: Terceros)"
+    },
+    {
+     "campo": 15,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Estado del equipo (ver tabla “Estados VNR”)"
+    }
+   ]
+  },
+  "33": {
+   "titulo": "Vía",
+   "linea": 6845,
+   "pagina": "156",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la vía (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 100,
+     "decimales": 0,
+     "descripcion": "Nombre de la vía"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Denominación de la vía (ver tabla “Denominación de Vía”)"
+    }
+   ]
+  },
+  "34": {
+   "titulo": "Tramo de Vía",
+   "linea": 6852,
+   "pagina": "156",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de vía (código único e invariable asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la vía asociada"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de vía (ver tabla “Tipos de Vía”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de alumbrado (ver tabla “Tipos de Alumbrado”)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del sentido del tramo de vía (ver tabla “Sentido de Tramo de Vía”)"
+    },
+    {
+     "campo": 6,
+     "tipo": "NUMERICO",
+     "ancho": 5,
+     "decimales": 0,
+     "descripcion": "Ancho de la vía (m) (*)"
+    },
+    {
+     "campo": 7,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Número de pistas"
+    },
+    {
+     "campo": 8,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Número de carriles"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Tipo de calzada (C: Clara o O: Oscura)"
+    }
+   ]
+  },
+  "35": {
+   "titulo": "Vértices del Tramo de Vía",
+   "linea": 6867,
+   "pagina": "156",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de vía"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice de la polilínea (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "36": {
+   "titulo": "Parque",
+   "linea": 6875,
+   "pagina": "156",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del parque (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de parque (ver tabla “Tipos de Parque”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 100,
+     "decimales": 0,
+     "descripcion": "Nombre del parque"
+    }
+   ]
+  },
+  "37": {
+   "titulo": "Vértices del Parque",
+   "linea": 6885,
+   "pagina": "157",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del parque"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice del polígono (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "38": {
+   "titulo": "Manzana",
+   "linea": 6893,
+   "pagina": "157",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la manzana (código único e invariable, asignado por la empresa)"
+    }
+   ]
+  },
+  "39": {
+   "titulo": "Vértices de la Manzana",
+   "linea": 6898,
+   "pagina": "157",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la manzana"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice del polígono (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "40": {
+   "titulo": "Zona Histórica o Monumental",
+   "linea": 6906,
+   "pagina": "157",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la zona histórica o monumental (código único e invariable, asignado por la empresa)"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 100,
+     "decimales": 0,
+     "descripcion": "Nombre de la zona histórica o monumental"
+    }
+   ]
+  },
+  "41": {
+   "titulo": "Vértices de la Zona Histórica o Monumental",
+   "linea": 6912,
+   "pagina": "157",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la zona histórica o monumental"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice del polígono (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "42": {
+   "titulo": "Zona de Concesión",
+   "linea": 6924,
+   "pagina": "158",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la zona de concesión (código único e invariable, asignado por la empresa)"
+    }
+   ]
+  },
+  "43": {
+   "titulo": "Vértices de la Zona de Concesión",
+   "linea": 6929,
+   "pagina": "158",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la zona de concesión"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Identificador del número de secuencia del vértice del polígono (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM X"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Coordenada UTM Y"
+    }
+   ]
+  },
+  "44": {
+   "titulo": "Tramo de Media Tensión Adaptado",
+   "linea": 6940,
+   "pagina": "158",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de media tensión existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Número de secuencia de división del tramo (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de red (A: Aérea o S: Subterránea)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de las fases activas"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor neutro"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de material de estructura (ver tabla “Tipos de Material de Estructura”)"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador de la zona de adaptación (ver tabla “Zonas de Adaptación”)"
+    },
+    {
+     "campo": 9,
+     "tipo": "NUMERICO",
+     "ancho": 8,
+     "decimales": 2,
+     "descripcion": "Longitud del tramo (m)"
+    }
+   ]
+  },
+  "45": {
+   "titulo": "Equipo de Protección y Seccionamiento Adaptado",
+   "linea": 6953,
+   "pagina": "158",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 11,
+     "decimales": 0,
+     "descripcion": "Código VNR del equipo"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Código del tipo de instalación del equipo (I: Interior o E: exterior)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Código del Tipo de Mando (L: Local R: Remoto A: Ambos)."
+    }
+   ]
+  },
+  "46": {
+   "titulo": "Subestación Adaptada",
+   "linea": 6966,
+   "pagina": "159",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la subestación existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal 1 (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de la tensión nominal 2 (ver tabla “Tensiones Nominales”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia calculada (kVA)"
+    },
+    {
+     "campo": 5,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Potencia instalada (kVA)"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador de la zona de adaptación (ver tabla “Zonas de Adaptación”)"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de la subestación"
+    }
+   ]
+  },
+  "47": {
+   "titulo": "Tramo de Baja Tensión Adaptado",
+   "linea": 6977,
+   "pagina": "159",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del tramo de baja tensión existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Número de secuencia de división del tramo (se inicia en cero)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de red (A: Aérea o S: Subterránea)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de servicio (SP: Servicio Particular o AP: Alumbrado Público)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor de servicio particular"
+    },
+    {
+     "campo": 6,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor adicional de servicio particular"
+    },
+    {
+     "campo": 7,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor de alumbrado público"
+    },
+    {
+     "campo": 8,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del conductor neutro"
+    },
+    {
+     "campo": 9,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de material de estructura (ver tabla “Tipos de Material de Estructura”)"
+    },
+    {
+     "campo": 10,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador de la zona de adaptación (ver tabla “Zonas de Adaptación”)"
+    },
+    {
+     "campo": 11,
+     "tipo": "NUMERICO",
+     "ancho": 8,
+     "decimales": 2,
+     "descripcion": "Longitud del tramo (m)"
+    }
+   ]
+  },
+  "48": {
+   "titulo": "Equipo de Alumbrado Público Adaptado",
+   "linea": 6992,
+   "pagina": "159",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo de alumbrado público existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de red (A: Aérea o S: Subterránea)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del equipo de alumbrado"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de pastoral (ver tabla “Tipos de Pastoral”)"
+    }
+   ]
+  },
+  "49": {
+   "titulo": "Equipo de Control de Alumbrado Público Adaptado",
+   "linea": 7000,
+   "pagina": "159",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo de control de alumbrado público existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de red (A: Aérea o S: Subterránea)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR del equipo de control de alumbrado público"
+    }
+   ]
+  },
+  "50": {
+   "titulo": "Estructura Adaptada (sólo para el alumbrado público alimentado por redes subterráneas)",
+   "linea": 7010,
+   "pagina": "160",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador de la salida de baja tensión existente a la que pertenece"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de la estructura"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Código del tipo de material de estructura (ver tabla “Tipos de Material de Estructura”)"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 11,
+     "decimales": 2,
+     "descripcion": "Cantidad"
+    }
+   ]
+  },
+  "51": {
+   "titulo": "Suministro Convencional Adaptado",
+   "linea": 7018,
+   "pagina": "160",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del suministro"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de conexión (ver tabla “Códigos VNR  de Conexión Convencional”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 1,
+     "decimales": 0,
+     "descripcion": "Identificador de conexión múltiple (S: Si o N: No)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 4,
+     "decimales": 0,
+     "descripcion": "Identificador del tipo de Comunicación (ver tabla “Tipo de Comunicación”) – sólo para medidores inteligentes"
+    }
+   ]
+  },
+  "52": {
+   "titulo": "Suministro No Convencional Adaptado",
+   "linea": 7026,
+   "pagina": "160",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del suministro"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 8,
+     "decimales": 0,
+     "descripcion": "Código VNR de conexión no convencional (ver tabla “Códigos VNR de Conexión No Convencional”)"
+    },
+    {
+     "campo": 3,
+     "tipo": "CARACTER",
+     "ancho": 2,
+     "decimales": 0,
+     "descripcion": "Identificador de la región (ver tabla “Regiones”)"
+    }
+   ]
+  },
+  "53": {
+   "titulo": "Predio Adaptado (Inversiones No Eléctricas - Terrenos y Edificaciones)",
+   "linea": 7035,
+   "pagina": "160",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del predio existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Área del predio (m2)"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Costo unitario (US$/m2)"
+    },
+    {
+     "campo": 4,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión asociada"
+    }
+   ]
+  },
+  "54": {
+   "titulo": "Equipo de Inversión No Eléctrica Adaptado",
+   "linea": 7043,
+   "pagina": "160",
+   "campos": [
+    {
+     "campo": 1,
+     "tipo": "CARACTER",
+     "ancho": 12,
+     "decimales": 0,
+     "descripcion": "Identificador del equipo existente"
+    },
+    {
+     "campo": 2,
+     "tipo": "CARACTER",
+     "ancho": 200,
+     "decimales": 0,
+     "descripcion": "Descripción del equipo adaptado"
+    },
+    {
+     "campo": 3,
+     "tipo": "NUMERICO",
+     "ancho": 3,
+     "decimales": 0,
+     "descripcion": "Cantidad de equipos adaptados"
+    },
+    {
+     "campo": 4,
+     "tipo": "NUMERICO",
+     "ancho": 10,
+     "decimales": 2,
+     "descripcion": "Costo unitario (US$/unidad)"
+    },
+    {
+     "campo": 5,
+     "tipo": "CARACTER",
+     "ancho": 15,
+     "decimales": 0,
+     "descripcion": "Identificador de la unidad de gestión asociada"
+    }
+   ]
+  }
+ },
+ "anexo1_puntos": {
+  "tolerancia_m": {
+   "valor": 0.1,
+   "cita_literal": "2.2. Dos coordenadas o puntos coinciden si son exactamente iguales o si se encuentran dentro de una determinada tolerancia, esta tolerancia se ha definido con un valor máximo de 10 cm para la remisión de la información. Gráfico N° 19",
+   "lineas": "2571-2578",
+   "pagina": "54"
+  },
+  "salida_mt_m": {
+   "valor": 50.0,
+   "sin_restriccion": [
+    "AS",
+    "SER"
+   ],
+   "cita_literal": "2.7. Salida de Media Tensión a) El tipo de geometría que lo representa es un PUNTO, para lo cual la empresa debe informar la coordenada UTM de dicho punto. b) Para garantizar la conectividad alfanumérica de los datos, en cada Salida de MT se debe especificar el código del Centro de Transformación/Central de Generación al cual pertenece. c) El punto que representa su ubicación no debe estar a más de 50 m del punto que representa la ubicación del Centro de Tr ansformación/Central de Generación al cual pertenece dicha Salida de MT. Para el caso de las salidas de tipo AS (alimentador secundario) y SER (sistema eléctrico rural) no se aplica esta restricción. d) Las ubicaciones (puntos) de las distintas Salidas de MT de un mismo Centro de Transformación/Central de Generación deben estar separadas entre sí. e) Para el caso de Salidas de MT de los tipos Secundaria o SER se debe especificar el código de la Salida MT al que pertenece.",
+   "lineas": "2605-2622",
+   "pagina": "55"
+  },
+  "nodo_enlace_m": {
+   "valor": 5.0,
+   "cita_literal": "2.10. Nodo de Enlace MT a) Este elemento representa al punto de inte rconexión entre la subestación y la red de media tensión. b) El tipo de geometría que lo representa es un PUNTO, para lo cual la empresa debe informar la coordenada UTM de dicho punto. c) Para garantizar la conectividad alfanumérica, la empresa debe informar por cada nodo de enlace, la subestación a la cual pertenece y además el tramo de media tensión mediante el cual dicha subestación se conecta a la red de distribución primaria. d) Para garantizar la conectividad gráfica, la empresa debe tener las siguientes consideraciones: Equipo de MT Tramo 01 Tramo 02 Coord. 11 Coord. 12 Coord. 21 Coord. 22 Equipo de MT Tramo 01 Tramo 02 Coord. 11 Coord. 12 Coord. 21 Coord. 22 División de Distribución Eléctrica - GRT Anexo 1 Página 16 de 21 1.- El punto que representa su ubicación no debe estar a más de 5 m del punto que representa la ubicación de la subestación a la cual pertenece. 2.- Todas las ubicaciones (puntos) de los nodos de enlace que pertenecen a una subestación deben estar separadas entre sí. Gráfico N° 23",
+   "lineas": "2745-2775",
+   "pagina": "57-58"
+  },
+  "salida_bt_m": {
+   "valor": 6.0,
+   "cita_literal": "2.12. Salida de Baja Tensión c) El tipo de geometría que lo representa es un PUNTO, para lo cual la empresa debe informar la coordenada UTM de dicho punto. d) Para garantizar la conectividad alfanumérica de los datos, en cada Salida de BT, se debe especificar el código de la subestación a la cual pertenece. e) El punto que representa su ubicación no debe estar a más de 6 m del punto que representa la ubicación de la subestación a la cual pertenece. f) Las ubicaciones (puntos) de las distintas Salidas de BT de una misma subestación deben estar separadas entre sí.",
+   "lineas": "2783-2794",
+   "pagina": "58"
+  },
+  "luminaria_m": {
+   "valor": 2.0,
+   "cita_literal": "2.16. Equipo de Alumbrado Público a) El tipo de geometría que lo representa es un PUNTO, para lo cual la empresa debe informar la coordenada UTM de dicho punto. b) Para garantizar la conectividad al fanumérica de los datos, en cada Equipo de Alumbrado Público se debe especificar el código de tramo de baja tensión del cual se alimenta. c) El punto que representa su ubicación no debe estar a más de 2 m de la polilínea que representa el tramo de baja tensión del cual se alimenta.",
+   "lineas": "2912-2922",
+   "pagina": "60"
+  }
+ },
+ "ine": {
+  "art_45": {
+   "cita_literal": "45.1 El dimensionamiento de las INE adaptadas, se realizará a nivel de Unidades de Gestión (UG), considerando la estructura organizacional, número de trabajadores, número de clientes y ratios representativos de dimensionamiento de terrenos, edificaciones y vehículos. En ningún caso, este dimensionamiento debe exceder los metrados de las INE reportadas por las empresas. 45.2 El reconocimiento de los costos asociados a las INE, es determinado a partir de la revisión de la información reportada por las empresas.",
+   "lineas": "1519-1528",
+   "pagina": "32"
+  },
+  "art_46": {
+   "cita": {
+    "lineas": "1528-1605",
+    "pagina": "32-34"
+   },
+   "tabla_19": {
+    "estacionamiento_m2": {
+     "montacargas": 6.0,
+     "camion_grua": 40.0
+    },
+    "maniobra_max_m2": 200.0
+   },
+   "tabla_20": {
+    "estacionamiento_m2": {
+     "automovil": 15.0,
+     "camioneta": 15.0
+    },
+    "maniobra_max_m2": 150.0,
+    "maniobra_compartida_con": "A1"
+   },
+   "tabla_21": {
+    "piso_max_m2": {
+     "SC": 1400.0,
+     "UN": 700.0,
+     "SE": 300.0
+    },
+    "areas_libres": 0.3
+   },
+   "tabla_22": {
+    "tipo_1": {
+     "cada_miles": 200,
+     "m2": 200.0
+    },
+    "tipo_2": {
+     "desde_miles": 100,
+     "m2": 100.0
+    },
+    "tipo_3": {
+     "hasta_miles": 100,
+     "m2": 60.0
+    },
+    "areas_libres": 0.3
+   },
+   "tabla_23": {
+    "materiales_m2": {
+     "SC": 400.0,
+     "UN": 200.0,
+     "SE": 100.0
+    },
+    "desechos_m2": {
+     "SC": 100.0,
+     "UN": 50.0,
+     "SE": 20.0
+    }
+   }
+  },
+  "art_47": {
+   "cita": {
+    "lineas": "1605-1726",
+    "pagina": "34-36"
+   },
+   "tabla_24": {
+    "montacargas": 6.0,
+    "camion_grua": 40.0
+   },
+   "tabla_25": {
+    "automovil": 15.0,
+    "camioneta": 15.0
+   },
+   "tabla_26": {
+    "oficina_por_empleado_m2": {
+     "GE": 20.0,
+     "SU": 15.0,
+     "JE": 15.0,
+     "PR": 3.0,
+     "TE": 2.0,
+     "AS": 2.0
+    },
+    "sala_reunion_por_funcionario_m2": {
+     "GE": 30.0,
+     "SU": 20.0,
+     "JE": 20.0
+    },
+    "bano_por_funcionario_m2": {
+     "GE": 5.0,
+     "SU": 4.0,
+     "JE": 3.0
+    },
+    "banos_comunes_m2": [
+     [
+      6,
+      6.0
+     ],
+     [
+      20,
+      12.0
+     ],
+     [
+      60,
+      18.0
+     ],
+     [
+      150,
+      24.0
+     ]
+    ],
+    "banos_por_cada_60_adicionales_m2": 12.0
+   },
+   "tabla_27": {
+    "cobranza_por_empleado_m2": 2.0,
+    "atencion_presencial_por_empleado_m2": 4.0,
+    "atencion_banos_m2": 6.0,
+    "atencion_almacen_m2": 4.0,
+    "recepcion_m2": 20.0,
+    "transito_por_empleado_m2": 2.5,
+    "laboratorio_medidores_m2": 50.0,
+    "centro_control_m2": 50.0,
+    "comedor_base_m2": 20.0,
+    "comedor_por_comensal_m2": 1.25,
+    "comedor_max_comensales": 40,
+    "servicios_medicos_m2": 12.0,
+    "ascensor_por_piso_m2": 12.0,
+    "ascensor_desde_piso": 5,
+    "transito_interior": 0.3
+   },
+   "tablas_28_30": {
+    "tipo_1": 200.0,
+    "tipo_2": 100.0,
+    "tipo_3": 60.0
+   },
+   "tabla_31": {
+    "materiales_m2": {
+     "SC": 200.0,
+     "UN": 100.0,
+     "SE": 50.0
+    }
+   }
+  },
+  "art_48": {
+   "cita": {
+    "lineas": "1726-1798",
+    "pagina": "36-37"
+   },
+   "tabla_32": {
+    "automovil_por_funcionario": {
+     "GE": 1,
+     "SU": 1
+    },
+    "pickup_por_gerencia_de_linea": 1
+   },
+   "tabla_33": {
+    "pickup_4x2": [
+     [
+      0,
+      10000,
+      [
+       1,
+       0,
+       0
+      ]
+     ]
+    ],
+    "pickup_4x4": [
+     [
+      10000,
+      25000,
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     [
+      25000,
+      50000,
+      [
+       1,
+       0,
+       1
+      ]
+     ],
+     [
+      50000,
+      100000,
+      [
+       1,
+       1,
+       1
+      ]
+     ]
+    ],
+    "pickup_4x4_cada_100000": [
+     2,
+     1,
+     2
+    ],
+    "grua_ap": {
+     "desde": 10000,
+     "primera_hasta": 50000,
+     "una_cada_adicionales": 50000
+    },
+    "tct": {
+     "desde": 30000,
+     "primera_hasta": 100000,
+     "una_cada_adicionales": 100000,
+     "solo_si_adquirido": true
+    }
+   },
+   "tabla_34": {
+    "montacargas_cada_clientes": 100000
+   }
+  },
+  "art_49": {
+   "cita": {
+    "lineas": "1798-1858",
+    "pagina": "37-39"
+   },
+   "tabla_35": {
+    "GE": [
+     1,
+     0,
+     1,
+     1,
+     1
+    ],
+    "SU": [
+     1,
+     0,
+     1,
+     1,
+     1
+    ],
+    "JE": [
+     0,
+     1,
+     0,
+     1,
+     0
+    ],
+    "PR": [
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "TE": [
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "AS": [
+     0,
+     1,
+     0,
+     1,
+     0
+    ]
+   },
+   "tabla_36": {
+    "GE": [
+     1,
+     0,
+     1,
+     1,
+     1
+    ],
+    "SU": [
+     1,
+     0,
+     1,
+     1,
+     1
+    ],
+    "JE": [
+     1,
+     0,
+     1,
+     1,
+     0
+    ],
+    "PR": [
+     0,
+     1,
+     1,
+     0,
+     0
+    ],
+    "TE": [
+     0,
+     1,
+     1,
+     0,
+     0
+    ],
+    "AS": [
+     0,
+     1,
+     1,
+     0,
+     0
+    ]
+   },
+   "impresora_cada_trabajadores": 15
+  }
+ },
+ "art_19_1": {
+  "cita_literal": "19.1 La información que se remite a Osinergmin para la actualización del VNR, corresponde a la situación de las instalaciones al 31 de diciembre del año anterior a aquel en que se fijan las tarifas de distribución eléctrica. La fecha límite de presentación es el último día hábil del mes de febrero del año en que se fijan las tarifas de distribución eléctrica.",
+  "lineas": "751-756",
+  "pagina": "18"
+ }
+}

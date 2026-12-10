@@ -1,12 +1,11 @@
 # ADR-013 · Los estudios por año salen de la proyección aceptada y de un solo juego de casos por año
 
-- Estado: pendiente
+- Estado: vigente
 - Fecha: 2026-12-05
 - Specs: spec 030, spec 031, spec 042, spec 072, spec 107, spec 108
 - Elementos C4: proyeccion, casosAnio, calibration, optimizer, planning, pit, vad
-- Tareas: 030 T4
+- Tareas: 030 T4, 030 T4b
 - Evidencia: `src/convertersmartgrid/presentacion/web/services.py::_pronostico_primero`, `src/convertersmartgrid/adaptadores/proyeccion_anual.py::proyeccion_aceptada`, `src/convertersmartgrid/adaptadores/proyeccion_anual.py::alcance_anual`, `tools/pide_pf.py::casos_del_anio`, `src/convertersmartgrid/aplicacion/escalera_optima.py::con_valor_presente`, `src/convertersmartgrid/dominio/pit/norma.py::anios_de_programacion`, `src/convertersmartgrid/aplicacion/vad/pide_vad.py::incorporar_pide`, `config/pide_universal_2017.json~RM 428-2017-MEM/DM`
-- Pendiente en: 030 T4 (todos los casos por año del corto plazo, en DIgSILENT)
 
 ## Contexto
 

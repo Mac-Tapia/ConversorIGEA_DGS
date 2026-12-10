@@ -10,6 +10,9 @@ La física es el barrido radial del oráculo: rápida, pero sin confirmar. Nada 
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,6 +27,7 @@ from ..aplicacion.catalogo_reguladores import (
 )
 
 from ..dominio import reglas_conversor
+from ..dominio.util import cuenta
 # 113:RF-47: la puerta vive en el dominio para que el estudio de Colab la aplique igual; aquí se sigue ofreciendo.
 from ..dominio.puerta_obras import (
     puerta_del_aprendizaje,  # noqa: F401 - la importan madrl_puerta y las pruebas
@@ -1025,7 +1029,7 @@ class EntornoObras:
             fuera = [x for x in self.acciones[a] if not accion_libre(x, self.protegidos)]
             if fuera:
                 self.acciones[a] = [x for x in self.acciones[a] if accion_libre(x, self.protegidos)]
-                self.motivos[a]['operador'] = (f'{len(fuera)} obra(s) sobre lo que puso el operador no se ofrecen '
+                self.motivos[a]['operador'] = (f'{cuenta(len(fuera), "obra", "obras")} sobre lo que puso el operador no se ofrecen '
                                                '(obras_del_operador_vinculantes, 114:RF-112)')
         self.escala = escala_costo or max(p.costo_banco, 1.0)
         self.presupuesto = max(sum(x.costo * (p.max_bancos if x.tipo == 'banco' else 1)
@@ -1417,3 +1421,52 @@ def comparar_controles(grafo: Mapping[str, Any], zonas: Mapping[str, Sequence[st
                        'sobrecarga': inicio.sobrecarga},
             'acciones': {a: len(x) for a, x in entorno.acciones.items()},
             'escalera': control_escalera(entorno), 'nsga2': medir_nsga2(entorno)}
+
+
+# ------------------------------------------------------------------ manifiesto del modelo (074:RF-11, RF-13, RF-20)
+# Hasta el 2026-12-09 vivían en madrl_puerta; madrl_politica los usa al guardar la política y madrl_puerta usa la
+# política: aquí, en el entorno que importan los dos, no hay ciclo entre ellos (002:RF-4).
+ESQUEMA_MODELO = 'convertersmartgrid-madrl-modelo-v1'
+
+
+def huella_contenido(datos: Any) -> str:
+    """La huella SHA-256 del contenido en JSON canónico: la de una red, una separación o una orden de la puerta."""
+    crudo = json.dumps(datos, ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=float).encode('utf-8')
+    return hashlib.sha256(crudo).hexdigest()
+
+
+def huella_grafo(grafo: Mapping[str, Any]) -> str:
+    """La del contenido, no la del fichero: la misma red copiada con otro nombre sigue siendo vista."""
+    return huella_contenido(grafo)
+
+
+def alimentadores_de(grafo: Mapping[str, Any]) -> list[str]:
+    """Los agentes de una red (074:RF-11): sus cabeceras, que dicen si un alimentador ya se vio en otra captura."""
+    return sorted(zonas_por_alimentador(grafo))
+
+
+def sed_de(grafo: Mapping[str, Any]) -> list[str]:
+    """074:RF-20: los transformadores de una red por su nombre corto (el último tramo de su ruta): el mismo en cualquier
+    proyecto que tenga esa SED, a diferencia de su ruta, que lleva el nombre de la red."""
+    return sorted({re.split(r'[\\/]', str(r.get('id')))[-1] for r in grafo.get('ramas') or []
+                   if r.get('clase') in ('ElmTr2', 'ElmTr3')})
+
+
+def red_declarada(nombre: str, grafo: Mapping[str, Any]) -> dict[str, Any]:
+    return {'nombre': nombre, 'huella': huella_grafo(grafo), 'alimentadores': alimentadores_de(grafo),
+            'sed': sed_de(grafo)}
+
+
+def manifiesto_modelo(*, politica: str, ocultas: int, cabezas: int, parametros: ParametrosObras,
+                      entrenamiento: Sequence[Mapping[str, Any]], huella_pesos: str, **extra: Any) -> dict[str, Any]:
+    """Lo que el entrenamiento deja junto a los pesos: con qué redes se entrenó y con qué límites y costos.
+
+    114:RF-113: también la huella del registro de reglas del código que entrenó (``reglas``); al volver de Colab, una
+    política con otra huella no se usa (``madrl_obras.exigir_reglas``)."""
+    from dataclasses import asdict
+
+    from ..dominio import reglas_conversor
+
+    return {'esquema': ESQUEMA_MODELO, 'politica': politica, 'ocultas': ocultas, 'cabezas': cabezas,
+            'parametros': asdict(parametros), 'entrenamiento': [dict(r) for r in entrenamiento],
+            'huella_pesos': huella_pesos, 'reglas': reglas_conversor.huella(), **extra}
